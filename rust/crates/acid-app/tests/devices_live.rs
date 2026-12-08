@@ -207,6 +207,25 @@ fn painted(output: &FullOutput) -> (Vec<(Rect, eframe::egui::Color32)>, Vec<Rect
     (filled, stroked)
 }
 
+/// Every line the frame drew, with its stroke: the strip's drop marker is a stroke, and no fill would say it was there.
+fn lines(output: &FullOutput) -> Vec<([Pos2; 2], eframe::egui::Stroke)> {
+    use eframe::egui::Shape;
+
+    fn walk(shape: &Shape, found: &mut Vec<([Pos2; 2], eframe::egui::Stroke)>) {
+        match shape {
+            Shape::LineSegment { points, stroke } => found.push((*points, *stroke)),
+            Shape::Vec(shapes) => shapes.iter().for_each(|shape| walk(shape, found)),
+            _ => {}
+        }
+    }
+
+    let mut found = Vec::new();
+    for clipped in &output.shapes {
+        walk(&clipped.shape, &mut found);
+    }
+    found
+}
+
 /// The selected cell wears the accent border and its neighbour does not; a running device's lamp is lit and a stopped one's
 /// is dark. Both are painter shapes, so both are read back from what was drawn rather than from any private state.
 #[test]
@@ -520,4 +539,41 @@ fn a_drag_that_starts_on_the_mute_key_or_the_caret_moves_nothing() {
         );
         assert_eq!(panel.strip_drag, None);
     }
+}
+
+/// While a drag is up, a line names the slot the machine would land in — read back from the paint, because the marker is a
+/// stroke and nothing else about the frame says it is there.
+#[test]
+fn a_drag_paints_a_marker_where_the_machine_would_land() {
+    use acid_app::ui::layout::scale;
+    use acid_app::ui::strip::drop_marker;
+    use acid_app::ui::theme;
+
+    let state = SharedState::new();
+    let mut panel = panel_of(&[
+        ("FIRST", false, false),
+        ("SECOND", false, false),
+        ("THIRD", false, false),
+    ]);
+    // SECOND, the second cell, is being carried over the first.
+    panel.strip_drag = Some(StripDrag { number: 2, over: 0 });
+
+    let ctx = Context::default();
+    let output = run(&ctx, &mut panel, &state, vec![]);
+    let cells = strip_cells(layout(screen()).strip, 3);
+    let s = scale(screen());
+    let want = drop_marker(&cells, 1, 0, s).expect("a marker toward the front");
+    let landing = theme::palette(panel.strip.cells[0].scheme).led_accent;
+
+    let drawn = lines(&output);
+    assert!(
+        drawn.iter().any(|(points, stroke)| {
+            (points[0].x - want[0].x).abs() < 0.5
+                && (points[0].y - want[0].y).abs() < 0.5
+                && (points[1].y - want[1].y).abs() < 0.5
+                && stroke.color == landing
+                && (stroke.width - 2.0 * s).abs() < 0.01
+        }),
+        "the marker the helper names is drawn: {drawn:?}"
+    );
 }
