@@ -994,6 +994,9 @@ impl TakkaApp {
                     self.panel.dirty = true;
                     self.notice(format!("added {name}"));
                 }
+                // `add` never looks a device up, so this cannot arrive from here; the arm is what says the refusals are one
+                // catalogue, and that a third would have to be answered here too.
+                Err(device::AddError::NoSuchDevice) => {}
                 Err(device::AddError::AtCapacity) => {
                     self.notice("four devices is the limit".to_string())
                 }

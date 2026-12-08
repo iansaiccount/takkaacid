@@ -154,5 +154,12 @@ nothing, because the panel was a frame behind a removal and the next frame redra
 
 ## Progress
 
-*(One line per task, written as it is done: what landed, the test that proved it, and any ruling with what it costs if
-wrong. The branch review's findings and what was done about each go here too, before the pull request.)*
+- **Task 1 — the rack can copy a machine.** `AddError::NoSuchDevice` and `Rack::duplicate` landed; the copy is
+  `saved_device_from` → `distinct_name` → `saved_device_to_shared`, through one new `Rack::device_from_saved` that `devices_for`
+  now also uses, so a load, a recall and a copy cannot disagree about a field. `tests/rack.rs`: 32 pass, including
+  `a_duplicate_carries_everything_the_file_keeps_of_its_source` (device for device apart from number and name, on the rack's
+  tempo cell, published, selection unmoved), `a_duplicate_of_a_duplicate_is_named_by_the_one_name_rule` (`ACID 1 (2)`,
+  `ACID 1 (3)`, `ACID 1 (2) (2)`) and the two refusals (`AtCapacity` leaves the rack unchanged; `NoSuchDevice` moves nothing).
+  Workspace 1049 pass; clippy `-D warnings` and `fmt --check` green. Ruling: the copy takes the source's **decoded** kit by
+  `Arc` (`set_kit`) before `main` decodes it — the file's mapping cannot carry samples — so it sounds like its source on the
+  frame it lands and Review focus 2's proof exists at the rack level; safe because every kit edit deep-clones and swaps.

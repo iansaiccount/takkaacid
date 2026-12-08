@@ -6,6 +6,7 @@
 use acid_app::device::{
     AddError, Device, DeviceKind, MAX_DEVICES, Rack, RemoveError, Scheme, Transport,
 };
+use acid_app::midi::route::{Channel, Ports, Role};
 use acid_app::persist;
 use acid_core::bank::PatternBank;
 
@@ -755,4 +756,113 @@ fn a_rack_through_a_document_is_the_rack_it_was() {
         before,
         "device for device"
     );
+}
+
+/// A copy is the machine the file describes, whole.
+///
+/// The source is made unlike its neighbours in every field the file holds, so a copy that drops one is visible, and the copy
+/// is read back through `saved_device_from` — the same mapping the rack builds it from, which is why a fourth field list
+/// cannot creep in.
+#[test]
+fn a_duplicate_carries_everything_the_file_keeps_of_its_source() {
+    let mut document = three_devices();
+    {
+        let source = &mut document.devices[1];
+        source.scheme = Scheme::FestivalCitrus.name().to_string();
+        source.inputs.ports = Ports::Named(vec!["Keystation".to_string()]);
+        source.inputs.channel = Channel::One(3);
+        source.inputs.role = Role::ControlOnly;
+        source.knobs.cutoff = 0.31;
+        source.knobs.volume = 0.42;
+        source.swing = 0.37;
+        source.cc_map[0] = 64;
+        source.bank.select(5);
+    }
+    let mut rack = Rack::from_saved(&document);
+    // A kit's samples are `main`'s to decode, so a machine's kit name is put on the live state — which is what a save reads,
+    // and what a copy must carry into the file.
+    rack.select(1);
+    let mut kit = (*rack.device().state.kit()).clone();
+    kit.name = "909".to_string();
+    rack.device_mut().state.adopt_kit(kit);
+
+    let index = rack
+        .duplicate(1)
+        .expect("room for a copy of the second machine");
+    assert_eq!(index, 3, "the copy lands last");
+    assert_eq!(rack.devices().len(), 4);
+    assert_eq!(rack.selected(), 1, "the rack does not take the selection");
+
+    let source = persist::saved_device_from(&rack.devices()[1]);
+    assert_eq!(
+        source.kit.as_deref(),
+        Some("909"),
+        "the source's kit name is what a save reads"
+    );
+    let copy = persist::saved_device_from(&rack.devices()[index]);
+    assert_eq!(copy.number, 4, "numbered from the high-water mark");
+    assert_eq!(copy.name, "SECOND (2)", "the name rule, and nothing else");
+    assert_eq!(copy.kind, "DRUMS", "the copy is the same kind of machine");
+    let mut expected = source.clone();
+    expected.number = copy.number;
+    expected.name = copy.name.clone();
+    assert_eq!(
+        copy, expected,
+        "device for device, apart from number and name"
+    );
+
+    // Its own engine, on the rack's one clock, and published: two machines, not one state.
+    assert!(!std::sync::Arc::ptr_eq(
+        &rack.devices()[1].state,
+        &rack.devices()[index].state
+    ));
+    assert!(std::sync::Arc::ptr_eq(
+        &rack.devices()[index].state.tempo_bpm,
+        &rack.tempo_cell()
+    ));
+    let held = rack.hold();
+    assert_eq!(held.slots.len(), 4);
+    assert!(std::sync::Arc::ptr_eq(
+        &held.slots[index],
+        &rack.devices()[index].state
+    ));
+}
+
+/// One name rule, and a copy of a copy is what it says.
+#[test]
+fn a_duplicate_of_a_duplicate_is_named_by_the_one_name_rule() {
+    let mut rack = one();
+    let second = rack.duplicate(0).expect("room for a second");
+    assert_eq!(rack.devices()[second].name, "ACID 1 (2)");
+    let third = rack.duplicate(0).expect("room for a third");
+    assert_eq!(rack.devices()[third].name, "ACID 1 (3)");
+    let fourth = rack.duplicate(second).expect("room for a fourth");
+    assert_eq!(
+        rack.devices()[fourth].name,
+        "ACID 1 (2) (2)",
+        "a copy of a copy is not ACID 1 (3): that would be a second naming rule"
+    );
+}
+
+/// The two refusals: a full rack, and an index the rack was a frame behind on.
+#[test]
+fn a_full_rack_refuses_a_copy_and_a_stale_index_changes_nothing() {
+    let mut rack = Rack::from_saved(&three_devices());
+    rack.duplicate(0).expect("the fourth seat");
+    let before = persist::rack_to_saved(&rack).devices;
+    assert_eq!(rack.devices().len(), MAX_DEVICES);
+    assert_eq!(
+        rack.duplicate(0),
+        Err(AddError::AtCapacity),
+        "four machines is the limit, as it is for a new one"
+    );
+    assert_eq!(
+        persist::rack_to_saved(&rack).devices,
+        before,
+        "a refusal changes nothing"
+    );
+
+    let mut rack = one();
+    assert_eq!(rack.duplicate(7), Err(AddError::NoSuchDevice));
+    assert_eq!(rack.devices().len(), 1, "and moves nothing either");
 }
