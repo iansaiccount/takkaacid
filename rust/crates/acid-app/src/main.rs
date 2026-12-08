@@ -947,6 +947,19 @@ impl TakkaApp {
     /// The match is written out in full because `Request` is a catalogue — a new request must fail to compile here — and
     /// because `Rack::add`'s refusal has to be said somewhere: the panel cannot see the rack, so `main` is the only place
     /// that can tell the player the rack is full.
+    /// The panel now shows a different machine than it did: adopt that device's pattern, spend the bank file, and drop a held
+    /// controller swap.
+    ///
+    /// One function because four arms arrive this way — a cell click, a new device, a duplicate, and the machine a drag moved —
+    /// and each has to do all of it or none: `bank_file` is about one device's bank and cannot outlive the device it named, and
+    /// a pattern request belongs to the device it was asked of, not to the one now on screen. The display follows the arriving
+    /// device's own bank but not its pattern's first step: the step the hand was on comes back from the panel's edit slots in
+    /// `draw_panel` on the next frame, so resetting it here would save the *leaving* device at step 1.
+    fn switched_device(&mut self) {
+        panel_ui::pattern_swap::switched(&mut self.panel, self.rack.state(), self.rack.bank());
+        self.pending_pattern = None;
+    }
+
     fn apply_device_request(&mut self) {
         let Some(request) = self.panel.device_request.take() else {
             return;
@@ -954,18 +967,7 @@ impl TakkaApp {
         match request {
             device::Request::Select(index) => {
                 if self.rack.select(index) {
-                    // `bank_file` is about one device's bank, so it cannot outlive the selection it was about — and the
-                    // display follows the device's own bank but not its pattern's first step: the step the hand was on comes
-                    // back from this panel's edit slots in `draw_panel` on the next frame, so resetting it here would save
-                    // the *leaving* device at step 1. One function, because a select, an add and a duplicate all change
-                    // which machine the panel shows.
-                    panel_ui::pattern_swap::switched(
-                        &mut self.panel,
-                        self.rack.state(),
-                        self.rack.bank(),
-                    );
-                    // A swap a controller asked for belongs to the device it was asked of, not to the one now on screen.
-                    self.pending_pattern = None;
+                    self.switched_device();
                 } else {
                     // Only the keyboard can name a device the rack does not hold: `Ctrl+3` on a two-device rack. A cell
                     // click cannot, because the cell was drawn for a device that was there. Saying so beats a dead key.
@@ -981,13 +983,7 @@ impl TakkaApp {
             device::Request::Add(kind) => match self.rack.add(kind) {
                 Ok(index) => {
                     self.rack.select(index);
-                    panel_ui::pattern_swap::switched(
-                        &mut self.panel,
-                        self.rack.state(),
-                        self.rack.bank(),
-                    );
-                    // A held swap belonged to the device that was on screen, not to the new one.
-                    self.pending_pattern = None;
+                    self.switched_device();
                     let name = self.rack.device().name.clone();
                     // The rack is what a save writes, so a device added here is a change to the document: the next save
                     // carries it, and the lamp says one is due.
@@ -1060,13 +1056,7 @@ impl TakkaApp {
                 match self.rack.duplicate(index) {
                     Ok(copy) => {
                         self.rack.select(copy);
-                        panel_ui::pattern_swap::switched(
-                            &mut self.panel,
-                            self.rack.state(),
-                            self.rack.bank(),
-                        );
-                        // A held swap belonged to the device that was on screen, not to the copy.
-                        self.pending_pattern = None;
+                        self.switched_device();
                         let name = self.rack.device().name.clone();
                         // The card opens on the copy, so the name the rack landed on is the one the player sees.
                         self.panel.open_device_card(copy);
@@ -1079,6 +1069,30 @@ impl TakkaApp {
                     }
                     // The card was a frame behind a removal: nothing to copy, and nothing worth saying.
                     Err(device::AddError::NoSuchDevice) => {}
+                }
+            }
+
+            // A drag on the strip, released. The panel carries the machine's **number** because the cell it started on may name
+            // a slot that has moved by the time the hand lets go; a number the rack no longer holds moves nothing at all.
+            device::Request::MoveDevice { number, to } => {
+                if let Some(from) = self
+                    .rack
+                    .devices()
+                    .iter()
+                    .position(|one| one.number == number)
+                {
+                    // The panel follows the machine that moved, which is the whole point of dragging it. When it was already
+                    // the one showing, nothing about the panel changed and nothing in it is spent: dragging the cell you are
+                    // on is not a device switch.
+                    let was_on_the_panel = self.rack.selected() == from;
+                    if from != to && self.rack.move_device(from, to) {
+                        self.rack.select(to);
+                        if !was_on_the_panel {
+                            self.switched_device();
+                        }
+                        // Strip order is what a save writes, so a reorder is a change to the document.
+                        self.panel.dirty = true;
+                    }
                 }
             }
             // The question is the card's own state — `armed_remove` is the two-click switch CLEAR uses — so there is nothing

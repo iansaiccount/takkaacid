@@ -3,7 +3,7 @@
 use acid_app::device::Request;
 use acid_app::state::SharedState;
 use acid_app::ui::layout::{layout, strip_add_rect, strip_cells};
-use acid_app::ui::strip::{StripCell, mute_rect};
+use acid_app::ui::strip::{StripCell, StripDrag, caret_rect, mute_rect};
 use acid_app::ui::{PanelState, draw_panel};
 use eframe::egui::{
     Context, Event, FullOutput, Modifiers, PointerButton, Pos2, RawInput, Rect, vec2,
@@ -57,6 +57,21 @@ fn click(ctx: &Context, panel: &mut PanelState, shared: &SharedState, at: Pos2) 
     run(ctx, panel, shared, vec![Event::PointerMoved(at)]);
     run(ctx, panel, shared, vec![button(true)]);
     run(ctx, panel, shared, vec![button(false)]);
+}
+
+/// A drag on the strip, in the frames egui needs: the pointer at the cell, the press, the pointer at the target, the release.
+/// egui decides "drag" by movement, so a press and release in one place is a click and not a drag.
+fn drag(ctx: &Context, panel: &mut PanelState, shared: &SharedState, from: Pos2, to: Pos2) {
+    let button = |pos: Pos2, pressed: bool| Event::PointerButton {
+        pos,
+        button: PointerButton::Primary,
+        pressed,
+        modifiers: Modifiers::default(),
+    };
+    run(ctx, panel, shared, vec![Event::PointerMoved(from)]);
+    run(ctx, panel, shared, vec![button(from, true)]);
+    run(ctx, panel, shared, vec![Event::PointerMoved(to)]);
+    run(ctx, panel, shared, vec![button(to, false)]);
 }
 
 #[test]
@@ -190,6 +205,25 @@ fn painted(output: &FullOutput) -> (Vec<(Rect, eframe::egui::Color32)>, Vec<Rect
         walk(&clipped.shape, &mut filled, &mut stroked);
     }
     (filled, stroked)
+}
+
+/// Every line the frame drew, with its stroke: the strip's drop marker is a stroke, and no fill would say it was there.
+fn lines(output: &FullOutput) -> Vec<([Pos2; 2], eframe::egui::Stroke)> {
+    use eframe::egui::Shape;
+
+    fn walk(shape: &Shape, found: &mut Vec<([Pos2; 2], eframe::egui::Stroke)>) {
+        match shape {
+            Shape::LineSegment { points, stroke } => found.push((*points, *stroke)),
+            Shape::Vec(shapes) => shapes.iter().for_each(|shape| walk(shape, found)),
+            _ => {}
+        }
+    }
+
+    let mut found = Vec::new();
+    for clipped in &output.shapes {
+        walk(&clipped.shape, &mut found);
+    }
+    found
 }
 
 /// The selected cell wears the accent border and its neighbour does not; a running device's lamp is lit and a stopped one's
@@ -348,4 +382,224 @@ fn the_strip_cell_wears_its_own_devices_colours() {
         Some(theme::palette(Scheme::AmbientMoss).panel),
         "and a themed device's cell wears that theme, whatever the panel is showing"
     );
+}
+
+/// The drag carries the machine's **number**: the cell is keyed by its index, which a removal moves, and the number is what
+/// `main` can still find when the hand lets go.
+#[test]
+fn dragging_a_cell_to_the_front_asks_to_move_that_device() {
+    let state = SharedState::new();
+    let mut panel = panel_of(&[
+        ("FIRST", false, false),
+        ("SECOND", false, false),
+        ("THIRD", false, false),
+    ]);
+    let ctx = Context::default();
+    run(&ctx, &mut panel, &state, vec![]);
+    let cells = strip_cells(layout(screen()).strip, 3);
+
+    drag(
+        &ctx,
+        &mut panel,
+        &state,
+        cells[2].center(),
+        cells[0].center(),
+    );
+    assert_eq!(
+        panel.device_request,
+        Some(Request::MoveDevice { number: 3, to: 0 }),
+        "the third machine, by number, to the first slot"
+    );
+    assert_eq!(panel.strip_drag, None, "the release ends the drag");
+}
+
+/// The drag is readable while it is up: the machine it carries and the cell it is over, and nothing is asked until it lands.
+#[test]
+fn the_drag_holds_the_devices_number_and_the_cell_it_is_over() {
+    let state = SharedState::new();
+    let mut panel = panel_of(&[
+        ("FIRST", false, false),
+        ("SECOND", false, false),
+        ("THIRD", false, false),
+    ]);
+    let ctx = Context::default();
+    run(&ctx, &mut panel, &state, vec![]);
+    let cells = strip_cells(layout(screen()).strip, 3);
+    let button = |pos: Pos2, pressed: bool| Event::PointerButton {
+        pos,
+        button: PointerButton::Primary,
+        pressed,
+        modifiers: Modifiers::default(),
+    };
+
+    run(
+        &ctx,
+        &mut panel,
+        &state,
+        vec![Event::PointerMoved(cells[1].center())],
+    );
+    run(
+        &ctx,
+        &mut panel,
+        &state,
+        vec![button(cells[1].center(), true)],
+    );
+    run(
+        &ctx,
+        &mut panel,
+        &state,
+        vec![Event::PointerMoved(cells[0].center())],
+    );
+
+    assert_eq!(
+        panel.strip_drag,
+        Some(StripDrag { number: 2, over: 0 }),
+        "the second cell's number, over the first cell — a number, not the index the cell is keyed by"
+    );
+    assert_eq!(
+        panel.device_request, None,
+        "nothing is asked until the hand lets go"
+    );
+}
+
+/// A press that does not move is still a click, and a drag released where it started is not a move.
+#[test]
+fn a_press_that_does_not_move_is_a_click_and_a_drag_that_lands_where_it_started_asks_nothing() {
+    let state = SharedState::new();
+    let mut panel = panel_of(&[("FIRST", false, false), ("SECOND", false, false)]);
+    let ctx = Context::default();
+    run(&ctx, &mut panel, &state, vec![]);
+    let cells = strip_cells(layout(screen()).strip, 2);
+
+    click(&ctx, &mut panel, &state, cells[1].center());
+    assert_eq!(panel.device_request, Some(Request::Select(1)));
+    assert_eq!(panel.strip_drag, None, "a click is not a drag");
+
+    panel.device_request = None;
+    // A drag that moves away and comes back: the release lands on the machine's own slot, so there is nothing to ask. A press
+    // and release in one place never moves, so egui answers it as the click above rather than as this.
+    let button = |pos: Pos2, pressed: bool| Event::PointerButton {
+        pos,
+        button: PointerButton::Primary,
+        pressed,
+        modifiers: Modifiers::default(),
+    };
+    run(
+        &ctx,
+        &mut panel,
+        &state,
+        vec![Event::PointerMoved(cells[1].center())],
+    );
+    run(
+        &ctx,
+        &mut panel,
+        &state,
+        vec![button(cells[1].center(), true)],
+    );
+    run(
+        &ctx,
+        &mut panel,
+        &state,
+        vec![Event::PointerMoved(cells[0].center())],
+    );
+    run(
+        &ctx,
+        &mut panel,
+        &state,
+        vec![Event::PointerMoved(cells[1].center())],
+    );
+    run(
+        &ctx,
+        &mut panel,
+        &state,
+        vec![button(cells[1].center(), false)],
+    );
+    assert_eq!(
+        panel.device_request, None,
+        "a drag that lands on its own cell asks nothing"
+    );
+    assert_eq!(panel.strip_drag, None);
+}
+
+/// `MUTE` and the caret are click-only and registered after the cell, so a press on one is theirs and moves no machine.
+#[test]
+fn a_drag_that_starts_on_the_mute_key_or_the_caret_moves_nothing() {
+    let state = SharedState::new();
+    let mut panel = panel_of(&[("FIRST", false, false), ("SECOND", false, false)]);
+    let ctx = Context::default();
+    run(&ctx, &mut panel, &state, vec![]);
+    let cells = strip_cells(layout(screen()).strip, 2);
+
+    for start in [mute_rect(cells[1]).center(), caret_rect(cells[0]).center()] {
+        panel.device_request = None;
+        drag(&ctx, &mut panel, &state, start, cells[0].center());
+        assert_eq!(
+            panel.device_request, None,
+            "nothing was dragged from {start:?}"
+        );
+        assert_eq!(panel.strip_drag, None);
+    }
+}
+
+/// While a drag is up, a line names the slot the machine would land in — read back from the paint, because the marker is a
+/// stroke and nothing else about the frame says it is there.
+#[test]
+fn a_drag_paints_a_marker_where_the_machine_would_land() {
+    use acid_app::ui::layout::scale;
+    use acid_app::ui::strip::drop_marker;
+    use acid_app::ui::theme;
+
+    let state = SharedState::new();
+    let mut panel = panel_of(&[
+        ("FIRST", false, false),
+        ("SECOND", false, false),
+        ("THIRD", false, false),
+    ]);
+    // SECOND, the second cell, is being carried over the first.
+    panel.strip_drag = Some(StripDrag { number: 2, over: 0 });
+
+    let ctx = Context::default();
+    let output = run(&ctx, &mut panel, &state, vec![]);
+    let cells = strip_cells(layout(screen()).strip, 3);
+    let s = scale(screen());
+    let want = drop_marker(&cells, 1, 0, s).expect("a marker toward the front");
+    let landing = theme::palette(panel.strip.cells[0].scheme).led_accent;
+
+    let drawn = lines(&output);
+    assert!(
+        drawn.iter().any(|(points, stroke)| {
+            (points[0].x - want[0].x).abs() < 0.5
+                && (points[0].y - want[0].y).abs() < 0.5
+                && (points[1].y - want[1].y).abs() < 0.5
+                && stroke.color == landing
+                && (stroke.width - 2.0 * s).abs() < 0.01
+        }),
+        "the marker the helper names is drawn: {drawn:?}"
+    );
+}
+
+/// A card is modal by design, and the drag has to respect it: a press-and-move over the dimmed strip behind an open card moves
+/// nothing, so a card can never describe one machine while a gesture changes the list under it.
+#[test]
+fn a_drag_behind_an_open_card_moves_nothing() {
+    let state = SharedState::new();
+    let mut panel = panel_of(&[("FIRST", false, false), ("SECOND", false, false)]);
+    panel.device_card.open = Some(0);
+    let ctx = Context::default();
+    run(&ctx, &mut panel, &state, vec![]);
+    assert!(panel.a_card_is_up(), "the device card is up");
+    let cells = strip_cells(layout(screen()).strip, 2);
+
+    drag(
+        &ctx,
+        &mut panel,
+        &state,
+        cells[1].center(),
+        cells[0].center(),
+    );
+    assert_eq!(
+        panel.device_request, None,
+        "the card swallows the gesture, as it swallows a click"
+    );
+    assert_eq!(panel.strip_drag, None);
 }

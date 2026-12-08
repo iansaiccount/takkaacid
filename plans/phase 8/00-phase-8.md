@@ -34,12 +34,14 @@ Rounds live here as `NN-topic.md`, one per round, in the shape the earlier phase
   [`2026-11-25-the-card-as-a-browser-design.md`](../../docs/superpowers/specs/2026-11-25-the-card-as-a-browser-design.md).
 - [`04-duplicate-a-device`](04-duplicate-a-device.md) — `Rack::duplicate`, built from the source's own `SavedDevice`, so a copy needs
   no fourth description of a machine; a `DUPLICATE` key on the device card's second key row (the arithmetic says a fourth key cannot
-  join the first); `AddError::NoSuchDevice` beside `AtCapacity`. The copy's kit is decoded by `main` from the source's kit name,
-  because a kit's samples are not in the file's mapping. **Planned, not started.**
-- **05 — drag to reorder devices.** Named, not yet planned. `Rack::move_device`, the strip's cell gaining `click_and_drag` on
-  its existing id, the dragged device remembered by number, the selection following it. The file needs no change: it is
-  already strip order.
-- [`06-cards-explain-themselves`](06-cards-explain-themselves.md) — **in flight on `phase-8-round-06`.** The one round
+  join the first); `AddError::NoSuchDevice` beside `AtCapacity`. The copy carries the source's decoded kit table through
+  `adopt_kit` — the load path's seam — so no sample rate is needed and `main` re-decodes nothing. **Done, in PR #20.**
+- [`05-drag-to-reorder`](05-drag-to-reorder.md) — **done, in PR #21.** A drag on a strip cell moves that machine to the slot it
+  is let go on: `Rack::move_device` keeping the selection on the device it was showing, the cell's existing index-keyed id
+  gaining a drag sense, the drag carrying the device's **number** (`PanelState::strip_drag`) for `main` to resolve, and the
+  panel following the machine that moved. The lifted cell is a stroke and the destination a marker line; a card being up is
+  modal, so a drag behind one moves nothing. The file needs no change: it is already strip order.
+- [`06-cards-explain-themselves`](06-cards-explain-themselves.md) — **done, in PR #17.** The one round
   here that is not about a document: every key on every card explains itself on hover, and the keys whose effect depends on state
   the player cannot see say *which* — `SAVE BANK` names the bank. The panel already does this everywhere else (knobs, transport,
   tape, strip, settings, drum face) from one catalogue; no card does. The catalogue grows by seventeen entries, and the strip's
@@ -56,8 +58,8 @@ recorded in its last sections. The plans argue from it; where they disagree, the
 line current, and a commit. The review is of the branch at the pull request, by a subagent that wrote none of it
 (`AGENTS.md`).
 
-**State: rounds 01, 02 and 03 complete and merged in PR #15 and PR #16; round 04 planned; round 05 named, not yet planned; round 06
-in flight on `phase-8-round-06`.**
+**State: rounds 01, 02, 03, 04 and 06 are complete and merged (PR #15, #16, #17 and #20). Round 05 is in PR #21 — reviewed
+and fixed, awaiting the merge. After it every round of this phase is built, and what is left is the player's ear check.**
 
 **What phase 8 does not do**, and where each is recorded: merging a saved rack into the open one (the player chose replace —
 spec's Non-goals); a rack file that carries tempo, song name or panel state; remembering a rack file's name across a restart

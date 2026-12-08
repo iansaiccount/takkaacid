@@ -881,3 +881,88 @@ fn a_full_rack_refuses_a_copy_and_a_stale_index_changes_nothing() {
     assert_eq!(rack.duplicate(7), Err(AddError::NoSuchDevice));
     assert_eq!(rack.devices().len(), 1, "and moves nothing either");
 }
+
+/// A reorder is the order of the machines and nothing else: every number, name, colour and route stays on its own device.
+#[test]
+fn a_reorder_moves_the_device_and_leaves_its_identity_alone() {
+    let mut rack = Rack::from_saved(&three_devices());
+    let before = persist::rack_to_saved(&rack).devices;
+
+    assert!(
+        rack.move_device(2, 0),
+        "the third machine moves to the front"
+    );
+
+    let names: Vec<&str> = rack.devices().iter().map(|one| one.name.as_str()).collect();
+    assert_eq!(names, ["THIRD", "FIRST", "SECOND"]);
+    let numbers: Vec<usize> = rack.devices().iter().map(|one| one.number).collect();
+    assert_eq!(numbers, [3, 1, 2], "nothing is renumbered by a reorder");
+    let after = persist::rack_to_saved(&rack).devices;
+    assert_eq!(
+        after,
+        vec![before[2].clone(), before[0].clone(), before[1].clone()],
+        "the same three machines, device for device, in a new order"
+    );
+}
+
+/// The panel stays on the device it was showing, wherever that device now sits — a selection follows a machine, not a slot.
+#[test]
+fn a_reorder_keeps_the_panel_on_the_device_it_was_showing() {
+    let mut rack = Rack::from_saved(&three_devices());
+    assert!(rack.select(1), "the panel shows SECOND");
+    assert!(rack.move_device(2, 0));
+
+    assert_eq!(rack.selected(), 2, "SECOND is the third cell now");
+    assert_eq!(rack.device().name, "SECOND");
+}
+
+/// The bus is the order the mixer plays, so a reorder republishes it.
+#[test]
+fn a_reorder_publishes_the_bus_in_the_new_order() {
+    let mut rack = Rack::from_saved(&three_devices());
+    assert!(rack.move_device(0, 2));
+
+    let held = rack.hold();
+    assert_eq!(held.slots.len(), 3);
+    assert_eq!(held.routes.len(), 3);
+    for (slot, device) in held.slots.iter().zip(rack.devices()) {
+        assert!(
+            std::sync::Arc::ptr_eq(slot, &device.state),
+            "the bus lists the machines in the order they are now in"
+        );
+    }
+}
+
+/// A slot that is not there, and a move that goes nowhere: the one refusal, and the one no-op, both leave the rack as it was.
+#[test]
+fn a_reorder_of_a_slot_that_is_not_there_changes_nothing() {
+    let mut rack = Rack::from_saved(&three_devices());
+    let before = persist::rack_to_saved(&rack).devices;
+
+    assert!(!rack.move_device(0, 3), "there is no fourth cell");
+    assert!(!rack.move_device(3, 0));
+    assert!(!rack.move_device(9, 0));
+    assert_eq!(persist::rack_to_saved(&rack).devices, before);
+    assert_eq!(rack.selected(), 0);
+
+    assert!(
+        rack.move_device(1, 1),
+        "a move onto the slot it already sits in is done, not refused"
+    );
+    assert_eq!(persist::rack_to_saved(&rack).devices, before);
+}
+
+/// Strip order is all a save reads: a reordered rack goes out through the file's own mapping and comes back in its new order.
+#[test]
+fn a_reordered_rack_saves_and_reopens_in_its_new_order() {
+    let mut rack = Rack::from_saved(&three_devices());
+    assert!(rack.move_device(0, 2), "FIRST goes to the back");
+
+    let reopened = Rack::from_saved(&persist::rack_to_saved(&rack));
+    let names: Vec<&str> = reopened
+        .devices()
+        .iter()
+        .map(|one| one.name.as_str())
+        .collect();
+    assert_eq!(names, ["SECOND", "THIRD", "FIRST"]);
+}

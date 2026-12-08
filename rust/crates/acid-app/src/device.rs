@@ -373,6 +373,10 @@ pub enum Request {
     /// A copy of this device: the card's `DUPLICATE`. The rack places it last under a name it makes distinct and carries the
     /// source's decoded kit, so nothing here needs a sample rate.
     Duplicate(usize),
+
+    /// A drag on the strip, released: move the device `number` to the slot `to`. The **number** rather than an index, because
+    /// the cell the drag started on may name a slot that has moved by the time the hand lets go.
+    MoveDevice { number: usize, to: usize },
 }
 
 /// A list of devices, the one the panel is showing, and what the other threads read.
@@ -534,7 +538,7 @@ impl Rack {
         Arc::clone(&self.bus)
     }
 
-    /// Publish the device list. Adding or removing a device ends here; a selection does not, because nothing but the panel
+    /// Publish the device list. Adding, removing or moving a device ends here; a selection does not, because nothing but the panel
     /// draws one. An `ArcSwap::store` never blocks a reader.
     pub fn publish(&self) {
         // Built in one pass, so the two lists cannot drift: every reader assumes `routes[i]` belongs to `slots[i]`.
@@ -668,6 +672,31 @@ impl Rack {
         }
         self.publish();
         Ok(())
+    }
+
+    /// Move the device at `from` so it sits at `to`. Numbers, names and everything else travel with it; the panel stays on the
+    /// device it was showing; the bus is republished in the new order. Out of range answers false and changes nothing.
+    ///
+    /// The selection is kept by **number**, because it follows a machine and not a slot: a move that crosses the device on the
+    /// panel shifts that device's index, and dragging the third cell to the front must leave that machine on the panel. A move
+    /// onto the slot the device already sits in is done, and changes nothing.
+    pub fn move_device(&mut self, from: usize, to: usize) -> bool {
+        if from >= self.devices.len() || to >= self.devices.len() {
+            return false;
+        }
+        if from == to {
+            return true;
+        }
+        let showing = self.devices[self.selected].number;
+        let device = self.devices.remove(from);
+        self.devices.insert(to, device);
+        self.selected = self
+            .devices
+            .iter()
+            .position(|device| device.number == showing)
+            .unwrap_or(self.selected);
+        self.publish();
+        true
     }
 
     /// Give a device a name of its own, and answer the name it landed on.

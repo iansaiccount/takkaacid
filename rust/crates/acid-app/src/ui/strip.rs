@@ -35,8 +35,49 @@ pub struct Strip {
     pub selected: usize,
 }
 
+/// The drag on the strip while one is up: the **number** of the machine being carried, and the cell it is over now.
+///
+/// A drag outlives the frame that started it, so it cannot hold a cell index: a removal moves every index after its own, and
+/// the number is the identity that does not move. `main` is what resolves it against the rack, and it does that only when the
+/// hand lets go.
+#[derive(Copy, Clone, PartialEq, Eq, Debug)]
+pub struct StripDrag {
+    pub number: usize,
+    pub over: usize,
+}
+
 /// A cell's padding, as a fraction of its height, so the strip's geometry is the same at every scale.
 const PAD: f32 = 0.16;
+
+/// Whether `at` is on one of the cell's own keys: `MUTE`, or the caret on the selected cell.
+///
+/// Both are click-only and are registered after the cell, so a click on one is theirs — but egui hands a *drag* to any widget
+/// under the pointer that has a drag sense, so the cell has to ask this before it picks a machine up.
+fn on_a_key(cell: Rect, selected: bool, at: Pos2) -> bool {
+    mute_rect(cell).contains(at) || (selected && caret_rect(cell).contains(at))
+}
+
+/// The marker line a drag paints, from the strip's cells as they are this frame: the vertical stroke at the near edge of the
+/// cell the machine is over, or `None` when the drag would change nothing.
+///
+/// Moving toward the front means landing *before* the cell it is over, so the line is that cell's left edge; moving toward the
+/// back means landing *after* it, so the line is its right edge. The stroke runs `3 * s` past the cell at each end, so it reads
+/// against the shelf it is drawn on rather than only against the cell.
+pub fn drop_marker(cells: &[Rect], from: usize, over: usize, s: f32) -> Option<[Pos2; 2]> {
+    if from == over || from >= cells.len() {
+        return None;
+    }
+    let target = *cells.get(over)?;
+    let x = if over < from {
+        target.left()
+    } else {
+        target.right()
+    };
+    Some([
+        Pos2::new(x, target.top() - 3.0 * s),
+        Pos2::new(x, target.bottom() + 3.0 * s),
+    ])
+}
 
 /// The play lamp: between the name and the MUTE key, vertically centred. A circle, because the face may not use a font
 /// glyph for "this one is running".
@@ -97,10 +138,8 @@ pub fn paint(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, s: f32, p: &
     }
 
     let font = theme::legend(11.0 * s);
-    for (index, cell_rect) in layout::strip_cells(area, state.strip.cells.len())
-        .into_iter()
-        .enumerate()
-    {
+    let cells = layout::strip_cells(area, state.strip.cells.len());
+    for (index, cell_rect) in cells.iter().copied().enumerate() {
         let Some(cell) = state.strip.cells.get(index).cloned() else {
             continue;
         };
@@ -151,9 +190,67 @@ pub fn paint(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, s: f32, p: &
         let response = ui.interact(
             cell_rect,
             ui.scope_id().with(format!("device-cell-{index}")),
-            Sense::click(),
+            Sense::click_and_drag(),
         );
         tips::hover(&response, state.help(), tips::Control::DeviceCell);
+        if response.drag_stopped() {
+            // Where the hand let go, read from this frame's cells: a release above or below the strip keeps the last cell it
+            // was over, and a release on the machine's own slot asks nothing at all.
+            let at = ui.input(|input| input.pointer.interact_pos());
+            if let Some(drag) = state.strip_drag.take() {
+                let over = at
+                    .and_then(|at| cells.iter().position(|rect| rect.contains(at)))
+                    .unwrap_or(drag.over);
+                let from = state
+                    .strip
+                    .cells
+                    .iter()
+                    .position(|cell| cell.number == drag.number);
+                if from != Some(over) {
+                    state.device_request = Some(Request::MoveDevice {
+                        number: drag.number,
+                        to: over,
+                    });
+                }
+            }
+        } else if response.drag_started() {
+            // The pressed cell's **number**: a removal between the press and the release moves every index after its own, and
+            // the number is the identity that survives it. A press on `MUTE` or the caret belongs to that key — egui hands a
+            // drag to any widget under the pointer that has a drag sense, so the cell has to say which part of itself a press
+            // landed on.
+            // The press, not where the pointer is now: egui starts a drag once the pointer has *moved*, so by this frame the
+            // pointer may already be over another cell — and which part of the cell the hand pressed is the press's answer.
+            let press = ui
+                .input(|input| input.pointer.press_origin())
+                .unwrap_or(cell_rect.center());
+            // A card is modal by design: its shield wins the click, and a drag has to be refused here or it would reach the
+            // rack behind a card — and the card is keyed by an index that a reorder changes under it.
+            if !state.a_card_is_up() && !on_a_key(cell_rect, selected, press) {
+                let at = ui
+                    .input(|input| input.pointer.interact_pos())
+                    .unwrap_or(press);
+                let over = cells
+                    .iter()
+                    .position(|rect| rect.contains(at))
+                    .unwrap_or(index);
+                state.strip_drag = Some(StripDrag {
+                    number: cell.number,
+                    over,
+                });
+            }
+        } else if response.dragged() {
+            // A card opening mid-drag (F1–F3 on the keyboard) ends the gesture rather than letting it run on behind a shield.
+            if state.a_card_is_up() {
+                state.strip_drag = None;
+            } else {
+                let over = ui
+                    .input(|input| input.pointer.interact_pos())
+                    .and_then(|at| cells.iter().position(|rect| rect.contains(at)));
+                if let (Some(over), Some(drag)) = (over, state.strip_drag.as_mut()) {
+                    drag.over = over;
+                }
+            }
+        }
         if response.clicked() {
             state.device_request = Some(Request::Select(index));
         }
@@ -193,6 +290,33 @@ pub fn paint(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, s: f32, p: &
             if response.clicked() {
                 state.device_request = Some(Request::Open(index));
             }
+        }
+    }
+
+    // A drag in progress: the machine it carries lifts out of the shelf, and a line says the slot it would land in. Both are
+    // strokes in the colours of the cells they are about, because the strip's cells wear their own devices' schemes.
+    let drag = state.strip_drag;
+    let from = drag.and_then(|drag| {
+        state
+            .strip
+            .cells
+            .iter()
+            .position(|cell| cell.number == drag.number)
+    });
+    if let (Some(drag), Some(from)) = (drag, from) {
+        let lifted = theme::palette(state.strip.cells[from].scheme);
+        ui.painter().rect_stroke(
+            cells[from],
+            3.0 * s,
+            egui::Stroke::new(2.0 * s, lifted.led_accent),
+            egui::StrokeKind::Inside,
+        );
+        if let Some([top, bottom]) = drop_marker(&cells, from, drag.over, s) {
+            let landing = theme::palette(state.strip.cells[drag.over].scheme);
+            ui.painter().line_segment(
+                [top, bottom],
+                egui::Stroke::new(2.0 * s, landing.led_accent),
+            );
         }
     }
 
@@ -266,5 +390,51 @@ mod tests {
             assert!(name_rect(cells[0]).width() > 0.0, "a cell needs a name");
             assert!(cells[0].contains_rect(mute));
         }
+    }
+
+    /// The marker is the slot the machine would land in, and nothing at all when the drag would change nothing.
+    #[test]
+    fn a_drop_marker_names_the_edge_the_machine_would_land_on() {
+        let cells = layout::strip_cells(area(), 3);
+
+        assert!(
+            drop_marker(&cells, 1, 1, 1.0).is_none(),
+            "a drag that changes nothing has no marker"
+        );
+        assert!(
+            drop_marker(&cells, 0, 3, 1.0).is_none(),
+            "and neither has one past the strip"
+        );
+        assert!(drop_marker(&cells, 3, 0, 1.0).is_none());
+
+        let forward = drop_marker(&cells, 2, 0, 1.0).expect("toward the front");
+        assert_eq!(
+            forward[0].x,
+            cells[0].left(),
+            "it lands before the cell it is over"
+        );
+        assert!(
+            forward[0].y < cells[0].top(),
+            "the stroke runs past the cell"
+        );
+        assert!(forward[1].y > cells[0].bottom());
+
+        let back = drop_marker(&cells, 0, 2, 1.0).expect("toward the back");
+        assert_eq!(
+            back[0].x,
+            cells[2].right(),
+            "it lands after the cell it is over"
+        );
+    }
+
+    /// A press on `MUTE` or the caret is that key's, and a press anywhere else in the cell is the machine's.
+    #[test]
+    fn the_cells_own_keys_hold_their_own_presses() {
+        let cell = layout::strip_cells(area(), 2)[1];
+        assert!(on_a_key(cell, false, mute_rect(cell).center()));
+        assert!(!on_a_key(cell, false, caret_rect(cell).center()));
+        assert!(on_a_key(cell, true, caret_rect(cell).center()));
+        assert!(!on_a_key(cell, true, cell.left_center()));
+        assert!(!on_a_key(cell, true, cell.center()));
     }
 }

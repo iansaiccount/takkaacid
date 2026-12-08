@@ -154,6 +154,10 @@ pub struct PanelState {
     /// The strip: one cell per device, and which of them is on the panel. `main` fills it from the rack every frame, the
     /// way `pattern` is filled from the device's state, because the panel paints and never owns the list.
     pub strip: strip::Strip,
+    /// The drag on the strip while one is up: the machine it is carrying, by **number**, and the cell it is over. The strip
+    /// writes and reads it; `main` never does, because the move itself arrives as a `Request` when the hand lets go, exactly as
+    /// a cell click does.
+    pub strip_drag: Option<strip::StripDrag>,
     /// Which way round to paint the face: the selected device's scheme, filled by `main` every frame the way the strip is.
     /// The five cards ignore it — they are furniture, and stay black whatever the face does. The picker is the sixth surface
     /// over the panel and is furniture too.
@@ -253,6 +257,7 @@ impl Default for PanelState {
             scale: scale::Scale::default(),
             scale_knob: scale::scale_position(scale::Scale::default()),
             strip: strip::Strip::default(),
+            strip_drag: None,
             scheme: crate::device::Scheme::Black,
             device_request: None,
             device_card: device_card::Card::default(),

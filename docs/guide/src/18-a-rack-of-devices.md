@@ -18,6 +18,11 @@ A cell per device, left to right, then `+`. Each cell carries:
 Click a cell to put that device on the panel, or press `Ctrl+1` to `Ctrl+4`. The panel shows one device at a time; the strip is
 how you know which of them you are editing before you turn anything.
 
+**To reorder, drag a cell.** Press on a cell and move: it lifts out of the shelf, a line shows the slot it will land in, and
+letting go moves it in the rack — the panel follows that machine, and the next save writes the strip in its new order. Nothing
+is renumbered, so the bank, the kit, the colour and the routing travel with it. A drag that starts on `M` or on the caret is
+that key's, and letting go where you started asks for nothing.
+
 **Clicking a cell is not a piano key.** It changes what you are looking at, and nothing else: the device you left keeps
 playing, at its own tempo, with its own pattern.
 
