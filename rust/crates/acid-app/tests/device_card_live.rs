@@ -1392,6 +1392,10 @@ fn every_key_on_the_device_card_explains_itself() {
         (rows.scheme.center(), tips::Control::DeviceColour.tip().what),
         (rows.mute.center(), tips::Control::DeviceMute.tip().what),
         (rows.remove.center(), tips::Control::DeviceRemove.tip().what),
+        (
+            rows.duplicate.center(),
+            tips::Control::DeviceDuplicate.tip().what,
+        ),
         (rows.close.center(), tips::Control::CardClose.tip().what),
     ] {
         let seen = hovered(&mut panel, &state, at);
@@ -1422,6 +1426,27 @@ fn every_port_row_answers_with_the_same_tip() {
             "a port row says what ports are: {seen:?}"
         );
     }
+}
+
+#[test]
+fn duplicate_names_the_device_it_would_copy() {
+    let state = SharedState::new();
+    let mut panel = two_device_panel();
+    open_card(&mut panel, 1, &[]);
+    let name = panel.device_card.name.clone();
+    let rows = card_rows(&panel);
+
+    let seen = hovered(&mut panel, &state, rows.duplicate.center());
+    assert!(
+        seen.iter()
+            .any(|text| text.contains(tips::Control::DeviceDuplicate.tip().what)),
+        "DUPLICATE says what a copy is: {seen:?}"
+    );
+    assert!(
+        seen.iter()
+            .any(|text| text.contains(&format!("Makes a second {name}, last in the rack."))),
+        "and it names the machine it would copy: {seen:?}"
+    );
 }
 
 #[test]

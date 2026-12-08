@@ -322,6 +322,8 @@ pub struct BusState {
 pub enum AddError {
     /// [`MAX_DEVICES`] is already holding devices.
     AtCapacity,
+    /// There is no device at that index.
+    NoSuchDevice,
 }
 
 /// The rack refused to give up a device.
@@ -367,6 +369,10 @@ pub enum Request {
     AskRemove(usize),
     /// The second click on REMOVE: this device may go, unless it is the last one.
     ConfirmRemove(usize),
+
+    /// A copy of this device: the card's `DUPLICATE`. The rack places it last under a name it makes distinct and carries the
+    /// source's decoded kit, so nothing here needs a sample rate.
+    Duplicate(usize),
 }
 
 /// A list of devices, the one the panel is showing, and what the other threads read.
@@ -499,22 +505,28 @@ impl Rack {
         };
         described
             .iter()
-            .map(|one| {
-                let mut device = Device::adopted(
-                    one.number,
-                    crate::persist::saved_device_to_shared(one, Arc::clone(tempo)),
-                    one.bank.clone(),
-                );
-                device.name = one.name.clone();
-                device.scheme = Scheme::from_name(&one.scheme).unwrap_or_default();
-                device.inputs = crate::midi::route::InputFilter {
-                    ports: one.inputs.ports.clone(),
-                    channel: one.inputs.channel,
-                    role: one.inputs.role,
-                };
-                device
-            })
+            .map(|one| Self::device_from_saved(one, tempo))
             .collect()
+    }
+
+    /// One machine from the file's description of it, on `tempo`.
+    ///
+    /// The one place a document becomes a device: a session load, a recall and a duplicate all arrive here, so a field the
+    /// file keeps cannot be remembered by one caller and forgotten by another.
+    fn device_from_saved(saved: &crate::persist::SavedDevice, tempo: &Arc<AtomicF32>) -> Device {
+        let mut device = Device::adopted(
+            saved.number,
+            crate::persist::saved_device_to_shared(saved, Arc::clone(tempo)),
+            saved.bank.clone(),
+        );
+        device.name = saved.name.clone();
+        device.scheme = Scheme::from_name(&saved.scheme).unwrap_or_default();
+        device.inputs = crate::midi::route::InputFilter {
+            ports: saved.inputs.ports.clone(),
+            channel: saved.inputs.channel,
+            role: saved.inputs.role,
+        };
+        device
     }
 
     /// The bus, for the audio thread and the MIDI handlers to hold a clone of.
@@ -602,6 +614,41 @@ impl Rack {
             SharedState::with_tempo_for(kind, Arc::clone(&self.tempo_bpm)),
         ));
         // A device that arrives while the rack is playing joins the transport rather than sitting silent.
+        self.sync_transport();
+        self.publish();
+        Ok(self.devices.len() - 1)
+    }
+
+    /// Another machine of the source's kind, carrying everything the file would keep of it — bank, patch, kit, colour,
+    /// routes, shuffle, learned controllers — under a name made distinct by the rule every named thing in this app uses.
+    ///
+    /// The copy is the file's own description of a machine, put through [`Self::device_from_saved`] — the one mapping from a
+    /// document to a device — so a field the file gains arrives here without being named a second time. Numbered from the
+    /// high-water mark, placed last, published; it does **not** take the selection: the panel asks, as it asks after
+    /// [`Self::add`]. A kit's *samples* are not in that mapping, so the copy takes the source's decoded kit table through
+    /// [`SharedState::adopt_kit`] — the load path's own seam, which also seeds the copy's mute mask from the kit — and no
+    /// sample rate is needed here.
+    pub fn duplicate(&mut self, index: usize) -> Result<usize, AddError> {
+        if index >= self.devices.len() {
+            return Err(AddError::NoSuchDevice);
+        }
+        if self.devices.len() >= MAX_DEVICES {
+            return Err(AddError::AtCapacity);
+        }
+        let mut saved = crate::persist::saved_device_from(&self.devices[index]);
+        saved.name = crate::persist::distinct_name(&saved.name, |candidate| {
+            self.devices.iter().any(|device| device.name == candidate)
+        });
+        saved.number = self.next_number;
+        self.next_number += 1;
+        let copy = Self::device_from_saved(&saved, &self.tempo_bpm);
+        // The kit's samples are not in the file's mapping — they need a sample rate, so the file keeps only the name — but the
+        // source's decoded table is right here. `adopt_kit` is the load path's seam, and it seeds the copy's mute mask from the
+        // kit's own flags; the clone is one machine's table, not a share, so editing either device's kit swaps its own.
+        copy.state
+            .adopt_kit((*self.devices[index].state.kit()).clone());
+        self.devices.push(copy);
+        // A copy that arrives while the rack is playing joins the transport rather than sitting silent, like a new device.
         self.sync_transport();
         self.publish();
         Ok(self.devices.len() - 1)

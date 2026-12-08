@@ -954,12 +954,12 @@ impl TakkaApp {
         match request {
             device::Request::Select(index) => {
                 if self.rack.select(index) {
-                    // `bank_file` is about one device's bank, so it cannot outlive the selection it was about.
-                    self.panel.songs.bank_file = None;
-                    // The display follows the device's own bank, but not its pattern's first step: the step the hand was
-                    // on comes back from this panel's edit slots in `draw_panel` on the next frame, so resetting it here
-                    // would save the *leaving* device at step 1.
-                    panel_ui::pattern_swap::follow(
+                    // `bank_file` is about one device's bank, so it cannot outlive the selection it was about — and the
+                    // display follows the device's own bank but not its pattern's first step: the step the hand was on comes
+                    // back from this panel's edit slots in `draw_panel` on the next frame, so resetting it here would save
+                    // the *leaving* device at step 1. One function, because a select, an add and a duplicate all change
+                    // which machine the panel shows.
+                    panel_ui::pattern_swap::switched(
                         &mut self.panel,
                         self.rack.state(),
                         self.rack.bank(),
@@ -981,7 +981,7 @@ impl TakkaApp {
             device::Request::Add(kind) => match self.rack.add(kind) {
                 Ok(index) => {
                     self.rack.select(index);
-                    panel_ui::pattern_swap::follow(
+                    panel_ui::pattern_swap::switched(
                         &mut self.panel,
                         self.rack.state(),
                         self.rack.bank(),
@@ -994,6 +994,9 @@ impl TakkaApp {
                     self.panel.dirty = true;
                     self.notice(format!("added {name}"));
                 }
+                // `add` never looks a device up, so this cannot arrive from here; the arm is what says the refusals are one
+                // catalogue, and that a third would have to be answered here too.
+                Err(device::AddError::NoSuchDevice) => {}
                 Err(device::AddError::AtCapacity) => {
                     self.notice("four devices is the limit".to_string())
                 }
@@ -1049,6 +1052,35 @@ impl TakkaApp {
                 }
                 Err(device::RemoveError::OutOfRange) => {}
             },
+
+            // A copy of the machine the card is about. The rack places it last under a distinct name; `main` does the one
+            // thing a rack cannot — reads which kit the source names before the copy exists, and decodes it on the copy,
+            // because a kit is a folder of WAVs and the sample rate is the audio device's.
+            device::Request::Duplicate(index) => {
+                match self.rack.duplicate(index) {
+                    Ok(copy) => {
+                        self.rack.select(copy);
+                        panel_ui::pattern_swap::switched(
+                            &mut self.panel,
+                            self.rack.state(),
+                            self.rack.bank(),
+                        );
+                        // A held swap belonged to the device that was on screen, not to the copy.
+                        self.pending_pattern = None;
+                        let name = self.rack.device().name.clone();
+                        // The card opens on the copy, so the name the rack landed on is the one the player sees.
+                        self.panel.open_device_card(copy);
+                        self.panel.dirty = true;
+                        self.notice(format!("duplicated {name}"));
+                    }
+                    // The picker's own sentence: the same refusal `+` gives at four machines.
+                    Err(device::AddError::AtCapacity) => {
+                        self.notice("four devices is the limit".to_string())
+                    }
+                    // The card was a frame behind a removal: nothing to copy, and nothing worth saying.
+                    Err(device::AddError::NoSuchDevice) => {}
+                }
+            }
             // The question is the card's own state — `armed_remove` is the two-click switch CLEAR uses — so there is nothing
             // for the rack to do with the first click. The request is still sent, so the queue names everything the card can
             // say and `main`'s drain stays the whole catalogue of it.
