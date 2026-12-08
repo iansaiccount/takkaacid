@@ -24,6 +24,14 @@ Three tables and the files: every gesture, the factory controller map, and the w
 | wheel | nudge |
 | double-click | back to the centre of the sweep |
 
+**On a strip cell**
+
+| Gesture | What it does |
+|---|---|
+| click | put that device on the panel |
+| click `M` | mute that device |
+| drag | move the machine to another slot; the panel follows it |
+
 **On the computer keyboard**
 
 | Key | What it does |

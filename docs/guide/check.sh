@@ -99,7 +99,7 @@ gone 'five demo' "the guide still counts five demos"
 # character before `up` must not be a `+`.
 gone_re '(^|[^+])up / down: tempo' "the guide gives the tempo the plain arrows again"
 for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RETRY' '--midi-map' \
-            'Ctrl+1' 'F3' 'COLOUR' 'DUPLICATE' 'Ctrl+C' 'four machines' 'VINYL NOIR' \
+            'Ctrl+1' 'F3' 'COLOUR' 'DUPLICATE' 'drag a cell' 'moves it in the rack' 'Ctrl+C' 'four machines' 'VINYL NOIR' \
             'every machine in the rack' 'theme is saved with the device' 'unmuted, running forwards and in tune' \
             'media.io/color-palette/music-color-palette.html' "that page's work" \
             'it makes no sound until the bar the rack is in finishes' 'NOTHING TO PAUSE' \
