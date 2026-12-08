@@ -369,6 +369,10 @@ pub enum Request {
     AskRemove(usize),
     /// The second click on REMOVE: this device may go, unless it is the last one.
     ConfirmRemove(usize),
+
+    /// A copy of this device: the card's `DUPLICATE`. The rack places it last under a name it makes distinct, and `main`
+    /// decodes the copy's kit — the samples need a sample rate, so the rack cannot carry them.
+    Duplicate(usize),
 }
 
 /// A list of devices, the one the panel is showing, and what the other threads read.

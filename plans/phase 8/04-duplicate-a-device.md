@@ -163,3 +163,14 @@ nothing, because the panel was a frame behind a removal and the next frame redra
   Workspace 1049 pass; clippy `-D warnings` and `fmt --check` green. Ruling: the copy takes the source's **decoded** kit by
   `Arc` (`set_kit`) before `main` decodes it — the file's mapping cannot carry samples — so it sounds like its source on the
   frame it lands and Review focus 2's proof exists at the rack level; safe because every kit edit deep-clones and swaps.
+- **Task 2 — the key, its row, and `main`'s arm.** The card's keys are two rows now: `MUTE`/`REMOVE` above, `DUPLICATE`
+  (84 px, left) and `CLOSE` (right end) below, and `card_rect` gained `ROW + GAP`. `Request::Duplicate(index)` and the tip
+  catalogue's 67th entry (`Control::DeviceDuplicate`, appended after the cards' seventeen, drum face `[40..49]` untouched).
+  `tests/duplicate_live.rs` (new, 2 tests): the key asks `Duplicate(0)` and `Duplicate(2)` for the device the card was drawn
+  for; every row, including both key rows, is inside the card at 980×670 and at 637×436; `DUPLICATE`'s painted galley is
+  narrower than its key at both sizes. Mutation check: a 40 px key makes the fit assertion fail (*"42.65625 px wide on a 40 px
+  key"*), so the assertion bites. Workspace 1051 pass, clippy, `fmt --check` green. Ruling: the card's two unit tests that pinned
+  "MUTE, REMOVE and CLOSE share one row" were rewritten for the two-row layout — the plan's Files block did not name them, but
+  they pin the geometry this task changes. Ruling: `main` queues the copy's kit through `want_kit` + `load_wanted_kits` (the
+  load's own seam) instead of calling `load_kit_now` with `sample_rate()`, which answers `Option<f32>` — a copy made before the
+  audio device runs still names its kit and the decode lands when the rate is known.

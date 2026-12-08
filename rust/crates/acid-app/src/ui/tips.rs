@@ -138,11 +138,14 @@ pub enum Control {
     /// The kit browser's `IMPORT`, and the picker's one key per kind. Appended, so no existing position moves.
     KitsImport,
     PickerKind,
+    /// The device card's `DUPLICATE`: a second machine of the one the card is about, placed last under a name the rack makes
+    /// distinct. Appended, so no existing position in the table moves.
+    DeviceDuplicate,
 }
 
 impl Control {
     /// Every control; the tests walk it, so a new one cannot ship without text.
-    pub const ALL: [Control; 66] = [
+    pub const ALL: [Control; 67] = [
         Control::Waveform,
         Control::Tuning,
         Control::Cutoff,
@@ -209,6 +212,7 @@ impl Control {
         Control::DeviceRemove,
         Control::KitsImport,
         Control::PickerKind,
+        Control::DeviceDuplicate,
     ];
 
     /// This control's help. The `match` is exhaustive, so a new control cannot reach a player without text.
@@ -279,6 +283,7 @@ impl Control {
             Control::DeviceKit => TIPS[62],
             Control::DeviceRemove => TIPS[63],
             Control::KitsImport => TIPS[64],
+            Control::DeviceDuplicate => TIPS[66],
             Control::PickerKind => TIPS[65],
         }
     }
@@ -342,7 +347,7 @@ impl Control {
 }
 
 /// The help text, in `Control::ALL` order.
-const TIPS: [Tip; 66] = [
+const TIPS: [Tip; 67] = [
     Tip {
         title: "WAVEFORM",
         what: "Chooses the oscillator's wave: saw, square, sine or triangle.",
@@ -673,6 +678,11 @@ const TIPS: [Tip; 66] = [
         what: "One kind per row: adds a machine of that kind to the rack, up to four.",
         shortcut: None,
     },
+    Tip {
+        title: "DUPLICATE",
+        what: "A second machine of this one: the same bank, patch, kit, colour, routing and learned controllers, placed last under a name the rack makes distinct. Four machines is the limit.",
+        shortcut: None,
+    },
 ];
 
 /// The help for `control`, or nothing at all when the player has turned the hints off.
@@ -861,7 +871,7 @@ mod tests {
     fn the_drum_face_has_its_own_help_for_every_control() {
         // The drum face's controls are the nine entries after the knobs', in the order the face draws them — seven dials, then
         // the filter key, `SHUFFLE` and `HIT`. The cards' keys are appended after them, which is why the slice names its end.
-        assert_eq!(Control::ALL.len(), 66);
+        assert_eq!(Control::ALL.len(), 67);
         assert_eq!(
             &Control::ALL[40..49],
             [
@@ -981,7 +991,7 @@ mod tests {
         // The cards' keys come after the drum face's nine, grouped as the faces draw them: `BANKS` first, then the one CLOSE
         // every card shares, then the device card, the kit browser and the picker. Appended, so no existing control's position
         // moves and the numbers the tests pin stay lengths rather than layouts.
-        assert_eq!(Control::ALL.len(), 66);
+        assert_eq!(Control::ALL.len(), 67);
         assert_eq!(
             &Control::ALL[49..],
             [
@@ -1002,6 +1012,7 @@ mod tests {
                 Control::DeviceRemove,
                 Control::KitsImport,
                 Control::PickerKind,
+                Control::DeviceDuplicate,
             ]
         );
     }

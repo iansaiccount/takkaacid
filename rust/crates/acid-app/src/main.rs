@@ -1052,6 +1052,48 @@ impl TakkaApp {
                 }
                 Err(device::RemoveError::OutOfRange) => {}
             },
+
+            // A copy of the machine the card is about. The rack places it last under a distinct name; `main` does the one
+            // thing a rack cannot — reads which kit the source names before the copy exists, and decodes it on the copy,
+            // because a kit is a folder of WAVs and the sample rate is the audio device's.
+            device::Request::Duplicate(index) => {
+                let kit = self
+                    .rack
+                    .devices()
+                    .get(index)
+                    .and_then(|source| persist::saved_device_from(source).kit);
+                match self.rack.duplicate(index) {
+                    Ok(copy) => {
+                        self.rack.select(copy);
+                        panel_ui::pattern_swap::follow(
+                            &mut self.panel,
+                            self.rack.state(),
+                            self.rack.bank(),
+                        );
+                        // A held swap belonged to the device that was on screen, not to the copy.
+                        self.pending_pattern = None;
+                        let name = self.rack.device().name.clone();
+                        if let Some(kit) = kit {
+                            // The same queue a load uses: the rate is the audio device's, and a copy made before it is
+                            // running still names the kit the file should keep.
+                            self.want_kit(copy, kit);
+                            if let Some(rate) = self.kit_rate {
+                                self.load_wanted_kits(rate);
+                            }
+                        }
+                        // The card opens on the copy, so the name the rack landed on is the one the player sees.
+                        self.panel.open_device_card(copy);
+                        self.panel.dirty = true;
+                        self.notice(format!("duplicated {name}"));
+                    }
+                    // The picker's own sentence: the same refusal `+` gives at four machines.
+                    Err(device::AddError::AtCapacity) => {
+                        self.notice("four devices is the limit".to_string())
+                    }
+                    // The card was a frame behind a removal: nothing to copy, and nothing worth saying.
+                    Err(device::AddError::NoSuchDevice) => {}
+                }
+            }
             // The question is the card's own state — `armed_remove` is the two-click switch CLEAR uses — so there is nothing
             // for the rack to do with the first click. The request is still sent, so the queue names everything the card can
             // say and `main`'s drain stays the whole catalogue of it.

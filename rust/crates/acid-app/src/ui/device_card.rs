@@ -148,7 +148,8 @@ pub fn card_rect(panel: Rect, s: f32, kind: DeviceKind) -> Rect {
     // The rows the room is cut for: the name, the role, `ALL PORTS`, the ports, the channel, the colour, then the keys —
     // and a drum card's kit row, which is one row more.
     let rows = 3 + ROOM_FOR_PORTS + 1 + usize::from(kind.has_kit());
-    let height = PADDING + TITLE + rows as f32 * (ROW + GAP) + AIR + ROW + PADDING;
+    // The two key rows are the last of it: `MUTE`/`REMOVE` above, `DUPLICATE`/`CLOSE` below.
+    let height = PADDING + TITLE + rows as f32 * (ROW + GAP) + AIR + (ROW + GAP) + ROW + PADDING;
     Rect::from_center_size(
         panel.center(),
         egui::vec2(
@@ -361,6 +362,9 @@ pub struct Rows {
     pub scheme: Rect,
     pub mute: Rect,
     pub remove: Rect,
+    /// The keys' second row, at the card's left: `DUPLICATE` makes a second machine of this one. It sits on its own row
+    /// because a fourth key on the first would overlap `CLOSE` at the card's narrowest.
+    pub duplicate: Rect,
     pub close: Rect,
 }
 
@@ -411,6 +415,10 @@ pub fn rows(card_area: Rect, s: f32, card: &Card) -> Rows {
         Pos2::new(mute.right() + GAP * 2.0 * s, y),
         egui::vec2(84.0 * s, ROW * s),
     );
+    // The keys' second row: `DUPLICATE` at the left and `CLOSE` keeping the card's right end, so the destructive key and the
+    // key that ends the card are never neighbours.
+    y += (ROW + GAP) * s;
+    let duplicate = row(y, 84.0 * s);
     let close = Rect::from_min_size(
         Pos2::new(right - 80.0 * s, y),
         egui::vec2(80.0 * s, ROW * s),
@@ -427,6 +435,7 @@ pub fn rows(card_area: Rect, s: f32, card: &Card) -> Rows {
         kit,
         mute,
         remove,
+        duplicate,
         close,
     }
 }
@@ -724,6 +733,24 @@ pub fn paint(ui: &mut egui::Ui, state: &mut PanelState, panel: Rect, s: f32) {
         }
     }
 
+    // DUPLICATE: a second machine of this one. A card key, so it asks with the index the card was drawn for, and its detail
+    // names the machine — a rack of four has four of these keys and the name is what says which.
+    let duplicate = transport::card_button(
+        ui,
+        "device-card-duplicate",
+        rows.duplicate,
+        "DUPLICATE",
+        false,
+    );
+    tips::hover_with(
+        &duplicate,
+        state.tooltips,
+        tips::Control::DeviceDuplicate,
+        Some(&duplicate_detail(&state.device_card.name)),
+    );
+    if duplicate.clicked() {
+        asked = Some(Request::Duplicate(index));
+    }
     // CLOSE is the card's own lifetime.
     let close = transport::card_button(ui, "device-card-close", rows.close, "CLOSE", false);
     tips::hover(&close, state.tooltips, tips::Control::CardClose);
@@ -747,6 +774,12 @@ pub fn paint(ui: &mut egui::Ui, state: &mut PanelState, panel: Rect, s: f32) {
 /// these keys and only the device's own name says which one the pointer is on.
 fn remove_detail(name: &str) -> String {
     format!("Takes {name} out of the rack.")
+}
+
+/// What `DUPLICATE` would make, in the words its hover help uses: the machine's name, because a rack of four has four of these
+/// keys and the name is what says which one the pointer is on.
+fn duplicate_detail(name: &str) -> String {
+    format!("Makes a second {name}, last in the rack.")
 }
 
 /// What a picker row would add, in the words its hover help uses: the kind the row offers, because every row's job is the same.
@@ -1001,8 +1034,10 @@ mod tests {
         card
     }
 
-    /// The rows are laid out top to bottom and the key row is last: a longer port list pushes MUTE, REMOVE and CLOSE down
-    /// instead of drawing them over the ports, and with no more ports than the room `card_rect` allows they stay in the card.
+    /// The rows are laid out top to bottom and the key rows are last: a longer port list pushes the keys down instead of
+    /// drawing them over the ports, and with no more ports than the room `card_rect` allows they stay in the card. The keys
+    /// are two rows — `MUTE`/`REMOVE`, then `DUPLICATE`/`CLOSE` — because a fourth key on the first would overlap `CLOSE` at
+    /// the card's narrowest.
     #[test]
     fn the_rows_sit_inside_the_card_and_the_key_rows_sit_below_the_ports() {
         let s = 1.0;
@@ -1019,6 +1054,7 @@ mod tests {
             few.scheme,
             few.mute,
             few.remove,
+            few.duplicate,
             few.close,
         ] {
             assert!(area.contains_rect(rect), "{rect:?} is not in the card");
@@ -1030,14 +1066,23 @@ mod tests {
         );
         assert!(many.channel_down.top() > few.channel_down.top());
         assert!(
-            many.close.top() == many.mute.top() && many.remove.top() == many.mute.top(),
-            "MUTE, REMOVE and CLOSE share one row"
+            many.mute.top() == many.remove.top(),
+            "MUTE and REMOVE share the first key row"
         );
         assert!(
-            many.mute.right() <= many.remove.left() && many.remove.right() <= many.close.left(),
-            "and they do not overlap: {:?} {:?} {:?}",
+            many.duplicate.top() == many.close.top()
+                && many.duplicate.top() > many.mute.top()
+                && many.duplicate.bottom() <= area.bottom(),
+            "DUPLICATE and CLOSE share the second key row, below the first"
+        );
+        assert!(
+            many.mute.right() <= many.remove.left()
+                && many.duplicate.right() <= many.close.left()
+                && many.duplicate.top() > many.mute.top(),
+            "and they do not overlap: {:?} {:?} {:?} {:?}",
             many.mute,
             many.remove,
+            many.duplicate,
             many.close
         );
     }
