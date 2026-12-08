@@ -52,7 +52,10 @@ Rounds live here as `NN-topic.md`, one per round, in the shape the earlier phase
   judgement: six of the seven demos rendered within 0.2 dB of each other while Acid Jazz sat 11.7 dB above them, because it is a
   square at a long decay left at a saw-wave `VOLUME`. The render moves out of `examples/earcheck-demos.rs` into
   `demo_render` so a test can measure what a player hears, `LEVEL_RMS`/`LEVEL_TOLERANCE_DB` state the level once, and
-  `tests/demo_levels.rs` fails when a demo leaves the band. Acid Jazz's `VOLUME` goes 0.90 → 0.46 and nothing else moves.
+  `tests/demo_levels.rs` fails when a demo leaves the band. Acid Jazz's `VOLUME` goes 0.90 → 0.46 and nothing else moves. At the
+  player's word the example also pipes out each demo **three times** — the line, its drums, and the two through the mixer — which
+  is what surfaced the phase's open question: a loaded demo drives the master limiter to its ceiling on every kick, so the drum
+  mix needs a target before it can be levelled.
 - [`08-the-strip-cells-tip-says-it-drags`](08-the-strip-cells-tip-says-it-drags.md) — round 05 taught the cell a drag and left its
   help describing only the click; the player ruled the wording, so the cell now names both jobs. One sentence, one unit test, and
   the guide's page 20 already had the gesture.

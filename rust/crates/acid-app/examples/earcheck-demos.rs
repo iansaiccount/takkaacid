@@ -18,7 +18,7 @@ use std::io::Write;
 use std::path::PathBuf;
 
 use acid_app::demo;
-use acid_app::demo_render::{self, SAMPLE_RATE};
+use acid_app::demo_render::{self, LEVEL_RMS, SAMPLE_RATE};
 
 fn main() -> std::io::Result<()> {
     let out_dir = out_dir();
@@ -26,33 +26,58 @@ fn main() -> std::io::Result<()> {
     println!("writing demo WAVs to {}", out_dir.display());
 
     for demo in demo::songs() {
-        let rendered = demo_render::render(&demo);
-        let path = out_dir.join(format!("{}.wav", demo_render::file_name(demo.name)));
-        write_wav(&path, &rendered.samples)?;
-        println!(
-            "{:<18} {:>6.2} s  peak {:.3}  rms {:.4}  brightness {:.3}",
-            demo.name,
-            rendered.seconds(),
-            acid_core::analysis::peak(&rendered.samples),
-            acid_core::analysis::rms(&rendered.samples),
-            acid_core::analysis::brightness(&rendered.samples),
-        );
-        for (slot, line) in rendered.per_pattern.iter().enumerate() {
+        let stem = demo_render::file_name(demo.name);
+        for (part, rendered) in [
+            ("line", demo_render::render_line(&demo)),
+            ("drums", demo_render::render_drums(&demo)),
+            ("song", demo_render::render_together(&demo)),
+        ] {
+            let path = out_dir.join(format!("{stem}-{part}.wav"));
+            write_wav(&path, &rendered.samples)?;
             println!(
-                "  A{}  rms {:.4}  peak {:.3}  {}",
-                slot + 1,
-                line.rms,
-                line.peak,
-                if line.rms > 0.002 {
-                    ""
+                "{:<18} {:<6} {:>6.2} s  peak {:.3}  rms {:.4}  brightness {:.3}{}",
+                demo.name,
+                part,
+                rendered.seconds(),
+                acid_core::analysis::peak(&rendered.samples),
+                acid_core::analysis::rms(&rendered.samples),
+                acid_core::analysis::brightness(&rendered.samples),
+                if part == "line" {
+                    level_note(acid_core::analysis::rms(&rendered.samples))
                 } else {
-                    "<- too quiet: this pattern is barely sounding"
-                }
+                    String::new()
+                },
             );
+            for (slot, line) in rendered.per_pattern.iter().enumerate() {
+                println!(
+                    "  A{}  rms {:.4}  peak {:.3}  {}",
+                    slot + 1,
+                    line.rms,
+                    line.peak,
+                    if line.rms > 0.002 {
+                        ""
+                    } else {
+                        "<- too quiet: this pattern is barely sounding"
+                    }
+                );
+            }
         }
     }
 
     Ok(())
+}
+
+/// The level verdict for a line take — the one take [`LEVEL_RMS`] was measured on and `tests/demo_levels.rs` pins. The two
+/// rack takes have no target: how loud a demo's drums sit under its line is the mix, not a number a test can set.
+fn level_note(rms: f32) -> String {
+    if demo_render::at_level(rms) {
+        String::new()
+    } else {
+        format!(
+            "  <- off level: {:+.2} dB from {LEVEL_RMS:.4}",
+            demo_render::distance_db(rms)
+        )
+    }
 }
 
 /// Where the WAVs go: `rust/earcheck/demos`, beside the voice ear check's own folder.

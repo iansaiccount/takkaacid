@@ -148,10 +148,42 @@ consumes `demo::Demo`, `acid_core::analysis`, `acid_core::engine::Engine`.
       become what they are now.
 - [ ] **Step 4** Gates and commit — `-m "docs: the ear check says what the demos render at, and that it is the line only"`.
 
+
+### Task 4 — the demo songs are piped out as three takes each
+
+**Files:** modify `rust/crates/acid-app/src/demo_render.rs` (`render_line`, `render_drums`, `render_together`, `rack_of`,
+`render_rack`), `rust/crates/acid-app/examples/earcheck-demos.rs` (three files per demo), `rust/crates/acid-app/tests/demo_levels.rs`;
+modify `EAR_TESTING.md`.
+
+**Interfaces:** produces `demo_render::{render_line, render_drums, render_together}` (replacing `render`); consumes `Rack`,
+`DeviceKind`, `Transport`, `Mixer`, `kits::factory_kit`, `Demo::drums`.
+
+- [ ] **Step 1** Write the failing tests: every part is eight bars of the demo's tempo, every bar of every part is audible, and a
+      demo's song carries more than its line and is not its drum take. The first two fail before the parts exist.
+- [ ] **Step 2** Split `render` into `render_line` (unchanged `Engine` path, so the level numbers do not move) and the two rack
+      takes, which need a machine per bank: the 303 from `Rack::from_saved(&demo.state)`, the drum machine added, given the
+      factory kit and the demo's shuffle, and each machine handed its own slot of its own bank.
+- [ ] **Step 3** The example writes `<stem>-line.wav`, `<stem>-drums.wav`, `<stem>-song.wav` and prints the level verdict for the
+      line only.
+- [ ] **Step 4** Mutation check: drop `drums.adopt_kit(kit)` and watch `every_take_of_every_demo_is_audible` fail with
+      `Slow Acid's drums bar A1 is silent (rms 0.00000)`.
+- [ ] **Step 5** `EAR_TESTING.md`: three files per demo, what each is for, and the measured drum and song levels — including the
+      finding below, which is the player's to rule on.
+- [ ] **Step 6** Gates and commit — `-m "feat(demo): the ear check pipes out each demo's line, its drums and the two together"`.
+
+**The finding this surfaces, and why it is not fixed here.** The drum part measures 5.2 dB (Blues) to 9.1 dB (Fast Acid) above the
+line, and all fourteen drum and song takes peak at exactly `0.980` — `limiter::CEILING` — so a loaded demo drives the master limiter
+into gain reduction on every kick. Whether that is the mix the demos want is a listening judgement; the ceiling contact is a
+gain-staging defect with a number behind it. Either way it needs a target for a demo's drum mix, which is the player's to set, so
+this round prints and records it and pins nothing.
+
 ## Non-goals
 
-- **The drum patterns in the demo WAVs.** The example renders the acid bank; putting the drums in is a second render path and
-  a different question (a demo's *mix*), and `EAR_TESTING.md` says where the drums are judged instead.
+- **~~The drum patterns in the demo WAVs.~~** *Lifted by the player on 2026-12-08, mid-branch:* "pipe out the demo songs as part
+  of the normal earcheck example — with all machines loaded with the relevant banks … three times: just baseline, just drums, and
+  both." Task 4 is that, and the reason it was a non-goal is why it is more than a rename: a demo's two machines are two banks and
+  two renderers, so the part needs a rack and the mixer, not one `Engine`. What stays out of scope is a *level* for the drum mix:
+  no target has been agreed, so the drum and song takes are measured and printed, and only the line is held to a band.
 - **A per-pattern level test.** Bars differ by design — 0.048 to 0.079 within one demo — so the level is the whole take's.
 - **LUFS in the gate.** The loudness numbers above are ffmpeg's, quoted in the plan and the doc for the reader; the test
   measures RMS on the render path the assertions already use, with no external tool in `cargo test`.
@@ -202,3 +234,24 @@ consumes `demo::Demo`, `acid_core::analysis`, `acid_core::engine::Engine`.
   Cost if wrong: a later session reads the handover's guess and re-derives 11.7 dB of arithmetic — which is why the numbers are
   now in the doc.
   No guide page moves: no page of the book states a demo's `VOLUME`, and `./docs/guide/check.sh` is not touched by this round.
+- **Task 3's rulings, corrected by the branch review.** The review showed the coverage table's two rewritten rows were false in the
+  other direction: I had looked for test modules in `acid-core/src/sequencer.rs` and `src/limiter.rs` and missed `crates/acid-core/
+  tests/`, which holds `sequencer.rs`, `drive.rs` and `limiter.rs`. The rows now name the tests that exist
+  (`position_wraps_at_sixteen_and_stop_closes_the_gate`, `a_twelve_step_pattern_wraps_at_twelve`,
+  `the_engine_never_leaves_the_ceiling_with_drive_at_maximum`) and say by ear only where that is still true. The same review found
+  the Route 1 paragraph still promised no knobs and a `main.rs` with only RUN/STOP; it now describes the panel that ships.
+- **Task 4 — the demo songs are piped out as three takes each.** `render` becomes `render_line` (same `Engine` path, so the level
+  numbers did not move) and gains `render_drums` and `render_together`, both through `Mixer` on a rack built from the demo: the 303
+  from `Rack::from_saved(&demo.state)`, the drum machine added, given the factory kit and the demo's shuffle, and each machine handed
+  its own slot of its own bank. The example writes 21 WAVs — `<demo>-line`, `-drums`, `-song` — and prints a level verdict for the
+  line only. `tests/demo_levels.rs` grew to seven tests: three takes × eight bars each, every bar of every take audible, and a
+  song that carries more than its line and is not its drum take. Mutation check: dropping `drums.adopt_kit(kit)` fails
+  `every_take_of_every_demo_is_audible` with `Slow Acid's drums bar A1 is silent (rms 0.00000)`. Workspace green, clippy, `fmt`.
+  **The finding it surfaced, recorded for the player:** the drum part runs 0.1267–0.1988 RMS against the line's 0.0691–0.0707 — 5.2 dB
+  (Blues) to 9.1 dB (Fast Acid) above the line — and **all fourteen drum and song takes peak at exactly 0.980**, `limiter::CEILING`,
+  so a loaded demo holds the master limiter in gain reduction on every kick. The mix relationship may be right for the music; the
+  ceiling contact is gain staging with a number behind it, and either way fixing it needs a target for a demo's drum mix that has not
+  been agreed. **Ruling:** this round prints and records it and pins nothing, because a test that enshrined either the current 7.6 dB
+  average or any number I invented would turn a decision the player has not made into a suite failure. Cost if wrong: the demos ship
+  with the limiter catching every kick, which is audible and was not fixed here — the round that levels the demos' drum mix is the one
+  that sets the target.

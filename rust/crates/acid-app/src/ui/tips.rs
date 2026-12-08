@@ -71,7 +71,7 @@ pub enum Control {
     Pattern,
     /// The AUTOSAVE switch in the settings card: whether the session saves itself.
     Autosave,
-    /// A device's cell in the strip: put that device on the panel.
+    /// A device's cell in the strip: put that device on the panel, or drag it to another slot.
     DeviceCell,
     /// That cell's MUTE key.
     DeviceMute,
