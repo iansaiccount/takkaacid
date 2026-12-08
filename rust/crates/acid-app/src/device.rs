@@ -670,6 +670,31 @@ impl Rack {
         Ok(())
     }
 
+    /// Move the device at `from` so it sits at `to`. Numbers, names and everything else travel with it; the panel stays on the
+    /// device it was showing; the bus is republished in the new order. Out of range answers false and changes nothing.
+    ///
+    /// The selection is kept by **number**, because it follows a machine and not a slot: a move that crosses the device on the
+    /// panel shifts that device's index, and dragging the third cell to the front must leave that machine on the panel. A move
+    /// onto the slot the device already sits in is done, and changes nothing.
+    pub fn move_device(&mut self, from: usize, to: usize) -> bool {
+        if from >= self.devices.len() || to >= self.devices.len() {
+            return false;
+        }
+        if from == to {
+            return true;
+        }
+        let showing = self.devices[self.selected].number;
+        let device = self.devices.remove(from);
+        self.devices.insert(to, device);
+        self.selected = self
+            .devices
+            .iter()
+            .position(|device| device.number == showing)
+            .unwrap_or(self.selected);
+        self.publish();
+        true
+    }
+
     /// Give a device a name of its own, and answer the name it landed on.
     ///
     /// It never fails: a blank falls back to the device's default name, and a name another device already holds is suffixed
