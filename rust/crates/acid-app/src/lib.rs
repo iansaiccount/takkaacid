@@ -1,6 +1,7 @@
 pub mod audio;
 pub mod clipboard;
 pub mod demo;
+pub mod demo_render;
 pub mod device;
 pub mod kits;
 pub mod knobs;
