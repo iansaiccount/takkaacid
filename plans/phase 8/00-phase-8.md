@@ -58,8 +58,8 @@ recorded in its last sections. The plans argue from it; where they disagree, the
 line current, and a commit. The review is of the branch at the pull request, by a subagent that wrote none of it
 (`AGENTS.md`).
 
-**State: rounds 01–06 complete and merged in PR #15, #16, #17, #20 and #21. Phase 8's rounds are all planned; what is left is
-the player's ear check on the demos, and no round is in flight.**
+**State: rounds 01, 02, 03, 04 and 06 are complete and merged (PR #15, #16, #17 and #20). Round 05 is in PR #21 — reviewed
+and fixed, awaiting the merge. After it every round of this phase is built, and what is left is the player's ear check.**
 
 **What phase 8 does not do**, and where each is recorded: merging a saved rack into the open one (the player chose replace —
 spec's Non-goals); a rack file that carries tempo, song name or panel state; remembering a rack file's name across a restart
