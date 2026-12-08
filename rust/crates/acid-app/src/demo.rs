@@ -676,7 +676,9 @@ fn acid_jazz() -> Demo {
         state: song(
             140.0,
             0.0,
-            patches::patch([patches::SQUARE, 0.6, 0.5, 0.45, 0.55, 0.7, 0.4, 0.9]),
+            // A square at a long decay is the loudest pair of knobs in the set, so its VOLUME is the lowest of the three
+            // squares: at 0.9 this demo rendered 11.7 dB above the other six and the level test caught it.
+            patches::patch([patches::SQUARE, 0.6, 0.5, 0.45, 0.55, 0.7, 0.4, 0.46]),
             main,
             fill,
         ),

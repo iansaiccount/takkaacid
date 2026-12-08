@@ -18,6 +18,24 @@ use crate::demo::Demo;
 pub const SAMPLE_RATE: f32 = 48_000.0;
 pub const BLOCK: usize = 256;
 
+/// The level the seven demos are mixed to, as a linear RMS over a whole take: `0.070` is −23.1 dBFS.
+///
+/// It comes from the demos themselves — six of the seven measured 0.0691–0.0703 when this was set — so it is the pack's own
+/// level, not a loudness target the instrument aims at. A single voice is staged by `voice.rs` against a factory pattern,
+/// which is denser than any demo's bar.
+pub const LEVEL_RMS: f32 = 0.070;
+
+/// How far a demo may sit from [`LEVEL_RMS`] either way. Wide enough that a patch's own density can move a demo a decibel,
+/// narrow enough that a demo twice as loud is caught.
+pub const LEVEL_TOLERANCE_DB: f32 = 1.5;
+
+/// Whether a rendered take is at the level the demos are mixed to.
+pub fn at_level(rms: f32) -> bool {
+    if rms <= 0.0 {
+        return false;
+    }
+    (20.0 * (rms / LEVEL_RMS).log10()).abs() <= LEVEL_TOLERANCE_DB
+}
 pub struct Rendered {
     pub samples: Vec<f32>,
     pub per_pattern: Vec<Bar>,
