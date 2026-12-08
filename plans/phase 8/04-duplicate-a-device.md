@@ -174,3 +174,10 @@ nothing, because the panel was a frame behind a removal and the next frame redra
   they pin the geometry this task changes. Ruling: `main` queues the copy's kit through `want_kit` + `load_wanted_kits` (the
   load's own seam) instead of calling `load_kit_now` with `sample_rate()`, which answers `Option<f32>` — a copy made before the
   audio device runs still names its kit and the decode lands when the rate is known.
+- **Task 3 — the book, the pin and the picture.** Page 19's key list gains `DUPLICATE`: what it carries, the `ACID 1 (2)` /
+  `ACID 1 (3)` / `ACID 1 (2) (2)` naming, and the refusal at four. `docs/guide/check.sh` pins the word. `device-card.png` was
+  retaken on `:86` — `getdisplaygeometry` said `2000 1400` *before* the launch, `getwindowgeometry` then `1960x1340` — with a
+  fresh `TAKKA_ACID_DATA_DIR=/tmp/takka-guide-04`, `F3`, the pointer parked at `20 20`, uncropped; the picture shows both key
+  rows with `DUPLICATE` at the left of the second. `img/README.md`'s row records the state and the command, and a line under the
+  retake note says why the picture moved. `./docs/guide/check.sh` → `guide: ok`; workspace 1051 pass, clippy `-D warnings`,
+  `fmt --check`.
