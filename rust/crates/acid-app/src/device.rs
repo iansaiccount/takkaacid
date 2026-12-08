@@ -538,7 +538,7 @@ impl Rack {
         Arc::clone(&self.bus)
     }
 
-    /// Publish the device list. Adding or removing a device ends here; a selection does not, because nothing but the panel
+    /// Publish the device list. Adding, removing or moving a device ends here; a selection does not, because nothing but the panel
     /// draws one. An `ArcSwap::store` never blocks a reader.
     pub fn publish(&self) {
         // Built in one pass, so the two lists cannot drift: every reader assumes `routes[i]` belongs to `slots[i]`.

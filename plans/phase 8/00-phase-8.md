@@ -36,11 +36,11 @@ Rounds live here as `NN-topic.md`, one per round, in the shape the earlier phase
   no fourth description of a machine; a `DUPLICATE` key on the device card's second key row (the arithmetic says a fourth key cannot
   join the first); `AddError::NoSuchDevice` beside `AtCapacity`. The copy carries the source's decoded kit table through
   `adopt_kit` — the load path's seam — so no sample rate is needed and `main` re-decodes nothing. **Done, in PR #20.**
-- [`05-drag-to-reorder`](05-drag-to-reorder.md) — **planned, not started.** A drag on a strip cell moves that machine to the slot
-  it is let go on: `Rack::move_device` keeping the selection on the device it was showing, the cell's existing index-keyed id
+- [`05-drag-to-reorder`](05-drag-to-reorder.md) — **done, in PR #21.** A drag on a strip cell moves that machine to the slot it
+  is let go on: `Rack::move_device` keeping the selection on the device it was showing, the cell's existing index-keyed id
   gaining a drag sense, the drag carrying the device's **number** (`PanelState::strip_drag`) for `main` to resolve, and the
-  panel following the machine that moved. The lifted cell is a stroke and the destination a marker line. The file needs no
-  change: it is already strip order.
+  panel following the machine that moved. The lifted cell is a stroke and the destination a marker line; a card being up is
+  modal, so a drag behind one moves nothing. The file needs no change: it is already strip order.
 - [`06-cards-explain-themselves`](06-cards-explain-themselves.md) — **done, in PR #17.** The one round
   here that is not about a document: every key on every card explains itself on hover, and the keys whose effect depends on state
   the player cannot see say *which* — `SAVE BANK` names the bank. The panel already does this everywhere else (knobs, transport,
@@ -58,8 +58,8 @@ recorded in its last sections. The plans argue from it; where they disagree, the
 line current, and a commit. The review is of the branch at the pull request, by a subagent that wrote none of it
 (`AGENTS.md`).
 
-**State: rounds 01, 02, 03, 04 and 06 complete and merged in PR #15, PR #16, PR #20 and PR #17; round 05 planned, not yet
-started. Round 05 is the plan to take next.**
+**State: rounds 01–06 complete and merged in PR #15, #16, #17, #20 and #21. Phase 8's rounds are all planned; what is left is
+the player's ear check on the demos, and no round is in flight.**
 
 **What phase 8 does not do**, and where each is recorded: merging a saved rack into the open one (the player chose replace —
 spec's Non-goals); a rack file that carries tempo, song name or panel state; remembering a rack file's name across a restart

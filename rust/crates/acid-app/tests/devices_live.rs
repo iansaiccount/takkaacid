@@ -577,3 +577,29 @@ fn a_drag_paints_a_marker_where_the_machine_would_land() {
         "the marker the helper names is drawn: {drawn:?}"
     );
 }
+
+/// A card is modal by design, and the drag has to respect it: a press-and-move over the dimmed strip behind an open card moves
+/// nothing, so a card can never describe one machine while a gesture changes the list under it.
+#[test]
+fn a_drag_behind_an_open_card_moves_nothing() {
+    let state = SharedState::new();
+    let mut panel = panel_of(&[("FIRST", false, false), ("SECOND", false, false)]);
+    panel.device_card.open = Some(0);
+    let ctx = Context::default();
+    run(&ctx, &mut panel, &state, vec![]);
+    assert!(panel.a_card_is_up(), "the device card is up");
+    let cells = strip_cells(layout(screen()).strip, 2);
+
+    drag(
+        &ctx,
+        &mut panel,
+        &state,
+        cells[1].center(),
+        cells[0].center(),
+    );
+    assert_eq!(
+        panel.device_request, None,
+        "the card swallows the gesture, as it swallows a click"
+    );
+    assert_eq!(panel.strip_drag, None);
+}

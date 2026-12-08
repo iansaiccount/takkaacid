@@ -253,3 +253,31 @@ cell the drag started on may no longer be at that index.
   `drag a cell` and `moves it in the rack`. No new picture: a drag is a held gesture, and a still of a pointer path says nothing
   the words do not; `strip.png` stays a crop of two resting cells. `./docs/guide/check.sh` → `guide: ok`; workspace 1065 pass,
   clippy `-D warnings`, `fmt --check`.
+
+### Branch review — a subagent that wrote none of it
+
+It read the five-commit diff against this plan, the spec's *Drag to reorder* and `AGENTS.md`. Verdict **No, with fixes**: one
+Critical, one Important, ten Minor; seven "declined to judge" lines, each coherent with a ruling here. What was done:
+
+- **Critical — the drag reached the rack behind an open card.** egui resolves a press to the modal shield for the *click* but
+  hands the *drag* to the only drag-sensing widget under the pointer, which is the cell. With the device card up, a press-and-move
+  over the dimmed strip asked `MoveDevice` — and the card is keyed by an index a reorder changes under it, so `REMOVE`, `RENAME`
+  and `DUPLICATE` could then act on a machine the card was not describing. Fixed: the drag start and every drag frame are gated on
+  `!state.a_card_is_up()`, the panel's existing spelling of "the face is covered", and a card opening mid-drag ends the gesture.
+  Test `devices_live::a_drag_behind_an_open_card_moves_nothing` (RED before the gate: it asked `MoveDevice { number: 2, to: 0 }`).
+- **Important — `main`'s arm was a quarter-copied `Select` arm.** It forgot `pending_pattern = None`, so a pattern a controller
+  asked for on the machine dragged *away from* would be flushed into the machine dragged *to*; and on the no-switch half it called
+  `follow`, which clears the pattern selection, resets `pattern_id` and disarms `CLEAR?` — side effects a reorder of the machine
+  already showing does not want. Fixed with one `fn switched_device()` (`pattern_swap::switched` + `pending_pattern = None`), now
+  the arrival for `Select`, `Add`, `Duplicate` and `MoveDevice`; the no-switch half touches nothing on the panel. That also deletes
+  the fourth hand-copied version of the rule.
+- **Minors fixed:** `on_a_key` now names the registration it must track (the caret is drawn only on the selected cell); `Rack::publish`'s
+  doc gained "or moving"; page 20's strip summary sentence gained the drag; the phase overview's round-05 bullet and its `State:`
+  line now read done; a no-op `+ egui::vec2(0.0, 0.0)` left in a unit test is gone.
+- **Minors deferred (not this round's):** the cell's hover tip still describes only the click (`TIPS[25]`) — a sentence the player
+  may want to word; `drop_marker`'s `3 * s` overhang is not pinned, because every test runs at `s == 1.0`; Escape mid-drag commits
+  the move rather than aborting it (egui turns the Escape into `drag_stopped`, and the guide promises nothing either way); the
+  knob drags that reach behind a card are the same mechanism, pre-existing, invisible and self-correcting.
+- **What is deferred and untested, said plainly:** `main`'s arm is still a binary no test can construct. What it does with a
+  vanished number, `dirty`, and "the panel follows the machine" are pinned at the rack and panel seams (`tests/rack.rs`,
+  `tests/devices_live.rs`), not at `main`'s. That is the same structural limit round 04 recorded.

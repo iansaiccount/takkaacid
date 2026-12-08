@@ -223,7 +223,9 @@ pub fn paint(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, s: f32, p: &
             let press = ui
                 .input(|input| input.pointer.press_origin())
                 .unwrap_or(cell_rect.center());
-            if !on_a_key(cell_rect, selected, press) {
+            // A card is modal by design: its shield wins the click, and a drag has to be refused here or it would reach the
+            // rack behind a card — and the card is keyed by an index that a reorder changes under it.
+            if !state.a_card_is_up() && !on_a_key(cell_rect, selected, press) {
                 let at = ui
                     .input(|input| input.pointer.interact_pos())
                     .unwrap_or(press);
@@ -237,12 +239,16 @@ pub fn paint(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, s: f32, p: &
                 });
             }
         } else if response.dragged() {
-            // The slot it is over now; a pointer outside the strip keeps the last cell it was over.
-            let over = ui
-                .input(|input| input.pointer.interact_pos())
-                .and_then(|at| cells.iter().position(|rect| rect.contains(at)));
-            if let (Some(over), Some(drag)) = (over, state.strip_drag.as_mut()) {
-                drag.over = over;
+            // A card opening mid-drag (F1–F3 on the keyboard) ends the gesture rather than letting it run on behind a shield.
+            if state.a_card_is_up() {
+                state.strip_drag = None;
+            } else {
+                let over = ui
+                    .input(|input| input.pointer.interact_pos())
+                    .and_then(|at| cells.iter().position(|rect| rect.contains(at)));
+                if let (Some(over), Some(drag)) = (over, state.strip_drag.as_mut()) {
+                    drag.over = over;
+                }
             }
         }
         if response.clicked() {
@@ -428,11 +434,7 @@ mod tests {
         assert!(on_a_key(cell, false, mute_rect(cell).center()));
         assert!(!on_a_key(cell, false, caret_rect(cell).center()));
         assert!(on_a_key(cell, true, caret_rect(cell).center()));
-        assert!(!on_a_key(
-            cell,
-            true,
-            cell.left_center() + egui::vec2(0.0, 0.0)
-        ));
+        assert!(!on_a_key(cell, true, cell.left_center()));
         assert!(!on_a_key(cell, true, cell.center()));
     }
 }
