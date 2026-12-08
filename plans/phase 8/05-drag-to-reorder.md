@@ -216,5 +216,40 @@ cell the drag started on may no longer be at that index.
 
 ## Progress
 
-*(One line per task, written as it is done: what landed, the test that proved it, and any ruling with what it costs if
-wrong. The branch review's findings and what was done about each go here too, before the pull request.)*
+- **Task 1 — the rack can reorder a machine.** `Rack::move_device(from, to) -> bool`: out of range is `false` and changes
+  nothing, a move onto the slot it already sits in is `true` and changes nothing, and the selection is kept by **number** so the
+  panel stays on the machine it was showing. `tests/rack.rs`: 37 pass, five of them new — the reorder leaves every number, name,
+  colour and route on its machine (compared through `rack_to_saved`, device for device), the selection follows its device, the
+  bus is republished in the new order, the refusal and the no-op leave the rack as it was, and a reordered rack saves and reopens
+  in its new order. Workspace 1058 pass; clippy `-D warnings`, `fmt --check` green. Ruling: a same-slot move answers `true`
+  ("done, not refused") rather than `false` — the doc names out-of-range as the only refusal, and `main`'s arm is what skips the
+  request for a drag that lands where it started. Cost if wrong: a caller that treats `true` as "the order changed" would
+  republish and mark the panel dirty for nothing; `main`'s arm compares the indices first.
+- **Task 2 — the drag, and `main`'s arm.** `strip::StripDrag { number, over }`, `PanelState::strip_drag`, the cell's
+  `Sense::click_and_drag()` on its existing id, `Request::MoveDevice { number, to }`, and `main`'s arm (find the number, ignore a
+  reorder that changes nothing, `move_device`, select the moved machine, `follow` or `switched` by whether the panel moved device,
+  `dirty`). `tests/devices_live.rs`: 13 pass, four new — a drag from the third cell to the front asks `MoveDevice { number: 3,
+  to: 0 }`, the drag reads `StripDrag { number: 2, over: 0 }` while it is up, a press without movement is still `Select`, a
+  move-away-and-back asks nothing, and a drag from `MUTE` or the caret moves nothing. Workspace 1062 pass, clippy, `fmt` green.
+  Three rulings, each found by a test failing:
+  (a) **egui hands a drag to any widget under the pointer with a drag sense**, so a press on `MUTE` or the caret would have
+  carried the machine; the cell now asks `on_a_key(cell, selected, press_origin)`, one predicate beside the two rects it is about.
+  Cost if wrong: a drag that begins exactly on a key's boundary is ignored (no move) rather than moving the machine.
+  (b) the drag's **slot** is read from the pointer on the start frame (the pointer has already moved by then) while the key
+  question is read from `press_origin`; reading one for the other was the first failing test.
+  (c) a press and release in one place is a **click**, not a drag that lands where it started — `dragged()` never fires — so the
+  "lands where it started" test moves away and comes back.
+- **Task 3 — the lifted stroke and the marker.** `strip::drop_marker(cells, from, over, s) -> Option<[Pos2; 2]>` — the near edge
+  of the cell the machine is over (left moving forward, right moving back), `None` when the drag changes nothing or names a slot
+  that is not there — and two strokes in `paint`, both in the colours of the cells they are about. `src/ui/strip.rs` unit tests:
+  `a_drop_marker_names_the_edge_the_machine_would_land_on` (swapping the two edges makes it fail: *"it lands before the cell it
+  is over, left 316.0, right 16.0"*) and `the_cells_own_keys_hold_their_own_presses`. `tests/devices_live.rs` gained
+  `a_drag_paints_a_marker_where_the_machine_would_land`, which reads the frame's `LineSegment`s back and matches the helper's
+  endpoints, the landing cell's accent and `2.0 * s` — drawing it at `1.0 * s` makes it fail. Workspace 1065 pass, clippy,
+  `fmt` green.
+- **Task 4 — the book and the pin.** Page 18 gains *"To reorder, drag a cell"*: press, drag, let go; the panel follows that
+  machine, the next save writes the new order, nothing is renumbered, a drag from `M` or the caret is that key's, and letting go
+  where you started asks nothing. Page 20's gestures gain an **On a strip cell** table — click, click `M`, drag. `check.sh` pins
+  `drag a cell` and `moves it in the rack`. No new picture: a drag is a held gesture, and a still of a pointer path says nothing
+  the words do not; `strip.png` stays a crop of two resting cells. `./docs/guide/check.sh` → `guide: ok`; workspace 1065 pass,
+  clippy `-D warnings`, `fmt --check`.
