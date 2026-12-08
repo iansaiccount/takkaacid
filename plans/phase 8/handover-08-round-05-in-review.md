@@ -19,10 +19,9 @@ One pull request is open against `main`:
   the plan's `## Progress`. Nothing needs re-reviewing here: merge it.
 
 Local branches: `main`, `phase-8-round-05` (tracks origin), `chore/handover-round-05` (this document) — and a pile of old phase
-branches whose work is all in `main` (`phase-2` … `phase-7`, `phase-8-round-04`, `phase-8-round-06`, several `chore/…`), which are
-the player's to delete. Deleted this session, at
-the player's word: `origin/phase-7` and the local `phase-7` — its commits were all in `main` through PR #14, so nothing was lost.
-`origin` now carries `main` and the round-05 branch only.
+branches whose work is all in `main` (`phase-2` … `phase-7`, `phase-8-round-04`, `phase-8-round-06`, several `chore/…`); deleting
+those is the player's word. Deleted this session, at the player's word: `origin/phase-7` and the local `phase-7` — its commits were
+all in `main` through PR #14, so nothing was lost. `origin` now carries `main` and the round-05 branch only.
 
 ## What shipped since the last handover
 
