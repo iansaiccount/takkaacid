@@ -169,5 +169,36 @@ consumes `demo::Demo`, `acid_core::analysis`, `acid_core::engine::Engine`.
    `VOLUME` is not in any document; it is code in `demo::songs`.
 4. **The doc does not overclaim.** `EAR_TESTING.md` must not say the WAVs contain drums, must not keep the stale coverage
    rows, and must not present 0.070 as a product loudness target — it is the demos' own mix level.
-
 ## Progress
+
+- **Task 1 — the render moves into the crate.** `acid_app::demo_render` holds `render`, `Rendered`, `Bar`, `bar_samples`,
+  `engine_for` and `file_name`; `examples/earcheck-demos.rs` keeps the printing and the WAV writer and delegates. The proof is
+  that nothing moved: the example's seven lines before the move and after it are identical to the digit (Slow Acid 16.30 s peak
+  0.513 rms 0.0704 brightness 0.071 … Fast Acid 12.67 s peak 0.504 rms 0.0700 brightness 0.101). Workspace 84 targets green,
+  clippy `-D warnings`, `fmt --check` (after one `cargo fmt` for two stray blank lines).
+  **Ruling:** the level constants and `at_level` were written into Task 1's file and then taken back out, so that the predicate
+  could be specified before it existed — Task 2's first run failed to compile (`cannot find function at_level`), the second
+  failed on the assertion, and only then was the number changed. Cost if wrong: none, the API lands in Task 2's commit.
+- **Task 2 — the level test, and the one number.** `LEVEL_RMS = 0.070`, `LEVEL_TOLERANCE_DB = 1.5`, `at_level(rms)`;
+  `tests/demo_levels.rs` with three tests — the pack's level, eight bars of one bar, and the band rejecting a take twice or half
+  as loud. RED, and for the right reason: `Acid Jazz renders at 0.2705, +11.74 dB from 0.0700 — the band is +-1.5 dB`. One number
+  moves, Acid Jazz's `VOLUME` 0.90 → 0.46, and it is GREEN: the example now prints `Acid Jazz … peak 0.170 rms 0.0707`, beside
+  Blues' 0.175/0.0699 and Rock's 0.170/0.0691. Mutation check: putting 0.90 back fails the same test with the same message,
+  and restoring 0.46 passes. Workspace 85 targets green, clippy, `fmt`.
+  **Ruling:** the plan predicted 0.0700 rms and peak 0.168 from the `k²` arithmetic; the render gives 0.0707 and 0.170, because
+  the limiter sits *before* the volume and a legato square's steps overlap. Cost if wrong: nothing — it lands 0.09 dB from the
+  target inside a 1.5 dB band, and the test, not the prediction, is what holds it there.
+- **Task 3 — the ear check's document says what is true.** `EAR_TESTING.md` gains *the WAVs are the bass line only* (with the
+  reason: `render` walks `demo.state.bank` and never touches `Demo.drums`, so the kick and ride are heard in the app) and *seven
+  demos, one level*, with the seven measured takes. *What is true today* loses the pre-staging "−33 dBFS / Task 46, not yet done"
+  and the "sequencer arrives in Phase 05" and "knobs are fixed in the app" notes, all three long since false. The coverage table's
+  five `pending` rows become what they are.
+  **Ruling:** the table first claimed coverage it did not have — "covered by the demos (…every demo's wrap)" and "the limiter
+  tests". Checking `sequencer.rs` and `limiter.rs` showed neither has a test module, so the rows now say built-and-judged-by-ear
+  and, for the wrap and the master stages, say plainly that no test asserts it. Cost if wrong: a reader trusts a coverage claim
+  that does not exist, which is the doc bug this project treats as a defect.
+  **Ruling:** the "a sparser 1/32 line is quieter by nature" paragraph is the phase-8 handover's, not this document's, so the
+  handover stands as the historical record and the correction is stated here and in `EAR_TESTING.md` in this round's words.
+  Cost if wrong: a later session reads the handover's guess and re-derives 11.7 dB of arithmetic — which is why the numbers are
+  now in the doc.
+  No guide page moves: no page of the book states a demo's `VOLUME`, and `./docs/guide/check.sh` is not touched by this round.

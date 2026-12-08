@@ -48,6 +48,14 @@ Rounds live here as `NN-topic.md`, one per round, in the shape the earlier phase
   line comes from `persist::save_target`, the function `main` uses, so a hint cannot describe a save the save does not make.
   Approved by the player on 2026-11-25, in the slot after 04 and 05. Design:
   [`2026-11-25-cards-explain-themselves-design.md`](../../docs/superpowers/specs/2026-11-25-cards-explain-themselves-design.md).
+- [`07-the-demos-are-level`](07-the-demos-are-level.md) — the ear check's finding, answered with a number instead of a listening
+  judgement: six of the seven demos rendered within 0.2 dB of each other while Acid Jazz sat 11.7 dB above them, because it is a
+  square at a long decay left at a saw-wave `VOLUME`. The render moves out of `examples/earcheck-demos.rs` into
+  `demo_render` so a test can measure what a player hears, `LEVEL_RMS`/`LEVEL_TOLERANCE_DB` state the level once, and
+  `tests/demo_levels.rs` fails when a demo leaves the band. Acid Jazz's `VOLUME` goes 0.90 → 0.46 and nothing else moves.
+- [`08-the-strip-cells-tip-says-it-drags`](08-the-strip-cells-tip-says-it-drags.md) — round 05 taught the cell a drag and left its
+  help describing only the click; the player ruled the wording, so the cell now names both jobs. One sentence, one unit test, and
+  the guide's page 20 already had the gesture.
 
 **Spec:** [`docs/superpowers/specs/2026-11-25-rack-documents-design.md`](../../docs/superpowers/specs/2026-11-25-rack-documents-design.md)
 — agreed with the player on 2026-11-25 and revised once against a builder check, whose seven findings and their answers are
@@ -58,8 +66,10 @@ recorded in its last sections. The plans argue from it; where they disagree, the
 line current, and a commit. The review is of the branch at the pull request, by a subagent that wrote none of it
 (`AGENTS.md`).
 
-**State: rounds 01, 02, 03, 04 and 06 are complete and merged (PR #15, #16, #17 and #20). Round 05 is in PR #21 — reviewed
-and fixed, awaiting the merge. After it every round of this phase is built, and what is left is the player's ear check.**
+**State: rounds 01–06 are complete and merged (PR #15, #16, #17, #20 and #21), so every planned round of this phase is built.
+The ear check came back with one finding rather than a judgement, and rounds 07 and 08 close it: the demos were not level —
+Acid Jazz rendered 11.7 dB above the other six — and a strip cell's help still described only the click. Both are in this
+branch, and after them the phase's own list is empty.**
 
 **What phase 8 does not do**, and where each is recorded: merging a saved rack into the open one (the player chose replace —
 spec's Non-goals); a rack file that carries tempo, song name or panel state; remembering a rack file's name across a restart

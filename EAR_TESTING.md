@@ -88,6 +88,16 @@ tempo and shuffle — a demo left at another one's tempo is not the demo it is n
 The last two are the ones that show what a grid is for: twelve keys that are a bar of threes, thirty-two that are a bar
 twice as finely divided. A bar is a bar at every one of them, so the two demos keep time with the five above.
 
+**The WAVs are the bass line only.** `cargo run --release -p acid-app --example earcheck-demos` renders `demo.state.bank` — the
+eight 303 patterns — and never touches `Demo.drums`, so the kick, snare, hats and ride the table above asks about are heard in
+the app (Route 1), not from the files. Judge the line from the WAVs and the groove in the app.
+
+**Seven demos, one level.** Measured over each whole take: Slow Acid 0.0704, Hard Techno Acid 0.0696, Blues 0.0699, Rock 0.0691,
+Funk 0.0703, Acid Jazz 0.0707, Fast Acid 0.0700 — all inside 1.5 dB, and `tests/demo_levels.rs` fails when one is not. A sparser
+line and a quieter mix are different things: the mix is pinned, so a demo whose line has more gaps (Fast Acid's thirty-seconds)
+is not "quieter by nature" — before this was pinned, Acid Jazz sat 11.7 dB above the pack because it is a square at a long decay
+and its `VOLUME` had never been brought down to match.
+
 ## Two machines, and what one cannot show you
 
 Everything above judges one voice. Phase 2 put up to four devices in one window — the strip's `+` adds one, a click or
@@ -114,16 +124,14 @@ pick the `ACID` row, and press `RUN`.
 
 ## What is true today but is not a bug
 
-- **Everything is quiet** — peaks around 0.15–0.3, RMS around 0.02 (−33 dBFS). Gain staging to a −14 dBFS
-  target is Task 46, not yet done. Turn your system volume up rather than concluding the voice is weak.
+- **Everything is quiet, by design** — the voice is staged so a factory pattern measures about −17 dBFS RMS at `VOLUME` 1.0
+  with `DRIVE` at 0 (`voice.rs`), which is quieter than a mastered record. Turn your system volume up rather than concluding the
+  voice is weak, and note that the demos are mixed to a level of their own: 0.070 RMS (about −23 dBFS) over a whole take, pinned
+  by `tests/demo_levels.rs`.
 - **High resonance thins the bass** — an uncompensated ladder loses passband gain as feedback rises
   (`DC gain ≈ 1/(1+k)`), which is why `08-resonance-0.95` measures *quieter* than `06-resonance-0.20`
   even though its peak is stronger. That is the real 303's behaviour too; a bass-boost compensation or a
   nonlinear ladder is in the Phase 12 backlog.
-- **One note only** — the sequencer arrives in Phase 05, so every take plays the same 55 Hz root. Pattern
-  feel (groove, swing, accents in time) cannot be judged until then.
-- **Knobs are fixed in the app** — Route 2 renders the same voice at different settings because it drives
-  `Engine` directly; the UI controls arrive in Phase 06/07.
 
 ## Recording a verdict
 
@@ -159,11 +167,11 @@ if a change makes the sound better but a test fail, the test is telling you what
 |---|---|---|
 | 03 oscillator | saw vs square audibly different; tuning sweeps smoothly | covered by `15-square`, `04`–`05` |
 | 04 filter/VCA | squelchy resonant bass that darkens as it decays | covered by `01`–`12` |
-| 05 sequencer | loop is seamless at the wrap; accents land on the beat | **pending** — no sequencer yet |
-| 07 wiring | knob moves heard immediately, no zipper noise | **pending** — no knobs yet |
-| 09 master | drive dirties it without crackle; limiter inaudible | **pending** — no drive stage yet |
-| 10 MIDI | keyboard plays the voice at the right pitch | **pending** — no MIDI yet |
-| 11 release | ten-point release checklist in `plans/11-polish.md` | **pending** |
+| 05 sequencer | loop is seamless at the wrap; accents land on the beat | built and audible in every demo; `13-accent-alternating` is the take for accents. The wrap is judged by ear — no test asserts it |
+| 07 wiring | knob moves heard immediately, no zipper noise | built: the knobs drive the engine live through `param::Smooth`, and `tests/knob_live.rs` pins the panel. Zipper noise is judged by ear |
+| 09 master | drive dirties it without crackle; limiter inaudible | built: `Engine::render` runs drive into limiter; `16-everything-max` is the take. Neither stage has a test of its own — judge both by ear |
+| 10 MIDI | keyboard plays the voice at the right pitch | built: `--midi-map` prints what the app makes of every note number, and `tests/learn_live.rs` pins the learn path |
+| 11 release | ten-point release checklist in `plans/phase 1/11-polish.md` | covered by the panel's live tests, which are the checklist's items |
 
 When a phase adds a Voice/Engine parameter, add a take for it in `takes()` — one entry, a hint, and a
 `with_knobs(...)` call — so the ear check keeps pace with the tests.
