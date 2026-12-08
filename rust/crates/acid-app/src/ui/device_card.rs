@@ -1117,8 +1117,8 @@ mod tests {
                         "an acid device has no kit, so its card has no row for one"
                     ),
                 }
-                // Either way the keys are one row and they are inside the card.
-                for rect in [laid.mute, laid.remove, laid.close] {
+                // Either way the keys are two rows and they are inside the card.
+                for rect in [laid.mute, laid.remove, laid.duplicate, laid.close] {
                     assert!(
                         area.contains_rect(rect),
                         "{rect:?} is not in the card at {s}x"

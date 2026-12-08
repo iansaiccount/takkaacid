@@ -181,3 +181,34 @@ nothing, because the panel was a frame behind a removal and the next frame redra
   rows with `DUPLICATE` at the left of the second. `img/README.md`'s row records the state and the command, and a line under the
   retake note says why the picture moved. `./docs/guide/check.sh` → `guide: ok`; workspace 1051 pass, clippy `-D warnings`,
   `fmt --check`.
+
+### Branch review — a subagent that wrote none of it
+
+It read the three-commit diff against this plan, the spec's *Duplicate a device* and `AGENTS.md`. Verdict **with fixes**: no
+Critical, four Important, six Minor; five "declined to judge" lines, each coherent with a ruling already here. What was done:
+
+- **Important — a duplicate left `bank_file` pointing at the source's bank.** `SAVE BANK` after a duplicate could compare against
+  the source's file and write the copy's bank over it. Fixed with a new `ui::pattern_swap::switched` — the one place a *device
+  switch* spends `bank_file` and adopts the arriving machine's pattern — now used by `Select`, `Add` and `Duplicate`. A pattern
+  move inside one device still goes through `follow` and keeps the file, because that bank is still on screen. Test
+  `pattern_swap::tests::a_device_switch_spends_the_bank_file_and_a_pattern_move_does_not` (RED: `switched` did not exist). `Add`
+  had the same latent omission since it was written; it goes through the same seam now.
+- **Important — page 20's reference still listed the card without `DUPLICATE`.** Added to that sentence. The `DUPLICATE` pin
+  could not catch it: the word is also on page 19, so the pin passed while the reference lied.
+- **Important — the new hover tip was asserted nowhere.** `device_card_live::every_key_on_the_device_card_explains_itself` now
+  hovers `rows.duplicate`, and a new `duplicate_names_the_device_it_would_copy` pins the tip's sentence and the machine's name.
+  Mutation check: pointing the hover at `Control::CardClose` fails `every_key_on_the_device_card_explains_itself`.
+- **Important — the drum card's unit test was left half-updated.** `laid.duplicate` joined its containment list and its "one row"
+  sentence became "two rows", so the key is now checked at 0.65×, 1.0× and 1.6×.
+- **Minor — `main` re-decoded the kit the rack had just carried**, which would have made a copy of an unsaved kit edit sound like
+  the last save (exactly what Review focus 2 forbids) and could hide a decode failure behind the `duplicated` notice. Decided:
+  `Rack::duplicate` takes the source's decoded table with the load path's own `adopt_kit` — a clone, which also seeds the mute
+  mask from the kit's flags — and `main`'s arm queues and decodes nothing. That also deletes the second answer to "which kit does
+  this machine want decoded": `persist::wanted_kits` stays the one rule for a document.
+- **Minor — two doc comments said `main` decodes the copy's kit**, which the line beneath no longer did. Rewritten with the above.
+  Pinned by `tests/rack.rs`: the copy's `Arc<Kit>` is not the source's and its mute mask is the kit's.
+- **Minor, deferred (not this round's):** `card_rect` is one key row short at exactly `ROOM_FOR_PORTS` (six) ports — pre-existing,
+  the old formula had the same 24 px deficit for its single row, and closing it moves every card's centre and costs two retaken
+  pictures; the `tips.rs` match arm order (`DeviceDuplicate` before `PickerKind`, cosmetic and positional only); `kit_wanted`
+  keyed by index can go stale across a removal before the rate is known — the shape `wanted_kits` already has, and a duplicate is
+  the first *click* that can queue one.

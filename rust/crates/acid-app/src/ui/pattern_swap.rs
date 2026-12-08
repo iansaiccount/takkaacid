@@ -40,6 +40,16 @@ pub fn follow(panel: &mut PanelState, shared: &SharedState, bank: &PatternBank) 
     super::clear::disarm(panel);
 }
 
+/// A **device** switch: the panel shows another machine, so what belonged to the one that left is spent.
+///
+/// `bank_file` is the bank *the selected device's* bank came from, so a switch makes it meaningless — `SAVE BANK` would
+/// otherwise compare against the departed machine's file and write the arriving one's bank over it. A pattern move inside one
+/// device goes through [`follow`] alone and keeps it, because that bank is still the one on screen.
+pub fn switched(panel: &mut PanelState, shared: &SharedState, bank: &PatternBank) {
+    panel.songs.bank_file = None;
+    follow(panel, shared, bank);
+}
+
 /// [`follow`] and start at the first step: what a *pattern* change does, never a device switch.
 pub fn adopt(panel: &mut PanelState, shared: &SharedState, bank: &PatternBank) {
     follow(panel, shared, bank);
@@ -49,6 +59,29 @@ pub fn adopt(panel: &mut PanelState, shared: &SharedState, bank: &PatternBank) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A device switch spends the bank file, and a pattern move does not: `bank_file` is the bank *the selected device's*
+    /// bank came from, so `SAVE BANK` would otherwise write one machine's bank over another machine's file.
+    #[test]
+    fn a_device_switch_spends_the_bank_file_and_a_pattern_move_does_not() {
+        let shared = SharedState::new();
+        let bank = PatternBank::new_empty();
+        let mut panel = PanelState::default();
+
+        panel.songs.bank_file = Some("MyBass".to_string());
+        follow(&mut panel, &shared, &bank);
+        assert_eq!(
+            panel.songs.bank_file.as_deref(),
+            Some("MyBass"),
+            "a pattern move keeps the bank file, because that bank is still the one on screen"
+        );
+
+        switched(&mut panel, &shared, &bank);
+        assert_eq!(
+            panel.songs.bank_file, None,
+            "a device switch spends it: the bank belonged to the machine that left"
+        );
+    }
 
     #[test]
     fn the_swap_waits_for_the_bar() {

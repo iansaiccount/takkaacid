@@ -954,12 +954,12 @@ impl TakkaApp {
         match request {
             device::Request::Select(index) => {
                 if self.rack.select(index) {
-                    // `bank_file` is about one device's bank, so it cannot outlive the selection it was about.
-                    self.panel.songs.bank_file = None;
-                    // The display follows the device's own bank, but not its pattern's first step: the step the hand was
-                    // on comes back from this panel's edit slots in `draw_panel` on the next frame, so resetting it here
-                    // would save the *leaving* device at step 1.
-                    panel_ui::pattern_swap::follow(
+                    // `bank_file` is about one device's bank, so it cannot outlive the selection it was about — and the
+                    // display follows the device's own bank but not its pattern's first step: the step the hand was on comes
+                    // back from this panel's edit slots in `draw_panel` on the next frame, so resetting it here would save
+                    // the *leaving* device at step 1. One function, because a select, an add and a duplicate all change
+                    // which machine the panel shows.
+                    panel_ui::pattern_swap::switched(
                         &mut self.panel,
                         self.rack.state(),
                         self.rack.bank(),
@@ -981,7 +981,7 @@ impl TakkaApp {
             device::Request::Add(kind) => match self.rack.add(kind) {
                 Ok(index) => {
                     self.rack.select(index);
-                    panel_ui::pattern_swap::follow(
+                    panel_ui::pattern_swap::switched(
                         &mut self.panel,
                         self.rack.state(),
                         self.rack.bank(),
@@ -1057,15 +1057,10 @@ impl TakkaApp {
             // thing a rack cannot — reads which kit the source names before the copy exists, and decodes it on the copy,
             // because a kit is a folder of WAVs and the sample rate is the audio device's.
             device::Request::Duplicate(index) => {
-                let kit = self
-                    .rack
-                    .devices()
-                    .get(index)
-                    .and_then(|source| persist::saved_device_from(source).kit);
                 match self.rack.duplicate(index) {
                     Ok(copy) => {
                         self.rack.select(copy);
-                        panel_ui::pattern_swap::follow(
+                        panel_ui::pattern_swap::switched(
                             &mut self.panel,
                             self.rack.state(),
                             self.rack.bank(),
@@ -1073,14 +1068,6 @@ impl TakkaApp {
                         // A held swap belonged to the device that was on screen, not to the copy.
                         self.pending_pattern = None;
                         let name = self.rack.device().name.clone();
-                        if let Some(kit) = kit {
-                            // The same queue a load uses: the rate is the audio device's, and a copy made before it is
-                            // running still names the kit the file should keep.
-                            self.want_kit(copy, kit);
-                            if let Some(rate) = self.kit_rate {
-                                self.load_wanted_kits(rate);
-                            }
-                        }
                         // The card opens on the copy, so the name the rack landed on is the one the player sees.
                         self.panel.open_device_card(copy);
                         self.panel.dirty = true;

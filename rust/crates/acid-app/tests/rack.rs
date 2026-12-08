@@ -811,6 +811,21 @@ fn a_duplicate_carries_everything_the_file_keeps_of_its_source() {
         "device for device, apart from number and name"
     );
 
+    // The copy holds its own table, seeded the way a load seeds one — `adopt_kit`, not a share — so editing either machine's
+    // kit cannot reach the other, and the mute mask starts from the kit's own flags.
+    assert!(!std::sync::Arc::ptr_eq(
+        &rack.devices()[1].state.kit(),
+        &rack.devices()[index].state.kit()
+    ));
+    assert_eq!(
+        rack.devices()[index]
+            .state
+            .drum_mute
+            .load(std::sync::atomic::Ordering::Relaxed),
+        u32::from(rack.devices()[index].state.kit().mute_mask()),
+        "a copy's mute mask is the kit's, exactly as a load's is"
+    );
+
     // Its own engine, on the rack's one clock, and published: two machines, not one state.
     assert!(!std::sync::Arc::ptr_eq(
         &rack.devices()[1].state,

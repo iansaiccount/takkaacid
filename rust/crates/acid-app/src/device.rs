@@ -370,8 +370,8 @@ pub enum Request {
     /// The second click on REMOVE: this device may go, unless it is the last one.
     ConfirmRemove(usize),
 
-    /// A copy of this device: the card's `DUPLICATE`. The rack places it last under a name it makes distinct, and `main`
-    /// decodes the copy's kit — the samples need a sample rate, so the rack cannot carry them.
+    /// A copy of this device: the card's `DUPLICATE`. The rack places it last under a name it makes distinct and carries the
+    /// source's decoded kit, so nothing here needs a sample rate.
     Duplicate(usize),
 }
 
@@ -625,8 +625,9 @@ impl Rack {
     /// The copy is the file's own description of a machine, put through [`Self::device_from_saved`] — the one mapping from a
     /// document to a device — so a field the file gains arrives here without being named a second time. Numbered from the
     /// high-water mark, placed last, published; it does **not** take the selection: the panel asks, as it asks after
-    /// [`Self::add`]. A kit's samples are not in that mapping (they need the sample rate, so they are `main`'s), so the copy
-    /// carries the source's kit **name** and arrives holding the default until `main` decodes it, exactly as a load does.
+    /// [`Self::add`]. A kit's *samples* are not in that mapping, so the copy takes the source's decoded kit table through
+    /// [`SharedState::adopt_kit`] — the load path's own seam, which also seeds the copy's mute mask from the kit — and no
+    /// sample rate is needed here.
     pub fn duplicate(&mut self, index: usize) -> Result<usize, AddError> {
         if index >= self.devices.len() {
             return Err(AddError::NoSuchDevice);
@@ -642,10 +643,10 @@ impl Rack {
         self.next_number += 1;
         let copy = Self::device_from_saved(&saved, &self.tempo_bpm);
         // The kit's samples are not in the file's mapping — they need a sample rate, so the file keeps only the name — but the
-        // source's decoded kit is right here, and an `Arc` clone is what makes the copy sound like its source on the frame it
-        // lands rather than the frame after. Every kit edit deep-clones and swaps the whole table (`SharedState::set_kit`), so
-        // the two machines share samples, never a dial. `main` still decodes the named kit, exactly as a load does.
-        copy.state.set_kit(self.devices[index].state.kit());
+        // source's decoded table is right here. `adopt_kit` is the load path's seam, and it seeds the copy's mute mask from the
+        // kit's own flags; the clone is one machine's table, not a share, so editing either device's kit swaps its own.
+        copy.state
+            .adopt_kit((*self.devices[index].state.kit()).clone());
         self.devices.push(copy);
         // A copy that arrives while the rack is playing joins the transport rather than sitting silent, like a new device.
         self.sync_transport();
