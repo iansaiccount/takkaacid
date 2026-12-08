@@ -373,6 +373,10 @@ pub enum Request {
     /// A copy of this device: the card's `DUPLICATE`. The rack places it last under a name it makes distinct and carries the
     /// source's decoded kit, so nothing here needs a sample rate.
     Duplicate(usize),
+
+    /// A drag on the strip, released: move the device `number` to the slot `to`. The **number** rather than an index, because
+    /// the cell the drag started on may name a slot that has moved by the time the hand lets go.
+    MoveDevice { number: usize, to: usize },
 }
 
 /// A list of devices, the one the panel is showing, and what the other threads read.

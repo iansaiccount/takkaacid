@@ -35,8 +35,27 @@ pub struct Strip {
     pub selected: usize,
 }
 
+/// The drag on the strip while one is up: the **number** of the machine being carried, and the cell it is over now.
+///
+/// A drag outlives the frame that started it, so it cannot hold a cell index: a removal moves every index after its own, and
+/// the number is the identity that does not move. `main` is what resolves it against the rack, and it does that only when the
+/// hand lets go.
+#[derive(Copy, Clone, PartialEq, Eq, Debug)]
+pub struct StripDrag {
+    pub number: usize,
+    pub over: usize,
+}
+
 /// A cell's padding, as a fraction of its height, so the strip's geometry is the same at every scale.
 const PAD: f32 = 0.16;
+
+/// Whether `at` is on one of the cell's own keys: `MUTE`, or the caret on the selected cell.
+///
+/// Both are click-only and are registered after the cell, so a click on one is theirs — but egui hands a *drag* to any widget
+/// under the pointer that has a drag sense, so the cell has to ask this before it picks a machine up.
+fn on_a_key(cell: Rect, selected: bool, at: Pos2) -> bool {
+    mute_rect(cell).contains(at) || (selected && caret_rect(cell).contains(at))
+}
 
 /// The play lamp: between the name and the MUTE key, vertically centred. A circle, because the face may not use a font
 /// glyph for "this one is running".
@@ -97,10 +116,8 @@ pub fn paint(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, s: f32, p: &
     }
 
     let font = theme::legend(11.0 * s);
-    for (index, cell_rect) in layout::strip_cells(area, state.strip.cells.len())
-        .into_iter()
-        .enumerate()
-    {
+    let cells = layout::strip_cells(area, state.strip.cells.len());
+    for (index, cell_rect) in cells.iter().copied().enumerate() {
         let Some(cell) = state.strip.cells.get(index).cloned() else {
             continue;
         };
@@ -151,9 +168,61 @@ pub fn paint(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, s: f32, p: &
         let response = ui.interact(
             cell_rect,
             ui.scope_id().with(format!("device-cell-{index}")),
-            Sense::click(),
+            Sense::click_and_drag(),
         );
         tips::hover(&response, state.help(), tips::Control::DeviceCell);
+        if response.drag_stopped() {
+            // Where the hand let go, read from this frame's cells: a release above or below the strip keeps the last cell it
+            // was over, and a release on the machine's own slot asks nothing at all.
+            let at = ui.input(|input| input.pointer.interact_pos());
+            if let Some(drag) = state.strip_drag.take() {
+                let over = at
+                    .and_then(|at| cells.iter().position(|rect| rect.contains(at)))
+                    .unwrap_or(drag.over);
+                let from = state
+                    .strip
+                    .cells
+                    .iter()
+                    .position(|cell| cell.number == drag.number);
+                if from != Some(over) {
+                    state.device_request = Some(Request::MoveDevice {
+                        number: drag.number,
+                        to: over,
+                    });
+                }
+            }
+        } else if response.drag_started() {
+            // The pressed cell's **number**: a removal between the press and the release moves every index after its own, and
+            // the number is the identity that survives it. A press on `MUTE` or the caret belongs to that key — egui hands a
+            // drag to any widget under the pointer that has a drag sense, so the cell has to say which part of itself a press
+            // landed on.
+            // The press, not where the pointer is now: egui starts a drag once the pointer has *moved*, so by this frame the
+            // pointer may already be over another cell — and which part of the cell the hand pressed is the press's answer.
+            let press = ui
+                .input(|input| input.pointer.press_origin())
+                .unwrap_or(cell_rect.center());
+            if !on_a_key(cell_rect, selected, press) {
+                let at = ui
+                    .input(|input| input.pointer.interact_pos())
+                    .unwrap_or(press);
+                let over = cells
+                    .iter()
+                    .position(|rect| rect.contains(at))
+                    .unwrap_or(index);
+                state.strip_drag = Some(StripDrag {
+                    number: cell.number,
+                    over,
+                });
+            }
+        } else if response.dragged() {
+            // The slot it is over now; a pointer outside the strip keeps the last cell it was over.
+            let over = ui
+                .input(|input| input.pointer.interact_pos())
+                .and_then(|at| cells.iter().position(|rect| rect.contains(at)));
+            if let (Some(over), Some(drag)) = (over, state.strip_drag.as_mut()) {
+                drag.over = over;
+            }
+        }
         if response.clicked() {
             state.device_request = Some(Request::Select(index));
         }

@@ -1081,6 +1081,40 @@ impl TakkaApp {
                     Err(device::AddError::NoSuchDevice) => {}
                 }
             }
+
+            // A drag on the strip, released. The panel carries the machine's **number** because the cell it started on may name
+            // a slot that has moved by the time the hand lets go; a number the rack no longer holds moves nothing at all.
+            device::Request::MoveDevice { number, to } => {
+                if let Some(from) = self
+                    .rack
+                    .devices()
+                    .iter()
+                    .position(|one| one.number == number)
+                {
+                    // Was that machine the one on the panel? A reorder of the machine already showing is not a device switch,
+                    // so its bank file survives it; arriving at a different machine spends it, as a cell click does.
+                    let was_on_the_panel = self.rack.selected() == from;
+                    if from != to && self.rack.move_device(from, to) {
+                        // The panel follows the machine that moved, which is the whole point of dragging it.
+                        self.rack.select(to);
+                        if was_on_the_panel {
+                            panel_ui::pattern_swap::follow(
+                                &mut self.panel,
+                                self.rack.state(),
+                                self.rack.bank(),
+                            );
+                        } else {
+                            panel_ui::pattern_swap::switched(
+                                &mut self.panel,
+                                self.rack.state(),
+                                self.rack.bank(),
+                            );
+                        }
+                        // Strip order is what a save writes, so a reorder is a change to the document.
+                        self.panel.dirty = true;
+                    }
+                }
+            }
             // The question is the card's own state — `armed_remove` is the two-click switch CLEAR uses — so there is nothing
             // for the rack to do with the first click. The request is still sent, so the queue names everything the card can
             // say and `main`'s drain stays the whole catalogue of it.
