@@ -24,7 +24,8 @@ What you can judge here:
 - the attack is a pluck, not a flat drone, and the tone darkens as the note falls away (the filter envelope closing)
 - **STOP** is clean — no click, no stuck note — and **RUN** retriggers cleanly
 - a knob sweep, live: turn `CUT OFF` while a pattern runs and listen for zipper noise or a step
-- the seven demos load from the card and play with their drums, which is where a demo's groove is judged
+- a demo from the card: its row applies to the machine the panel shows — the line onto a 303, the same demo's grooves onto a
+  drum machine — so with both in the rack it is the whole demo, and with one it is half of it
 - a second device: the strip's `+` adds one, and the two play in time under one transport
 
 What this route still cannot give you is a fixed, repeatable take to compare against another: that is Route 2.
@@ -98,8 +99,9 @@ tempo — so each half can be heard alone before the two are heard together:
 | `<demo>-drums.wav` | the drum machine alone, on the demo's eight grooves and the factory kit a new machine opens on | the groove: the kick placement, the hats, the shuffle, the fill in `A4`/`A8` |
 | `<demo>-song.wav` | both machines through the mixer, which is what the demo sounds like when it is loaded | the mix: whether the drums sit under the line or on top of it |
 
-The three come from one render path (`demo_render`), which `tests/demo_levels.rs` measures too, so the numbers printed beside
-each line are the numbers the suite asserts on.
+The three come from one render path (`demo_render`), which `tests/demo_levels.rs` measures too. What that test holds is narrower
+than what the example prints: the line's level is pinned to a band and every bar of every take must be audible, while the drum and
+song levels below are printed and quoted here without an assertion.
 
 **Seven demos, one level — for the line.** Measured over each whole line take: Slow Acid 0.0704, Hard Techno Acid 0.0696, Blues
 0.0699, Rock 0.0691, Funk 0.0703, Acid Jazz 0.0707, Fast Acid 0.0700 — all inside 1.5 dB, and `tests/demo_levels.rs` fails when
@@ -109,8 +111,9 @@ is a square at a long decay and its `VOLUME` had never been brought down to matc
 
 **The drums are not levelled, and that is an open question, not a pinned one.** Measured over the same takes: the drum part runs
 0.1267–0.1988 RMS against the line's 0.0691–0.0707, which is 5.2 dB (Blues) to 9.1 dB (Fast Acid) above the line — and **every
-one of the fourteen drum and song takes peaks at exactly 0.980**, the master limiter's ceiling, so the demo plays through a limiter
-that is catching every kick. Whether drums that far above the line is the mix the demos want is a listening judgement this file
+one of the fourteen drum and song takes peaks at exactly 0.980**, the master limiter's ceiling, so the limiter is engaged in every
+one of them and the loudest hits are the ones being caught. Whether drums that far above the line is the mix the demos want is a
+listening judgement this file
 does not settle; the ceiling contact is a gain-staging question with a number behind it. Both are recorded for the player rather
 than pinned by a test, because a target for a demo's drum mix has not been agreed.
 

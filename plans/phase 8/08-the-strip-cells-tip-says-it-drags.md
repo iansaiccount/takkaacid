@@ -41,7 +41,7 @@ Tip {
 The `shortcut` line stays: `ctrl + 1..4` and the click are the same job, and the drag has no key, so a shortcut naming a drag
 would be the invented key `tips.rs`'s own module doc refuses.
 
-The house style is untouched — prose, ASCII, one line per job — and the entry grows from 88 to 128 characters, inside the
+The house style is untouched — prose, ASCII, one line per job — and the entry grows from 88 to 134 characters, inside the
 table's range (median 74, longest 175).
 
 ## Tests that make it safe
@@ -99,3 +99,14 @@ table's range (median 74, longest 175).
 - **Not this round's:** two `expect()` calls in `ui::tips`'s test module (`a_detail_lands_on_its_own_line_after_the_sentence`)
   are reported by the delta lint because the edit moved their line numbers. They are pre-existing test code, unrelated to this
   sentence, and a test asserting on an `Option` has no `?` to use.
+- **The tip is pinned in the painted frame too, not only in the table.** `tips_live::the_strip_cell_says_it_drags_as_well_as_clicks`
+  hovers the strip's first cell through five real frames and asserts the tooltip egui painted names both jobs. It was added in the
+  branch-review pass: this round first pinned the sentence only in `ui::tips`'s unit test, and the review showed the reason for stopping
+  there did not hold — `tests/common/mod.rs` already carries a hover helper, `layout::strip_cells` gives the rect, and round 06 pinned
+  every card key's sentence the same way. Mutation-checked: with the old sentence the live test fails with
+  `the click is not named: "DEVICE\nPuts that device on the panel: its knobs, its pattern and the step you were editing.\nctrl + 1..4: …"`,
+  and what it fails on is the painted text, so the table and the face cannot drift apart.
+- **The design's character count was wrong, not the entry:** this plan said 128 and the sentence is 134. Corrected in the design above;
+  the table's range is median 74 and longest 175, so it still fits.
+- **Branch review.** One reviewer read the diff with the two plans; verdict **Yes, with fixes**, and the only plan-08 finding was the
+  missing live test recorded above. Nothing on the face, the table's order or `check.sh` moved.

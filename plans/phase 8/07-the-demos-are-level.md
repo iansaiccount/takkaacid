@@ -217,9 +217,12 @@ this round prints and records it and pins nothing.
   moves, Acid Jazz's `VOLUME` 0.90 → 0.46, and it is GREEN: the example now prints `Acid Jazz … peak 0.170 rms 0.0707`, beside
   Blues' 0.175/0.0699 and Rock's 0.170/0.0691. Mutation check: putting 0.90 back fails the same test with the same message,
   and restoring 0.46 passes. Workspace 85 targets green, clippy, `fmt`.
-  **Ruling:** the plan predicted 0.0700 rms and peak 0.168 from the `k²` arithmetic; the render gives 0.0707 and 0.170, because
-  the limiter sits *before* the volume and a legato square's steps overlap. Cost if wrong: nothing — it lands 0.09 dB from the
-  target inside a 1.5 dB band, and the test, not the prediction, is what holds it there.
+  **Ruling:** the plan predicted 0.0700 rms and peak 0.168 by aiming at the target ratio 0.2588; the render gives 0.0707 and 0.170
+  because the volume chosen was the *rounded* 0.46, whose ratio is `(0.46/0.90)² = 0.26123` — +0.08 dB over the aim, which moves rms
+  and peak by the same factor, exactly as a `k²` gain after the limiter must. (An earlier version of this line blamed the limiter's
+  position and a legato envelope; the branch review showed that cannot be the cause, since a gain after the limiter scales peak and
+  rms together and they *did* move together.) Cost if wrong: nothing — it lands 0.09 dB from the target inside a 1.5 dB band, and
+  the test, not the prediction, holds it there.
 - **Task 3 — the ear check's document says what is true.** `EAR_TESTING.md` gains *the WAVs are the bass line only* (with the
   reason: `render` walks `demo.state.bank` and never touches `Demo.drums`, so the kick and ride are heard in the app) and *seven
   demos, one level*, with the seven measured takes. *What is true today* loses the pre-staging "−33 dBFS / Task 46, not yet done"
@@ -253,5 +256,47 @@ this round prints and records it and pins nothing.
   ceiling contact is gain staging with a number behind it, and either way fixing it needs a target for a demo's drum mix that has not
   been agreed. **Ruling:** this round prints and records it and pins nothing, because a test that enshrined either the current 7.6 dB
   average or any number I invented would turn a decision the player has not made into a suite failure. Cost if wrong: the demos ship
-  with the limiter catching every kick, which is audible and was not fixed here — the round that levels the demos' drum mix is the one
-  that sets the target.
+  with the limiter engaged in every take, which is audible and was not fixed here — the round that levels the demos' drum mix sets the
+  target.
+- **Task 4's own numbers, corrected by the review:** "catching every kick" was more than a peak measurement supports — a peak at
+  `limiter::CEILING` proves the limiter engaged in that take, not that every hit was caught. The prose now says the limiter is engaged
+  in every drum and song take and the loudest hits are the ones being caught.
+
+### Branch review — a subagent that wrote none of it
+
+Two passes. The **first reviewer had no shell** and could not obtain the diff, so it answered from the working tree and said so; per
+`AGENTS.md` that is a review that did not happen, so a review package was written
+(`.superpowers/sdd/07-the-demos-are-level/review-1a7bd49..f4176d2.diff`) and a **second reviewer read the whole diff plus both
+plans**. Verdict **Yes, with fixes**: one P1 and nine P2. What was done:
+
+- **P1 — the level band was still unpinned, and two comments claimed a pin that did not exist.** My probes were written as
+  `at(LEVEL_TOLERANCE_DB ∓ 0.1)`, which holds for *every* value the constant could take: set it to 5.0 and the suite stayed green.
+  Fixed with literal probes — ±1.4 dB in band, ±1.6 dB out — plus `assert_eq!(LEVEL_TOLERANCE_DB, 1.5)`, so widening or narrowing the
+  band is now a test failure. The two comments that claimed a pin were rewritten to describe what the test does.
+- **P1 — the example's module doc still described one file per demo and "the take is the acid bank only".** The loop had been rewritten
+  and its head had not, so the file a player reads before running the ear check contradicted the code in the same branch. Rewritten:
+  three takes, 21 files, what each is, and what is pinned versus printed.
+- **P2 fixed:** `EAR_TESTING.md`'s "the seven demos … play with their drums" was one action the app does not have — a demo row applies to
+  the machine the panel shows; the headless rack re-spelled `kits::fill_if_silent` instead of calling it, and now calls it; the block
+  arithmetic was written twice and is now `render_one_bar`; the audibility floor `0.002` was written twice and is now
+  `demo_render::AUDIBLE_RMS`; "the numbers printed beside each line are the numbers the suite asserts on" was true only of the line and
+  now says so; the Task 2 ruling's explanation of 0.0707/0.170 was wrong (a `k²` gain after the limiter moves rms and peak by the same
+  factor — the rounding 0.4578 → 0.46 is the whole story) and is corrected above.
+- **P2 — the drum grooves' slot order was untested.** The first test written for it was thrown away twice, and both attempts are worth
+  recording because each looked green for the wrong reason: a per-bar distinctness check passes even when every slot plays groove 0 (a
+  drum voice decays across the bar line, so no two bars are ever equal), and a *swap* of slots 0 and 7 passes too (a slot-ignoring
+  render still sees a different groove at slot 0). What replaced them reproduces slot 0's groove in slot 7 and requires the take to
+  change — mutation-checked: `demo.drums[0]` for every slot fails with `Fast Acid's drum take ignored which groove each slot plays`. A
+  swap of two grooves in the real bank is still not caught, and the test says so in its own comment rather than implying coverage.
+- **P2 — the tip's painting was untested, and the deferral was not in plan 08.** The reviewer showed the deferral's reason did not hold
+  (`tests/common/mod.rs`'s hover helper and `layout::strip_cells` were already there, and round 06 pinned card keys the same way), so
+  `tips_live::the_strip_cell_says_it_drags_as_well_as_clicks` was added: it hovers the strip's first cell through five real frames and
+  asserts the painted tooltip names both jobs. Mutation-checked — with the old sentence it fails with
+  `the click is not named: "DEVICE\nPuts that device on the panel: …"`.
+- **P2 — the headless rack differs from a real demo load in one way that is recorded rather than fixed:** it publishes each groove with
+  `state.set_pattern` and leaves the drum device's *bank* on the starter bank. The audio is identical (the renderer reads
+  `state.pattern`), so the takes are faithful; the rack is not literally "the demo loaded". A round that matches the app's two-step load
+  is not worth its cost for an ear-check tool.
+- **P2 not fixed, with reasons:** `Rendered`/`Bar` derive nothing (a failing test cannot print one) — cosmetic, and adding `Debug` to
+  satisfy a note no test needs is churn; the demo `WAV`s are written for seven demos every run (≈4 s release, ≈3 s in the test) — fine
+  at this size, and a cached fixture would be a second source of truth.

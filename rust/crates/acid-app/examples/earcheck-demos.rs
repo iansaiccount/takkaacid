@@ -5,13 +5,16 @@
 //! ```text
 //! cargo run --release -p acid-app --example earcheck-demos
 //! ```
+//! Writes **three takes per demo** — `<demo>-line.wav`, `<demo>-drums.wav` and `<demo>-song.wav`, 21 files, 16-bit mono PCM at
+//! 48 kHz, eight bars each at the demo's own tempo — and prints each take's peak, RMS and brightness and then every pattern in
+//! it. The line is the 303 alone through `Engine::render`; the drums are the drum machine alone on the demo's eight grooves and
+//! the factory kit a new device opens on; the song is the two machines through the mixer, which is what the demo sounds like when
+//! it is loaded.
 //!
-//! Writes `earcheck/demos/<demo>.wav` (16-bit mono PCM at 48 kHz) and prints the take's peak, RMS and brightness and then every
-//! pattern in it, so what you hear and what the demo tests assert come from the same render path — `demo_render`, which
-//! `tests/demo_levels.rs` measures too. The files are git-ignored: they are listening aids, not artefacts.
-//!
-//! **The take is the demo's acid bank only**, one bar per pattern, and not its drum patterns: the drums are judged in the app,
-//! under the line.
+//! What you hear and what the suite asserts come from the same render path (`demo_render`), which `tests/demo_levels.rs` measures
+//! too: the line's level is held to a band and flagged here when it leaves one, and every bar of every take is asserted audible.
+//! The drum and song levels are printed but not pinned — no target for a demo's drum mix has been agreed. The files are
+//! git-ignored: they are listening aids, not artefacts.
 
 use std::fs;
 use std::io::Write;
@@ -54,7 +57,7 @@ fn main() -> std::io::Result<()> {
                     slot + 1,
                     line.rms,
                     line.peak,
-                    if line.rms > 0.002 {
+                    if line.rms > demo_render::AUDIBLE_RMS {
                         ""
                     } else {
                         "<- too quiet: this pattern is barely sounding"

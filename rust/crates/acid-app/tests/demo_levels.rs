@@ -65,7 +65,7 @@ fn every_take_of_every_demo_is_audible() {
         ] {
             for (slot, bar) in rendered.per_pattern.iter().enumerate() {
                 assert!(
-                    bar.rms > 0.002,
+                    bar.rms > demo_render::AUDIBLE_RMS,
                     "{}'s {part} bar A{} is silent (rms {:.5})",
                     demo.name,
                     slot + 1,
@@ -74,6 +74,35 @@ fn every_take_of_every_demo_is_audible() {
             }
         }
     }
+}
+
+#[test]
+fn the_drum_take_reads_the_slot_it_plays() {
+    // Repeat slot 0's groove in the last slot and the take must change. That is the one thing a slot-ignoring render cannot do:
+    // if the rack played `demo.drums[0]` on every slot, both takes would be the same audio to the sample.
+    //
+    // Slot 0 is deliberately *not* the one that moves. An earlier version swapped slots 0 and 7, which proves nothing — a render
+    // that always reads slot 0 still sees different audio after the swap. A per-bar comparison cannot make the claim either: a
+    // drum voice decays across the bar line, so bar 2 carries bar 1's tail and all eight bars differ from each other even when
+    // all eight play one groove. A *swap* of two grooves in the real bank is still not caught — pinning order needs golden
+    // numbers, which is the second hand-kept list this repo has paid for twice.
+    let mut demo = demo::songs().remove(6); // Fast Acid: one of the two shortest takes, so the second render is cheap.
+    assert_ne!(
+        demo.drums[0], demo.drums[7],
+        "the last groove must differ from the first for this to change anything"
+    );
+    let straight = demo_render::render_drums(&demo);
+    demo.drums[7] = demo.drums[0];
+    let repeated = demo_render::render_drums(&demo);
+    assert!(
+        straight
+            .samples
+            .iter()
+            .zip(&repeated.samples)
+            .any(|(a, b)| (a - b).abs() > 1e-6),
+        "{}'s drum take ignored which groove each slot plays",
+        demo.name
+    );
 }
 
 #[test]
@@ -134,15 +163,16 @@ fn a_demos_wave_comes_from_the_catalogues_own_mapping() {
 
 #[test]
 fn the_band_is_one_and_a_half_db_wide() {
-    // A band that accepts everything would make every other test here green and prove nothing, so the width itself is pinned:
-    // widening `LEVEL_TOLERANCE_DB` to swallow a re-mix fails this, not just the six-dB probes above.
+    // The two probes are **literals**, not the constant and an offset from it: `at(LEVEL_TOLERANCE_DB - 0.1)` holds for every
+    // value the constant could take, so it would pin nothing. 1.4 dB must be in band and 1.6 dB out, which fails both when the
+    // band is widened (5.0 would accept 1.6) and when it is narrowed (1.0 would reject 1.4).
     let at = |db: f32| LEVEL_RMS * 10f32.powf(db / 20.0);
-    assert!(
-        demo_render::at_level(at(LEVEL_TOLERANCE_DB - 0.1)),
-        "{LEVEL_TOLERANCE_DB} dB either way, so just inside it is in band"
+    assert_eq!(
+        LEVEL_TOLERANCE_DB, 1.5,
+        "the agreed width, and the number the prose in `demo_render` argues"
     );
-    assert!(
-        !demo_render::at_level(at(LEVEL_TOLERANCE_DB + 0.1)),
-        "{LEVEL_TOLERANCE_DB} dB either way, so just outside it is out of band"
-    );
+    assert!(demo_render::at_level(at(1.4)), "+1.4 dB is in band");
+    assert!(!demo_render::at_level(at(1.6)), "+1.6 dB is out of band");
+    assert!(demo_render::at_level(at(-1.4)), "-1.4 dB is in band");
+    assert!(!demo_render::at_level(at(-1.6)), "-1.6 dB is out of band");
 }

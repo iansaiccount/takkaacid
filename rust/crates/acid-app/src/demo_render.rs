@@ -54,6 +54,11 @@ pub fn distance_db(rms: f32) -> f32 {
 pub fn at_level(rms: f32) -> bool {
     distance_db(rms).abs() <= LEVEL_TOLERANCE_DB
 }
+
+/// The RMS below which a bar counts as silent. A drum machine with no decoded kit is sixteen voices of nothing, and so is a
+/// take rendered at a rate nothing was decoded at: the example flags a bar under this and `tests/demo_levels.rs` fails on one.
+pub const AUDIBLE_RMS: f32 = 0.002;
+
 pub struct Rendered {
     pub samples: Vec<f32>,
     pub per_pattern: Vec<Bar>,
@@ -62,6 +67,15 @@ pub struct Rendered {
 pub struct Bar {
     pub peak: f32,
     pub rms: f32,
+}
+
+impl Bar {
+    fn of(samples: &[f32]) -> Self {
+        Self {
+            peak: analysis::peak(samples),
+            rms: analysis::rms(samples),
+        }
+    }
 }
 
 impl Rendered {
@@ -77,20 +91,9 @@ pub fn render_line(demo: &Demo) -> Rendered {
     let mut per_pattern = Vec::new();
 
     for slot in 0..8 {
-        let pattern = *demo.state.bank.get(slot);
-        engine.set_pattern(Arc::new(pattern));
-        let bar = bar_samples(demo.state.bpm);
-        let mut buffer = vec![0.0; bar];
-        let mut offset = 0;
-        while offset < bar {
-            let take = (bar - offset).min(BLOCK);
-            engine.render(&mut buffer[offset..offset + take]);
-            offset += take;
-        }
-        per_pattern.push(Bar {
-            peak: analysis::peak(&buffer),
-            rms: analysis::rms(&buffer),
-        });
+        engine.set_pattern(Arc::new(*demo.state.bank.get(slot)));
+        let buffer = render_one_bar(demo.state.bpm, |out| engine.render(out));
+        per_pattern.push(Bar::of(&buffer));
         samples.extend_from_slice(&buffer);
     }
 
@@ -121,11 +124,10 @@ fn rack_of(demo: &Demo, drums_only: bool) -> Rack {
         // A rack cannot be emptied, so the 303 leaves once the drum machine has joined it.
         rack.remove(0).expect("the drum machine is the one left");
     }
-    // The drum machine arrives on the factory kit a new device opens on; without it, it is sixteen voices of silence.
+    // The drum machine arrives on the factory kit a new device opens on; without it, it is sixteen voices of silence. The same
+    // function `main` asks once a frame, so a demo take and a first-run device cannot disagree about what a drum machine holds.
     let drums = rack.devices().last().expect("a machine").state.clone();
-    if let Some(kit) = kits::factory_kit(kits::default_name(), SAMPLE_RATE) {
-        drums.adopt_kit(kit);
-    }
+    kits::fill_if_silent(&drums, SAMPLE_RATE);
     // A drum device has a shuffle of its own, and a demo written with one is not the demo straight.
     drums.swing.set(demo.state.swing);
     rack.publish();
@@ -148,18 +150,8 @@ fn render_rack(rack: &Rack, demo: &Demo) -> Rendered {
                 DeviceKind::Drums => device.state.set_pattern(Arc::new(groove)),
             }
         }
-        let bar = bar_samples(demo.state.bpm);
-        let mut buffer = vec![0.0; bar];
-        let mut offset = 0;
-        while offset < bar {
-            let take = (bar - offset).min(BLOCK);
-            mixer.render_mono(&mut buffer[offset..offset + take]);
-            offset += take;
-        }
-        per_pattern.push(Bar {
-            peak: analysis::peak(&buffer),
-            rms: analysis::rms(&buffer),
-        });
+        let buffer = render_one_bar(demo.state.bpm, |out| mixer.render_mono(out));
+        per_pattern.push(Bar::of(&buffer));
         samples.extend_from_slice(&buffer);
     }
 
@@ -167,6 +159,20 @@ fn render_rack(rack: &Rack, demo: &Demo) -> Rendered {
         samples,
         per_pattern,
     }
+}
+
+/// One bar at this tempo, rendered in whole blocks so neither take splits one: the block arithmetic lives here and nowhere
+/// else, which is what keeps the line take and the two rack takes the same length to the sample.
+fn render_one_bar(bpm: f32, mut fill: impl FnMut(&mut [f32])) -> Vec<f32> {
+    let bar = bar_samples(bpm);
+    let mut buffer = vec![0.0; bar];
+    let mut offset = 0;
+    while offset < bar {
+        let take = (bar - offset).min(BLOCK);
+        fill(&mut buffer[offset..offset + take]);
+        offset += take;
+    }
+    buffer
 }
 
 /// One bar of audio at this tempo, rounded to a whole buffer so the render loop never splits a block.
