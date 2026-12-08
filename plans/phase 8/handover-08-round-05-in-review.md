@@ -10,14 +10,17 @@ Written 2026-12-08, at the end of the session that finished round 04 (merged) an
 
 One pull request is open against `main`:
 
-- **PR #21 — phase 8 round 05, "drag to reorder devices".** Head `303bf15`, cut from `main` after #20 merged. Seven commits: the
-  plan, one per task (four), the plan's Progress, and the review's fixes. **Gates: 1066 tests, clippy `-D warnings`,
-  `fmt --check`, `guide: ok` — run on the tree.** Its branch review has been done: a subagent that wrote none of it found one
+- **PR #21 — phase 8 round 05, "drag to reorder devices".** Head `303bf15`, cut from `main` after #20 merged. Eight commits: the
+  plan, one per task (four), the plan's Progress, the review's fixes, and one bookkeeping commit. **Gates: 1066 tests, clippy
+  `-D warnings`, `fmt --check`, `guide: ok` — run on the tree.** Its branch review has been done: a subagent that wrote none of it
+  found one
   **Critical** (the drag reached the rack behind an open card), one **Important** (`main`'s arrival arm was a quarter-copied
   `Select`), and ten Minor. Both blockers are fixed with tests, and every finding — fixed, deferred or declared untestable — is in
   the plan's `## Progress`. Nothing needs re-reviewing here: merge it.
 
-Local branches: `main`, `phase-8-round-05` (tracks origin), `chore/handover-round-05` (this document). Deleted this session, at
+Local branches: `main`, `phase-8-round-05` (tracks origin), `chore/handover-round-05` (this document) — and a pile of old phase
+branches whose work is all in `main` (`phase-2` … `phase-7`, `phase-8-round-04`, `phase-8-round-06`, several `chore/…`), which are
+the player's to delete. Deleted this session, at
 the player's word: `origin/phase-7` and the local `phase-7` — its commits were all in `main` through PR #14, so nothing was lost.
 `origin` now carries `main` and the round-05 branch only.
 
