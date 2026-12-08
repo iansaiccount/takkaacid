@@ -84,5 +84,18 @@ table's range (median 74, longest 175).
    nothing.
 3. **Nothing else in the table moves.** `TIPS` is positional — `Control::ALL[25]` is `DeviceCell` — so the entry is edited in
    place, never inserted or reordered.
-
 ## Progress
+
+- **Task 1 — the cell's tip names the drag.** `the_strip_cell_says_both_things_it_does` was written first and failed for the
+  right reason — `the click is not named: Puts that device on the panel: its knobs, its pattern and the step you were editing.`
+  — and the ruled wording turns it green: *"Click: that device on the panel, with its knobs, its pattern and the step you were
+  editing. Drag: move it to another slot in the rack."* The entry grew from 88 to 134 characters, inside the table's range
+  (median 74, longest 175). `ui::tips` 17 tests green, workspace 85 targets green, clippy `-D warnings`, `fmt --check`.
+- **Nothing else in the table moved.** The entry was edited in place at its own index; the existing
+  `the_table_matches_the_panel_order_and_holds_every_control_once` and `every_control_says_what_it_does_in_ascii` pin the
+  order, the ASCII and the minimum length, and both pass unchanged.
+- **No guide page and no picture.** Page 20's gesture table has carried `drag | move the machine to another slot; the panel
+  follows it` since round 05, so the tip was the only place still describing half the cell. `./docs/guide/check.sh` → `guide: ok`.
+- **Not this round's:** two `expect()` calls in `ui::tips`'s test module (`a_detail_lands_on_its_own_line_after_the_sentence`)
+  are reported by the delta lint because the edit moved their line numbers. They are pre-existing test code, unrelated to this
+  sentence, and a test asserting on an `Option` has no `?` to use.
