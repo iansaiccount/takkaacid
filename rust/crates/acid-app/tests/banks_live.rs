@@ -691,25 +691,7 @@ fn frame_text(
     shared: &SharedState,
     events: Vec<Event>,
 ) -> Vec<String> {
-    let input = eframe::egui::RawInput {
-        screen_rect: Some(screen()),
-        events,
-        ..Default::default()
-    };
-    let mut output = ctx.run_ui(input, |ui| draw_panel(panel, shared, ui));
-    output.textures_delta.clear();
-    fn walk(shape: &eframe::egui::Shape, out: &mut Vec<String>) {
-        match shape {
-            eframe::egui::Shape::Text(text) => out.push(text.galley.text().to_string()),
-            eframe::egui::Shape::Vec(shapes) => shapes.iter().for_each(|shape| walk(shape, out)),
-            _ => {}
-        }
-    }
-    let mut words = Vec::new();
-    for clipped in &output.shapes {
-        walk(&clipped.shape, &mut words);
-    }
-    words
+    painted_text(&run_frame(ctx, screen(), panel, shared, events))
 }
 
 #[test]

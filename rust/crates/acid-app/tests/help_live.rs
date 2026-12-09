@@ -3,43 +3,23 @@
 //! and this one pins the words the card actually paints inside a frame.
 
 use acid_app::state::SharedState;
-use acid_app::ui::{PanelState, draw_panel, help, layout};
-use eframe::egui::{Context, Event, FullOutput, Pos2, RawInput, Rect, vec2};
+use acid_app::ui::{PanelState, help, layout};
 
+use eframe::egui::{Context, Event, FullOutput, Pos2, Rect, vec2};
+
+mod common;
+use common::*;
+// This file's window is the design size: the help card is drawn at it. The aliases name that once.
+use common::design_screen as screen;
+
+/// One frame at this file's window, answering everything it painted.
 fn run_on(
     ctx: &Context,
     panel: &mut PanelState,
     shared: &SharedState,
     events: Vec<Event>,
 ) -> FullOutput {
-    let input = RawInput {
-        screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(980.0, 670.0))),
-        events,
-        ..Default::default()
-    };
-    let mut output = ctx.run_ui(input, |ui| draw_panel(panel, shared, ui));
-    output.textures_delta.clear();
-    output
-}
-
-/// Every line of text the frame drew, in paint order. Copied from `device_card_live.rs`: the card's words are part of
-/// what it says, and a needle in `help_sections()` would still pass if the card never painted.
-fn strings(output: &FullOutput) -> Vec<String> {
-    use eframe::egui::Shape;
-
-    fn walk(shape: &Shape, said: &mut Vec<String>) {
-        match shape {
-            Shape::Text(text) => said.push(text.galley.text().to_string()),
-            Shape::Vec(shapes) => shapes.iter().for_each(|shape| walk(shape, said)),
-            _ => {}
-        }
-    }
-
-    let mut said = Vec::new();
-    for clipped in &output.shapes {
-        walk(&clipped.shape, &mut said);
-    }
-    said
+    run_frame(ctx, screen(), panel, shared, events)
 }
 
 #[test]
@@ -50,7 +30,7 @@ fn the_help_card_names_the_devices_and_that_they_are_saved() {
         ..Default::default()
     };
     let ctx = Context::default();
-    let said = strings(&run_on(&ctx, &mut panel, &state, vec![])).join(" ");
+    let said = painted_text(&run_on(&ctx, &mut panel, &state, vec![])).join(" ");
 
     for wanted in [
         "F3",
@@ -85,7 +65,7 @@ fn the_help_card_knows_the_drum_face() {
         ..Default::default()
     };
     let ctx = Context::default();
-    let said = strings(&run_on(&ctx, &mut panel, &state, vec![])).join(" ");
+    let said = painted_text(&run_on(&ctx, &mut panel, &state, vec![])).join(" ");
 
     for wanted in [
         // Folded into the keys the two faces share, so the card stays inside its line budget.
@@ -155,13 +135,7 @@ fn the_painted_card_stays_inside_its_rect_at_every_scale() {
             ..Default::default()
         };
         let ctx = Context::default();
-        let input = RawInput {
-            screen_rect: Some(window),
-            events: vec![],
-            ..Default::default()
-        };
-        let mut output = ctx.run_ui(input, |ui| draw_panel(&mut panel, &state, ui));
-        output.textures_delta.clear();
+        let output = run_frame(&ctx, window, &mut panel, &state, vec![]);
         for (words, rect) in text_rects(&output) {
             if !card_words.contains(&words.as_str()) {
                 continue;

@@ -91,9 +91,9 @@ fn the_key_cycles_the_grid_mid_bar_and_the_engine_hears_it() {
     // The well prints the grid the pattern is on: its caption is on the face before any press.
     let painted = paint(&ctx, &mut panel, &shared);
     assert!(
-        said(&painted).iter().any(|text| text == "1/16"),
+        painted_text(&painted).iter().any(|text| text == "1/16"),
         "the well must print the pattern's grid: {:?}",
-        said(&painted)
+        painted_text(&painted)
     );
     // Let the engine itself run to the middle of a bar: five sixteenths, position 5 of 16, and the clock knows it.
     let mut renderer = AudioRenderer::new(48_000.0, 2, Arc::clone(&shared), 2_048);
@@ -140,9 +140,9 @@ fn the_key_cycles_the_grid_mid_bar_and_the_engine_hears_it() {
     );
     let painted = paint(&ctx, &mut panel, &shared);
     assert!(
-        said(&painted).iter().any(|text| text == "1/32"),
+        painted_text(&painted).iter().any(|text| text == "1/32"),
         "the well follows the pattern onto the new grid: {:?}",
-        said(&painted)
+        painted_text(&painted)
     );
 
     // A second press: thirty-seconds cycle to eighth-note triplets, and nothing sounded past twelve in this empty bar.
@@ -151,9 +151,9 @@ fn the_key_cycles_the_grid_mid_bar_and_the_engine_hears_it() {
     assert_eq!(shared.pattern().grid, Grid::EighthTriplet);
     let painted = paint(&ctx, &mut panel, &shared);
     assert!(
-        said(&painted).iter().any(|text| text == "1/8T"),
+        painted_text(&painted).iter().any(|text| text == "1/8T"),
         "and the well says 1/8T: {:?}",
-        said(&painted)
+        painted_text(&painted)
     );
     assert_eq!(notice(&panel), "32 TO 12 STEPS");
 }
@@ -298,22 +298,6 @@ fn texts(output: &eframe::egui::FullOutput) -> Vec<(f32, Pos2)> {
     fn walk(shape: &eframe::egui::Shape, out: &mut Vec<(f32, Pos2)>) {
         match shape {
             eframe::egui::Shape::Text(text) => out.push((text.galley.rect.width(), text.pos)),
-            eframe::egui::Shape::Vec(shapes) => shapes.iter().for_each(|shape| walk(shape, out)),
-            _ => {}
-        }
-    }
-    let mut out = Vec::new();
-    for clipped in &output.shapes {
-        walk(&clipped.shape, &mut out);
-    }
-    out
-}
-
-/// Every word the frame printed, in paint order.
-fn said(output: &eframe::egui::FullOutput) -> Vec<String> {
-    fn walk(shape: &eframe::egui::Shape, out: &mut Vec<String>) {
-        match shape {
-            eframe::egui::Shape::Text(text) => out.push(text.galley.text().to_owned()),
             eframe::egui::Shape::Vec(shapes) => shapes.iter().for_each(|shape| walk(shape, out)),
             _ => {}
         }
