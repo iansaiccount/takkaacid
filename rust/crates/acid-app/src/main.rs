@@ -421,17 +421,16 @@ impl TakkaApp {
                 panel_ui::banks::Request::Save(typed) => {
                     // One button: an unchanged name keeps the song, a new name writes a new file and leaves the old one
                     // where it is, so a save can never move a song out from under its own name.
-                    match persist::save_target(self.panel.songs.file.as_deref(), &typed) {
-                        Some(persist::SaveTarget::InPlace(name)) => {
-                            self.write_song(&dir, &name, false);
-                        }
-                        Some(persist::SaveTarget::NewFile(name)) => {
-                            // A new name must not land on a song nobody opened: it lands beside it, the way an import
-                            // does, so SAVE can never destroy a song by being given its name.
-                            let name = persist::free_song_name(&dir, &name);
-                            self.write_song(&dir, &name, true);
-                        }
-                        None => {}
+                    if let Some(name) = self.save_name(
+                        &dir,
+                        persist::Library::SONGS,
+                        self.panel.songs.file.as_deref(),
+                        &typed,
+                    ) {
+                        // "keeps it current" is exactly "the name that landed is the file the session is on": a free name is
+                        // never a name already taken, so a new name that needed making free lands as a copy.
+                        let as_copy = self.panel.songs.file.as_deref() != Some(name.as_str());
+                        self.write_song(&dir, &name, as_copy);
                     }
                 }
                 panel_ui::banks::Request::New => {

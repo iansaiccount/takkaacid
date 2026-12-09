@@ -41,13 +41,10 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use acid_core::pattern::{Pattern, PatternId};
-use acid_core::sequencer::sounding_step;
 use acid_core::timing::DEFAULT_BPM;
 
 use crate::midi;
 use crate::state::SharedState;
-
-use crate::knobs::{Kind, Knob};
 
 use self::controls::{Key, learn_pick, switch_key};
 
@@ -495,8 +492,7 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
     // device card's name field, `A` and shift+`A` are a letter and a capital, not a note and a step. The device card is the
     // first field on the face that a player types a *name* into, which is what made this reachable.
     //
-    // A drum device does not answer the computer keyboard at all: its notes are not the 303's pitches, and the grid is the
-    // editor. The keys are left to the shortcuts and to nothing else.
+    // A drum device answers none of it — see `ui::face::computer_keys`, which is where that decision now lives.
     face::computer_keys(ui, state, shared, kind);
 
     // Every MIDI note still waiting while the panel is editing (step mode, or shift held) belongs to the selected
@@ -748,12 +744,8 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
         state.dirty = true;
     }
 
-    // The step row is the 303's editor; a drum device's columns are the grid's cells, and drawing the row would give the
-    // face two editors and the player a step border nothing on the drum face shows.
-    // The step row is the 303's editor; a drum device's columns are the grid's cells, and drawing the row would give the
-    // face two editors and the player a step border nothing on the drum face shows. Written out rather than compared, so a
-    // third machine has to say here whether it has a step row.
-    // The face's editor is the machine's: the 303 has a step row, a drum machine its grid.
+    // The face's editor is the machine's: the 303 has a step row, a drum machine its grid. Which is which is
+
     face::step_row(ui, state, shared, &l, s, p, kind);
 
     // BANK, PATTERN and MODE are engraving for now; CLEAR empties the pattern on screen (the one action here with no

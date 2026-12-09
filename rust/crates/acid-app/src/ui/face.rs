@@ -2,13 +2,12 @@ use crate::device::DeviceKind;
 use crate::state::SharedState;
 use eframe::egui;
 
-use super::{PanelState, sounding_step};
+use super::PanelState;
 use super::{clear, edit, layout, step_key, theme};
+use crate::knobs::{Kind, Knob};
 use acid_core::pattern::Step;
+use acid_core::sequencer::sounding_step;
 
-/// The 303's step row: one key per step, and the gestures that write to it.
-///
-/// The face is the panel's, not the frame's: which machine is showing is a question `draw_panel` no longer answers with a
 /// The computer keyboard, on the face that answers it.
 ///
 /// A drum machine does not answer it at all: its notes are not the 303's pitches and the grid is its editor, so the keys are left
@@ -32,8 +31,8 @@ pub fn computer_keys(
 pub fn read_knobs(state: &mut PanelState, shared: &SharedState, kind: DeviceKind) {
     match kind {
         DeviceKind::Acid => {
-            for knob in super::Knob::ALL {
-                if knob.kind() == super::Kind::Dial {
+            for knob in Knob::ALL {
+                if knob.kind() == Kind::Dial {
                     state.knobs[knob.index()] = knob.read(shared);
                 }
             }
@@ -42,8 +41,10 @@ pub fn read_knobs(state: &mut PanelState, shared: &SharedState, kind: DeviceKind
     }
 }
 
+/// The 303's step row: one key per step, and the gestures that write to it.
+///
+/// The face is the panel's, not the frame's: which machine is showing is a question `draw_panel` no longer answers with a
 /// comparison, and a third machine has to say here what its editor is.
-#[allow(clippy::too_many_arguments)]
 pub fn step_row(
     ui: &mut egui::Ui,
     state: &mut PanelState,

@@ -858,7 +858,8 @@ impl Library {
         noun: "rack",
     };
 
-    /// The file a named document lives in.
+    /// The file a named document lives in. **The name is not checked here**: `save` and `delete` check it because they write and
+    /// remove, while a reader asks about whatever the caller holds. A check here would be the second place the rule lives.
     pub fn path(&self, base: &Path, name: &str) -> PathBuf {
         base.join(self.dir).join(format!("{name}.json"))
     }

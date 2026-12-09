@@ -404,3 +404,24 @@ PR **#24** (`phase-9-steps-1-6` → `phase-9-maintainability`) merged as **c9406
   and the branch is stopped at a commit boundary rather than half-way through one.
 - **The branch review of steps 7–9 has not been done yet.** `AGENTS.md` does not let a PR open without it, so the branch is pushed
   and no pull request is open until a reviewer that wrote none of it has read it.
+- **The branch review of steps 7–9** (a subagent that wrote none of it; the whole `c940684..71538fb` diff against this plan and
+  `AGENTS.md`). Verdict **Yes, with fixes**: two Important, four Minor, and it confirmed the two moves by reading them — every
+  removed `persist.rs` line accounted for, the same error strings ("a song needs a name", "that is not a song name"), validation
+  before any `create_dir_all`, `load_rack`'s io-error chain preserved, `SAVE_VERSION` still 14 with no test file touched, and
+  `logic()`'s twelve calls in the old top-to-bottom order. What was done:
+  - **Important — `ui/face.rs`'s doc block was mangled**: `step_row`'s summary sat over `computer_keys` and a sentence was cut in
+    half. Fixed: each function has its own summary, and the severed sentence is whole again above `step_row`.
+  - **Important — the save-landing rule was still answered twice.** `save_name`'s doc claimed three callers and the song's site
+    still did the four lines inline. The song now goes through `save_name` too, with `as_copy` derived from the landed name (a free
+    name is never one already taken), so the rule is one place and the claim is true.
+  - **Minors fixed:** the duplicated comment blocks at both `face::` call sites; the inert `#[allow(too_many_arguments)]` deleted
+    (seven parameters do not trip the lint, and the reviewer was right that an `allow` there would silence the eighth);
+    `face.rs` now imports `sounding_step` and `Knob`/`Kind` from their own modules instead of through `ui::mod`'s private `use`s,
+    so a cleanup of what looks like three dead imports cannot break a child module; `Library::path`'s doc says the name is not
+    checked there, which is the one thing the new type otherwise looks like it owns.
+  - **Recorded, not fixed:** `persist::bank_path`, `rack_path`, `free_bank_name` and `free_rack_name` are now one-line delegates
+    whose only callers are `tests/persist.rs`; they are not dead `pub` (a test is a caller) and the byte pins must not move, so
+    they stand, and the next audit can re-find them with this line to read. Two things the reviewers asked to have written down:
+    step 9 touched no panel test because `*_live.rs` drives `draw_panel` and so covers the seam transitively; and nothing names
+    the seam itself — "a drum device draws no step row and answers no computer keys" is covered only by the drum tests that happen
+    to exercise it, which is a follow-up test, not a blocker.
