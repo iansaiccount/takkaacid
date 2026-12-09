@@ -794,9 +794,9 @@ fn sanitize_devices(state: &mut SavedState) {
 /// Where named songs live: one file each, under the data directory.
 pub const SONGS_DIR: &str = "songs";
 
-/// The file a named song lives in.
+/// The file a named song lives in. [`Library`] owns the pattern; what is left here is which library.
 pub fn song_path(dir: &Path, name: &str) -> PathBuf {
-    dir.join(SONGS_DIR).join(format!("{name}.json"))
+    Library::SONGS.path(dir, name)
 }
 
 /// The song file a saved session can honestly claim: the name it was left under, when a file of that name is in the library.
@@ -826,51 +826,123 @@ pub fn document_name(typed: &str) -> Option<String> {
     Some(name.to_string())
 }
 
-/// One library's names: a `<subdir>/<name>.json` for each document, sorted so the card's list does not jump about.
+/// One family of saved documents: a `<dir>/<name>.json` for each, under the data directory.
 ///
-/// The one listing rule for songs, banks and racks. Two of these bodies existed before the third document kind arrived, and
-/// a third copy is the hand-kept second list this project has paid for twice.
-fn list_documents(dir: &Path, subdir: &str) -> Vec<String> {
-    let Ok(entries) = std::fs::read_dir(dir.join(subdir)) else {
-        return Vec::new();
+/// Songs, banks and racks are three quarters the same file — a name checked by [`document_name`], a folder made on the first
+/// write, a `.tmp` and a rename, a sorted listing, a delete that refuses a name shaped like a path, and a free-name search. Each
+/// family wrote all six out itself; the listing had already been copied twice before the third kind arrived, and its own doc said
+/// so. A fourth document kind would have been the eighth function, which is the finding this type answers: the file mechanics are
+/// here once, and a family keeps only what is genuinely its own — what a save stamps, how a load repairs what it read.
+///
+/// `noun` is here for the same reason [`DeviceKind`] carries its caption: "song", "bank" and "rack" are the only part of these
+/// messages that differs, and those messages are read by a player rather than by a developer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Library {
+    /// The folder under the data directory.
+    pub dir: &'static str,
+    /// What a player calls one of these documents.
+    pub noun: &'static str,
+}
+
+impl Library {
+    pub const SONGS: Self = Self {
+        dir: SONGS_DIR,
+        noun: "song",
     };
-    let mut names: Vec<String> = entries
-        .filter_map(|entry| entry.ok())
-        .filter_map(|entry| {
-            let name = entry.file_name().to_string_lossy().into_owned();
-            name.strip_suffix(".json").map(str::to_string)
-        })
-        .collect();
-    names.sort();
-    names
+    pub const BANKS: Self = Self {
+        dir: BANKS_DIR,
+        noun: "bank",
+    };
+    pub const RACKS: Self = Self {
+        dir: RACKS_DIR,
+        noun: "rack",
+    };
+
+    /// The file a named document lives in. **The name is not checked here**: `save` and `delete` check it because they write and
+    /// remove, while a reader asks about whatever the caller holds. A check here would be the second place the rule lives.
+    pub fn path(&self, base: &Path, name: &str) -> PathBuf {
+        base.join(self.dir).join(format!("{name}.json"))
+    }
+
+    /// Every document already saved, sorted so the card's list does not jump about.
+    pub fn list(&self, base: &Path) -> Vec<String> {
+        let Ok(entries) = std::fs::read_dir(base.join(self.dir)) else {
+            return Vec::new();
+        };
+        let mut names: Vec<String> = entries
+            .filter_map(|entry| entry.ok())
+            .filter_map(|entry| {
+                let name = entry.file_name().to_string_lossy().into_owned();
+                name.strip_suffix(".json").map(str::to_string)
+            })
+            .collect();
+        names.sort();
+        names
+    }
+
+    /// One document's bytes, with the file named in the error, which is what every reader here starts from.
+    pub fn bytes(&self, base: &Path, name: &str) -> Result<Vec<u8>> {
+        let path = self.path(base, name);
+        std::fs::read(&path).with_context(|| format!("reading {}", path.display()))
+    }
+
+    /// One document read back as a `T`: the bytes, then the parse. The version rule is the caller's, because the three families
+    /// do not share one — see `load_song`, `load_bank` and `load_rack`.
+    pub fn load<T: serde::de::DeserializeOwned>(&self, base: &Path, name: &str) -> Result<T> {
+        let path = self.path(base, name);
+        let bytes = self.bytes(base, name)?;
+        serde_json::from_slice(&bytes).with_context(|| format!("parsing {}", path.display()))
+    }
+
+    /// Write `document` as `name`, through the `.tmp` and rename every document goes through. The name is checked here, so no
+    /// caller can write a file outside the library.
+    pub fn save<T: Serialize>(&self, base: &Path, name: &str, document: &T) -> Result<()> {
+        let Some(name) = document_name(name) else {
+            return Err(anyhow!("a {} needs a name", self.noun));
+        };
+        let path = self.path(base, &name);
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent)
+                .with_context(|| format!("creating {}", parent.display()))?;
+        }
+        write_atomic(&path, &serde_json::to_vec_pretty(document)?)
+    }
+
+    /// Remove one document. The name is checked first, so a stray one can never point out of the library.
+    pub fn delete(&self, base: &Path, name: &str) -> Result<()> {
+        let Some(name) = document_name(name) else {
+            return Err(anyhow!("that is not a {} name", self.noun));
+        };
+        let path = self.path(base, &name);
+        std::fs::remove_file(&path).with_context(|| format!("removing {}", path.display()))
+    }
+
+    /// The name, or the first `X (2)`, `X (3)` and so on that is free here: a save or an import never destroys a document by
+    /// being given its name.
+    pub fn free_name(&self, base: &Path, wanted: &str) -> String {
+        free_name(wanted, |name| self.path(base, name).exists())
+    }
 }
 
 /// Every song already saved, sorted so the card's list does not jump about.
 pub fn list_songs(dir: &Path) -> Vec<String> {
-    list_documents(dir, SONGS_DIR)
+    Library::SONGS.list(dir)
 }
 
 /// Write a named song. Same format as the session file, so reading one is the same read, and the file names itself: `song` is
 /// what a launch seeds the session's file from, so a copy must not carry the name of the song it was copied from.
 pub fn save_song(dir: &Path, name: &str, state: &SavedState) -> Result<()> {
-    let Some(name) = document_name(name) else {
-        return Err(anyhow!("a song needs a name"));
-    };
-    let path = song_path(dir, &name);
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)
-            .with_context(|| format!("creating {}", parent.display()))?;
-    }
-    // Stamped here rather than by the caller, so what a file says its name is cannot drift from the file it is in.
     let mut state = state.clone();
-    state.song = Some(name);
-    write_atomic(&path, &serde_json::to_vec_pretty(&state)?)
+    // Stamped here rather than by the caller, so what a file says its name is cannot drift from the file it is in. A name that
+    // is not a file name is `Library::save`'s to refuse, so the stamp is the validated name or nothing is written at all.
+    state.song = document_name(name);
+    Library::SONGS.save(dir, name, &state)
 }
 
 /// Read a named song back, upgrading it like the session file.
 pub fn load_song(dir: &Path, name: &str) -> Result<SavedState> {
-    let path = song_path(dir, name);
-    let bytes = std::fs::read(&path).with_context(|| format!("reading {}", path.display()))?;
+    let path = Library::SONGS.path(dir, name);
+    let bytes = Library::SONGS.bytes(dir, name)?;
     let mut state = load_document(&bytes, &path).map_err(anyhow::Error::new)?;
     // A song is a save file like any other, and it may be hand-edited: sanitise before anyone reads its bank.
     sanitize(&mut state);
@@ -879,11 +951,7 @@ pub fn load_song(dir: &Path, name: &str) -> Result<SavedState> {
 
 /// Remove a saved song. The name is validated first, so a stray one can never point out of the songs directory.
 pub fn delete_song(dir: &Path, name: &str) -> Result<()> {
-    let Some(name) = document_name(name) else {
-        return Err(anyhow!("that is not a song name"));
-    };
-    let path = song_path(dir, &name);
-    std::fs::remove_file(&path).with_context(|| format!("removing {}", path.display()))
+    Library::SONGS.delete(dir, name)
 }
 
 // A song is never renamed in the app: a save under a new name writes a new file, and the file manager can move files.
@@ -974,39 +1042,29 @@ impl BankDocument {
     }
 }
 
-/// The file a named bank lives in.
+/// The file a named bank lives in. [`Library`] owns the pattern; what is left here is which library.
 pub fn bank_path(dir: &Path, name: &str) -> PathBuf {
-    dir.join(BANKS_DIR).join(format!("{name}.json"))
+    Library::BANKS.path(dir, name)
 }
 
 /// Every bank already saved, sorted so the card's list does not jump about.
 pub fn list_banks(dir: &Path) -> Vec<String> {
-    list_documents(dir, BANKS_DIR)
+    Library::BANKS.list(dir)
 }
 
 /// Write a named bank, through the same `.tmp` and rename every other document goes through.
 pub fn save_bank(dir: &Path, name: &str, document: &BankDocument) -> Result<()> {
-    let Some(name) = document_name(name) else {
-        return Err(anyhow!("a bank needs a name"));
-    };
-    let path = bank_path(dir, &name);
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)
-            .with_context(|| format!("creating {}", parent.display()))?;
-    }
-    write_atomic(&path, &serde_json::to_vec_pretty(document)?)
+    Library::BANKS.save(dir, name, document)
 }
 
 /// Read a named bank back. The patterns are repaired the way a song's bank is — a hand-edited file can hold fewer than the box
 /// has, and every accessor assumes the full catalogue.
 pub fn load_bank(dir: &Path, name: &str) -> Result<BankDocument> {
-    let path = bank_path(dir, name);
-    let bytes = std::fs::read(&path).with_context(|| format!("reading {}", path.display()))?;
-    let mut document: BankDocument =
-        serde_json::from_slice(&bytes).with_context(|| format!("parsing {}", path.display()))?;
+    // `Library::load` does not compare versions, and a bank has never refused one: a bank written by a newer build reads here,
+    // its patterns repaired and its number restamped. That is the rule this reader has, and it is kept deliberately — see the
+    // Progress for step 7.
+    let mut document: BankDocument = Library::BANKS.load(dir, name)?;
     document.bank.normalise();
-    // A bank has nothing to migrate yet, and the number is still stamped: a bump with nothing to rewrite still bumps, so a
-    // build that knows 11 does not read a 12 as its own.
     document.version = SAVE_VERSION;
     Ok(document)
 }
@@ -1032,23 +1090,19 @@ pub fn bank_kind_notice(written: &str, playing: DeviceKind) -> Option<String> {
 
 /// Remove a saved bank. The name is validated first, so a stray one can never point out of the banks directory.
 pub fn delete_bank(dir: &Path, name: &str) -> Result<()> {
-    let Some(name) = document_name(name) else {
-        return Err(anyhow!("that is not a bank name"));
-    };
-    let path = bank_path(dir, &name);
-    std::fs::remove_file(&path).with_context(|| format!("removing {}", path.display()))
+    Library::BANKS.delete(dir, name)
 }
 
 /// The name, or the first `X (2)`, `X (3)`, and so on that is free: a bank save never destroys another bank by being given its
 /// name, which is the rule `import_song` has and the reason both go through `free_name`.
 pub fn free_bank_name(dir: &Path, wanted: &str) -> String {
-    free_name(wanted, |name| bank_path(dir, name).exists())
+    Library::BANKS.free_name(dir, wanted)
 }
 
 /// The name, or the first `X (2)`, `X (3)`, and so on that is free: a save or an import never overwrites a song nobody
 /// opened. Public because `SAVE`, `SAVE A COPY` and `IMPORT` all land the same way, and one copy of this rule is enough.
 pub fn free_song_name(dir: &Path, wanted: &str) -> String {
-    free_name(wanted, |name| song_path(dir, name).exists())
+    Library::SONGS.free_name(dir, wanted)
 }
 
 /// The name, or the first `X (2)`, `X (3)` and so on that `taken` answers free.
@@ -1126,36 +1180,26 @@ impl RackDocument {
     }
 }
 
-/// The file a named rack lives in.
+/// The file a named rack lives in. [`Library`] owns the pattern; what is left here is which library.
 pub fn rack_path(dir: &Path, name: &str) -> PathBuf {
-    dir.join(RACKS_DIR).join(format!("{name}.json"))
+    Library::RACKS.path(dir, name)
 }
 
 /// Every rack already saved, sorted so the card's list does not jump about.
 pub fn list_racks(dir: &Path) -> Vec<String> {
-    list_documents(dir, RACKS_DIR)
+    Library::RACKS.list(dir)
 }
 
 /// Write a named rack, through the same `.tmp` and rename every other document goes through.
 pub fn save_rack(dir: &Path, name: &str, document: &RackDocument) -> Result<()> {
-    let Some(name) = document_name(name) else {
-        return Err(anyhow!("a rack needs a name"));
-    };
-    let path = rack_path(dir, &name);
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)
-            .with_context(|| format!("creating {}", parent.display()))?;
-    }
-    write_atomic(&path, &serde_json::to_vec_pretty(document)?)
+    Library::RACKS.save(dir, name, document)
 }
 
 /// Read a named rack back. The machines are repaired when they reach `into_saved`'s `sanitize`, which is the pass a song
 /// takes — a hand-edited rack opens playable rather than refused.
 pub fn load_rack(dir: &Path, name: &str) -> std::result::Result<RackDocument, LoadError> {
-    let path = rack_path(dir, name);
-    let bytes = std::fs::read(&path).map_err(|error| {
-        LoadError::Other(anyhow::Error::new(error).context(format!("reading {}", path.display())))
-    })?;
+    let path = Library::RACKS.path(dir, name);
+    let bytes = Library::RACKS.bytes(dir, name).map_err(LoadError::Other)?;
     checked_version(&bytes, &path)?;
     let mut document: RackDocument = serde_json::from_slice(&bytes)
         .with_context(|| format!("parsing {}", path.display()))
@@ -1168,16 +1212,12 @@ pub fn load_rack(dir: &Path, name: &str) -> std::result::Result<RackDocument, Lo
 
 /// Remove a saved rack. The name is validated first, so a stray one can never point out of the racks directory.
 pub fn delete_rack(dir: &Path, name: &str) -> Result<()> {
-    let Some(name) = document_name(name) else {
-        return Err(anyhow!("that is not a rack name"));
-    };
-    let path = rack_path(dir, &name);
-    std::fs::remove_file(&path).with_context(|| format!("removing {}", path.display()))
+    Library::RACKS.delete(dir, name)
 }
 
 /// The name, or the first `X (2)`, `X (3)` and so on that is free: a rack save never destroys a rack by being given its name.
 pub fn free_rack_name(dir: &Path, wanted: &str) -> String {
-    free_name(wanted, |name| rack_path(dir, name).exists())
+    Library::RACKS.free_name(dir, wanted)
 }
 
 /// Where the player's kits live: one folder each, under the data directory. Kept beside [`SONGS_DIR`] because a kit and a

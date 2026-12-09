@@ -366,3 +366,62 @@ What was done, in one commit on top:
 - **Ruling, not a fix:** `common::hover`'s own `screen` parameter stays a parameter rather than a fifth frame helper, because the
   window it hovers is the caller's (the device card and the kit browser hover at the design size) and folding it into a
   module-level choice is the geometry duplication this step deleted.
+
+### Steps 7–10 — the session after the merge
+
+PR **#24** (`phase-9-steps-1-6` → `phase-9-maintainability`) merged as **c940684**, so steps 1–6 are on the phase branch. Steps 7,
+8 and 9 are on `phase-9-steps-7-10`, rebased onto that merge, gates green on each commit (85 targets, clippy `-D warnings`,
+`fmt --check`, `guide: ok`).
+
+- **Step 7 — one library for documents (I3).** `persist::Library { dir, noun }` owns what a song, a bank and a rack had each
+  written out: `path`, `list`, `bytes`, `load<T>`, `save<T>`, `delete`, `free_name`. `Library::SONGS`/`BANKS`/`RACKS` carry their
+  own folder and the one word the errors say ("a **song** needs a name"), which is why the noun is a field and not a `match`.
+  `main`'s `save_target`-then-free-name decision is one method, `save_name`. **Ruling:** the plan asked for `main`'s three
+  `save_*_now` to become one. What the three share is that decision; what they do not share is which card field they refresh, what
+  they stamp into the document and what they say ("saved rack", "saved bank", "saved a copy as"). Folding those would have meant
+  abstracting the card's three name fields, which is a design change to `Banks`, not a move. Cost if wrong: a fourth document
+  family still writes its own four bookkeeping lines, so the finding is paid down, not gone.
+  **Ruling:** `Library::load<T>` does not compare versions, and `load_bank` uses it; `load_song` (upgrade) and `load_rack`
+  (refuse a newer file) keep their own rules because they genuinely differ. Cost if wrong: three readers with three version rules
+  is the drift this phase dislikes — but changing a bank's rule would change what a hand-written file does, which is a behaviour
+  change this pure step may not make.
+- **Step 8 — `logic()` reads as an outline (C4).** The 550-line frame is twelve calls in the order the frame depends on:
+  `poll_rig`, `drain_transport`, `drain_keys`, `drain_clipboard`, `drain_pattern`, `drain_save`, `drain_songs_card`,
+  `drain_settings`, `service_kits`, `poll_midi`, `keep_the_session`, `fill_mirrors`. They live in one `impl TakkaApp` block beside
+  the trait impl, and no block moved across a boundary — the split is the plan's nine names plus three the code insisted on:
+  `poll_rig` (the first line of the frame, which folding into `drain_transport` would have moved), `drain_save` (SAVE is not a
+  pattern) and `keep_the_session` (the repaint clock and the autosave, between two mirrors). Cost if wrong: twelve names instead of
+  nine, and the clipboard asks `text_edit_focused` once for itself rather than sharing the keys' answer — the same value, asked
+  twice.
+- **Step 9 — the panel stops naming the device kind (C2).** 9.1: the four `== DeviceKind::Acid` comparisons are `match` blocks, so
+  a third machine fails to compile at the computer keys, the waiting MIDI notes, the seven dial slots and the step row. 9.2:
+  `ui::face::{computer_keys, read_knobs, step_row}` hold those three questions and `draw_panel` calls them; it no longer compares a
+  kind at all. Cost if wrong: the seam is a file of three functions rather than a trait, so a fourth face-level question would be
+  added there without a compile error forcing it.
+- **Step 10 — not started.** `banks::Kind`/`Door` and `Shortcut`/`TapeKey` are still two enums over one axis, and step 10 is the one
+  step of this plan that is **behaviour**: it needs the merged accessors' tests (`Kind::door()`, `Shortcut::tape_key()`) written
+  first. Steps 11 (the generated help card) and 12 (a failed save is a notice) are also still open. None of the three is started,
+  and the branch is stopped at a commit boundary rather than half-way through one.
+- **The branch review of steps 7–9 has not been done yet.** `AGENTS.md` does not let a PR open without it, so the branch is pushed
+  and no pull request is open until a reviewer that wrote none of it has read it.
+- **The branch review of steps 7–9** (a subagent that wrote none of it; the whole `c940684..71538fb` diff against this plan and
+  `AGENTS.md`). Verdict **Yes, with fixes**: two Important, four Minor, and it confirmed the two moves by reading them — every
+  removed `persist.rs` line accounted for, the same error strings ("a song needs a name", "that is not a song name"), validation
+  before any `create_dir_all`, `load_rack`'s io-error chain preserved, `SAVE_VERSION` still 14 with no test file touched, and
+  `logic()`'s twelve calls in the old top-to-bottom order. What was done:
+  - **Important — `ui/face.rs`'s doc block was mangled**: `step_row`'s summary sat over `computer_keys` and a sentence was cut in
+    half. Fixed: each function has its own summary, and the severed sentence is whole again above `step_row`.
+  - **Important — the save-landing rule was still answered twice.** `save_name`'s doc claimed three callers and the song's site
+    still did the four lines inline. The song now goes through `save_name` too, with `as_copy` derived from the landed name (a free
+    name is never one already taken), so the rule is one place and the claim is true.
+  - **Minors fixed:** the duplicated comment blocks at both `face::` call sites; the inert `#[allow(too_many_arguments)]` deleted
+    (seven parameters do not trip the lint, and the reviewer was right that an `allow` there would silence the eighth);
+    `face.rs` now imports `sounding_step` and `Knob`/`Kind` from their own modules instead of through `ui::mod`'s private `use`s,
+    so a cleanup of what looks like three dead imports cannot break a child module; `Library::path`'s doc says the name is not
+    checked there, which is the one thing the new type otherwise looks like it owns.
+  - **Recorded, not fixed:** `persist::bank_path`, `rack_path`, `free_bank_name` and `free_rack_name` are now one-line delegates
+    whose only callers are `tests/persist.rs`; they are not dead `pub` (a test is a caller) and the byte pins must not move, so
+    they stand, and the next audit can re-find them with this line to read. Two things the reviewers asked to have written down:
+    step 9 touched no panel test because `*_live.rs` drives `draw_panel` and so covers the seam transitively; and nothing names
+    the seam itself — "a drum device draws no step row and answers no computer keys" is covered only by the drum tests that happen
+    to exercise it, which is a follow-up test, not a blocker.
