@@ -275,6 +275,18 @@ impl PanelState {
         self.notice = Some((message.into(), std::time::Instant::now()));
     }
 
+    /// What a write of the session meant for the panel: clean when the session file and the kit both wrote, still dirty
+    /// when the kit did not (SAVE is still the player's to press), and — when the write itself failed — dirty with the
+    /// reason on the status line, because a GUI player never sees the terminal. `main` attaches the write's own words: the
+    /// panel says them, `persist` owns them.
+    pub fn write_finished(&mut self, written: Result<(), String>, kit_written: bool) {
+        match written {
+            Ok(()) if kit_written => self.dirty = false,
+            Ok(()) => {}
+            Err(why) => self.notify(format!("could not save: {why}")),
+        }
+    }
+
     /// Show the device card for `index`, and put every other card away: there is room for one, and this one is painted over
     /// the panel last.
     ///

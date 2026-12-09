@@ -441,6 +441,24 @@ none of this work can appear in #25's diff as a deletion.
   `docs/guide/src/img/help-card.png` was retaken on a fresh `Xvfb :92 -screen 0 2000x1400x24` (`getdisplaygeometry` said
   `2000 1400` before the launch, `getwindowgeometry` said `1960x1340`), and its row and session log in `img/README.md` were updated
   in the same commit.
+- **Step 12 — a failed save is a notice (I4, I5).** The session write's outcome is `PanelState::write_finished(written:
+  Result<(), String>, kit_written: bool)`: clean when the file and the kit both wrote, still dirty when the kit did not, and —
+  on a failed write — dirty with `could not save: …` on the status line instead of the `eprintln!` a GUI player never sees.
+  `save()` hands it `persist::save(..).map_err(|error| error.to_string())`; the song arm's second `eprintln!` is
+  `self.notice(..)`; the silent `let _ = persist::save` in `write_song` is a `remembered` that the one "saved …" notice reports
+  ("saved Acid 2, but the session file did not: …"), because a failure must not be overwritten by the success notice beside it.
+  `load_song_now` reads the file once with a `match`, so the notice can no longer name a different cause than the one that fired.
+  **Ruling — the decision lives on `PanelState`, not in `main`.** The plan asked for the test in `save_live.rs`, and it is
+  there — but the decision had to move for it: `TakkaApp` needs a `Rig` (an open audio stream and MIDI), so no panel test can
+  reach a failed write through `main`. The repo's own precedent is `ui::dispatch` — "it lives here rather than in `main` because
+  the order is the behaviour, and `main` is a binary no test can call" — so the panel owns what a write's outcome means (dirty
+  and the notice are panel state) and `main` hands the result in. Cost if wrong: `main` could stop calling `write_finished` and
+  no test would see the wiring break; the failure path is three lines from the test, and the notice itself is pinned.
+  Test first: `a_write_that_fails_says_so_and_leaves_the_session_dirty` (tests/save_live.rs). Mutation checks, each watched fail
+  and reverted: the `Err` arm saying nothing (the notice assertion failed with `None`); the `Err` arm clearing `dirty` (the dirty
+  assertion failed).
+  **The book moved with it**: `12-songs-and-demos`' *Messages and the strip* now says a failed write says `could not save: …`
+  and leaves the name amber, and `check.sh` pins the words so the sentence cannot quietly leave.
 - **The branch review of steps 7–9 has not been done yet.** `AGENTS.md` does not let a PR open without it, so the branch is pushed
   and no pull request is open until a reviewer that wrote none of it has read it.
 - **The branch review of steps 7–9** (a subagent that wrote none of it; the whole `c940684..71538fb` diff against this plan and

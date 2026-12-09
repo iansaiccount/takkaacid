@@ -354,7 +354,8 @@ impl TakkaApp {
 
     /// A SAVE asked for by the panel: `save` clears `dirty` when it works and says so when it does not.
     fn drain_save(&mut self) {
-        // SAVE asks for a write; `save` clears `dirty` when it succeeds and prints when it does not.
+        // SAVE asks for a write; `save` says what its outcome meant for `dirty`, and says so on the status line when the
+        // write failed — a player watching the panel never sees the terminal the error used to go to.
         if self.panel.save_requested {
             self.panel.save_requested = false;
             self.save();
@@ -1186,11 +1187,8 @@ impl TakkaApp {
         // The kit's folder, when it was edited: the name is in the document above, the samples are their own files. A folder
         // that would not write leaves the session unsaved, so SAVE is still the player's to press again.
         let kit_written = self.write_kit();
-        match persist::save(&dir, &saved) {
-            Ok(()) if kit_written => self.panel.dirty = false,
-            Ok(()) => {}
-            Err(error) => eprintln!("takka-acid: could not save: {error}"),
-        }
+        let written = persist::save(&dir, &saved).map_err(|error| error.to_string());
+        self.panel.write_finished(written, kit_written);
         // A successful save is the player having chosen to overwrite: the refusal no longer holds the session out of
         // the autosave path, because the file it refused is now this session's own.
         if self.refused_version.is_some() {
@@ -1200,17 +1198,19 @@ impl TakkaApp {
         if let Some(name) = self.panel.songs.file.clone()
             && let Err(error) = persist::save_song(&dir, &name, &saved)
         {
-            eprintln!("takka-acid: could not save the song {name}: {error}");
+            self.notice(format!("could not save the song {name}: {error}"));
         }
     }
 
     /// Load a song from the library and make it the session's own: the panel's switches are a song's settings, so they
     /// come back with it. Anything unsaved is written first, so a load never throws work away.
     fn load_song_now(&mut self, dir: &std::path::Path, name: &str) {
-        let Ok(saved) = persist::load_song(dir, name) else {
-            let error = persist::load_song(dir, name).unwrap_err();
-            self.notice(format!("could not load: {error}"));
-            return;
+        let saved = match persist::load_song(dir, name) {
+            Ok(saved) => saved,
+            Err(error) => {
+                self.notice(format!("could not load: {error}"));
+                return;
+            }
         };
         self.save();
         self.rack.replace_from_saved(&saved);
@@ -1436,17 +1436,19 @@ impl TakkaApp {
                 if self.panel.kit_dirty.is_none() {
                     self.panel.dirty = false;
                 }
-                // The session file remembers which song is open, or the next restart would open nothing.
-                let _ = persist::save(dir, &self.session_for_disk());
+                // The session file remembers which song is open, or the next restart would open nothing. A failure here
+                // does not lose the song, but it does lose the next launch's idea of which one is open, and the card would
+                // then disagree with the disk — so the words below say it happened rather than the `let _ =` swallowing it.
+                let remembered = persist::save(dir, &self.session_for_disk());
                 if let Some(card) = self.panel.songs.card.as_mut() {
                     card.names = persist::list_songs(dir);
                     card.name = name.to_string();
                     card.open = Some(name.to_string());
                 }
-                self.notice(if as_copy {
-                    format!("saved a copy as {name}")
-                } else {
-                    format!("saved {name}")
+                self.notice(match remembered {
+                    Err(error) => format!("saved {name}, but the session file did not: {error}"),
+                    Ok(()) if as_copy => format!("saved a copy as {name}"),
+                    Ok(()) => format!("saved {name}"),
                 });
             }
             Err(error) => self.notice(format!("could not save: {error}")),
