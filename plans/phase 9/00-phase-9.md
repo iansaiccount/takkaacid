@@ -19,13 +19,17 @@ stopping for: the bug is latent, and the repo has already paid for this class tw
 
 Rounds live here as `NN-topic.md`, one per round, in the shape the earlier phases use.
 
-- [`01-the-maintainability-audit`](01-the-maintainability-audit.md) — **the plan to take next.** Thirteen steps, mechanically
+- [`01-the-maintainability-audit`](01-the-maintainability-audit.md) — **the round in flight.** Thirteen steps, mechanically
   sequenced: the nine `index()`s derived, `settings::Action` deleted, a theme row carrying its scheme, one card face and one key
   frame, `tests/common` absorbing the harness — then the file the player named, where a control's help becomes part of its own
   declaration and `TIPS[` stops existing. Pure moves first (the suite is the proof), behaviour changes last (each with its test).
 
-**State: round 01 is planned, not started.** The audit that produced it was a subagent's, and every finding in the plan was checked
-against the tree before it was written down.
+**State: round 01 is twelve of its thirteen steps in.** Steps 1–9 are merged on `phase-9-maintainability` (PRs #24 and #25);
+steps 10–12 and the minors both earlier reviews left open are in PR #26. Step 13 — the standard — landed early with the first
+branch, in `AGENTS.md`'s *One list per fact*. Every branch was reviewed by a subagent that wrote none of it, and
+[`01-the-maintainability-audit`](01-the-maintainability-audit.md)'s `## Progress` records what each review found and what was
+done about it. The audit that produced the plan was a subagent's, too, and every finding was checked against the tree before it
+was written down.
 
 **What phase 9 does not do:** the arrangement. Its two open questions are recorded below so the round is not re-derived when the
 player comes back to it, and nothing about the audio path, the save file's bytes or the guide's pages moves during the refactors.
