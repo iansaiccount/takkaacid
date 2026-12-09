@@ -6,15 +6,16 @@ use acid_app::device::{DeviceKind, Request, Scheme};
 use acid_app::state::SharedState;
 use acid_app::ui::layout::{layout, scale};
 use acid_app::ui::strip::StripCell;
-use acid_app::ui::{PanelState, device_card, draw_panel, theme};
-use eframe::egui::{
-    Context, Event, FullOutput, Modifiers, PointerButton, Pos2, RawInput, Rect, vec2,
-};
+use acid_app::ui::{PanelState, device_card, theme};
+use eframe::egui::{Context, Event, FullOutput, Modifiers, Pos2, Rect, vec2};
 
-fn screen() -> Rect {
-    Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE)
-}
+mod common;
+use common::*;
+// This file's window is the design size: the card is measured at it and at the smallest window the panel draws.
+use common::design_screen as screen;
 
+/// One frame of the card at `at`, answering everything it painted. The window is an argument here: this card is measured at
+/// two sizes, so no file-level choice of window would do.
 fn run(
     ctx: &Context,
     panel: &mut PanelState,
@@ -22,27 +23,31 @@ fn run(
     at: Rect,
     events: Vec<Event>,
 ) -> FullOutput {
-    let input = RawInput {
-        screen_rect: Some(at),
-        events,
-        ..Default::default()
-    };
-    let mut output = ctx.run_ui(input, |ui| draw_panel(panel, shared, ui));
-    output.textures_delta.clear();
-    output
+    run_frame(ctx, at, panel, shared, events)
 }
 
 /// Three frames, as the card's own tests do it: move, press, release. A click is never one frame in egui.
 fn click(ctx: &Context, panel: &mut PanelState, shared: &SharedState, at: Rect, pos: Pos2) {
-    let button = |pressed: bool| Event::PointerButton {
-        pos,
-        button: PointerButton::Primary,
-        pressed,
-        modifiers: Modifiers::default(),
-    };
-    run(ctx, panel, shared, at, vec![Event::PointerMoved(pos)]);
-    run(ctx, panel, shared, at, vec![button(true)]);
-    run(ctx, panel, shared, at, vec![button(false)]);
+    // The pointer settles on the widget a frame before the press: egui only reports a click on a widget it had already seen
+    // hovered.
+    drop(run(
+        ctx,
+        panel,
+        shared,
+        at,
+        vec![
+            Event::PointerMoved(pos),
+            Event::ModifiersChanged(Modifiers::default()),
+        ],
+    ));
+    drop(run(
+        ctx,
+        panel,
+        shared,
+        at,
+        vec![press(pos, Modifiers::default())],
+    ));
+    drop(run(ctx, panel, shared, at, vec![release(pos)]));
 }
 
 /// A card open on one drum machine, with two ports so the rows are a real card's rather than the empty first run's.
