@@ -45,6 +45,17 @@ fn a_saved_device(
         swing: 0.0,
         cc_map: persist::default_cc_map(),
         kit: kit.map(str::to_string),
+        // A mix a default would not produce, so a recall that dropped it is caught rather than hidden by the defaults.
+        mix: persist::Mix {
+            pan: -0.5 * number as f32,
+            verb_send: 0.1 * number as f32,
+            global_send: 0.05 * number as f32,
+            verb_pre: number == 2,
+            reverb_on: true,
+            reverb_size: 0.6,
+            reverb_damp: 0.3,
+            reverb_predelay: 0.2,
+        },
     }
 }
 
@@ -69,6 +80,13 @@ fn a_recall_replaces_the_machines_and_answers_what_is_left_to_do() {
             a_saved_device(1, "KIT", "DRUMS", Some("909"), "Port A"),
             a_saved_device(2, "BASS", "ACID", None, "Port B"),
         ],
+        global: persist::GlobalMix {
+            master: 0.4,
+            reverb_on: true,
+            reverb_size: 0.7,
+            reverb_damp: 0.2,
+            reverb_predelay: 0.1,
+        },
     };
 
     let recalled = rack_recall::recall(&mut rack, &mut panel, &document, &["Port A".to_string()]);

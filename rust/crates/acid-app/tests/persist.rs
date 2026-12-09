@@ -503,20 +503,26 @@ fn a_saved_file_names_its_version_and_an_old_one_upgrades_to_it() {
 /// an accidental bump fail the suite instead of passing every test that compares a file against `SAVE_VERSION` itself.
 /// (Nothing in this build yet refuses a *newer* version — see the wishlist — so the number is a promise, not a guard.)
 #[test]
-fn the_save_version_is_pinned_at_fourteen() {
-    assert_eq!(SAVE_VERSION, 14, "a bump is a migration, not an edit");
+fn the_save_version_is_pinned_at_fifteen() {
+    assert_eq!(SAVE_VERSION, 15, "a bump is a migration, not an edit");
 
     let dir = tempfile::tempdir().unwrap();
     save(dir.path(), &SavedState::default()).unwrap();
     let text = std::fs::read_to_string(dir.path().join("state.json")).unwrap();
     assert!(
-        text.contains("\"version\": 14"),
+        text.contains("\"version\": 15"),
         "the document names the version it was written in"
     );
     // `devices` is appended after every field a version-11 build knows, so its prefix — `kit` included — still reads.
     assert!(
         text.find("\"kit\"").unwrap() < text.find("\"devices\"").unwrap(),
-        "the device list is the last field, and a session with no kit still names one"
+        "the device list comes after the flat mirror, and a session with no kit still names one"
+    );
+    // The rack's mix is appended after the device list, so a version-14 build reads every field it knows in the order it wrote
+    // them and a version-15 file is its own prefix plus one field.
+    assert!(
+        text.find("\"devices\"").unwrap() < text.find("\"global\"").unwrap(),
+        "the rack's mix is the last field of the document"
     );
     assert!(
         text.contains("\"devices\": []"),
@@ -1208,6 +1214,16 @@ fn a_saved_device(number: usize, name: &str, kind: &str) -> SavedDevice {
         swing: 0.1 * number as f32,
         cc_map: vec![number as u8 + 10; LEARNABLE.len()],
         kit: (kind == "DRUMS").then(|| "808".to_string()),
+        mix: acid_app::persist::Mix {
+            pan: -0.25 * number as f32,
+            verb_send: 0.15 * number as f32,
+            global_send: 0.35,
+            verb_pre: number.is_multiple_of(2),
+            reverb_on: true,
+            reverb_size: 0.65,
+            reverb_damp: 0.35,
+            reverb_predelay: 0.05 * number as f32,
+        },
     }
 }
 
@@ -1741,6 +1757,14 @@ fn a_rack_document(devices: Vec<SavedDevice>) -> RackDocument {
     RackDocument {
         version: SAVE_VERSION,
         devices,
+        // A rack's own mix: the master and the shared reverb, at numbers a default would not produce.
+        global: acid_app::persist::GlobalMix {
+            master: 0.75,
+            reverb_on: true,
+            reverb_size: 0.4,
+            reverb_damp: 0.6,
+            reverb_predelay: 0.15,
+        },
     }
 }
 
@@ -1796,8 +1820,8 @@ fn a_rack_file_holds_the_machines_and_nothing_else() {
     keys.sort_unstable();
     assert_eq!(
         keys,
-        ["devices", "version"],
-        "a rack document is the machines and the format, and no tempo, song or panel state"
+        ["devices", "global", "version"],
+        "a rack document is the machines, the rack's own mix, and the format: no tempo, song or panel state"
     );
 }
 
@@ -1910,4 +1934,182 @@ fn a_rack_name_must_be_a_name_and_not_a_path() {
         Vec::<String>::new(),
         "nothing was written"
     );
+}
+
+/// A file written before the mixer loads at exactly the sound it has today: every send at zero, pan centred, master at unity.
+///
+/// The bytes are the ones a version-14 build wrote — the document this suite already pins — with the version rewritten and the
+/// two new fields removed, so a reader can see the fields really are absent rather than defaulted by the fixture.
+#[test]
+fn a_v14_file_loads_at_todays_sound_and_a_v15_mix_round_trips() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut written = SavedState::default();
+    written.devices = vec![SavedDevice::from_mirror(&written)];
+    save(dir.path(), &written).unwrap();
+
+    let text = std::fs::read_to_string(dir.path().join("state.json")).unwrap();
+    let mut legacy: serde_json::Value = serde_json::from_str(&text).unwrap();
+    legacy["version"] = serde_json::json!(14);
+    legacy.as_object_mut().unwrap().remove("global");
+    for device in legacy["devices"].as_array_mut().unwrap() {
+        device.as_object_mut().unwrap().remove("mix");
+    }
+    std::fs::write(
+        dir.path().join("state.json"),
+        serde_json::to_vec(&legacy).unwrap(),
+    )
+    .unwrap();
+
+    let opened = acid_app::persist::load_or_default(dir.path());
+    assert_eq!(opened.version, SAVE_VERSION, "loading upgrades it");
+    assert_eq!(
+        opened.global,
+        acid_app::persist::GlobalMix::default(),
+        "master unity, both reverbs off"
+    );
+    assert_eq!(
+        opened.devices[0].mix,
+        acid_app::persist::Mix::default(),
+        "sends shut, pan centred"
+    );
+
+    // And the mix this build writes comes back field for field.
+    let mut saved = SavedState::default();
+    saved.devices = vec![SavedDevice::from_mirror(&saved)];
+    saved.devices[0].mix = acid_app::persist::Mix {
+        pan: -0.5,
+        verb_send: 0.75,
+        global_send: 0.25,
+        verb_pre: true,
+        reverb_on: true,
+        reverb_size: 0.9,
+        reverb_damp: 0.1,
+        reverb_predelay: 0.4,
+    };
+    saved.global = acid_app::persist::GlobalMix {
+        master: 0.6,
+        reverb_on: true,
+        reverb_size: 0.3,
+        reverb_damp: 0.2,
+        reverb_predelay: 0.8,
+    };
+    save(dir.path(), &saved).unwrap();
+    let back = load(dir.path()).unwrap().unwrap();
+    assert_eq!(back.devices[0].mix, saved.devices[0].mix);
+    assert_eq!(back.global, saved.global);
+}
+
+#[test]
+fn sanitize_clamps_a_wild_mix() {
+    let mut state = SavedState::default();
+    state.devices = vec![SavedDevice::from_mirror(&state)];
+    state.devices[0].mix = acid_app::persist::Mix {
+        pan: 9.0,
+        verb_send: -2.0,
+        global_send: 40.0,
+        verb_pre: false,
+        reverb_on: true,
+        reverb_size: f32::NAN,
+        reverb_damp: -1.0,
+        reverb_predelay: 3.0,
+    };
+    state.global = acid_app::persist::GlobalMix {
+        master: 4.0,
+        reverb_on: false,
+        reverb_size: 2.0,
+        reverb_damp: f32::NAN,
+        reverb_predelay: -4.0,
+    };
+    sanitize(&mut state);
+
+    let mix = &state.devices[0].mix;
+    assert_eq!(mix.pan, 1.0, "pan is a side, not a multiple of one");
+    assert_eq!(mix.verb_send, 0.0);
+    assert_eq!(mix.global_send, 1.0);
+    assert_eq!(
+        mix.reverb_size, 0.5,
+        "a NaN is the knob's default, not a mute"
+    );
+    assert_eq!(mix.reverb_damp, 0.0);
+    assert_eq!(mix.reverb_predelay, 1.0);
+    assert_eq!(state.global.master, 1.0);
+    assert_eq!(state.global.reverb_size, 1.0);
+    assert_eq!(
+        state.global.reverb_damp, 0.5,
+        "a NaN is the default here too"
+    );
+    assert_eq!(state.global.reverb_predelay, 0.0);
+}
+
+/// `Mix::default` promises to be the position a fresh device has, and `GlobalMix::default` the rack a new session opens on. The
+/// numbers are written twice — once in `SharedState::new` and once in the file's defaults — so this is what holds them together:
+/// change either and the version-14 promise ("loads at the sound it had") breaks in one of the two places.
+#[test]
+fn the_files_defaults_are_the_launch_position() {
+    let shared = acid_app::state::SharedState::new();
+    assert_eq!(
+        acid_app::persist::mix_from(&shared),
+        acid_app::persist::Mix::default(),
+        "an absent mix is a device nobody has moved"
+    );
+    let rack = acid_app::device::GlobalMix::default();
+    assert_eq!(
+        acid_app::persist::global_mix_from(&rack),
+        acid_app::persist::GlobalMix::default(),
+        "an absent rack mix is the rack a new session opens on"
+    );
+}
+
+#[test]
+fn a_bank_carries_no_mix() {
+    // A bank is one machine's patterns and the machine they were written for. The mix is the rack's, so a bank document has no
+    // field for it — and its bytes stay the shape they were, which is what an older build reading this one depends on.
+    let document = BankDocument::of(&PatternBank::factory(), DeviceKind::Acid);
+    let json = serde_json::to_string(&document).unwrap();
+    assert!(
+        !json.contains("mix"),
+        "a bank document has no mix in it: {json}"
+    );
+    assert!(
+        !json.contains("global"),
+        "and no rack-wide mix either: {json}"
+    );
+
+    // This build reads a bank an older one wrote, and stamps it with its own number.
+    let dir = tempfile::tempdir().unwrap();
+    let mut legacy: serde_json::Value = serde_json::from_str(&json).unwrap();
+    legacy["version"] = serde_json::json!(14);
+    std::fs::create_dir_all(dir.path().join("banks")).unwrap();
+    std::fs::write(
+        bank_path(dir.path(), "Old"),
+        serde_json::to_vec(&legacy).unwrap(),
+    )
+    .unwrap();
+    let back = load_bank(dir.path(), "Old").unwrap();
+    assert_eq!(back.version, SAVE_VERSION);
+    assert_eq!(back.kind, "ACID");
+}
+
+#[test]
+fn a_rack_file_carries_the_mix() {
+    // A rack document carries the same two mixes a song does: a rack is a console's worth of positions, and recalling one that
+    // forgot them would put every fader back at unity.
+    let rack = Rack::from_saved(&SavedState::default());
+    let mut document = RackDocument::of(&rack);
+    document.devices[0].mix.pan = -1.0;
+    document.devices[0].mix.global_send = 0.5;
+    document.global.master = 0.25;
+
+    let dir = tempfile::tempdir().unwrap();
+    save_rack(dir.path(), "Mix Rack", &document).unwrap();
+    let back = load_rack(dir.path(), "Mix Rack").unwrap();
+    assert_eq!(back.devices[0].mix, document.devices[0].mix);
+    assert_eq!(back.global, document.global);
+
+    // And loading it writes the atomics the mixer reads, not just the document.
+    let saved = back.into_saved();
+    let rebuilt = Rack::from_saved(&saved);
+    assert_eq!(rebuilt.devices()[0].state.pan.get(), -1.0);
+    assert_eq!(rebuilt.devices()[0].state.global_send.get(), 0.5);
+    assert_eq!(rebuilt.global_arc().master.get(), 0.25);
 }

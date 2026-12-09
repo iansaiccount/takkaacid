@@ -126,6 +126,75 @@ pub struct SavedDevice {
     pub cc_map: Vec<u8>,
     /// The kit a drum machine plays, by name. `None` is the default kit, which is what an acid device always holds.
     pub kit: Option<String>,
+    /// Where this machine sits in the mix. Absent in a file written before the mixer, and every field of it defaults to the
+    /// position a machine has when nobody has moved anything — so a version-14 song loads at exactly the sound it had.
+    #[serde(default)]
+    pub mix: Mix,
+}
+
+/// One machine's place in the mix, as the file stores it.
+///
+/// The fader is **not** here: a strip's level is the machine's own `VOLUME`, written in `knobs`, and a second copy of it would be
+/// the two-places-answer-one-question bug this round exists to remove.
+#[derive(Copy, Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Mix {
+    /// `-1` hard left … `+1` hard right; centre is unity in both channels.
+    pub pan: f32,
+    /// `0…1` into this machine's own reverb. The reverb is fully wet, so the send *is* the mix.
+    pub verb_send: f32,
+    /// `0…1` into the rack's one shared reverb, taken after the fader and the mute.
+    pub global_send: f32,
+    /// Whether the track send taps **before** the fader and the mute (`true`) or after them (`false`).
+    pub verb_pre: bool,
+    pub reverb_on: bool,
+    pub reverb_size: f32,
+    pub reverb_damp: f32,
+    pub reverb_predelay: f32,
+}
+
+impl Default for Mix {
+    /// The mix a machine that has never been moved has: sends shut, pan centred, its reverb off. These are the numbers
+    /// `SharedState::new` gives a device, and `the_files_defaults_are_the_launch_position` pins the two together, so a default
+    /// changed in one place cannot quietly change the sound of every song written before the mixer.
+    fn default() -> Self {
+        Self {
+            pan: 0.0,
+            verb_send: 0.0,
+            global_send: 0.0,
+            verb_pre: false,
+            reverb_on: false,
+            reverb_size: 0.5,
+            reverb_damp: 0.5,
+            reverb_predelay: 0.0,
+        }
+    }
+}
+
+/// The rack's own mix: the master fader and the one shared reverb. Belongs to no device, so it travels on the document rather
+/// than on a `SavedDevice`, and a rack document carries it too — a rack is a console's worth of positions.
+#[derive(Copy, Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct GlobalMix {
+    /// `0…1`, unity at `1.0`; one gain over both channels, applied before the ceiling.
+    pub master: f32,
+    pub reverb_on: bool,
+    pub reverb_size: f32,
+    pub reverb_damp: f32,
+    pub reverb_predelay: f32,
+}
+
+impl Default for GlobalMix {
+    /// Master at unity and the shared reverb off: the rack a version-14 session opens on.
+    fn default() -> Self {
+        Self {
+            master: 1.0,
+            reverb_on: false,
+            reverb_size: 0.5,
+            reverb_damp: 0.5,
+            reverb_predelay: 0.0,
+        }
+    }
 }
 
 /// What a device hears. The route types are written with serde's own names: they are open data — a port name is whatever
@@ -172,12 +241,15 @@ impl SavedDevice {
             swing: state.swing,
             cc_map: state.cc_map.clone(),
             kit: state.kit.clone(),
+            // The flat mirror a version-11 file writes has no mix, so a device rebuilt from it arrives where the mixer's
+            // defaults put it. A file that carries a device list carries its mix on the device.
+            mix: Mix::default(),
         }
     }
 }
 
 /// The save-file format this build writes. A file without the field is version 0 and is upgraded on load.
-pub const SAVE_VERSION: u32 = 14;
+pub const SAVE_VERSION: u32 = 15;
 
 /// Everything that survives a restart.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -228,6 +300,11 @@ pub struct SavedState {
     /// a version-11 file's prefix is byte for byte what it was.
     #[serde(default)]
     pub devices: Vec<SavedDevice>,
+    /// The rack's own mix: the master fader and the one shared reverb. Appended after `devices`, so a version-14 build reads
+    /// every field it knows in the order it wrote them and a version-15 file is that prefix plus this one. Absent means the
+    /// defaults — master at unity and the shared reverb off — which is the rack a song written before the mixer opened on.
+    #[serde(default)]
+    pub global: GlobalMix,
 }
 
 /// The factory MIDI mapping, for a file that predates the field.
@@ -263,6 +340,8 @@ impl Default for SavedState {
             kit: None,
             // One device is the empty list: the mirror above *is* that device, and `sanitize` builds it back from there.
             devices: Vec::new(),
+            // A new session's master is at unity and both reverbs are off, which is the rack the mixer face opens on.
+            global: GlobalMix::default(),
         }
     }
 }
@@ -465,6 +544,8 @@ fn apply_device(saved: &SavedDevice, shared: &SharedState) {
             std::sync::atomic::Ordering::Relaxed,
         );
     }
+    // The console's positions last: one strip's pan, sends and reverb, written into the same atomics the mixer reads.
+    apply_mix(&saved.mix, shared);
 }
 
 /// The pattern a bank is sitting on, and which one that is: a pattern controller reads the index to know where it points.
@@ -491,6 +572,61 @@ fn saved_fields(shared: &SharedState) -> (Knobs, f32, Vec<u8>) {
     (knobs, shared.swing.get(), cc_map)
 }
 
+/// One machine's place in the mix, read off the atomics the mixer reads.
+///
+/// The one reader: `saved_device_from` and the test that pins `Mix::default` to a fresh device's position both come here, so the
+/// file's defaults and the app's launch state cannot drift apart unnoticed.
+pub fn mix_from(shared: &SharedState) -> Mix {
+    Mix {
+        pan: shared.pan.get(),
+        verb_send: shared.verb_send.get(),
+        global_send: shared.global_send.get(),
+        verb_pre: shared.verb_pre.load(std::sync::atomic::Ordering::Relaxed),
+        reverb_on: shared.reverb_on.load(std::sync::atomic::Ordering::Relaxed),
+        reverb_size: shared.reverb_size.get(),
+        reverb_damp: shared.reverb_damp.get(),
+        reverb_predelay: shared.reverb_predelay.get(),
+    }
+}
+
+/// Pour a saved mix into a running machine. The other half of [`mix_from`], so a save and a load cannot answer a field differently.
+pub fn apply_mix(mix: &Mix, shared: &SharedState) {
+    shared.pan.set(mix.pan);
+    shared.verb_send.set(mix.verb_send);
+    shared.global_send.set(mix.global_send);
+    shared
+        .verb_pre
+        .store(mix.verb_pre, std::sync::atomic::Ordering::Relaxed);
+    shared
+        .reverb_on
+        .store(mix.reverb_on, std::sync::atomic::Ordering::Relaxed);
+    shared.reverb_size.set(mix.reverb_size);
+    shared.reverb_damp.set(mix.reverb_damp);
+    shared.reverb_predelay.set(mix.reverb_predelay);
+}
+
+/// The rack's mix, read off the cells the mixer reads: the master fader and the one shared reverb.
+pub fn global_mix_from(global: &crate::device::GlobalMix) -> GlobalMix {
+    GlobalMix {
+        master: global.master.get(),
+        reverb_on: global.reverb_on.load(std::sync::atomic::Ordering::Relaxed),
+        reverb_size: global.reverb_size.get(),
+        reverb_damp: global.reverb_damp.get(),
+        reverb_predelay: global.reverb_predelay.get(),
+    }
+}
+
+/// Pour a saved rack mix into the running one. The meter cell is not in the file: it is the last block's peak, not a position.
+pub fn apply_global(saved: &GlobalMix, global: &crate::device::GlobalMix) {
+    global.master.set(saved.master);
+    global
+        .reverb_on
+        .store(saved.reverb_on, std::sync::atomic::Ordering::Relaxed);
+    global.reverb_size.set(saved.reverb_size);
+    global.reverb_damp.set(saved.reverb_damp);
+    global.reverb_predelay.set(saved.reverb_predelay);
+}
+
 /// One machine, as the file stores it.
 pub fn saved_device_from(device: &Device) -> SavedDevice {
     let (knobs, swing, cc_map) = saved_fields(&device.state);
@@ -512,6 +648,8 @@ pub fn saved_device_from(device: &Device) -> SavedDevice {
         // A device still on the default kit has no name to write, and an absent field is what "the default kit" means.
         kit: Some(device.state.kit().name.clone())
             .filter(|name| name != acid_core::drums::DEFAULT_KIT_NAME),
+        // The console's positions, read off the same atomics the mixer reads — never from the panel's copy of them.
+        mix: mix_from(&device.state),
     }
 }
 
@@ -555,7 +693,12 @@ pub fn shared_to_saved(shared: &SharedState, bank: PatternBank) -> SavedState {
         kit: Some(shared.kit().name.clone())
             .filter(|name| name != acid_core::drums::DEFAULT_KIT_NAME),
         // One device is the empty list: the mirror above is the machine, and a reader turns it into a list.
+        // One device is the empty list: the mirror above is the machine, and a reader turns it into a list. That document has no
+        // field for a mix — the flat mirror is the frozen shape an older build reads — so a caller that wants the console's
+        // positions uses `rack_to_saved`, which is what `main` saves. See the plan's ruling T10a.
         devices: Vec::new(),
+        // Nothing here knows a rack, and the rack's mix is the rack's: a session's own is written by `rack_to_saved`.
+        global: GlobalMix::default(),
     }
 }
 
@@ -603,6 +746,8 @@ pub fn unopened_ports(state: &SavedState, open: &[String]) -> Vec<String> {
 pub fn rack_to_saved(rack: &Rack) -> SavedState {
     let mut saved = SavedState {
         devices: rack.devices().iter().map(saved_device_from).collect(),
+        // The rack's own mix: one master fader and one shared reverb, read off the cells the mixer reads.
+        global: global_mix_from(&rack.global_arc()),
         ..SavedState::default()
     };
     // One rule for the mirror: a document leaving this build is repaired by the same function as one arriving.
@@ -697,7 +842,38 @@ pub fn sanitize(state: &mut SavedState) {
     // A hand-edited file can hold fewer patterns than the box has. Every accessor assumes the full catalogue, and `get`
     // is on the audio path, so the bank is repaired before anything reads it.
     state.bank.normalise();
+    sanitize_mix(&mut state.global);
     sanitize_devices(state);
+}
+
+/// Every level the console has is a `0…1` position except `pan`, which is a side: `-1` hard left, `+1` hard right.
+///
+/// A NaN becomes the field's default rather than a silent mute — a hand-edited file that says `NaN` asked for a knob nobody
+/// turned, not for silence, and a NaN in an atomic is a value the panel's own arithmetic would carry into every frame.
+fn sanitize_mix(global: &mut GlobalMix) {
+    global.master = sane(global.master, 0.0, 1.0, 1.0);
+    global.reverb_size = sane(global.reverb_size, 0.0, 1.0, 0.5);
+    global.reverb_damp = sane(global.reverb_damp, 0.0, 1.0, 0.5);
+    global.reverb_predelay = sane(global.reverb_predelay, 0.0, 1.0, 0.0);
+}
+
+/// One strip's half of the same pass.
+fn sanitize_device_mix(mix: &mut Mix) {
+    mix.pan = sane(mix.pan, -1.0, 1.0, 0.0);
+    mix.verb_send = sane(mix.verb_send, 0.0, 1.0, 0.0);
+    mix.global_send = sane(mix.global_send, 0.0, 1.0, 0.0);
+    mix.reverb_size = sane(mix.reverb_size, 0.0, 1.0, 0.5);
+    mix.reverb_damp = sane(mix.reverb_damp, 0.0, 1.0, 0.5);
+    mix.reverb_predelay = sane(mix.reverb_predelay, 0.0, 1.0, 0.0);
+}
+
+/// `value` clamped into `low..=high`, or `fallback` when it is not a number.
+fn sane(value: f32, low: f32, high: f32, fallback: f32) -> f32 {
+    if value.is_nan() {
+        fallback
+    } else {
+        value.clamp(low, high)
+    }
 }
 
 /// Every knob is a `0.0..=1.0` position except the waveform, which is a catalogue index. Four faces, not two: the save file
@@ -747,6 +923,7 @@ fn sanitize_devices(state: &mut SavedState) {
         }
         device.swing = device.swing.clamp(0.0, 1.0);
         sanitize_knobs(&mut device.knobs);
+        sanitize_device_mix(&mut device.mix);
         sanitize_map(&mut device.cc_map);
         device.bank.normalise();
     }
@@ -1156,15 +1333,23 @@ pub struct RackDocument {
     #[serde(default)]
     pub version: u32,
     pub devices: Vec<SavedDevice>,
+    /// The rack's own mix — the master fader and the shared reverb. A rack file is a console's worth of positions, so it carries
+    /// the same two mixes a song does; absent means the defaults, which is where a rack saved before the mixer opens.
+    #[serde(default)]
+    pub global: GlobalMix,
 }
 
 impl RackDocument {
     /// The rack as it stands. `rack_to_saved` merges each device's live pattern and runs `sanitize`, so a rack written by
     /// this build and one arriving have passed the same gate; its tempo is dropped here, because a rack document has none.
     pub fn of(rack: &Rack) -> Self {
+        // One pass, one document: `rack_to_saved` reads every device's mix and the rack's own, so the two halves cannot be
+        // taken from different moments.
+        let saved = rack_to_saved(rack);
         Self {
             version: SAVE_VERSION,
-            devices: rack_to_saved(rack).devices,
+            devices: saved.devices,
+            global: saved.global,
         }
     }
 
@@ -1173,6 +1358,8 @@ impl RackDocument {
     pub fn into_saved(&self) -> SavedState {
         let mut state = SavedState {
             devices: self.devices.clone(),
+            // The rack's mix travels with it: a load that forgot the master would reopen every rack at unity.
+            global: self.global,
             ..SavedState::default()
         };
         sanitize(&mut state);

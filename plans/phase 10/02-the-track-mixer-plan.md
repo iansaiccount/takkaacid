@@ -1134,3 +1134,30 @@ git add -A && git commit -m "docs(guide): the mixer, its two sends, and the fold
     the session and the row. `switches.png` is stale for Task 8's eighth key and is retaken with the mixer's own picture in
     Task 11 — recorded here so it is not lost.
 
+- **Task 10 — the save file.** Done. `SAVE_VERSION` is 15. `persist::Mix` (pan, the two sends, `verb_pre`, the reverb's four) rides on
+  `SavedDevice`, and `persist::GlobalMix` (master, `reverb_on`, size, damp, pre-delay) on `SavedState` and on `RackDocument`; both are
+  `#[serde(default)]` and both are appended after every field an older build knows. `sanitize` gained `sanitize_mix`,
+  `sanitize_device_mix` and one `sane(value, low, high, fallback)` — a NaN becomes the field's default, never a silent mute — and one
+  reader/writer pair per struct (`mix_from`/`apply_mix`, `global_mix_from`/`apply_global`) so a save and a load cannot answer a field
+  differently. `apply_device` writes a strip's mix; `Rack::from_saved` and `replace_devices_from` write the rack's, the first **before**
+  the bus is published so a session opened at half master opens at half master rather than ramping down from it.
+  **Tests.** `tests/persist.rs`: `a_v14_file_loads_at_todays_sound_and_a_v15_mix_round_trips` (the v14 bytes are this build's own
+  document with `global` and every device `mix` removed, so the fields really are absent), `sanitize_clamps_a_wild_mix`,
+  `a_bank_carries_no_mix` (the bytes contain neither word, and a v14 bank still loads), `a_rack_file_carries_the_mix` (through
+  `save_rack`/`load_rack` and on into `Rack::from_saved`'s atomics), and `the_files_defaults_are_the_launch_position`, which is what
+  holds `persist::Mix::default` to `SharedState::new`. `tests/restore.rs::what_the_app_saves_is_what_it_restores` grew the road `main`
+  actually travels: a rack out through `rack_to_saved`, onto disk, back through `Rack::from_saved`. `the_save_version_is_pinned_at_fifteen`
+  replaced the v14 pin, and now asserts `kit` < `devices` < `global` in the bytes. `tests/rack_recall.rs`'s fixtures carry a mix a default
+  would not produce. **Watched RED:** `cannot find GlobalMix in persist`, `no field mix`/`global`, then the pinned-version test.
+  **Rulings, with their cost:**
+  - **T10a — a one-device document built by `shared_to_saved` carries no device mix.** The flat fields are the frozen version-11
+    mirror and there is no flat `mix` (a second copy of device 1's mix is exactly the two-places-answer-one-question bug). Every save
+    the app writes goes through `rack_to_saved`, which carries the mix on each device and the rack's own; the one-device document is
+    what a test builds, and `what_the_app_saves_is_what_it_restores` now proves the real path end to end. Cost if wrong: a caller that
+    saved a session through `shared_to_saved` would lose its pan and sends — the only such callers in the tree are two tests, and this
+    is written down here so the next one knows.
+  - **T10b — the defaults are written twice and bound by a test.** `SharedState::new` has the numbers and `persist::Mix::default` has
+    them again, because `state` may not depend on `persist`. `the_files_defaults_are_the_launch_position` compares the two by value, so
+    a default changed in one place fails the suite instead of quietly changing the sound of every song written before the mixer.
+  - **The book did not move for Task 10**: the save file is not a page. `24-the-mixer.md` says the mix travels with the song and the
+    rack in Task 11, and nothing in the guide claimed where a pan was kept before this round.

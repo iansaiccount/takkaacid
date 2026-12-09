@@ -493,7 +493,10 @@ impl Rack {
             .max()
             .unwrap_or(0)
             + 1;
+        // The rack's own mix comes from the document, before the machines are published: the bus carries this `Arc`, so a
+        // session opened at half master opens at half master rather than ramping down from unity.
         let global = Arc::new(GlobalMix::default());
+        crate::persist::apply_global(&saved.global, &global);
         let rack = Self {
             devices,
             selected: 0,
@@ -520,6 +523,9 @@ impl Rack {
     /// song's load adds its tempo on top, in [`Self::replace_from_saved`].
     pub fn replace_devices_from(&mut self, saved: &crate::persist::SavedState) {
         self.devices = Self::devices_for(saved, &self.tempo_bpm);
+        // The rack's mix travels with the machines: a load that forgot the master would leave the console's one big fader
+        // showing a number nothing on disk agreed with. The meter is not written — it is the last block's peak.
+        crate::persist::apply_global(&saved.global, &self.global);
         self.selected = 0;
         self.next_number = self
             .devices
