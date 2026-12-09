@@ -276,8 +276,11 @@ impl PanelState {
     }
 
     /// What a write of the session meant for the panel: clean when the session file and the kit both wrote, still dirty
-    /// when the kit did not (SAVE is still the player's to press), and — when the write itself failed — dirty with the
-    /// reason on the status line, because a GUI player never sees the terminal. `main` attaches the write's own words: the
+    /// when the kit did not (SAVE is still the player's to press), and — when the write itself failed — the reason on the
+    /// status line, because a GUI player never sees the terminal.
+    ///
+    /// A failed write does not make a *saved* session dirty: the file on disk is still its own, so the name stays as it
+    /// was — amber if the session was unsaved, plain silk if it already matched. `main` attaches the write's own words: the
     /// panel says them, `persist` owns them.
     pub fn write_finished(&mut self, written: Result<(), String>, kit_written: bool) {
         match written {

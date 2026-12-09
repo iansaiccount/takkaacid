@@ -408,24 +408,29 @@ mod tests {
     }
 
     #[test]
-    fn the_help_lines_hold_every_controller_once_and_fit_the_card() {
-        // The card draws these lines, so a mapping the wrapping dropped would be a controller the manual never names, and
-        // one it repeated would be a fader listed twice. The number stays glued to its word: a line that said "74 resonance"
-        // is the mislabelling the generation exists to prevent.
+    fn the_help_lines_hold_every_controller_once() {
+        // The card draws these lines, so a mapping the wrapping dropped would be a controller the manual never names, and one
+        // it repeated would be a fader listed twice. Each piece is compared whole, on a `", "` boundary: a substring count
+        // would let "3 tuning" be satisfied by a line that printed "13 tuning", and the first piece of a line carries the
+        // `CC` its line starts with. The width is the card's to hold — `ui::help`'s test re-checks every line against
+        // `HELP_LINE_MAX` — so this test picks a width and asks only that nothing was lost in the wrapping.
         let lines = mapping_lines(64);
-        let text = lines.join("\n");
+        let pieces: Vec<&str> = lines
+            .iter()
+            .flat_map(|line| line.split(", "))
+            .map(|piece| piece.trim_start_matches("CC "))
+            .collect();
         for (cc, target) in mapped() {
             let named = format!("{cc} {}", target.word());
             assert_eq!(
-                text.matches(&named).count(),
+                pieces
+                    .iter()
+                    .filter(|piece| **piece == named.as_str())
+                    .count(),
                 1,
                 "{named} must be named once"
             );
         }
-        assert!(
-            lines.iter().all(|line| line.len() <= 64),
-            "a line is past the card's budget: {lines:?}"
-        );
     }
 
     #[test]

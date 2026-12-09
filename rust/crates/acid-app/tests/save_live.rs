@@ -68,6 +68,15 @@ fn a_write_that_fails_says_so_and_leaves_the_session_dirty() {
     panel.dirty = true;
     panel.write_finished(Ok(()), false);
     assert!(panel.dirty, "a kit that did not write still needs SAVE");
+
+    // A session that already matched its file stays clean when a write fails: the disk still holds the last good copy, so
+    // the name is not amber for a failure that changed nothing. The notice above is what tells the player it happened.
+    panel.dirty = false;
+    panel.write_finished(Err("the disk is full".to_string()), true);
+    assert!(
+        !panel.dirty,
+        "a failed write does not unsave a session that was already saved"
+    );
 }
 
 #[test]
