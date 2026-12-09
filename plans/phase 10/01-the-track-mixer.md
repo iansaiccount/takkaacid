@@ -1,7 +1,7 @@
 # The track mixer — design
 
-> **Status: designed, not planned.** This is the design the player approved in conversation on 2026-12-09. The task list comes
-> after it, in this same file, once `superpowers:writing-plans` has been invoked. Nothing here is built yet.
+> **Status: approved, and planned.** This is the design the player approved in conversation on 2026-12-09. Its task list is
+> [`02-the-track-mixer-plan`](02-the-track-mixer-plan.md); nothing here is built yet.
 
 ## Why
 

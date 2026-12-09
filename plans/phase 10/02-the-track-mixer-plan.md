@@ -1,0 +1,916 @@
+# The Track Mixer Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** Give the rack a mixing console — four channel strips and a master on a `MIX` face, a per-track and a global reverb as sends, pan, meters, and a saved mix — without moving the sound of a song that has not touched it.
+
+**Architecture:** The machines stay mono; the **mixer** becomes the stereo bus. Each strip is machine → pre-tap → fader (`VOLUME`'s gain, moved out of `Engine`) → mute → post-taps → dry × pan, with two sends into one Freeverb per strip and one globally, a linked limiter over the master sum, and peak meters published as atomics. The face is a seventh view over the same 406 px the knobs and step row use, reached by a `MIX` key and drawn from `PanelState` alone.
+
+**Tech Stack:** Rust 2024, `acid-core` (engine, DSP, limiter, the new reverb), `acid-app` (egui 0.37 / eframe, cpal, midir, serde), `cargo test`/`clippy`/`fmt`.
+
+**Spec:** `plans/phase 10/01-the-track-mixer.md` — read it first. Every value this plan pins (the pan formula, the fold-down, `REVERB_DYING_MS`, the 406 px face, the limiter's per-sample gain) comes from there; where the plan is silent, the spec's *What is left to the builder* is the implementer's.
+
+## Global Constraints
+
+- **The callback allocates nothing, locks nothing, scans nothing.** `tests/no_alloc.rs` stays green in every task. The only allocation on the audio path remains `Mixer::reconcile`'s `Vec` (and, on a device add, that device's reverb) — both named in the code.
+- **The fader is `SharedState::volume`.** One atomic, one gain. No second level anywhere.
+- **Pan law:** `pan_gains(p) = (if p > 0 { 1 - p } else { 1 }, if p < 0 { 1 + p } else { 1 })`, so centre is unity in both channels.
+- **Limiter:** `max(|L|, |R|)` **per sample** into the existing envelope; one gain to both channels. Never per block.
+- **Fold-down:** two or more channels get `L`, `R`, then silence; one channel gets `(L + R) * 0.5`.
+- **`REVERB_DYING_MS = 50.0`**; the orphan pool is `MAX_DEVICES` slots allocated with the mixer.
+- **The mixer area is 406 px** (y 114…520 of the 980 × 670 design), strips are 183 px wide, the master is at the wall.
+- **Meters repaint at 16 ms while the mixer is up**, 200 ms otherwise — nowhere else.
+- **`SAVE_VERSION` 15**; every new field `#[serde(default)]`; `sanitize` clamps; a v14 file loads at today's sound.
+- **Catalogue rules** (AGENTS.md): `Switch::Mix` joins `Switch::ALL` and every match over it is written out; no `_` arms; no font glyphs; an `egui::Id` is behaviour and is named, never numbered.
+- **Gate, every task:** `cd rust && cargo test --workspace && cargo clippy --workspace --all-targets -- -D warnings && cargo fmt --check`, plus `./docs/guide/check.sh` from the root when the book moves.
+
+## Review Focus
+
+The failure modes the spec implies and no single task's tests would otherwise catch. Each has its test named in the task that owns the code.
+
+1. **A one-channel output device** — the fold-down must not double a centred mix and must not make a hard-panned strip vanish. Owned by Task 3.
+2. **A device removed while its reverb is ringing** — no click, no ghost, no allocation. Owned by Task 6.
+3. **A fader or send moved while the transport is stopped** — a 303 must snap (no fade-in on the next hit) and zero must be exact silence. Owned by Tasks 1 and 8.
+4. **A v14 song opened by v15** — identical sound, mix at defaults; and a v15 mix survives a save/load round trip. Owned by Task 10.
+5. **A one-device first run** — strips keep their width, the master sits at the wall, nothing empty-panics. Owned by Task 8.
+
+---
+
+### Task 1: The fader gain moves into the mixer
+
+**Files:**
+- Modify: `rust/crates/acid-core/src/engine.rs` (the render tail, and a new `is_quiet`)
+- Modify: `rust/crates/acid-app/src/audio/renderer.rs` (`apply`, `apply_volume`, `Machine::Drums`, `is_quiet`)
+- Modify: `rust/crates/acid-app/src/audio/mixer.rs` (`Slot`, `render_slot`)
+- Test: `rust/crates/acid-app/tests/mixer.rs`
+
+**Interfaces:**
+- Consumes: `acid_core::param::{master_volume, Smooth, VOLUME_MS}`, `SharedState::volume`, `Rack::bus()`, `Rack::set_transport`.
+- Produces: `AudioRenderer::is_quiet(&self) -> bool` — `Engine`'s `!playing && !voice.is_active()`; `false` for `Drums`. The mixer's `Slot` keeps a `volume: Smooth` and applies `master_volume(state.volume.get())` before the mute ramp; a `true` from `is_quiet` snaps it.
+
+- [ ] **Step 1: Write the failing test** — in `tests/mixer.rs`, beside the existing ceiling tests.
+
+```rust
+/// The peak of one block, on a one-device rack at `volume`, with the line playing.
+fn peak_at(volume: f32) -> f32 {
+    let rack = rack_of(1);
+    rack.device().state.volume.set(volume);
+    rack.set_transport(Transport::Playing);
+    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus());
+    let mut out = vec![0.0; MAX_BLOCK];
+    mixer.render_mono(&mut out);
+    out.iter().fold(0.0f32, |m, s| m.max(s.abs()))
+}
+
+#[test]
+fn the_fader_is_applied_once_and_a_full_fader_is_unity() {
+    // master_volume(0.5) is 0.25 (k²). Applied twice — engine and mixer — the ratio would be 0.0625.
+    let ratio = peak_at(0.5) / peak_at(1.0);
+    assert!(
+        (ratio - 0.25).abs() < 0.02,
+        "the fader must be one gain, not two: ratio {ratio}"
+    );
+}
+
+#[test]
+fn a_fader_moved_on_a_stopped_303_reaches_the_next_hit_at_once() {
+    // The snap. With the line stopped, a fader move must arrive at the next hit whole, not faded in over
+    // VOLUME_MS — so the first 64 samples after PLAY at fader 0.25 are 0.25 of the same samples at 1.0.
+    let run = |volume: f32| {
+        let rack = rack_of(1);
+        rack.device().state.volume.set(1.0);
+        rack.set_transport(Transport::Stopped);
+        let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus());
+        let mut warm = vec![0.0; MAX_BLOCK];
+        mixer.render_mono(&mut warm); // settle the smoother at unity with nothing sounding
+        rack.device().state.volume.set(volume);
+        rack.set_transport(Transport::Playing);
+        let mut after = vec![0.0; MAX_BLOCK];
+        mixer.render_mono(&mut after);
+        after[..64].iter().fold(0.0f32, |m, s| m.max(s.abs()))
+    };
+    let ratio = run(0.25) / run(1.0);
+    assert!(
+        (ratio - 0.25).abs() < 0.02,
+        "a ramp instead of a snap would start near unity: ratio {ratio}"
+    );
+}
+```
+
+- [ ] **Step 2: Run it to see it fail**
+
+Run: `cd rust && cargo test --workspace the_fader_is_applied_once`
+Expected: FAIL — the ratio is `0.0625`, because `Engine` and the renderer both scale.
+
+- [ ] **Step 3: Implement**
+
+`acid-core/src/engine.rs`: `render`'s per-sample tail becomes `self.limiter.process(self.drive.process(*sample))`; delete the `volume` field, `set_volume`, and `Engine::is_quiet`'s only caller. Add
+
+```rust
+/// Nothing would sound if this block were rendered now: the line is stopped and no voice is active. The
+/// condition `set_volume` used to snap its smoother on, now asked by whoever owns the gain.
+pub fn is_quiet(&self) -> bool { … }
+```
+(It is the current `set_volume` snap condition, moved verbatim.)
+
+`acid-app/src/audio/renderer.rs`: delete `apply_volume` and `Machine::Drums { volume }`; `apply` drops `engine.set_volume(params.volume)`; add
+
+```rust
+/// Nothing is sounding on this machine (see `Engine::is_quiet`). A drum machine answers `false`: it has no
+/// such predicate yet, so its gain keeps today's ramp-only behaviour.
+pub fn is_quiet(&self) -> bool { … }
+```
+
+`acid-app/src/audio/mixer.rs`: `Slot` gains `volume: Smooth` (initial `master_volume(state.volume.get())`, `VOLUME_MS`, `sample_rate`); `render_slot` becomes
+
+```rust
+fn render_slot(slot: &mut Slot, frame: &mut [f32], chunk: &mut [f32]) {
+    let target = if slot.state.is_muted() { 0.0 } else { 1.0 };
+    slot.renderer.render_mono(frame);
+    let gain = master_volume(slot.state.volume.get());
+    for (sample, device) in chunk.iter_mut().zip(frame.iter()) {
+        let fade = slot.mute.process(target);
+        let level = if slot.renderer.is_quiet() { slot.volume.snap(gain) } else { slot.volume.process(gain) };
+        *sample += device * level * fade;
+    }
+}
+```
+(Exact silence at volume 0 is preserved because `master_volume(0.0) == 0.0`.)
+
+- [ ] **Step 4: Run the tests and the gates**
+
+Run: `cd rust && cargo test --workspace && cargo clippy --workspace --all-targets -- -D warnings && cargo fmt --check`
+Expected: PASS, clippy and fmt clean. `tests/mixer.rs::one_device_through_the_mixer_is_the_device_it_was` still passes — at unity the two gains were one.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add -A
+git commit -m "refactor(audio): the fader is the machine's volume, applied by the mixer"
+```
+
+---
+
+### Task 2: The linked limiter
+
+**Files:**
+- Modify: `rust/crates/acid-core/src/limiter.rs`
+- Test: `rust/crates/acid-core/tests/limiter.rs` (create)
+
+**Interfaces:**
+- Consumes: `Limiter`'s existing envelope, `CEILING`, `RELEASE_MS`.
+- Produces: `pub fn process_pair(&mut self, left: f32, right: f32) -> (f32, f32)` — the envelope sees `max(|l|, |r|)`, one gain is applied to both, each output is clamped to `±ceiling`.
+
+- [ ] **Step 1: Write the failing test**
+
+```rust
+use acid_core::limiter::{CEILING, Limiter};
+
+#[test]
+fn a_centred_pair_is_sample_identical_to_one_channel() {
+    // L == R must cost nothing: every existing song is centred.
+    let mut single = Limiter::new(48_000.0);
+    let mut pair = Limiter::new(48_000.0);
+    for i in 0..4_800 {
+        let x = (i as f32 * 0.01).sin() * 0.4;
+        let (l, r) = pair.process_pair(x, x);
+        assert_eq!(l, single.process(x));
+        assert_eq!(r, l);
+    }
+}
+
+#[test]
+fn one_gain_holds_the_louder_channel_and_ducks_the_other_equally() {
+    let mut pair = Limiter::new(48_000.0);
+    for _ in 0..100 {
+        pair.process_pair(4.0, 0.5);
+    }
+    let mut loud_alone = Limiter::new(48_000.0);
+    for _ in 0..100 {
+        loud_alone.process(4.0);
+    }
+    let (l, r) = pair.process_pair(4.0, 0.5);
+    assert!((l / loud_alone.process(4.0) - 1.0).abs() < 0.01, "the loud side holds the ceiling");
+    assert!((r / 0.5 - l / 4.0).abs() < 1e-6, "the quiet side gets the same gain");
+    assert!(l <= CEILING && r <= CEILING);
+}
+```
+
+- [ ] **Step 2: Run to fail** — `cargo test --workspace --test limiter` → FAIL, `process_pair` not found.
+
+- [ ] **Step 3: Implement** — `Limiter` keeps one `gain`/`env`; `process_pair` computes the envelope from `left.abs().max(right.abs())`, runs the same attack/release, and scales both. `process` becomes `process_pair(x, x).0` so there is one body and one envelope rule.
+
+- [ ] **Step 4: Run the gates** — as Task 1, step 4.
+
+- [ ] **Step 5: Commit** — `feat(audio): a linked limiter holds both channels with one gain`
+
+---
+
+### Task 3: The stereo bus, pan, and the fold-down
+
+**Files:**
+- Modify: `rust/crates/acid-app/src/audio/mixer.rs` (`render_mono` → `render`, `pan_gains`, the L/R sums)
+- Modify: `rust/crates/acid-app/src/audio/mod.rs` (`RenderFn`, `spawn`, `fold_frame`)
+- Modify: `rust/crates/acid-app/src/state.rs` (`pan` atomic, `Parameters::pan`)
+- Modify: `rust/crates/acid-app/src/ui/mod.rs` (`PanelState` needs nothing yet)
+- Test: `rust/crates/acid-app/tests/mixer.rs`, and a `#[cfg(test)] mod tests` in `audio/mod.rs` for `fold_frame`
+
+**Interfaces:**
+- Consumes: `Limiter::process_pair` (Task 2), `SharedState::volume` (Task 1).
+- Produces: `pub fn pan_gains(pan: f32) -> (f32, f32)` (in `audio::mixer`); `pub fn render(&mut self, left: &mut [f32], right: &mut [f32])`; `pub type RenderFn = Box<dyn FnMut(&mut [f32], &mut [f32]) + Send>`; `pub fn fold_frame(channels: u16, left: f32, right: f32, frame: &mut [f32])`; `SharedState::pan: AtomicF32` (default 0.0); `Parameters::pan: f32`.
+
+- [ ] **Step 1: Write the failing tests**
+
+```rust
+#[test]
+fn a_centred_strip_is_unity_in_both_channels() {
+    let rack = rack_of(1);
+    rack.device().state.pan.set(0.0);
+    rack.set_transport(Transport::Playing);
+    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus());
+    let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
+    mixer.render(&mut l, &mut r);
+    assert!(l.iter().any(|s| s.abs() > 0.01), "the strip must sound");
+    assert_eq!(l, r, "centre is unity in both channels");
+}
+
+#[test]
+fn a_hard_left_strip_is_silent_on_the_right() {
+    let rack = rack_of(1);
+    rack.device().state.pan.set(-1.0);
+    rack.set_transport(Transport::Playing);
+    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus());
+    let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
+    mixer.render(&mut l, &mut r);
+    assert!(l.iter().any(|s| s.abs() > 0.01));
+    assert!(r.iter().all(|s| *s == 0.0), "a hard-left strip is silent on the right");
+}
+```
+
+and, in `audio/mod.rs`:
+
+```rust
+#[test]
+fn a_mono_device_hears_the_fold_down_and_never_double_the_mix() {
+    // A centred strip: L == R == x. Mono must be x (not 2x), and stereo must be x on both sides.
+    let mut one = [0.0f32; 1];
+    fold_frame(1, 0.5, 0.5, &mut one);
+    assert_eq!(one, [0.5]);
+    let mut two = [0.0f32; 2];
+    fold_frame(2, 0.5, 0.5, &mut two);
+    assert_eq!(two, [0.5, 0.5]);
+    // A hard-panned strip survives a mono device, at the 6 dB the fold-down costs.
+    let mut left = [0.0f32; 1];
+    fold_frame(1, 1.0, 0.0, &mut left);
+    assert_eq!(left, [0.5]);
+    // Channels past the second are silent, not copies.
+    let mut six = [1.0f32; 6];
+    fold_frame(6, 0.5, 0.25, &mut six);
+    assert_eq!(six, [0.5, 0.25, 0.0, 0.0, 0.0, 0.0]);
+}
+```
+
+- [ ] **Step 2: Run to fail** — `cargo test --workspace a_centred_strip` → FAIL, no `pan` field, no `render`.
+
+- [ ] **Step 3: Implement**
+  - `state.rs`: `pan: AtomicF32::new(0.0)`, included in `Parameters::read`.
+  - `mixer.rs`: two sums per block (`left`, `right`), the pan applied to the strip's dry after the mute ramp, `Limiter::process_pair` over the sums. Delete `render_mono`.
+  - `mod.rs`: `RenderFn` takes two frames; `spawn` calls it with `left`/`right` scratch and writes each frame with `fold_frame(channels, l, r, &mut out[i * channels..])`.
+  - Every `render_mono` call site (the stream in `main`, `tests/mixer.rs`, `demo_render`) moves to `render`.
+
+- [ ] **Step 4: Run the gates** — as Task 1.
+
+- [ ] **Step 5: Commit** — `feat(audio): the bus is stereo, panned, and folds down to one channel`
+
+---
+
+### Task 4: Meters, and the global mix's home
+
+**Files:**
+- Modify: `rust/crates/acid-app/src/state.rs` (`peak: AtomicF32`)
+- Modify: `rust/crates/acid-app/src/device.rs` (new `GlobalMix`, `BusState::global`, `Rack` owning it)
+- Modify: `rust/crates/acid-app/src/audio/mixer.rs` (publish per block)
+- Test: `rust/crates/acid-app/tests/mixer.rs`
+
+**Interfaces:**
+- Consumes: the stereo sums (Task 3).
+- Produces: `SharedState::peak: AtomicF32` (post-mute, pre-pan peak of the last block); `pub struct GlobalMix { pub master: AtomicF32, pub master_peak: AtomicF32 }` (this task; the reverb fields arrive in Task 6); `BusState::global: Arc<GlobalMix>`; `Rack::global_arc(&self) -> Arc<GlobalMix>`.
+
+- [ ] **Step 1: Write the failing tests**
+
+```rust
+#[test]
+fn a_strips_meter_reads_its_post_mute_peak() {
+    let rack = rack_of(1);
+    rack.set_transport(Transport::Playing);
+    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus());
+    let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
+    mixer.render(&mut l, &mut r);
+    let peak = rack.devices()[0].state.peak.get();
+    assert!(peak > 0.01, "a playing strip has a meter: {peak}");
+    assert_eq!(peak, l.iter().fold(0.0f32, |m, s| m.max(s.abs())), "the meter is the dry peak");
+}
+
+#[test]
+fn a_muted_strip_meters_zero_and_the_master_still_moves() {
+    let rack = rack_of(2);
+    rack.set_transport(Transport::Playing);
+    rack.devices()[0].state.set_mute(true);
+    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus());
+    let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
+    mixer.render(&mut l, &mut r);
+    assert_eq!(rack.devices()[0].state.peak.get(), 0.0);
+    assert!(rack.devices()[1].state.peak.get() > 0.01);
+    assert!(rack.global_arc().master_peak.get() > 0.01);
+}
+```
+
+- [ ] **Step 2: Run to fail** — `cargo test --workspace a_strips_meter` → FAIL, no `peak`.
+
+- [ ] **Step 3: Implement** — the mixer computes each strip's peak while summing (one `fold` over the block, `0.0` when muted) and stores it once; the master peak is `max(|L|,|R|)` **after** the limiter. `GlobalMix` is created by `Rack::new`/`Rack::from_saved` and cloned into `BusState` by `publish`.
+
+- [ ] **Step 4: Run the gates** — as Task 1; `tests/no_alloc.rs` must stay green (four atomic stores a block are the point of the design).
+
+- [ ] **Step 5: Commit** — `feat(audio): strips and the master publish peak meters`
+
+---
+
+### Task 5: The reverb
+
+**Files:**
+- Create: `rust/crates/acid-core/src/reverb.rs`
+- Modify: `rust/crates/acid-core/src/lib.rs` (`pub mod reverb;`)
+- Test: `rust/crates/acid-core/tests/reverb.rs`
+
+**Interfaces:**
+- Produces:
+
+```rust
+pub struct Reverb { /* 8 combs + 4 allpasses per channel, one pre-delay line */ }
+
+impl Reverb {
+    pub fn new(sample_rate: f32) -> Self;
+    /// `size` and `damp` are 0…1 knobs, `predelay` is 0…1 mapped to 0…100 ms, `on` false clears the tail.
+    pub fn set(&mut self, on: bool, size: f32, damp: f32, predelay: f32);
+    /// Mono in, stereo out; `out_l`/`out_r` are overwritten (wet only).
+    pub fn process(&mut self, input: &[f32], out_l: &mut [f32], out_r: &mut [f32]);
+    /// The tail is below audibility and the next block would be exact silence: the mixer skips the call.
+    pub fn is_silent(&self) -> bool;
+    pub fn clear(&mut self);
+}
+```
+
+- [ ] **Step 1: Write the failing tests**
+
+```rust
+use acid_core::reverb::Reverb;
+
+const RATE: f32 = 48_000.0;
+
+fn render(r: &mut Reverb, input: &[f32]) -> (Vec<f32>, Vec<f32>) {
+    let (mut l, mut rgt) = (vec![0.0; input.len()], vec![0.0; input.len()]);
+    r.process(input, &mut l, &mut rgt);
+    (l, rgt)
+}
+
+#[test]
+fn a_bypassed_reverb_is_exact_silence() {
+    let mut r = Reverb::new(RATE);
+    r.set(false, 0.9, 0.4, 0.0);
+    let (l, rt) = render(&mut r, &vec![0.5; 512]);
+    assert!(l.iter().all(|s| *s == 0.0) && rt.iter().all(|s| *s == 0.0));
+}
+
+#[test]
+fn an_impulse_rings_a_stereo_tail_that_never_goes_non_finite() {
+    let mut r = Reverb::new(RATE);
+    r.set(true, 0.9, 0.3, 0.0);
+    let mut input = vec![0.0; 48_000];
+    input[0] = 1.0;
+    let (l, rt) = render(&mut r, &input);
+    assert!(l.iter().all(|s| s.is_finite()) && rt.iter().all(|s| s.is_finite()));
+    assert!(l[100..].iter().any(|s| s.abs() > 1e-4), "the tail must last past the impulse");
+    assert!(l != rt, "the two channels must decorrelate");
+}
+
+#[test]
+fn a_bigger_size_rings_longer_and_switching_off_clears_it() {
+    let mut short = Reverb::new(RATE);
+    short.set(true, 0.1, 0.5, 0.0);
+    let mut long = Reverb::new(RATE);
+    long.set(true, 0.95, 0.5, 0.0);
+    let mut input = vec![0.0; 24_000];
+    input[0] = 1.0;
+    let (s, _) = render(&mut short, &input);
+    let (g, _) = render(&mut long, &input);
+    let energy = |x: &[f32]| x[12_000..].iter().map(|s| s * s).sum::<f32>();
+    assert!(energy(&g) > energy(&s) * 4.0, "SIZE must lengthen the tail");
+
+    long.set(false, 0.95, 0.5, 0.0);
+    let (after, _) = render(&mut long, &vec![0.0; 64]);
+    assert!(after.iter().all(|s| *s == 0.0), "switching off clears the tail");
+}
+
+#[test]
+fn a_decayed_tail_reports_silent() {
+    let mut r = Reverb::new(RATE);
+    r.set(true, 0.1, 0.9, 0.0);
+    let mut input = vec![0.0; 4];
+    input[0] = 1.0;
+    render(&mut r, &input);
+    for _ in 0..600 {
+        render(&mut r, &vec![0.0; 480_00 / 10]);
+    }
+    assert!(r.is_silent(), "a dead tail must be skippable");
+}
+```
+
+- [ ] **Step 2: Run to fail** — `cargo test --workspace --test reverb` → FAIL, no module.
+
+- [ ] **Step 3: Implement** — the Freeverb topology the spec names: eight parallel combs (1116, 1188, 1277, 1356, 1422, 1491, 1557, 1617 samples at 44.1 kHz, scaled by `sample_rate / 44_100`) into four series allpasses (556, 441, 341, 225), the right channel offset by 23 samples, a `SIZE`-driven feedback in `0.70…0.98`, `DAMP` as the one-pole coefficient in each comb's feedback path, a mono pre-delay of up to 100 ms ahead of the combs, and an alternating `±1e-20` offset in each feedback path. `is_silent` answers whether every comb's output has been below `1e-6` for the last block. No allocation outside `new`.
+
+- [ ] **Step 4: Run the gates** — as Task 1.
+
+- [ ] **Step 5: Commit** — `feat(core): a Freeverb-shaped reverb, mono in and stereo out`
+
+---
+
+### Task 6: The strip reverbs, the sends, and the dying tail
+
+**Files:**
+- Modify: `rust/crates/acid-app/src/state.rs` (`verb_send`, `verb_pre`, `reverb_on/size/damp/predelay`, `Parameters`)
+- Modify: `rust/crates/acid-app/src/audio/mixer.rs` (`Slot::reverb`, the sends, `Orphan`, the fade)
+- Modify: `rust/crates/acid-app/src/device.rs` (`GlobalMix` grows the global reverb's four)
+- Test: `rust/crates/acid-app/tests/mixer.rs`
+
+**Interfaces:**
+- Consumes: `Reverb` (Task 5), the stereo sums (Task 3), `SharedState::volume` (Task 1).
+- Produces: `pub const REVERB_DYING_MS: f32 = 50.0;` in `audio/mixer.rs`. `Slot` gains `reverb: Reverb`, `verb: Smooth`; `Mixer` gains `orphans: Vec<Option<Orphan>>` sized `MAX_DEVICES` in `new`. `SharedState` gains the five atomics; `Parameters` gains `verb_send`, `verb_pre`, `reverb_on`, `reverb_size`, `reverb_damp`, `reverb_predelay`.
+
+- [ ] **Step 1: Write the failing tests**
+
+```rust
+#[test]
+fn a_pre_fader_send_feeds_the_reverb_while_the_strip_is_muted() {
+    let rack = rack_of(1);
+    let state = rack.device().state.clone();
+    state.set_transport(Transport::Playing);
+    state.verb_pre.set(true, Ordering::Relaxed);
+    state.verb_send.set(1.0, Ordering::Relaxed);
+    state.reverb_on.set(true, Ordering::Relaxed);
+    state.reverb_size.set(0.9, Ordering::Relaxed);
+    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus());
+    let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
+    mixer.render(&mut l, &mut r);            // let the tail build
+    state.set_mute(true);
+    for _ in 0..40 {
+        mixer.render(&mut l, &mut r);
+    }
+    assert!(l.iter().any(|s| s.abs() > 1e-4), "a PRE send keeps feeding a muted strip's reverb");
+}
+
+#[test]
+fn a_post_fader_send_dies_with_the_mute() {
+    // The same setup with `verb_pre = false`: mute the strip and let the tail decay, then the output is exact silence.
+    let rack = rack_of(1);
+    let state = rack.device().state.clone();
+    state.set_transport(Transport::Playing);
+    state.verb_pre.set(false, Ordering::Relaxed);
+    state.verb_send.set(1.0, Ordering::Relaxed);
+    state.reverb_on.set(true, Ordering::Relaxed);
+    state.reverb_size.set(0.9, Ordering::Relaxed);
+    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus());
+    let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
+    mixer.render(&mut l, &mut r);
+    state.set_mute(true);
+    for _ in 0..100 {
+        mixer.render(&mut l, &mut r);
+    }
+    assert!(l.iter().all(|s| *s == 0.0) && r.iter().all(|s| *s == 0.0), "a POST send dies with the mute");
+}
+
+#[test]
+fn a_removed_devices_reverb_fades_in_fifty_ms_without_a_click() {
+    // One strip, ringing. Stop it, remove it, and the fade is a ramp, not a chop: the biggest step across the
+    // boundary is no bigger than the steps the same tail was already making.
+    let rack = rack_of(1);
+    rack.device().state.set_transport(Transport::Playing);
+    rack.device().state.reverb_on.set(true, Ordering::Relaxed);
+    rack.device().state.verb_send.set(1.0, Ordering::Relaxed);
+    rack.device().state.reverb_size.set(0.9, Ordering::Relaxed);
+    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus());
+    let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
+    for _ in 0..40 {
+        mixer.render(&mut l, &mut r); // build a tail
+    }
+    rack.device().state.set_transport(Transport::Stopped);
+    mixer.render(&mut l, &mut r);
+    let alive: f32 = l.windows(2).map(|w| (w[1] - w[0]).abs()).fold(0.0, f32::max);
+    rack.remove(0).expect("a device to remove"); // or `rack.remove_selected()` — the Rack's own verb
+    rack.publish();
+    let mut across = vec![0.0; MAX_BLOCK];
+    mixer.render(&mut across, &mut r);
+    let boundary: f32 = across.windows(2).map(|w| (w[1] - w[0]).abs()).fold(0.0, f32::max);
+    assert!(boundary <= alive * 1.5 + 1e-6, "the removal chopped the tail: {boundary} vs {alive}");
+
+    // Past the fade there is nothing left to hear.
+    for _ in 0..30 {
+        mixer.render(&mut l, &mut r);
+    }
+    assert!(l.iter().all(|s| s.abs() < 1e-4), "the removed strip's reverb is gone after its fade");
+}
+
+#[test]
+fn the_orphan_pool_is_sized_once() {
+    let mixer = Mixer::new(RATE, MAX_BLOCK, rack_of(1).bus());
+    assert_eq!(mixer.orphan_capacity(), MAX_DEVICES);
+}
+```
+
+- [ ] **Step 2: Run to fail** — `cargo test --workspace a_pre_fader_send` → FAIL, no fields.
+
+- [ ] **Step 3: Implement** — the strip's chain in `render_slot`: render the machine into `frame`; the pre tap is `frame`; the fader gain; the mute ramp; the post taps are the muted frame; the dry is `muted × pan_gains`; the send sums into the strip's reverb input; the reverb output is added to the master sums. `reconcile` moves a dropped slot's `Reverb` into `orphans` (`std::mem::take`), where a `dying: Smooth` ramps its return to zero over `REVERB_DYING_MS` before the slot is cleared. Every reverb whose `on` is false or `is_silent()` and whose send is 0 is skipped.
+
+- [ ] **Step 4: Run the gates** — as Task 1; `tests/no_alloc.rs` must stay green (the reconcile exception grows by one `Reverb` on a device add, which the code must name in a comment).
+
+- [ ] **Step 5: Commit** — `feat(audio): a reverb per strip, sent pre or post, fading when its device goes`
+
+---
+
+### Task 7: The global reverb and the master fader
+
+**Files:**
+- Modify: `rust/crates/acid-app/src/device.rs` (`GlobalMix`'s master gain and the global reverb's four)
+- Modify: `rust/crates/acid-app/src/audio/mixer.rs` (the global instance, the master gain)
+- Test: `rust/crates/acid-app/tests/mixer.rs`
+
+**Interfaces:**
+- Consumes: Task 6's sends and `Reverb`.
+- Produces: `GlobalMix { master, master_peak, reverb_on, reverb_size, reverb_damp, reverb_predelay }`, all atomics; the mixer's `global: Reverb` built in `new`; the master gain `master_volume(global.master.get())` applied after the global wet and before the limiter.
+
+- [ ] **Step 1: Write the failing tests**
+
+```rust
+#[test]
+fn a_global_send_puts_every_strip_into_one_shared_reverb() {
+    // One strike per strip, own reverbs off, global send open: after the machines have stopped the master still
+    // carries a tail, and with the global send shut it does not.
+    let tail_energy = |global_send: f32| {
+        let rack = rack_of(2);
+        for device in rack.devices() {
+            device.state.set_transport(Transport::Playing);
+            device.state.global_send.set(global_send, Ordering::Relaxed);
+        }
+        let global = rack.global_arc();
+        global.reverb_on.store(true, Ordering::Relaxed);
+        global.reverb_size.store(0.9, Ordering::Relaxed);
+        let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus());
+        let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
+        mixer.render(&mut l, &mut r);
+        for device in rack.devices() {
+            device.state.set_transport(Transport::Stopped);
+        }
+        let mut energy = 0.0f32;
+        for _ in 0..200 {
+            mixer.render(&mut l, &mut r);
+            energy += l.iter().map(|s| s * s).sum::<f32>();
+        }
+        energy
+    };
+    assert!(tail_energy(1.0) > tail_energy(0.0) * 10.0, "the global send must feed one shared tail");
+}
+
+#[test]
+fn the_master_fader_scales_both_channels_and_is_not_a_second_strip_gain() {
+    let peak_at = |master: f32| {
+        let rack = rack_of(1);
+        rack.set_transport(Transport::Playing);
+        rack.global_arc().master.store(master, Ordering::Relaxed);
+        let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus());
+        let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
+        mixer.render(&mut l, &mut r);
+        (l.iter().fold(0.0f32, |m, s| m.max(s.abs())), r.iter().fold(0.0f32, |m, s| m.max(s.abs())))
+    };
+    let (l1, r1) = peak_at(1.0);
+    let (l2, r2) = peak_at(0.5);
+    assert!((l2 / l1 - 0.25).abs() < 0.02, "master_volume(0.5) is 0.25: {}", l2 / l1);
+    assert!((r2 / r1 - 0.25).abs() < 0.02, "both channels, one gain");
+}
+```
+
+- [ ] **Step 2: Run to fail**; **Step 3: Implement**; **Step 4: run the gates**; **Step 5: Commit** —
+`feat(audio): one global reverb and a master fader`.
+
+---
+
+### Task 8: The `MIX` face
+
+**Files:**
+- Modify: `rust/crates/acid-app/src/ui/switches.rs` (`Switch::Mix`, `ALL`, `label`)
+- Modify: `rust/crates/acid-app/src/ui/layout.rs` (`mixer_areas`, `strip_cells`, `master_cell`)
+- Create: `rust/crates/acid-app/src/ui/mixer_panel.rs`
+- Modify: `rust/crates/acid-app/src/ui/mod.rs` (`PanelState::mixer`, `states: Vec<Arc<SharedState>>`, `global: Arc<GlobalMix>`, `draw_panel` branching, `repaint_after`)
+- Modify: `rust/crates/acid-app/src/main.rs` (`fill_mirrors` fills `states`, binds `global` once; `keep_the_session` uses `repaint_after`)
+- Modify: `rust/crates/acid-app/src/ui/dispatch.rs` (`Escape` leaves the mixer when no card is up; the `MIX` chip toggles)
+- Test: `rust/crates/acid-app/tests/mixer_live.rs` (create), using `common`
+
+**Interfaces:**
+- Consumes: `Switch::ALL`, `layout::layout`, the atomics of Tasks 3–7, `common::{screen, run_frame, click, painted_text}`.
+- Produces: `pub fn mixer_areas(area: Rect) -> MixerAreas { strips: Rect, band: Rect }`; `pub fn strip_cells(area: Rect, count: usize) -> Vec<Rect>` (183 px wide, left to right, never stretched); `pub fn master_cell(area: Rect) -> Rect` (the right wall); `pub fn repaint_after(mixer: bool) -> std::time::Duration` (16 ms or 200 ms) in `ui`; `PanelState::mixer: bool`. And the surface's geometry, so the painter and the tests share one answer: `pub struct StripRects { strip, fader, meter, pan, mute }` and `pub fn strip_rects(area: Rect, count: usize) -> Vec<StripRects>` in `ui::mixer_panel`; Task 9 grows the struct with `verb`, `pre`, `post`, `global`.
+
+- [ ] **Step 1: Write the failing tests**
+
+```rust
+#[test]
+fn the_switch_row_has_a_mix_key_and_it_toggles_the_face() {
+    let ctx = Context::default();
+    let mut panel = PanelState::default();
+    let shared = SharedState::new();
+    let at = switches::cell(layout(screen()).switches, Switch::Mix).center();
+    click(&ctx, &mut panel, &shared, at);
+    assert!(panel.mixer);
+    click(&ctx, &mut panel, &shared, at);
+    assert!(!panel.mixer);
+}
+
+#[test]
+fn a_one_device_rack_keeps_its_strip_width_and_puts_the_master_at_the_wall() {
+    let l = layout(screen());
+    let area = layout::mixer_areas(l.knobs.area).strips;
+    let cells = layout::strip_cells(area, 1);
+    assert_eq!(cells.len(), 1);
+    assert!((cells[0].width() - 183.0).abs() < 0.5, "a lone strip is not stretched");
+    assert_eq!(layout::master_cell(area).right(), area.right());
+}
+
+#[test]
+fn a_fader_drag_writes_the_volume_the_knob_writes() {
+    // The round's central claim, as a test: one atomic, two views.
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = PanelState {
+        mixer: true,
+        ..PanelState::default()
+    };
+    let area = layout::mixer_areas(layout(screen()).knobs.area).strips;
+    let fader = mixer_panel::strip_rects(area, 1)[0].fader.center();
+    let before = shared.volume.get();
+    drag_knob(&ctx, &mut panel, &shared, fader, -40.0);
+    assert!(shared.volume.get() < before, "the fader moved the machine's own volume");
+    // And the machine face reads the same number: no second level anywhere.
+    panel.mixer = false;
+    let _ = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    assert_eq!(panel.knobs.len(), Knob::ALL.len(), "the face's dials are the same machine");
+}
+
+#[test]
+fn the_machines_are_gone_and_the_strips_are_there() {
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = PanelState {
+        mixer: true,
+        ..PanelState::default()
+    };
+    let words = painted_text(&run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    assert!(!words.iter().any(|line| line == "CUT OFF"), "the knob row is gone with the machines");
+    assert!(!words.iter().any(|line| line == "CLEAR"), "the performance row is gone too");
+    assert!(words.iter().any(|line| line == "MIX"), "and the way back is on the switch row");
+}
+
+#[test]
+fn the_top_bands_volume_knob_is_not_drawn_in_the_mixer() {
+    // A click where the knob sits changes the volume on the machine face and does nothing in the mixer: the
+    // knob is not painted there, so nothing is hit-tested.
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = PanelState::default();
+    let at = panel::volume_knob_rect(layout(screen()).top).center();
+    click(&ctx, &mut panel, &shared, at);
+    assert_ne!(shared.volume.get(), 1.0, "the face's knob is live");
+    let before = shared.volume.get();
+    panel.mixer = true;
+    click(&ctx, &mut panel, &shared, at);
+    assert_eq!(shared.volume.get(), before, "the mixer draws no second volume knob");
+}
+
+#[test]
+fn escape_leaves_the_mixer_when_no_card_is_up() {
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut bank = acid_core::bank::PatternBank::factory();
+    let mut panel = PanelState {
+        mixer: true,
+        ..PanelState::default()
+    };
+    let escape = Event::Key {
+        key: Key::Escape,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: Modifiers::NONE,
+    };
+    let handled = dispatch::handle(
+        dispatch::presses(&[escape], DeviceKind::Acid)
+            .pop()
+            .expect("an Escape press"),
+        &mut panel,
+        &shared,
+        &mut bank,
+    );
+    assert!(!panel.mixer, "Escape gives the mixer up");
+    assert!(matches!(handled, dispatch::Handled::Shortcut(_)));
+}
+
+#[test]
+fn the_master_fader_drag_writes_the_global_master() {
+    // The master fader is the global mix's one gain: a drag on it moves `GlobalMix::master`, not a strip's volume.
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = PanelState {
+        mixer: true,
+        ..PanelState::default()
+    };
+    let global = Arc::clone(&panel.global);
+    let area = layout::mixer_areas(layout(screen()).knobs.area).strips;
+    let cap = layout::master_cell(area).center();
+    // Press on the cap, pull it 40 px down over three frames, release. (There is no `common::drag`; press and
+    // release are the harness's, frames are `run_on`.)
+    run_on(&ctx, &mut panel, &shared, vec![press(cap, Modifiers::NONE)]);
+    for step in 1..=3 {
+        let at = Pos2::new(cap.x, cap.y + 40.0 * step as f32 / 3.0);
+        run_on(&ctx, &mut panel, &shared, vec![Event::PointerMoved(at)]);
+    }
+    run_on(&ctx, &mut panel, &shared, vec![release(Pos2::new(cap.x, cap.y + 40.0))]);
+    assert!(global.master.get() < 0.99, "the master fader moved the global gain");
+    assert_eq!(shared.volume.get(), 1.0, "and not a strip's volume");
+}
+```
+
+- [ ] **Step 2: Run to fail** — `cargo test --workspace --test mixer_live` → FAIL, no `Switch::Mix`, no `mixer_panel`.
+
+- [ ] **Step 3: Implement** — the face per the spec's drawing: `draw_panel` calls `mixer_panel::draw` instead of the knob/perform/steps bands when `state.mixer`; each strip draws its name (from `state.states[i]`'s device name — the name lives on `Device`, so the strip band's `cells` mirror supplies it), a meter column from `state.states[i].peak.get()` with a decayed hold, a fader (`egui::Id` `"mix-fader-{i}"`, a relative drag on the existing `PanelState::drag`), pan, mute (the existing `set_mute`), and — Task 9 — the sends. `switch_key` gains the `Mix` arm; `Escape`'s ladder gains the mixer at the bottom.
+
+- [ ] **Step 4: Run the gates** — as Task 1, plus `./docs/guide/check.sh` only if the book moved (it does not yet).
+
+- [ ] **Step 5: Commit** — `feat(panel): a MIX face with four strips and a master`
+
+---
+
+### Task 9: The sends, the PRE/POST key, and the reverb band
+
+**Files:**
+- Modify: `rust/crates/acid-app/src/ui/mixer_panel.rs`
+- Modify: `rust/crates/acid-app/src/ui/tips.rs` (`Control` entries for every new control)
+- Modify: `rust/crates/acid-app/src/ui/help.rs` (the card's mixer lines)
+- Test: `rust/crates/acid-app/tests/mixer_live.rs`, `rust/crates/acid-app/src/ui/tips.rs`'s tests
+
+**Interfaces:**
+- Consumes: Task 8's strips, `tips::Control`, `tips::hover`.
+- Produces: `StripRects` grows `verb`, `pre`, `post`, `global`; `pub struct BandRects { track_on, track_size, track_damp, track_predelay, global_on, global_size, global_damp, global_predelay }` and `pub fn band_rects(area: Rect) -> BandRects` in `ui::mixer_panel`. The test file grows one local helper beside the others — `fn drag_knob(ctx, panel, shared, at, dy)` (press, three moved frames, release, as the master-fader test does) — because the knob drag is a relative one and the harness has no `drag`.
+- Produces: the eight `tips::Control` variants the face needs (`MixFader`, `MixPan`, `MixVerbSend`, `MixVerbPre`, `MixGlobalSend`, `MixMute`, `MixTrackReverb`, `MixGlobalReverb` — the implementer may split the reverb's four into one entry per knob if the tip table reads better that way).
+
+- [ ] **Step 1: Write the failing tests**
+
+```rust
+#[test]
+fn the_verb_send_knob_writes_its_atomic_and_pre_post_is_one_switch() {
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = PanelState {
+        mixer: true,
+        ..PanelState::default()
+    };
+    let area = layout::mixer_areas(layout(screen()).knobs.area).strips;
+    let strip = mixer_panel::strip_rects(area, 1)[0];
+    // The PRE/POST pair is one switch: clicking PRE sets `verb_pre`, clicking POST clears it.
+    click(&ctx, &mut panel, &shared, strip.pre.center());
+    assert!(shared.verb_pre.get(), "PRE is the strip's pre-fader send");
+    click(&ctx, &mut panel, &shared, strip.post.center());
+    assert!(!shared.verb_pre.get());
+    // The send knob is a drag on the same atomic the reverb reads.
+    let before = shared.verb_send.get();
+    drag_knob(&ctx, &mut panel, &shared, strip.verb.center(), 30.0);
+    assert!(shared.verb_send.get() > before, "the VERB knob writes the send");
+}
+
+#[test]
+fn the_reverb_band_names_the_selected_strip_and_its_keys_flip_their_atomics() {
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = PanelState {
+        mixer: true,
+        ..PanelState::default()
+    };
+    panel.states = vec![Arc::clone(&shared)]; // one strip, selected
+    let output = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    let words = painted_text(&output);
+    assert!(words.iter().any(|line| line == "TRACK REVERB"), "the band names its section");
+    assert!(words.iter().any(|line| line == "GLOBAL REVERB"));
+    // The ON keys are hit-tested: the track's flips this strip's, the global's flips the global mix's.
+    let band = mixer_panel::band_rects(layout::mixer_areas(layout(screen()).knobs.area).band);
+    let before = shared.reverb_on.get();
+    click(&ctx, &mut panel, &shared, band.track_on.center());
+    assert_ne!(shared.reverb_on.get(), before);
+}
+
+#[test]
+fn every_mixer_control_explains_itself() {
+    // The same test style the card's other controls use: every entry answers, in ASCII, with a sentence.
+    for control in [
+        Control::MixFader,
+        Control::MixPan,
+        Control::MixVerbSend,
+        Control::MixVerbPre,
+        Control::MixGlobalSend,
+        Control::MixMute,
+        Control::MixTrackReverb,
+        Control::MixGlobalReverb,
+    ] {
+        let tip = control.tip();
+        assert!(!tip.title.is_empty(), "{control:?} has no title");
+        assert!(tip.title.is_ascii(), "{control:?} is not ASCII");
+        assert!(tip.what.split_whitespace().count() >= 3, "{control:?} has no sentence");
+    }
+```
+
+- [ ] **Step 2: Run to fail**; **Step 3: Implement**; **Step 4: run the gates and `./docs/guide/check.sh`** (the help card moved, so the guide's help screenshot may need a retake — check `img/README.md`'s row and retake it if the card's lines changed); **Step 5: Commit** —
+`feat(panel): the mixer's sends, pre/post, and the two reverb sections`.
+
+---
+
+### Task 10: The save file
+
+**Files:**
+- Modify: `rust/crates/acid-app/src/persist.rs` (`SAVE_VERSION = 15`, `Mix`, `GlobalMix`, the song and rack documents, `sanitize`)
+- Modify: `rust/crates/acid-app/src/device.rs` (`rack_to_saved` / `from_saved` carry the mix; `Rack::from_saved` writes the atomics)
+- Test: `rust/crates/acid-app/tests/persist.rs`, `rust/crates/acid-app/tests/restore.rs`
+
+**Interfaces:**
+- Consumes: every atomic of Tasks 3–7.
+- Produces: `pub struct Mix { pan, verb_send, global_send, verb_pre, reverb_on, reverb_size, reverb_damp, reverb_predelay }` and `pub struct GlobalMix { master, reverb_on, reverb_size, reverb_damp, reverb_predelay }` in `persist`, both `#[serde(default)]`; `SavedDevice::mix: Mix`; `SavedState::global: GlobalMix`; the rack document carries the same two.
+
+- [ ] **Step 1: Write the failing tests**
+
+```rust
+#[test]
+fn a_v14_file_loads_at_todays_sound_and_a_v15_mix_round_trips() {
+    // A v14 byte string (the existing pin) loads; every mix atomic is its default (sends 0, pan 0, master 1.0).
+    // Then set a mix, save, load, and compare each field.
+}
+
+#[test]
+fn sanitize_clamps_a_wild_mix() {
+    // pan 9.0 → 1.0, verb_send -2.0 → 0.0, reverb_size NaN → the default, master 4.0 → 1.0.
+}
+
+#[test]
+fn a_bank_carries_no_mix() {
+    // A bank is patterns and the machine they were written for: its bytes are unchanged from v14's shape (no
+    // mix field), and a bank a v15 build saves loads in a v15 build.
+}
+
+#[test]
+fn a_rack_file_carries_the_mix() {
+    // `rack_to_saved` and the rack document both carry the mix: save a rack, change pan and a send, load it
+    // back, and every field matches — the global mix too.
+}
+```
+
+- [ ] **Step 2: Run to fail**; **Step 3: Implement**; **Step 4: run the gates**; **Step 5: Commit** —
+`feat(persist): the mix travels with the song and the rack, at SAVE_VERSION 15`.
+
+---
+
+### Task 11: The book and the ear
+
+**Files:**
+- Create: `docs/guide/src/24-the-mixer.md`
+- Modify: `docs/guide/src/SUMMARY.md`, `docs/guide/src/05-the-three-cards.md` (cross-reference), `docs/guide/src/20-reference.md` (the control table and the new words), `docs/guide/src/img/README.md` (row + session log), `docs/guide/check.sh` (the facts worth pinning), `EAR_TESTING.md`
+- Create: `docs/guide/src/img/mixer.png`
+
+**Interfaces:** none in code.
+
+- [ ] **Step 1: Write the page** — the face, the strips, the two sends, what `PRE`/`POST` means, the two reverbs, the mute rule (a muted strip stops feeding; a `PRE` send keeps feeding), and the mono-output fold-down sentence. Name controls as the face spells them.
+- [ ] **Step 2: Take the screenshot** the way `AGENTS.md` says: fresh `TAKKA_ACID_DATA_DIR`, an `Xvfb` whose `getdisplaygeometry` says `2000 1400` or more, `getwindowgeometry` `1960x1340`, click `MIX`, park the pointer, `import -window`. Check the size before trusting it.
+- [ ] **Step 3: Pin the facts** — `check.sh` gains `MIX`, `TRACK REVERB`, `GLOBAL REVERB`, `PRE`, `POST` and the mute sentence's wording.
+- [ ] **Step 4: The ear check** — `EAR_TESTING.md` gains: a song at every send zero and pan centred sounds as it did before the round; then the same bar with one strip's verb send open and `SIZE` swept from small to large.
+- [ ] **Step 5: Run the gates and commit**
+
+```bash
+cd rust && cargo test --workspace && cargo clippy --workspace --all-targets -- -D warnings && cargo fmt --check
+cd .. && ./docs/guide/check.sh
+git add -A && git commit -m "docs(guide): the mixer, its two sends, and the fold-down"
+```
+
+---
+
+## Progress
+
+- **The design is approved, nothing is built.** `01-the-track-mixer.md` is the approved design (2026-12-09); this plan argues from
+  it and from nothing else. Every task above is unstarted, and the branch `phase-10-track-mixer` carries the design and the plan
+  only.
+- **The builder check** that read the design before it was approved asked eight questions; six were the executor's and are settled
+  in the design (mute and the sends, the gain's owner, the limiter's per-sample gain, the fold-down, the sparse face, the meter
+  clock); two were the player's and are answered there (the removed device's tail fades over 50 ms; strips keep their width).
+- **Not yet in this plan, deliberately:** the `## Progress` lines of the tasks themselves, which land as each task is done, and a
+  branch review at the pull request (`AGENTS.md`).
