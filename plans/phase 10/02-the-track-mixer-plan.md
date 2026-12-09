@@ -975,3 +975,15 @@ git add -A && git commit -m "docs(guide): the mixer, its two sends, and the fold
   `tests/no_alloc.rs` (1000 blocks at two devices, then with a drum machine) stay green.
 - **The book did not move** for Task 3: mono fold-down is not visible until an output device with one channel is used, and the
   guide's devices page has no claim about channel counts yet. It gains the sentence in Task 11.
+- **Task 4 — meters, and the global mix's home.** Done. `SharedState::peak` holds the strip's last block, post-mute and
+  pre-pan; `device::GlobalMix` holds the master fader and the master meter, `Rack` owns one and `BusState` carries an `Arc` of
+  it, so a knob move costs the bus no publish. `Rack::global_arc` hands the panel the same cells. `Mixer::render` accumulates
+  one peak per slot across the block's chunks — a `Vec` sized `MAX_DEVICES` at open, so nothing allocates per block — and
+  publishes all of them plus `max(|L|, |R|)` after the limiter, once, at the end of the block.
+  **Tests** in `tests/mixer.rs`: `a_strips_meter_reads_its_post_mute_peak` (the meter is the dry peak, compared against the
+  left channel at a centred pan) and `a_muted_strip_meters_zero_and_the_master_still_moves`. **Watched RED:** `no field peak`.
+  `tests/no_alloc.rs` stays green with two more relaxed stores a block, which is the design's own claim.
+  **Ruling:** `BusState` gained a field, so all five places that build one name it. Three of them (a test in `midi::route`,
+  one in `main`, one in `tests/mixer`) build `Arc::new(GlobalMix::default())` because they have no rack; `Rack::from_saved` and
+  `Rack::publish` share the rack's own. Cost if wrong: a bus built by hand would meter into a mix nothing reads — which is what
+  those three tests are: they never render.

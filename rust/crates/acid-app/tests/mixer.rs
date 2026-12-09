@@ -281,6 +281,7 @@ fn a_bus_of_the_same_length_with_a_different_device_is_not_treated_as_unchanged(
     published.store(std::sync::Arc::new(BusState {
         slots: vec![SharedState::new(), kept],
         routes,
+        global: std::sync::Arc::new(acid_app::device::GlobalMix::default()),
     }));
     monaural(&mut mixer, &mut out);
 
@@ -1290,5 +1291,37 @@ fn a_hard_left_strip_is_silent_on_the_right() {
     assert!(
         r.iter().all(|s| *s == 0.0),
         "a hard-left strip is silent on the right"
+    );
+}
+
+#[test]
+fn a_strips_meter_reads_its_post_mute_peak() {
+    let rack = rack_of(1);
+    rack.set_transport(Transport::Playing);
+    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus());
+    let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
+    mixer.render(&mut l, &mut r);
+    let peak = rack.devices()[0].state.peak.get();
+    assert!(peak > 0.01, "a playing strip has a meter: {peak}");
+    assert_eq!(
+        peak,
+        l.iter().fold(0.0f32, |m, s| m.max(s.abs())),
+        "the meter is the dry peak, taken after the mute and before the pan"
+    );
+}
+
+#[test]
+fn a_muted_strip_meters_zero_and_the_master_still_moves() {
+    let rack = rack_of(2);
+    rack.set_transport(Transport::Playing);
+    rack.devices()[0].state.set_mute(true);
+    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus());
+    let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
+    mixer.render(&mut l, &mut r);
+    assert_eq!(rack.devices()[0].state.peak.get(), 0.0);
+    assert!(rack.devices()[1].state.peak.get() > 0.01);
+    assert!(
+        rack.global_arc().master_peak.get() > 0.01,
+        "the master meter follows what leaves the bus"
     );
 }

@@ -165,6 +165,9 @@ pub struct SharedState {
     /// Where this device sits in the stereo image: −1 hard left, 0 centre, +1 hard right. Mirrors a strip's `PAN`, and is the
     /// mixer's `pan_gains` input — unity in both channels at centre, so a song that has never touched it does not move.
     pub pan: AtomicF32,
+    /// The peak of this strip's last block, after the mute and before the pan — what a meter draws. Written by the mixer,
+    /// once per block; the panel applies the fall-off, so the ballistics cost the audio thread nothing.
+    pub peak: AtomicF32,
     /// Frequency of the note a MIDI keyboard is holding, in Hz.
     pub midi_hz: AtomicF32,
     /// True while a MIDI note is held.
@@ -265,6 +268,7 @@ impl SharedState {
             accent: AtomicF32::new(DEFAULT_ACCENT_KNOB),
             volume: AtomicF32::new(DEFAULT_VOLUME),
             pan: AtomicF32::new(0.0),
+            peak: AtomicF32::new(0.0),
             pattern: ArcSwap::from_pointee(Pattern::empty()),
             kit: ArcSwap::from(kit),
             drum_mute,

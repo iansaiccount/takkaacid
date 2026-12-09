@@ -14,7 +14,7 @@ use acid_core::param::{Smooth, master_volume};
 use arc_swap::ArcSwap;
 
 use super::renderer::AudioRenderer;
-use crate::device::{BusState, Transport};
+use crate::device::{BusState, MAX_DEVICES, Transport};
 use crate::state::SharedState;
 
 /// How fast a mute is a fade rather than a cut: the VOLUME knob's own ramp, so the two sound alike.
@@ -53,7 +53,10 @@ pub fn pan_gains(pan: f32) -> (f32, f32) {
 }
 
 /// Render one slot into `frame` and add it to the two sums under its fader, mute and pan.
-fn render_slot(slot: &mut Slot, frame: &mut [f32], left: &mut [f32], right: &mut [f32]) {
+///
+/// Answers the peak of what it added — the dry tap, after the mute and before the pan — which is what the strip's meter
+/// draws. The caller keeps the largest of a block's chunks, so a device buffer longer than `MAX_BLOCK` still meters the block.
+fn render_slot(slot: &mut Slot, frame: &mut [f32], left: &mut [f32], right: &mut [f32]) -> f32 {
     // Muting publishes nothing: the device's own atomic is read here, once per block.
     let target = if slot.state.is_muted() { 0.0 } else { 1.0 };
     // Asked **before** the machine renders. A block that starts the transport is already playing by the time
@@ -68,6 +71,7 @@ fn render_slot(slot: &mut Slot, frame: &mut [f32], left: &mut [f32], right: &mut
     if snap {
         slot.volume.snap(gain);
     }
+    let mut peak = 0.0f32;
     for ((l, r), device) in left.iter_mut().zip(right.iter_mut()).zip(frame.iter()) {
         let level = if snap {
             slot.volume.value()
@@ -76,9 +80,11 @@ fn render_slot(slot: &mut Slot, frame: &mut [f32], left: &mut [f32], right: &mut
         };
         // The dry tap is post-fader and post-mute, and the pan is the last thing done to it.
         let dry = device * level * slot.mute.process(target);
+        peak = peak.max(dry.abs());
         *l += dry * left_gain;
         *r += dry * right_gain;
     }
+    peak
 }
 
 /// Every device, rendered and summed.
@@ -89,6 +95,9 @@ pub struct Mixer {
     slots: Vec<Slot>,
     /// One block of scratch, sized once at open, so a block never allocates.
     scratch: Vec<f32>,
+    /// One peak per slot, accumulated over the block's chunks so a meter reads the block and not its last chunk. Sized
+    /// `MAX_DEVICES` at open, which no rack can outgrow, so nothing here allocates per block.
+    peaks: Vec<f32>,
     /// The sum's ceiling. A 303's own limiter holds its own output and a drum machine has none, so two devices can reach
     /// twice this and one drum device can reach it with sixteen voices on one step.
     master: Limiter,
@@ -107,6 +116,7 @@ impl Mixer {
             bus,
             slots: Vec::new(),
             scratch: vec![0.0; max_block],
+            peaks: vec![0.0; MAX_DEVICES],
             master: Limiter::new(sample_rate),
             rebuilds: 0,
         }
@@ -129,6 +139,9 @@ impl Mixer {
         let published = self.bus.load();
         self.reconcile(&published);
 
+        // The meters are the block's peak, not its last chunk's, so they are accumulated here and published once at the end.
+        self.peaks.fill(0.0);
+        let mut master_peak = 0.0f32;
         // Borrowed out of `self` so the loop can call `&mut self` methods while it reads here — the same trick
         // `AudioRenderer::render_into` uses.
         let mut scratch = std::mem::take(&mut self.scratch);
@@ -142,9 +155,12 @@ impl Mixer {
             // The reference device renders first. Every playing device is in step with it, so its bar line is the rack's, and
             // a device waiting to join is released on it — in this same block, on the sample the bar turned.
             if let Some((reference, rest)) = self.slots.split_first_mut() {
-                render_slot(reference, frame, lchunk, rchunk);
+                let peak = render_slot(reference, frame, lchunk, rchunk);
+                if let Some(held) = self.peaks.first_mut() {
+                    *held = held.max(peak);
+                }
                 let bar = reference.renderer.bar_line();
-                for slot in rest {
+                for (index, slot) in rest.iter_mut().enumerate() {
                     if slot.waiting {
                         match bar {
                             Some(at) => {
@@ -155,7 +171,10 @@ impl Mixer {
                             None => continue,
                         }
                     }
-                    render_slot(slot, frame, lchunk, rchunk);
+                    let peak = render_slot(slot, frame, lchunk, rchunk);
+                    if let Some(held) = self.peaks.get_mut(index + 1) {
+                        *held = held.max(peak);
+                    }
                     // The release may not have taken — the device's own transport can stop between the reference's render
                     // and this slot's, in this block. The renderer keeps the start in that case, so the slot goes back to
                     // waiting and joins on the next bar line rather than playing from step 0 under a rack mid-bar.
@@ -171,9 +190,16 @@ impl Mixer {
                 let (held_l, held_r) = self.master.process_pair(*l, *r);
                 *l = held_l;
                 *r = held_r;
+                master_peak = master_peak.max(held_l.abs()).max(held_r.abs());
             }
         }
         self.scratch = scratch;
+        // Published once per block, four relaxed stores: the panel applies the fall-off, so the ballistics cost the audio
+        // thread nothing at all.
+        for (slot, peak) in self.slots.iter().zip(self.peaks.iter()) {
+            slot.state.peak.set(*peak);
+        }
+        published.global.master_peak.set(master_peak);
     }
 
     /// Bring the slots in line with what the rack published.
