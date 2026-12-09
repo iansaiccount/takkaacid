@@ -15,6 +15,7 @@ pub mod kits;
 pub mod knob;
 pub mod layout;
 pub mod learn;
+pub mod mixer_panel;
 pub mod modal;
 pub mod panel;
 pub mod pattern_swap;
@@ -157,6 +158,15 @@ pub struct PanelState {
     /// writes and reads it; `main` never does, because the move itself arrives as a `Request` when the hand lets go, exactly as
     /// a cell click does.
     pub strip_drag: Option<strip::StripDrag>,
+    /// The rack's states, one per device in rack order, filled by `main` once a frame — the mixer's strips and the strip band
+    /// read the same list, so a strip the panel draws is a strip that exists.
+    pub states: Vec<Arc<crate::state::SharedState>>,
+    /// The rack's one mix — the master fader and meter, and the global reverb's controls. The same `Arc` the audio thread
+    /// reads, so the panel's master fader and the mixer's master gain are one cell, not two opinions.
+    pub global: Arc<crate::device::GlobalMix>,
+    /// Whether the `MIX` face is up. The knob, performance and step bands give way to the mixer while it is, and the switch row
+    /// and the bands above and below stay where they are.
+    pub mixer: bool,
     /// Which way round to paint the face: the selected device's scheme, filled by `main` every frame the way the strip is.
     /// The five cards ignore it — they are furniture, and stay black whatever the face does. The picker is the sixth surface
     /// over the panel and is furniture too.
@@ -257,6 +267,11 @@ impl Default for PanelState {
             scale_knob: scale::scale_position(scale::Scale::default()),
             strip: strip::Strip::default(),
             strip_drag: None,
+            // The rack's mirror: empty until `main` fills it, which is what a panel built by a test sees too. The global mix is
+            // its own until then, so the master fader has cells to move rather than a panic to avoid.
+            states: Vec::new(),
+            global: Arc::new(crate::device::GlobalMix::default()),
+            mixer: false,
             scheme: crate::device::Scheme::Black,
             device_request: None,
             device_card: device_card::Card::default(),
@@ -450,6 +465,14 @@ impl PanelState {
         self.scale_knob = edit.scale_knob;
     }
 }
+/// How long until the next frame: the mixer's meters want 16 ms, everything else 200 ms.
+///
+/// One function so the animation and the clock that paces it cannot disagree, and so the period is asserted by a test rather
+/// than remembered by a reader.
+pub fn repaint_after(mixer: bool) -> std::time::Duration {
+    std::time::Duration::from_millis(if mixer { 16 } else { 200 })
+}
+
 /// Paint the whole panel into `ui`: face, displays, knobs, step keys, switches and transport legends.
 ///
 /// Painting uses absolute rects from `layout`, so the panel lands in the same place whatever the Ui's own
@@ -698,15 +721,23 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
         font,
         colour,
     );
-    match kind {
-        crate::device::DeviceKind::Acid => {
-            row_knobs::draw(state, shared, ui, &l, s, p);
-            row_perform::draw(state, shared, ui, &l, s, p);
-        }
-        crate::device::DeviceKind::Drums => {
-            // The dials, the filter key, SHUFFLE, HIT and the grid replace the knob, performance and step rows: on a drum
-            // device the 303's rows are gone, not inert.
-            drum_panel::draw(state, shared, ui, &l, s, p);
+    // The mixer takes over the three bands the knob, performance and step rows share — 406 px from the top of the knob band —
+    // and everything above and below it stays where it is. `kind` does not matter while it is up: the strips are the rack's,
+    // not the selected device's, so a drum device and a 303 show the same console.
+    if state.mixer {
+        let areas = layout::mixer_areas(l.knobs.area);
+        mixer_panel::draw(ui, state, areas, s, *p);
+    } else {
+        match kind {
+            crate::device::DeviceKind::Acid => {
+                row_knobs::draw(state, shared, ui, &l, s, p);
+                row_perform::draw(state, shared, ui, &l, s, p);
+            }
+            crate::device::DeviceKind::Drums => {
+                // The dials, the filter key, SHUFFLE, HIT and the grid replace the knob, performance and step rows: on a drum
+                // device the 303's rows are gone, not inert.
+                drum_panel::draw(state, shared, ui, &l, s, p);
+            }
         }
     }
     // VOLUME has its own corner of the top strip, before the wordmark, so the row below never needed a cell for it.
@@ -721,16 +752,20 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
     } else {
         &mut state.volume
     };
-    knob::knob(
-        &mut volume_ui,
-        // A name, not `Knob::ALL.len()`: an eighth tone knob would take slot 7 and collide with VOLUME's drag id, which
-        // `AGENTS.md` counts as behaviour.
-        egui::Id::unique(("knob", "volume")),
-        "",
-        volume_target,
-        volume_rect.width(),
-        p,
-    );
+    // The knob returns with the machine face: while the mixer is up the selected strip's fader *is* this level, and two live
+    // views of one number on one screen is exactly the confusion this round exists to remove.
+    if !state.mixer {
+        knob::knob(
+            &mut volume_ui,
+            // A name, not `Knob::ALL.len()`: an eighth tone knob would take slot 7 and collide with VOLUME's drag id, which
+            // `AGENTS.md` counts as behaviour.
+            egui::Id::unique(("knob", "volume")),
+            "",
+            volume_target,
+            volume_rect.width(),
+            p,
+        );
+    }
     if learn::highlight(state.learn, midi::cc::CcTarget::Volume) {
         panel::learn_highlight(ui.painter(), volume_rect, s, p);
     }
@@ -763,7 +798,9 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
     // The face's editor is the machine's: the 303 has a step row, a drum machine its grid. Which is which is `ui::face`'s to
     // decide, so this line asks for the row rather than choosing one.
 
-    face::step_row(ui, state, shared, &l, s, p, kind);
+    if !state.mixer {
+        face::step_row(ui, state, shared, &l, s, p, kind);
+    }
 
     // BANK, PATTERN and MODE are engraving for now; CLEAR empties the pattern on screen (the one action here with no
     // undo, so it takes two clicks — see `ui::clear`), SAVE writes the session, and the rest are their own modules.
@@ -903,6 +940,25 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
             p,
         ) {
             state.step_mode = !state.step_mode;
+        }
+    }
+    {
+        let mix_cell = switches::cell(l.switches, switches::Switch::Mix);
+        // The mixer is a face, not a card: MIX swaps the three middle bands for the console and leaves everything above and
+        // below it where it is. Lit while it is up, so the way back is the key that opened it.
+        if switch_key(
+            ui,
+            state,
+            Key {
+                id: "mix",
+                rect: mix_cell,
+                label: "MIX",
+                lit: state.mixer,
+                control: tips::Control::Mix,
+            },
+            p,
+        ) {
+            state.mixer = !state.mixer;
         }
     }
     // The transport row: the seven keys under the switches, drawn after everything above them, so a later widget wins a

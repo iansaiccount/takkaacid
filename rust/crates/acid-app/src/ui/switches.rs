@@ -17,11 +17,13 @@ pub enum Switch {
     Save,
     Banks,
     Step,
+    /// The mixer: one face over the four the row already has, which is why it is here and not a band of its own.
+    Mix,
 }
 
 impl Switch {
     /// Every key, in drawing order.
-    pub const ALL: [Switch; 7] = [
+    pub const ALL: [Switch; 8] = [
         Switch::Bank,
         Switch::Pattern,
         Switch::Copy,
@@ -29,6 +31,7 @@ impl Switch {
         Switch::Save,
         Switch::Banks,
         Switch::Step,
+        Switch::Mix,
     ];
 
     /// Where the key sits in the row.
@@ -49,6 +52,7 @@ impl Switch {
             Switch::Save => "SAVE",
             Switch::Banks => "BANKS",
             Switch::Step => "STEP",
+            Switch::Mix => "MIX",
         }
     }
 

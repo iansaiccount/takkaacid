@@ -310,6 +310,12 @@ pub fn escape(panel: &mut PanelState, shared: &SharedState) -> bool {
     if panel.songs.card.take().is_some() {
         return true;
     }
+    // The mixer is the last thing Escape gives up: it is a face rather than a card, so anything laid over it goes first and
+    // only then does Escape take the player back to the machine.
+    if panel.mixer {
+        panel.mixer = false;
+        return true;
+    }
     if panel.learn != learn::Step::Idle {
         // Escape gives up on a learn in progress; the shared flag must fall with it, or the controller stays bound.
         panel.learn = learn::Step::Idle;

@@ -278,6 +278,7 @@ fn a_mono_device_hears_the_fold_down_and_never_double_the_mix() {
   - `mod.rs`: `RenderFn` takes two frames; `spawn` calls it with `left`/`right` scratch and writes each frame with `fold_frame(channels, l, r, &mut out[i * channels..])`.
   - Every `render_mono` call site (the stream in `main`, `tests/mixer.rs`, `demo_render`) moves to `render`.
 
+
 - [ ] **Step 4: Run the gates** — as Task 1.
 
 - [ ] **Step 5: Commit** — `feat(audio): the bus is stereo, panned, and folds down to one channel`
@@ -1051,3 +1052,34 @@ git add -A && git commit -m "docs(guide): the mixer, its two sends, and the fold
   open a fader-width too loud and ramp down. Seeded where the bus's value is, like every strip fader. Cost if wrong: a session
   opened at half master would be loud for ten milliseconds, and every meter would read it.
 - **The book did not move** for Task 7: the mixer face is Task 8.
+- **Task 8 — the `MIX` face. IN PROGRESS, and not complete.** Built: `Switch::Mix` (the eighth key; `label`, the tip table and
+  `Switch::ALL` follow it), the mixer's geometry in `layout` (`mixer_areas`, `mixer_strip_cells`, `master_cell`, and the
+  262 + 8 + 136 = 406 px it takes over), `ui/mixer_panel.rs` (a strip's name, fader, meter, pan and mute; the master's meter and
+  fader), `PanelState::mixer`/`states`/`global`, `draw_panel`'s branch (the console replaces the knob, performance and step
+  bands, and the top band's `VOLUME` knob is not drawn), `MIX` toggling on the switch row, `Escape` giving the console up at the
+  bottom of its ladder, `ui::repaint_after` (16 ms with the mixer up, 200 ms otherwise) wired into `keep_the_session`, and
+  `main::fill_mirrors` filling `states`/`global` from the rack.
+  **Tests:** `tests/mixer_live.rs`, seven of its eight green — the MIX toggle, a one-device rack's strip width and the master at
+  the wall, the machines gone and `MIX`/`PAN` painted instead, the top band's `VOLUME` knob hit-testing nothing, `Escape`
+  leaving, the master fader writing `GlobalMix::master` and not a strip's volume, and the tips for `MIX`/`MIX FADER`/`MIX MUTE`.
+  **One red:** `a_fader_drag_writes_the_volume_the_knob_writes` — the round's central claim — fails: a press-move-release over
+  the fader leaves `SharedState::volume` at 0.8. The drag is not reaching the fader at all, so either the strip's own
+  `Sense::click()` interact (registered first, over the same area) is claiming the pointer, or `egui`'s drag threshold is not
+  being crossed by the harness's three moved frames. **This is the next session's first job**: until it is green the "one
+  atomic, two views" claim of this round is unproven, and the fader is the round's whole point.
+  **Rulings, with their cost:**
+  - **T8c — the MIX key needs a tip.** Task 9 owns the mixer's tip entries; `Control::Mix`, `MixFader` and `MixMute` land here
+    because the key and the two controls are drawn here and `tips::Control` has no `_` arm to fall into. Task 9 adds the rest
+    (`MixPan`, `MixVerbSend`, `MixVerbPre`, `MixGlobalSend`, `MixTrackReverb`, `MixGlobalReverb`).
+  - **T8d — the mixer's geometry tests use `design_screen()`, not `screen()`.** 183 px is a design-pixel figure and `screen()`'s
+    980 × 560 letterboxes the face to a 0.84 scale, where a strip is 153 px and the plan's assertion would fail for the right
+    reason at the wrong size.
+  - **T8e — the switch row is now one key wider than the transport row.** `ui::transport`'s test pinned "two rows of seven"; the
+    design says the switch row widens by itself, so the invariant becomes "the switch row is exactly one key wider, and the
+    transport row keeps its seven". A second MIX beside the transport keys would be two doors to one room, and the grids now
+    read as two rather than one — a face change the design accepted when it put MIX on the switch row.
+  - **A stale blocker in `midi::route`.** The review tooling recorded "L209 missing field `global`" while `BusState` was being
+    extended. It is not live: `cargo check --workspace --all-targets` reports zero errors, `midi::route`'s own thirteen tests
+    pass, the primary Rust LSP reports the file clean, and line 212 of the file is that `global` field. Recorded here so a later
+    session does not chase it again.
+

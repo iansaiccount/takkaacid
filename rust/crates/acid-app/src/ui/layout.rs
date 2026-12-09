@@ -132,6 +132,70 @@ pub fn strip_cells(area: Rect, count: usize) -> Vec<Rect> {
     knob_cells(room, count)
 }
 
+/// The mixer, in design pixels: four strips and a master across the face, and two rows of reverb controls under them. The three
+/// bands it replaces — knobs, performance, steps — are 406 px tall together, and so is this.
+pub const MIXER_STRIP_HEIGHT: f32 = 262.0;
+/// The reverb band under the strips.
+pub const MIXER_BAND_HEIGHT: f32 = 136.0;
+/// The space between the strips and the band, so the two read as sections rather than one field.
+const MIXER_GAP: f32 = 8.0;
+/// One strip: what four devices need across the face, plus the master's own column at the wall.
+pub const MIXER_STRIP_WIDTH: f32 = 183.0;
+/// The knob band's design height, which is what the mixer scales with: it replaces those bands, so a window big enough to scale
+/// the face scales the mixer by the same factor.
+const MIXER_UNIT_HEIGHT: f32 = 216.0;
+
+/// The two regions of the mixer: the channel strips and the reverb band under them.
+pub struct MixerAreas {
+    pub strips: Rect,
+    pub band: Rect,
+}
+
+/// The mixer's two regions, laid out from the band the knob row occupies — the top of the 406 px the mixer takes over.
+pub fn mixer_areas(knobs: Rect) -> MixerAreas {
+    // One design pixel in window pixels: the ratio of the knob band to its design height. Everything in the mixer is a design
+    // measurement, so a window that halves the face halves the mixer with it.
+    let unit = knobs.height() / MIXER_UNIT_HEIGHT;
+    let strips = Rect::from_min_max(
+        knobs.min,
+        Pos2::new(knobs.right(), knobs.top() + MIXER_STRIP_HEIGHT * unit),
+    );
+    let band = Rect::from_min_max(
+        Pos2::new(knobs.left(), strips.bottom() + MIXER_GAP * unit),
+        Pos2::new(
+            knobs.right(),
+            strips.bottom() + (MIXER_GAP + MIXER_BAND_HEIGHT) * unit,
+        ),
+    );
+    MixerAreas { strips, band }
+}
+
+/// One cell per device, 183 design px wide and left to right, **never stretched**.
+///
+/// A rack of one, two or three keeps the width four devices need and leaves the dark face at the right of the last strip: a
+/// console with unused channels, which is what it is. A single strip stretched to the wall would be a different instrument.
+pub fn mixer_strip_cells(area: Rect, count: usize) -> Vec<Rect> {
+    let unit = area.height() / MIXER_STRIP_HEIGHT;
+    (0..count)
+        .map(|index| {
+            let left = area.left() + index as f32 * (MIXER_STRIP_WIDTH + theme::GAP) * unit;
+            Rect::from_min_max(
+                Pos2::new(left, area.top()),
+                Pos2::new(left + MIXER_STRIP_WIDTH * unit, area.bottom()),
+            )
+        })
+        .collect()
+}
+
+/// The master's column, pinned to the panel's right wall whatever the rack holds.
+pub fn master_cell(area: Rect) -> Rect {
+    let unit = area.height() / MIXER_STRIP_HEIGHT;
+    Rect::from_min_max(
+        Pos2::new(area.right() - MIXER_STRIP_WIDTH * unit, area.top()),
+        area.max,
+    )
+}
+
 /// The `+` key at the strip's right wall.
 pub fn strip_add_rect(area: Rect) -> Rect {
     Rect::from_min_max(
