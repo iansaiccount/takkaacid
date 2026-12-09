@@ -10,6 +10,7 @@ use eframe::egui::Key;
 
 use crate::state::SharedState;
 
+use super::tape::TapeKey;
 /// A keyboard shortcut the panel understands.
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub enum Shortcut {
@@ -31,6 +32,28 @@ pub enum Shortcut {
     ToggleHelp,
 }
 
+impl Shortcut {
+    /// The deck key this shortcut presses, or `None` for a shortcut the deck knows nothing about.
+    ///
+    /// The three unwired keys are the deck's own: what they say, what their tip is and whether they are wired are
+    /// `ui::tape`'s answers, so the shortcut says *which key* it is rather than keeping a sentence of its own beside the
+    /// key's. Space is not here — it toggles, and a deck key does not.
+    pub fn tape_key(self) -> Option<TapeKey> {
+        match self {
+            Shortcut::SeekBack => Some(TapeKey::Back),
+            Shortcut::SeekForward => Some(TapeKey::Forward),
+            Shortcut::Record => Some(TapeKey::Record),
+            Shortcut::PlayStop
+            | Shortcut::TempoUp
+            | Shortcut::TempoDown
+            | Shortcut::NextPattern
+            | Shortcut::PrevPattern
+            | Shortcut::ToggleSettings
+            | Shortcut::ToggleDeviceCard
+            | Shortcut::ToggleHelp => None,
+        }
+    }
+}
 /// Which shortcut a key press means. `shift` is the rack's: it picks the pattern out of `left` / `right` and the tempo out of
 /// `up` / `down`. The plain arrows are the face's — the step, the note, the voice — so they mean nothing to the transport.
 pub fn shortcut_for(key: Key, shift: bool) -> Option<Shortcut> {
@@ -208,5 +231,16 @@ mod tests {
         );
         assert_eq!(shortcut_for(Key::ArrowRight, false), None);
         assert_eq!(shortcut_for(Key::ArrowLeft, false), None);
+    }
+
+    #[test]
+    fn a_deck_shortcut_names_the_key_the_deck_draws() {
+        // The press and the key are one thing: the shortcut carries no notice of its own, it asks the key the panel draws.
+        // A sentence repeated per shortcut would be a second copy of what `ui::tape` already says.
+        assert_eq!(Shortcut::SeekBack.tape_key(), Some(TapeKey::Back));
+        assert_eq!(Shortcut::SeekForward.tape_key(), Some(TapeKey::Forward));
+        assert_eq!(Shortcut::Record.tape_key(), Some(TapeKey::Record));
+        assert_eq!(Shortcut::PlayStop.tape_key(), None);
+        assert_eq!(Shortcut::ToggleHelp.tape_key(), None);
     }
 }

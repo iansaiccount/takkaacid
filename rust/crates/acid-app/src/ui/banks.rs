@@ -206,6 +206,74 @@ impl Kind {
             Kind::Demo => (armed_hint(device), guard_message(device)),
         }
     }
+
+    /// The save strip's field id. A demo is factory content with no file of its own, so the strip the `DEMOS` chip draws
+    /// is the song's: from here down, a demo answers with the song's field, key and request rather than with a fourth
+    /// strip nobody could save.
+    ///
+    /// Kept per document rather than one `banks-name`, because the fields are one control each and an id is behaviour: a
+    /// focus request and a drag are routed by it.
+    pub fn field_id(self) -> &'static str {
+        match self {
+            Kind::Song | Kind::Demo => "song-name",
+            Kind::Bank => "bank-name",
+            Kind::Rack => "rack-name",
+        }
+    }
+
+    /// What the empty field says it wants.
+    pub fn field_hint(self) -> &'static str {
+        match self {
+            Kind::Song | Kind::Demo => "song name",
+            Kind::Bank => "bank name",
+            Kind::Rack => "rack name",
+        }
+    }
+
+    /// The save key's words. Every key names its own verb, so no key's meaning depends on which chip is lit.
+    pub fn save_label(self) -> &'static str {
+        match self {
+            Kind::Song | Kind::Demo => "SAVE",
+            Kind::Bank => "SAVE BANK",
+            Kind::Rack => "SAVE RACK",
+        }
+    }
+
+    /// The save key's id, and `None` where a strip has no copy key: only the song's has `SAVE A COPY`, whose id is
+    /// `song-save-copy`. The answer is the id rather than a flag so that "is there a copy key" and "what is it called"
+    /// cannot disagree.
+    pub fn copy_id(self) -> Option<&'static str> {
+        match self {
+            Kind::Song | Kind::Demo => Some("song-save-copy"),
+            Kind::Bank | Kind::Rack => None,
+        }
+    }
+
+    /// The save key's id. Kept per document for the same reason the field's is: an id is behaviour.
+    pub fn save_id(self) -> &'static str {
+        match self {
+            Kind::Song | Kind::Demo => "song-save",
+            Kind::Bank => "bank-save",
+            Kind::Rack => "rack-save",
+        }
+    }
+
+    /// What the save key asks for, once the name has been decided.
+    pub fn save_request(self, name: String) -> Request {
+        match self {
+            Kind::Song | Kind::Demo => Request::Save(name),
+            Kind::Bank => Request::SaveBank(name),
+            Kind::Rack => Request::SaveRack(name),
+        }
+    }
+
+    /// The same question for the song's second key, or `None` where the strip has none.
+    pub fn copy_request(self, name: String) -> Option<Request> {
+        match self {
+            Kind::Song | Kind::Demo => Some(Request::SaveCopy(name)),
+            Kind::Bank | Kind::Rack => None,
+        }
+    }
 }
 
 /// The chips. `All` is a view over every kind; the rest are one kind each.
@@ -256,89 +324,22 @@ impl Filter {
         }
     }
 
-    /// Which document's strip a chip shows. One place answers it, and `card_rects` and `paint` both read it: a second match
-    /// over `Filter` would be a second answer to one question.
-    pub fn door(self) -> Door {
+    /// Which kind's strip the card draws under this chip. `ALL` and `SONGS` draw the song's, because the session is what
+    /// is always open and saving it must never need a chip change; `BANKS` and `RACKS` draw their own, because that is the
+    /// thing the player is looking at. `DEMOS` draws its own kind's, whose strip is the song's — factory content has no
+    /// file to save under its own name — and `Kind`'s save answers say so arm by arm.
+    ///
+    /// The cost, accepted: a player on `BANKS` who wants to save the *song* clicks `ALL` or `SONGS` first — one click,
+    /// with the chips on screen.
+    ///
+    /// One place answers it, and `card_rects` and `paint` both read it: a second match over `Filter` would be a second
+    /// answer to one question.
+    pub fn door(self) -> Kind {
         match self {
-            Filter::All | Filter::Songs | Filter::Demos => Door::Song,
-            Filter::Banks => Door::Bank,
-            Filter::Racks => Door::Rack,
-        }
-    }
-}
-/// The card's three save doors: the document the strip beside the list saves, and the key that saves it.
-///
-/// `ALL`, `SONGS` and `DEMOS` show the song's, because the session is what is always open and saving it must never need a chip
-/// change; `BANKS` and `RACKS` show their own, because that is the thing the player is looking at. The cost, accepted: a player
-/// on `BANKS` who wants to save the *song* clicks `ALL` or `SONGS` first — one click, with the chips on screen.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Door {
-    Song,
-    Bank,
-    Rack,
-}
-
-impl Door {
-    /// The field's id. Kept per document rather than one `banks-name`, because the fields are one control each and an id is
-    /// behaviour: a focus request and a drag are routed by it.
-    pub fn field_id(self) -> &'static str {
-        match self {
-            Door::Song => "song-name",
-            Door::Bank => "bank-name",
-            Door::Rack => "rack-name",
-        }
-    }
-
-    /// What the empty field says it wants.
-    pub fn field_hint(self) -> &'static str {
-        match self {
-            Door::Song => "song name",
-            Door::Bank => "bank name",
-            Door::Rack => "rack name",
-        }
-    }
-
-    /// The key's words. Every key names its own verb, so no key's meaning depends on which chip is lit.
-    pub fn save_label(self) -> &'static str {
-        match self {
-            Door::Song => "SAVE",
-            Door::Bank => "SAVE BANK",
-            Door::Rack => "SAVE RACK",
-        }
-    }
-
-    /// The key's id, and `None` where a door has no key: only the song has `SAVE A COPY`, whose id is `song-save-copy`. The
-    /// answer is the id rather than a flag so that "is there a copy key" and "what is it called" cannot disagree.
-    pub fn copy_id(self) -> Option<&'static str> {
-        match self {
-            Door::Song => Some("song-save-copy"),
-            Door::Bank | Door::Rack => None,
-        }
-    }
-
-    /// The save key's id. Kept per document for the same reason the field's is: an id is behaviour.
-    pub fn save_id(self) -> &'static str {
-        match self {
-            Door::Song => "song-save",
-            Door::Bank => "bank-save",
-            Door::Rack => "rack-save",
-        }
-    }
-
-    /// What the key asks for, once the name has been decided.
-    pub fn request(self, name: String) -> Request {
-        match self {
-            Door::Song => Request::Save(name),
-            Door::Bank => Request::SaveBank(name),
-            Door::Rack => Request::SaveRack(name),
-        }
-    }
-
-    /// The same question for the song's second key, or `None` where there is none.
-    pub fn copy_request(self, name: String) -> Option<Request> {
-        match self {
-            Door::Song => Some(Request::SaveCopy(name)),
-            Door::Bank | Door::Rack => None,
+            Filter::All | Filter::Songs => Kind::Song,
+            Filter::Banks => Kind::Bank,
+            Filter::Racks => Kind::Rack,
+            Filter::Demos => Kind::Demo,
         }
     }
 }
@@ -588,10 +589,12 @@ pub fn paint(
     // The door answers which field, which key, and what it asks for; the three fields are this card's, so they are named here
     // once.
     let door = songs.filter.door();
+    // The strip is the kind's, and a demo's kind answers with the song's, so four kinds draw three fields and nothing here
+    // has to know that a demo is the odd one out.
     let (field_text, current): (&mut String, Option<&str>) = match door {
-        Door::Song => (&mut songs.name, songs.open.as_deref()),
-        Door::Bank => (&mut songs.bank_name, session.bank_file),
-        Door::Rack => (&mut songs.rack_name, session.rack_file),
+        Kind::Song | Kind::Demo => (&mut songs.name, songs.open.as_deref()),
+        Kind::Bank => (&mut songs.bank_name, session.bank_file),
+        Kind::Rack => (&mut songs.rack_name, session.rack_file),
     };
     let field_id = ui.scope_id().with(door.field_id());
     ui.put(
@@ -622,7 +625,7 @@ pub fn paint(
     );
     if save.clicked() {
         match document_save_name(field_text.as_str(), current) {
-            Some(name) => request = Some(door.request(name)),
+            Some(name) => request = Some(door.save_request(name)),
             None => ui.memory_mut(|memory| memory.request_focus(field_id)),
         }
     }
@@ -866,10 +869,9 @@ pub fn card_rects(panel: Rect, scale: f32, filter: Filter) -> Rects {
     );
 
     let door = filter.door();
-    let save_share = match door {
-        Door::Song => 0.20,
-        Door::Bank | Door::Rack => 0.30,
-    };
+    // A strip with a copy key beside its save key has less room left for the save key: the song's, on every chip that draws
+    // it. The width follows the key rather than a second list of which kinds have one.
+    let save_share = if door.copy_id().is_some() { 0.20 } else { 0.30 };
     let strip_field = Rect::from_min_size(
         egui::Pos2::new(left, strip_top),
         egui::vec2(width * 0.40, row_height),
@@ -1609,14 +1611,63 @@ mod tests {
             "a demo has no cross"
         );
 
-        assert_eq!(Door::Song.field_id(), "song-name");
-        assert_eq!(Door::Song.save_id(), "song-save");
-        assert_eq!(Door::Song.copy_id(), Some("song-save-copy"));
-        assert_eq!(Door::Bank.field_id(), "bank-name");
-        assert_eq!(Door::Bank.save_id(), "bank-save");
-        assert_eq!(Door::Bank.copy_id(), None);
-        assert_eq!(Door::Rack.field_id(), "rack-name");
-        assert_eq!(Door::Rack.save_id(), "rack-save");
-        assert_eq!(Door::Rack.copy_id(), None);
+        // One axis: the kind a row is and the strip its save key draws are the same enum, so the keys are named once.
+        // A demo is factory content with no file of its own, so it saves the song's — what the `DEMOS` chip draws.
+        assert_eq!(Kind::Song.field_id(), "song-name");
+        assert_eq!(Kind::Song.save_id(), "song-save");
+        assert_eq!(Kind::Song.copy_id(), Some("song-save-copy"));
+        assert_eq!(Kind::Bank.field_id(), "bank-name");
+        assert_eq!(Kind::Bank.save_id(), "bank-save");
+        assert_eq!(Kind::Bank.copy_id(), None);
+        assert_eq!(Kind::Rack.field_id(), "rack-name");
+        assert_eq!(Kind::Rack.save_id(), "rack-save");
+        assert_eq!(Kind::Rack.copy_id(), None);
+        assert_eq!(
+            Kind::Demo.save_id(),
+            Kind::Song.save_id(),
+            "a demo has no file, so it draws the song's strip"
+        );
+    }
+
+    #[test]
+    fn a_demo_draws_the_song_s_strip_because_it_has_no_file_of_its_own() {
+        // A demo is factory content: it cannot be saved under a name of its own, so every answer its save key asks for is
+        // the song's, and the two kinds draw one strip rather than two. Nothing else pairs a demo with the song, so this
+        // is the whole of the rule.
+        assert_eq!(Kind::Demo.field_id(), Kind::Song.field_id());
+        assert_eq!(Kind::Demo.field_hint(), Kind::Song.field_hint());
+        assert_eq!(Kind::Demo.save_id(), Kind::Song.save_id());
+        assert_eq!(Kind::Demo.save_label(), Kind::Song.save_label());
+        assert_eq!(Kind::Demo.copy_id(), Kind::Song.copy_id());
+        assert_eq!(
+            Kind::Demo.save_request("x".to_string()),
+            Kind::Song.save_request("x".to_string())
+        );
+        assert_eq!(
+            Kind::Demo.copy_request("x".to_string()),
+            Kind::Song.copy_request("x".to_string())
+        );
+        assert_ne!(
+            Kind::Bank.save_id(),
+            Kind::Song.save_id(),
+            "the other two draw strips of their own"
+        );
+    }
+
+    #[test]
+    fn every_chip_draws_the_strip_of_a_kind_it_lists() {
+        // The strip is the kind's, not a second catalogue's: a chip draws the strip of a kind it lists, and `ALL` draws the
+        // session's, because the song is what is always open.
+        for chip in Filter::ALL {
+            assert!(
+                chip.kinds().contains(&chip.door()),
+                "{chip:?} draws a strip it does not list"
+            );
+        }
+        assert_eq!(
+            Filter::All.door(),
+            Kind::Song,
+            "the session is what is always open"
+        );
     }
 }

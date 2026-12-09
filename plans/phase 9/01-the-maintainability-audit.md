@@ -398,10 +398,27 @@ PR **#24** (`phase-9-steps-1-6` → `phase-9-maintainability`) merged as **c9406
   `ui::face::{computer_keys, read_knobs, step_row}` hold those three questions and `draw_panel` calls them; it no longer compares a
   kind at all. Cost if wrong: the seam is a file of three functions rather than a trait, so a fourth face-level question would be
   added there without a compile error forcing it.
-- **Step 10 — not started.** `banks::Kind`/`Door` and `Shortcut`/`TapeKey` are still two enums over one axis, and step 10 is the one
-  step of this plan that is **behaviour**: it needs the merged accessors' tests (`Kind::door()`, `Shortcut::tape_key()`) written
-  first. Steps 11 (the generated help card) and 12 (a failed save is a notice) are also still open. None of the three is started,
-  and the branch is stopped at a commit boundary rather than half-way through one.
+- **Step 10 — one enum per axis (I2).** `banks::Door` is gone: the strip beside the list is a `Kind`, the same enum the rows
+  are, and its seven answers (`field_id`, `field_hint`, `save_label`, `copy_id`, `save_id`, `save_request`, `copy_request`)
+  sit on `Kind` beside `tag` / `stem` / `row_id`. `Filter::door()` answers a `Kind`, and the two sites that used to match a
+  second enum (`paint`'s field choice, `card_rects`' widths) match the one enum's four arms — the second deriving its save
+  share from `copy_id()` rather than from a list of which kinds have a copy key. `Shortcut::tape_key()` is the accessor the
+  plan asked for: the keyboard's three unwired keys name the `TapeKey` they press, `dispatch::not_wired`'s parallel match is
+  now a one-line delegate to `TapeKey::notice`, and `tips::Control::for_door` takes a `Kind`.
+  **Ruling — a demo keeps a strip, and it is the song's.** `Kind::Demo` answers the save questions with the song's answers
+  (`Kind::Song | Kind::Demo` arms), and `Filter::Demos.door()` is `Kind::Demo` rather than the song. The alternative — a
+  narrowed value type so the strip code never sees a demo — is the second enum this step deletes, and a second way to make
+  the arms total was `Option` plus an unwrap at the paint site. Grouping `Demo` with `Song` keeps one enum, no `Option`, no
+  unreachable arm, and every id, hint and label the card draws unchanged: the `DEMOS` chip has always drawn the song's strip
+  (`song-name`, `song-save`, `song-save-copy`). Cost if wrong: seven matches carry a `Demo` arm grouped with `Song`, so a demo
+  that one day grows a file of its own is seven deliberate edits rather than one compile error — and
+  `a_demo_draws_the_song_s_strip_because_it_has_no_file_of_its_own` is the test that fails if one of them drifts.
+  Tests first: `a_deck_shortcut_names_the_key_the_deck_draws` (ui/shortcuts.rs),
+  `a_demo_draws_the_song_s_strip_because_it_has_no_file_of_its_own` and `every_chip_draws_the_strip_of_a_kind_it_lists`
+  (ui/banks.rs). Mutation checks, each watched fail and then reverted: `SeekForward` answering `TapeKey::Back`;
+  the `DEMOS` chip answering `Kind::Song`; `Kind::Demo.save_id()` answering `"demo-save"`.
+- **PR #25 merged** as **4fcd587**, so steps 7–9 are on the phase branch with the review's fixes in. Steps 10, 11 and 12 are
+  on `phase-9-steps-10-12`, stacked off that merge so none of this work appears in #25's diff.
 - **The branch review of steps 7–9 has not been done yet.** `AGENTS.md` does not let a PR open without it, so the branch is pushed
   and no pull request is open until a reviewer that wrote none of it has read it.
 - **The branch review of steps 7–9** (a subagent that wrote none of it; the whole `c940684..71538fb` diff against this plan and
