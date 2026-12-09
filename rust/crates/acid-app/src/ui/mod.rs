@@ -275,6 +275,21 @@ impl PanelState {
         self.notice = Some((message.into(), std::time::Instant::now()));
     }
 
+    /// What a write of the session meant for the panel: clean when the session file and the kit both wrote, still dirty
+    /// when the kit did not (SAVE is still the player's to press), and — when the write itself failed — the reason on the
+    /// status line, because a GUI player never sees the terminal.
+    ///
+    /// A failed write does not make a *saved* session dirty: the file on disk is still its own, so the name stays as it
+    /// was — amber if the session was unsaved, plain silk if it already matched. `main` attaches the write's own words: the
+    /// panel says them, `persist` owns them.
+    pub fn write_finished(&mut self, written: Result<(), String>, kit_written: bool) {
+        match written {
+            Ok(()) if kit_written => self.dirty = false,
+            Ok(()) => {}
+            Err(why) => self.notify(format!("could not save: {why}")),
+        }
+    }
+
     /// Show the device card for `index`, and put every other card away: there is room for one, and this one is painted over
     /// the panel last.
     ///
@@ -1098,13 +1113,7 @@ fn paint_switch(
     label: &str,
     p: &theme::Palette,
 ) {
-    painter.rect_filled(rect, 4.0 * scale, p.panel_raised);
-    painter.rect_stroke(
-        rect,
-        4.0 * scale,
-        p.silkscreen_stroke(scale),
-        egui::StrokeKind::Inside,
-    );
+    theme::raised_face_in(painter, rect, theme::LIST_CORNER, scale, p);
     if !label.is_empty() {
         painter.text(
             rect.center(),

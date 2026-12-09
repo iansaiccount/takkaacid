@@ -10,7 +10,7 @@ use acid_core::drums::Drum;
 
 use eframe::egui::{Event, Key};
 
-use super::{PanelState, drum_panel, kits, learn, selection, shortcuts, tape, transport};
+use super::{PanelState, drum_panel, kits, learn, selection, shortcuts, transport};
 use crate::device::{DeviceKind, MAX_DEVICES};
 use crate::state::SharedState;
 
@@ -476,21 +476,7 @@ pub fn clipboard(
 /// drift. `None` is the honest answer for a wired shortcut: its notice never comes from here, and the arm it replaced said
 /// `"NOTHING TO DO"` — a string no keystroke could ever produce.
 fn not_wired(shortcut: shortcuts::Shortcut) -> Option<&'static str> {
-    match shortcut {
-        shortcuts::Shortcut::SeekBack => Some(tape::BACK_NOT_WIRED),
-        shortcuts::Shortcut::SeekForward => Some(tape::FORWARD_NOT_WIRED),
-        shortcuts::Shortcut::Record => Some(tape::RECORD_NOT_WIRED),
-        // The wired shortcuts never reach this function. Spelled out rather than `_`, because a new shortcut that is not the
-        // deck's should be a compile error here, not a wrong notice.
-        shortcuts::Shortcut::PlayStop
-        | shortcuts::Shortcut::TempoUp
-        | shortcuts::Shortcut::TempoDown
-        | shortcuts::Shortcut::NextPattern
-        | shortcuts::Shortcut::PrevPattern
-        | shortcuts::Shortcut::ToggleSettings
-        | shortcuts::Shortcut::ToggleHelp
-        | shortcuts::Shortcut::ToggleDeviceCard => None,
-    }
+    shortcut.tape_key().and_then(|key| key.notice())
 }
 
 #[cfg(test)]

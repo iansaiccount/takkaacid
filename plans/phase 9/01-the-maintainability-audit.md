@@ -367,11 +367,13 @@ What was done, in one commit on top:
   window it hovers is the caller's (the device card and the kit browser hover at the design size) and folding it into a
   module-level choice is the geometry duplication this step deleted.
 
-### Steps 7–10 — the session after the merge
+### Steps 7–12 — the sessions after the merge
 
 PR **#24** (`phase-9-steps-1-6` → `phase-9-maintainability`) merged as **c940684**, so steps 1–6 are on the phase branch. Steps 7,
 8 and 9 are on `phase-9-steps-7-10`, rebased onto that merge, gates green on each commit (85 targets, clippy `-D warnings`,
-`fmt --check`, `guide: ok`).
+`fmt --check`, `guide: ok`). PR **#25** (`phase-9-steps-7-10` → `phase-9-maintainability`) then merged as **4fcd587**, so steps
+7–9 are on the phase branch with the review's fixes in; steps 10–12 are on `phase-9-steps-10-12`, stacked off that merge so
+none of this work can appear in #25's diff as a deletion.
 
 - **Step 7 — one library for documents (I3).** `persist::Library { dir, noun }` owns what a song, a bank and a rack had each
   written out: `path`, `list`, `bytes`, `load<T>`, `save<T>`, `delete`, `free_name`. `Library::SONGS`/`BANKS`/`RACKS` carry their
@@ -398,10 +400,85 @@ PR **#24** (`phase-9-steps-1-6` → `phase-9-maintainability`) merged as **c9406
   `ui::face::{computer_keys, read_knobs, step_row}` hold those three questions and `draw_panel` calls them; it no longer compares a
   kind at all. Cost if wrong: the seam is a file of three functions rather than a trait, so a fourth face-level question would be
   added there without a compile error forcing it.
-- **Step 10 — not started.** `banks::Kind`/`Door` and `Shortcut`/`TapeKey` are still two enums over one axis, and step 10 is the one
-  step of this plan that is **behaviour**: it needs the merged accessors' tests (`Kind::door()`, `Shortcut::tape_key()`) written
-  first. Steps 11 (the generated help card) and 12 (a failed save is a notice) are also still open. None of the three is started,
-  and the branch is stopped at a commit boundary rather than half-way through one.
+- **Step 10 — one enum per axis (I2).** `banks::Door` is gone: the strip beside the list is a `Kind`, the same enum the rows
+  are, and its seven answers (`field_id`, `field_hint`, `save_label`, `copy_id`, `save_id`, `save_request`, `copy_request`)
+  sit on `Kind` beside `tag` / `stem` / `row_id`. `Filter::door()` answers a `Kind`, and the two sites that used to match a
+  second enum (`paint`'s field choice, `card_rects`' widths) match the one enum's four arms — the second deriving its save
+  share from `copy_id()` rather than from a list of which kinds have a copy key. `Shortcut::tape_key()` is the accessor the
+  plan asked for: the keyboard's three unwired keys name the `TapeKey` they press, `dispatch::not_wired`'s parallel match is
+  now a one-line delegate to `TapeKey::notice`, and `tips::Control::for_door` takes a `Kind`.
+  **Ruling — a demo keeps a strip, and it is the song's.** `Kind::Demo` answers the save questions with the song's answers
+  (`Kind::Song | Kind::Demo` arms), and `Filter::Demos.door()` is `Kind::Demo` rather than the song. The alternative — a
+  narrowed value type so the strip code never sees a demo — is the second enum this step deletes, and a second way to make
+  the arms total was `Option` plus an unwrap at the paint site. Grouping `Demo` with `Song` keeps one enum, no `Option`, no
+  unreachable arm, and every id, hint and label the card draws unchanged: the `DEMOS` chip has always drawn the song's strip
+  (`song-name`, `song-save`, `song-save-copy`). Cost if wrong: seven matches carry a `Demo` arm grouped with `Song`, so a demo
+  that one day grows a file of its own is seven deliberate edits rather than one compile error — and
+  `a_demo_draws_the_song_s_strip_because_it_has_no_file_of_its_own` is the test that fails if one of them drifts.
+  Tests first: `a_deck_shortcut_names_the_key_the_deck_draws` (ui/shortcuts.rs),
+  `a_demo_draws_the_song_s_strip_because_it_has_no_file_of_its_own` and `every_chip_draws_the_strip_of_a_kind_it_lists`
+  (ui/banks.rs). Mutation checks, each watched fail and then reverted: `SeekForward` answering `TapeKey::Back`;
+  the `DEMOS` chip answering `Kind::Song`; `Kind::Demo.save_id()` answering `"demo-save"`.
+- **Step 11 — the help card is generated (I6).** `help_sections()` no longer holds a copy of the map: the `MIDI` section's controller
+  lines are `cc::mapping_lines(help::HELP_LINE_MAX)`, built from `mapped()` with a new `CcTarget::word()` giving each control the
+  lowercase word the card prints ("cutoff", "env mod"). `mapping_lines` is kept, with this caller and no other, and its contract
+  changed from one debug line per controller (`CC 74: Cutoff`) to the wrapped lines the card draws: `CC 20 waveform, 3 tuning,
+  74 cutoff, 71 resonance, 76 env mod` then `75 decay, 5 accent, 7 volume, 72 tempo, 21 pattern, 73 swing`. The sections are owned
+  data now (`Vec<String>` behind a `LazyLock`), because a generated line is not `'static`; `help_sections()` still returns one
+  reference, so the painter, the height formula and the line count read the same value.
+  **Ruling — the prose stays typed; only the map is generated.** The three lines above the controllers ("MIDI in…", the `F2` port
+  line, the clock) are the card's words about things the map does not know, and generating them would mean inventing a catalogue
+  for prose. Cost if wrong: a sentence about the port can still go stale — the numbers and their words cannot.
+  **Ruling — the book's controller table stays hand-typed.** `20-reference.md` lists the same eleven pairings. It cannot be
+  generated (the book has no page builder the code can call), and pinning eleven rows in `check.sh` would make a third hand-kept copy of
+  the map — the thing this phase deletes. Recorded for the next audit rather than fixed here; the card, which is what the player
+  reads in the app, is now the map.
+  Tests: `the_card_draws_the_controller_lines_the_map_emits` (ui/help.rs) — mutation check: deleting `lines.extend(..)` failed it
+  naming the absent line; `the_help_lines_hold_every_controller_once` (midi/cc.rs) — mutation check: dropping the
+  wrapping's last line failed it on `75 decay must be named once`. A swapped number in `factory_cc` is no longer a defect the card
+  can miss: by construction the card *is* the map, so both move together, which is the finding paid down rather than guarded.
+  **The picture moved with it**: the section went from three hand-typed lines to two emitted ones, so
+  `docs/guide/src/img/help-card.png` was retaken on a fresh `Xvfb :92 -screen 0 2000x1400x24` (`getdisplaygeometry` said
+  `2000 1400` before the launch, `getwindowgeometry` said `1960x1340`), and its row and session log in `img/README.md` were updated
+  in the same commit.
+- **Step 12 — a failed save is a notice (I4, I5).** The session write's outcome is `PanelState::write_finished(written:
+  `Result<(), String>, kit_written: bool)`: clean when the file and the kit both wrote, still dirty when the kit did not — and, on
+  a failed write, `could not save: …` on the status line instead of the `eprintln!` a GUI player never sees, with `dirty` left as it
+  was (a session that already matched its file stays clean; the review below corrected the wording that said otherwise).
+  `save()` hands it `persist::save(..).map_err(|error| error.to_string())`; the song arm's second `eprintln!` is
+  `self.notice(..)`; the silent `let _ = persist::save` in `write_song` is a `remembered` that the one "saved …" notice reports
+  ("saved Acid 2, but the session file did not: …"), because a failure must not be overwritten by the success notice beside it.
+  `load_song_now` reads the file once with a `match`, so the notice can no longer name a different cause than the one that fired.
+  **Ruling — the decision lives on `PanelState`, not in `main`.** The plan asked for the test in `save_live.rs`, and it is
+  there — but the decision had to move for it: `TakkaApp` needs a `Rig` (an open audio stream and MIDI), so no panel test can
+  reach a failed write through `main`. The repo's own precedent is `ui::dispatch` — "it lives here rather than in `main` because
+  the order is the behaviour, and `main` is a binary no test can call" — so the panel owns what a write's outcome means (dirty
+  and the notice are panel state) and `main` hands the result in. Cost if wrong: `main` could stop calling `write_finished` and
+  no test would see the wiring break; the failure path is three lines from the test, and the notice itself is pinned.
+  Test first: `a_write_that_fails_says_so_and_leaves_the_session_dirty` (tests/save_live.rs). Mutation checks, each watched fail
+  and reverted: the `Err` arm saying nothing (the notice assertion failed with `None`); the `Err` arm clearing `dirty` (the dirty
+  assertion failed). The review below added a fourth case to the same test — a session that was already saved stays clean when a
+  new write fails — with its own mutation check.
+  **The book moved with it**: `12-songs-and-demos`' *Messages and the strip* now says a failed write says `could not save: …` and
+  leaves the name as it was — amber if the session was unsaved, plain silk if not — and `check.sh` pins the words so the sentence
+  cannot quietly leave.
+- **The minors both branch reviews left open.** (1) The seven dead `assert_eq!(… .index(), index)` assertions: a position derived
+  from `ALL` cannot fail that, so five are gone from loops that test something else (`knobs`, `switches`, `drum_panel`, `drums` ×2
+  — each loop now iterates without an index) and two tests existed only for it and are deleted
+  (`transport::the_cells_are_numbered_and_drawn_in_order`, `perform::the_controls_are_numbered_and_drawn_in_order`; the geometry
+  tests beside them are the ones that say "drawn in order"). Three names lost "numbered" with the assertion. Every `index()` those
+  assertions were the last reader of still has a caller — the `cell`/`key_cell` functions index the layout with it.
+  (2) The last two hand-painted slabs are the theme's: the tempo stepper's keys are `theme::key_face(.., false, p)` and
+  `theme::key_ring(.., false, p)`, and `paint_switch` is `theme::raised_face_in(.., LIST_CORNER, .., p)` — the palette-taking
+  variant both reviews asked for, because the switch row wears the *device's* colours and `raised_face` paints the black face.
+  `raised_face` is that body with `&BLACK`, so there is one. No pixel moved: the numbers were read off both sides (4.0 with the
+  palette's `panel_raised` / `silkscreen_stroke` for the switch; 3.0, `key_face`, `silkscreen_stroke`, `1.5 * scale` and
+  `led_accent` for the stepper), so no screenshot was retaken — nothing on the face changed.
+  (3) The tips test's duplicate check could not fail — a repeated entry is a repeated variant, which does not compile — so it now
+  pins what the generation cannot state: no two of the 67 controls wear one title. Mutation check: `Tuning`'s title set to
+  `"ACCENT"` failed it with `"ACCENT" is two controls' title`. Its neighbour, "no two knobs share a control", was asking whether
+  each knob's control appears once in `ALL`, which is the generation again; it compares knob pairs now, and the mutation check
+  (`for_knob(Cutoff)` answering `Control::Tuning`) fails it.
 - **The branch review of steps 7–9 has not been done yet.** `AGENTS.md` does not let a PR open without it, so the branch is pushed
   and no pull request is open until a reviewer that wrote none of it has read it.
 - **The branch review of steps 7–9** (a subagent that wrote none of it; the whole `c940684..71538fb` diff against this plan and
@@ -425,3 +502,50 @@ PR **#24** (`phase-9-steps-1-6` → `phase-9-maintainability`) merged as **c9406
     step 9 touched no panel test because `*_live.rs` drives `draw_panel` and so covers the seam transitively; and nothing names
     the seam itself — "a drum device draws no step row and answers no computer keys" is covered only by the drum tests that happen
     to exercise it, which is a follow-up test, not a blocker.
+
+### The branch review of steps 10–12
+
+A subagent that wrote none of it read the whole `4fcd587..2d4b802` package against this plan, `AGENTS.md` and the review brief,
+and looked at the retaken picture. Verdict **Yes, with fixes**: no Critical, two Minor, the rest report-only. It confirmed by
+reading: the seven `Door` arms' strings are identical on `Kind`; the `DEMOS` chip still draws `song-name` / `song-save` /
+`song-save-copy` / `SAVE`, because `Kind::Demo` answers as the song does and `copy_id()` gates both the copy key and the width;
+the save share is the same number on every chip; `Shortcut::tape_key()` still fails to compile for a new shortcut; `mapping_lines`
+has exactly one non-test caller; `help_sections()` has one value behind it; nothing in the diff is still silent; `tests/persist.rs`
+and `SAVE_VERSION` are untouched; the audio path's only change is inside `#[cfg(test)]`; and the "pixel-identical" slab claims are
+the same numbers on both sides (3.0 / `key_face` / `silkscreen_stroke` / `1.5 * scale` / `led_accent`; 4.0 / `panel_raised` /
+`silkscreen_stroke`). It opened `help-card.png` and found the two generated lines verbatim, no tooltip, no notice, and the frame
+consistent with an uncropped 1960 × 1340 grab.
+
+What was done, in one commit on top:
+
+- **Minor — the guide sentence overclaimed a failed save.** `write_finished`'s `Err` arm does not set `dirty`, so a session that
+  already matched its file stays clean when a *new* write fails, and the page said the name "stays amber" always. Fixed by saying
+  what the code does — the name is left as it was, amber if the session was unsaved and plain silk if not — in the page and in
+  `write_finished`'s doc. `a_write_that_fails…` grew a fourth case for it; mutation check: setting `dirty = true` in the `Err`
+  arm fails it with "a failed write does not unsave a session that was already saved". **Ruling:** `dirty` stays false there,
+  because the file on disk is still the session's own and an amber lamp would point at a save with nothing to write. Cost if
+  wrong: a player whose disk fails can read a plain-silk name beside the notice and wonder; the notice is the channel, and the
+  lamp stays the file's truth.
+- **Minor — the card's line budget was written twice.** `midi/cc.rs`'s test passed a literal `64` and asserted `<= 64` beside
+  `help::HELP_LINE_MAX`. The width assertion is gone — the card's own test holds every emitted line to `HELP_LINE_MAX` — and the
+  test keeps the half it uniquely owns (every mapping named once) on whole `", "` pieces rather than substrings, so `"3 tuning"`
+  can no longer be satisfied by a line that printed `"13 tuning"`. Mutation check: dropping the wrapping's last line still fails
+  it on `75 decay must be named once`.
+
+Recorded, not fixed — each is pre-existing, report-only, or a decision this step does not own:
+
+- **`CcTarget::word()` is one surface's spelling of a control's name** ("cutoff", "env mod"), beside the tips' `CUT OFF` /
+  `ENV MOD` and the book's "Cut off". It is an exhaustive catalogue match and the card's prose is lowercase throughout, so this is
+  one spelling per surface; unifying them would have to decide which case the card speaks in, which is a change to the face.
+- **The book's controller table is still a third hand-kept copy** — ruled on above and confirmed correct today; `check.sh` pins
+  none of it.
+- **Three pre-existing messages still go only to the terminal**: `main`'s MIDI give-up, and `persist`'s two "ignoring unreadable
+  save file" arms. That is rule 8's shape but not this step's arms, so the next audit should take them.
+- **`help_line_count` and `help_content_height` have no production caller**: `paint_help` restates the height formula inline and
+  the painted-inside-the-rect test is the backstop. Pre-existing; this branch only moved their bodies onto `help_sections()`.
+- **`main`'s two new sentences are untested** for the same reason `write_finished`'s wiring is — `main` needs a `Rig`. The song
+  arm's "could not save the song …" and `write_song`'s "saved X, but the session file did not: …" sit three lines from the tested
+  seam and are covered by reading, not by a test.
+- **The strip's ids are not pinned by a live click.** No `tests/` file mentions `song-save-copy`; "the ids are unchanged" is
+  structural (the painter only draws through the accessors, and `Kind`'s tests pin the answers). Adequate for a move and stronger
+  than before, which is why it stands.

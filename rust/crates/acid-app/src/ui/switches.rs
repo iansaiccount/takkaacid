@@ -73,9 +73,8 @@ mod tests {
     }
 
     #[test]
-    fn the_keys_are_numbered_and_labeled_in_order() {
-        for (index, switch) in Switch::ALL.iter().enumerate() {
-            assert_eq!(switch.index(), index, "{switch:?} has the wrong slot");
+    fn every_key_has_a_label_the_font_can_draw() {
+        for switch in Switch::ALL.iter() {
             assert!(!switch.label().is_empty());
             assert!(switch.label().is_ascii(), "{switch:?} is not ASCII");
         }

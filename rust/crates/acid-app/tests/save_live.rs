@@ -46,6 +46,39 @@ fn a_click_elsewhere_does_not_ask_for_a_write() {
     assert!(!panel.save_requested);
 }
 
+/// `main` owns the write; the panel owns what its outcome means for the panel. A failed write used to go to `eprintln!`,
+/// where a GUI player never sees it, and the session has to stay dirty or SAVE has nothing left to ask for.
+#[test]
+fn a_write_that_fails_says_so_and_leaves_the_session_dirty() {
+    let mut panel = PanelState {
+        dirty: true,
+        ..PanelState::default()
+    };
+
+    panel.write_finished(Err("the disk is full".to_string()), true);
+    assert_eq!(
+        panel.notice_now(std::time::Instant::now()),
+        Some("could not save: the disk is full")
+    );
+    assert!(panel.dirty, "a failed save is the player's to press again");
+
+    panel.write_finished(Ok(()), true);
+    assert!(!panel.dirty, "a session whose file and kit wrote is clean");
+
+    panel.dirty = true;
+    panel.write_finished(Ok(()), false);
+    assert!(panel.dirty, "a kit that did not write still needs SAVE");
+
+    // A session that already matched its file stays clean when a write fails: the disk still holds the last good copy, so
+    // the name is not amber for a failure that changed nothing. The notice above is what tells the player it happened.
+    panel.dirty = false;
+    panel.write_finished(Err("the disk is full".to_string()), true);
+    assert!(
+        !panel.dirty,
+        "a failed write does not unsave a session that was already saved"
+    );
+}
+
 #[test]
 fn the_name_sits_inside_the_top_strip_and_clear_of_the_help_dot() {
     // Cheap guard for the layout: a word painted outside its band would be invisible or overlap the `?`.

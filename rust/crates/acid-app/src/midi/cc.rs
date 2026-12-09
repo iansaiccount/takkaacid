@@ -31,6 +31,26 @@ pub enum CcTarget {
     Swing,
 }
 
+impl CcTarget {
+    /// The word the help card prints for this control: the control's own name, lowercase like the rest of the card's prose,
+    /// so a card generated from the map says "cutoff" because the target does rather than because someone typed it beside it.
+    pub fn word(self) -> &'static str {
+        match self {
+            CcTarget::Waveform => "waveform",
+            CcTarget::Tuning => "tuning",
+            CcTarget::Cutoff => "cutoff",
+            CcTarget::Resonance => "resonance",
+            CcTarget::EnvMod => "env mod",
+            CcTarget::Decay => "decay",
+            CcTarget::Accent => "accent",
+            CcTarget::Volume => "volume",
+            CcTarget::Pattern => "pattern",
+            CcTarget::Tempo => "tempo",
+            CcTarget::Swing => "swing",
+        }
+    }
+}
+
 /// Every controller the instrument listens to as it ships: the learnable pairing, then the fixed one.
 ///
 /// Built from the catalogues rather than written out again, so a learned control can never be missing from the help
@@ -313,12 +333,30 @@ pub fn apply_cc(state: &SharedState, cc: u8, value: u8) -> bool {
     true
 }
 
-/// Every mapping, one line per controller, for the help overlay.
-pub fn mapping_lines() -> Vec<String> {
-    mapped()
-        .iter()
-        .map(|(cc, target)| format!("CC {cc}: {target:?}"))
-        .collect()
+/// Every factory mapping as the help card draws it: the controllers the map holds, grouped onto lines no wider than
+/// `width`, each one naming the control it drives. The card is generated from this rather than typed beside it, so a
+/// mapping and the card's copy of it cannot drift; `width` is the card's, because the card is what has to fit.
+pub fn mapping_lines(width: usize) -> Vec<String> {
+    let mut lines: Vec<String> = Vec::new();
+    let mut line = String::new();
+    for (cc, target) in mapped() {
+        let piece = if line.is_empty() {
+            format!("CC {cc} {}", target.word())
+        } else {
+            format!("{cc} {}", target.word())
+        };
+        if !line.is_empty() && line.len() + 2 + piece.len() > width {
+            lines.push(std::mem::take(&mut line));
+        }
+        if !line.is_empty() {
+            line.push_str(", ");
+        }
+        line.push_str(&piece);
+    }
+    if !line.is_empty() {
+        lines.push(line);
+    }
+    lines
 }
 
 #[cfg(test)]
@@ -367,6 +405,32 @@ mod tests {
         assert_eq!(cc_target(&s, 1), None);
         assert_eq!(cc_target(&s, 74), Some(CcTarget::Cutoff));
         assert_eq!(mapped().len(), LEARNABLE.len());
+    }
+
+    #[test]
+    fn the_help_lines_hold_every_controller_once() {
+        // The card draws these lines, so a mapping the wrapping dropped would be a controller the manual never names, and one
+        // it repeated would be a fader listed twice. Each piece is compared whole, on a `", "` boundary: a substring count
+        // would let "3 tuning" be satisfied by a line that printed "13 tuning", and the first piece of a line carries the
+        // `CC` its line starts with. The width is the card's to hold — `ui::help`'s test re-checks every line against
+        // `HELP_LINE_MAX` — so this test picks a width and asks only that nothing was lost in the wrapping.
+        let lines = mapping_lines(64);
+        let pieces: Vec<&str> = lines
+            .iter()
+            .flat_map(|line| line.split(", "))
+            .map(|piece| piece.trim_start_matches("CC "))
+            .collect();
+        for (cc, target) in mapped() {
+            let named = format!("{cc} {}", target.word());
+            assert_eq!(
+                pieces
+                    .iter()
+                    .filter(|piece| **piece == named.as_str())
+                    .count(),
+                1,
+                "{named} must be named once"
+            );
+        }
     }
 
     #[test]

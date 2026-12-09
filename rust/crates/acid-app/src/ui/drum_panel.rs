@@ -802,7 +802,6 @@ mod tests {
         let cells = dial_cells(&l);
         assert_eq!(cells.len(), Knob::ALL.len() + DrumKey::ALL.len());
         for (index, key) in DrumKey::ALL.iter().enumerate() {
-            assert_eq!(key.index(), index);
             assert!(
                 (key_cell(&l, *key).center().x - cells[Knob::ALL.len() + index].center().x).abs()
                     < 0.01

@@ -157,4 +157,8 @@ notice takes that space for a few seconds and then the name comes back: `saved A
 needs dismissing, and nothing is lost when the card closes, because the notice lives on the strip rather than in the card
 that caused it.
 
+A write that fails says so here too — `could not save: …`. The name is left as it was: amber if the session was unsaved, so
+`SAVE` is still yours to press, and plain silk if the file on disk already matched it. A save that failed in silence would be
+a file you believed in.
+
 [`13-settings`](13-settings.md) is the other card.

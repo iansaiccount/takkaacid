@@ -223,15 +223,16 @@ impl Control {
     }
 
     /// The help for one of the `BANKS` card's strip keys. Beside [`Control::for_knob`] and for its reason: the catalogue names
-    /// no view type, and the arms are written out so a fourth door fails to compile here. `SAVE A COPY` is not a door — it is
-    /// the song's strip only — so the card asks for it by name.
-    pub fn for_door(door: crate::ui::banks::Door) -> Control {
-        use crate::ui::banks::Door;
+    /// no view type, and the arms are written out so a fourth kind fails to compile here. `SAVE A COPY` is not a strip key —
+    /// it is the song's strip only — so the card asks for it by name; a demo has no file of its own, so its strip is the
+    /// song's and it answers with the song's help.
+    pub fn for_door(kind: crate::ui::banks::Kind) -> Control {
+        use crate::ui::banks::Kind;
 
-        match door {
-            Door::Song => Control::SongSave,
-            Door::Bank => Control::BankSave,
-            Door::Rack => Control::RackSave,
+        match kind {
+            Kind::Song | Kind::Demo => Control::SongSave,
+            Kind::Bank => Control::BankSave,
+            Kind::Rack => Control::RackSave,
         }
     }
 }
@@ -274,17 +275,20 @@ mod tests {
     use crate::ui::drum_panel::{Dial, DrumKey};
 
     #[test]
-    fn the_catalogue_holds_every_control_once_and_gives_it_words() {
+    fn the_catalogue_gives_every_control_words_and_no_two_the_same_title() {
         // No positional assertion lives here any more: the enum, `ALL` and `tip` are generated from one list, so a control
-        // cannot be missing from one of them and no arm can point at another control's words. What a generation cannot state
-        // for itself is that the list has no duplicate and that every entry answers — so that is what is pinned.
-        let mut seen: Vec<Control> = Vec::new();
+        // cannot be missing from one of them and no arm can point at another control's words. A repeated entry is a repeated
+        // variant, which does not compile — so there is nothing to check there. What the generation cannot state is that every
+        // entry answers, and that no two controls wear one title: a knob and a card key that both said "CUTOFF" would be a
+        // help nothing could tell apart.
+        let mut titles: Vec<&str> = Vec::new();
         for &control in Control::ALL {
-            assert!(!seen.contains(&control), "{control:?} is listed twice");
-            seen.push(control);
-            assert!(!control.tip().title.is_empty(), "{control:?} has no title");
+            let title = control.tip().title;
+            assert!(!title.is_empty(), "{control:?} has no title");
+            assert!(!titles.contains(&title), "{title:?} is two controls' title");
+            titles.push(title);
         }
-        assert_eq!(seen.len(), Control::ALL.len());
+        assert_eq!(titles.len(), Control::ALL.len());
         // A relation, not a position: the knob that drives a control is the mapping worth pinning, and it is named on both sides.
         assert_eq!(Control::for_knob(Knob::Waveform), Control::Waveform);
     }
@@ -370,18 +374,17 @@ mod tests {
                 "ACCENT"
             ]
         );
-        // What is left to check is that no two knobs share a control: the titles above are already the table's, in `Knob::ALL`
-        // order, and a slot number would only restate the order the loop walked.
-        for knob in Knob::ALL {
-            let control = Control::for_knob(knob);
-            assert_eq!(
-                Control::ALL
-                    .iter()
-                    .filter(|other| **other == control)
-                    .count(),
-                1,
-                "{knob:?}'s control is listed more than once"
-            );
+        // What is left to check is that no two knobs share a control: the titles above are the table's, in `Knob::ALL` order,
+        // and asking whether each one is listed once in `ALL` would restate the generation. Two knobs driving one control is
+        // a real mistake — one of them would move the other's atomic — so the pair is what is compared.
+        for (slot, knob) in Knob::ALL.iter().enumerate() {
+            for other in &Knob::ALL[slot + 1..] {
+                assert_ne!(
+                    Control::for_knob(*knob),
+                    Control::for_knob(*other),
+                    "{knob:?} and {other:?} drive one control"
+                );
+            }
         }
     }
 
@@ -564,13 +567,18 @@ mod tests {
     fn every_door_names_its_own_control() {
         // The strip draws one save key per door, and the tip is the door's: three titles, and the copy key is the song's second
         // key rather than a fourth door.
-        use crate::ui::banks::Door;
+        use crate::ui::banks::Kind;
 
-        assert_eq!(Control::for_door(Door::Song).tip().title, "SAVE SONG");
-        assert_eq!(Control::for_door(Door::Bank).tip().title, "SAVE BANK");
-        assert_eq!(Control::for_door(Door::Rack).tip().title, "SAVE RACK");
+        assert_eq!(Control::for_door(Kind::Song).tip().title, "SAVE SONG");
+        assert_eq!(Control::for_door(Kind::Bank).tip().title, "SAVE BANK");
+        assert_eq!(Control::for_door(Kind::Rack).tip().title, "SAVE RACK");
+        assert_eq!(
+            Control::for_door(Kind::Demo),
+            Control::for_door(Kind::Song),
+            "a demo has no file, so its strip is the song's"
+        );
         assert_ne!(
-            Control::for_door(Door::Song),
+            Control::for_door(Kind::Song),
             Control::SongCopy,
             "SAVE A COPY is the song's second key, not a door"
         );

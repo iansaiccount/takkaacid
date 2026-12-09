@@ -85,13 +85,6 @@ mod tests {
     }
 
     #[test]
-    fn the_controls_are_numbered_and_drawn_in_order() {
-        for (index, control) in Perform::ALL.iter().enumerate() {
-            assert_eq!(control.index(), index, "{control:?} has the wrong slot");
-        }
-    }
-
-    #[test]
     fn every_control_is_inside_the_row_and_clear_of_its_neighbour() {
         let cells: Vec<Rect> = Perform::ALL.iter().map(|c| cell(area(), *c)).collect();
         for (index, rect) in cells.iter().enumerate() {
