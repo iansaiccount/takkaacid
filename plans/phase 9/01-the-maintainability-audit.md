@@ -334,3 +334,35 @@ It read the six-commit diff against this plan and `AGENTS.md`. Verdict **Yes, wi
 - **The review confirmed the claims that mattered**: all 67 tips compared entry for entry (same controls, order, strings and doc
   comments), all seven card faces and both key painters pixel-identical, `persist.rs` untouched with `SAVE_VERSION` still 14, and
   nothing smuggled in.
+
+### The second branch review — step 5, on the same branch
+
+The first review covered steps 1–4 and 6; step 5 landed afterwards, so the branch went back to a reviewer that wrote none of it,
+with the whole `148ce7b..2b1b836` diff, this plan, `AGENTS.md` and the ledger. Verdict **Yes, with fixes**: no Critical, two
+Important, nine Minor. It confirmed by hand what the executor had claimed: no test file builds a `RawInput` (`common` is the only
+file that does), no test file declares a window, exactly two `#[test]` lines moved on the whole branch (both recorded), every
+`assert*` change sits in steps 1/2/3/6, the hover conversions only add settling frames, `grid_live`'s two frames are the two it
+had, `perform_live` at 560 moves no threshold, and every `common` helper has a caller outside the module.
+
+What was done, in one commit on top:
+
+- **Important — `duplicate_live`'s click was `common::click_in` written out again.** Its body is now that one call; the reviewer
+  was right that this one did not even differ by a rect.
+- **Important — two shadows of `common` names that differed only by the window.** `learn_live` declared a `run_on` meaning "at
+  670" beside `common::run_on` meaning "at 560"; it now calls `run_in(&ctx, screen(), …)` and declares nothing. `drum_live`'s
+  `click_with` is `click_at_design`, which says which window it is. **Ruling:** a file's one-line `run`/`click` stays (the step-5
+  ruling above), but a file may not re-use a `common` name to do it, because the name is the only thing that would have told a
+  reader which window they were in.
+- **Minors fixed:** `selection_live` called `run_in` with `common::screen`, which is `run_on`; `banks_live::frame_text` is gone
+  and its caller reads `painted_text`; `theme`'s `ROWS` doc and `raised_face`'s doc now say what the code does, and the device
+  card's list corner is `theme::LIST_CORNER` rather than a bare `4.0`; `transport`'s ring comment says `lit_ink`, which is what
+  `key_ring` uses; the drums test no longer names an `expect` that step 1's fix deleted; `tips`' macro doc no longer claims an
+  order the help card reads or an `index()` that does not exist; its last two positional assertions are relations, one of them
+  turned into "no two knobs share a control"; and `common::hover` goes through `run_frame_at`, so a frame is built in one place.
+- **Minors recorded, not fixed:** the seven dead `assert_eq!(…index(), index…)` lines from step 1 (each unfalsifiable now, and
+  each a one-line delete in a file this step did not otherwise touch); `tape.rs`'s tempo stepper and `ui/mod.rs`'s `paint_switch`
+  still hand-paint the slab, the second needing a `raised_face_in(p, …)` variant so it can take a palette; and the duplicate
+  check in the new tips test cannot fail as written, so it guards the spelling rather than a behaviour.
+- **Ruling, not a fix:** `common::hover`'s own `screen` parameter stays a parameter rather than a fifth frame helper, because the
+  window it hovers is the caller's (the device card and the kit browser hover at the design size) and folding it into a
+  module-level choice is the geometry duplication this step deleted.
