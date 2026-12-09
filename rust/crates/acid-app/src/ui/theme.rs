@@ -9,13 +9,12 @@ use egui::{Color32, FontId};
 
 use crate::device::Scheme;
 
-/// The panel's design size in logical pixels; every layout dimension is a fraction of this.
 /// The panel's design size in logical pixels; every layout dimension is a fraction of this. The strip band above the top
 /// strip cost the panel 30 px; every band below it keeps the height it had.
 pub const DESIGN_SIZE: egui::Vec2 = egui::vec2(980.0, 670.0);
 
-/// Default window size — the panel at 1× scale.
-pub const WINDOW_SIZE: [f32; 2] = [980.0, 670.0];
+/// Default window size — the panel at 1× scale, which is [`DESIGN_SIZE`] in `eframe`'s two-number shape.
+pub const WINDOW_SIZE: [f32; 2] = [DESIGN_SIZE.x, DESIGN_SIZE.y];
 
 /// Inset from the panel edge to the first drawn element.
 pub const MARGIN: f32 = 16.0;
@@ -85,6 +84,52 @@ impl Palette {
         egui::Stroke::new(width, self.silkscreen_dim)
     }
 }
+
+/// A card's corner radius, in design pixels — the one number a card that changed its shape would change.
+pub const CARD_CORNER: f32 = 6.0;
+
+/// A raised face: the slab and its silkscreen edge, both rounded by `corner * scale`, on the instrument's own black. Every
+/// card and every window is drawn on it.
+///
+/// Shape, not content, and one function because it was seven copies: each restated both paint calls, the radius and the
+/// palette, so a card that changed its corner had to be found in seven files. The kit browser's inner list sits at a
+/// tighter radius and says so at its call site.
+pub fn raised_face(painter: &egui::Painter, rect: egui::Rect, corner: f32, scale: f32) {
+    painter.rect_filled(rect, corner * scale, BLACK.panel_raised);
+    painter.rect_stroke(
+        rect,
+        corner * scale,
+        BLACK.silkscreen_stroke(scale),
+        egui::StrokeKind::Inside,
+    );
+}
+
+/// A key's face: the slab and its silkscreen edge, at a tighter radius than a card's, in the two states a key has. The
+/// content — a caption, a symbol — is the caller's.
+pub fn key_face(painter: &egui::Painter, rect: egui::Rect, scale: f32, lit: bool, p: &Palette) {
+    let face = if lit { p.panel_raised } else { p.key_face };
+    painter.rect_filled(rect, KEY_CORNER * scale, face);
+    painter.rect_stroke(
+        rect,
+        KEY_CORNER * scale,
+        p.silkscreen_stroke(scale),
+        egui::StrokeKind::Inside,
+    );
+}
+
+/// The ring a key wears under the pointer, drawn over its content. A lit key's ring follows the rule its legend does —
+/// `lit_ink` — because the face's accent is unreadable on a raised slab in the amber scheme.
+pub fn key_ring(painter: &egui::Painter, rect: egui::Rect, scale: f32, lit: bool, p: &Palette) {
+    painter.rect_stroke(
+        rect,
+        KEY_CORNER * scale,
+        egui::Stroke::new(1.5 * scale, if lit { p.lit_ink } else { p.led_accent }),
+        egui::StrokeKind::Inside,
+    );
+}
+
+/// A key's corner radius, in design pixels.
+pub const KEY_CORNER: f32 = 3.0;
 
 /// The instrument's own face: near black, amber silkscreen, yellow LEDs.
 pub const BLACK: Palette = Palette {

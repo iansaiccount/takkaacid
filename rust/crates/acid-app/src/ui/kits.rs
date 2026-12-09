@@ -163,13 +163,7 @@ pub fn paint(
     let card = card_rect(panel, s);
     {
         let painter = ui.painter();
-        painter.rect_filled(card, 6.0 * s, theme::BLACK.panel_raised);
-        painter.rect_stroke(
-            card,
-            6.0 * s,
-            theme::BLACK.silkscreen_stroke(s),
-            egui::StrokeKind::Inside,
-        );
+        theme::raised_face(painter, card, theme::CARD_CORNER, s);
     }
     header(ui, card, s, &current.name, read_only);
 

@@ -107,13 +107,7 @@ pub const CARD_INSET: f32 = 4.0;
 /// Draw the card inside `panel`, scaled. Everything is sized from `scale`, so it fits at 0.65x and 1.6x.
 pub fn paint_help(painter: &Painter, panel: Rect, scale: f32) {
     let card = card_rect(panel, scale);
-    painter.rect_filled(card, 6.0 * scale, theme::BLACK.panel_raised);
-    painter.rect_stroke(
-        card,
-        6.0 * scale,
-        theme::BLACK.silkscreen_stroke(scale),
-        eframe::egui::StrokeKind::Inside,
-    );
+    theme::raised_face(painter, card, theme::CARD_CORNER, scale);
 
     let heading_size = 13.0 * scale;
     let body_size = 11.0 * scale;

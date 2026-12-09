@@ -277,13 +277,7 @@ pub fn paint(
     let card = card_rect(panel, scale);
     {
         let painter = ui.painter();
-        painter.rect_filled(card, 6.0 * scale, theme::BLACK.panel_raised);
-        painter.rect_stroke(
-            card,
-            6.0 * scale,
-            theme::BLACK.silkscreen_stroke(scale),
-            egui::StrokeKind::Inside,
-        );
+        theme::raised_face(painter, card, theme::CARD_CORNER, scale);
     }
 
     let padding = PADDING * scale;
