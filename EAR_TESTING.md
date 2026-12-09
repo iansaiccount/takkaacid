@@ -14,20 +14,21 @@ cd rust
 cargo run --release -p acid-app      # or ./target/release/takka-acid
 ```
 
-A near-black window opens with the `takka-acid` wordmark, a **RUN / STOP** button, and a status line
-showing the audio device (`48000 Hz - Default Audio Device`). **RUN** holds a 55 Hz saw through the filter;
-**STOP** fades and stops.
+The app opens on the full panel: the `takka-acid` wordmark, the transport row, the seven tone knobs, the step row with its
+sixteen keys, the strip of devices above and the status line showing the audio device (`48000 Hz - Default Audio Device`).
+Everything on that face is wired — a knob turns, a step takes a note, a cell picks a device — so the whole instrument is
+playable here, not just a held note.
 
-What you can judge here today:
+What you can judge here:
 
-- the attack is a pluck, not a flat drone
-- the tone darkens as the note falls away (the filter envelope closing)
-- STOP is clean — no click, no stuck note — and RUN retriggers cleanly
-- the level is quiet but not distorted
+- the attack is a pluck, not a flat drone, and the tone darkens as the note falls away (the filter envelope closing)
+- **STOP** is clean — no click, no stuck note — and **RUN** retriggers cleanly
+- a knob sweep, live: turn `CUT OFF` while a pattern runs and listen for zipper noise or a step
+- a demo from the card: its row applies to the machine the panel shows — the line onto a 303, the same demo's grooves onto a
+  drum machine — so with both in the rack it is the whole demo, and with one it is half of it
+- a second device: the strip's `+` adds one, and the two play in time under one transport
 
-What you **cannot** judge here yet: knob sweeps. The seven knobs are Phase 06 and their wiring is Phase 07;
-`main.rs` currently has only RUN/STOP, and the voice runs at fixed launch defaults (cutoff 0.35 ≈ 390 Hz,
-resonance 0.55, env mod 0.5, decay 0.35, accent 0.8). For a sweep today, use Route 2.
+What this route still cannot give you is a fixed, repeatable take to compare against another: that is Route 2.
 
 ## Route 2 — offline WAVs (the real ear test)
 
@@ -88,6 +89,34 @@ tempo and shuffle — a demo left at another one's tempo is not the demo it is n
 The last two are the ones that show what a grid is for: twelve keys that are a bar of threes, thirty-two that are a bar
 twice as finely divided. A bar is a bar at every one of them, so the two demos keep time with the five above.
 
+**Three WAVs per demo, because a demo is two machines.** `cargo run --release -p acid-app --example earcheck-demos`
+writes `<demo>-line.wav`, `<demo>-drums.wav` and `<demo>-song.wav` — twenty-one files, each eight bars long at the demo's own
+tempo — so each half can be heard alone before the two are heard together:
+
+| File | What is in it | Judge |
+|---|---|---|
+| `<demo>-line.wav` | the 303 alone, on the demo's eight patterns of its bank, through `Engine::render` | the line: slides, accents, the filter sweep, the grid |
+| `<demo>-drums.wav` | the drum machine alone, on the demo's eight grooves and the factory kit a new machine opens on | the groove: the kick placement, the hats, the shuffle, the fill in `A4`/`A8` |
+| `<demo>-song.wav` | both machines through the mixer, which is what the demo sounds like when it is loaded | the mix: whether the drums sit under the line or on top of it |
+
+The three come from one render path (`demo_render`), which `tests/demo_levels.rs` measures too. What that test holds is narrower
+than what the example prints: the line's level is pinned to a band and every bar of every take must be audible, while the drum and
+song levels below are printed and quoted here without an assertion.
+
+**Seven demos, one level — for the line.** Measured over each whole line take: Slow Acid 0.0704, Hard Techno Acid 0.0696, Blues
+0.0699, Rock 0.0691, Funk 0.0703, Acid Jazz 0.0707, Fast Acid 0.0700 — all inside 1.5 dB, and `tests/demo_levels.rs` fails when
+one is not. A sparser line and a quieter mix are different things: the line's level is pinned, so a demo whose line has more gaps
+(Fast Acid's thirty-seconds) is not "quieter by nature" — before this was pinned, Acid Jazz sat 11.7 dB above the pack because it
+is a square at a long decay and its `VOLUME` had never been brought down to match.
+
+**The drums are not levelled, and that is an open question, not a pinned one.** Measured over the same takes: the drum part runs
+0.1267–0.1988 RMS against the line's 0.0691–0.0707, which is 5.2 dB (Blues) to 9.1 dB (Fast Acid) above the line — and **every
+one of the fourteen drum and song takes peaks at exactly 0.980**, the master limiter's ceiling, so the limiter is engaged in every
+one of them and the loudest hits are the ones being caught. Whether drums that far above the line is the mix the demos want is a
+listening judgement this file
+does not settle; the ceiling contact is a gain-staging question with a number behind it. Both are recorded for the player rather
+than pinned by a test, because a target for a demo's drum mix has not been agreed.
+
 ## Two machines, and what one cannot show you
 
 Everything above judges one voice. Phase 2 put up to four devices in one window — the strip's `+` adds one, a click or
@@ -114,16 +143,14 @@ pick the `ACID` row, and press `RUN`.
 
 ## What is true today but is not a bug
 
-- **Everything is quiet** — peaks around 0.15–0.3, RMS around 0.02 (−33 dBFS). Gain staging to a −14 dBFS
-  target is Task 46, not yet done. Turn your system volume up rather than concluding the voice is weak.
+- **Everything is quiet, by design** — the voice is staged so a factory pattern measures about −17 dBFS RMS at `VOLUME` 1.0
+  with `DRIVE` at 0 (`voice.rs`), which is quieter than a mastered record. Turn your system volume up rather than concluding the
+  voice is weak, and note that the demos are mixed to a level of their own: 0.070 RMS (about −23 dBFS) over a whole take, pinned
+  by `tests/demo_levels.rs`.
 - **High resonance thins the bass** — an uncompensated ladder loses passband gain as feedback rises
   (`DC gain ≈ 1/(1+k)`), which is why `08-resonance-0.95` measures *quieter* than `06-resonance-0.20`
   even though its peak is stronger. That is the real 303's behaviour too; a bass-boost compensation or a
   nonlinear ladder is in the Phase 12 backlog.
-- **One note only** — the sequencer arrives in Phase 05, so every take plays the same 55 Hz root. Pattern
-  feel (groove, swing, accents in time) cannot be judged until then.
-- **Knobs are fixed in the app** — Route 2 renders the same voice at different settings because it drives
-  `Engine` directly; the UI controls arrive in Phase 06/07.
 
 ## Recording a verdict
 
@@ -159,11 +186,11 @@ if a change makes the sound better but a test fail, the test is telling you what
 |---|---|---|
 | 03 oscillator | saw vs square audibly different; tuning sweeps smoothly | covered by `15-square`, `04`–`05` |
 | 04 filter/VCA | squelchy resonant bass that darkens as it decays | covered by `01`–`12` |
-| 05 sequencer | loop is seamless at the wrap; accents land on the beat | **pending** — no sequencer yet |
-| 07 wiring | knob moves heard immediately, no zipper noise | **pending** — no knobs yet |
-| 09 master | drive dirties it without crackle; limiter inaudible | **pending** — no drive stage yet |
-| 10 MIDI | keyboard plays the voice at the right pitch | **pending** — no MIDI yet |
-| 11 release | ten-point release checklist in `plans/11-polish.md` | **pending** |
+| 05 sequencer | loop is seamless at the wrap; accents land on the beat | the wrap is pinned by `crates/acid-core/tests/sequencer.rs` (`position_wraps_at_sixteen_and_stop_closes_the_gate`, `a_twelve_step_pattern_wraps_at_twelve`); accents by `13-accent-alternating`. Whether the seam is audible is judged by ear |
+| 07 wiring | knob moves heard immediately, no zipper noise | built: the knobs drive the engine live through `param::Smooth`, and `tests/knob_live.rs` pins the panel. Zipper noise is judged by ear |
+| 09 master | drive dirties it without crackle; limiter inaudible | the stages are pinned by `crates/acid-core/tests/drive.rs` and `tests/limiter.rs`, including `the_engine_never_leaves_the_ceiling_with_drive_at_maximum`; `16-everything-max` is the take for the sound. Crackle and inaudibility are judged by ear |
+| 10 MIDI | keyboard plays the voice at the right pitch | built: `--midi-map` prints what the app makes of every note number, and `tests/learn_live.rs` pins the learn path |
+| 11 release | ten-point release checklist in `plans/phase 1/11-polish.md` | covered by the panel's live tests, which are the checklist's items |
 
 When a phase adds a Voice/Engine parameter, add a take for it in `takes()` — one entry, a hint, and a
 `with_knobs(...)` call — so the ear check keeps pace with the tests.

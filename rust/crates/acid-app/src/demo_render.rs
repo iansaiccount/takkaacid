@@ -1,0 +1,211 @@
+//! A demo rendered to samples: the takes the ear check writes to WAVs and the level test measures.
+//!
+//! One render path, so what a player hears and what the suite asserts cannot drift apart. The example
+//! (`examples/earcheck-demos.rs`) prints these numbers and writes the files; `tests/demo_levels.rs` asserts on them.
+//!
+//! **Three takes per demo**, because a demo is two machines:
+//!
+//! - [`render_line`] — the 303 on its own, one bar per pattern of the demo's bank, straight through `Engine::render`. This is
+//!   the take [`LEVEL_RMS`] was measured on, so it is the one the level test holds to a band.
+//! - [`render_drums`] — the drum machine on its own, on the demo's eight grooves and the factory kit a new drum device opens on.
+//! - [`render_together`] — the two machines through the mixer, which is what the demo sounds like when it is loaded.
+//!
+//! The two rack takes go through `Mixer`, the same sum a player hears; the line take stays on `Engine` so its numbers are the
+//! ones the level was set from and do not move when the mixer changes.
+
+use std::sync::Arc;
+
+use acid_core::analysis;
+use acid_core::engine::Engine;
+use acid_core::oscillator::Waveform;
+use acid_core::pattern::{Grid, Pattern};
+
+use crate::audio::MAX_BLOCK;
+use crate::audio::mixer::Mixer;
+use crate::demo::Demo;
+use crate::device::{DeviceKind, Rack, Transport};
+use crate::kits;
+
+pub const SAMPLE_RATE: f32 = 48_000.0;
+pub const BLOCK: usize = 256;
+
+/// The level the seven demos are mixed to, as a linear RMS over a whole take: `0.070` is −23.1 dBFS.
+///
+/// It comes from the demos themselves — six of the seven measured 0.0691–0.0704 when this was set — so it is the pack's own
+/// level, not a loudness target the instrument aims at. A single voice is staged by `voice.rs` against a factory pattern,
+/// which is denser than any demo's bar.
+pub const LEVEL_RMS: f32 = 0.070;
+
+/// How far a demo may sit from [`LEVEL_RMS`] either way, as a regression pin rather than a tolerance the mix needs: the seven
+/// measured within 0.20 dB of each other, so a demo that leaves this band has been re-mixed, not nudged. The slack is there so a
+/// patch change that costs a decibel does not fail the suite; the band is pinned by `tests/demo_levels.rs` at ±0.1 dB of its
+/// own width, so widening it is a test failure and not a quiet edit.
+pub const LEVEL_TOLERANCE_DB: f32 = 1.5;
+
+/// How far a take is from [`LEVEL_RMS`], in dB. Signed, so a failure says which way it is off.
+pub fn distance_db(rms: f32) -> f32 {
+    if rms <= 0.0 {
+        return f32::NEG_INFINITY;
+    }
+    20.0 * (rms / LEVEL_RMS).log10()
+}
+
+/// Whether a rendered take is at the level the demos are mixed to.
+pub fn at_level(rms: f32) -> bool {
+    distance_db(rms).abs() <= LEVEL_TOLERANCE_DB
+}
+
+/// The RMS below which a bar counts as silent. A drum machine with no decoded kit is sixteen voices of nothing, and so is a
+/// take rendered at a rate nothing was decoded at: the example flags a bar under this and `tests/demo_levels.rs` fails on one.
+pub const AUDIBLE_RMS: f32 = 0.002;
+
+pub struct Rendered {
+    pub samples: Vec<f32>,
+    pub per_pattern: Vec<Bar>,
+}
+
+pub struct Bar {
+    pub peak: f32,
+    pub rms: f32,
+}
+
+impl Bar {
+    fn of(samples: &[f32]) -> Self {
+        Self {
+            peak: analysis::peak(samples),
+            rms: analysis::rms(samples),
+        }
+    }
+}
+
+impl Rendered {
+    pub fn seconds(&self) -> f32 {
+        self.samples.len() as f32 / SAMPLE_RATE
+    }
+}
+
+/// The demo's bass line alone: every pattern of its bank, one bar each, through `Engine::render`.
+pub fn render_line(demo: &Demo) -> Rendered {
+    let mut engine = engine_for(demo);
+    let mut samples = Vec::new();
+    let mut per_pattern = Vec::new();
+
+    for slot in 0..8 {
+        engine.set_pattern(Arc::new(*demo.state.bank.get(slot)));
+        let buffer = render_one_bar(demo.state.bpm, |out| engine.render(out));
+        per_pattern.push(Bar::of(&buffer));
+        samples.extend_from_slice(&buffer);
+    }
+
+    Rendered {
+        samples,
+        per_pattern,
+    }
+}
+
+/// The demo's drum machine alone, on its eight grooves and the kit a new drum machine opens on.
+pub fn render_drums(demo: &Demo) -> Rendered {
+    let rack = rack_of(demo, true);
+    render_rack(&rack, demo)
+}
+
+/// The demo as it is loaded: the line and its drums through the mixer, which is what a player hears.
+pub fn render_together(demo: &Demo) -> Rendered {
+    let rack = rack_of(demo, false);
+    render_rack(&rack, demo)
+}
+
+/// A rack carrying the demo's machines — the 303 always, the drum machine unless `drums_only` — played at the demo's tempo
+/// and shuffle, with the demo's eight patterns on each.
+fn rack_of(demo: &Demo, drums_only: bool) -> Rack {
+    let mut rack = Rack::from_saved(&demo.state);
+    rack.add(DeviceKind::Drums).expect("a second machine fits");
+    if drums_only {
+        // A rack cannot be emptied, so the 303 leaves once the drum machine has joined it.
+        rack.remove(0).expect("the drum machine is the one left");
+    }
+    // The drum machine arrives on the factory kit a new device opens on; without it, it is sixteen voices of silence. The same
+    // function `main` asks once a frame, so a demo take and a first-run device cannot disagree about what a drum machine holds.
+    let drums = rack.devices().last().expect("a machine").state.clone();
+    kits::fill_if_silent(&drums, SAMPLE_RATE);
+    // A drum device has a shuffle of its own, and a demo written with one is not the demo straight.
+    drums.swing.set(demo.state.swing);
+    rack.publish();
+    rack.set_transport(Transport::Playing);
+    rack
+}
+
+/// One bar per slot, summed by the mixer: the machines read the pattern each of them owns for that slot.
+fn render_rack(rack: &Rack, demo: &Demo) -> Rendered {
+    let mut mixer = Mixer::new(SAMPLE_RATE, MAX_BLOCK, rack.bus());
+    let mut samples = Vec::new();
+    let mut per_pattern = Vec::new();
+
+    for slot in 0..8 {
+        let line: Pattern = *demo.state.bank.get(slot);
+        let groove: Pattern = demo.drums[slot];
+        for device in rack.devices() {
+            match device.kind() {
+                DeviceKind::Acid => device.state.set_pattern(Arc::new(line)),
+                DeviceKind::Drums => device.state.set_pattern(Arc::new(groove)),
+            }
+        }
+        let buffer = render_one_bar(demo.state.bpm, |out| mixer.render_mono(out));
+        per_pattern.push(Bar::of(&buffer));
+        samples.extend_from_slice(&buffer);
+    }
+
+    Rendered {
+        samples,
+        per_pattern,
+    }
+}
+
+/// One bar at this tempo, rendered in whole blocks so neither take splits one: the block arithmetic lives here and nowhere
+/// else, which is what keeps the line take and the two rack takes the same length to the sample.
+fn render_one_bar(bpm: f32, mut fill: impl FnMut(&mut [f32])) -> Vec<f32> {
+    let bar = bar_samples(bpm);
+    let mut buffer = vec![0.0; bar];
+    let mut offset = 0;
+    while offset < bar {
+        let take = (bar - offset).min(BLOCK);
+        fill(&mut buffer[offset..offset + take]);
+        offset += take;
+    }
+    buffer
+}
+
+/// One bar of audio at this tempo, rounded to a whole buffer so the render loop never splits a block.
+pub fn bar_samples(bpm: f32) -> usize {
+    let sixteenths = 60.0 / bpm / 4.0;
+    let samples = (sixteenths * Grid::Sixteenth.steps_per_bar() as f32 * SAMPLE_RATE) as usize;
+    samples.next_multiple_of(BLOCK)
+}
+
+pub fn engine_for(demo: &Demo) -> Engine {
+    let knobs = &demo.state.knobs;
+    let mut engine = Engine::new(SAMPLE_RATE);
+    // One mapping for a stored wave index: the catalogue's own, which is what a panel, a recall and a load all read it through.
+    engine.set_waveform(Waveform::from_index(usize::from(knobs.waveform)));
+    engine.set_tuning(knobs.tuning);
+    engine.set_cutoff(knobs.cutoff);
+    engine.set_resonance(knobs.resonance);
+    engine.set_env_mod(knobs.env_mod);
+    engine.set_decay(knobs.decay);
+    engine.set_accent(knobs.accent);
+    engine.set_volume(knobs.volume);
+    engine.set_bpm(demo.state.bpm);
+    engine.set_swing(demo.state.swing);
+    engine.start();
+    engine
+}
+
+/// A file name that is safe on every platform, from a demo's display name.
+pub fn file_name(name: &str) -> String {
+    name.to_lowercase()
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+        .collect::<String>()
+        .trim_matches('-')
+        .to_string()
+}

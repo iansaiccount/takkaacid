@@ -125,3 +125,55 @@ fn the_help_switch_silences_the_hints() {
         "help that is turned off must not talk: {seen:?}"
     );
 }
+
+/// The strip's cell does two jobs — a click shows that device, a drag moves it — so its help has to say both. Round 05 taught
+/// the cell the drag and left the words describing only the click, and the catalogue test alone cannot catch that: what a player
+/// reads is what the panel *paints*, which is the tooltip layer, not the table.
+#[test]
+fn the_strip_cell_says_it_drags_as_well_as_clicks() {
+    let l = acid_app::ui::layout::layout(screen());
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = PanelState::default();
+    // The strip paints a cell per device and the layout cannot know the count, so the panel declares one: a first run's rack.
+    panel.strip.cells = vec![acid_app::ui::strip::StripCell {
+        name: "ACID 1".to_string(),
+        kind: acid_app::device::DeviceKind::Acid,
+        number: 1,
+        scheme: acid_app::device::Scheme::Black,
+        running: false,
+        muted: false,
+    }];
+    let Some(cell) = acid_app::ui::layout::strip_cells(l.strip, 1)
+        .first()
+        .copied()
+    else {
+        panic!("the strip has a cell for one device");
+    };
+    let at = cell.center();
+
+    let mut seen: Vec<String> = Vec::new();
+    for step in 0..5 {
+        let events = if step == 0 {
+            vec![Event::PointerMoved(at)]
+        } else {
+            Vec::new()
+        };
+        let input = RawInput {
+            screen_rect: Some(screen()),
+            time: Some(f64::from(step)),
+            events,
+            ..Default::default()
+        };
+        let mut output = ctx.run_ui(input, |ui| draw_panel(&mut panel, &shared, ui));
+        output.textures_delta.clear();
+        seen.extend(painted_text(&output));
+    }
+
+    let help = seen
+        .iter()
+        .find(|text| text.contains("DEVICE"))
+        .unwrap_or_else(|| panic!("the strip cell showed no help; painted: {seen:?}"));
+    assert!(help.contains("Click"), "the click is not named: {help:?}");
+    assert!(help.contains("Drag"), "the drag is not named: {help:?}");
+}

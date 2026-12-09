@@ -7,7 +7,7 @@ A TB-303-style acid bass synth: a Rust audio engine and an egui/eframe panel. Tw
   Panel behaviour is tested by driving `draw_panel` through real egui frames in `rust/crates/acid-app/tests/*_live.rs`.
 
 `plans/` holds one plan per round of work, numbered, and one directory per phase: `phase 1/` is the finished rounds,
-`phase 4/` is the round in flight, `future/wishlist.md` is where an idea goes before it earns a round. Each phase directory
+`phase 9/` is the round in flight, `future/wishlist.md` is where an idea goes before it earns a round. Each phase directory
 opens with a `00-` overview that says what the phase is and which plan to take next. `EAR_TESTING.md` is how to judge the
 sound by ear.
 
@@ -142,6 +142,44 @@ compile where a decision is needed. `_` is for genuinely open input (a `u8` cont
 
 **One mapping per question.** If two functions answer "which atomic does this knob drive" or "which slot does this control
 teach", one of them is a bug waiting for a reorder. Put the mapping in the module that owns the type it produces.
+
+
+### One list per fact — the maintainability rules
+
+The rules above are the ones this repo already paid for. These are the ones the phase 9 audit found, and they exist because the code
+must be editable by a human and by an agent who has never seen it: an invariant the reader has to *remember* is an invariant an
+agent will break, silently, with a green suite. The audit and the steps that pay them down are
+[`plans/phase 9/01-the-maintainability-audit.md`](plans/phase%209/01-the-maintainability-audit.md).
+
+1. **No positional index maps.** A catalogue variant's position is `ALL.iter().position(..)`, never a `match` returning literals.
+   `Scheme::index` is the shape; the nine `match`es beside a `ALL` that restate its order are the bug.
+2. **If two lists must agree, one emits the other.** A `(variant, data…)` table emits the enum, `ALL` and the lookup together, or
+   the data is attached to the variant and `ALL` is derived. A `const` array paired to `ALL` by position and guarded by a comment is
+   not a table.
+3. **No `==` on a catalogue enum.** Comparing variants is a `match`, written out, so a new variant fails to compile where a decision
+   is owed. `if kind == DeviceKind::Acid` is the no-`_`-arm rule with the compile error removed.
+4. **"Appended, so no position moves" is a bug report, not a design note.** It says a position is load-bearing. Derive the position,
+   or pin the contract in bytes with a test — `Drum`'s bit layout is a save-file fact and is pinned as one.
+5. **A test may not pin a position.** `assert_eq!(Control::ALL[15], Control::Tooltips)` tests the duplication, not the behaviour.
+   Assert the relation (`for_knob(Knob::Waveform) == Control::Waveform`) or the content (titles distinct, ASCII, three words).
+6. **One enum per axis.** Two enums over the same variants — `Request`/`Action`, `Kind`/`Door`, `Shortcut`/`TapeKey` — is a hand-kept
+   second list with a renaming `match` between them. One of them becomes an accessor on the other.
+7. **Append-only is not a design.** See rule 4. A comment that explains why an entry must go last is a refactor waiting; if the order
+   is a format contract, a test says so in values.
+8. **A failure the player can cause is a `notice`.** `eprintln!` is for the developer and a GUI player never sees it; a silent
+   `let _ =` on a write is a save that can be lost. `PanelState::notice` is the one channel to the player.
+9. **A `pub fn` has a caller.** Dead `pub` is a second answer waiting to drift: `cc::mapping_lines` was written to generate the help
+   card, the card hard-coded instead, and the copy can now disagree with the map.
+10. **A magic number beside a catalogue is that catalogue's length.** `("knob", 7)`, `[0.5; 7]`, `&ALL[40..49]` — write
+    `Knob::ALL.len()` or a name, and an `egui::Id` that a drag is routed by counts as behaviour.
+11. **One test harness.** `rust/crates/acid-app/tests/common/mod.rs` owns `screen`, `click`, `run_on`, `painted_text` and the card
+    helpers; a test file that declares its own `fn screen()` is a second geometry, and eight copies of the `Shape::Text` walker are
+    eight chances for a test to read a different panel from the one the player sees.
+12. **A frame function reads as an outline.** `main`'s `logic` is a few hundred lines of unrelated drains today; a reader has to
+    hold the frame order in their head. Extract the drains into named methods and leave the order visible in one screen.
+
+When you touch a file that breaks one of these, fix the instance you touched or record in the plan's `## Progress` why it stands.
+A new catalogue, a new `index()`, a new `pub fn` with no caller and a new test harness copy are all findings a reviewer will raise.
 
 **Test behaviour through the panel.** A panel feature gets a test in `rust/crates/acid-app/tests/*_live.rs` that pushes
 egui `RawInput` frames through `draw_panel` and asserts on the `SharedState` or the `PanelState` — not on a private helper.

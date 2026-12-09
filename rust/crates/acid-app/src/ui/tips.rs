@@ -71,7 +71,7 @@ pub enum Control {
     Pattern,
     /// The AUTOSAVE switch in the settings card: whether the session saves itself.
     Autosave,
-    /// A device's cell in the strip: put that device on the panel.
+    /// A device's cell in the strip: put that device on the panel, or drag it to another slot.
     DeviceCell,
     /// That cell's MUTE key.
     DeviceMute,
@@ -475,7 +475,7 @@ const TIPS: [Tip; 67] = [
     },
     Tip {
         title: "DEVICE",
-        what: "Puts that device on the panel: its knobs, its pattern and the step you were editing.",
+        what: "Click: that device on the panel, with its knobs, its pattern and the step you were editing. Drag: move it to another slot in the rack.",
         shortcut: Some("ctrl + 1..4: the same, from the keyboard"),
     },
     Tip {
@@ -1030,6 +1030,29 @@ mod tests {
             Control::for_door(Door::Song),
             Control::SongCopy,
             "SAVE A COPY is the song's second key, not a door"
+        );
+    }
+
+    #[test]
+    fn the_strip_cell_says_both_things_it_does() {
+        // The cell has two senses since round 05 — a click shows the device, a drag moves it — and a help that names one of
+        // them is the half-truth round 06's premise is against. The drag has no key, so the shortcut stays the click's.
+        let cell = Control::DeviceCell.tip();
+        assert_eq!(cell.title, "DEVICE");
+        assert!(
+            cell.what.contains("Click"),
+            "the click is not named: {}",
+            cell.what
+        );
+        assert!(
+            cell.what.contains("Drag"),
+            "the drag is not named: {}",
+            cell.what
+        );
+        assert_eq!(
+            cell.shortcut,
+            Some("ctrl + 1..4: the same, from the keyboard"),
+            "ctrl + 1..4 and the click are the same job; the drag has no key"
         );
     }
 }
