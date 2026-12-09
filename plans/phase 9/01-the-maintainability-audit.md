@@ -241,8 +241,9 @@ the existing tests are the proof. **Behaviour** = a new test comes with it.
   nine hand-written `index()` matches (`Drum`'s sixteen arms included), `settings::Request`/`Action`, `theme::ROWS`'s positional
   pairing, the three `*_path`/`save_*`/`delete_*` families, the two `eprintln!` save arms and the silent `let _ = persist::save`,
   `mapping_lines`'s missing caller, `("knob", 7)`, and 21 test files with their own `fn screen()`.
-- **No step is started.** The player asked for the review, the plan and the standard; the steps are for a session that has read them,
-  and a refactor begun before the plan was read would be the thing this plan exists to prevent.
+- **Steps 1, 2, 3, 4 and 6 are done; step 5 is not started.** The player asked for steps 1–6 on one branch; five landed and the sixth is
+  the mechanical test-harness sweep, recorded here rather than rushed. Each step below is one commit on `phase-9-steps-1-6`, gates green
+  (85 test targets, clippy `-D warnings`, `fmt --check`) and the guide untouched (`guide: ok`).
 - **The standard is in `AGENTS.md`**, under *One list per fact — the maintainability rules*, twelve checkable rules each tied to the
   finding it comes from. That is where the next session looks, so the phase rests on it and not on this file being read.
 - **No guide page moves and none should**: nothing here is a behaviour a player sees, so `./docs/guide/check.sh` is expected to stay
@@ -250,3 +251,31 @@ the existing tests are the proof. **Behaviour** = a new test comes with it.
 - **Two claims in the audit were wrong and were corrected before this plan was written**, which is why every line here was checked:
   the reviewer's `ui/mod.rs` quotes needed the fully-qualified `crate::device::DeviceKind::Acid` to grep, and its `Drum::index` line
   numbers sit on the arm list rather than the function head. The findings stand; the pointers are now exact.
+- **Step 1 — the nine `index()`s (C3).** Each is now `Self::ALL.iter().position(..)`, the shape `Scheme::index` already used: 63 arms
+  gone, and no literal to renumber. The one that matters is `Drum`, whose index *is* the bit layout of a saved step's `hits` and
+  `accents`: `tests/drums.rs` now pins the sixteen bits in values (Kick = 1 … Shaker = 0x8000) and the wave numbers in
+  `tests/waveform.rs`, so a reorder fails instead of quietly re-meaning every saved pattern. Mutation check: swapping two entries in
+  `Drum::ALL` fails with `Snare is not bit 1`. **Ruling:** the derived `expect("every … is in ALL")` is the same provably-dead panic
+  `Scheme::index` already carried, not a new failure mode — a variant not in `ALL` cannot exist, and the bit test proves the two agree.
+- **Step 2 — `settings::Action` (I1).** Deleted with `action()`; `main` matches `Request` directly, as it already did for
+  `device::Request`. The mapping test went with it, because the guarantee it stood in for is now the compile error on an unhandled
+  `Request`. **Ruling:** the deleted test asserted the mapping that no longer exists; the exhaustive match is stronger and free.
+- **Step 3 — a theme row carries its scheme (I7).** All 21 rows name their own scheme, `build` looks the row up by it, and the four
+  tests that read `Scheme::ALL[index + 1]` read `row.scheme` instead. Mutation check: giving a row another row's scheme fails three
+  tests with `VinylNoir has two rows`.
+- **Step 4 — one card face, one key frame (I9, I10, M1, M2).** Seven card faces and two key frames are `theme::raised_face`,
+  `theme::key_face` and `theme::key_ring`; a corner is changed in one place. `WINDOW_SIZE` derives from `DESIGN_SIZE` and the
+  duplicated doc line is gone. VOLUME's drag id is `("knob", "volume")`. **Ruling:** no test was written for the id, because with
+  seven tone knobs `("knob", 7)` cannot collide today — the bug was latent for an eighth, so the fix is by construction and a test
+  would have been theatre. Cost if wrong: an eighth knob re-introducing a numeric id would not be caught by a test, which is why
+  `AGENTS.md` rule 10 names it.
+- **Step 6 — the tip is part of the control (C1).** `ui/tips.rs` is one `catalogue!` invocation: the enum, `ALL` and `tip()` are
+  generated from it, and `TIPS` no longer exists. The transcription is **proved rather than trusted**: all 67 entries' title, what and
+  shortcut were compared string for string against the old four lists (67 before, 67 after, zero mismatches, each sentence once in the
+  file). Five positional tests are gone (`ALL[15]`, `ALL[22]`, `ALL[40..49]`, `ALL[49..]`, three `len() == 67` pins) and what replaced
+  them pins content and relations: no duplicate, every entry answers, every knob slot names its own control, every card key names its
+  document. `ALL` is now a `&'static [Control]`, which is why two loops bind `&control`. The harness before/after check is repeatable:
+  the generator and the verifier are recorded in this session's scratch, and the acceptance is the diff showing only moves.
+- **Step 5 — not started.** `tests/common/mod.rs` gains `screen`/`design_screen`/`click`/`press`/`run_on`/`painted_text` first, then the
+  21 test files lose their copies three or four at a time. It is mechanical and independent of steps 1–4 and 6, which is why stopping
+  here leaves the tree consistent: nothing half-converted exists, and every file still compiles and passes as it did.
