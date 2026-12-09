@@ -276,9 +276,33 @@ the existing tests are the proof. **Behaviour** = a new test comes with it.
   them pins content and relations: no duplicate, every entry answers, every knob slot names its own control, every card key names its
   document. `ALL` is now a `&'static [Control]`, which is why two loops bind `&control`. The harness before/after check is repeatable:
   the generator and the verifier are recorded in this session's scratch, and the acceptance is the diff showing only moves.
-- **Step 5 — not started.** `tests/common/mod.rs` gains `screen`/`design_screen`/`click`/`press`/`run_on`/`painted_text` first, then the
-  21 test files lose their copies three or four at a time. It is mechanical and independent of steps 1–4 and 6, which is why stopping
-  here leaves the tree consistent: nothing half-converted exists, and every file still compiles and passes as it did.
+- **Step 5 — the harness (I8).** `tests/common/mod.rs` now owns `screen()`, `design_screen()`, `run_frame`, `run_on`, `run_in`, `click`,
+  `click_with`, `click_in`, `press`, `release` and a `pub` `painted_text`. No test file assembles a `RawInput` any more, and none
+  declares its own window: the last `RawInput {` in `tests/` is inside `common`. Six commits, one per group of files, gates green
+  between each (85 targets, clippy `-D warnings`, `fmt --check`, `guide: ok`; no assertion changed, and every file's test count is
+  the same before and after).
+  **Step 5.3 — which window each file declares, which was the accident worth recording.** The plan's audit said "980×560 in twelve
+  files and 980×670 in seven"; counted against the tree it was **nine at 560, eleven at the design size, one built as a `RawInput`**:
+  560 — `clear_live`, `dismiss_live`, `modal_live`, `notice_live`, `save_live`, `selection_live`, `settings_live`,
+  `step_mode_live`, `tips_live`; 980×670 as a literal — `device_card_live`, `devices_live`, `displays_live`, `tape_live`,
+  `tape_symbols_live`; 980×670 via `theme::DESIGN_SIZE` — `drum_live`, `duplicate_live`, `grid_live`, `kits_live`, `learn_live`,
+  `playhead_live`; and `learn_highlight_live` returned a `RawInput` claiming to be a `screen()`. **Six more files spelled it
+  `window()`**: `keys_live`, `knob_live`, `live_edit`, `pickup_live`, `transport_live` at 560 and `perform_live` at **980×640**, a
+  third size with no comment saying why. Every one is now `common::screen` or `common::design_screen`, and `perform_live`'s extra
+  80 points are gone — its seven tests are green at 560, so the 640 was never load-bearing.
+  **Ruling:** a file that paints at the design size keeps a one-line `run` and `click` that pass `screen()` (aliased to
+  `design_screen`) into `common::run_frame`/`click_in`; `common` owns the frames, the file owns which window they are laid out in.
+  The alternative — putting the rect in every call site — is a hundred-line mechanical diff in each of eleven files for the same
+  meaning. Cost if wrong: a fourth geometry would arrive as another alias rather than as a new copy, and a reviewer counting
+  `fn click(` still sees twelve of them, one line each.
+  **Ruling:** `grid_live`'s click stays two frames rather than `common::click`'s three — the pointer arrives and presses in the same
+  frame, which is the press that file exists to survive. Cost if wrong: if egui's routing changed, that file would stop testing the
+  hazard it names; the doc comment beside it says so.
+  **What was left alone, deliberately:** the `Shape::Text` walkers that carry more than the words — a colour (`drum_live`), a
+  position (`displays_live`, `tape_live`, `transport_live`, `grid_live::texts`), a width (`notice_live`) — stay per-file because
+  `painted_text` answers the words alone. The five that were `painted_text` under another name (`banks_live::frame_text`,
+  `help_live::strings`, `grid_live::said`, `device_card_live::strings`, `kits_live::said`, `settings_live`/`tips_live` copies) are
+  gone.
 
 ### Branch review — a subagent that wrote none of it
 
