@@ -94,6 +94,15 @@ catalogue! {
     Mix => Tip { title: "MIX", what: "Swaps the knobs, the performance row and the step keys for the console: four strips and a master.", shortcut: None },
     MixFader => Tip { title: "MIX FADER", what: "The machine's own VOLUME, seen from the console: drag up for louder, down for quieter.", shortcut: None },
     MixMute => Tip { title: "MIX MUTE", what: "Silences this strip. A muted strip stops feeding its reverb; the tail already in the room keeps ringing.", shortcut: None },
+    /// The mixer's own controls. The two send knobs, the tap they are taken at, and the two reverb sections: nine entries for
+    /// the console's fourteen controls, because a row of three knobs and its `ON` key are one section with one explanation.
+    MixPan => Tip { title: "MIX PAN", what: "Where this strip sits in the image: left, centre or right. Centre is unity in both channels, so a song that never moved it sounds as it did.", shortcut: None },
+    MixVerbSend => Tip { title: "MIX SEND", what: "How much of this strip goes into its own reverb. The reverb is fully wet, so this knob is the mix.", shortcut: None },
+    MixGlobalSend => Tip { title: "MIX GLOBAL SEND", what: "How much of this strip goes into the rack's shared reverb, taken after the fader and the mute.", shortcut: None },
+    MixVerbPre => Tip { title: "MIX PRE/POST", what: "Where the track send is taken: PRE is before the fader and the mute, so a muted strip still feeds its reverb; POST follows both.", shortcut: None },
+    MixTrackReverb => Tip { title: "TRACK REVERB", what: "The selected strip's own room: SIZE for how long it rings, DAMP for how dark, PRE-DELAY to set the tail back from the note, and ON to switch it off.", shortcut: None },
+    MixGlobalReverb => Tip { title: "GLOBAL REVERB", what: "One room for every strip, fed by each one's GLOBAL send: SIZE, DAMP and PRE-DELAY as the track's, and ON to switch it off.", shortcut: None },
+    MixMaster => Tip { title: "MIX MASTER", what: "The whole rack's output level, after every strip and both reverbs and before the ceiling: drag up for louder, down for quieter.", shortcut: None },
     Stop => Tip { title: "STOP", what: "Stops the transport and returns to the first step.", shortcut: None },
     TempoDown => Tip { title: "TEMPO -", what: "One BPM slower.", shortcut: Some("shift+down arrow: one BPM slower") },
     TempoUp => Tip { title: "TEMPO +", what: "One BPM faster.", shortcut: Some("shift+up arrow: one BPM faster") },

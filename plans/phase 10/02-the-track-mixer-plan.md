@@ -1103,4 +1103,34 @@ git add -A && git commit -m "docs(guide): the mixer, its two sends, and the fold
     the harness's own threads can allocate inside the measurement window. A pre-existing flake, not this branch's; recorded
     rather than papered over. Cost if wrong: a real audio-path allocation could hide behind the same signature, so the next time
     it fails it should be re-run alone first and only then chased.
+- **Task 9 — the sends, the PRE/POST key, and the reverb band.** Done. `StripRects` grew `verb`, `global`, `pre` and `post`, and the
+  strip was re-stacked into one 262 px ladder (name, fader + meter, `PAN`, the two sends, the tap pair, `MUTE`); `band_rects` and
+  `BandRects` are the reverb band's geometry — two rows, each a heading, `SIZE` `DAMP` `PRE-DELAY` and `ON`; `mixer_panel` gained
+  `Send` (one enum, one match, so the two send knobs cannot be wired to each other's atomic), `VerbKnob`, `VerbParams` (implemented
+  by `SharedState`, by `GlobalMix`, and by `NoVerb` for the panel's first frame) and `paint_key` (one keycap for `PRE`, `POST`,
+  `MUTE` and both `ON` keys). The track row draws the **selected** strip's reverb and its heading carries that strip's name.
+  **Tests**, all in `tests/mixer_live.rs`: `the_send_knobs_write_their_atomics_and_pre_post_is_one_switch` (PRE sets `verb_pre`,
+  POST clears it, a `VERB` drag writes `verb_send` and not `global_send`, a `GLB` drag writes `global_send`) and
+  `the_reverb_band_names_the_selected_strip_and_its_keys_flip_their_atomics` (`TRACK REVERB`, `GLOBAL REVERB` and the strip's name
+  painted; the two `ON` keys flip two different atomics; the two rows' `SIZE` knobs write two different reverbs), plus the tip list
+  grown to nine. **Watched RED:** `cannot find function band_rects`, `no field pre`/`post`/`verb`/`global`, then the missing tips.
+  **Rulings, with their cost:**
+  - **T9a — the strip's rows were re-stacked.** Task 8's column put `PAN` at 200…234 and `MUTE` at 222…252, overlapping by 12 px;
+    the mute won the overlap because it was hit-tested last. Sends have to live in the same 262 px, so the ladder is now
+    name 6…22, fader 30…140, `PAN` 144…180, sends 184…218, `PRE`/`POST` 222…238, `MUTE` 242…258. Cost if wrong: a control one
+    row lower than the design's sketch, and no two hit areas overlapping.
+  - **T9b — a knob's clamp comes from what it writes, not from its caption.** `knob_cell` decided `PAN`'s −1…1 range by testing
+    `label == "PAN"`, a second mapping between a control and its range keyed on a string; `KnobSource` now answers `range()` and
+    the caption is only painted. Cost if wrong: a knob whose source lies about its range would be clamped wrongly — which the
+    drag tests in `tests/mixer_live.rs` and the reverb's own ranges (`0…1`) both pin.
+  - **T9c — one tip per reverb row, and a `MixMaster` the plan did not name.** The plan offered one entry per reverb (or four);
+    one per row is what reads best, since `SIZE`, `DAMP`, `PRE-DELAY` and `ON` are one section. `MIX MASTER` joined them because
+    the master fader is a control the pointer can land on and every such control has words (`AGENTS.md`), and the strip's own
+    click borrows `DeviceCell`'s tip: it is the same `Select` request.
+  - **T9d — the help card carries three mixer lines, not four.** Four did not fit at 0.65× (437.97 px against 430.3), and the
+    card's fit is a test. The three that stayed name the swap, the strip, and the tap: `PRE/POST`'s meaning and the reverb
+    vocabulary are the tips' and the book's job.
+  - **The book moved: `help-card.png` was retaken**, the documented way, because three of its lines are new. `img/README.md` has
+    the session and the row. `switches.png` is stale for Task 8's eighth key and is retaken with the mixer's own picture in
+    Task 11 — recorded here so it is not lost.
 

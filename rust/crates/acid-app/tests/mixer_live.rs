@@ -3,6 +3,7 @@
 mod common;
 
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 
 use acid_app::device::GlobalMix;
 use acid_app::state::SharedState;
@@ -54,6 +55,11 @@ fn drag_knob(ctx: &Context, panel: &mut PanelState, shared: &SharedState, at: Po
 /// The mixer's geometry at the design size, which is where 183 px is 183 px.
 fn strips_area() -> eframe::egui::Rect {
     layout::mixer_areas(layout::layout(design_screen()).knobs.area).strips
+}
+
+/// The reverb band's geometry, likewise at the design size.
+fn upper_band() -> eframe::egui::Rect {
+    layout::mixer_areas(layout::layout(design_screen()).knobs.area).band
 }
 
 #[test]
@@ -266,11 +272,151 @@ fn the_master_fader_drag_writes_the_global_master() {
 }
 
 #[test]
+fn the_send_knobs_write_their_atomics_and_pre_post_is_one_switch() {
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = PanelState {
+        mixer: true,
+        states: vec![Arc::clone(&shared)],
+        ..PanelState::default()
+    };
+    let strips = ui::mixer_panel::strip_rects(strips_area(), 1);
+    let strip = &strips[0];
+    // The PRE / POST pair is one switch: clicking PRE sets `verb_pre`, clicking POST clears it.
+    common::click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        strip.pre.center(),
+        Modifiers::NONE,
+    );
+    assert!(
+        shared.verb_pre.load(Ordering::Relaxed),
+        "PRE is the strip's pre-fader send"
+    );
+    common::click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        strip.post.center(),
+        Modifiers::NONE,
+    );
+    assert!(!shared.verb_pre.load(Ordering::Relaxed));
+    // Each send is a drag on its own atomic: the strip has two places to go, and one knob cannot write the other's.
+    let verb = shared.verb_send.get();
+    let global = shared.global_send.get();
+    drag_knob(&ctx, &mut panel, &shared, strip.verb.center(), -30.0);
+    assert!(
+        shared.verb_send.get() > verb,
+        "the VERB knob writes the track send"
+    );
+    assert_eq!(shared.global_send.get(), global, "and not the global one");
+    drag_knob(&ctx, &mut panel, &shared, strip.global.center(), -30.0);
+    assert!(
+        shared.global_send.get() > global,
+        "the GLB knob writes the global send"
+    );
+}
+
+#[test]
+fn the_reverb_band_names_the_selected_strip_and_its_keys_flip_their_atomics() {
+    let ctx = Context::default();
+    let global = Arc::new(GlobalMix::default());
+    let shared = SharedState::new();
+    let mut panel = PanelState {
+        mixer: true,
+        states: vec![Arc::clone(&shared)],
+        global: Arc::clone(&global),
+        ..PanelState::default()
+    };
+    panel.strip.cells = vec![ui::strip::StripCell {
+        name: "ACID 1".to_string(),
+        kind: acid_app::device::DeviceKind::Acid,
+        number: 0,
+        scheme: acid_app::device::Scheme::Black,
+        running: false,
+        muted: false,
+    }];
+    let words = painted_text(&run_frame(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        vec![],
+    ));
+    assert!(
+        words.iter().any(|line| line == "TRACK REVERB"),
+        "the band names its section"
+    );
+    assert!(words.iter().any(|line| line == "GLOBAL REVERB"));
+    assert!(
+        words.iter().any(|line| line == "ACID 1"),
+        "and the strip the track reverb belongs to"
+    );
+    let band = ui::mixer_panel::band_rects(upper_band());
+    // The two ON keys are different switches: the track's is this strip's, the global's is the rack's one mix.
+    let track = shared.reverb_on.load(Ordering::Relaxed);
+    common::click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        band.track_on.center(),
+        Modifiers::NONE,
+    );
+    assert_ne!(
+        shared.reverb_on.load(Ordering::Relaxed),
+        track,
+        "the track key is this strip's"
+    );
+    let rack = global.reverb_on.load(Ordering::Relaxed);
+    common::click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        band.global_on.center(),
+        Modifiers::NONE,
+    );
+    assert_ne!(
+        global.reverb_on.load(Ordering::Relaxed),
+        rack,
+        "the global key is the rack's"
+    );
+    // And the two rows' knobs drive two different reverbs: a SIZE sweep on the track's leaves the global one alone.
+    drag_knob(&ctx, &mut panel, &shared, band.track_size.center(), -30.0);
+    assert!(
+        shared.reverb_size.get() > 0.5,
+        "the track row's SIZE writes this strip's reverb: {}",
+        shared.reverb_size.get()
+    );
+    assert_eq!(
+        global.reverb_size.get(),
+        0.5,
+        "and leaves the global reverb's own SIZE where it was"
+    );
+    drag_knob(&ctx, &mut panel, &shared, band.global_size.center(), -30.0);
+    assert!(
+        global.reverb_size.get() > 0.5,
+        "the global row's SIZE writes the shared reverb: {}",
+        global.reverb_size.get()
+    );
+}
+
+#[test]
 fn every_mixer_control_explains_itself() {
     for control in [
         tips::Control::Mix,
         tips::Control::MixFader,
+        tips::Control::MixPan,
         tips::Control::MixMute,
+        tips::Control::MixVerbSend,
+        tips::Control::MixVerbPre,
+        tips::Control::MixGlobalSend,
+        tips::Control::MixTrackReverb,
+        tips::Control::MixGlobalReverb,
     ] {
         let tip = control.tip();
         assert!(!tip.title.is_empty(), "{control:?} has no title");
