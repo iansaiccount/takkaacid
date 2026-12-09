@@ -3,16 +3,30 @@
 //! The rule for this phase is that nothing needs a manual, so the card is written in the panel's own words:
 //! short, ASCII, and short enough to fit at 0.65x scale.
 
+use std::sync::LazyLock;
+
 use eframe::egui::{Align2, Painter, Pos2, Rect};
 
 use super::theme;
 
+/// The card's line budget, in characters at 1x. A longer line runs out of the card at 0.65x, so the controller lines the
+/// map emits are wrapped to it and the plain-ASCII test below holds every line to it.
+pub const HELP_LINE_MAX: usize = 64;
+
 /// Four sections: what the step keys do, what the keyboard does, what MIDI does, and the small print.
-pub fn help_sections() -> [(&'static str, &'static [&'static str]); 4] {
-    [
+///
+/// The controller lines inside `MIDI` are `cc::mapping_lines` rather than a copy of the map: the card is the only manual,
+/// and a copy typed beside the map is the copy that goes stale. The prose around them is the card's own.
+pub fn help_sections() -> &'static [(&'static str, Vec<String>)] {
+    static SECTIONS: LazyLock<Vec<(&'static str, Vec<String>)>> = LazyLock::new(build_sections);
+    &SECTIONS
+}
+
+fn build_sections() -> Vec<(&'static str, Vec<String>)> {
+    vec![
         (
             "STEPS",
-            &[
+            written(&[
                 "click: select the step",
                 "ctrl+click: note on or off",
                 "shift+click: accent (louder, brighter)",
@@ -21,11 +35,11 @@ pub fn help_sections() -> [(&'static str, &'static [&'static str]); 4] {
                 "double click: clear the step",
                 "CLEAR: empty the pattern (twice)",
                 "a dim slide leads into a rest, so it cannot glide",
-            ],
+            ]),
         ),
         (
             "KEYBOARD",
-            &[
+            written(&[
                 "A W S E D F T G Y H U J K: play notes",
                 "Z / X: computer keyboard octave down / up",
                 "SPACE: play or pause, same as PLAY / PAUSE",
@@ -46,22 +60,12 @@ pub fn help_sections() -> [(&'static str, &'static [&'static str]); 4] {
                 "Ctrl+1..4: pick the device the panel shows",
                 "Ctrl+C / Ctrl+V: copy or paste the pattern",
                 "hover to read a control; tooltips and autosave are in settings",
-            ],
+            ]),
         ),
-        (
-            "MIDI",
-            &[
-                "MIDI in: notes play over the pattern",
-                "F2: MIDI IN in the settings card chooses the input port",
-                "clock: tempo follows a 24 ppqn source",
-                "CC 20 waveform, 3 tuning, 5 accent, 7 volume",
-                "CC 21 pattern, 71 resonance, 72 tempo, 73 swing",
-                "CC 74 cutoff, 75 decay, 76 env mod",
-            ],
-        ),
+        ("MIDI", midi_section()),
         (
             "NOTES",
-            &[
+            written(&[
                 "the top strip names the song; F2 or the gear opens settings",
                 "settings: tooltips, autosave, MIDI in, sound out",
                 "each device is one voice: MIDI and the keyboard share it",
@@ -71,9 +75,26 @@ pub fn help_sections() -> [(&'static str, &'static [&'static str]); 4] {
                 "saved on exit; AUTOSAVE writes as you go",
                 "BANKS: new, save, save a copy, import, export, load, delete",
                 "LEARN: press it, click a knob, move a fader",
-            ],
+            ]),
         ),
     ]
+}
+
+/// The card's prose, as the owned lines the controller lines join when the card is built.
+fn written(lines: &[&str]) -> Vec<String> {
+    lines.iter().map(|line| (*line).to_string()).collect()
+}
+
+/// The MIDI section: what the port and the clock are, then the factory map itself, so the numbers and the words on the
+/// card are the ones the app listens to.
+fn midi_section() -> Vec<String> {
+    let mut lines = written(&[
+        "MIDI in: notes play over the pattern",
+        "F2: MIDI IN in the settings card chooses the input port",
+        "clock: tempo follows a 24 ppqn source",
+    ]);
+    lines.extend(crate::midi::cc::mapping_lines(HELP_LINE_MAX));
+    lines
 }
 
 /// How many lines the card has, headings excluded.
@@ -129,7 +150,7 @@ pub fn paint_help(painter: &Painter, panel: Rect, scale: f32) {
             painter.text(
                 Pos2::new(left, y),
                 Align2::LEFT_TOP,
-                line,
+                line.as_str(),
                 theme::legend(body_size),
                 theme::BLACK.text,
             );
@@ -148,7 +169,7 @@ mod tests {
         let text: String = help_sections()
             .iter()
             .flat_map(|(_, lines)| lines.iter())
-            .copied()
+            .map(|line| line.as_str())
             .collect::<Vec<_>>()
             .join("\n");
         for needle in [
@@ -194,16 +215,18 @@ mod tests {
         for (_, lines) in help_sections() {
             for line in lines {
                 assert!(line.is_ascii(), "non-ascii help line: {line}");
-                assert!(line.len() <= 64, "help line too long: {line}");
+                assert!(line.len() <= HELP_LINE_MAX, "help line too long: {line}");
             }
         }
     }
 
     #[test]
-    fn every_cc_mapping_is_documented() {
-        let midi: String = help_sections()[2].1.join("\n");
-        for (cc, _) in crate::midi::cc::mapped() {
-            assert!(midi.contains(&cc.to_string()), "CC {cc} is undocumented");
+    fn the_card_draws_the_controller_lines_the_map_emits() {
+        // Generated, not copied. Pinning the mapping number alone would let two swapped faders pass; pinning the emitted
+        // lines is what says the card is the map rather than a copy of it.
+        let midi = &help_sections()[2].1;
+        for line in crate::midi::cc::mapping_lines(HELP_LINE_MAX) {
+            assert!(midi.contains(&line), "the card does not draw {line:?}");
         }
     }
 

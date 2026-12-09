@@ -122,7 +122,9 @@ fn text_rects(output: &FullOutput) -> Vec<(String, Rect)> {
 fn the_painted_card_stays_inside_its_rect_at_every_scale() {
     let card_words: Vec<&str> = help::help_sections()
         .iter()
-        .flat_map(|(heading, lines)| std::iter::once(*heading).chain(lines.iter().copied()))
+        .flat_map(|(heading, lines)| {
+            std::iter::once(*heading).chain(lines.iter().map(|line| line.as_str()))
+        })
         .collect();
     let mut painted = 0;
     for scale in [0.65f32, 1.0, 1.6] {

@@ -367,11 +367,13 @@ What was done, in one commit on top:
   window it hovers is the caller's (the device card and the kit browser hover at the design size) and folding it into a
   module-level choice is the geometry duplication this step deleted.
 
-### Steps 7–10 — the session after the merge
+### Steps 7–12 — the sessions after the merge
 
 PR **#24** (`phase-9-steps-1-6` → `phase-9-maintainability`) merged as **c940684**, so steps 1–6 are on the phase branch. Steps 7,
 8 and 9 are on `phase-9-steps-7-10`, rebased onto that merge, gates green on each commit (85 targets, clippy `-D warnings`,
-`fmt --check`, `guide: ok`).
+`fmt --check`, `guide: ok`). PR **#25** (`phase-9-steps-7-10` → `phase-9-maintainability`) then merged as **4fcd587**, so steps
+7–9 are on the phase branch with the review's fixes in; steps 10–12 are on `phase-9-steps-10-12`, stacked off that merge so
+none of this work can appear in #25's diff as a deletion.
 
 - **Step 7 — one library for documents (I3).** `persist::Library { dir, noun }` owns what a song, a bank and a rack had each
   written out: `path`, `list`, `bytes`, `load<T>`, `save<T>`, `delete`, `free_name`. `Library::SONGS`/`BANKS`/`RACKS` carry their
@@ -417,8 +419,28 @@ PR **#24** (`phase-9-steps-1-6` → `phase-9-maintainability`) merged as **c9406
   `a_demo_draws_the_song_s_strip_because_it_has_no_file_of_its_own` and `every_chip_draws_the_strip_of_a_kind_it_lists`
   (ui/banks.rs). Mutation checks, each watched fail and then reverted: `SeekForward` answering `TapeKey::Back`;
   the `DEMOS` chip answering `Kind::Song`; `Kind::Demo.save_id()` answering `"demo-save"`.
-- **PR #25 merged** as **4fcd587**, so steps 7–9 are on the phase branch with the review's fixes in. Steps 10, 11 and 12 are
-  on `phase-9-steps-10-12`, stacked off that merge so none of this work appears in #25's diff.
+- **Step 11 — the help card is generated (I6).** `help_sections()` no longer holds a copy of the map: the `MIDI` section's controller
+  lines are `cc::mapping_lines(help::HELP_LINE_MAX)`, built from `mapped()` with a new `CcTarget::word()` giving each control the
+  lowercase word the card prints ("cutoff", "env mod"). `mapping_lines` is kept, with this caller and no other, and its contract
+  changed from one debug line per controller (`CC 74: Cutoff`) to the wrapped lines the card draws: `CC 20 waveform, 3 tuning,
+  74 cutoff, 71 resonance, 76 env mod` then `75 decay, 5 accent, 7 volume, 72 tempo, 21 pattern, 73 swing`. The sections are owned
+  data now (`Vec<String>` behind a `LazyLock`), because a generated line is not `'static`; `help_sections()` still returns one
+  reference, so the painter, the height formula and the line count read the same value.
+  **Ruling — the prose stays typed; only the map is generated.** The three lines above the controllers ("MIDI in…", the `F2` port
+  line, the clock) are the card's words about things the map does not know, and generating them would mean inventing a catalogue
+  for prose. Cost if wrong: a sentence about the port can still go stale — the numbers and their words cannot.
+  **Ruling — the book's controller table stays hand-typed.** `20-reference.md` lists the same eleven pairings. It cannot be
+  generated (the book has no page builder the code can call), and pinning eleven rows in `check.sh` would make a third hand-kept copy of
+  the map — the thing this phase deletes. Recorded for the next audit rather than fixed here; the card, which is what the player
+  reads in the app, is now the map.
+  Tests: `the_card_draws_the_controller_lines_the_map_emits` (ui/help.rs) — mutation check: deleting `lines.extend(..)` failed it
+  naming the absent line; `the_help_lines_hold_every_controller_once_and_fit_the_card` (midi/cc.rs) — mutation check: dropping the
+  wrapping's last line failed it on `75 decay must be named once`. A swapped number in `factory_cc` is no longer a defect the card
+  can miss: by construction the card *is* the map, so both move together, which is the finding paid down rather than guarded.
+  **The picture moved with it**: the section went from three hand-typed lines to two emitted ones, so
+  `docs/guide/src/img/help-card.png` was retaken on a fresh `Xvfb :92 -screen 0 2000x1400x24` (`getdisplaygeometry` said
+  `2000 1400` before the launch, `getwindowgeometry` said `1960x1340`), and its row and session log in `img/README.md` were updated
+  in the same commit.
 - **The branch review of steps 7–9 has not been done yet.** `AGENTS.md` does not let a PR open without it, so the branch is pushed
   and no pull request is open until a reviewer that wrote none of it has read it.
 - **The branch review of steps 7–9** (a subagent that wrote none of it; the whole `c940684..71538fb` diff against this plan and
