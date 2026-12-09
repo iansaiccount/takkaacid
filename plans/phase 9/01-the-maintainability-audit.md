@@ -372,8 +372,9 @@ What was done, in one commit on top:
 PR **#24** (`phase-9-steps-1-6` → `phase-9-maintainability`) merged as **c940684**, so steps 1–6 are on the phase branch. Steps 7,
 8 and 9 are on `phase-9-steps-7-10`, rebased onto that merge, gates green on each commit (85 targets, clippy `-D warnings`,
 `fmt --check`, `guide: ok`). PR **#25** (`phase-9-steps-7-10` → `phase-9-maintainability`) then merged as **4fcd587**, so steps
-7–9 are on the phase branch with the review's fixes in; steps 10–12 are on `phase-9-steps-10-12`, stacked off that merge so
-none of this work can appear in #25's diff as a deletion.
+7–9 are on the phase branch with the review's fixes in. Steps 10–12 were built on `phase-9-steps-10-12`, stacked off that merge so
+none of the work could appear in #25's diff as a deletion, and that branch merged as **9346916** (PR #26) with its own review's two
+fixes in — so all thirteen steps are on `phase-9-maintainability`.
 
 - **Step 7 — one library for documents (I3).** `persist::Library { dir, noun }` owns what a song, a bank and a rack had each
   written out: `path`, `list`, `bytes`, `load<T>`, `save<T>`, `delete`, `free_name`. `Library::SONGS`/`BANKS`/`RACKS` carry their
