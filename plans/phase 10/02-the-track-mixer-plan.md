@@ -912,5 +912,37 @@ git add -A && git commit -m "docs(guide): the mixer, its two sends, and the fold
 - **The builder check** that read the design before it was approved asked eight questions; six were the executor's and are settled
   in the design (mute and the sends, the gain's owner, the limiter's per-sample gain, the fold-down, the sparse face, the meter
   clock); two were the player's and are answered there (the removed device's tail fades over 50 ms; strips keep their width).
-- **Not yet in this plan, deliberately:** the `## Progress` lines of the tasks themselves, which land as each task is done, and a
-  branch review at the pull request (`AGENTS.md`).
+- **Not yet in this plan, deliberately:** a branch review at the pull request (`AGENTS.md`).
+
+### Tasks
+
+- **Task 1 — the fader gain moves into the mixer.** Done. `Engine` no longer applies `VOLUME`: the field, the smoother,
+  `set_volume`, `volume()` and the `Knobs::volume` entry are gone, and `Engine::is_quiet` is the snap condition that used to
+  live in `set_volume`. `AudioRenderer::is_quiet` answers it for a 303 and `false` for a drum machine.
+  `Mixer::Slot` keeps `volume: Smooth` and `render_slot` applies `master_volume(state.volume.get())` before the mute ramp.
+  **Tests**, all in `tests/mixer.rs`: `the_fader_is_applied_once_and_a_full_fader_is_unity` (ratio 0.25),
+  `a_fader_moved_on_a_stopped_303_reaches_the_next_hit_at_once` (0.5 on the square taper is a quarter),
+  `a_fader_at_zero_is_exact_silence_on_a_303`, and `a_fader_jump_while_a_303_plays_ramps_rather_than_stepping`.
+  **The mutation check:** with the engine's gain deleted and the mixer's not yet added, the first three fail with ratio 1.0 and a
+  block that is not silence; the fourth fails on its ramp band. Then all four pass and the other 26 in the file still do.
+  **Rulings, with their cost:**
+  - **T1b — `is_quiet` is asked before `render_mono`, not inside the loop as the plan sketched.** A block that starts the
+    transport is already playing when `render_mono` returns, so the plan's shape would never take the snap on the one block it
+    exists for and `a_fader_moved_on_a_stopped_303…` would fail. Cost if wrong: none known; the condition is the same one
+    `set_volume` used, read one statement earlier.
+  - **T1c — the zero rule is kept.** `master_volume(0.0) == 0.0` is necessary and not sufficient: the plan's parenthetical
+    would leave the smoother decaying towards zero rather than muting, and `a_fader_at_zero_is_exact_silence_on_a_303` and the
+    drum test's "volume 0 mid-hit is exact silence" both fail without the snap. Cost if wrong: a fader at zero would fade out
+    over 10 ms instead of muting.
+  - **T1a — four callers of `Engine::set_volume` were outside the Files block.** `acid-core/tests/volume.rs` is deleted and
+    its four claims re-proved through the mixer (silence at zero, the −12 dB taper, the ceiling, the ramp);
+    `voice_integration` and `gain_staging` drop their `set_volume` calls and volume assertions;
+    `demo_render::render_line` now renders its 303 through a one-device rack, which is the module's own "one render path".
+    `tests/demo_levels.rs` still passes at its old numbers, which is the check that the level did not move.
+  - **T1d — the plan's `Expected: FAIL — the ratio is 0.0625` is wrong.** Before this task the engine was the *only* gain, so
+    the ratio was already 0.25 and the test passed. The RED is produced by deleting the engine's gain first, which is the first
+    half of Step 3; that is the order this task was run in.
+  - `one_device_through_the_mixer_is_the_device_it_was` now holds the fader at unity, because the bare renderer it compares
+    against no longer has a gain at all. Cost if wrong: the pin would compare at the launch knob and fail by 0.64.
+- **The book did not move.** The mixer is not on the face until Task 8; the `VOLUME` knob sounds as it did, and its page says
+  what it said.

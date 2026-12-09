@@ -10,7 +10,7 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 use acid_core::limiter::Limiter;
-use acid_core::param::Smooth;
+use acid_core::param::{Smooth, master_volume};
 use arc_swap::ArcSwap;
 
 use super::renderer::AudioRenderer;
@@ -28,18 +28,37 @@ struct Slot {
     renderer: AudioRenderer,
     /// The mute gain. Ramped, so muting is a fade over `MUTE_MS` and not a click.
     mute: Smooth,
+    /// The fader: the machine's own `VOLUME` knob, `param::master_volume`'d and ramped. It used to live inside the machine — in
+    /// `Engine` for a 303, in the renderer for a drum machine — and it is here now because the strip is where a pre-fader send
+    /// has to tap the machine, and because two levels for one device is the confusion this round exists to remove.
+    volume: Smooth,
     /// Whether this device is waiting to join a rack that is already playing. A waiting slot is not rendered at all, so its
     /// machine never starts, and it is released on the reference device's bar line — see [`Mixer::render_mono`].
     waiting: bool,
 }
 
-/// Render one slot into `frame` and add it to `chunk` under its mute ramp.
+/// Render one slot into `frame` and add it to `chunk` under its fader and mute ramps.
 fn render_slot(slot: &mut Slot, frame: &mut [f32], chunk: &mut [f32]) {
     // Muting publishes nothing: the device's own atomic is read here, once per block.
     let target = if slot.state.is_muted() { 0.0 } else { 1.0 };
+    // Asked **before** the machine renders. A block that starts the transport is already playing by the time
+    // `render_mono` returns, so the snap would never be taken on the one block it exists for.
+    let quiet = slot.renderer.is_quiet();
     slot.renderer.render_mono(frame);
+    let gain = master_volume(slot.state.volume.get());
+    // The two cases the smoother is not asked to ramp: nothing is sounding on this machine, so a fader moved on a stopped
+    // 303 must reach the next hit whole; and a fader at zero is a mute, so it must be exact silence rather than an asymptote.
+    let snap = quiet || gain == 0.0;
+    if snap {
+        slot.volume.snap(gain);
+    }
     for (sample, device) in chunk.iter_mut().zip(frame.iter()) {
-        *sample += device * slot.mute.process(target);
+        let level = if snap {
+            slot.volume.value()
+        } else {
+            slot.volume.process(gain)
+        };
+        *sample += device * level * slot.mute.process(target);
     }
 }
 
@@ -177,10 +196,19 @@ impl Mixer {
                     }
                     self.rebuilds += 1;
                     let initial = if state.is_muted() { 0.0 } else { 1.0 };
+                    // The fader starts where the knob is, so a device opened with the volume down makes no sound at its first
+                    // block rather than ramping down into silence for ten milliseconds. This is the gain the machine used to
+                    // seed for itself.
+                    let fader = Smooth::new(
+                        master_volume(state.volume.get()),
+                        acid_core::param::VOLUME_MS,
+                        self.sample_rate,
+                    );
                     Slot {
                         state: Arc::clone(state),
                         renderer,
                         mute: Smooth::new(initial, MUTE_MS, self.sample_rate),
+                        volume: fader,
                         waiting,
                     }
                 }

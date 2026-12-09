@@ -5,13 +5,14 @@
 //!
 //! **Three takes per demo**, because a demo is two machines:
 //!
-//! - [`render_line`] — the 303 on its own, one bar per pattern of the demo's bank, straight through `Engine::render`. This is
-//!   the take [`LEVEL_RMS`] was measured on, so it is the one the level test holds to a band.
+//! - [`render_line`] — the 303 on its own, one bar per pattern of the demo's bank, through the mixer. This is the take
+//!   [`LEVEL_RMS`] was measured on, so it is the one the level test holds to a band.
 //! - [`render_drums`] — the drum machine on its own, on the demo's eight grooves and the factory kit a new drum device opens on.
 //! - [`render_together`] — the two machines through the mixer, which is what the demo sounds like when it is loaded.
 //!
-//! The two rack takes go through `Mixer`, the same sum a player hears; the line take stays on `Engine` so its numbers are the
-//! ones the level was set from and do not move when the mixer changes.
+//! All three go through `Mixer`, the same sum a player hears, because the 303's master gain is the mixer's strip gain: a take
+//! rendered straight from `Engine` would have no gain at all. One device at unity never reaches the ceiling, so the line take's
+//! numbers are the ones the level was set from.
 
 use std::sync::Arc;
 
@@ -84,23 +85,16 @@ impl Rendered {
     }
 }
 
-/// The demo's bass line alone: every pattern of its bank, one bar each, through `Engine::render`.
+/// The demo's bass line alone: every pattern of its bank, one bar each, through a one-device rack and the mixer.
+///
+/// The 303's master gain is the **mixer's** strip gain — the fader is the machine's own `VOLUME` — so a line rendered straight
+/// from `Engine::render` would have no gain at all and the level this pack was mixed to would move. Through the mixer it is the
+/// same samples as before to the last bit: one device at unity never reaches the ceiling, so the rack's limiter is a
+/// multiplication by one, and the mixer seeds its gain where the engine's smoother used to snap.
 pub fn render_line(demo: &Demo) -> Rendered {
-    let mut engine = engine_for(demo);
-    let mut samples = Vec::new();
-    let mut per_pattern = Vec::new();
-
-    for slot in 0..8 {
-        engine.set_pattern(Arc::new(*demo.state.bank.get(slot)));
-        let buffer = render_one_bar(demo.state.bpm, |out| engine.render(out));
-        per_pattern.push(Bar::of(&buffer));
-        samples.extend_from_slice(&buffer);
-    }
-
-    Rendered {
-        samples,
-        per_pattern,
-    }
+    let rack = Rack::from_saved(&demo.state);
+    rack.set_transport(Transport::Playing);
+    render_rack(&rack, demo)
 }
 
 /// The demo's drum machine alone, on its eight grooves and the kit a new drum machine opens on.
@@ -193,7 +187,6 @@ pub fn engine_for(demo: &Demo) -> Engine {
     engine.set_env_mod(knobs.env_mod);
     engine.set_decay(knobs.decay);
     engine.set_accent(knobs.accent);
-    engine.set_volume(knobs.volume);
     engine.set_bpm(demo.state.bpm);
     engine.set_swing(demo.state.swing);
     engine.start();

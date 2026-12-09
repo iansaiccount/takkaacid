@@ -98,8 +98,11 @@ fn mute_every_voice(state: &SharedState) {
 
 #[test]
 fn one_device_through_the_mixer_is_the_device_it_was() {
-    // The regression that makes this whole phase safe: nothing about the sound of a single device may change.
+    // The regression that makes this whole phase safe: nothing about the sound of a single device may change. The fader is
+    // the machine's `VOLUME`, and since task 1 of this phase it is applied by the *mixer* — so the comparison is at unity,
+    // where the two gains are one, rather than at the launch knob, where the bare renderer no longer has a gain at all.
     let rack = rack_of(1);
+    rack.device().state.volume.set(1.0);
     let state = rack.state_arc();
     rack.set_transport(acid_app::device::Transport::Playing);
 
@@ -1149,5 +1152,106 @@ fn a_drum_device_plays_the_bar_backwards_when_the_rack_asks() {
     assert!(
         heard > 0.05,
         "step 15 is the first step of a backwards bar: {heard}"
+    );
+}
+
+/// The peak of one block, on a one-device rack at `volume`, with the line playing.
+fn peak_at(volume: f32) -> f32 {
+    let rack = rack_of(1);
+    rack.device().state.volume.set(volume);
+    rack.set_transport(Transport::Playing);
+    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus());
+    let mut out = vec![0.0; MAX_BLOCK];
+    mixer.render_mono(&mut out);
+    out.iter().fold(0.0f32, |m, s| m.max(s.abs()))
+}
+
+#[test]
+fn the_fader_is_applied_once_and_a_full_fader_is_unity() {
+    // master_volume(0.5) is 0.25 (k²). Applied twice — engine and mixer — the ratio would be 0.0625.
+    let ratio = peak_at(0.5) / peak_at(1.0);
+    assert!(
+        (ratio - 0.25).abs() < 0.02,
+        "the fader must be one gain, not two: ratio {ratio}"
+    );
+}
+
+#[test]
+fn a_fader_moved_on_a_stopped_303_reaches_the_next_hit_at_once() {
+    // The snap. With the line stopped, a fader move must arrive at the next hit whole, not faded in over
+    // VOLUME_MS — so the first 64 samples after PLAY at fader 0.5 are a quarter of the same samples at 1.0, because
+    // `master_volume` is the square taper (0.5² = 0.25). A ramp instead would start near unity.
+    let run = |volume: f32| {
+        let rack = rack_of(1);
+        rack.device().state.volume.set(1.0);
+        rack.set_transport(Transport::Stopped);
+        let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus());
+        let mut warm = vec![0.0; MAX_BLOCK];
+        mixer.render_mono(&mut warm); // settle the smoother at unity with nothing sounding
+        rack.device().state.volume.set(volume);
+        rack.set_transport(Transport::Playing);
+        let mut after = vec![0.0; MAX_BLOCK];
+        mixer.render_mono(&mut after);
+        after[..64].iter().fold(0.0f32, |m, s| m.max(s.abs()))
+    };
+    let ratio = run(0.5) / run(1.0);
+    assert!(
+        (ratio - 0.25).abs() < 0.02,
+        "a ramp instead of a snap would start near unity: ratio {ratio}"
+    );
+}
+
+#[test]
+fn a_fader_at_zero_is_exact_silence_on_a_303() {
+    // Volume 0 is a mute, so it must be exact silence rather than an asymptote. The rule moved out of the engine with the
+    // gain, and a ramp towards zero instead of a snap would leave a decaying tail instead of nothing.
+    let rack = rack_of(1);
+    rack.device().state.volume.set(0.0);
+    rack.set_transport(Transport::Playing);
+    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus());
+    let mut out = vec![0.0; 4_096];
+    mixer.render_mono(&mut out);
+    assert!(
+        out.iter().all(|sample| *sample == 0.0),
+        "fader 0 is exact silence"
+    );
+}
+
+#[test]
+fn a_fader_jump_while_a_303_plays_ramps_rather_than_stepping() {
+    // The smoother the engine used to hold, now held by the strip: a jump from silence to full must not step the output.
+    // Two racks built the same way render the same block, so the only difference between these blocks is the ramp. Against the
+    // same block at a steady unity: a step instead of a ramp would make the first samples identical and this would fail.
+    let peak = |samples: &[f32]| samples.iter().fold(0.0f32, |m, s| m.max(s.abs()));
+    let run = |jump: bool| {
+        let rack = rack_of(1);
+        let state = Arc::clone(&rack.devices()[0].state);
+        state.volume.set(if jump { 0.0 } else { 1.0 });
+        rack.set_transport(Transport::Playing);
+        let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus());
+        let mut warm = vec![0.0; 4_800];
+        mixer.render_mono(&mut warm);
+        if jump {
+            state.volume.set(1.0);
+        }
+        let mut out = vec![0.0; 4_800];
+        mixer.render_mono(&mut out);
+        out
+    };
+    let jumped = run(true);
+    let steady = run(false);
+    let first = peak(&jumped[..96]);
+    assert!(
+        first < peak(&steady[..96]) * 0.5,
+        "the first samples after the jump should ramp, not leap: {first} against {}",
+        peak(&steady[..96])
+    );
+    // And the ramp is essentially over within a few time constants: past 2400 samples the two blocks are the same block to
+    // within a percent. A one-pole never quite arrives, so this is a band and not an equality.
+    let settled = peak(&steady[2_400..]);
+    assert!(
+        (peak(&jumped[2_400..]) - settled).abs() < settled * 0.01,
+        "the ramp must settle: {} against {settled}",
+        peak(&jumped[2_400..]),
     );
 }

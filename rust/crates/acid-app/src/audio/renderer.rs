@@ -20,7 +20,6 @@ use std::sync::atomic::Ordering;
 
 use acid_core::drums::{Drums, Kit};
 use acid_core::engine::Engine;
-use acid_core::param::{self, Smooth};
 use acid_core::pattern::Pattern;
 
 use crate::device::DeviceKind;
@@ -35,7 +34,6 @@ pub fn apply(params: &Parameters, engine: &mut Engine) {
     engine.set_env_mod(params.env_mod);
     engine.set_decay(params.decay);
     engine.set_accent(params.accent);
-    engine.set_volume(params.volume);
     engine.set_bpm(params.tempo_bpm);
     engine.set_swing(params.swing);
 }
@@ -44,40 +42,13 @@ pub fn apply(params: &Parameters, engine: &mut Engine) {
 ///
 /// The seven 303 knobs and the master volume are deliberately absent. On a drum device the seven are the selected voice's and
 /// live in the kit — task 4's ruling, and the face writes them there — so pushing them into the machine would be a second
-/// source of truth for one dial. The master volume has no engine to sit in (a drum machine has none), so it is the renderer's
-/// gain: [`apply_volume`], below. What is left is the rack's and the device's — tempo, swing, the transport, the direction and
-/// the device's own transpose — and those a drum machine takes exactly as the 303 does.
+/// source of truth for one dial. The master volume is the mixer's strip gain, for either kind, because the fader is the
+/// machine's own `VOLUME` and the strip is where a pre-fader send has to tap it. What is left is the rack's and the device's —
+/// tempo, swing, the transport, the direction and the device's own transpose — and those a drum machine takes exactly as the
+/// 303 does.
 pub fn apply_drums(params: &Parameters, drums: &mut Drums) {
     drums.set_bpm(params.tempo_bpm);
     drums.set_swing(params.swing);
-}
-
-/// The 303's master VOLUME knob, applied to a drum block.
-///
-/// The same gain, the same ramp and the same exact silence at zero that `Engine::render` gives a 303, because the knob is drawn
-/// in the top strip of **every** face. Two differences, named rather than glossed:
-///
-/// - **Where it sits in the chain.** An engine has its own limiter before its volume; a drum machine has none — the spec puts
-///   the ceiling in the mixer's — so this gain comes after the sixteen voices are summed and before the rack's ceiling. A drum
-///   device quietened here is a drum device the limiter has less to hold.
-/// - **No idle snap.** `Engine::set_volume` jumps its smoother when nothing is playing, so a knob moved on a stopped 303 takes
-///   effect at once. `Drums` answers no such question, so a knob moved on a stopped drum device ramps over its 10 ms — which a
-///   `HIT` pressed straight after it hears as a fade-in. Closing that gap wants a "nothing is sounding" answer from the
-///   machine, which is a wishlist line rather than this task's.
-///
-/// The ramp itself is `param::VOLUME_MS`, the engine's own constant, so the two cannot drift apart into a click.
-fn apply_volume(volume: &mut Smooth, knob: f32, out: &mut [f32]) {
-    let target = param::master_volume(knob);
-    for sample in out.iter_mut() {
-        // Volume 0 is a mute, so it must be exact silence rather than an asymptote.
-        let gain = if target == 0.0 {
-            volume.snap(0.0);
-            volume.value()
-        } else {
-            volume.process(target)
-        };
-        *sample *= gain;
-    }
 }
 
 /// The machine one device runs.
@@ -92,7 +63,7 @@ fn apply_volume(volume: &mut Smooth, knob: f32, out: &mut [f32]) {
 /// slot that holds it.
 enum Machine {
     Acid(Box<Engine>),
-    /// The drum machine, the kit last handed to it, and the master gain.
+    /// The drum machine and the kit last handed to it.
     ///
     /// `kit` is the last `Arc` given to `drums`: an unchanged kit costs one refcount compare per block instead of a `set_kit`
     /// that would drop an `Arc` on the audio thread every block. `Drums` holds its own clone, so a kit the panel swaps out
@@ -100,7 +71,6 @@ enum Machine {
     Drums {
         drums: Box<Drums>,
         kit: Arc<Kit>,
-        volume: Smooth,
     },
 }
 
@@ -120,17 +90,9 @@ impl Machine {
                 let kit = state.kit();
                 let mut drums = Drums::new(sample_rate, Arc::clone(&kit));
                 drums.set_pattern(pattern);
-                // The gain starts where the knob is, so a device opened with the volume down makes no sound at its first
-                // block rather than ramping down into silence for ten milliseconds.
-                let volume = Smooth::new(
-                    param::master_volume(state.volume.get()),
-                    param::VOLUME_MS,
-                    sample_rate,
-                );
                 Machine::Drums {
                     drums: Box::new(drums),
                     kit,
-                    volume,
                 }
             }
         }
@@ -221,6 +183,20 @@ impl Machine {
             Machine::Drums { drums, .. } => drums.is_reverse(),
         }
     }
+
+    /// Whether nothing would sound if this machine rendered now: the 303's own answer, and `false` for a drum machine,
+    /// which has no such predicate yet.
+    ///
+    /// A drum device's gain therefore keeps today's ramp-only behaviour — a fader moved on a stopped drum machine ramps
+    /// over its 10 ms, which a `HIT` pressed straight after hears as a fade-in. That is the wishlist line *The drum
+    /// machine's gain, and the snap it cannot take*, and closing it is a one-function change here rather than a second
+    /// path in the mixer.
+    fn is_quiet(&self) -> bool {
+        match self {
+            Machine::Acid(engine) => engine.is_quiet(),
+            Machine::Drums { .. } => false,
+        }
+    }
 }
 
 /// Owns a device's machine for the audio thread's lifetime and keeps it in step with the UI.
@@ -297,6 +273,14 @@ impl AudioRenderer {
         self.pending_start.is_some()
     }
 
+    /// Whether nothing would sound if this device rendered now — see [`Machine::is_quiet`].
+    ///
+    /// The mixer asks this **before** the block's render, not after: a block that starts the transport is already playing
+    /// by the time `render_mono` returns, so the fader's snap would never be taken on the one block it is needed.
+    pub fn is_quiet(&self) -> bool {
+        self.machine.is_quiet()
+    }
+
     /// Render one mono block: parameters first, then the pattern if it changed, then the machine.
     pub fn render_mono(&mut self, out: &mut [f32]) {
         let params = self.state.snapshot();
@@ -347,10 +331,7 @@ impl AudioRenderer {
             let chunk = &mut out[offset..offset + take];
             match &mut self.machine {
                 Machine::Acid(engine) => engine.render(chunk),
-                Machine::Drums { drums, volume, .. } => {
-                    drums.render(chunk);
-                    apply_volume(volume, params.volume, chunk);
-                }
+                Machine::Drums { drums, .. } => drums.render(chunk),
             }
             offset += take;
         }
