@@ -12,7 +12,6 @@ use acid_app::persist::{BankDocument, SavedState, list_banks, load_bank, save_ba
 use acid_app::state::SharedState;
 use acid_app::ui::PanelState;
 use acid_app::ui::banks::{self, Banks, Filter, Kind, Request, rows};
-use acid_app::ui::draw_panel;
 use acid_app::ui::tips;
 use acid_core::bank::PatternBank;
 use acid_core::pattern::Grid;
@@ -659,13 +658,7 @@ fn a_row_below_the_band_is_reached_by_scrolling_to_it() {
 /// Whether the card drew the mark that says there is more of the list: a filled rect inside the band's right-hand column, the
 /// width `CARD_TRACK` reserves. Read out of a real frame's shapes, because the mark is a shape and not a widget.
 fn track_drawn(ctx: &Context, panel: &mut PanelState, shared: &SharedState) -> bool {
-    let input = eframe::egui::RawInput {
-        screen_rect: Some(screen()),
-        events: Vec::new(),
-        ..Default::default()
-    };
-    let mut output = ctx.run_ui(input, |ui| draw_panel(panel, shared, ui));
-    output.textures_delta.clear();
+    let output = run_frame(ctx, screen(), panel, shared, Vec::new());
 
     let band = rects().band;
     let track = banks::CARD_TRACK * scale_of();

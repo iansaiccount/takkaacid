@@ -1,12 +1,12 @@
 //! The computer keyboard must reach the same gate a MIDI keyboard writes, so both play one voice.
 
-use acid_app::state::SharedState;
-use acid_app::ui::{PanelState, draw_panel};
-use eframe::egui::{self, Key, Pos2, Rect, vec2};
+mod common;
+use common::screen as window;
+use common::*;
 
-fn window() -> Rect {
-    Rect::from_min_size(Pos2::ZERO, vec2(980.0, 560.0))
-}
+use acid_app::state::SharedState;
+use acid_app::ui::PanelState;
+use eframe::egui::{self, Key};
 
 fn key_event(key: Key, pressed: bool) -> egui::Event {
     egui::Event::Key {
@@ -22,13 +22,7 @@ fn key_event(key: Key, pressed: bool) -> egui::Event {
 fn frames(shared: &SharedState, panel: &mut PanelState, per_frame: Vec<Vec<egui::Event>>) {
     let ctx = egui::Context::default();
     for events in per_frame {
-        let mut input = egui::RawInput {
-            screen_rect: Some(window()),
-            ..Default::default()
-        };
-        input.events = events;
-        let mut output = ctx.run_ui(input, |ui| draw_panel(panel, shared, ui));
-        output.textures_delta.clear();
+        run_frame(&ctx, window(), panel, shared, events);
     }
 }
 

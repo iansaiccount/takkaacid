@@ -3,22 +3,17 @@
 //! The state machine is tested in `midi::cc`; this walks the path a player actually sees — a CC message, then a drawn
 //! frame — because the panel re-derives the tone knobs from the shared state every frame.
 
+mod common;
+use common::screen as window;
+use common::*;
+
 use acid_app::midi::cc;
 use acid_app::state::SharedState;
-use acid_app::ui::{PanelState, draw_panel};
-use eframe::egui::{Context, RawInput, Rect, vec2};
-
-fn window() -> Rect {
-    Rect::from_min_size(egui::Pos2::ZERO, vec2(980.0, 560.0))
-}
+use acid_app::ui::PanelState;
+use eframe::egui::Context;
 
 fn frame(ctx: &Context, panel: &mut PanelState, shared: &SharedState) {
-    let input = RawInput {
-        screen_rect: Some(window()),
-        ..Default::default()
-    };
-    let mut output = ctx.run_ui(input, |ui| draw_panel(panel, shared, ui));
-    output.textures_delta.clear();
+    run_frame(ctx, window(), panel, shared, Vec::new());
 }
 
 #[test]

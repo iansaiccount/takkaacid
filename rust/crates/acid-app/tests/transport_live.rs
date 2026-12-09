@@ -5,13 +5,13 @@ use acid_app::audio::renderer::AudioRenderer;
 use acid_app::device::Scheme;
 use acid_app::state::SharedState;
 use acid_app::ui::theme;
-use acid_app::ui::{PanelState, draw_panel, layout, transport, transport::nudge_tempo};
+use acid_app::ui::{PanelState, layout, transport, transport::nudge_tempo};
 use acid_core::pattern::{Pattern, Step};
 use acid_core::pitch::Pitch;
 
-fn window() -> egui::Rect {
-    egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(980.0, 560.0))
-}
+mod common;
+use common::screen as window;
+use common::*;
 
 /// One egui frame of the panel, so a test can read the shapes it painted.
 fn frame(
@@ -20,14 +20,7 @@ fn frame(
     shared: &SharedState,
     events: Vec<egui::Event>,
 ) -> egui::FullOutput {
-    let mut input = egui::RawInput {
-        screen_rect: Some(window()),
-        ..Default::default()
-    };
-    input.events = events;
-    let mut output = ctx.run_ui(input, |ui| draw_panel(panel, shared, ui));
-    output.textures_delta.clear();
-    output
+    run_frame(ctx, window(), panel, shared, events)
 }
 
 /// The outline colours the frame painted on `rect`: a key's border and, when hovered, the ring inside it.

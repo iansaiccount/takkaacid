@@ -3,12 +3,12 @@
 
 use acid_app::knobs::Knob;
 use acid_app::state::SharedState;
-use acid_app::ui::{PanelState, draw_panel, layout};
+use acid_app::ui::{PanelState, layout};
 use acid_core::oscillator::Waveform;
 
-fn window() -> egui::Rect {
-    egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(980.0, 560.0))
-}
+mod common;
+use common::screen as window;
+use common::*;
 
 /// Drive `draw_panel` through a warm-up frame, a press on `cell`, and a vertical drag of `dy` pixels.
 fn drag_knob(shared: &SharedState, panel: &mut PanelState, knob: Knob, dy: f32) -> f32 {
@@ -26,13 +26,7 @@ fn drag_knob(shared: &SharedState, panel: &mut PanelState, knob: Knob, dy: f32) 
         vec![egui::Event::PointerMoved(pos - egui::vec2(0.0, dy))],
     ];
     for events in frames {
-        let mut input = egui::RawInput {
-            screen_rect: Some(window()),
-            ..Default::default()
-        };
-        input.events = events;
-        let mut output = ctx.run_ui(input, |ui| draw_panel(panel, shared, ui));
-        output.textures_delta.clear();
+        run_frame(&ctx, window(), panel, shared, events);
     }
     panel.knobs[knob.index()]
 }
@@ -59,13 +53,7 @@ fn drag_knob_in_steps(
         frames.push(vec![egui::Event::PointerMoved(pos - egui::vec2(0.0, dy))]);
     }
     for events in frames {
-        let mut input = egui::RawInput {
-            screen_rect: Some(window()),
-            ..Default::default()
-        };
-        input.events = events;
-        let mut output = ctx.run_ui(input, |ui| draw_panel(panel, shared, ui));
-        output.textures_delta.clear();
+        run_frame(&ctx, window(), panel, shared, events);
     }
     panel.knobs[knob.index()]
 }
@@ -199,12 +187,7 @@ fn the_waveform_face_follows_a_learned_controller() {
     let shared = SharedState::new();
     let mut panel = PanelState::default();
     let frame = |panel: &mut PanelState| {
-        let input = egui::RawInput {
-            screen_rect: Some(window()),
-            ..Default::default()
-        };
-        let mut output = ctx.run_ui(input, |ui| draw_panel(panel, &shared, ui));
-        output.textures_delta.clear();
+        run_frame(&ctx, window(), panel, &shared, Vec::new());
     };
 
     frame(&mut panel);
