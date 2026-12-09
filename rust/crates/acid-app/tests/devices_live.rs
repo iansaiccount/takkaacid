@@ -2,31 +2,24 @@
 
 use acid_app::device::Request;
 use acid_app::state::SharedState;
+use acid_app::ui::PanelState;
 use acid_app::ui::layout::{layout, strip_add_rect, strip_cells};
 use acid_app::ui::strip::{StripCell, StripDrag, caret_rect, mute_rect};
-use acid_app::ui::{PanelState, draw_panel};
-use eframe::egui::{
-    Context, Event, FullOutput, Modifiers, PointerButton, Pos2, RawInput, Rect, vec2,
-};
+use eframe::egui::{Context, Event, FullOutput, Modifiers, PointerButton, Pos2, Rect, vec2};
 
-fn screen() -> Rect {
-    Rect::from_min_size(Pos2::ZERO, vec2(980.0, 670.0))
-}
+mod common;
+use common::*;
+// This file's window is the design size: the strip is drawn at it.
+use common::design_screen as screen;
 
+/// One frame at this file's window, answering everything it painted: a strip's fills are read back off the paint.
 fn run(
     ctx: &Context,
     panel: &mut PanelState,
     shared: &SharedState,
     events: Vec<Event>,
 ) -> FullOutput {
-    let input = RawInput {
-        screen_rect: Some(screen()),
-        events,
-        ..Default::default()
-    };
-    let mut output = ctx.run_ui(input, |ui| draw_panel(panel, shared, ui));
-    output.textures_delta.clear();
-    output
+    run_frame(ctx, screen(), panel, shared, events)
 }
 
 fn panel_of(names: &[(&str, bool, bool)]) -> PanelState {
@@ -48,30 +41,21 @@ fn panel_of(names: &[(&str, bool, bool)]) -> PanelState {
 }
 
 fn click(ctx: &Context, panel: &mut PanelState, shared: &SharedState, at: Pos2) {
-    let button = |pressed: bool| Event::PointerButton {
-        pos: at,
-        button: PointerButton::Primary,
-        pressed,
-        modifiers: Modifiers::default(),
-    };
-    run(ctx, panel, shared, vec![Event::PointerMoved(at)]);
-    run(ctx, panel, shared, vec![button(true)]);
-    run(ctx, panel, shared, vec![button(false)]);
+    click_in(ctx, screen(), panel, shared, at, Modifiers::default());
 }
 
 /// A drag on the strip, in the frames egui needs: the pointer at the cell, the press, the pointer at the target, the release.
 /// egui decides "drag" by movement, so a press and release in one place is a click and not a drag.
 fn drag(ctx: &Context, panel: &mut PanelState, shared: &SharedState, from: Pos2, to: Pos2) {
-    let button = |pos: Pos2, pressed: bool| Event::PointerButton {
-        pos,
-        button: PointerButton::Primary,
-        pressed,
-        modifiers: Modifiers::default(),
-    };
-    run(ctx, panel, shared, vec![Event::PointerMoved(from)]);
-    run(ctx, panel, shared, vec![button(from, true)]);
-    run(ctx, panel, shared, vec![Event::PointerMoved(to)]);
-    run(ctx, panel, shared, vec![button(to, false)]);
+    drop(run(ctx, panel, shared, vec![Event::PointerMoved(from)]));
+    drop(run(
+        ctx,
+        panel,
+        shared,
+        vec![press(from, Modifiers::default())],
+    ));
+    drop(run(ctx, panel, shared, vec![Event::PointerMoved(to)]));
+    drop(run(ctx, panel, shared, vec![release(to)]));
 }
 
 #[test]
