@@ -105,6 +105,15 @@ pub struct Parameters {
     pub volume: f32,
     /// −1 is hard left, 0 centre, +1 hard right. The mixer's pan law is unity at centre.
     pub pan: f32,
+    /// How much of this strip goes into its own reverb.
+    pub verb_send: f32,
+    /// Whether that send taps before the fader and the mute.
+    pub verb_pre: bool,
+    /// This strip's reverb: on, and its three controls.
+    pub reverb_on: bool,
+    pub reverb_size: f32,
+    pub reverb_damp: f32,
+    pub reverb_predelay: f32,
     pub tempo_bpm: f32,
     pub swing: f32,
     pub transport: crate::device::Transport,
@@ -168,6 +177,15 @@ pub struct SharedState {
     /// The peak of this strip's last block, after the mute and before the pan — what a meter draws. Written by the mixer,
     /// once per block; the panel applies the fall-off, so the ballistics cost the audio thread nothing.
     pub peak: AtomicF32,
+    /// How much of this strip goes into **its own** reverb, `0.0..=1.0`. The send amount *is* the mix: the reverb is 100% wet.
+    pub verb_send: AtomicF32,
+    /// Whether the track send taps before the fader and the mute (`true`) or after them (`false`).
+    pub verb_pre: AtomicBool,
+    /// This strip's reverb: whether it is on, and its three controls.
+    pub reverb_on: AtomicBool,
+    pub reverb_size: AtomicF32,
+    pub reverb_damp: AtomicF32,
+    pub reverb_predelay: AtomicF32,
     /// Frequency of the note a MIDI keyboard is holding, in Hz.
     pub midi_hz: AtomicF32,
     /// True while a MIDI note is held.
@@ -269,6 +287,14 @@ impl SharedState {
             volume: AtomicF32::new(DEFAULT_VOLUME),
             pan: AtomicF32::new(0.0),
             peak: AtomicF32::new(0.0),
+            verb_send: AtomicF32::new(0.0),
+            // POST is the default because it is the one that follows the fader and the mute: a send nobody has thought about
+            // should go quiet when the strip does.
+            verb_pre: AtomicBool::new(false),
+            reverb_on: AtomicBool::new(false),
+            reverb_size: AtomicF32::new(0.5),
+            reverb_damp: AtomicF32::new(0.5),
+            reverb_predelay: AtomicF32::new(0.0),
             pattern: ArcSwap::from_pointee(Pattern::empty()),
             kit: ArcSwap::from(kit),
             drum_mute,
@@ -363,6 +389,12 @@ impl SharedState {
             accent: self.accent.get(),
             volume: self.volume.get(),
             pan: self.pan.get(),
+            verb_send: self.verb_send.get(),
+            verb_pre: self.verb_pre.load(Ordering::Relaxed),
+            reverb_on: self.reverb_on.load(Ordering::Relaxed),
+            reverb_size: self.reverb_size.get(),
+            reverb_damp: self.reverb_damp.get(),
+            reverb_predelay: self.reverb_predelay.get(),
             tempo_bpm: self.tempo_bpm.get(),
             swing: self.swing.get(),
             transport: self.transport(),

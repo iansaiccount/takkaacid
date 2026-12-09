@@ -1325,3 +1325,105 @@ fn a_muted_strip_meters_zero_and_the_master_still_moves() {
         "the master meter follows what leaves the bus"
     );
 }
+
+#[test]
+fn a_pre_fader_send_feeds_the_reverb_while_the_strip_is_muted() {
+    // PRE means before the fader *and* before the mute: a muted strip stops being heard dry and stops its post-fader sends, but
+    // a pre-fader send keeps pouring into its reverb. The returns keep sounding whatever tail is already in the room either way.
+    let rack = rack_of(1);
+    let state = Arc::clone(&rack.devices()[0].state);
+    rack.set_transport(Transport::Playing);
+    state.verb_pre.store(true, Ordering::Relaxed);
+    state.verb_send.set(1.0);
+    state.reverb_on.store(true, Ordering::Relaxed);
+    state.reverb_size.set(0.9);
+    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus());
+    let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
+    mixer.render(&mut l, &mut r); // let the tail build
+    state.set_mute(true);
+    for _ in 0..40 {
+        mixer.render(&mut l, &mut r);
+    }
+    assert!(
+        l.iter().any(|s| s.abs() > 1e-4),
+        "a PRE send keeps feeding a muted strip's reverb"
+    );
+}
+
+#[test]
+fn a_post_fader_send_dies_with_the_mute() {
+    // The same setup with `verb_pre` cleared: the send is taken after the mute, so muting the strip stops feeding the reverb and
+    // the tail decays to nothing. Exact silence, not a small number — a muted strip is a strip nobody hears.
+    let rack = rack_of(1);
+    let state = Arc::clone(&rack.devices()[0].state);
+    rack.set_transport(Transport::Playing);
+    state.verb_pre.store(false, Ordering::Relaxed);
+    state.verb_send.set(1.0);
+    state.reverb_on.store(true, Ordering::Relaxed);
+    state.reverb_size.set(0.9);
+    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus());
+    let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
+    mixer.render(&mut l, &mut r);
+    state.set_mute(true);
+    for _ in 0..100 {
+        mixer.render(&mut l, &mut r);
+    }
+    let peak = l.iter().chain(r.iter()).fold(0.0f32, |m, s| m.max(s.abs()));
+    assert!(
+        peak == 0.0,
+        "a POST send dies with the mute, and the block after it is silence: {peak}"
+    );
+}
+
+#[test]
+fn a_removed_devices_reverb_fades_in_fifty_ms_without_a_click() {
+    // One strip, ringing. Remove it and the fade is a ramp, not a chop: the biggest step across the boundary is no bigger
+    // than the steps the same tail was already making. A rack cannot be emptied, so the ringing machine is the second of two and
+    // the first is turned down to exact silence — otherwise its dry sound would be what the boundary measures.
+    let mut rack = rack_of(2);
+    rack.set_transport(Transport::Playing);
+    rack.devices()[0].state.volume.set(0.0);
+    let ringing = Arc::clone(&rack.devices()[1].state);
+    ringing.reverb_on.store(true, Ordering::Relaxed);
+    ringing.verb_send.set(1.0);
+    ringing.reverb_size.set(0.9);
+    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus());
+    let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
+    for _ in 0..40 {
+        mixer.render(&mut l, &mut r); // build a tail
+    }
+    ringing.set_transport(Transport::Stopped);
+    mixer.render(&mut l, &mut r);
+    let step = |samples: &[f32]| {
+        samples
+            .windows(2)
+            .map(|w| (w[1] - w[0]).abs())
+            .fold(0.0f32, f32::max)
+    };
+    let alive = step(&l);
+
+    rack.remove(1).expect("the second of two may go");
+    mixer.render(&mut l, &mut r);
+    let boundary = step(&l);
+    assert!(
+        boundary <= alive * 1.5 + 1e-6,
+        "the removal chopped the tail: {boundary} against {alive}"
+    );
+
+    // Past the fade there is nothing left to hear.
+    for _ in 0..30 {
+        mixer.render(&mut l, &mut r);
+    }
+    assert!(
+        l.iter().all(|s| s.abs() < 1e-4),
+        "the removed strip's reverb is gone after its fade"
+    );
+}
+
+#[test]
+fn the_orphan_pool_is_sized_once() {
+    // A removed device's reverb is *moved* into the pool, never allocated there: the pool is what the mixer was built with, and a
+    // removal is a few `Vec` pointers rather than a `Vec` on the audio thread.
+    let mixer = Mixer::new(RATE, MAX_BLOCK, rack_of(1).bus());
+    assert_eq!(mixer.orphan_capacity(), acid_app::device::MAX_DEVICES);
+}

@@ -1006,3 +1006,33 @@ git add -A && git commit -m "docs(guide): the mixer, its two sends, and the fold
   after the tests failed. Worth recording because the tests then found two things the draft had wrong (the array indexing and
   the `is_silent` rule), which is the point of writing them first.
 - **The book did not move** for Task 5: the reverb has no controls on the face until Task 9.
+- **Task 6 — the strip reverbs, the sends, and the dying tail.** Done. `SharedState` gains `verb_send`, `verb_pre`, and the
+  strip reverb's four; `Parameters` mirrors them. `Slot` gains `reverb: Reverb`, `verb: Smooth` and the three buffers the send
+  needs (send, wet L/R), laid out in `reconcile` — the allocation that path already had, named in the code. `render_slot` is now
+  the whole strip chain: machine → pre tap → fader → mute → post taps → dry and meter, with the send taken from the machine for
+  `PRE` and from the dry tap for `POST`. `Mixer` gains `orphans: Vec<Option<Orphan>>` sized `MAX_DEVICES` in `new`, two wet
+  buffers, and `bury()`; `reconcile` moves a dropped slot's reverb there and `render` fades its return to zero while it decays,
+  then clears the slot. `pub const REVERB_DYING_MS = 50.0`; `Mixer::orphan_capacity()`.
+  **Tests** in `tests/mixer.rs`: `a_pre_fader_send_feeds_the_reverb_while_the_strip_is_muted`,
+  `a_post_fader_send_dies_with_the_mute`, `a_removed_devices_reverb_fades_in_fifty_ms_without_a_click` (the biggest step across
+  the removal is within 1.5× of the steps the tail was already making, and past the fade there is nothing),
+  `the_orphan_pool_is_sized_once`. **Watched RED:** `no field verb_send` (etc.), then the post-fader test failed at 1.45e-11
+  until rulings T6c and T6d below.
+  **Rulings, with their cost:**
+  - **T6a — a rack cannot be emptied**, so the plan's `rack.remove(0)` on `rack_of(1)` is `RemoveError::LastDevice`. The test
+    uses `rack_of(2)`, turns the first device's fader to zero so its dry sound cannot be what the boundary measures, and removes
+    the ringing one. Cost if wrong: the boundary would measure the surviving device instead of the fade.
+  - **T6b — the fade is a linear counter, not a `Smooth`.** A one-pole only *approaches* zero, and the spec says the orphan is
+    "then dropped": `gain`/`step` reach zero exactly after `REVERB_DYING_MS`, so there is an end to drop. Cost if wrong: the
+    return would approach silence instead of reaching it, and the pool would never free a slot.
+  - **T6c — the mute smoother now snaps to exactly zero.** With a one-pole alone the mute sticks at the smallest denormal
+    (1e-43), which left a denormal in every sample of a muted strip *and* made "is anything being sent" permanently true, so a
+    post-fader send kept a reverb running on nothing and the tail never reached the silence the test asks for. Cost if wrong: a
+    muted sample would carry 1e-43 instead of 0 — inaudible, but a denormal on every sample of every muted strip, and the
+    reverb-skip gate would never close.
+  - **T6d — `feeding` is `>= reverb::SILENCE`, not `!= 0.0`.** The reverb's own floor, exported, so "is anything being sent" and
+    "is the tail dead" are asked with the same number. Cost if wrong: a send 1e-7 loud would not build a tail — inaudible.
+  - The plan's tests write `state.verb_send.set(1.0, Ordering::Relaxed)`; this repo's `AtomicF32` takes one argument and its
+    `AtomicBool` needs `store`. Adjusted to the house API, not the other way round.
+- **The book did not move** for Task 6: the mixer is still not on the face, and the guide has no page about sending to a
+  reverb until Task 11 writes it.

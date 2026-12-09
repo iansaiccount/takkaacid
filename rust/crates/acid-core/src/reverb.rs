@@ -49,7 +49,7 @@ const STEREO_SPREAD: usize = 23;
 const ALLPASS_FEEDBACK: f32 = 0.5;
 
 /// How quiet is quiet: a sample below this is not worth hearing, and a run of them is a tail that has died.
-const SILENCE: f32 = 1e-6;
+pub const SILENCE: f32 = 1e-6;
 
 /// How many consecutive near-silent samples make a dead tail. Ten milliseconds at 48 kHz: long enough that a low sine's zero
 /// crossings cannot pass for silence, short enough that a reverb is skipped the block after it stops mattering.
