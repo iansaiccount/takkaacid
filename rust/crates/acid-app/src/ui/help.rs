@@ -224,7 +224,11 @@ mod tests {
     fn the_card_draws_the_controller_lines_the_map_emits() {
         // Generated, not copied. Pinning the mapping number alone would let two swapped faders pass; pinning the emitted
         // lines is what says the card is the map rather than a copy of it.
-        let midi = &help_sections()[2].1;
+        let midi = &help_sections()
+            .iter()
+            .find(|(heading, _)| *heading == "MIDI")
+            .expect("the card has a MIDI section")
+            .1;
         for line in crate::midi::cc::mapping_lines(HELP_LINE_MAX) {
             assert!(midi.contains(&line), "the card does not draw {line:?}");
         }

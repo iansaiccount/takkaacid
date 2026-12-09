@@ -43,6 +43,7 @@ use std::sync::Arc;
 use acid_core::pattern::{Pattern, PatternId};
 use acid_core::timing::DEFAULT_BPM;
 
+use crate::knobs::Knob;
 use crate::midi;
 use crate::state::SharedState;
 
@@ -56,7 +57,7 @@ use acid_core::pitch::Pitch;
 /// are what the wiring depends on, so they are named now.
 pub struct PanelState {
     /// The seven knob positions, left to right, in knob domain.
-    pub knobs: [f32; 7],
+    pub knobs: [f32; Knob::ALL.len()],
     /// The pattern to draw in the step row.
     pub pattern: Arc<Pattern>,
     /// Which slot that pattern came from, shown in the pattern display.
@@ -216,7 +217,7 @@ pub struct PickerState {
 impl Default for PanelState {
     fn default() -> Self {
         Self {
-            knobs: [0.5; 7],
+            knobs: [0.5; Knob::ALL.len()],
             pattern: Arc::new(Pattern::empty()),
             pattern_id: PatternId { bank: 0, number: 0 },
             tempo: DEFAULT_BPM,
@@ -759,7 +760,8 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
         state.dirty = true;
     }
 
-    // The face's editor is the machine's: the 303 has a step row, a drum machine its grid. Which is which is
+    // The face's editor is the machine's: the 303 has a step row, a drum machine its grid. Which is which is `ui::face`'s to
+    // decide, so this line asks for the row rather than choosing one.
 
     face::step_row(ui, state, shared, &l, s, p, kind);
 

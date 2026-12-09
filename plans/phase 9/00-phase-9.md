@@ -29,7 +29,8 @@ Rounds live here as `NN-topic.md`, one per round, in the shape the earlier phase
 with the first branch, in `AGENTS.md`'s *One list per fact*. Every branch was reviewed by a subagent that wrote none of it, and
 [`01-the-maintainability-audit`](01-the-maintainability-audit.md)'s `## Progress` records what each review found and what was done
 about it. The audit that produced the plan was a subagent's, too, and every finding was checked against the tree before it was
-written down. What is left is the phase branch's own review against `main`, and the player's call on when it lands.
+written down. The phase branch's own review against `main` is the last record in that Progress; the branch lands when the player
+asks for it.
 
 **What phase 9 does not do:** the arrangement. Its two open questions are recorded below so the round is not re-derived when the
 player comes back to it, and nothing about the audio path, the save file's bytes or the guide's pages moves during the refactors.

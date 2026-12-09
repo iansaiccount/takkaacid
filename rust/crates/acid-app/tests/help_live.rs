@@ -5,7 +5,7 @@
 use acid_app::state::SharedState;
 use acid_app::ui::{PanelState, help, layout};
 
-use eframe::egui::{Context, Event, FullOutput, Pos2, Rect, vec2};
+use eframe::egui::{Context, Event, FullOutput, Pos2, Rect};
 
 mod common;
 use common::*;
@@ -128,7 +128,7 @@ fn the_painted_card_stays_inside_its_rect_at_every_scale() {
         .collect();
     let mut painted = 0;
     for scale in [0.65f32, 1.0, 1.6] {
-        let window = Rect::from_min_size(Pos2::ZERO, vec2(980.0, 670.0) * scale);
+        let window = Rect::from_min_size(Pos2::ZERO, screen().size() * scale);
         let panel_rect = layout::layout(window).panel;
         let card = help::card_rect(panel_rect, layout::scale(window));
         let state = SharedState::new();

@@ -1075,6 +1075,18 @@ fn the_voice_bits_are_the_saved_layout() {
     // And the catalogue is the same sixteen in the same order, which is what makes `index()` a derivation rather than a
     // second list: if these two ever disagree, one of them is wrong and that test is what fires, because `index()` is the discriminant itself.
     assert_eq!(Drum::ALL.len(), saved.len());
+    // And `index()` — the discriminant — is each voice's position in `ALL`, which is the binding the phase's ruling rests on:
+    // for `Drum` this assertion is falsifiable, unlike the same line over a scan, because the two are genuinely two lists. A
+    // discriminant renumbered out of order, or an entry inserted rather than appended, fails here. A voice that is in the enum
+    // and not in `ALL` could not be saved either — `Step::hits` is a `u16`, the mask's whole width — so the sixteenth bit is
+    // the ceiling, and `the_sixteen_voices…` pins `ALL`'s length at it.
+    for (position, drum) in Drum::ALL.iter().enumerate() {
+        assert_eq!(
+            drum.index(),
+            position,
+            "{drum:?} is not at its own position"
+        );
+    }
     for (drum, (named, _)) in Drum::ALL.iter().zip(saved) {
         assert_eq!(*drum, named, "ALL and the saved layout disagree");
     }

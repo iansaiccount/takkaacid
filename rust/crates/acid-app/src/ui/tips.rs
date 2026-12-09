@@ -65,7 +65,7 @@ macro_rules! catalogue {
         }
 
         impl Control {
-            /// Every control, in the order the help card lists them — generated with the enum, so it cannot disagree.
+            /// Every control, in the order the entries below are written — generated with the enum, so it cannot disagree.
             pub const ALL: &'static [Control] = &[$(Control::$variant),*];
 
             /// This control's help. An arm per entry, generated from the same list, so a control cannot reach a player
@@ -102,7 +102,7 @@ catalogue! {
     Randomise => Tip { title: "RANDOM", what: "Rerolls the whole pattern: which steps sound, and what they play. Accents and slides stay.", shortcut: None },
     Density => Tip { title: "DENSITY", what: "How full RANDOM makes a pattern: a handful of steps at the left, nearly all of them at the right.", shortcut: None },
     Scale => Tip { title: "SCALE", what: "Which notes RANDOM may use, rooted on C. Turning it never changes the pattern in front of you.", shortcut: None },
-    /// The BPM readout. Appended, so no existing control's position in the table moves.
+    /// The BPM readout.
     Tempo => Tip { title: "TEMPO", what: "How fast the sequencer runs, in BPM. Click it while LEARN is picking to teach a controller.", shortcut: Some("shift+up / down arrow: one BPM faster or slower") },
     Pattern => Tip { title: "PATTERN", what: "Which pattern is playing, bank and slot. Click it while LEARN is picking to teach a controller; the swap waits for the bar.", shortcut: Some("shift + left / right arrow: the previous or next pattern, at once") },
     /// The AUTOSAVE switch in the settings card: whether the session saves itself.
@@ -113,10 +113,10 @@ catalogue! {
     DeviceMute => Tip { title: "MUTE", what: "Silences that device without stopping it, so unmuting rejoins on the beat.", shortcut: None },
     /// The strip's `+`: another device in the rack.
     DeviceAdd => Tip { title: "ADD DEVICE", what: "Another machine in the rack, up to four. Every machine, and its name, is saved with the song.", shortcut: None },
-    /// The caret on the selected cell: the way into that device's card. Appended, so no existing position in the table
-    /// moves — the cell says which device is on the panel, and the caret says how to open it, which are two questions.
+    /// The caret on the selected cell: the way into that device's card. The cell says which device is on the panel, and the
+    /// caret says how to open it, which are two questions.
     DeviceCaret => Tip { title: "DEVICE CARD", what: "The device you are looking at: its name, what it hears, and the way to remove it.", shortcut: Some("F3: the same, from the keyboard") },
-    /// The deck's BACK key: a seek backwards. Appended, like the strip's own three, so no position moves.
+    /// The deck's BACK key: a seek backwards.
     TapeBack => Tip { title: "BACK", what: "Step the playhead back a bar. Not wired yet: the key is drawn so its place is settled.", shortcut: Some(",") },
     /// The deck's PAUSE key: silent, with the bar kept.
     TapePause => Tip { title: "PAUSE", what: "Stop the clock and keep the bar. A play carries on from the step it kept.", shortcut: Some("space") },
@@ -140,8 +140,8 @@ catalogue! {
     /// The row's PASTE: whatever pattern the clipboard holds onto the pattern on the panel.
     Paste => Tip { title: "PASTE", what: "Pastes the clipboard's pattern into the pattern on the panel. A pattern is text, so this works across windows.", shortcut: Some("CTRL+V") },
     /// The drum face's seven dials, the three-way filter key and `HIT` — the same slots the 303 spends on its knobs and keys,
-    /// carrying the selected voice's words instead of the 303's. Appended, so no existing control's position in the table moves;
-    /// the titles are `VOICE …` because `CUT OFF`, `RESONANCE` and `DECAY` are already the 303's knobs' names.
+    /// carrying the selected voice's words instead of the 303's; the titles are `VOICE …` because `CUT OFF`, `RESONANCE` and
+    /// `DECAY` are already the 303's knobs' names.
     DrumAttack => Tip { title: "VOICE ATTACK", what: "How fast the voice reaches full level after a hit.", shortcut: None },
     DrumDecay => Tip { title: "VOICE DECAY", what: "How fast a hit falls from its peak towards SUSTAIN.", shortcut: None },
     DrumSustain => Tip { title: "VOICE SUSTAIN", what: "The level the voice holds while its gate is open. A drum arrives at 0, so a hit falls unless you raise it.", shortcut: None },
@@ -171,11 +171,11 @@ catalogue! {
     DeviceColour => Tip { title: "COLOUR", what: "The theme the device wears; a click opens the list of twenty-two.", shortcut: None },
     DeviceKit => Tip { title: "KIT", what: "The drum kit the machine plays; a click opens the kit browser.", shortcut: None },
     DeviceRemove => Tip { title: "REMOVE", what: "Takes the machine out of the rack. Asks once more before it goes.", shortcut: None },
-    /// The kit browser's `IMPORT`, and the picker's one key per kind. Appended, so no existing position moves.
+    /// The kit browser's `IMPORT`, and the picker's one key per kind.
     KitsImport => Tip { title: "IMPORT KIT", what: "Copies a kit folder from your own disk into the library and loads it.", shortcut: None },
     PickerKind => Tip { title: "DEVICE KIND", what: "One kind per row: adds a machine of that kind to the rack, up to four.", shortcut: None },
     /// The device card's `DUPLICATE`: a second machine of the one the card is about, placed last under a name the rack makes
-    /// distinct. Appended, so no existing position in the table moves.
+    /// distinct.
     DeviceDuplicate => Tip { title: "DUPLICATE", what: "A second machine of this one: the same bank, patch, kit, colour, routing and learned controllers, placed last under a name the rack makes distinct. Four machines is the limit.", shortcut: None },
 }
 

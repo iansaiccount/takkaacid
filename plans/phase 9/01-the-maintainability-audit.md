@@ -550,3 +550,37 @@ Recorded, not fixed — each is pre-existing, report-only, or a decision this st
 - **The strip's ids are not pinned by a live click.** No `tests/` file mentions `song-save-copy`; "the ids are unchanged" is
   structural (the painter only draws through the accessors, and `Kind`'s tests pin the answers). Adequate for a move and stronger
   than before, which is why it stands.
+
+### The phase review — the whole branch, against `main`
+
+The last review before the phase lands: a subagent that wrote none of it read `148ce7b..f17dbae` (35 commits, 62 files,
++2103/−2565) against `AGENTS.md`, both phase documents and the three branch reviews' records, and then checked the **merged tree**
+rather than the hunks. Verdict **Yes, with fixes**: one Important, five Minor, and a list of suspicions it closed so they are not
+re-checked. It confirmed by reading: eleven `fn index` bodies and none returning a literal (`Drum`'s discriminant with its
+audio-path reason); zero `TIPS[` in `rust/`; every `_ =>` on open input and no catalogue enum defaulted; no `== …DeviceKind` left;
+one `RawInput {` in `tests/`, inside `common`; `SAVE_VERSION` still 14 with `tests/persist.rs` outside the diff; the audio path and
+`tests/no_alloc.rs` untouched; the face refactors' numbers identical on both sides; `mapping_lines(64)` recomputed to the two lines
+the picture and the README claim; and `write_finished`'s `Err` arm still not setting `dirty`, so the page's sentence holds.
+
+What was done, in one commit:
+
+- **Important — rule 10's own example was still live in a file step 9 rewrote.** `PanelState::knobs` was `[f32; 7]` and `[0.5; 7]`
+  (`ui/mod.rs:58,219`) — the audit's M3, neither fixed nor recorded. It is `[f32; Knob::ALL.len()]` / `[0.5; Knob::ALL.len()]`
+  now, with `use crate::knobs::Knob;`.
+- **Minors fixed:** the severed comment in `draw_panel` (the same mangling the steps 7–9 review found in `face.rs`); the six
+  "Appended, so no position moves" clauses in `tips.rs` — rule 4 calls that sentence a bug report, and there is no table left to
+  move a position in — and `ALL`'s doc, which still said the order was the help card's; `help_sections()[2]` in the new card test,
+  now a find by heading; `vec2(980.0, 670.0)` in `help_live.rs`, now `screen().size()`; and `Drum`'s binding test, which bound
+  `ALL`'s order to the saved layout but never bound `index()` to `ALL`'s positions — the assertion the discriminant-based ruling
+  actually rests on.
+  **Ruling — the reviewer's own one-liner for that last fix would not have worked.** Iterating `ALL` cannot see a variant *missing*
+  from `ALL`, so `all(|drum| *drum as usize < ALL.len())` is unfalsifiable. What is falsifiable is `index() == position` for every
+  entry, which binds the two lists the ruling accepted; a voice outside `ALL` is bounded by `Step::hits` being a `u16` and by
+  `the_sixteen_voices…` pinning `ALL`'s length. Cost if wrong: a seventeenth `Drum` variant appended to the enum and forgotten in
+  `ALL` would still panic at `kit.voices[drum.index()]` with the suite green — a catalogue macro is the answer, and that is the next
+  audit's.
+- **Recorded, not fixed:** the audit's M4 (`#[must_use]` on three refusable `bool`s) and M5 (`ROOM_FOR_PORTS` and `980.0`
+  restated) are still open; both live in files this phase did not touch, so fixing them would smuggle unrelated work into a phase
+  branch. Also recorded: `Transport::byte()` in `device.rs` is the last `match` returning literal positions over a catalogue
+  (`#[repr(u8)]` plus `ALL` in the same order — three lists for one fact, where `Drum` now has one), and `tests/rack.rs:519` still
+  carries a dead `scheme.index()` assertion; both files sit outside this phase's diff.
