@@ -5,29 +5,11 @@
 //! still answer the pointer.
 
 use acid_app::state::SharedState;
-use acid_app::ui::{PanelState, draw_panel};
-use eframe::egui::{Context, Event, Pos2, RawInput, Rect, vec2};
+use acid_app::ui::PanelState;
+use eframe::egui::Context;
 
-fn screen() -> Rect {
-    Rect::from_min_size(Pos2::ZERO, vec2(980.0, 560.0))
-}
-
-/// Every piece of text egui painted this frame, tooltips included: a tooltip is drawn into a floating layer, so its galley
-/// arrives in the same shape list as the panel's own captions.
-fn painted_text(output: &eframe::egui::FullOutput) -> Vec<String> {
-    fn walk(shape: &eframe::egui::Shape, out: &mut Vec<String>) {
-        match shape {
-            eframe::egui::Shape::Text(text) => out.push(text.galley.text().to_string()),
-            eframe::egui::Shape::Vec(shapes) => shapes.iter().for_each(|shape| walk(shape, out)),
-            _ => {}
-        }
-    }
-    let mut out = Vec::new();
-    for clipped in &output.shapes {
-        walk(&clipped.shape, &mut out);
-    }
-    out
-}
+mod common;
+use common::*;
 
 #[test]
 fn the_help_is_on_when_the_app_opens() {
@@ -59,23 +41,7 @@ fn the_two_readouts_answer_the_pointer() {
         let shared = SharedState::new();
         let mut panel = PanelState::default();
         let at = rect.center();
-        let mut seen: Vec<String> = Vec::new();
-        for step in 0..5 {
-            let events = if step == 0 {
-                vec![Event::PointerMoved(at)]
-            } else {
-                Vec::new()
-            };
-            let input = RawInput {
-                screen_rect: Some(screen()),
-                time: Some(f64::from(step)),
-                events,
-                ..Default::default()
-            };
-            let mut output = ctx.run_ui(input, |ui| draw_panel(&mut panel, &shared, ui));
-            output.textures_delta.clear();
-            seen.extend(painted_text(&output));
-        }
+        let seen = hover(&ctx, &mut panel, &shared, screen(), at);
         assert!(
             seen.iter().any(|text| text.contains(body)),
             "the {body:?} readout showed no help; painted: {seen:?}"
@@ -100,23 +66,7 @@ fn the_help_switch_silences_the_hints() {
 
     // The same hover technique as the test above, so this proves the switch is what silences the tip rather than the
     // pointer never having settled.
-    let mut seen: Vec<String> = Vec::new();
-    for step in 0..5 {
-        let events = if step == 0 {
-            vec![Event::PointerMoved(at)]
-        } else {
-            Vec::new()
-        };
-        let input = RawInput {
-            screen_rect: Some(screen()),
-            time: Some(f64::from(step)),
-            events,
-            ..Default::default()
-        };
-        let mut output = ctx.run_ui(input, |ui| draw_panel(&mut panel, &shared, ui));
-        output.textures_delta.clear();
-        seen.extend(painted_text(&output));
-    }
+    let seen = hover(&ctx, &mut panel, &shared, screen(), at);
 
     assert!(
         !seen
@@ -152,23 +102,7 @@ fn the_strip_cell_says_it_drags_as_well_as_clicks() {
     };
     let at = cell.center();
 
-    let mut seen: Vec<String> = Vec::new();
-    for step in 0..5 {
-        let events = if step == 0 {
-            vec![Event::PointerMoved(at)]
-        } else {
-            Vec::new()
-        };
-        let input = RawInput {
-            screen_rect: Some(screen()),
-            time: Some(f64::from(step)),
-            events,
-            ..Default::default()
-        };
-        let mut output = ctx.run_ui(input, |ui| draw_panel(&mut panel, &shared, ui));
-        output.textures_delta.clear();
-        seen.extend(painted_text(&output));
-    }
+    let seen = hover(&ctx, &mut panel, &shared, screen(), at);
 
     let help = seen
         .iter()

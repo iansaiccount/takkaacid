@@ -3,12 +3,13 @@
 
 use acid_app::state::SharedState;
 use acid_app::ui::layout::layout;
-use acid_app::ui::{PanelState, draw_panel, panel};
-use eframe::egui::{Context, Pos2, RawInput, Rect, Shape, vec2};
+use acid_app::ui::{PanelState, panel};
+use eframe::egui::{Context, Pos2, Shape};
 
-fn screen() -> Rect {
-    Rect::from_min_size(Pos2::ZERO, vec2(980.0, 670.0))
-}
+mod common;
+use common::*;
+// This file's window is the design size: the readouts are read off the picture at the size a screenshot is taken at.
+use common::design_screen as screen;
 
 /// Every painted bar and string, with where it was put. A seven-segment display paints **rects**, not text: a test that looks
 /// for text in a display well is asking the wrong question — the first version of this file did, and passed a blank well.
@@ -21,12 +22,7 @@ fn texts(ctx: &Context, panel: &mut PanelState, shared: &SharedState) -> Vec<(Po
             _ => {}
         }
     }
-    let input = RawInput {
-        screen_rect: Some(screen()),
-        ..Default::default()
-    };
-    let mut output = ctx.run_ui(input, |ui| draw_panel(panel, shared, ui));
-    output.textures_delta.clear();
+    let output = run_frame(ctx, screen(), panel, shared, Vec::new());
     let mut out = Vec::new();
     for clipped in &output.shapes {
         walk(&clipped.shape, &mut out);

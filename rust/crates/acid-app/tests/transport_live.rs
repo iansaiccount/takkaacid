@@ -5,13 +5,12 @@ use acid_app::audio::renderer::AudioRenderer;
 use acid_app::device::Scheme;
 use acid_app::state::SharedState;
 use acid_app::ui::theme;
-use acid_app::ui::{PanelState, draw_panel, layout, transport, transport::nudge_tempo};
+use acid_app::ui::{PanelState, layout, transport, transport::nudge_tempo};
 use acid_core::pattern::{Pattern, Step};
 use acid_core::pitch::Pitch;
 
-fn window() -> egui::Rect {
-    egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(980.0, 560.0))
-}
+mod common;
+use common::*;
 
 /// One egui frame of the panel, so a test can read the shapes it painted.
 fn frame(
@@ -20,14 +19,7 @@ fn frame(
     shared: &SharedState,
     events: Vec<egui::Event>,
 ) -> egui::FullOutput {
-    let mut input = egui::RawInput {
-        screen_rect: Some(window()),
-        ..Default::default()
-    };
-    input.events = events;
-    let mut output = ctx.run_ui(input, |ui| draw_panel(panel, shared, ui));
-    output.textures_delta.clear();
-    output
+    run_frame(ctx, screen(), panel, shared, events)
 }
 
 /// The outline colours the frame painted on `rect`: a key's border and, when hovered, the ring inside it.
@@ -59,7 +51,7 @@ fn outlines(output: &egui::FullOutput, rect: egui::Rect) -> Vec<egui::Color32> {
 /// Click one cell of the transport row through three egui frames (warm-up, press, release).
 fn click_transport(shared: &SharedState, panel: &mut PanelState, which: transport::Cell) {
     let ctx = egui::Context::default();
-    let pos = transport::cell(layout::layout(window()).transport, which).center();
+    let pos = transport::cell(layout::layout(screen()).transport, which).center();
     let button = |pressed: bool| egui::Event::PointerButton {
         pos,
         button: egui::PointerButton::Primary,
@@ -213,7 +205,7 @@ fn a_hovered_key_rings_itself_in_ink_that_reads_on_its_face() {
     let ctx = egui::Context::default();
     // Two frames: the first lays the key out, the second moves the pointer onto it and paints the ring.
     let ring = |panel: &mut PanelState, which: transport::Cell| {
-        let rect = transport::cell(layout::layout(window()).transport, which);
+        let rect = transport::cell(layout::layout(screen()).transport, which);
         let at = rect.center();
         frame(&ctx, panel, &shared, vec![egui::Event::PointerMoved(at)]);
         let output = frame(&ctx, panel, &shared, vec![egui::Event::PointerMoved(at)]);
@@ -245,7 +237,7 @@ fn a_hovered_key_rings_itself_in_ink_that_reads_on_its_face() {
 fn the_transpose_readout_answers_nothing() {
     let shared = SharedState::new();
     let mut panel = PanelState::default();
-    let at = transport::cell(layout::layout(window()).transport, transport::Cell::Readout).center();
+    let at = transport::cell(layout::layout(screen()).transport, transport::Cell::Readout).center();
     let ctx = egui::Context::default();
     frame(&ctx, &mut panel, &shared, vec![]);
     frame(
@@ -306,7 +298,7 @@ fn each_legend_is_painted_in_the_cell_that_names_it() {
         walk(&clipped.shape, &mut said);
     }
 
-    let rect = |which: transport::Cell| transport::cell(layout::layout(window()).transport, which);
+    let rect = |which: transport::Cell| transport::cell(layout::layout(screen()).transport, which);
     // The readout prints the transpose as it stands, and this session has it at zero.
     for (legend, which) in [
         ("REVERSE", transport::Cell::Reverse),
@@ -359,7 +351,7 @@ fn the_readout_shows_the_device_on_the_panel() {
         }
 
         let output = frame(ctx, panel, shared, vec![]);
-        let rect = transport::cell(layout::layout(window()).transport, transport::Cell::Readout);
+        let rect = transport::cell(layout::layout(screen()).transport, transport::Cell::Readout);
         let mut said = Vec::new();
         for clipped in &output.shapes {
             walk(&clipped.shape, rect, &mut said);

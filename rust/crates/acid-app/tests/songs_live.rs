@@ -9,11 +9,11 @@ mod common;
 
 use acid_app::device::{DeviceKind, Scheme};
 use acid_app::state::SharedState;
+use acid_app::ui::PanelState;
 use acid_app::ui::banks::{Banks, Filter, Request};
 use acid_app::ui::strip::{Strip, StripCell};
-use acid_app::ui::{PanelState, draw_panel};
 use common::*;
-use eframe::egui::{Context, RawInput};
+use eframe::egui::Context;
 
 fn library(names: Vec<&str>, name: &str) -> Banks {
     Banks {
@@ -345,13 +345,7 @@ fn a_long_song_list_is_drawn_only_inside_the_band() {
         false,
     );
 
-    let input = RawInput {
-        screen_rect: Some(screen()),
-        events: Vec::new(),
-        ..Default::default()
-    };
-    let mut output = ctx.run_ui(input, |ui| draw_panel(&mut panel, &shared, ui));
-    output.textures_delta.clear();
+    let output = run_frame(&ctx, screen(), &mut panel, &shared, Vec::new());
 
     let band = rects().band;
     let mut painted = 0;

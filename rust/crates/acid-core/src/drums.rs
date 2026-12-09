@@ -17,6 +17,7 @@ use crate::voice::{ACCENT_DECAY_MS, ACCENT_GAIN, ACCENT_SWEEP_OCTAVES};
 
 /// One voice of the drum machine, in grid order — the order the face draws and the mask's bits count in.
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
+#[repr(u8)]
 pub enum Drum {
     Kick,
     Snare,
@@ -64,24 +65,12 @@ impl Drum {
 
     /// Which bit of a step's `hits`/`accents` mask this voice is, and which row of the grid.
     pub fn index(self) -> usize {
-        match self {
-            Drum::Kick => 0,
-            Drum::Snare => 1,
-            Drum::Rim => 2,
-            Drum::Clap => 3,
-            Drum::ClosedHat => 4,
-            Drum::OpenHat => 5,
-            Drum::LowTom => 6,
-            Drum::MidTom => 7,
-            Drum::HighTom => 8,
-            Drum::Crash => 9,
-            Drum::Ride => 10,
-            Drum::Cowbell => 11,
-            Drum::LowConga => 12,
-            Drum::HighConga => 13,
-            Drum::Clave => 14,
-            Drum::Shaker => 15,
-        }
+        // `repr(u8)`'s discriminant, not a scan: this is read inside `render` — twice a block, and once per triggered
+        // voice — and a `position` over sixteen voices there would be a linear search on the audio thread. The
+        // discriminants and `ALL` are therefore two lists, and `the_voice_bits_are_the_saved_layout` is what binds them: it
+        // asserts each voice's bit in `ALL` order, so a discriminant that drifted from the grid fails a test rather than
+        // silently re-meaning every saved pattern.
+        self as usize
     }
 
     /// The bit this voice owns in a step's `hits`/`accents` mask — and in the mute mask, which counts the same sixteen
@@ -150,11 +139,10 @@ impl FilterKind {
     pub const ALL: [FilterKind; 3] = [FilterKind::Low, FilterKind::Band, FilterKind::High];
 
     pub fn index(self) -> usize {
-        match self {
-            FilterKind::Low => 0,
-            FilterKind::Band => 1,
-            FilterKind::High => 2,
-        }
+        Self::ALL
+            .iter()
+            .position(|kind| *kind == self)
+            .expect("every filter kind is in ALL")
     }
 
     pub fn label(self) -> &'static str {
@@ -643,11 +631,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_sixteen_voices_are_labelled_numbered_and_chase_in_one_group() {
+    fn the_sixteen_voices_are_labelled_and_chase_in_one_group() {
         assert_eq!(Drum::ALL.len(), 16, "one voice per bit of the step mask");
 
-        for (index, drum) in Drum::ALL.iter().enumerate() {
-            assert_eq!(drum.index(), index, "{drum:?} has the wrong slot");
+        for drum in Drum::ALL.iter() {
             assert_eq!(
                 Drum::ALL[drum.index()],
                 *drum,
@@ -692,8 +679,7 @@ mod tests {
     #[test]
     fn the_filter_has_three_faces_with_ascii_names() {
         assert_eq!(FilterKind::ALL.len(), 3);
-        for (index, kind) in FilterKind::ALL.iter().enumerate() {
-            assert_eq!(kind.index(), index, "{kind:?} has the wrong slot");
+        for kind in FilterKind::ALL.iter() {
             assert!(kind.label().is_ascii(), "{kind:?} is not ASCII");
         }
         assert_eq!(

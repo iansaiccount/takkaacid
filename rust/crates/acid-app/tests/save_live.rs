@@ -2,48 +2,13 @@
 //! whether anything is unsaved.
 
 use acid_app::state::SharedState;
+use acid_app::ui::PanelState;
 use acid_app::ui::layout::layout;
 use acid_app::ui::switches::{self, Switch};
-use acid_app::ui::{PanelState, draw_panel};
-use eframe::egui::{Context, Event, Modifiers, PointerButton, Pos2, RawInput, Rect, vec2};
+use eframe::egui::{Context, Pos2, Rect, vec2};
 
-fn screen() -> Rect {
-    Rect::from_min_size(Pos2::ZERO, vec2(980.0, 560.0))
-}
-
-fn run_on(ctx: &Context, panel: &mut PanelState, shared: &SharedState, events: Vec<Event>) {
-    let input = RawInput {
-        screen_rect: Some(screen()),
-        events,
-        ..Default::default()
-    };
-    let mut output = ctx.run_ui(input, |ui| draw_panel(panel, shared, ui));
-    output.textures_delta.clear();
-}
-
-fn press(at: Pos2) -> Event {
-    Event::PointerButton {
-        pos: at,
-        button: PointerButton::Primary,
-        pressed: true,
-        modifiers: Modifiers::default(),
-    }
-}
-
-fn release(at: Pos2) -> Event {
-    Event::PointerButton {
-        pos: at,
-        button: PointerButton::Primary,
-        pressed: false,
-        modifiers: Modifiers::default(),
-    }
-}
-
-fn click(ctx: &Context, panel: &mut PanelState, shared: &SharedState, at: Pos2) {
-    run_on(ctx, panel, shared, vec![Event::PointerMoved(at)]);
-    run_on(ctx, panel, shared, vec![press(at)]);
-    run_on(ctx, panel, shared, vec![release(at)]);
-}
+mod common;
+use common::*;
 
 /// SAVE's key comes from the switches catalogue, so this test does not care how many cells the row has or where the key sits
 /// in it.
@@ -81,6 +46,39 @@ fn a_click_elsewhere_does_not_ask_for_a_write() {
     assert!(!panel.save_requested);
 }
 
+/// `main` owns the write; the panel owns what its outcome means for the panel. A failed write used to go to `eprintln!`,
+/// where a GUI player never sees it, and the session has to stay dirty or SAVE has nothing left to ask for.
+#[test]
+fn a_write_that_fails_says_so_and_leaves_the_session_dirty() {
+    let mut panel = PanelState {
+        dirty: true,
+        ..PanelState::default()
+    };
+
+    panel.write_finished(Err("the disk is full".to_string()), true);
+    assert_eq!(
+        panel.notice_now(std::time::Instant::now()),
+        Some("could not save: the disk is full")
+    );
+    assert!(panel.dirty, "a failed save is the player's to press again");
+
+    panel.write_finished(Ok(()), true);
+    assert!(!panel.dirty, "a session whose file and kit wrote is clean");
+
+    panel.dirty = true;
+    panel.write_finished(Ok(()), false);
+    assert!(panel.dirty, "a kit that did not write still needs SAVE");
+
+    // A session that already matched its file stays clean when a write fails: the disk still holds the last good copy, so
+    // the name is not amber for a failure that changed nothing. The notice above is what tells the player it happened.
+    panel.dirty = false;
+    panel.write_finished(Err("the disk is full".to_string()), true);
+    assert!(
+        !panel.dirty,
+        "a failed write does not unsave a session that was already saved"
+    );
+}
+
 #[test]
 fn the_name_sits_inside_the_top_strip_and_clear_of_the_help_dot() {
     // Cheap guard for the layout: a word painted outside its band would be invisible or overlap the `?`.
@@ -112,14 +110,7 @@ fn the_paste_key_asks_egui_for_a_paste() {
     let shared = SharedState::new();
     let mut panel = PanelState::default();
     let ctx = Context::default();
-    let input = RawInput {
-        screen_rect: Some(screen()),
-        events: vec![],
-        ..Default::default()
-    };
-    let mut output = ctx.run_ui(input, |ui| draw_panel(&mut panel, &shared, ui));
-    output.textures_delta.clear();
-
+    let mut output = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
     let at = switches::cell(layout(screen()).switches, Switch::Paste).center();
     let button = |pressed: bool| eframe::egui::Event::PointerButton {
         pos: at,
@@ -132,13 +123,7 @@ fn the_paste_key_asks_egui_for_a_paste() {
         vec![button(true)],
         vec![button(false)],
     ] {
-        let input = RawInput {
-            screen_rect: Some(screen()),
-            events,
-            ..Default::default()
-        };
-        output = ctx.run_ui(input, |ui| draw_panel(&mut panel, &shared, ui));
-        output.textures_delta.clear();
+        output = run_frame(&ctx, screen(), &mut panel, &shared, events);
     }
     let asked = output.viewport_output.values().any(|viewport| {
         viewport

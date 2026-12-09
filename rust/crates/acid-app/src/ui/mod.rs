@@ -8,6 +8,7 @@ pub mod dispatch;
 pub mod display;
 pub mod drum_panel;
 pub mod edit;
+pub mod face;
 pub mod help;
 pub mod keys;
 pub mod kits;
@@ -39,14 +40,12 @@ pub mod transport;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use acid_core::pattern::{Pattern, PatternId, Step};
-use acid_core::sequencer::sounding_step;
+use acid_core::pattern::{Pattern, PatternId};
 use acid_core::timing::DEFAULT_BPM;
 
+use crate::knobs::Knob;
 use crate::midi;
 use crate::state::SharedState;
-
-use crate::knobs::{Kind, Knob};
 
 use self::controls::{Key, learn_pick, switch_key};
 
@@ -58,7 +57,7 @@ use acid_core::pitch::Pitch;
 /// are what the wiring depends on, so they are named now.
 pub struct PanelState {
     /// The seven knob positions, left to right, in knob domain.
-    pub knobs: [f32; 7],
+    pub knobs: [f32; Knob::ALL.len()],
     /// The pattern to draw in the step row.
     pub pattern: Arc<Pattern>,
     /// Which slot that pattern came from, shown in the pattern display.
@@ -218,7 +217,7 @@ pub struct PickerState {
 impl Default for PanelState {
     fn default() -> Self {
         Self {
-            knobs: [0.5; 7],
+            knobs: [0.5; Knob::ALL.len()],
             pattern: Arc::new(Pattern::empty()),
             pattern_id: PatternId { bank: 0, number: 0 },
             tempo: DEFAULT_BPM,
@@ -275,6 +274,21 @@ impl PanelState {
     /// Say something on the status line. It survives the card that asked for it, and it clears itself.
     pub fn notify(&mut self, message: impl Into<String>) {
         self.notice = Some((message.into(), std::time::Instant::now()));
+    }
+
+    /// What a write of the session meant for the panel: clean when the session file and the kit both wrote, still dirty
+    /// when the kit did not (SAVE is still the player's to press), and — when the write itself failed — the reason on the
+    /// status line, because a GUI player never sees the terminal.
+    ///
+    /// A failed write does not make a *saved* session dirty: the file on disk is still its own, so the name stays as it
+    /// was — amber if the session was unsaved, plain silk if it already matched. `main` attaches the write's own words: the
+    /// panel says them, `persist` owns them.
+    pub fn write_finished(&mut self, written: Result<(), String>, kit_written: bool) {
+        match written {
+            Ok(()) if kit_written => self.dirty = false,
+            Ok(()) => {}
+            Err(why) => self.notify(format!("could not save: {why}")),
+        }
     }
 
     /// Show the device card for `index`, and put every other card away: there is room for one, and this one is painted over
@@ -494,11 +508,8 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
     // device card's name field, `A` and shift+`A` are a letter and a capital, not a note and a step. The device card is the
     // first field on the face that a player types a *name* into, which is what made this reachable.
     //
-    // A drum device does not answer the computer keyboard at all: its notes are not the 303's pitches, and the grid is the
-    // editor. The keys are left to the shortcuts and to nothing else.
-    if kind == crate::device::DeviceKind::Acid {
-        play_computer_keys(shared, ui, state);
-    }
+    // A drum device answers none of it — see `ui::face::computer_keys`, which is where that decision now lives.
+    face::computer_keys(ui, state, shared, kind);
 
     // Every MIDI note still waiting while the panel is editing (step mode, or shift held) belongs to the selected
     // step. The queue is drained rather than peeked: two notes inside one frame are two steps, each at its own
@@ -509,7 +520,11 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
     while let Some(waiting) = shared.notes.pop() {
         // The queue is drained for every kind — a note that arrived while a drum device was on the panel must not be placed
         // later — but only the 303 writes it into a step. A drum device's MIDI notes are a later round.
-        if !editing || kind != crate::device::DeviceKind::Acid {
+        let writes_a_step = match kind {
+            crate::device::DeviceKind::Acid => editing,
+            crate::device::DeviceKind::Drums => false,
+        };
+        if !writes_a_step {
             continue;
         }
         let (pitch, octave) = edit::from_midi_note(waiting.note);
@@ -542,13 +557,7 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
     // controller owns it.
     // A drum face fills its seven slots from the selected voice's kit fields inside `drum_panel`, so this 303 read must not
     // run and overwrite them with the 303's atomics.
-    if kind == crate::device::DeviceKind::Acid {
-        for knob in Knob::ALL {
-            if knob.kind() == Kind::Dial {
-                state.knobs[knob.index()] = knob.read(shared);
-            }
-        }
-    }
+    face::read_knobs(state, shared, kind);
     state.tempo = shared.tempo_bpm.get();
     state.position = shared.position.load(std::sync::atomic::Ordering::Relaxed);
     state.volume = shared.volume.get();
@@ -714,7 +723,9 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
     };
     knob::knob(
         &mut volume_ui,
-        egui::Id::unique(("knob", 7)),
+        // A name, not `Knob::ALL.len()`: an eighth tone knob would take slot 7 and collide with VOLUME's drag id, which
+        // `AGENTS.md` counts as behaviour.
+        egui::Id::unique(("knob", "volume")),
         "",
         volume_target,
         volume_rect.width(),
@@ -749,104 +760,10 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
         state.dirty = true;
     }
 
-    // The step row is the 303's editor; a drum device's columns are the grid's cells, and drawing the row would give the
-    // face two editors and the player a step border nothing on the drum face shows.
-    if kind == crate::device::DeviceKind::Acid {
-        let keys = layout::step_cells(l.steps, state.pattern.len());
-        // The LED is on the step that **sounds**, not the step the clock is on: under `REVERSE` the line reads the bar from
-        // its other end, so the light walks back along the keys with the notes it is sounding. The direction is the one the
-        // audio thread published, not the one the key asked for — a running line takes a request at the bar line, and a light
-        // on the request would turn a bar ahead of the sound.
-        let sounding = sounding_step(
-            state.position,
-            shared.is_reverse_active(),
-            state.pattern.len(),
-        );
-        // The row is the bar: one key per step of the pattern's own grid, so twelve keys at `1/8T` and thirty-two at
-        // `1/32`. Every index below is the step's own — the old `% 16` folded a longer bar back onto sixteen keys.
-        let len = state.pattern.len();
-        for (i, cell) in keys.iter().enumerate() {
-            let step = state.pattern.steps[i];
-            let view = step_key::step_view(
-                &step,
-                i,
-                state.pattern.grid,
-                sounding,
-                state.playing,
-                i == state.selected,
-                state.drag.is_some_and(|(dragged, ..)| dragged == i),
-                // A slide only glides into a step that sounds, so the keycap needs to know about the next one.
-                state.pattern.steps[(i + 1) % len].on,
-            );
-            let response = step_key::step_key(ui, i, &step, &view, *cell, p);
-            let (shift, alt, ctrl) =
-                ui.input(|i| (i.modifiers.shift, i.modifiers.alt, i.modifiers.ctrl));
-            // Every click moves the selection, editing or not: the outline must always say where the keyboard
-            // and the next gesture will land.
-            if response.clicked() || response.drag_started() {
-                state.selected = i;
-            }
-            let gesture = edit::gesture_from_input(
-                response.clicked(),
-                shift,
-                alt,
-                ctrl,
-                response.double_clicked(),
-            );
-            if let Some(gesture) = gesture
-                && gesture != edit::StepGesture::Select
-            {
-                let edited =
-                    edit::apply_gesture(step, gesture, state.last_pitch, state.last_octave);
-                if edited.on {
-                    state.last_pitch = edited.pitch;
-                    state.last_octave = edited.octave_offset;
-                }
-                shared.set_step(i, edited);
-                state.pattern = shared.pattern();
-                state.dirty = true;
-                // An edit makes a pending CLEAR stale: it was armed against a pattern that no longer exists.
-                clear::disarm(state);
-            }
+    // The face's editor is the machine's: the 303 has a step row, a drum machine its grid. Which is which is `ui::face`'s to
+    // decide, so this line asks for the row rather than choosing one.
 
-            // Drag changes the pitch. The movement is accumulated from where the press started, so reversing
-            // the drag returns to the original note instead of walking further away. Dragging a rest brings it in
-            // at the dragged pitch: with ctrl+click being the only other way to make a note, this is how a fresh
-            // note gets its pitch from the mouse.
-            if response.dragged() {
-                let (index, start_pitch, start_octave, moved) = match state.drag {
-                    Some((dragged, pitch, octave, moved)) if dragged == i => {
-                        (dragged, pitch, octave, moved)
-                    }
-                    _ => (i, step.pitch, step.octave_offset, 0.0),
-                };
-                let moved = moved + response.drag_delta().y;
-                state.drag = Some((index, start_pitch, start_octave, moved));
-                let (pitch, octave) = edit::drag_pitch((start_pitch, start_octave), moved, shift);
-                let dragged = Step {
-                    on: true,
-                    pitch,
-                    octave_offset: octave,
-                    ..step
-                };
-                state.last_pitch = pitch;
-                state.last_octave = octave;
-                shared.set_step(index, dragged);
-                state.pattern = shared.pattern();
-                state.dirty = true;
-                clear::disarm(state);
-                ui.painter().text(
-                    cell.center(),
-                    egui::Align2::CENTER_CENTER,
-                    edit::pitch_name(pitch, octave),
-                    theme::legend(10.0 * s),
-                    p.silkscreen,
-                );
-            } else {
-                state.drag = None;
-            }
-        }
-    }
+    face::step_row(ui, state, shared, &l, s, p, kind);
 
     // BANK, PATTERN and MODE are engraving for now; CLEAR empties the pattern on screen (the one action here with no
     // undo, so it takes two clicks — see `ui::clear`), SAVE writes the session, and the rest are their own modules.
@@ -1198,13 +1115,7 @@ fn paint_switch(
     label: &str,
     p: &theme::Palette,
 ) {
-    painter.rect_filled(rect, 4.0 * scale, p.panel_raised);
-    painter.rect_stroke(
-        rect,
-        4.0 * scale,
-        p.silkscreen_stroke(scale),
-        egui::StrokeKind::Inside,
-    );
+    theme::raised_face_in(painter, rect, theme::LIST_CORNER, scale, p);
     if !label.is_empty() {
         painter.text(
             rect.center(),

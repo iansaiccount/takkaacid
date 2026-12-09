@@ -13,70 +13,27 @@ use acid_app::ui::dispatch;
 use acid_app::ui::tips;
 
 mod common;
+use acid_app::ui::PanelState;
 use acid_app::ui::drum_panel;
 use acid_app::ui::kits::{self, Request};
 use acid_app::ui::layout::{layout, scale};
 use acid_app::ui::strip::StripCell;
-use acid_app::ui::theme::DESIGN_SIZE;
-use acid_app::ui::{PanelState, draw_panel};
 use acid_core::bank::PatternBank;
 use acid_core::drums::{Drum, default_kit};
-use eframe::egui::{
-    Context, Event, FullOutput, Key, Modifiers, PointerButton, Pos2, RawInput, Rect, Shape, vec2,
-};
+use eframe::egui::{Context, Event, FullOutput, Key, Modifiers, vec2};
 
-fn screen() -> Rect {
-    Rect::from_min_size(Pos2::ZERO, DESIGN_SIZE)
-}
+use common::*;
+// This file's window is the design size: the kit browser is drawn at it.
+use common::design_screen as screen;
 
+/// One frame at this file's window, answering everything it painted: the card's words are read back off the paint.
 fn run(
     ctx: &Context,
     panel: &mut PanelState,
     shared: &SharedState,
     events: Vec<Event>,
 ) -> FullOutput {
-    let input = RawInput {
-        screen_rect: Some(screen()),
-        events,
-        ..Default::default()
-    };
-    let mut output = ctx.run_ui(input, |ui| draw_panel(panel, shared, ui));
-    output.textures_delta.clear();
-    output
-}
-
-fn press(at: Pos2) -> Event {
-    Event::PointerButton {
-        pos: at,
-        button: PointerButton::Primary,
-        pressed: true,
-        modifiers: Modifiers::default(),
-    }
-}
-
-fn release(at: Pos2) -> Event {
-    Event::PointerButton {
-        pos: at,
-        button: PointerButton::Primary,
-        pressed: false,
-        modifiers: Modifiers::default(),
-    }
-}
-
-/// Every line of text the frame drew — the card's captions, its rows and the status line's notice.
-fn said(output: &FullOutput) -> Vec<String> {
-    fn walk(shape: &Shape, out: &mut Vec<String>) {
-        match shape {
-            Shape::Text(text) => out.push(text.galley.text().to_string()),
-            Shape::Vec(shapes) => shapes.iter().for_each(|shape| walk(shape, out)),
-            _ => {}
-        }
-    }
-    let mut out = Vec::new();
-    for clipped in &output.shapes {
-        walk(&clipped.shape, &mut out);
-    }
-    out
+    run_frame(ctx, screen(), panel, shared, events)
 }
 
 /// A panel showing one drum device, with the kit list `main` would have read for it.
@@ -117,7 +74,7 @@ fn the_kit_browser_lists_the_factory_kits_first() {
     let (mut panel, shared) = drum_panel_state(names, default_name());
     let ctx = Context::default();
     let output = run(&ctx, &mut panel, &shared, vec![]);
-    let said = said(&output);
+    let said = painted_text(&output);
 
     assert!(
         said.iter().any(|line| line == "KITS"),
@@ -156,7 +113,7 @@ fn a_factory_kit_is_marked_read_only_and_selecting_it_loads_it() {
     let output = run(&ctx, &mut panel, &shared, vec![]);
 
     // The row says what it is before it is clicked: a factory kit cannot be edited in place.
-    let spoken = said(&output);
+    let spoken = painted_text(&output);
     let read_only: Vec<&String> = spoken
         .iter()
         .filter(|line| line.contains("READ ONLY"))
@@ -178,7 +135,12 @@ fn a_factory_kit_is_marked_read_only_and_selecting_it_loads_it() {
         &shared,
         vec![Event::PointerMoved(rect.center())],
     );
-    run(&ctx, &mut panel, &shared, vec![press(rect.center())]);
+    run(
+        &ctx,
+        &mut panel,
+        &shared,
+        vec![press(rect.center(), Modifiers::default())],
+    );
     run(&ctx, &mut panel, &shared, vec![release(rect.center())]);
     assert_eq!(
         panel.kits_request,
@@ -203,7 +165,12 @@ fn editing_a_factory_voice_copies_the_kit_under_a_free_name() {
     // A drag: a press, three moves and a release, which is four frames that each publish a kit.
     let before_attack = shared.kit().voices[Drum::Kick.index()].attack_ms;
     run(&ctx, &mut panel, &shared, vec![Event::PointerMoved(attack)]);
-    run(&ctx, &mut panel, &shared, vec![press(attack)]);
+    run(
+        &ctx,
+        &mut panel,
+        &shared,
+        vec![press(attack, Modifiers::default())],
+    );
     for step in 1..=3 {
         run(
             &ctx,
@@ -258,7 +225,12 @@ fn editing_a_factory_voice_copies_the_kit_under_a_free_name() {
     // A second drag edits the copy the player now owns, and makes nothing new.
     let decay = drum_panel::dial_cells(&l)[acid_app::knobs::Knob::Cutoff.index()].center();
     run(&ctx, &mut panel, &shared, vec![Event::PointerMoved(decay)]);
-    run(&ctx, &mut panel, &shared, vec![press(decay)]);
+    run(
+        &ctx,
+        &mut panel,
+        &shared,
+        vec![press(decay, Modifiers::default())],
+    );
     run(
         &ctx,
         &mut panel,
@@ -296,13 +268,13 @@ fn a_drum_cards_kit_row_names_the_kit_and_opens_the_browser() {
     let ctx = Context::default();
     let output = run(&ctx, &mut panel, &shared, vec![]);
     assert!(
-        said(&output).iter().any(|line| line == "KIT"),
+        painted_text(&output).iter().any(|line| line == "KIT"),
         "the card captions the row"
     );
     assert!(
-        said(&output).iter().any(|line| line == "My Kit"),
+        painted_text(&output).iter().any(|line| line == "My Kit"),
         "and says which kit the device plays: {:?}",
-        said(&output)
+        painted_text(&output)
     );
 
     let s = scale(screen());
@@ -320,7 +292,12 @@ fn a_drum_cards_kit_row_names_the_kit_and_opens_the_browser() {
         &shared,
         vec![Event::PointerMoved(rect.center())],
     );
-    run(&ctx, &mut panel, &shared, vec![press(rect.center())]);
+    run(
+        &ctx,
+        &mut panel,
+        &shared,
+        vec![press(rect.center(), Modifiers::default())],
+    );
     run(&ctx, &mut panel, &shared, vec![release(rect.center())]);
     assert!(
         panel.kits.open,
@@ -349,9 +326,9 @@ fn an_acid_cards_card_has_no_kit_row() {
     let ctx = Context::default();
     let output = run(&ctx, &mut panel, &shared, vec![]);
     assert!(
-        !said(&output).iter().any(|line| line == "KIT"),
+        !painted_text(&output).iter().any(|line| line == "KIT"),
         "an acid device has no kit, so its card has no row for one: {:?}",
-        said(&output)
+        painted_text(&output)
     );
     let s = scale(screen());
     let l = layout(screen());
@@ -383,7 +360,12 @@ fn a_copy_lands_beside_a_name_the_library_already_has() {
     let l = layout(screen());
     let attack = drum_panel::dial_cells(&l)[acid_app::knobs::Knob::Waveform.index()].center();
     run(&ctx, &mut panel, &shared, vec![Event::PointerMoved(attack)]);
-    run(&ctx, &mut panel, &shared, vec![press(attack)]);
+    run(
+        &ctx,
+        &mut panel,
+        &shared,
+        vec![press(attack, Modifiers::default())],
+    );
     run(
         &ctx,
         &mut panel,
@@ -423,7 +405,12 @@ fn loading_a_kit_over_an_unsaved_edit_takes_two_clicks() {
         &shared,
         vec![Event::PointerMoved(row.center())],
     );
-    run(&ctx, &mut panel, &shared, vec![press(row.center())]);
+    run(
+        &ctx,
+        &mut panel,
+        &shared,
+        vec![press(row.center(), Modifiers::default())],
+    );
     let asked = run(&ctx, &mut panel, &shared, vec![release(row.center())]);
     assert_eq!(
         panel.kits_request, None,
@@ -434,12 +421,19 @@ fn loading_a_kit_over_an_unsaved_edit_takes_two_clicks() {
         "and the row is armed, waiting for the answer"
     );
     assert!(
-        said(&asked).iter().any(|line| line.contains("click again")),
+        painted_text(&asked)
+            .iter()
+            .any(|line| line.contains("click again")),
         "the card says what the second click will do: {:?}",
-        said(&asked)
+        painted_text(&asked)
     );
 
-    run(&ctx, &mut panel, &shared, vec![press(row.center())]);
+    run(
+        &ctx,
+        &mut panel,
+        &shared,
+        vec![press(row.center(), Modifiers::default())],
+    );
     run(&ctx, &mut panel, &shared, vec![release(row.center())]);
     assert_eq!(
         panel.kits_request,
@@ -583,7 +577,12 @@ fn an_edit_records_which_device_is_owed_the_write() {
     let l = layout(screen());
     let attack = drum_panel::dial_cells(&l)[acid_app::knobs::Knob::Waveform.index()].center();
     run(&ctx, &mut panel, &shared, vec![Event::PointerMoved(attack)]);
-    run(&ctx, &mut panel, &shared, vec![press(attack)]);
+    run(
+        &ctx,
+        &mut panel,
+        &shared,
+        vec![press(attack, Modifiers::default())],
+    );
     run(
         &ctx,
         &mut panel,

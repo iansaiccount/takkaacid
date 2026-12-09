@@ -8,34 +8,19 @@ use acid_app::ui::learn::Step;
 use acid_app::ui::perform;
 use acid_app::ui::switches;
 use acid_app::ui::transport;
-use acid_app::ui::{PanelState, draw_panel, panel};
-use eframe::egui::{Context, Event, Modifiers, PointerButton, Pos2, RawInput, Rect};
+use acid_app::ui::{PanelState, panel};
+use eframe::egui::{Context, Event, Modifiers, Pos2};
 use std::sync::atomic::Ordering;
 
-fn screen() -> Rect {
-    Rect::from_min_size(Pos2::ZERO, acid_app::ui::theme::DESIGN_SIZE)
-}
+mod common;
+use common::*;
+// This file's window is the design size: the learn flow reads the knob row, the transport and the readouts, which are drawn
+// at it. The alias says so once, where the harness is named.
+use common::design_screen as screen;
 
-fn run_on(ctx: &Context, panel: &mut PanelState, shared: &SharedState, events: Vec<Event>) {
-    let input = RawInput {
-        screen_rect: Some(screen()),
-        events,
-        ..Default::default()
-    };
-    let mut output = ctx.run_ui(input, |ui| draw_panel(panel, shared, ui));
-    output.textures_delta.clear();
-}
-
+/// A primary click at `at`, over three frames at this file's window.
 fn click(ctx: &Context, panel: &mut PanelState, shared: &SharedState, at: Pos2) {
-    let button = |pressed: bool| Event::PointerButton {
-        pos: at,
-        button: PointerButton::Primary,
-        pressed,
-        modifiers: Modifiers::default(),
-    };
-    run_on(ctx, panel, shared, vec![Event::PointerMoved(at)]);
-    run_on(ctx, panel, shared, vec![button(true)]);
-    run_on(ctx, panel, shared, vec![button(false)]);
+    click_in(ctx, screen(), panel, shared, at, Modifiers::default());
 }
 
 /// LEARN is the row's last cell, asked for by name rather than counted.
@@ -80,7 +65,7 @@ fn learn_then_a_knob_then_a_controller_binds_it() {
 
     // A controller arrives on the MIDI thread: it is recorded, not applied.
     shared.learn_cc.store(22, Ordering::Relaxed);
-    run_on(&ctx, &mut panel, &shared, vec![]);
+    run_in(&ctx, screen(), &mut panel, &shared, vec![]);
 
     assert_eq!(panel.learn, Step::Idle, "the learn is finished");
     assert!(!shared.learn_active.load(Ordering::Relaxed));
@@ -239,13 +224,13 @@ fn the_shuffle_knob_stays_on_the_panel_while_a_learn_is_choosing() {
     assert_eq!(panel.learn, Step::Choosing);
 
     let at = perform::cell(layout(screen()).perform.area, perform::Perform::Shuffle).center();
-    let input = RawInput {
-        screen_rect: Some(screen()),
-        events: vec![Event::PointerMoved(at)],
-        ..Default::default()
-    };
-    let mut output = ctx.run_ui(input, |ui| draw_panel(&mut panel, &shared, ui));
-    output.textures_delta.clear();
+    let output = run_frame(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        vec![Event::PointerMoved(at)],
+    );
 
     assert_eq!(
         output.platform_output.cursor_icon,

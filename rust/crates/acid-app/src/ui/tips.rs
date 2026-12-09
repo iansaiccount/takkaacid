@@ -41,255 +41,145 @@ impl Tip {
     }
 }
 
-/// Every control a pointer can hover, in panel order. `ALL` and [`TIPS`] are indexed by the same position.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub enum Control {
-    Waveform,
-    Tuning,
-    Cutoff,
-    Resonance,
-    EnvMod,
-    Decay,
-    Accent,
-    Clear,
-    Save,
-    Banks,
-    Step,
-    Stop,
-    TempoDown,
-    TempoUp,
-    Learn,
-    Tooltips,
-    OctaveDown,
-    OctaveUp,
-    Shuffle,
-    Randomise,
-    Density,
-    Scale,
-    /// The BPM readout. Appended, so no existing control's position in the table moves.
-    Tempo,
-    Pattern,
+/// One list holds every control and its words.
+///
+/// The enum, `ALL` and `tip` are generated from the entries below, so a control cannot exist in one and be missing from
+/// another — which is what four hand-kept lists for sixty-seven controls used to mean. Add a control by adding an entry.
+///
+/// The order of `ALL` is the order of the entries below and nothing else: no view reads a control's position, and `Control`
+/// answers no index. A `match` over the enum is written out in full wherever a decision is owed (`AGENTS.md`), which is what
+/// makes a new entry fail to compile at every place that must know about it.
+macro_rules! catalogue {
+    ($(
+        $(#[$meta:meta])*
+        $variant:ident => Tip { title: $title:expr, what: $what:expr, shortcut: $shortcut:expr },
+    )*) => {
+        /// A control a pointer can land on, and the words that explain it.
+        ///
+        /// Only controls a pointer can actually land on are listed: the engravings (BANK, PATTERN, MODE) cannot be hovered, so
+        /// a tip for them would be dead text. The sixteen step keys are absent for the same reason the help card holds their
+        /// gestures: they are the instrument, not a control.
+        #[derive(Copy, Clone, Debug, PartialEq, Eq)]
+        pub enum Control {
+            $($(#[$meta])* $variant,)*
+        }
+
+        impl Control {
+            /// Every control, in the order the entries below are written — generated with the enum, so it cannot disagree.
+            pub const ALL: &'static [Control] = &[$(Control::$variant),*];
+
+            /// This control's help. An arm per entry, generated from the same list, so a control cannot reach a player
+            /// without words and no arm can point at the wrong one.
+            pub fn tip(self) -> Tip {
+                match self {
+                    $(Control::$variant => Tip { title: $title, what: $what, shortcut: $shortcut },)*
+                }
+            }
+        }
+    };
+}
+
+catalogue! {
+    Waveform => Tip { title: "WAVEFORM", what: "Chooses the oscillator's wave: saw, square, sine or triangle.", shortcut: None },
+    Tuning => Tip { title: "TUNING", what: "Tunes the whole instrument, a semitone either side.", shortcut: None },
+    Cutoff => Tip { title: "CUT OFF", what: "Where the filter starts to close: low is dark and muffled, high is open.", shortcut: None },
+    Resonance => Tip { title: "RESONANCE", what: "How hard the filter sings at its cut-off. High values whistle.", shortcut: None },
+    EnvMod => Tip { title: "ENV MOD", what: "How far the envelope sweeps the cut-off on every note.", shortcut: None },
+    Decay => Tip { title: "DECAY", what: "How long the filter takes to close after the attack.", shortcut: None },
+    Accent => Tip { title: "ACCENT", what: "How much an accented step pushes: louder, with a filter kick at the attack.", shortcut: None },
+    Clear => Tip { title: "CLEAR", what: "Empties the pattern on screen. Takes two clicks, because there is no undo.", shortcut: None },
+    Save => Tip { title: "SAVE", what: "Writes the session now: patterns, knobs and the MIDI rig.", shortcut: None },
+    Banks => Tip { title: "BANKS", what: "Browse, load, save, copy, import, export or delete a bank. A bank is one device's patterns and knobs.", shortcut: None },
+    Step => Tip { title: "STEP", what: "Key down writes the selected step, key up walks to the next one.", shortcut: None },
+    Stop => Tip { title: "STOP", what: "Stops the transport and returns to the first step.", shortcut: None },
+    TempoDown => Tip { title: "TEMPO -", what: "One BPM slower.", shortcut: Some("shift+down arrow: one BPM slower") },
+    TempoUp => Tip { title: "TEMPO +", what: "One BPM faster.", shortcut: Some("shift+up arrow: one BPM faster") },
+    Learn => Tip { title: "LEARN", what: "Teaches a knob to follow a controller: click LEARN, then the knob, then move the fader.", shortcut: None },
+    Tooltips => Tip { title: "TOOLTIPS", what: "Turns these hover hints on and off. They are on unless you say otherwise.", shortcut: None },
+    OctaveDown => Tip { title: "OCT -", what: "Moves the whole pattern an octave down. Notes below the range play as rests.", shortcut: None },
+    OctaveUp => Tip { title: "OCT +", what: "Moves the whole pattern an octave up. Notes above the range play as rests.", shortcut: None },
+    Shuffle => Tip { title: "SHUFFLE", what: "Pushes every second step late as the knob comes up. LEARN can give it a controller.", shortcut: None },
+    Randomise => Tip { title: "RANDOM", what: "Rerolls the whole pattern: which steps sound, and what they play. Accents and slides stay.", shortcut: None },
+    Density => Tip { title: "DENSITY", what: "How full RANDOM makes a pattern: a handful of steps at the left, nearly all of them at the right.", shortcut: None },
+    Scale => Tip { title: "SCALE", what: "Which notes RANDOM may use, rooted on C. Turning it never changes the pattern in front of you.", shortcut: None },
+    /// The BPM readout.
+    Tempo => Tip { title: "TEMPO", what: "How fast the sequencer runs, in BPM. Click it while LEARN is picking to teach a controller.", shortcut: Some("shift+up / down arrow: one BPM faster or slower") },
+    Pattern => Tip { title: "PATTERN", what: "Which pattern is playing, bank and slot. Click it while LEARN is picking to teach a controller; the swap waits for the bar.", shortcut: Some("shift + left / right arrow: the previous or next pattern, at once") },
     /// The AUTOSAVE switch in the settings card: whether the session saves itself.
-    Autosave,
+    Autosave => Tip { title: "AUTOSAVE", what: "Whether the session writes itself as you work. Off by default: the SAVE key and the lamp are how you know where you stand.", shortcut: None },
     /// A device's cell in the strip: put that device on the panel, or drag it to another slot.
-    DeviceCell,
+    DeviceCell => Tip { title: "DEVICE", what: "Click: that device on the panel, with its knobs, its pattern and the step you were editing. Drag: move it to another slot in the rack.", shortcut: Some("ctrl + 1..4: the same, from the keyboard") },
     /// That cell's MUTE key.
-    DeviceMute,
+    DeviceMute => Tip { title: "MUTE", what: "Silences that device without stopping it, so unmuting rejoins on the beat.", shortcut: None },
     /// The strip's `+`: another device in the rack.
-    DeviceAdd,
-    /// The caret on the selected cell: the way into that device's card. Appended, so no existing position in the table
-    /// moves — the cell says which device is on the panel, and the caret says how to open it, which are two questions.
-    DeviceCaret,
-    /// The deck's BACK key: a seek backwards. Appended, like the strip's own three, so no position moves.
-    TapeBack,
+    DeviceAdd => Tip { title: "ADD DEVICE", what: "Another machine in the rack, up to four. Every machine, and its name, is saved with the song.", shortcut: None },
+    /// The caret on the selected cell: the way into that device's card. The cell says which device is on the panel, and the
+    /// caret says how to open it, which are two questions.
+    DeviceCaret => Tip { title: "DEVICE CARD", what: "The device you are looking at: its name, what it hears, and the way to remove it.", shortcut: Some("F3: the same, from the keyboard") },
+    /// The deck's BACK key: a seek backwards.
+    TapeBack => Tip { title: "BACK", what: "Step the playhead back a bar. Not wired yet: the key is drawn so its place is settled.", shortcut: Some(",") },
     /// The deck's PAUSE key: silent, with the bar kept.
-    TapePause,
+    TapePause => Tip { title: "PAUSE", what: "Stop the clock and keep the bar. A play carries on from the step it kept.", shortcut: Some("space") },
     /// The deck's FORWARD key: a seek forwards.
-    TapeForward,
+    TapeForward => Tip { title: "FORWARD", what: "Step the playhead on a bar. Not wired yet: the key is drawn so its place is settled.", shortcut: Some(".") },
     /// The deck's RECORD key: nothing to record into yet, and its tip says so.
-    TapeRecord,
+    TapeRecord => Tip { title: "RECORD", what: "Record what the instrument plays. Not wired yet: nothing exists to record into.", shortcut: Some("R") },
     /// The deck's PLAY key. The transport row's `RUN` is a different key with a different job, so it has its own words; the
     /// deck's STOP is the same key's job as the row's and shares its row.
-    TapePlay,
+    TapePlay => Tip { title: "PLAY", what: "Start the bar again from a stop, or carry on from the step a pause kept.", shortcut: Some("SPACE: play or pause, same as PLAY / PAUSE") },
     /// The row's REVERSE key: this device's line, backwards, from the next bar.
-    Reverse,
+    Reverse => Tip { title: "REVERSE", what: "Runs this device's line backwards. It takes effect at the next bar, so the bar keeps its own time.", shortcut: None },
     /// The row's GRID key: cycles this pattern's grid, and the well beside it shows which one the pattern is on.
-    Grid,
+    Grid => Tip { title: "GRID", what: "Sets this pattern's grid: sixteenths, thirty-seconds or eighth-note triplets.", shortcut: None },
     /// The row's TRANS -: this device down a semitone, as a performance control.
-    TransposeDown,
+    TransposeDown => Tip { title: "TRANS -", what: "Moves this device down a semitone. A performance control: the TUNING knobs are untouched, the other devices stay put, and nothing is saved.", shortcut: None },
     /// The row's TRANS +: this device up a semitone.
-    TransposeUp,
+    TransposeUp => Tip { title: "TRANS +", what: "Moves this device up a semitone. A performance control: the TUNING knobs are untouched, the other devices stay put, and nothing is saved.", shortcut: None },
     /// The row's COPY: the pattern on the panel onto the clipboard, as text.
-    Copy,
+    Copy => Tip { title: "COPY", what: "Copies the pattern on the panel to the clipboard as text, so it can go into another slot, another device, or another window.", shortcut: Some("CTRL+C") },
     /// The row's PASTE: whatever pattern the clipboard holds onto the pattern on the panel.
-    Paste,
+    Paste => Tip { title: "PASTE", what: "Pastes the clipboard's pattern into the pattern on the panel. A pattern is text, so this works across windows.", shortcut: Some("CTRL+V") },
     /// The drum face's seven dials, the three-way filter key and `HIT` — the same slots the 303 spends on its knobs and keys,
-    /// carrying the selected voice's words instead of the 303's. Appended, so no existing control's position in the table moves;
-    /// the titles are `VOICE …` because `CUT OFF`, `RESONANCE` and `DECAY` are already the 303's knobs' names.
-    DrumAttack,
-    DrumDecay,
-    DrumSustain,
-    DrumRelease,
-    DrumCutoff,
-    DrumResonance,
-    DrumTune,
-    DrumFilter,
-    DrumHit,
+    /// carrying the selected voice's words instead of the 303's; the titles are `VOICE …` because `CUT OFF`, `RESONANCE` and
+    /// `DECAY` are already the 303's knobs' names.
+    DrumAttack => Tip { title: "VOICE ATTACK", what: "How fast the voice reaches full level after a hit.", shortcut: None },
+    DrumDecay => Tip { title: "VOICE DECAY", what: "How fast a hit falls from its peak towards SUSTAIN.", shortcut: None },
+    DrumSustain => Tip { title: "VOICE SUSTAIN", what: "The level the voice holds while its gate is open. A drum arrives at 0, so a hit falls unless you raise it.", shortcut: None },
+    DrumRelease => Tip { title: "VOICE RELEASE", what: "How long the voice takes to fade once the gate closes.", shortcut: None },
+    DrumCutoff => Tip { title: "VOICE CUT OFF", what: "The filter's corner, in the 303's own knob positions.", shortcut: None },
+    DrumResonance => Tip { title: "VOICE RESONANCE", what: "How much the corner is emphasised.", shortcut: None },
+    DrumTune => Tip { title: "VOICE TUNE", what: "The voice's pitch, in semitones either way.", shortcut: None },
+    DrumFilter => Tip { title: "VOICE FILTER", what: "Which side of the voice's filter the sample passes: low, band or high.", shortcut: Some("L / B / P: pick a side") },
+    DrumHit => Tip { title: "HIT", what: "Strikes the selected voice, stopped or running. Writing a step is enter.", shortcut: Some("H") },
     /// The `BANKS` card's strip: the song's own save and copy, and the bank's and the rack's. The card's song key is `SAVE
     /// SONG` because the panel's `SAVE` already owns that title, and the catalogue's titles are distinct on purpose.
-    SongSave,
-    SongCopy,
-    BankSave,
-    RackSave,
+    SongSave => Tip { title: "SAVE SONG", what: "Writes the session's song: in place when the field names it, as a new file when it names another. A blank field keeps the song you are on.", shortcut: None },
+    SongCopy => Tip { title: "SAVE A COPY", what: "Writes a second song under the field's name and leaves the one you are on where it is.", shortcut: None },
+    BankSave => Tip { title: "SAVE BANK", what: "Writes the selected device's whole bank under the field's name; the bank's own name rewrites that file, and a blank field keeps it.", shortcut: None },
+    RackSave => Tip { title: "SAVE RACK", what: "Writes every machine in the session under the field's name, as one rack file.", shortcut: None },
     /// The card's footer: a new song, the two doors to the file system, and the cross on a row that is a file.
-    CardNew,
-    SongImport,
-    SongExport,
-    CardDelete,
+    CardNew => Tip { title: "NEW SONG", what: "Throws the session away and starts from the starter phrase. Asks twice while the session is unsaved.", shortcut: None },
+    SongImport => Tip { title: "IMPORT", what: "Copies a song file from your own disk into the library and loads it; a taken name lands beside, never over.", shortcut: None },
+    SongExport => Tip { title: "EXPORT", what: "Writes the session out to a file you choose, in the library's own format.", shortcut: None },
+    CardDelete => Tip { title: "DELETE", what: "Deletes the file this cross belongs to. Takes two clicks, because a delete has no undo.", shortcut: None },
     /// The one `CLOSE`, shared by all four cards: it does one thing wherever it stands.
-    CardClose,
+    CardClose => Tip { title: "CLOSE", what: "Puts this card away; Escape and a click outside do the same.", shortcut: None },
     /// The device card's own keys. `MUTE` is not here — it borrows the strip's tip, because it is the same switch.
-    DeviceRole,
-    DevicePorts,
-    DeviceChannel,
-    DeviceColour,
-    DeviceKit,
-    DeviceRemove,
-    /// The kit browser's `IMPORT`, and the picker's one key per kind. Appended, so no existing position moves.
-    KitsImport,
-    PickerKind,
+    DeviceRole => Tip { title: "ROLE", what: "Whether the machine plays notes as well as answering a controller: PLAY + CTRL, or CTRL ONLY.", shortcut: None },
+    DevicePorts => Tip { title: "PORTS", what: "Which of the machine's own ports it listens on; ALL PORTS takes every one.", shortcut: None },
+    DeviceChannel => Tip { title: "CHANNEL", what: "Which MIDI channel it answers: CH ANY, or one to sixteen.", shortcut: None },
+    DeviceColour => Tip { title: "COLOUR", what: "The theme the device wears; a click opens the list of twenty-two.", shortcut: None },
+    DeviceKit => Tip { title: "KIT", what: "The drum kit the machine plays; a click opens the kit browser.", shortcut: None },
+    DeviceRemove => Tip { title: "REMOVE", what: "Takes the machine out of the rack. Asks once more before it goes.", shortcut: None },
+    /// The kit browser's `IMPORT`, and the picker's one key per kind.
+    KitsImport => Tip { title: "IMPORT KIT", what: "Copies a kit folder from your own disk into the library and loads it.", shortcut: None },
+    PickerKind => Tip { title: "DEVICE KIND", what: "One kind per row: adds a machine of that kind to the rack, up to four.", shortcut: None },
     /// The device card's `DUPLICATE`: a second machine of the one the card is about, placed last under a name the rack makes
-    /// distinct. Appended, so no existing position in the table moves.
-    DeviceDuplicate,
+    /// distinct.
+    DeviceDuplicate => Tip { title: "DUPLICATE", what: "A second machine of this one: the same bank, patch, kit, colour, routing and learned controllers, placed last under a name the rack makes distinct. Four machines is the limit.", shortcut: None },
 }
 
 impl Control {
-    /// Every control; the tests walk it, so a new one cannot ship without text.
-    pub const ALL: [Control; 67] = [
-        Control::Waveform,
-        Control::Tuning,
-        Control::Cutoff,
-        Control::Resonance,
-        Control::EnvMod,
-        Control::Decay,
-        Control::Accent,
-        Control::Clear,
-        Control::Save,
-        Control::Banks,
-        Control::Step,
-        Control::Stop,
-        Control::TempoDown,
-        Control::TempoUp,
-        Control::Learn,
-        Control::Tooltips,
-        Control::OctaveDown,
-        Control::OctaveUp,
-        Control::Shuffle,
-        Control::Randomise,
-        Control::Density,
-        Control::Scale,
-        Control::Tempo,
-        Control::Pattern,
-        Control::Autosave,
-        Control::DeviceCell,
-        Control::DeviceMute,
-        Control::DeviceAdd,
-        Control::DeviceCaret,
-        Control::TapeBack,
-        Control::TapePause,
-        Control::TapeForward,
-        Control::TapeRecord,
-        Control::TapePlay,
-        Control::Reverse,
-        Control::Grid,
-        Control::TransposeDown,
-        Control::TransposeUp,
-        Control::Copy,
-        Control::Paste,
-        Control::DrumAttack,
-        Control::DrumDecay,
-        Control::DrumSustain,
-        Control::DrumRelease,
-        Control::DrumCutoff,
-        Control::DrumResonance,
-        Control::DrumTune,
-        Control::DrumFilter,
-        Control::DrumHit,
-        Control::SongSave,
-        Control::SongCopy,
-        Control::BankSave,
-        Control::RackSave,
-        Control::CardNew,
-        Control::SongImport,
-        Control::SongExport,
-        Control::CardDelete,
-        Control::CardClose,
-        Control::DeviceRole,
-        Control::DevicePorts,
-        Control::DeviceChannel,
-        Control::DeviceColour,
-        Control::DeviceKit,
-        Control::DeviceRemove,
-        Control::KitsImport,
-        Control::PickerKind,
-        Control::DeviceDuplicate,
-    ];
-
-    /// This control's help. The `match` is exhaustive, so a new control cannot reach a player without text.
-    pub fn tip(self) -> Tip {
-        match self {
-            Control::Waveform => TIPS[0],
-            Control::Tuning => TIPS[1],
-            Control::Cutoff => TIPS[2],
-            Control::Resonance => TIPS[3],
-            Control::EnvMod => TIPS[4],
-            Control::Decay => TIPS[5],
-            Control::Accent => TIPS[6],
-            Control::Clear => TIPS[7],
-            Control::Save => TIPS[8],
-            Control::Banks => TIPS[9],
-            Control::Step => TIPS[10],
-            Control::Stop => TIPS[11],
-            Control::TempoDown => TIPS[12],
-            Control::TempoUp => TIPS[13],
-            Control::Learn => TIPS[14],
-            Control::Tooltips => TIPS[15],
-            Control::TapeBack => TIPS[29],
-            Control::TapePause => TIPS[30],
-            Control::TapeForward => TIPS[31],
-            Control::TapeRecord => TIPS[32],
-            Control::TapePlay => TIPS[33],
-            Control::Reverse => TIPS[34],
-            Control::Grid => TIPS[35],
-            Control::TransposeDown => TIPS[36],
-            Control::TransposeUp => TIPS[37],
-            Control::Copy => TIPS[38],
-            Control::Paste => TIPS[39],
-            Control::OctaveDown => TIPS[16],
-            Control::OctaveUp => TIPS[17],
-            Control::Shuffle => TIPS[18],
-            Control::Randomise => TIPS[19],
-            Control::Density => TIPS[20],
-            Control::Scale => TIPS[21],
-            Control::Tempo => TIPS[22],
-            Control::Pattern => TIPS[23],
-            Control::Autosave => TIPS[24],
-            Control::DeviceCell => TIPS[25],
-            Control::DeviceMute => TIPS[26],
-            Control::DeviceAdd => TIPS[27],
-            Control::DeviceCaret => TIPS[28],
-            Control::DrumAttack => TIPS[40],
-            Control::DrumDecay => TIPS[41],
-            Control::DrumSustain => TIPS[42],
-            Control::DrumRelease => TIPS[43],
-            Control::DrumCutoff => TIPS[44],
-            Control::DrumResonance => TIPS[45],
-            Control::DrumTune => TIPS[46],
-            Control::DrumFilter => TIPS[47],
-            Control::DrumHit => TIPS[48],
-            Control::SongSave => TIPS[49],
-            Control::SongCopy => TIPS[50],
-            Control::BankSave => TIPS[51],
-            Control::RackSave => TIPS[52],
-            Control::CardNew => TIPS[53],
-            Control::SongImport => TIPS[54],
-            Control::SongExport => TIPS[55],
-            Control::CardDelete => TIPS[56],
-            Control::CardClose => TIPS[57],
-            Control::DeviceRole => TIPS[58],
-            Control::DevicePorts => TIPS[59],
-            Control::DeviceChannel => TIPS[60],
-            Control::DeviceColour => TIPS[61],
-            Control::DeviceKit => TIPS[62],
-            Control::DeviceRemove => TIPS[63],
-            Control::KitsImport => TIPS[64],
-            Control::DeviceDuplicate => TIPS[66],
-            Control::PickerKind => TIPS[65],
-        }
-    }
-
-    /// The help for a tone knob. The mapping lives here, not on `Knob`, so the catalogue stays free of the view: it is the
-    /// same one exhaustive `match` plan 30 deleted the index version of.
     pub fn for_knob(knob: crate::knobs::Knob) -> Control {
         use crate::knobs::Knob;
 
@@ -333,357 +223,19 @@ impl Control {
     }
 
     /// The help for one of the `BANKS` card's strip keys. Beside [`Control::for_knob`] and for its reason: the catalogue names
-    /// no view type, and the arms are written out so a fourth door fails to compile here. `SAVE A COPY` is not a door — it is
-    /// the song's strip only — so the card asks for it by name.
-    pub fn for_door(door: crate::ui::banks::Door) -> Control {
-        use crate::ui::banks::Door;
+    /// no view type, and the arms are written out so a fourth kind fails to compile here. `SAVE A COPY` is not a strip key —
+    /// it is the song's strip only — so the card asks for it by name; a demo has no file of its own, so its strip is the
+    /// song's and it answers with the song's help.
+    pub fn for_door(kind: crate::ui::banks::Kind) -> Control {
+        use crate::ui::banks::Kind;
 
-        match door {
-            Door::Song => Control::SongSave,
-            Door::Bank => Control::BankSave,
-            Door::Rack => Control::RackSave,
+        match kind {
+            Kind::Song | Kind::Demo => Control::SongSave,
+            Kind::Bank => Control::BankSave,
+            Kind::Rack => Control::RackSave,
         }
     }
 }
-
-/// The help text, in `Control::ALL` order.
-const TIPS: [Tip; 67] = [
-    Tip {
-        title: "WAVEFORM",
-        what: "Chooses the oscillator's wave: saw, square, sine or triangle.",
-        shortcut: None,
-    },
-    Tip {
-        title: "TUNING",
-        what: "Tunes the whole instrument, a semitone either side.",
-        shortcut: None,
-    },
-    Tip {
-        title: "CUT OFF",
-        what: "Where the filter starts to close: low is dark and muffled, high is open.",
-        shortcut: None,
-    },
-    Tip {
-        title: "RESONANCE",
-        what: "How hard the filter sings at its cut-off. High values whistle.",
-        shortcut: None,
-    },
-    Tip {
-        title: "ENV MOD",
-        what: "How far the envelope sweeps the cut-off on every note.",
-        shortcut: None,
-    },
-    Tip {
-        title: "DECAY",
-        what: "How long the filter takes to close after the attack.",
-        shortcut: None,
-    },
-    Tip {
-        title: "ACCENT",
-        what: "How much an accented step pushes: louder, with a filter kick at the attack.",
-        shortcut: None,
-    },
-    Tip {
-        title: "CLEAR",
-        what: "Empties the pattern on screen. Takes two clicks, because there is no undo.",
-        shortcut: None,
-    },
-    Tip {
-        title: "SAVE",
-        what: "Writes the session now: patterns, knobs and the MIDI rig.",
-        shortcut: None,
-    },
-    Tip {
-        title: "BANKS",
-        what: "Browse, load, save, copy, import, export or delete a bank. A bank is one device's patterns and knobs.",
-        shortcut: None,
-    },
-    Tip {
-        title: "STEP",
-        what: "Key down writes the selected step, key up walks to the next one.",
-        shortcut: None,
-    },
-    Tip {
-        title: "STOP",
-        what: "Stops the transport and returns to the first step.",
-        shortcut: None,
-    },
-    Tip {
-        title: "TEMPO -",
-        what: "One BPM slower.",
-        shortcut: Some("shift+down arrow: one BPM slower"),
-    },
-    Tip {
-        title: "TEMPO +",
-        what: "One BPM faster.",
-        shortcut: Some("shift+up arrow: one BPM faster"),
-    },
-    Tip {
-        title: "LEARN",
-        what: "Teaches a knob to follow a controller: click LEARN, then the knob, then move the fader.",
-        shortcut: None,
-    },
-    Tip {
-        title: "TOOLTIPS",
-        what: "Turns these hover hints on and off. They are on unless you say otherwise.",
-        shortcut: None,
-    },
-    Tip {
-        title: "OCT -",
-        what: "Moves the whole pattern an octave down. Notes below the range play as rests.",
-        shortcut: None,
-    },
-    Tip {
-        title: "OCT +",
-        what: "Moves the whole pattern an octave up. Notes above the range play as rests.",
-        shortcut: None,
-    },
-    Tip {
-        title: "SHUFFLE",
-        what: "Pushes every second step late as the knob comes up. LEARN can give it a controller.",
-        shortcut: None,
-    },
-    Tip {
-        title: "RANDOM",
-        what: "Rerolls the whole pattern: which steps sound, and what they play. Accents and slides stay.",
-        shortcut: None,
-    },
-    Tip {
-        title: "DENSITY",
-        what: "How full RANDOM makes a pattern: a handful of steps at the left, nearly all of them at the right.",
-        shortcut: None,
-    },
-    Tip {
-        title: "SCALE",
-        what: "Which notes RANDOM may use, rooted on C. Turning it never changes the pattern in front of you.",
-        shortcut: None,
-    },
-    Tip {
-        title: "TEMPO",
-        what: "How fast the sequencer runs, in BPM. Click it while LEARN is picking to teach a controller.",
-        shortcut: Some("shift+up / down arrow: one BPM faster or slower"),
-    },
-    Tip {
-        title: "PATTERN",
-        what: "Which pattern is playing, bank and slot. Click it while LEARN is picking to teach a controller; the swap waits for the bar.",
-        shortcut: Some("shift + left / right arrow: the previous or next pattern, at once"),
-    },
-    Tip {
-        title: "AUTOSAVE",
-        what: "Whether the session writes itself as you work. Off by default: the SAVE key and the lamp are how you know where you stand.",
-        shortcut: None,
-    },
-    Tip {
-        title: "DEVICE",
-        what: "Click: that device on the panel, with its knobs, its pattern and the step you were editing. Drag: move it to another slot in the rack.",
-        shortcut: Some("ctrl + 1..4: the same, from the keyboard"),
-    },
-    Tip {
-        title: "MUTE",
-        what: "Silences that device without stopping it, so unmuting rejoins on the beat.",
-        shortcut: None,
-    },
-    Tip {
-        title: "ADD DEVICE",
-        what: "Another machine in the rack, up to four. Every machine, and its name, is saved with the song.",
-        shortcut: None,
-    },
-    Tip {
-        title: "DEVICE CARD",
-        what: "The device you are looking at: its name, what it hears, and the way to remove it.",
-        shortcut: Some("F3: the same, from the keyboard"),
-    },
-    Tip {
-        title: "BACK",
-        what: "Step the playhead back a bar. Not wired yet: the key is drawn so its place is settled.",
-        shortcut: Some(","),
-    },
-    Tip {
-        title: "PAUSE",
-        what: "Stop the clock and keep the bar. A play carries on from the step it kept.",
-        shortcut: Some("space"),
-    },
-    Tip {
-        title: "FORWARD",
-        what: "Step the playhead on a bar. Not wired yet: the key is drawn so its place is settled.",
-        shortcut: Some("."),
-    },
-    Tip {
-        title: "RECORD",
-        what: "Record what the instrument plays. Not wired yet: nothing exists to record into.",
-        shortcut: Some("R"),
-    },
-    Tip {
-        title: "PLAY",
-        what: "Start the bar again from a stop, or carry on from the step a pause kept.",
-        shortcut: Some("SPACE: play or pause, same as PLAY / PAUSE"),
-    },
-    Tip {
-        title: "REVERSE",
-        what: "Runs this device's line backwards. It takes effect at the next bar, so the bar keeps its own time.",
-        shortcut: None,
-    },
-    Tip {
-        title: "GRID",
-        what: "Sets this pattern's grid: sixteenths, thirty-seconds or eighth-note triplets.",
-        shortcut: None,
-    },
-    Tip {
-        title: "TRANS -",
-        what: "Moves this device down a semitone. A performance control: the TUNING knobs are untouched, the other devices stay put, and nothing is saved.",
-        shortcut: None,
-    },
-    Tip {
-        title: "TRANS +",
-        what: "Moves this device up a semitone. A performance control: the TUNING knobs are untouched, the other devices stay put, and nothing is saved.",
-        shortcut: None,
-    },
-    Tip {
-        title: "COPY",
-        what: "Copies the pattern on the panel to the clipboard as text, so it can go into another slot, another device, or another window.",
-        shortcut: Some("CTRL+C"),
-    },
-    Tip {
-        title: "PASTE",
-        what: "Pastes the clipboard's pattern into the pattern on the panel. A pattern is text, so this works across windows.",
-        shortcut: Some("CTRL+V"),
-    },
-    Tip {
-        title: "VOICE ATTACK",
-        what: "How fast the voice reaches full level after a hit.",
-        shortcut: None,
-    },
-    Tip {
-        title: "VOICE DECAY",
-        what: "How fast a hit falls from its peak towards SUSTAIN.",
-        shortcut: None,
-    },
-    Tip {
-        title: "VOICE SUSTAIN",
-        what: "The level the voice holds while its gate is open. A drum arrives at 0, so a hit falls unless you raise it.",
-        shortcut: None,
-    },
-    Tip {
-        title: "VOICE RELEASE",
-        what: "How long the voice takes to fade once the gate closes.",
-        shortcut: None,
-    },
-    Tip {
-        title: "VOICE CUT OFF",
-        what: "The filter's corner, in the 303's own knob positions.",
-        shortcut: None,
-    },
-    Tip {
-        title: "VOICE RESONANCE",
-        what: "How much the corner is emphasised.",
-        shortcut: None,
-    },
-    Tip {
-        title: "VOICE TUNE",
-        what: "The voice's pitch, in semitones either way.",
-        shortcut: None,
-    },
-    Tip {
-        title: "VOICE FILTER",
-        what: "Which side of the voice's filter the sample passes: low, band or high.",
-        shortcut: Some("L / B / P: pick a side"),
-    },
-    Tip {
-        title: "HIT",
-        what: "Strikes the selected voice, stopped or running. Writing a step is enter.",
-        shortcut: Some("H"),
-    },
-    Tip {
-        title: "SAVE SONG",
-        what: "Writes the session's song: in place when the field names it, as a new file when it names another. A blank field keeps the song you are on.",
-        shortcut: None,
-    },
-    Tip {
-        title: "SAVE A COPY",
-        what: "Writes a second song under the field's name and leaves the one you are on where it is.",
-        shortcut: None,
-    },
-    Tip {
-        title: "SAVE BANK",
-        what: "Writes the selected device's whole bank under the field's name; the bank's own name rewrites that file, and a blank field keeps it.",
-        shortcut: None,
-    },
-    Tip {
-        title: "SAVE RACK",
-        what: "Writes every machine in the session under the field's name, as one rack file.",
-        shortcut: None,
-    },
-    Tip {
-        title: "NEW SONG",
-        what: "Throws the session away and starts from the starter phrase. Asks twice while the session is unsaved.",
-        shortcut: None,
-    },
-    Tip {
-        title: "IMPORT",
-        what: "Copies a song file from your own disk into the library and loads it; a taken name lands beside, never over.",
-        shortcut: None,
-    },
-    Tip {
-        title: "EXPORT",
-        what: "Writes the session out to a file you choose, in the library's own format.",
-        shortcut: None,
-    },
-    Tip {
-        title: "DELETE",
-        what: "Deletes the file this cross belongs to. Takes two clicks, because a delete has no undo.",
-        shortcut: None,
-    },
-    Tip {
-        title: "CLOSE",
-        what: "Puts this card away; Escape and a click outside do the same.",
-        shortcut: None,
-    },
-    Tip {
-        title: "ROLE",
-        what: "Whether the machine plays notes as well as answering a controller: PLAY + CTRL, or CTRL ONLY.",
-        shortcut: None,
-    },
-    Tip {
-        title: "PORTS",
-        what: "Which of the machine's own ports it listens on; ALL PORTS takes every one.",
-        shortcut: None,
-    },
-    Tip {
-        title: "CHANNEL",
-        what: "Which MIDI channel it answers: CH ANY, or one to sixteen.",
-        shortcut: None,
-    },
-    Tip {
-        title: "COLOUR",
-        what: "The theme the device wears; a click opens the list of twenty-two.",
-        shortcut: None,
-    },
-    Tip {
-        title: "KIT",
-        what: "The drum kit the machine plays; a click opens the kit browser.",
-        shortcut: None,
-    },
-    Tip {
-        title: "REMOVE",
-        what: "Takes the machine out of the rack. Asks once more before it goes.",
-        shortcut: None,
-    },
-    Tip {
-        title: "IMPORT KIT",
-        what: "Copies a kit folder from your own disk into the library and loads it.",
-        shortcut: None,
-    },
-    Tip {
-        title: "DEVICE KIND",
-        what: "One kind per row: adds a machine of that kind to the rack, up to four.",
-        shortcut: None,
-    },
-    Tip {
-        title: "DUPLICATE",
-        what: "A second machine of this one: the same bank, patch, kit, colour, routing and learned controllers, placed last under a name the rack makes distinct. Four machines is the limit.",
-        shortcut: None,
-    },
-];
 
 /// The help for `control`, or nothing at all when the player has turned the hints off.
 ///
@@ -723,32 +275,28 @@ mod tests {
     use crate::ui::drum_panel::{Dial, DrumKey};
 
     #[test]
-    fn the_table_matches_the_panel_order_and_holds_every_control_once() {
-        assert_eq!(Control::ALL.len(), TIPS.len());
-        for (index, control) in Control::ALL.iter().enumerate() {
-            assert_eq!(
-                Control::ALL.iter().position(|c| c == control),
-                Some(index),
-                "{control:?} is listed twice or out of order"
-            );
-            assert_eq!(*control, Control::ALL[index]);
+    fn the_catalogue_gives_every_control_words_and_no_two_the_same_title() {
+        // No positional assertion lives here any more: the enum, `ALL` and `tip` are generated from one list, so a control
+        // cannot be missing from one of them and no arm can point at another control's words. A repeated entry is a repeated
+        // variant, which does not compile — so there is nothing to check there. What the generation cannot state is that every
+        // entry answers, and that no two controls wear one title: a knob and a card key that both said "CUTOFF" would be a
+        // help nothing could tell apart.
+        let mut titles: Vec<&str> = Vec::new();
+        for &control in Control::ALL {
+            let title = control.tip().title;
+            assert!(!title.is_empty(), "{control:?} has no title");
+            assert!(!titles.contains(&title), "{title:?} is two controls' title");
+            titles.push(title);
         }
-        // The table and the exhaustive `match` in `tip` must agree, entry for entry.
-        for (index, tip) in TIPS.iter().enumerate() {
-            assert_eq!(Control::ALL[index].tip(), *tip);
-        }
-        // The knobs are the front of the panel; the last entries are the settings card's two switches.
-        assert_eq!(Control::for_knob(Knob::Waveform), Control::ALL[0]);
-        assert_eq!(Control::Tooltips, Control::ALL[15]);
-        assert_eq!(Control::Autosave, Control::ALL[24]);
+        assert_eq!(titles.len(), Control::ALL.len());
+        // A relation, not a position: the knob that drives a control is the mapping worth pinning, and it is named on both sides.
+        assert_eq!(Control::for_knob(Knob::Waveform), Control::Waveform);
     }
 
     #[test]
     fn the_two_readouts_have_their_own_help() {
-        // The pattern and tempo readouts can be hovered and can be taught, so both need a tip. They are appended to the
-        // table so no existing control's position moves.
-        assert_eq!(Control::ALL[22], Control::Tempo);
-        assert_eq!(Control::ALL[23], Control::Pattern);
+        // The pattern and tempo readouts can be hovered and can be taught, so both need a tip. A position is not the point:
+        // the table above is the order, and asserting an index here would only restate it.
         assert_eq!(Control::Tempo.tip().title, "TEMPO");
         assert_eq!(Control::Pattern.tip().title, "PATTERN");
         assert!(
@@ -763,7 +311,7 @@ mod tests {
 
     #[test]
     fn every_control_says_what_it_does_in_ascii() {
-        for control in Control::ALL {
+        for &control in Control::ALL {
             let tip = control.tip();
             assert!(!tip.title.is_empty(), "{control:?} has no title");
             assert!(!tip.what.is_empty(), "{control:?} has no description");
@@ -826,13 +374,17 @@ mod tests {
                 "ACCENT"
             ]
         );
-        // And the catalogue's slots are the table's knob prefix, so the two orders cannot drift apart.
-        for (index, knob) in Knob::ALL.iter().enumerate() {
-            assert_eq!(
-                Control::for_knob(*knob),
-                Control::ALL[index],
-                "{knob:?} is in the wrong slot"
-            );
+        // What is left to check is that no two knobs share a control: the titles above are the table's, in `Knob::ALL` order,
+        // and asking whether each one is listed once in `ALL` would restate the generation. Two knobs driving one control is
+        // a real mistake — one of them would move the other's atomic — so the pair is what is compared.
+        for (slot, knob) in Knob::ALL.iter().enumerate() {
+            for other in &Knob::ALL[slot + 1..] {
+                assert_ne!(
+                    Control::for_knob(*knob),
+                    Control::for_knob(*other),
+                    "{knob:?} and {other:?} drive one control"
+                );
+            }
         }
     }
 
@@ -869,23 +421,19 @@ mod tests {
 
     #[test]
     fn the_drum_face_has_its_own_help_for_every_control() {
-        // The drum face's controls are the nine entries after the knobs', in the order the face draws them — seven dials, then
-        // the filter key, `SHUFFLE` and `HIT`. The cards' keys are appended after them, which is why the slice names its end.
-        assert_eq!(Control::ALL.len(), 67);
-        assert_eq!(
-            &Control::ALL[40..49],
-            [
-                Control::DrumAttack,
-                Control::DrumDecay,
-                Control::DrumSustain,
-                Control::DrumRelease,
-                Control::DrumCutoff,
-                Control::DrumResonance,
-                Control::DrumTune,
-                Control::DrumFilter,
-                Control::DrumHit,
-            ]
-        );
+        // The drum face's nine controls, named rather than sliced out of the table: what matters is that every one of them
+        // is reached by the face's two mappings, not where they sit. The order is the face's own, below.
+        let face = [
+            Control::DrumAttack,
+            Control::DrumDecay,
+            Control::DrumSustain,
+            Control::DrumRelease,
+            Control::DrumCutoff,
+            Control::DrumResonance,
+            Control::DrumTune,
+            Control::DrumFilter,
+            Control::DrumHit,
+        ];
 
         // The two mappings that cross into the face's catalogues, answered for every dial it draws and every key it has.
         // `SHUFFLE` is the device's swing, the same control the 303 keeps, so it answers with that one tip rather than a
@@ -919,9 +467,9 @@ mod tests {
             .map(|knob| Control::for_dial(Dial::for_knob(*knob)))
             .collect();
         reached.extend(DrumKey::ALL.iter().map(|key| Control::for_drum_key(*key)));
-        for control in &Control::ALL[40..49] {
+        for control in face {
             assert!(
-                reached.contains(control),
+                reached.contains(&control),
                 "{control:?} is in the catalogue but no drum control reaches it"
             );
         }
@@ -959,7 +507,7 @@ mod tests {
     #[test]
     fn no_detail_is_the_text_the_panel_already_had() {
         // Every surface that passes no detail must read exactly as it did before this existed.
-        for control in Control::ALL {
+        for &control in Control::ALL {
             assert_eq!(
                 text_with(true, control, None),
                 text_for(true, control),
@@ -987,47 +535,50 @@ mod tests {
     }
 
     #[test]
-    fn the_card_keys_are_appended_in_card_order() {
-        // The cards' keys come after the drum face's nine, grouped as the faces draw them: `BANKS` first, then the one CLOSE
-        // every card shares, then the device card, the kit browser and the picker. Appended, so no existing control's position
-        // moves and the numbers the tests pin stay lengths rather than layouts.
-        assert_eq!(Control::ALL.len(), 67);
-        assert_eq!(
-            &Control::ALL[49..],
-            [
-                Control::SongSave,
-                Control::SongCopy,
-                Control::BankSave,
-                Control::RackSave,
-                Control::CardNew,
-                Control::SongImport,
-                Control::SongExport,
-                Control::CardDelete,
-                Control::CardClose,
-                Control::DeviceRole,
-                Control::DevicePorts,
-                Control::DeviceChannel,
-                Control::DeviceColour,
-                Control::DeviceKit,
-                Control::DeviceRemove,
-                Control::KitsImport,
-                Control::PickerKind,
-                Control::DeviceDuplicate,
-            ]
-        );
+    fn every_card_key_names_the_document_it_writes() {
+        // The cards' eighteen keys, named rather than sliced out of the table. Their order is the faces' order and lives in
+        // the table above; what a slice could still catch — that one of them was dropped — is caught by the tip itself.
+        let keys = [
+            (Control::SongSave, "SAVE SONG"),
+            (Control::SongCopy, "SAVE A COPY"),
+            (Control::BankSave, "SAVE BANK"),
+            (Control::RackSave, "SAVE RACK"),
+            (Control::CardNew, "NEW SONG"),
+            (Control::SongImport, "IMPORT"),
+            (Control::SongExport, "EXPORT"),
+            (Control::CardDelete, "DELETE"),
+            (Control::CardClose, "CLOSE"),
+            (Control::DeviceRole, "ROLE"),
+            (Control::DevicePorts, "PORTS"),
+            (Control::DeviceChannel, "CHANNEL"),
+            (Control::DeviceColour, "COLOUR"),
+            (Control::DeviceKit, "KIT"),
+            (Control::DeviceRemove, "REMOVE"),
+            (Control::KitsImport, "IMPORT KIT"),
+            (Control::PickerKind, "DEVICE KIND"),
+            (Control::DeviceDuplicate, "DUPLICATE"),
+        ];
+        for (control, title) in keys {
+            assert_eq!(control.tip().title, title, "{control:?}");
+        }
     }
 
     #[test]
     fn every_door_names_its_own_control() {
         // The strip draws one save key per door, and the tip is the door's: three titles, and the copy key is the song's second
         // key rather than a fourth door.
-        use crate::ui::banks::Door;
+        use crate::ui::banks::Kind;
 
-        assert_eq!(Control::for_door(Door::Song).tip().title, "SAVE SONG");
-        assert_eq!(Control::for_door(Door::Bank).tip().title, "SAVE BANK");
-        assert_eq!(Control::for_door(Door::Rack).tip().title, "SAVE RACK");
+        assert_eq!(Control::for_door(Kind::Song).tip().title, "SAVE SONG");
+        assert_eq!(Control::for_door(Kind::Bank).tip().title, "SAVE BANK");
+        assert_eq!(Control::for_door(Kind::Rack).tip().title, "SAVE RACK");
+        assert_eq!(
+            Control::for_door(Kind::Demo),
+            Control::for_door(Kind::Song),
+            "a demo has no file, so its strip is the song's"
+        );
         assert_ne!(
-            Control::for_door(Door::Song),
+            Control::for_door(Kind::Song),
             Control::SongCopy,
             "SAVE A COPY is the song's second key, not a door"
         );

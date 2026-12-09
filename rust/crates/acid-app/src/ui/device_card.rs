@@ -240,13 +240,7 @@ pub fn paint_picker(ui: &mut egui::Ui, state: &mut PanelState, panel: Rect, s: f
     let shield = modal::shield(ui, ui.max_rect(), "device-picker-shield");
     {
         let painter = ui.painter();
-        painter.rect_filled(area, 6.0 * s, theme::BLACK.panel_raised);
-        painter.rect_stroke(
-            area,
-            6.0 * s,
-            theme::BLACK.silkscreen_stroke(s),
-            egui::StrokeKind::Inside,
-        );
+        theme::raised_face(painter, area, theme::CARD_CORNER, s);
         painter.text(
             Pos2::new(area.left() + PADDING * s, area.top() + PADDING * s),
             Align2::LEFT_TOP,
@@ -482,13 +476,7 @@ pub fn paint(ui: &mut egui::Ui, state: &mut PanelState, panel: Rect, s: f32) {
     };
     {
         let painter = ui.painter();
-        painter.rect_filled(face, 6.0 * s, theme::BLACK.panel_raised);
-        painter.rect_stroke(
-            face,
-            6.0 * s,
-            theme::BLACK.silkscreen_stroke(s),
-            egui::StrokeKind::Inside,
-        );
+        theme::raised_face(painter, face, theme::CARD_CORNER, s);
         // The title is the device's name, and a name is never truncated in the store (`Rack::rename` leaves that to the face
         // too), so it is fitted here: a long name ends in the one ellipsis the bundled font has, inside the card.
         let font = theme::legend(13.0 * s);
@@ -834,13 +822,7 @@ fn paint_themes(
     );
     {
         let painter = ui.painter();
-        painter.rect_filled(window.list, 4.0 * s, theme::BLACK.panel_raised);
-        painter.rect_stroke(
-            window.list,
-            4.0 * s,
-            theme::BLACK.silkscreen_stroke(s),
-            egui::StrokeKind::Inside,
-        );
+        theme::raised_face(painter, window.list, theme::LIST_CORNER, s);
         // The window is about half the catalogue, and nothing else on the list says there is more of it below: a thumb on
         // the right edge, as tall as the window's share and as far down as the window has scrolled. No glyph, and no click
         // of its own — the wheel and the rows are the list's input.

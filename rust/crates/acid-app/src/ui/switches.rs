@@ -33,15 +33,10 @@ impl Switch {
 
     /// Where the key sits in the row.
     pub fn index(self) -> usize {
-        match self {
-            Switch::Bank => 0,
-            Switch::Pattern => 1,
-            Switch::Copy => 2,
-            Switch::Paste => 3,
-            Switch::Save => 4,
-            Switch::Banks => 5,
-            Switch::Step => 6,
-        }
+        Self::ALL
+            .iter()
+            .position(|key| *key == self)
+            .expect("every key is in ALL")
     }
 
     /// What the key prints.
@@ -78,9 +73,8 @@ mod tests {
     }
 
     #[test]
-    fn the_keys_are_numbered_and_labeled_in_order() {
-        for (index, switch) in Switch::ALL.iter().enumerate() {
-            assert_eq!(switch.index(), index, "{switch:?} has the wrong slot");
+    fn every_key_has_a_label_the_font_can_draw() {
+        for switch in Switch::ALL.iter() {
             assert!(!switch.label().is_empty());
             assert!(switch.label().is_ascii(), "{switch:?} is not ASCII");
         }

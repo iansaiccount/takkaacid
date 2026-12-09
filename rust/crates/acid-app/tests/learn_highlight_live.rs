@@ -7,40 +7,30 @@ use acid_app::state::SharedState;
 use acid_app::ui::layout::layout;
 use acid_app::ui::theme;
 use acid_app::ui::transport;
-use acid_app::ui::{PanelState, draw_panel, panel};
-use eframe::egui::{self, Context, Event, Modifiers, PointerButton, Pos2, RawInput, Rect};
+use acid_app::ui::{PanelState, panel};
+use eframe::egui::{Context, Event, Modifiers, PointerButton, Pos2, Rect};
 
-fn window() -> Rect {
-    Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE)
-}
+mod common;
+use common::*;
+// This file's window is the design size: the transport's lit cells are read off the paint at the size a screenshot is taken at.
+use common::design_screen as screen;
+use eframe::egui::FullOutput;
 
-fn screen() -> RawInput {
-    RawInput {
-        screen_rect: Some(window()),
-        ..Default::default()
-    }
-}
-
-/// Run the frames, dropping textures, and return the last frame's output.
-fn run(
-    panel: &mut PanelState,
-    shared: &SharedState,
-    frames: Vec<Vec<Event>>,
-) -> eframe::egui::FullOutput {
+/// Run the frames, dropping textures, and return the last frame's output. The context is this file's, so the frames continue
+/// each other's clock; the frames themselves are `common`'s.
+fn run(panel: &mut PanelState, shared: &SharedState, frames: Vec<Vec<Event>>) -> FullOutput {
     let ctx = Context::default();
-    let mut frame = |events: Vec<Event>| {
-        let mut input = screen();
-        input.events = events;
-        let mut output = ctx.run_ui(input, |ui| draw_panel(panel, shared, ui));
-        output.textures_delta.clear();
-        output
-    };
-
-    // The first frame always runs, so the caller can pass a bare event list for a single frame.
     let mut frames = frames.into_iter();
-    let mut output = frame(frames.next().unwrap_or_default());
+    // The first frame always runs, so the caller can pass a bare event list for a single frame.
+    let mut output = run_frame(
+        &ctx,
+        screen(),
+        panel,
+        shared,
+        frames.next().unwrap_or_default(),
+    );
     for events in frames {
-        output = frame(events);
+        output = run_frame(&ctx, screen(), panel, shared, events);
     }
     output
 }
@@ -72,7 +62,7 @@ fn click(at: Pos2) -> Vec<Vec<Event>> {
 }
 
 fn learn_centre() -> Pos2 {
-    transport::cell(layout(window()).transport, transport::Cell::Learn).center()
+    transport::cell(layout(design_screen()).transport, transport::Cell::Learn).center()
 }
 
 #[test]
@@ -109,7 +99,7 @@ fn the_picked_control_keeps_its_border_while_listening() {
 
     // Pick the BPM readout: the "which one?" question is answered, and that readout alone keeps the border — it is the
     // control the next message from the controller will bind.
-    let at = panel::tempo_display_rect(acid_app::ui::layout::layout(window()).top).center();
+    let at = panel::tempo_display_rect(acid_app::ui::layout::layout(design_screen()).top).center();
     run(&mut panel, &shared, click(at));
     assert_eq!(
         panel.learn,

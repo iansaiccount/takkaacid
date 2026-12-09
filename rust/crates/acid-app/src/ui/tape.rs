@@ -127,13 +127,8 @@ pub fn draw(
         };
         let response = ui.interact(rect, ui.scope_id().with(id), egui::Sense::click());
         let painter = ui.painter();
-        painter.rect_filled(rect, 3.0 * scale, p.key_face);
-        painter.rect_stroke(
-            rect,
-            3.0 * scale,
-            p.silkscreen_stroke(scale),
-            StrokeKind::Inside,
-        );
+        // The stepper's two keys are keys: the same face and the same radius as the deck's, drawn in the caller's palette.
+        theme::key_face(painter, rect, scale, false, p);
         // A `−` and a `+` drawn as bars: two characters this face may not use, so they are strokes.
         let thick = 1.6 * scale;
         let arm = rect.width() * 0.28;
@@ -154,12 +149,7 @@ pub fn draw(
             );
         }
         if response.hovered() {
-            painter.rect_stroke(
-                rect,
-                3.0 * scale,
-                Stroke::new(1.5 * scale, p.led_accent),
-                StrokeKind::Inside,
-            );
+            theme::key_ring(painter, rect, scale, false, p);
             ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
         }
         tips::hover(
@@ -202,7 +192,6 @@ fn key_key(
         // light from. A key lit by a state it does not drive would be the face telling the player it did something.
         TapeKey::Stop | TapeKey::Back | TapeKey::Forward | TapeKey::Record => false,
     };
-    let face = if lit { p.panel_raised } else { p.key_face };
     let ink = if !key.wired() {
         p.silkscreen_dim
     } else if lit {
@@ -211,21 +200,10 @@ fn key_key(
         p.silkscreen
     };
     let painter = ui.painter();
-    painter.rect_filled(rect, 3.0 * scale, face);
-    painter.rect_stroke(
-        rect,
-        3.0 * scale,
-        p.silkscreen_stroke(scale),
-        StrokeKind::Inside,
-    );
+    theme::key_face(painter, rect, scale, lit, p);
     symbol(painter, key, rect, ink);
     if response.hovered() {
-        painter.rect_stroke(
-            rect,
-            3.0 * scale,
-            Stroke::new(1.5 * scale, if lit { p.lit_ink } else { p.led_accent }),
-            StrokeKind::Inside,
-        );
+        theme::key_ring(painter, rect, scale, lit, p);
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
     response

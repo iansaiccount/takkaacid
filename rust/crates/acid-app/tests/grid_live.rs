@@ -14,14 +14,16 @@ use acid_app::ui::layout::{layout, step_cells};
 use acid_app::ui::perform::{self, Perform};
 use acid_app::ui::strip::StripCell;
 use acid_app::ui::transport::{self, Cell};
-use acid_app::ui::{PanelState, draw_panel, theme};
+use acid_app::ui::{PanelState, theme};
 use acid_core::pattern::{Grid, PATTERN_SLOTS, Pattern, Step};
 use acid_core::pitch::Pitch;
-use eframe::egui::{Context, Event, Modifiers, PointerButton, Pos2, RawInput, Rect, vec2};
+use eframe::egui::{Context, Event, Modifiers, Pos2, Rect, vec2};
 
-fn screen() -> Rect {
-    Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE)
-}
+mod common;
+use common::*;
+// This file's window is the design size: the grid well and the step row are read off the picture at the size a screenshot is
+// taken at.
+use common::design_screen as screen;
 
 fn paint_at(
     ctx: &Context,
@@ -29,14 +31,7 @@ fn paint_at(
     panel: &mut PanelState,
     shared: &SharedState,
 ) -> eframe::egui::FullOutput {
-    let input = RawInput {
-        screen_rect: Some(window),
-        events: Vec::new(),
-        ..Default::default()
-    };
-    let mut output = ctx.run_ui(input, |ui| draw_panel(panel, shared, ui));
-    output.textures_delta.clear();
-    output
+    run_frame(ctx, window, panel, shared, Vec::new())
 }
 
 fn paint(ctx: &Context, panel: &mut PanelState, shared: &SharedState) -> eframe::egui::FullOutput {
@@ -45,30 +40,11 @@ fn paint(ctx: &Context, panel: &mut PanelState, shared: &SharedState) -> eframe:
 
 /// A click: a settled pointer, a press and a release, because a widget must exist before it is hit.
 fn click(ctx: &Context, panel: &mut PanelState, shared: &SharedState, at: Pos2) {
-    let button = |pressed: bool| Event::PointerButton {
-        pos: at,
-        button: PointerButton::Primary,
-        pressed,
-        modifiers: Modifiers::default(),
-    };
-    let mut output = ctx.run_ui(
-        RawInput {
-            screen_rect: Some(screen()),
-            events: vec![Event::PointerMoved(at), button(true)],
-            ..Default::default()
-        },
-        |ui| draw_panel(panel, shared, ui),
-    );
-    output.textures_delta.clear();
-    let mut output = ctx.run_ui(
-        RawInput {
-            screen_rect: Some(screen()),
-            events: vec![button(false)],
-            ..Default::default()
-        },
-        |ui| draw_panel(panel, shared, ui),
-    );
-    output.textures_delta.clear();
+    // Two frames, not `common::click`'s three: the pointer arrives and presses in the same frame, which is the press the grid
+    // has to survive — a widget that appeared under it this frame is exactly the hazard this file is about.
+    let pressed = vec![Event::PointerMoved(at), press(at, Modifiers::default())];
+    drop(run_frame(ctx, screen(), panel, shared, pressed));
+    drop(run_frame(ctx, screen(), panel, shared, vec![release(at)]));
 }
 
 fn notice(panel: &PanelState) -> String {
@@ -115,9 +91,9 @@ fn the_key_cycles_the_grid_mid_bar_and_the_engine_hears_it() {
     // The well prints the grid the pattern is on: its caption is on the face before any press.
     let painted = paint(&ctx, &mut panel, &shared);
     assert!(
-        said(&painted).iter().any(|text| text == "1/16"),
+        painted_text(&painted).iter().any(|text| text == "1/16"),
         "the well must print the pattern's grid: {:?}",
-        said(&painted)
+        painted_text(&painted)
     );
     // Let the engine itself run to the middle of a bar: five sixteenths, position 5 of 16, and the clock knows it.
     let mut renderer = AudioRenderer::new(48_000.0, 2, Arc::clone(&shared), 2_048);
@@ -164,9 +140,9 @@ fn the_key_cycles_the_grid_mid_bar_and_the_engine_hears_it() {
     );
     let painted = paint(&ctx, &mut panel, &shared);
     assert!(
-        said(&painted).iter().any(|text| text == "1/32"),
+        painted_text(&painted).iter().any(|text| text == "1/32"),
         "the well follows the pattern onto the new grid: {:?}",
-        said(&painted)
+        painted_text(&painted)
     );
 
     // A second press: thirty-seconds cycle to eighth-note triplets, and nothing sounded past twelve in this empty bar.
@@ -175,9 +151,9 @@ fn the_key_cycles_the_grid_mid_bar_and_the_engine_hears_it() {
     assert_eq!(shared.pattern().grid, Grid::EighthTriplet);
     let painted = paint(&ctx, &mut panel, &shared);
     assert!(
-        said(&painted).iter().any(|text| text == "1/8T"),
+        painted_text(&painted).iter().any(|text| text == "1/8T"),
         "and the well says 1/8T: {:?}",
-        said(&painted)
+        painted_text(&painted)
     );
     assert_eq!(notice(&panel), "32 TO 12 STEPS");
 }
@@ -322,22 +298,6 @@ fn texts(output: &eframe::egui::FullOutput) -> Vec<(f32, Pos2)> {
     fn walk(shape: &eframe::egui::Shape, out: &mut Vec<(f32, Pos2)>) {
         match shape {
             eframe::egui::Shape::Text(text) => out.push((text.galley.rect.width(), text.pos)),
-            eframe::egui::Shape::Vec(shapes) => shapes.iter().for_each(|shape| walk(shape, out)),
-            _ => {}
-        }
-    }
-    let mut out = Vec::new();
-    for clipped in &output.shapes {
-        walk(&clipped.shape, &mut out);
-    }
-    out
-}
-
-/// Every word the frame printed, in paint order.
-fn said(output: &eframe::egui::FullOutput) -> Vec<String> {
-    fn walk(shape: &eframe::egui::Shape, out: &mut Vec<String>) {
-        match shape {
-            eframe::egui::Shape::Text(text) => out.push(text.galley.text().to_owned()),
             eframe::egui::Shape::Vec(shapes) => shapes.iter().for_each(|shape| walk(shape, out)),
             _ => {}
         }

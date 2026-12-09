@@ -1,9 +1,13 @@
-//! One geometry for the `BANKS` card, shared by the two live test files that drive it.
+//! The harness every live test file drives the panel with: one window, one frame, one click.
 //!
-//! Round 02's review found this card's arithmetic written twice — eighteen helpers in `banks_live.rs`, thirteen in
-//! `songs_live.rs`, and two `songs_top()`s that did not even mean the same thing. Every position here is a call into
-//! [`banks::Rects`] or into the panel's own layout; nothing in this module computes a coordinate of the card. A helper here
-//! that recomputed one would be the second opinion the round exists to delete.
+//! Round 02's review found the `BANKS` card's arithmetic written twice — eighteen helpers in `banks_live.rs`, thirteen in
+//! `songs_live.rs`, and two `songs_top()`s that did not even mean the same thing — so the card's positions live here, as calls
+//! into [`banks::Rects`] or into the panel's own layout. Nothing in this module computes a coordinate of the card.
+//!
+//! Phase 9's audit found the *frame* written twenty-one times: a `fn screen()` per file, a `run`/`run_on` per file, three
+//! frames of pointer events per file, and the `Shape::Text` walker eight times. `screen()` was 980 × 560 in nine files and the
+//! design size in eleven, by accident rather than by argument. So the window, the frame, the click and the walker are this
+//! module's too, and a test file that needs a different window says which one it uses instead of writing another.
 //!
 //! `allow(dead_code)` because each test crate compiles its own copy of this module and uses the part it needs.
 
@@ -24,6 +28,15 @@ pub fn screen() -> Rect {
     Rect::from_min_size(Pos2::ZERO, vec2(980.0, 560.0))
 }
 
+/// The design's own window, 980 × 670 — the size a screenshot is taken at.
+///
+/// A test that drives the device card, the kit browser or the tape deck pads its frames at this size: those paint at the design
+/// size, and `screen`'s shorter window letterboxes them. Which of the two a file uses is a decision on the page, not a
+/// copy-pasted literal.
+pub fn design_screen() -> Rect {
+    Rect::from_min_size(Pos2::ZERO, vec2(980.0, 670.0))
+}
+
 /// The panel the card is drawn over, as `layout` places it.
 pub fn panel() -> Rect {
     layout(screen()).panel
@@ -42,29 +55,124 @@ pub fn rects_for(filter: Filter) -> banks::Rects {
     banks::card_rects(panel(), scale_of(), filter)
 }
 
-pub fn run_on(ctx: &Context, panel: &mut PanelState, shared: &SharedState, events: Vec<Event>) {
+/// One frame of the panel at `screen_rect`, answering everything egui painted this frame; `time` is egui's clock, or the frame's
+/// own when the test has not moved it.
+///
+/// The `RawInput` is assembled here so no test file builds one: a frame is only as good as the window it is laid out in, and a
+/// test that forgot `screen_rect` would lay the panel out in a zero-sized window and pass for the wrong reason. `hover` comes
+/// through here too, with a clock of its own, so there is one place a frame is built.
+pub fn run_frame_at(
+    ctx: &Context,
+    screen_rect: Rect,
+    time: Option<f64>,
+    panel: &mut PanelState,
+    shared: &SharedState,
+    events: Vec<Event>,
+) -> eframe::egui::FullOutput {
     let input = RawInput {
-        screen_rect: Some(screen()),
+        screen_rect: Some(screen_rect),
+        time,
         events,
         ..Default::default()
     };
     let mut output = ctx.run_ui(input, |ui| draw_panel(panel, shared, ui));
     output.textures_delta.clear();
+    output
 }
 
-/// A primary click at `at`, over three frames: a frame that moves the pointer there, one that presses, one that releases.
-pub fn click(ctx: &Context, panel: &mut PanelState, shared: &SharedState, at: Pos2) {
-    let button = |pressed: bool| Event::PointerButton {
+/// One frame at `screen_rect` on the frame's own clock.
+pub fn run_frame(
+    ctx: &Context,
+    screen_rect: Rect,
+    panel: &mut PanelState,
+    shared: &SharedState,
+    events: Vec<Event>,
+) -> eframe::egui::FullOutput {
+    run_frame_at(ctx, screen_rect, None, panel, shared, events)
+}
+
+/// One frame at `screen()`, its paint dropped: the frame most tests need.
+pub fn run_on(ctx: &Context, panel: &mut PanelState, shared: &SharedState, events: Vec<Event>) {
+    drop(run_frame(ctx, screen(), panel, shared, events));
+}
+
+/// One frame at `screen_rect`, its paint dropped: the shape a test uses when the window is its own variable rather than the
+/// file's one — the letterbox band a click has to land outside, or a card driven at both sizes.
+pub fn run_in(
+    ctx: &Context,
+    screen_rect: Rect,
+    panel: &mut PanelState,
+    shared: &SharedState,
+    events: Vec<Event>,
+) {
+    drop(run_frame(ctx, screen_rect, panel, shared, events));
+}
+
+/// A press of the primary button at `at`, with `mods` held: the middle frame of a click.
+pub fn press(at: Pos2, mods: Modifiers) -> Event {
+    Event::PointerButton {
         pos: at,
         button: PointerButton::Primary,
-        pressed,
+        pressed: true,
+        modifiers: mods,
+    }
+}
+
+/// The release that ends a press. A release carries no modifiers: the panel reads them on the press that started the gesture.
+pub fn release(at: Pos2) -> Event {
+    Event::PointerButton {
+        pos: at,
+        button: PointerButton::Primary,
+        pressed: false,
         modifiers: Modifiers::default(),
-    };
-    // A frame with the pointer over the widget before the press: egui only reports a click on a widget it had already seen
-    // hovered, which is how a control that appears under a resting pointer cannot be clicked by accident.
-    run_on(ctx, panel, shared, vec![Event::PointerMoved(at)]);
-    run_on(ctx, panel, shared, vec![button(true)]);
-    run_on(ctx, panel, shared, vec![button(false)]);
+    }
+}
+
+/// A primary click at `at`, over three frames at `screen_rect`: the pointer settles there with `mods` held, presses, releases.
+///
+/// The first frame is not padding. egui only reports a click on a widget it had already seen hovered, which is how a control
+/// that appears under a resting pointer cannot be clicked by accident.
+pub fn click_in(
+    ctx: &Context,
+    screen_rect: Rect,
+    panel: &mut PanelState,
+    shared: &SharedState,
+    at: Pos2,
+    mods: Modifiers,
+) {
+    let settled = vec![Event::PointerMoved(at), Event::ModifiersChanged(mods)];
+    drop(run_frame(ctx, screen_rect, panel, shared, settled));
+    drop(run_frame(
+        ctx,
+        screen_rect,
+        panel,
+        shared,
+        vec![press(at, mods)],
+    ));
+    drop(run_frame(
+        ctx,
+        screen_rect,
+        panel,
+        shared,
+        vec![release(at)],
+    ));
+}
+
+/// The same click, at `screen()` and with no modifier held.
+pub fn click(ctx: &Context, panel: &mut PanelState, shared: &SharedState, at: Pos2) {
+    click_in(ctx, screen(), panel, shared, at, Modifiers::default());
+}
+
+/// The same click at `screen()`, with `mods` held — a ctrl-click, a shift-click, or a click that must prove a held modifier
+/// changes nothing.
+pub fn click_with(
+    ctx: &Context,
+    panel: &mut PanelState,
+    shared: &SharedState,
+    at: Pos2,
+    mods: Modifiers,
+) {
+    click_in(ctx, screen(), panel, shared, at, mods);
 }
 
 /// A wheel of `dy` pixels over the list: the pointer onto the band, then the wheel, in two frames. A hand turns a wheel over
@@ -126,14 +234,14 @@ pub fn hover(
             1 => vec![Event::PointerMoved(at)],
             _ => Vec::new(),
         };
-        let input = RawInput {
-            screen_rect: Some(screen),
-            time: Some(start + f64::from(step)),
+        let output = run_frame_at(
+            ctx,
+            screen,
+            Some(start + f64::from(step)),
+            panel,
+            shared,
             events,
-            ..Default::default()
-        };
-        let mut output = ctx.run_ui(input, |ui| draw_panel(panel, shared, ui));
-        output.textures_delta.clear();
+        );
         let frame = painted_text(&output);
         seen.extend(frame);
     }
@@ -141,7 +249,7 @@ pub fn hover(
 }
 
 /// Every piece of text one frame painted, tooltips included.
-fn painted_text(output: &eframe::egui::FullOutput) -> Vec<String> {
+pub fn painted_text(output: &eframe::egui::FullOutput) -> Vec<String> {
     fn walk(shape: &eframe::egui::Shape, out: &mut Vec<String>) {
         match shape {
             eframe::egui::Shape::Text(text) => out.push(text.galley.text().to_string()),
