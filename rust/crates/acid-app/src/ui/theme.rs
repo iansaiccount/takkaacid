@@ -7,6 +7,8 @@
 
 use egui::{Color32, FontId};
 
+use crate::device::Scheme;
+
 /// The panel's design size in logical pixels; every layout dimension is a fraction of this.
 /// The panel's design size in logical pixels; every layout dimension is a fraction of this. The strip band above the top
 /// strip cost the panel 30 px; every band below it keeps the height it had.
@@ -135,9 +137,13 @@ pub struct Tune {
     pub lit_ink: Option<Color32>,
 }
 
-/// One theme's source: the five colours the page prints, which end the face comes from, and its hand-set roles.
+/// One theme's source: which scheme it paints, the five colours the page prints, which end the face comes from, and its
+/// hand-set roles.
 #[derive(Copy, Clone)]
 pub struct Row {
+    /// The scheme this row is the source of. Written down rather than implied by the row's position: a theme inserted in the
+    /// middle of `Scheme::ALL` must fail to find its row, not silently repaint every face after it.
+    pub scheme: Scheme,
     pub polar: Polar,
     pub colours: [Color32; 5],
     pub tune: Tune,
@@ -157,6 +163,7 @@ const fn rgb(r: u8, g: u8, b: u8) -> Color32 {
 pub const ROWS: [Row; THEMES - 1] = [
     // 1 — Vinyl Noir
     Row {
+        scheme: Scheme::VinylNoir,
         polar: Polar::Dark,
         colours: [
             rgb(0x0B, 0x0B, 0x0D),
@@ -169,6 +176,7 @@ pub const ROWS: [Row; THEMES - 1] = [
     },
     // 2 — Stage Spotlight
     Row {
+        scheme: Scheme::StageSpotlight,
         polar: Polar::Dark,
         colours: [
             rgb(0x11, 0x18, 0x27),
@@ -182,6 +190,7 @@ pub const ROWS: [Row; THEMES - 1] = [
     // 3 — Jazz Lounge. The page's own darkest is the espresso Bassline Ember also uses, so the face is that espresso warmed
     // towards this theme's burnt orange: the same room, a different lamp.
     Row {
+        scheme: Scheme::JazzLounge,
         polar: Polar::Dark,
         colours: [
             rgb(0x2B, 0x1D, 0x1A),
@@ -197,6 +206,7 @@ pub const ROWS: [Row; THEMES - 1] = [
     },
     // 4 — Synth Neon. Orchestral Ice has the page's midnight, so this one is the same midnight tinted towards its own violet.
     Row {
+        scheme: Scheme::SynthNeon,
         polar: Polar::Dark,
         colours: [
             rgb(0x0F, 0x17, 0x2A),
@@ -212,6 +222,7 @@ pub const ROWS: [Row; THEMES - 1] = [
     },
     // 5 — Acoustic Sunrise
     Row {
+        scheme: Scheme::AcousticSunrise,
         polar: Polar::Light,
         colours: [
             rgb(0xFD, 0xE2, 0xC2),
@@ -224,6 +235,7 @@ pub const ROWS: [Row; THEMES - 1] = [
     },
     // 6 — Festival Citrus. Orchestral Ice has the page's navy; this one is the same navy with the green in it.
     Row {
+        scheme: Scheme::FestivalCitrus,
         polar: Polar::Dark,
         colours: [
             rgb(0x0E, 0xA5, 0xE9),
@@ -239,6 +251,7 @@ pub const ROWS: [Row; THEMES - 1] = [
     },
     // 7 — Indie Dusk
     Row {
+        scheme: Scheme::IndieDusk,
         polar: Polar::Light,
         colours: [
             rgb(0x2D, 0x1B, 0x69),
@@ -251,6 +264,7 @@ pub const ROWS: [Row; THEMES - 1] = [
     },
     // 8 — Opera Velvet
     Row {
+        scheme: Scheme::OperaVelvet,
         polar: Polar::Dark,
         colours: [
             rgb(0x4C, 0x05, 0x19),
@@ -263,6 +277,7 @@ pub const ROWS: [Row; THEMES - 1] = [
     },
     // 9 — Lo Fi Rain
     Row {
+        scheme: Scheme::LoFiRain,
         polar: Polar::Dark,
         colours: [
             rgb(0x0B, 0x13, 0x20),
@@ -276,6 +291,7 @@ pub const ROWS: [Row; THEMES - 1] = [
     // 10 — Drumline Concrete. Same anchor as Stage Spotlight, so its face is its own concrete grey instead: two themes with
     // one face would be a list of identical squares.
     Row {
+        scheme: Scheme::DrumlineConcrete,
         polar: Polar::Dark,
         colours: [
             rgb(0x11, 0x18, 0x27),
@@ -291,6 +307,7 @@ pub const ROWS: [Row; THEMES - 1] = [
     },
     // 11 — Choir Pastel
     Row {
+        scheme: Scheme::ChoirPastel,
         polar: Polar::Light,
         colours: [
             rgb(0xFC, 0xE7, 0xF3),
@@ -303,6 +320,7 @@ pub const ROWS: [Row; THEMES - 1] = [
     },
     // 12 — Bassline Ember
     Row {
+        scheme: Scheme::BasslineEmber,
         polar: Polar::Dark,
         colours: [
             rgb(0x1C, 0x19, 0x17),
@@ -315,6 +333,7 @@ pub const ROWS: [Row; THEMES - 1] = [
     },
     // 13 — Pop Bubblegum
     Row {
+        scheme: Scheme::PopBubblegum,
         polar: Polar::Light,
         colours: [
             rgb(0xFF, 0x4D, 0x8D),
@@ -327,6 +346,7 @@ pub const ROWS: [Row; THEMES - 1] = [
     },
     // 14 — Orchestral Ice
     Row {
+        scheme: Scheme::OrchestralIce,
         polar: Polar::Dark,
         colours: [
             rgb(0x0F, 0x17, 0x2A),
@@ -339,6 +359,7 @@ pub const ROWS: [Row; THEMES - 1] = [
     },
     // 15 — Garage Grunge
     Row {
+        scheme: Scheme::GarageGrunge,
         polar: Polar::Dark,
         colours: [
             rgb(0x0A, 0x0A, 0x0A),
@@ -352,6 +373,7 @@ pub const ROWS: [Row; THEMES - 1] = [
     // 16 — Disco Mirrorball. The navy is the third theme to use it; #111827 tinted 12 % towards its own violet is the same
     // room with the mirrorball in it, and it keeps three faces apart.
     Row {
+        scheme: Scheme::DiscoMirrorball,
         polar: Polar::Dark,
         colours: [
             rgb(0x11, 0x18, 0x27),
@@ -367,6 +389,7 @@ pub const ROWS: [Row; THEMES - 1] = [
     },
     // 17 — Ambient Moss
     Row {
+        scheme: Scheme::AmbientMoss,
         polar: Polar::Dark,
         colours: [
             rgb(0x0B, 0x1F, 0x17),
@@ -379,6 +402,7 @@ pub const ROWS: [Row; THEMES - 1] = [
     },
     // 18 — K Pop Candy. Choir Pastel already owns this blush; this one is the same blush mixed 12 % into its own pink.
     Row {
+        scheme: Scheme::KPopCandy,
         polar: Polar::Light,
         colours: [
             rgb(0x0E, 0xA5, 0xE9),
@@ -394,6 +418,7 @@ pub const ROWS: [Row; THEMES - 1] = [
     },
     // 19 — Studio Sandalwood
     Row {
+        scheme: Scheme::StudioSandalwood,
         polar: Polar::Light,
         colours: [
             rgb(0x3B, 0x2F, 0x2A),
@@ -406,6 +431,7 @@ pub const ROWS: [Row; THEMES - 1] = [
     },
     // 20 — EDM Laser
     Row {
+        scheme: Scheme::EdmLaser,
         polar: Polar::Dark,
         colours: [
             rgb(0x05, 0x08, 0x16),
@@ -418,6 +444,7 @@ pub const ROWS: [Row; THEMES - 1] = [
     },
     // 21 — Retro Cassette
     Row {
+        scheme: Scheme::RetroCassette,
         polar: Polar::Dark,
         colours: [
             rgb(0x2A, 0x2E, 0x45),
@@ -694,8 +721,10 @@ pub const THEMES: usize = crate::device::Scheme::ALL.len();
 
 fn build() -> [Palette; THEMES] {
     let mut out = [BLACK; THEMES];
-    for (index, row) in ROWS.iter().enumerate() {
-        out[index + 1] = derive(row);
+    for row in ROWS.iter() {
+        // A row says which scheme it is, so the table is not read by position: a theme added to `Scheme::ALL` without a row
+        // leaves the default palette at its own index, and the pairing test names it.
+        out[row.scheme.index()] = derive(row);
     }
     out
 }
@@ -747,8 +776,8 @@ mod tests {
     /// the light themes would keep the dark themes' lamps and every one of them would be invisible on its own face.
     #[test]
     fn a_light_face_gets_dark_lamps_and_a_dark_face_light_ones() {
-        for (index, row) in ROWS.iter().enumerate() {
-            let scheme = Scheme::ALL[index + 1];
+        for row in ROWS.iter() {
+            let scheme = row.scheme;
             let p = palette(scheme);
             match row.polar {
                 Polar::Dark => assert!(
@@ -883,13 +912,18 @@ mod tests {
             BLACK,
             "BLACK is a const, not a row"
         );
-        for (index, row) in ROWS.iter().enumerate() {
-            let scheme = Scheme::ALL[index + 1];
-            assert_eq!(
-                palette(scheme),
-                &derive(row),
-                "{scheme:?} is not its own row"
-            );
+        // Every theme after BLACK has exactly one row, and every row says which theme it is. The last assertion here used
+        // to be `palette(row.scheme) == derive(row)`, which is `build`'s own definition and could not fail; the pairing it
+        // was standing in for is what can: insert a theme in the middle of `Scheme::ALL` and its row is looked up by name,
+        // so a missing row is named instead of silently repainting every face after the insertion.
+        let mut seen: Vec<Scheme> = Vec::new();
+        for row in ROWS.iter() {
+            assert_ne!(row.scheme, Scheme::Black, "BLACK is a const, not a row");
+            assert!(!seen.contains(&row.scheme), "{:?} has two rows", row.scheme);
+            seen.push(row.scheme);
+        }
+        for scheme in Scheme::ALL.iter().skip(1) {
+            assert!(seen.contains(scheme), "{scheme:?} has no row");
         }
     }
 
@@ -897,8 +931,8 @@ mod tests {
     /// derivation may be overruled, and it is visible there. The page's palette is where a theme came from.
     #[test]
     fn every_face_is_one_of_its_rows_colours_or_says_so() {
-        for (index, row) in ROWS.iter().enumerate() {
-            let scheme = Scheme::ALL[index + 1];
+        for row in ROWS.iter() {
+            let scheme = row.scheme;
             let panel = palette(scheme).panel;
             assert!(
                 row.colours.contains(&panel) || row.tune.panel == Some(panel),
@@ -914,8 +948,8 @@ mod tests {
     /// reading rules all passed — white is the most readable thing there is — which is why the rule needed a test of its own.
     #[test]
     fn a_theme_legends_are_one_of_its_own_colours() {
-        for (index, row) in ROWS.iter().enumerate() {
-            let scheme = Scheme::ALL[index + 1];
+        for row in ROWS.iter() {
+            let scheme = row.scheme;
             let legend = palette(scheme).silkscreen;
             assert!(
                 (legend != Color32::WHITE && legend != Color32::BLACK)
