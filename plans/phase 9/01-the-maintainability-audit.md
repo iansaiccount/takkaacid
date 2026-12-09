@@ -293,7 +293,7 @@ It read the six-commit diff against this plan and `AGENTS.md`. Verdict **Yes, wi
   sixteen `= n` values, because the test pins the numbers in values already and an explicit column would be a third list for the
   same fact.
 - **Important — `Scale`'s saved number was unfalsifiable.** `scale.index()` is the position in the same `ALL` the round-trip test
-  walked, so swapping `Major` and `Minor` — the most plausible hand-edit — would have passed and silently re-meaned every saved
+  walked, so swapping `Major` and `Minor` — the most plausible hand-edit — would have passed and silently re-meant every saved
   song's scale. `the_saved_scale_numbers_do_not_move` pins all six in values, the shape `Waveform` and `Drum` use.
 - **Minors fixed:** the doubled doc block left in `settings_live.rs`; `every_theme_is_derived_from_its_row` renamed to
   `every_theme_has_exactly_one_row` with the doc its body earns; `ROWS`' now-false positional clause.
