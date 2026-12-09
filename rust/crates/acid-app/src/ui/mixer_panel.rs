@@ -14,8 +14,6 @@ use std::sync::atomic::Ordering;
 use eframe::egui::Painter;
 use eframe::egui::{self, Align2, FontId, Pos2, Rect, Sense, Stroke, Vec2};
 
-use acid_core::param::master_volume;
-
 use crate::state::SharedState;
 
 use super::layout::{self, MixerAreas};
@@ -864,17 +862,12 @@ fn draw_master(
         Vec2::new(4.0 * scale, fader_rect.height()),
     );
     painter.rect_filled(track, 2.0 * scale, palette.well);
-    let at = fader_rect.bottom() - fader_rect.height() * master_volume(global.master.get()).sqrt();
+    // The cap sits where the fader is, as the strip faders' caps do: the position is the value, so the master reads on the same
+    // scale as every strip beside it.
+    let at = fader_rect.bottom() - fader_rect.height() * global.master.get().clamp(0.0, 1.0);
     let cap = Rect::from_center_size(
         Pos2::new(fader_rect.center().x, at),
         Vec2::new(fader_rect.width() * 0.6, 10.0 * scale),
     );
     painter.rect_filled(cap, theme::KEY_CORNER * scale, palette.panel_raised);
-    painter.text(
-        Pos2::new(rect.center().x, rect.top() + 184.0 * scale),
-        Align2::CENTER_CENTER,
-        "MASTER",
-        FontId::monospace(9.0 * scale),
-        palette.silkscreen_dim,
-    );
 }

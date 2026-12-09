@@ -272,11 +272,14 @@ pub fn handle(
     Handled::Shortcut(shortcut)
 }
 
-/// Escape gives up on one thing at a time, in the order the cards are painted: the picker (over everything), then the device
-/// card, then the kit browser, then the settings card, then help, then the songs card, then a learn in progress. Returns
-/// whether there was anything to close. The topmost card first is the rule, and the songs card is the exception already — it
-/// is painted over help but closed after it. It lives here rather than in `main` because the order is the behaviour, and
-/// `main` is a binary no test can call.
+/// Escape gives up on one thing at a time: the picker (over everything), then the device card (and its theme list above it),
+/// then the kit browser, then the settings card, then help, then the songs card, then a learn in progress, and last the mixing
+/// console. Returns whether there was anything to close.
+///
+/// The topmost card first is the rule, and the songs card is the exception already — it is painted over help but closed after
+/// it. The console is last because it is a face rather than a card: everything laid over it, and every gesture half-done in
+/// front of it, goes before it (`plans/phase 10/01-the-track-mixer.md`, *The face* → Leaving). It lives here rather than in
+/// `main` because the order is the behaviour, and `main` is a binary no test can call.
 pub fn escape(panel: &mut PanelState, shared: &SharedState) -> bool {
     // The picker is painted last, so it is the first thing Escape gives up on; then the device card under it.
     if panel.device_picker.open {
@@ -310,16 +313,17 @@ pub fn escape(panel: &mut PanelState, shared: &SharedState) -> bool {
     if panel.songs.card.take().is_some() {
         return true;
     }
-    // The mixer is the last thing Escape gives up: it is a face rather than a card, so anything laid over it goes first and
-    // only then does Escape take the player back to the machine.
-    if panel.mixer {
-        panel.mixer = false;
-        return true;
-    }
     if panel.learn != learn::Step::Idle {
         // Escape gives up on a learn in progress; the shared flag must fall with it, or the controller stays bound.
         panel.learn = learn::Step::Idle;
         learn::cancel(shared);
+        return true;
+    }
+    // The mixer is the **last** thing Escape gives up, below a waiting learn: it is a face rather than a card, so everything laid
+    // over it — and every gesture half-done in front of it — goes first, and only then does Escape take the player back to the
+    // machine. The design pinned this rung (`plans/phase 10/01-the-track-mixer.md`, *The face* → Leaving).
+    if panel.mixer {
+        panel.mixer = false;
         return true;
     }
     false

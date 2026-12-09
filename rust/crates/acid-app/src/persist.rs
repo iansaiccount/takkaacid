@@ -842,7 +842,7 @@ pub fn sanitize(state: &mut SavedState) {
     // A hand-edited file can hold fewer patterns than the box has. Every accessor assumes the full catalogue, and `get`
     // is on the audio path, so the bank is repaired before anything reads it.
     state.bank.normalise();
-    sanitize_mix(&mut state.global);
+    sanitize_global_mix(&mut state.global);
     sanitize_devices(state);
 }
 
@@ -850,7 +850,7 @@ pub fn sanitize(state: &mut SavedState) {
 ///
 /// A NaN becomes the field's default rather than a silent mute — a hand-edited file that says `NaN` asked for a knob nobody
 /// turned, not for silence, and a NaN in an atomic is a value the panel's own arithmetic would carry into every frame.
-fn sanitize_mix(global: &mut GlobalMix) {
+fn sanitize_global_mix(global: &mut GlobalMix) {
     global.master = sane(global.master, 0.0, 1.0, 1.0);
     global.reverb_size = sane(global.reverb_size, 0.0, 1.0, 0.5);
     global.reverb_damp = sane(global.reverb_damp, 0.0, 1.0, 0.5);

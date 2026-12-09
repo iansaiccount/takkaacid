@@ -2,8 +2,9 @@
 //!
 //! Two phases: [`open_default`] picks the device and configuration, then [`Opened::spawn`] builds the
 //! stream once the caller knows the sample rate and can create its renderer at that rate. The callback
-//! owns its scratch buffer (sized once at open), never allocates, never locks, and duplicates each mono
-//! sample to every channel.
+//! owns its scratch buffer (sized once at open), never allocates and never locks. The mixer hands it two mono
+//! frames — left and right — and [`fold_frame`] writes each frame to the device: the two sides on a stereo
+//! device, their average on a one-channel one, silence past the second.
 
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::Instant;

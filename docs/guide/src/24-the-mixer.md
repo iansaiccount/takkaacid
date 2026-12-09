@@ -130,6 +130,6 @@ strip — and no control here can be taught to a controller. Both are rounds of 
   ([`18-a-rack-of-devices`](18-a-rack-of-devices.md)).
 - **The `VOLUME` knob and the fader are one control** ([`06-the-knobs`](06-the-knobs.md)).
 - **`Escape`** gives the console up when there is no card to close first, exactly as `MIX` does.
-- **The meters repaint sixty times a second while the console is up** and twenty times a minute otherwise, which is the one
+- **The meters repaint sixty times a second while the console is up** and five times a second otherwise, which is the one
   place on the panel where motion is the point.
 - **Every control on this face explains itself on hover**, like the rest of the panel ([`13-settings`](13-settings.md)).

@@ -266,7 +266,7 @@ impl Mixer {
     /// Render one block of the stereo bus: every device, panned and summed, under one linked ceiling.
     ///
     /// `left` and `right` are the same length and are overwritten rather than added to. The machines are mono — that is what
-    /// they are — so the stereo image is made here, from the pans and (from task 6) the wet returns.
+    /// they are — so the stereo image is made here, from the pans and the wet returns.
     pub fn render(&mut self, left: &mut [f32], right: &mut [f32]) {
         let published = self.bus.load();
         self.reconcile(&published);

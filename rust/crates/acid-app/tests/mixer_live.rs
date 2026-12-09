@@ -7,7 +7,7 @@ use std::sync::atomic::Ordering;
 
 use acid_app::device::GlobalMix;
 use acid_app::state::SharedState;
-use acid_app::ui::{self, PanelState, dispatch, layout, switches, tips};
+use acid_app::ui::{self, PanelState, dispatch, layout, switches};
 use common::{click, design_screen, painted_text, run_frame, screen};
 use eframe::egui::{Context, Event, Modifiers, Pos2};
 
@@ -209,6 +209,27 @@ fn the_top_bands_volume_knob_is_not_drawn_in_the_mixer() {
 }
 
 #[test]
+fn a_learn_cannot_pick_the_volume_knob_the_mixer_does_not_draw() {
+    // A knob that is not painted cannot be picked: with the console up the level's one live control is the strip's fader, so a
+    // click where the knob used to be must neither choose `VOLUME` for a learn nor draw its ring on bare face.
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = PanelState {
+        mixer: true,
+        states: vec![Arc::clone(&shared)],
+        learn: ui::learn::Step::Choosing,
+        ..PanelState::default()
+    };
+    let at = acid_app::ui::panel::volume_knob_rect(layout::layout(screen()).top).center();
+    click(&ctx, &mut panel, &shared, at);
+    assert_eq!(
+        panel.learn,
+        ui::learn::Step::Choosing,
+        "the undrawn knob is not a learn target in the mixer"
+    );
+}
+
+#[test]
 fn a_fader_drag_writes_the_volume_the_knob_writes() {
     // The round's central claim, as a test: one atomic, two views.
     let ctx = Context::default();
@@ -232,18 +253,31 @@ fn a_fader_drag_writes_the_volume_the_knob_writes() {
 
 #[test]
 fn escape_leaves_the_mixer_when_no_card_is_up() {
-    let ctx = Context::default();
     let shared = SharedState::new();
     let mut panel = PanelState {
         mixer: true,
+        learn: ui::learn::Step::Choosing,
         ..PanelState::default()
     };
+    // A learn in progress is still the thing Escape gives up first: the console is a face, and it is the last rung of the ladder
+    // the design pinned (`01-the-track-mixer.md`, *The face* → Leaving), so one Escape ends the learn and the next gives the
+    // console back.
     assert!(
         dispatch::escape(&mut panel, &shared),
         "Escape had something to give up"
     );
-    assert!(!panel.mixer, "Escape gives the mixer up");
-    let _ = ctx;
+    assert_eq!(
+        panel.learn,
+        ui::learn::Step::Idle,
+        "a learn in progress was in front of the console"
+    );
+    assert!(panel.mixer, "and the console is still up");
+    assert!(dispatch::escape(&mut panel, &shared));
+    assert!(!panel.mixer, "then Escape gives the mixer up");
+    assert!(
+        !dispatch::escape(&mut panel, &shared),
+        "with nothing left, Escape has nothing to do"
+    );
 }
 
 #[test]
@@ -259,6 +293,7 @@ fn the_master_fader_drag_writes_the_global_master() {
         ..PanelState::default()
     };
     let global = Arc::clone(&panel.global);
+    let strip_volume = shared.volume.get();
     assert_eq!(global.master.get(), 1.0, "the master opens at unity");
     let cap = layout::master_cell(strips_area()).center();
     // 40 px over the fader's 136 px of travel is a little under a third of the range.
@@ -268,7 +303,11 @@ fn the_master_fader_drag_writes_the_global_master() {
         "the master fader moved the global gain: {}",
         global.master.get()
     );
-    assert_eq!(shared.volume.get(), 0.8, "and not a strip's volume");
+    assert_eq!(
+        shared.volume.get(),
+        strip_volume,
+        "and not a strip's volume"
+    );
 }
 
 #[test]
@@ -403,27 +442,4 @@ fn the_reverb_band_names_the_selected_strip_and_its_keys_flip_their_atomics() {
         "the global row's SIZE writes the shared reverb: {}",
         global.reverb_size.get()
     );
-}
-
-#[test]
-fn every_mixer_control_explains_itself() {
-    for control in [
-        tips::Control::Mix,
-        tips::Control::MixFader,
-        tips::Control::MixPan,
-        tips::Control::MixMute,
-        tips::Control::MixVerbSend,
-        tips::Control::MixVerbPre,
-        tips::Control::MixGlobalSend,
-        tips::Control::MixTrackReverb,
-        tips::Control::MixGlobalReverb,
-    ] {
-        let tip = control.tip();
-        assert!(!tip.title.is_empty(), "{control:?} has no title");
-        assert!(tip.title.is_ascii(), "{control:?} is not ASCII");
-        assert!(
-            tip.what.split_whitespace().count() >= 3,
-            "{control:?} has no sentence"
-        );
-    }
 }

@@ -102,14 +102,15 @@ mod tests {
     fn only_the_first_two_are_engraving() {
         assert!(!Switch::Bank.is_live());
         assert!(!Switch::Pattern.is_live());
-        for switch in [
-            Switch::Copy,
-            Switch::Paste,
-            Switch::Save,
-            Switch::Banks,
-            Switch::Step,
-        ] {
-            assert!(switch.is_live(), "{switch:?} should be live");
+        // The live set is derived: every key that is not one of the two engravings must be live, so a key added to the catalogue
+        // is covered by this test without a second list to forget it in.
+        for switch in Switch::ALL.iter() {
+            let live = switch.is_live();
+            assert_eq!(
+                live,
+                !matches!(switch, Switch::Bank | Switch::Pattern),
+                "{switch:?} is live: {live}"
+            );
         }
     }
 }

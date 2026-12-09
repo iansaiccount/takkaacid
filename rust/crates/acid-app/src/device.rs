@@ -311,7 +311,7 @@ impl Device {
 /// and clones it into [`BusState`] at publish, so the mixer reads it once per block without a republish per knob move, and the
 /// panel reads the same cells the audio thread writes.
 ///
-/// The reverb's four arrive in task 6 and the master gain in task 7; the master meter is written by the mixer every block.
+/// The master meter is written by the mixer once a block; everything else here is a position the panel and the file both own.
 #[derive(Debug)]
 pub struct GlobalMix {
     /// The master fader's position, `0.0..=1.0`, `1.0` at unity. One gain over both channels, applied before the ceiling.

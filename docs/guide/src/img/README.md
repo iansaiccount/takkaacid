@@ -83,6 +83,10 @@ the build: the pictures are committed PNGs, and this note is what makes them rep
   `mixer.png`, grabbed as the whole 1960 × 1340 window with the pointer parked at 1990,1390. The first attempt at `mixer.png`
   was thrown away rather than kept: it clicked `MIX` from a console that was already up, which put it away, so the grab was the
   face again — a picture of the wrong thing is a picture to discard, not to crop.
+  **`mixer.png` was retaken the same day**, after the branch review found the master column printing `MASTER` twice: with the
+  second label gone the old picture showed a word the face no longer paints. Same display, `Xvfb :87`, and a fresh
+  `TAKKA_ACID_DATA_DIR=/tmp/takka-guide-t11b`; `+` at 1898,62, the picker's `ACID` row at 980,640, `MIX` at 1815,1122, pointer
+  at 1990,1390, `import -window` uncropped.
 - **`help-card.png` was retaken on 2026-12-09 again**, in the phase-10 round: the card gained three mixer lines closing its NOTES
   section, so the picture had to follow. `TAKKA_ACID_DATA_DIR=/tmp/takka-guide-t9`, emptied first, on a fresh
   `Xvfb :87 -screen 0 2000x1400x24` — `DISPLAY=:87 xdotool getdisplaygeometry` said `2000 1400` before the app was launched, and

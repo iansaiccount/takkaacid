@@ -102,20 +102,6 @@ pub struct Parameters {
     pub env_mod: f32,
     pub decay: f32,
     pub accent: f32,
-    pub volume: f32,
-    /// −1 is hard left, 0 centre, +1 hard right. The mixer's pan law is unity at centre.
-    pub pan: f32,
-    /// How much of this strip goes into its own reverb.
-    pub verb_send: f32,
-    /// How much of this strip goes into the global reverb.
-    pub global_send: f32,
-    /// Whether that send taps before the fader and the mute.
-    pub verb_pre: bool,
-    /// This strip's reverb: on, and its three controls.
-    pub reverb_on: bool,
-    pub reverb_size: f32,
-    pub reverb_damp: f32,
-    pub reverb_predelay: f32,
     pub tempo_bpm: f32,
     pub swing: f32,
     pub transport: crate::device::Transport,
@@ -383,7 +369,12 @@ impl SharedState {
         self.mute.store(muted, Ordering::Relaxed);
     }
 
-    /// Every control at once, as the audio callback wants them: eleven relaxed loads, no allocation.
+    /// Every control the **machine** takes at once, as the audio callback wants them: one relaxed load each, no allocation.
+    ///
+    /// The console's numbers are deliberately not here. A strip's fader, pan, sends and reverb are read by the mixer off the same
+    /// atomics with the mixer's own ramps (one `Smooth` per slot), because the pre/post tap has to be taken from the *ramped*
+    /// fader — a second copy of those numbers in this struct would be a second answer to "how loud is this strip", which is the
+    /// bug this round exists to remove.
     pub fn snapshot(&self) -> Parameters {
         Parameters {
             waveform: self.waveform(),
@@ -393,15 +384,6 @@ impl SharedState {
             env_mod: self.env_mod.get(),
             decay: self.decay.get(),
             accent: self.accent.get(),
-            volume: self.volume.get(),
-            pan: self.pan.get(),
-            verb_send: self.verb_send.get(),
-            global_send: self.global_send.get(),
-            verb_pre: self.verb_pre.load(Ordering::Relaxed),
-            reverb_on: self.reverb_on.load(Ordering::Relaxed),
-            reverb_size: self.reverb_size.get(),
-            reverb_damp: self.reverb_damp.get(),
-            reverb_predelay: self.reverb_predelay.get(),
             tempo_bpm: self.tempo_bpm.get(),
             swing: self.swing.get(),
             transport: self.transport(),

@@ -766,10 +766,12 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
             p,
         );
     }
-    if learn::highlight(state.learn, midi::cc::CcTarget::Volume) {
+    // The knob's learn ring and its learn target go with the knob: a control the console does not draw cannot be picked, and a
+    // highlight on a rect nothing is painted in is a ring around bare face.
+    if !state.mixer && learn::highlight(state.learn, midi::cc::CcTarget::Volume) {
         panel::learn_highlight(ui.painter(), volume_rect, s, p);
     }
-    if choosing {
+    if choosing && !state.mixer {
         if ui
             .interact(
                 volume_rect,

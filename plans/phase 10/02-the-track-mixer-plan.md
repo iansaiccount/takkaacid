@@ -1183,3 +1183,42 @@ git add -A && git commit -m "docs(guide): the mixer, its two sends, and the fold
   **One check.sh slip, fixed rather than weakened:** the v14 promise was first pinned as a phrase that wrapped across two lines, and
   the positive guards are per-file `grep -F`, not the flattened text the negative ones use — so the pin failed on a page that said
   it. The pin is now the half of the sentence that sits on one line.
+
+- **The branch review, and what it changed.** A `reviewer` subagent that wrote none of this read the whole branch against the design
+  and this plan (`AGENTS.md`'s rule) and reported two Important findings and eleven Minor ones. All thirteen were settled on the
+  branch before the pull request; the two that changed behaviour were done test-first.
+  - **The `Escape` ladder was inverted** (Important). The mixer rung sat *above* the waiting learn, while the design pinned it at the
+    bottom, page 05 of the book listed it last, and `## Progress` claimed it was last — the code was the one thing that was wrong.
+    `escape` now ends with the learn and then the console, its doc block names the console as the last rung, and
+    `escape_leaves_the_mixer_when_no_card_is_up` grew the two-press assertion (a learn first, then the console) that was RED before
+    the move. Cost if wrong: none known; the design and the book already said this.
+  - **Nine of `Parameters`' twenty-one fields were read by nothing** (Important) — `volume`, `pan`, the two sends, `verb_pre` and the
+    strip reverb's four. They were an invitation to wire a second `Smooth` over one knob, which is the bug Task 1 exists to prevent.
+    They are deleted, and `snapshot`'s doc now says why the console's numbers are *not* in the snapshot: the mixer reads them off the
+    same atomics with its own per-slot ramps, because the pre/post tap is taken from the *ramped* fader. Cost if wrong: a reader
+    expecting one snapshot per block for the mix finds the mixer's own reads instead — which is where the ramps live.
+  - **The guide's repaint figure was wrong**: "twenty times a minute" for a 200 ms clock, which is five times a second. Fixed;
+    `check.sh` pins none of the timings, so nothing caught it but the review.
+  - **`no_alloc` was measuring the harness, not the audio path.** It had failed twice this session with "steady-state rendering
+    allocated 4 times" in the window that renders the *bare renderer*, and passed alone every time. The counter is now a
+    `const`-initialised thread-local, so it counts the thread standing in for the callback and not the test harness's own threads;
+    the doc says why. **Mutation-checked both ways:** a `vec![]` added to `AudioRenderer::render_into` fails it at 1000/1000 blocks
+    (the counter still sees a real allocation), and the whole workspace ran green twice with it in place. Cost if wrong: an
+    allocation made on a *different* thread from inside the audio path would not be counted — there is no such allocation, since the
+    callback is one thread, and the mix path's `reconcile` runs on it too.
+  - **The rest were the executor's to settle** (`AGENTS.md`: a duplicated mapping, a missing test, a doc that lies, a gap in a
+    catalogue): the master column printed `MASTER` twice — one label now, and `mixer.png` was retaken because a picture with a word
+    the face no longer paints is a contradiction; `every_mixer_control_explains_itself` was a hand-kept list of nine beside
+    `tips::Control::ALL` that had already forgotten `MixMaster`, so it is deleted and the catalogue's generated test covers them;
+    `only_the_first_two_are_engraving` now derives the live set from `Switch::ALL` instead of listing five; four doc comments still
+    described mid-plan state ("arrive in task 6", "duplicates each mono sample"); `master_volume(k).sqrt()` for the master cap was
+    `k` — the curve cancelled — and is now the value itself; the master-fader test compared against the literal `0.8` rather than the
+    volume it captured; an unused `Context` in a test went; a click on the un-drawn `VOLUME` knob could still *pick it for a learn*,
+    gated now on `!state.mixer` with `a_learn_cannot_pick_the_volume_knob_the_mixer_does_not_draw` RED first; and the two sanitizers
+    are named for their types (`sanitize_global_mix` / `sanitize_device_mix`).
+  - **`no_alloc` now runs with both reverbs live** — `reverb_on`, `verb_send = 1.0` and `global_send = 1.0` on every strip and the
+    global reverb's `on` — because every earlier window had them bypassed, so the reverb's delay lines, the send and wet buffers and
+    the orphan pass were outside the count. It stays green at 0 allocations per 1000 blocks.
+  - **Checked and not changed:** `MIX` really is lit in `mixer.png` (its key face is `(25,25,25)` against `STEP`'s `(4,4,4)`, sampled
+    from the file); the orphan fade's length scales with the sample rate but is only exercised at 48 kHz, recorded here as untested at
+    a second rate rather than claimed.
