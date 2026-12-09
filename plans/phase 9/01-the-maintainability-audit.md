@@ -279,3 +279,34 @@ the existing tests are the proof. **Behaviour** = a new test comes with it.
 - **Step 5 — not started.** `tests/common/mod.rs` gains `screen`/`design_screen`/`click`/`press`/`run_on`/`painted_text` first, then the
   21 test files lose their copies three or four at a time. It is mechanical and independent of steps 1–4 and 6, which is why stopping
   here leaves the tree consistent: nothing half-converted exists, and every file still compiles and passes as it did.
+
+### Branch review — a subagent that wrote none of it
+
+It read the six-commit diff against this plan and `AGENTS.md`. Verdict **Yes, with fixes**: two Important, eleven Minor. What was done:
+
+- **Important — `Drum::index()` became a scan on the audio path.** Step 1 made it `ALL.iter().position(..)`, which is read twice a
+  block inside `render`, once per triggered voice and on every `hit()`: 32 linear searches per block where there had been a
+  comparison. The plan's own Review focus 4 forbids it, and `tests/no_alloc.rs` cannot see a scan, so the suite was green either
+  way. `Drum` is now `#[repr(u8)]` and `index()` is `self as usize`. That does make the discriminants and `ALL` two lists, so
+  `the_voice_bits_are_the_saved_layout` is the binding: it asserts each voice's bit in `ALL` order and fails on a reorder — the
+  check that already caught `Snare is not bit 1` when this was mutation-tested. **Ruling:** implicit discriminants rather than
+  sixteen `= n` values, because the test pins the numbers in values already and an explicit column would be a third list for the
+  same fact.
+- **Important — `Scale`'s saved number was unfalsifiable.** `scale.index()` is the position in the same `ALL` the round-trip test
+  walked, so swapping `Major` and `Minor` — the most plausible hand-edit — would have passed and silently re-meaned every saved
+  song's scale. `the_saved_scale_numbers_do_not_move` pins all six in values, the shape `Waveform` and `Drum` use.
+- **Minors fixed:** the doubled doc block left in `settings_live.rs`; `every_theme_is_derived_from_its_row` renamed to
+  `every_theme_has_exactly_one_row` with the doc its body earns; `ROWS`' now-false positional clause.
+- **Minors recorded, not fixed:** seven dead `assert_eq!(…index(), index…)` lines remain in the files step 1 touched (each
+  unfalsifiable now, and deleting them is one line each for a session that is already there); `tips.rs` still has two positional
+  assertions where the plan asked for relations (`for_knob(*knob) == ALL[index]`), which a follow-up should turn into
+  `for_knob(Knob::Waveform) == Control::Waveform`; `raised_face`'s doc names the kit browser while the tighter call is the device
+  card's colour list; `tape.rs`'s tempo stepper and `ui/mod.rs`'s `paint_switch` still hand-paint the slab (the audit's eighth
+  site) — the second takes a palette, so it wants a `raised_face_in(p, …)` variant rather than a silent mismatch; a retained
+  comment in `transport.rs` still names `panel_raised` where `key_ring` now uses `lit_ink`; the macro's own doc claims `ALL`'s
+  order is the help card's and that `index()` answers a position — `ui/help.rs` lists no controls and `Control` has no `index()`;
+  and the duplicate check in the new tips test cannot fail (a repeated entry would be a duplicated variant, which does not
+  compile), so it is a spelling guard rather than a test.
+- **The review confirmed the claims that mattered**: all 67 tips compared entry for entry (same controls, order, strings and doc
+  comments), all seven card faces and both key painters pixel-identical, `persist.rs` untouched with `SAVE_VERSION` still 14, and
+  nothing smuggled in.
