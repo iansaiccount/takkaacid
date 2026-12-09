@@ -61,8 +61,6 @@ fn press(
     }
 }
 
-/// Hold the pointer still over `at` for a few frames, so egui's tooltip delay passes, and answer what was painted.
-
 /// A panel with the settings card open and a couple of devices on offer.
 fn open_settings(midi_ports: &[&str], outputs: &[&str]) -> PanelState {
     let mut panel = PanelState {

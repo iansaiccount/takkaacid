@@ -1,43 +1,20 @@
 //! Step mode and note placement: a note typed on a keyboard writes the selected step, and step mode walks on.
 
 use acid_app::state::SharedState;
+use acid_app::ui::PanelState;
 use acid_app::ui::layout::{layout, step_cells};
 use acid_app::ui::switches::{self, Switch};
-use acid_app::ui::{PanelState, draw_panel};
 use acid_core::pattern::{Grid, Pattern, Step};
 use acid_core::pitch::Pitch;
-use eframe::egui::{Context, Event, Key, Modifiers, PointerButton, Pos2, RawInput, Rect, vec2};
+use eframe::egui::{Context, Event, Key, Modifiers, Pos2};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
-fn screen() -> Rect {
-    Rect::from_min_size(Pos2::ZERO, vec2(980.0, 560.0))
-}
-
-fn run_on(ctx: &Context, panel: &mut PanelState, shared: &SharedState, events: Vec<Event>) {
-    let input = RawInput {
-        screen_rect: Some(screen()),
-        events,
-        ..Default::default()
-    };
-    let mut output = ctx.run_ui(input, |ui| draw_panel(panel, shared, ui));
-    output.textures_delta.clear();
-}
-
-fn click(ctx: &Context, panel: &mut PanelState, shared: &SharedState, at: Pos2) {
-    let button = |pressed: bool| Event::PointerButton {
-        pos: at,
-        button: PointerButton::Primary,
-        pressed,
-        modifiers: Modifiers::default(),
-    };
-    run_on(ctx, panel, shared, vec![Event::PointerMoved(at)]);
-    run_on(ctx, panel, shared, vec![button(true)]);
-    run_on(ctx, panel, shared, vec![button(false)]);
-}
+mod common;
+use common::*;
 
 /// A key press the panel sees as one fresh press.
-fn press(key: Key, shift: bool) -> Event {
+fn key_press(key: Key, shift: bool) -> Event {
     Event::Key {
         key,
         physical_key: None,
@@ -51,7 +28,7 @@ fn press(key: Key, shift: bool) -> Event {
 }
 
 /// A key release, which is what walks the selection on when step mode is on.
-fn release(key: Key) -> Event {
+fn key_release(key: Key) -> Event {
     Event::Key {
         key,
         physical_key: None,
@@ -84,7 +61,7 @@ fn shift_and_a_note_writes_the_selected_step() {
     };
 
     // `D` is E: the note lands on step 5 and the selection stays where it was.
-    run_on(&ctx, &mut panel, &shared, vec![press(Key::D, true)]);
+    run_on(&ctx, &mut panel, &shared, vec![key_press(Key::D, true)]);
 
     let step = shared.pattern().steps[4];
     assert!(step.on);
@@ -107,11 +84,11 @@ fn step_mode_writes_the_note_and_walks_on() {
 
     // A, then W: C then C sharp, onto steps 1 and 2. The press writes the step and the release walks on, so the
     // selection only moves once the key is up.
-    run_on(&ctx, &mut panel, &shared, vec![press(Key::A, false)]);
+    run_on(&ctx, &mut panel, &shared, vec![key_press(Key::A, false)]);
     assert_eq!(panel.selected, 0, "a held key has not walked yet");
-    run_on(&ctx, &mut panel, &shared, vec![release(Key::A)]);
-    run_on(&ctx, &mut panel, &shared, vec![press(Key::W, false)]);
-    run_on(&ctx, &mut panel, &shared, vec![release(Key::W)]);
+    run_on(&ctx, &mut panel, &shared, vec![key_release(Key::A)]);
+    run_on(&ctx, &mut panel, &shared, vec![key_press(Key::W, false)]);
+    run_on(&ctx, &mut panel, &shared, vec![key_release(Key::W)]);
 
     let steps = shared.pattern().steps;
     assert_eq!(steps[0].pitch, Pitch::A);
@@ -132,8 +109,8 @@ fn step_mode_wraps_after_the_last_step() {
         ..PanelState::default()
     };
 
-    run_on(&ctx, &mut panel, &shared, vec![press(Key::A, false)]);
-    run_on(&ctx, &mut panel, &shared, vec![release(Key::A)]);
+    run_on(&ctx, &mut panel, &shared, vec![key_press(Key::A, false)]);
+    run_on(&ctx, &mut panel, &shared, vec![key_release(Key::A)]);
 
     assert_eq!(shared.pattern().steps[15].pitch, Pitch::A);
     assert_eq!(panel.selected, 0, "after step 16 comes step 1");
@@ -149,7 +126,7 @@ fn a_note_without_shift_or_step_mode_only_sounds() {
     };
     let before = shared.pattern().steps;
 
-    run_on(&ctx, &mut panel, &shared, vec![press(Key::A, false)]);
+    run_on(&ctx, &mut panel, &shared, vec![key_press(Key::A, false)]);
 
     assert_eq!(shared.pattern().steps, before, "nothing was written");
     assert!(
@@ -237,9 +214,9 @@ fn backspace_rests_the_selected_step_and_walks_in_step_mode() {
         &ctx,
         &mut panel,
         &shared,
-        vec![press(Key::Backspace, false)],
+        vec![key_press(Key::Backspace, false)],
     );
-    run_on(&ctx, &mut panel, &shared, vec![release(Key::Backspace)]);
+    run_on(&ctx, &mut panel, &shared, vec![key_release(Key::Backspace)]);
 
     assert!(!shared.pattern().steps[3].on, "the step became a rest");
     assert_eq!(
@@ -284,7 +261,12 @@ fn shift_and_backspace_rests_the_step_without_walking() {
         ..PanelState::default()
     };
 
-    run_on(&ctx, &mut panel, &shared, vec![press(Key::Backspace, true)]);
+    run_on(
+        &ctx,
+        &mut panel,
+        &shared,
+        vec![key_press(Key::Backspace, true)],
+    );
 
     assert!(!shared.pattern().steps[5].on);
     assert_eq!(panel.selected, 5, "no step mode, no walk");
@@ -304,7 +286,7 @@ fn backspace_alone_is_not_ours() {
         &ctx,
         &mut panel,
         &shared,
-        vec![press(Key::Backspace, false)],
+        vec![key_press(Key::Backspace, false)],
     );
 
     assert_eq!(shared.pattern().steps, before, "nothing was written");
@@ -376,8 +358,8 @@ fn every_key_keeps_its_pitch_at_the_edges_of_the_octave_range() {
     };
 
     shared.octave.store(2, Ordering::Relaxed);
-    run_on(&ctx, &mut panel, &shared, vec![press(Key::D, false)]);
-    run_on(&ctx, &mut panel, &shared, vec![release(Key::D)]);
+    run_on(&ctx, &mut panel, &shared, vec![key_press(Key::D, false)]);
+    run_on(&ctx, &mut panel, &shared, vec![key_release(Key::D)]);
     assert_eq!(
         shared.pattern().steps[0].pitch,
         Pitch::CSharp,
@@ -385,8 +367,8 @@ fn every_key_keeps_its_pitch_at_the_edges_of_the_octave_range() {
     );
 
     shared.octave.store(-2, Ordering::Relaxed);
-    run_on(&ctx, &mut panel, &shared, vec![press(Key::G, false)]);
-    run_on(&ctx, &mut panel, &shared, vec![release(Key::G)]);
+    run_on(&ctx, &mut panel, &shared, vec![key_press(Key::G, false)]);
+    run_on(&ctx, &mut panel, &shared, vec![key_release(Key::G)]);
     assert_eq!(
         shared.pattern().steps[1].pitch,
         Pitch::E,
@@ -407,19 +389,19 @@ fn a_release_walks_once_and_only_for_a_key_the_panel_wrote() {
     };
     let before = shared.pattern().steps;
 
-    run_on(&ctx, &mut panel, &shared, vec![press(Key::A, false)]);
+    run_on(&ctx, &mut panel, &shared, vec![key_press(Key::A, false)]);
 
     assert_eq!(panel.selected, 0, "no release, so no walk");
     assert_eq!(panel.placed, vec![Key::A], "the key is recorded as down");
 
-    run_on(&ctx, &mut panel, &shared, vec![release(Key::A)]);
+    run_on(&ctx, &mut panel, &shared, vec![key_release(Key::A)]);
     assert_eq!(panel.selected, 1, "one release walks one step");
     assert!(
         panel.placed.is_empty(),
         "and the key is forgotten until it is pressed again"
     );
 
-    run_on(&ctx, &mut panel, &shared, vec![release(Key::A)]);
+    run_on(&ctx, &mut panel, &shared, vec![key_release(Key::A)]);
     assert_eq!(panel.selected, 1, "a second release is not a second step");
 
     // One press, one step: the next step is untouched.
@@ -443,9 +425,9 @@ fn an_arrow_never_walks_the_border_on_its_release() {
         &ctx,
         &mut panel,
         &shared,
-        vec![press(Key::ArrowLeft, false)],
+        vec![key_press(Key::ArrowLeft, false)],
     );
-    run_on(&ctx, &mut panel, &shared, vec![release(Key::ArrowLeft)]);
+    run_on(&ctx, &mut panel, &shared, vec![key_release(Key::ArrowLeft)]);
 
     assert_eq!(
         panel.selected, 4,
@@ -468,7 +450,7 @@ fn a_release_without_a_press_never_walks() {
         ..PanelState::default()
     };
 
-    run_on(&ctx, &mut panel, &shared, vec![release(Key::A)]);
+    run_on(&ctx, &mut panel, &shared, vec![key_release(Key::A)]);
 
     assert_eq!(panel.selected, 5, "nothing was pressed, so nothing walks");
 }

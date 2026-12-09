@@ -14,14 +14,16 @@ use acid_app::ui::layout::{layout, step_cells};
 use acid_app::ui::perform::{self, Perform};
 use acid_app::ui::strip::StripCell;
 use acid_app::ui::transport::{self, Cell};
-use acid_app::ui::{PanelState, draw_panel, theme};
+use acid_app::ui::{PanelState, theme};
 use acid_core::pattern::{Grid, PATTERN_SLOTS, Pattern, Step};
 use acid_core::pitch::Pitch;
-use eframe::egui::{Context, Event, Modifiers, PointerButton, Pos2, RawInput, Rect, vec2};
+use eframe::egui::{Context, Event, Modifiers, Pos2, Rect, vec2};
 
-fn screen() -> Rect {
-    Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE)
-}
+mod common;
+use common::*;
+// This file's window is the design size: the grid well and the step row are read off the picture at the size a screenshot is
+// taken at.
+use common::design_screen as screen;
 
 fn paint_at(
     ctx: &Context,
@@ -29,14 +31,7 @@ fn paint_at(
     panel: &mut PanelState,
     shared: &SharedState,
 ) -> eframe::egui::FullOutput {
-    let input = RawInput {
-        screen_rect: Some(window),
-        events: Vec::new(),
-        ..Default::default()
-    };
-    let mut output = ctx.run_ui(input, |ui| draw_panel(panel, shared, ui));
-    output.textures_delta.clear();
-    output
+    run_frame(ctx, window, panel, shared, Vec::new())
 }
 
 fn paint(ctx: &Context, panel: &mut PanelState, shared: &SharedState) -> eframe::egui::FullOutput {
@@ -45,30 +40,11 @@ fn paint(ctx: &Context, panel: &mut PanelState, shared: &SharedState) -> eframe:
 
 /// A click: a settled pointer, a press and a release, because a widget must exist before it is hit.
 fn click(ctx: &Context, panel: &mut PanelState, shared: &SharedState, at: Pos2) {
-    let button = |pressed: bool| Event::PointerButton {
-        pos: at,
-        button: PointerButton::Primary,
-        pressed,
-        modifiers: Modifiers::default(),
-    };
-    let mut output = ctx.run_ui(
-        RawInput {
-            screen_rect: Some(screen()),
-            events: vec![Event::PointerMoved(at), button(true)],
-            ..Default::default()
-        },
-        |ui| draw_panel(panel, shared, ui),
-    );
-    output.textures_delta.clear();
-    let mut output = ctx.run_ui(
-        RawInput {
-            screen_rect: Some(screen()),
-            events: vec![button(false)],
-            ..Default::default()
-        },
-        |ui| draw_panel(panel, shared, ui),
-    );
-    output.textures_delta.clear();
+    // Two frames, not `common::click`'s three: the pointer arrives and presses in the same frame, which is the press the grid
+    // has to survive — a widget that appeared under it this frame is exactly the hazard this file is about.
+    let pressed = vec![Event::PointerMoved(at), press(at, Modifiers::default())];
+    drop(run_frame(ctx, screen(), panel, shared, pressed));
+    drop(run_frame(ctx, screen(), panel, shared, vec![release(at)]));
 }
 
 fn notice(panel: &PanelState) -> String {
