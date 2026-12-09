@@ -1194,16 +1194,38 @@ impl TakkaApp {
         self.panel.notify(format!("loaded {name}"));
     }
 
+    /// Where a document save lands: the file the session is already on when the field was left blank, or the typed name made
+    /// free so a new save never destroys a document by being given its name. `None` when there is nothing to name.
+    ///
+    /// One question, asked here: a song, a bank and a rack all land by the same rule — `save_target`, then a free name — and the
+    /// three copies of these four lines were the same answer written three times. Which library it is comes from the catalogue
+    /// ([`persist::Library`]), so the folder, the words in the errors and the free-name search cannot drift apart per family.
+    fn save_name(
+        &self,
+        dir: &std::path::Path,
+        library: persist::Library,
+        current: Option<&str>,
+        typed: &str,
+    ) -> Option<String> {
+        match persist::save_target(current, typed) {
+            Some(persist::SaveTarget::InPlace(name)) => Some(name),
+            Some(persist::SaveTarget::NewFile(name)) => Some(library.free_name(dir, &name)),
+            None => None,
+        }
+    }
     /// Save the session's whole rack as a document under `typed`, or over the rack file it came from when the field was
     /// left blank.
     ///
     /// Where the file lands is `save_target`'s question — the same one a song and a bank ask — and a new name that is taken
     /// lands beside its namesake, so one rack can never destroy another by being given its name.
     fn save_rack_now(&mut self, dir: &std::path::Path, typed: &str) {
-        let name = match persist::save_target(self.panel.songs.rack_file.as_deref(), typed) {
-            Some(persist::SaveTarget::InPlace(name)) => name,
-            Some(persist::SaveTarget::NewFile(name)) => persist::free_rack_name(dir, &name),
-            None => return,
+        let Some(name) = self.save_name(
+            dir,
+            persist::Library::RACKS,
+            self.panel.songs.rack_file.as_deref(),
+            typed,
+        ) else {
+            return;
         };
         // A rack file holds no panel state, but an edited kit's folder belongs to the machine that plays it, so it travels
         // with the machines exactly as a song's does.
@@ -1267,10 +1289,13 @@ impl TakkaApp {
     /// Where the file lands is `save_target`'s question — the same one the song's SAVE asks — and a new name that is taken lands
     /// beside its namesake, so one bank can never destroy another by being given its name.
     fn save_bank_now(&mut self, dir: &std::path::Path, typed: &str) {
-        let name = match persist::save_target(self.panel.songs.bank_file.as_deref(), typed) {
-            Some(persist::SaveTarget::InPlace(name)) => name,
-            Some(persist::SaveTarget::NewFile(name)) => persist::free_bank_name(dir, &name),
-            None => return,
+        let Some(name) = self.save_name(
+            dir,
+            persist::Library::BANKS,
+            self.panel.songs.bank_file.as_deref(),
+            typed,
+        ) else {
+            return;
         };
         let document = persist::BankDocument::of(self.rack.bank(), self.rack.device().kind());
         match persist::save_bank(dir, &name, &document) {
