@@ -1036,3 +1036,18 @@ git add -A && git commit -m "docs(guide): the mixer, its two sends, and the fold
     `AtomicBool` needs `store`. Adjusted to the house API, not the other way round.
 - **The book did not move** for Task 6: the mixer is still not on the face, and the guide has no page about sending to a
   reverb until Task 11 writes it.
+- **Task 7 — the global reverb and the master fader.** Done. `device::GlobalMix` grows the global reverb's four (`reverb_on`,
+  `reverb_size`, `reverb_damp`, `reverb_predelay`); `SharedState` and `Parameters` grow `global_send`, the post-fader send every
+  strip has into the one shared instance. `Mixer` owns `global: Reverb` plus its send and wet buffers, laid out at open because it
+  belongs to no slot, and `master_fader: Smooth`; `render` sums every strip's post-fader send into one buffer, feeds the global
+  reverb after all the strips, adds its wet to both sides, and applies `master_volume(global.master.get())` **after** every
+  return and **before** the linked limiter.
+  **Tests** in `tests/mixer.rs`: `a_global_send_puts_every_strip_into_one_shared_reverb` (the tail's energy with the sends open
+  is more than 10× what it is with them shut, so the send is what feeds it) and
+  `the_master_fader_scales_both_channels_and_is_not_a_second_strip_gain` (0.5 → 0.25 on both channels). **Watched RED:**
+  `no field global_send`, `no field reverb_on`.
+  **Ruling T7a — the master smoother is seeded from the bus at `Mixer::new`.** It started at 1.0 and the test measured 0.998:
+  the block's *peak* is the top of a ramp that begins at unity, so a mixer built for a session already at half master would
+  open a fader-width too loud and ramp down. Seeded where the bus's value is, like every strip fader. Cost if wrong: a session
+  opened at half master would be loud for ten milliseconds, and every meter would read it.
+- **The book did not move** for Task 7: the mixer face is Task 8.

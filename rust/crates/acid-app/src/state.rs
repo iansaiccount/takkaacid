@@ -107,6 +107,8 @@ pub struct Parameters {
     pub pan: f32,
     /// How much of this strip goes into its own reverb.
     pub verb_send: f32,
+    /// How much of this strip goes into the global reverb.
+    pub global_send: f32,
     /// Whether that send taps before the fader and the mute.
     pub verb_pre: bool,
     /// This strip's reverb: on, and its three controls.
@@ -179,6 +181,9 @@ pub struct SharedState {
     pub peak: AtomicF32,
     /// How much of this strip goes into **its own** reverb, `0.0..=1.0`. The send amount *is* the mix: the reverb is 100% wet.
     pub verb_send: AtomicF32,
+    /// How much of this strip, post fader, goes into the **global** reverb. Post-fader always: there is one global reverb and
+    /// two answers to "where does this go in" would be one too many.
+    pub global_send: AtomicF32,
     /// Whether the track send taps before the fader and the mute (`true`) or after them (`false`).
     pub verb_pre: AtomicBool,
     /// This strip's reverb: whether it is on, and its three controls.
@@ -288,6 +293,7 @@ impl SharedState {
             pan: AtomicF32::new(0.0),
             peak: AtomicF32::new(0.0),
             verb_send: AtomicF32::new(0.0),
+            global_send: AtomicF32::new(0.0),
             // POST is the default because it is the one that follows the fader and the mute: a send nobody has thought about
             // should go quiet when the strip does.
             verb_pre: AtomicBool::new(false),
@@ -390,6 +396,7 @@ impl SharedState {
             volume: self.volume.get(),
             pan: self.pan.get(),
             verb_send: self.verb_send.get(),
+            global_send: self.global_send.get(),
             verb_pre: self.verb_pre.load(Ordering::Relaxed),
             reverb_on: self.reverb_on.load(Ordering::Relaxed),
             reverb_size: self.reverb_size.get(),

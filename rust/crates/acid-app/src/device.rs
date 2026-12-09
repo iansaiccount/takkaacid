@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 
 use acid_core::timing::clamp_bpm;
 use arc_swap::ArcSwap;
@@ -318,6 +318,12 @@ pub struct GlobalMix {
     pub master: AtomicF32,
     /// The peak of the last block after the linked limiter: `max(|L|, |R|)`.
     pub master_peak: AtomicF32,
+    /// The global reverb: whether it is on, and its three controls. Every strip's **post-fader** send goes into this one
+    /// instance, so a second send is a second *place* a strip can be put, not a second effect.
+    pub reverb_on: AtomicBool,
+    pub reverb_size: AtomicF32,
+    pub reverb_damp: AtomicF32,
+    pub reverb_predelay: AtomicF32,
 }
 
 impl Default for GlobalMix {
@@ -325,6 +331,10 @@ impl Default for GlobalMix {
         Self {
             master: AtomicF32::new(1.0),
             master_peak: AtomicF32::new(0.0),
+            reverb_on: AtomicBool::new(false),
+            reverb_size: AtomicF32::new(0.5),
+            reverb_damp: AtomicF32::new(0.5),
+            reverb_predelay: AtomicF32::new(0.0),
         }
     }
 }

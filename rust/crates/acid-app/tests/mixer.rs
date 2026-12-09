@@ -1427,3 +1427,65 @@ fn the_orphan_pool_is_sized_once() {
     let mixer = Mixer::new(RATE, MAX_BLOCK, rack_of(1).bus());
     assert_eq!(mixer.orphan_capacity(), acid_app::device::MAX_DEVICES);
 }
+
+#[test]
+fn a_global_send_puts_every_strip_into_one_shared_reverb() {
+    // Every strip's post-fader send goes into the *same* reverb, and its return is one tail on the master. With the sends shut
+    // there is no tail at all, which is the half that proves the send is what feeds it.
+    let tail_energy = |global_send: f32| {
+        let rack = rack_of(2);
+        for device in rack.devices() {
+            device.state.set_transport(Transport::Playing);
+            device.state.global_send.set(global_send);
+        }
+        let global = rack.global_arc();
+        global.reverb_on.store(true, Ordering::Relaxed);
+        global.reverb_size.set(0.9);
+        let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus());
+        let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
+        mixer.render(&mut l, &mut r);
+        for device in rack.devices() {
+            device.state.set_transport(Transport::Stopped);
+        }
+        let mut energy = 0.0f32;
+        for _ in 0..200 {
+            mixer.render(&mut l, &mut r);
+            energy += l.iter().map(|s| s * s).sum::<f32>();
+        }
+        energy
+    };
+    assert!(
+        tail_energy(1.0) > tail_energy(0.0) * 10.0,
+        "the global send must feed one shared tail: {} against {}",
+        tail_energy(1.0),
+        tail_energy(0.0)
+    );
+}
+
+#[test]
+fn the_master_fader_scales_both_channels_and_is_not_a_second_strip_gain() {
+    let peak_at = |master: f32| {
+        let rack = rack_of(1);
+        rack.set_transport(Transport::Playing);
+        rack.global_arc().master.set(master);
+        let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus());
+        let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
+        mixer.render(&mut l, &mut r);
+        (
+            l.iter().fold(0.0f32, |m, s| m.max(s.abs())),
+            r.iter().fold(0.0f32, |m, s| m.max(s.abs())),
+        )
+    };
+    let (l1, r1) = peak_at(1.0);
+    let (l2, r2) = peak_at(0.5);
+    assert!(
+        l1 > 0.01,
+        "the control has to sound before it can be measured: {l1}"
+    );
+    assert!(
+        (l2 / l1 - 0.25).abs() < 0.02,
+        "master_volume(0.5) is 0.25: {}",
+        l2 / l1
+    );
+    assert!((r2 / r1 - 0.25).abs() < 0.02, "both channels, one gain");
+}
