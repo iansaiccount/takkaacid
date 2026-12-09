@@ -987,3 +987,22 @@ git add -A && git commit -m "docs(guide): the mixer, its two sends, and the fold
   one in `main`, one in `tests/mixer`) build `Arc::new(GlobalMix::default())` because they have no rack; `Rack::from_saved` and
   `Rack::publish` share the rack's own. Cost if wrong: a bus built by hand would meter into a mix nothing reads — which is what
   those three tests are: they never render.
+- **Task 5 — the reverb.** Done in `acid-core/src/reverb.rs`, registered as `pub mod reverb`. Eight parallel combs into four
+  series allpasses per channel, right channel offset by the scaled `STEREO_SPREAD`; `SIZE` → comb feedback `0.70…0.98`; `DAMP`
+  → the comb's one-pole coefficient at `0.4 ×` the knob; `PRE-DELAY` → one mono line, read before it is written, up to 100 ms;
+  an alternating `±1e-20` in each feedback path; `INPUT_GAIN` Freeverb's 0.015 so a wet-only send lands near unity. Everything
+  the reverb needs is laid out in `new`; `process` allocates nothing.
+  **Tests** in `tests/reverb.rs`: `a_bypassed_reverb_is_exact_silence`, `an_impulse_rings_a_stereo_tail_that_never_goes_non_finite`
+  (finite, and `left != right`, so the tail is not a mono line written twice), `a_bigger_size_rings_longer_and_switching_off_clears_it`
+  (energy past 12 000 samples > 4×, then off→on replays nothing), `a_decayed_tail_reports_silent` (the plan's `480_00 / 10` fixed
+  to `4_800` — ruling T5a), and one the plan did not name, `a_pre_delay_pushes_the_onset_back`, because `PRE-DELAY` was otherwise
+  untested and a knob with no test is a knob nobody can refactor. **Watched RED:** `unresolved import acid_core::reverb`, then
+  `no module`.
+  **Ruling T5b — `is_silent` counts the *input* as well as the output.** The plan says "every comb's output has been below 1e-6
+  for the last block", but a comb's onset is a delay away: a reverb that has just been fed reports `silent` for the block that
+  holds the start of its tail, and a mixer that skips on that answer would drop the attack. `a_decayed_tail_reports_silent`
+  caught it. Cost if wrong: a reverb with an inaudible input is not skipped, which costs a few multiply-adds and no sound.
+  **One rewrite:** the first draft of `reverb.rs` was written before `tests/reverb.rs` existed and was deleted and re-derived
+  after the tests failed. Worth recording because the tests then found two things the draft had wrong (the array indexing and
+  the `is_silent` rule), which is the point of writing them first.
+- **The book did not move** for Task 5: the reverb has no controls on the face until Task 9.
