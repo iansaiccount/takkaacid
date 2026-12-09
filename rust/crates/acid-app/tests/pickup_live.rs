@@ -4,7 +4,6 @@
 //! frame — because the panel re-derives the tone knobs from the shared state every frame.
 
 mod common;
-use common::screen as window;
 use common::*;
 
 use acid_app::midi::cc;
@@ -13,7 +12,7 @@ use acid_app::ui::PanelState;
 use eframe::egui::Context;
 
 fn frame(ctx: &Context, panel: &mut PanelState, shared: &SharedState) {
-    run_frame(ctx, window(), panel, shared, Vec::new());
+    run_frame(ctx, screen(), panel, shared, Vec::new());
 }
 
 #[test]

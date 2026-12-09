@@ -18,12 +18,6 @@ use common::*;
 // at it. The alias says so once, where the harness is named.
 use common::design_screen as screen;
 
-/// One frame at this file's window. `common` drives it; the window is this file's because the card it drives is drawn at the
-/// design size.
-fn run_on(ctx: &Context, panel: &mut PanelState, shared: &SharedState, events: Vec<Event>) {
-    run_in(ctx, screen(), panel, shared, events);
-}
-
 /// A primary click at `at`, over three frames at this file's window.
 fn click(ctx: &Context, panel: &mut PanelState, shared: &SharedState, at: Pos2) {
     click_in(ctx, screen(), panel, shared, at, Modifiers::default());
@@ -71,7 +65,7 @@ fn learn_then_a_knob_then_a_controller_binds_it() {
 
     // A controller arrives on the MIDI thread: it is recorded, not applied.
     shared.learn_cc.store(22, Ordering::Relaxed);
-    run_on(&ctx, &mut panel, &shared, vec![]);
+    run_in(&ctx, screen(), &mut panel, &shared, vec![]);
 
     assert_eq!(panel.learn, Step::Idle, "the learn is finished");
     assert!(!shared.learn_active.load(Ordering::Relaxed));

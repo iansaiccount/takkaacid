@@ -28,26 +28,7 @@ fn run(
 
 /// Three frames, as the card's own tests do it: move, press, release. A click is never one frame in egui.
 fn click(ctx: &Context, panel: &mut PanelState, shared: &SharedState, at: Rect, pos: Pos2) {
-    // The pointer settles on the widget a frame before the press: egui only reports a click on a widget it had already seen
-    // hovered.
-    drop(run(
-        ctx,
-        panel,
-        shared,
-        at,
-        vec![
-            Event::PointerMoved(pos),
-            Event::ModifiersChanged(Modifiers::default()),
-        ],
-    ));
-    drop(run(
-        ctx,
-        panel,
-        shared,
-        at,
-        vec![press(pos, Modifiers::default())],
-    ));
-    drop(run(ctx, panel, shared, at, vec![release(pos)]));
+    click_in(ctx, at, panel, shared, pos, Modifiers::default());
 }
 
 /// A card open on one drum machine, with two ports so the rows are a real card's rather than the empty first run's.

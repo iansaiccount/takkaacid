@@ -9,12 +9,11 @@ use acid_core::pitch::Pitch;
 use eframe::egui::{Context, Event, Modifiers, Pos2, vec2};
 
 mod common;
-use common::screen as window;
 use common::*;
 
 /// The rect of one control in the performance row, asked for by name.
 fn cell(which: perform::Perform) -> Pos2 {
-    perform::cell(layout(window()).perform.area, which).center()
+    perform::cell(layout(screen()).perform.area, which).center()
 }
 
 fn lit_shared() -> std::sync::Arc<SharedState> {

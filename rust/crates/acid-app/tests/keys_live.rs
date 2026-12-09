@@ -1,7 +1,6 @@
 //! The computer keyboard must reach the same gate a MIDI keyboard writes, so both play one voice.
 
 mod common;
-use common::screen as window;
 use common::*;
 
 use acid_app::state::SharedState;
@@ -22,7 +21,7 @@ fn key_event(key: Key, pressed: bool) -> egui::Event {
 fn frames(shared: &SharedState, panel: &mut PanelState, per_frame: Vec<Vec<egui::Event>>) {
     let ctx = egui::Context::default();
     for events in per_frame {
-        run_frame(&ctx, window(), panel, shared, events);
+        run_frame(&ctx, screen(), panel, shared, events);
     }
 }
 

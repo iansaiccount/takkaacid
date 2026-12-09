@@ -103,8 +103,8 @@ fn voice_press(
     handled
 }
 
-/// A settled pointer, a press and a release at this file's window: the click `common` drives, at the size the grid is drawn.
-fn click_with(
+/// A settled pointer, a press and a release at the design size: the click `common` drives, at the window the grid is drawn in.
+fn click_at_design(
     ctx: &Context,
     panel: &mut PanelState,
     shared: &SharedState,
@@ -311,7 +311,7 @@ fn a_click_arms_a_voice_on_a_step() {
     let mut panel = drum_panel_state();
     let l = layout(screen());
 
-    click_with(
+    click_at_design(
         &ctx,
         &mut panel,
         &shared,
@@ -336,7 +336,7 @@ fn a_shift_click_accents_it() {
         ..Modifiers::default()
     };
 
-    click_with(
+    click_at_design(
         &ctx,
         &mut panel,
         &shared,
@@ -364,7 +364,7 @@ fn clicking_a_voices_label_selects_without_sounding_it() {
     let l = layout(screen());
     shared.take_audition();
 
-    click_with(
+    click_at_design(
         &ctx,
         &mut panel,
         &shared,
@@ -380,7 +380,7 @@ fn clicking_a_voices_label_selects_without_sounding_it() {
     );
 
     // A `SHIFT`-click is still the mute: a mute is not a sound, and neither is a selection.
-    click_with(
+    click_at_design(
         &ctx,
         &mut panel,
         &shared,
@@ -402,7 +402,7 @@ fn clicking_a_label_selects_that_voice_for_the_knobs() {
     kit.voices[Drum::Clap.index()].cutoff = 0.25;
     shared.set_kit(Arc::new(kit));
 
-    click_with(
+    click_at_design(
         &ctx,
         &mut panel,
         &shared,
@@ -461,7 +461,7 @@ fn a_shift_click_on_a_label_mutes_the_row_and_the_mask() {
         "an accented strike is the accent before the mute"
     );
 
-    click_with(
+    click_at_design(
         &ctx,
         &mut panel,
         &shared,
@@ -614,7 +614,7 @@ fn a_click_lands_on_the_step_under_the_pointer_while_the_line_runs() {
     engine_step.hit(Drum::Kick, false);
     shared.set_step(3, engine_step);
 
-    click_with(
+    click_at_design(
         &ctx,
         &mut panel,
         &shared,
@@ -800,7 +800,7 @@ fn a_learn_in_progress_turns_no_drum_dial() {
         vec![release(attack - vec2(0.0, 24.0))],
     );
     // The filter key is the other voice edit on that face, and it copies a factory kit for the same reason.
-    click_with(
+    click_at_design(
         &ctx,
         &mut panel,
         &shared,
@@ -873,7 +873,7 @@ fn the_filter_key_sets_the_voices_filter() {
     let mut panel = drum_panel_state();
     let l = layout(screen());
 
-    click_with(
+    click_at_design(
         &ctx,
         &mut panel,
         &shared,
@@ -885,7 +885,7 @@ fn the_filter_key_sets_the_voices_filter() {
         FilterKind::Band
     );
 
-    click_with(
+    click_at_design(
         &ctx,
         &mut panel,
         &shared,
@@ -943,7 +943,7 @@ fn l_b_and_p_choose_the_filter_side() {
     let ctx = Context::default();
     let mut clicked = drum_panel_state();
     clicked.drum.selected = Drum::Snare;
-    click_with(
+    click_at_design(
         &ctx,
         &mut clicked,
         &shared,
@@ -990,7 +990,7 @@ fn the_hit_key_auditions_the_selected_voice() {
     panel.drum.selected = Drum::Snare;
     let l = layout(screen());
 
-    click_with(
+    click_at_design(
         &ctx,
         &mut panel,
         &shared,
@@ -1761,7 +1761,7 @@ fn the_keyboard_and_the_pointer_write_the_same_step() {
         let mut panel = drum_panel_state();
         // The first frame loads the editor slot; a click lands on a settled frame.
         paint(&ctx, &mut panel, &shared);
-        click_with(
+        click_at_design(
             &ctx,
             &mut panel,
             &shared,

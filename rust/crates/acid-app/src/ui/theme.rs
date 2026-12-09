@@ -88,12 +88,16 @@ impl Palette {
 /// A card's corner radius, in design pixels — the one number a card that changed its shape would change.
 pub const CARD_CORNER: f32 = 6.0;
 
+/// A list's corner radius, tighter than the card it sits in: a raised surface inside a raised surface reads as a well rather
+/// than as a second card. One number, because one call site wanted 4 and a bare literal there would be the only un-named corner.
+pub const LIST_CORNER: f32 = 4.0;
+
 /// A raised face: the slab and its silkscreen edge, both rounded by `corner * scale`, on the instrument's own black. Every
 /// card and every window is drawn on it.
 ///
 /// Shape, not content, and one function because it was seven copies: each restated both paint calls, the radius and the
-/// palette, so a card that changed its corner had to be found in seven files. The kit browser's inner list sits at a
-/// tighter radius and says so at its call site.
+/// palette, so a card that changed its corner had to be found in seven files. The device card's colour list sits at a tighter
+/// radius ([`LIST_CORNER`]) and says so at its call site.
 pub fn raised_face(painter: &egui::Painter, rect: egui::Rect, corner: f32, scale: f32) {
     painter.rect_filled(rect, corner * scale, BLACK.panel_raised);
     painter.rect_stroke(
@@ -203,8 +207,9 @@ const fn rgb(r: u8, g: u8, b: u8) -> Color32 {
     Color32::from_rgb(r, g, b)
 }
 
-/// The page's twenty-one palettes, in its order. `Scheme::ALL`'s arms line up with this table after `Black`, which is a
-/// `const` of its own (`BLACK`) because it must never move.
+/// The page's twenty-one palettes. Each row names the scheme it paints, so this table's order is the page's and nothing more:
+/// a row moved up or down changes which theme a swatch sits under, never which face a scheme draws. `Black` is a `const` of its
+/// own (`BLACK`) because it must never move.
 pub const ROWS: [Row; THEMES - 1] = [
     // 1 — Vinyl Noir
     Row {

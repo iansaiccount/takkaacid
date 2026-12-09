@@ -55,10 +55,32 @@ pub fn rects_for(filter: Filter) -> banks::Rects {
     banks::card_rects(panel(), scale_of(), filter)
 }
 
-/// One frame of the panel at `screen_rect`, answering everything egui painted this frame.
+/// One frame of the panel at `screen_rect`, answering everything egui painted this frame; `time` is egui's clock, or the frame's
+/// own when the test has not moved it.
 ///
 /// The `RawInput` is assembled here so no test file builds one: a frame is only as good as the window it is laid out in, and a
-/// test that forgot `screen_rect` would lay the panel out in a zero-sized window and pass for the wrong reason.
+/// test that forgot `screen_rect` would lay the panel out in a zero-sized window and pass for the wrong reason. `hover` comes
+/// through here too, with a clock of its own, so there is one place a frame is built.
+pub fn run_frame_at(
+    ctx: &Context,
+    screen_rect: Rect,
+    time: Option<f64>,
+    panel: &mut PanelState,
+    shared: &SharedState,
+    events: Vec<Event>,
+) -> eframe::egui::FullOutput {
+    let input = RawInput {
+        screen_rect: Some(screen_rect),
+        time,
+        events,
+        ..Default::default()
+    };
+    let mut output = ctx.run_ui(input, |ui| draw_panel(panel, shared, ui));
+    output.textures_delta.clear();
+    output
+}
+
+/// One frame at `screen_rect` on the frame's own clock.
 pub fn run_frame(
     ctx: &Context,
     screen_rect: Rect,
@@ -66,14 +88,7 @@ pub fn run_frame(
     shared: &SharedState,
     events: Vec<Event>,
 ) -> eframe::egui::FullOutput {
-    let input = RawInput {
-        screen_rect: Some(screen_rect),
-        events,
-        ..Default::default()
-    };
-    let mut output = ctx.run_ui(input, |ui| draw_panel(panel, shared, ui));
-    output.textures_delta.clear();
-    output
+    run_frame_at(ctx, screen_rect, None, panel, shared, events)
 }
 
 /// One frame at `screen()`, its paint dropped: the frame most tests need.
@@ -219,14 +234,14 @@ pub fn hover(
             1 => vec![Event::PointerMoved(at)],
             _ => Vec::new(),
         };
-        let input = RawInput {
-            screen_rect: Some(screen),
-            time: Some(start + f64::from(step)),
+        let output = run_frame_at(
+            ctx,
+            screen,
+            Some(start + f64::from(step)),
+            panel,
+            shared,
             events,
-            ..Default::default()
-        };
-        let mut output = ctx.run_ui(input, |ui| draw_panel(panel, shared, ui));
-        output.textures_delta.clear();
+        );
         let frame = painted_text(&output);
         seen.extend(frame);
     }

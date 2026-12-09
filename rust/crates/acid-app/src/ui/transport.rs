@@ -192,7 +192,7 @@ pub fn transport_button(
         }
     }
     if response.hovered() {
-        // The ring follows the legend's rule, because it is drawn on the same face: a lit key's is `panel_raised`, where
+        // The ring follows the legend's rule, because it is drawn on the same face: a lit key's is `lit_ink`, where
         // the face's accent is unreadable in the amber scheme, and an unlit key's well takes the accent.
         theme::key_ring(painter, rect, scale, lit, p);
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);

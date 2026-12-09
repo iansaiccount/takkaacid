@@ -7,13 +7,12 @@ use acid_app::ui::{PanelState, layout};
 use acid_core::oscillator::Waveform;
 
 mod common;
-use common::screen as window;
 use common::*;
 
 /// Drive `draw_panel` through a warm-up frame, a press on `cell`, and a vertical drag of `dy` pixels.
 fn drag_knob(shared: &SharedState, panel: &mut PanelState, knob: Knob, dy: f32) -> f32 {
     let ctx = egui::Context::default();
-    let pos = layout::layout(window()).knobs.cells[knob.index()].center();
+    let pos = layout::layout(screen()).knobs.cells[knob.index()].center();
     let press = egui::Event::PointerButton {
         pos,
         button: egui::PointerButton::Primary,
@@ -26,7 +25,7 @@ fn drag_knob(shared: &SharedState, panel: &mut PanelState, knob: Knob, dy: f32) 
         vec![egui::Event::PointerMoved(pos - egui::vec2(0.0, dy))],
     ];
     for events in frames {
-        run_frame(&ctx, window(), panel, shared, events);
+        run_frame(&ctx, screen(), panel, shared, events);
     }
     panel.knobs[knob.index()]
 }
@@ -40,7 +39,7 @@ fn drag_knob_in_steps(
     steps: usize,
 ) -> f32 {
     let ctx = egui::Context::default();
-    let pos = layout::layout(window()).knobs.cells[knob.index()].center();
+    let pos = layout::layout(screen()).knobs.cells[knob.index()].center();
     let press = egui::Event::PointerButton {
         pos,
         button: egui::PointerButton::Primary,
@@ -53,7 +52,7 @@ fn drag_knob_in_steps(
         frames.push(vec![egui::Event::PointerMoved(pos - egui::vec2(0.0, dy))]);
     }
     for events in frames {
-        run_frame(&ctx, window(), panel, shared, events);
+        run_frame(&ctx, screen(), panel, shared, events);
     }
     panel.knobs[knob.index()]
 }
@@ -187,7 +186,7 @@ fn the_waveform_face_follows_a_learned_controller() {
     let shared = SharedState::new();
     let mut panel = PanelState::default();
     let frame = |panel: &mut PanelState| {
-        run_frame(&ctx, window(), panel, &shared, Vec::new());
+        run_frame(&ctx, screen(), panel, &shared, Vec::new());
     };
 
     frame(&mut panel);

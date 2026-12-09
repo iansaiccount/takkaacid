@@ -85,30 +85,21 @@ fn dragging_a_rest_selects_it_and_brings_it_in() {
     };
 
     let at = step_centre(3);
-    run_in(
+    run_on(&ctx, &mut panel, &shared, vec![Event::PointerMoved(at)]);
+    run_on(
         &ctx,
-        screen(),
-        &mut panel,
-        &shared,
-        vec![Event::PointerMoved(at)],
-    );
-    run_in(
-        &ctx,
-        screen(),
         &mut panel,
         &shared,
         vec![press(at, Modifiers::default())],
     );
-    run_in(
+    run_on(
         &ctx,
-        screen(),
         &mut panel,
         &shared,
         vec![Event::PointerMoved(at - vec2(0.0, 24.0))],
     );
-    run_in(
+    run_on(
         &ctx,
-        screen(),
         &mut panel,
         &shared,
         vec![release(at - vec2(0.0, 24.0))],
@@ -168,16 +159,9 @@ fn a_held_modifier_edits_nothing_while_the_pointer_rests_on_a_step() {
         let before = shared.pattern().steps;
         let mut panel = PanelState::default();
         let at = step_centre(4);
-        run_in(
+        run_on(&ctx, &mut panel, &shared, vec![Event::PointerMoved(at)]);
+        run_on(
             &ctx,
-            screen(),
-            &mut panel,
-            &shared,
-            vec![Event::PointerMoved(at)],
-        );
-        run_in(
-            &ctx,
-            screen(),
             &mut panel,
             &shared,
             vec![Event::ModifiersChanged(mods)],
@@ -185,8 +169,8 @@ fn a_held_modifier_edits_nothing_while_the_pointer_rests_on_a_step() {
         // Two more frames, so the modifier is down for three frames in all. Three is the point: an
         // implementation that edits once per frame leaves the steps edited, where two toggles would cancel
         // out and hide the bug.
-        run_in(&ctx, screen(), &mut panel, &shared, vec![]);
-        run_in(&ctx, screen(), &mut panel, &shared, vec![]);
+        run_on(&ctx, &mut panel, &shared, vec![]);
+        run_on(&ctx, &mut panel, &shared, vec![]);
         assert_eq!(
             shared.pattern().steps,
             before,

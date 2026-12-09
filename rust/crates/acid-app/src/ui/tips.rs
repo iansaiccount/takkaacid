@@ -46,8 +46,9 @@ impl Tip {
 /// The enum, `ALL` and `tip` are generated from the entries below, so a control cannot exist in one and be missing from
 /// another — which is what four hand-kept lists for sixty-seven controls used to mean. Add a control by adding an entry.
 ///
-/// The order of `ALL` is the help card's reading order, and a position in it is what `index()` answers; nothing else may
-/// depend on it.
+/// The order of `ALL` is the order of the entries below and nothing else: no view reads a control's position, and `Control`
+/// answers no index. A `match` over the enum is written out in full wherever a decision is owed (`AGENTS.md`), which is what
+/// makes a new entry fail to compile at every place that must know about it.
 macro_rules! catalogue {
     ($(
         $(#[$meta:meta])*
@@ -284,8 +285,8 @@ mod tests {
             assert!(!control.tip().title.is_empty(), "{control:?} has no title");
         }
         assert_eq!(seen.len(), Control::ALL.len());
-        // A relation, not a position: the knob that drives a control is the mapping worth pinning.
-        assert_eq!(Control::for_knob(Knob::Waveform), Control::ALL[0]);
+        // A relation, not a position: the knob that drives a control is the mapping worth pinning, and it is named on both sides.
+        assert_eq!(Control::for_knob(Knob::Waveform), Control::Waveform);
     }
 
     #[test]
@@ -369,12 +370,17 @@ mod tests {
                 "ACCENT"
             ]
         );
-        // And the catalogue's slots are the table's knob prefix, so the two orders cannot drift apart.
-        for (index, knob) in Knob::ALL.iter().enumerate() {
+        // What is left to check is that no two knobs share a control: the titles above are already the table's, in `Knob::ALL`
+        // order, and a slot number would only restate the order the loop walked.
+        for knob in Knob::ALL {
+            let control = Control::for_knob(knob);
             assert_eq!(
-                Control::for_knob(*knob),
-                Control::ALL[index],
-                "{knob:?} is in the wrong slot"
+                Control::ALL
+                    .iter()
+                    .filter(|other| **other == control)
+                    .count(),
+                1,
+                "{knob:?}'s control is listed more than once"
             );
         }
     }

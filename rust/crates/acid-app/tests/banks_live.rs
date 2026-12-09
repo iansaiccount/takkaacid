@@ -677,16 +677,6 @@ fn track_drawn(ctx: &Context, panel: &mut PanelState, shared: &SharedState) -> b
         .any(|clipped| walk(&clipped.shape, band, track))
 }
 
-/// The words one frame painted, so a test can say what the card said on the frame it was clicked rather than two frames later.
-fn frame_text(
-    ctx: &Context,
-    panel: &mut PanelState,
-    shared: &SharedState,
-    events: Vec<Event>,
-) -> Vec<String> {
-    painted_text(&run_frame(ctx, screen(), panel, shared, events))
-}
-
 #[test]
 fn a_chip_change_draws_its_strip_on_the_same_frame() {
     // A click is reported on the frame the button comes up, and that frame is still a frame: switching from `BANKS` to `ALL`
@@ -707,7 +697,14 @@ fn a_chip_change_draws_its_strip_on_the_same_frame() {
     };
     run_on(&ctx, &mut panel, &shared, vec![Event::PointerMoved(at)]);
     run_on(&ctx, &mut panel, &shared, vec![button(true)]);
-    let words = frame_text(&ctx, &mut panel, &shared, vec![button(false)]);
+    // The words on the frame the button came up, which is the frame a chip change has to be drawn on.
+    let words = painted_text(&run_frame(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        vec![button(false)],
+    ));
 
     assert_eq!(
         panel.songs.card.as_ref().unwrap().filter,

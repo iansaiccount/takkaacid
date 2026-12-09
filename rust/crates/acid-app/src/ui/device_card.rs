@@ -822,7 +822,7 @@ fn paint_themes(
     );
     {
         let painter = ui.painter();
-        theme::raised_face(painter, window.list, 4.0, s);
+        theme::raised_face(painter, window.list, theme::LIST_CORNER, s);
         // The window is about half the catalogue, and nothing else on the list says there is more of it below: a thumb on
         // the right edge, as tall as the window's share and as far down as the window has scrolled. No glyph, and no click
         // of its own — the wheel and the rows are the list's input.

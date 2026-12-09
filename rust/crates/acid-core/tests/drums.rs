@@ -1073,7 +1073,7 @@ fn the_voice_bits_are_the_saved_layout() {
         assert_eq!(drum.bit(), 1 << bit, "{drum:?} is not bit {bit}");
     }
     // And the catalogue is the same sixteen in the same order, which is what makes `index()` a derivation rather than a
-    // second list: if these two ever disagree, one of them is wrong and the `expect` in `index()` would fire on a real drum.
+    // second list: if these two ever disagree, one of them is wrong and that test is what fires, because `index()` is the discriminant itself.
     assert_eq!(Drum::ALL.len(), saved.len());
     for (drum, (named, _)) in Drum::ALL.iter().zip(saved) {
         assert_eq!(*drum, named, "ALL and the saved layout disagree");
