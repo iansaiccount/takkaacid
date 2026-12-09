@@ -144,9 +144,57 @@ struct TakkaApp {
 }
 
 impl eframe::App for TakkaApp {
-    /// Runs every frame, even when the window is hidden: audio supervision lives here.
+    /// One frame of the session: the drains below, in the order the frame depends on, and nothing else.
+    ///
+    /// The order is load-bearing and is now readable in one screen: the transport before the keys that can ask it for something,
+    /// the keys before the pattern they can move, the pattern before the card that can replace it, the cards before the kits they
+    /// name, and the mirrors last, so what the panel draws is what the rack holds once every drain has run. Each method is one
+    /// question the frame asks, and no block moved across a boundary: this is the same frame, written as an outline.
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.poll_rig();
+        self.drain_transport();
+        self.drain_keys(ctx);
+        self.drain_clipboard(ctx);
+        self.drain_pattern();
+        self.drain_save();
+        self.drain_songs_card();
+        self.drain_settings();
+        self.service_kits();
+        self.poll_midi();
+        self.keep_the_session(ctx);
+        self.fill_mirrors();
+    }
+
+    /// Closing the window is one last chance to keep whatever the user just did.
+    fn on_exit(&mut self) {
+        // A session that refused a newer document must not write on the way out either: closing the window is the most
+        // likely thing a player does after reading the notice, and one write here would destroy what it could not read.
+        if self.refused_version.is_none() {
+            self.save();
+        }
+    }
+
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        // The panel is the whole surface. Device names used to be written at the bottom of the window and doubled as the
+        // output picker; both live in the settings card now, so nothing is painted outside the panel.
+        panel_ui::draw_panel(&mut self.panel, self.rack.state(), ui);
+        self.apply_device_request();
+        self.apply_kits_request();
+        if let Some(name) = self.panel.picker.output_choice.take() {
+            self.rig.request_device(Some(name));
+        }
+    }
+}
+
+/// The frame's drains, one method per question: `logic` is the order they run in, and these are the answers.
+impl TakkaApp {
+    /// Ask the audio rig what it has to say, before anything reads it: the status fan-out below is the rig's answer, not the state's.
+    fn poll_rig(&mut self) {
         self.rig.poll();
+    }
+
+    /// The transport's requests, the tempo a learned fader moved, and the rate the rig is running at.
+    fn drain_transport(&mut self) {
         // The transport belongs to the rack: the panel asks for a change rather than writing one device's atomic, which the
         // fan-out would immediately undo.
         if let Some(request) = self.panel.transport_request.take() {
@@ -197,6 +245,10 @@ impl eframe::App for TakkaApp {
                 device.state.set_status(status.clone());
             }
         }
+    }
+
+    /// The keyboard: Escape first, then the face's presses, which are *taken* out of the frame so a logic-only tick cannot replay them.
+    fn drain_keys(&mut self, ctx: &egui::Context) {
         // Escape gives up on one thing at a time; the order lives in `ui::dispatch` so it can be tested. It is *taken* out of
         // the frame for the same reason the presses are: `key_pressed` counts presses over the event buffer, and a logic-only
         // tick is handed the last pass's buffer again, so a read would close one card per 200 ms.
@@ -228,6 +280,11 @@ impl eframe::App for TakkaApp {
         if self.rack.bank().current() != pattern_before {
             self.pending_pattern = None;
         }
+    }
+
+    /// The clipboard, which egui delivers as Copy/Paste events rather than key presses. Also taken, for the same reason.
+    fn drain_clipboard(&mut self, ctx: &egui::Context) {
+        let typing = ctx.text_edit_focused();
         // The clipboard, which is not a key: egui-winit turns Ctrl+C/Ctrl+V into Copy/Paste events and never delivers the
         // press, so both gestures are answered here. The rule about a focused text field is the one the keys use — the
         // card's name field is a field, and its clipboard is its own — and `dispatch::clipboard` is where the behaviour
@@ -250,7 +307,10 @@ impl eframe::App for TakkaApp {
         if let Some(text) = copying {
             ctx.copy_text(text);
         }
+    }
 
+    /// A pattern a controller asked for: the held selection, then the swap, which waits for the bar line.
+    fn drain_pattern(&mut self) {
         // A learned pattern controller cannot move the bank from the MIDI thread, so it leaves a request and this is
         // where it lands. A pattern is a bar long: the swap waits for the transport to come round, so cycling with the
         // knob rides the groove instead of restarting it. The readout follows the held selection, so the player can see
@@ -290,13 +350,19 @@ impl eframe::App for TakkaApp {
             self.pending_pattern = None;
         }
         self.last_position = position;
-        // thread — it runs on a spawned thread and reports through a channel.
+    }
+
+    /// A SAVE asked for by the panel: `save` clears `dirty` when it works and says so when it does not.
+    fn drain_save(&mut self) {
         // SAVE asks for a write; `save` clears `dirty` when it succeeds and prints when it does not.
         if self.panel.save_requested {
             self.panel.save_requested = false;
             self.save();
         }
+    }
 
+    /// The songs card's one request: the song's own doors, and the bank's and the rack's beside them.
+    fn drain_songs_card(&mut self) {
         // The songs card: keep the session under a name, or load one. Loading saves what is on screen first, so a
         // load never throws away work that only lived in memory.
         if let Some(request) = self.panel.songs.request.take() {
@@ -529,6 +595,10 @@ impl eframe::App for TakkaApp {
                 }
             }
         }
+    }
+
+    /// The settings card's two lists, the device card's rows and route, and the settings request itself.
+    fn drain_settings(&mut self) {
         // A port the card turned on or off has already been opened or closed: `apply_settings_request` does it, because a
         // row is a switch and not a choice waiting for the next frame.
 
@@ -573,6 +643,10 @@ impl eframe::App for TakkaApp {
         if let Some(request) = self.panel.settings_request.take() {
             self.apply_settings_request(request);
         }
+    }
+
+    /// The kits: decoded at the rate the device plays, re-decoded when that rate changes, and filled for a machine that has none.
+    fn service_kits(&mut self) {
         // The kit's samples are resampled to the rate the running device plays at, and never to a default: a kit decoded at
         // the wrong rate plays every voice at the wrong pitch, and nothing in the face would say why. So the kit loads the
         // frame the device says what rate it runs at — and again if that rate ever changes. The renderer follows the state's
@@ -619,6 +693,10 @@ impl eframe::App for TakkaApp {
             self.panel.kits.refresh = false;
             self.panel.kits.names = persist::kit_names(&persist::kits_dir());
         }
+    }
+
+    /// The input: a finished probe, the next one, the supervisor's words, and the settings card that shows them.
+    fn poll_midi(&mut self) {
         // MIDI: collect a finished probe, then start another one if one is due. Probing never blocks this
         // thread — it runs on a spawned thread and reports through a channel.
         self.midi.poll();
@@ -661,6 +739,10 @@ impl eframe::App for TakkaApp {
             };
             self.panel.settings.follow(live);
         }
+    }
+
+    /// The frame clock and the autosave: the panel repaints itself every 200 ms, and a session that autosaves writes itself here.
+    fn keep_the_session(&mut self, ctx: &egui::Context) {
         ctx.request_repaint_after(Duration::from_millis(200));
         // Write the session when the player turned autosave on, something changed, and the interval has passed.
         if self.refused_version.is_none()
@@ -671,6 +753,10 @@ impl eframe::App for TakkaApp {
         {
             self.save();
         }
+    }
+
+    /// The strip and the face, filled last so the list the panel draws is the list a click is answered against.
+    fn fill_mirrors(&mut self) {
         // The strip is a mirror like `pattern` is: what the rack holds, copied for the painter. Filled last, after every
         // drain in this frame that could change the rack, so the list the panel draws and the list a click is answered
         // against are the same list.
@@ -694,26 +780,6 @@ impl eframe::App for TakkaApp {
         self.panel.strip.selected = self.rack.selected();
         // And the face is the selected device's: the panel paints one machine at a time, in that machine's colours.
         self.panel.scheme = self.rack.device().scheme;
-    }
-
-    /// Closing the window is one last chance to keep whatever the user just did.
-    fn on_exit(&mut self) {
-        // A session that refused a newer document must not write on the way out either: closing the window is the most
-        // likely thing a player does after reading the notice, and one write here would destroy what it could not read.
-        if self.refused_version.is_none() {
-            self.save();
-        }
-    }
-
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        // The panel is the whole surface. Device names used to be written at the bottom of the window and doubled as the
-        // output picker; both live in the settings card now, so nothing is painted outside the panel.
-        panel_ui::draw_panel(&mut self.panel, self.rack.state(), ui);
-        self.apply_device_request();
-        self.apply_kits_request();
-        if let Some(name) = self.panel.picker.output_choice.take() {
-            self.rig.request_device(Some(name));
-        }
     }
 }
 
