@@ -146,31 +146,6 @@ pub enum Click {
     Own(Own),
 }
 
-/// What `main` does with a request: one total mapping, so every arm of the match in `main` can run and a test can prove
-/// the mapping without the binary.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Action {
-    ToggleTooltips,
-    ToggleAutosave,
-    Retry,
-    /// Open or close one MIDI input, by name.
-    TogglePort(String, bool),
-    /// Move the stream to this output.
-    SoundOut(String),
-}
-
-impl Request {
-    /// What this request means. The only place that answers it, so `main` adds no second list of cases.
-    pub fn action(&self) -> Action {
-        match self {
-            Request::Tooltips => Action::ToggleTooltips,
-            Request::Autosave => Action::ToggleAutosave,
-            Request::Retry => Action::Retry,
-            Request::MidiPort(name, on) => Action::TogglePort(name.clone(), *on),
-            Request::SoundOut(name) => Action::SoundOut(name.clone()),
-        }
-    }
-}
 /// Where the fixed parts of the card sit. Rows live inside the two panels and are laid out by the scroll area, so a
 /// panel's rows are `ports` (one rect per port) and nothing else: a test clicks a fold header, a switch, or a port row.
 pub struct Rows {

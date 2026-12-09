@@ -918,26 +918,26 @@ impl TakkaApp {
     /// Do what the settings card asked for. The folds and CLOSE never arrive here — they are the card's own state — and
     /// every case below is reachable, because `Request` only names the work `main` can do.
     fn apply_settings_request(&mut self, request: panel_ui::settings::Request) {
-        use panel_ui::settings::Action;
-        match request.action() {
-            Action::ToggleTooltips => {
+        use panel_ui::settings::Request;
+        match request {
+            Request::Tooltips => {
                 self.panel.tooltips = !self.panel.tooltips;
                 self.panel.dirty = true;
             }
-            Action::ToggleAutosave => {
+            Request::Autosave => {
                 self.panel.autosave = !self.panel.autosave;
                 self.panel.dirty = true;
             }
-            Action::Retry => self.panel.reprobe_requested = true,
+            Request::Retry => self.panel.reprobe_requested = true,
             // A port row opens or closes one input. `enable` probes at once, because the player asked for it.
-            Action::TogglePort(name, on) => {
+            Request::MidiPort(name, on) => {
                 if on {
                     self.midi.enable(name);
                 } else {
                     self.midi.disable(&name);
                 }
             }
-            Action::SoundOut(name) => self.panel.picker.output_choice = Some(name),
+            Request::SoundOut(name) => self.panel.picker.output_choice = Some(name),
         }
     }
 

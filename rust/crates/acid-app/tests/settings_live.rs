@@ -679,30 +679,9 @@ fn escape_closes_one_thing_at_a_time_and_the_card_comes_first() {
     );
 }
 
-/// A device row's request becomes the action `main` takes. The mapping lives here, beside the request, because `main` is
-/// a binary and no test can call it — and it is total, so `main` has no arm that cannot run.
-#[test]
-fn a_device_row_asks_for_the_action_main_takes() {
-    use acid_app::ui::settings::Action;
-
-    assert_eq!(
-        Request::MidiPort("KeyStep".to_string(), true).action(),
-        Action::TogglePort("KeyStep".to_string(), true)
-    );
-    assert_eq!(
-        Request::MidiPort("KeyStep".to_string(), false).action(),
-        Action::TogglePort("KeyStep".to_string(), false),
-        "a row that is already on asks to turn it off"
-    );
-    assert_eq!(
-        Request::SoundOut("HDMI".to_string()).action(),
-        Action::SoundOut("HDMI".to_string())
-    );
-    assert_eq!(Request::Tooltips.action(), Action::ToggleTooltips);
-    assert_eq!(Request::Autosave.action(), Action::ToggleAutosave);
-    assert_eq!(Request::Retry.action(), Action::Retry);
-}
-
+/// The device-row mapping this file used to assert is gone with `settings::Action`: `main` matches `Request` directly, and
+/// The device-row mapping this file used to assert is gone with `settings::Action`: `main` matches `Request` directly, and
+/// the exhaustiveness of that match — a new request fails to compile there — is the guarantee the test stood in for.
 /// The card folds and closes itself: its own state never travels to `main`, so there is no arm there that cannot run.
 #[test]
 fn the_card_keeps_its_own_folds_and_its_close() {
