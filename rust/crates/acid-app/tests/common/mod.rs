@@ -81,6 +81,18 @@ pub fn run_on(ctx: &Context, panel: &mut PanelState, shared: &SharedState, event
     drop(run_frame(ctx, screen(), panel, shared, events));
 }
 
+/// One frame at `screen_rect`, its paint dropped: the shape a test uses when the window is its own variable rather than the
+/// file's one — the letterbox band a click has to land outside, or a card driven at both sizes.
+pub fn run_in(
+    ctx: &Context,
+    screen_rect: Rect,
+    panel: &mut PanelState,
+    shared: &SharedState,
+    events: Vec<Event>,
+) {
+    drop(run_frame(ctx, screen_rect, panel, shared, events));
+}
+
 /// A press of the primary button at `at`, with `mods` held: the middle frame of a click.
 pub fn press(at: Pos2, mods: Modifiers) -> Event {
     Event::PointerButton {

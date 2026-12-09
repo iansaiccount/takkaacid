@@ -4,30 +4,12 @@
 use acid_app::state::SharedState;
 use acid_app::ui::layout::{layout, scale};
 use acid_app::ui::settings::{self, Request};
-use acid_app::ui::{PanelState, dispatch, draw_panel};
+use acid_app::ui::{PanelState, dispatch};
 use acid_core::bank::PatternBank;
-use eframe::egui::{
-    Context, Event, FullOutput, Key, Modifiers, PointerButton, Pos2, RawInput, Rect, Shape, vec2,
-};
-fn screen() -> Rect {
-    Rect::from_min_size(Pos2::ZERO, vec2(980.0, 560.0))
-}
+use eframe::egui::{Context, Event, FullOutput, Key, Modifiers, Pos2, Rect, Shape, vec2};
 
-fn run_on(
-    ctx: &Context,
-    panel: &mut PanelState,
-    shared: &SharedState,
-    events: Vec<Event>,
-) -> FullOutput {
-    let input = RawInput {
-        screen_rect: Some(screen()),
-        events,
-        ..Default::default()
-    };
-    let mut output = ctx.run_ui(input, |ui| draw_panel(panel, shared, ui));
-    output.textures_delta.clear();
-    output
-}
+mod common;
+use common::*;
 
 /// Every filled rectangle egui drew this frame: a row's face is one, and so is the bar's track.
 fn filled_rects(output: &FullOutput) -> Vec<Rect> {
@@ -45,43 +27,9 @@ fn filled_rects(output: &FullOutput) -> Vec<Rect> {
     out
 }
 
-fn click(ctx: &Context, panel: &mut PanelState, shared: &SharedState, at: Pos2) {
-    let button = |pressed: bool| Event::PointerButton {
-        pos: at,
-        button: PointerButton::Primary,
-        pressed,
-        modifiers: Modifiers::default(),
-    };
-    run_on(ctx, panel, shared, vec![Event::PointerMoved(at)]);
-    run_on(ctx, panel, shared, vec![button(true)]);
-    run_on(ctx, panel, shared, vec![button(false)]);
-}
-
-/// Every string egui drew this frame: a test asserts on what the card *says*, not on where it says it.
-fn text_in(output: &FullOutput) -> Vec<String> {
-    fn walk(shape: &Shape, out: &mut Vec<String>) {
-        match shape {
-            Shape::Text(text) => out.push(text.galley.text().to_string()),
-            Shape::Vec(shapes) => shapes.iter().for_each(|shape| walk(shape, out)),
-            _ => {}
-        }
-    }
-    let mut out = Vec::new();
-    for clipped in &output.shapes {
-        walk(&clipped.shape, &mut out);
-    }
-    out
-}
-
 /// Paint one frame with no input and answer everything it said.
 fn painted(ctx: &Context, panel: &mut PanelState, shared: &SharedState) -> Vec<String> {
-    let input = RawInput {
-        screen_rect: Some(screen()),
-        ..Default::default()
-    };
-    let mut output = ctx.run_ui(input, |ui| draw_panel(panel, shared, ui));
-    output.textures_delta.clear();
-    text_in(&output)
+    painted_text(&run_frame(ctx, screen(), panel, shared, Vec::new()))
 }
 
 fn says(texts: &[String], word: &str) -> bool {
@@ -114,28 +62,6 @@ fn press(
 }
 
 /// Hold the pointer still over `at` for a few frames, so egui's tooltip delay passes, and answer what was painted.
-fn hovered(ctx: &Context, panel: &mut PanelState, shared: &SharedState, at: Pos2) -> Vec<String> {
-    let mut seen = Vec::new();
-    for step in 0..5 {
-        // The pointer settles on the first frame and then stays: an egui tooltip waits for the hand to stop moving, so a
-        // PointerMoved every frame at one position keeps it away and a test hovers forever and sees nothing.
-        let events = if step == 0 {
-            vec![Event::PointerMoved(at)]
-        } else {
-            Vec::new()
-        };
-        let input = RawInput {
-            screen_rect: Some(screen()),
-            time: Some(f64::from(step)),
-            events,
-            ..Default::default()
-        };
-        let mut output = ctx.run_ui(input, |ui| draw_panel(panel, shared, ui));
-        output.textures_delta.clear();
-        seen.extend(text_in(&output));
-    }
-    seen
-}
 
 /// A panel with the settings card open and a couple of devices on offer.
 fn open_settings(midi_ports: &[&str], outputs: &[&str]) -> PanelState {
@@ -713,7 +639,7 @@ fn the_settings_switches_explain_themselves() {
     let mut panel = open_settings(&[], &[]);
     let at = rows(&panel).tooltips.center();
 
-    let seen = hovered(&ctx, &mut panel, &shared, at);
+    let seen = hover(&ctx, &mut panel, &shared, screen(), at);
     assert!(
         seen.iter()
             .any(|text| text.contains("Turns these hover hints on and off")),
@@ -724,7 +650,7 @@ fn the_settings_switches_explain_themselves() {
     // the switch's doing rather than leftover hover state.
     let quiet = Context::default();
     panel.tooltips = false;
-    let seen = hovered(&quiet, &mut panel, &shared, at);
+    let seen = hover(&quiet, &mut panel, &shared, screen(), at);
     assert!(
         !seen
             .iter()
@@ -744,7 +670,7 @@ fn a_scrolling_list_gives_the_scrollbar_its_gutter() {
         let mut panel = open_settings(ports, &[]);
         panel.settings.midi_open = true;
         let band = rows(&panel).midi_panel;
-        let output = run_on(&ctx, &mut panel, &shared, Vec::new());
+        let output = run_frame(&ctx, screen(), &mut panel, &shared, Vec::new());
         let row_height = 22.0;
         let widest = filled_rects(&output)
             .into_iter()

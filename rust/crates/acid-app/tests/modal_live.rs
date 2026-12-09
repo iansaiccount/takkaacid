@@ -5,44 +5,11 @@
 
 use acid_app::state::SharedState;
 use acid_app::ui::banks::Banks;
-use acid_app::ui::{PanelState, draw_panel, theme};
-use eframe::egui::{
-    Color32, Context, Event, FullOutput, Modifiers, PointerButton, Pos2, RawInput, Rect, Shape,
-    vec2,
-};
+use acid_app::ui::{PanelState, theme};
+use eframe::egui::{Color32, Context, FullOutput, Pos2, Rect, Shape};
 
-fn screen() -> Rect {
-    Rect::from_min_size(Pos2::ZERO, vec2(980.0, 560.0))
-}
-
-fn run_on(
-    ctx: &Context,
-    panel: &mut PanelState,
-    shared: &SharedState,
-    events: Vec<Event>,
-) -> FullOutput {
-    let input = RawInput {
-        screen_rect: Some(screen()),
-        events,
-        ..Default::default()
-    };
-    let mut output = ctx.run_ui(input, |ui| draw_panel(panel, shared, ui));
-    output.textures_delta.clear();
-    output
-}
-
-/// A full click needs the widget to exist one frame earlier, so the pointer settles first.
-fn click(ctx: &Context, panel: &mut PanelState, shared: &SharedState, at: Pos2) {
-    let button = |pressed: bool| Event::PointerButton {
-        pos: at,
-        button: PointerButton::Primary,
-        pressed,
-        modifiers: Modifiers::default(),
-    };
-    run_on(ctx, panel, shared, vec![Event::PointerMoved(at)]);
-    run_on(ctx, panel, shared, vec![button(true)]);
-    run_on(ctx, panel, shared, vec![button(false)]);
-}
+mod common;
+use common::*;
 
 /// Every filled rectangle egui drew this frame, with its colour.
 fn filled_rects(output: &FullOutput) -> Vec<(Rect, Color32)> {
@@ -132,7 +99,7 @@ fn every_card_dims_the_face_behind_it() {
             panel.a_card_is_up(),
             "{name} is a card this sweep knows and `a_card_is_up` does not"
         );
-        let output = run_on(&ctx, &mut panel, &shared, Vec::new());
+        let output = run_frame(&ctx, screen(), &mut panel, &shared, Vec::new());
         assert!(
             face_is_dimmed(&output),
             "the {name} card must dim the face behind it: the light on the panel is what says a card is over it"
@@ -145,7 +112,7 @@ fn a_card_that_is_shut_does_not_dim_anything() {
     let ctx = Context::default();
     let shared = SharedState::new();
     let mut panel = PanelState::default();
-    let output = run_on(&ctx, &mut panel, &shared, Vec::new());
+    let output = run_frame(&ctx, screen(), &mut panel, &shared, Vec::new());
     assert!(
         !face_is_dimmed(&output),
         "the living room should be lit when there is nothing over it"

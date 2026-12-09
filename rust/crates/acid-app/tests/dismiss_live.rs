@@ -1,54 +1,11 @@
 //! The help card and the device picker must both be dismissable without the keyboard.
 
 use acid_app::state::SharedState;
-use acid_app::ui::{PanelState, draw_panel};
-use eframe::egui::{self, Context, Event, PointerButton, Pos2, RawInput, Rect, vec2};
+use acid_app::ui::PanelState;
+use eframe::egui::{Context, Event, Modifiers, Pos2, Rect, vec2};
 
-fn screen() -> Rect {
-    Rect::from_min_size(Pos2::ZERO, vec2(980.0, 560.0))
-}
-
-fn run_on(
-    ctx: &Context,
-    screen_rect: Rect,
-    panel: &mut PanelState,
-    shared: &SharedState,
-    events: Vec<Event>,
-) {
-    let input = RawInput {
-        screen_rect: Some(screen_rect),
-        events,
-        ..Default::default()
-    };
-    let mut output = ctx.run_ui(input, |ui| {
-        draw_panel(panel, shared, ui);
-    });
-    output.textures_delta.clear();
-}
-
-fn run(ctx: &Context, panel: &mut PanelState, shared: &SharedState, events: Vec<Event>) {
-    run_on(ctx, screen(), panel, shared, events);
-}
-
-fn moved(at: Pos2) -> Event {
-    Event::PointerMoved(at)
-}
-
-fn button(at: Pos2, pressed: bool) -> Event {
-    Event::PointerButton {
-        pos: at,
-        button: PointerButton::Primary,
-        pressed,
-        modifiers: egui::Modifiers::default(),
-    }
-}
-
-/// A full click needs the widget to exist one frame earlier, so the pointer settles first.
-fn click(ctx: &Context, panel: &mut PanelState, shared: &SharedState, at: Pos2) {
-    run(ctx, panel, shared, vec![moved(at)]);
-    run(ctx, panel, shared, vec![button(at, true)]);
-    run(ctx, panel, shared, vec![button(at, false)]);
-}
+mod common;
+use common::*;
 
 #[test]
 fn a_click_anywhere_closes_the_help_card() {
@@ -92,11 +49,11 @@ fn a_click_in_the_letterbox_band_closes_the_help_card() {
     let wide = Rect::from_min_size(Pos2::ZERO, vec2(1400.0, 560.0));
     let at = Pos2::new(40.0, 280.0);
     for events in [
-        vec![moved(at)],
-        vec![button(at, true)],
-        vec![button(at, false)],
+        vec![Event::PointerMoved(at)],
+        vec![press(at, Modifiers::default())],
+        vec![release(at)],
     ] {
-        run_on(&ctx, wide, &mut panel, &shared, events);
+        run_in(&ctx, wide, &mut panel, &shared, events);
     }
     assert!(
         !panel.help_visible,
