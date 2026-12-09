@@ -1,73 +1,63 @@
-# Phase 9 — the arrangement: a song that says what plays when
+# Phase 9 — the code a human can hold, before the next instrument
 
-Phase 9 is the phase where **a song stops being one pattern repeated**. Today the rack plays whatever pattern each device has
-selected, and the only thing that ever changes it is `pattern_swap`: one device advancing its own index within its own bank at the
-bar line. A player who wants a tune writes one pattern and lives in it, or moves patterns by hand while it plays.
+Phase 9 was opened as *the arrangement*. The player changed it on 2026-12-08, before any of it was built:
 
-An **arrangement** is a sequence of sections over bars — each naming a bank and a pattern — so the rack plays a tune. The player
-picked it, from `plans/future/wishlist.md`'s *The arrangement — a song that says what plays when*, which is also where the shape
-is argued: the wishlist entry is the design's starting point, not its answer.
+> We are changing phase 9. We are no longer doing the arrangement at this stage. Let's run a pause before the next stage and add
+> some quality control here. … I want the code to be easily maintained by a human as well as an AI.
 
-**State: the phase is opened and round 01 is not planned yet, because two questions in it are the player's.** No code has been
-touched for this phase.
+So this phase is **a quality pause**: the refactors that make the next feature cheap, and the standards that keep them cheap.
 
-## What exists today, and what would have to move
+The complaint that started it, and it is representative rather than isolated:
 
-Read before planning, so the next session does not re-derive it:
+> In `tips.rs` … `match self { Control::Waveform => TIPS[0], … }` — this type of thing is unmaintainable by a human. We can't have
+> integer indexes pointing to arrays with dozens of elements. No human will be able to understand this.
 
-- **The only thing that changes a pattern is `ui::pattern_swap`.** `swap_now(playing, position, last_position, steps)` answers
-  "may this take effect now" — not playing, or the bar is about to turn, or the clock has wrapped — and `main` calls it once a
-  frame (line ~277) before `adopt`, which puts the bank's current pattern on the panel, the display, the engine's index and an
-  armed `CLEAR`. `follow` is the same arrival without resetting the step. Any arrangement has to arrive through this seam or it
-  becomes the fifth copy of the rule.
-- **A device's pattern is its own.** `Device::bank` and `SharedState::pattern`; `PatternBank::current` is the index. The rack
-  holds a `Vec<Device>` and one transport; a device's *bar* is the rack's bar (`timing.rs` computes `samples_per_step`; the clock
-  is per device but they mirror one published step).
-- **The clock does not sequence patterns over time.** `Clock::step_index`, `advance_by`, `steps_per_bar`; `Sequencer::start_at`
-  is the seek. There is no notion of "section 3 begins at bar 17" anywhere, and nothing counts bars.
-- **The file has no arrangement.** `persist::SavedState` is at `SAVE_VERSION` 14 and holds `bank`, `knobs`, `bpm`, `swing`,
-  `devices`, `song`, `kit`, the `cc_map` and panel flags. An arrangement field is a `SAVE_VERSION` bump, and `tests/persist.rs`
-  pins the bytes.
-- **The face has no room and no vocabulary for one.** The tape deck's row is full, the step row is the editor, and the strip is
-  the rack. Where a player writes a section list, and what it looks like, is the expensive part.
+That file keeps one fact in four lists that must agree. The audit found the same family in nine `index()` matches, four `==` kind
+checks that a third device kind would slip past, three hand-copied document families, and 21 test files that each re-declare the
+harness `tests/common` already provides. None of it is broken today — the lists currently agree — which is exactly why it is worth
+stopping for: the bug is latent, and the repo has already paid for this class twice.
 
-## The two questions round 01 needs answered first
+Rounds live here as `NN-topic.md`, one per round, in the shape the earlier phases use.
 
-**1. Is a section rack-wide, or does each device have its own lane?** The wishlist says "sections of N bars, each naming a bank
-and a pattern", which reads rack-wide — every machine changes pattern together at the bar, and a song is a list of
-`(bank, pattern, bars)`. The alternative is a lane per device, so the drums can take a different route through the same sections;
-that is what a DAW does, and it is what "the whole song like a normal DAW" in the wishlist would mean if taken literally. The
-first is a small, testable engine change and one list; the second is a matrix and a face that shows it. **The choice changes the
-type, the file and the face**, which is why it is not mine.
+- [`01-the-maintainability-audit`](01-the-maintainability-audit.md) — **the plan to take next.** Thirteen steps, mechanically
+  sequenced: the nine `index()`s derived, `settings::Action` deleted, a theme row carrying its scheme, one card face and one key
+  frame, `tests/common` absorbing the harness — then the file the player named, where a control's help becomes part of its own
+  declaration and `TIPS[` stops existing. Pure moves first (the suite is the proof), behaviour changes last (each with its test).
 
-**2. What does the player write it on?** A list on the device card (where the browser already lives), a strip along the bottom in
-place of the step row when a switch is flipped, or a separate window. Round 06 of phase 8 made the card explain itself and round
-03 made it scroll, so a card page is the cheapest place with room; a strip is the most readable and the largest change.
+**State: round 01 is planned, not started.** The audit that produced it was a subagent's, and every finding in the plan was checked
+against the tree before it was written down.
 
-## Rounds
+**What phase 9 does not do:** the arrangement. Its two open questions are recorded below so the round is not re-derived when the
+player comes back to it, and nothing about the audio path, the save file's bytes or the guide's pages moves during the refactors.
 
-- `01-the-arrangement.md` — **not written yet**, on purpose: it is the round the two questions above shape. It will hold the
-  `Arrangement` type, the clock asking it which pattern to play at the bar (through `pattern_swap`), and the `arrangement` field
-  with its `SAVE_VERSION` bump.
-- A second round for the face, once question 2 is answered.
+**Rulings this phase rests on, and what they cost if wrong:**
 
-## Non-goals, whatever the answers
+| Ruling | Cost if wrong |
+|---|---|
+| The arrangement is deferred, not cancelled, and phase 9 is spent on maintainability | A phase's worth of time without a new feature. The alternative — building the arrangement on top of four parallel lists and a 570-line frame — pays for the same refactor later, at a higher price, with a new feature tangled into it. |
+| Every refactor lands as a **pure move** where it can, proved by the existing 85 test targets | A refactor that changes behaviour without a new test is a defect with a green suite. A step that cannot be done purely stops and is re-planned. |
+| The tip data becomes **part of the control's declaration**, via one table that emits the enum, `ALL` and the lookup | A 20-line macro a reader must understand once. The alternative keeps four lists and the latent mislabelling the player objected to. |
+| The standard is written into `AGENTS.md`, not only into this plan | A plan is read by the session that executes it; `AGENTS.md` is read by every session. The rules have to live where the next agent looks. |
 
-- Migrating an arrangement a newer build wrote: the version rule already refuses a newer document (`phase 7` round 01).
-- A second transport, a loop range, or arrangement editing while the tape is rolling beyond what the existing `CLEAR?`-style
-  arming gives.
-- Stems, a rack-wide transpose, a global transport over several racks — all wishlist, none of them this.
+## The arrangement, deferred — what it needs when it comes back
+
+The phase this was going to be, kept because the analysis is real and someone will want it:
+
+An **arrangement** is a sequence of sections over bars, each naming a bank and a pattern, so the rack plays a tune instead of one
+pattern repeated. What exists today: `ui::pattern_swap` is the only thing that changes a pattern (`swap_now` decides *when*, `main`
+calls it once a frame at ~`main.rs:277`, `adopt` puts it on the panel and the engine); each device's pattern is its own
+(`Device::bank`, `SharedState::pattern`, `PatternBank::current`); nothing counts bars (`Clock` has steps, not bars); and
+`persist::SavedState` has no arrangement field, so it is a `SAVE_VERSION` bump on top of 14.
+
+Two questions shape it, and both are the player's:
+
+1. **Rack-wide sections, or a lane per device?** The wishlist's "sections of N bars, each a bank and a pattern" reads rack-wide; a
+   lane per device is what "a normal DAW" would mean and is a matrix instead of a list.
+2. **What writes the list?** A card page has the room (phase 8 rounds 03 and 06 made it browse and explain itself); a strip in place
+   of the step row is the most readable and the largest change.
 
 ## Gate
 
 Unchanged: `cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check`, and
-`./docs/guide/check.sh` whenever the book moves. A task ends with the gates green, its `## Progress` line current, and a commit;
-the branch is reviewed at the pull request by a subagent that wrote none of it (`AGENTS.md`).
-
-## Rulings this phase rests on, and what they cost if wrong
-
-| Ruling | Cost if wrong |
-|---|---|
-| Nothing is built before the two questions above are answered | A round of work in the wrong shape, thrown away. The alternative — guessing — is what the wishlist's "a face to write and see it, which is the expensive part and the player's to decide" warns against. |
-| An arrangement drives patterns **through `pattern_swap`**, not by a second path to the engine | The bar-line rule and the armed-`CLEAR` behaviour get a second implementation that can drift from the first. |
-| The arrangement lives in `SavedState`, so it is a `SAVE_VERSION` bump | A version bump for one field; the alternative is a side channel that is not a document, and the wishlist says the bump is the price. |
+`./docs/guide/check.sh` whenever the book moves. A step ends with the gates green, its `## Progress` line current, and a commit; the
+branch is reviewed at the pull request by a subagent that wrote none of it (`AGENTS.md`).
