@@ -946,3 +946,14 @@ git add -A && git commit -m "docs(guide): the mixer, its two sends, and the fold
     against no longer has a gain at all. Cost if wrong: the pin would compare at the launch knob and fail by 0.64.
 - **The book did not move.** The mixer is not on the face until Task 8; the `VOLUME` knob sounds as it did, and its page says
   what it said.
+- **Task 2 — the linked limiter.** Done in `acid-core/src/limiter.rs`: `process_pair(left, right)` runs the existing envelope
+  on `max(|l|, |r|)` and applies the one gain to both channels, each clamped to `±CEILING`; `process(x)` is now
+  `process_pair(x, x).0`, so there is one body and one envelope rule rather than two that can drift.
+  **Tests**, in `tests/limiter.rs` (the file already existed, so these are appended — ruling T2a):
+  `a_centred_pair_is_sample_identical_to_one_channel` — `assert_eq!`, not a tolerance, because every existing song is centred
+  and a centred mix must cost nothing; and `one_gain_holds_the_louder_channel_and_ducks_the_other_equally`, which compares the
+  loud side against a limiter driven by that side alone, so "the loud side holds the ceiling" is measured and not assumed, and
+  checks the quiet side moved by the same gain. **Watched RED first:** both failed to compile with `no method named process_pair`.
+  The five existing limiter tests stay green, which is the check that one body did not change the mono path.
+- **The book did not move** for Task 2 either: the limiter is not a control, and the guide makes no claim about the master
+  ceiling that this changed.

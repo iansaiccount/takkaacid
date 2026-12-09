@@ -76,3 +76,44 @@ fn the_engine_never_leaves_the_ceiling_with_drive_at_maximum() {
         );
     }
 }
+
+/// The stereo bus: one gain, taken from whichever channel is louder, applied to both.
+///
+/// A centred mix is the case every existing song is in, so it must cost nothing at all — not "about the same", the same
+/// numbers. That is what makes the linked limiter a change with no audible consequence for a song that has not touched pan.
+#[test]
+fn a_centred_pair_is_sample_identical_to_one_channel() {
+    let mut single = Limiter::new(48_000.0);
+    let mut pair = Limiter::new(48_000.0);
+    for i in 0..4_800 {
+        let x = (i as f32 * 0.01).sin() * 0.4;
+        let (l, r) = pair.process_pair(x, x);
+        assert_eq!(l, single.process(x));
+        assert_eq!(r, l);
+    }
+}
+
+#[test]
+fn one_gain_holds_the_louder_channel_and_ducks_the_other_equally() {
+    let mut pair = Limiter::new(48_000.0);
+    for _ in 0..100 {
+        pair.process_pair(4.0, 0.5);
+    }
+    // The same envelope driven by the loud side alone, so "the loud side holds the ceiling" is measured rather than assumed.
+    let mut loud_alone = Limiter::new(48_000.0);
+    for _ in 0..100 {
+        loud_alone.process(4.0);
+    }
+    let (l, r) = pair.process_pair(4.0, 0.5);
+    let held = loud_alone.process(4.0);
+    assert!(
+        (l / held - 1.0).abs() < 0.01,
+        "the loud side holds the ceiling: {l} against {held}"
+    );
+    assert!(
+        (r / 0.5 - l / 4.0).abs() < 1e-6,
+        "the quiet side gets the same gain: {r} against {}",
+        l / 4.0
+    );
+    assert!(l <= CEILING && r <= CEILING);
+}
