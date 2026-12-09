@@ -1,25 +1,14 @@
 //! The CLEAR button: emptying the pattern is the one action on the panel with no undo, so it takes two clicks.
 
 use acid_app::state::SharedState;
+use acid_app::ui::PanelState;
 use acid_app::ui::layout::layout;
-use acid_app::ui::{PanelState, draw_panel};
 use acid_core::pattern::{Grid, Step};
 use acid_core::pitch::Pitch;
-use eframe::egui::{Context, Event, Modifiers, PointerButton, Pos2, RawInput, Rect, vec2};
+use eframe::egui::{Context, Modifiers, Pos2};
 
-fn screen() -> Rect {
-    Rect::from_min_size(Pos2::ZERO, vec2(980.0, 560.0))
-}
-
-fn run_on(ctx: &Context, panel: &mut PanelState, shared: &SharedState, events: Vec<Event>) {
-    let input = RawInput {
-        screen_rect: Some(screen()),
-        events,
-        ..Default::default()
-    };
-    let mut output = ctx.run_ui(input, |ui| draw_panel(panel, shared, ui));
-    output.textures_delta.clear();
-}
+mod common;
+use common::*;
 
 /// CLEAR sits at the left cluster's end, beside the octave keys: asked for by name from the row's catalogue.
 fn clear_centre() -> Pos2 {
@@ -33,36 +22,6 @@ fn clear_centre() -> Pos2 {
 fn step_centre(index: usize) -> Pos2 {
     acid_app::ui::layout::step_cells(layout(screen()).steps, Grid::Sixteenth.steps_per_bar())[index]
         .center()
-}
-
-fn press(at: Pos2, modifiers: Modifiers) -> Event {
-    Event::PointerButton {
-        pos: at,
-        button: PointerButton::Primary,
-        pressed: true,
-        modifiers,
-    }
-}
-
-fn release(at: Pos2) -> Event {
-    Event::PointerButton {
-        pos: at,
-        button: PointerButton::Primary,
-        pressed: false,
-        modifiers: Modifiers::default(),
-    }
-}
-
-/// A settled pointer, a press and a release — three frames, because a widget must exist before it is hit.
-fn click(ctx: &Context, panel: &mut PanelState, shared: &SharedState, at: Pos2, mods: Modifiers) {
-    run_on(
-        ctx,
-        panel,
-        shared,
-        vec![Event::PointerMoved(at), Event::ModifiersChanged(mods)],
-    );
-    run_on(ctx, panel, shared, vec![press(at, mods)]);
-    run_on(ctx, panel, shared, vec![release(at)]);
 }
 
 fn lit_shared() -> std::sync::Arc<SharedState> {
@@ -79,7 +38,7 @@ fn clearing_takes_two_clicks_and_empties_the_pattern() {
     let shared = lit_shared();
     let mut panel = PanelState::default();
 
-    click(
+    click_with(
         &ctx,
         &mut panel,
         &shared,
@@ -95,7 +54,7 @@ fn clearing_takes_two_clicks_and_empties_the_pattern() {
         "the first click arms the button"
     );
 
-    click(
+    click_with(
         &ctx,
         &mut panel,
         &shared,
@@ -115,7 +74,7 @@ fn a_step_edit_disarms_a_pending_clear() {
     let shared = lit_shared();
     let mut panel = PanelState::default();
 
-    click(
+    click_with(
         &ctx,
         &mut panel,
         &shared,
@@ -125,7 +84,7 @@ fn a_step_edit_disarms_a_pending_clear() {
     assert!(panel.clear_armed_at.is_some());
 
     // Any edit makes a pending clear stale, or the second click would throw away the edit as well.
-    click(
+    click_with(
         &ctx,
         &mut panel,
         &shared,
@@ -151,7 +110,7 @@ fn a_click_on_the_panel_elsewhere_leaves_the_pattern_alone() {
     let shared = lit_shared();
     let mut panel = PanelState::default();
 
-    click(
+    click_with(
         &ctx,
         &mut panel,
         &shared,
@@ -188,7 +147,7 @@ fn a_roll_disarms_an_armed_clear() {
     let shared = SharedState::new();
     let mut panel = PanelState::default();
 
-    click(
+    click_with(
         &ctx,
         &mut panel,
         &shared,
@@ -205,14 +164,14 @@ fn a_roll_disarms_an_armed_clear() {
         acid_app::ui::perform::Perform::Randomise,
     )
     .center();
-    click(&ctx, &mut panel, &shared, randomise, Modifiers::default());
+    click_with(&ctx, &mut panel, &shared, randomise, Modifiers::default());
     assert!(
         !acid_app::ui::clear::is_armed(panel.clear_armed_at, now),
         "a roll changes the pattern, so the arm is stale"
     );
 
     // The next CLEAR click arms again rather than emptying the line the roll just wrote.
-    click(
+    click_with(
         &ctx,
         &mut panel,
         &shared,
