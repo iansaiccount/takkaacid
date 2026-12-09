@@ -103,6 +103,8 @@ pub struct Parameters {
     pub decay: f32,
     pub accent: f32,
     pub volume: f32,
+    /// −1 is hard left, 0 centre, +1 hard right. The mixer's pan law is unity at centre.
+    pub pan: f32,
     pub tempo_bpm: f32,
     pub swing: f32,
     pub transport: crate::device::Transport,
@@ -160,6 +162,9 @@ pub struct SharedState {
     pub decay: AtomicF32,
     pub accent: AtomicF32,
     pub volume: AtomicF32,
+    /// Where this device sits in the stereo image: −1 hard left, 0 centre, +1 hard right. Mirrors a strip's `PAN`, and is the
+    /// mixer's `pan_gains` input — unity in both channels at centre, so a song that has never touched it does not move.
+    pub pan: AtomicF32,
     /// Frequency of the note a MIDI keyboard is holding, in Hz.
     pub midi_hz: AtomicF32,
     /// True while a MIDI note is held.
@@ -259,6 +264,7 @@ impl SharedState {
             decay: AtomicF32::new(DEFAULT_DECAY_KNOB),
             accent: AtomicF32::new(DEFAULT_ACCENT_KNOB),
             volume: AtomicF32::new(DEFAULT_VOLUME),
+            pan: AtomicF32::new(0.0),
             pattern: ArcSwap::from_pointee(Pattern::empty()),
             kit: ArcSwap::from(kit),
             drum_mute,
@@ -352,6 +358,7 @@ impl SharedState {
             decay: self.decay.get(),
             accent: self.accent.get(),
             volume: self.volume.get(),
+            pan: self.pan.get(),
             tempo_bpm: self.tempo_bpm.get(),
             swing: self.swing.get(),
             transport: self.transport(),

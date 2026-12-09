@@ -123,12 +123,13 @@ fn the_audio_path_never_allocates() {
     rack.publish();
     let mut mixer = Mixer::new(48_000.0, 2, rack.bus());
     let mut mix = vec![0.0f32; 2_048];
-    mixer.render_mono(&mut mix); // warm-up: the first block builds a slot per device
+    let mut mix_r = vec![0.0f32; 2_048];
+    mixer.render(&mut mix, &mut mix_r); // warm-up: the first block builds a slot per device
     let built = mixer.rebuilds();
 
     COUNT.store(0, Ordering::Relaxed);
     for _ in 0..1_000 {
-        mixer.render_mono(&mut mix);
+        mixer.render(&mut mix, &mut mix_r);
     }
     let mixed = COUNT.load(Ordering::Relaxed);
     assert_eq!(
@@ -149,7 +150,7 @@ fn the_audio_path_never_allocates() {
     let drum = Arc::clone(&rack.devices()[index].state);
     drum.adopt_kit(stub_kit(0.5));
     drum.set_pattern(Arc::new(Pattern::from_steps(busy_bar())));
-    mixer.render_mono(&mut mix); // warm-up: builds the new slot and hands it the pattern
+    mixer.render(&mut mix, &mut mix_r); // warm-up: builds the new slot and hands it the pattern
     let rebuilt = mixer.rebuilds();
     assert_eq!(
         rebuilt,
@@ -161,7 +162,7 @@ fn the_audio_path_never_allocates() {
     for step in 0..1_000usize {
         // The panel's `HIT`, every block: the drain is on the audio path, so a request is written here and served there.
         drum.request_audition(Drum::ALL[step % Drum::ALL.len()]);
-        mixer.render_mono(&mut mix);
+        mixer.render(&mut mix, &mut mix_r);
     }
     let drummed = COUNT.load(Ordering::Relaxed);
     assert_eq!(
@@ -175,7 +176,7 @@ fn the_audio_path_never_allocates() {
     drum.set_kit(Arc::clone(&swapped));
     COUNT.store(0, Ordering::Relaxed);
     for _ in 0..1_000 {
-        mixer.render_mono(&mut mix);
+        mixer.render(&mut mix, &mut mix_r);
     }
     let reswapped = COUNT.load(Ordering::Relaxed);
     assert_eq!(

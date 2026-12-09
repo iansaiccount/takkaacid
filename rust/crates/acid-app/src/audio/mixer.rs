@@ -37,8 +37,23 @@ struct Slot {
     waiting: bool,
 }
 
-/// Render one slot into `frame` and add it to `chunk` under its fader and mute ramps.
-fn render_slot(slot: &mut Slot, frame: &mut [f32], chunk: &mut [f32]) {
+/// The pan law, and the whole of it.
+///
+/// A **balance** law with unity at centre: `L = 1 - p` on the right, `R = 1 + p` on the left, so a centred strip is unity in
+/// both channels and an existing song sums exactly as it did when the bus was mono. A hard pan gives one channel unity and
+/// the other silence. The trade, stated: a hard-panned strip carries 3 dB less total power than a centred one — that is
+/// physics, not a taper — and the alternative that avoids it (constant power, −3 dB at centre) would quietly quieten every
+/// song that has never touched the control.
+pub fn pan_gains(pan: f32) -> (f32, f32) {
+    let p = pan.clamp(-1.0, 1.0);
+    (
+        if p > 0.0 { 1.0 - p } else { 1.0 },
+        if p < 0.0 { 1.0 + p } else { 1.0 },
+    )
+}
+
+/// Render one slot into `frame` and add it to the two sums under its fader, mute and pan.
+fn render_slot(slot: &mut Slot, frame: &mut [f32], left: &mut [f32], right: &mut [f32]) {
     // Muting publishes nothing: the device's own atomic is read here, once per block.
     let target = if slot.state.is_muted() { 0.0 } else { 1.0 };
     // Asked **before** the machine renders. A block that starts the transport is already playing by the time
@@ -46,19 +61,23 @@ fn render_slot(slot: &mut Slot, frame: &mut [f32], chunk: &mut [f32]) {
     let quiet = slot.renderer.is_quiet();
     slot.renderer.render_mono(frame);
     let gain = master_volume(slot.state.volume.get());
+    let (left_gain, right_gain) = pan_gains(slot.state.pan.get());
     // The two cases the smoother is not asked to ramp: nothing is sounding on this machine, so a fader moved on a stopped
     // 303 must reach the next hit whole; and a fader at zero is a mute, so it must be exact silence rather than an asymptote.
     let snap = quiet || gain == 0.0;
     if snap {
         slot.volume.snap(gain);
     }
-    for (sample, device) in chunk.iter_mut().zip(frame.iter()) {
+    for ((l, r), device) in left.iter_mut().zip(right.iter_mut()).zip(frame.iter()) {
         let level = if snap {
             slot.volume.value()
         } else {
             slot.volume.process(gain)
         };
-        *sample += device * level * slot.mute.process(target);
+        // The dry tap is post-fader and post-mute, and the pan is the last thing done to it.
+        let dry = device * level * slot.mute.process(target);
+        *l += dry * left_gain;
+        *r += dry * right_gain;
     }
 }
 
@@ -102,21 +121,28 @@ impl Mixer {
         self.rebuilds
     }
 
-    /// Render one mono block: every device, summed, under one ceiling.
-    pub fn render_mono(&mut self, out: &mut [f32]) {
+    /// Render one block of the stereo bus: every device, panned and summed, under one linked ceiling.
+    ///
+    /// `left` and `right` are the same length and are overwritten rather than added to. The machines are mono — that is what
+    /// they are — so the stereo image is made here, from the pans and (from task 6) the wet returns.
+    pub fn render(&mut self, left: &mut [f32], right: &mut [f32]) {
         let published = self.bus.load();
         self.reconcile(&published);
 
         // Borrowed out of `self` so the loop can call `&mut self` methods while it reads here — the same trick
         // `AudioRenderer::render_into` uses.
         let mut scratch = std::mem::take(&mut self.scratch);
-        for chunk in out.chunks_mut(self.max_block) {
-            chunk.fill(0.0);
-            let frame = &mut scratch[..chunk.len()];
+        for (lchunk, rchunk) in left
+            .chunks_mut(self.max_block)
+            .zip(right.chunks_mut(self.max_block))
+        {
+            lchunk.fill(0.0);
+            rchunk.fill(0.0);
+            let frame = &mut scratch[..lchunk.len()];
             // The reference device renders first. Every playing device is in step with it, so its bar line is the rack's, and
             // a device waiting to join is released on it — in this same block, on the sample the bar turned.
             if let Some((reference, rest)) = self.slots.split_first_mut() {
-                render_slot(reference, frame, chunk);
+                render_slot(reference, frame, lchunk, rchunk);
                 let bar = reference.renderer.bar_line();
                 for slot in rest {
                     if slot.waiting {
@@ -129,7 +155,7 @@ impl Mixer {
                             None => continue,
                         }
                     }
-                    render_slot(slot, frame, chunk);
+                    render_slot(slot, frame, lchunk, rchunk);
                     // The release may not have taken — the device's own transport can stop between the reference's render
                     // and this slot's, in this block. The renderer keeps the start in that case, so the slot goes back to
                     // waiting and joins on the next bar line rather than playing from step 0 under a rack mid-bar.
@@ -140,8 +166,11 @@ impl Mixer {
                 // rather than on a bar line. Reachable only in that window; noted rather than managed, because the alternative
                 // is a second copy of this loop for one slot.
             }
-            for sample in chunk.iter_mut() {
-                *sample = self.master.process(*sample);
+            // One gain for both channels, from whichever side is louder at each sample: two limiters would move the image.
+            for (l, r) in lchunk.iter_mut().zip(rchunk.iter_mut()) {
+                let (held_l, held_r) = self.master.process_pair(*l, *r);
+                *l = held_l;
+                *r = held_r;
             }
         }
         self.scratch = scratch;

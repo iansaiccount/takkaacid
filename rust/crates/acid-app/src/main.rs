@@ -51,8 +51,8 @@ fn main() -> eframe::Result {
     let bus = rack.bus();
     let rig = Rig::new(move |sample_rate| {
         let mut mixer = audio::mixer::Mixer::new(sample_rate, audio::MAX_BLOCK, Arc::clone(&bus));
-        // Mono out: `Opened::spawn` duplicates every sample to every channel.
-        Box::new(move |buf: &mut [f32]| mixer.render_mono(buf))
+        // A stereo bus, written to whatever the device takes: `Opened::spawn` folds it down to one channel if it must.
+        Box::new(move |left: &mut [f32], right: &mut [f32]| mixer.render(left, right))
     });
 
     let options = eframe::NativeOptions {

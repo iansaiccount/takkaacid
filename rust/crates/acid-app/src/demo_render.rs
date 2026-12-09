@@ -132,6 +132,9 @@ fn rack_of(demo: &Demo, drums_only: bool) -> Rack {
 /// One bar per slot, summed by the mixer: the machines read the pattern each of them owns for that slot.
 fn render_rack(rack: &Rack, demo: &Demo) -> Rendered {
     let mut mixer = Mixer::new(SAMPLE_RATE, MAX_BLOCK, rack.bus());
+    // The right side is discarded: a demo has every pan centred, where the two channels are the same samples, and the takes
+    // are compared and measured as one channel's worth of sound.
+    let mut right = vec![0.0; BLOCK];
     let mut samples = Vec::new();
     let mut per_pattern = Vec::new();
 
@@ -144,7 +147,9 @@ fn render_rack(rack: &Rack, demo: &Demo) -> Rendered {
                 DeviceKind::Drums => device.state.set_pattern(Arc::new(groove)),
             }
         }
-        let buffer = render_one_bar(demo.state.bpm, |out| mixer.render_mono(out));
+        let buffer = render_one_bar(demo.state.bpm, |out| {
+            mixer.render(out, &mut right[..out.len()]);
+        });
         per_pattern.push(Bar::of(&buffer));
         samples.extend_from_slice(&buffer);
     }

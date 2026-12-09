@@ -957,3 +957,21 @@ git add -A && git commit -m "docs(guide): the mixer, its two sends, and the fold
   The five existing limiter tests stay green, which is the check that one body did not change the mono path.
 - **The book did not move** for Task 2 either: the limiter is not a control, and the guide makes no claim about the master
   ceiling that this changed.
+- **Task 3 — the stereo bus, pan, and the fold-down.** Done. `Mixer::render_mono` is gone; `Mixer::render(left, right)` sums two
+  channels, applies `pan_gains(state.pan.get())` to each strip's post-fader post-mute dry signal, and holds the pair under one
+  `Limiter::process_pair`. `pan_gains` is the spec's balance law with unity at centre, documented with the 3 dB trade.
+  `SharedState::pan` and `Parameters::pan` carry the position. `audio::fold_frame(channels, l, r, frame)` writes a frame —
+  `(L + R) / 2` on a one-channel device, `L`/`R` and silence past the second — and `Opened::spawn` is the only thing that knows
+  how many channels there are; `RenderFn` is now `FnMut(&mut [f32], &mut [f32])`.
+  **Tests:** `a_centred_strip_is_unity_in_both_channels` (`assert_eq!(l, r)`), `a_hard_left_strip_is_silent_on_the_right`, and
+  `audio::tests::a_mono_device_hears_the_fold_down_and_never_double_the_mix` (mono is `x` and not `2x`; a hard-panned strip
+  survives at 0.5; channels 3..6 are silent and not copies). **Watched RED:** the two mixer tests failed on `no field pan`/`no
+  method render`, the fold test on `cannot find function fold_frame`.
+  **The monaural helper:** the thirty tests in `tests/mixer.rs` that predate the bus keep their pan centred, where L == R, so
+  they call one local `fn monaural(mixer, out)` that renders into a scratch right channel. It is one helper in one file, not a
+  second `Mixer` entry point — `render_mono` is gone from the type, as the plan asked.
+  **Nothing moved in the sound:** `one_device_through_the_mixer_is_the_device_it_was` and every exact-sample comparison in
+  `tests/mixer.rs` still pass, which is the claim that a centred strip sums exactly as it did; `tests/demo_levels.rs` and
+  `tests/no_alloc.rs` (1000 blocks at two devices, then with a drum machine) stay green.
+- **The book did not move** for Task 3: mono fold-down is not visible until an output device with one channel is used, and the
+  guide's devices page has no claim about channel counts yet. It gains the sentence in Task 11.
