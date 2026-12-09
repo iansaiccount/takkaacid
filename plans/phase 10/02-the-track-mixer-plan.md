@@ -1052,21 +1052,32 @@ git add -A && git commit -m "docs(guide): the mixer, its two sends, and the fold
   open a fader-width too loud and ramp down. Seeded where the bus's value is, like every strip fader. Cost if wrong: a session
   opened at half master would be loud for ten milliseconds, and every meter would read it.
 - **The book did not move** for Task 7: the mixer face is Task 8.
-- **Task 8 — the `MIX` face. IN PROGRESS, and not complete.** Built: `Switch::Mix` (the eighth key; `label`, the tip table and
-  `Switch::ALL` follow it), the mixer's geometry in `layout` (`mixer_areas`, `mixer_strip_cells`, `master_cell`, and the
-  262 + 8 + 136 = 406 px it takes over), `ui/mixer_panel.rs` (a strip's name, fader, meter, pan and mute; the master's meter and
-  fader), `PanelState::mixer`/`states`/`global`, `draw_panel`'s branch (the console replaces the knob, performance and step
-  bands, and the top band's `VOLUME` knob is not drawn), `MIX` toggling on the switch row, `Escape` giving the console up at the
-  bottom of its ladder, `ui::repaint_after` (16 ms with the mixer up, 200 ms otherwise) wired into `keep_the_session`, and
-  `main::fill_mirrors` filling `states`/`global` from the rack.
-  **Tests:** `tests/mixer_live.rs`, seven of its eight green — the MIX toggle, a one-device rack's strip width and the master at
-  the wall, the machines gone and `MIX`/`PAN` painted instead, the top band's `VOLUME` knob hit-testing nothing, `Escape`
-  leaving, the master fader writing `GlobalMix::master` and not a strip's volume, and the tips for `MIX`/`MIX FADER`/`MIX MUTE`.
-  **One red:** `a_fader_drag_writes_the_volume_the_knob_writes` — the round's central claim — fails: a press-move-release over
-  the fader leaves `SharedState::volume` at 0.8. The drag is not reaching the fader at all, so either the strip's own
-  `Sense::click()` interact (registered first, over the same area) is claiming the pointer, or `egui`'s drag threshold is not
-  being crossed by the harness's three moved frames. **This is the next session's first job**: until it is green the "one
-  atomic, two views" claim of this round is unproven, and the fader is the round's whole point.
+- **Task 8 — the `MIX` face.** Done. `Switch::Mix` (the eighth key; `label`, the tip table and `Switch::ALL` follow it), the
+  mixer's geometry in `layout` (`mixer_areas`, `mixer_strip_cells`, `master_cell`, and the 262 + 8 + 136 = 406 px it takes over),
+  `ui/mixer_panel.rs` (a strip's name, fader, meter, pan and mute; the master's meter and fader), `PanelState::mixer`/`states`/
+  `global`, `draw_panel`'s branch (the console replaces the knob, performance and step bands, and the top band's `VOLUME` knob is
+  not drawn), `MIX` toggling on the switch row, `Escape` giving the console up at the bottom of its ladder, `ui::repaint_after`
+  (16 ms with the mixer up, 200 ms otherwise) wired into `keep_the_session`, and `main::fill_mirrors` filling `states`/`global`
+  from the rack.
+  **Tests:** `tests/mixer_live.rs`, all ten green — the MIX toggle; a one-device rack's strip width and the master at the wall;
+  the machines gone and `MIX`/`PAN` painted instead; the top band's `VOLUME` knob hit-testing nothing; `Escape` leaving; a fader
+  drag writing `SharedState::volume` (the round's central claim); the master fader writing `GlobalMix::master` and not a strip's
+  volume; a strip's meter lighting from its published peak; a click on a strip selecting that device; and the
+  `MIX`/`MIX FADER`/`MIX MUTE` tips.
+  **The red one, and what it actually was.** `a_fader_drag_writes_the_volume_the_knob_writes` left `SharedState::volume` at 0.8:
+  the drag never reached the fader. Neither hypothesis held — the strip's `Sense::click()` was not stealing the pointer and
+  egui's drag threshold was crossed on the first moved frame. **The size was wrong:** the test measured its rects at
+  `design_screen()` (980 × 670) and drove its frames at `screen()` (980 × 560), where the face letterboxes to 0.836 and the panel
+  starts at x ≈ 80, so the fader's design-pixel centre (37, 226) landed *off the panel entirely*. `drag_knob` now runs its
+  frames at `design_screen()`, the size its callers point at, and says so above its own signature.
+  **The master-fader test was passing for nothing.** It asserted `master > 0.99` while the master opens at exactly 1.0, so it
+  would have passed with the drag reaching nothing at all — it was green before the fix. It now drags **down**, asserts
+  `< 0.9` and pins the launch value first, so the only way it passes is the drag arriving.
+  **Two tests the spec names and the plan's Step 1 list did not:** `a_strips_meter_lights_the_segments_its_peak_reaches` and
+  `clicking_a_strip_selects_that_device`. The meter hears nothing back, so its assertion is on the paint: a `painted_rects`
+  walker joined `painted_text` in `tests/common` (one shape walker per kind, rule 11) and the test counts the segments whose fill
+  differs from the column's dark fill — 0 of 16 at silence, 15 at a peak of 0.9. The strip click asserts
+  `device_request == Some(Request::Select(1))` from the second strip, which is the strip band's own request.
   **Rulings, with their cost:**
   - **T8c — the MIX key needs a tip.** Task 9 owns the mixer's tip entries; `Control::Mix`, `MixFader` and `MixMute` land here
     because the key and the two controls are drawn here and `tips::Control` has no `_` arm to fall into. Task 9 adds the rest
@@ -1074,6 +1085,11 @@ git add -A && git commit -m "docs(guide): the mixer, its two sends, and the fold
   - **T8d — the mixer's geometry tests use `design_screen()`, not `screen()`.** 183 px is a design-pixel figure and `screen()`'s
     980 × 560 letterboxes the face to a 0.84 scale, where a strip is 153 px and the plan's assertion would fail for the right
     reason at the wrong size.
+  - **T8f — a rect measured at one size and a frame run at another is a test that points at nothing.** The inverse of T8d, and
+    the bug the round's central test spent a session on: every `drag_knob` frame runs at `design_screen` because every rect its
+    callers hand it was measured there. Cost if wrong: a control that only works at the design size would pass — which is the
+    whole face at every scale (`ui::layout::scale`, 0.65 … 1.6), so the risk is a hit-test bug outside the design size, and
+    `tests/knob_live.rs` and the card's own tests still drive `screen()` where they measure at `screen()`.
   - **T8e — the switch row is now one key wider than the transport row.** `ui::transport`'s test pinned "two rows of seven"; the
     design says the switch row widens by itself, so the invariant becomes "the switch row is exactly one key wider, and the
     transport row keeps its seven". A second MIX beside the transport keys would be two doors to one room, and the grids now
@@ -1082,4 +1098,9 @@ git add -A && git commit -m "docs(guide): the mixer, its two sends, and the fold
     extended. It is not live: `cargo check --workspace --all-targets` reports zero errors, `midi::route`'s own thirteen tests
     pass, the primary Rust LSP reports the file clean, and line 212 of the file is that `global` field. Recorded here so a later
     session does not chase it again.
+  - **`tests/no_alloc.rs` failed once under the full workspace run and passed alone and on the next run.** "steady-state
+    rendering allocated 4 times" with no change to the audio path in this session — the counting allocator is process-global and
+    the harness's own threads can allocate inside the measurement window. A pre-existing flake, not this branch's; recorded
+    rather than papered over. Cost if wrong: a real audio-path allocation could hide behind the same signature, so the next time
+    it fails it should be re-run alone first and only then chased.
 
