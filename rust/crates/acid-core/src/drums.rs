@@ -17,6 +17,7 @@ use crate::voice::{ACCENT_DECAY_MS, ACCENT_GAIN, ACCENT_SWEEP_OCTAVES};
 
 /// One voice of the drum machine, in grid order — the order the face draws and the mask's bits count in.
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
+#[repr(u8)]
 pub enum Drum {
     Kick,
     Snare,
@@ -64,24 +65,12 @@ impl Drum {
 
     /// Which bit of a step's `hits`/`accents` mask this voice is, and which row of the grid.
     pub fn index(self) -> usize {
-        match self {
-            Drum::Kick => 0,
-            Drum::Snare => 1,
-            Drum::Rim => 2,
-            Drum::Clap => 3,
-            Drum::ClosedHat => 4,
-            Drum::OpenHat => 5,
-            Drum::LowTom => 6,
-            Drum::MidTom => 7,
-            Drum::HighTom => 8,
-            Drum::Crash => 9,
-            Drum::Ride => 10,
-            Drum::Cowbell => 11,
-            Drum::LowConga => 12,
-            Drum::HighConga => 13,
-            Drum::Clave => 14,
-            Drum::Shaker => 15,
-        }
+        // `repr(u8)`'s discriminant, not a scan: this is read inside `render` — twice a block, and once per triggered
+        // voice — and a `position` over sixteen voices there would be a linear search on the audio thread. The
+        // discriminants and `ALL` are therefore two lists, and `the_voice_bits_are_the_saved_layout` is what binds them: it
+        // asserts each voice's bit in `ALL` order, so a discriminant that drifted from the grid fails a test rather than
+        // silently re-meaning every saved pattern.
+        self as usize
     }
 
     /// The bit this voice owns in a step's `hits`/`accents` mask — and in the mute mask, which counts the same sixteen
@@ -150,11 +139,10 @@ impl FilterKind {
     pub const ALL: [FilterKind; 3] = [FilterKind::Low, FilterKind::Band, FilterKind::High];
 
     pub fn index(self) -> usize {
-        match self {
-            FilterKind::Low => 0,
-            FilterKind::Band => 1,
-            FilterKind::High => 2,
-        }
+        Self::ALL
+            .iter()
+            .position(|kind| *kind == self)
+            .expect("every filter kind is in ALL")
     }
 
     pub fn label(self) -> &'static str {

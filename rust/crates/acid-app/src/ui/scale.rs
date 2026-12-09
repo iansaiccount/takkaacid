@@ -31,14 +31,10 @@ impl Scale {
 
     /// Where this scale sits in [`Self::ALL`]; the save file stores this number.
     pub fn index(self) -> usize {
-        match self {
-            Scale::Chromatic => 0,
-            Scale::Major => 1,
-            Scale::Minor => 2,
-            Scale::Dorian => 3,
-            Scale::MinorPentatonic => 4,
-            Scale::MajorPentatonic => 5,
-        }
+        Self::ALL
+            .iter()
+            .position(|scale| *scale == self)
+            .expect("every scale is in ALL")
     }
 
     /// The scale at `index`, clamped: a file from a newer build names a scale this one lacks, and the last entry is
@@ -151,7 +147,19 @@ mod tests {
         assert_eq!(Scale::from_index(99), Scale::ALL[Scale::ALL.len() - 1]);
         for (index, scale) in Scale::ALL.iter().enumerate() {
             assert_eq!(Scale::from_index(index), *scale);
-            assert_eq!(scale.index(), index);
         }
+    }
+
+    /// The number each scale is saved as, pinned in values: `SavedState::scale` stores it, so reordering `ALL` without a
+    /// format change must fail here rather than quietly re-meaning every song a player has saved. The round-trip above
+    /// cannot make that claim — `index()` is now the position in the same `ALL` that loop walks.
+    #[test]
+    fn the_saved_scale_numbers_do_not_move() {
+        assert_eq!(Scale::Chromatic.index(), 0);
+        assert_eq!(Scale::Major.index(), 1);
+        assert_eq!(Scale::Minor.index(), 2);
+        assert_eq!(Scale::Dorian.index(), 3);
+        assert_eq!(Scale::MinorPentatonic.index(), 4);
+        assert_eq!(Scale::MajorPentatonic.index(), 5);
     }
 }

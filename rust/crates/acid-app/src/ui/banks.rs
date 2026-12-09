@@ -425,13 +425,7 @@ pub fn paint(
 
     {
         let painter = ui.painter();
-        painter.rect_filled(rects.card, 6.0 * scale, theme::BLACK.panel_raised);
-        painter.rect_stroke(
-            rects.card,
-            6.0 * scale,
-            theme::BLACK.silkscreen_stroke(scale),
-            egui::StrokeKind::Inside,
-        );
+        theme::raised_face(painter, rects.card, theme::CARD_CORNER, scale);
         painter.text(
             egui::Pos2::new(rects.card.left() + padding, rects.card.top() + padding),
             egui::Align2::LEFT_TOP,

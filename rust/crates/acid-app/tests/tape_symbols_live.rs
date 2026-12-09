@@ -3,21 +3,18 @@
 use acid_app::device::Transport;
 use acid_app::state::SharedState;
 use acid_app::ui::layout::layout;
-use acid_app::ui::{PanelState, dispatch, draw_panel, panel, shortcuts, tape, transport};
-use eframe::egui::{Context, Key, Pos2, RawInput, Rect, Shape, vec2};
+use acid_app::ui::{PanelState, dispatch, panel, shortcuts, tape, transport};
+use eframe::egui::{Context, Key, Pos2, Rect, Shape};
 
-fn screen() -> Rect {
-    Rect::from_min_size(Pos2::ZERO, vec2(980.0, 670.0))
-}
+mod common;
+use common::*;
+// This file's window is the design size: the deck is drawn at it.
+use common::design_screen as screen;
 
+/// Everything one frame painted, as the shapes it painted them with.
 fn frame(ctx: &Context, panel: &mut PanelState, shared: &SharedState) -> Vec<Shape> {
-    let input = RawInput {
-        screen_rect: Some(screen()),
-        ..Default::default()
-    };
-    let mut out = ctx.run_ui(input, |ui| draw_panel(panel, shared, ui));
-    out.textures_delta.clear();
-    out.shapes
+    run_frame(ctx, screen(), panel, shared, Vec::new())
+        .shapes
         .into_iter()
         .map(|clipped| clipped.shape)
         .collect()

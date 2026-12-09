@@ -3,33 +3,22 @@
 use acid_app::device::Transport;
 use acid_app::state::SharedState;
 use acid_app::ui::layout::layout;
-use acid_app::ui::{PanelState, draw_panel, panel, tape, transport};
-use eframe::egui::{Context, Event, Modifiers, PointerButton, Pos2, RawInput, Rect, vec2};
+use acid_app::ui::{PanelState, panel, tape, transport};
+use eframe::egui::{Context, Event, Modifiers, Pos2, Rect};
 
-fn screen() -> Rect {
-    Rect::from_min_size(Pos2::ZERO, vec2(980.0, 670.0))
-}
+mod common;
+use common::*;
+// This file's window is the design size: the deck is drawn at it.
+use common::design_screen as screen;
 
+/// One frame at this file's window.
 fn run(ctx: &Context, panel: &mut PanelState, shared: &SharedState, events: Vec<Event>) {
-    let input = RawInput {
-        screen_rect: Some(screen()),
-        events,
-        ..Default::default()
-    };
-    let mut out = ctx.run_ui(input, |ui| draw_panel(panel, shared, ui));
-    out.textures_delta.clear();
+    run_in(ctx, screen(), panel, shared, events);
 }
 
+/// A primary click at `at`, over three frames at this file's window.
 fn click(ctx: &Context, panel: &mut PanelState, shared: &SharedState, at: Pos2) {
-    let button = |pressed: bool| Event::PointerButton {
-        pos: at,
-        button: PointerButton::Primary,
-        pressed,
-        modifiers: Modifiers::default(),
-    };
-    run(ctx, panel, shared, vec![Event::PointerMoved(at)]);
-    run(ctx, panel, shared, vec![button(true)]);
-    run(ctx, panel, shared, vec![button(false)]);
+    click_in(ctx, screen(), panel, shared, at, Modifiers::default());
 }
 
 /// Every key of the deck is where `panel::tape_cells` says it is, and pressing it asks for what it promises.
@@ -100,12 +89,7 @@ fn the_deck_draws_shapes_and_no_words() {
     let shared = SharedState::new();
     let mut panel = PanelState::default();
     let ctx = Context::default();
-    let input = RawInput {
-        screen_rect: Some(screen()),
-        ..Default::default()
-    };
-    let mut out = ctx.run_ui(input, |ui| draw_panel(&mut panel, &shared, ui));
-    out.textures_delta.clear();
+    let out = run_frame(&ctx, screen(), &mut panel, &shared, Vec::new());
 
     let mut said = Vec::new();
     for clipped in &out.shapes {
@@ -155,12 +139,7 @@ fn the_deck_lights_from_the_transport() {
 
     let mut painted = Vec::new();
     shared.set_transport(Transport::Playing);
-    let input = RawInput {
-        screen_rect: Some(screen()),
-        ..Default::default()
-    };
-    let mut out = ctx.run_ui(input, |ui| draw_panel(&mut panel, &shared, ui));
-    out.textures_delta.clear();
+    let out = run_frame(&ctx, screen(), &mut panel, &shared, Vec::new());
     painted.extend(out.shapes.iter().map(|clipped| clipped.shape.clone()));
     let mut playing = Vec::new();
     fills(&painted, play, &mut playing);
@@ -170,12 +149,7 @@ fn the_deck_lights_from_the_transport() {
     );
 
     shared.set_transport(Transport::Stopped);
-    let input = RawInput {
-        screen_rect: Some(screen()),
-        ..Default::default()
-    };
-    let mut out = ctx.run_ui(input, |ui| draw_panel(&mut panel, &shared, ui));
-    out.textures_delta.clear();
+    let out = run_frame(&ctx, screen(), &mut panel, &shared, Vec::new());
     let mut stopped = Vec::new();
     let shapes: Vec<Shape> = out
         .shapes

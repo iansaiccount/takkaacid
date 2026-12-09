@@ -270,11 +270,10 @@ impl DrumKey {
 
     /// Where the key sits after the dials.
     pub fn index(self) -> usize {
-        match self {
-            DrumKey::Filter => 0,
-            DrumKey::Shuffle => 1,
-            DrumKey::Hit => 2,
-        }
+        Self::ALL
+            .iter()
+            .position(|key| *key == self)
+            .expect("every key is in ALL")
     }
 }
 

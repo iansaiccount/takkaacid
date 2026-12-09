@@ -33,15 +33,10 @@ impl Switch {
 
     /// Where the key sits in the row.
     pub fn index(self) -> usize {
-        match self {
-            Switch::Bank => 0,
-            Switch::Pattern => 1,
-            Switch::Copy => 2,
-            Switch::Paste => 3,
-            Switch::Save => 4,
-            Switch::Banks => 5,
-            Switch::Step => 6,
-        }
+        Self::ALL
+            .iter()
+            .position(|key| *key == self)
+            .expect("every key is in ALL")
     }
 
     /// What the key prints.

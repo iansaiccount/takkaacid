@@ -1,45 +1,19 @@
 //! The performance row: octave transpose, shuffle and randomise, driven through the panel.
 
 use acid_app::state::SharedState;
+use acid_app::ui::PanelState;
 use acid_app::ui::layout::layout;
 use acid_app::ui::perform;
-use acid_app::ui::{PanelState, draw_panel};
 use acid_core::pattern::{Grid, Pattern, Step};
 use acid_core::pitch::Pitch;
-use eframe::egui::{Context, Event, Modifiers, PointerButton, Pos2, RawInput, Rect, vec2};
+use eframe::egui::{Context, Event, Modifiers, Pos2, vec2};
 
-fn window() -> Rect {
-    Rect::from_min_size(Pos2::ZERO, vec2(980.0, 640.0))
-}
-
-fn run_on(ctx: &Context, panel: &mut PanelState, shared: &SharedState, events: Vec<Event>) {
-    let input = RawInput {
-        screen_rect: Some(window()),
-        events,
-        ..Default::default()
-    };
-    let mut output = ctx.run_ui(input, |ui| draw_panel(panel, shared, ui));
-    output.textures_delta.clear();
-}
-
-fn pointer(at: Pos2, pressed: bool) -> Event {
-    Event::PointerButton {
-        pos: at,
-        button: PointerButton::Primary,
-        pressed,
-        modifiers: Modifiers::default(),
-    }
-}
-
-fn click(ctx: &Context, panel: &mut PanelState, shared: &SharedState, at: Pos2) {
-    run_on(ctx, panel, shared, vec![Event::PointerMoved(at)]);
-    run_on(ctx, panel, shared, vec![pointer(at, true)]);
-    run_on(ctx, panel, shared, vec![pointer(at, false)]);
-}
+mod common;
+use common::*;
 
 /// The rect of one control in the performance row, asked for by name.
 fn cell(which: perform::Perform) -> Pos2 {
-    perform::cell(layout(window()).perform.area, which).center()
+    perform::cell(layout(screen()).perform.area, which).center()
 }
 
 fn lit_shared() -> std::sync::Arc<SharedState> {
@@ -85,7 +59,7 @@ fn the_shuffle_knob_writes_the_swing_the_clock_uses() {
     assert_eq!(shared.swing.get(), 0.0);
 
     // A hand on the knob: a warm-up frame, the press, then the move.
-    let press = pointer(at, true);
+    let press = press(at, Modifiers::default());
     run_on(&ctx, &mut panel, &shared, vec![]);
     run_on(
         &ctx,
@@ -171,7 +145,7 @@ fn drag(
         ctx,
         panel,
         shared,
-        vec![Event::PointerMoved(at), pointer(at, true)],
+        vec![Event::PointerMoved(at), press(at, Modifiers::default())],
     );
     run_on(
         ctx,
@@ -180,7 +154,7 @@ fn drag(
         vec![Event::PointerMoved(at - vec2(0.0, dy))],
     );
     // Let go: a snapping knob only lands on its detent on the frame after the hand comes off.
-    run_on(ctx, panel, shared, vec![pointer(at, false)]);
+    run_on(ctx, panel, shared, vec![release(at)]);
 }
 
 #[test]

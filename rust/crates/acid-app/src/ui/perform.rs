@@ -52,15 +52,10 @@ impl Perform {
 
     /// Where the control sits in the row.
     pub fn index(self) -> usize {
-        match self {
-            Perform::OctaveDown => 0,
-            Perform::OctaveUp => 1,
-            Perform::Clear => 2,
-            Perform::Randomise => 3,
-            Perform::Shuffle => 4,
-            Perform::Density => 5,
-            Perform::Scale => 6,
-        }
+        Self::ALL
+            .iter()
+            .position(|control| *control == self)
+            .expect("every control is in ALL")
     }
 
     /// Whether this control hangs off the row's left wall. Written out rather than read off `index()`: two hand-kept facts

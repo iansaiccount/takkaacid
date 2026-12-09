@@ -12,7 +12,6 @@ use acid_app::persist::{BankDocument, SavedState, list_banks, load_bank, save_ba
 use acid_app::state::SharedState;
 use acid_app::ui::PanelState;
 use acid_app::ui::banks::{self, Banks, Filter, Kind, Request, rows};
-use acid_app::ui::draw_panel;
 use acid_app::ui::tips;
 use acid_core::bank::PatternBank;
 use acid_core::pattern::Grid;
@@ -659,13 +658,7 @@ fn a_row_below_the_band_is_reached_by_scrolling_to_it() {
 /// Whether the card drew the mark that says there is more of the list: a filled rect inside the band's right-hand column, the
 /// width `CARD_TRACK` reserves. Read out of a real frame's shapes, because the mark is a shape and not a widget.
 fn track_drawn(ctx: &Context, panel: &mut PanelState, shared: &SharedState) -> bool {
-    let input = eframe::egui::RawInput {
-        screen_rect: Some(screen()),
-        events: Vec::new(),
-        ..Default::default()
-    };
-    let mut output = ctx.run_ui(input, |ui| draw_panel(panel, shared, ui));
-    output.textures_delta.clear();
+    let output = run_frame(ctx, screen(), panel, shared, Vec::new());
 
     let band = rects().band;
     let track = banks::CARD_TRACK * scale_of();
@@ -682,34 +675,6 @@ fn track_drawn(ctx: &Context, panel: &mut PanelState, shared: &SharedState) -> b
         .shapes
         .iter()
         .any(|clipped| walk(&clipped.shape, band, track))
-}
-
-/// The words one frame painted, so a test can say what the card said on the frame it was clicked rather than two frames later.
-fn frame_text(
-    ctx: &Context,
-    panel: &mut PanelState,
-    shared: &SharedState,
-    events: Vec<Event>,
-) -> Vec<String> {
-    let input = eframe::egui::RawInput {
-        screen_rect: Some(screen()),
-        events,
-        ..Default::default()
-    };
-    let mut output = ctx.run_ui(input, |ui| draw_panel(panel, shared, ui));
-    output.textures_delta.clear();
-    fn walk(shape: &eframe::egui::Shape, out: &mut Vec<String>) {
-        match shape {
-            eframe::egui::Shape::Text(text) => out.push(text.galley.text().to_string()),
-            eframe::egui::Shape::Vec(shapes) => shapes.iter().for_each(|shape| walk(shape, out)),
-            _ => {}
-        }
-    }
-    let mut words = Vec::new();
-    for clipped in &output.shapes {
-        walk(&clipped.shape, &mut words);
-    }
-    words
 }
 
 #[test]
@@ -732,7 +697,14 @@ fn a_chip_change_draws_its_strip_on_the_same_frame() {
     };
     run_on(&ctx, &mut panel, &shared, vec![Event::PointerMoved(at)]);
     run_on(&ctx, &mut panel, &shared, vec![button(true)]);
-    let words = frame_text(&ctx, &mut panel, &shared, vec![button(false)]);
+    // The words on the frame the button came up, which is the frame a chip change has to be drawn on.
+    let words = painted_text(&run_frame(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        vec![button(false)],
+    ));
 
     assert_eq!(
         panel.songs.card.as_ref().unwrap().filter,

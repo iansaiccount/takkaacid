@@ -3,14 +3,13 @@
 
 use acid_app::audio::renderer::AudioRenderer;
 use acid_app::state::SharedState;
-use acid_app::ui::{PanelState, draw_panel, layout};
+use acid_app::ui::{PanelState, layout};
 use acid_core::analysis::peak;
 use acid_core::pattern::{Grid, Pattern, Step};
 use acid_core::pitch::Pitch;
 
-fn window() -> egui::Rect {
-    egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(980.0, 560.0))
-}
+mod common;
+use common::*;
 
 #[test]
 fn an_edit_made_while_rendering_is_heard_on_the_next_pass() {
@@ -96,18 +95,7 @@ fn clicking_a_step_key_toggles_it_in_the_shared_state() {
         vec![egui::Event::PointerMoved(pos), press],
         vec![release],
     ] {
-        let mut input = egui::RawInput {
-            screen_rect: Some(egui::Rect::from_min_size(
-                egui::Pos2::ZERO,
-                egui::vec2(980.0, 560.0),
-            )),
-            ..Default::default()
-        };
-        input.events = events;
-        let mut output = ctx.run_ui(input, |ui| {
-            acid_app::ui::draw_panel(&mut panel, &shared, ui);
-        });
-        output.textures_delta.clear();
+        run_frame(&ctx, screen(), &mut panel, &shared, events);
     }
 
     assert_eq!(panel.selected, 3, "the click did not land on step 4");
@@ -129,7 +117,7 @@ fn click_step(
 ) {
     let ctx = egui::Context::default();
     let pos = layout::step_cells(
-        layout::layout(window()).steps,
+        layout::layout(screen()).steps,
         Grid::Sixteenth.steps_per_bar(),
     )[index]
         .center();
@@ -156,13 +144,7 @@ fn click_step(
         frames.push(vec![button(false)]);
     }
     for events in frames {
-        let mut input = egui::RawInput {
-            screen_rect: Some(window()),
-            ..Default::default()
-        };
-        input.events = events;
-        let mut output = ctx.run_ui(input, |ui| draw_panel(panel, shared, ui));
-        output.textures_delta.clear();
+        run_frame(&ctx, screen(), panel, shared, events);
     }
 }
 
@@ -201,7 +183,7 @@ fn double_click_clears_the_step_back_to_a_rest() {
 fn drag_step(shared: &SharedState, panel: &mut PanelState, index: usize, dy: f32) -> Step {
     let ctx = egui::Context::default();
     let pos = layout::step_cells(
-        layout::layout(window()).steps,
+        layout::layout(screen()).steps,
         Grid::Sixteenth.steps_per_bar(),
     )[index]
         .center();
@@ -220,13 +202,7 @@ fn drag_step(shared: &SharedState, panel: &mut PanelState, index: usize, dy: f32
         vec![button(false, pos - egui::vec2(0.0, dy))],
     ];
     for events in frames {
-        let mut input = egui::RawInput {
-            screen_rect: Some(window()),
-            ..Default::default()
-        };
-        input.events = events;
-        let mut output = ctx.run_ui(input, |ui| draw_panel(panel, shared, ui));
-        output.textures_delta.clear();
+        run_frame(&ctx, screen(), panel, shared, events);
     }
     shared.pattern().steps[index]
 }

@@ -130,15 +130,10 @@ impl Cell {
 
     /// Where the cell sits in the row.
     pub fn index(self) -> usize {
-        match self {
-            Cell::Reverse => 0,
-            Cell::TransposeDown => 1,
-            Cell::Readout => 2,
-            Cell::TransposeUp => 3,
-            Cell::Grid => 4,
-            Cell::GridWell => 5,
-            Cell::Learn => 6,
-        }
+        Self::ALL
+            .iter()
+            .position(|cell| *cell == self)
+            .expect("every cell is in ALL")
     }
 }
 
@@ -167,19 +162,12 @@ pub fn transport_button(
 ) -> Response {
     let response = ui.interact(rect, ui.scope_id().with(id), egui::Sense::click());
     let scale = key_scale(rect);
-    let face = if lit { p.panel_raised } else { p.key_face };
     // A lit key is a raised face and a legend on it, so its legend is `lit_ink`: `led_accent` is ink for the *face*, and in
     // the amber scheme a colour dark enough to read on amber is too dark to read on a near-black key.
     let legend = if lit { p.lit_ink } else { p.silkscreen };
 
     let painter = ui.painter();
-    painter.rect_filled(rect, 3.0 * scale, face);
-    painter.rect_stroke(
-        rect,
-        3.0 * scale,
-        p.silkscreen_stroke(scale),
-        egui::StrokeKind::Inside,
-    );
+    theme::key_face(painter, rect, scale, lit, p);
     // The letter that presses the key is underlined on it; a key with no key has only its caption.
     match mnemonic {
         Some(letter) => {
@@ -204,14 +192,9 @@ pub fn transport_button(
         }
     }
     if response.hovered() {
-        // The ring follows the legend's rule, because it is drawn on the same face: a lit key's is `panel_raised`, where
+        // The ring follows the legend's rule, because it is drawn on the same face: a lit key's is `lit_ink`, where
         // the face's accent is unreadable in the amber scheme, and an unlit key's well takes the accent.
-        painter.rect_stroke(
-            rect,
-            3.0 * scale,
-            egui::Stroke::new(1.5 * scale, if lit { p.lit_ink } else { p.led_accent }),
-            egui::StrokeKind::Inside,
-        );
+        theme::key_ring(painter, rect, scale, lit, p);
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
     response

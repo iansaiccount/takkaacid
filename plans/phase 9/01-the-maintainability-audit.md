@@ -241,8 +241,9 @@ the existing tests are the proof. **Behaviour** = a new test comes with it.
   nine hand-written `index()` matches (`Drum`'s sixteen arms included), `settings::Request`/`Action`, `theme::ROWS`'s positional
   pairing, the three `*_path`/`save_*`/`delete_*` families, the two `eprintln!` save arms and the silent `let _ = persist::save`,
   `mapping_lines`'s missing caller, `("knob", 7)`, and 21 test files with their own `fn screen()`.
-- **No step is started.** The player asked for the review, the plan and the standard; the steps are for a session that has read them,
-  and a refactor begun before the plan was read would be the thing this plan exists to prevent.
+- **Steps 1, 2, 3, 4 and 6 are done; step 5 is not started.** The player asked for steps 1–6 on one branch; five landed and the sixth is
+  the mechanical test-harness sweep, recorded here rather than rushed. Each step below is one commit on `phase-9-steps-1-6`, gates green
+  (85 test targets, clippy `-D warnings`, `fmt --check`) and the guide untouched (`guide: ok`).
 - **The standard is in `AGENTS.md`**, under *One list per fact — the maintainability rules*, twelve checkable rules each tied to the
   finding it comes from. That is where the next session looks, so the phase rests on it and not on this file being read.
 - **No guide page moves and none should**: nothing here is a behaviour a player sees, so `./docs/guide/check.sh` is expected to stay
@@ -250,3 +251,118 @@ the existing tests are the proof. **Behaviour** = a new test comes with it.
 - **Two claims in the audit were wrong and were corrected before this plan was written**, which is why every line here was checked:
   the reviewer's `ui/mod.rs` quotes needed the fully-qualified `crate::device::DeviceKind::Acid` to grep, and its `Drum::index` line
   numbers sit on the arm list rather than the function head. The findings stand; the pointers are now exact.
+- **Step 1 — the nine `index()`s (C3).** Each is now `Self::ALL.iter().position(..)`, the shape `Scheme::index` already used: 63 arms
+  gone, and no literal to renumber. The one that matters is `Drum`, whose index *is* the bit layout of a saved step's `hits` and
+  `accents`: `tests/drums.rs` now pins the sixteen bits in values (Kick = 1 … Shaker = 0x8000) and the wave numbers in
+  `tests/waveform.rs`, so a reorder fails instead of quietly re-meaning every saved pattern. Mutation check: swapping two entries in
+  `Drum::ALL` fails with `Snare is not bit 1`. **Ruling:** the derived `expect("every … is in ALL")` is the same provably-dead panic
+  `Scheme::index` already carried, not a new failure mode — a variant not in `ALL` cannot exist, and the bit test proves the two agree.
+- **Step 2 — `settings::Action` (I1).** Deleted with `action()`; `main` matches `Request` directly, as it already did for
+  `device::Request`. The mapping test went with it, because the guarantee it stood in for is now the compile error on an unhandled
+  `Request`. **Ruling:** the deleted test asserted the mapping that no longer exists; the exhaustive match is stronger and free.
+- **Step 3 — a theme row carries its scheme (I7).** All 21 rows name their own scheme, `build` looks the row up by it, and the four
+  tests that read `Scheme::ALL[index + 1]` read `row.scheme` instead. Mutation check: giving a row another row's scheme fails three
+  tests with `VinylNoir has two rows`.
+- **Step 4 — one card face, one key frame (I9, I10, M1, M2).** Seven card faces and two key frames are `theme::raised_face`,
+  `theme::key_face` and `theme::key_ring`; a corner is changed in one place. `WINDOW_SIZE` derives from `DESIGN_SIZE` and the
+  duplicated doc line is gone. VOLUME's drag id is `("knob", "volume")`. **Ruling:** no test was written for the id, because with
+  seven tone knobs `("knob", 7)` cannot collide today — the bug was latent for an eighth, so the fix is by construction and a test
+  would have been theatre. Cost if wrong: an eighth knob re-introducing a numeric id would not be caught by a test, which is why
+  `AGENTS.md` rule 10 names it.
+- **Step 6 — the tip is part of the control (C1).** `ui/tips.rs` is one `catalogue!` invocation: the enum, `ALL` and `tip()` are
+  generated from it, and `TIPS` no longer exists. The transcription is **proved rather than trusted**: all 67 entries' title, what and
+  shortcut were compared string for string against the old four lists (67 before, 67 after, zero mismatches, each sentence once in the
+  file). Five positional tests are gone (`ALL[15]`, `ALL[22]`, `ALL[40..49]`, `ALL[49..]`, three `len() == 67` pins) and what replaced
+  them pins content and relations: no duplicate, every entry answers, every knob slot names its own control, every card key names its
+  document. `ALL` is now a `&'static [Control]`, which is why two loops bind `&control`. The harness before/after check is repeatable:
+  the generator and the verifier are recorded in this session's scratch, and the acceptance is the diff showing only moves.
+- **Step 5 — the harness (I8).** `tests/common/mod.rs` now owns `screen()`, `design_screen()`, `run_frame`, `run_on`, `run_in`, `click`,
+  `click_with`, `click_in`, `press`, `release` and a `pub` `painted_text`. No test file assembles a `RawInput` any more, and none
+  declares its own window: the last `RawInput {` in `tests/` is inside `common`. Six commits, one per group of files, gates green
+  between each (85 targets, clippy `-D warnings`, `fmt --check`, `guide: ok`; no assertion changed, and every file's test count is
+  the same before and after).
+  **Step 5.3 — which window each file declares, which was the accident worth recording.** The plan's audit said "980×560 in twelve
+  files and 980×670 in seven"; counted against the tree it was **nine at 560, eleven at the design size, one built as a `RawInput`**:
+  560 — `clear_live`, `dismiss_live`, `modal_live`, `notice_live`, `save_live`, `selection_live`, `settings_live`,
+  `step_mode_live`, `tips_live`; 980×670 as a literal — `device_card_live`, `devices_live`, `displays_live`, `tape_live`,
+  `tape_symbols_live`; 980×670 via `theme::DESIGN_SIZE` — `drum_live`, `duplicate_live`, `grid_live`, `kits_live`, `learn_live`,
+  `playhead_live`; and `learn_highlight_live` returned a `RawInput` claiming to be a `screen()`. **Six more files spelled it
+  `window()`**: `keys_live`, `knob_live`, `live_edit`, `pickup_live`, `transport_live` at 560 and `perform_live` at **980×640**, a
+  third size with no comment saying why. Every one is now `common::screen` or `common::design_screen`, and `perform_live`'s extra
+  80 points are gone — its seven tests are green at 560, so the 640 was never load-bearing.
+  **Ruling:** a file that paints at the design size keeps a one-line `run` and `click` that pass `screen()` (aliased to
+  `design_screen`) into `common::run_frame`/`click_in`; `common` owns the frames, the file owns which window they are laid out in.
+  The alternative — putting the rect in every call site — is a hundred-line mechanical diff in each of eleven files for the same
+  meaning. Cost if wrong: a fourth geometry would arrive as another alias rather than as a new copy, and a reviewer counting
+  `fn click(` still sees twelve of them, one line each.
+  **Ruling:** `grid_live`'s click stays two frames rather than `common::click`'s three — the pointer arrives and presses in the same
+  frame, which is the press that file exists to survive. Cost if wrong: if egui's routing changed, that file would stop testing the
+  hazard it names; the doc comment beside it says so.
+  **What was left alone, deliberately:** the `Shape::Text` walkers that carry more than the words — a colour (`drum_live`), a
+  position (`displays_live`, `tape_live`, `transport_live`, `grid_live::texts`), a width (`notice_live`) — stay per-file because
+  `painted_text` answers the words alone. The five that were `painted_text` under another name (`banks_live::frame_text`,
+  `help_live::strings`, `grid_live::said`, `device_card_live::strings`, `kits_live::said`, `settings_live`/`tips_live` copies) are
+  gone.
+
+### Branch review — a subagent that wrote none of it
+
+It read the six-commit diff against this plan and `AGENTS.md`. Verdict **Yes, with fixes**: two Important, eleven Minor. What was done:
+
+- **Important — `Drum::index()` became a scan on the audio path.** Step 1 made it `ALL.iter().position(..)`, which is read twice a
+  block inside `render`, once per triggered voice and on every `hit()`: 32 linear searches per block where there had been a
+  comparison. The plan's own Review focus 4 forbids it, and `tests/no_alloc.rs` cannot see a scan, so the suite was green either
+  way. `Drum` is now `#[repr(u8)]` and `index()` is `self as usize`. That does make the discriminants and `ALL` two lists, so
+  `the_voice_bits_are_the_saved_layout` is the binding: it asserts each voice's bit in `ALL` order and fails on a reorder — the
+  check that already caught `Snare is not bit 1` when this was mutation-tested. **Ruling:** implicit discriminants rather than
+  sixteen `= n` values, because the test pins the numbers in values already and an explicit column would be a third list for the
+  same fact.
+- **Important — `Scale`'s saved number was unfalsifiable.** `scale.index()` is the position in the same `ALL` the round-trip test
+  walked, so swapping `Major` and `Minor` — the most plausible hand-edit — would have passed and silently re-meant every saved
+  song's scale. `the_saved_scale_numbers_do_not_move` pins all six in values, the shape `Waveform` and `Drum` use.
+- **Minors fixed:** the doubled doc block left in `settings_live.rs`; `every_theme_is_derived_from_its_row` renamed to
+  `every_theme_has_exactly_one_row` with the doc its body earns; `ROWS`' now-false positional clause.
+- **Minors recorded, not fixed:** seven dead `assert_eq!(…index(), index…)` lines remain in the files step 1 touched (each
+  unfalsifiable now, and deleting them is one line each for a session that is already there); `tips.rs` still has two positional
+  assertions where the plan asked for relations (`for_knob(*knob) == ALL[index]`), which a follow-up should turn into
+  `for_knob(Knob::Waveform) == Control::Waveform`; `raised_face`'s doc names the kit browser while the tighter call is the device
+  card's colour list; `tape.rs`'s tempo stepper and `ui/mod.rs`'s `paint_switch` still hand-paint the slab (the audit's eighth
+  site) — the second takes a palette, so it wants a `raised_face_in(p, …)` variant rather than a silent mismatch; a retained
+  comment in `transport.rs` still names `panel_raised` where `key_ring` now uses `lit_ink`; the macro's own doc claims `ALL`'s
+  order is the help card's and that `index()` answers a position — `ui/help.rs` lists no controls and `Control` has no `index()`;
+  and the duplicate check in the new tips test cannot fail (a repeated entry would be a duplicated variant, which does not
+  compile), so it is a spelling guard rather than a test.
+- **The review confirmed the claims that mattered**: all 67 tips compared entry for entry (same controls, order, strings and doc
+  comments), all seven card faces and both key painters pixel-identical, `persist.rs` untouched with `SAVE_VERSION` still 14, and
+  nothing smuggled in.
+
+### The second branch review — step 5, on the same branch
+
+The first review covered steps 1–4 and 6; step 5 landed afterwards, so the branch went back to a reviewer that wrote none of it,
+with the whole `148ce7b..2b1b836` diff, this plan, `AGENTS.md` and the ledger. Verdict **Yes, with fixes**: no Critical, two
+Important, nine Minor. It confirmed by hand what the executor had claimed: no test file builds a `RawInput` (`common` is the only
+file that does), no test file declares a window, exactly two `#[test]` lines moved on the whole branch (both recorded), every
+`assert*` change sits in steps 1/2/3/6, the hover conversions only add settling frames, `grid_live`'s two frames are the two it
+had, `perform_live` at 560 moves no threshold, and every `common` helper has a caller outside the module.
+
+What was done, in one commit on top:
+
+- **Important — `duplicate_live`'s click was `common::click_in` written out again.** Its body is now that one call; the reviewer
+  was right that this one did not even differ by a rect.
+- **Important — two shadows of `common` names that differed only by the window.** `learn_live` declared a `run_on` meaning "at
+  670" beside `common::run_on` meaning "at 560"; it now calls `run_in(&ctx, screen(), …)` and declares nothing. `drum_live`'s
+  `click_with` is `click_at_design`, which says which window it is. **Ruling:** a file's one-line `run`/`click` stays (the step-5
+  ruling above), but a file may not re-use a `common` name to do it, because the name is the only thing that would have told a
+  reader which window they were in.
+- **Minors fixed:** `selection_live` called `run_in` with `common::screen`, which is `run_on`; `banks_live::frame_text` is gone
+  and its caller reads `painted_text`; `theme`'s `ROWS` doc and `raised_face`'s doc now say what the code does, and the device
+  card's list corner is `theme::LIST_CORNER` rather than a bare `4.0`; `transport`'s ring comment says `lit_ink`, which is what
+  `key_ring` uses; the drums test no longer names an `expect` that step 1's fix deleted; `tips`' macro doc no longer claims an
+  order the help card reads or an `index()` that does not exist; its last two positional assertions are relations, one of them
+  turned into "no two knobs share a control"; and `common::hover` goes through `run_frame_at`, so a frame is built in one place.
+- **Minors recorded, not fixed:** the seven dead `assert_eq!(…index(), index…)` lines from step 1 (each unfalsifiable now, and
+  each a one-line delete in a file this step did not otherwise touch); `tape.rs`'s tempo stepper and `ui/mod.rs`'s `paint_switch`
+  still hand-paint the slab, the second needing a `raised_face_in(p, …)` variant so it can take a palette; and the duplicate
+  check in the new tips test cannot fail as written, so it guards the spelling rather than a behaviour.
+- **Ruling, not a fix:** `common::hover`'s own `screen` parameter stays a parameter rather than a fifth frame helper, because the
+  window it hovers is the caller's (the device card and the kit browser hover at the design size) and folding it into a
+  module-level choice is the geometry duplication this step deleted.

@@ -714,7 +714,9 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
     };
     knob::knob(
         &mut volume_ui,
-        egui::Id::unique(("knob", 7)),
+        // A name, not `Knob::ALL.len()`: an eighth tone knob would take slot 7 and collide with VOLUME's drag id, which
+        // `AGENTS.md` counts as behaviour.
+        egui::Id::unique(("knob", "volume")),
         "",
         volume_target,
         volume_rect.width(),

@@ -10,6 +10,7 @@ use std::sync::atomic::Ordering;
 use acid_app::device::{DeviceKind, Scheme};
 use acid_app::knobs::Knob;
 use acid_app::state::SharedState;
+use acid_app::ui::PanelState;
 use acid_app::ui::dispatch::{self, Handled, KeyPress};
 use acid_app::ui::drum_panel::{self, Dial, DrumKey};
 use acid_app::ui::layout::{layout, scale};
@@ -17,19 +18,16 @@ use acid_app::ui::shortcuts::Shortcut;
 use acid_app::ui::strip::StripCell;
 use acid_app::ui::theme::{self, DESIGN_SIZE};
 use acid_app::ui::tips;
-use acid_app::ui::{PanelState, draw_panel};
 use acid_core::bank::PatternBank;
 use acid_core::drums::{Drum, FilterKind, KitVoice};
 use acid_core::pattern::{Grid, Pattern, Step};
 use acid_core::pitch::Pitch;
-use eframe::egui::{
-    self, Context, Event, FullOutput, Key, Modifiers, PointerButton, Pos2, RawInput, Rect, Shape,
-    vec2,
-};
+use eframe::egui::{self, Context, Event, FullOutput, Key, Modifiers, Pos2, Rect, Shape, vec2};
 
-fn screen() -> Rect {
-    Rect::from_min_size(Pos2::ZERO, DESIGN_SIZE)
-}
+mod common;
+use common::*;
+// This file's window is the design size: the grid's behaviour is its geometry, and it is read off the picture.
+use common::design_screen as screen;
 
 fn run(
     ctx: &Context,
@@ -38,37 +36,12 @@ fn run(
     shared: &SharedState,
     events: Vec<Event>,
 ) -> FullOutput {
-    let input = RawInput {
-        screen_rect: Some(screen_rect),
-        events,
-        ..Default::default()
-    };
-    let mut output = ctx.run_ui(input, |ui| draw_panel(panel, shared, ui));
-    output.textures_delta.clear();
-    output
+    run_frame(ctx, screen_rect, panel, shared, events)
 }
 
 /// A frame with nothing happening — the warm-up every first hit needs, and a way to paint a state.
 fn paint(ctx: &Context, panel: &mut PanelState, shared: &SharedState) -> FullOutput {
     run(ctx, screen(), panel, shared, vec![])
-}
-
-fn press(at: Pos2, modifiers: Modifiers) -> Event {
-    Event::PointerButton {
-        pos: at,
-        button: PointerButton::Primary,
-        pressed: true,
-        modifiers,
-    }
-}
-
-fn release(at: Pos2) -> Event {
-    Event::PointerButton {
-        pos: at,
-        button: PointerButton::Primary,
-        pressed: false,
-        modifiers: Modifiers::default(),
-    }
 }
 
 fn key_press(key: Key, modifiers: Modifiers) -> Event {
@@ -130,19 +103,16 @@ fn voice_press(
     handled
 }
 
-/// A settled pointer, a press and a release — three frames, because a widget must exist before it is hit.
-fn click(ctx: &Context, panel: &mut PanelState, shared: &SharedState, at: Pos2, mods: Modifiers) {
-    run(
-        ctx,
-        screen(),
-        panel,
-        shared,
-        vec![Event::PointerMoved(at), Event::ModifiersChanged(mods)],
-    );
-    run(ctx, screen(), panel, shared, vec![press(at, mods)]);
-    run(ctx, screen(), panel, shared, vec![release(at)]);
+/// A settled pointer, a press and a release at the design size: the click `common` drives, at the window the grid is drawn in.
+fn click_at_design(
+    ctx: &Context,
+    panel: &mut PanelState,
+    shared: &SharedState,
+    at: Pos2,
+    mods: Modifiers,
+) {
+    click_in(ctx, screen(), panel, shared, at, mods);
 }
-
 /// The panel showing one drum device: `main` fills the strip from the rack, so this is the same mirror it would fill.
 fn drum_panel_state() -> PanelState {
     let mut panel = PanelState::default();
@@ -254,10 +224,6 @@ fn fill_at(filled: &[(Rect, egui::Color32)], rect: Rect) -> Option<egui::Color32
         .map(|(_, colour)| *colour)
 }
 
-fn said(output: &FullOutput) -> Vec<String> {
-    texts(output).into_iter().map(|(text, _)| text).collect()
-}
-
 #[test]
 fn the_face_names_the_kit_it_plays() {
     // A drum machine is born on the `Init` kit, which has no samples: a face that never says the kit's name reads as a broken
@@ -266,7 +232,7 @@ fn the_face_names_the_kit_it_plays() {
     let shared = SharedState::new();
     let mut panel = drum_panel_state();
 
-    let painted = said(&paint(&ctx, &mut panel, &shared));
+    let painted = painted_text(&paint(&ctx, &mut panel, &shared));
     assert!(
         painted.iter().any(|text| text == "KIT Init"),
         "a fresh drum machine does not say which kit it has: {painted:?}"
@@ -278,7 +244,7 @@ fn the_face_names_the_kit_it_plays() {
         .expect("the first factory kit");
     let name = kit.name.clone();
     shared.adopt_kit(kit);
-    let painted = said(&paint(&ctx, &mut panel, &shared));
+    let painted = painted_text(&paint(&ctx, &mut panel, &shared));
     assert!(
         painted.iter().any(|text| *text == format!("KIT {name}")),
         "the face does not name the kit it plays: {painted:?}"
@@ -327,7 +293,7 @@ fn the_grid_has_sixteen_labelled_rows_and_sixteen_cells() {
     let ctx = Context::default();
     let shared = SharedState::new();
     let mut panel = drum_panel_state();
-    let painted = said(&paint(&ctx, &mut panel, &shared));
+    let painted = painted_text(&paint(&ctx, &mut panel, &shared));
     for drum in Drum::ALL {
         let wanted = if drum == panel.drum.selected { 2 } else { 1 };
         let count = painted.iter().filter(|text| *text == drum.label()).count();
@@ -345,7 +311,7 @@ fn a_click_arms_a_voice_on_a_step() {
     let mut panel = drum_panel_state();
     let l = layout(screen());
 
-    click(
+    click_at_design(
         &ctx,
         &mut panel,
         &shared,
@@ -370,7 +336,7 @@ fn a_shift_click_accents_it() {
         ..Modifiers::default()
     };
 
-    click(
+    click_at_design(
         &ctx,
         &mut panel,
         &shared,
@@ -398,7 +364,7 @@ fn clicking_a_voices_label_selects_without_sounding_it() {
     let l = layout(screen());
     shared.take_audition();
 
-    click(
+    click_at_design(
         &ctx,
         &mut panel,
         &shared,
@@ -414,7 +380,7 @@ fn clicking_a_voices_label_selects_without_sounding_it() {
     );
 
     // A `SHIFT`-click is still the mute: a mute is not a sound, and neither is a selection.
-    click(
+    click_at_design(
         &ctx,
         &mut panel,
         &shared,
@@ -436,7 +402,7 @@ fn clicking_a_label_selects_that_voice_for_the_knobs() {
     kit.voices[Drum::Clap.index()].cutoff = 0.25;
     shared.set_kit(Arc::new(kit));
 
-    click(
+    click_at_design(
         &ctx,
         &mut panel,
         &shared,
@@ -464,7 +430,7 @@ fn clicking_a_label_selects_that_voice_for_the_knobs() {
     );
 
     // The caption over the dials says the same thing the row does.
-    let painted = said(&paint(&ctx, &mut panel, &shared));
+    let painted = painted_text(&paint(&ctx, &mut panel, &shared));
     assert!(
         painted.iter().filter(|text| *text == "CLAP").count() >= 2,
         "the voice is named over the knobs as well as on its row: {painted:?}"
@@ -495,7 +461,7 @@ fn a_shift_click_on_a_label_mutes_the_row_and_the_mask() {
         "an accented strike is the accent before the mute"
     );
 
-    click(
+    click_at_design(
         &ctx,
         &mut panel,
         &shared,
@@ -648,7 +614,7 @@ fn a_click_lands_on_the_step_under_the_pointer_while_the_line_runs() {
     engine_step.hit(Drum::Kick, false);
     shared.set_step(3, engine_step);
 
-    click(
+    click_at_design(
         &ctx,
         &mut panel,
         &shared,
@@ -834,7 +800,7 @@ fn a_learn_in_progress_turns_no_drum_dial() {
         vec![release(attack - vec2(0.0, 24.0))],
     );
     // The filter key is the other voice edit on that face, and it copies a factory kit for the same reason.
-    click(
+    click_at_design(
         &ctx,
         &mut panel,
         &shared,
@@ -907,7 +873,7 @@ fn the_filter_key_sets_the_voices_filter() {
     let mut panel = drum_panel_state();
     let l = layout(screen());
 
-    click(
+    click_at_design(
         &ctx,
         &mut panel,
         &shared,
@@ -919,7 +885,7 @@ fn the_filter_key_sets_the_voices_filter() {
         FilterKind::Band
     );
 
-    click(
+    click_at_design(
         &ctx,
         &mut panel,
         &shared,
@@ -931,7 +897,7 @@ fn the_filter_key_sets_the_voices_filter() {
         FilterKind::High
     );
     // The key prints its three faces, each on its own segment.
-    let painted = said(&paint(&ctx, &mut panel, &shared));
+    let painted = painted_text(&paint(&ctx, &mut panel, &shared));
     for kind in FilterKind::ALL {
         assert!(
             painted.iter().any(|text| text == kind.label()),
@@ -977,7 +943,7 @@ fn l_b_and_p_choose_the_filter_side() {
     let ctx = Context::default();
     let mut clicked = drum_panel_state();
     clicked.drum.selected = Drum::Snare;
-    click(
+    click_at_design(
         &ctx,
         &mut clicked,
         &shared,
@@ -1024,7 +990,7 @@ fn the_hit_key_auditions_the_selected_voice() {
     panel.drum.selected = Drum::Snare;
     let l = layout(screen());
 
-    click(
+    click_at_design(
         &ctx,
         &mut panel,
         &shared,
@@ -1046,7 +1012,7 @@ fn a_drum_device_does_not_draw_the_303_rows() {
     shared.cutoff.set(0.2);
     let mut panel = drum_panel_state();
 
-    let painted = said(&paint(&ctx, &mut panel, &shared));
+    let painted = painted_text(&paint(&ctx, &mut panel, &shared));
     for gone in ["OCT -", "OCT +", "RANDOM", "CLEAR", "ENV MOD", "ACCENT"] {
         assert!(
             !painted.iter().any(|text| text == gone),
@@ -1069,7 +1035,7 @@ fn a_drum_device_does_not_draw_the_303_rows() {
 
     // The acid face still draws them, so this is a branch and not a removal.
     let mut acid = acid_panel_state();
-    let painted = said(&paint(&ctx, &mut acid, &shared));
+    let painted = painted_text(&paint(&ctx, &mut acid, &shared));
     assert!(painted.iter().any(|text| text == "ENV MOD"));
     assert!(painted.iter().any(|text| text == "RANDOM"));
     assert_eq!(
@@ -1795,7 +1761,7 @@ fn the_keyboard_and_the_pointer_write_the_same_step() {
         let mut panel = drum_panel_state();
         // The first frame loads the editor slot; a click lands on a settled frame.
         paint(&ctx, &mut panel, &shared);
-        click(
+        click_at_design(
             &ctx,
             &mut panel,
             &shared,
@@ -2040,24 +2006,7 @@ fn every_drum_control_explains_itself() {
         let shared = SharedState::new();
         let mut panel = drum_panel_state();
         panel.tooltips = tooltips;
-        let mut seen: Vec<String> = Vec::new();
-        for step in 0..5 {
-            let events = if step == 0 {
-                vec![Event::PointerMoved(at)]
-            } else {
-                Vec::new()
-            };
-            let input = RawInput {
-                screen_rect: Some(screen()),
-                time: Some(f64::from(step)),
-                events,
-                ..Default::default()
-            };
-            let mut output = ctx.run_ui(input, |ui| draw_panel(&mut panel, &shared, ui));
-            output.textures_delta.clear();
-            seen.extend(said(&output));
-        }
-        seen
+        common::hover(&ctx, &mut panel, &shared, screen(), at)
     };
 
     for (rect, control) in cases {

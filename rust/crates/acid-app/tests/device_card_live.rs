@@ -7,49 +7,21 @@ use acid_app::ui::layout::{layout, strip_cells};
 mod common;
 use acid_app::ui::strip::{StripCell, caret_rect};
 use acid_app::ui::tips;
-use acid_app::ui::{PanelState, device_card, dispatch, draw_panel};
-use eframe::egui::{
-    Context, Event, FullOutput, Key, Modifiers, PointerButton, Pos2, RawInput, Rect, vec2,
-};
+use acid_app::ui::{PanelState, device_card, dispatch};
+use eframe::egui::{Context, Event, FullOutput, Key, Modifiers, Pos2, Rect, vec2};
 
-fn screen() -> Rect {
-    Rect::from_min_size(Pos2::ZERO, vec2(980.0, 670.0))
-}
+use common::*;
+// This file's window is the design size: the card is drawn at it.
+use common::design_screen as screen;
 
+/// One frame at this file's window, answering everything it painted: the card's colours are read back off the paint.
 fn run(
     ctx: &Context,
     panel: &mut PanelState,
     shared: &SharedState,
     events: Vec<Event>,
 ) -> FullOutput {
-    let input = RawInput {
-        screen_rect: Some(screen()),
-        events,
-        ..Default::default()
-    };
-    let mut output = ctx.run_ui(input, |ui| draw_panel(panel, shared, ui));
-    output.textures_delta.clear();
-    output
-}
-
-/// Every line of text the frame drew, in paint order. Copied from `settings_live.rs`, which needs it for the same reason:
-/// a card's own words are part of what it says, and `CONFIRM?` is the only feedback the first REMOVE click gives.
-fn strings(output: &FullOutput) -> Vec<String> {
-    use eframe::egui::Shape;
-
-    fn walk(shape: &Shape, said: &mut Vec<String>) {
-        match shape {
-            Shape::Text(text) => said.push(text.galley.text().to_string()),
-            Shape::Vec(shapes) => shapes.iter().for_each(|shape| walk(shape, said)),
-            _ => {}
-        }
-    }
-
-    let mut said = Vec::new();
-    for clipped in &output.shapes {
-        walk(&clipped.shape, &mut said);
-    }
-    said
+    run_frame(ctx, screen(), panel, shared, events)
 }
 
 /// The fill of the smallest shape drawn that covers `bounds` — how a surface's colour is read back off the paint.
@@ -84,15 +56,7 @@ fn fill_around(output: &FullOutput, bounds: Rect) -> Option<eframe::egui::Color3
 
 /// Three frames, as `tests/devices_live.rs` does it: move, press, release. A click is never one frame in egui.
 fn click(ctx: &Context, panel: &mut PanelState, shared: &SharedState, at: Pos2) {
-    let button = |pressed: bool| Event::PointerButton {
-        pos: at,
-        button: PointerButton::Primary,
-        pressed,
-        modifiers: Modifiers::default(),
-    };
-    run(ctx, panel, shared, vec![Event::PointerMoved(at)]);
-    run(ctx, panel, shared, vec![button(true)]);
-    run(ctx, panel, shared, vec![button(false)]);
+    click_in(ctx, screen(), panel, shared, at, Modifiers::default());
 }
 
 fn two_device_panel() -> PanelState {
@@ -859,13 +823,13 @@ fn the_armed_remove_key_says_so() {
     let mut panel = two_device_panel();
     panel.device_card.open = Some(0);
     let ctx = Context::default();
-    let before = strings(&run(&ctx, &mut panel, &state, vec![]));
+    let before = painted_text(&run(&ctx, &mut panel, &state, vec![]));
     assert!(before.iter().any(|said| said == "REMOVE"), "{before:?}");
     assert!(!before.iter().any(|said| said == "CONFIRM?"), "{before:?}");
 
     let rows = card_rows(&panel);
     click(&ctx, &mut panel, &state, rows.remove.center());
-    let armed = strings(&run(&ctx, &mut panel, &state, vec![]));
+    let armed = painted_text(&run(&ctx, &mut panel, &state, vec![]));
     assert!(armed.iter().any(|said| said == "CONFIRM?"), "{armed:?}");
 }
 
@@ -921,7 +885,7 @@ fn the_picker_offers_every_kind_and_no_longer_apologises() {
         "one row per kind, derived from the catalogue"
     );
 
-    let said = strings(&output).join(" ");
+    let said = painted_text(&output).join(" ");
     assert!(said.contains("ACID"), "every kind is named: {said}");
     assert!(
         !said.contains("NOT SAVED"),
@@ -1059,7 +1023,7 @@ fn the_colour_key_names_the_theme_the_device_wears() {
     panel.device_card.open = Some(0);
     panel.device_card.scheme = Scheme::Black;
     let ctx = Context::default();
-    let said = strings(&run(&ctx, &mut panel, &state, vec![])).join(" ");
+    let said = painted_text(&run(&ctx, &mut panel, &state, vec![])).join(" ");
     assert!(said.contains("COLOUR"), "the row needs its caption: {said}");
     assert!(
         said.contains("BLACK"),
@@ -1069,7 +1033,7 @@ fn the_colour_key_names_the_theme_the_device_wears() {
     // And the caption follows the device, not a fixed word.
     panel.device_request = None;
     panel.device_card.scheme = Scheme::AmbientMoss;
-    let said = strings(&run(&ctx, &mut panel, &state, vec![])).join(" ");
+    let said = painted_text(&run(&ctx, &mut panel, &state, vec![])).join(" ");
     assert!(
         said.contains("AMBIENT MOSS"),
         "the key prints the theme the device is on: {said}"

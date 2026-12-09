@@ -13,13 +13,15 @@ fn render(wave: Waveform, hz: f32, sr: f32, n: usize) -> Vec<f32> {
 fn the_catalogue_lists_every_wave_once_and_round_trips() {
     assert_eq!(Waveform::ALL.len(), 4);
     for (index, wave) in Waveform::ALL.iter().enumerate() {
-        assert_eq!(wave.index(), index, "{wave:?} has the wrong slot");
         assert_eq!(Waveform::from_index(index), *wave);
         assert!(wave.name().is_ascii(), "{wave:?}");
     }
-    // The first two keep the meanings an older save file already had.
-    assert_eq!(Waveform::ALL[0], Waveform::Saw);
-    assert_eq!(Waveform::ALL[1], Waveform::Square);
+    // The number is the save file's — `Knobs::waveform` stores it — so it is pinned as a value rather than counted from the
+    // position it is compared with, which `index()` now derives and a loop over `ALL` can no longer test.
+    assert_eq!(Waveform::Saw.index(), 0);
+    assert_eq!(Waveform::Square.index(), 1);
+    assert_eq!(Waveform::Sine.index(), 2);
+    assert_eq!(Waveform::Triangle.index(), 3);
 }
 
 #[test]

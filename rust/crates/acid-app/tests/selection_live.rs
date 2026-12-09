@@ -2,73 +2,19 @@
 //! selection.
 
 use acid_app::state::SharedState;
+use acid_app::ui::PanelState;
 use acid_app::ui::layout::{layout, step_cells};
-use acid_app::ui::{PanelState, draw_panel};
 use acid_core::pattern::{Grid, Step};
 use acid_core::pitch::Pitch;
-use eframe::egui::{self, Context, Event, Modifiers, PointerButton, Pos2, RawInput, Rect, vec2};
+use eframe::egui::{Context, Event, Modifiers, Pos2, vec2};
 
-fn screen() -> Rect {
-    Rect::from_min_size(Pos2::ZERO, vec2(980.0, 560.0))
-}
-
-fn run_on(
-    ctx: &Context,
-    screen_rect: Rect,
-    panel: &mut PanelState,
-    shared: &SharedState,
-    events: Vec<Event>,
-) {
-    let input = RawInput {
-        screen_rect: Some(screen_rect),
-        events,
-        ..Default::default()
-    };
-    let mut output = ctx.run_ui(input, |ui| draw_panel(panel, shared, ui));
-    output.textures_delta.clear();
-}
+mod common;
+use common::*;
 
 /// Centre of step `index`'s cell, in window coordinates.
 fn step_centre(index: usize) -> Pos2 {
     let cells = step_cells(layout(screen()).steps, Grid::Sixteenth.steps_per_bar());
     cells[index].center()
-}
-
-fn press(at: Pos2, modifiers: Modifiers) -> Event {
-    Event::PointerButton {
-        pos: at,
-        button: PointerButton::Primary,
-        pressed: true,
-        modifiers,
-    }
-}
-
-fn release(at: Pos2) -> Event {
-    Event::PointerButton {
-        pos: at,
-        button: PointerButton::Primary,
-        pressed: false,
-        modifiers: Modifiers::default(),
-    }
-}
-
-/// A settled pointer, a press and a release — three frames, because a widget must exist before it is hit.
-fn click_with(
-    ctx: &Context,
-    panel: &mut PanelState,
-    shared: &SharedState,
-    at: Pos2,
-    mods: Modifiers,
-) {
-    run_on(
-        ctx,
-        screen(),
-        panel,
-        shared,
-        vec![Event::PointerMoved(at), Event::ModifiersChanged(mods)],
-    );
-    run_on(ctx, screen(), panel, shared, vec![press(at, mods)]);
-    run_on(ctx, screen(), panel, shared, vec![release(at)]);
 }
 
 fn lit_shared() -> std::sync::Arc<SharedState> {
@@ -139,30 +85,21 @@ fn dragging_a_rest_selects_it_and_brings_it_in() {
     };
 
     let at = step_centre(3);
+    run_on(&ctx, &mut panel, &shared, vec![Event::PointerMoved(at)]);
     run_on(
         &ctx,
-        screen(),
-        &mut panel,
-        &shared,
-        vec![Event::PointerMoved(at)],
-    );
-    run_on(
-        &ctx,
-        screen(),
         &mut panel,
         &shared,
         vec![press(at, Modifiers::default())],
     );
     run_on(
         &ctx,
-        screen(),
         &mut panel,
         &shared,
         vec![Event::PointerMoved(at - vec2(0.0, 24.0))],
     );
     run_on(
         &ctx,
-        screen(),
         &mut panel,
         &shared,
         vec![release(at - vec2(0.0, 24.0))],
@@ -222,16 +159,9 @@ fn a_held_modifier_edits_nothing_while_the_pointer_rests_on_a_step() {
         let before = shared.pattern().steps;
         let mut panel = PanelState::default();
         let at = step_centre(4);
+        run_on(&ctx, &mut panel, &shared, vec![Event::PointerMoved(at)]);
         run_on(
             &ctx,
-            screen(),
-            &mut panel,
-            &shared,
-            vec![Event::PointerMoved(at)],
-        );
-        run_on(
-            &ctx,
-            screen(),
             &mut panel,
             &shared,
             vec![Event::ModifiersChanged(mods)],
@@ -239,8 +169,8 @@ fn a_held_modifier_edits_nothing_while_the_pointer_rests_on_a_step() {
         // Two more frames, so the modifier is down for three frames in all. Three is the point: an
         // implementation that edits once per frame leaves the steps edited, where two toggles would cancel
         // out and hide the bug.
-        run_on(&ctx, screen(), &mut panel, &shared, vec![]);
-        run_on(&ctx, screen(), &mut panel, &shared, vec![]);
+        run_on(&ctx, &mut panel, &shared, vec![]);
+        run_on(&ctx, &mut panel, &shared, vec![]);
         assert_eq!(
             shared.pattern().steps,
             before,

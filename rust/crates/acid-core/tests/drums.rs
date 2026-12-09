@@ -1045,3 +1045,37 @@ fn a_start_strikes_rather_than_gliding_from_the_previous_run() {
         "the first note of the run was struck at its own pitch, not glided from the last step of the one before: {first} Hz"
     );
 }
+
+/// The sixteen bits are the save file's layout: a step's `hits` and `accents` are masks over them, and the mute mask is a
+/// third. Pinned **in values**, not counted from `ALL` — an order is a format contract here, so a reorder without a format
+/// change must fail loudly instead of quietly re-meaning every pattern a player has saved.
+#[test]
+fn the_voice_bits_are_the_saved_layout() {
+    let saved = [
+        (Drum::Kick, 0),
+        (Drum::Snare, 1),
+        (Drum::Rim, 2),
+        (Drum::Clap, 3),
+        (Drum::ClosedHat, 4),
+        (Drum::OpenHat, 5),
+        (Drum::LowTom, 6),
+        (Drum::MidTom, 7),
+        (Drum::HighTom, 8),
+        (Drum::Crash, 9),
+        (Drum::Ride, 10),
+        (Drum::Cowbell, 11),
+        (Drum::LowConga, 12),
+        (Drum::HighConga, 13),
+        (Drum::Clave, 14),
+        (Drum::Shaker, 15),
+    ];
+    for (drum, bit) in saved {
+        assert_eq!(drum.bit(), 1 << bit, "{drum:?} is not bit {bit}");
+    }
+    // And the catalogue is the same sixteen in the same order, which is what makes `index()` a derivation rather than a
+    // second list: if these two ever disagree, one of them is wrong and that test is what fires, because `index()` is the discriminant itself.
+    assert_eq!(Drum::ALL.len(), saved.len());
+    for (drum, (named, _)) in Drum::ALL.iter().zip(saved) {
+        assert_eq!(*drum, named, "ALL and the saved layout disagree");
+    }
+}

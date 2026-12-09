@@ -202,7 +202,6 @@ fn key_key(
         // light from. A key lit by a state it does not drive would be the face telling the player it did something.
         TapeKey::Stop | TapeKey::Back | TapeKey::Forward | TapeKey::Record => false,
     };
-    let face = if lit { p.panel_raised } else { p.key_face };
     let ink = if !key.wired() {
         p.silkscreen_dim
     } else if lit {
@@ -211,21 +210,10 @@ fn key_key(
         p.silkscreen
     };
     let painter = ui.painter();
-    painter.rect_filled(rect, 3.0 * scale, face);
-    painter.rect_stroke(
-        rect,
-        3.0 * scale,
-        p.silkscreen_stroke(scale),
-        StrokeKind::Inside,
-    );
+    theme::key_face(painter, rect, scale, lit, p);
     symbol(painter, key, rect, ink);
     if response.hovered() {
-        painter.rect_stroke(
-            rect,
-            3.0 * scale,
-            Stroke::new(1.5 * scale, if lit { p.lit_ink } else { p.led_accent }),
-            StrokeKind::Inside,
-        );
+        theme::key_ring(painter, rect, scale, lit, p);
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
     response

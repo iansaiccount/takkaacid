@@ -43,15 +43,10 @@ impl Knob {
 
     /// Where this knob sits in [`Self::ALL`], and therefore in `PanelState::knobs`.
     pub fn index(self) -> usize {
-        match self {
-            Knob::Waveform => 0,
-            Knob::Tuning => 1,
-            Knob::Cutoff => 2,
-            Knob::Resonance => 3,
-            Knob::EnvMod => 4,
-            Knob::Decay => 5,
-            Knob::Accent => 6,
-        }
+        Self::ALL
+            .iter()
+            .position(|knob| *knob == self)
+            .expect("every knob is in ALL")
     }
 
     pub fn kind(self) -> Kind {

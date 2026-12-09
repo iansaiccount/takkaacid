@@ -2,48 +2,13 @@
 //! whether anything is unsaved.
 
 use acid_app::state::SharedState;
+use acid_app::ui::PanelState;
 use acid_app::ui::layout::layout;
 use acid_app::ui::switches::{self, Switch};
-use acid_app::ui::{PanelState, draw_panel};
-use eframe::egui::{Context, Event, Modifiers, PointerButton, Pos2, RawInput, Rect, vec2};
+use eframe::egui::{Context, Pos2, Rect, vec2};
 
-fn screen() -> Rect {
-    Rect::from_min_size(Pos2::ZERO, vec2(980.0, 560.0))
-}
-
-fn run_on(ctx: &Context, panel: &mut PanelState, shared: &SharedState, events: Vec<Event>) {
-    let input = RawInput {
-        screen_rect: Some(screen()),
-        events,
-        ..Default::default()
-    };
-    let mut output = ctx.run_ui(input, |ui| draw_panel(panel, shared, ui));
-    output.textures_delta.clear();
-}
-
-fn press(at: Pos2) -> Event {
-    Event::PointerButton {
-        pos: at,
-        button: PointerButton::Primary,
-        pressed: true,
-        modifiers: Modifiers::default(),
-    }
-}
-
-fn release(at: Pos2) -> Event {
-    Event::PointerButton {
-        pos: at,
-        button: PointerButton::Primary,
-        pressed: false,
-        modifiers: Modifiers::default(),
-    }
-}
-
-fn click(ctx: &Context, panel: &mut PanelState, shared: &SharedState, at: Pos2) {
-    run_on(ctx, panel, shared, vec![Event::PointerMoved(at)]);
-    run_on(ctx, panel, shared, vec![press(at)]);
-    run_on(ctx, panel, shared, vec![release(at)]);
-}
+mod common;
+use common::*;
 
 /// SAVE's key comes from the switches catalogue, so this test does not care how many cells the row has or where the key sits
 /// in it.
@@ -112,14 +77,7 @@ fn the_paste_key_asks_egui_for_a_paste() {
     let shared = SharedState::new();
     let mut panel = PanelState::default();
     let ctx = Context::default();
-    let input = RawInput {
-        screen_rect: Some(screen()),
-        events: vec![],
-        ..Default::default()
-    };
-    let mut output = ctx.run_ui(input, |ui| draw_panel(&mut panel, &shared, ui));
-    output.textures_delta.clear();
-
+    let mut output = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
     let at = switches::cell(layout(screen()).switches, Switch::Paste).center();
     let button = |pressed: bool| eframe::egui::Event::PointerButton {
         pos: at,
@@ -132,13 +90,7 @@ fn the_paste_key_asks_egui_for_a_paste() {
         vec![button(true)],
         vec![button(false)],
     ] {
-        let input = RawInput {
-            screen_rect: Some(screen()),
-            events,
-            ..Default::default()
-        };
-        output = ctx.run_ui(input, |ui| draw_panel(&mut panel, &shared, ui));
-        output.textures_delta.clear();
+        output = run_frame(&ctx, screen(), &mut panel, &shared, events);
     }
     let asked = output.viewport_output.values().any(|viewport| {
         viewport

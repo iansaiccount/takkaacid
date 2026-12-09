@@ -3,26 +3,18 @@
 
 use acid_app::state::SharedState;
 use acid_app::ui::layout::{layout, scale};
-use acid_app::ui::{PanelState, draw_panel, panel};
-use eframe::egui::{Context, Pos2, RawInput, Rect, vec2};
+use acid_app::ui::{PanelState, panel};
+use eframe::egui::Context;
 
-fn screen() -> Rect {
-    Rect::from_min_size(Pos2::ZERO, vec2(980.0, 560.0))
-}
-
-fn run_frame(ctx: &Context, panel: &mut PanelState, shared: &SharedState) {
-    let _ = frame(ctx, panel, shared);
-}
+mod common;
+use common::*;
 
 /// Paint one frame and answer every line it drew, with the width that line really took.
+///
+/// `painted_text` answers the words alone, which is what most tests need. A notice has to *fit* the band it lands in, so this
+/// file reads the width with it — one walker, a wider answer.
 fn frame(ctx: &Context, panel: &mut PanelState, shared: &SharedState) -> Vec<(String, f32)> {
-    let input = RawInput {
-        screen_rect: Some(screen()),
-        ..Default::default()
-    };
-    let mut output = ctx.run_ui(input, |ui| draw_panel(panel, shared, ui));
-    output.textures_delta.clear();
-    painted_lines(&output)
+    painted_lines(&run_frame(ctx, screen(), panel, shared, vec![]))
 }
 
 /// Every string egui drew this frame and how wide it was, so a test can assert on what the face says and on whether it
@@ -91,7 +83,7 @@ fn a_notice_survives_the_card_closing() {
     let mut panel = PanelState::default();
     panel.notify("saved Acid 2");
 
-    run_frame(&ctx, &mut panel, &shared);
+    run_on(&ctx, &mut panel, &shared, vec![]);
 
     assert_eq!(
         panel.notice_now(std::time::Instant::now()),
@@ -109,7 +101,7 @@ fn drawing_a_notice_changes_nothing_else() {
     panel.songs.name = Some("Acid 1".to_string());
     panel.notify("exported to /tmp/Acid 1.json");
 
-    run_frame(&ctx, &mut panel, &shared);
+    run_on(&ctx, &mut panel, &shared, vec![]);
 
     assert!(!panel.dirty, "saying something is not an edit");
     assert_eq!(panel.songs.request, None);
@@ -205,15 +197,7 @@ fn the_name_says_saved_or_unsaved_by_its_own_colour() {
 
     let painted = |panel: &mut PanelState, shared: &SharedState| {
         let ctx = Context::default();
-        let input = RawInput {
-            screen_rect: Some(screen()),
-            events: vec![],
-            ..Default::default()
-        };
-        let mut output = ctx.run_ui(input, |ui| {
-            draw_panel(panel, shared, ui);
-        });
-        output.textures_delta.clear();
+        let output = run_frame(&ctx, screen(), panel, shared, vec![]);
         let shapes: Vec<Shape> = output.shapes.iter().map(|c| c.shape.clone()).collect();
         let mut said = Vec::new();
         name_colour(&shapes, &mut said);
@@ -313,15 +297,7 @@ fn clicking_the_session_name_opens_the_bank_browser() {
 
     // A frame with events of its own: this file's `frame` helper publishes none, and a click is two events and two frames.
     let run = |panel: &mut PanelState, events: Vec<Event>| {
-        let input = RawInput {
-            screen_rect: Some(screen()),
-            events,
-            ..Default::default()
-        };
-        let mut out = ctx.run_ui(input, |ui| {
-            draw_panel(panel, &shared, ui);
-        });
-        out.textures_delta.clear();
+        drop(run_frame(&ctx, screen(), panel, &shared, events));
     };
     let click = |panel: &mut PanelState| {
         let at = label.center();

@@ -7,25 +7,20 @@
 use acid_app::device::{DeviceKind, Scheme, Transport};
 use acid_app::state::SharedState;
 use acid_app::ui::layout::{layout, step_cells};
-use acid_app::ui::{PanelState, draw_panel, drum_panel, strip::StripCell, theme};
+use acid_app::ui::{PanelState, drum_panel, strip::StripCell, theme};
 use acid_core::drums::Drum;
 use acid_core::pattern::{Grid, Pattern};
-use eframe::egui::{Color32, Context, FullOutput, Pos2, RawInput, Rect, Shape, vec2};
+use eframe::egui::{Color32, Context, FullOutput, Rect, Shape, vec2};
 use std::sync::Arc;
 
-fn screen() -> Rect {
-    Rect::from_min_size(Pos2::ZERO, acid_app::ui::theme::DESIGN_SIZE)
-}
+mod common;
+use common::*;
+// This file's window is the design size: both faces are read off the picture at the size a screenshot is taken at.
+use common::design_screen as screen;
 
+/// One frame with no events, answering everything it painted.
 fn paint(ctx: &Context, panel: &mut PanelState, shared: &SharedState) -> FullOutput {
-    let input = RawInput {
-        screen_rect: Some(screen()),
-        events: Vec::new(),
-        ..Default::default()
-    };
-    let mut output = ctx.run_ui(input, |ui| draw_panel(panel, shared, ui));
-    output.textures_delta.clear();
-    output
+    run_frame(ctx, screen(), panel, shared, Vec::new())
 }
 
 /// Every filled rectangle and circle, in paint order, with its colour. Order is the point: a wash drawn before the cells it
