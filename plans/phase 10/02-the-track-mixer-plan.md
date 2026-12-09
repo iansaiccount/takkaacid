@@ -1161,3 +1161,25 @@ git add -A && git commit -m "docs(guide): the mixer, its two sends, and the fold
     a default changed in one place fails the suite instead of quietly changing the sound of every song written before the mixer.
   - **The book did not move for Task 10**: the save file is not a page. `24-the-mixer.md` says the mix travels with the song and the
     rack in Task 11, and nothing in the guide claimed where a pan was kept before this round.
+
+- **Task 11 — the book and the ear.** Done. `docs/guide/src/24-the-mixer.md` is the page: the `MIX` swap, a strip control by
+  control, the fader being `VOLUME`, the pan law and its 3 dB trade, the two sends, `PRE`/`POST` with the mute sentence
+  (`Muting a strip stops it feeding a reverb; it does not empty one.`), the two reverbs with `SIZE`/`DAMP`/`PRE-DELAY`/`ON` and the
+  50 ms dying tail, the master and the linked limiter, the mono fold-down, and what is saved. `SUMMARY.md` lists it under *Making a
+  sound*; page 04's switch row went from "seven keys, five of them work" to eight and six, with `MIX` named; page 05's Escape ladder
+  gained the console as its last rung; page 18 points a rack's levels at the console; page 20 gained an **On the mixer** gesture
+  table, a paragraph of the console's words in "The words the panel prints", `MIX` in the key list, and the mix in both file rows.
+  `check.sh` pins `MIX`, `TRACK REVERB`, `GLOBAL REVERB`, `PRE`, `POST`, `MASTER`, the mute sentence, the fold-down's 6 dB and the
+  v14 promise.
+  **Two pictures, the documented way.** `switches.png` was stale from Task 8 (the row gained its eighth key) and was retaken first,
+  before anything was pressed, so `MIX` is unlit; `mixer.png` is new: a first run with a second `ACID` added through the picker, the
+  console up, `MIX` lit, the pointer parked at 1990,1390, the whole 1960 × 1340 window uncropped. `img/README.md` has both rows and
+  the session, including the first `mixer.png` attempt that was thrown away because it toggled a console that was already up.
+  **`EAR_TESTING.md`** gained "The mixer: does it move the sound it must not?" — eight checks, from a default session that must
+  sound unchanged, through the fader/knob identity, the pan, the track reverb's `SIZE`/`DAMP`/`PRE-DELAY` and its `ON` clearing the
+  tail, `PRE`/`POST` against the mute, the one global room, no clicks, and the master before the ceiling.
+  **The wishlist was already done** in the design commit `faa9aa1`: the master-fader entry left and the two new entries arrived, so
+  Task 11 changed nothing there.
+  **One check.sh slip, fixed rather than weakened:** the v14 promise was first pinned as a phrase that wrapped across two lines, and
+  the positive guards are per-file `grep -F`, not the flattened text the negative ones use — so the pin failed on a page that said
+  it. The pin is now the half of the sentence that sits on one line.

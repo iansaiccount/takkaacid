@@ -15,6 +15,7 @@
 - [The knobs](06-the-knobs.md)
 - [A starting patch](07-a-starting-patch.md)
 - [The drum machine](22-the-drum-machine.md)
+- [The mixer](24-the-mixer.md)
 
 # Part III — Writing and playing a line
 

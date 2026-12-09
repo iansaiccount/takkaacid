@@ -58,10 +58,11 @@ nothing for it to glide into.
 
 ![The switches](img/switches.png)
 
-Seven keys. Five of them work today: **`COPY`** and **`PASTE`** move the pattern through the clipboard
-([`21-copy-and-paste`](21-copy-and-paste.md)), **`SAVE`** writes the session to disk, **`BANKS`** opens the bank browser, and
-**`STEP`** turns on the mode where the computer keyboard types a line instead of playing it. The other two — **`BANK`** and
-**`PATTERN`** — are engraved and silent: there is nothing behind them yet, and the bank is moved from the keyboard or a
+Eight keys. Six of them work today: **`COPY`** and **`PASTE`** move the pattern through the clipboard
+([`21-copy-and-paste`](21-copy-and-paste.md)), **`SAVE`** writes the session to disk, **`BANKS`** opens the bank browser,
+**`STEP`** turns on the mode where the computer keyboard types a line instead of playing it, and **`MIX`** swaps the knobs,
+the performance row and the step keys for the mixing console ([`24-the-mixer`](24-the-mixer.md)). The other two — **`BANK`**
+and **`PATTERN`** — are engraved and silent: there is nothing behind them yet, and the bank is moved from the keyboard or a
 learned controller instead ([`11-the-bank`](11-the-bank.md)).
 
 ## The transport
