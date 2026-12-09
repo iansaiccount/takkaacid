@@ -28,12 +28,10 @@ impl Waveform {
 
     /// Where this wave sits in [`Self::ALL`]; the save file stores this number.
     pub fn index(self) -> usize {
-        match self {
-            Waveform::Saw => 0,
-            Waveform::Square => 1,
-            Waveform::Sine => 2,
-            Waveform::Triangle => 3,
-        }
+        Self::ALL
+            .iter()
+            .position(|wave| *wave == self)
+            .expect("every wave is in ALL")
     }
 
     /// The wave at `index`, clamped to the catalogue: a file from a newer build names a wave this one does not have, and

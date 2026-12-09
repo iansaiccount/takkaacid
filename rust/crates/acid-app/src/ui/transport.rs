@@ -130,15 +130,10 @@ impl Cell {
 
     /// Where the cell sits in the row.
     pub fn index(self) -> usize {
-        match self {
-            Cell::Reverse => 0,
-            Cell::TransposeDown => 1,
-            Cell::Readout => 2,
-            Cell::TransposeUp => 3,
-            Cell::Grid => 4,
-            Cell::GridWell => 5,
-            Cell::Learn => 6,
-        }
+        Self::ALL
+            .iter()
+            .position(|cell| *cell == self)
+            .expect("every cell is in ALL")
     }
 }
 

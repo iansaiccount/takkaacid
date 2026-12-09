@@ -31,14 +31,10 @@ impl Scale {
 
     /// Where this scale sits in [`Self::ALL`]; the save file stores this number.
     pub fn index(self) -> usize {
-        match self {
-            Scale::Chromatic => 0,
-            Scale::Major => 1,
-            Scale::Minor => 2,
-            Scale::Dorian => 3,
-            Scale::MinorPentatonic => 4,
-            Scale::MajorPentatonic => 5,
-        }
+        Self::ALL
+            .iter()
+            .position(|scale| *scale == self)
+            .expect("every scale is in ALL")
     }
 
     /// The scale at `index`, clamped: a file from a newer build names a scale this one lacks, and the last entry is

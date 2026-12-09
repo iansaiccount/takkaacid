@@ -64,24 +64,10 @@ impl Drum {
 
     /// Which bit of a step's `hits`/`accents` mask this voice is, and which row of the grid.
     pub fn index(self) -> usize {
-        match self {
-            Drum::Kick => 0,
-            Drum::Snare => 1,
-            Drum::Rim => 2,
-            Drum::Clap => 3,
-            Drum::ClosedHat => 4,
-            Drum::OpenHat => 5,
-            Drum::LowTom => 6,
-            Drum::MidTom => 7,
-            Drum::HighTom => 8,
-            Drum::Crash => 9,
-            Drum::Ride => 10,
-            Drum::Cowbell => 11,
-            Drum::LowConga => 12,
-            Drum::HighConga => 13,
-            Drum::Clave => 14,
-            Drum::Shaker => 15,
-        }
+        Self::ALL
+            .iter()
+            .position(|drum| *drum == self)
+            .expect("every drum is in ALL")
     }
 
     /// The bit this voice owns in a step's `hits`/`accents` mask — and in the mute mask, which counts the same sixteen
@@ -150,11 +136,10 @@ impl FilterKind {
     pub const ALL: [FilterKind; 3] = [FilterKind::Low, FilterKind::Band, FilterKind::High];
 
     pub fn index(self) -> usize {
-        match self {
-            FilterKind::Low => 0,
-            FilterKind::Band => 1,
-            FilterKind::High => 2,
-        }
+        Self::ALL
+            .iter()
+            .position(|kind| *kind == self)
+            .expect("every filter kind is in ALL")
     }
 
     pub fn label(self) -> &'static str {
