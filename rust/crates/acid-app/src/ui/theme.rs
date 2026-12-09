@@ -99,11 +99,24 @@ pub const LIST_CORNER: f32 = 4.0;
 /// palette, so a card that changed its corner had to be found in seven files. The device card's colour list sits at a tighter
 /// radius ([`LIST_CORNER`]) and says so at its call site.
 pub fn raised_face(painter: &egui::Painter, rect: egui::Rect, corner: f32, scale: f32) {
-    painter.rect_filled(rect, corner * scale, BLACK.panel_raised);
+    raised_face_in(painter, rect, corner, scale, &BLACK);
+}
+
+/// The same slab in a given palette. The switch row's keys wear the *device's* colours, so they cannot use the black face
+/// `raised_face` paints; they were a ninth copy of these two calls before this. One body, so the two cannot drift apart by a
+/// stroke or a radius.
+pub fn raised_face_in(
+    painter: &egui::Painter,
+    rect: egui::Rect,
+    corner: f32,
+    scale: f32,
+    p: &Palette,
+) {
+    painter.rect_filled(rect, corner * scale, p.panel_raised);
     painter.rect_stroke(
         rect,
         corner * scale,
-        BLACK.silkscreen_stroke(scale),
+        p.silkscreen_stroke(scale),
         egui::StrokeKind::Inside,
     );
 }

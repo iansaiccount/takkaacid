@@ -459,6 +459,23 @@ none of this work can appear in #25's diff as a deletion.
   assertion failed).
   **The book moved with it**: `12-songs-and-demos`' *Messages and the strip* now says a failed write says `could not save: …`
   and leaves the name amber, and `check.sh` pins the words so the sentence cannot quietly leave.
+- **The minors both branch reviews left open.** (1) The seven dead `assert_eq!(… .index(), index)` assertions: a position derived
+  from `ALL` cannot fail that, so five are gone from loops that test something else (`knobs`, `switches`, `drum_panel`, `drums` ×2
+  — each loop now iterates without an index) and two tests existed only for it and are deleted
+  (`transport::the_cells_are_numbered_and_drawn_in_order`, `perform::the_controls_are_numbered_and_drawn_in_order`; the geometry
+  tests beside them are the ones that say "drawn in order"). Three names lost "numbered" with the assertion. Every `index()` those
+  assertions were the last reader of still has a caller — the `cell`/`key_cell` functions index the layout with it.
+  (2) The last two hand-painted slabs are the theme's: the tempo stepper's keys are `theme::key_face(.., false, p)` and
+  `theme::key_ring(.., false, p)`, and `paint_switch` is `theme::raised_face_in(.., LIST_CORNER, .., p)` — the palette-taking
+  variant both reviews asked for, because the switch row wears the *device's* colours and `raised_face` paints the black face.
+  `raised_face` is that body with `&BLACK`, so there is one. No pixel moved: the numbers were read off both sides (4.0 with the
+  palette's `panel_raised` / `silkscreen_stroke` for the switch; 3.0, `key_face`, `silkscreen_stroke`, `1.5 * scale` and
+  `led_accent` for the stepper), so no screenshot was retaken — nothing on the face changed.
+  (3) The tips test's duplicate check could not fail — a repeated entry is a repeated variant, which does not compile — so it now
+  pins what the generation cannot state: no two of the 67 controls wear one title. Mutation check: `Tuning`'s title set to
+  `"ACCENT"` failed it with `"ACCENT" is two controls' title`. Its neighbour, "no two knobs share a control", was asking whether
+  each knob's control appears once in `ALL`, which is the generation again; it compares knob pairs now, and the mutation check
+  (`for_knob(Cutoff)` answering `Control::Tuning`) fails it.
 - **The branch review of steps 7–9 has not been done yet.** `AGENTS.md` does not let a PR open without it, so the branch is pushed
   and no pull request is open until a reviewer that wrote none of it has read it.
 - **The branch review of steps 7–9** (a subagent that wrote none of it; the whole `c940684..71538fb` diff against this plan and

@@ -227,13 +227,6 @@ mod tests {
     }
 
     #[test]
-    fn the_cells_are_numbered_and_drawn_in_order() {
-        for (index, cell) in Cell::ALL.iter().enumerate() {
-            assert_eq!(cell.index(), index, "{cell:?} has the wrong slot");
-        }
-    }
-
-    #[test]
     fn every_cell_is_inside_the_row_and_clear_of_its_neighbour() {
         let cells: Vec<Rect> = Cell::ALL.iter().map(|c| cell(area(), *c)).collect();
         assert!(

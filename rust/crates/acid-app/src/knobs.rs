@@ -146,10 +146,9 @@ mod tests {
     use acid_core::oscillator::Waveform;
 
     #[test]
-    fn every_knob_is_in_all_once_and_in_index_order() {
+    fn every_knob_is_in_all_once() {
         assert_eq!(Knob::ALL.len(), 7);
-        for (position, knob) in Knob::ALL.iter().enumerate() {
-            assert_eq!(knob.index(), position, "{knob:?} has the wrong slot");
+        for knob in Knob::ALL.iter() {
             assert_eq!(
                 Knob::ALL.iter().filter(|other| *other == knob).count(),
                 1,

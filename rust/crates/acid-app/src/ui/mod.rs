@@ -1110,13 +1110,7 @@ fn paint_switch(
     label: &str,
     p: &theme::Palette,
 ) {
-    painter.rect_filled(rect, 4.0 * scale, p.panel_raised);
-    painter.rect_stroke(
-        rect,
-        4.0 * scale,
-        p.silkscreen_stroke(scale),
-        egui::StrokeKind::Inside,
-    );
+    theme::raised_face_in(painter, rect, theme::LIST_CORNER, scale, p);
     if !label.is_empty() {
         painter.text(
             rect.center(),

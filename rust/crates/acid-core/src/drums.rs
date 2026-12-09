@@ -631,11 +631,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_sixteen_voices_are_labelled_numbered_and_chase_in_one_group() {
+    fn the_sixteen_voices_are_labelled_and_chase_in_one_group() {
         assert_eq!(Drum::ALL.len(), 16, "one voice per bit of the step mask");
 
-        for (index, drum) in Drum::ALL.iter().enumerate() {
-            assert_eq!(drum.index(), index, "{drum:?} has the wrong slot");
+        for drum in Drum::ALL.iter() {
             assert_eq!(
                 Drum::ALL[drum.index()],
                 *drum,
@@ -680,8 +679,7 @@ mod tests {
     #[test]
     fn the_filter_has_three_faces_with_ascii_names() {
         assert_eq!(FilterKind::ALL.len(), 3);
-        for (index, kind) in FilterKind::ALL.iter().enumerate() {
-            assert_eq!(kind.index(), index, "{kind:?} has the wrong slot");
+        for kind in FilterKind::ALL.iter() {
             assert!(kind.label().is_ascii(), "{kind:?} is not ASCII");
         }
         assert_eq!(

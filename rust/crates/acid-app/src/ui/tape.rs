@@ -127,13 +127,8 @@ pub fn draw(
         };
         let response = ui.interact(rect, ui.scope_id().with(id), egui::Sense::click());
         let painter = ui.painter();
-        painter.rect_filled(rect, 3.0 * scale, p.key_face);
-        painter.rect_stroke(
-            rect,
-            3.0 * scale,
-            p.silkscreen_stroke(scale),
-            StrokeKind::Inside,
-        );
+        // The stepper's two keys are keys: the same face and the same radius as the deck's, drawn in the caller's palette.
+        theme::key_face(painter, rect, scale, false, p);
         // A `−` and a `+` drawn as bars: two characters this face may not use, so they are strokes.
         let thick = 1.6 * scale;
         let arm = rect.width() * 0.28;
@@ -154,12 +149,7 @@ pub fn draw(
             );
         }
         if response.hovered() {
-            painter.rect_stroke(
-                rect,
-                3.0 * scale,
-                Stroke::new(1.5 * scale, p.led_accent),
-                StrokeKind::Inside,
-            );
+            theme::key_ring(painter, rect, scale, false, p);
             ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
         }
         tips::hover(
