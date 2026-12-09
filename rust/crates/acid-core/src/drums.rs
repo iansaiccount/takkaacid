@@ -17,6 +17,7 @@ use crate::voice::{ACCENT_DECAY_MS, ACCENT_GAIN, ACCENT_SWEEP_OCTAVES};
 
 /// One voice of the drum machine, in grid order — the order the face draws and the mask's bits count in.
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
+#[repr(u8)]
 pub enum Drum {
     Kick,
     Snare,
@@ -64,10 +65,12 @@ impl Drum {
 
     /// Which bit of a step's `hits`/`accents` mask this voice is, and which row of the grid.
     pub fn index(self) -> usize {
-        Self::ALL
-            .iter()
-            .position(|drum| *drum == self)
-            .expect("every drum is in ALL")
+        // `repr(u8)`'s discriminant, not a scan: this is read inside `render` — twice a block, and once per triggered
+        // voice — and a `position` over sixteen voices there would be a linear search on the audio thread. The
+        // discriminants and `ALL` are therefore two lists, and `the_voice_bits_are_the_saved_layout` is what binds them: it
+        // asserts each voice's bit in `ALL` order, so a discriminant that drifted from the grid fails a test rather than
+        // silently re-meaning every saved pattern.
+        self as usize
     }
 
     /// The bit this voice owns in a step's `hits`/`accents` mask — and in the mute mask, which counts the same sixteen

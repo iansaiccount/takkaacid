@@ -679,9 +679,6 @@ fn escape_closes_one_thing_at_a_time_and_the_card_comes_first() {
     );
 }
 
-/// The device-row mapping this file used to assert is gone with `settings::Action`: `main` matches `Request` directly, and
-/// The device-row mapping this file used to assert is gone with `settings::Action`: `main` matches `Request` directly, and
-/// the exhaustiveness of that match — a new request fails to compile there — is the guarantee the test stood in for.
 /// The card folds and closes itself: its own state never travels to `main`, so there is no arm there that cannot run.
 #[test]
 fn the_card_keeps_its_own_folds_and_its_close() {

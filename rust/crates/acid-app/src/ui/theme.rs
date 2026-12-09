@@ -943,10 +943,10 @@ mod tests {
         }
     }
 
-    /// The table is the truth: `palette(scheme)` must be *that theme's* row, not a neighbour's. A swapped pair of arms in the
-    /// cache, or an index that drifted, fails here.
+    /// The table and the catalogue pair up by name, not by position: every theme after BLACK has exactly one row, every row
+    /// says which theme it is, and BLACK is a const of its own.
     #[test]
-    fn every_theme_is_derived_from_its_row() {
+    fn every_theme_has_exactly_one_row() {
         assert_eq!(
             ROWS.len(),
             Scheme::ALL.len() - 1,
