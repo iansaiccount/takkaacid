@@ -325,6 +325,15 @@ impl Delay {
         }
     }
 
+    /// Where the return's gain is: `1.0` while the delay is on, `0.0` once an off-fade has landed, and somewhere between while
+    /// the fade is moving.
+    ///
+    /// The fade is a cost and a click, not a sound, so nothing audible can tell a return that climbed out of an off-fade from one
+    /// that snapped to full: this is how a test reads it, and nothing else does.
+    pub fn return_gain(&self) -> f32 {
+        self.gain
+    }
+
     /// Whether the next block would be exact silence: the line has been below [`SILENCE`] for a run of samples, which is
     /// true of an untouched delay and of one switched off that has finished fading.
     pub fn is_silent(&self) -> bool {

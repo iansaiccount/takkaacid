@@ -236,3 +236,36 @@ fn eco_cannot_afford_the_half_note() {
     );
     assert!(eco.contains(&Division::EighthDotted));
 }
+
+#[test]
+fn the_return_climbs_out_of_an_off_fade() {
+    // Pressing `ON` again inside the off-fade must pick the return up where the fade had got to and climb from there. The gain is
+    // what tells the two apart: a snap goes straight to 1.0, a climb moves one step.
+    let mut delay = Delay::new(RATE, LINE);
+    delay.set(true, 0.05, 0.9, 1.0, false);
+    let mut input = vec![0.0f32; (RATE * 0.2) as usize];
+    input[0] = 1.0;
+    let _ = render(&mut delay, &input);
+    assert!(
+        (delay.return_gain() - 1.0).abs() < 1e-6,
+        "a running delay's return is at full: {}",
+        delay.return_gain()
+    );
+
+    delay.set(false, 0.05, 0.9, 1.0, false);
+    let _ = render(&mut delay, &vec![0.0; 1_200]);
+    let half = delay.return_gain();
+    assert!(
+        half > 0.0 && half < 1.0,
+        "half-way through the fade the return is part-way: {half}"
+    );
+
+    delay.set(true, 0.05, 0.9, 1.0, false);
+    let _ = render(&mut delay, &[0.0; 1]);
+    let after = delay.return_gain();
+    assert!(after > half, "coming back on climbs: {after} from {half}");
+    assert!(
+        after < half + 0.01,
+        "one step at a time, not a snap to full: {after} from {half}"
+    );
+}
