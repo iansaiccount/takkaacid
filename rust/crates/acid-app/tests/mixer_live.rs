@@ -352,7 +352,7 @@ fn the_send_knobs_write_their_atomics_and_pre_post_is_one_switch() {
         "the VERB knob writes the track send"
     );
     assert_eq!(shared.global_send.get(), global, "and not the global one");
-    drag_knob(&ctx, &mut panel, &shared, strip.global.center(), -30.0);
+    drag_knob(&ctx, &mut panel, &shared, strip.verb_global.center(), -30.0);
     assert!(
         shared.global_send.get() > global,
         "the GLB knob writes the global send"
@@ -402,7 +402,9 @@ fn the_reverb_band_names_the_selected_strip_and_its_keys_flip_their_atomics() {
         design_screen(),
         &mut panel,
         &shared,
-        band.track_on.center(),
+        band.columns[ui::mixer_panel::Effect::Verb.index()][0]
+            .on
+            .center(),
         Modifiers::NONE,
     );
     assert_ne!(
@@ -416,7 +418,9 @@ fn the_reverb_band_names_the_selected_strip_and_its_keys_flip_their_atomics() {
         design_screen(),
         &mut panel,
         &shared,
-        band.global_on.center(),
+        band.columns[ui::mixer_panel::Effect::Verb.index()][1]
+            .on
+            .center(),
         Modifiers::NONE,
     );
     assert_ne!(
@@ -425,7 +429,13 @@ fn the_reverb_band_names_the_selected_strip_and_its_keys_flip_their_atomics() {
         "the global key is the rack's"
     );
     // And the two rows' knobs drive two different reverbs: a SIZE sweep on the track's leaves the global one alone.
-    drag_knob(&ctx, &mut panel, &shared, band.track_size.center(), -30.0);
+    drag_knob(
+        &ctx,
+        &mut panel,
+        &shared,
+        band.columns[ui::mixer_panel::Effect::Verb.index()][0].knobs[0].center(),
+        -30.0,
+    );
     assert!(
         shared.reverb_size.get() > 0.5,
         "the track row's SIZE writes this strip's reverb: {}",
@@ -436,7 +446,13 @@ fn the_reverb_band_names_the_selected_strip_and_its_keys_flip_their_atomics() {
         0.5,
         "and leaves the global reverb's own SIZE where it was"
     );
-    drag_knob(&ctx, &mut panel, &shared, band.global_size.center(), -30.0);
+    drag_knob(
+        &ctx,
+        &mut panel,
+        &shared,
+        band.columns[ui::mixer_panel::Effect::Verb.index()][1].knobs[0].center(),
+        -30.0,
+    );
     assert!(
         global.reverb_size.get() > 0.5,
         "the global row's SIZE writes the shared reverb: {}",
@@ -480,7 +496,9 @@ fn every_control_on_a_strip_explains_itself() {
         ("the fader", strip.fader.center(), "MIX FADER"),
         ("PAN", strip.pan.center(), "MIX PAN"),
         ("VERB", strip.verb.center(), "MIX SEND"),
-        ("GLB", strip.global.center(), "MIX GLOBAL SEND"),
+        ("GLB", strip.verb_global.center(), "MIX GLOBAL SEND"),
+        ("DLY", strip.delay.center(), "MIX DELAY SEND"),
+        ("GDL", strip.delay_global.center(), "MIX GLOBAL DELAY SEND"),
         ("PRE", strip.pre.center(), "MIX PRE/POST"),
         ("POST", strip.post.center(), "MIX PRE/POST"),
         ("MUTE", strip.mute.center(), "MIX MUTE"),
@@ -526,26 +544,46 @@ fn every_control_on_the_reverb_band_explains_itself() {
     for (name, at, title) in [
         (
             "the track row's SIZE",
-            band.track_size.center(),
+            band.columns[ui::mixer_panel::Effect::Verb.index()][0].knobs[0].center(),
             "TRACK REVERB",
         ),
-        ("DAMP", band.track_damp.center(), "TRACK REVERB"),
-        ("PRE-DELAY", band.track_predelay.center(), "TRACK REVERB"),
-        ("the track ON key", band.track_on.center(), "TRACK REVERB"),
+        (
+            "DAMP",
+            band.columns[ui::mixer_panel::Effect::Verb.index()][0].knobs[1].center(),
+            "TRACK REVERB",
+        ),
+        (
+            "PRE-DELAY",
+            band.columns[ui::mixer_panel::Effect::Verb.index()][0].knobs[2].center(),
+            "TRACK REVERB",
+        ),
+        (
+            "the track ON key",
+            band.columns[ui::mixer_panel::Effect::Verb.index()][0]
+                .on
+                .center(),
+            "TRACK REVERB",
+        ),
         (
             "the global row's SIZE",
-            band.global_size.center(),
+            band.columns[ui::mixer_panel::Effect::Verb.index()][1].knobs[0].center(),
             "GLOBAL REVERB",
         ),
-        ("its DAMP", band.global_damp.center(), "GLOBAL REVERB"),
+        (
+            "its DAMP",
+            band.columns[ui::mixer_panel::Effect::Verb.index()][1].knobs[1].center(),
+            "GLOBAL REVERB",
+        ),
         (
             "its PRE-DELAY",
-            band.global_predelay.center(),
+            band.columns[ui::mixer_panel::Effect::Verb.index()][1].knobs[2].center(),
             "GLOBAL REVERB",
         ),
         (
             "the global ON key",
-            band.global_on.center(),
+            band.columns[ui::mixer_panel::Effect::Verb.index()][1]
+                .on
+                .center(),
             "GLOBAL REVERB",
         ),
     ] {
@@ -572,4 +610,60 @@ fn the_master_columns_fader_explains_itself() {
         tip.starts_with("MIX MASTER"),
         "the master fader explains itself: {tip:?}"
     );
+}
+
+#[test]
+fn the_band_has_three_columns_of_two_rows_each() {
+    // Three columns — `REVERB` | `DELAY` | `EQ` — each with the selected track's row over the rack's. The catalogue is the
+    // list; the geometry walks it, so a fourth effect would be a variant and a column rather than a new set of rects.
+    let band = ui::mixer_panel::band_rects(upper_band());
+    assert_eq!(ui::mixer_panel::Effect::ALL.len(), 3);
+    for (index, column) in band.columns.iter().enumerate() {
+        for row in column {
+            assert!(
+                upper_band().contains_rect(row.on),
+                "column {index} escapes the band"
+            );
+            assert!(
+                row.knobs
+                    .iter()
+                    .all(|knob| upper_band().contains_rect(*knob)),
+                "column {index}'s knobs escape the band"
+            );
+            assert!(
+                row.heading.left() < row.knobs[0].left(),
+                "column {index}: the heading names the column before its knobs"
+            );
+        }
+    }
+    // Left to right: REVERB, DELAY, EQ.
+    assert!(band.columns[0][0].heading.left() < band.columns[1][0].heading.left());
+    assert!(band.columns[1][0].heading.left() < band.columns[2][0].heading.left());
+    // The two rows are stacked, the track's over the rack's.
+    assert!(band.columns[0][0].heading.top() < band.columns[0][1].heading.top());
+}
+
+#[test]
+fn a_strip_has_four_sends_in_one_row() {
+    let strips = ui::mixer_panel::strip_rects(strips_area(), 1);
+    let strip = &strips[0];
+    let sends = [
+        strip.verb,
+        strip.verb_global,
+        strip.delay,
+        strip.delay_global,
+    ];
+    assert!(
+        sends
+            .windows(2)
+            .all(|pair| pair[1].left() >= pair[0].right() - 0.01),
+        "the four cells must not overlap: {sends:?}"
+    );
+    assert!(sends.iter().all(|send| strip.strip.contains_rect(*send)));
+    // The knob is as tall as it was: the row kept its height and only got narrower.
+    assert!((sends[0].height() - 34.0).abs() < 0.5);
+    // And every cell labels one atomic: the four sends are four different knobs.
+    assert!(sends[1].left() > sends[0].left());
+    assert!(sends[2].left() > sends[1].left());
+    assert!(sends[3].left() > sends[2].left());
 }

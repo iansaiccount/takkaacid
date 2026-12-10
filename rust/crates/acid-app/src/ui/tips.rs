@@ -99,6 +99,8 @@ catalogue! {
     MixPan => Tip { title: "MIX PAN", what: "Where this strip sits in the image: left, centre or right. Centre is unity in both channels, so a song that never moved it sounds as it did.", shortcut: None },
     MixVerbSend => Tip { title: "MIX SEND", what: "How much of this strip goes into its own reverb. The reverb is fully wet, so this knob is the mix.", shortcut: None },
     MixGlobalSend => Tip { title: "MIX GLOBAL SEND", what: "How much of this strip goes into the rack's shared reverb, taken after the fader and the mute.", shortcut: None },
+    MixSendDelay => Tip { title: "MIX DELAY SEND", what: "How much of this strip goes into its own delay, taken after the fader and the mute. The delay is fully wet, so this knob is the mix.", shortcut: None },
+    MixSendDelayGlobal => Tip { title: "MIX GLOBAL DELAY SEND", what: "How much of this strip goes into the rack's shared delay, taken after the fader and the mute.", shortcut: None },
     MixVerbPre => Tip { title: "MIX PRE/POST", what: "Where the track send is taken: PRE is before the fader and the mute, so a muted strip still feeds its reverb; POST follows both.", shortcut: None },
     MixTrackReverb => Tip { title: "TRACK REVERB", what: "The selected strip's own room: SIZE for how long it rings, DAMP for how dark, PRE-DELAY to set the tail back from the note, and ON to switch it off.", shortcut: None },
     MixGlobalReverb => Tip { title: "GLOBAL REVERB", what: "One room for every strip, fed by each one's GLOBAL send: SIZE, DAMP and PRE-DELAY as the track's, and ON to switch it off.", shortcut: None },
