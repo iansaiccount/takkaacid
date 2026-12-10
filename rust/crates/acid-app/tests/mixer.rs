@@ -1990,3 +1990,69 @@ fn a_reused_delay_line_does_not_play_the_removed_devices_throw() {
         "a reused line must not play the removed machine's throw"
     );
 }
+
+#[test]
+fn the_rack_sends_follow_the_same_pair() {
+    // The strip's one `PRE`/`POST` pair decides **all four** sends, the rack's two included: a pair that governed two of four
+    // would be the hidden asymmetry that produced this round's bug report in the first place.
+    //
+    // The fader is at zero, so the dry tap is exact silence: what is measured is the rack's return and nothing else.
+    let heard = |pre: bool, opening: &str| -> f32 {
+        let rack = rack_of(1);
+        let state = Arc::clone(&rack.devices()[0].state);
+        rack.set_transport(Transport::Playing);
+        state.sends_pre.store(pre, Ordering::Relaxed);
+        state.volume.set(0.0);
+        let global = rack.global_arc();
+        match opening {
+            "glb" => {
+                state.global_send.set(1.0);
+                global.reverb_on.store(true, Ordering::Relaxed);
+                global.reverb_size.set(0.9);
+            }
+            "gdl" => {
+                state.global_delay_send.set(1.0);
+                global.delay_on.store(true, Ordering::Relaxed);
+                global.delay_feedback.set(0.6);
+            }
+            other => panic!("unknown opening {other}"),
+        }
+        let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
+        let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
+        for _ in 0..8 {
+            mixer.render(&mut l, &mut r);
+        }
+        rack.set_transport(Transport::Stopped);
+        let mut peak = 0.0f32;
+        for _ in 0..8 {
+            mixer.render(&mut l, &mut r);
+            peak = peak.max(peak_of(&l)).max(peak_of(&r));
+        }
+        peak
+    };
+
+    let pre_reverb = heard(true, "glb");
+    let post_reverb = heard(false, "glb");
+    assert!(
+        pre_reverb > 1e-4,
+        "a PRE GLB send feeds the rack's reverb with the fader down: {pre_reverb}"
+    );
+    assert_eq!(
+        post_reverb, 0.0,
+        "a POST GLB send is silent at a fader of zero"
+    );
+    // A delay that is switched on writes its denormal dither into an empty line, so the floor for the two delay halves is a
+    // number rather than zero: 1e-12 is ten orders of magnitude under anything a speaker makes and ten above the dither.
+    const SILENT: f32 = 1e-12;
+
+    let pre_delay = heard(true, "gdl");
+    let post_delay = heard(false, "gdl");
+    assert!(
+        pre_delay > 1e-4,
+        "a PRE GDL send throws with the fader down: {pre_delay}"
+    );
+    assert!(
+        post_delay < SILENT,
+        "a POST GDL send is not fed at a fader of zero: {post_delay}"
+    );
+}

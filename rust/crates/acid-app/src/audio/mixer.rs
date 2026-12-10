@@ -222,15 +222,15 @@ fn render_slot(
         let amount = tapped * slot.verb.process(send_knob);
         feeding |= amount.abs() >= SILENCE;
         slot.send[i] = amount;
-        // The global send is post-fader, always: there is one global reverb and one answer to where a strip goes into it.
-        global_send[i] += dry * slot.global.process(global_knob);
+        // The rack's reverb is fed at the same tap as the strip's own: one pair of keys decides every send the strip has.
+        global_send[i] += tapped * slot.global.process(global_knob);
         // The delay's own send, taken at the same tap: a throw with the fader down is what a pre send is for, and the mute
         // still takes it away.
         let delay_amount = tapped * slot.delay_send.process(delay_knob);
         delay_feeding |= delay_amount.abs() >= SILENCE;
         slot.delay_in[i] = delay_amount;
-        // And the rack's delay's, post-fader like the other three: it goes into one line for the whole mix.
-        global_delay_send[i] += dry * slot.global_delay.process(global_delay_knob);
+        // And the rack's delay's, at the same tap: it goes into one line for the whole mix.
+        global_delay_send[i] += tapped * slot.global_delay.process(global_delay_knob);
         left[i] += dry * left_gain;
         right[i] += dry * right_gain;
     }
