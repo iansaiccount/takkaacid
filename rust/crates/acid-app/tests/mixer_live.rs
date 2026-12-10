@@ -667,3 +667,204 @@ fn a_strip_has_four_sends_in_one_row() {
     assert!(sends[2].left() > sends[1].left());
     assert!(sends[3].left() > sends[2].left());
 }
+
+#[test]
+fn the_delay_column_writes_its_atomics_and_time_steps_by_division() {
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let global = Arc::new(acid_app::device::GlobalMix::default());
+    let mut panel = PanelState {
+        mixer: true,
+        states: vec![Arc::clone(&shared)],
+        global: Arc::clone(&global),
+        ..PanelState::default()
+    };
+    let band = ui::mixer_panel::band_rects(upper_band());
+    let column = &band.columns[ui::mixer_panel::Effect::Delay.index()];
+
+    // Each key flips its own atomic, and only its own: the column is the track's delay, the second row the rack's.
+    assert!(!shared.delay_on.load(Ordering::Relaxed));
+    common::click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        column[0].on.center(),
+        Modifiers::NONE,
+    );
+    assert!(shared.delay_on.load(Ordering::Relaxed), "the track ON");
+    assert!(
+        !global.delay_on.load(Ordering::Relaxed),
+        "and not the rack's"
+    );
+    assert!(!shared.delay_pingpong.load(Ordering::Relaxed));
+    common::click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        column[0].extras[1].center(),
+        Modifiers::NONE,
+    );
+    assert!(shared.delay_pingpong.load(Ordering::Relaxed), "PING");
+    assert!(!shared.delay_free.load(Ordering::Relaxed));
+    common::click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        column[0].extras[0].center(),
+        Modifiers::NONE,
+    );
+    assert!(shared.delay_free.load(Ordering::Relaxed), "FREE");
+
+    // In `FREE`, `TIME` is a dial: a drag lands *between* divisions, and nothing snaps it onto one.
+    // (The third key click above left `FREE` on, so this is the mode the knob is already in.)
+    let catalogue = acid_core::delay::affordable(acid_app::audio::mixer::DELAY_SECONDS);
+    assert_eq!(catalogue.len(), 7);
+    // One known detent to start from: `0.5` is `1/8.`, the fourth of seven.
+    shared.delay_time.set(0.5);
+
+    // In `FREE`, `TIME` is a dial: the same drag lands *between* divisions and nothing snaps it onto one.
+    let before = shared.delay_time.get();
+    drag_knob(
+        &ctx,
+        &mut panel,
+        &shared,
+        column[0].knobs[0].center(),
+        -12.0,
+    );
+    let free = shared.delay_time.get();
+    assert_ne!(free, before, "a free TIME moves");
+    assert!(
+        catalogue.iter().all(|division| (free
+            - acid_core::delay::position_of(*division, catalogue))
+        .abs()
+            > 1e-5),
+        "a free TIME is not snapped to a division: {free}"
+    );
+
+    // While synced it is a switch: `-12 px` is 0.207 of the travel — between one detent and two — and the knob comes to rest
+    // exactly one division up, where a dial would have stopped at 0.707.
+    shared.delay_free.store(false, Ordering::Relaxed);
+    shared.delay_time.set(0.5);
+    drag_knob(
+        &ctx,
+        &mut panel,
+        &shared,
+        column[0].knobs[0].center(),
+        -12.0,
+    );
+    let stepped = acid_core::delay::position_of(
+        acid_core::delay::nearest(shared.delay_time.get(), catalogue),
+        catalogue,
+    );
+    assert!(
+        (shared.delay_time.get() - stepped).abs() < 1e-5,
+        "a synced TIME rests on a division: {} between detents",
+        shared.delay_time.get()
+    );
+    assert!(
+        stepped > 0.5,
+        "and the drag took it to the next one up: {stepped}"
+    );
+}
+
+#[test]
+fn the_eq_column_writes_its_atomics() {
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = PanelState {
+        mixer: true,
+        states: vec![Arc::clone(&shared)],
+        ..PanelState::default()
+    };
+    let band = ui::mixer_panel::band_rects(upper_band());
+    let column = &band.columns[ui::mixer_panel::Effect::Eq.index()];
+
+    assert!(!shared.eq_on.load(Ordering::Relaxed));
+    common::click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        column[0].on.center(),
+        Modifiers::NONE,
+    );
+    assert!(shared.eq_on.load(Ordering::Relaxed), "the track EQ's ON");
+
+    // The three gains at the centre are flat; each knob moves its own band and leaves the others where they are.
+    let flat = [
+        shared.eq_low.get(),
+        shared.eq_mid.get(),
+        shared.eq_high.get(),
+    ];
+    assert_eq!(flat, [0.5, 0.5, 0.5], "a new strip's EQ is flat");
+    for (index, atomics) in [
+        (&shared.eq_low, &shared.eq_mid),
+        (&shared.eq_mid, &shared.eq_high),
+        (&shared.eq_high, &shared.eq_low),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let before = atomics.0.get();
+        let other = atomics.1.get();
+        drag_knob(
+            &ctx,
+            &mut panel,
+            &shared,
+            column[0].knobs[index].center(),
+            -20.0,
+        );
+        assert!(
+            atomics.0.get() != before,
+            "band {index} must move its own gain"
+        );
+        assert!(
+            (atomics.1.get() - other).abs() < 1e-6,
+            "and leave the others alone"
+        );
+    }
+}
+
+#[test]
+fn every_control_on_the_delay_and_eq_columns_explains_itself() {
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = PanelState {
+        mixer: true,
+        states: vec![Arc::clone(&shared)],
+        ..PanelState::default()
+    };
+    let band = ui::mixer_panel::band_rects(upper_band());
+    for (index, effect) in [
+        (ui::mixer_panel::Effect::Delay.index(), "TRACK DELAY"),
+        (ui::mixer_panel::Effect::Eq.index(), "TRACK EQ"),
+    ] {
+        let column = &band.columns[index][0];
+        let mut ats = vec![("its ON key", column.on.center(), effect)];
+        for (name, knob) in ["its first knob", "its second knob", "its third knob"]
+            .into_iter()
+            .zip(column.knobs)
+        {
+            ats.push((name, knob.center(), effect));
+        }
+        for (name, at, title) in ats {
+            let tip = tip_at(&ctx, &mut panel, &shared, at);
+            assert!(
+                tip.starts_with(title),
+                "{name} of {title} must explain itself, and says {tip:?}"
+            );
+        }
+    }
+    // `FREE` and `PING` have words of their own.
+    let delay = &band.columns[ui::mixer_panel::Effect::Delay.index()][0];
+    for (at, title) in [
+        (delay.extras[0].center(), "MIX DELAY TIME MODE"),
+        (delay.extras[1].center(), "MIX DELAY PING"),
+    ] {
+        let tip = tip_at(&ctx, &mut panel, &shared, at);
+        assert!(tip.starts_with(title), "expected {title}, got {tip:?}");
+    }
+}

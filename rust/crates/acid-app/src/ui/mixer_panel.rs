@@ -250,24 +250,39 @@ fn draw_band(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, scale: f32, 
         .unwrap_or_default();
     // The strip the band names is the strip whose effects the knobs shape, and it is the rack's mirror, not a copy: clicking a
     // strip above moves both.
-    let track = state.states.get(selected).cloned();
-    let track: &dyn VerbParams = match track.as_ref() {
+    // Cloned out of the panel before anything is drawn, so the rows can take `&mut PanelState` while reading the strip.
+    let strip = state.states.get(selected).cloned();
+    let track: &dyn VerbParams = match strip.as_ref() {
         Some(shared) => &**shared,
         None => &NoVerb,
+    };
+    // The same strip as the delay's and the EQ's controls see it: one device, three views, chosen once here.
+    let track_fx: &dyn DelayParams = match strip.as_ref() {
+        Some(shared) => &**shared,
+        None => &NoEffect,
+    };
+    let track_eq: &dyn EqParams = match strip.as_ref() {
+        Some(shared) => &**shared,
+        None => &NoEffect,
     };
     let global = Arc::clone(&state.global);
     for effect in Effect::ALL {
         let column = &rects.columns[effect.index()];
         draw_row_heading(ui, Row::Track, effect, &column[0], &name, scale, palette);
         draw_row_heading(ui, Row::Global, effect, &column[1], "", scale, palette);
-        // The reverb's controls are drawn today; the delay's and the EQ's knobs and keys arrive with the atomics they write,
-        // so that no control on this face is a knob that does nothing.
         match effect {
             Effect::Verb => {
                 draw_verb_row(ui, state, &column[0], track, Row::Track, scale, palette);
                 draw_verb_row(ui, state, &column[1], &*global, Row::Global, scale, palette);
             }
-            Effect::Delay | Effect::Eq => {}
+            Effect::Delay => {
+                draw_delay_row(ui, state, &column[0], track_fx, Row::Track, scale, palette);
+                draw_delay_row(ui, state, &column[1], &*global, Row::Global, scale, palette);
+            }
+            Effect::Eq => {
+                draw_eq_row(ui, state, &column[0], track_eq, Row::Track, scale, palette);
+                draw_eq_row(ui, state, &column[1], &*global, Row::Global, scale, palette);
+            }
         }
     }
 }
@@ -328,12 +343,383 @@ impl Row {
         }
     }
 
-    /// The row's tip: its three knobs and its `ON` key are one section, and one entry explains the section.
-    fn tip(self) -> tips::Control {
-        match self {
-            Row::Track => tips::Control::MixTrackReverb,
-            Row::Global => tips::Control::MixGlobalReverb,
+    /// The row's tip: a column's three knobs and its keys are one section, and one entry explains the section.
+    fn tip(self, effect: Effect) -> tips::Control {
+        match effect {
+            Effect::Verb => match self {
+                Row::Track => tips::Control::MixTrackReverb,
+                Row::Global => tips::Control::MixGlobalReverb,
+            },
+            Effect::Delay => match self {
+                Row::Track => tips::Control::MixTrackDelay,
+                Row::Global => tips::Control::MixGlobalDelay,
+            },
+            Effect::Eq => match self {
+                Row::Track => tips::Control::MixTrackEq,
+                Row::Global => tips::Control::MixGlobalEq,
+            },
         }
+    }
+}
+
+/// One of a delay's three knobs, in the order the column draws them.
+#[derive(Copy, Clone, PartialEq, Eq)]
+enum DelayKnob {
+    Time,
+    Feedback,
+    Tone,
+}
+
+impl DelayKnob {
+    const ALL: [DelayKnob; 3] = [DelayKnob::Time, DelayKnob::Feedback, DelayKnob::Tone];
+
+    fn label(self) -> &'static str {
+        match self {
+            DelayKnob::Time => "TIME",
+            DelayKnob::Feedback => "FDBK",
+            DelayKnob::Tone => "TONE",
+        }
+    }
+}
+
+/// One of the EQ's three bands, in the order the column draws them — and the order `acid_core::eq` filters them in.
+#[derive(Copy, Clone, PartialEq, Eq)]
+enum EqBand {
+    Low,
+    Mid,
+    High,
+}
+
+impl EqBand {
+    const ALL: [EqBand; 3] = [EqBand::Low, EqBand::Mid, EqBand::High];
+
+    fn label(self) -> &'static str {
+        match self {
+            EqBand::Low => "LOW",
+            EqBand::Mid => "MID",
+            EqBand::High => "HIGH",
+        }
+    }
+}
+
+/// A delay's controls, whichever delay it is: a strip's own lives on its `SharedState`, the rack's on `GlobalMix`.
+trait DelayParams {
+    fn get(&self, knob: DelayKnob) -> f32;
+    fn set(&self, knob: DelayKnob, value: f32);
+    fn on(&self) -> bool;
+    fn set_on(&self, on: bool);
+    /// Whether `TIME` is a free time rather than a division of the tempo.
+    fn free(&self) -> bool;
+    fn set_free(&self, free: bool);
+    fn ping(&self) -> bool;
+    fn set_ping(&self, ping: bool);
+}
+
+/// An EQ's controls, likewise: three gains as knob positions (`0.5` is 0 dB) and an `ON`.
+trait EqParams {
+    fn get(&self, band: EqBand) -> f32;
+    fn set(&self, band: EqBand, value: f32);
+    fn on(&self) -> bool;
+    fn set_on(&self, on: bool);
+}
+
+/// The two implementations, from one body: a strip and the rack carry the same fields on purpose, so the band paints either
+/// without a second painter and neither can be wired to the other's atomic.
+macro_rules! effect_params {
+    ($carrier:ty) => {
+        impl DelayParams for $carrier {
+            fn get(&self, knob: DelayKnob) -> f32 {
+                match knob {
+                    DelayKnob::Time => self.delay_time.get(),
+                    DelayKnob::Feedback => self.delay_feedback.get(),
+                    DelayKnob::Tone => self.delay_tone.get(),
+                }
+            }
+            fn set(&self, knob: DelayKnob, value: f32) {
+                let cell = match knob {
+                    DelayKnob::Time => &self.delay_time,
+                    DelayKnob::Feedback => &self.delay_feedback,
+                    DelayKnob::Tone => &self.delay_tone,
+                };
+                cell.set(value);
+            }
+            fn on(&self) -> bool {
+                self.delay_on.load(Ordering::Relaxed)
+            }
+            fn set_on(&self, on: bool) {
+                self.delay_on.store(on, Ordering::Relaxed);
+            }
+            fn free(&self) -> bool {
+                self.delay_free.load(Ordering::Relaxed)
+            }
+            fn set_free(&self, free: bool) {
+                self.delay_free.store(free, Ordering::Relaxed);
+            }
+            fn ping(&self) -> bool {
+                self.delay_pingpong.load(Ordering::Relaxed)
+            }
+            fn set_ping(&self, ping: bool) {
+                self.delay_pingpong.store(ping, Ordering::Relaxed);
+            }
+        }
+
+        impl EqParams for $carrier {
+            fn get(&self, band: EqBand) -> f32 {
+                match band {
+                    EqBand::Low => self.eq_low.get(),
+                    EqBand::Mid => self.eq_mid.get(),
+                    EqBand::High => self.eq_high.get(),
+                }
+            }
+            fn set(&self, band: EqBand, value: f32) {
+                let cell = match band {
+                    EqBand::Low => &self.eq_low,
+                    EqBand::Mid => &self.eq_mid,
+                    EqBand::High => &self.eq_high,
+                };
+                cell.set(value);
+            }
+            fn on(&self) -> bool {
+                self.eq_on.load(Ordering::Relaxed)
+            }
+            fn set_on(&self, on: bool) {
+                self.eq_on.store(on, Ordering::Relaxed);
+            }
+        }
+    };
+}
+
+effect_params!(SharedState);
+effect_params!(crate::device::GlobalMix);
+
+/// A delay or EQ row with nothing behind it: the panel's first frame, before `main` has filled the rack's mirror. The columns
+/// keep their shape for that frame instead of flickering a hole in the middle of the band.
+struct NoEffect;
+
+impl DelayParams for NoEffect {
+    fn get(&self, _knob: DelayKnob) -> f32 {
+        0.0
+    }
+    fn set(&self, _knob: DelayKnob, _value: f32) {}
+    fn on(&self) -> bool {
+        false
+    }
+    fn set_on(&self, _on: bool) {}
+    fn free(&self) -> bool {
+        false
+    }
+    fn set_free(&self, _free: bool) {}
+    fn ping(&self) -> bool {
+        false
+    }
+    fn set_ping(&self, _ping: bool) {}
+}
+
+impl EqParams for NoEffect {
+    /// A flat EQ, which is what an absent one is: the knobs sit at the centre, where a band is a bypass.
+    fn get(&self, _band: EqBand) -> f32 {
+        0.5
+    }
+    fn set(&self, _band: EqBand, _value: f32) {}
+    fn on(&self) -> bool {
+        false
+    }
+    fn set_on(&self, _on: bool) {}
+}
+
+/// One delay knob. `TIME` is a **switch** while synced — every value it is given lands on a detent — and a dial in `FREE`,
+/// which is the same knob with two characters rather than two controls.
+struct DelayCell<'a> {
+    params: &'a dyn DelayParams,
+    knob: DelayKnob,
+    /// The divisions this console's lines can hold, which is fewer in eco.
+    catalogue: &'a [acid_core::delay::Division],
+}
+
+impl KnobSource for DelayCell<'_> {
+    fn get(&self) -> f32 {
+        self.params.get(self.knob)
+    }
+    fn set(&self, value: f32) {
+        self.params.set(self.knob, value);
+    }
+    fn range(&self) -> (f32, f32) {
+        (0.0, 1.0)
+    }
+    /// While synced, `TIME` rests on a division: the knob is a switch in that mode and a dial in `FREE`.
+    fn snap(&self, value: f32) -> f32 {
+        match self.knob {
+            DelayKnob::Time if !self.params.free() => acid_core::delay::position_of(
+                acid_core::delay::nearest(value, self.catalogue),
+                self.catalogue,
+            ),
+            DelayKnob::Time | DelayKnob::Feedback | DelayKnob::Tone => value,
+        }
+    }
+}
+
+/// One EQ gain: a knob whose centre is 0 dB and whose ends are ±15.
+struct EqCell<'a> {
+    params: &'a dyn EqParams,
+    band: EqBand,
+}
+
+impl KnobSource for EqCell<'_> {
+    fn get(&self) -> f32 {
+        self.params.get(self.band)
+    }
+    fn set(&self, value: f32) {
+        self.params.set(self.band, value);
+    }
+    fn range(&self) -> (f32, f32) {
+        (0.0, 1.0)
+    }
+}
+
+/// A key that shows whether something is on and says whether it was pressed. The caption is the caller's, because `FREE`,
+/// `PING` and `ON` read differently on the face.
+#[allow(clippy::too_many_arguments)]
+fn bool_key(
+    ui: &mut egui::Ui,
+    state: &PanelState,
+    rect: Rect,
+    id: egui::Id,
+    caption: &str,
+    lit: bool,
+    control: tips::Control,
+    scale: f32,
+    palette: Palette,
+) -> bool {
+    let response = ui.interact(rect, id, Sense::click());
+    paint_key(ui.painter(), rect, caption, lit, scale, palette);
+    tips::hover(&response, state.help(), control);
+    response.clicked()
+}
+
+/// One row of the delay column: `TIME`, `FDBK`, `TONE`, then `FREE`/`SYNC`, `PING` and `ON`.
+#[allow(clippy::too_many_arguments)]
+fn draw_delay_row(
+    ui: &mut egui::Ui,
+    state: &mut PanelState,
+    rects: &ColumnRects,
+    params: &dyn DelayParams,
+    row: Row,
+    scale: f32,
+    palette: Palette,
+) {
+    // The detents are the divisions this console's lines can actually play: eco's shorter line offers fewer, so the knob
+    // cannot promise one it cannot give. `state.eco` is the same switch that sized them.
+    let line_seconds = if state.eco {
+        super::super::audio::mixer::ECO_DELAY_SECONDS
+    } else {
+        super::super::audio::mixer::DELAY_SECONDS
+    };
+    let catalogue = acid_core::delay::affordable(line_seconds);
+    let control = row.tip(Effect::Delay);
+    for (index, knob) in DelayKnob::ALL.into_iter().enumerate() {
+        knob_cell(
+            ui,
+            state,
+            rects.knobs[index],
+            egui::Id::unique(("mix-delay-knob", index, row == Row::Global)),
+            knob.label(),
+            &mut DelayCell {
+                params,
+                knob,
+                catalogue,
+            },
+            control,
+            scale,
+            palette,
+        );
+    }
+    let global = row == Row::Global;
+    // `FREE` is the mode `TIME` is in, so the key prints the one it is on: lit and `FREE`, or plain and `SYNC`.
+    let free = params.free();
+    if bool_key(
+        ui,
+        state,
+        rects.extras[0],
+        egui::Id::unique(("mix-free", global)),
+        if free { "FREE" } else { "SYNC" },
+        free,
+        tips::Control::MixDelayFree,
+        scale,
+        palette,
+    ) {
+        params.set_free(!free);
+        state.dirty = true;
+    }
+    let ping = params.ping();
+    if bool_key(
+        ui,
+        state,
+        rects.extras[1],
+        egui::Id::unique(("mix-ping", global)),
+        "PING",
+        ping,
+        tips::Control::MixDelayPing,
+        scale,
+        palette,
+    ) {
+        params.set_ping(!ping);
+        state.dirty = true;
+    }
+    let on = params.on();
+    if bool_key(
+        ui,
+        state,
+        rects.on,
+        egui::Id::unique(("mix-delay-on", global)),
+        if on { "ON" } else { "OFF" },
+        on,
+        control,
+        scale,
+        palette,
+    ) {
+        params.set_on(!on);
+        state.dirty = true;
+    }
+}
+
+/// One row of the EQ column: `LOW`, `MID`, `HIGH` and `ON`. Each gain is centred at 0 dB.
+fn draw_eq_row(
+    ui: &mut egui::Ui,
+    state: &mut PanelState,
+    rects: &ColumnRects,
+    params: &dyn EqParams,
+    row: Row,
+    scale: f32,
+    palette: Palette,
+) {
+    let control = row.tip(Effect::Eq);
+    for (index, band) in EqBand::ALL.into_iter().enumerate() {
+        knob_cell(
+            ui,
+            state,
+            rects.knobs[index],
+            egui::Id::unique(("mix-eq-knob", index, row == Row::Global)),
+            band.label(),
+            &mut EqCell { params, band },
+            control,
+            scale,
+            palette,
+        );
+    }
+    let on = params.on();
+    if bool_key(
+        ui,
+        state,
+        rects.on,
+        egui::Id::unique(("mix-eq-on", row == Row::Global)),
+        if on { "ON" } else { "OFF" },
+        on,
+        control,
+        scale,
+        palette,
+    ) {
+        params.set_on(!on);
+        state.dirty = true;
     }
 }
 
@@ -351,7 +737,7 @@ fn draw_verb_row(
 ) {
     let painter = ui.painter().clone();
     let on_rect = rects.on;
-    let control = row.tip();
+    let control = row.tip(Effect::Verb);
     for (index, knob) in VerbKnob::ALL.into_iter().enumerate() {
         knob_cell(
             ui,
@@ -689,6 +1075,14 @@ trait KnobSource {
     /// The ends the knob's travel reaches. `PAN` is the only bipolar control on the face, and the range belongs to the atomic it
     /// drives rather than to the caption drawn under it: a knob is clamped by what it writes, not by what it is called.
     fn range(&self) -> (f32, f32);
+    /// Where the knob comes to rest when the hand lets go. A **switch** — the synced `TIME` — lands on a detent here; a dial
+    /// returns the value unchanged, which is what the default does.
+    ///
+    /// Snapping on release and not mid-drag is the whole point: a frame-by-frame snap pulls the position back onto the detent it
+    /// started from, so a slow turn could never cross a midpoint. `row_knobs` learned this on the waveform knob.
+    fn snap(&self, value: f32) -> f32 {
+        value
+    }
 }
 
 /// `PAN`: one strip's position in the image, −1 hard left to +1 hard right.
@@ -883,6 +1277,14 @@ fn knob_cell(
         .clamp(low, high);
         source.set(value);
         state.dirty = true;
+    }
+    // The hand has let go: a switch lands on its detent here, and a dial is unchanged. Never mid-drag — see `KnobSource::snap`.
+    if response.drag_stopped() {
+        let rest = source.snap(value);
+        if rest != value {
+            source.set(rest);
+            state.dirty = true;
+        }
     }
     let painter = ui.painter();
     let radius = (rect.height() * 0.5 - 10.0 * scale).max(4.0);
