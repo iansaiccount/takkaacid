@@ -415,3 +415,20 @@ stability test that drives the loop with a burst and asserts the *level* it sett
 becomes a decision (`1.0` and above means "this mode is on"); the panel's `FDBK` knob needs a detent where the loop starts to sing
 so the player can find it; and the book needs a paragraph about a delay that becomes a drone, because a knob that can make a sound
 forever is a thing to warn about rather than to hide.
+
+### A pre/post switch per send — the console's one asymmetries
+
+Asked for while the send tap was being fixed: a delay could not be thrown with the fader down, and one pair of keys decided four
+sends. The fix gives the pair to all four; a DAW gives each send its own, which is the honest shape and the one a player who has
+mixed elsewhere will look for first.
+
+**Why not now.** The strip is 183 × 262 design pixels and its send row is four knobs in 34 px. Four switches need somewhere to
+live: a key beside each knob does not fit at 0.65×, and a menu or a page per strip is the picker round's face, not this one's. One
+pair was what the face could hold, and it is what the fixed rule says.
+
+**What would have to move.** `SharedState::sends_pre` becomes four `AtomicBool`s — or one per *slot* once a track can choose its
+effects, which is why this belongs with **choosing effects per track**: the slot list already has to say which sends a track has,
+and a per-slot tap is a field on that list rather than four fields on every strip. `persist::Mix` grows the same fields (a
+`SAVE_VERSION` bump, or a slot list that carries them), `mixer_panel::render_slot` computes one `tapped` per send instead of one
+for the strip, and the tips gain an entry per tap. The face is the expensive half and the player's to decide: four small keys, a
+long-press menu on each send knob, or a per-send page behind the band.
