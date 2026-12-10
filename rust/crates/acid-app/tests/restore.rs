@@ -63,4 +63,29 @@ fn what_the_app_saves_is_what_it_restores() {
     let back = load_or_default(dir.path());
     assert!((back.bpm - 121.0).abs() < 1e-6);
     assert!((back.knobs.resonance - 0.66).abs() < 1e-6);
+
+    // The console's positions take the same road — a rack out, a document on disk, a rack back — which is the one `main`
+    // travels. A mixer that forgot them would reopen every song with every fader at unity and every send shut.
+    let rack = acid_app::device::Rack::from_saved(&SavedState::default());
+    rack.devices()[0].state.pan.set(-0.5);
+    rack.devices()[0].state.verb_send.set(0.7);
+    rack.devices()[0]
+        .state
+        .verb_pre
+        .store(true, std::sync::atomic::Ordering::Relaxed);
+    rack.global_arc().master.set(0.5);
+    let mut document = acid_app::persist::rack_to_saved(&rack);
+    // `main` keeps the panel's own switches on the document it writes; the mix is the rack's and is already on it.
+    document.bpm = 121.0;
+    save(dir.path(), &document).unwrap();
+    let reopened = acid_app::device::Rack::from_saved(&load_or_default(dir.path()));
+    assert_eq!(reopened.devices()[0].state.pan.get(), -0.5);
+    assert_eq!(reopened.devices()[0].state.verb_send.get(), 0.7);
+    assert!(
+        reopened.devices()[0]
+            .state
+            .verb_pre
+            .load(std::sync::atomic::Ordering::Relaxed)
+    );
+    assert_eq!(reopened.global_arc().master.get(), 0.5);
 }

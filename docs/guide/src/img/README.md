@@ -74,6 +74,27 @@ the build: the pictures are committed PNGs, and this note is what makes them rep
   `1960x1340`. The pointer was moved inside the window and the window focused before `xdotool key --window <id> F1`, because a
   bare key is delivered nowhere under Xvfb with no window manager; the card came up, the pointer was parked outside the window
   at 1985,1395, and `import -window <id>` grabbed 1960 × 1340 uncropped, with no tip and no notice in it.
+- **The phase-10 picture session** was 2026-12-09 on the same `Xvfb :87 -screen 0 2000x1400x24` the help-card retake used, with
+  `TAKKA_ACID_DATA_DIR=/tmp/takka-guide-t11`, emptied first, and the same scale factor and software GL. `getdisplaygeometry` said
+  `2000 1400` before the launch and `getwindowgeometry` then said `1960x1340`. It took two pictures from one session:
+  `switches.png` first, `import -window <id> -crop 1960x132+0+1056 +repage`, before anything was pressed, so `MIX` is unlit;
+  then `+` at the strip's right wall (1898,62 in grab pixels) opened the picker, the `ACID` row (980,640 — the picker's row
+  centres printed by a throwaway test rather than read off a grab) added `ACID 2`, and `MIX` (1815,1122) opened the console for
+  `mixer.png`, grabbed as the whole 1960 × 1340 window with the pointer parked at 1990,1390. The first attempt at `mixer.png`
+  was thrown away rather than kept: it clicked `MIX` from a console that was already up, which put it away, so the grab was the
+  face again — a picture of the wrong thing is a picture to discard, not to crop.
+  **`mixer.png` was retaken the same day**, after the branch review found the master column printing `MASTER` twice: with the
+  second label gone the old picture showed a word the face no longer paints. Same display, `Xvfb :87`, and a fresh
+  `TAKKA_ACID_DATA_DIR=/tmp/takka-guide-t11b`; `+` at 1898,62, the picker's `ACID` row at 980,640, `MIX` at 1815,1122, pointer
+  at 1990,1390, `import -window` uncropped.
+- **`help-card.png` was retaken on 2026-12-09 again**, in the phase-10 round: the card gained three mixer lines closing its NOTES
+  section, so the picture had to follow. `TAKKA_ACID_DATA_DIR=/tmp/takka-guide-t9`, emptied first, on a fresh
+  `Xvfb :87 -screen 0 2000x1400x24` — `DISPLAY=:87 xdotool getdisplaygeometry` said `2000 1400` before the app was launched, and
+  `getwindowgeometry` then said `1960x1340`. On this launch `xdotool key --window <id> F1` printed
+  `XGetInputFocus returned the focused window of 1` twice and delivered nothing — the grab came out as the face — so the window
+  was focused first (`xdotool windowfocus --sync <id>`) and `xdotool key --clearmodifiers F1` then opened the card. The pointer was
+  parked outside the window at 1990,1390 and `import -window <id>` grabbed 1960 × 1340 uncropped, with no tip and no notice in it.
+  The face behind the card now shows `MIX` as the switch row's eighth key, which is this round's own change.
 - **Text fields cannot be typed into under Xvfb**, which is why no picture in this book shows a name typed into one: `xdotool
   type` and `xdotool key --window <id>` both printed `XGetInputFocus returned the focused window of 1` and delivered nothing,
   though the click that focused the field did take — the cursor and the brighter border are visible in the grab that proved it.
@@ -88,7 +109,7 @@ the build: the pictures are committed PNGs, and this note is what makes them rep
 |---|---|---|
 | `img/first-sound.png` | a first run: one device in the strip, `SONG New song` with the name in amber (the session is unsaved), pattern `A1`, the Slow Acid demo, stopped | launch, wait for the window |
 | `img/running.png` | the transport running: `PLAY` lit in the tape deck, `PAUSE` dark | `space` from the first-sound state |
-| `img/help-card.png` | the help card over the panel: the arrows as two pairs (`shift+left` / `right` the pattern, `shift+up` / `down` the tempo, then the plain `left` / `right` and `up` / `down` for the face), the drum face's keys folded into those lines, its two own lines — `h` and `l` / `b` / `p` — and the MIDI section's two controller lines, generated from the map: `CC 20 waveform, 3 tuning, 74 cutoff, 71 resonance, 76 env mod` then `75 decay, 5 accent, 7 volume, 72 tempo, 21 pattern, 73 swing` | `F1` on the phase-9 picture session (below), pointer parked outside the window |
+| `img/help-card.png` | the help card over the panel: the arrows as two pairs (`shift+left` / `right` the pattern, `shift+up` / `down` the tempo, then the plain `left` / `right` and `up` / `down` for the face), the drum face's keys folded into those lines, its two own lines — `h` and `l` / `b` / `p` — the MIDI section's two controller lines, generated from the map: `CC 20 waveform, 3 tuning, 74 cutoff, 71 resonance, 76 env mod` then `75 decay, 5 accent, 7 volume, 72 tempo, 21 pattern, 73 swing` — and the phase-10 round's three mixer lines closing the NOTES section: `MIX: the knob row and the steps become strips and a master`, `a strip: fader is VOLUME, PAN, VERB and GLB sends, MUTE`, `PRE/POST: the track send's tap; the band below is both reverbs` | `F1` on the phase-10 picture session (below), pointer parked outside the window |
 | `img/settings-card.png` | the settings card, `MIDI IN` naming the port in use | `F2` |
 | `img/banks-card.png` | the bank browser as round 03 left it: `NOW: New song - UNSAVED`, the search field with its `search` hint, the five chips `ALL` `SONGS` `BANKS` `RACKS` `DEMOS` with `ALL` lit, one list whose seven rows are all **demos** under their `DEMO` tags (a first run has no songs, banks or racks, and demos are factory content, so this is still a first run), then the song's strip — the `New song` field with `SAVE` and `SAVE A COPY` — and `NEW` `IMPORT` `EXPORT` `CLOSE`. No mark down the band's right edge, because seven rows fit | `Xvfb :89 -screen 0 2000x1400x24` (`DISPLAY=:89 xdotool getdisplaygeometry` said `2000 1400` before the launch, and `getwindowgeometry` then said `1960x1340`), `TAKKA_ACID_DATA_DIR` a fresh `/tmp/takka-guide-8c` as the only change from a launch, click `BANKS` at `762 561` logical (`xdotool mousemove 1525 1122 click 1`), pointer parked at `20 20`, `import -window 2097154` — 1960 × 1340, uncropped |
 | `img/device-card.png` | the device card for `ACID 1`: `COLOUR BLACK`, one port (`Midi Through`), `MUTE OFF`, and the two key rows the copy round gave it — `MUTE OFF` and `REMOVE` above, `DUPLICATE` at the left and `CLOSE` at the right end below | `Xvfb :86 -screen 0 2000x1400x24` (`DISPLAY=:86 xdotool getdisplaygeometry` said `2000 1400` before the launch, and `getwindowgeometry` then said `1960x1340`), `TAKKA_ACID_DATA_DIR` a fresh `/tmp/takka-guide-04`, `F3`, pointer parked at `20 20` (`xdotool mousemove 40 40`), `import -window 2097154` — 1960 × 1340, uncropped |
@@ -103,7 +124,8 @@ the build: the pictures are committed PNGs, and this note is what makes them rep
 | `img/top-strip.png` | the top strip in its 3a order: volume, wordmark, gear, `?`, the song name in amber, the tape deck, the tempo stepper, the pattern readout | `-crop 1960x112+0+92 +repage` |
 | `img/knob-row.png` | the seven tone knobs and their captions | `-crop 1960x480+0+200` |
 | `img/step-row.png` | the sixteen step keys, their LEDs and their numbers | `-crop 1960x280+0+792` |
-| `img/switches.png` | `BANK PATTERN COPY PASTE SAVE BANKS STEP` | `-crop 1960x132+0+1056` |
+| `img/switches.png` | `BANK PATTERN COPY PASTE SAVE BANKS STEP MIX` — eight keys, the console among them | `-crop 1960x132+0+1056` on the phase-10 session below, before `MIX` was pressed |
+| `img/mixer.png` | the `MIX` face on a two-machine rack: `ACID 1` and `ACID 2` as fixed-width strips — name, fader and meter, `PAN`, `VERB` and `GLB`, `PRE`/`POST` with `POST` lit, `MUTE OFF` — the dark face right of the last strip, `MASTER` at the wall with its meter and fader, `TRACK REVERB` naming `ACID 2` with `SIZE`, `DAMP`, `PRE-DELAY` and `OFF`, `GLOBAL REVERB` under it, and `MIX` lit on the switch row | from a first run: `+` at the strip's right wall, then the picker's `ACID` row, then `MIX`; pointer parked outside the window. The whole window, 1960 × 1340, uncropped |
 | `img/transport.png` | the row as the face draws it: `REVERSE TRANS - [+n] TRANS + GRID [1/16] LEARN` — the transport itself lives in the top band's tape deck | `-crop 1960x104+0+1192` |
 | `img/35-grid.png` | the step row on a `1/32` pattern: thirty-two keys, the notes and the corner numbers the player judged by eye | press `GRID` on a first run, then `-crop 1896x208+32+832` |
 

@@ -34,8 +34,20 @@ impl Limiter {
         self.gain
     }
 
+    /// Limit one channel. Exactly `process_pair(x, x).0`: one envelope rule, one release rule, one place they are written.
     pub fn process(&mut self, x: f32) -> f32 {
-        let peak = x.abs();
+        self.process_pair(x, x).0
+    }
+
+    /// Limit a stereo pair with **one** gain, taken from whichever channel is louder at this sample.
+    ///
+    /// Linked rather than two limiters, because two envelopes move the stereo image: a peak on the left would duck the left
+    /// alone and walk the phantom centre towards the right. Linked, the ceiling holds both channels and the image holds still.
+    /// Per sample rather than per block, because a block-wide gain would re-time the limiter — a burst that begins mid-block
+    /// would duck the whole block — and that is a change to the level of every song that has not touched the mixer.
+    pub fn process_pair(&mut self, left: f32, right: f32) -> (f32, f32) {
+        // The envelope sees the louder side, so the gain that follows holds it and ducks the other by the same amount.
+        let peak = left.abs().max(right.abs());
         // Instant attack on the envelope, one-pole release between peaks.
         if peak > self.env {
             self.env = peak;
@@ -54,6 +66,7 @@ impl Limiter {
             // Release upward only, one time constant at a time.
             self.gain += (target - self.gain) * self.release_coeff;
         }
-        (x * self.gain).clamp(-self.ceiling, self.ceiling)
+        let clamp = |x: f32| (x * self.gain).clamp(-self.ceiling, self.ceiling);
+        (clamp(left), clamp(right))
     }
 }

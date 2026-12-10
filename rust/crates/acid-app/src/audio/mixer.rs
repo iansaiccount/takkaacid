@@ -10,15 +10,23 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 use acid_core::limiter::Limiter;
-use acid_core::param::Smooth;
+use acid_core::param::{Smooth, master_volume};
+use acid_core::reverb::{Reverb, SILENCE};
 use arc_swap::ArcSwap;
 
 use super::renderer::AudioRenderer;
-use crate::device::{BusState, Transport};
+use crate::device::{BusState, MAX_DEVICES, Transport};
 use crate::state::SharedState;
 
 /// How fast a mute is a fade rather than a cut: the VOLUME knob's own ramp, so the two sound alike.
 const MUTE_MS: f32 = acid_core::param::VOLUME_MS;
+
+/// How long a removed device's reverb takes to fade its return to zero, while its tail keeps decaying.
+///
+/// Long enough that the removal is a ramp and not a chop, short enough that nothing hangs around behind a machine that is
+/// already gone. A player who wants the room to keep ringing mutes the strip instead — the tail dies with the device because a
+/// sound with nothing behind it is a ghost.
+pub const REVERB_DYING_MS: f32 = 50.0;
 
 /// One device as the audio thread holds it.
 struct Slot {
@@ -28,19 +36,141 @@ struct Slot {
     renderer: AudioRenderer,
     /// The mute gain. Ramped, so muting is a fade over `MUTE_MS` and not a click.
     mute: Smooth,
+    /// The fader: the machine's own `VOLUME` knob, `param::master_volume`'d and ramped. It used to live inside the machine — in
+    /// `Engine` for a 303, in the renderer for a drum machine — and it is here now because the strip is where a pre-fader send
+    /// has to tap the machine, and because two levels for one device is the confusion this round exists to remove.
+    volume: Smooth,
+    /// This strip's reverb, and the three buffers it needs: the send it is fed from, and the two wet sides it returns. All of
+    /// them are laid out with the slot, in `reconcile` — the one place that already allocates — and never per block.
+    reverb: Reverb,
+    /// The send amount, ramped like the fader so a knob turn does not step.
+    verb: Smooth,
+    send: Vec<f32>,
+    wet_l: Vec<f32>,
+    wet_r: Vec<f32>,
+    /// The global reverb's send amount from this strip, ramped like the track send. There is one global reverb for the rack, so
+    /// this buffer is the only per-strip thing about it: the sound is summed into the mixer's own `global_send`.
+    global: Smooth,
     /// Whether this device is waiting to join a rack that is already playing. A waiting slot is not rendered at all, so its
-    /// machine never starts, and it is released on the reference device's bar line — see [`Mixer::render_mono`].
+    /// machine never starts, and it is released on the reference device's bar line — see [`Mixer::render`].
     waiting: bool,
 }
 
-/// Render one slot into `frame` and add it to `chunk` under its mute ramp.
-fn render_slot(slot: &mut Slot, frame: &mut [f32], chunk: &mut [f32]) {
+/// The pan law, and the whole of it.
+///
+/// A **balance** law with unity at centre: `L = 1 - p` on the right, `R = 1 + p` on the left, so a centred strip is unity in
+/// both channels and an existing song sums exactly as it did when the bus was mono. A hard pan gives one channel unity and
+/// the other silence. The trade, stated: a hard-panned strip carries 3 dB less total power than a centred one — that is
+/// physics, not a taper — and the alternative that avoids it (constant power, −3 dB at centre) would quietly quieten every
+/// song that has never touched the control.
+pub fn pan_gains(pan: f32) -> (f32, f32) {
+    let p = pan.clamp(-1.0, 1.0);
+    (
+        if p > 0.0 { 1.0 - p } else { 1.0 },
+        if p < 0.0 { 1.0 + p } else { 1.0 },
+    )
+}
+
+/// Render one slot into `frame` and add it to the two sums, under its fader, mute, pan and reverb.
+///
+/// The chain has one order: machine → pre tap → fader → mute → post taps → dry and meter. So a **`PRE`** send is taken before
+/// the fader *and* before the mute and keeps feeding its reverb while the strip is muted, which is what pre-fader means; a
+/// **post** send follows the fader and dies with the mute. Muting a strip therefore stops it *feeding* a reverb; it does not
+/// empty one, and the returns keep sounding whatever tail is already in the room.
+///
+/// Answers the peak of what it added — the dry tap, after the mute and before the pan — which is what the strip's meter draws.
+/// The caller keeps the largest of a block's chunks, so a device buffer longer than `MAX_BLOCK` still meters the block.
+fn render_slot(
+    slot: &mut Slot,
+    frame: &mut [f32],
+    left: &mut [f32],
+    right: &mut [f32],
+    global_send: &mut [f32],
+) -> f32 {
     // Muting publishes nothing: the device's own atomic is read here, once per block.
     let target = if slot.state.is_muted() { 0.0 } else { 1.0 };
+    // Asked **before** the machine renders. A block that starts the transport is already playing by the time
+    // `render_mono` returns, so the snap would never be taken on the one block it exists for.
+    let quiet = slot.renderer.is_quiet();
     slot.renderer.render_mono(frame);
-    for (sample, device) in chunk.iter_mut().zip(frame.iter()) {
-        *sample += device * slot.mute.process(target);
+    let gain = master_volume(slot.state.volume.get());
+    let (left_gain, right_gain) = pan_gains(slot.state.pan.get());
+    // The reverb's four controls, read once per block, and `set` before it is fed so a reverb switched off in this block is
+    // already cleared rather than dumping the tail it was holding.
+    let reverb_on = slot.state.reverb_on.load(Ordering::Relaxed);
+    let verb_pre = slot.state.verb_pre.load(Ordering::Relaxed);
+    let send_knob = slot.state.verb_send.get();
+    let global_knob = slot.state.global_send.get();
+    slot.reverb.set(
+        reverb_on,
+        slot.state.reverb_size.get(),
+        slot.state.reverb_damp.get(),
+        slot.state.reverb_predelay.get(),
+    );
+    // The two cases the smoother is not asked to ramp: nothing is sounding on this machine, so a fader moved on a stopped
+    // 303 must reach the next hit whole; and a fader at zero is a mute, so it must be exact silence rather than an asymptote.
+    let snap = quiet || gain == 0.0;
+    if snap {
+        slot.volume.snap(gain);
     }
+    let n = left.len().min(right.len()).min(frame.len());
+    let mut peak = 0.0f32;
+    let mut feeding = false;
+    for i in 0..n {
+        let level = if snap {
+            slot.volume.value()
+        } else {
+            slot.volume.process(gain)
+        };
+        // A one-pole only approaches its target, and a mute that never quite reaches zero leaves a denormal in every sample
+        // of every muted strip for as long as it stays muted — and a send that never quite reaches zero keeps a reverb
+        // running on nothing. Snap the last of it: a mute is silence, not a very small number.
+        let fade = slot.mute.process(target);
+        let fade = if target == 0.0 && fade < SILENCE {
+            slot.mute.snap(0.0);
+            0.0
+        } else {
+            fade
+        };
+        let pre = frame[i];
+        // The dry tap is post-fader and post-mute, and the pan is the last thing done to it.
+        let dry = pre * level * fade;
+        peak = peak.max(dry.abs());
+        // The send: the machine itself for `PRE`, so the fader and the mute cannot take it away; the dry tap for `POST`.
+        let tapped = if verb_pre { pre } else { dry };
+        let amount = tapped * slot.verb.process(send_knob);
+        feeding |= amount.abs() >= SILENCE;
+        slot.send[i] = amount;
+        // The global send is post-fader, always: there is one global reverb and one answer to where a strip goes into it.
+        global_send[i] += dry * slot.global.process(global_knob);
+        left[i] += dry * left_gain;
+        right[i] += dry * right_gain;
+    }
+    // The return. A reverb that is off, or whose send is shut and whose tail has died, is not run at all — which is what keeps
+    // an effect that is doing nothing from costing anything.
+    if reverb_on && (feeding || !slot.reverb.is_silent()) {
+        slot.reverb
+            .process(&slot.send[..n], &mut slot.wet_l[..n], &mut slot.wet_r[..n]);
+        for i in 0..n {
+            left[i] += slot.wet_l[i];
+            right[i] += slot.wet_r[i];
+        }
+    }
+    peak
+}
+
+/// A strip's reverb after its device has gone.
+///
+/// A removed machine is silent instantly; a reverb hanging on after it would be a sound with nothing behind it. So the tail
+/// keeps decaying while its **return** fades to zero over [`REVERB_DYING_MS`] and then the slot is cleared. A player who wants
+/// the room to keep ringing mutes instead of removing, which is the control that exists for that.
+struct Orphan {
+    reverb: Reverb,
+    /// The return gain: `1.0` on the block the device went, and exactly `0.0` [`REVERB_DYING_MS`] later.
+    gain: f32,
+    /// How much `gain` falls per sample. Linear rather than a `Smooth`, because a one-pole only approaches zero and this has to
+    /// *reach* it: past the fade there is nothing, not a very small tail.
+    step: f32,
 }
 
 /// Every device, rendered and summed.
@@ -51,6 +181,9 @@ pub struct Mixer {
     slots: Vec<Slot>,
     /// One block of scratch, sized once at open, so a block never allocates.
     scratch: Vec<f32>,
+    /// One peak per slot, accumulated over the block's chunks so a meter reads the block and not its last chunk. Sized
+    /// `MAX_DEVICES` at open, which no rack can outgrow, so nothing here allocates per block.
+    peaks: Vec<f32>,
     /// The sum's ceiling. A 303's own limiter holds its own output and a drum machine has none, so two devices can reach
     /// twice this and one drum device can reach it with sixteen voices on one step.
     master: Limiter,
@@ -58,19 +191,45 @@ pub struct Mixer {
     /// every device that is still in the list, which is what stops an unrelated add from restarting a transport.
     ///
     rebuilds: usize,
+    /// The reverbs of devices that have gone, each fading its return to zero. Sized `MAX_DEVICES` at open and never grown, so a
+    /// removal *moves* a reverb into it (a few `Vec` pointers) instead of allocating one.
+    orphans: Vec<Option<Orphan>>,
+    /// The orphan pass's own wet buffers, laid out once at open.
+    /// The one global reverb, and the three buffers it needs. Laid out at open because it belongs to no slot.
+    global: Reverb,
+    global_send: Vec<f32>,
+    global_wet_l: Vec<f32>,
+    global_wet_r: Vec<f32>,
+    /// The master fader's smoother: one gain over both channels, after every return.
+    master_fader: Smooth,
+    orphan_l: Vec<f32>,
+    orphan_r: Vec<f32>,
 }
 
 impl Mixer {
     pub fn new(sample_rate: f32, max_block: usize, bus: Arc<ArcSwap<BusState>>) -> Self {
         let max_block = max_block.max(1);
+        // Read before `bus` moves into the struct: a mixer built for a session already at half master must open at half.
+        let master_now = master_volume(bus.load().global.master.get());
         Self {
             sample_rate,
             max_block,
             bus,
             slots: Vec::new(),
             scratch: vec![0.0; max_block],
+            peaks: vec![0.0; MAX_DEVICES],
             master: Limiter::new(sample_rate),
             rebuilds: 0,
+            orphans: (0..MAX_DEVICES).map(|_| None).collect(),
+            global: Reverb::new(sample_rate),
+            global_send: vec![0.0; max_block],
+            global_wet_l: vec![0.0; max_block],
+            global_wet_r: vec![0.0; max_block],
+            // Seeded where the bus's master fader is, like the strip faders: a mixer built for a session already at half master
+            // must open at half, not ramp down to it over ten milliseconds.
+            master_fader: Smooth::new(master_now, MUTE_MS, sample_rate),
+            orphan_l: vec![0.0; max_block],
+            orphan_r: vec![0.0; max_block],
         }
     }
 
@@ -83,23 +242,62 @@ impl Mixer {
         self.rebuilds
     }
 
-    /// Render one mono block: every device, summed, under one ceiling.
-    pub fn render_mono(&mut self, out: &mut [f32]) {
+    /// How many dying reverbs the pool can hold. `MAX_DEVICES`, because a removal cannot take more than the rack has.
+    pub fn orphan_capacity(&self) -> usize {
+        self.orphans.len()
+    }
+
+    /// Move a removed device's reverb into the orphan pool, where its return fades over [`REVERB_DYING_MS`].
+    ///
+    /// Allocates nothing: the pool was laid out with the mixer, and this is a `Vec` moved into a slot that is already there. A
+    /// pool with no free slot drops the tail instead — it cannot happen (at most `MAX_DEVICES` can go at once) and a ghost of a
+    /// device nobody can name is worse than a tail that stops.
+    fn bury(&mut self, reverb: Reverb) {
+        if let Some(free) = self.orphans.iter_mut().find(|slot| slot.is_none()) {
+            let samples = (REVERB_DYING_MS * 0.001 * self.sample_rate).max(1.0);
+            *free = Some(Orphan {
+                reverb,
+                gain: 1.0,
+                step: 1.0 / samples,
+            });
+        }
+    }
+
+    /// Render one block of the stereo bus: every device, panned and summed, under one linked ceiling.
+    ///
+    /// `left` and `right` are the same length and are overwritten rather than added to. The machines are mono — that is what
+    /// they are — so the stereo image is made here, from the pans and the wet returns.
+    pub fn render(&mut self, left: &mut [f32], right: &mut [f32]) {
         let published = self.bus.load();
         self.reconcile(&published);
 
+        // The meters are the block's peak, not its last chunk's, so they are accumulated here and published once at the end.
+        self.peaks.fill(0.0);
+        let mut master_peak = 0.0f32;
         // Borrowed out of `self` so the loop can call `&mut self` methods while it reads here — the same trick
         // `AudioRenderer::render_into` uses.
         let mut scratch = std::mem::take(&mut self.scratch);
-        for chunk in out.chunks_mut(self.max_block) {
-            chunk.fill(0.0);
-            let frame = &mut scratch[..chunk.len()];
+        for (lchunk, rchunk) in left
+            .chunks_mut(self.max_block)
+            .zip(right.chunks_mut(self.max_block))
+        {
+            lchunk.fill(0.0);
+            rchunk.fill(0.0);
+            let n = lchunk.len();
+            let frame = &mut scratch[..n];
+            // The global reverb's send, summed from every strip and fed to the one instance after them all. Borrowed out of
+            // `self` for the same reason `scratch` is: the loop calls `&mut self` methods while it writes here.
+            let mut global_send = std::mem::take(&mut self.global_send);
+            global_send[..n].fill(0.0);
             // The reference device renders first. Every playing device is in step with it, so its bar line is the rack's, and
             // a device waiting to join is released on it — in this same block, on the sample the bar turned.
             if let Some((reference, rest)) = self.slots.split_first_mut() {
-                render_slot(reference, frame, chunk);
+                let peak = render_slot(reference, frame, lchunk, rchunk, &mut global_send[..n]);
+                if let Some(held) = self.peaks.first_mut() {
+                    *held = held.max(peak);
+                }
                 let bar = reference.renderer.bar_line();
-                for slot in rest {
+                for (index, slot) in rest.iter_mut().enumerate() {
                     if slot.waiting {
                         match bar {
                             Some(at) => {
@@ -110,7 +308,10 @@ impl Mixer {
                             None => continue,
                         }
                     }
-                    render_slot(slot, frame, chunk);
+                    let peak = render_slot(slot, frame, lchunk, rchunk, &mut global_send[..n]);
+                    if let Some(held) = self.peaks.get_mut(index + 1) {
+                        *held = held.max(peak);
+                    }
                     // The release may not have taken — the device's own transport can stop between the reference's render
                     // and this slot's, in this block. The renderer keeps the start in that case, so the slot goes back to
                     // waiting and joins on the next bar line rather than playing from step 0 under a rack mid-bar.
@@ -121,11 +322,81 @@ impl Mixer {
                 // rather than on a bar line. Reachable only in that window; noted rather than managed, because the alternative
                 // is a second copy of this loop for one slot.
             }
-            for sample in chunk.iter_mut() {
-                *sample = self.master.process(*sample);
+            // The one global reverb: every strip's post-fader send, summed. Its return is wide, so it is added to both sides.
+            let global_on = published.global.reverb_on.load(Ordering::Relaxed);
+            self.global.set(
+                global_on,
+                published.global.reverb_size.get(),
+                published.global.reverb_damp.get(),
+                published.global.reverb_predelay.get(),
+            );
+            let global_feeding = global_send[..n]
+                .iter()
+                .any(|amount| amount.abs() >= SILENCE);
+            if global_on && (global_feeding || !self.global.is_silent()) {
+                let mut wet_l = std::mem::take(&mut self.global_wet_l);
+                let mut wet_r = std::mem::take(&mut self.global_wet_r);
+                self.global
+                    .process(&global_send[..n], &mut wet_l[..n], &mut wet_r[..n]);
+                for i in 0..n {
+                    lchunk[i] += wet_l[i];
+                    rchunk[i] += wet_r[i];
+                }
+                self.global_wet_l = wet_l;
+                self.global_wet_r = wet_r;
+            }
+            self.global_send = global_send;
+            // The tails of reverbs whose devices have gone: they keep decaying, and their return fades to zero over 50 ms.
+            // Added before the ceiling, like every other sound on this bus.
+            let mut wet_l = std::mem::take(&mut self.orphan_l);
+            let mut wet_r = std::mem::take(&mut self.orphan_r);
+            if self.orphans.iter().any(Option::is_some) {
+                // A dying reverb is fed silence: its device is gone, so nothing enters it and what leaves is its tail.
+                frame.fill(0.0);
+                for orphan in self.orphans.iter_mut().flatten() {
+                    orphan
+                        .reverb
+                        .process(frame, &mut wet_l[..n], &mut wet_r[..n]);
+                    let mut gain = orphan.gain;
+                    for i in 0..n {
+                        lchunk[i] += wet_l[i] * gain;
+                        rchunk[i] += wet_r[i] * gain;
+                        gain = (gain - orphan.step).max(0.0);
+                    }
+                    orphan.gain = gain;
+                }
+            }
+            self.orphan_l = wet_l;
+            self.orphan_r = wet_r;
+            // The master fader, after every return and before the ceiling: one gain over both channels.
+            let master = master_volume(published.global.master.get());
+            let master = if master == 0.0 {
+                self.master_fader.snap(0.0);
+                0.0
+            } else {
+                self.master_fader.process(master)
+            };
+            // One gain for both channels, from whichever side is louder at each sample: two limiters would move the image.
+            for (l, r) in lchunk.iter_mut().zip(rchunk.iter_mut()) {
+                let (held_l, held_r) = self.master.process_pair(*l * master, *r * master);
+                *l = held_l;
+                *r = held_r;
+                master_peak = master_peak.max(held_l.abs()).max(held_r.abs());
             }
         }
         self.scratch = scratch;
+        // A fading reverb that has reached zero is cleared: past the fade there is nothing, not a very small tail.
+        for slot in self.orphans.iter_mut() {
+            if slot.as_ref().is_some_and(|orphan| orphan.gain <= 0.0) {
+                *slot = None;
+            }
+        }
+        // Published once per block, four relaxed stores: the panel applies the fall-off, so the ballistics cost the audio
+        // thread nothing at all.
+        for (slot, peak) in self.slots.iter().zip(self.peaks.iter()) {
+            slot.state.peak.set(*peak);
+        }
+        published.global.master_peak.set(master_peak);
     }
 
     /// Bring the slots in line with what the rack published.
@@ -177,10 +448,28 @@ impl Mixer {
                     }
                     self.rebuilds += 1;
                     let initial = if state.is_muted() { 0.0 } else { 1.0 };
+                    // The fader starts where the knob is, so a device opened with the volume down makes no sound at its first
+                    // block rather than ramping down into silence for ten milliseconds. This is the gain the machine used to
+                    // seed for itself.
+                    let fader = Smooth::new(
+                        master_volume(state.volume.get()),
+                        acid_core::param::VOLUME_MS,
+                        self.sample_rate,
+                    );
+                    // The strip's reverb, laid out here. This is the allocation `reconcile` has always been allowed — it is the
+                    // path a device add/remove already takes — and it is named rather than hidden: ~200 KB on a user gesture, not
+                    // on a per-block path. A *removal* allocates nothing at all: the dying reverb moves to the orphan pool.
                     Slot {
                         state: Arc::clone(state),
                         renderer,
                         mute: Smooth::new(initial, MUTE_MS, self.sample_rate),
+                        volume: fader,
+                        reverb: Reverb::new(self.sample_rate),
+                        verb: Smooth::new(state.verb_send.get(), MUTE_MS, self.sample_rate),
+                        send: vec![0.0; self.max_block],
+                        wet_l: vec![0.0; self.max_block],
+                        wet_r: vec![0.0; self.max_block],
+                        global: Smooth::new(state.global_send.get(), MUTE_MS, self.sample_rate),
                         waiting,
                     }
                 }
@@ -191,6 +480,11 @@ impl Mixer {
         // it — but the flag would be a lie on a device that is no longer waiting for anything.
         if let Some(first) = slots.first_mut() {
             first.waiting = false;
+        }
+        // Whatever is left in `kept` has gone from the rack. A reverb whose device went does not stop dead: its tail moves to
+        // the orphan pool, where its return fades over `REVERB_DYING_MS` while it keeps decaying, and is then dropped.
+        for slot in kept.drain(..) {
+            self.bury(slot.reverb);
         }
         self.slots = slots;
     }

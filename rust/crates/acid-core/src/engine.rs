@@ -19,7 +19,8 @@ use crate::voice::{
 
 /// TUNING knob at launch: centred, no transpose.
 pub const DEFAULT_TUNING_KNOB: f32 = 0.5;
-/// VOLUME knob at launch. Applied by the master section in Phase 09; stored from now on.
+/// VOLUME knob at launch. The engine does not apply it any more — the mixer's strip gain does, because the fader *is* this
+/// knob — so what is left here is the value a fresh engine and a fresh device start at.
 pub const DEFAULT_VOLUME_KNOB: f32 = 0.8;
 /// DRIVE knob at launch: clean, so the first thing you hear is the voice, not the clipping.
 pub const DEFAULT_DRIVE_KNOB: f32 = 0.0;
@@ -38,7 +39,6 @@ struct Knobs {
     env_mod: f32,
     decay: f32,
     accent: f32,
-    volume: f32,
     drive: f32,
 }
 
@@ -52,7 +52,6 @@ impl Default for Knobs {
             env_mod: DEFAULT_ENV_MOD_KNOB,
             decay: DEFAULT_DECAY_KNOB,
             accent: DEFAULT_ACCENT_KNOB,
-            volume: DEFAULT_VOLUME_KNOB,
             drive: DEFAULT_DRIVE_KNOB,
         }
     }
@@ -64,8 +63,6 @@ pub struct Engine {
     sequencer: Sequencer,
     drive: Drive,
     limiter: Limiter,
-    /// The VOLUME knob's taper, smoothed so a sweep does not step.
-    volume: param::Smooth,
     playing: bool,
     /// Semitones of performance transpose, on top of the saved TUNING knob. Not part of the patch.
     transpose: i32,
@@ -90,11 +87,6 @@ impl Engine {
             sequencer: Sequencer::new(sample_rate),
             drive: Drive::new(sample_rate),
             limiter: Limiter::new(sample_rate),
-            volume: param::Smooth::new(
-                param::master_volume(knobs.volume),
-                param::VOLUME_MS,
-                sample_rate,
-            ),
             playing: false,
             transpose: 0,
             knobs,
@@ -110,18 +102,11 @@ impl Engine {
         // The sequencer owns the transport: it splits at step boundaries, triggers the steps, and keeps
         // rendering the release tail after a stop so it never cuts mid-cycle.
         self.sequencer.render(&mut self.voice, out);
-        // Master chain, in this order: voice/sequencer → drive → limiter → VOLUME. The limiter sits before
-        // the volume so the ceiling holds whatever the volume knob is doing.
-        let target = param::master_volume(self.knobs.volume);
+        // Master chain, in this order: voice/sequencer → drive → limiter. The VOLUME gain is *not* here: the fader is the
+        // machine's volume, and the mixer owns it because the strip is where a pre-fader send has to tap the machine. What
+        // the engine does is unchanged up to the ceiling, so a 303 heard on its own is the same machine.
         for sample in out.iter_mut() {
-            // Volume 0 is a mute, so it must be exact silence rather than an asymptote.
-            let volume = if target == 0.0 {
-                self.volume.snap(0.0);
-                self.volume.value()
-            } else {
-                self.volume.process(target)
-            };
-            *sample = self.limiter.process(self.drive.process(*sample)) * volume;
+            *sample = self.limiter.process(self.drive.process(*sample));
         }
     }
 
@@ -340,19 +325,12 @@ impl Engine {
         self.knobs.accent
     }
 
-    /// VOLUME knob, applied after the limiter so it can only attenuate.
+    /// Nothing would sound if this block were rendered now: the line is stopped and no voice is active.
     ///
-    /// A change made while nothing is playing takes effect at once; a change during playback ramps, so a
-    /// sweep never steps.
-    pub fn set_volume(&mut self, knob: f32) {
-        self.knobs.volume = knob.clamp(0.0, 1.0);
-        if !self.playing && !self.voice.is_active() {
-            self.volume.snap(param::master_volume(self.knobs.volume));
-        }
-    }
-
-    pub fn volume(&self) -> f32 {
-        self.knobs.volume
+    /// The condition `set_volume` used to snap its smoother on, kept because whoever owns the gain still needs it: a fader
+    /// moved on a stopped 303 has to reach the next hit whole, and only the machine can say whether it is stopped.
+    pub fn is_quiet(&self) -> bool {
+        !self.playing && !self.voice.is_active()
     }
 
     /// DRIVE knob: `0.0` is a wire, `1.0` is maximum dirt.

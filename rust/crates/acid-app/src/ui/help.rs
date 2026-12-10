@@ -75,6 +75,9 @@ fn build_sections() -> Vec<(&'static str, Vec<String>)> {
                 "saved on exit; AUTOSAVE writes as you go",
                 "BANKS: new, save, save a copy, import, export, load, delete",
                 "LEARN: press it, click a knob, move a fader",
+                "MIX: the knob row and the steps become strips and a master",
+                "a strip: fader is VOLUME, PAN, VERB and GLB sends, MUTE",
+                "PRE/POST: the track send's tap; the band below is both reverbs",
             ]),
         ),
     ]

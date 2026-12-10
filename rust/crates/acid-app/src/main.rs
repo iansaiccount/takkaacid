@@ -1,5 +1,4 @@
 use std::sync::Arc;
-use std::time::Duration;
 
 use acid_app::audio::{self, Rig};
 use acid_app::demo;
@@ -51,8 +50,8 @@ fn main() -> eframe::Result {
     let bus = rack.bus();
     let rig = Rig::new(move |sample_rate| {
         let mut mixer = audio::mixer::Mixer::new(sample_rate, audio::MAX_BLOCK, Arc::clone(&bus));
-        // Mono out: `Opened::spawn` duplicates every sample to every channel.
-        Box::new(move |buf: &mut [f32]| mixer.render_mono(buf))
+        // A stereo bus, written to whatever the device takes: `Opened::spawn` folds it down to one channel if it must.
+        Box::new(move |left: &mut [f32], right: &mut [f32]| mixer.render(left, right))
     });
 
     let options = eframe::NativeOptions {
@@ -743,7 +742,9 @@ impl TakkaApp {
 
     /// The frame clock and the autosave: the panel repaints itself every 200 ms, and a session that autosaves writes itself here.
     fn keep_the_session(&mut self, ctx: &egui::Context) {
-        ctx.request_repaint_after(Duration::from_millis(200));
+        // The meters need a faster clock than the session's: a 16 ms frame while the mixer is up, 200 ms otherwise. A 60 fps
+        // idle app is not the price of a moving meter, and the mixer is the one face where motion is the point.
+        ctx.request_repaint_after(panel_ui::repaint_after(self.panel.mixer));
         // Write the session when the player turned autosave on, something changed, and the interval has passed.
         if self.refused_version.is_none()
             && self.panel.autosave
@@ -780,6 +781,15 @@ impl TakkaApp {
         self.panel.strip.selected = self.rack.selected();
         // And the face is the selected device's: the panel paints one machine at a time, in that machine's colours.
         self.panel.scheme = self.rack.device().scheme;
+        // The mixer's strips: one state per device in rack order, and the rack's one mix. The same `Arc`s the audio thread
+        // reads, so a fader and the gain it drives are one cell.
+        self.panel.states = self
+            .rack
+            .devices()
+            .iter()
+            .map(|device| Arc::clone(&device.state))
+            .collect();
+        self.panel.global = self.rack.global_arc();
     }
 }
 
@@ -1721,6 +1731,7 @@ mod tests {
                 acid_app::device::BusState {
                     slots: Vec::new(),
                     routes: Vec::new(),
+                    global: Arc::new(acid_app::device::GlobalMix::default()),
                 },
             )),
         )

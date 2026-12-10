@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 
 use acid_core::timing::clamp_bpm;
 use arc_swap::ArcSwap;
@@ -305,6 +305,40 @@ impl Device {
     }
 }
 
+/// The rack's one mix: the master fader, the master meter, and the global reverb every strip sends into.
+///
+/// An `Arc` of atomics rather than fields on each device, because it is not any device's — it is the bus's. `Rack` owns one
+/// and clones it into [`BusState`] at publish, so the mixer reads it once per block without a republish per knob move, and the
+/// panel reads the same cells the audio thread writes.
+///
+/// The master meter is written by the mixer once a block; everything else here is a position the panel and the file both own.
+#[derive(Debug)]
+pub struct GlobalMix {
+    /// The master fader's position, `0.0..=1.0`, `1.0` at unity. One gain over both channels, applied before the ceiling.
+    pub master: AtomicF32,
+    /// The peak of the last block after the linked limiter: `max(|L|, |R|)`.
+    pub master_peak: AtomicF32,
+    /// The global reverb: whether it is on, and its three controls. Every strip's **post-fader** send goes into this one
+    /// instance, so a second send is a second *place* a strip can be put, not a second effect.
+    pub reverb_on: AtomicBool,
+    pub reverb_size: AtomicF32,
+    pub reverb_damp: AtomicF32,
+    pub reverb_predelay: AtomicF32,
+}
+
+impl Default for GlobalMix {
+    fn default() -> Self {
+        Self {
+            master: AtomicF32::new(1.0),
+            master_peak: AtomicF32::new(0.0),
+            reverb_on: AtomicBool::new(false),
+            reverb_size: AtomicF32::new(0.5),
+            reverb_damp: AtomicF32::new(0.5),
+            reverb_predelay: AtomicF32::new(0.0),
+        }
+    }
+}
+
 /// What the audio callback and the MIDI handlers read: the rack's devices, in rack order.
 ///
 /// One published value rather than several atomics, so a reader can never see a half-changed list. `Rack::publish` writes it;
@@ -315,6 +349,9 @@ pub struct BusState {
     pub slots: Vec<Arc<SharedState>>,
     /// One entry per device, in the same order: what each device hears. Read by the MIDI handlers, ignored by the mixer.
     pub routes: Vec<crate::midi::route::InputFilter>,
+    /// The rack's one mix — the master fader, the master meter and the global reverb. Shared with the panel, because it is
+    /// nobody's device: `Arc::clone` moves a pointer, not a parameter, so a knob move costs the bus no publish at all.
+    pub global: Arc<GlobalMix>,
 }
 
 /// The rack refused to take another device.
@@ -439,6 +476,8 @@ pub struct Rack {
     /// a hand and the sound. Swing stays each device's own.
     tempo_bpm: Arc<AtomicF32>,
     bus: Arc<ArcSwap<BusState>>,
+    /// The rack's one mix. Owned here and cloned into the bus at publish; the panel holds the same `Arc`.
+    global: Arc<GlobalMix>,
 }
 
 impl Rack {
@@ -454,6 +493,10 @@ impl Rack {
             .max()
             .unwrap_or(0)
             + 1;
+        // The rack's own mix comes from the document, before the machines are published: the bus carries this `Arc`, so a
+        // session opened at half master opens at half master rather than ramping down from unity.
+        let global = Arc::new(GlobalMix::default());
+        crate::persist::apply_global(&saved.global, &global);
         let rack = Self {
             devices,
             selected: 0,
@@ -463,7 +506,9 @@ impl Rack {
             bus: Arc::new(ArcSwap::from_pointee(BusState {
                 slots: Vec::new(),
                 routes: Vec::new(),
+                global: Arc::clone(&global),
             })),
+            global,
         };
         rack.sync_transport();
         rack.publish();
@@ -478,6 +523,9 @@ impl Rack {
     /// song's load adds its tempo on top, in [`Self::replace_from_saved`].
     pub fn replace_devices_from(&mut self, saved: &crate::persist::SavedState) {
         self.devices = Self::devices_for(saved, &self.tempo_bpm);
+        // The rack's mix travels with the machines: a load that forgot the master would leave the console's one big fader
+        // showing a number nothing on disk agreed with. The meter is not written — it is the last block's peak.
+        crate::persist::apply_global(&saved.global, &self.global);
         self.selected = 0;
         self.next_number = self
             .devices
@@ -538,6 +586,12 @@ impl Rack {
         Arc::clone(&self.bus)
     }
 
+    /// The rack's one mix, for the panel to hold: the master fader and meter, and the global reverb's controls. The same `Arc`
+    /// the bus carries, so the panel's master fader and the audio thread's master gain are one cell.
+    pub fn global_arc(&self) -> Arc<GlobalMix> {
+        Arc::clone(&self.global)
+    }
+
     /// Publish the device list. Adding, removing or moving a device ends here; a selection does not, because nothing but the panel
     /// draws one. An `ArcSwap::store` never blocks a reader.
     pub fn publish(&self) {
@@ -548,7 +602,11 @@ impl Rack {
             slots.push(Arc::clone(&device.state));
             routes.push(device.inputs.clone());
         }
-        self.bus.store(Arc::new(BusState { slots, routes }));
+        self.bus.store(Arc::new(BusState {
+            slots,
+            routes,
+            global: Arc::clone(&self.global),
+        }));
     }
 
     /// What the other threads currently see.

@@ -206,7 +206,11 @@ mod tests {
     }
 
     fn bus_with(slots: Vec<Arc<crate::state::SharedState>>, routes: Vec<InputFilter>) -> BusState {
-        BusState { slots, routes }
+        BusState {
+            slots,
+            routes,
+            global: Arc::new(crate::device::GlobalMix::default()),
+        }
     }
 
     fn gate(slot: &crate::state::SharedState) -> bool {

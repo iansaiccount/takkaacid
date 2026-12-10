@@ -187,12 +187,24 @@ pub fn paint(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, s: f32, p: &
         }
 
         // The cell's own hit area, so a click cannot be stolen by the neighbour it overlaps by a pixel.
+        //
+        // **No tip on this widget.** It covers the cell's `M` key and its caret, and egui allows one tooltip per layer which only
+        // a widget that is a descendant of the holder may take over: a tip asked for here opens while the pointer is anywhere on
+        // the cell and then blocks both keys. The words are on the name, which contains nothing else. The same fix, and the same
+        // reason, as the mixer's strips (`ui::mixer_panel::draw_strip`).
         let response = ui.interact(
             cell_rect,
             ui.scope_id().with(format!("device-cell-{index}")),
             Sense::click_and_drag(),
         );
-        tips::hover(&response, state.help(), tips::Control::DeviceCell);
+        // The name is the cell's words: click it and the device comes to the panel, then read it and you know what a cell is.
+        // Click-only, so a drag that starts on the name is still the cell's — a press on the `M` or the caret is refused below.
+        let named = ui.interact(
+            name_rect(cell_rect),
+            ui.scope_id().with(format!("device-name-{index}")),
+            Sense::click(),
+        );
+        tips::hover(&named, state.help(), tips::Control::DeviceCell);
         if response.drag_stopped() {
             // Where the hand let go, read from this frame's cells: a release above or below the strip keeps the last cell it
             // was over, and a release on the machine's own slot asks nothing at all.
@@ -251,7 +263,7 @@ pub fn paint(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, s: f32, p: &
                 }
             }
         }
-        if response.clicked() {
+        if response.clicked() || named.clicked() {
             state.device_request = Some(Request::Select(index));
         }
 

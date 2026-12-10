@@ -249,10 +249,20 @@ mod tests {
     }
 
     #[test]
-    fn the_bottom_row_is_as_wide_as_the_switch_row_above_it() {
-        // The player's choice from plan 01: two rows of seven share one column grid rather than meeting only at the right
-        // wall. A cell added to one row and not the other is a face that reads as two grids again.
-        assert_eq!(Cell::ALL.len(), Switch::ALL.len());
+    fn the_bottom_row_is_no_wider_than_the_switch_row_above_it() {
+        // The player's choice from plan 01: the two rows share a column grid rather than meeting only at the right wall, so a
+        // cell added to one and not the other is a face that reads as two grids again.
+        //
+        // The `MIX` key is the one entry that is *not* a transport key and has no business in the row below: the console is a
+        // face, and a second MIX beside the transport keys would be two doors to one room. The switch row is therefore exactly
+        // one key wider than this one, and the design says so out loud ("the row's geometry derives from `Switch::ALL.len()`,
+        // so it widens by itself") rather than leaving a reader to discover it from a pixel.
+        assert_eq!(Switch::ALL.len(), Cell::ALL.len() + 1);
+        assert_eq!(
+            Cell::ALL.len(),
+            7,
+            "the transport row is seven keys: the tape deck's four, play, pause and stop"
+        );
     }
 
     #[test]

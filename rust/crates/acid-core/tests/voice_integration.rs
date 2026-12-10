@@ -19,8 +19,6 @@ fn a_default_patch_produces_a_decaying_resonant_bass_note() {
     e.set_env_mod(0.5);
     e.set_decay(0.35);
     e.set_accent(0.8);
-    // Volume at unity: this test measures the patch's envelope, not the master stage behind it.
-    e.set_volume(1.0);
     e.note_on(55.0, false);
 
     let mut buf = vec![0.0; 48_000];
@@ -47,7 +45,6 @@ fn every_knob_reads_back_what_was_set() {
     e.set_env_mod(0.1);
     e.set_decay(0.6);
     e.set_accent(0.4);
-    e.set_volume(0.55);
 
     assert_eq!(e.waveform(), Waveform::Square);
     assert!((e.tuning() - 0.75).abs() < 1e-6);
@@ -56,7 +53,6 @@ fn every_knob_reads_back_what_was_set() {
     assert!((e.env_mod() - 0.1).abs() < 1e-6);
     assert!((e.decay() - 0.6).abs() < 1e-6);
     assert!((e.accent() - 0.4).abs() < 1e-6);
-    assert!((e.volume() - 0.55).abs() < 1e-6);
 }
 
 #[test]
@@ -65,12 +61,10 @@ fn knobs_clamp_instead_of_storing_nonsense() {
     e.set_cutoff(9.0);
     e.set_resonance(-3.0);
     e.set_tuning(2.5);
-    e.set_volume(1.4);
 
     assert!((e.cutoff() - 1.0).abs() < 1e-6, "cutoff {}", e.cutoff());
     assert!((e.resonance() - 0.0).abs() < 1e-6);
     assert!((e.tuning() - 1.0).abs() < 1e-6);
-    assert!((e.volume() - 1.0).abs() < 1e-6);
 }
 
 #[test]
@@ -83,5 +77,4 @@ fn a_fresh_engine_starts_on_the_launch_patch() {
     assert!((e.env_mod() - acid_core::voice::DEFAULT_ENV_MOD_KNOB).abs() < 1e-6);
     assert!((e.decay() - acid_core::voice::DEFAULT_DECAY_KNOB).abs() < 1e-6);
     assert!((e.accent() - acid_core::voice::DEFAULT_ACCENT_KNOB).abs() < 1e-6);
-    assert!((e.volume() - acid_core::engine::DEFAULT_VOLUME_KNOB).abs() < 1e-6);
 }

@@ -24,6 +24,22 @@ Three tables and the files: every gesture, the factory controller map, and the w
 | wheel | nudge |
 | double-click | back to the centre of the sweep |
 
+**On the mixer**
+
+| Gesture | What it does |
+|---|---|
+| click a strip | select that device for the panel |
+| drag a strip's fader | that machine's `VOLUME`; up is louder |
+| drag `PAN` | move the strip in the image; centre is unity in both channels |
+| drag `VERB` | how much of the strip goes into its own reverb |
+| drag `GLB` | how much of it goes into the rack's shared reverb |
+| click `PRE` / `POST` | where the `VERB` send is taken: before the fader and the mute, or after them |
+| click `MUTE` | silence the strip without stopping it |
+| drag the master fader | the whole rack's output level |
+| click an `ON` key | switch that reverb on or off; switching it off clears its tail |
+
+The console is mouse-only this round: no control on it can be taught to a controller ([`14-midi`](14-midi.md)).
+
 **On a strip cell**
 
 | Gesture | What it does |
@@ -59,7 +75,7 @@ Three tables and the files: every gesture, the factory controller map, and the w
 
 **The panel's own keys:** `REVERSE`, `TRANS -`, the transpose's readout, `TRANS +`, `GRID` and the grid's readout, then `LEARN`, in the
 bottom row; `OCT -` `OCT +` `CLEAR` `RANDOM` in the performance row's left cluster, with `SHUFFLE`, density and scale at its
-right; `SAVE` `BANKS` `STEP` `COPY` `PASTE` in the switch row (`BANK` and `PATTERN` are engraved and do nothing yet).
+right; `SAVE` `BANKS` `STEP` `COPY` `PASTE` `MIX` in the switch row (`BANK` and `PATTERN` are engraved and do nothing yet).
 **The strip above the panel:** a click on a cell selects that device, its `M` mutes it, dragging a cell moves it in the rack,
 and `+` at the right end adds one.
 
@@ -130,6 +146,14 @@ on `HIT`, `L`, `B` and `P` under the filter's sides — and each of those nine c
 `RANDOM` and the density and scale dials are not on that face, `STEP` lights and writes nothing there, and the machine takes no
 notes this round.
 
+**The mixer**, which `MIX` swaps the knobs and the step keys for: a column per machine, then the master, then the two
+reverbs. A strip prints its machine's **name**, its **fader** and its **meter**, **`PAN`**, the two send knobs **`VERB`** and
+**`GLB`**, the tap pair **`PRE`** / **`POST`**, and **`MUTE ON`** / **`MUTE OFF`**. The column at the right wall prints
+**`MASTER`** over its meter and its fader. The band under the strips has two rows, **`TRACK REVERB`** — the selected strip's,
+with that strip's name printed under the heading — and **`GLOBAL REVERB`**, each with **`SIZE`**, **`DAMP`**,
+**`PRE-DELAY`** and an **`ON`** / **`OFF`** key. Every one of those controls explains itself on hover
+([`24-the-mixer`](24-the-mixer.md)).
+
 **The clipboard's notices**, in the same corridor as the name: `copied A1`, `pasted A1 into A2`, `the clipboard has no pattern`.
 
 **The settings card.**
@@ -168,11 +192,11 @@ and of a rack.
 | `$TAKKA_ACID_DATA_DIR` | the whole data directory, when that variable is set |
 | `$XDG_DATA_HOME/takka-acid` | otherwise, this |
 | `~/.local/share/takka-acid` | or this, when `XDG_DATA_HOME` is unset too |
-| `state.json` | the session: **every device** — its kind, name, colour, ports, channel, patterns, patch, kit, swing and learned controllers — plus the rack's tempo, the panel's switches and the MIDI choice. Device 1 is also written in the old flat fields, so an older build still opens it |
+| `state.json` | the session: **every device** — its kind, name, colour, ports, channel, patterns, patch, kit, swing and learned controllers — plus the rack's tempo, the panel's switches, the MIDI choice and the **mix** — every machine's pan, sends and reverb, and the rack's master and shared reverb. Device 1 is also written in the old flat fields, so an older build still opens it |
 | `songs/<name>.json` | one file per named song; the name is the file name |
 | `banks/<name>.json` | one file per saved pattern bank: its sixty-four patterns and the machine it was written from. That kind is a warning, not a check — a bank from another machine loads and plays nothing, and the status line says so |
 | `kits/<name>/` | a kit: its `kit.json` and one `<VOICE>.wav` per sampled voice. The three that ship are compiled into the app and have no folder here; a kit is written when a session that plays an edited one is saved |
-| `racks/<name>.json` | one file per saved rack: every machine with its patch, bank, kit, colour and routes — and **no** tempo and no song name, so recalling it changes the machines and not the clock |
+| `racks/<name>.json` | one file per saved rack: every machine with its patch, bank, kit, colour, routes and mix — and **no** tempo and no song name, so recalling it changes the machines and not the clock |
 
 Song, bank and rack names are trimmed, limited to 48 characters, and may not contain `/ \ : * ? " < > |` or start with a dot.
 

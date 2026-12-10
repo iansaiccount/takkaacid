@@ -12,6 +12,7 @@ pub mod oscillator;
 pub mod param;
 pub mod pattern;
 pub mod pitch;
+pub mod reverb;
 pub mod sequencer;
 pub mod timing;
 pub mod voice;

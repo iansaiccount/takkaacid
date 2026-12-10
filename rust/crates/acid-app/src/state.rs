@@ -102,7 +102,6 @@ pub struct Parameters {
     pub env_mod: f32,
     pub decay: f32,
     pub accent: f32,
-    pub volume: f32,
     pub tempo_bpm: f32,
     pub swing: f32,
     pub transport: crate::device::Transport,
@@ -160,6 +159,24 @@ pub struct SharedState {
     pub decay: AtomicF32,
     pub accent: AtomicF32,
     pub volume: AtomicF32,
+    /// Where this device sits in the stereo image: −1 hard left, 0 centre, +1 hard right. Mirrors a strip's `PAN`, and is the
+    /// mixer's `pan_gains` input — unity in both channels at centre, so a song that has never touched it does not move.
+    pub pan: AtomicF32,
+    /// The peak of this strip's last block, after the mute and before the pan — what a meter draws. Written by the mixer,
+    /// once per block; the panel applies the fall-off, so the ballistics cost the audio thread nothing.
+    pub peak: AtomicF32,
+    /// How much of this strip goes into **its own** reverb, `0.0..=1.0`. The send amount *is* the mix: the reverb is 100% wet.
+    pub verb_send: AtomicF32,
+    /// How much of this strip, post fader, goes into the **global** reverb. Post-fader always: there is one global reverb and
+    /// two answers to "where does this go in" would be one too many.
+    pub global_send: AtomicF32,
+    /// Whether the track send taps before the fader and the mute (`true`) or after them (`false`).
+    pub verb_pre: AtomicBool,
+    /// This strip's reverb: whether it is on, and its three controls.
+    pub reverb_on: AtomicBool,
+    pub reverb_size: AtomicF32,
+    pub reverb_damp: AtomicF32,
+    pub reverb_predelay: AtomicF32,
     /// Frequency of the note a MIDI keyboard is holding, in Hz.
     pub midi_hz: AtomicF32,
     /// True while a MIDI note is held.
@@ -259,6 +276,17 @@ impl SharedState {
             decay: AtomicF32::new(DEFAULT_DECAY_KNOB),
             accent: AtomicF32::new(DEFAULT_ACCENT_KNOB),
             volume: AtomicF32::new(DEFAULT_VOLUME),
+            pan: AtomicF32::new(0.0),
+            peak: AtomicF32::new(0.0),
+            verb_send: AtomicF32::new(0.0),
+            global_send: AtomicF32::new(0.0),
+            // POST is the default because it is the one that follows the fader and the mute: a send nobody has thought about
+            // should go quiet when the strip does.
+            verb_pre: AtomicBool::new(false),
+            reverb_on: AtomicBool::new(false),
+            reverb_size: AtomicF32::new(0.5),
+            reverb_damp: AtomicF32::new(0.5),
+            reverb_predelay: AtomicF32::new(0.0),
             pattern: ArcSwap::from_pointee(Pattern::empty()),
             kit: ArcSwap::from(kit),
             drum_mute,
@@ -341,7 +369,12 @@ impl SharedState {
         self.mute.store(muted, Ordering::Relaxed);
     }
 
-    /// Every control at once, as the audio callback wants them: eleven relaxed loads, no allocation.
+    /// Every control the **machine** takes at once, as the audio callback wants them: one relaxed load each, no allocation.
+    ///
+    /// The console's numbers are deliberately not here. A strip's fader, pan, sends and reverb are read by the mixer off the same
+    /// atomics with the mixer's own ramps (one `Smooth` per slot), because the pre/post tap has to be taken from the *ramped*
+    /// fader — a second copy of those numbers in this struct would be a second answer to "how loud is this strip", which is the
+    /// bug this round exists to remove.
     pub fn snapshot(&self) -> Parameters {
         Parameters {
             waveform: self.waveform(),
@@ -351,7 +384,6 @@ impl SharedState {
             env_mod: self.env_mod.get(),
             decay: self.decay.get(),
             accent: self.accent.get(),
-            volume: self.volume.get(),
             tempo_bpm: self.tempo_bpm.get(),
             swing: self.swing.get(),
             transport: self.transport(),

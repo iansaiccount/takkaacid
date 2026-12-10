@@ -3,10 +3,17 @@
 //! This binary installs a counting global allocator and renders a thousand blocks with the counter
 //! running. Any allocation in the callback — a `Vec`, a `String`, a boxed closure, a `Pattern` clone —
 //! shows up as a non-zero count and fails the test.
+//!
+//! **The counter is per thread.** The process has threads this test does not own — the test harness's own bookkeeping among
+//! them — and a process-wide count includes their allocations. It did: under a loaded `cargo test --workspace` this test failed
+//! with "steady-state rendering allocated 4 times" in a window whose code had not changed, which measured the harness and not
+//! the audio path. The thread that renders the blocks here is standing in for the callback thread, so it is the thread to
+//! count.
 
 use std::alloc::{GlobalAlloc, Layout, System};
+use std::cell::Cell;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::Ordering;
 
 use acid_app::audio::mixer::Mixer;
 use acid_app::audio::renderer::AudioRenderer;
@@ -48,12 +55,18 @@ fn busy_bar() -> [Step; PATTERN_SLOTS] {
     steps
 }
 
+thread_local! {
+    /// Allocations this thread made. `const`-initialised and holdable in a register, so reaching it from inside `alloc` cannot
+    /// itself allocate — which a lazily-initialised thread-local could.
+    static COUNT: Cell<usize> = const { Cell::new(0) };
+}
+
 struct Counting;
-static COUNT: AtomicUsize = AtomicUsize::new(0);
 
 unsafe impl GlobalAlloc for Counting {
     unsafe fn alloc(&self, l: Layout) -> *mut u8 {
-        COUNT.fetch_add(1, Ordering::Relaxed);
+        // `try_with`, not `with`: during thread teardown the slot is gone, and an allocator may not panic.
+        let _ = COUNT.try_with(|count| count.set(count.get() + 1));
         unsafe { System.alloc(l) }
     }
 
@@ -64,6 +77,15 @@ unsafe impl GlobalAlloc for Counting {
 
 #[global_allocator]
 static A: Counting = Counting;
+
+/// The allocations this thread has made since the last [`reset`].
+fn count() -> usize {
+    COUNT.with(|count| count.get())
+}
+
+fn reset() {
+    COUNT.with(|count| count.set(0));
+}
 
 /// Both phases run inside one test on purpose: `COUNT` is global, and two tests in one binary run in
 /// parallel by default, so a second test's own setup would land in this test's measurement window.
@@ -78,15 +100,15 @@ fn the_audio_path_never_allocates() {
     let mut out = vec![0.0f32; 2_048];
     r.render_into(&mut out); // warm-up: the first block may swap in the pattern Arc
 
-    COUNT.store(0, Ordering::Relaxed);
+    reset();
     for _ in 0..1_000 {
         r.render_into(&mut out);
     }
-    let steady = COUNT.load(Ordering::Relaxed);
+    let steady = count();
     assert_eq!(steady, 0, "steady-state rendering allocated {steady} times");
 
     // A knob sweep must not allocate either: the callback reads atomics, it does not queue messages.
-    COUNT.store(0, Ordering::Relaxed);
+    reset();
     for step in 0..1_000usize {
         let knob = (step % 100) as f32 / 100.0;
         s.cutoff.set(knob);
@@ -94,7 +116,7 @@ fn the_audio_path_never_allocates() {
         s.tempo_bpm.set(120.0 + (step % 40) as f32);
         r.render_into(&mut out);
     }
-    let swept = COUNT.load(Ordering::Relaxed);
+    let swept = count();
     assert_eq!(
         swept, 0,
         "a knob sweep allocated {swept} times in the audio path"
@@ -104,10 +126,10 @@ fn the_audio_path_never_allocates() {
     // *before* the counter resets, so this window measures only what the audio thread does — otherwise the fixture's own
     // allocation sat inside it and a real audio-path allocation went unnoticed.
     let switched = std::sync::Arc::new(Pattern::from_steps([Step::note(Pitch::C, 0); 16]));
-    COUNT.store(0, Ordering::Relaxed);
+    reset();
     s.set_pattern(switched);
     r.render_into(&mut out);
-    let swap = COUNT.load(Ordering::Relaxed);
+    let swap = count();
     assert!(
         swap <= 1,
         "a pattern swap allocated {swap} times in the audio path"
@@ -121,16 +143,26 @@ fn the_audio_path_never_allocates() {
         .expect("room for a second device");
     rack.set_transport(acid_app::device::Transport::Playing);
     rack.publish();
+    // Both reverbs running from the first measured block, with every send open: the strip reverbs' delay lines, the send and wet
+    // buffers, the global reverb and the orphan pass are all on the audio path, and a window with every reverb off would measure
+    // none of them. The transport is running, so each strip is genuinely feeding its send.
+    for device in rack.devices() {
+        device.state.reverb_on.store(true, Ordering::Relaxed);
+        device.state.verb_send.set(1.0);
+        device.state.global_send.set(1.0);
+    }
+    rack.global_arc().reverb_on.store(true, Ordering::Relaxed);
     let mut mixer = Mixer::new(48_000.0, 2, rack.bus());
     let mut mix = vec![0.0f32; 2_048];
-    mixer.render_mono(&mut mix); // warm-up: the first block builds a slot per device
+    let mut mix_r = vec![0.0f32; 2_048];
+    mixer.render(&mut mix, &mut mix_r); // warm-up: the first block builds a slot per device
     let built = mixer.rebuilds();
 
-    COUNT.store(0, Ordering::Relaxed);
+    reset();
     for _ in 0..1_000 {
-        mixer.render_mono(&mut mix);
+        mixer.render(&mut mix, &mut mix_r);
     }
-    let mixed = COUNT.load(Ordering::Relaxed);
+    let mixed = count();
     assert_eq!(
         mixed, 0,
         "a steady rack allocated {mixed} times in the mix path"
@@ -149,7 +181,7 @@ fn the_audio_path_never_allocates() {
     let drum = Arc::clone(&rack.devices()[index].state);
     drum.adopt_kit(stub_kit(0.5));
     drum.set_pattern(Arc::new(Pattern::from_steps(busy_bar())));
-    mixer.render_mono(&mut mix); // warm-up: builds the new slot and hands it the pattern
+    mixer.render(&mut mix, &mut mix_r); // warm-up: builds the new slot and hands it the pattern
     let rebuilt = mixer.rebuilds();
     assert_eq!(
         rebuilt,
@@ -157,13 +189,13 @@ fn the_audio_path_never_allocates() {
         "the drum machine is one more machine, not a rebuilt rack"
     );
 
-    COUNT.store(0, Ordering::Relaxed);
+    reset();
     for step in 0..1_000usize {
         // The panel's `HIT`, every block: the drain is on the audio path, so a request is written here and served there.
         drum.request_audition(Drum::ALL[step % Drum::ALL.len()]);
-        mixer.render_mono(&mut mix);
+        mixer.render(&mut mix, &mut mix_r);
     }
-    let drummed = COUNT.load(Ordering::Relaxed);
+    let drummed = count();
     assert_eq!(
         drummed, 0,
         "a drum machine in the rack allocated {drummed} times in the mix path"
@@ -173,11 +205,11 @@ fn the_audio_path_never_allocates() {
     // above are; what the window measures is the swap itself, which is one refcount and a pointer — not a decode.
     let swapped = Arc::new(stub_kit(0.2));
     drum.set_kit(Arc::clone(&swapped));
-    COUNT.store(0, Ordering::Relaxed);
+    reset();
     for _ in 0..1_000 {
-        mixer.render_mono(&mut mix);
+        mixer.render(&mut mix, &mut mix_r);
     }
-    let reswapped = COUNT.load(Ordering::Relaxed);
+    let reswapped = count();
     assert_eq!(
         reswapped, 0,
         "a kit swapped mid-tail allocated {reswapped} times in the mix path"

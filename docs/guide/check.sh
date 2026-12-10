@@ -122,7 +122,11 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             'Every key on the card explains itself on hover' \
             'Makes a new file, Easy 2.' \
             '1/16' '1/32' '1/8T' 'GRID' 'Acid Jazz' 'Fast Acid' 'newer' 'HELD' \
-            'could not save: ' 'Every control in the row explains itself'; do
+            'could not save: ' 'Every control in the row explains itself' \
+            'MIX' 'TRACK REVERB' 'GLOBAL REVERB' 'PRE' 'POST' 'MASTER' \
+            'Muting a strip stops it feeding a reverb; it does not empty one.' \
+            'a hard-panned strip sits 6 dB lower there than it does in stereo' \
+            'send shut, every pan centred and the master at unity'; do
   grep -rqF -- "$word" src || { echo "the guide never says: $word"; exit 1; }
 done
 echo "guide: ok"

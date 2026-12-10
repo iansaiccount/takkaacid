@@ -90,6 +90,14 @@ The session file keeps the rack you are working on. A **rack file** keeps the ma
 into any session: the `RACKS` chip on `BANKS` saves one, lists the ones you have, loads one and deletes one
 ([`12-songs-and-demos`](12-songs-and-demos.md#what-each-kind-of-row-does) is the row, and the strip beside it).
 
+How the machines sit together — each one's level, where it is in the image, and how much of it goes into a reverb — is
+the mixing console's: `MIX` on the switch row ([`24-the-mixer`](24-the-mixer.md)). A rack file carries those positions with
+it, so recalling one recalls the mix as well as the machines.
+
+Hovering a cell's name explains the cell — click to put that machine on the panel, drag to move it in the rack — and its
+`M` and its caret explain themselves in the same way. The one thing a pointer can rest on that says nothing is the cell's bare
+face, and the same is true of the console's strips.
+
 A load replaces every machine in the session and leaves the song's name and the tempo alone — a rack built at 150 is heard at
 whatever the song is playing when you recall it, which is what keeps four machines on one clock. What a restart forgets, a
 recall forgets too: the machines come back unmuted, running forwards and in tune. And the file's name is remembered for the

@@ -2,8 +2,9 @@
 //!
 //! Two phases: [`open_default`] picks the device and configuration, then [`Opened::spawn`] builds the
 //! stream once the caller knows the sample rate and can create its renderer at that rate. The callback
-//! owns its scratch buffer (sized once at open), never allocates, never locks, and duplicates each mono
-//! sample to every channel.
+//! owns its scratch buffer (sized once at open), never allocates and never locks. The mixer hands it two mono
+//! frames — left and right — and [`fold_frame`] writes each frame to the device: the two sides on a stereo
+//! device, their average on a one-channel one, silence past the second.
 
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::Instant;
@@ -36,9 +37,27 @@ pub fn list_output_devices() -> Vec<String> {
 /// Largest block the callback is prepared for; bigger device buffers are rendered in chunks.
 pub const MAX_BLOCK: usize = 8_192;
 
-/// A mono render closure the callback can own.
-pub type RenderFn = Box<dyn FnMut(&mut [f32]) + Send>;
+/// A stereo render closure the callback can own: one block for each side of the bus, the same length.
+pub type RenderFn = Box<dyn FnMut(&mut [f32], &mut [f32]) + Send>;
 
+/// Write one frame of `channels` samples: `L` and `R` for a stereo device, and for a **mono** one the fold-down,
+/// `(L + R) / 2`.
+///
+/// The fold-down is `(L + R) / 2` and not `L + R`, because a centred strip has `L == R`: a default session on a one-channel
+/// device then sounds exactly as it did when the bus was mono. A hard-panned strip lands 6 dB lower there than it does in
+/// stereo, which is what a fold-down costs and what any console does.
+///
+/// Channels past the second are silent rather than copies: a surround device made to repeat the left channel from every
+/// speaker would be a fault, not a feature.
+pub fn fold_frame(channels: u16, left: f32, right: f32, frame: &mut [f32]) {
+    if channels == 1 {
+        frame[0] = (left + right) * 0.5;
+    } else {
+        frame[0] = left;
+        frame[1] = right;
+        frame[2..].fill(0.0);
+    }
+}
 /// Pick the best rate available: 48k, then 44.1k, then 96k, then whatever exists.
 pub fn pick_rate(rates: &[u32]) -> Option<u32> {
     for preferred in PREFERRED_RATES {
@@ -105,12 +124,15 @@ impl Opened {
         &self.name
     }
 
-    /// Build and start the stream, pulling mono frames from `render_mono`.
+    /// Build and start the stream, pulling a stereo block from `render` and writing it to whatever the device takes.
+    ///
+    /// The **fold-down lives here** and not in the mixer: the mixer never learns how many channels the device has, and the
+    /// one place that knows is the one place that writes a frame.
     ///
     /// Stream errors are reported on `errors` — the app's supervisor decides what to do next.
-    pub fn spawn<F>(self, render_mono: F, errors: Sender<()>) -> Result<AudioHandle>
+    pub fn spawn<F>(self, mut render: F, errors: Sender<()>) -> Result<AudioHandle>
     where
-        F: FnMut(&mut [f32]) + Send + 'static,
+        F: FnMut(&mut [f32], &mut [f32]) + Send + 'static,
     {
         let Opened {
             device,
@@ -128,8 +150,8 @@ impl Opened {
             buffer_size: cpal::BufferSize::Default,
         };
 
-        let mut mono = vec![0.0f32; MAX_BLOCK];
-        let mut render = render_mono;
+        let mut left = vec![0.0f32; MAX_BLOCK];
+        let mut right = vec![0.0f32; MAX_BLOCK];
         let ch = channels as usize;
         let on_error = move |err: cpal::Error| {
             eprintln!("takka-acid: audio stream error: {err}");
@@ -143,11 +165,11 @@ impl Opened {
                     let frames = data.len() / ch;
                     let mut done = 0;
                     while done < frames {
-                        let n = (frames - done).min(mono.len());
-                        render(&mut mono[..n]);
+                        let n = (frames - done).min(left.len());
+                        render(&mut left[..n], &mut right[..n]);
                         let range = done * ch..(done + n) * ch;
                         for (frame, out) in data[range].chunks_mut(ch).enumerate() {
-                            out.fill(mono[frame]);
+                            fold_frame(channels, left[frame], right[frame], out);
                         }
                         done += n;
                     }
@@ -218,12 +240,12 @@ pub fn open_device(preferred: Option<&str>) -> Result<Opened> {
     })
 }
 
-/// Open the default device and play whatever `render_mono` produces.
-pub fn start<F>(render_mono: F, errors: Sender<()>) -> Result<AudioHandle>
+/// Open the default device and play whatever `render` produces.
+pub fn start<F>(render: F, errors: Sender<()>) -> Result<AudioHandle>
 where
-    F: FnMut(&mut [f32]) + Send + 'static,
+    F: FnMut(&mut [f32], &mut [f32]) + Send + 'static,
 {
-    open_default()?.spawn(render_mono, errors)
+    open_default()?.spawn(render, errors)
 }
 
 /// A live output stream. Dropping it stops audio.
@@ -394,5 +416,24 @@ mod tests {
         assert_eq!(pick_rate(&[96_000, 44_100]), Some(44_100));
         assert_eq!(pick_rate(&[192_000, 96_000]), Some(96_000));
         assert_eq!(pick_rate(&[]), None);
+    }
+
+    #[test]
+    fn a_mono_device_hears_the_fold_down_and_never_double_the_mix() {
+        // A centred strip: L == R == x. Mono must be x (not 2x), and stereo must be x on both sides.
+        let mut one = [0.0f32; 1];
+        fold_frame(1, 0.5, 0.5, &mut one);
+        assert_eq!(one, [0.5]);
+        let mut two = [0.0f32; 2];
+        fold_frame(2, 0.5, 0.5, &mut two);
+        assert_eq!(two, [0.5, 0.5]);
+        // A hard-panned strip survives a mono device, at the 6 dB the fold-down costs.
+        let mut left = [0.0f32; 1];
+        fold_frame(1, 1.0, 0.0, &mut left);
+        assert_eq!(left, [0.5]);
+        // Channels past the second are silent, not copies.
+        let mut six = [1.0f32; 6];
+        fold_frame(6, 0.5, 0.25, &mut six);
+        assert_eq!(six, [0.5, 0.25, 0.0, 0.0, 0.0, 0.0]);
     }
 }

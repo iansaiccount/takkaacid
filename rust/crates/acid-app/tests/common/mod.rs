@@ -264,6 +264,28 @@ pub fn painted_text(output: &eframe::egui::FullOutput) -> Vec<String> {
     out
 }
 
+/// Every filled rectangle one frame painted, with its colour and its rect: the walker for a control that hears nothing back,
+/// like a meter, which is a picture of an atomic rather than a thing that answers a click.
+pub fn painted_rects(
+    output: &eframe::egui::FullOutput,
+) -> Vec<(eframe::egui::Rect, eframe::egui::Color32)> {
+    fn walk(
+        shape: &eframe::egui::Shape,
+        out: &mut Vec<(eframe::egui::Rect, eframe::egui::Color32)>,
+    ) {
+        match shape {
+            eframe::egui::Shape::Rect(rect) => out.push((rect.rect, rect.fill)),
+            eframe::egui::Shape::Vec(shapes) => shapes.iter().for_each(|shape| walk(shape, out)),
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    for clipped in &output.shapes {
+        walk(&clipped.shape, &mut out);
+    }
+    out
+}
+
 /// Where a chip is: the catalogue's order is the card's order, so this is a lookup rather than a second list.
 pub fn chip_centre(filter: Filter) -> Pos2 {
     let index = Filter::ALL

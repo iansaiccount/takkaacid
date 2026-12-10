@@ -88,11 +88,32 @@ Mute exists; solo is the other half of a mix, and it is not simply "mute everyth
 per device so that un-soloing restores what was muted by hand, not by solo. Cheap once `SharedState::mute` exists: a
 `Rack::solo: Option<usize>` and a derived mute in `sync_transport`-adjacent code.
 
-### A master fader
 
-Phase 2 mixes with no master control: each device's VOLUME is the mix, and a `Limiter` on the sum is the only ceiling. A
-master fader is one `AtomicF32` on the rack and one more `param::Smooth` in `Mixer::render_mono`, plus a cell in the strip
-or the top strip. It waits for a second opinion on where it sits, because the top strip is already full.
+### Per-voice sends on the drum machine
+
+Each of a drum device's sixteen voices gets its own send into that track's reverb, so KICK can stay dry while SNARE and CLAP
+bloom — the move that makes a drum machine sit in a record. Round 1 of `plans/phase 10/01-the-track-mixer.md` sends at the
+machine, and leaves the voice sum tap-able so this is an addition rather than a rewrite.
+
+**Why not now.** The mixer's first round is a console with one effect at machine level; a per-voice send means sixteen more values
+per drum device, a page of controls on a 406 px face, and a second tap inside the drum machine, all at once.
+
+**What would have to move.** `Sequencer::render` sums the sixteen voices into the block today; it would take a per-voice send mix
+(sixteen ramped gains) and produce the dry sum and a send sum, or render the voices into the send as well. The device document
+grows sixteen values per drum device (in the mix, not in the kit: a kit is a sound library, a send is a mix), and the mixer face
+grows a voice page — sixteen send knobs, or a row per voice with the voice's own pre/post, which is the sane simplification to
+one switch per machine.
+### Teaching the mixer to a controller
+
+Faders, pans and sends learnable the way the seven knobs are, so a box with real faders can mix instead of a mouse. Not in round
+1 of `plans/phase 10/01-the-track-mixer.md`, which keeps the mixer mouse-only: the learn map is built for eleven controls and
+sixteen more would reshape it for a round that is meant to be about the console.
+
+**What would have to move.** `midi::cc::factory_cc` answers a `u8` for every `CcTarget`, and `LEARNABLE` (eleven) plus
+`SharedState::cc_map` are sized from it and saved. Four faders, four pans and eight sends are sixteen more targets, so
+`factory_cc` has to become an `Option<u8>` — a learn target with no factory number is a new idea — and `LEARNABLE`,
+`OUTSIDE_THE_ROW`, `DEFAULT_CC` and every saved `cc_map` change shape with it. `cc::mapped()` and `mapping_lines()` generate the
+help card from that pairing, and would then have to draw a control that has no number yet.
 
 ## Machine
 

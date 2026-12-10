@@ -1,0 +1,575 @@
+//! The `MIX` face, driven through real egui frames: the key, the swap, and the one atomic the fader and the knob share.
+
+mod common;
+
+use std::sync::Arc;
+use std::sync::atomic::Ordering;
+
+use acid_app::device::GlobalMix;
+use acid_app::state::SharedState;
+use acid_app::ui::{self, PanelState, dispatch, layout, switches};
+use common::{click, design_screen, hover, painted_text, run_frame, screen};
+use eframe::egui::{Context, Event, Modifiers, Pos2};
+
+/// A press, three moved frames and a release — the harness has no drag of its own, and a relative drag needs the frames
+/// between the two ends to accumulate.
+///
+/// The frames are run at `design_screen`, the size the rects the caller is pointing at were measured in: `screen` is 110 px
+/// shorter than the design, so the face letterboxes to 0.836 and a fader's design-pixel centre lands off the panel entirely.
+fn drag_knob(ctx: &Context, panel: &mut PanelState, shared: &SharedState, at: Pos2, dy: f32) {
+    // The pointer has to be *over* the control before the button goes down: egui routes a press to whatever the last known
+    // pointer position is over, and a press with the pointer still at the origin lands on nothing.
+    common::run_in(
+        ctx,
+        design_screen(),
+        panel,
+        shared,
+        vec![Event::PointerMoved(at)],
+    );
+    common::run_in(
+        ctx,
+        design_screen(),
+        panel,
+        shared,
+        vec![common::press(at, Modifiers::NONE)],
+    );
+    for step in 1..=3 {
+        let moved = Pos2::new(at.x, at.y + dy * step as f32 / 3.0);
+        common::run_in(
+            ctx,
+            design_screen(),
+            panel,
+            shared,
+            vec![Event::PointerMoved(moved)],
+        );
+    }
+    common::run_in(
+        ctx,
+        design_screen(),
+        panel,
+        shared,
+        vec![common::release(Pos2::new(at.x, at.y + dy))],
+    );
+}
+
+/// The mixer's geometry at the design size, which is where 183 px is 183 px.
+fn strips_area() -> eframe::egui::Rect {
+    layout::mixer_areas(layout::layout(design_screen()).knobs.area).strips
+}
+
+/// The reverb band's geometry, likewise at the design size.
+fn upper_band() -> eframe::egui::Rect {
+    layout::mixer_areas(layout::layout(design_screen()).knobs.area).band
+}
+
+#[test]
+fn the_switch_row_has_a_mix_key_and_it_toggles_the_face() {
+    let ctx = Context::default();
+    let mut panel = PanelState::default();
+    let shared = SharedState::new();
+    let at = switches::cell(layout::layout(screen()).switches, switches::Switch::Mix).center();
+    click(&ctx, &mut panel, &shared, at);
+    assert!(panel.mixer, "MIX opens the console");
+    click(&ctx, &mut panel, &shared, at);
+    assert!(!panel.mixer, "and MIX again puts it away");
+}
+
+#[test]
+fn a_one_device_rack_keeps_its_strip_width_and_puts_the_master_at_the_wall() {
+    let area = strips_area();
+    let cells = layout::mixer_strip_cells(area, 1);
+    assert_eq!(cells.len(), 1);
+    assert!(
+        (cells[0].width() - 183.0).abs() < 0.5,
+        "a lone strip is not stretched: {}",
+        cells[0].width()
+    );
+    assert_eq!(layout::master_cell(area).right(), area.right());
+}
+
+/// The meter's segment fills this frame. Its well is the whole column and the segments sit inside it, so the segments are every
+/// filled rect in the column except the column itself.
+fn meter_segments(
+    ctx: &Context,
+    panel: &mut PanelState,
+    shared: &SharedState,
+    meter: eframe::egui::Rect,
+) -> Vec<eframe::egui::Color32> {
+    let output = run_frame(ctx, design_screen(), panel, shared, vec![]);
+    common::painted_rects(&output)
+        .into_iter()
+        .filter(|(rect, _)| *rect != meter && meter.contains_rect(*rect))
+        .map(|(_, fill)| fill)
+        .collect()
+}
+
+#[test]
+fn a_strips_meter_lights_the_segments_its_peak_reaches() {
+    // The meter is the one control with nothing to write back: a strip's published peak is drawn as segments, and the panel's
+    // own repaint is what makes them move. So the assertion is on the paint.
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = PanelState {
+        mixer: true,
+        states: vec![Arc::clone(&shared)],
+        ..PanelState::default()
+    };
+    let meter = ui::mixer_panel::strip_rects(strips_area(), 1)[0].meter;
+    let dark = meter_segments(&ctx, &mut panel, &shared, meter);
+    assert_eq!(dark.len(), 16, "the column is sixteen segments");
+    let unlit = dark[0];
+    assert!(
+        dark.iter().all(|fill| *fill == unlit),
+        "with nothing sounding, every segment is dark"
+    );
+    shared.peak.set(0.9);
+    let lit = meter_segments(&ctx, &mut panel, &shared, meter);
+    let on = lit.iter().filter(|fill| **fill != unlit).count();
+    assert_eq!(
+        on, 15,
+        "a peak of 0.9 reaches fifteen of the sixteen segments"
+    );
+}
+
+#[test]
+fn clicking_a_strip_selects_that_device() {
+    // The strip band's own `Select` request: the lit cell above the face and the mixer cannot disagree about which device is
+    // showing, because the click on a strip is the same request the strip band sends.
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = PanelState {
+        mixer: true,
+        states: vec![Arc::clone(&shared), SharedState::new()],
+        ..PanelState::default()
+    };
+    let at = ui::mixer_panel::strip_rects(strips_area(), 2)[1]
+        .name
+        .center();
+    common::click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        at,
+        Modifiers::NONE,
+    );
+    assert_eq!(
+        panel.device_request,
+        Some(acid_app::device::Request::Select(1)),
+        "a click on the second strip selects the second device"
+    );
+}
+
+#[test]
+fn the_machines_are_gone_and_the_strips_are_there() {
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = PanelState {
+        mixer: true,
+        states: vec![Arc::clone(&shared)],
+        ..PanelState::default()
+    };
+    let words = painted_text(&run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    assert!(
+        !words.iter().any(|line| line == "CUT OFF"),
+        "the knob row is gone with the machines"
+    );
+    assert!(
+        !words.iter().any(|line| line == "CLEAR"),
+        "the performance row is gone too"
+    );
+    assert!(
+        words.iter().any(|line| line == "MIX"),
+        "and the way back is on the switch row"
+    );
+    assert!(
+        words.iter().any(|line| line == "PAN"),
+        "a strip's controls are there instead"
+    );
+}
+
+#[test]
+fn the_top_bands_volume_knob_is_not_drawn_in_the_mixer() {
+    // A click where the knob sits changes the volume on the machine face and does nothing in the mixer: the knob is not
+    // painted there, so nothing is hit-tested — the fader is the one live view of this number.
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = PanelState::default();
+    let at = acid_app::ui::panel::volume_knob_rect(layout::layout(screen()).top).center();
+    click(&ctx, &mut panel, &shared, at);
+    let before = shared.volume.get();
+    panel.mixer = true;
+    panel.states = vec![Arc::clone(&shared)];
+    click(&ctx, &mut panel, &shared, at);
+    assert_eq!(
+        shared.volume.get(),
+        before,
+        "the mixer draws no second volume knob"
+    );
+}
+
+#[test]
+fn a_learn_cannot_pick_the_volume_knob_the_mixer_does_not_draw() {
+    // A knob that is not painted cannot be picked: with the console up the level's one live control is the strip's fader, so a
+    // click where the knob used to be must neither choose `VOLUME` for a learn nor draw its ring on bare face.
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = PanelState {
+        mixer: true,
+        states: vec![Arc::clone(&shared)],
+        learn: ui::learn::Step::Choosing,
+        ..PanelState::default()
+    };
+    let at = acid_app::ui::panel::volume_knob_rect(layout::layout(screen()).top).center();
+    click(&ctx, &mut panel, &shared, at);
+    assert_eq!(
+        panel.learn,
+        ui::learn::Step::Choosing,
+        "the undrawn knob is not a learn target in the mixer"
+    );
+}
+
+#[test]
+fn a_fader_drag_writes_the_volume_the_knob_writes() {
+    // The round's central claim, as a test: one atomic, two views.
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = PanelState {
+        mixer: true,
+        states: vec![Arc::clone(&shared)],
+        ..PanelState::default()
+    };
+    let area = strips_area();
+    let fader = ui::mixer_panel::strip_rects(area, 1)[0].fader.center();
+    let before = shared.volume.get();
+    // Up is louder, which is what a fader means: a 40 px pull up over a track a little under 200 px is a fifth of the travel.
+    drag_knob(&ctx, &mut panel, &shared, fader, -40.0);
+    assert!(
+        shared.volume.get() > before,
+        "the fader moved the machine's own volume: {} was {before}",
+        shared.volume.get()
+    );
+}
+
+#[test]
+fn escape_leaves_the_mixer_when_no_card_is_up() {
+    let shared = SharedState::new();
+    let mut panel = PanelState {
+        mixer: true,
+        learn: ui::learn::Step::Choosing,
+        ..PanelState::default()
+    };
+    // A learn in progress is still the thing Escape gives up first: the console is a face, and it is the last rung of the ladder
+    // the design pinned (`01-the-track-mixer.md`, *The face* → Leaving), so one Escape ends the learn and the next gives the
+    // console back.
+    assert!(
+        dispatch::escape(&mut panel, &shared),
+        "Escape had something to give up"
+    );
+    assert_eq!(
+        panel.learn,
+        ui::learn::Step::Idle,
+        "a learn in progress was in front of the console"
+    );
+    assert!(panel.mixer, "and the console is still up");
+    assert!(dispatch::escape(&mut panel, &shared));
+    assert!(!panel.mixer, "then Escape gives the mixer up");
+    assert!(
+        !dispatch::escape(&mut panel, &shared),
+        "with nothing left, Escape has nothing to do"
+    );
+}
+
+#[test]
+fn the_master_fader_drag_writes_the_global_master() {
+    // Down, not up: the master opens at unity, so a pull towards the player is the only direction that can show the drag
+    // arrived at all. An upward drag would pass on the launch value whether the fader worked or not.
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = PanelState {
+        mixer: true,
+        states: vec![Arc::clone(&shared)],
+        global: Arc::new(GlobalMix::default()),
+        ..PanelState::default()
+    };
+    let global = Arc::clone(&panel.global);
+    let strip_volume = shared.volume.get();
+    assert_eq!(global.master.get(), 1.0, "the master opens at unity");
+    let cap = layout::master_cell(strips_area()).center();
+    // 40 px over the fader's 136 px of travel is a little under a third of the range.
+    drag_knob(&ctx, &mut panel, &shared, cap, 40.0);
+    assert!(
+        global.master.get() < 0.9,
+        "the master fader moved the global gain: {}",
+        global.master.get()
+    );
+    assert_eq!(
+        shared.volume.get(),
+        strip_volume,
+        "and not a strip's volume"
+    );
+}
+
+#[test]
+fn the_send_knobs_write_their_atomics_and_pre_post_is_one_switch() {
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = PanelState {
+        mixer: true,
+        states: vec![Arc::clone(&shared)],
+        ..PanelState::default()
+    };
+    let strips = ui::mixer_panel::strip_rects(strips_area(), 1);
+    let strip = &strips[0];
+    // The PRE / POST pair is one switch: clicking PRE sets `verb_pre`, clicking POST clears it.
+    common::click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        strip.pre.center(),
+        Modifiers::NONE,
+    );
+    assert!(
+        shared.verb_pre.load(Ordering::Relaxed),
+        "PRE is the strip's pre-fader send"
+    );
+    common::click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        strip.post.center(),
+        Modifiers::NONE,
+    );
+    assert!(!shared.verb_pre.load(Ordering::Relaxed));
+    // Each send is a drag on its own atomic: the strip has two places to go, and one knob cannot write the other's.
+    let verb = shared.verb_send.get();
+    let global = shared.global_send.get();
+    drag_knob(&ctx, &mut panel, &shared, strip.verb.center(), -30.0);
+    assert!(
+        shared.verb_send.get() > verb,
+        "the VERB knob writes the track send"
+    );
+    assert_eq!(shared.global_send.get(), global, "and not the global one");
+    drag_knob(&ctx, &mut panel, &shared, strip.global.center(), -30.0);
+    assert!(
+        shared.global_send.get() > global,
+        "the GLB knob writes the global send"
+    );
+}
+
+#[test]
+fn the_reverb_band_names_the_selected_strip_and_its_keys_flip_their_atomics() {
+    let ctx = Context::default();
+    let global = Arc::new(GlobalMix::default());
+    let shared = SharedState::new();
+    let mut panel = PanelState {
+        mixer: true,
+        states: vec![Arc::clone(&shared)],
+        global: Arc::clone(&global),
+        ..PanelState::default()
+    };
+    panel.strip.cells = vec![ui::strip::StripCell {
+        name: "ACID 1".to_string(),
+        kind: acid_app::device::DeviceKind::Acid,
+        number: 0,
+        scheme: acid_app::device::Scheme::Black,
+        running: false,
+        muted: false,
+    }];
+    let words = painted_text(&run_frame(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        vec![],
+    ));
+    assert!(
+        words.iter().any(|line| line == "TRACK REVERB"),
+        "the band names its section"
+    );
+    assert!(words.iter().any(|line| line == "GLOBAL REVERB"));
+    assert!(
+        words.iter().any(|line| line == "ACID 1"),
+        "and the strip the track reverb belongs to"
+    );
+    let band = ui::mixer_panel::band_rects(upper_band());
+    // The two ON keys are different switches: the track's is this strip's, the global's is the rack's one mix.
+    let track = shared.reverb_on.load(Ordering::Relaxed);
+    common::click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        band.track_on.center(),
+        Modifiers::NONE,
+    );
+    assert_ne!(
+        shared.reverb_on.load(Ordering::Relaxed),
+        track,
+        "the track key is this strip's"
+    );
+    let rack = global.reverb_on.load(Ordering::Relaxed);
+    common::click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        band.global_on.center(),
+        Modifiers::NONE,
+    );
+    assert_ne!(
+        global.reverb_on.load(Ordering::Relaxed),
+        rack,
+        "the global key is the rack's"
+    );
+    // And the two rows' knobs drive two different reverbs: a SIZE sweep on the track's leaves the global one alone.
+    drag_knob(&ctx, &mut panel, &shared, band.track_size.center(), -30.0);
+    assert!(
+        shared.reverb_size.get() > 0.5,
+        "the track row's SIZE writes this strip's reverb: {}",
+        shared.reverb_size.get()
+    );
+    assert_eq!(
+        global.reverb_size.get(),
+        0.5,
+        "and leaves the global reverb's own SIZE where it was"
+    );
+    drag_knob(&ctx, &mut panel, &shared, band.global_size.center(), -30.0);
+    assert!(
+        global.reverb_size.get() > 0.5,
+        "the global row's SIZE writes the shared reverb: {}",
+        global.reverb_size.get()
+    );
+}
+
+/// The tooltip a player sees after their hand crosses the strip's blank face and settles on `at`.
+///
+/// The crossing is the test. egui allows one tooltip per layer and only a widget that is a *descendant* of the one holding it
+/// may take it over; the strip's own tip is opened while the pointer is anywhere on the strip, so a control that is only a
+/// sibling of the strip's widget cannot take it. A test that hovered `at` from outside the strip would open the control's tip
+/// first and pass on a face that tells the player nothing — which is what this one did before the crossing was added.
+///
+/// `Tip::text` is `title\nwhat`, so the assertion is on the first line: the title, which is what a player reads first.
+fn tip_at(ctx: &Context, panel: &mut PanelState, shared: &SharedState, at: Pos2) -> String {
+    let strip = ui::mixer_panel::strip_rects(strips_area(), 1)[0].strip;
+    let blank = Pos2::new(strip.right() - 20.0, strip.top() + 60.0);
+    let _ = hover(ctx, panel, shared, design_screen(), blank);
+    hover(ctx, panel, shared, design_screen(), at)
+        .into_iter()
+        .rfind(|text| text.contains('\n'))
+        .unwrap_or_default()
+}
+
+#[test]
+fn every_control_on_a_strip_explains_itself() {
+    // The bug this test was written for: the strip registered one widget over its whole area and asked for the `DEVICE` tip
+    // on it, and egui's one-tooltip-per-layer rule let that tip block every control drawn inside the strip. A player hovering
+    // `PAN` was told what a device cell is, and could not find out what a pan does.
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = PanelState {
+        mixer: true,
+        states: vec![Arc::clone(&shared)],
+        ..PanelState::default()
+    };
+    let strips = ui::mixer_panel::strip_rects(strips_area(), 1);
+    let strip = &strips[0];
+    for (name, at, title) in [
+        ("the fader", strip.fader.center(), "MIX FADER"),
+        ("PAN", strip.pan.center(), "MIX PAN"),
+        ("VERB", strip.verb.center(), "MIX SEND"),
+        ("GLB", strip.global.center(), "MIX GLOBAL SEND"),
+        ("PRE", strip.pre.center(), "MIX PRE/POST"),
+        ("POST", strip.post.center(), "MIX PRE/POST"),
+        ("MUTE", strip.mute.center(), "MIX MUTE"),
+    ] {
+        let tip = tip_at(&ctx, &mut panel, &shared, at);
+        assert!(
+            tip.starts_with(title),
+            "{name} must explain itself, and says {tip:?}"
+        );
+    }
+}
+
+#[test]
+fn a_strips_name_says_which_device_it_is() {
+    // The affordance the whole-strip tip used to offer, on the one rect that does not contain another control.
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = PanelState {
+        mixer: true,
+        states: vec![Arc::clone(&shared)],
+        ..PanelState::default()
+    };
+    let at = ui::mixer_panel::strip_rects(strips_area(), 1)[0]
+        .name
+        .center();
+    let tip = tip_at(&ctx, &mut panel, &shared, at);
+    assert!(
+        tip.starts_with("DEVICE"),
+        "the strip's name says which device the column is: {tip:?}"
+    );
+}
+
+#[test]
+fn every_control_on_the_reverb_band_explains_itself() {
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = PanelState {
+        mixer: true,
+        states: vec![Arc::clone(&shared)],
+        ..PanelState::default()
+    };
+    let band = ui::mixer_panel::band_rects(upper_band());
+    for (name, at, title) in [
+        (
+            "the track row's SIZE",
+            band.track_size.center(),
+            "TRACK REVERB",
+        ),
+        ("DAMP", band.track_damp.center(), "TRACK REVERB"),
+        ("PRE-DELAY", band.track_predelay.center(), "TRACK REVERB"),
+        ("the track ON key", band.track_on.center(), "TRACK REVERB"),
+        (
+            "the global row's SIZE",
+            band.global_size.center(),
+            "GLOBAL REVERB",
+        ),
+        ("its DAMP", band.global_damp.center(), "GLOBAL REVERB"),
+        (
+            "its PRE-DELAY",
+            band.global_predelay.center(),
+            "GLOBAL REVERB",
+        ),
+        (
+            "the global ON key",
+            band.global_on.center(),
+            "GLOBAL REVERB",
+        ),
+    ] {
+        let tip = tip_at(&ctx, &mut panel, &shared, at);
+        assert!(
+            tip.starts_with(title),
+            "{name} must explain itself, and says {tip:?}"
+        );
+    }
+}
+
+#[test]
+fn the_master_columns_fader_explains_itself() {
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = PanelState {
+        mixer: true,
+        states: vec![Arc::clone(&shared)],
+        ..PanelState::default()
+    };
+    let cap = layout::master_cell(strips_area()).center();
+    let tip = tip_at(&ctx, &mut panel, &shared, cap);
+    assert!(
+        tip.starts_with("MIX MASTER"),
+        "the master fader explains itself: {tip:?}"
+    );
+}

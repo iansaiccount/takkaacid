@@ -73,7 +73,11 @@ first, so the nearest thing to your hand goes first:
 4. the **settings** card;
 5. **help**;
 6. the **songs** card;
-7. a `LEARN` that is still waiting for a controller.
+7. a `LEARN` that is still waiting for a controller;
+8. the mixing console, if `MIX` is up.
+
+The console is not a card — it is a face rather than a drawer — but it is given up in the same order, as the last thing the
+key gives you back ([`24-the-mixer`](24-the-mixer.md)).
 
 So one press from the picker puts you back on the pattern, and the next one gives up on the settings card behind it. The
 details are the code's, in `ui/dispatch.rs`, and the guide's version of a card — how big it is, where its keys sit — is a

@@ -141,6 +141,49 @@ pick the `ACID` row, and press `RUN`.
   and then that the muted device is still in time when you bring it back: unmute it a bar later and it should be playing
   the step you expect, not repeating the one it was muted on.
 
+
+## The mixer: does it move the sound it must not?
+
+Phase 10 put a console behind the rack — `MIX` on the switch row ([`docs/guide/src/24-the-mixer.md`](docs/guide/src/24-the-mixer.md)).
+Most of what it does is measured (`tests/mixer.rs` compares samples, and `tests/persist.rs` pins the file), so what the ear is
+for here is the one thing a test can only approximate: **a song nobody has touched must sound exactly as it did**, and a
+send must sound like a room rather than a level.
+
+Take one machine first, on a first run with a song you know.
+
+1. **Nothing moved.** Play the demo, leave every send at zero, `PAN` centred and the master at unity, and listen to a bar.
+   Then press `MIX` and listen to the same bar with the console in front of you. There is nothing to compare it against
+   except memory, so do the comparison the other way round: **save the session, load an older build's copy of the same song,
+   and confirm the level is the same**. What you are listening for on this build alone is the *absence* of a level change: a
+   centred strip is unity in both channels, and a centred mix through a stereo device sounds as it did through a mono one.
+2. **The fader and the knob are one level.** Press `MIX`, drag the strip's fader up and down, and leave it where it started.
+   `MIX` again: the top band's `VOLUME` knob is at the number you left the fader on. Move it a little while you are there and
+   press `MIX` — the fader followed. No fade-in on the first note after a fader move on a **stopped** 303, and a fader at the
+   bottom is silence rather than very quiet.
+3. **A pan is a place, not a level.** Hard-left the strip with the console up. On two speakers the machine should move, and its
+   level on the left should be what it was; there is no dip at centre.
+
+Then add a second machine (`+`, the `ACID` row) and put one of them in a room.
+
+4. **The track reverb.** Open `ACID 2`'s `VERB` send, switch `TRACK REVERB`'s `ON` on, and sweep `SIZE` from left to right.
+   At the left the machine is in a small tight room; at the right a long bright plate. Sweep `DAMP` at a big `SIZE` and the
+   tail should darken without shortening. `PRE-DELAY` at the right-hand end should put the tail clearly behind the note — a
+   slap rather than a room — and at the left it starts with the note. **Then switch `ON` off while the tail is ringing**: the
+   tail must stop at once, with no click, and switch back on to nothing (no ghost of the old tail).
+5. **`PRE` and `POST`.** With the send open and the reverb ringing, mute the strip. On `POST` the dry sound *and* the feed
+   stop — the tail already in the room keeps ringing, which is what a muted strip means. Switch to `PRE` and unmute, then mute
+   again: now the room keeps being fed while the machine itself is silent, and the tail you get is new. That is the difference,
+   and it is the one the guide's sentence claims.
+6. **The global reverb** does the same for both strips at once: open both `GLB` sends and you should hear one room with two
+   machines in it, not two rooms. Muting a strip takes it out of that room (the send is post-fader) and leaves the tail.
+7. **The mute and the fader do not click.** Pull a fader down with a machine sounding, and mute a strip mid-note. Both are
+   ramps, not steps; a click here means the smoother was skipped.
+8. **The master before the ceiling.** Pull the master fader right down and back up while the line plays. Nothing should ever
+   clip, and the mix should not wobble from side to side as it gets loud — the limiter reads the louder channel and turns both
+   down together.
+
+What to write down: whether a default session sounds unchanged; whether any of the eight made a click; and whether `SIZE`
+and `DAMP` sound like two controls or like one.
 ## What is true today but is not a bug
 
 - **Everything is quiet, by design** — the voice is staged so a factory pattern measures about −17 dBFS RMS at `VOLUME` 1.0
