@@ -86,9 +86,10 @@ that adds one.
   row are per device.
 - **MIDI learn is per device**, so the same controller number can drive a knob on two devices at once, and each device has
   its own ports and channel.
-- **What a restart costs.** `NAMES AND EXTRA DEVICES ARE NOT SAVED YET`: the session file still holds one device — the first
-  one's patterns, patch, swing and learned controllers, plus the first MIDI port the app had open — so extra devices, the
-  ports, channel and role any device was given, the theme it wears, and every name typed for one, are gone on restart. "Save the whole rack" in `plans/future/wishlist.md` is the round that ends this.
+- **What a restart forgets.** Mutes, the direction a line runs in, the performance transpose and which device was on the
+  panel: those are a performance, not the song. Everything else about every machine is written with the session and with a named
+  song — its kind, name, colour, ports, channel, patterns, patch, kit, swing, learned controllers, and its place in the mix
+  ([`18-a-rack-of-devices`](docs/guide/src/18-a-rack-of-devices.md)).
 
 ## Features
 
@@ -102,6 +103,10 @@ Every one of them can be taught to a MIDI controller.
 **The drums.** A second kind of device: sixteen sample voices, a kit behind each, a per-voice envelope and a three-way filter,
 and the same sixteen-step sequencer, transport and themes as the acid device
 ([the drum machine](#the-drum-machine), above).
+
+**The mixer.** `MIX` swaps the knobs and the step keys for a console: a strip per machine with its `VOLUME` as a fader, `PAN`,
+a meter and `MUTE`, two sends each — into a reverb of its own and into one shared — and a master fader before the ceiling. A
+console at defaults sounds exactly like the instrument did without it ([the mixer](docs/guide/src/24-the-mixer.md)).
 
 **The performance row.** Transpose an octave either way, shuffle the clock, or roll a randomised acid line from a density
 and a scale.

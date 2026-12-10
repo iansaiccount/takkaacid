@@ -7,12 +7,16 @@ and what in today's code would have to move for it.
 The player has since put the next five rounds in an order — the section at the end records it. Ordered is not designed: each of
 those entries says what the phase is and what would have to move, and none of them is a commitment to a shape.
 
-## Decided, waiting for its round
+## Decided, and since shipped
 
-### Save the whole rack
+Both entries in this section were decisions taken in an earlier phase and landed in a later one. The reasoning stays because it
+is why the shapes are what they are; the heading and the first line say where each one shipped.
 
-Agreed during phase 2 and deliberately deferred: phase 2 saves the first device only, so **device names and every device past
-the first are lost on restart** (the picker card says so).
+### Save the whole rack — **done, phase 5 round 01**
+
+Shipped in `plans/phase 5/01-the-whole-rack.md`: `SavedState::devices` carries every machine, the flat fields stayed device 1's
+mirror, `SAVE_VERSION` went to 12, and the picker card's footnote went away. Agreed during phase 2 and deliberately deferred
+until then: phase 2 saved the first device only, so device names and every device past the first were lost on restart.
 
 The round that lands it: `SavedState` gains `#[serde(default)] pub devices: Vec<SavedDevice>` where `SavedDevice` holds
 `{ name, kind, inputs, bank, knobs }`; the flat fields (`bank`, `knobs`, `bpm`, `swing`, `midi_input`, `cc_map`, `kit`) stay as
@@ -22,7 +26,10 @@ the rack round is 12 — and `tests/persist.rs` gains the new pin next to the ol
 one, and the picker card's footnote goes away. `sanitize` learns to repair a `devices` list the way it repairs a bank:
 one device minimum, at most `MAX_DEVICES`, names made distinct.
 
-### Load and save a rack of its own
+### Load and save a rack of its own — **done, phase 8 round 01**
+
+Shipped in `plans/phase 8/01-the-rack-file.md`: `RackDocument`, `save_rack`/`load_rack`, the `RACKS` chip on `BANKS`, and the
+never-overwrite rule the songs have. A recall replaces every machine and leaves the song's name and the tempo alone.
 
 Decided by the player while phase 5 was being planned: a rack — the machines, their patches, their banks, their kits, their
 ports and their names — becomes a document of its own, written and read without a song around it. It is **not** *Save the whole
