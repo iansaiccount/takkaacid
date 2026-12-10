@@ -891,10 +891,10 @@ fn draw_strip(
         tips::Control::MixSendDelayGlobal,
         rects.delay_global,
     );
-    // `PRE` and `POST` are one switch drawn twice: clicking either writes `verb_pre`, and the pair lights the one the send is
-    // taken at. A pair rather than one key that cycles, because a player reaching for "pre" should not have to find out what it
-    // was set to first.
-    let pre = shared.verb_pre.load(Ordering::Relaxed);
+    // `PRE` and `POST` are one switch drawn twice: clicking either writes `sends_pre`, and the pair lights the one this
+    // strip's sends are taken at. One pair for all four sends, because the strip has room for one pair of keys — the
+    // wishlist's "a pre/post switch per send" is the round that gives each send its own.
+    let pre = shared.sends_pre.load(Ordering::Relaxed);
     tap_key(
         ui,
         state,
@@ -990,7 +990,7 @@ fn tap_key(
     let response = ui.interact(rect, id, Sense::click());
     paint_key(ui.painter(), rect, caption, lit, scale, palette);
     if response.clicked() {
-        shared.verb_pre.store(set_pre, Ordering::Relaxed);
+        shared.sends_pre.store(set_pre, Ordering::Relaxed);
         state.dirty = true;
     }
     tips::hover(&response, state.help(), tips::Control::MixVerbPre);

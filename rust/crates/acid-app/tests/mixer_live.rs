@@ -321,7 +321,7 @@ fn the_send_knobs_write_their_atomics_and_pre_post_is_one_switch() {
     };
     let strips = ui::mixer_panel::strip_rects(strips_area(), 1);
     let strip = &strips[0];
-    // The PRE / POST pair is one switch: clicking PRE sets `verb_pre`, clicking POST clears it.
+    // The PRE / POST pair is one switch: clicking PRE sets `sends_pre`, clicking POST clears it.
     common::click_in(
         &ctx,
         design_screen(),
@@ -331,7 +331,7 @@ fn the_send_knobs_write_their_atomics_and_pre_post_is_one_switch() {
         Modifiers::NONE,
     );
     assert!(
-        shared.verb_pre.load(Ordering::Relaxed),
+        shared.sends_pre.load(Ordering::Relaxed),
         "PRE is the strip's pre-fader send"
     );
     common::click_in(
@@ -342,7 +342,7 @@ fn the_send_knobs_write_their_atomics_and_pre_post_is_one_switch() {
         strip.post.center(),
         Modifiers::NONE,
     );
-    assert!(!shared.verb_pre.load(Ordering::Relaxed));
+    assert!(!shared.sends_pre.load(Ordering::Relaxed));
     // Each send is a drag on its own atomic: the strip has two places to go, and one knob cannot write the other's.
     let verb = shared.verb_send.get();
     let global = shared.global_send.get();

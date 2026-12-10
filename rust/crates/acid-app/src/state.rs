@@ -171,8 +171,12 @@ pub struct SharedState {
     /// How much of this strip, post fader, goes into the **global** reverb. Post-fader always: there is one global reverb and
     /// two answers to "where does this go in" would be one too many.
     pub global_send: AtomicF32,
-    /// Whether the track send taps before the fader and the mute (`true`) or after them (`false`).
-    pub verb_pre: AtomicBool,
+    /// Whether **this strip's sends** are taken before its fader and after its mute (`true`) or after both (`false`).
+    ///
+    /// One switch for all four sends, because the strip has room for one pair of keys. `PRE` is *before the fader*, so a fader
+    /// move does not take a send with it, and *after the mute*, because a muted strip is a strip nobody hears and it feeds
+    /// nothing.
+    pub sends_pre: AtomicBool,
     /// This strip's reverb: whether it is on, and its three controls.
     pub reverb_on: AtomicBool,
     pub reverb_size: AtomicF32,
@@ -308,7 +312,7 @@ impl SharedState {
             global_send: AtomicF32::new(0.0),
             // POST is the default because it is the one that follows the fader and the mute: a send nobody has thought about
             // should go quiet when the strip does.
-            verb_pre: AtomicBool::new(false),
+            sends_pre: AtomicBool::new(false),
             reverb_on: AtomicBool::new(false),
             reverb_size: AtomicF32::new(0.5),
             reverb_damp: AtomicF32::new(0.5),

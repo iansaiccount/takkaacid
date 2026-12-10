@@ -1340,37 +1340,92 @@ fn a_muted_strip_meters_zero_and_the_master_still_moves() {
 }
 
 #[test]
-fn a_pre_fader_send_feeds_the_reverb_while_the_strip_is_muted() {
-    // PRE means before the fader *and* before the mute: a muted strip stops being heard dry and stops its post-fader sends, but
-    // a pre-fader send keeps pouring into its reverb. The returns keep sounding whatever tail is already in the room either way.
+fn a_pre_send_follows_the_mute_and_not_the_fader() {
+    // `PRE` is the strip before its **fader**: a fader move does not take the send with it, and that is the whole of what the
+    // pair is for. The mute is not the fader — it is the switch that says this strip is silent — so it takes the send as well.
+    // The player's ruling: "The pre fade send should not send if the mute is selected."
     let rack = rack_of(1);
     let state = Arc::clone(&rack.devices()[0].state);
     rack.set_transport(Transport::Playing);
-    state.verb_pre.store(true, Ordering::Relaxed);
+    state.sends_pre.store(true, Ordering::Relaxed);
     state.verb_send.set(1.0);
     state.reverb_on.store(true, Ordering::Relaxed);
     state.reverb_size.set(0.9);
+    // The fader at zero: the dry is exact silence, so what is heard is the return and nothing else.
+    state.volume.set(0.0);
     let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
     let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
-    mixer.render(&mut l, &mut r); // let the tail build
-    state.set_mute(true);
-    for _ in 0..40 {
+    for _ in 0..8 {
         mixer.render(&mut l, &mut r);
     }
     assert!(
         l.iter().any(|s| s.abs() > 1e-4),
-        "a PRE send keeps feeding a muted strip's reverb"
+        "a PRE send keeps feeding with the fader down"
+    );
+
+    // And the mute does take it away: the tail that is already in the room dies, and nothing new is fed.
+    state.set_mute(true);
+    for _ in 0..100 {
+        mixer.render(&mut l, &mut r);
+    }
+    let peak = l.iter().chain(r.iter()).fold(0.0f32, |m, s| m.max(s.abs()));
+    assert!(
+        peak == 0.0,
+        "a muted strip feeds nothing, PRE or POST: {peak}"
+    );
+}
+
+#[test]
+fn a_pre_delay_send_throws_with_the_fader_down() {
+    // The delay has the pair's choice as well, which it did not before: a throw with the fader down is the reason a pre send
+    // exists on a console. The dry is exact silence here, so every sample is the echoes.
+    let rack = rack_of(1);
+    let state = Arc::clone(&rack.devices()[0].state);
+    rack.set_transport(Transport::Playing);
+    state.sends_pre.store(true, Ordering::Relaxed);
+    state.delay_on.store(true, Ordering::Relaxed);
+    state.delay_send.set(1.0);
+    // A modest feedback, so the tail is gone by the end of the test: "exactly zero" has to be a statement about the mute and
+    // not about how long the echoes happened to ring.
+    state.delay_feedback.set(0.3);
+    state.volume.set(0.0);
+    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
+    let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
+    for _ in 0..8 {
+        mixer.render(&mut l, &mut r);
+    }
+    state.set_transport(Transport::Stopped);
+    let mut heard = 0.0f32;
+    for _ in 0..8 {
+        mixer.render(&mut l, &mut r);
+        heard = heard.max(peak_of(&l));
+    }
+    assert!(
+        heard > 1e-4,
+        "a PRE delay send throws with the fader down; heard {heard}"
+    );
+
+    // Muted, it throws nothing — the same rule as the reverb's.
+    state.set_transport(Transport::Playing);
+    state.set_mute(true);
+    for _ in 0..100 {
+        mixer.render(&mut l, &mut r);
+    }
+    assert_eq!(
+        peak_of(&l).max(peak_of(&r)),
+        0.0,
+        "a muted strip's echoes stop arriving"
     );
 }
 
 #[test]
 fn a_post_fader_send_dies_with_the_mute() {
-    // The same setup with `verb_pre` cleared: the send is taken after the mute, so muting the strip stops feeding the reverb and
+    // The same setup with `sends_pre` cleared: the send is taken after the mute, so muting the strip stops feeding the reverb and
     // the tail decays to nothing. Exact silence, not a small number — a muted strip is a strip nobody hears.
     let rack = rack_of(1);
     let state = Arc::clone(&rack.devices()[0].state);
     rack.set_transport(Transport::Playing);
-    state.verb_pre.store(false, Ordering::Relaxed);
+    state.sends_pre.store(false, Ordering::Relaxed);
     state.verb_send.set(1.0);
     state.reverb_on.store(true, Ordering::Relaxed);
     state.reverb_size.set(0.9);
@@ -1523,7 +1578,7 @@ fn a_strips_eq_shapes_its_dry_and_what_it_sends() {
         device.state.volume.set(volume);
         // The tap is `PRE` so the send is the machine whichever the fader does — which is what lets the send be measured
         // with the fader at zero and only the return left.
-        device.state.verb_pre.store(true, Ordering::Relaxed);
+        device.state.sends_pre.store(true, Ordering::Relaxed);
         device.state.verb_send.set(1.0);
         device.state.reverb_on.store(true, Ordering::Relaxed);
         rack.set_transport(Transport::Playing);

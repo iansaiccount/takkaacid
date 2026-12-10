@@ -50,7 +50,7 @@ fn a_saved_device(
             pan: -0.5 * number as f32,
             verb_send: 0.1 * number as f32,
             global_send: 0.05 * number as f32,
-            verb_pre: number == 2,
+            sends_pre: number == 2,
             reverb_on: true,
             reverb_size: 0.6,
             reverb_damp: 0.3,

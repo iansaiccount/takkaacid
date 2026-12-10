@@ -145,8 +145,13 @@ pub struct Mix {
     pub verb_send: f32,
     /// `0…1` into the rack's one shared reverb, taken after the fader and the mute.
     pub global_send: f32,
-    /// Whether the track send taps **before** the fader and the mute (`true`) or after them (`false`).
-    pub verb_pre: bool,
+    /// Whether this strip's sends tap **before the fader and after the mute** (`true`) or after both (`false`). One switch for
+    /// all four sends.
+    ///
+    /// The wire name is `verb_pre`, from when the pair governed the reverb send alone: a version-16 file must still read, and the
+    /// bytes of every file this build writes are unchanged, so the rename costs no version bump.
+    #[serde(rename = "verb_pre")]
+    pub sends_pre: bool,
     pub reverb_on: bool,
     pub reverb_size: f32,
     pub reverb_damp: f32,
@@ -181,7 +186,7 @@ impl Default for Mix {
             pan: 0.0,
             verb_send: 0.0,
             global_send: 0.0,
-            verb_pre: false,
+            sends_pre: false,
             reverb_on: false,
             reverb_size: 0.5,
             reverb_damp: 0.5,
@@ -647,7 +652,7 @@ pub fn mix_from(shared: &SharedState) -> Mix {
         pan: shared.pan.get(),
         verb_send: shared.verb_send.get(),
         global_send: shared.global_send.get(),
-        verb_pre: shared.verb_pre.load(std::sync::atomic::Ordering::Relaxed),
+        sends_pre: shared.sends_pre.load(std::sync::atomic::Ordering::Relaxed),
         reverb_on: shared.reverb_on.load(std::sync::atomic::Ordering::Relaxed),
         reverb_size: shared.reverb_size.get(),
         reverb_damp: shared.reverb_damp.get(),
@@ -675,8 +680,8 @@ pub fn apply_mix(mix: &Mix, shared: &SharedState) {
     shared.verb_send.set(mix.verb_send);
     shared.global_send.set(mix.global_send);
     shared
-        .verb_pre
-        .store(mix.verb_pre, std::sync::atomic::Ordering::Relaxed);
+        .sends_pre
+        .store(mix.sends_pre, std::sync::atomic::Ordering::Relaxed);
     shared
         .reverb_on
         .store(mix.reverb_on, std::sync::atomic::Ordering::Relaxed);

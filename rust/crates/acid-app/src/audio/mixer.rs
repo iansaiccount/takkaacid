@@ -155,7 +155,7 @@ fn render_slot(
     // The reverb's four controls, read once per block, and `set` before it is fed so a reverb switched off in this block is
     // already cleared rather than dumping the tail it was holding.
     let reverb_on = slot.state.reverb_on.load(Ordering::Relaxed);
-    let verb_pre = slot.state.verb_pre.load(Ordering::Relaxed);
+    let sends_pre = slot.state.sends_pre.load(Ordering::Relaxed);
     let send_knob = slot.state.verb_send.get();
     let global_knob = slot.state.global_send.get();
     let global_delay_knob = slot.state.global_delay_send.get();
@@ -216,15 +216,17 @@ fn render_slot(
         // The dry tap is post-fader and post-mute, and the pan is the last thing done to it.
         let dry = pre * level * fade;
         peak = peak.max(dry.abs());
-        // The send: the machine itself for `PRE`, so the fader and the mute cannot take it away; the dry tap for `POST`.
-        let tapped = if verb_pre { pre } else { dry };
+        // The tap: `PRE` is the strip before its **fader** — a fader move does not take a send with it — and **after** the mute,
+        // because the mute is the switch that says this strip is silent, and a silent strip feeds nothing. `POST` is the dry tap.
+        let tapped = if sends_pre { pre * fade } else { dry };
         let amount = tapped * slot.verb.process(send_knob);
         feeding |= amount.abs() >= SILENCE;
         slot.send[i] = amount;
         // The global send is post-fader, always: there is one global reverb and one answer to where a strip goes into it.
         global_send[i] += dry * slot.global.process(global_knob);
-        // The delay's own send, post-fader and post-mute: a dub echo follows the fader, and a muted strip throws nothing.
-        let delay_amount = dry * slot.delay_send.process(delay_knob);
+        // The delay's own send, taken at the same tap: a throw with the fader down is what a pre send is for, and the mute
+        // still takes it away.
+        let delay_amount = tapped * slot.delay_send.process(delay_knob);
         delay_feeding |= delay_amount.abs() >= SILENCE;
         slot.delay_in[i] = delay_amount;
         // And the rack's delay's, post-fader like the other three: it goes into one line for the whole mix.
