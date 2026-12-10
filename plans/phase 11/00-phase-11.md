@@ -8,6 +8,10 @@ a record is mixed on rather than one machine with a reverb in front of it.
   `DELAY` | `EQ`, each with the track row over the global row — a **3-band console EQ** inserted in every strip and on the
   master, and a **dub delay** per strip and one global, both sends like the reverbs. `SAVE_VERSION` 16.
 - The plan: `02-the-effects-plan.md`, written after this design is approved (`superpowers:writing-plans`).
+- **The round after it**, from the player mixing on the finished console: [`03-the-send-tap`](03-the-send-tap.md) — the
+  strip's one `PRE`/`POST` pair governs all four sends, `PRE` is before the fader and **after** the mute, and the previous
+  review's deferred items are made provable. It supersedes the design's "the delay sends are always post-fader" and its
+  "`PRE` governs the reverb send alone", both marked where they are written.
 
 **Why now.** The player's words: *"I would like us to build more effects in future."* This round is the first proof that an
 effect is a slot rather than a one-off: the reverb was the plumbing, this round adds two more through it, and the picker that
