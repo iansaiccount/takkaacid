@@ -17,7 +17,7 @@ console with unused channels, which is what it is.
 
 Each strip is the machine the strip band already has, seen from the bus end:
 
-- the machine's **name**, the same cell the strip band lights;
+- the machine's **name**, the same cell the strip band lights — hovering it says what a strip is;
 - a **fader** and its **meter**;
 - **`PAN`**;
 - two sends, **`VERB`** and **`GLB`**;

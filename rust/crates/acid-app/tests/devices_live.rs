@@ -4,7 +4,7 @@ use acid_app::device::Request;
 use acid_app::state::SharedState;
 use acid_app::ui::PanelState;
 use acid_app::ui::layout::{layout, strip_add_rect, strip_cells};
-use acid_app::ui::strip::{StripCell, StripDrag, caret_rect, mute_rect};
+use acid_app::ui::strip::{StripCell, StripDrag, caret_rect, mute_rect, name_rect};
 use eframe::egui::{Context, Event, FullOutput, Modifiers, PointerButton, Pos2, Rect, vec2};
 
 mod common;
@@ -586,4 +586,79 @@ fn a_drag_behind_an_open_card_moves_nothing() {
         "the card swallows the gesture, as it swallows a click"
     );
     assert_eq!(panel.strip_drag, None);
+}
+
+/// The tooltip a player sees after their hand crosses the cell and settles on `at`.
+///
+/// The crossing is the test: egui allows one tooltip per layer, and only a widget that is a *descendant* of the holder may take
+/// it over. The cell's own widget covers its `M` and its caret, so a cell tip opened anywhere on the cell blocks both — the same
+/// defect the mixer's strips had. A test that hovered `at` from outside the cell would open the key's tip first and pass.
+fn tip_after_crossing(
+    ctx: &Context,
+    panel: &mut PanelState,
+    shared: &SharedState,
+    across: Pos2,
+    at: Pos2,
+) -> String {
+    let _ = hover(ctx, panel, shared, screen(), across);
+    hover(ctx, panel, shared, screen(), at)
+        .into_iter()
+        .rfind(|text| text.contains('\n'))
+        .unwrap_or_default()
+}
+
+#[test]
+fn a_cells_keys_explain_themselves_after_the_pointer_crossed_the_cell() {
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = panel_of(&[("FIRST", true, false), ("SECOND", false, false)]);
+    let cells = strip_cells(layout(screen()).strip, panel.strip.cells.len());
+    let across = name_rect(cells[0]).center();
+
+    let mute = tip_after_crossing(
+        &ctx,
+        &mut panel,
+        &shared,
+        across,
+        mute_rect(cells[0]).center(),
+    );
+    assert!(
+        mute.starts_with("MUTE"),
+        "the M key says what it does, not what the cell does: {mute:?}"
+    );
+
+    // The caret belongs to the cell on the panel: the first cell is the selected one, so it is the one that has one.
+    let caret = tip_after_crossing(
+        &ctx,
+        &mut panel,
+        &shared,
+        across,
+        caret_rect(cells[0]).center(),
+    );
+    assert!(
+        caret.starts_with("DEVICE CARD"),
+        "the caret says where it leads: {caret:?}"
+    );
+}
+
+#[test]
+fn a_cells_name_explains_the_cell() {
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = panel_of(&[("FIRST", true, false), ("SECOND", false, false)]);
+    let cells = strip_cells(layout(screen()).strip, panel.strip.cells.len());
+    let tip = hover(
+        &ctx,
+        &mut panel,
+        &shared,
+        screen(),
+        name_rect(cells[0]).center(),
+    )
+    .into_iter()
+    .rfind(|text| text.contains('\n'))
+    .unwrap_or_default();
+    assert!(
+        tip.starts_with("DEVICE"),
+        "a cell's name says what a cell is: {tip:?}"
+    );
 }

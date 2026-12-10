@@ -332,6 +332,11 @@ fn draw_strip(
     let painter = ui.painter().clone();
     // Clicking anywhere on a strip selects that device for the panel, which is the strip band's own `Select` request: the lit
     // cell above and the mixer cannot disagree about which device is showing.
+    //
+    // **No tip on this widget.** It covers every control on the strip, and egui allows one tooltip per layer which only a widget
+    // that is a descendant of the holder may take over: a tip asked for here opens while the pointer is anywhere on the strip and
+    // then blocks `PAN`, `VERB`, `GLB`, `PRE`, `POST`, `MUTE` and the fader — which is exactly what a player reported. The words
+    // are on the name below, the one rect on a strip that contains no other control.
     let response = ui.interact(
         rects.strip,
         ui.scope_id().with(("mix-strip", index)),
@@ -340,14 +345,23 @@ fn draw_strip(
     if response.clicked() {
         state.device_request = Some(crate::device::Request::Select(index));
     }
-    // The strip is the rack's own `Select` request, so it borrows the strip band's cell tip: one control, one explanation.
-    tips::hover(&response, state.help(), tips::Control::DeviceCell);
     let name = state
         .strip
         .cells
         .get(index)
         .map(|cell| cell.name.clone())
         .unwrap_or_default();
+    // The name says which machine the column is, and clicks select it like the rest of the strip: the strip band's own tip,
+    // one control, one explanation.
+    let named = ui.interact(
+        rects.name,
+        ui.scope_id().with(("mix-name", index)),
+        Sense::click(),
+    );
+    if named.clicked() {
+        state.device_request = Some(crate::device::Request::Select(index));
+    }
+    tips::hover(&named, state.help(), tips::Control::DeviceCell);
     painter.text(
         rects.name.center(),
         Align2::CENTER_CENTER,

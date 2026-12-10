@@ -8,7 +8,7 @@ use std::sync::atomic::Ordering;
 use acid_app::device::GlobalMix;
 use acid_app::state::SharedState;
 use acid_app::ui::{self, PanelState, dispatch, layout, switches};
-use common::{click, design_screen, painted_text, run_frame, screen};
+use common::{click, design_screen, hover, painted_text, run_frame, screen};
 use eframe::egui::{Context, Event, Modifiers, Pos2};
 
 /// A press, three moved frames and a release — the harness has no drag of its own, and a relative drag needs the frames
@@ -441,5 +441,135 @@ fn the_reverb_band_names_the_selected_strip_and_its_keys_flip_their_atomics() {
         global.reverb_size.get() > 0.5,
         "the global row's SIZE writes the shared reverb: {}",
         global.reverb_size.get()
+    );
+}
+
+/// The tooltip a player sees after their hand crosses the strip's blank face and settles on `at`.
+///
+/// The crossing is the test. egui allows one tooltip per layer and only a widget that is a *descendant* of the one holding it
+/// may take it over; the strip's own tip is opened while the pointer is anywhere on the strip, so a control that is only a
+/// sibling of the strip's widget cannot take it. A test that hovered `at` from outside the strip would open the control's tip
+/// first and pass on a face that tells the player nothing — which is what this one did before the crossing was added.
+///
+/// `Tip::text` is `title\nwhat`, so the assertion is on the first line: the title, which is what a player reads first.
+fn tip_at(ctx: &Context, panel: &mut PanelState, shared: &SharedState, at: Pos2) -> String {
+    let strip = ui::mixer_panel::strip_rects(strips_area(), 1)[0].strip;
+    let blank = Pos2::new(strip.right() - 20.0, strip.top() + 60.0);
+    let _ = hover(ctx, panel, shared, design_screen(), blank);
+    hover(ctx, panel, shared, design_screen(), at)
+        .into_iter()
+        .rfind(|text| text.contains('\n'))
+        .unwrap_or_default()
+}
+
+#[test]
+fn every_control_on_a_strip_explains_itself() {
+    // The bug this test was written for: the strip registered one widget over its whole area and asked for the `DEVICE` tip
+    // on it, and egui's one-tooltip-per-layer rule let that tip block every control drawn inside the strip. A player hovering
+    // `PAN` was told what a device cell is, and could not find out what a pan does.
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = PanelState {
+        mixer: true,
+        states: vec![Arc::clone(&shared)],
+        ..PanelState::default()
+    };
+    let strips = ui::mixer_panel::strip_rects(strips_area(), 1);
+    let strip = &strips[0];
+    for (name, at, title) in [
+        ("the fader", strip.fader.center(), "MIX FADER"),
+        ("PAN", strip.pan.center(), "MIX PAN"),
+        ("VERB", strip.verb.center(), "MIX SEND"),
+        ("GLB", strip.global.center(), "MIX GLOBAL SEND"),
+        ("PRE", strip.pre.center(), "MIX PRE/POST"),
+        ("POST", strip.post.center(), "MIX PRE/POST"),
+        ("MUTE", strip.mute.center(), "MIX MUTE"),
+    ] {
+        let tip = tip_at(&ctx, &mut panel, &shared, at);
+        assert!(
+            tip.starts_with(title),
+            "{name} must explain itself, and says {tip:?}"
+        );
+    }
+}
+
+#[test]
+fn a_strips_name_says_which_device_it_is() {
+    // The affordance the whole-strip tip used to offer, on the one rect that does not contain another control.
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = PanelState {
+        mixer: true,
+        states: vec![Arc::clone(&shared)],
+        ..PanelState::default()
+    };
+    let at = ui::mixer_panel::strip_rects(strips_area(), 1)[0]
+        .name
+        .center();
+    let tip = tip_at(&ctx, &mut panel, &shared, at);
+    assert!(
+        tip.starts_with("DEVICE"),
+        "the strip's name says which device the column is: {tip:?}"
+    );
+}
+
+#[test]
+fn every_control_on_the_reverb_band_explains_itself() {
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = PanelState {
+        mixer: true,
+        states: vec![Arc::clone(&shared)],
+        ..PanelState::default()
+    };
+    let band = ui::mixer_panel::band_rects(upper_band());
+    for (name, at, title) in [
+        (
+            "the track row's SIZE",
+            band.track_size.center(),
+            "TRACK REVERB",
+        ),
+        ("DAMP", band.track_damp.center(), "TRACK REVERB"),
+        ("PRE-DELAY", band.track_predelay.center(), "TRACK REVERB"),
+        ("the track ON key", band.track_on.center(), "TRACK REVERB"),
+        (
+            "the global row's SIZE",
+            band.global_size.center(),
+            "GLOBAL REVERB",
+        ),
+        ("its DAMP", band.global_damp.center(), "GLOBAL REVERB"),
+        (
+            "its PRE-DELAY",
+            band.global_predelay.center(),
+            "GLOBAL REVERB",
+        ),
+        (
+            "the global ON key",
+            band.global_on.center(),
+            "GLOBAL REVERB",
+        ),
+    ] {
+        let tip = tip_at(&ctx, &mut panel, &shared, at);
+        assert!(
+            tip.starts_with(title),
+            "{name} must explain itself, and says {tip:?}"
+        );
+    }
+}
+
+#[test]
+fn the_master_columns_fader_explains_itself() {
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = PanelState {
+        mixer: true,
+        states: vec![Arc::clone(&shared)],
+        ..PanelState::default()
+    };
+    let cap = layout::master_cell(strips_area()).center();
+    let tip = tip_at(&ctx, &mut panel, &shared, cap);
+    assert!(
+        tip.starts_with("MIX MASTER"),
+        "the master fader explains itself: {tip:?}"
     );
 }
