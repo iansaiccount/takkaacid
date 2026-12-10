@@ -124,6 +124,8 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             '1/16' '1/32' '1/8T' 'GRID' 'Acid Jazz' 'Fast Acid' 'newer' 'HELD' \
             'could not save: ' 'Every control in the row explains itself' \
             'MIX' 'TRACK REVERB' 'GLOBAL REVERB' 'PRE' 'POST' 'MASTER' \
+            'TRACK DELAY' 'GLOBAL DELAY' 'TRACK EQ' 'GLOBAL EQ' 'FDBK' 'PING' 'ECO' \
+            'fades its return over a moment' 'after every return' 'A rack effect does not feed another' \
             'Muting a strip stops it feeding a reverb; it does not empty one.' \
             'a hard-panned strip sits 6 dB lower there than it does in stereo' \
             'send shut, every pan centred and the master at unity'; do

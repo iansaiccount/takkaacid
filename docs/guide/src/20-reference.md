@@ -33,10 +33,16 @@ Three tables and the files: every gesture, the factory controller map, and the w
 | drag `PAN` | move the strip in the image; centre is unity in both channels |
 | drag `VERB` | how much of the strip goes into its own reverb |
 | drag `GLB` | how much of it goes into the rack's shared reverb |
+| drag `DLY` | how much of it goes into its own delay |
+| drag `GDL` | how much of it goes into the rack's shared delay |
 | click `PRE` / `POST` | where the `VERB` send is taken: before the fader and the mute, or after them |
 | click `MUTE` | silence the strip without stopping it |
 | drag the master fader | the whole rack's output level |
-| click an `ON` key | switch that reverb on or off; switching it off clears its tail |
+| click an `ON` key | switch that effect on or off; a reverb clears its tail, a delay fades it out |
+| drag `TIME` | the delay's repeat: a division of the tempo, or free milliseconds with `FREE` on |
+| click `FREE` | swap `TIME` between the tempo's divisions and a free time |
+| click `PING` | throw the repeats across the image |
+| drag `LOW`, `MID`, `HIGH` | the EQ's three bands, flat at the centre and 15 dB either side |
 
 The console is mouse-only this round: no control on it can be taught to a controller ([`14-midi`](14-midi.md)).
 
@@ -146,13 +152,16 @@ on `HIT`, `L`, `B` and `P` under the filter's sides — and each of those nine c
 `RANDOM` and the density and scale dials are not on that face, `STEP` lights and writes nothing there, and the machine takes no
 notes this round.
 
-**The mixer**, which `MIX` swaps the knobs and the step keys for: a column per machine, then the master, then the two
-reverbs. A strip prints its machine's **name**, its **fader** and its **meter**, **`PAN`**, the two send knobs **`VERB`** and
-**`GLB`**, the tap pair **`PRE`** / **`POST`**, and **`MUTE ON`** / **`MUTE OFF`**. The column at the right wall prints
-**`MASTER`** over its meter and its fader. The band under the strips has two rows, **`TRACK REVERB`** — the selected strip's,
-with that strip's name printed under the heading — and **`GLOBAL REVERB`**, each with **`SIZE`**, **`DAMP`**,
-**`PRE-DELAY`** and an **`ON`** / **`OFF`** key. Every one of those controls explains itself on hover
-([`24-the-mixer`](24-the-mixer.md)).
+**The mixer**, which `MIX` swaps the knobs and the step keys for: a column per machine, then the master, then the effects
+band. A strip prints its machine's **name**, its **fader** and its **meter**, **`PAN`**, the four send knobs **`VERB`**,
+**`GLB`**, **`DLY`** and **`GDL`**, the tap pair **`PRE`** / **`POST`**, and **`MUTE ON`** / **`MUTE OFF`**. The column at the
+right wall prints **`MASTER`** over its meter and its fader.
+
+The band under the strips is three columns, each with the selected strip's row over the rack's: **`TRACK REVERB`** and
+**`GLOBAL REVERB`** with **`SIZE`**, **`DAMP`**, **`PRE-DELAY`** and an **`ON`** / **`OFF`** key; **`TRACK DELAY`** and
+**`GLOBAL DELAY`** with **`TIME`**, **`FDBK`**, **`TONE`**, the mode key **`FREE`** / **`SYNC`**, **`PING`** and **`ON`** /
+**`OFF`**; and **`TRACK EQ`** and **`GLOBAL EQ`** with **`LOW`**, **`MID`**, **`HIGH`** and **`ON`** / **`OFF`**. Every one
+of those controls explains itself on hover ([`24-the-mixer`](24-the-mixer.md), [`25-the-effects`](25-the-effects.md)).
 
 **The clipboard's notices**, in the same corridor as the name: `copied A1`, `pasted A1 into A2`, `the clipboard has no pattern`.
 

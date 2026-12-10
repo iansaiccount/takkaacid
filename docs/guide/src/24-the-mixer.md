@@ -1,14 +1,14 @@
 # The mixer
 
-![The mixer: four channel strips and a master, and the two reverb sections under them](img/mixer.png)
+![The mixer: four channel strips and a master, and the effects band under them](img/mixer.png)
 
 The rack has a mixing console behind it. **`MIX`** — the last key in the switch row — swaps the tone knobs, the performance
 row and the step keys for it, and `MIX` again puts them back. Everything above and below stays where it is: the song's name,
 the tempo, the pattern and the transport are still there while you mix.
 
 The 406 pixels the three bands took — the knob row, the performance row and the step keys — hold the console instead: one
-**channel strip** per machine in the rack, a **master** column pinned to the panel's right edge, and, under them, the **two
-reverbs**.
+**channel strip** per machine in the rack, a **master** column pinned to the panel's right edge, and, under them, the
+**effects band**: three columns, `REVERB`, `DELAY` and `EQ` ([`25-the-effects`](25-the-effects.md)).
 
 A rack of one, two or three machines keeps the strips four wide and leaves the dark face at the right of the last strip: a
 console with unused channels, which is what it is.
@@ -20,7 +20,7 @@ Each strip is the machine the strip band already has, seen from the bus end:
 - the machine's **name**, the same cell the strip band lights — hovering it says what a strip is;
 - a **fader** and its **meter**;
 - **`PAN`**;
-- two sends, **`VERB`** and **`GLB`**;
+- four sends, **`VERB`**, **`GLB`**, **`DLY`** and **`GDL`**;
 - **`PRE`** and **`POST`**, the pair that says where the `VERB` send is taken;
 - **`MUTE`**, at the foot of the strip.
 
@@ -49,19 +49,25 @@ hard left, it is silent on the right. That is what lets a song written before th
 A hard-panned strip carries 3 dB less total power than a centred one. That is physics rather than a taper: the alternative,
 constant power with a 3 dB dip at centre, would quietly change the level of every song that ever left pan alone.
 
-### The two sends
+### The four sends
 
-Each strip has **two places to send it**, and each is a knob whose send amount *is* the mix — both reverbs are completely
-wet, so there is no dry/wet control to hunt for:
+Each strip has **four places to send it**, and each is a knob whose send amount *is* the mix — every one of these effects
+is completely wet, so there is no dry/wet control to hunt for:
 
-- **`VERB`** feeds the strip's **own** reverb: the one in the band under the strips, headed `TRACK REVERB`. It belongs to
-  that machine, and it dies with it.
-- **`GLB`** feeds the **one shared** reverb every strip sends into, headed `GLOBAL REVERB`. It is always taken after the
-  fader and the mute: there is one of it, and two answers to "where does this go in" would be one too many.
+- **`VERB`** feeds the strip's **own** reverb: the `REVERB` column's track row, under the strips. It belongs to that
+  machine, and it dies with it.
+- **`GLB`** feeds the **one shared** reverb every strip sends into: the `REVERB` column's global row.
+- **`DLY`** feeds the strip's **own delay**: the `DELAY` column's track row.
+- **`GDL`** feeds the **one shared** delay: the `DELAY` column's global row.
+
+The two rack sends are always taken after the fader and the mute: there is one of each, and two answers to "where does
+this go in" would be one too many. The two delay sends are taken there as well, always — see
+[`25-the-effects`](25-the-effects.md).
 
 ### `PRE` and `POST`
 
-`PRE` and `POST` are **one switch drawn twice**: they say where the `VERB` send is taken.
+`PRE` and `POST` are **one switch drawn twice**: they say where the `VERB` send is taken. The delay sends have no such
+pair — they are always after the fader.
 
 | The pair | The track send is taken |
 |---|---|
@@ -74,9 +80,9 @@ wet, so there is no dry/wet control to hunt for:
 tail that is already in the room keeps ringing until it decays. If you want silence, `MUTE` is the control; if you want the
 room to keep going, `PRE` is the one that keeps the strip feeding it.
 
-## The two reverbs
+## The reverbs
 
-Under the strips are two rows, each with the same three knobs and its own `ON` key:
+The `REVERB` column of the band is two rows, each with the same three knobs and its own `ON` key:
 
 | Knob | What it does |
 |---|---|
@@ -89,6 +95,9 @@ Under the strips are two rows, each with the same three knobs and its own `ON` k
 whose room you are shaping. Click another strip and the row is that machine's; each of the four keeps its own settings.
 
 **`GLOBAL REVERB`** is the rack's: one room for every machine, with its own three knobs and its own `ON`.
+
+The other two columns of the band are the **EQ** and the **delay**, and they have a page of their own:
+[`25-the-effects`](25-the-effects.md).
 
 An `ON` you switch off clears the reverb's tail at once — no ghost when it comes back — and a reverb that is off, or whose
 tail has died, costs nothing at all.
@@ -117,12 +126,14 @@ fold-down costs, and it is what any console does.
 
 ## What is saved
 
-Every position on this face travels with the song and with a rack file: each machine's pan, its two sends, `PRE`/`POST` and
-its own reverb's four; and the rack's master and its shared reverb. A song written before the console existed opens with every
-send shut, every pan centred and the master at unity — the sound it had.
+Every position on this face travels with the song and with a rack file: each machine's pan, its four sends, `PRE`/`POST`,
+its own reverb's four, its EQ's four and its delay's six; and the rack's master, its shared reverb, its EQ and its delay.
+A song written before the console existed opens with every send shut, every pan centred and the master at unity — the
+sound it had, and one written before this round opens with every band flat and both delays off, which is the same sound.
 
-Two things the console does not do yet: a machine's **drum voices** are not separately sendable — the whole machine is one
-strip — and no control here can be taught to a controller. Both are rounds of their own, recorded where the project keeps them.
+Three things the console does not do yet: a machine's **drum voices** are not separately sendable — the whole machine is one
+strip — no control here can be taught to a controller, and a track cannot choose *which* effects it runs: every strip has
+both of them. All three are rounds of their own, recorded where the project keeps them.
 
 ## Elsewhere
 

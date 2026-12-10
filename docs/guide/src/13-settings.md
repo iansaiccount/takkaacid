@@ -11,6 +11,10 @@ behind their headings.
 tip you were reading is gone. It is on by default. The cards answer it too: the `BANKS` card, the device card, the kit browser
 and the picker each explain their own keys, and with the hints off they go quiet with the rest of the panel.
 
+**`ECO OFF`** — the console's delay lines at two seconds instead of three and a fifth, which saves about four megabytes and
+costs the longest synced `TIME` divisions, because a shorter line cannot hold them. Toggling it reopens the audio stream:
+a moment of silence, once. See [`25-the-effects`](25-the-effects.md).
+
 **`AUTOSAVE OFF`** — **saving is manual by default.** With autosave on, the session is written two seconds after a change
 without your asking; with it off, nothing is written while you play — `state.json` and the open song are written when you
 close the app, and `SAVE` is what keeps them current as you go. Nothing here can make that decision for you: if you are
