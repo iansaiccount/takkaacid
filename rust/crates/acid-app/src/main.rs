@@ -1,4 +1,5 @@
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use acid_app::audio::{self, Rig};
 use acid_app::demo;
@@ -121,6 +122,21 @@ fn main() -> eframe::Result {
             }))
         }),
     )
+}
+
+/// Apply a change of the eco flag — the panel's own and the one the mixer factory reads — and say whether the stream has to be
+/// rebuilt for it.
+///
+/// Free and pure apart from its two arguments, so a test can hold it: `TakkaApp` cannot be built without an audio device, which is
+/// why this decision lived untested in the binary. The caller reopens the stream when this answers `true`, and only then — a song
+/// load that carries the flag the session already had must not cost a moment of silence.
+fn store_eco(panel: &mut panel_ui::PanelState, flag: &AtomicBool, on: bool) -> bool {
+    if panel.eco == on {
+        return false;
+    }
+    panel.eco = on;
+    flag.store(on, Ordering::Relaxed);
+    true
 }
 
 struct TakkaApp {
@@ -1015,12 +1031,9 @@ impl TakkaApp {
     /// detents from, so the two must move together — a panel showing eco's five divisions over a full-length line would offer a
     /// division the machine is not playing, which is the one thing a detent may not do.
     fn set_eco(&mut self, on: bool) {
-        if self.panel.eco == on {
-            return;
+        if store_eco(&mut self.panel, &self.eco, on) {
+            self.rig.reopen();
         }
-        self.panel.eco = on;
-        self.eco.store(on, std::sync::atomic::Ordering::Relaxed);
-        self.rig.reopen();
     }
 
     fn apply_settings_request(&mut self, request: panel_ui::settings::Request) {
@@ -1755,6 +1768,36 @@ mod tests {
     use std::sync::Arc;
 
     use super::{Midi, still_wanted};
+    /// The eco switch's decision, held by itself: the flag the panel draws and the flag the mixer factory reads move together,
+    /// and only a real change asks for the stream to be rebuilt.
+    #[test]
+    fn only_a_real_change_of_the_eco_flag_reopens_the_stream() {
+        let mut panel = acid_app::ui::PanelState::default();
+        let flag = std::sync::atomic::AtomicBool::new(false);
+        assert!(
+            !super::store_eco(&mut panel, &flag, false),
+            "a load that carries the flag the session already had costs no silence"
+        );
+        assert!(!flag.load(std::sync::atomic::Ordering::Relaxed));
+
+        assert!(
+            super::store_eco(&mut panel, &flag, true),
+            "the switch asks for a reopen"
+        );
+        assert!(panel.eco, "the panel draws eco on");
+        assert!(
+            flag.load(std::sync::atomic::Ordering::Relaxed),
+            "and the mixer factory will size eco's lines at its next open"
+        );
+
+        assert!(
+            !super::store_eco(&mut panel, &flag, true),
+            "asking for what is already set changes nothing"
+        );
+        assert!(super::store_eco(&mut panel, &flag, false), "and back again");
+        assert!(!panel.eco && !flag.load(std::sync::atomic::Ordering::Relaxed));
+    }
+
     /// A `Midi` with no rack behind it: the roster is all these tests touch, and a real `MidiIn` would need a device.
     fn midi_for_test(enabled: Vec<String>) -> Midi {
         Midi::new(
