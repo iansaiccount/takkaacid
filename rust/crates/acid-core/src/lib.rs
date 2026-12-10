@@ -5,6 +5,7 @@ pub mod drive;
 pub mod drums;
 pub mod engine;
 pub mod envelope;
+pub mod eq;
 pub mod factory;
 pub mod filter;
 pub mod limiter;
