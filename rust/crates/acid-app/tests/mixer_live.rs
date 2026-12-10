@@ -14,38 +14,34 @@ use eframe::egui::{Context, Event, Modifiers, Pos2};
 /// A press, three moved frames and a release — the harness has no drag of its own, and a relative drag needs the frames
 /// between the two ends to accumulate.
 ///
-/// The frames are run at `design_screen`, the size the rects the caller is pointing at were measured in: `screen` is 110 px
-/// shorter than the design, so the face letterboxes to 0.836 and a fader's design-pixel centre lands off the panel entirely.
-fn drag_knob(ctx: &Context, panel: &mut PanelState, shared: &SharedState, at: Pos2, dy: f32) {
+/// **The screen is the caller's**, and it must be the size the rects were measured at: `screen` is 110 px shorter than the
+/// design, so the face letterboxes to 0.836 and a fader's design-pixel centre lands off the panel entirely. Every caller here
+/// measures at `design_screen`; the 0.65x test measures and drives at its own.
+fn drag_knob(
+    ctx: &Context,
+    screen: eframe::egui::Rect,
+    panel: &mut PanelState,
+    shared: &SharedState,
+    at: Pos2,
+    dy: f32,
+) {
     // The pointer has to be *over* the control before the button goes down: egui routes a press to whatever the last known
     // pointer position is over, and a press with the pointer still at the origin lands on nothing.
+    common::run_in(ctx, screen, panel, shared, vec![Event::PointerMoved(at)]);
     common::run_in(
         ctx,
-        design_screen(),
-        panel,
-        shared,
-        vec![Event::PointerMoved(at)],
-    );
-    common::run_in(
-        ctx,
-        design_screen(),
+        screen,
         panel,
         shared,
         vec![common::press(at, Modifiers::NONE)],
     );
     for step in 1..=3 {
         let moved = Pos2::new(at.x, at.y + dy * step as f32 / 3.0);
-        common::run_in(
-            ctx,
-            design_screen(),
-            panel,
-            shared,
-            vec![Event::PointerMoved(moved)],
-        );
+        common::run_in(ctx, screen, panel, shared, vec![Event::PointerMoved(moved)]);
     }
     common::run_in(
         ctx,
-        design_screen(),
+        screen,
         panel,
         shared,
         vec![common::release(Pos2::new(at.x, at.y + dy))],
@@ -243,7 +239,7 @@ fn a_fader_drag_writes_the_volume_the_knob_writes() {
     let fader = ui::mixer_panel::strip_rects(area, 1)[0].fader.center();
     let before = shared.volume.get();
     // Up is louder, which is what a fader means: a 40 px pull up over a track a little under 200 px is a fifth of the travel.
-    drag_knob(&ctx, &mut panel, &shared, fader, -40.0);
+    drag_knob(&ctx, design_screen(), &mut panel, &shared, fader, -40.0);
     assert!(
         shared.volume.get() > before,
         "the fader moved the machine's own volume: {} was {before}",
@@ -297,7 +293,7 @@ fn the_master_fader_drag_writes_the_global_master() {
     assert_eq!(global.master.get(), 1.0, "the master opens at unity");
     let cap = layout::master_cell(strips_area()).center();
     // 40 px over the fader's 136 px of travel is a little under a third of the range.
-    drag_knob(&ctx, &mut panel, &shared, cap, 40.0);
+    drag_knob(&ctx, design_screen(), &mut panel, &shared, cap, 40.0);
     assert!(
         global.master.get() < 0.9,
         "the master fader moved the global gain: {}",
@@ -346,13 +342,27 @@ fn the_send_knobs_write_their_atomics_and_pre_post_is_one_switch() {
     // Each send is a drag on its own atomic: the strip has two places to go, and one knob cannot write the other's.
     let verb = shared.verb_send.get();
     let global = shared.global_send.get();
-    drag_knob(&ctx, &mut panel, &shared, strip.verb.center(), -30.0);
+    drag_knob(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        strip.verb.center(),
+        -30.0,
+    );
     assert!(
         shared.verb_send.get() > verb,
         "the VERB knob writes the track send"
     );
     assert_eq!(shared.global_send.get(), global, "and not the global one");
-    drag_knob(&ctx, &mut panel, &shared, strip.verb_global.center(), -30.0);
+    drag_knob(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        strip.verb_global.center(),
+        -30.0,
+    );
     assert!(
         shared.global_send.get() > global,
         "the GLB knob writes the global send"
@@ -360,7 +370,14 @@ fn the_send_knobs_write_their_atomics_and_pre_post_is_one_switch() {
     // And the two delay sends are the other two places: four cells, four atomics, no two wired together.
     let own_delay = shared.delay_send.get();
     let rack_delay = shared.global_delay_send.get();
-    drag_knob(&ctx, &mut panel, &shared, strip.delay.center(), -30.0);
+    drag_knob(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        strip.delay.center(),
+        -30.0,
+    );
     assert!(
         shared.delay_send.get() > own_delay,
         "the DLY knob writes the strip's delay send"
@@ -372,6 +389,7 @@ fn the_send_knobs_write_their_atomics_and_pre_post_is_one_switch() {
     );
     drag_knob(
         &ctx,
+        design_screen(),
         &mut panel,
         &shared,
         strip.delay_global.center(),
@@ -459,6 +477,7 @@ fn the_reverb_band_names_the_selected_strip_and_its_keys_flip_their_atomics() {
     // And the two rows' knobs drive two different reverbs: a SIZE sweep on the track's leaves the global one alone.
     drag_knob(
         &ctx,
+        design_screen(),
         &mut panel,
         &shared,
         band.columns[ui::mixer_panel::Effect::Verb.index()][0].knobs[0].center(),
@@ -476,6 +495,7 @@ fn the_reverb_band_names_the_selected_strip_and_its_keys_flip_their_atomics() {
     );
     drag_knob(
         &ctx,
+        design_screen(),
         &mut panel,
         &shared,
         band.columns[ui::mixer_panel::Effect::Verb.index()][1].knobs[0].center(),
@@ -757,6 +777,7 @@ fn the_delay_column_writes_its_atomics_and_time_steps_by_division() {
     let before = shared.delay_time.get();
     drag_knob(
         &ctx,
+        design_screen(),
         &mut panel,
         &shared,
         column[0].knobs[0].center(),
@@ -778,6 +799,7 @@ fn the_delay_column_writes_its_atomics_and_time_steps_by_division() {
     shared.delay_time.set(0.5);
     drag_knob(
         &ctx,
+        design_screen(),
         &mut panel,
         &shared,
         column[0].knobs[0].center(),
@@ -840,6 +862,7 @@ fn the_eq_column_writes_its_atomics() {
         let other = atomics.1.get();
         drag_knob(
             &ctx,
+            design_screen(),
             &mut panel,
             &shared,
             column[0].knobs[index].center(),
@@ -1000,7 +1023,14 @@ fn the_rack_rows_of_the_delay_and_eq_columns_write_the_racks_atomics() {
         "and not the selected strip's"
     );
     let was = global.delay_feedback.get();
-    drag_knob(&ctx, &mut panel, &shared, delay.knobs[1].center(), -20.0);
+    drag_knob(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        delay.knobs[1].center(),
+        -20.0,
+    );
     assert!(
         global.delay_feedback.get() > was,
         "the rack's FDBK writes the rack's delay"
@@ -1030,7 +1060,14 @@ fn the_rack_rows_of_the_delay_and_eq_columns_write_the_racks_atomics() {
     assert!(global.eq_on.load(Ordering::Relaxed), "the rack's EQ ON");
     assert!(!shared.eq_on.load(Ordering::Relaxed), "and not the strip's");
     let was = global.eq_low.get();
-    drag_knob(&ctx, &mut panel, &shared, eq.knobs[0].center(), -20.0);
+    drag_knob(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        eq.knobs[0].center(),
+        -20.0,
+    );
     assert!(
         global.eq_low.get() != was,
         "the rack's LOW writes the rack's EQ"
@@ -1039,5 +1076,44 @@ fn the_rack_rows_of_the_delay_and_eq_columns_write_the_racks_atomics() {
         shared.eq_low.get(),
         0.5,
         "and the selected strip's band is untouched"
+    );
+}
+
+#[test]
+fn a_send_knob_turns_at_the_smallest_window() {
+    // The click path at 0.65x, not just the geometry: the panel is 637 x 436 there, the four send cells are ~25 px wide, and a
+    // drag has to reach one. The rect is measured at the small size and the frames are run at that same size — a rect measured at
+    // one size and driven at another points at nothing, which is phase 10's T8f.
+    let window = eframe::egui::Rect::from_min_size(
+        Pos2::ZERO,
+        eframe::egui::vec2(
+            ui::theme::DESIGN_SIZE.x * 0.65,
+            ui::theme::DESIGN_SIZE.y * 0.65,
+        ),
+    );
+    let areas = layout::mixer_areas(layout::layout(window).knobs.area);
+    let strips = ui::mixer_panel::strip_rects(areas.strips, 1);
+    let strip = &strips[0];
+
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = PanelState {
+        mixer: true,
+        states: vec![Arc::clone(&shared)],
+        ..PanelState::default()
+    };
+    let before = shared.global_delay_send.get();
+    drag_knob(
+        &ctx,
+        window,
+        &mut panel,
+        &shared,
+        strip.delay_global.center(),
+        -20.0,
+    );
+    assert!(
+        shared.global_delay_send.get() > before,
+        "the GDL knob must turn at 0.65x: {} of {before}",
+        shared.global_delay_send.get()
     );
 }
