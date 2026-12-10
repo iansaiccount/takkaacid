@@ -530,6 +530,34 @@ fn the_save_version_is_pinned_at_sixteen() {
     );
 }
 
+/// The strip's send tap is saved as `verb_pre`, whatever the Rust field is called.
+///
+/// The wire name is a contract: it is what a version-15 and a version-16 build both read, and renaming it would silently open
+/// every saved session on `POST` — the tap the player did not choose. The `#[serde(rename)]` is the whole guard, so this is the
+/// test that holds it, on a document that actually carries a device mix.
+#[test]
+fn the_send_tap_is_saved_under_its_old_name() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut state = SavedState::default();
+    state.devices = vec![SavedDevice::from_mirror(&state)];
+    state.devices[0].mix.sends_pre = true;
+    save(dir.path(), &state).unwrap();
+
+    let text = std::fs::read_to_string(dir.path().join("state.json")).unwrap();
+    assert!(
+        text.contains("\"verb_pre\""),
+        "the saved field keeps its name: {}",
+        &text[..text.len().min(200)]
+    );
+    assert!(
+        !text.contains("\"sends_pre\""),
+        "and the Rust name never reaches the file"
+    );
+    // And it reads back: a v16 file this build wrote opens with the strip's sends where they were.
+    let back = load(dir.path()).unwrap().unwrap();
+    assert!(back.devices[0].mix.sends_pre, "the tap survives a save");
+}
+
 /// A pattern's grid travels with it: a thirty-second bar writes thirty-two steps and says which grid they are on.
 #[test]
 fn a_thirty_second_pattern_writes_thirty_two_steps() {

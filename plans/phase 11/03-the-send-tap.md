@@ -133,5 +133,88 @@ Each task ends with the gates — `cargo test --workspace`, `cargo clippy --work
 
 ## Progress
 
-Nothing built. The plan is approved in conversation on 2026-12-10: the pair governs all four sends, `PRE` means before the fader
-and after the mute, and per-send switches are the wishlist's.
+- **All nine tasks are done on `phase-11-effects`, and the gates are green**: `cargo test --workspace` (88 test binaries),
+  `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check`, `./docs/guide/check.sh`. Nine commits after the
+  phase-11 review. The review of this round is below, and everything it found was settled on the branch.
+
+### Tasks
+
+- **Task 1 — the tap, and the name.** `render_slot` computes `let tapped = if sends_pre { pre * fade } else { dry }`, and the
+  strip's own delay send reads it. `SharedState::verb_pre` is `sends_pre`; `persist::Mix::sends_pre` keeps the wire name
+  `verb_pre` with `#[serde(rename)]`, so the bytes are unchanged and no version bump is owed.
+  `a_pre_send_follows_the_mute_and_not_the_fader` (RED at 0.319 while muted) and `a_pre_delay_send_throws_with_the_fader_down`
+  (RED at "heard 0"). The old `a_pre_fader_send_feeds_the_reverb_while_the_strip_is_muted` is **deleted**: it asserted the rule
+  this round retires.
+- **Task 2 — the rack's two sends follow the pair.** `global_send` and `global_delay_send` take `tapped`.
+  `the_rack_sends_follow_the_same_pair` (RED at 0 for the `PRE` halves) measures a fader at zero with `PRE` (both rack returns
+  heard) and with `POST` (neither fed).
+- **Task 3 — the words.** `24-the-mixer.md`'s four-sends paragraph, its `PRE`/`POST` table and its muting paragraph;
+  `25-the-effects.md`'s "always after the fader" section and its chain diagram; `20-reference.md`'s gesture row; four tips;
+  `check.sh`'s three new pins; `EAR_TESTING.md`; and superseded marks on the design sentences this round retires. No picture moved
+  at that point: no control appears, disappears or changes its word.
+- **Task 4 — the idle delay's skip, provable.** `Slot::delay_runs` + `Mixer::delay_passes()` (the counter lives on the slot
+  because `render_slot` is a free function). `a_delay_with_a_shut_send_is_not_processed`.
+  **Mutation-checked:** the gate's condition forced to `true` fails it.
+- **Task 5 — the fade's climb, provable.** `Delay::return_gain()` and `the_return_climbs_out_of_an_off_fade`.
+  **Mutation-checked:** restoring the snap fails at "1 from 0.49996474".
+- **Task 6 — the 0.65× drag.** `drag_knob` takes the screen it drives; its fourteen call sites name `design_screen()`.
+  `a_send_knob_turns_at_the_smallest_window`. **Mutation-checked:** driving that drag at the design size fails at "0 of 0".
+- **Task 7 — `Main`'s eco seam.** `store_eco(panel, flag, on) -> bool` is the whole decision, free and pure; `set_eco` reopens only
+  when it answers `true`. `only_a_real_change_of_the_eco_flag_reopens_the_stream`.
+- **Task 8 — the v15 leg carries values.** The twelve effect fields are written non-default before they are removed, so the leg
+  compares against the defaults with something to lose. **Mutation-checked:** dropping one field (and its array length) fails it.
+- **Task 9 — the wishlist.** "A pre/post switch per send", with what would have to move and why it belongs with the picker round.
+
+### Rulings, with what they cost if wrong
+
+- **T1 — the delay throw's `FDBK` is 0.3 in its test**, so the tail dies inside the window: "exactly zero" has to be a statement
+  about the mute, not about how long the echoes rang.
+- **T2 — the `POST` halves cannot assert exact zero**: a delay that is on writes its denormal dither (1e-20) into an empty line,
+  so the floor is 1e-12. Cost: a real leak under 1e-12 passes, which is silence.
+- **T3 — a pinned phrase may not straddle markdown emphasis.** `the mute takes it away` failed against `the **mute takes it
+  away**`; the pin is the inner text.
+- **T6 — my own `/tmp/m6.bak` collided** with a backup name from the previous round's probes, and restoring it overwrote
+  `tests/mixer_live.rs` with `tests/mixer.rs`. The file was restored with `git checkout --` and the task redone; mutation backups
+  now carry names unique to this plan and the restore is verified in the script. Cost if wrong: none — the committed state was
+  never in doubt — but a session that trusted the backup would have shipped the wrong tests.
+
+### The review of this round
+
+A `reviewer` subagent that wrote none of it read the nine commits against this plan. **No Critical**; five Important and four
+Minor. Its verdict was BLOCK on the words and one guard, not the engine: the tap arithmetic, all four sends and every
+review-debt test were confirmed correct and mutation-discriminating. What was done:
+
+- **Important 1 — seven comments still stated the retired rule**, one of them (`render_slot`'s own doc) 100 lines above the code
+  that does not. Fixed in all seven places: `render_slot`'s chain description, the strip's delay comment, the rack delay's doc,
+  the global reverb's send comment, `state.rs`'s three send fields (one of which invited the exact bug back: "there is no `PRE`
+  for it"), `persist.rs`'s two, `device.rs`'s two, and `mixer_panel.rs`'s `pre`/`post` docs and four-send comment.
+- **Important 2 — `EAR_TESTING.md` still taught the old rule in three places** (the mixer's check 5, its global-reverb line, and
+  the EQ's check 4, which muted a strip to keep a room fed — a thing the mute no longer allows). All three rewritten: the fader
+  is what leaves a send where it is, the mute takes it.
+- **Important 3 — the mixer page contradicted itself**: `24-the-mixer.md:24` still said the pair taps the `VERB` send, and the
+  muting paragraph still offered `PRE` as the way to keep a muted strip feeding. Both rewritten, and two **negative** `gone_re`
+  guards in `check.sh` now fail the build if either claim comes back — which is the repo's stated remedy for a retired fact.
+- **Important 4 — the F1 card still said `PRE/POST taps the track send`.** Fixed to `taps every send`, and `help-card.png` was
+  **retaken** with its `img/README.md` row (the plan said no picture would move; that was true of the strip, not of the card, and
+  the plan did not budget for it).
+- **Important 5 — the save file's wire name was guarded by a comment, not a test.** `the_send_tap_is_saved_under_its_old_name`
+  now saves a document with a device mix, asserts the bytes say `"verb_pre"` and never `"sends_pre"`, and reads it back.
+  **Mutation-checked:** deleting the `#[serde(rename)]` fails it.
+- **Important 6 — this section did not exist, and three design sentences were superseded without a mark.** Both fixed: the marks
+  are on the reverb-pair bullet, the master chain's "post-fader sends" and the Interfaces row in `01-the-effects.md`, and on the
+  design's strip figure.
+- **Minor, fixed:** the v15 leg's claim was stronger than its code (it protects the twelve that exist; a thirteenth needs the list
+  to grow, and the test says so) — the wording is corrected rather than a second hand-kept list added; `Control::MixVerbPre` is
+  now `MixSendsPre`, because it governs four sends and the rename was the reason `sends_pre` exists; the rack halves of
+  `the_rack_sends_follow_the_same_pair` dispatch on an enum instead of a `&str` with a `panic!` arm; the wishlist's
+  "one asymmetries" and `mixer_panel::render_slot` are corrected.
+- **Minor, settled:** the reviewer's note that `a_pre_delay_send_throws_with_the_fader_down`'s margin was unverified — the
+  executor ran it, and the suite is green.
+
+### What is not verified
+
+- **`PRE` with the fader at exactly zero and a *controller* moving the fader**: the tap is read per block like every other
+  parameter, so this is the same path, but no test drives a learned fader against the tap.
+- **The parked reverb report** ("a reverb that still sounds with the track send active and the reverb off") is still not
+  reopened: it was not reproducible, and the ten-second check lives in the conversation.
+- **A `PRE` delay throw at 0.65×**: the geometry and the click path are each tested, not every combination of them.

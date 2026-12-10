@@ -319,8 +319,8 @@ pub struct GlobalMix {
     pub master: AtomicF32,
     /// The peak of the last block after the linked limiter: `max(|L|, |R|)`.
     pub master_peak: AtomicF32,
-    /// The global reverb: whether it is on, and its three controls. Every strip's **post-fader** send goes into this one
-    /// instance, so a second send is a second *place* a strip can be put, not a second effect.
+    /// The global reverb: whether it is on, and its three controls. Every strip's send goes into this one instance — at the tap
+    /// that strip's `PRE`/`POST` says — so a second send is a second *place* a strip can be put, not a second effect.
     pub reverb_on: AtomicBool,
     pub reverb_size: AtomicF32,
     pub reverb_damp: AtomicF32,
@@ -332,8 +332,8 @@ pub struct GlobalMix {
     pub eq_low: AtomicF32,
     pub eq_mid: AtomicF32,
     pub eq_high: AtomicF32,
-    /// The rack's delay: every strip's post-fader `GDL` send is summed into this one line, as the strips' sends are summed
-    /// into the one global reverb. Its controls are its own; where a strip goes into it is not a per-strip question.
+    /// The rack's delay: every strip's `GDL` send is summed into this one line, as the strips' sends are summed into the one
+    /// global reverb. Its controls are its own; where a strip goes into it is the strip's own tap, not this line's question.
     pub delay_on: AtomicBool,
     pub delay_time: AtomicF32,
     pub delay_free: AtomicBool,

@@ -143,7 +143,7 @@ pub struct Mix {
     pub pan: f32,
     /// `0…1` into this machine's own reverb. The reverb is fully wet, so the send *is* the mix.
     pub verb_send: f32,
-    /// `0…1` into the rack's one shared reverb, taken after the fader and the mute.
+    /// `0…1` into the rack's one shared reverb, taken where the strip's `sends_pre` says.
     pub global_send: f32,
     /// Whether this strip's sends tap **before the fader and after the mute** (`true`) or after both (`false`). One switch for
     /// all four sends.
@@ -172,8 +172,8 @@ pub struct Mix {
     pub delay_feedback: f32,
     pub delay_tone: f32,
     pub delay_pingpong: bool,
-    /// `0…1` into the rack's one shared delay, taken after the fader and the mute. Appended last, so a version-15 file's bytes
-    /// are still its own prefix.
+    /// `0…1` into the rack's one shared delay, taken where the strip's `sends_pre` says. Appended last, so a version-15 file's
+    /// bytes are still its own prefix.
     pub global_delay_send: f32,
 }
 

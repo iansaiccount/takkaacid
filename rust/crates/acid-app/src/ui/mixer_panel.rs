@@ -40,9 +40,9 @@ pub struct StripRects {
     pub verb_global: Rect,
     pub delay: Rect,
     pub delay_global: Rect,
-    /// The `PRE` key: the track send taps before the fader and the mute.
+    /// The `PRE` key: every send taps before the fader and after the mute.
     pub pre: Rect,
-    /// The `POST` key: the track send taps after them.
+    /// The `POST` key: every send taps after both.
     pub post: Rect,
     /// The `MUTE` key.
     pub mute: Rect,
@@ -845,9 +845,8 @@ fn draw_strip(
         scale,
         palette,
     );
-    // The four sends, one narrow cell each: `VERB` and `GLB` are the two reverbs, `DLY` and `GDL` the two delays. Both delay
-    // sends are always post-fader and post-mute, so the `PRE`/`POST` pair below governs the track reverb alone — a dub echo
-    // follows the fader, and a muted strip throws nothing.
+    // The four sends, one narrow cell each: `VERB` and `GLB` are the two reverbs, `DLY` and `GDL` the two delays. All four are
+    // taken at the strip's one `PRE`/`POST` pair, so a fader move can leave them where they are and a mute always takes them.
     let mut send_knob =
         |caption: &str, id: &'static str, send: Send, control: tips::Control, rect: Rect| {
             knob_cell(
@@ -993,7 +992,7 @@ fn tap_key(
         shared.sends_pre.store(set_pre, Ordering::Relaxed);
         state.dirty = true;
     }
-    tips::hover(&response, state.help(), tips::Control::MixVerbPre);
+    tips::hover(&response, state.help(), tips::Control::MixSendsPre);
 }
 
 /// A fader: a vertical track, a cap, and a relative drag on `SharedState::volume` — the same atomic the `VOLUME` knob writes.

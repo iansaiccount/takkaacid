@@ -170,12 +170,13 @@ Then add a second machine (`+`, the `ACID` row) and put one of them in a room.
    tail should darken without shortening. `PRE-DELAY` at the right-hand end should put the tail clearly behind the note — a
    slap rather than a room — and at the left it starts with the note. **Then switch `ON` off while the tail is ringing**: the
    tail must stop at once, with no click, and switch back on to nothing (no ghost of the old tail).
-5. **`PRE` and `POST`.** With the send open and the reverb ringing, mute the strip. On `POST` the dry sound *and* the feed
-   stop — the tail already in the room keeps ringing, which is what a muted strip means. Switch to `PRE` and unmute, then mute
-   again: now the room keeps being fed while the machine itself is silent, and the tail you get is new. That is the difference,
-   and it is the one the guide's sentence claims.
+5. **`PRE` and `POST`.** With the send open and the reverb ringing, mute the strip: the dry sound *and* the feed stop, on
+   either setting — the tail already in the room keeps ringing, which is what a muted strip means. Unmute, set `PRE`, and pull
+   the **fader** to nothing instead: now the machine is silent and the room keeps being fed, so the tail you get is new.
+   Set `POST` and pull the fader down again: the feed goes with it. That is the difference the pair makes, and it is the one
+   the guide's sentence claims.
 6. **The global reverb** does the same for both strips at once: open both `GLB` sends and you should hear one room with two
-   machines in it, not two rooms. Muting a strip takes it out of that room (the send is post-fader) and leaves the tail.
+   machines in it, not two rooms. Muting a strip takes it out of that room (the mute takes the send) and leaves the tail.
 7. **The mute and the fader do not click.** Pull a fader down with a machine sounding, and mute a strip mid-note. Both are
    ramps, not steps; a click here means the smoother was skipped.
 8. **The master before the ceiling.** Pull the master fader right down and back up while the line plays. Nothing should ever
@@ -251,9 +252,9 @@ in this order, because each check assumes the one above it.
    room should be fed what you shaped, not what the machine made.
 3. **Look for the zipper.** Sweep `LOW` from the centre to the top slowly, then quickly. There must be no stepping, no
    crackle: the band's gain slides rather than jumps. Then click the track `ON` off and on again: off is unfiltered, at once.
-4. **The master's EQ reaches the rooms.** Put one strip's `VERB` send at three quarters and its `PRE` on, mute the strip, and
-   sweep the `GLOBAL EQ` `LOW`. The tail of the room must move under your hand — if only the strips moved, the master's EQ is
-   in the wrong place.
+4. **The master's EQ reaches the rooms.** Put one strip's `VERB` send at three quarters and its `PRE` on, pull the strip's
+   **fader** to nothing, and sweep the `GLOBAL EQ` `LOW`. The tail of the room must move under your hand — if only the strips
+   moved, the master's EQ is in the wrong place. (The fader, not the mute: a muted strip feeds nothing at all now.)
 5. **One repeat.** Turn a strip's `DLY` send up and its delay `ON`, `FDBK` low, `TIME` at `1/8`, and play one note. One repeat,
    at the division, no click at the start of it.
 6. **A throw.** Raise `FDBK` to about three quarters and `TONE` to taste, then hit one accented note. Five or six repeats should

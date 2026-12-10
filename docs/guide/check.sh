@@ -98,6 +98,8 @@ gone 'five demo' "the guide still counts five demos"
 # Anchored so the *correct* card line (`shift+up / down: tempo by 1 BPM`, which a page may quote) cannot trip it: the
 # character before `up` must not be a `+`.
 gone_re '(^|[^+])up / down: tempo' "the guide gives the tempo the plain arrows again"
+gone_re 'where the `VERB` send is taken' "the guide gives the send pair the reverb's send alone again"
+gone_re 'PRE. is the one that keeps the strip feeding it' "the guide says PRE survives the mute again"
 for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RETRY' '--midi-map' \
             'Ctrl+1' 'F3' 'COLOUR' 'DUPLICATE' 'drag a cell' 'moves it in the rack' 'Ctrl+C' 'four machines' 'VINYL NOIR' \
             'every machine in the rack' 'theme is saved with the device' 'unmuted, running forwards and in tune' \

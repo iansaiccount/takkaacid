@@ -73,7 +73,7 @@ What would make this a failure even if it works:
 ### The chain, per strip
 
 ```
-machine ─► EQ (3 bands) ─► pre tap ─────────────► VERB send (when PRE)
+machine ─► EQ (3 bands) ─► pre tap ─────────────► every send (when PRE: VERB, GLB, DLY, GDL)
                     │                                    │
                     └─► fader ─► mute ─┬─► meter (post-mute, pre-pan)
                                        ├─► VERB send (when POST) ──► strip reverb ──► wet L/R
@@ -88,7 +88,9 @@ machine ─► EQ (3 bands) ─► pre tap ────────────�
 - **The two delay sends are always post-fader and post-mute**, so a muted strip feeds no echoes and an orphan-free silence is
   silence. *(**Superseded by [`03-the-send-tap`](03-the-send-tap.md)**: they are taken at the strip's pair, and `PRE` is
   before the fader but after the mute — so the second half of that sentence still holds and the first does not.)*
-- **The reverb's `PRE`/`POST` pair keeps its meaning** and governs the reverb send alone.
+- **The reverb's `PRE`/`POST` pair keeps its meaning** and governs the reverb send alone. *(**Superseded by
+  [`03-the-send-tap`](03-the-send-tap.md)**, the player, 2026-12-10: the pair governs **all four** sends, and `PRE` is before
+  the fader and after the mute.)*
 
 ### The chain, at the master
 
@@ -96,7 +98,7 @@ machine ─► EQ (3 bands) ─► pre tap ────────────�
 every strip's dry ─┐
 track returns ─────┼─► master sum ─► global EQ ─► master fader ─► linked limiter ─► out
 global returns ────┤        ▲
-orphan returns ────┘        └──── global reverb + global delay, fed by the strips' post-fader sends
+orphan returns ────┘        └──── global reverb + global delay, fed by the strips' sends at their own tap
 ```
 
 - The global EQ is **after every return and before the master fader** (see the table above).
@@ -206,7 +208,8 @@ asked for a switch for the ones that are not: an **`ECO ON` / `ECO OFF`** row in
 | Field | Type | Meaning |
 |---|---|---|
 | `eq_on`, `eq_low`, `eq_mid`, `eq_high` | `AtomicBool`, three `AtomicF32` | the strip's EQ; knobs are `0…1`, `0.5` = 0 dB |
-| `delay_send`, `global_delay_send` | `AtomicF32` | the two new sends, `0…1`, post-fader |
+| `delay_send`, `global_delay_send` | `AtomicF32` | the two new sends, `0…1`, taken where `verb_pre` says (superseded by
+  [`03-the-send-tap`](03-the-send-tap.md): every send follows the strip's one pair) |
 | `delay_on`, `delay_time`, `delay_free`, `delay_feedback`, `delay_tone`, `delay_pingpong` | three `AtomicF32` (`time`, `feedback`, `tone`), three `AtomicBool` (`on`, `free`, `pingpong`) | the strip's delay |
 
 `delay_time` holds **a knob position, `0…1`, and nothing else** — one unit, whatever the mode. Synced, the position rounds to a

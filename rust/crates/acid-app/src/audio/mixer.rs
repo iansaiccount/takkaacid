@@ -121,10 +121,11 @@ pub fn pan_gains(pan: f32) -> (f32, f32) {
 
 /// Render one slot into `frame` and add it to the two sums, under its fader, mute, pan and reverb.
 ///
-/// The chain has one order: machine → pre tap → fader → mute → post taps → dry and meter. So a **`PRE`** send is taken before
-/// the fader *and* before the mute and keeps feeding its reverb while the strip is muted, which is what pre-fader means; a
-/// **post** send follows the fader and dies with the mute. Muting a strip therefore stops it *feeding* a reverb; it does not
-/// empty one, and the returns keep sounding whatever tail is already in the room.
+/// The chain has one order: machine → EQ → mute → tap → fader → dry and meter, where the **tap** is the one place a strip's
+/// sends can be taken: before the fader (`PRE`) or after it (`POST`), and **after the mute either way**. So a fader move takes a
+/// `POST` send with it and leaves a `PRE` one where it is, while the mute takes them both — a muted strip is a strip nobody
+/// hears, and it feeds nothing. Muting therefore stops a strip *feeding* a reverb without emptying one: the returns keep
+/// sounding whatever tail is already in the room.
 ///
 /// Answers the peak of what it added — the dry tap, after the mute and before the pan — which is what the strip's meter draws.
 /// The caller keeps the largest of a block's chunks, so a device buffer longer than `MAX_BLOCK` still meters the block.
@@ -168,7 +169,7 @@ fn render_slot(
         slot.state.reverb_damp.get(),
         slot.state.reverb_predelay.get(),
     );
-    // The strip's delay: its five controls once a block, and its send taken from the dry tap in the loop below. `TIME` is a
+    // The strip's delay: its five controls once a block, and its send taken at the strip's tap in the loop below. `TIME` is a
     // knob position in both modes — a detent of the catalogue when synced, a free time when `FREE` is on — so switching
     // between them keeps the knob where the hand left it instead of jumping to a remembered millisecond.
     let delay_on = slot.state.delay_on.load(Ordering::Relaxed);
@@ -452,8 +453,8 @@ impl Mixer {
         self.global_delay.max_seconds()
     }
 
-    /// The rack's one delay: fed by every strip's post-fader `GDL` send, returned wide to both sides, after the strips and
-    /// before the master's EQ.
+    /// The rack's one delay: fed by every strip's `GDL` send — taken where that strip's `PRE`/`POST` says — and returned wide to
+    /// both sides, after the strips and before the master's EQ.
     ///
     /// Extracted from `render` so the frame still reads as the chain it is — AGENTS.md's rule 12.
     fn render_global_delay(
@@ -587,7 +588,7 @@ impl Mixer {
                 // rather than on a bar line. Reachable only in that window; noted rather than managed, because the alternative
                 // is a second copy of this loop for one slot.
             }
-            // The one global reverb: every strip's post-fader send, summed. Its return is wide, so it is added to both sides.
+            // The one global reverb: every strip's send at its own tap, summed. Its return is wide, so it is added to both sides.
             let global_on = published.global.reverb_on.load(Ordering::Relaxed);
             self.global.set(
                 global_on,

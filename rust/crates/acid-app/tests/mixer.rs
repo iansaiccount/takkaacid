@@ -1997,7 +1997,14 @@ fn the_rack_sends_follow_the_same_pair() {
     // would be the hidden asymmetry that produced this round's bug report in the first place.
     //
     // The fader is at zero, so the dry tap is exact silence: what is measured is the rack's return and nothing else.
-    let heard = |pre: bool, opening: &str| -> f32 {
+    /// Which rack return the strip is opening: the two were a `&str` with a `panic!` arm, which fails at run time where an enum
+    /// fails to compile.
+    #[derive(Copy, Clone, PartialEq, Eq)]
+    enum Opening {
+        GlobalReverb,
+        GlobalDelay,
+    }
+    let heard = |pre: bool, opening: Opening| -> f32 {
         let rack = rack_of(1);
         let state = Arc::clone(&rack.devices()[0].state);
         rack.set_transport(Transport::Playing);
@@ -2005,17 +2012,16 @@ fn the_rack_sends_follow_the_same_pair() {
         state.volume.set(0.0);
         let global = rack.global_arc();
         match opening {
-            "glb" => {
+            Opening::GlobalReverb => {
                 state.global_send.set(1.0);
                 global.reverb_on.store(true, Ordering::Relaxed);
                 global.reverb_size.set(0.9);
             }
-            "gdl" => {
+            Opening::GlobalDelay => {
                 state.global_delay_send.set(1.0);
                 global.delay_on.store(true, Ordering::Relaxed);
                 global.delay_feedback.set(0.6);
             }
-            other => panic!("unknown opening {other}"),
         }
         let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
         let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
@@ -2031,8 +2037,8 @@ fn the_rack_sends_follow_the_same_pair() {
         peak
     };
 
-    let pre_reverb = heard(true, "glb");
-    let post_reverb = heard(false, "glb");
+    let pre_reverb = heard(true, Opening::GlobalReverb);
+    let post_reverb = heard(false, Opening::GlobalReverb);
     assert!(
         pre_reverb > 1e-4,
         "a PRE GLB send feeds the rack's reverb with the fader down: {pre_reverb}"
@@ -2045,8 +2051,8 @@ fn the_rack_sends_follow_the_same_pair() {
     // number rather than zero: 1e-12 is ten orders of magnitude under anything a speaker makes and ten above the dither.
     const SILENT: f32 = 1e-12;
 
-    let pre_delay = heard(true, "gdl");
-    let post_delay = heard(false, "gdl");
+    let pre_delay = heard(true, Opening::GlobalDelay);
+    let post_delay = heard(false, Opening::GlobalDelay);
     assert!(
         pre_delay > 1e-4,
         "a PRE GDL send throws with the fader down: {pre_delay}"

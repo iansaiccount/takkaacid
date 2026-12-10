@@ -168,8 +168,8 @@ pub struct SharedState {
     pub peak: AtomicF32,
     /// How much of this strip goes into **its own** reverb, `0.0..=1.0`. The send amount *is* the mix: the reverb is 100% wet.
     pub verb_send: AtomicF32,
-    /// How much of this strip, post fader, goes into the **global** reverb. Post-fader always: there is one global reverb and
-    /// two answers to "where does this go in" would be one too many.
+    /// How much of this strip goes into the **global** reverb, taken where the strip's `sends_pre` says — the one pair of keys
+    /// decides every send this strip has.
     pub global_send: AtomicF32,
     /// Whether **this strip's sends** are taken before its fader and after its mute (`true`) or after both (`false`).
     ///
@@ -191,8 +191,8 @@ pub struct SharedState {
     pub eq_high: AtomicF32,
     /// How much of this strip goes into **its own** delay, `0.0..=1.0`, and the delay's own five controls.
     ///
-    /// The send is always post-fader and post-mute — a dub echo follows the fader, and a muted strip throws nothing — so
-    /// there is no `PRE` for it: one tap, one answer.
+    /// The send is taken where the strip's `sends_pre` says, like the other three: `PRE` throws echoes with the fader down,
+    /// `POST` follows the fader down, and the mute takes either.
     pub delay_send: AtomicF32,
     pub delay_on: AtomicBool,
     /// `TIME`, as a **knob position** in both modes rather than milliseconds: synced it rounds to a detent of the division
@@ -204,8 +204,8 @@ pub struct SharedState {
     pub delay_feedback: AtomicF32,
     pub delay_tone: AtomicF32,
     pub delay_pingpong: AtomicBool,
-    /// How much of this strip, post fader, goes into the **rack's** delay. Post-fader always, for the same reason the global
-    /// reverb's send is: there is one shared line and one answer to where a strip goes into it.
+    /// How much of this strip goes into the **rack's** delay, taken where the strip's `sends_pre` says — the same pair the other
+    /// three sends are taken at.
     pub global_delay_send: AtomicF32,
     /// Frequency of the note a MIDI keyboard is holding, in Hz.
     pub midi_hz: AtomicF32,

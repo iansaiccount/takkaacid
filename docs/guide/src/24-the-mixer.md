@@ -21,7 +21,7 @@ Each strip is the machine the strip band already has, seen from the bus end:
 - a **fader** and its **meter**;
 - **`PAN`**;
 - four sends, **`VERB`**, **`GLB`**, **`DLY`** and **`GDL`**;
-- **`PRE`** and **`POST`**, the pair that says where the `VERB` send is taken;
+- **`PRE`** and **`POST`**, the pair that says where **every send from this strip** is taken;
 - **`MUTE`**, at the foot of the strip.
 
 Clicking anywhere else on a strip **selects that machine** for the panel — the same click the strip band's cell takes — so
@@ -78,9 +78,10 @@ strip, because the strip has room for one. (A DAW gives each send its own; that 
 it does not move when you move that hand. The **mute** is not the fader — it is the switch that says this strip is silent
 — so it takes everything, `PRE` or `POST`. A muted strip feeds nothing.
 
-**Muting a strip stops it feeding a reverb; it does not empty one.** Its dry sound, both its sends and its meter go; the
-tail that is already in the room keeps ringing until it decays. If you want silence, `MUTE` is the control; if you want the
-room to keep going, `PRE` is the one that keeps the strip feeding it.
+**Muting a strip stops it feeding a reverb; it does not empty one.** Its dry sound, all four of its sends and its meter go
+— there is no key that keeps a muted strip feeding anything — and the tail that is already in the room keeps ringing until
+it decays. If you want silence, `MUTE` is the control. If you want the room to keep being fed while the machine goes quiet,
+leave the strip unmuted and pull its **fader** down: with `PRE` lit the sends do not follow the fader.
 
 ## The reverbs
 
