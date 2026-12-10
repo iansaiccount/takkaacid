@@ -82,6 +82,9 @@ struct Slot {
     /// device joining the rack moves one rather than allocating a megabyte and a fifth inside the callback. `None` only if
     /// the pool were empty, which four spares and four slots cannot make it.
     delay: Option<Delay>,
+    /// How many blocks this strip's delay was actually run in. The gate that skips an idle delay is a cost and not a sound, so
+    /// nothing audible can show it: `Mixer::delay_passes` sums these and a test reads the answer.
+    delay_runs: usize,
     /// The delay's send amount, ramped like the reverb's, and the three buffers its return needs.
     delay_send: Smooth,
     delay_in: Vec<f32>,
@@ -253,6 +256,7 @@ fn render_slot(
         && delay_on
         && (delay_feeding || !delay.is_silent())
     {
+        slot.delay_runs += 1;
         delay.process(
             &slot.delay_in[..n],
             &mut slot.delay_l[..n],
@@ -404,6 +408,12 @@ impl Mixer {
 
     pub fn rebuilds(&self) -> usize {
         self.rebuilds
+    }
+
+    /// How many blocks the strips' delays have been run in: nine lines are nine times the reason a delay whose send is shut is
+    /// skipped, and a skip makes no sound, so this is how a test sees it.
+    pub fn delay_passes(&self) -> usize {
+        self.slots.iter().map(|slot| slot.delay_runs).sum()
     }
 
     /// How many dying reverbs the pool can hold. `MAX_DEVICES`, because a removal cannot take more than the rack has.
@@ -778,6 +788,7 @@ impl Mixer {
                         // The delay line, taken out of the pool `Mixer::new` laid out. This is a *move* — a few pointers —
                         // where allocating one here would be a megabyte and a fifth inside the callback.
                         delay: self.spares.iter_mut().find_map(Option::take),
+                        delay_runs: 0,
                         delay_send: Smooth::new(state.delay_send.get(), MUTE_MS, self.sample_rate),
                         delay_in: vec![0.0; self.max_block],
                         delay_l: vec![0.0; self.max_block],

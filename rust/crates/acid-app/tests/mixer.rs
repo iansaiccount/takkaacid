@@ -2056,3 +2056,37 @@ fn the_rack_sends_follow_the_same_pair() {
         "a POST GDL send is not fed at a fader of zero: {post_delay}"
     );
 }
+
+#[test]
+fn a_delay_with_a_shut_send_is_not_processed() {
+    // The gate the reverb has always had, made visible: a delay that is switched on but whose send is shut and whose tail has died
+    // costs nothing at all. Nine lines is nine times the reason, and nothing else in the suite can tell a skipped delay from a
+    // silent one — which is why the mixer counts the blocks it actually ran.
+    let rack = rack_of(1);
+    let state = Arc::clone(&rack.devices()[0].state);
+    rack.set_transport(Transport::Playing);
+    state.delay_on.store(true, Ordering::Relaxed);
+    state.delay_send.set(0.0);
+    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
+    let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
+    mixer.render(&mut l, &mut r); // the slot is built here
+    let idle = mixer.delay_passes();
+    for _ in 0..20 {
+        mixer.render(&mut l, &mut r);
+    }
+    assert_eq!(
+        mixer.delay_passes(),
+        idle,
+        "an ON delay with a shut send and a dead tail is skipped"
+    );
+
+    // Opening the send wakes it, and it runs from the first block that has something to do.
+    state.delay_send.set(1.0);
+    mixer.render(&mut l, &mut r);
+    assert!(
+        mixer.delay_passes() > idle,
+        "the send opening must run the delay: {} still {}",
+        mixer.delay_passes(),
+        idle
+    );
+}
