@@ -67,7 +67,6 @@ fn log_map(k: f32, min: f32, max: f32) -> f32 {
     min * (max / min).powf(k.clamp(0.0, 1.0))
 }
 
-/// One-pole smoother for parameter changes, so a knob move never clicks.
 #[derive(Copy, Clone, Debug)]
 pub struct Smooth {
     value: f32,

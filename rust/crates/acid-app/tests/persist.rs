@@ -503,14 +503,14 @@ fn a_saved_file_names_its_version_and_an_old_one_upgrades_to_it() {
 /// an accidental bump fail the suite instead of passing every test that compares a file against `SAVE_VERSION` itself.
 /// (Nothing in this build yet refuses a *newer* version — see the wishlist — so the number is a promise, not a guard.)
 #[test]
-fn the_save_version_is_pinned_at_fifteen() {
-    assert_eq!(SAVE_VERSION, 15, "a bump is a migration, not an edit");
+fn the_save_version_is_pinned_at_sixteen() {
+    assert_eq!(SAVE_VERSION, 16, "a bump is a migration, not an edit");
 
     let dir = tempfile::tempdir().unwrap();
     save(dir.path(), &SavedState::default()).unwrap();
     let text = std::fs::read_to_string(dir.path().join("state.json")).unwrap();
     assert!(
-        text.contains("\"version\": 15"),
+        text.contains("\"version\": 16"),
         "the document names the version it was written in"
     );
     // `devices` is appended after every field a version-11 build knows, so its prefix — `kit` included — still reads.
@@ -1223,6 +1223,18 @@ fn a_saved_device(number: usize, name: &str, kind: &str) -> SavedDevice {
             reverb_size: 0.65,
             reverb_damp: 0.35,
             reverb_predelay: 0.05 * number as f32,
+            eq_on: true,
+            eq_low: 0.7,
+            eq_mid: 0.3,
+            eq_high: 0.9,
+            delay_send: 0.4,
+            global_delay_send: 0.2,
+            delay_on: true,
+            delay_time: 0.35,
+            delay_free: true,
+            delay_feedback: 0.55,
+            delay_tone: 0.25,
+            delay_pingpong: true,
         },
     }
 }
@@ -1764,6 +1776,16 @@ fn a_rack_document(devices: Vec<SavedDevice>) -> RackDocument {
             reverb_size: 0.4,
             reverb_damp: 0.6,
             reverb_predelay: 0.15,
+            eq_on: true,
+            eq_low: 0.2,
+            eq_mid: 0.8,
+            eq_high: 0.4,
+            delay_on: true,
+            delay_time: 0.6,
+            delay_free: false,
+            delay_feedback: 0.7,
+            delay_tone: 0.15,
+            delay_pingpong: false,
         },
     }
 }
@@ -1974,6 +1996,59 @@ fn a_v14_file_loads_at_todays_sound_and_a_v15_mix_round_trips() {
     );
     assert!(!opened.eco, "eco is off for a file that predates it");
 
+    // A **version-15** file: this build's own bytes with the effects' fields taken out and the version rewritten, which is what
+    // a session written before this round really is. Every new field is absent, so every one loads at its default — flat bands,
+    // both delays off, both sends shut.
+    // Written again first: the leg above replaced the file with the version-14 shape, and this one starts from the bytes *this*
+    // build writes.
+    save(dir.path(), &written).unwrap();
+    let text = std::fs::read_to_string(dir.path().join("state.json")).unwrap();
+    let mut v15: serde_json::Value = serde_json::from_str(&text).unwrap();
+    v15["version"] = serde_json::json!(15);
+    // Every field this round added, by name; a name an object does not have is simply not removed.
+    const EFFECT_FIELDS: [&str; 12] = [
+        "eq_on",
+        "eq_low",
+        "eq_mid",
+        "eq_high",
+        "delay_send",
+        "global_delay_send",
+        "delay_on",
+        "delay_time",
+        "delay_free",
+        "delay_feedback",
+        "delay_tone",
+        "delay_pingpong",
+    ];
+    let strip_mixes = v15["devices"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .map(|device| device["mix"].as_object_mut().unwrap())
+        .collect::<Vec<_>>();
+    for object in strip_mixes {
+        for field in EFFECT_FIELDS {
+            object.remove(field);
+        }
+    }
+    let rack_mix = v15["global"].as_object_mut().unwrap();
+    for field in EFFECT_FIELDS {
+        rack_mix.remove(field);
+    }
+    std::fs::write(
+        dir.path().join("state.json"),
+        serde_json::to_vec(&v15).unwrap(),
+    )
+    .unwrap();
+    let upgraded = acid_app::persist::load_or_default(dir.path());
+    assert_eq!(upgraded.version, SAVE_VERSION, "a v15 file opens at 16");
+    assert_eq!(
+        upgraded.devices[0].mix,
+        acid_app::persist::Mix::default(),
+        "flat bands, both delays off and both sends shut"
+    );
+    assert_eq!(upgraded.global, acid_app::persist::GlobalMix::default());
+
     // And the panel's eco switch round-trips like the other two switches about the machine.
     let dir = tempfile::tempdir().unwrap();
     let sw = SavedState {
@@ -1998,6 +2073,18 @@ fn a_v14_file_loads_at_todays_sound_and_a_v15_mix_round_trips() {
         reverb_size: 0.9,
         reverb_damp: 0.1,
         reverb_predelay: 0.4,
+        eq_on: true,
+        eq_low: 0.6,
+        eq_mid: 0.4,
+        eq_high: 0.8,
+        delay_send: 0.5,
+        global_delay_send: 0.3,
+        delay_on: true,
+        delay_time: 0.25,
+        delay_free: false,
+        delay_feedback: 0.6,
+        delay_tone: 0.4,
+        delay_pingpong: true,
     };
     saved.global = acid_app::persist::GlobalMix {
         master: 0.6,
@@ -2005,6 +2092,16 @@ fn a_v14_file_loads_at_todays_sound_and_a_v15_mix_round_trips() {
         reverb_size: 0.3,
         reverb_damp: 0.2,
         reverb_predelay: 0.8,
+        eq_on: true,
+        eq_low: 0.3,
+        eq_mid: 0.7,
+        eq_high: 0.5,
+        delay_on: true,
+        delay_time: 0.45,
+        delay_free: true,
+        delay_feedback: 0.65,
+        delay_tone: 0.35,
+        delay_pingpong: false,
     };
     save(dir.path(), &saved).unwrap();
     let back = load(dir.path()).unwrap().unwrap();
@@ -2025,6 +2122,18 @@ fn sanitize_clamps_a_wild_mix() {
         reverb_size: f32::NAN,
         reverb_damp: -1.0,
         reverb_predelay: 3.0,
+        eq_on: true,
+        eq_low: -4.0,
+        eq_mid: 7.0,
+        eq_high: f32::NAN,
+        delay_send: 12.0,
+        global_delay_send: -1.0,
+        delay_on: true,
+        delay_time: 5.0,
+        delay_free: true,
+        delay_feedback: 4.0,
+        delay_tone: -0.5,
+        delay_pingpong: true,
     };
     state.global = acid_app::persist::GlobalMix {
         master: 4.0,
@@ -2032,6 +2141,16 @@ fn sanitize_clamps_a_wild_mix() {
         reverb_size: 2.0,
         reverb_damp: f32::NAN,
         reverb_predelay: -4.0,
+        eq_on: true,
+        eq_low: 4.0,
+        eq_mid: -2.0,
+        eq_high: f32::NAN,
+        delay_on: true,
+        delay_time: -3.0,
+        delay_free: false,
+        delay_feedback: 9.0,
+        delay_tone: 4.0,
+        delay_pingpong: true,
     };
     sanitize(&mut state);
 
@@ -2052,6 +2171,26 @@ fn sanitize_clamps_a_wild_mix() {
         "a NaN is the default here too"
     );
     assert_eq!(state.global.reverb_predelay, 0.0);
+    // The EQ is a knob position per band, so ±4 dB of travel past the ends is the rail; a NaN is flat, not muted.
+    assert_eq!(mix.eq_low, 0.0);
+    assert_eq!(mix.eq_mid, 1.0);
+    assert_eq!(mix.eq_high, 0.5, "a NaN band is flat, which is the bypass");
+    assert_eq!(mix.delay_send, 1.0);
+    assert_eq!(mix.global_delay_send, 0.0);
+    // `TIME` is a position in both modes, so it is clamped as one — a free time is derived from it and clamped to the line.
+    assert_eq!(mix.delay_time, 1.0);
+    assert_eq!(
+        mix.delay_feedback,
+        acid_core::delay::MAX_FEEDBACK,
+        "the loop may not be asked to run away"
+    );
+    assert_eq!(mix.delay_tone, 0.0);
+    assert_eq!(state.global.eq_low, 1.0);
+    assert_eq!(state.global.eq_mid, 0.0);
+    assert_eq!(state.global.eq_high, 0.5);
+    assert_eq!(state.global.delay_time, 0.0);
+    assert_eq!(state.global.delay_feedback, acid_core::delay::MAX_FEEDBACK);
+    assert_eq!(state.global.delay_tone, 1.0);
 }
 
 /// `Mix::default` promises to be the position a fresh device has, and `GlobalMix::default` the rack a new session opens on. The

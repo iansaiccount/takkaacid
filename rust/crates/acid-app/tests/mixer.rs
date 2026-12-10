@@ -1808,3 +1808,79 @@ fn eco_sizes_the_lines_and_nothing_else() {
     assert_eq!(acid_core::delay::affordable(full.delay_seconds()).len(), 7);
     assert_eq!(acid_core::delay::affordable(eco.delay_seconds()).len(), 5);
 }
+
+/// Where the committed fixture of the default console's samples lives.
+const CONSOLE_FIXTURE: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/tests/fixtures/console_default.bin"
+);
+
+/// Four blocks of a fixed pattern through a console nobody has touched, as the `f32` bits the mixer wrote.
+///
+/// The default starter pattern, one device, transport playing: the same rack `rack_of(1)` builds, so the fixture is a fact about
+/// the *mixer* and not about a test's own arrangement.
+fn console_blocks(blocks: usize) -> Vec<f32> {
+    let rack = rack_of(1);
+    rack.set_transport(Transport::Playing);
+    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
+    let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
+    let mut out = Vec::new();
+    for _ in 0..blocks {
+        mixer.render(&mut l, &mut r);
+        out.extend_from_slice(&l);
+        out.extend_from_slice(&r);
+    }
+    out
+}
+
+fn console_fixture_bytes() -> Vec<u8> {
+    console_blocks(4)
+        .iter()
+        .flat_map(|sample| sample.to_bits().to_le_bytes())
+        .collect()
+}
+
+#[test]
+fn the_console_still_writes_these_bytes() {
+    // The second pin on "nothing at defaults moves the sound". `a_default_console_is_the_instrument_it_was` compares the mixer
+    // against a hand-rolled reference chain, which says *why* the console cannot drift — but a change to both the mixer and the
+    // reference together would pass it. This one compares against bytes committed before the change, and only fails.
+    let expected = std::fs::read(CONSOLE_FIXTURE).unwrap_or_else(|error| {
+        panic!(
+            "the fixture is missing ({error}); regenerate it deliberately with \
+             `cargo test -p acid-app --test mixer -- --ignored regenerate_the_console_fixture`"
+        )
+    });
+    let actual = console_fixture_bytes();
+    assert_eq!(
+        actual.len(),
+        expected.len(),
+        "the console writes a different number of samples"
+    );
+    let first_difference = actual
+        .iter()
+        .zip(&expected)
+        .position(|(now, then)| now != then);
+    assert_eq!(
+        first_difference,
+        None,
+        "the default console no longer writes the bytes it did: {:?}",
+        first_difference.map(|at| (
+            at / 4,
+            f32::from_le_bytes([
+                actual[at / 4 * 4],
+                actual[at / 4 * 4 + 1],
+                actual[at / 4 * 4 + 2],
+                actual[at / 4 * 4 + 3]
+            ])
+        ))
+    );
+}
+
+#[test]
+#[ignore = "writes the fixture; run it only when the sound is meant to change, and say so in the commit"]
+fn regenerate_the_console_fixture() {
+    let dir = std::path::Path::new(CONSOLE_FIXTURE).parent().unwrap();
+    std::fs::create_dir_all(dir).unwrap();
+    std::fs::write(CONSOLE_FIXTURE, console_fixture_bytes()).unwrap();
+}

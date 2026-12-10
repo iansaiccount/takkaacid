@@ -151,6 +151,25 @@ pub struct Mix {
     pub reverb_size: f32,
     pub reverb_damp: f32,
     pub reverb_predelay: f32,
+    /// The strip's EQ: whether it is on, and its three gains as knob positions, `0.5` being 0 dB. Appended after every field a
+    /// version-15 build knows, so its prefix still reads.
+    pub eq_on: bool,
+    pub eq_low: f32,
+    pub eq_mid: f32,
+    pub eq_high: f32,
+    /// The strip's delay: its send, its five controls. `delay_time` is a **knob position**, one unit in both modes, so a
+    /// session saved with `1/8` synced opens on the knob that means it rather than on a millisecond count that only one mode
+    /// uses.
+    pub delay_send: f32,
+    pub delay_on: bool,
+    pub delay_time: f32,
+    pub delay_free: bool,
+    pub delay_feedback: f32,
+    pub delay_tone: f32,
+    pub delay_pingpong: bool,
+    /// `0…1` into the rack's one shared delay, taken after the fader and the mute. Appended last, so a version-15 file's bytes
+    /// are still its own prefix.
+    pub global_delay_send: f32,
 }
 
 impl Default for Mix {
@@ -167,6 +186,23 @@ impl Default for Mix {
             reverb_size: 0.5,
             reverb_damp: 0.5,
             reverb_predelay: 0.0,
+            // A flat, switched-off EQ and a silent, switched-off delay: the strip a version-15 session opens on is filtered by
+            // nothing and makes no echoes.
+            eq_on: false,
+            eq_low: 0.5,
+            eq_mid: 0.5,
+            eq_high: 0.5,
+            delay_send: 0.0,
+            delay_on: false,
+            delay_time: acid_core::delay::position_of(
+                acid_core::delay::Division::Quarter,
+                &acid_core::delay::Division::ALL,
+            ),
+            delay_free: false,
+            delay_feedback: 0.4,
+            delay_tone: 0.6,
+            delay_pingpong: false,
+            global_delay_send: 0.0,
         }
     }
 }
@@ -182,6 +218,18 @@ pub struct GlobalMix {
     pub reverb_size: f32,
     pub reverb_damp: f32,
     pub reverb_predelay: f32,
+    /// The rack's EQ and its one delay, appended after every field a version-15 build knows. `global_delay_send` is *not*
+    /// here: it is a strip's send, so it lives on `Mix`.
+    pub eq_on: bool,
+    pub eq_low: f32,
+    pub eq_mid: f32,
+    pub eq_high: f32,
+    pub delay_on: bool,
+    pub delay_time: f32,
+    pub delay_free: bool,
+    pub delay_feedback: f32,
+    pub delay_tone: f32,
+    pub delay_pingpong: bool,
 }
 
 impl Default for GlobalMix {
@@ -193,6 +241,19 @@ impl Default for GlobalMix {
             reverb_size: 0.5,
             reverb_damp: 0.5,
             reverb_predelay: 0.0,
+            eq_on: false,
+            eq_low: 0.5,
+            eq_mid: 0.5,
+            eq_high: 0.5,
+            delay_on: false,
+            delay_time: acid_core::delay::position_of(
+                acid_core::delay::Division::Quarter,
+                &acid_core::delay::Division::ALL,
+            ),
+            delay_free: false,
+            delay_feedback: 0.4,
+            delay_tone: 0.6,
+            delay_pingpong: false,
         }
     }
 }
@@ -249,7 +310,7 @@ impl SavedDevice {
 }
 
 /// The save-file format this build writes. A file without the field is version 0 and is upgraded on load.
-pub const SAVE_VERSION: u32 = 15;
+pub const SAVE_VERSION: u32 = 16;
 
 /// Everything that survives a restart.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -591,6 +652,20 @@ pub fn mix_from(shared: &SharedState) -> Mix {
         reverb_size: shared.reverb_size.get(),
         reverb_damp: shared.reverb_damp.get(),
         reverb_predelay: shared.reverb_predelay.get(),
+        eq_on: shared.eq_on.load(std::sync::atomic::Ordering::Relaxed),
+        eq_low: shared.eq_low.get(),
+        eq_mid: shared.eq_mid.get(),
+        eq_high: shared.eq_high.get(),
+        delay_send: shared.delay_send.get(),
+        global_delay_send: shared.global_delay_send.get(),
+        delay_on: shared.delay_on.load(std::sync::atomic::Ordering::Relaxed),
+        delay_time: shared.delay_time.get(),
+        delay_free: shared.delay_free.load(std::sync::atomic::Ordering::Relaxed),
+        delay_feedback: shared.delay_feedback.get(),
+        delay_tone: shared.delay_tone.get(),
+        delay_pingpong: shared
+            .delay_pingpong
+            .load(std::sync::atomic::Ordering::Relaxed),
     }
 }
 
@@ -608,6 +683,26 @@ pub fn apply_mix(mix: &Mix, shared: &SharedState) {
     shared.reverb_size.set(mix.reverb_size);
     shared.reverb_damp.set(mix.reverb_damp);
     shared.reverb_predelay.set(mix.reverb_predelay);
+    shared
+        .eq_on
+        .store(mix.eq_on, std::sync::atomic::Ordering::Relaxed);
+    shared.eq_low.set(mix.eq_low);
+    shared.eq_mid.set(mix.eq_mid);
+    shared.eq_high.set(mix.eq_high);
+    shared.delay_send.set(mix.delay_send);
+    shared.global_delay_send.set(mix.global_delay_send);
+    shared
+        .delay_on
+        .store(mix.delay_on, std::sync::atomic::Ordering::Relaxed);
+    shared.delay_time.set(mix.delay_time);
+    shared
+        .delay_free
+        .store(mix.delay_free, std::sync::atomic::Ordering::Relaxed);
+    shared.delay_feedback.set(mix.delay_feedback);
+    shared.delay_tone.set(mix.delay_tone);
+    shared
+        .delay_pingpong
+        .store(mix.delay_pingpong, std::sync::atomic::Ordering::Relaxed);
 }
 
 /// The rack's mix, read off the cells the mixer reads: the master fader and the one shared reverb.
@@ -618,6 +713,18 @@ pub fn global_mix_from(global: &crate::device::GlobalMix) -> GlobalMix {
         reverb_size: global.reverb_size.get(),
         reverb_damp: global.reverb_damp.get(),
         reverb_predelay: global.reverb_predelay.get(),
+        eq_on: global.eq_on.load(std::sync::atomic::Ordering::Relaxed),
+        eq_low: global.eq_low.get(),
+        eq_mid: global.eq_mid.get(),
+        eq_high: global.eq_high.get(),
+        delay_on: global.delay_on.load(std::sync::atomic::Ordering::Relaxed),
+        delay_time: global.delay_time.get(),
+        delay_free: global.delay_free.load(std::sync::atomic::Ordering::Relaxed),
+        delay_feedback: global.delay_feedback.get(),
+        delay_tone: global.delay_tone.get(),
+        delay_pingpong: global
+            .delay_pingpong
+            .load(std::sync::atomic::Ordering::Relaxed),
     }
 }
 
@@ -630,6 +737,24 @@ pub fn apply_global(saved: &GlobalMix, global: &crate::device::GlobalMix) {
     global.reverb_size.set(saved.reverb_size);
     global.reverb_damp.set(saved.reverb_damp);
     global.reverb_predelay.set(saved.reverb_predelay);
+    global
+        .eq_on
+        .store(saved.eq_on, std::sync::atomic::Ordering::Relaxed);
+    global.eq_low.set(saved.eq_low);
+    global.eq_mid.set(saved.eq_mid);
+    global.eq_high.set(saved.eq_high);
+    global
+        .delay_on
+        .store(saved.delay_on, std::sync::atomic::Ordering::Relaxed);
+    global.delay_time.set(saved.delay_time);
+    global
+        .delay_free
+        .store(saved.delay_free, std::sync::atomic::Ordering::Relaxed);
+    global.delay_feedback.set(saved.delay_feedback);
+    global.delay_tone.set(saved.delay_tone);
+    global
+        .delay_pingpong
+        .store(saved.delay_pingpong, std::sync::atomic::Ordering::Relaxed);
 }
 
 /// One machine, as the file stores it.
@@ -861,6 +986,14 @@ fn sanitize_global_mix(global: &mut GlobalMix) {
     global.reverb_size = sane(global.reverb_size, 0.0, 1.0, 0.5);
     global.reverb_damp = sane(global.reverb_damp, 0.0, 1.0, 0.5);
     global.reverb_predelay = sane(global.reverb_predelay, 0.0, 1.0, 0.0);
+    sanitize_effects(
+        &mut global.eq_low,
+        &mut global.eq_mid,
+        &mut global.eq_high,
+        &mut global.delay_time,
+        &mut global.delay_feedback,
+        &mut global.delay_tone,
+    );
 }
 
 /// One strip's half of the same pass.
@@ -868,9 +1001,50 @@ fn sanitize_device_mix(mix: &mut Mix) {
     mix.pan = sane(mix.pan, -1.0, 1.0, 0.0);
     mix.verb_send = sane(mix.verb_send, 0.0, 1.0, 0.0);
     mix.global_send = sane(mix.global_send, 0.0, 1.0, 0.0);
+    mix.delay_send = sane(mix.delay_send, 0.0, 1.0, 0.0);
+    mix.global_delay_send = sane(mix.global_delay_send, 0.0, 1.0, 0.0);
     mix.reverb_size = sane(mix.reverb_size, 0.0, 1.0, 0.5);
     mix.reverb_damp = sane(mix.reverb_damp, 0.0, 1.0, 0.5);
     mix.reverb_predelay = sane(mix.reverb_predelay, 0.0, 1.0, 0.0);
+    sanitize_effects(
+        &mut mix.eq_low,
+        &mut mix.eq_mid,
+        &mut mix.eq_high,
+        &mut mix.delay_time,
+        &mut mix.delay_feedback,
+        &mut mix.delay_tone,
+    );
+}
+
+/// The EQ's three gains and the delay's three knobs, for a strip and for the rack alike: one body, so a clamp cannot be added to
+/// one of the two and forgotten in the other.
+///
+/// `TIME` is a **knob position**, so its clamp is `0…1` and not a millisecond range: a free time is `param::free_delay_seconds`
+/// of that position, and the delay clamps the result to its own line. `FDBK` stops at `delay::MAX_FEEDBACK` — a feedback above
+/// one is not a louder echo but a growing one, and a file may not ask for that.
+#[allow(clippy::too_many_arguments)]
+fn sanitize_effects(
+    eq_low: &mut f32,
+    eq_mid: &mut f32,
+    eq_high: &mut f32,
+    delay_time: &mut f32,
+    delay_feedback: &mut f32,
+    delay_tone: &mut f32,
+) {
+    *eq_low = sane(*eq_low, 0.0, 1.0, 0.5);
+    *eq_mid = sane(*eq_mid, 0.0, 1.0, 0.5);
+    *eq_high = sane(*eq_high, 0.0, 1.0, 0.5);
+    *delay_time = sane(
+        *delay_time,
+        0.0,
+        1.0,
+        acid_core::delay::position_of(
+            acid_core::delay::Division::Quarter,
+            &acid_core::delay::Division::ALL,
+        ),
+    );
+    *delay_feedback = sane(*delay_feedback, 0.0, acid_core::delay::MAX_FEEDBACK, 0.4);
+    *delay_tone = sane(*delay_tone, 0.0, 1.0, 0.6);
 }
 
 /// `value` clamped into `low..=high`, or `fallback` when it is not a number.
