@@ -120,6 +120,9 @@ pub enum Request {
     Tooltips,
     /// Flip autosave.
     Autosave,
+    /// Flip eco: two-second delay lines instead of three and a fifth, fewer synced divisions, and a stream reopened to get
+    /// them. A moment of silence once, when the player asks for it, rather than a line resized inside the callback.
+    Eco,
     /// Open this port, or close it. The `bool` is the state the row is asking for: a row is a toggle, not a choice.
     MidiPort(String, bool),
     /// Move the stream to this output.
@@ -151,6 +154,8 @@ pub enum Click {
 pub struct Rows {
     pub tooltips: Rect,
     pub autosave: Rect,
+    /// The `ECO` switch, beside the other two: a choice about the machine, not about the mix.
+    pub eco: Rect,
     pub midi_header: Rect,
     pub midi_panel: Rect,
     /// One rect per port row, in the order the card paints them. Empty while the panel is folded, because a folded panel
@@ -186,9 +191,15 @@ pub fn rows(panel: Rect, scale: f32, settings: &Settings) -> Rows {
     };
 
     let mut y = card.top() + PADDING * scale + HEADING * scale;
+    // Three switches across the top: `TOOLTIPS`, `AUTOSAVE`, and `ECO` — the last one a choice about the machine, which
+    // is why it is in this card and not in the mix.
     let switches = row(y, width * 0.30 - PADDING * scale, ROW);
     let autosave = Rect::from_min_size(
         Pos2::new(switches.right() + PADDING * scale, y),
+        switches.size(),
+    );
+    let eco = Rect::from_min_size(
+        Pos2::new(autosave.right() + PADDING * scale, y),
         switches.size(),
     );
     y += ROW * scale + PADDING * scale;
@@ -241,6 +252,7 @@ pub fn rows(panel: Rect, scale: f32, settings: &Settings) -> Rows {
     Rows {
         tooltips: switches,
         autosave,
+        eco,
         midi_header,
         midi_panel,
         ports,
@@ -273,6 +285,7 @@ pub fn paint(
     settings: &Settings,
     tooltips: bool,
     autosave: bool,
+    eco: bool,
 ) -> Option<Click> {
     let card = card_rect(panel, scale);
     {
@@ -315,6 +328,12 @@ pub fn paint(
     tips::hover(&autosave_switch, tooltips, tips::Control::Autosave);
     if autosave_switch.clicked() {
         request = Some(Click::Ask(Request::Autosave));
+    }
+    let eco_switch =
+        transport::card_button(ui, "settings-eco", rows.eco, &switch_label("ECO", eco), eco);
+    tips::hover(&eco_switch, tooltips, tips::Control::Eco);
+    if eco_switch.clicked() {
+        request = Some(Click::Ask(Request::Eco));
     }
 
     // MIDI IN: the fold, the device in use named above it, then the ports themselves, scrolling if there are many.

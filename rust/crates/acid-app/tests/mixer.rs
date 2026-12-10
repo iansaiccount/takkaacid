@@ -1784,3 +1784,27 @@ fn a_removed_devices_delay_fades_in_fifty_ms_without_a_click() {
     }
     assert_eq!(peak_of(&l), 0.0, "and past the fade there is nothing");
 }
+
+#[test]
+fn eco_sizes_the_lines_and_nothing_else() {
+    // The only difference between the two consoles is how much memory the delay lines take: the synced detents narrow with it,
+    // because `affordable` refuses to promise a division a two-second line cannot play.
+    let rack = rack_of(1);
+    let full = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
+    let eco = Mixer::new(RATE, MAX_BLOCK, rack.bus(), true);
+    assert!(
+        (full.delay_seconds() - 3.2).abs() < 1e-6,
+        "{}",
+        full.delay_seconds()
+    );
+    assert!(
+        (eco.delay_seconds() - 2.0).abs() < 1e-6,
+        "{}",
+        eco.delay_seconds()
+    );
+    // Nine lines either way: eco changes their length, not how many the rack can need.
+    assert_eq!(full.delay_pool_len(), eco.delay_pool_len());
+    // And the detents: seven divisions at 3.2 s, five at 2.0 (ruling T2a).
+    assert_eq!(acid_core::delay::affordable(full.delay_seconds()).len(), 7);
+    assert_eq!(acid_core::delay::affordable(eco.delay_seconds()).len(), 5);
+}

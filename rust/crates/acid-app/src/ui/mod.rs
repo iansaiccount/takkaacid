@@ -132,6 +132,10 @@ pub struct PanelState {
     /// Whether the session writes itself when it changes. Off unless the player turns it on with the AUTOSAVE switch:
     /// saving is manual, and the lamp plus the SAVE key are how a player knows where they stand.
     pub autosave: bool,
+    /// Whether the console runs on eco's shorter delay lines — two seconds instead of three and a fifth. It is a choice
+    /// about the *machine* and not about the mix, so it lives here beside `tooltips` and `autosave` and not in `Mix`, and it
+    /// travels in the save file for the same reason: a session opened in eco never allocates the big lines at all.
+    pub eco: bool,
     /// Something the panel wants to say — "saved as Acid 2", "could not import: …" — with the moment it was said. It
     /// outlives the card that asked for it, and it clears itself, so a message is never something to dismiss.
     pub notice: Option<(String, std::time::Instant)>,
@@ -258,6 +262,7 @@ impl Default for PanelState {
             placed: Vec::new(),
             tooltips: true,
             autosave: false,
+            eco: false,
             notice: None,
             settings_open: false,
             settings: settings::Settings::default(),
@@ -1239,6 +1244,7 @@ fn draw_settings(
         &state.settings,
         state.tooltips,
         state.autosave,
+        state.eco,
     );
     if shield.clicked() {
         request = Some(settings::Click::Own(settings::Own::Close));

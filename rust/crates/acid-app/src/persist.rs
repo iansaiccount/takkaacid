@@ -286,6 +286,10 @@ pub struct SavedState {
     /// autosave that silently overwrites the song you were about to discard is exactly the surprise this avoids.
     #[serde(default)]
     pub autosave: bool,
+    /// Whether the console runs on eco's shorter delay lines. Panel-side like `autosave`, so `main` carries it — and read
+    /// *before* the rack's first mixer, so a session opened in eco never allocates the bigger lines at all.
+    #[serde(default)]
+    pub eco: bool,
     /// The kit this device plays, by name. Absent means the default kit, which a session written before the drum machine
     /// has and which a drum device that never picked one keeps.
     ///
@@ -337,6 +341,7 @@ impl Default for SavedState {
             density: default_density(),
             scale: 0,
             autosave: false,
+            eco: false,
             kit: None,
             // One device is the empty list: the mirror above *is* that device, and `sanitize` builds it back from there.
             devices: Vec::new(),
@@ -689,6 +694,7 @@ pub fn shared_to_saved(shared: &SharedState, bank: PatternBank) -> SavedState {
         density: crate::ui::randomise::DEFAULT_DENSITY,
         scale: 0,
         autosave: false,
+        eco: false,
         // The kit the drawn device plays. Read from the kit itself, so a session names the kit it was saved with.
         kit: Some(shared.kit().name.clone())
             .filter(|name| name != acid_core::drums::DEFAULT_KIT_NAME),

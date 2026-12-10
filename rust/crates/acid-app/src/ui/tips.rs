@@ -102,6 +102,7 @@ catalogue! {
     MixSendDelay => Tip { title: "MIX DELAY SEND", what: "How much of this strip goes into its own delay, taken after the fader and the mute. The delay is fully wet, so this knob is the mix.", shortcut: None },
     MixSendDelayGlobal => Tip { title: "MIX GLOBAL DELAY SEND", what: "How much of this strip goes into the rack's shared delay, taken after the fader and the mute.", shortcut: None },
     MixVerbPre => Tip { title: "MIX PRE/POST", what: "Where the track send is taken: PRE is before the fader and the mute, so a muted strip still feeds its reverb; POST follows both.", shortcut: None },
+    Eco => Tip { title: "ECO", what: "Runs the console on shorter delay lines: two seconds instead of three and a fifth, about four megabytes less, and the longest synced divisions are not offered because the line cannot hold them.", shortcut: None },
     MixTrackReverb => Tip { title: "TRACK REVERB", what: "The selected strip's own room: SIZE for how long it rings, DAMP for how dark, PRE-DELAY to set the tail back from the note, and ON to switch it off.", shortcut: None },
     MixGlobalReverb => Tip { title: "GLOBAL REVERB", what: "One room for every strip, fed by each one's GLOBAL send: SIZE, DAMP and PRE-DELAY as the track's, and ON to switch it off.", shortcut: None },
     MixMaster => Tip { title: "MIX MASTER", what: "The whole rack's output level, after every strip and both reverbs and before the ceiling: drag up for louder, down for quieter.", shortcut: None },

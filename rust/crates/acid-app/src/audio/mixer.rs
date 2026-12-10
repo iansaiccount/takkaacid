@@ -430,6 +430,12 @@ impl Mixer {
         self.spares.len() + 1
     }
 
+    /// How long this mixer's delay lines are, in seconds: `3.2` on a full console and `2.0` in eco. What the panel's synced
+    /// `TIME` detents are chosen against, so the knob offers only divisions the line can actually play.
+    pub fn delay_seconds(&self) -> f32 {
+        self.global_delay.max_seconds()
+    }
+
     /// The rack's one delay: fed by every strip's post-fader `GDL` send, returned wide to both sides, after the strips and
     /// before the master's EQ.
     ///

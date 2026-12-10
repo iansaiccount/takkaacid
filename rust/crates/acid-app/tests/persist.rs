@@ -1972,6 +1972,19 @@ fn a_v14_file_loads_at_todays_sound_and_a_v15_mix_round_trips() {
         acid_app::persist::Mix::default(),
         "sends shut, pan centred"
     );
+    assert!(!opened.eco, "eco is off for a file that predates it");
+
+    // And the panel's eco switch round-trips like the other two switches about the machine.
+    let dir = tempfile::tempdir().unwrap();
+    let sw = SavedState {
+        eco: true,
+        ..SavedState::default()
+    };
+    save(dir.path(), &sw).unwrap();
+    assert!(
+        load(dir.path()).unwrap().unwrap().eco,
+        "eco survives a save"
+    );
 
     // And the mix this build writes comes back field for field.
     let mut saved = SavedState::default();

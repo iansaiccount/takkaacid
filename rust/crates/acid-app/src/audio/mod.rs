@@ -343,6 +343,14 @@ impl Rig {
     /// dropped and rebuilt, so this never happens on the audio thread.
     pub fn request_device(&mut self, name: Option<String>) {
         self.wanted = name;
+        self.reopen();
+    }
+
+    /// Reopen the stream on the device it is already on.
+    ///
+    /// What a change that alters how the mixer is *built* does: eco's shorter delay lines are laid out at open, and resizing a
+    /// line inside the callback is the one allocation the audio path may not make. A moment of silence once, on a gesture.
+    pub fn reopen(&mut self) {
         self.handle = None;
         self.errors = None;
         self.retry_at = None;

@@ -38,6 +38,11 @@ fn main() -> eframe::Result {
     let saved_tooltips = saved.tooltips;
     // Saving is manual unless the player turned autosave on, so the switch is carried like the rest.
     let saved_autosave = saved.autosave;
+    // Eco sizes the console's delay lines, and they are laid out when the mixer is built — so this is read before the
+    // stream opens, and a session opened in eco never allocates the bigger lines at all.
+    let saved_eco = saved.eco;
+    let eco = Arc::new(std::sync::atomic::AtomicBool::new(saved_eco));
+    let eco_for_mixer = Arc::clone(&eco);
     // The randomise dials are panel state too, so they travel the same way.
     let saved_density = saved.density.clamp(0.0, 1.0);
     let saved_scale = panel_ui::scale::Scale::from_index(saved.scale as usize);
@@ -49,8 +54,10 @@ fn main() -> eframe::Result {
     // the rack can add or remove one without the stream noticing.
     let bus = rack.bus();
     let rig = Rig::new(move |sample_rate| {
+        // Read at every open, not captured: toggling eco reopens the stream, and the new lines are sized here.
+        let eco = eco_for_mixer.load(std::sync::atomic::Ordering::Relaxed);
         let mut mixer =
-            audio::mixer::Mixer::new(sample_rate, audio::MAX_BLOCK, Arc::clone(&bus), false);
+            audio::mixer::Mixer::new(sample_rate, audio::MAX_BLOCK, Arc::clone(&bus), eco);
         // A stereo bus, written to whatever the device takes: `Opened::spawn` folds it down to one channel if it must.
         Box::new(move |left: &mut [f32], right: &mut [f32]| mixer.render(left, right))
     });
@@ -83,6 +90,7 @@ fn main() -> eframe::Result {
                 // The hover-help switch and the randomise dials the last session was left with.
                 tooltips: saved_tooltips,
                 autosave: saved_autosave,
+                eco: saved_eco,
                 density: saved_density,
                 scale: saved_scale,
                 scale_knob: panel_ui::scale::scale_position(saved_scale),
@@ -98,6 +106,7 @@ fn main() -> eframe::Result {
             let midi_bus = rack.bus();
             Ok(Box::new(TakkaApp {
                 rig,
+                eco,
                 rack,
                 panel,
                 autosave: persist::Autosave::new(),
@@ -116,6 +125,9 @@ fn main() -> eframe::Result {
 
 struct TakkaApp {
     rig: Rig,
+    /// The eco switch as the mixer factory sees it: set here, read at every stream open, so the lines are never resized on
+    /// the audio path.
+    eco: Arc<std::sync::atomic::AtomicBool>,
     /// The devices, the selection and the transport. Only the selected device's pattern lives in its own `state`.
     rack: device::Rack,
     panel: panel_ui::PanelState,
@@ -566,6 +578,7 @@ impl TakkaApp {
                                 self.panel.dirty = true;
                                 self.panel.tooltips = demo.state.tooltips;
                                 self.panel.autosave = demo.state.autosave;
+                                self.panel.eco = demo.state.eco;
                                 self.panel.set_density(demo.state.density);
                                 self.panel.set_scale(panel_ui::scale::Scale::from_index(
                                     demo.state.scale as usize,
@@ -1005,6 +1018,15 @@ impl TakkaApp {
                 self.panel.autosave = !self.panel.autosave;
                 self.panel.dirty = true;
             }
+            // The lines are laid out when the mixer is built and never resized inside the callback, so the switch is a new
+            // stream: a moment of silence once, when the player asks for it.
+            Request::Eco => {
+                self.panel.eco = !self.panel.eco;
+                self.panel.dirty = true;
+                self.eco
+                    .store(self.panel.eco, std::sync::atomic::Ordering::Relaxed);
+                self.rig.reopen();
+            }
             Request::Retry => self.panel.reprobe_requested = true,
             // A port row opens or closes one input. `enable` probes at once, because the player asked for it.
             Request::MidiPort(name, on) => {
@@ -1254,6 +1276,7 @@ impl TakkaApp {
         }
         self.panel.tooltips = saved.tooltips;
         self.panel.autosave = saved.autosave;
+        self.panel.eco = saved.eco;
         self.panel.set_density(saved.density);
         self.panel
             .set_scale(panel_ui::scale::Scale::from_index(saved.scale as usize));
@@ -1476,6 +1499,7 @@ impl TakkaApp {
         // The hover-help switch is panel state, so it is carried here rather than in `rack_to_saved`.
         saved.tooltips = self.panel.tooltips;
         saved.autosave = self.panel.autosave;
+        saved.eco = self.panel.eco;
         saved.density = self.panel.density;
         saved.scale = self.panel.scale.index() as u8;
         saved
