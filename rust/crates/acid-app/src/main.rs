@@ -578,7 +578,7 @@ impl TakkaApp {
                                 self.panel.dirty = true;
                                 self.panel.tooltips = demo.state.tooltips;
                                 self.panel.autosave = demo.state.autosave;
-                                self.panel.eco = demo.state.eco;
+                                self.set_eco(demo.state.eco);
                                 self.panel.set_density(demo.state.density);
                                 self.panel.set_scale(panel_ui::scale::Scale::from_index(
                                     demo.state.scale as usize,
@@ -1007,6 +1007,22 @@ impl TakkaApp {
 
     /// Do what the settings card asked for. The folds and CLOSE never arrive here — they are the card's own state — and
     /// every case below is reachable, because `Request` only names the work `main` can do.
+    /// Put the console on eco's shorter delay lines, or back on the full ones — the switch, a song load and a demo load all
+    /// come through here.
+    ///
+    /// The lines are cut to length when the mixer is built and never resized inside the callback, so a change is a **new
+    /// stream**: a moment of silence, once, when the player asks for it. And the panel's flag is what the `TIME` knob reads its
+    /// detents from, so the two must move together — a panel showing eco's five divisions over a full-length line would offer a
+    /// division the machine is not playing, which is the one thing a detent may not do.
+    fn set_eco(&mut self, on: bool) {
+        if self.panel.eco == on {
+            return;
+        }
+        self.panel.eco = on;
+        self.eco.store(on, std::sync::atomic::Ordering::Relaxed);
+        self.rig.reopen();
+    }
+
     fn apply_settings_request(&mut self, request: panel_ui::settings::Request) {
         use panel_ui::settings::Request;
         match request {
@@ -1018,15 +1034,7 @@ impl TakkaApp {
                 self.panel.autosave = !self.panel.autosave;
                 self.panel.dirty = true;
             }
-            // The lines are laid out when the mixer is built and never resized inside the callback, so the switch is a new
-            // stream: a moment of silence once, when the player asks for it.
-            Request::Eco => {
-                self.panel.eco = !self.panel.eco;
-                self.panel.dirty = true;
-                self.eco
-                    .store(self.panel.eco, std::sync::atomic::Ordering::Relaxed);
-                self.rig.reopen();
-            }
+            Request::Eco => self.set_eco(!self.panel.eco),
             Request::Retry => self.panel.reprobe_requested = true,
             // A port row opens or closes one input. `enable` probes at once, because the player asked for it.
             Request::MidiPort(name, on) => {
@@ -1276,7 +1284,7 @@ impl TakkaApp {
         }
         self.panel.tooltips = saved.tooltips;
         self.panel.autosave = saved.autosave;
-        self.panel.eco = saved.eco;
+        self.set_eco(saved.eco);
         self.panel.set_density(saved.density);
         self.panel
             .set_scale(panel_ui::scale::Scale::from_index(saved.scale as usize));

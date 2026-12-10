@@ -171,15 +171,13 @@ fn render_slot(
     let delay_on = slot.state.delay_on.load(Ordering::Relaxed);
     let delay_knob = slot.state.delay_send.get();
     if let Some(delay) = slot.delay.as_mut() {
-        let knob = slot.state.delay_time.get();
-        let seconds = if slot.state.delay_free.load(Ordering::Relaxed) {
-            acid_core::param::free_delay_seconds(knob)
-        } else {
-            // The detents are the divisions this line can actually hold, so a short (eco) line offers fewer and never
-            // promises a `1/2` it cannot play.
-            let catalogue = delay::affordable(delay.max_seconds());
-            delay::nearest(knob, catalogue).seconds(slot.state.tempo_bpm.get())
-        };
+        // The one function that answers "what time is this knob", shared with the rack's delay, so the two cannot disagree.
+        let seconds = delay_seconds(
+            slot.state.delay_time.get(),
+            slot.state.delay_free.load(Ordering::Relaxed),
+            slot.state.tempo_bpm.get(),
+            delay.max_seconds(),
+        );
         delay.set(
             delay_on,
             seconds,
@@ -197,6 +195,7 @@ fn render_slot(
     let n = left.len().min(right.len()).min(frame.len());
     let mut peak = 0.0f32;
     let mut feeding = false;
+    let mut delay_feeding = false;
     for i in 0..n {
         let level = if snap {
             slot.volume.value()
@@ -225,7 +224,9 @@ fn render_slot(
         // The global send is post-fader, always: there is one global reverb and one answer to where a strip goes into it.
         global_send[i] += dry * slot.global.process(global_knob);
         // The delay's own send, post-fader and post-mute: a dub echo follows the fader, and a muted strip throws nothing.
-        slot.delay_in[i] = dry * slot.delay_send.process(delay_knob);
+        let delay_amount = dry * slot.delay_send.process(delay_knob);
+        delay_feeding |= delay_amount.abs() >= SILENCE;
+        slot.delay_in[i] = delay_amount;
         // And the rack's delay's, post-fader like the other three: it goes into one line for the whole mix.
         global_delay_send[i] += dry * slot.global_delay.process(global_delay_knob);
         left[i] += dry * left_gain;
@@ -244,8 +245,11 @@ fn render_slot(
     // The delay's return, after the reverb's: wide, and added to both sides as every return on this bus is. A delay that is
     // off but still fading its last repeat is run until it says it has nothing left, which is what makes `OFF` a fade rather
     // than a cut.
+    // The same gate as the reverb's: a delay that is off, or whose send is shut and whose tail has died, is not run at all —
+    // which is what keeps an effect that is doing nothing from costing anything. Nine lines is nine times the reason.
     if let Some(delay) = slot.delay.as_mut()
-        && (delay_on || !delay.is_silent())
+        && delay_on
+        && (delay_feeding || !delay.is_silent())
     {
         delay.process(
             &slot.delay_in[..n],

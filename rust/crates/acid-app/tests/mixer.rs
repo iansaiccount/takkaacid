@@ -1634,20 +1634,25 @@ fn the_delay_send_dies_with_the_mute() {
         energy > shut * 1.2,
         "the send has to put echoes in the mix: {energy} against {shut} with it shut"
     );
+    // The reference is the strip *before* the mute: with the send shut and the tail dead, the delay is skipped and its return
+    // is exactly zero, so a threshold taken after the mute would be measuring zero against zero.
+    let playing = peak_of(&l);
+    assert!(
+        playing > 0.01,
+        "the strip has to be audible before the mute"
+    );
     device.state.set_mute(true);
     for _ in 0..40 {
         mixer.render(&mut l, &mut r);
     }
-    let after_mute = peak_of(&l);
     device.state.set_transport(Transport::Stopped);
     for _ in 0..40 {
         mixer.render(&mut l, &mut r);
     }
     assert!(
-        peak_of(&l) < after_mute * 0.01,
-        "a muted strip fed no echoes: {} after {}",
-        peak_of(&l),
-        after_mute
+        peak_of(&l) < playing * 0.01,
+        "a muted strip fed no echoes: {} after {playing}",
+        peak_of(&l)
     );
 }
 
@@ -1844,7 +1849,13 @@ fn console_fixture_bytes() -> Vec<u8> {
 fn the_console_still_writes_these_bytes() {
     // The second pin on "nothing at defaults moves the sound". `a_default_console_is_the_instrument_it_was` compares the mixer
     // against a hand-rolled reference chain, which says *why* the console cannot drift — but a change to both the mixer and the
-    // reference together would pass it. This one compares against bytes committed before the change, and only fails.
+    // reference together would pass it. This one compares against committed bytes, and only fails.
+    //
+    // **Where the bytes came from.** The fixture was checked against the *previous* build rather than trusted to its own
+    // regeneration: `git worktree add /tmp/p10 main` (50134b4, phase 10's console), the same four blocks rendered through
+    // `Mixer::new(48_000.0, MAX_BLOCK, rack.bus())` there, dumped as `f32` bits — and the two files are byte for byte identical
+    // (`sha256 15fcad06…3b858`). So this is phase 10's own output, and the round did not move the default sound. Regenerate it
+    // only when the sound is meant to change, and say so in the commit.
     let expected = std::fs::read(CONSOLE_FIXTURE).unwrap_or_else(|error| {
         panic!(
             "the fixture is missing ({error}); regenerate it deliberately with \
@@ -1883,4 +1894,44 @@ fn regenerate_the_console_fixture() {
     let dir = std::path::Path::new(CONSOLE_FIXTURE).parent().unwrap();
     std::fs::create_dir_all(dir).unwrap();
     std::fs::write(CONSOLE_FIXTURE, console_fixture_bytes()).unwrap();
+}
+
+#[test]
+fn a_reused_delay_line_does_not_play_the_removed_devices_throw() {
+    // The pool's lines are moved, not made, so the line a new device is handed is one a device that has gone was using — and
+    // what is left in it is the old machine's echoes, because the orphan only ever got fifty milliseconds of the loop's decay.
+    // A line that went back into the pool without being emptied would play that throw under the new device.
+    //
+    // The new device is **muted**, so it can make no sound of its own: its dry is silent, its meter is zero and its sends are
+    // taken after the mute. Anything in the block is the dead machine's line talking.
+    let mut rack = rack_of(2);
+    rack.devices()[0].state.volume.set(0.0);
+    let ringing = Arc::clone(&rack.devices()[1].state);
+    ringing.delay_on.store(true, Ordering::Relaxed);
+    ringing.delay_send.set(1.0);
+    ringing.delay_time.set(0.5);
+    ringing.delay_feedback.set(0.9);
+    rack.set_transport(Transport::Playing);
+    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
+    let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
+    for _ in 0..8 {
+        mixer.render(&mut l, &mut r);
+    }
+    assert!(peak_of(&l) > 0.01, "the throw has to be ringing first");
+    rack.remove(1).expect("the rack keeps one device");
+    for _ in 0..40 {
+        mixer.render(&mut l, &mut r);
+    }
+    assert_eq!(peak_of(&l), 0.0, "and it has faded out");
+
+    // A new machine takes a line from the pool. Muted, it throws nothing of its own — so the block must be exactly silent.
+    let added = rack.add(DeviceKind::Acid).expect("room");
+    rack.devices()[added].state.set_mute(true);
+    rack.publish();
+    mixer.render(&mut l, &mut r);
+    assert_eq!(
+        peak_of(&l),
+        0.0,
+        "a reused line must not play the removed machine's throw"
+    );
 }

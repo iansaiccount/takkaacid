@@ -3,7 +3,7 @@
 ![The effects band: three columns — REVERB, DELAY and EQ — each with the track's row over the rack's](img/mixer.png)
 
 Under the channel strips is the **effects band**, and it is three columns wide: **`REVERB`**, **`DELAY`** and **`EQ`**. Each
-column has two rows — the **selected track's**, over the **rack's** — so all four reverbs and both delays are visible at once
+column has two rows — the **selected track's**, over the **rack's** — so both reverbs and both delays are visible at once
 and nothing is hidden behind a page.
 
 The band is the console's, so this page assumes the strips above it ([`24-the-mixer`](24-the-mixer.md)): a track row is the
@@ -52,7 +52,8 @@ A dub delay: an echo you send to, one per strip and one for the rack.
 `TIME` is normally a **division of the tempo** — `1/16`, `1/8T`, `1/8`, `1/8.`, `1/4`, `1/4.`, `1/2` — so the echo stays with the
 music when you change the tempo. The knob steps from one division to the next; drag it and it clicks onto each in turn.
 **`FREE`** swaps that for a time in milliseconds, and the knob keeps the position it was in, so turning `FREE` on and off does
-not lose your place.
+not lose your place. The key is the mode it is in: it reads `SYNC` while `TIME` is a division of the tempo and `FREE` once it
+is a free time.
 
 A tempo change or a division turn **bends** the tail rather than clicking: the line's read pointer slides to its new length
 instead of jumping. The echo wobbles for a moment while it moves, which is what a tape delay does when you change its speed.

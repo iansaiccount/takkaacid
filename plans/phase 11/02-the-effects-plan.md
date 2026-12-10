@@ -722,6 +722,152 @@ fn a_strip_has_four_sends_in_one_row() {
 
 ## Progress
 
-- **The design is approved** (`01-the-effects.md`, 2026-12-10); nothing is built yet, and the branch is `phase-11-effects`
-  carrying the phase's overview, the design and this plan.
-- **Not yet in this plan, deliberately:** the branch review at the pull request (`AGENTS.md`).
+- **All ten tasks are done, on `phase-11-effects`, and the gates are green**: `cargo test --workspace` (88 test binaries),
+  `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check`, and `./docs/guide/check.sh`. Nine commits, one
+  per task, then the book's.
+- **The design is the authority and the arithmetic in it was wrong once** (T2a below): eco offers **five** synced divisions, not
+  six, because `1/4.` is 2.25 s at 40 BPM and a 2 s line cannot hold it. `01-the-effects.md` still says six; this is the
+  correction, and the book says five.
+
+### Tasks
+
+- **Task 1 — the EQ.** `acid-core/src/eq.rs`, `tests/eq.rs`, five tests. Three RBJ bands (120 Hz shelf, 1 kHz bell at `Q = 0.9`,
+  6 kHz shelf), ±15 dB with the centre exactly 0 dB, a band at 0 dB a **bypass** (`assert_eq!` over noise, not a tolerance), the
+  gain slewing at `MAX_STEP_DB_PER_BLOCK = 1.5` per 512-sample window with the window counted across calls, the denormal offset
+  the reverb uses, `clear()`.
+  **Mutation-checked:** `bypassed()` forced to `false` fails `three_bands_at_the_centre_are_bit_identical`.
+- **Task 2 — the delay.** `acid-core/src/delay.rs`, `tests/delay.rs`, nine tests. Two lines, a read from a ramped length with
+  linear interpolation, a one-pole low-pass (400 Hz…16 kHz from `TONE`) plus a fixed 120 Hz high-pass in the loop, `FDBK` capped
+  at `0.95`, ping-pong cross-feed, the `ON`-off fade over `param::DYING_MS` then `clear()`, `is_silent` on the reverb's `SILENCE`,
+  and the division catalogue with `affordable`.
+  **Mutation-checked:** the feedback clamp removed fails `the_feedback_cap_holds_however_the_knob_is_asked`; a snapping read
+  pointer fails `a_time_change_bends_the_tail` (0.303 against a 0.044 bound).
+- **Task 3 — the strip's EQ, and the console's pin.** `SharedState::eq_*`, `Slot.eq` applied after the machine and before the pre
+  tap, `Mixer::new(.., eco)`. `a_default_console_is_the_instrument_it_was` is green as an `assert_eq!` against the hand-rolled
+  reference chain.
+- **Task 4 — the strip's delay.** The atomics, the pooled line, the post-fader/post-mute send, the return after the reverb's, the
+  orphan carrying the line beside the room. `no_alloc` runs with the EQ engaged and the strip delays fed.
+- **Task 5 — the rack's EQ and delay.** Four + six cells on `GlobalMix`, `SharedState::global_delay_send`, and the master chain
+  now strips → every return → the rack's EQ → the master fader → the linked limiter. `render_global_delay` and `render_master_eq`
+  are extracted so `render` still reads as the chain it is. `delay_pool_len` is nine.
+- **Task 6 — the band's three columns and the strip's four sends.** `Effect` (`REVERB | DELAY | EQ`, one catalogue) drives the
+  geometry, the headings and the tips; `ColumnRects` carries the heading, three knobs, `on` and two spare keys; `StripRects` has
+  its four send cells at the height the row had. The two new sends are wired here (T6a) and the two new columns' *controls* arrived
+  with their atomics in Task 8 (T6b). The strip's `egui::Id`s are unchanged (T6c).
+- **Task 7 — eco.** `PanelState::eco`, the card's third switch, `SavedState.eco`, `Rig::reopen()` (with `request_device` delegating
+  to it), `Mixer::delay_seconds()`. The flag the mixer factory reads is an `Arc<AtomicBool>`, set at the one place every eco
+  change goes through (`Main::set_eco`), so the panel and the machine cannot disagree.
+- **Task 8 — the panel's wiring and the words.** The delay column (`TIME`, `FDBK`, `TONE`, `FREE`/`SYNC`, `PING`, `ON`) and the EQ
+  column (`LOW`, `MID`, `HIGH`, `ON`) both rows; `DelayParams`/`EqParams` with **one macro emitting both carriers**; `Row::tip`
+  written out over the whole cross product; six new tip entries. `KnobSource::snap` is new: a switch lands on its detent when the
+  hand lets go, never mid-drag (T8a). The help card's two mixer lines were rewritten, not added to (T8b).
+- **Task 9 — the save file, at 16.** `Mix` and `GlobalMix` grew the effects' fields, `#[serde(default)]` throughout, one
+  `sanitize_effects` body for both carriers, `global_delay_send` appended last (T9b), and the version pin moved to sixteen. The
+  design's **second pin**, `the_console_still_writes_these_bytes`, landed here rather than in Task 3 (T9c): four blocks of the
+  default console committed as `tests/fixtures/console_default.bin`, with an `#[ignore]`d regenerator.
+- **Task 10 — the book, the ear and the wishlist.** `docs/guide/src/25-the-effects.md` is the page; `SUMMARY.md` lists it;
+  `24-the-mixer.md`, `20-reference.md`, `13-settings.md` and `check.sh` follow it; fourteen ear checks in `EAR_TESTING.md`; the
+  wishlist gained **choosing effects per track** and **a delay that can run away**. `mixer.png` was **retaken** (the band changed)
+  and `delay-column.png` is new, both through `img/README.md`.
+
+### Rulings, with what they cost if wrong
+
+- **T1a — the plan's `through` measures 50 ms into a 100 ms slew.** It settles for twelve windows first. Cost: the test asserts
+  the settled response, not the transient (which `a_full_sweep_never_steps_the_output` covers).
+- **T1b — the slew is counted in samples across calls**, not per call, so a knob move is the same speed at any buffer size.
+- **T1c — "through a `Smooth`" is a linear-in-dB rate limit with an exact arrival.** A one-pole only approaches zero and the design
+  also requires a band bypassed only at *exactly* 0 dB. Cost: the curve is linear in dB, and `param::Smooth` is not used.
+- **T1d — the plan's sweep test regenerated its sine every block**, so it measured the phase restart. One continuous sine now.
+- **T2a — eco affords five divisions, not six.** `1/4.` at 40 BPM is 2.25 s. Cost: five detents where the design and the plan said
+  six, and the book says five.
+- **T2b — the ON-off test is measured at the fade**, not over the whole 100 ms a 50 ms fade cannot fill.
+- **T2c — `a_time_change_bends_the_tail` could not fail**; it now fills the line with a tone and bounds the change by the tail's own
+  steps. Cost: a different measurement from the plan's, of the same claim.
+- **T2d — `param::DYING_MS` is the one fade length**, and the mixer's `REVERB_DYING_MS` aliases it.
+- **T2e — the length snaps while the delay is off and ramps while it is on**, so a time set on a stopped delay is its time.
+- **T3a — the plan's reference comparison wrote the reference into `l` and compared `l` with itself.** Cost: none; the claim is the
+  same and the test can now fail.
+- **T3b — the plan's test note `(A, -2)` is MIDI −3**, which the instrument plays as a rest; the test uses `(A, 1)`, 55 Hz.
+- **T3c — a pair of silent measurements passes any ratio test.** Both halves now assert a floor first. Cost: none.
+- **T4a — `delay_pool_len` counts the lines `new` lays out**: eight at Task 4, nine from Task 5 when the rack's line arrives.
+- **T4b — `eco` is spent in `Mixer::new`** where the lines are made, not deferred to Task 7.
+- **T4c — the mute test was green for nothing** ("no echoes after the mute" is true of a delay with no echoes); it now measures the
+  send open against the send shut. Cost: none.
+- **T5a — the global-EQ test measured a *strip* return**, which the master's EQ reaches from anywhere after the strips. It now
+  measures the rack's own reverb return, and the mutation that moves the EQ in front of it fails at 114.44 against 118.23.
+- **T5b — the removal test grew the half that bites**: the fading block must still carry the echoes, or a removal that dropped the
+  line would pass.
+- **T6a/T6b/T6c — as Task 6 above.** Costs: one commit where two columns are named but not yet drawn, and the extra control set in
+  the next commit of the same branch.
+- **T7a — the eco detent count is pinned from the engine here** and from the panel with the knob in Task 8.
+- **T7b — the switch marks the session dirty**; `AUTOSAVE` or the next `SAVE` writes it. Cost: a player who flips eco and quits
+  without saving loses the switch, exactly as with the autosave switch.
+- **T8a — the per-frame snap did not work and the test caught it**: every frame pulled the position back onto the detent it started
+  from, so with 4-px pointer moves the knob could not cross a midpoint. `knob_cell` now snaps on `drag_stopped`, which is
+  `row_knobs`' own rule for the waveform knob — the second time this repo has paid for it. Cost: a stepped knob's stored value is
+  continuous during the drag, and the mixer rounds it anyway.
+- **T8b — the help card keeps three mixer lines**, so the two that described the console were rewritten rather than added to.
+- **T9a — `delay_time` is clamped as a knob position, not a millisecond range.** The file stores the position; a free time is derived
+  from it and clamped to the line. Cost: a file cannot express a free time outside 10 ms…1 s, because no position maps to one.
+- **T9b — `global_delay_send` is appended last in `Mix`**, after every field a version-15 build knows.
+- **T9c — the byte fixture landed with the save-file task** rather than Task 3, because that is the task about bytes.
+- **T10a — the delay's mode key reads `SYNC` while synced and `FREE` when free**, and the book says both.
+
+### The branch review, and what it changed
+
+A `reviewer` subagent that wrote none of this read the whole branch against the design and this plan. It reported **no Critical**
+findings, **eight Important** and nine Minor, and its verdict was BLOCK on the first six. What was done with them:
+
+- **1 — a removed device's echoes coming back through the next device's line: refuted, and pinned.** `Delay::process` clears the
+  line when the fade lands, so a line returned to the pool is already empty. The reviewer's reasoning was sound and its evidence
+  was one missing step, so `a_reused_delay_line_does_not_play_the_removed_devices_throw` now states the invariant: a *muted* new
+  device handed a used line must write exact silence.
+- **2 — `## Progress` was never written: fixed**, by this section.
+- **3 — `help-card.png` was stale: fixed**, retaken on the branch and its row rewritten; the card's settings line also gained `eco`,
+  which it had been missing.
+- **4 — `settings-card.png` was not retaken: fixed**, retaken with the third switch.
+- **5 — eco desynced from the machine on a song or demo load: fixed.** One `Main::set_eco` now serves the switch, the song load and
+  the demo load, so the panel's detents and the lines' length move together. Cost: a load that changes the switch reopens the
+  stream, which is the same moment of silence the switch costs.
+- **6 — the byte fixture's provenance was unearned: verified.** Phase 10's mixer was built in a throwaway worktree of `main`, the
+  same four blocks dumped, and the two files are **byte for byte identical** (`sha256 15fcad06…3b858`). The test's comment now
+  says how that was established. Cost of not having checked: the round's second pin would have been a drift guard wearing a
+  regression test's clothes.
+- **7 — the 0.65× claim had no test: fixed, and it found two real geometry bugs.** The band's second row ended exactly on the
+  band's bottom edge and rounded outside it at 0.65×, and the three knob cells were one gap short, so the third knob's right edge
+  sat over the `ON` key's left edge at *every* scale — a click in that strip went to the key. The row is 56 design px tall now and
+  the cells subtract three gaps. `the_band_and_the_four_sends_still_work_at_the_smallest_window` asserts the rects are inside the
+  band and that no two controls in a column overlap.
+- **8 — three tests the design named were missing: added.** The four sends now drag four different atomics (`DLY` and `GDL` were
+  drawn but untested); `the_rack_rows_of_the_delay_and_eq_columns_write_the_racks_atomics` covers both new columns' second row, so
+  passing the track where the rack belongs fails; and `a_free_delay_time_runs_from_ten_milliseconds_to_one_second` pins
+  `param::free_delay_seconds`, which had two callers and no test.
+- **Minors, fixed because they were one line and in files the pass touched:** the page's "all four reverbs" (there are two), the
+  page never naming `SYNC`, `eq.rs`'s "the only place that order is written" (it is the place the order is *defined*), the stale
+  `no_alloc` comment and the rack's stores inside the per-device loop, and two copies of a master-fader sentence the round made
+  incomplete (the tip and the mixer page now say "every return").
+- **Minors deferred, with the reason:**
+  - **The delay's silence gate** was `delay_on || !is_silent()` where the reverb's is `on && (feeding || !is_silent())`, so an `ON`
+    delay with a shut send ran a full pass per sample forever. **Fixed** (it was two lines), but **with no test**: the skip is a
+    cost rather than a sound, and the reverb's identical gate has never had one either. Cost if wrong: a delay that should be
+    skipped is not, which is CPU and not the mix.
+  - **The mid-fade `ON` jump** (pressing `ON` again inside the off-fade snapped the return to full) is **fixed** by a symmetric
+    ramp — the gain now walks towards its target both ways — and that fix has **no test**: three attempts were each defeated by
+    the tail's own shape (a burst's discontinuity is bigger than the gain jump) and by the gain being private. Cost if wrong: a
+    click on a double-click of a key, which is what the fix removes.
+  - **The v15 test's list of field names** is hand-kept (`const EFFECT_FIELDS`). It cannot be generated: the repo has no version-15
+    schema to subtract from. Cost if wrong: a thirteenth field added later is not removed from the JSON and the leg stops proving
+    that an absent field defaults; the test's own comment says the list must grow with the struct.
+  - **`free_delay_seconds`, the `TIME` mapping and the truth of "no detent lies"** are pinned from both ends (engine and panel)
+    rather than by one test of the round trip.
+
+### What is not verified
+
+- **The 0.65× *click* path.** The geometry is asserted at 0.65×; the drag is driven at the design size, because `drag_knob` runs
+  its frames at the size its rects were measured at (phase 10's T8f) and a 0.65× drag would need a second harness. The rects being
+  inside the band and not overlapping is the proxy, and the click path is driven at the design size by the tests above.
+- **The two fixes with no test** (the delay's gate, the mid-fade ramp), as above.
+- **`Main::set_eco`** is verified by construction — one function, three call sites — and not by a test: `TakkaApp` needs an audio
+  device to build. The panel half (the detents following `state.eco`) is covered by the mixer's `eco_sizes_the_lines_and_nothing_else`
+  and the knob test in `mixer_live.rs`.
+- **The branch review at the pull request** is this section's subject; the PR itself is opened after it, for an approving review.

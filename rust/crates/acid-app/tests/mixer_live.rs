@@ -357,6 +357,34 @@ fn the_send_knobs_write_their_atomics_and_pre_post_is_one_switch() {
         shared.global_send.get() > global,
         "the GLB knob writes the global send"
     );
+    // And the two delay sends are the other two places: four cells, four atomics, no two wired together.
+    let own_delay = shared.delay_send.get();
+    let rack_delay = shared.global_delay_send.get();
+    drag_knob(&ctx, &mut panel, &shared, strip.delay.center(), -30.0);
+    assert!(
+        shared.delay_send.get() > own_delay,
+        "the DLY knob writes the strip's delay send"
+    );
+    assert_eq!(
+        shared.global_delay_send.get(),
+        rack_delay,
+        "and not the rack's"
+    );
+    drag_knob(
+        &ctx,
+        &mut panel,
+        &shared,
+        strip.delay_global.center(),
+        -30.0,
+    );
+    assert!(
+        shared.global_delay_send.get() > rack_delay,
+        "the GDL knob writes the rack's delay send"
+    );
+    assert!(
+        shared.verb_send.get() > verb && shared.global_send.get() > global,
+        "and the two reverb sends were not touched by the delay knobs"
+    );
 }
 
 #[test]
@@ -867,4 +895,149 @@ fn every_control_on_the_delay_and_eq_columns_explains_itself() {
         let tip = tip_at(&ctx, &mut panel, &shared, at);
         assert!(tip.starts_with(title), "expected {title}, got {tip:?}");
     }
+}
+
+#[test]
+fn the_band_and_the_four_sends_still_work_at_the_smallest_window() {
+    // The round's own anti-goal: "a face where a control cannot be reached or read at 0.65×". The band now carries three
+    // columns and six rows where it carried one column and two, so the smallest window the panel draws is worth asking: the
+    // panel is 637 × 436 there, and every rect the geometry publishes has to be inside its column and still hit-test.
+    let window = eframe::egui::vec2(
+        ui::theme::DESIGN_SIZE.x * 0.65,
+        ui::theme::DESIGN_SIZE.y * 0.65,
+    );
+    let small = eframe::egui::Rect::from_min_size(eframe::egui::Pos2::ZERO, window);
+    let areas = layout::mixer_areas(layout::layout(small).knobs.area);
+
+    let band = ui::mixer_panel::band_rects(areas.band);
+    for (index, column) in band.columns.iter().enumerate() {
+        for row in column {
+            assert!(
+                areas.band.contains_rect(row.heading),
+                "column {index}'s heading escapes the band at 0.65×"
+            );
+            assert!(
+                areas.band.contains_rect(row.on),
+                "column {index}'s ON key escapes the band at 0.65×"
+            );
+            assert!(
+                row.knobs.iter().all(|knob| areas.band.contains_rect(*knob)),
+                "column {index}'s knobs escape the band at 0.65×"
+            );
+        }
+    }
+
+    let strips = ui::mixer_panel::strip_rects(areas.strips, 1);
+    let strip = &strips[0];
+    let sends = [
+        strip.verb,
+        strip.verb_global,
+        strip.delay,
+        strip.delay_global,
+    ];
+    assert!(
+        sends.iter().all(|send| strip.strip.contains_rect(*send)),
+        "the four sends escape the strip at 0.65×"
+    );
+    // And no two controls in a column overlap, which is what a hit-test failure looks like: at the design size the keys sit under
+    // the heading and beside the knobs with a gap, and a narrower column must not close that gap. (The click path itself is driven
+    // at the design size by the tests above: `drag_knob` runs its frames at the size its rects were measured at — T8f — so a
+    // 0.65× drag would need a second harness, and the geometry is the claim this window adds.)
+    for (index, column) in band.columns.iter().enumerate() {
+        for row in column {
+            let all: Vec<(&str, eframe::egui::Rect)> = vec![
+                ("its ON key", row.on),
+                ("its first knob", row.knobs[0]),
+                ("its second knob", row.knobs[1]),
+                ("its third knob", row.knobs[2]),
+                ("its first spare key", row.extras[0]),
+                ("its second spare key", row.extras[1]),
+            ];
+            for (a, first) in all.iter().enumerate() {
+                for (_, second) in all.iter().enumerate().skip(a + 1) {
+                    assert!(
+                        !first.1.intersects(second.1),
+                        "column {index}: {} overlaps {} at 0.65×",
+                        first.0,
+                        second.0
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn the_rack_rows_of_the_delay_and_eq_columns_write_the_racks_atomics() {
+    // The band draws six rows and the second of each pair is the *rack's*. The reverb's own test has always checked both rows;
+    // the two new columns need the same, or passing the track where the rack belongs would not fail anything.
+    let ctx = Context::default();
+    let global = Arc::new(GlobalMix::default());
+    let shared = SharedState::new();
+    let mut panel = PanelState {
+        mixer: true,
+        states: vec![Arc::clone(&shared)],
+        global: Arc::clone(&global),
+        ..PanelState::default()
+    };
+    let band = ui::mixer_panel::band_rects(upper_band());
+
+    let delay = &band.columns[ui::mixer_panel::Effect::Delay.index()][1];
+    common::click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        delay.on.center(),
+        Modifiers::NONE,
+    );
+    assert!(
+        global.delay_on.load(Ordering::Relaxed),
+        "the rack's delay ON"
+    );
+    assert!(
+        !shared.delay_on.load(Ordering::Relaxed),
+        "and not the selected strip's"
+    );
+    let was = global.delay_feedback.get();
+    drag_knob(&ctx, &mut panel, &shared, delay.knobs[1].center(), -20.0);
+    assert!(
+        global.delay_feedback.get() > was,
+        "the rack's FDBK writes the rack's delay"
+    );
+    common::click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        delay.extras[1].center(),
+        Modifiers::NONE,
+    );
+    assert!(
+        global.delay_pingpong.load(Ordering::Relaxed),
+        "the rack's PING"
+    );
+
+    let eq = &band.columns[ui::mixer_panel::Effect::Eq.index()][1];
+    common::click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        eq.on.center(),
+        Modifiers::NONE,
+    );
+    assert!(global.eq_on.load(Ordering::Relaxed), "the rack's EQ ON");
+    assert!(!shared.eq_on.load(Ordering::Relaxed), "and not the strip's");
+    let was = global.eq_low.get();
+    drag_knob(&ctx, &mut panel, &shared, eq.knobs[0].center(), -20.0);
+    assert!(
+        global.eq_low.get() != was,
+        "the rack's LOW writes the rack's EQ"
+    );
+    assert_eq!(
+        shared.eq_low.get(),
+        0.5,
+        "and the selected strip's band is untouched"
+    );
 }

@@ -163,7 +163,9 @@ pub fn band_rects(area: Rect) -> BandRects {
     let columns = Effect::ALL.len() as f32;
     let width = (area.width() - 2.0 * inset - (columns - 1.0) * theme::GAP) / columns;
     let row = |column: usize, top: f32| {
-        let height = (58.0 * unit).min(area.height() / 2.0 - inset);
+        // Two design pixels short of half the band: the rows are 14 and 78 down and 56 tall, so the second row's foot sits
+        // inside the band rather than exactly on its edge, where scaling to 0.65x rounds it a fraction of a pixel outside.
+        let height = (56.0 * unit).min(area.height() / 2.0 - inset);
         let left = area.left() + inset + column as f32 * (width + theme::GAP);
         let right = left + width;
         let top = area.top() + top * unit;
@@ -187,7 +189,10 @@ pub fn band_rects(area: Rect) -> BandRects {
             Pos2::new(right, top + height * 0.75),
         );
         let knobs_left = left + heading_width + theme::GAP;
-        let cell = (right - key_width - theme::GAP - knobs_left) / 3.0;
+        // Three cells and three gaps from the heading to the key: the two between the knobs and the one before the key. One
+        // gap short and the third knob's right edge sits over the key's left edge, where the key — hit-tested last — would take
+        // a click meant for the knob.
+        let cell = (right - key_width - 3.0 * theme::GAP - knobs_left) / 3.0;
         let knob = |index: usize| {
             let x = knobs_left + index as f32 * (cell + theme::GAP);
             Rect::from_min_max(Pos2::new(x, top), Pos2::new(x + cell, top + height))

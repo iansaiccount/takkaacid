@@ -68,7 +68,8 @@ struct Spec {
 }
 
 /// The three bands, **in the order the signal passes them and the order of the knobs the panel draws and the file saves**:
-/// `[0]` is `LOW`, `[1]` is `MID`, `[2]` is `HIGH`. This table is the only place that order is written, and
+/// `[0]` is `LOW`, `[1]` is `MID`, `[2]` is `HIGH`. The panel's `EqBand::ALL`, `SharedState`'s three fields and `persist::Mix`'s
+/// three agree with it by name, which the design left bespoke on purpose; this table is where the order is *defined*, and
 /// `each_band_moves_its_own_frequency_and_leaves_the_others` pins it by moving one knob and measuring that band's own
 /// frequency.
 const BANDS: [Spec; 3] = [

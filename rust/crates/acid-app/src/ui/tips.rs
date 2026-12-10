@@ -111,7 +111,7 @@ catalogue! {
     MixTrackEq => Tip { title: "TRACK EQ", what: "The selected strip's own tone: LOW is a shelf under the bass, MID a bell on the boxy middle, HIGH a shelf over the bite, each 15 dB either side of flat, and ON to switch it off.", shortcut: None },
     MixGlobalEq => Tip { title: "GLOBAL EQ", what: "The rack's tone, after every return and before the master fader, so it shapes the rooms and the echoes too: LOW, MID and HIGH as the track's, and ON to switch it off.", shortcut: None },
     MixGlobalReverb => Tip { title: "GLOBAL REVERB", what: "One room for every strip, fed by each one's GLOBAL send: SIZE, DAMP and PRE-DELAY as the track's, and ON to switch it off.", shortcut: None },
-    MixMaster => Tip { title: "MIX MASTER", what: "The whole rack's output level, after every strip and both reverbs and before the ceiling: drag up for louder, down for quieter.", shortcut: None },
+    MixMaster => Tip { title: "MIX MASTER", what: "The whole rack's output level, after every strip and every return and before the ceiling: drag up for louder, down for quieter.", shortcut: None },
     Stop => Tip { title: "STOP", what: "Stops the transport and returns to the first step.", shortcut: None },
     TempoDown => Tip { title: "TEMPO -", what: "One BPM slower.", shortcut: Some("shift+down arrow: one BPM slower") },
     TempoUp => Tip { title: "TEMPO +", what: "One BPM faster.", shortcut: Some("shift+up arrow: one BPM faster") },

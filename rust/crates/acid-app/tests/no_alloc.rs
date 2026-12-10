@@ -146,7 +146,7 @@ fn the_audio_path_never_allocates() {
     // Both reverbs, both EQs and both delays running from the first measured block, with every send open: the strip
     // reverbs' delay lines, the EQs' biquads, the delay lines and the orphan pass are all on the audio path, and a window
     // with the effects off would measure none of them. The transport is running, so each strip is genuinely feeding its
-    // sends. The rack's own delay joins this in the next task.
+    // sends.
     for device in rack.devices() {
         device.state.reverb_on.store(true, Ordering::Relaxed);
         device.state.verb_send.set(1.0);
@@ -157,13 +157,14 @@ fn the_audio_path_never_allocates() {
         device.state.delay_on.store(true, Ordering::Relaxed);
         device.state.delay_send.set(1.0);
         device.state.global_delay_send.set(1.0);
-        // And the rack's own delay, with the master's EQ engaged, so the second line and the two master biquads are in the
-        // window as well.
-        rack.global_arc().reverb_on.store(true, Ordering::Relaxed);
-        rack.global_arc().delay_on.store(true, Ordering::Relaxed);
-        rack.global_arc().eq_on.store(true, Ordering::Relaxed);
-        rack.global_arc().eq_mid.set(1.0);
     }
+    // And the rack's own delay, with the master's EQ engaged, so the second line and the two master biquads are in the window
+    // as well. Outside the loop: these are the rack's cells, not a device's, and writing them once per device was the same store
+    // repeated.
+    rack.global_arc().reverb_on.store(true, Ordering::Relaxed);
+    rack.global_arc().delay_on.store(true, Ordering::Relaxed);
+    rack.global_arc().eq_on.store(true, Ordering::Relaxed);
+    rack.global_arc().eq_mid.set(1.0);
     let mut mixer = Mixer::new(48_000.0, 2, rack.bus(), false);
     let mut mix = vec![0.0f32; 2_048];
     let mut mix_r = vec![0.0f32; 2_048];

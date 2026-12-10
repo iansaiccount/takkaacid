@@ -67,7 +67,7 @@ fn build_sections() -> Vec<(&'static str, Vec<String>)> {
             "NOTES",
             written(&[
                 "the top strip names the song; F2 or the gear opens settings",
-                "settings: tooltips, autosave, MIDI in, sound out",
+                "settings: tooltips, autosave, eco, MIDI in, sound out",
                 "each device is one voice: MIDI and the keyboard share it",
                 "the strip: click picks a device; M is its MUTE; + adds one",
                 "four devices; every one of them is saved with the song",

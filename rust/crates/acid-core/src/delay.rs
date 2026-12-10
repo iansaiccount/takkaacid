@@ -219,11 +219,8 @@ impl Delay {
     /// fade, and a length only ramps while the delay is running. A delay that is off takes its new time at once, for the
     /// same reason a fader moved on a stopped machine does.
     pub fn set(&mut self, on: bool, seconds: f32, feedback: f32, tone: f32, ping_pong: bool) {
-        if on != self.on {
-            // Either edge puts the return at full: the falling edge begins the fade from where the echoes are, and the
-            // rising edge comes back audible at once — the line was emptied when the last fade ended.
-            self.gain = 1.0;
-        }
+        // Neither edge touches the gain: it walks towards its target at the block rate, so a key pressed twice in quick
+        // succession climbs back rather than snapping from wherever the fade had got to. See `process`.
         self.on = on;
         let highest = self.line_l.len() as f32 - 2.0;
         self.target =
@@ -312,9 +309,14 @@ impl Delay {
             } else {
                 self.quiet = 0;
             }
-            if fade {
-                gain = (gain - step).max(0.0);
-            }
+            // The return walks towards its target — full while `ON`, zero once off — one step a sample in either direction.
+            // Linear because it has to *reach* zero: past the fade there is nothing, not a very small tail. And symmetric,
+            // because `ON` pressed again inside the fade has to climb rather than jump.
+            gain = if fade {
+                (gain - step).max(0.0)
+            } else {
+                (gain + step).min(1.0)
+            };
         }
         self.gain = gain;
         // Past the fade there is nothing: the line is emptied, so switching the delay back on cannot replay it.

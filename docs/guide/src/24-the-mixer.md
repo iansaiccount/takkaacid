@@ -110,8 +110,8 @@ room hanging on after it would be a sound with nothing behind it. To keep a room
 
 The column at the right wall is the rack's own: the **output meter** and the **master fader**.
 
-The master is one gain over both channels, applied after every strip and both reverbs and before the ceiling. It is saved
-with the song the way everything else here is.
+The master is one gain over both channels, applied after every strip and every return — both reverbs, both delays, the
+rack's EQ — and before the ceiling. It is saved with the song the way everything else here is.
 
 The output is protected by a **linked limiter**: it reads the louder of the two channels, sample by sample, and turns both
 down by the same amount, so a peak on one side can never shift the image. At unity and with every send shut, the ceiling

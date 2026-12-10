@@ -34,3 +34,20 @@ fn smoothing_approaches_its_target_without_overshoot() {
     }
     assert!(last > 0.99);
 }
+
+#[test]
+fn a_free_delay_time_runs_from_ten_milliseconds_to_one_second() {
+    // The other half of the `TIME` knob: a free time is 10 ms at the bottom and 1 s at the top, logarithmically, and neither end
+    // drifts. A time longer than the line is clamped by the delay itself, which is what a free time means.
+    assert!((acid_core::param::free_delay_seconds(0.0) - 0.010).abs() < 1e-6);
+    assert!((acid_core::param::free_delay_seconds(1.0) - 1.0).abs() < 1e-6);
+    // The middle is the geometric mean, not the arithmetic one: 100 ms.
+    assert!((acid_core::param::free_delay_seconds(0.5) - 0.1).abs() < 1e-3);
+    // And it only ever grows.
+    let mut previous = 0.0;
+    for step in 0..=20 {
+        let now = acid_core::param::free_delay_seconds(step as f32 / 20.0);
+        assert!(now > previous, "a free time must not fall back: {now}");
+        previous = now;
+    }
+}
