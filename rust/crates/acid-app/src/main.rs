@@ -49,7 +49,8 @@ fn main() -> eframe::Result {
     // the rack can add or remove one without the stream noticing.
     let bus = rack.bus();
     let rig = Rig::new(move |sample_rate| {
-        let mut mixer = audio::mixer::Mixer::new(sample_rate, audio::MAX_BLOCK, Arc::clone(&bus));
+        let mut mixer =
+            audio::mixer::Mixer::new(sample_rate, audio::MAX_BLOCK, Arc::clone(&bus), false);
         // A stereo bus, written to whatever the device takes: `Opened::spawn` folds it down to one channel if it must.
         Box::new(move |left: &mut [f32], right: &mut [f32]| mixer.render(left, right))
     });

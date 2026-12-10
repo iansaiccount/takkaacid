@@ -9,9 +9,12 @@ use acid_app::audio::renderer::AudioRenderer;
 use acid_app::device::{BusState, DeviceKind, Rack, Transport};
 use acid_app::midi::route::InputFilter;
 use acid_app::persist;
-use acid_app::state::SharedState;
+use acid_app::state::{DEFAULT_VOLUME, SharedState};
 use acid_core::drums::{DEFAULT_KIT_NAME, Drum, Drums, Kit, default_kit};
+use acid_core::limiter::Limiter;
+use acid_core::param::master_volume;
 use acid_core::pattern::{PATTERN_SLOTS, Pattern, Step};
+use acid_core::pitch::Pitch;
 
 /// The rate every renderer here is built at, so a drum machine's samples and the bare `Drums` beside it are the same rate.
 const RATE: f32 = 48_000.0;
@@ -23,6 +26,11 @@ const RATE: f32 = 48_000.0;
 fn monaural(mixer: &mut Mixer, out: &mut [f32]) {
     let mut right = vec![0.0; out.len()];
     mixer.render(out, &mut right);
+}
+
+/// The peak of a block: what a meter shows, and what most of these tests measure.
+fn peak_of(block: &[f32]) -> f32 {
+    block.iter().fold(0.0f32, |m, s| m.max(s.abs()))
 }
 
 fn rack_of(n: usize) -> Rack {
@@ -115,7 +123,7 @@ fn one_device_through_the_mixer_is_the_device_it_was() {
     let state = rack.state_arc();
     rack.set_transport(acid_app::device::Transport::Playing);
 
-    let mut mixer = Mixer::new(48_000.0, MAX_BLOCK, rack.bus());
+    let mut mixer = Mixer::new(48_000.0, MAX_BLOCK, rack.bus(), false);
     let mut mixed = vec![0.0; 4_096];
     monaural(&mut mixer, &mut mixed);
 
@@ -143,7 +151,7 @@ fn two_devices_sum_to_something_louder_than_one() {
         device.state.volume.set(0.3);
     }
     rack.set_transport(acid_app::device::Transport::Playing);
-    let mut mixer = Mixer::new(48_000.0, MAX_BLOCK, rack.bus());
+    let mut mixer = Mixer::new(48_000.0, MAX_BLOCK, rack.bus(), false);
     let mut out = vec![0.0; 4_096];
     monaural(&mut mixer, &mut out);
     let both = out.iter().fold(0.0f32, |acc, sample| acc.max(sample.abs()));
@@ -151,7 +159,7 @@ fn two_devices_sum_to_something_louder_than_one() {
     let one = rack_of(1);
     one.devices()[0].state.volume.set(0.3);
     one.set_transport(acid_app::device::Transport::Playing);
-    let mut single = Mixer::new(48_000.0, MAX_BLOCK, one.bus());
+    let mut single = Mixer::new(48_000.0, MAX_BLOCK, one.bus(), false);
     let mut out = vec![0.0; 4_096];
     monaural(&mut single, &mut out);
     let alone = out.iter().fold(0.0f32, |acc, sample| acc.max(sample.abs()));
@@ -176,8 +184,8 @@ fn unmuting_a_running_device_is_audible_and_it_kept_time_meanwhile() {
     let loud_b = std::sync::Arc::clone(&loud.devices()[1].state);
     let quiet_b = std::sync::Arc::clone(&quiet.devices()[1].state);
 
-    let mut loud_mixer = Mixer::new(48_000.0, MAX_BLOCK, loud.bus());
-    let mut quiet_mixer = Mixer::new(48_000.0, MAX_BLOCK, quiet.bus());
+    let mut loud_mixer = Mixer::new(48_000.0, MAX_BLOCK, loud.bus(), false);
+    let mut quiet_mixer = Mixer::new(48_000.0, MAX_BLOCK, quiet.bus(), false);
     // The ramp is 10 ms, so render past it before listening: what is measured is the mute, not the fade into it.
     let mut out = vec![0.0; 4_096];
     for _ in 0..8 {
@@ -221,7 +229,7 @@ fn a_device_born_muted_does_not_click_on_its_first_block() {
     let state = std::sync::Arc::clone(&rack.devices()[0].state);
     rack.set_transport(acid_app::device::Transport::Playing);
     state.set_mute(true);
-    let mut mixer = Mixer::new(48_000.0, MAX_BLOCK, rack.bus());
+    let mut mixer = Mixer::new(48_000.0, MAX_BLOCK, rack.bus(), false);
     let mut out = vec![0.0; 512];
     monaural(&mut mixer, &mut out);
     let peak = out.iter().fold(0.0f32, |acc, sample| acc.max(sample.abs()));
@@ -238,7 +246,7 @@ fn two_devices_cannot_reach_twice_the_ceiling() {
         device.state.volume.set(1.0);
     }
     rack.set_transport(acid_app::device::Transport::Playing);
-    let mut mixer = Mixer::new(48_000.0, MAX_BLOCK, rack.bus());
+    let mut mixer = Mixer::new(48_000.0, MAX_BLOCK, rack.bus(), false);
     let mut out = vec![0.0; 48_000];
     monaural(&mut mixer, &mut out);
     let peak = out.iter().fold(0.0f32, |acc, sample| acc.max(sample.abs()));
@@ -252,7 +260,7 @@ fn two_devices_cannot_reach_twice_the_ceiling() {
 #[test]
 fn a_steady_rack_rebuilds_no_machine() {
     let rack = rack_of(2);
-    let mut mixer = Mixer::new(48_000.0, MAX_BLOCK, rack.bus());
+    let mut mixer = Mixer::new(48_000.0, MAX_BLOCK, rack.bus(), false);
     let mut out = vec![0.0; 1_024];
     monaural(&mut mixer, &mut out);
     let built = mixer.rebuilds();
@@ -271,7 +279,12 @@ fn a_bus_of_the_same_length_with_a_different_device_is_not_treated_as_unchanged(
     // the `Arc::ptr_eq` half of the fast path, and a mutation that drops it survives every other test here.
     let rack = rack_of(2);
     let published = rack.bus();
-    let mut mixer = Mixer::new(48_000.0, MAX_BLOCK, std::sync::Arc::clone(&published));
+    let mut mixer = Mixer::new(
+        48_000.0,
+        MAX_BLOCK,
+        std::sync::Arc::clone(&published),
+        false,
+    );
     let mut out = vec![0.0; 256];
     monaural(&mut mixer, &mut out);
     assert_eq!(mixer.rebuilds(), 2, "each device is built once");
@@ -297,7 +310,7 @@ fn a_bus_of_the_same_length_with_a_different_device_is_not_treated_as_unchanged(
 fn a_third_device_joins_without_disturbing_the_first_two() {
     let mut rack = rack_of(2);
     rack.set_transport(acid_app::device::Transport::Playing);
-    let mut mixer = Mixer::new(48_000.0, MAX_BLOCK, rack.bus());
+    let mut mixer = Mixer::new(48_000.0, MAX_BLOCK, rack.bus(), false);
     let mut out = vec![0.0; 4_096];
     for _ in 0..8 {
         monaural(&mut mixer, &mut out);
@@ -320,7 +333,7 @@ fn a_third_device_joins_without_disturbing_the_first_two() {
 fn removing_a_device_stops_its_sound() {
     let mut rack = rack_of(2);
     rack.set_transport(acid_app::device::Transport::Playing);
-    let mut mixer = Mixer::new(48_000.0, MAX_BLOCK, rack.bus());
+    let mut mixer = Mixer::new(48_000.0, MAX_BLOCK, rack.bus(), false);
     let mut out = vec![0.0; 4_096];
     for _ in 0..8 {
         monaural(&mut mixer, &mut out);
@@ -345,7 +358,7 @@ fn a_device_added_mid_bar_waits_for_the_bar_and_lands_on_it() {
     let mut rack = rack_of(1);
     rack.set_transport(acid_app::device::Transport::Playing);
     rack.set_tempo_bpm(300.0); // a sixteenth every 2_400 samples, so a bar passes in a few blocks of 480
-    let mut mixer = Mixer::new(48_000.0, MAX_BLOCK, rack.bus());
+    let mut mixer = Mixer::new(48_000.0, MAX_BLOCK, rack.bus(), false);
     // 500-sample blocks against a 2 400-sample step, so a bar line falls *inside* a block rather than on its edge — the case
     // the delayed start exists for.
     let mut out = vec![0.0; 500];
@@ -400,8 +413,8 @@ fn a_device_waiting_for_the_bar_adds_nothing_to_the_mix() {
         r.set_transport(acid_app::device::Transport::Playing);
         r.set_tempo_bpm(300.0);
     }
-    let mut thin = Mixer::new(48_000.0, MAX_BLOCK, alone.bus());
-    let mut full = Mixer::new(48_000.0, MAX_BLOCK, rack.bus());
+    let mut thin = Mixer::new(48_000.0, MAX_BLOCK, alone.bus(), false);
+    let mut full = Mixer::new(48_000.0, MAX_BLOCK, rack.bus(), false);
     let mut thin_out = vec![0.0; 1_024];
     let mut full_out = vec![0.0; 1_024];
     // The premise, checked rather than assumed: the two racks are byte-identical while they are the same rack.
@@ -435,7 +448,7 @@ fn a_device_added_to_a_paused_rack_joins_the_step_it_is_holding() {
     let mut rack = rack_of(1);
     rack.set_transport(acid_app::device::Transport::Playing);
     rack.set_tempo_bpm(300.0);
-    let mut mixer = Mixer::new(48_000.0, MAX_BLOCK, rack.bus());
+    let mut mixer = Mixer::new(48_000.0, MAX_BLOCK, rack.bus(), false);
     let mut out = vec![0.0; 480];
     for _ in 0..20 {
         monaural(&mut mixer, &mut out);
@@ -464,7 +477,7 @@ fn a_waiting_device_joins_the_restart_on_the_downbeat() {
     let mut rack = rack_of(1);
     rack.set_transport(acid_app::device::Transport::Playing);
     rack.set_tempo_bpm(300.0);
-    let mut mixer = Mixer::new(48_000.0, MAX_BLOCK, rack.bus());
+    let mut mixer = Mixer::new(48_000.0, MAX_BLOCK, rack.bus(), false);
     let mut out = vec![0.0; 500];
     for _ in 0..20 {
         monaural(&mut mixer, &mut out);
@@ -493,7 +506,7 @@ fn a_release_that_arrives_while_the_device_is_stopped_keeps_it_waiting() {
     let mut rack = rack_of(1);
     rack.set_transport(acid_app::device::Transport::Playing);
     rack.set_tempo_bpm(300.0);
-    let mut mixer = Mixer::new(48_000.0, MAX_BLOCK, rack.bus());
+    let mut mixer = Mixer::new(48_000.0, MAX_BLOCK, rack.bus(), false);
     let mut out = vec![0.0; 500];
     for _ in 0..20 {
         monaural(&mut mixer, &mut out);
@@ -573,7 +586,7 @@ fn a_drum_device_sounds_through_the_mixer() {
     let mut alone = vec![0.0; 8_000];
     bare.render_mono(&mut alone);
 
-    let mut mixer = Mixer::new(RATE, MAX_BLOCK, solo.bus());
+    let mut mixer = Mixer::new(RATE, MAX_BLOCK, solo.bus(), false);
     let mut mixed = vec![0.0; 8_000];
     monaural(&mut mixer, &mut mixed);
 
@@ -620,8 +633,8 @@ fn a_drum_device_sounds_through_the_mixer() {
         rack.set_tempo_bpm(300.0); // a sixteenth every 2_400 samples, so a bar turns inside a few blocks of 500
         rack.set_transport(Transport::Playing);
     }
-    let mut with_drums = Mixer::new(RATE, MAX_BLOCK, shared.bus());
-    let mut bass_only = Mixer::new(RATE, MAX_BLOCK, thin.bus());
+    let mut with_drums = Mixer::new(RATE, MAX_BLOCK, shared.bus(), false);
+    let mut bass_only = Mixer::new(RATE, MAX_BLOCK, thin.bus(), false);
     let mut full = vec![0.0; 500];
     let mut bass = vec![0.0; 500];
     for _ in 0..20 {
@@ -716,7 +729,7 @@ fn all_sixteen_voices_struck_at_once_do_not_exceed_the_ceiling() {
         "sixteen voices at once must reach past the ceiling before it is applied: {sum}"
     );
 
-    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus());
+    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
     let mut mixed = vec![0.0; 4_096];
     monaural(&mut mixer, &mut mixed);
     let held = peak(&mixed);
@@ -744,7 +757,7 @@ fn every_voice_muted_is_silence() {
     }
 
     let peak = |samples: &[f32]| samples.iter().fold(0.0f32, |most, s| most.max(s.abs()));
-    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus());
+    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
     let mut out = vec![0.0; 1_024];
     // Past the attack and into the sample, or "silence" would only prove the block was too short to hear anything.
     let mut muted = 0.0f32;
@@ -777,7 +790,7 @@ fn a_kit_swapped_while_a_voice_sounds_keeps_the_renderer_legal() {
     let mut rack = rack_with_drums(stub_kit(0.4, 0.6), kick_bar());
     rack.remove(0).expect("a rack of two may give one up");
     let state = Arc::clone(&rack.devices()[0].state);
-    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus());
+    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
     let mut out = vec![0.0; 512];
     monaural(&mut mixer, &mut out);
     let sounding = out.iter().fold(0.0f32, |most, s| most.max(s.abs()));
@@ -811,7 +824,7 @@ fn a_hit_is_heard_with_the_transport_stopped() {
     let state = Arc::clone(&rack.devices()[0].state);
 
     let peak = |samples: &[f32]| samples.iter().fold(0.0f32, |most, s| most.max(s.abs()));
-    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus());
+    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
     let mut out = vec![0.0; 512];
     monaural(&mut mixer, &mut out);
     assert_eq!(
@@ -842,7 +855,7 @@ fn a_drum_device_added_to_a_paused_rack_joins_the_step_it_is_holding() {
     let mut rack = rack_of(1);
     rack.set_transport(Transport::Playing);
     rack.set_tempo_bpm(300.0);
-    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus());
+    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
     let mut out = vec![0.0; 480];
     for _ in 0..20 {
         monaural(&mut mixer, &mut out);
@@ -871,7 +884,7 @@ fn a_303_joining_a_drum_machine_finds_its_bar_line() {
     let mut rack = rack_with_drums(stub_kit(0.3, 0.3), kick_bar());
     rack.remove(0).expect("a rack of two may give one up");
     rack.set_tempo_bpm(300.0); // a sixteenth every 2_400 samples, so a bar turns inside a few blocks of 500
-    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus());
+    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
     let mut out = vec![0.0; 500];
     for _ in 0..20 {
         monaural(&mut mixer, &mut out);
@@ -919,7 +932,7 @@ fn a_pattern_published_to_a_playing_drum_device_is_heard() {
     let state = Arc::clone(&rack.devices()[0].state);
 
     let peak = |samples: &[f32]| samples.iter().fold(0.0f32, |most, s| most.max(s.abs()));
-    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus());
+    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
     let mut out = vec![0.0; 512];
     let mut empty = 0.0f32;
     for _ in 0..4 {
@@ -958,7 +971,7 @@ fn the_volume_knob_sets_a_drum_devices_level() {
     state.volume.set(0.0);
 
     let peak = |samples: &[f32]| samples.iter().fold(0.0f32, |most, s| most.max(s.abs()));
-    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus());
+    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
     let mut out = vec![0.0; 512];
     monaural(&mut mixer, &mut out);
     assert_eq!(
@@ -1001,7 +1014,7 @@ fn the_volume_knob_sets_a_drum_devices_level() {
         let mut rack = rack_with_drums(sustained(stub_kit(0.4, 0.6)), kick_bar());
         rack.remove(0).expect("a rack of two may give one up");
         rack.devices()[0].state.volume.set(knob);
-        let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus());
+        let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
         let mut out = vec![0.0; 512];
         monaural(&mut mixer, &mut out);
         peak(&out)
@@ -1033,8 +1046,8 @@ fn a_note_on_a_drum_device_is_silent_and_on_a_303_is_not() {
     acid.midi_hz.set(220.0);
 
     let peak = |samples: &[f32]| samples.iter().fold(0.0f32, |most, s| most.max(s.abs()));
-    let mut drum_mixer = Mixer::new(RATE, MAX_BLOCK, drums.bus());
-    let mut acid_mixer = Mixer::new(RATE, MAX_BLOCK, bass.bus());
+    let mut drum_mixer = Mixer::new(RATE, MAX_BLOCK, drums.bus(), false);
+    let mut acid_mixer = Mixer::new(RATE, MAX_BLOCK, bass.bus(), false);
     let mut out = vec![0.0; 1_024];
 
     drum.midi_gate.store(true, Ordering::Release);
@@ -1068,7 +1081,7 @@ fn a_paused_drum_device_keeps_its_step_and_a_stopped_one_plays_the_bar_again() {
     let mut rack = rack_with_drums(stub_kit(0.4, 0.3), kick_bar());
     rack.remove(0).expect("a rack of two may give one up");
     rack.set_tempo_bpm(300.0); // a sixteenth every 2_400 samples, so a 512-sample block is a fifth of a step
-    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus());
+    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
     let mut out = vec![0.0; 512];
     let peak = |samples: &[f32]| samples.iter().fold(0.0f32, |most, s| most.max(s.abs()));
     for _ in 0..8 {
@@ -1145,7 +1158,7 @@ fn a_drum_device_plays_the_bar_backwards_when_the_rack_asks() {
     rack.set_transport(Transport::Stopped);
     state.set_reversed(true);
 
-    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus());
+    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
     let mut out = vec![0.0; 512];
     // A block with the rack stopped, so the direction reaches the machine before it starts: a running clock takes a
     // direction at the bar line, which is a bar away.
@@ -1170,7 +1183,7 @@ fn peak_at(volume: f32) -> f32 {
     let rack = rack_of(1);
     rack.device().state.volume.set(volume);
     rack.set_transport(Transport::Playing);
-    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus());
+    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
     let mut out = vec![0.0; MAX_BLOCK];
     monaural(&mut mixer, &mut out);
     out.iter().fold(0.0f32, |m, s| m.max(s.abs()))
@@ -1195,7 +1208,7 @@ fn a_fader_moved_on_a_stopped_303_reaches_the_next_hit_at_once() {
         let rack = rack_of(1);
         rack.device().state.volume.set(1.0);
         rack.set_transport(Transport::Stopped);
-        let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus());
+        let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
         let mut warm = vec![0.0; MAX_BLOCK];
         monaural(&mut mixer, &mut warm); // settle the smoother at unity with nothing sounding
         rack.device().state.volume.set(volume);
@@ -1218,7 +1231,7 @@ fn a_fader_at_zero_is_exact_silence_on_a_303() {
     let rack = rack_of(1);
     rack.device().state.volume.set(0.0);
     rack.set_transport(Transport::Playing);
-    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus());
+    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
     let mut out = vec![0.0; 4_096];
     monaural(&mut mixer, &mut out);
     assert!(
@@ -1238,7 +1251,7 @@ fn a_fader_jump_while_a_303_plays_ramps_rather_than_stepping() {
         let state = Arc::clone(&rack.devices()[0].state);
         state.volume.set(if jump { 0.0 } else { 1.0 });
         rack.set_transport(Transport::Playing);
-        let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus());
+        let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
         let mut warm = vec![0.0; 4_800];
         monaural(&mut mixer, &mut warm);
         if jump {
@@ -1272,7 +1285,7 @@ fn a_centred_strip_is_unity_in_both_channels() {
     let rack = rack_of(1);
     rack.device().state.pan.set(0.0);
     rack.set_transport(Transport::Playing);
-    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus());
+    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
     let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
     mixer.render(&mut l, &mut r);
     assert!(l.iter().any(|s| s.abs() > 0.01), "the strip must sound");
@@ -1284,7 +1297,7 @@ fn a_hard_left_strip_is_silent_on_the_right() {
     let rack = rack_of(1);
     rack.device().state.pan.set(-1.0);
     rack.set_transport(Transport::Playing);
-    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus());
+    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
     let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
     mixer.render(&mut l, &mut r);
     assert!(l.iter().any(|s| s.abs() > 0.01));
@@ -1298,7 +1311,7 @@ fn a_hard_left_strip_is_silent_on_the_right() {
 fn a_strips_meter_reads_its_post_mute_peak() {
     let rack = rack_of(1);
     rack.set_transport(Transport::Playing);
-    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus());
+    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
     let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
     mixer.render(&mut l, &mut r);
     let peak = rack.devices()[0].state.peak.get();
@@ -1315,7 +1328,7 @@ fn a_muted_strip_meters_zero_and_the_master_still_moves() {
     let rack = rack_of(2);
     rack.set_transport(Transport::Playing);
     rack.devices()[0].state.set_mute(true);
-    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus());
+    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
     let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
     mixer.render(&mut l, &mut r);
     assert_eq!(rack.devices()[0].state.peak.get(), 0.0);
@@ -1337,7 +1350,7 @@ fn a_pre_fader_send_feeds_the_reverb_while_the_strip_is_muted() {
     state.verb_send.set(1.0);
     state.reverb_on.store(true, Ordering::Relaxed);
     state.reverb_size.set(0.9);
-    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus());
+    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
     let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
     mixer.render(&mut l, &mut r); // let the tail build
     state.set_mute(true);
@@ -1361,7 +1374,7 @@ fn a_post_fader_send_dies_with_the_mute() {
     state.verb_send.set(1.0);
     state.reverb_on.store(true, Ordering::Relaxed);
     state.reverb_size.set(0.9);
-    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus());
+    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
     let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
     mixer.render(&mut l, &mut r);
     state.set_mute(true);
@@ -1387,7 +1400,7 @@ fn a_removed_devices_reverb_fades_in_fifty_ms_without_a_click() {
     ringing.reverb_on.store(true, Ordering::Relaxed);
     ringing.verb_send.set(1.0);
     ringing.reverb_size.set(0.9);
-    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus());
+    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
     let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
     for _ in 0..40 {
         mixer.render(&mut l, &mut r); // build a tail
@@ -1424,7 +1437,7 @@ fn a_removed_devices_reverb_fades_in_fifty_ms_without_a_click() {
 fn the_orphan_pool_is_sized_once() {
     // A removed device's reverb is *moved* into the pool, never allocated there: the pool is what the mixer was built with, and a
     // removal is a few `Vec` pointers rather than a `Vec` on the audio thread.
-    let mixer = Mixer::new(RATE, MAX_BLOCK, rack_of(1).bus());
+    let mixer = Mixer::new(RATE, MAX_BLOCK, rack_of(1).bus(), false);
     assert_eq!(mixer.orphan_capacity(), acid_app::device::MAX_DEVICES);
 }
 
@@ -1441,7 +1454,7 @@ fn a_global_send_puts_every_strip_into_one_shared_reverb() {
         let global = rack.global_arc();
         global.reverb_on.store(true, Ordering::Relaxed);
         global.reverb_size.set(0.9);
-        let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus());
+        let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
         let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
         mixer.render(&mut l, &mut r);
         for device in rack.devices() {
@@ -1468,7 +1481,7 @@ fn the_master_fader_scales_both_channels_and_is_not_a_second_strip_gain() {
         let rack = rack_of(1);
         rack.set_transport(Transport::Playing);
         rack.global_arc().master.set(master);
-        let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus());
+        let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
         let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
         mixer.render(&mut l, &mut r);
         (
@@ -1488,4 +1501,98 @@ fn the_master_fader_scales_both_channels_and_is_not_a_second_strip_gain() {
         l2 / l1
     );
     assert!((r2 / r1 - 0.25).abs() < 0.02, "both channels, one gain");
+}
+
+#[test]
+fn a_strips_eq_shapes_its_dry_and_what_it_sends() {
+    // The EQ is the *first* thing the strip does — before the pre tap, before the fader — so a low shelf at the rail has to
+    // move the dry and the send alike. Two measurements, because a sum in which the dry dominates cannot show the send.
+    //
+    // Four blocks before the measurement: a band slews at `MAX_STEP_DB_PER_BLOCK`, so the first block is spent arriving and
+    // a peak taken there would be of a band that is not yet at its knob.
+    let peak_with = |shelf: f32, volume: f32| -> f32 {
+        let rack = rack_of(1);
+        let device = rack.device();
+        device
+            .state
+            // A1, 55 Hz: under the shelf's 120 Hz corner, and inside the instrument's range. `(A, -2)` is MIDI -3, which
+            // the catalogue calls inaudible and the engine plays as a rest — see ruling T3b.
+            .set_pattern(Arc::new(Pattern::from_steps([Step::note(Pitch::A, 1); 16])));
+        device.state.eq_on.store(true, Ordering::Relaxed);
+        device.state.eq_low.set(shelf);
+        device.state.volume.set(volume);
+        // The tap is `PRE` so the send is the machine whichever the fader does — which is what lets the send be measured
+        // with the fader at zero and only the return left.
+        device.state.verb_pre.store(true, Ordering::Relaxed);
+        device.state.verb_send.set(1.0);
+        device.state.reverb_on.store(true, Ordering::Relaxed);
+        rack.set_transport(Transport::Playing);
+        let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
+        let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
+        for _ in 0..4 {
+            mixer.render(&mut l, &mut r);
+        }
+        peak_of(&l)
+    };
+
+    // A 55 Hz line with the shelf at +15 dB: about five times at the bottom. The floor comes first, because a pair of
+    // silent measurements passes any ratio test — phase 10's lesson, and the reason this test was green for nothing on its
+    // first run (ruling T3c).
+    let dry_up = peak_with(1.0, DEFAULT_VOLUME);
+    let dry_flat = peak_with(0.5, DEFAULT_VOLUME);
+    assert!(
+        dry_flat > 0.01,
+        "the strip has to sound before a ratio means anything: {dry_flat}"
+    );
+    assert!(
+        dry_up > dry_flat * 1.5,
+        "the shelf must move the strip's dry: {dry_up} against {dry_flat}"
+    );
+
+    // And with the fader at zero there is no dry left, so what is measured is the reverb being fed the EQ'd machine.
+    let send_up = peak_with(1.0, 0.0);
+    let send_flat = peak_with(0.5, 0.0);
+    assert!(
+        send_flat > 1e-4,
+        "the return has to be audible before a ratio means anything: {send_flat}"
+    );
+    assert!(
+        send_up > send_flat * 1.5,
+        "the shelf must move what the strip sends: {send_up} against {send_flat}"
+    );
+}
+
+#[test]
+fn a_default_console_is_the_instrument_it_was() {
+    // The regression the whole phase is judged by. The reference chain is the one the console replaced: machine, fader,
+    // limiter — nothing else. With every band at 0 dB and both delays off the mixer must write those samples *exactly*,
+    // so this is `assert_eq!` and not a tolerance: the two paths are supposed to be the same arithmetic.
+    let rack = rack_of(1);
+    rack.set_transport(Transport::Playing);
+    let state = rack.state_arc();
+    let volume = state.volume.get();
+    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
+    let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
+    mixer.render(&mut l, &mut r);
+    assert!(
+        l.iter().any(|sample| sample.abs() > 0.01),
+        "the mixer must not be silent, or nothing below measures anything"
+    );
+
+    // A fresh renderer over the same state, so the same machine starts on the same step.
+    let mut reference = AudioRenderer::new(RATE, 1, state, MAX_BLOCK);
+    let mut mono = vec![0.0f32; MAX_BLOCK];
+    reference.render_mono(&mut mono);
+    let gain = master_volume(volume);
+    let mut limiter = Limiter::new(RATE);
+    // Into its own buffer: writing the reference *over* the mixer's block and then comparing the two would compare the
+    // reference with itself, which is what the plan's sketch did — see ruling T3a.
+    let held: Vec<f32> = mono
+        .iter()
+        .map(|sample| limiter.process(*sample * gain))
+        .collect();
+    assert_eq!(
+        l, held,
+        "a flat console must write the machine's own samples"
+    );
 }

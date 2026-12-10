@@ -177,6 +177,13 @@ pub struct SharedState {
     pub reverb_size: AtomicF32,
     pub reverb_damp: AtomicF32,
     pub reverb_predelay: AtomicF32,
+    /// This strip's EQ: whether it is on, and its three gains as knob positions. `0.5` is 0 dB and is the launch
+    /// position, so a session that has never touched them is filtered by nothing — the bands at the centre are a bypass,
+    /// not a very small EQ.
+    pub eq_on: AtomicBool,
+    pub eq_low: AtomicF32,
+    pub eq_mid: AtomicF32,
+    pub eq_high: AtomicF32,
     /// Frequency of the note a MIDI keyboard is holding, in Hz.
     pub midi_hz: AtomicF32,
     /// True while a MIDI note is held.
@@ -287,6 +294,11 @@ impl SharedState {
             reverb_size: AtomicF32::new(0.5),
             reverb_damp: AtomicF32::new(0.5),
             reverb_predelay: AtomicF32::new(0.0),
+            // Flat and off: the three gains sit at the centre, which is a bypass, so a new device is unfiltered.
+            eq_on: AtomicBool::new(false),
+            eq_low: AtomicF32::new(0.5),
+            eq_mid: AtomicF32::new(0.5),
+            eq_high: AtomicF32::new(0.5),
             pattern: ArcSwap::from_pointee(Pattern::empty()),
             kit: ArcSwap::from(kit),
             drum_mute,

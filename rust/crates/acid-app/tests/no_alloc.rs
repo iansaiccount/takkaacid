@@ -152,7 +152,7 @@ fn the_audio_path_never_allocates() {
         device.state.global_send.set(1.0);
     }
     rack.global_arc().reverb_on.store(true, Ordering::Relaxed);
-    let mut mixer = Mixer::new(48_000.0, 2, rack.bus());
+    let mut mixer = Mixer::new(48_000.0, 2, rack.bus(), false);
     let mut mix = vec![0.0f32; 2_048];
     let mut mix_r = vec![0.0f32; 2_048];
     mixer.render(&mut mix, &mut mix_r); // warm-up: the first block builds a slot per device

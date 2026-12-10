@@ -9,6 +9,7 @@
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
+use acid_core::eq::Eq;
 use acid_core::limiter::Limiter;
 use acid_core::param::{Smooth, master_volume};
 use acid_core::reverb::{Reverb, SILENCE};
@@ -26,7 +27,10 @@ const MUTE_MS: f32 = acid_core::param::VOLUME_MS;
 /// Long enough that the removal is a ramp and not a chop, short enough that nothing hangs around behind a machine that is
 /// already gone. A player who wants the room to keep ringing mutes the strip instead — the tail dies with the device because a
 /// sound with nothing behind it is a ghost.
-pub const REVERB_DYING_MS: f32 = 50.0;
+///
+/// The number itself is `param::DYING_MS`, so a delay switching its own return off fades over the same fifty milliseconds and
+/// the two cannot drift apart into a click. This name is kept because it says whose fade this is.
+pub const REVERB_DYING_MS: f32 = acid_core::param::DYING_MS;
 
 /// One device as the audio thread holds it.
 struct Slot {
@@ -54,6 +58,9 @@ struct Slot {
     /// Whether this device is waiting to join a rack that is already playing. A waiting slot is not rendered at all, so its
     /// machine never starts, and it is released on the reference device's bar line — see [`Mixer::render`].
     waiting: bool,
+    /// The strip's EQ, at the **top** of its chain: everything downstream is EQ'd, the pre-fader reverb tap included, which
+    /// is what a channel EQ is. Its four controls are read once a block like every other parameter here.
+    eq: Eq,
 }
 
 /// The pan law, and the whole of it.
@@ -93,6 +100,17 @@ fn render_slot(
     // `render_mono` returns, so the snap would never be taken on the one block it exists for.
     let quiet = slot.renderer.is_quiet();
     slot.renderer.render_mono(frame);
+    // The strip's EQ, first in its chain and so before the pre tap, the fader, the mute and every send. Its four controls
+    // are read here once a block; a band that is settled at 0 dB leaves the block untouched.
+    slot.eq.set(
+        slot.state.eq_on.load(Ordering::Relaxed),
+        [
+            slot.state.eq_low.get(),
+            slot.state.eq_mid.get(),
+            slot.state.eq_high.get(),
+        ],
+    );
+    slot.eq.process(frame);
     let gain = master_volume(slot.state.volume.get());
     let (left_gain, right_gain) = pan_gains(slot.state.pan.get());
     // The reverb's four controls, read once per block, and `set` before it is fed so a reverb switched off in this block is
@@ -207,7 +225,15 @@ pub struct Mixer {
 }
 
 impl Mixer {
-    pub fn new(sample_rate: f32, max_block: usize, bus: Arc<ArcSwap<BusState>>) -> Self {
+    /// A mixer at `sample_rate`. `eco` sizes the delay lines at 2 s instead of 3.2 s, which is a settings switch and not a
+    /// mix control; it arrives here as an argument from the first strip effect so no call site has to move twice, and is
+    /// spent when the delay pool is laid out.
+    pub fn new(
+        sample_rate: f32,
+        max_block: usize,
+        bus: Arc<ArcSwap<BusState>>,
+        _eco: bool,
+    ) -> Self {
         let max_block = max_block.max(1);
         // Read before `bus` moves into the struct: a mixer built for a session already at half master must open at half.
         let master_now = master_volume(bus.load().global.master.get());
@@ -471,6 +497,9 @@ impl Mixer {
                         wet_r: vec![0.0; self.max_block],
                         global: Smooth::new(state.global_send.get(), MUTE_MS, self.sample_rate),
                         waiting,
+                        // The strip's EQ, laid out with the slot: three biquads and no memory to speak of, but it belongs to
+                        // the device so it moves with it.
+                        eq: Eq::new(self.sample_rate),
                     }
                 }
             };
