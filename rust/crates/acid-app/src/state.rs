@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex};
 
 use crate::device::DeviceKind;
 use crate::notes::NoteQueue;
+use acid_core::delay::{Division, position_of};
 use acid_core::drums::{Drum, Kit, default_kit};
 use acid_core::engine::DEFAULT_TUNING_KNOB;
 use acid_core::oscillator::Waveform;
@@ -184,6 +185,21 @@ pub struct SharedState {
     pub eq_low: AtomicF32,
     pub eq_mid: AtomicF32,
     pub eq_high: AtomicF32,
+    /// How much of this strip goes into **its own** delay, `0.0..=1.0`, and the delay's own five controls.
+    ///
+    /// The send is always post-fader and post-mute — a dub echo follows the fader, and a muted strip throws nothing — so
+    /// there is no `PRE` for it: one tap, one answer.
+    pub delay_send: AtomicF32,
+    pub delay_on: AtomicBool,
+    /// `TIME`, as a **knob position** in both modes rather than milliseconds: synced it rounds to a detent of the division
+    /// catalogue, `FREE` it maps 10…1000 ms. One unit, so turning `FREE` keeps the knob where the hand left it instead of
+    /// jumping through a second stored value that only one mode uses.
+    pub delay_time: AtomicF32,
+    /// Whether `TIME` is a free time rather than a division of the tempo.
+    pub delay_free: AtomicBool,
+    pub delay_feedback: AtomicF32,
+    pub delay_tone: AtomicF32,
+    pub delay_pingpong: AtomicBool,
     /// Frequency of the note a MIDI keyboard is holding, in Hz.
     pub midi_hz: AtomicF32,
     /// True while a MIDI note is held.
@@ -299,6 +315,16 @@ impl SharedState {
             eq_low: AtomicF32::new(0.5),
             eq_mid: AtomicF32::new(0.5),
             eq_high: AtomicF32::new(0.5),
+            // A strip's delay starts silent, off, and where a dub echo starts: `1/4` on the synced knob, a third of the way
+            // back from the top, so a repeat is audible the moment the send is opened. The keepers of these numbers are
+            // `persist::Mix::default`, which `the_files_defaults_are_the_launch_position` holds to this list.
+            delay_send: AtomicF32::new(0.0),
+            delay_on: AtomicBool::new(false),
+            delay_time: AtomicF32::new(position_of(Division::Quarter, &Division::ALL)),
+            delay_free: AtomicBool::new(false),
+            delay_feedback: AtomicF32::new(0.4),
+            delay_tone: AtomicF32::new(0.6),
+            delay_pingpong: AtomicBool::new(false),
             pattern: ArcSwap::from_pointee(Pattern::empty()),
             kit: ArcSwap::from(kit),
             drum_mute,

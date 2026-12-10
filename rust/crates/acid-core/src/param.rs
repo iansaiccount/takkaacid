@@ -40,6 +40,15 @@ pub fn accent_amount(k: f32) -> f32 {
 /// click.
 pub const VOLUME_MS: f32 = 10.0;
 
+/// FREE `TIME`: a delay's repeat between 10 ms and one second, logarithmically.
+///
+/// The synced mode is a catalogue of divisions; this is the other half of the same knob, and the range is a dub echo's —
+/// shorter is a slapback that stops being a repeat, longer than a second is a second delay's job. A time longer than the
+/// line is clamped by the delay itself, which is what a free time means.
+pub fn free_delay_seconds(k: f32) -> f32 {
+    log_map(k, 0.010, 1.0)
+}
+
 /// VOLUME: perceptual taper, quiet half of the range.
 pub fn master_volume(k: f32) -> f32 {
     k.clamp(0.0, 1.0).powf(2.0)

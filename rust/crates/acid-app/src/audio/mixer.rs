@@ -9,6 +9,7 @@
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
+use acid_core::delay::{self, Delay};
 use acid_core::eq::Eq;
 use acid_core::limiter::Limiter;
 use acid_core::param::{Smooth, master_volume};
@@ -32,6 +33,18 @@ const MUTE_MS: f32 = acid_core::param::VOLUME_MS;
 /// the two cannot drift apart into a click. This name is kept because it says whose fade this is.
 pub const REVERB_DYING_MS: f32 = acid_core::param::DYING_MS;
 
+/// How long a delay line is, in seconds: enough for `1/2` at the slowest tempo the panel allows (3.0 s), with headroom so
+/// the read pointer never touches the write pointer.
+///
+/// The length is not a knob. A shorter line would make a `1/2` detent silently not a `1/2`, which is the one thing the
+/// division catalogue promises; the cost is memory, and this is the price of the detents being true.
+pub const DELAY_SECONDS: f32 = 3.2;
+
+/// The same line in **eco**: two seconds, about 6.8 MB across the rack instead of 11. It cannot hold `1/2` at 40 BPM —
+/// nor `1/4.`, which is 2.25 s there — so the synced catalogue narrows to the five divisions it can play, and no detent
+/// promises a time the line cannot give.
+pub const ECO_DELAY_SECONDS: f32 = 2.0;
+
 /// One device as the audio thread holds it.
 struct Slot {
     state: Arc<SharedState>,
@@ -52,6 +65,15 @@ struct Slot {
     send: Vec<f32>,
     wet_l: Vec<f32>,
     wet_r: Vec<f32>,
+    /// This strip's own delay, taken from the pool at `reconcile` — the line itself was laid out in `Mixer::new`, so a
+    /// device joining the rack moves one rather than allocating a megabyte and a fifth inside the callback. `None` only if
+    /// the pool were empty, which four spares and four slots cannot make it.
+    delay: Option<Delay>,
+    /// The delay's send amount, ramped like the reverb's, and the three buffers its return needs.
+    delay_send: Smooth,
+    delay_in: Vec<f32>,
+    delay_l: Vec<f32>,
+    delay_r: Vec<f32>,
     /// The global reverb's send amount from this strip, ramped like the track send. There is one global reverb for the rack, so
     /// this buffer is the only per-strip thing about it: the sound is summed into the mixer's own `global_send`.
     global: Smooth,
@@ -125,6 +147,29 @@ fn render_slot(
         slot.state.reverb_damp.get(),
         slot.state.reverb_predelay.get(),
     );
+    // The strip's delay: its five controls once a block, and its send taken from the dry tap in the loop below. `TIME` is a
+    // knob position in both modes — a detent of the catalogue when synced, a free time when `FREE` is on — so switching
+    // between them keeps the knob where the hand left it instead of jumping to a remembered millisecond.
+    let delay_on = slot.state.delay_on.load(Ordering::Relaxed);
+    let delay_knob = slot.state.delay_send.get();
+    if let Some(delay) = slot.delay.as_mut() {
+        let knob = slot.state.delay_time.get();
+        let seconds = if slot.state.delay_free.load(Ordering::Relaxed) {
+            acid_core::param::free_delay_seconds(knob)
+        } else {
+            // The detents are the divisions this line can actually hold, so a short (eco) line offers fewer and never
+            // promises a `1/2` it cannot play.
+            let catalogue = delay::affordable(delay.max_seconds());
+            delay::nearest(knob, catalogue).seconds(slot.state.tempo_bpm.get())
+        };
+        delay.set(
+            delay_on,
+            seconds,
+            slot.state.delay_feedback.get(),
+            slot.state.delay_tone.get(),
+            slot.state.delay_pingpong.load(Ordering::Relaxed),
+        );
+    }
     // The two cases the smoother is not asked to ramp: nothing is sounding on this machine, so a fader moved on a stopped
     // 303 must reach the next hit whole; and a fader at zero is a mute, so it must be exact silence rather than an asymptote.
     let snap = quiet || gain == 0.0;
@@ -161,6 +206,8 @@ fn render_slot(
         slot.send[i] = amount;
         // The global send is post-fader, always: there is one global reverb and one answer to where a strip goes into it.
         global_send[i] += dry * slot.global.process(global_knob);
+        // And so is the delay's: a dub echo follows the fader, and a muted strip throws nothing. There is no `PRE` for it.
+        slot.delay_in[i] = dry * slot.delay_send.process(delay_knob);
         left[i] += dry * left_gain;
         right[i] += dry * right_gain;
     }
@@ -174,6 +221,22 @@ fn render_slot(
             right[i] += slot.wet_r[i];
         }
     }
+    // The delay's return, after the reverb's: wide, and added to both sides as every return on this bus is. A delay that is
+    // off but still fading its last repeat is run until it says it has nothing left, which is what makes `OFF` a fade rather
+    // than a cut.
+    if let Some(delay) = slot.delay.as_mut()
+        && (delay_on || !delay.is_silent())
+    {
+        delay.process(
+            &slot.delay_in[..n],
+            &mut slot.delay_l[..n],
+            &mut slot.delay_r[..n],
+        );
+        for i in 0..n {
+            left[i] += slot.delay_l[i];
+            right[i] += slot.delay_r[i];
+        }
+    }
     peak
 }
 
@@ -184,6 +247,9 @@ fn render_slot(
 /// the room to keep ringing mutes instead of removing, which is the control that exists for that.
 struct Orphan {
     reverb: Reverb,
+    /// The device's delay line, moved here beside the reverb: a throw already in it is part of the sound the device left
+    /// behind, and it fades on the same gain as the room. `None` if the device had no line to move.
+    delay: Option<Delay>,
     /// The return gain: `1.0` on the block the device went, and exactly `0.0` [`REVERB_DYING_MS`] later.
     gain: f32,
     /// How much `gain` falls per sample. Linear rather than a `Smooth`, because a one-pole only approaches zero and this has to
@@ -212,6 +278,11 @@ pub struct Mixer {
     /// The reverbs of devices that have gone, each fading its return to zero. Sized `MAX_DEVICES` at open and never grown, so a
     /// removal *moves* a reverb into it (a few `Vec` pointers) instead of allocating one.
     orphans: Vec<Option<Orphan>>,
+    /// The delay lines that are not in a slot: `MAX_DEVICES` of them for strips, and `MAX_DEVICES` more for the tails of
+    /// devices that have gone, so four strips can each be throwing echoes while four others fade behind them. Laid out at
+    /// open — 3.2 s a line, about 1.23 MB each — because resizing one inside the callback is the allocation this round may
+    /// not make. A slot takes one, and a dying device gives its own back when its fade ends.
+    spares: Vec<Option<Delay>>,
     /// The orphan pass's own wet buffers, laid out once at open.
     /// The one global reverb, and the three buffers it needs. Laid out at open because it belongs to no slot.
     global: Reverb,
@@ -220,20 +291,18 @@ pub struct Mixer {
     global_wet_r: Vec<f32>,
     /// The master fader's smoother: one gain over both channels, after every return.
     master_fader: Smooth,
+    /// The orphan pass's two returns: the reverb's and the delay's, each a stereo pair laid out once at open.
     orphan_l: Vec<f32>,
     orphan_r: Vec<f32>,
+    orphan_delay_l: Vec<f32>,
+    orphan_delay_r: Vec<f32>,
 }
 
 impl Mixer {
     /// A mixer at `sample_rate`. `eco` sizes the delay lines at 2 s instead of 3.2 s, which is a settings switch and not a
     /// mix control; it arrives here as an argument from the first strip effect so no call site has to move twice, and is
     /// spent when the delay pool is laid out.
-    pub fn new(
-        sample_rate: f32,
-        max_block: usize,
-        bus: Arc<ArcSwap<BusState>>,
-        _eco: bool,
-    ) -> Self {
+    pub fn new(sample_rate: f32, max_block: usize, bus: Arc<ArcSwap<BusState>>, eco: bool) -> Self {
         let max_block = max_block.max(1);
         // Read before `bus` moves into the struct: a mixer built for a session already at half master must open at half.
         let master_now = master_volume(bus.load().global.master.get());
@@ -247,6 +316,22 @@ impl Mixer {
             master: Limiter::new(sample_rate),
             rebuilds: 0,
             orphans: (0..MAX_DEVICES).map(|_| None).collect(),
+            // Every delay line the rack can need, laid out here: `MAX_DEVICES` for strips and `MAX_DEVICES` for the tails of
+            // devices that go. Eco sizes them at two seconds instead, which is a settings switch about the machine and not a
+            // control in the mix — and because this is where they are made, a session opened in eco never allocates the big
+            // ones at all.
+            spares: (0..2 * MAX_DEVICES)
+                .map(|_| {
+                    Some(Delay::new(
+                        sample_rate,
+                        if eco {
+                            ECO_DELAY_SECONDS
+                        } else {
+                            DELAY_SECONDS
+                        },
+                    ))
+                })
+                .collect(),
             global: Reverb::new(sample_rate),
             global_send: vec![0.0; max_block],
             global_wet_l: vec![0.0; max_block],
@@ -256,6 +341,8 @@ impl Mixer {
             master_fader: Smooth::new(master_now, MUTE_MS, sample_rate),
             orphan_l: vec![0.0; max_block],
             orphan_r: vec![0.0; max_block],
+            orphan_delay_l: vec![0.0; max_block],
+            orphan_delay_r: vec![0.0; max_block],
         }
     }
 
@@ -278,15 +365,22 @@ impl Mixer {
     /// Allocates nothing: the pool was laid out with the mixer, and this is a `Vec` moved into a slot that is already there. A
     /// pool with no free slot drops the tail instead — it cannot happen (at most `MAX_DEVICES` can go at once) and a ghost of a
     /// device nobody can name is worse than a tail that stops.
-    fn bury(&mut self, reverb: Reverb) {
+    fn bury(&mut self, reverb: Reverb, delay: Option<Delay>) {
         if let Some(free) = self.orphans.iter_mut().find(|slot| slot.is_none()) {
             let samples = (REVERB_DYING_MS * 0.001 * self.sample_rate).max(1.0);
             *free = Some(Orphan {
                 reverb,
+                delay,
                 gain: 1.0,
                 step: 1.0 / samples,
             });
         }
+    }
+
+    /// How many delay lines `Mixer::new` laid out: `MAX_DEVICES` for strips and `MAX_DEVICES` for the tails of devices that
+    /// go. The rack's global line joins them when the master's delay does.
+    pub fn delay_pool_len(&self) -> usize {
+        self.spares.len()
     }
 
     /// Render one block of the stereo bus: every device, panned and summed, under one linked ceiling.
@@ -376,13 +470,26 @@ impl Mixer {
             // Added before the ceiling, like every other sound on this bus.
             let mut wet_l = std::mem::take(&mut self.orphan_l);
             let mut wet_r = std::mem::take(&mut self.orphan_r);
+            let mut delay_l = std::mem::take(&mut self.orphan_delay_l);
+            let mut delay_r = std::mem::take(&mut self.orphan_delay_r);
             if self.orphans.iter().any(Option::is_some) {
-                // A dying reverb is fed silence: its device is gone, so nothing enters it and what leaves is its tail.
+                // A dying effect is fed silence: its device is gone, so nothing enters it and what leaves is its tail.
                 frame.fill(0.0);
                 for orphan in self.orphans.iter_mut().flatten() {
                     orphan
                         .reverb
                         .process(frame, &mut wet_l[..n], &mut wet_r[..n]);
+                    // Its delay rides the same fade: a throw already in the line is part of what the device left behind, and
+                    // the two die together because they were one device's sound.
+                    if let Some(delay) = orphan.delay.as_mut()
+                        && !delay.is_silent()
+                    {
+                        delay.process(frame, &mut delay_l[..n], &mut delay_r[..n]);
+                        for i in 0..n {
+                            wet_l[i] += delay_l[i];
+                            wet_r[i] += delay_r[i];
+                        }
+                    }
                     let mut gain = orphan.gain;
                     for i in 0..n {
                         lchunk[i] += wet_l[i] * gain;
@@ -394,6 +501,8 @@ impl Mixer {
             }
             self.orphan_l = wet_l;
             self.orphan_r = wet_r;
+            self.orphan_delay_l = delay_l;
+            self.orphan_delay_r = delay_r;
             // The master fader, after every return and before the ceiling: one gain over both channels.
             let master = master_volume(published.global.master.get());
             let master = if master == 0.0 {
@@ -414,7 +523,15 @@ impl Mixer {
         // A fading reverb that has reached zero is cleared: past the fade there is nothing, not a very small tail.
         for slot in self.orphans.iter_mut() {
             if slot.as_ref().is_some_and(|orphan| orphan.gain <= 0.0) {
-                *slot = None;
+                // The dying delay's line goes back into the pool rather than being dropped: it is the same megabyte the
+                // next device to join will take, and a `Vec` freed here would be an allocation's worth of work on the
+                // audio path the moment its memory is reused.
+                if let Some(orphan) = slot.take()
+                    && let Some(line) = orphan.delay
+                    && let Some(free) = self.spares.iter_mut().find(|entry| entry.is_none())
+                {
+                    *free = Some(line);
+                }
             }
         }
         // Published once per block, four relaxed stores: the panel applies the fall-off, so the ballistics cost the audio
@@ -500,6 +617,13 @@ impl Mixer {
                         // The strip's EQ, laid out with the slot: three biquads and no memory to speak of, but it belongs to
                         // the device so it moves with it.
                         eq: Eq::new(self.sample_rate),
+                        // The delay line, taken out of the pool `Mixer::new` laid out. This is a *move* — a few pointers —
+                        // where allocating one here would be a megabyte and a fifth inside the callback.
+                        delay: self.spares.iter_mut().find_map(Option::take),
+                        delay_send: Smooth::new(state.delay_send.get(), MUTE_MS, self.sample_rate),
+                        delay_in: vec![0.0; self.max_block],
+                        delay_l: vec![0.0; self.max_block],
+                        delay_r: vec![0.0; self.max_block],
                     }
                 }
             };
@@ -513,7 +637,7 @@ impl Mixer {
         // Whatever is left in `kept` has gone from the rack. A reverb whose device went does not stop dead: its tail moves to
         // the orphan pool, where its return fades over `REVERB_DYING_MS` while it keeps decaying, and is then dropped.
         for slot in kept.drain(..) {
-            self.bury(slot.reverb);
+            self.bury(slot.reverb, slot.delay);
         }
         self.slots = slots;
     }

@@ -1596,3 +1596,70 @@ fn a_default_console_is_the_instrument_it_was() {
         "a flat console must write the machine's own samples"
     );
 }
+
+#[test]
+fn the_delay_send_dies_with_the_mute() {
+    // Post-fader, post-mute: a muted strip feeds no echoes, and the tail already in the line keeps ringing until it decays.
+    let rack = rack_of(1);
+    let device = rack.device();
+    device.state.delay_on.store(true, Ordering::Relaxed);
+    device.state.delay_send.set(1.0);
+    rack.set_transport(Transport::Playing);
+    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
+    let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
+    let mut energy = 0.0f32;
+    for _ in 0..8 {
+        mixer.render(&mut l, &mut r);
+        energy += l.iter().map(|s| s * s).sum::<f32>();
+    }
+    assert!(peak_of(&l) > 0.01, "the strip has to sound first");
+
+    // And the echoes have to be *there*: without this, "no echoes after the mute" is also true of a delay that makes no
+    // echoes at all, which is how this test was green for nothing on its first run.
+    let shut = {
+        let rack = rack_of(1);
+        rack.device().state.delay_on.store(true, Ordering::Relaxed);
+        rack.device().state.delay_send.set(0.0);
+        rack.set_transport(Transport::Playing);
+        let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
+        let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
+        let mut energy = 0.0f32;
+        for _ in 0..8 {
+            mixer.render(&mut l, &mut r);
+            energy += l.iter().map(|s| s * s).sum::<f32>();
+        }
+        energy
+    };
+    assert!(
+        energy > shut * 1.2,
+        "the send has to put echoes in the mix: {energy} against {shut} with it shut"
+    );
+    device.state.set_mute(true);
+    for _ in 0..40 {
+        mixer.render(&mut l, &mut r);
+    }
+    let after_mute = peak_of(&l);
+    device.state.set_transport(Transport::Stopped);
+    for _ in 0..40 {
+        mixer.render(&mut l, &mut r);
+    }
+    assert!(
+        peak_of(&l) < after_mute * 0.01,
+        "a muted strip fed no echoes: {} after {}",
+        peak_of(&l),
+        after_mute
+    );
+}
+
+#[test]
+fn the_delay_pool_is_sized_once() {
+    // One line per slot and one more for every device that can go, so four strips can be throwing echoes while four others
+    // fade behind them: laid out at open, so a device joining a rack moves a line instead of allocating a megabyte and a
+    // fifth inside the callback. The rack's own global line joins this count with the master's delay — ruling T4a.
+    let rack = rack_of(1);
+    let mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
+    assert_eq!(
+        mixer.delay_pool_len(),
+        acid_app::device::MAX_DEVICES + acid_app::device::MAX_DEVICES
+    );
+}

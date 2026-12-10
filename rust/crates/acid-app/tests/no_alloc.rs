@@ -143,13 +143,19 @@ fn the_audio_path_never_allocates() {
         .expect("room for a second device");
     rack.set_transport(acid_app::device::Transport::Playing);
     rack.publish();
-    // Both reverbs running from the first measured block, with every send open: the strip reverbs' delay lines, the send and wet
-    // buffers, the global reverb and the orphan pass are all on the audio path, and a window with every reverb off would measure
-    // none of them. The transport is running, so each strip is genuinely feeding its send.
+    // Both reverbs, both EQs and both delays running from the first measured block, with every send open: the strip
+    // reverbs' delay lines, the EQs' biquads, the delay lines and the orphan pass are all on the audio path, and a window
+    // with the effects off would measure none of them. The transport is running, so each strip is genuinely feeding its
+    // sends. The rack's own delay joins this in the next task.
     for device in rack.devices() {
         device.state.reverb_on.store(true, Ordering::Relaxed);
         device.state.verb_send.set(1.0);
         device.state.global_send.set(1.0);
+        device.state.eq_on.store(true, Ordering::Relaxed);
+        device.state.eq_low.set(1.0);
+        device.state.eq_high.set(0.0);
+        device.state.delay_on.store(true, Ordering::Relaxed);
+        device.state.delay_send.set(1.0);
     }
     rack.global_arc().reverb_on.store(true, Ordering::Relaxed);
     let mut mixer = Mixer::new(48_000.0, 2, rack.bus(), false);

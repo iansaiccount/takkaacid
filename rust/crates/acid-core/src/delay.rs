@@ -132,6 +132,26 @@ pub fn affordable(line_seconds: f32) -> &'static [Division] {
     &Division::ALL[..count]
 }
 
+/// The division nearest `position` among `catalogue`, which is [`affordable`] of the line the delay has.
+///
+/// Rounded, not floored, so a `TIME` knob cannot rest between two detents — and the detents are the ones the line can play,
+/// so a shorter line means fewer positions rather than a stretch of travel that does nothing.
+pub fn nearest(position: f32, catalogue: &[Division]) -> Division {
+    let last = catalogue.len().saturating_sub(1);
+    let slot = (position.clamp(0.0, 1.0) * last as f32).round() as usize;
+    catalogue[slot.min(last)]
+}
+
+/// Where `division` sits on a `TIME` knob that offers `catalogue`: `0.0` is the shortest division, `1.0` the longest.
+///
+/// A division the catalogue does not offer is not reachable by the knob, and its place is the last detent the travel reaches
+/// — the catalogue is a prefix of [`Division::ALL`] ordered by length, so `index` clipped to the end is exactly that.
+pub fn position_of(division: Division, catalogue: &[Division]) -> f32 {
+    let last = catalogue.len().saturating_sub(1).max(1);
+    let slot = division.index().min(last);
+    slot as f32 / last as f32
+}
+
 /// A dub delay. See the module documentation for what it promises.
 pub struct Delay {
     sample_rate: f32,
