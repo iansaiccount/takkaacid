@@ -35,7 +35,7 @@ Three tables and the files: every gesture, the factory controller map, and the w
 | drag `GLB` | how much of it goes into the rack's shared reverb |
 | drag `DLY` | how much of it goes into its own delay |
 | drag `GDL` | how much of it goes into the rack's shared delay |
-| click `PRE` / `POST` | where the `VERB` send is taken: before the fader and the mute, or after them |
+| click `PRE` / `POST` | where **every** send from this strip is taken: before the fader and after the mute, or after both |
 | click `MUTE` | silence the strip without stopping it |
 | drag the master fader | the whole rack's output level |
 | click an `ON` key | switch that effect on or off; a reverb clears its tail, a delay fades it out |

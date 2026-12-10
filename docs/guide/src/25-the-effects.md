@@ -69,9 +69,15 @@ piling up. There is a fixed high-pass as well, so the echo never muddies the bas
 
 ### Where a delay send is taken
 
-Both delay sends — `DLY` on the strip and `GDL` into the rack's — are **always after the fader and after the mute**, and there
-is no `PRE`/`POST` pair for them. A dub echo follows the fader: pull a strip down and its repeats go with it, mute it and it
-throws nothing. The pair under the sends belongs to the reverb's send alone.
+Both delay sends — `DLY` on the strip and `GDL` into the rack's — are taken at **the strip's `PRE`/`POST` pair**, the same one
+the reverbs' sends are taken at. `PRE` is the throw: the echoes are fed from the strip before its fader, so you can pull the
+dry down — or hold it silent — and the repeats still arrive. `POST` is the ordinary send: the echo follows the fader down and
+goes with it.
+
+Either way the **mute takes it away**. A muted strip is a strip nobody hears, and it feeds nothing.
+
+A DAW would give each of the four sends its own switch, which is the honest shape; this strip has 34 pixels for four knobs, so
+one pair decides all four, and the wishlist carries the per-send version for the round that gives an effect its own slot.
 
 ### `ON` off fades
 
@@ -84,14 +90,11 @@ silence within a blink, and switching it back on cannot replay the tail it was h
 ## Where the effects sit
 
 ```
-machine ─► EQ ─► pre tap ──────────────► VERB send (when PRE)
-            │                                 │
-            └─► fader ─► mute ─┬─► meter (post-mute, pre-pan)
-                               ├─► VERB send (when POST) ─► strip reverb
-                               ├─► GLB send ──────────────► the rack's reverb
-                               ├─► DLY send ──────────────► strip delay
-                               ├─► GDL send ──────────────► the rack's delay
-                               └─► dry × pan
+machine ─► EQ ─┬─► mute ─┬──────────────► every send, when the pair says PRE
+               │         │                 (VERB, GLB, DLY, GDL)
+               │         ├─► meter (post-mute, pre-pan)
+               │         └─► fader ─┬────► every send, when it says POST
+               │                    └────► dry × pan
 ```
 
 and at the master:

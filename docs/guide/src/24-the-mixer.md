@@ -60,21 +60,23 @@ is completely wet, so there is no dry/wet control to hunt for:
 - **`DLY`** feeds the strip's **own delay**: the `DELAY` column's track row.
 - **`GDL`** feeds the **one shared** delay: the `DELAY` column's global row.
 
-The two rack sends are always taken after the fader and the mute: there is one of each, and two answers to "where does
-this go in" would be one too many. The two delay sends are taken there as well, always — see
-[`25-the-effects`](25-the-effects.md).
+All four are taken at the **same tap**, and the pair below the send row is what decides where that is — one switch for the
+strip, because the strip has room for one. (A DAW gives each send its own; that is the wishlist's, and
+[`25-the-effects`](25-the-effects.md) says why the face does not.)
 
 ### `PRE` and `POST`
 
-`PRE` and `POST` are **one switch drawn twice**: they say where the `VERB` send is taken. The delay sends have no such
-pair — they are always after the fader.
+`PRE` and `POST` are **one switch drawn twice**: they say where **every send this strip has** is taken — `VERB`, `GLB`,
+`DLY` and `GDL` alike.
 
-| The pair | The track send is taken |
+| The pair | Every send is taken |
 |---|---|
-| `POST` lit | after the fader and the mute — it follows the fader down, and it dies with the mute |
-| `PRE` lit | before the fader and the mute — the reverb keeps being fed while you pull the fader down, and while the strip is muted |
+| `POST` lit | after the fader and after the mute — a send follows the fader down, and it dies with the mute |
+| `PRE` lit | before the fader and **after** the mute — pulling the fader down leaves the send where it is; muting the strip takes it away |
 
-`PRE` is what a send *before* the fader means on any console: you can mute a machine and still let it feed its room.
+`PRE` is what a send *before the fader* means on a console: the fader is your hand on the channel, and a send taken before
+it does not move when you move that hand. The **mute** is not the fader — it is the switch that says this strip is silent
+— so it takes everything, `PRE` or `POST`. A muted strip feeds nothing.
 
 **Muting a strip stops it feeding a reverb; it does not empty one.** Its dry sound, both its sends and its meter go; the
 tail that is already in the room keeps ringing until it decays. If you want silence, `MUTE` is the control; if you want the

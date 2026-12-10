@@ -263,8 +263,10 @@ in this order, because each check assumes the one above it.
 8. **`FREE` keeps the knob.** With `TIME` on `1/4`, click `FREE` and then `SYNC` again. The knob must not jump: it keeps the
    position it had in both modes.
 9. **`PING` alternates.** Hold a throw with `PING` on: the first repeat is on one side and the next on the other.
-10. **A muted strip throws nothing.** With the throw ringing, press `MUTE`. The repeats stop arriving and what is already in the
-    line dies away; pull the fader down with the send open and the echoes go with it, because the delay send is after both.
+10. **The pair governs every send.** With a delay throw ringing and `PRE` lit, pull the strip's fader to nothing: the dry goes
+    silent and the repeats must still arrive — that is what a send before the fader is for. Now press `MUTE`: everything stops
+    being fed, the reverb's and the delay's, because a muted strip is a strip nobody hears. Flip to `POST` and repeat: the
+    echoes now follow the fader down. Check the rack's `GLB` and `GDL` the same way — all four sends move together.
 11. **`ON` off fades.** Switch a ringing delay off. It fades over a moment rather than chopping, and switching it back on does
     not replay what it was holding.
 12. **The two delay `ON`s are two delays.** `TRACK DELAY` off leaves the rack's delay ringing, and the reverse.

@@ -63,7 +63,9 @@ What would make this a failure even if it works:
 | **Where three effects go on a band that has room for two** | A: three columns, both rows each · B: two halves, EQ on the strip · C: a paged band, one effect at a time | **A.** B is impossible — the strip has no 3-knob space left without taking the meter's or shortening the fader. C gives each control more room and is the shape the picker wants, but loses seeing reverb and delay together, which is what the player asked for. A can become C later without moving a control: the pages would hide two of the three columns. |
 | **What the EQ is** | console 3-band, fixed frequencies · parametric, movable f and Q · a single tilt | **Console 3-band.** A mix's first EQ is broad strokes; parametric is nine knobs and a page per strip. The tilt is one knob and cannot fix a boxy mid. |
 | **What the delay is** | a synced echo bus (send) · an insert with dry/wet · a one-knob slapback | **A synced send**, dub-style: the send amount is the mix, as the reverbs are; time in divisions by default with a `FREE` key; feedback with a tone filter in the loop; ping-pong on the return. An insert would need a `MIX` knob and hide the dry inside the effect. |
-| **The delay send's routing** | pre/post the fader and mute, per send · always post | **Always post.** Dub echoes follow the fader — pull a strip down and its repeats go with it. A second `PRE`/`POST` pair for the second send would need two more keys in 34 px of strip. *My call; the cost is that a pre-fader delay throw is not available this round.* |
+| **The delay send's routing** | pre/post the fader and mute, per send · always post | **Always post**  *(**superseded by
+  [`03-the-send-tap`](03-the-send-tap.md)**, the player, 2026-12-10: both delay sends are taken at the strip's `PRE`/`POST`
+  pair.)* Dub echoes follow the fader — pull a strip down and its repeats go with it. A second `PRE`/`POST` pair for the second send would need two more keys in 34 px of strip. *My call; the cost is that a pre-fader delay throw is not available this round.* |
 | **Where the global EQ sits** | on each strip's sum, before the returns · after every return, before the master fader | **After every return, before the master fader**: it is the master's EQ, so it shapes the rooms and echoes too, and the fader and the ceiling stay the last things. *My call.* |
 
 ## The design
@@ -84,7 +86,8 @@ machine ─► EQ (3 bands) ─► pre tap ────────────�
 - **The EQ is at the top of the strip**, so everything downstream is EQ'd — the pre-fader reverb tap included. That is what a
   channel EQ is: the strip's own tone, before any of its routing.
 - **The two delay sends are always post-fader and post-mute**, so a muted strip feeds no echoes and an orphan-free silence is
-  silence.
+  silence. *(**Superseded by [`03-the-send-tap`](03-the-send-tap.md)**: they are taken at the strip's pair, and `PRE` is
+  before the fader but after the mute — so the second half of that sentence still holds and the first does not.)*
 - **The reverb's `PRE`/`POST` pair keeps its meaning** and governs the reverb send alone.
 
 ### The chain, at the master

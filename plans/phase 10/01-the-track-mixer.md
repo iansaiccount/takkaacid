@@ -97,7 +97,9 @@ master L/R sum + global wet L/R ─► master fader ─► linked limiter ─►
 - **The fader is the machine's `VOLUME`**: `param::master_volume(knob)` with a `param::Smooth` ramp, the same curve the knob has
   today, applied by the **mixer** (see *The engine change*). PAN does not touch it.
 - **The strip's chain has one order**: machine → pre tap → fader → mute → post taps → dry and meter. So a **`PRE`** track send is
-  taken before the fader *and* before the mute, and keeps feeding its reverb while the strip is muted — which is what pre-fader
+  taken before the fader *and* before the mute, and keeps feeding its reverb while the strip is muted — which *(**superseded
+  by [`03-the-send-tap`](../phase%2011/03-the-send-tap.md)**, the player, 2026-12-10: `PRE` is before the fader and after
+  the mute, so a muted strip feeds nothing. Read "and before the mute" below as retired.)* is what pre-fader
   means, and why the two are not the same question. Muting a strip silences its dry, its post-fader sends (the global one, and the
   track reverb when the switch says `POST`) and its meter; **the returns keep sounding whatever tail is already in the room**, because
   muting stops a strip feeding a reverb, it does not empty one. `24-the-mixer.md` says this in one sentence.
