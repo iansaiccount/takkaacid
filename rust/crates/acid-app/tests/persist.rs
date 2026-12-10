@@ -2000,7 +2000,40 @@ fn a_v14_file_loads_at_todays_sound_and_a_v15_mix_round_trips() {
     // a session written before this round really is. Every new field is absent, so every one loads at its default — flat bands,
     // both delays off, both sends shut.
     // Written again first: the leg above replaced the file with the version-14 shape, and this one starts from the bytes *this*
-    // build writes.
+    // build writes. The mix is **non-default on purpose**: the assertion below is that removing the effect fields leaves the
+    // defaults, and if a field were added later and not removed, its non-default value would be what is left and the leg would
+    // fail — which is the whole point of writing values rather than nothing.
+    written.devices[0].mix = acid_app::persist::Mix {
+        // The twelve this round added, and only those: every older field stays at its own default, because a version-15 file
+        // *has* them and the v14 leg above wrote them at default. A thirteenth effect field added later would keep its value
+        // here and the assertion below would fail, which is the point of putting values in rather than leaving them out.
+        global_delay_send: 0.5,
+        eq_on: true,
+        eq_low: 0.75,
+        eq_mid: 0.25,
+        eq_high: 0.5,
+        delay_send: 0.5,
+        delay_on: true,
+        delay_time: 0.25,
+        delay_free: true,
+        delay_feedback: 0.75,
+        delay_tone: 0.25,
+        delay_pingpong: true,
+        ..acid_app::persist::Mix::default()
+    };
+    written.global = acid_app::persist::GlobalMix {
+        eq_on: true,
+        eq_low: 0.5,
+        eq_mid: 0.75,
+        eq_high: 0.25,
+        delay_on: true,
+        delay_time: 0.75,
+        delay_free: true,
+        delay_feedback: 0.5,
+        delay_tone: 0.75,
+        delay_pingpong: true,
+        ..acid_app::persist::GlobalMix::default()
+    };
     save(dir.path(), &written).unwrap();
     let text = std::fs::read_to_string(dir.path().join("state.json")).unwrap();
     let mut v15: serde_json::Value = serde_json::from_str(&text).unwrap();
@@ -2045,7 +2078,7 @@ fn a_v14_file_loads_at_todays_sound_and_a_v15_mix_round_trips() {
     assert_eq!(
         upgraded.devices[0].mix,
         acid_app::persist::Mix::default(),
-        "flat bands, both delays off and both sends shut"
+        "flat bands, both delays off and both sends shut — and every field this build adds was one of the removed ones"
     );
     assert_eq!(upgraded.global, acid_app::persist::GlobalMix::default());
 
