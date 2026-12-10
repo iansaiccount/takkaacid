@@ -1,6 +1,7 @@
 pub mod analysis;
 pub mod bank;
 pub mod clock;
+pub mod delay;
 pub mod drive;
 pub mod drums;
 pub mod engine;

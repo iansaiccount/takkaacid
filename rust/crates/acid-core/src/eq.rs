@@ -35,7 +35,8 @@ pub const MAX_DB: f32 = 15.0;
 /// rail, which reads as a control being turned rather than as a switch.
 pub const MAX_STEP_DB_PER_BLOCK: f32 = 1.5;
 
-/// The block the slew is quoted against, in samples: what the mixer asks for at a time, and ten milliseconds at 48 kHz.
+/// The block the slew is quoted against, in samples: ten milliseconds at 48 kHz, which is a device buffer rather than
+/// the audio crate's `MAX_BLOCK` — that is only the bound on the mixer's scratch, not what a sound card asks for.
 ///
 /// The slew advances once per window of this many samples *however the calls are chopped*, so the same knob move takes the
 /// same time at any buffer size — a rate limit measured in calls would be twice as fast at 256 samples a call.

@@ -45,6 +45,14 @@ pub fn master_volume(k: f32) -> f32 {
     k.clamp(0.0, 1.0).powf(2.0)
 }
 
+/// How long a return takes to fade to silence when its effect is switched off or the device that owned it has gone, in
+/// milliseconds.
+///
+/// One number for every effect: the mixer fades a removed device's reverb with it, and [`crate::delay::Delay`] fades its
+/// own return with it when `ON` goes off, so "how long does a dying tail take" has one answer in the tree rather than two
+/// constants that can drift apart into a click.
+pub const DYING_MS: f32 = 50.0;
+
 /// Logarithmic interpolation between two positive bounds.
 fn log_map(k: f32, min: f32, max: f32) -> f32 {
     min * (max / min).powf(k.clamp(0.0, 1.0))
