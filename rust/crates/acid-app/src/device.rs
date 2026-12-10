@@ -11,6 +11,7 @@ use acid_core::timing::clamp_bpm;
 use arc_swap::ArcSwap;
 
 use acid_core::bank::PatternBank;
+use acid_core::delay::{Division, position_of};
 
 use crate::state::{AtomicF32, SharedState};
 
@@ -324,6 +325,21 @@ pub struct GlobalMix {
     pub reverb_size: AtomicF32,
     pub reverb_damp: AtomicF32,
     pub reverb_predelay: AtomicF32,
+    /// The rack's EQ: whether it is on, and its three gains as knob positions. It sits **after every return and before the
+    /// master fader**, so it is the master's tone and shapes the rooms and the echoes; the fader and the ceiling stay the
+    /// last things done to the mix.
+    pub eq_on: AtomicBool,
+    pub eq_low: AtomicF32,
+    pub eq_mid: AtomicF32,
+    pub eq_high: AtomicF32,
+    /// The rack's delay: every strip's post-fader `GDL` send is summed into this one line, as the strips' sends are summed
+    /// into the one global reverb. Its controls are its own; where a strip goes into it is not a per-strip question.
+    pub delay_on: AtomicBool,
+    pub delay_time: AtomicF32,
+    pub delay_free: AtomicBool,
+    pub delay_feedback: AtomicF32,
+    pub delay_tone: AtomicF32,
+    pub delay_pingpong: AtomicBool,
 }
 
 impl Default for GlobalMix {
@@ -335,6 +351,18 @@ impl Default for GlobalMix {
             reverb_size: AtomicF32::new(0.5),
             reverb_damp: AtomicF32::new(0.5),
             reverb_predelay: AtomicF32::new(0.0),
+            // Flat and off, like a strip's: the rack's EQ at the centre is a bypass, and a session that has never touched
+            // it is filtered by nothing. The delay is off and its send is zero, so the default rack makes no echoes.
+            eq_on: AtomicBool::new(false),
+            eq_low: AtomicF32::new(0.5),
+            eq_mid: AtomicF32::new(0.5),
+            eq_high: AtomicF32::new(0.5),
+            delay_on: AtomicBool::new(false),
+            delay_time: AtomicF32::new(position_of(Division::Quarter, &Division::ALL)),
+            delay_free: AtomicBool::new(false),
+            delay_feedback: AtomicF32::new(0.4),
+            delay_tone: AtomicF32::new(0.6),
+            delay_pingpong: AtomicBool::new(false),
         }
     }
 }

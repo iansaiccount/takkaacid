@@ -17,8 +17,21 @@ use acid_core::reverb::{Reverb, SILENCE};
 use arc_swap::ArcSwap;
 
 use super::renderer::AudioRenderer;
-use crate::device::{BusState, MAX_DEVICES, Transport};
+use crate::device::{BusState, GlobalMix, MAX_DEVICES, Transport};
 use crate::state::SharedState;
+/// The time a delay's `TIME` knob means, in seconds: a detent of the divisions the line can hold when it is synced, a free
+/// time when `FREE` is on. One function for a strip's delay and the rack's, so the two faces cannot disagree about what a
+/// position means.
+fn delay_seconds(knob: f32, free: bool, bpm: f32, line_seconds: f32) -> f32 {
+    if free {
+        acid_core::param::free_delay_seconds(knob)
+    } else {
+        // The detents are the divisions this line can actually hold, so a short (eco) line offers fewer and never promises
+        // a `1/2` it cannot play.
+        let catalogue = delay::affordable(line_seconds);
+        delay::nearest(knob, catalogue).seconds(bpm)
+    }
+}
 
 /// How fast a mute is a fade rather than a cut: the VOLUME knob's own ramp, so the two sound alike.
 const MUTE_MS: f32 = acid_core::param::VOLUME_MS;
@@ -77,6 +90,9 @@ struct Slot {
     /// The global reverb's send amount from this strip, ramped like the track send. There is one global reverb for the rack, so
     /// this buffer is the only per-strip thing about it: the sound is summed into the mixer's own `global_send`.
     global: Smooth,
+    /// The rack's delay's send amount from this strip, ramped like the other three. Same shape and same reason: one shared
+    /// line, one send per strip.
+    global_delay: Smooth,
     /// Whether this device is waiting to join a rack that is already playing. A waiting slot is not rendered at all, so its
     /// machine never starts, and it is released on the reference device's bar line — see [`Mixer::render`].
     waiting: bool,
@@ -115,6 +131,7 @@ fn render_slot(
     left: &mut [f32],
     right: &mut [f32],
     global_send: &mut [f32],
+    global_delay_send: &mut [f32],
 ) -> f32 {
     // Muting publishes nothing: the device's own atomic is read here, once per block.
     let target = if slot.state.is_muted() { 0.0 } else { 1.0 };
@@ -141,6 +158,7 @@ fn render_slot(
     let verb_pre = slot.state.verb_pre.load(Ordering::Relaxed);
     let send_knob = slot.state.verb_send.get();
     let global_knob = slot.state.global_send.get();
+    let global_delay_knob = slot.state.global_delay_send.get();
     slot.reverb.set(
         reverb_on,
         slot.state.reverb_size.get(),
@@ -206,8 +224,10 @@ fn render_slot(
         slot.send[i] = amount;
         // The global send is post-fader, always: there is one global reverb and one answer to where a strip goes into it.
         global_send[i] += dry * slot.global.process(global_knob);
-        // And so is the delay's: a dub echo follows the fader, and a muted strip throws nothing. There is no `PRE` for it.
+        // The delay's own send, post-fader and post-mute: a dub echo follows the fader, and a muted strip throws nothing.
         slot.delay_in[i] = dry * slot.delay_send.process(delay_knob);
+        // And the rack's delay's, post-fader like the other three: it goes into one line for the whole mix.
+        global_delay_send[i] += dry * slot.global_delay.process(global_delay_knob);
         left[i] += dry * left_gain;
         right[i] += dry * right_gain;
     }
@@ -289,6 +309,16 @@ pub struct Mixer {
     global_send: Vec<f32>,
     global_wet_l: Vec<f32>,
     global_wet_r: Vec<f32>,
+    /// The rack's own delay, the send every strip sums into, and the two buffers its return needs. One line for the whole
+    /// mix, like the one global reverb: a second strip in it is a louder echo, not a second delay.
+    global_delay: Delay,
+    global_delay_send: Vec<f32>,
+    global_delay_wet_l: Vec<f32>,
+    global_delay_wet_r: Vec<f32>,
+    /// The rack's EQ, one instance per side: the master is stereo where a strip is mono, so its three bands are two filters.
+    /// Applied after every return and before the master fader.
+    eq_l: Eq,
+    eq_r: Eq,
     /// The master fader's smoother: one gain over both channels, after every return.
     master_fader: Smooth,
     /// The orphan pass's two returns: the reverb's and the delay's, each a stereo pair laid out once at open.
@@ -336,6 +366,21 @@ impl Mixer {
             global_send: vec![0.0; max_block],
             global_wet_l: vec![0.0; max_block],
             global_wet_r: vec![0.0; max_block],
+            // The rack's delay, sized like the strips' — eco's shorter line applies here too, because it is the same switch.
+            global_delay: Delay::new(
+                sample_rate,
+                if eco {
+                    ECO_DELAY_SECONDS
+                } else {
+                    DELAY_SECONDS
+                },
+            ),
+            global_delay_send: vec![0.0; max_block],
+            global_delay_wet_l: vec![0.0; max_block],
+            global_delay_wet_r: vec![0.0; max_block],
+            // The rack's EQ: two instances, one per side, and a wire at the centre like a strip's.
+            eq_l: Eq::new(sample_rate),
+            eq_r: Eq::new(sample_rate),
             // Seeded where the bus's master fader is, like the strip faders: a mixer built for a session already at half master
             // must open at half, not ramp down to it over ten milliseconds.
             master_fader: Smooth::new(master_now, MUTE_MS, sample_rate),
@@ -377,10 +422,71 @@ impl Mixer {
         }
     }
 
-    /// How many delay lines `Mixer::new` laid out: `MAX_DEVICES` for strips and `MAX_DEVICES` for the tails of devices that
-    /// go. The rack's global line joins them when the master's delay does.
+    /// How many delay lines `Mixer::new` laid out: `MAX_DEVICES` for strips, `MAX_DEVICES` for the tails of devices that
+    /// go, and the rack's own global line. Nine at four devices — about 11 MB at 3.2 s a line, and none of it allocated
+    /// after this call.
     pub fn delay_pool_len(&self) -> usize {
-        self.spares.len()
+        // `spares` plus the one held for the whole rack.
+        self.spares.len() + 1
+    }
+
+    /// The rack's one delay: fed by every strip's post-fader `GDL` send, returned wide to both sides, after the strips and
+    /// before the master's EQ.
+    ///
+    /// Extracted from `render` so the frame still reads as the chain it is — AGENTS.md's rule 12.
+    fn render_global_delay(
+        &mut self,
+        global: &GlobalMix,
+        bpm: f32,
+        send: &mut [f32],
+        left: &mut [f32],
+        right: &mut [f32],
+    ) {
+        let n = send.len().min(left.len()).min(right.len());
+        let on = global.delay_on.load(Ordering::Relaxed);
+        let seconds = delay_seconds(
+            global.delay_time.get(),
+            global.delay_free.load(Ordering::Relaxed),
+            bpm,
+            self.global_delay.max_seconds(),
+        );
+        self.global_delay.set(
+            on,
+            seconds,
+            global.delay_feedback.get(),
+            global.delay_tone.get(),
+            global.delay_pingpong.load(Ordering::Relaxed),
+        );
+        if !on && self.global_delay.is_silent() {
+            return;
+        }
+        let mut wet_l = std::mem::take(&mut self.global_delay_wet_l);
+        let mut wet_r = std::mem::take(&mut self.global_delay_wet_r);
+        self.global_delay
+            .process(&send[..n], &mut wet_l[..n], &mut wet_r[..n]);
+        for i in 0..n {
+            left[i] += wet_l[i];
+            right[i] += wet_r[i];
+        }
+        self.global_delay_wet_l = wet_l;
+        self.global_delay_wet_r = wet_r;
+    }
+
+    /// The rack's EQ, one instance per side, after every return and before the master fader.
+    ///
+    /// Where it sits is the whole difference between a master EQ and a fifth strip EQ: here it shapes the rooms and the
+    /// echoes as well as the strips, and the fader and the ceiling stay the last things done to the mix.
+    fn render_master_eq(&mut self, global: &GlobalMix, left: &mut [f32], right: &mut [f32]) {
+        let knobs = [
+            global.eq_low.get(),
+            global.eq_mid.get(),
+            global.eq_high.get(),
+        ];
+        let on = global.eq_on.load(Ordering::Relaxed);
+        self.eq_l.set(on, knobs);
+        self.eq_r.set(on, knobs);
+        self.eq_l.process(left);
+        self.eq_r.process(right);
     }
 
     /// Render one block of the stereo bus: every device, panned and summed, under one linked ceiling.
@@ -409,10 +515,20 @@ impl Mixer {
             // `self` for the same reason `scratch` is: the loop calls `&mut self` methods while it writes here.
             let mut global_send = std::mem::take(&mut self.global_send);
             global_send[..n].fill(0.0);
+            // And the rack's delay's send, summed the same way and fed to its one line after the strips.
+            let mut global_delay_send = std::mem::take(&mut self.global_delay_send);
+            global_delay_send[..n].fill(0.0);
             // The reference device renders first. Every playing device is in step with it, so its bar line is the rack's, and
             // a device waiting to join is released on it — in this same block, on the sample the bar turned.
             if let Some((reference, rest)) = self.slots.split_first_mut() {
-                let peak = render_slot(reference, frame, lchunk, rchunk, &mut global_send[..n]);
+                let peak = render_slot(
+                    reference,
+                    frame,
+                    lchunk,
+                    rchunk,
+                    &mut global_send[..n],
+                    &mut global_delay_send[..n],
+                );
                 if let Some(held) = self.peaks.first_mut() {
                     *held = held.max(peak);
                 }
@@ -428,7 +544,14 @@ impl Mixer {
                             None => continue,
                         }
                     }
-                    let peak = render_slot(slot, frame, lchunk, rchunk, &mut global_send[..n]);
+                    let peak = render_slot(
+                        slot,
+                        frame,
+                        lchunk,
+                        rchunk,
+                        &mut global_send[..n],
+                        &mut global_delay_send[..n],
+                    );
                     if let Some(held) = self.peaks.get_mut(index + 1) {
                         *held = held.max(peak);
                     }
@@ -466,6 +589,21 @@ impl Mixer {
                 self.global_wet_r = wet_r;
             }
             self.global_send = global_send;
+            // The rack's own delay, fed by every strip's `GDL` send: one line, so a second strip in it is a louder echo
+            // rather than a second effect. Every engine follows the rack's own tempo cell, so the first device's is the
+            // rack's; a rack cannot be emptied, so `DEFAULT_BPM` is only the mixer-rendering-nothing fallback.
+            let bpm = published
+                .slots
+                .first()
+                .map_or(crate::state::DEFAULT_BPM, |state| state.tempo_bpm.get());
+            self.render_global_delay(
+                &published.global,
+                bpm,
+                &mut global_delay_send[..n],
+                lchunk,
+                rchunk,
+            );
+            self.global_delay_send = global_delay_send;
             // The tails of reverbs whose devices have gone: they keep decaying, and their return fades to zero over 50 ms.
             // Added before the ceiling, like every other sound on this bus.
             let mut wet_l = std::mem::take(&mut self.orphan_l);
@@ -503,6 +641,9 @@ impl Mixer {
             self.orphan_r = wet_r;
             self.orphan_delay_l = delay_l;
             self.orphan_delay_r = delay_r;
+            // The rack's tone, after every return and before the fader: the last thing that shapes the mix before it is
+            // brought to level and held under the ceiling.
+            self.render_master_eq(&published.global, lchunk, rchunk);
             // The master fader, after every return and before the ceiling: one gain over both channels.
             let master = master_volume(published.global.master.get());
             let master = if master == 0.0 {
@@ -613,6 +754,11 @@ impl Mixer {
                         wet_l: vec![0.0; self.max_block],
                         wet_r: vec![0.0; self.max_block],
                         global: Smooth::new(state.global_send.get(), MUTE_MS, self.sample_rate),
+                        global_delay: Smooth::new(
+                            state.global_delay_send.get(),
+                            MUTE_MS,
+                            self.sample_rate,
+                        ),
                         waiting,
                         // The strip's EQ, laid out with the slot: three biquads and no memory to speak of, but it belongs to
                         // the device so it moves with it.

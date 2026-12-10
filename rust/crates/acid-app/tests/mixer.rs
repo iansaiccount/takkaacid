@@ -1653,13 +1653,134 @@ fn the_delay_send_dies_with_the_mute() {
 
 #[test]
 fn the_delay_pool_is_sized_once() {
-    // One line per slot and one more for every device that can go, so four strips can be throwing echoes while four others
-    // fade behind them: laid out at open, so a device joining a rack moves a line instead of allocating a megabyte and a
-    // fifth inside the callback. The rack's own global line joins this count with the master's delay — ruling T4a.
+    // One line per slot, one for the rack's own delay, and one for every device that can go — so four strips can be
+    // throwing echoes while four others fade behind them. All of it laid out at open, so a device joining a rack moves a
+    // line instead of allocating a megabyte and a fifth inside the callback.
     let rack = rack_of(1);
     let mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
     assert_eq!(
         mixer.delay_pool_len(),
-        acid_app::device::MAX_DEVICES + acid_app::device::MAX_DEVICES
+        acid_app::device::MAX_DEVICES + 1 + acid_app::device::MAX_DEVICES
     );
+}
+
+/// The tail a rack leaves behind: eight blocks playing, then a stopped transport and two blocks for it to ring, and the
+/// peak of that last block.
+fn tail_of(rack: &Rack) -> f32 {
+    rack.set_transport(Transport::Playing);
+    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
+    let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
+    for _ in 0..8 {
+        mixer.render(&mut l, &mut r);
+    }
+    rack.set_transport(Transport::Stopped);
+    mixer.render(&mut l, &mut r);
+    mixer.render(&mut l, &mut r);
+    peak_of(&l)
+}
+
+#[test]
+fn the_global_eq_sits_after_the_returns() {
+    // The master's EQ is after **every** return, the rack's own reverb included — that is what makes it the master's tone
+    // rather than a fifth strip EQ. The strip's reverb is off and the transport is stopped, so what is measured once the
+    // machine's own decay has gone is the rack's return and nothing else; an EQ in front of that return could not move it.
+    let tail_energy = |shelf: f32| -> f32 {
+        let rack = rack_of(1);
+        let device = rack.device();
+        device.state.global_send.set(1.0);
+        let global = rack.global_arc();
+        global.reverb_on.store(true, Ordering::Relaxed);
+        global.reverb_size.set(0.95);
+        global.eq_on.store(true, Ordering::Relaxed);
+        global.eq_low.set(shelf);
+        rack.set_transport(Transport::Playing);
+        let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
+        let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
+        for _ in 0..8 {
+            mixer.render(&mut l, &mut r);
+        }
+        rack.set_transport(Transport::Stopped);
+        let mut energy = 0.0f32;
+        for _ in 0..40 {
+            mixer.render(&mut l, &mut r);
+            energy += l.iter().map(|s| s * s).sum::<f32>();
+        }
+        energy
+    };
+    let up = tail_energy(1.0);
+    let flat = tail_energy(0.5);
+    assert!(
+        flat > 1e-2,
+        "the return has to sound before a ratio means anything: {flat}"
+    );
+    assert!(
+        up > flat * 1.2,
+        "the master's shelf must reach the returns: {up} against {flat}"
+    );
+}
+
+#[test]
+fn a_global_send_puts_every_strip_into_one_shared_delay() {
+    // One line for the rack, fed by every strip's post-fader send: two strips' echoes are the sum, so the tail is louder
+    // than one strip's on the same line.
+    let with = |devices: usize| -> f32 {
+        let rack = rack_of(devices);
+        let global = rack.global_arc();
+        global.delay_on.store(true, Ordering::Relaxed);
+        // A knob position, not a time: `0.2` is near the short end of the division catalogue.
+        global.delay_time.set(0.2);
+        global.delay_feedback.set(0.6);
+        for device in rack.devices() {
+            device.state.global_delay_send.set(1.0);
+        }
+        tail_of(&rack)
+    };
+    let two = with(2);
+    let one = with(1);
+    assert!(
+        one > 1e-4,
+        "one strip's throw has to sound before two can be compared: {one}"
+    );
+    assert!(
+        two > one * 1.4,
+        "two strips feed one line, so the echo is the sum: {two} against {one}"
+    );
+}
+
+#[test]
+fn a_removed_devices_delay_fades_in_fifty_ms_without_a_click() {
+    // The shape of phase 10's reverb test: two devices, the first faded to nothing so its dry cannot be what the boundary
+    // measures, the second throwing echoes. Remove the throwing one and the tail must not jump, and must be gone after it.
+    let mut rack = rack_of(2);
+    rack.devices()[0].state.volume.set(0.0);
+    let ringing = Arc::clone(&rack.devices()[1].state);
+    ringing.delay_on.store(true, Ordering::Relaxed);
+    ringing.delay_send.set(1.0);
+    ringing.delay_time.set(0.5);
+    rack.set_transport(Transport::Playing);
+    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
+    let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
+    for _ in 0..8 {
+        mixer.render(&mut l, &mut r);
+    }
+    let before = peak_of(&l);
+    assert!(before > 0.01, "the second device has to be throwing");
+    rack.remove(1).expect("the rack keeps one device");
+    mixer.render(&mut l, &mut r);
+    let during = peak_of(&l);
+    // The line moved rather than being dropped: the block after the removal still carries the echoes fading, which is what
+    // makes this a removal and not a cut. Measured at 0.37 of `before`, so the floor is a fifth of that.
+    assert!(
+        during > before * 0.05,
+        "the tail must survive the removal: {during} against {before}"
+    );
+    // And it does not jump on the way: the removal is a ramp, not a chop.
+    assert!(
+        during <= before * 1.5,
+        "the removal jumped the tail: {during} against {before}"
+    );
+    for _ in 0..40 {
+        mixer.render(&mut l, &mut r);
+    }
+    assert_eq!(peak_of(&l), 0.0, "and past the fade there is nothing");
 }

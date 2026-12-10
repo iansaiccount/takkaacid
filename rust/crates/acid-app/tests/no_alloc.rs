@@ -156,8 +156,14 @@ fn the_audio_path_never_allocates() {
         device.state.eq_high.set(0.0);
         device.state.delay_on.store(true, Ordering::Relaxed);
         device.state.delay_send.set(1.0);
+        device.state.global_delay_send.set(1.0);
+        // And the rack's own delay, with the master's EQ engaged, so the second line and the two master biquads are in the
+        // window as well.
+        rack.global_arc().reverb_on.store(true, Ordering::Relaxed);
+        rack.global_arc().delay_on.store(true, Ordering::Relaxed);
+        rack.global_arc().eq_on.store(true, Ordering::Relaxed);
+        rack.global_arc().eq_mid.set(1.0);
     }
-    rack.global_arc().reverb_on.store(true, Ordering::Relaxed);
     let mut mixer = Mixer::new(48_000.0, 2, rack.bus(), false);
     let mut mix = vec![0.0f32; 2_048];
     let mut mix_r = vec![0.0f32; 2_048];

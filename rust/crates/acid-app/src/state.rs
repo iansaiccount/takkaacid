@@ -200,6 +200,9 @@ pub struct SharedState {
     pub delay_feedback: AtomicF32,
     pub delay_tone: AtomicF32,
     pub delay_pingpong: AtomicBool,
+    /// How much of this strip, post fader, goes into the **rack's** delay. Post-fader always, for the same reason the global
+    /// reverb's send is: there is one shared line and one answer to where a strip goes into it.
+    pub global_delay_send: AtomicF32,
     /// Frequency of the note a MIDI keyboard is holding, in Hz.
     pub midi_hz: AtomicF32,
     /// True while a MIDI note is held.
@@ -325,6 +328,7 @@ impl SharedState {
             delay_feedback: AtomicF32::new(0.4),
             delay_tone: AtomicF32::new(0.6),
             delay_pingpong: AtomicBool::new(false),
+            global_delay_send: AtomicF32::new(0.0),
             pattern: ArcSwap::from_pointee(Pattern::empty()),
             kit: ArcSwap::from(kit),
             drum_mute,
