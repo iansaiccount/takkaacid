@@ -93,14 +93,15 @@ catalogue! {
     Step => Tip { title: "STEP", what: "Key down writes the selected step, key up walks to the next one.", shortcut: None },
     Mix => Tip { title: "MIX", what: "Swaps the knobs, the performance row and the step keys for the console: four strips and a master.", shortcut: None },
     MixFader => Tip { title: "MIX FADER", what: "The machine's own VOLUME, seen from the console: drag up for louder, down for quieter.", shortcut: None },
-    MixMute => Tip { title: "MIX MUTE", what: "Silences this strip. A muted strip stops feeding its reverb; the tail already in the room keeps ringing.", shortcut: None },
-    /// The mixer's own controls. The two send knobs, the tap they are taken at, and the two reverb sections: nine entries for
-    /// the console's fourteen controls, because a row of three knobs and its `ON` key are one section with one explanation.
+    MixMute => Tip { title: "MIX MUTE", what: "Silences this strip. A muted strip stops feeding its slots; the tail already in the room keeps ringing.", shortcut: None },
+    /// The mixer's own controls: one entry per section — the four sends, the tap they are taken at, the two slots and the heading
+    /// that opens the picker, the delay's two keys, the two EQs and the master — because a row of three knobs and its `ON` key are
+    /// one section with one explanation.
     MixPan => Tip { title: "MIX PAN", what: "Where this strip sits in the image: left, centre or right. Centre is unity in both channels, so a song that never moved it sounds as it did.", shortcut: None },
-    MixVerbSend => Tip { title: "TRK1 SEND", what: "How much of this strip goes into its own reverb. The reverb is fully wet, so this knob is the mix.", shortcut: None },
-    MixGlobalSend => Tip { title: "GLB1 SEND", what: "How much of this strip goes into the rack's shared reverb, taken where the strip's PRE/POST says.", shortcut: None },
-    MixSendDelay => Tip { title: "TRK2 SEND", what: "How much of this strip goes into its own delay, taken where the strip's PRE/POST says. The delay is fully wet, so this knob is the mix.", shortcut: None },
-    MixSendDelayGlobal => Tip { title: "GLB2 SEND", what: "How much of this strip goes into the rack's shared delay, taken where the strip's PRE/POST says.", shortcut: None },
+    MixVerbSend => Tip { title: "TRK1 SEND", what: "How much of this strip goes into its own first slot. Whatever is there is fully wet, so this knob is the mix.", shortcut: None },
+    MixGlobalSend => Tip { title: "GLB1 SEND", what: "How much of this strip goes into the rack's shared first slot, taken where the strip's PRE/POST says.", shortcut: None },
+    MixSendDelay => Tip { title: "TRK2 SEND", what: "How much of this strip goes into its own second slot, taken where the strip's PRE/POST says. Whatever is there is fully wet, so this knob is the mix.", shortcut: None },
+    MixSendDelayGlobal => Tip { title: "GLB2 SEND", what: "How much of this strip goes into the rack's shared second slot, taken where the strip's PRE/POST says.", shortcut: None },
     MixSendsPre => Tip { title: "MIX PRE/POST", what: "Where every send from this strip is taken. PRE is before the fader and after the mute, so a fader move leaves the sends where they are; POST follows the fader and the mute. Either way a muted strip feeds nothing.", shortcut: None },
     Eco => Tip { title: "ECO", what: "Runs the console on shorter delay lines: two seconds instead of three and a fifth, about four megabytes less, and the longest synced divisions are not offered because the line cannot hold them.", shortcut: None },
     MixTrackSlots => Tip { title: "TRACK EFFECTS", what: "The selected strip's two effects. Each heading chooses what its slot is, and the row's three knobs and two keys are that effect's; a knob keeps its position when the kind changes, and the old tail is cut.", shortcut: None },

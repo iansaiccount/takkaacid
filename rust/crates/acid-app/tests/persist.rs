@@ -1255,25 +1255,27 @@ fn a_saved_device(number: usize, name: &str, kind: &str) -> SavedDevice {
         kit: (kind == "DRUMS").then(|| "808".to_string()),
         mix: acid_app::persist::Mix {
             pan: -0.25 * number as f32,
-            verb_send: 0.15 * number as f32,
-            global_send: 0.35,
+            slots: [
+                SavedSlot {
+                    kind: EffectKind::Chorus.index() as u8,
+                    on: true,
+                    knobs: [0.2 + 0.1 * number as f32, 0.5, 0.8],
+                    switches: [true, false],
+                },
+                SavedSlot {
+                    kind: EffectKind::Drive.index() as u8,
+                    on: number.is_multiple_of(2),
+                    knobs: [0.7, 0.3, 0.6],
+                    switches: [false, true],
+                },
+            ],
+            sends: [0.15 * number as f32, 0.4],
+            global_sends: [0.35, 0.2],
             sends_pre: number.is_multiple_of(2),
-            reverb_on: true,
-            reverb_size: 0.65,
-            reverb_damp: 0.35,
-            reverb_predelay: 0.05 * number as f32,
             eq_on: true,
             eq_low: 0.7,
             eq_mid: 0.3,
             eq_high: 0.9,
-            delay_send: 0.4,
-            global_delay_send: 0.2,
-            delay_on: true,
-            delay_time: 0.35,
-            delay_free: true,
-            delay_feedback: 0.55,
-            delay_tone: 0.25,
-            delay_pingpong: true,
             ..acid_app::persist::Mix::default()
         },
     }
@@ -2517,5 +2519,35 @@ fn the_slots_survive_a_round_trip() {
     assert_eq!(
         opened.devices[0].mix.global_sends,
         state.devices[0].mix.global_sends
+    );
+}
+
+#[test]
+fn a_slot_kind_past_the_catalogue_lands_on_that_rows_own_kind() {
+    // A hand-edited or corrupted document may hold any byte. `EffectKind::from_index` clamps a 200 to the last kind, but the row
+    // it is on decides the repair: slot 1 is a room's row and slot 2 an echo's, so a wild byte cannot silently turn a strip's room
+    // into a crusher. The repaired index is written back, so the next save is honest about what is playing.
+    let mut state = SavedState::default();
+    state.devices = vec![SavedDevice::from_mirror(&state)];
+    let mut document = serde_json::to_value(&state).expect("the default session serialises");
+    document["devices"][0]["mix"]["slots"][0]["kind"] = serde_json::json!(200);
+    document["devices"][0]["mix"]["slots"][1]["kind"] = serde_json::json!(200);
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("state.json"),
+        serde_json::to_vec(&document).unwrap(),
+    )
+    .unwrap();
+
+    let opened = load_or_default(dir.path());
+    assert_eq!(
+        opened.devices[0].mix.slots[0].kind,
+        EffectKind::Reverb.index() as u8,
+        "slot 1's row is a room"
+    );
+    assert_eq!(
+        opened.devices[0].mix.slots[1].kind,
+        EffectKind::Delay.index() as u8,
+        "and slot 2's is an echo"
     );
 }

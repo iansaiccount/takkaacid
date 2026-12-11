@@ -48,25 +48,27 @@ fn a_saved_device(
         // A mix a default would not produce, so a recall that dropped it is caught rather than hidden by the defaults.
         mix: persist::Mix {
             pan: -0.5 * number as f32,
-            verb_send: 0.1 * number as f32,
-            global_send: 0.05 * number as f32,
+            slots: [
+                acid_app::persist::SavedSlot {
+                    kind: acid_app::effects::EffectKind::Phaser.index() as u8,
+                    on: true,
+                    knobs: [0.1 * number as f32, 0.4, 0.6],
+                    switches: [true, false],
+                },
+                acid_app::persist::SavedSlot {
+                    kind: acid_app::effects::EffectKind::Crush.index() as u8,
+                    on: number == 1,
+                    knobs: [0.9, 0.2, 0.5],
+                    switches: [false, true],
+                },
+            ],
+            sends: [0.1 * number as f32, 0.25],
+            global_sends: [0.05 * number as f32, 0.3],
             sends_pre: number == 2,
-            reverb_on: true,
-            reverb_size: 0.6,
-            reverb_damp: 0.3,
-            reverb_predelay: 0.2,
             eq_on: true,
             eq_low: 0.6,
             eq_mid: 0.4,
             eq_high: 0.8,
-            delay_send: 0.5,
-            global_delay_send: 0.3,
-            delay_on: true,
-            delay_time: 0.25,
-            delay_free: false,
-            delay_feedback: 0.6,
-            delay_tone: 0.4,
-            delay_pingpong: true,
             ..acid_app::persist::Mix::default()
         },
     }

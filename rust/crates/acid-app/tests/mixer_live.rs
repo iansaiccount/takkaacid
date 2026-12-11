@@ -1374,3 +1374,83 @@ fn the_effect_pickers_rows_say_what_each_kind_is() {
         "and it names the kind it sets: {tip:?}"
     );
 }
+
+#[test]
+fn two_columns_of_one_kind_keep_their_own_controls() {
+    // The picker makes two columns of one kind reachable, and an `egui::Id` is how egui routes a click and a drag: two columns
+    // whose rows share their ids are one control drawn twice — the later column owns the pointer, and a drag on it writes *both*
+    // slots. Before the picker the column determined the painter, so the ids were unique by construction.
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = PanelState {
+        mixer: true,
+        states: vec![Arc::clone(&shared)],
+        ..PanelState::default()
+    };
+    shared.slots[1].set_kind(EffectKind::Reverb); // both columns are rooms
+    shared.slots[0].set_knob(0, 0.5);
+    shared.slots[1].set_knob(0, 0.5);
+    let band = ui::mixer_panel::band_rects(upper_band());
+    let column = |index: usize| ui::mixer_panel::Column::Slot(index).index();
+    drag_knob(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        band.columns[column(1)][0].knobs[0].center(),
+        -20.0,
+    );
+    assert!(
+        shared.slots[1].knob(0) > 0.5,
+        "the second column's knob must turn"
+    );
+    assert_eq!(
+        shared.slots[0].knob(0),
+        0.5,
+        "and the first column's must not move with it"
+    );
+
+    // The same for a key: a click on the first column's `ON` must not also switch the second on.
+    shared.slots[0].set_on(false);
+    shared.slots[1].set_on(false);
+    common::click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        band.columns[column(0)][0].on.center(),
+        Modifiers::NONE,
+    );
+    assert!(shared.slots[0].is_on(), "the first column's ON");
+    assert!(!shared.slots[1].is_on(), "and not the second's");
+}
+
+#[test]
+fn the_effect_picker_lands_inside_the_smallest_window() {
+    // The card is taller than the band it opens over, and at 0.65× the panel is 637 × 436. The help card has a test for this and
+    // the picker did not: a modal whose rows fall outside the window is a card a player cannot answer.
+    let scale = 0.65;
+    let small = eframe::egui::Rect::from_min_size(
+        Pos2::ZERO,
+        eframe::egui::vec2(
+            ui::theme::DESIGN_SIZE.x * scale,
+            ui::theme::DESIGN_SIZE.y * scale,
+        ),
+    );
+    let s = ui::layout::scale(small);
+    let areas = layout::mixer_areas(layout::layout(small).knobs.area);
+    let card = ui::effect_picker::picker_rect(areas.band, s);
+    assert!(
+        small.contains_rect(card),
+        "the card must fit the window it draws in: {card:?} in {small:?}"
+    );
+    let rows = ui::effect_picker::picker_rows(card, s);
+    assert_eq!(rows.kinds.len(), EffectKind::ALL.len());
+    for row in &rows.kinds {
+        assert!(
+            card.contains_rect(*row) && row.height() > 4.0,
+            "every row must be inside the card and tall enough to hit: {row:?}"
+        );
+    }
+    assert!(card.contains_rect(rows.close), "and so must CLOSE");
+}

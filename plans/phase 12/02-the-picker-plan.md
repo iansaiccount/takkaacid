@@ -891,5 +891,46 @@ git commit -m "feat(panel): every slot has its words, and Tab swaps the face"
   `A rack slot does not feed another` (was "effect") — the facts are the same. **The third finding, at the end:** the guide's own
   pins caught three sentences the rewrite had dropped (`mute takes it away`, the rack-return rule, and the old band names), which is
   what the pin list is for.
-- **All nine tasks are done.** The branch is `phase-12-picker` stacked on `phase-11-effects`; the branch review at the pull request is
-  the next step (`AGENTS.md`).
+- **All nine tasks are done.** The branch is `phase-12-picker` stacked on `phase-11-effects`.
+
+### The branch review (AGENTS.md, at the pull request)
+
+A fresh subagent reviewed the whole branch (`917f01c..d1bbb3e`) against this plan, the design and `AGENTS.md`. It found the plans
+faithful and no convention broken in the catalogue/id/alloc/save-file rules, and it blocked on two interaction bugs in the round's
+own feature. **Every finding was fixed on the branch, each with a test that failed first:**
+
+- **Two columns of one kind shared every `egui::Id`** — the heading included the column, the rows did not, and the picker is what
+  makes two columns of one kind reachable. A drag on the second column wrote *both* slots and the first column's controls were inert.
+  Fixed by threading the slot through the three row painters and into every row id. `two_columns_of_one_kind_keep_their_own_controls`
+  (live) RED→GREEN: slot 0 had followed slot 1's drag to 0.857, now it stays at 0.5.
+- **`Ctrl`+digit while the picker was open re-pointed it at another strip** — a `TRACK` row belongs to the *selected* strip, so the
+  card's title went on naming strip 1 while a click wrote strip 2's slot. Fixed in the same rung that closes the device card.
+  `a_ctrl_digit_closes_the_effect_picker_rather_than_retargeting_it` RED→GREEN.
+- **A switched-off delay was *cut*, not faded** — `render_slot` skipped any slot whose `ON` was off, so the delay's own 50 ms fade
+  never ran. The comment above the gate and the page this round rewrote both claimed the fade. Fixed by dropping the `!on` term (every
+  other kind clears itself in `set` and is skipped by `is_silent` instead).
+  `a_delay_switched_off_fades_its_return_rather_than_cutting_it` RED→GREEN.
+- **`==` on a catalogue enum** (`engine.kind() == EffectKind::Delay`) became `Engine::is_delay()`, written out as a `match`.
+- **The send tips still named kinds** under slot captions (`TRK1` “its own reverb”) — now “its own first slot”; `MIX MUTE` likewise.
+- **`BandRects.columns` was `[[…; 2]; 3]` beside a catalogue** whose doc invited a fourth column: it is `Column::ALL.len()` and
+  `std::array::from_fn` now, so the positional `row(0..2, …)` calls are gone too.
+- **“slot 1 a room, slot 2 an echo” was written six times**: one `EffectKind::DEFAULT_SLOTS`, read by `state`, `device`, both
+  `persist` defaults and the corrupt-kind repair.
+- **Two fixtures set legacy fields nothing reads** (`skip_serializing`, and only folded for `version < 17`), so they looked like
+  coverage without being it: `a_saved_device` and `rack_recall`'s now set `slots`/`sends`/`global_sends`.
+- **Two missing tests added**: a slot kind past the catalogue lands on that row's own kind (the repair was already right — it is now
+  pinned), and the picker card is inside the window at 0.65× with every row hittable.
+
+Two spec departures the reviewer could not find ledgered, recorded here: **(a)** the design asked for twelve per-(kind, row) tips;
+this ships one tip per section, one for the heading that opens the picker and one for its rows — departure 1 in this Progress plus
+Task 8's ruling; **(b)** the spec said a kind index past the catalogue “clamps to the last”, and `from_index` does — but
+`sanitize_slot` repairs to **that row's own kind** instead, which is the safer reading (a corrupt byte cannot turn a strip's room
+into a crusher) and is what `a_slot_kind_past_the_catalogue_lands_on_that_rows_own_kind` pins.
+
+**The four launch positions**, as promised by this plan's first ruling, each chosen so a fresh pick is audible and not extreme:
+`CHORUS` `[0.35, 0.5, 0.7]` (a slow drift at half depth, bright), `DRIVE` `[0.35, 0.7, 0.15]` (a third into the clip, a little bias),
+`PHASER` `[0.3, 0.5, 0.35]` (a slow swoosh, the whistle left to the player), `CRUSH` `[0.65, 0.0, 0.9]` (twelve bits, no hold, a gentle
+tone). They live in `EffectKind::launch`, which is also the file's `SavedSlot` default.
+
+No finding was deferred and no ruling was overturned. Gates after the fix pass: 92 test binaries green, `clippy -D warnings` clean,
+`cargo fmt --check` clean, `./docs/guide/check.sh` → `guide: ok`.

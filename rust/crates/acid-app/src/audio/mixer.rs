@@ -90,6 +90,19 @@ impl Engine {
         }
     }
 
+    /// Whether this engine holds a delay — the one kind whose line has to go back to the pool when the slot changes. A `match`
+    /// written out, not a comparison: a seventh kind has to decide here.
+    fn is_delay(&self) -> bool {
+        match self {
+            Engine::Reverb(_) => false,
+            Engine::Delay(_) => true,
+            Engine::Chorus(_) => false,
+            Engine::Drive(_) => false,
+            Engine::Phaser(_) => false,
+            Engine::Crush(_) => false,
+        }
+    }
+
     /// Read the slot's five controls and hand them to the engine. Called once a block, before the engine is fed, so an effect
     /// switched off in this block is already cleared rather than dumping the tail it was holding.
     fn set(&mut self, slot: &EffectSlot, bpm: f32) {
@@ -378,16 +391,17 @@ fn render_slot(
         left[i] += dry * left_gain;
         right[i] += dry * right_gain;
     }
-    // The returns, in slot order. An effect that is off, or whose send is shut and whose tail has died, is not run at all —
-    // which is what keeps an effect that is doing nothing from costing anything. A delay that is off but still fading its
-    // last repeat is run until it says it has nothing left, which is what makes `OFF` a fade rather than a cut.
+    // The returns, in slot order. A slot is skipped when it has nothing to say: no input (its `ON` is off, or its send is shut)
+    // and no tail left to return. The input term is gated on `ON` because a slot that is off is not fed, and the tail term is not
+    // — the delay's `ON` off starts a fifty-millisecond fade of its return, and that fade only happens if the engine keeps being
+    // processed. Every other kind clears itself in `set` and reports silence at once, so the tail term skips it.
     for index in 0..slot.effects.len() {
         let on = slot.state.slots[index].is_on();
         let effect = &mut slot.effects[index];
         let Some(engine) = effect.engine.as_mut() else {
             continue;
         };
-        if !on || !(effect.feeding || !engine.is_silent()) {
+        if !((on && effect.feeding) || !engine.is_silent()) {
             continue;
         }
         effect.runs += 1;
@@ -560,7 +574,7 @@ impl Mixer {
                 effect
                     .engine
                     .as_ref()
-                    .is_some_and(|engine| engine.kind() == EffectKind::Delay)
+                    .is_some_and(|engine| engine.is_delay())
             })
             .map(|effect| effect.runs);
         let rack = self
@@ -570,7 +584,7 @@ impl Mixer {
                 effect
                     .engine
                     .as_ref()
-                    .is_some_and(|engine| engine.kind() == EffectKind::Delay)
+                    .is_some_and(|engine| engine.is_delay())
             })
             .map(|effect| effect.runs);
         strips.chain(rack).sum()

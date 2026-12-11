@@ -292,10 +292,7 @@ impl Default for Mix {
     fn default() -> Self {
         Self {
             pan: 0.0,
-            slots: [
-                SavedSlot::new(EffectKind::Reverb),
-                SavedSlot::new(EffectKind::Delay),
-            ],
+            slots: std::array::from_fn(|slot| SavedSlot::new(EffectKind::DEFAULT_SLOTS[slot])),
             sends: [0.0, 0.0],
             global_sends: [0.0, 0.0],
             sends_pre: false,
@@ -373,10 +370,7 @@ impl Default for GlobalMix {
     fn default() -> Self {
         Self {
             master: 1.0,
-            slots: [
-                SavedSlot::new(EffectKind::Reverb),
-                SavedSlot::new(EffectKind::Delay),
-            ],
+            slots: std::array::from_fn(|slot| SavedSlot::new(EffectKind::DEFAULT_SLOTS[slot])),
             eq_on: false,
             eq_low: 0.5,
             eq_mid: 0.5,
@@ -1147,8 +1141,8 @@ fn sanitize_device_mix(mix: &mut Mix) {
     mix.eq_low = sane(mix.eq_low, 0.0, 1.0, 0.5);
     mix.eq_mid = sane(mix.eq_mid, 0.0, 1.0, 0.5);
     mix.eq_high = sane(mix.eq_high, 0.0, 1.0, 0.5);
-    sanitize_slot(&mut mix.slots[0], EffectKind::Reverb);
-    sanitize_slot(&mut mix.slots[1], EffectKind::Delay);
+    sanitize_slot(&mut mix.slots[0], EffectKind::DEFAULT_SLOTS[0]);
+    sanitize_slot(&mut mix.slots[1], EffectKind::DEFAULT_SLOTS[1]);
 }
 
 /// One slot, brought back inside what its kind can mean.

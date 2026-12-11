@@ -369,10 +369,7 @@ impl SharedState {
             volume: AtomicF32::new(DEFAULT_VOLUME),
             pan: AtomicF32::new(0.0),
             peak: AtomicF32::new(0.0),
-            slots: [
-                EffectSlot::new(EffectKind::Reverb),
-                EffectSlot::new(EffectKind::Delay),
-            ],
+            slots: std::array::from_fn(|slot| EffectSlot::new(EffectKind::DEFAULT_SLOTS[slot])),
             global_sends: [AtomicF32::new(0.0), AtomicF32::new(0.0)],
             sends: [AtomicF32::new(0.0), AtomicF32::new(0.0)],
             // POST is the default because it is the one that follows the fader and the mute: a send nobody has thought about

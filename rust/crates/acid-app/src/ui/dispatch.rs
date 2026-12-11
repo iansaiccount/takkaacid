@@ -143,8 +143,11 @@ pub fn handle(
         && let Some(index) = device_key(press.key)
     {
         // A switch changes what the panel is showing, so a card about the device it was showing goes with it: the card is
-        // a reading of one device, and a reading of the one you just left is a card about nothing.
+        // a reading of one device, and a reading of the one you just left is a card about nothing. The effect picker names a
+        // *row*, and a track row belongs to the selected strip, so it goes too — left up it would write the next strip's slot
+        // while its title still named this one's.
         panel.close_device_card();
+        panel.effect_picker = None;
         panel.device_request = Some(crate::device::Request::Select(index));
         return Handled::Rack;
     }
@@ -722,6 +725,35 @@ mod tests {
             modifiers: Modifiers::NONE,
         };
         assert!(presses(&[held], DeviceKind::Acid).is_empty());
+    }
+
+    #[test]
+    fn a_ctrl_digit_closes_the_effect_picker_rather_than_retargeting_it() {
+        // The card names a *row* — and a `TRACK` row belongs to the selected strip. Leaving it up while the selection moves would
+        // make the next click write another strip's slot while the title still says this one's.
+        let shared = lit_shared();
+        let mut bank = PatternBank::factory();
+        let mut panel = PanelState {
+            effect_picker: Some(super::super::SlotTarget {
+                slot: 0,
+                global: false,
+            }),
+            ..PanelState::default()
+        };
+        handle(
+            KeyPress {
+                key: Key::Num2,
+                shift: false,
+                ctrl: true,
+            },
+            &mut panel,
+            &shared,
+            &mut bank,
+        );
+        assert!(
+            panel.effect_picker.is_none(),
+            "the card goes with the selection it was opened on"
+        );
     }
     #[test]
     fn a_key_with_no_meaning_does_nothing() {

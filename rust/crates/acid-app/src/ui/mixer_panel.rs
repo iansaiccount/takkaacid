@@ -150,7 +150,9 @@ pub struct ColumnRects {
 
 /// The band's furniture: `columns[effect][row]`, row 0 the selected track's and row 1 the rack's.
 pub struct BandRects {
-    pub columns: [[ColumnRects; 2]; 3],
+    /// One entry per column, in `Column::ALL` order: the length is the catalogue's, so a fourth column is an entry there and a
+    /// rect here rather than a line to remember.
+    pub columns: [[ColumnRects; 2]; Column::ALL.len()],
 }
 
 /// The band's three columns, each with the track's row over the global's.
@@ -205,11 +207,7 @@ pub fn band_rects(area: Rect) -> BandRects {
         }
     };
     BandRects {
-        columns: [
-            [row(0, 14.0), row(0, 78.0)],
-            [row(1, 14.0), row(1, 78.0)],
-            [row(2, 14.0), row(2, 78.0)],
-        ],
+        columns: std::array::from_fn(|index| [row(index, 14.0), row(index, 78.0)]),
     }
 }
 
@@ -297,7 +295,7 @@ fn draw_band(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, scale: f32, 
                 draw_slot_row(
                     ui,
                     state,
-                    column,
+                    slot,
                     &rects[0],
                     track_slot,
                     Row::Track,
@@ -307,7 +305,7 @@ fn draw_band(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, scale: f32, 
                 draw_slot_row(
                     ui,
                     state,
-                    column,
+                    slot,
                     &rects[1],
                     rack_slot,
                     Row::Global,
@@ -334,7 +332,7 @@ fn draw_band(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, scale: f32, 
 fn draw_slot_row(
     ui: &mut egui::Ui,
     state: &mut PanelState,
-    column: Column,
+    slot: usize,
     rects: &ColumnRects,
     effect: &crate::state::EffectSlot,
     row: Row,
@@ -343,14 +341,18 @@ fn draw_slot_row(
 ) {
     // The tip is the section's, and the section is the column's: read here rather than in each painter, so a row cannot
     // explain itself as another column's.
-    let control = row.tip(column);
+    let control = row.tip(Column::Slot(slot));
     let params = SlotRow(effect);
     match effect.kind() {
         crate::effects::EffectKind::Reverb => {
-            draw_verb_row(ui, state, rects, &params, control, row, scale, palette);
+            draw_verb_row(
+                ui, state, rects, &params, control, slot, row, scale, palette,
+            );
         }
         crate::effects::EffectKind::Delay => {
-            draw_delay_row(ui, state, rects, &params, control, row, scale, palette);
+            draw_delay_row(
+                ui, state, rects, &params, control, slot, row, scale, palette,
+            );
         }
         // The four characters that are three knobs and an `ON` — no mode, no routing key — share one painter: the catalogue
         // gives their words, and there is nothing else about them a row needs to know.
@@ -364,6 +366,7 @@ fn draw_slot_row(
                 rects,
                 effect,
                 effect.kind(),
+                slot,
                 row,
                 control,
                 scale,
@@ -742,8 +745,9 @@ fn draw_plain_row(
     ui: &mut egui::Ui,
     state: &mut PanelState,
     rects: &ColumnRects,
-    slot: &crate::state::EffectSlot,
+    effect: &crate::state::EffectSlot,
     kind: crate::effects::EffectKind,
+    slot: usize,
     row: Row,
     control: tips::Control,
     scale: f32,
@@ -756,27 +760,30 @@ fn draw_plain_row(
             ui,
             state,
             rects.knobs[index],
-            egui::Id::unique(("mix-plain-knob", kind.label(), index, global)),
+            egui::Id::unique(("mix-plain-knob", kind.label(), slot, index, global)),
             caption,
-            &mut SlotCell { slot, index },
+            &mut SlotCell {
+                slot: effect,
+                index,
+            },
             control,
             scale,
             palette,
         );
     }
-    let on = slot.is_on();
+    let on = effect.is_on();
     if bool_key(
         ui,
         state,
         rects.on,
-        egui::Id::unique(("mix-plain-on", kind.label(), global)),
+        egui::Id::unique(("mix-plain-on", kind.label(), slot, global)),
         if on { "ON" } else { "OFF" },
         on,
         control,
         scale,
         palette,
     ) {
-        slot.set_on(!on);
+        effect.set_on(!on);
         state.dirty = true;
     }
 }
@@ -788,6 +795,7 @@ fn draw_delay_row(
     rects: &ColumnRects,
     params: &dyn DelayParams,
     control: tips::Control,
+    slot: usize,
     row: Row,
     scale: f32,
     palette: Palette,
@@ -805,7 +813,7 @@ fn draw_delay_row(
             ui,
             state,
             rects.knobs[index],
-            egui::Id::unique(("mix-delay-knob", index, row == Row::Global)),
+            egui::Id::unique(("mix-delay-knob", slot, index, row == Row::Global)),
             crate::effects::EffectKind::Delay.knobs()[index],
             &mut DelayCell {
                 params,
@@ -824,7 +832,7 @@ fn draw_delay_row(
         ui,
         state,
         rects.extras[0],
-        egui::Id::unique(("mix-free", global)),
+        egui::Id::unique(("mix-free", slot, global)),
         if free { "FREE" } else { "SYNC" },
         free,
         tips::Control::MixDelayFree,
@@ -839,7 +847,7 @@ fn draw_delay_row(
         ui,
         state,
         rects.extras[1],
-        egui::Id::unique(("mix-ping", global)),
+        egui::Id::unique(("mix-ping", slot, global)),
         "PING",
         ping,
         tips::Control::MixDelayPing,
@@ -854,7 +862,7 @@ fn draw_delay_row(
         ui,
         state,
         rects.on,
-        egui::Id::unique(("mix-delay-on", global)),
+        egui::Id::unique(("mix-delay-on", slot, global)),
         if on { "ON" } else { "OFF" },
         on,
         control,
@@ -934,6 +942,7 @@ fn draw_verb_row(
     rects: &ColumnRects,
     params: &dyn VerbParams,
     control: tips::Control,
+    slot: usize,
     row: Row,
     scale: f32,
     palette: Palette,
@@ -945,7 +954,7 @@ fn draw_verb_row(
             ui,
             state,
             rects.knobs[index],
-            egui::Id::unique(("mix-verb-knob", index, row == Row::Global)),
+            egui::Id::unique(("mix-verb-knob", slot, index, row == Row::Global)),
             crate::effects::EffectKind::Reverb.knobs()[index],
             &mut VerbCell { params, knob },
             control,
@@ -956,7 +965,7 @@ fn draw_verb_row(
     let on = params.on();
     let response = ui.interact(
         on_rect,
-        egui::Id::unique(("mix-verb-on", row == Row::Global)),
+        egui::Id::unique(("mix-verb-on", slot, row == Row::Global)),
         Sense::click(),
     );
     paint_key(

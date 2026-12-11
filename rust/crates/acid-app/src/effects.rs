@@ -43,6 +43,12 @@ impl EffectKind {
         EffectKind::Phaser,
         EffectKind::Crush,
     ];
+
+    /// What a fresh slot holds, by slot index: slot 1 a room, slot 2 an echo — the console every song was written on.
+    ///
+    /// The one place this fact is stated. `state`, `device` and `persist` all read it, and so does the repair a corrupt kind goes
+    /// through, so a third slot or a changed default moves in one place rather than six that can drift apart.
+    pub const DEFAULT_SLOTS: [EffectKind; 2] = [EffectKind::Reverb, EffectKind::Delay];
     /// Where this kind sits in [`Self::ALL`], which is what the file stores.
     pub fn index(self) -> usize {
         Self::ALL

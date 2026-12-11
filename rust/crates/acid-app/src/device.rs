@@ -337,10 +337,7 @@ impl Default for GlobalMix {
         Self {
             master: AtomicF32::new(1.0),
             master_peak: AtomicF32::new(0.0),
-            slots: [
-                EffectSlot::new(EffectKind::Reverb),
-                EffectSlot::new(EffectKind::Delay),
-            ],
+            slots: std::array::from_fn(|slot| EffectSlot::new(EffectKind::DEFAULT_SLOTS[slot])),
             // Flat and off, like a strip's: the rack's EQ at the centre is a bypass, and a session that has never touched
             // it is filtered by nothing. The delay is off and its send is zero, so the default rack makes no echoes.
             eq_on: AtomicBool::new(false),

@@ -2181,3 +2181,42 @@ fn every_slot_can_be_a_delay_at_once() {
         mixer.delay_passes()
     );
 }
+
+#[test]
+fn a_delay_switched_off_fades_its_return_rather_than_cutting_it() {
+    // A delay's own `ON` off starts a fifty-millisecond fade, and that fade only happens if the mixer keeps feeding the engine.
+    // The block after the switch must still carry the throw, and the fade must land on exact silence — this is the one place the
+    // console fades a tail it was told to stop, and the book says so.
+    let rack = rack_of(1);
+    let state = Arc::clone(&rack.devices()[0].state);
+    rack.set_transport(Transport::Playing);
+    state.sends_pre.store(true, Ordering::Relaxed);
+    state.slots[1].set_on(true);
+    state.sends[1].set(1.0);
+    state.slots[1].set_knob(1, 0.6); // a long throw, so the line is still ringing when it is switched off
+    state.volume.set(0.0); // the dry is exact silence: what is left in the block is the return
+    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
+    let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
+    for _ in 0..8 {
+        mixer.render(&mut l, &mut r);
+    }
+    assert!(peak_of(&l) > 0.001, "the throw has to be ringing first");
+
+    state.slots[1].set_on(false);
+    mixer.render(&mut l, &mut r);
+    let after = peak_of(&l);
+    assert!(
+        after > 0.001,
+        "the block after OFF must still return the tail, not cut it: {after}"
+    );
+
+    // Fifty milliseconds at 48 kHz is 2 400 samples: ten blocks of 256 and a margin.
+    for _ in 0..20 {
+        mixer.render(&mut l, &mut r);
+    }
+    assert!(
+        peak_of(&l) < 1e-9,
+        "and the fade must land on silence: {}",
+        peak_of(&l)
+    );
+}
