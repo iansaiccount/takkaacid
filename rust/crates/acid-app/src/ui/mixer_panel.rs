@@ -506,7 +506,15 @@ fn heading_door(
         egui::Id::unique(("mix-heading", column.index(), row == Row::Global)),
         Sense::click(),
     );
-    tips::hover_with(&response, state.help(), row.tip(column), Some(kind.says()));
+    // The heading explains the door, and the computed line says what is behind it: the kind the slot holds now, in the
+    // catalogue's own words. The section's explanation stays on the knobs beside it, which are what it is about.
+    let detail = format!("Now {}. {}", kind.label(), kind.says());
+    tips::hover_with(
+        &response,
+        state.help(),
+        tips::Control::MixSlotPicker,
+        Some(&detail),
+    );
     if response.clicked() {
         // One card at a time, and the same spelling every other opener uses.
         state.put_cards_away();

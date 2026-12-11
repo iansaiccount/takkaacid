@@ -43,6 +43,9 @@ pub enum Handled {
     Nothing,
     /// The rack: `Ctrl` and a digit asked for one of the devices, and `main` answers it after the frame.
     Rack,
+    /// A key that changed which face the panel shows — `Tab`, the console up or down. Nothing else moves: the key is the whole
+    /// change, and `main` reads the panel's own `mixer` flag after the frame rather than acting on this value.
+    Face,
 }
 
 /// Whether holding the key may repeat its action: only the arrows, which walk or sweep while held — plain ones move the face's
@@ -58,6 +61,12 @@ fn repeats_allowed(key: Key) -> bool {
 /// did not ask would either steal the note or leave the hit unrouted. What both faces share — a `Ctrl` digit, the transport
 /// and the pattern keys — is answered first.
 pub fn is_panel_key(key: Key, kind: DeviceKind, shift: bool, ctrl: bool) -> bool {
+    // `Tab` is the console's own key and belongs to no face, so it is asked before either machine's list. It is claimed here —
+    // out of the frame's events, by `take_presses` — so egui's focus traversal never sees it; there is no focusable widget on the
+    // face outside the cards, and a card refuses the key, so a press can only swap the console.
+    if matches!(key, Key::Tab) {
+        return true;
+    }
     if (ctrl && device_key(key).is_some()) || shortcuts::shortcut_for(key, shift).is_some() {
         return true;
     }
@@ -138,6 +147,16 @@ pub fn handle(
         panel.close_device_card();
         panel.device_request = Some(crate::device::Request::Select(index));
         return Handled::Rack;
+    }
+    // `Tab` swaps the console for the machine and back. It is a panel key rather than a `Shortcut` because `shortcuts::apply`
+    // has no `PanelState` and this press changes which *face* is up; the `Escape` precedent, kept here so it is testable without
+    // a window. A card takes it first, like every other key that would change what a player sees behind the card.
+    if matches!(press.key, Key::Tab) {
+        if panel.a_card_is_up() {
+            return Handled::Nothing;
+        }
+        panel.mixer = !panel.mixer;
+        return Handled::Face;
     }
     // The drum face owns its own keys: plain `left`/`right` move the step and `up`/`down` walk the voice, `enter` writes the
     // selected voice into that step (`shift` accents it), `h` strikes it without writing, and `l`/`b`/`p` choose a side of the
@@ -667,6 +686,43 @@ mod tests {
         assert!(!panel.help_visible, "the card must close from the keyboard");
     }
 
+    #[test]
+    fn tab_swaps_the_console_and_a_card_takes_the_key_first() {
+        let shared = lit_shared();
+        let mut bank = PatternBank::factory();
+        let mut panel = PanelState::default();
+        let tab = KeyPress {
+            key: Key::Tab,
+            shift: false,
+            ctrl: false,
+        };
+
+        assert_eq!(handle(tab, &mut panel, &shared, &mut bank), Handled::Face);
+        assert!(panel.mixer, "Tab puts the console up");
+        assert_eq!(handle(tab, &mut panel, &shared, &mut bank), Handled::Face);
+        assert!(!panel.mixer, "and takes it down");
+
+        panel.open_device_card(0);
+        assert_eq!(
+            handle(tab, &mut panel, &shared, &mut bank),
+            Handled::Nothing
+        );
+        assert!(!panel.mixer, "a card owns the key while it is up");
+    }
+
+    #[test]
+    fn tab_is_a_panel_key_and_a_held_one_does_not_repeat() {
+        // It is in `is_panel_key`, or the event never becomes a press; and it must not repeat, or a held Tab would strobe the face.
+        assert!(is_panel_key(Key::Tab, DeviceKind::Acid, false, false));
+        let held = Event::Key {
+            key: Key::Tab,
+            physical_key: None,
+            pressed: true,
+            repeat: true,
+            modifiers: Modifiers::NONE,
+        };
+        assert!(presses(&[held], DeviceKind::Acid).is_empty());
+    }
     #[test]
     fn a_key_with_no_meaning_does_nothing() {
         let shared = lit_shared();

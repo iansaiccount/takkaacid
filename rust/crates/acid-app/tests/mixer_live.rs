@@ -1295,9 +1295,9 @@ fn escape_gives_up_the_effect_picker_before_the_console() {
 }
 
 #[test]
-fn the_heading_says_what_its_kind_is() {
-    // The section explains itself; the computed line under it is the kind's own sentence, which is where a player asks what the
-    // row they are about to change actually is.
+fn the_pickers_door_and_its_rows_are_tipped() {
+    // The heading is the door, so it explains the door and says what is behind it — the kind this slot is now — rather than
+    // repeating the section's explanation of the knobs beside it.
     let ctx = Context::default();
     let shared = SharedState::new();
     let mut panel = PanelState {
@@ -1306,18 +1306,46 @@ fn the_heading_says_what_its_kind_is() {
         ..PanelState::default()
     };
     let band = ui::mixer_panel::band_rects(upper_band());
-    let at = band.columns[ui::mixer_panel::Column::Slot(0).index()][0]
+    let heading = band.columns[ui::mixer_panel::Column::Slot(0).index()][0]
         .heading
         .center();
-    let tip = tip_at(&ctx, &mut panel, &shared, at);
+    let tip = tip_at(&ctx, &mut panel, &shared, heading);
     assert!(
-        tip.starts_with("TRACK EFFECTS"),
-        "the heading explains its section: {tip:?}"
+        tip.starts_with("EFFECT"),
+        "the heading says what it opens: {tip:?}"
+    );
+    assert!(
+        tip.contains(EffectKind::Reverb.label()),
+        "and the kind this slot is: {tip:?}"
     );
     assert!(
         tip.contains(EffectKind::Reverb.says()),
-        "and names the kind it holds: {tip:?}"
+        "with the catalogue's own sentence under it: {tip:?}"
     );
+}
+
+#[test]
+fn the_four_send_cells_are_named_for_their_slots() {
+    // The captions became `TRK1`/`GLB1`/`TRK2`/`GLB2` when a slot stopped being a kind, so a send never renames itself when the
+    // picker changes what its slot holds. The tips carry the same names as the face.
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = PanelState {
+        mixer: true,
+        states: vec![Arc::clone(&shared)],
+        ..PanelState::default()
+    };
+    let strip = layout::mixer_areas(layout::layout(design_screen()).knobs.area).strips;
+    let rects = &ui::mixer_panel::strip_rects(strip, 1)[0];
+    for (at, title) in [
+        (rects.verb.center(), "TRK1"),
+        (rects.verb_global.center(), "GLB1"),
+        (rects.delay.center(), "TRK2"),
+        (rects.delay_global.center(), "GLB2"),
+    ] {
+        let tip = tip_at(&ctx, &mut panel, &shared, at);
+        assert!(tip.contains(title), "{title} must be in its tip: {tip:?}");
+    }
 }
 
 #[test]

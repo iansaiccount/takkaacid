@@ -868,4 +868,13 @@ git commit -m "feat(panel): every slot has its words, and Tab swaps the face"
   times, which makes a 375 Hz square *below* TONE's darkest corner (500 Hz), so TONE could not touch it (0.5 against 0.49999997) — it
   now probes a Nyquist alternation with no hold, which is what TONE is for; and `BITS`'s range is the brief's "four at the bottom,
   sixteen at the top", so the top of the knob is clean and the rest is a slide into grit.
+- **Task 8 complete.** `Tab` toggles the console: `is_panel_key` asks it before either face's list (so `take_presses` takes it out of
+  the frame and egui's focus traversal never sees it), `handle` answers it beside `F3`/`Escape`, a card refuses it (`Nothing`), and the
+  new `Handled::Face` says what happened — informational, because `main` reads the panel's own `mixer` flag after the frame. The heading
+  gained its own tip (`Control::MixSlotPicker`, "EFFECT") whose computed line names the kind and quotes the catalogue; the knobs keep the
+  section tip. `Control::EffectKind` still tips the picker's rows. One ruling: the F1 card carried two lies from the earlier rounds — the
+  old send captions (`VERB`/`GLB`/`DLY`/`GDL`) and the old band (`REVERB, DELAY, EQ`) — and rewriting them ran into the card's own two
+  budgets: a fourth line overflowed at 0.65× by 7.7 px (`the_card_fits_inside_the_panel_at_both_scale_extremes`) and a merged line was
+  77 chars against `HELP_LINE_MAX` = 64. The MIX section is three lines again, each under 64, and `PRE/POST` left the card (its own tip
+  and the book still say it).
 - **Not yet in this plan, deliberately:** the branch review at the pull request (`AGENTS.md`).

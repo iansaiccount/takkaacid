@@ -105,6 +105,9 @@ catalogue! {
     Eco => Tip { title: "ECO", what: "Runs the console on shorter delay lines: two seconds instead of three and a fifth, about four megabytes less, and the longest synced divisions are not offered because the line cannot hold them.", shortcut: None },
     MixTrackSlots => Tip { title: "TRACK EFFECTS", what: "The selected strip's two effects. Each heading chooses what its slot is, and the row's three knobs and two keys are that effect's; a knob keeps its position when the kind changes, and the old tail is cut.", shortcut: None },
     MixGlobalSlots => Tip { title: "GLOBAL EFFECTS", what: "The rack's two effects, one for every strip: each one is fed by that slot's GLOBAL send at the strip's own PRE/POST. Each heading chooses what its slot is; a knob keeps its position and the old tail is cut.", shortcut: None },
+    /// The heading over a slot's row: the door to the picker, not the section's explanation — that belongs to the knobs
+    /// beside it, and stays there.
+    MixSlotPicker => Tip { title: "EFFECT", what: "The heading over a slot: a click opens the list of effects, and the row's three knobs and key are whatever this slot is. A knob keeps its position when the kind changes, and the effect it was holding is cut.", shortcut: None },
     MixDelayFree => Tip { title: "MIX DELAY TIME MODE", what: "Switches TIME between the tempo's divisions and a free time in milliseconds. The knob keeps its position either way.", shortcut: None },
     MixDelayPing => Tip { title: "MIX DELAY PING", what: "Throws the repeats across the image: the first comes back on one side and the next on the other.", shortcut: None },
     MixTrackEq => Tip { title: "TRACK EQ", what: "The selected strip's own tone: LOW is a shelf under the bass, MID a bell on the boxy middle, HIGH a shelf over the bite, each 15 dB either side of flat, and ON to switch it off.", shortcut: None },
