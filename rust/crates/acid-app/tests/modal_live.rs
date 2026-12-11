@@ -41,7 +41,7 @@ fn face_is_dimmed(output: &FullOutput) -> bool {
 ///
 /// Every card, not the three there used to be: the kit browser is panel-sized and opaque, so a missing entry here is a card a
 /// player can be stuck behind.
-fn every_open_card() -> [(&'static str, PanelState); 6] {
+fn every_open_card() -> [(&'static str, PanelState); 7] {
     let with_cell = || {
         let mut panel = PanelState::default();
         panel.strip.cells = vec![acid_app::ui::strip::StripCell {
@@ -82,6 +82,16 @@ fn every_open_card() -> [(&'static str, PanelState); 6] {
             "picker",
             PanelState {
                 device_picker: acid_app::ui::device_card::Picker { open: true },
+                ..PanelState::default()
+            },
+        ),
+        (
+            "effect picker",
+            PanelState {
+                effect_picker: Some(acid_app::ui::SlotTarget {
+                    slot: 0,
+                    global: false,
+                }),
                 ..PanelState::default()
             },
         ),
@@ -137,6 +147,7 @@ fn every_card_dismisses_on_a_click_outside_the_panel() {
             "device" => panel.device_request != Some(acid_app::device::Request::Close),
             "kits" => panel.kits.open,
             "picker" => panel.device_picker.open,
+            "effect picker" => panel.effect_picker.is_some(),
             other => panic!("{other} is not a card this test knows"),
         };
         assert!(

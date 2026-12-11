@@ -23,7 +23,7 @@ use crate::state::SharedState;
 use super::layout::{self, MixerAreas};
 use super::theme::{self, Palette};
 use super::tips;
-use super::{PanelState, text};
+use super::{PanelState, SlotTarget, text};
 
 /// One strip's furniture. Every rect is inside the strip it belongs to, so the painter and a click cannot disagree.
 pub struct StripRects {
@@ -269,10 +269,12 @@ fn draw_band(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, scale: f32, 
             Some(slot) => {
                 let track_slot = &track.slots[slot];
                 let rack_slot = &rack.slots[slot];
+                let track_kind = track_slot.kind();
+                let rack_kind = rack_slot.kind();
                 draw_row_heading(
                     ui,
                     Row::Track,
-                    track_slot.kind().label(),
+                    track_kind.label(),
                     &rects[0],
                     &name,
                     scale,
@@ -281,12 +283,17 @@ fn draw_band(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, scale: f32, 
                 draw_row_heading(
                     ui,
                     Row::Global,
-                    rack_slot.kind().label(),
+                    rack_kind.label(),
                     &rects[1],
                     "",
                     scale,
                     palette,
                 );
+                // The two headings are doors, and they are registered before the rows' own keys: a spare key sits under the
+                // heading, and a later widget wins the hit-test, so the key takes a click meant for it and the heading takes
+                // the rest. Registered after the keys, a heading would swallow `FREE` and `PING`.
+                heading_door(ui, state, Row::Track, column, track_kind, rects[0].heading);
+                heading_door(ui, state, Row::Global, column, rack_kind, rects[1].heading);
                 draw_slot_row(ui, state, &rects[0], track_slot, Row::Track, scale, palette);
                 draw_slot_row(ui, state, &rects[1], rack_slot, Row::Global, scale, palette);
             }
@@ -433,6 +440,39 @@ fn draw_row_heading(
             FontId::proportional(10.0 * scale),
             palette.silkscreen_dim,
         );
+    }
+}
+
+/// The heading is the door: a click on it opens the picker on that row's slot, and the hover help is the section's own with the
+/// kind's sentence under it.
+///
+/// One control per row, not per knob: the section tip already explains the whole row, and the computed line is the one fact the
+/// catalogue can answer and the tip cannot — what *this* kind is. Registered before the row's keys so the keys win the rects
+/// under the heading (see the caller).
+fn heading_door(
+    ui: &mut egui::Ui,
+    state: &mut PanelState,
+    row: Row,
+    column: Column,
+    kind: crate::effects::EffectKind,
+    rect: Rect,
+) {
+    let Some(slot) = column.slot() else {
+        return;
+    };
+    let response = ui.interact(
+        rect,
+        egui::Id::unique(("mix-heading", column.index(), row == Row::Global)),
+        Sense::click(),
+    );
+    tips::hover_with(&response, state.help(), row.tip(column), Some(kind.says()));
+    if response.clicked() {
+        // One card at a time, and the same spelling every other opener uses.
+        state.put_cards_away();
+        state.effect_picker = Some(SlotTarget {
+            slot,
+            global: row == Row::Global,
+        });
     }
 }
 /// Which of the band's two rows a control belongs to.

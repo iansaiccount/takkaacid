@@ -181,7 +181,7 @@ catalogue! {
     SongImport => Tip { title: "IMPORT", what: "Copies a song file from your own disk into the library and loads it; a taken name lands beside, never over.", shortcut: None },
     SongExport => Tip { title: "EXPORT", what: "Writes the session out to a file you choose, in the library's own format.", shortcut: None },
     CardDelete => Tip { title: "DELETE", what: "Deletes the file this cross belongs to. Takes two clicks, because a delete has no undo.", shortcut: None },
-    /// The one `CLOSE`, shared by all four cards: it does one thing wherever it stands.
+    /// The one `CLOSE`, shared by every card: it does one thing wherever it stands.
     CardClose => Tip { title: "CLOSE", what: "Puts this card away; Escape and a click outside do the same.", shortcut: None },
     /// The device card's own keys. `MUTE` is not here — it borrows the strip's tip, because it is the same switch.
     DeviceRole => Tip { title: "ROLE", what: "Whether the machine plays notes as well as answering a controller: PLAY + CTRL, or CTRL ONLY.", shortcut: None },
@@ -193,6 +193,7 @@ catalogue! {
     /// The kit browser's `IMPORT`, and the picker's one key per kind.
     KitsImport => Tip { title: "IMPORT KIT", what: "Copies a kit folder from your own disk into the library and loads it.", shortcut: None },
     PickerKind => Tip { title: "DEVICE KIND", what: "One kind per row: adds a machine of that kind to the rack, up to four.", shortcut: None },
+    EffectKind => Tip { title: "EFFECT KIND", what: "One row per effect. Picking a row makes this slot that effect and the slot keeps its three knob positions; the effect it was holding is cut, tail and all.", shortcut: None },
     /// The device card's `DUPLICATE`: a second machine of the one the card is about, placed last under a name the rack makes
     /// distinct.
     DeviceDuplicate => Tip { title: "DUPLICATE", what: "A second machine of this one: the same bank, patch, kit, colour, routing and learned controllers, placed last under a name the rack makes distinct. Four machines is the limit.", shortcut: None },

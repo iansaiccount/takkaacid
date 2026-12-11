@@ -6,6 +6,7 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 use acid_app::device::GlobalMix;
+use acid_app::effects::EffectKind;
 use acid_app::state::SharedState;
 use acid_app::ui::{self, PanelState, dispatch, layout, switches};
 use common::{click, design_screen, hover, painted_text, run_frame, screen};
@@ -1138,4 +1139,210 @@ fn the_band_draws_each_slot_by_its_kind() {
     for caption in ["TRK1", "GLB1", "TRK2", "GLB2"] {
         assert!(words.iter().any(|line| line == caption), "{caption}");
     }
+}
+
+#[test]
+fn the_heading_opens_the_picker_and_a_row_sets_that_rows_kind() {
+    // The heading is the door, and the row it opens on is the row it belongs to. The **rack's** heading is the one that matters:
+    // a picker that wrote the selected strip would pass on the track's row and be wrong on this one.
+    let ctx = Context::default();
+    let global = Arc::new(GlobalMix::default());
+    let shared = SharedState::new();
+    let mut panel = PanelState {
+        mixer: true,
+        states: vec![Arc::clone(&shared)],
+        global: Arc::clone(&global),
+        ..PanelState::default()
+    };
+    let band = ui::mixer_panel::band_rects(upper_band());
+
+    let heading = band.columns[ui::mixer_panel::Column::Slot(0).index()][1]
+        .heading
+        .center();
+    common::click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        heading,
+        Modifiers::NONE,
+    );
+    assert_eq!(
+        panel.effect_picker,
+        Some(ui::SlotTarget {
+            slot: 0,
+            global: true
+        })
+    );
+
+    // Rows are in catalogue order: DELAY is the second.
+    let rows =
+        ui::effect_picker::picker_rows(ui::effect_picker::picker_rect(upper_band(), 1.0), 1.0);
+    common::click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        rows.kinds[1].center(),
+        Modifiers::NONE,
+    );
+    assert_eq!(
+        global.slots[0].kind(),
+        EffectKind::Delay,
+        "the rack's first slot is a delay now"
+    );
+    assert_eq!(
+        shared.slots[0].kind(),
+        EffectKind::Reverb,
+        "and the strip's first slot is untouched"
+    );
+    assert!(panel.effect_picker.is_none(), "picking closes the card");
+}
+
+#[test]
+fn a_kind_change_on_the_face_redraws_that_row_and_cuts_the_tail() {
+    // The slot keeps its positions and the row takes the new kind's words: one decision, two consequences a player hears and
+    // sees. The tail is the mixer's (`the engine that was there is dropped`), and the face must not keep a word from it.
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = PanelState {
+        mixer: true,
+        states: vec![Arc::clone(&shared)],
+        ..PanelState::default()
+    };
+    shared.slots[1].set_kind(EffectKind::Reverb); // slot 1 becomes a second reverb
+    shared.slots[1].set_knob(0, 0.2); // and keeps a position from the delay, not the reverb's launch
+    let words = painted_text(&run_frame(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        vec![],
+    ));
+    assert_eq!(
+        words.iter().filter(|line| *line == "TRACK REVERB").count(),
+        2,
+        "both columns are rooms now"
+    );
+    assert!(
+        words.iter().any(|line| line == "SIZE"),
+        "the reverb's captions, not the delay's"
+    );
+    assert_eq!(
+        shared.slots[1].knob(0),
+        0.2,
+        "the knob stayed where the delay left it"
+    );
+    // One `PING` is left in the band, and it is the rack's delay under the track's new room: the row that changed dropped its
+    // keys, the row that did not kept them.
+    assert_eq!(
+        words.iter().filter(|line| *line == "PING").count(),
+        1,
+        "only the row whose kind did not change keeps its spare keys"
+    );
+}
+
+#[test]
+fn the_effect_pickers_close_key_puts_it_away() {
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = PanelState {
+        mixer: true,
+        states: vec![Arc::clone(&shared)],
+        effect_picker: Some(ui::SlotTarget {
+            slot: 1,
+            global: false,
+        }),
+        ..PanelState::default()
+    };
+    let rows =
+        ui::effect_picker::picker_rows(ui::effect_picker::picker_rect(upper_band(), 1.0), 1.0);
+    common::click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        rows.close.center(),
+        Modifiers::NONE,
+    );
+    assert!(panel.effect_picker.is_none());
+    assert_eq!(
+        shared.slots[1].kind(),
+        EffectKind::Delay,
+        "and CLOSE changed no slot"
+    );
+}
+
+#[test]
+fn escape_gives_up_the_effect_picker_before_the_console() {
+    // The card is painted last of all, so it is the first rung of Escape's ladder: one Escape for the card, the next for the
+    // face it opened from. A rung below `mixer` would put the console away and leave the card over nothing.
+    let shared = SharedState::new();
+    let mut panel = PanelState {
+        mixer: true,
+        states: vec![Arc::clone(&shared)],
+        effect_picker: Some(ui::SlotTarget {
+            slot: 0,
+            global: false,
+        }),
+        ..PanelState::default()
+    };
+    assert!(dispatch::escape(&mut panel, &shared));
+    assert!(panel.effect_picker.is_none(), "Escape closed the card");
+    assert!(panel.mixer, "and left the console up");
+    assert!(dispatch::escape(&mut panel, &shared));
+    assert!(!panel.mixer, "the second Escape put the console away");
+}
+
+#[test]
+fn the_heading_says_what_its_kind_is() {
+    // The section explains itself; the computed line under it is the kind's own sentence, which is where a player asks what the
+    // row they are about to change actually is.
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = PanelState {
+        mixer: true,
+        states: vec![Arc::clone(&shared)],
+        ..PanelState::default()
+    };
+    let band = ui::mixer_panel::band_rects(upper_band());
+    let at = band.columns[ui::mixer_panel::Column::Slot(0).index()][0]
+        .heading
+        .center();
+    let tip = tip_at(&ctx, &mut panel, &shared, at);
+    assert!(
+        tip.starts_with("TRACK EFFECTS"),
+        "the heading explains its section: {tip:?}"
+    );
+    assert!(
+        tip.contains(EffectKind::Reverb.says()),
+        "and names the kind it holds: {tip:?}"
+    );
+}
+
+#[test]
+fn the_effect_pickers_rows_say_what_each_kind_is() {
+    // Every pointer-landable control has words, and a row is not one sentence for six effects: the resolved line is the kind's.
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = PanelState {
+        mixer: true,
+        states: vec![Arc::clone(&shared)],
+        effect_picker: Some(ui::SlotTarget {
+            slot: 0,
+            global: false,
+        }),
+        ..PanelState::default()
+    };
+    let rows =
+        ui::effect_picker::picker_rows(ui::effect_picker::picker_rect(upper_band(), 1.0), 1.0);
+    let tip = tip_at(&ctx, &mut panel, &shared, rows.kinds[1].center());
+    assert!(
+        tip.starts_with("EFFECT KIND"),
+        "a row is the picker's key: {tip:?}"
+    );
+    assert!(
+        tip.contains(EffectKind::Delay.says()),
+        "and it names the kind it sets: {tip:?}"
+    );
 }

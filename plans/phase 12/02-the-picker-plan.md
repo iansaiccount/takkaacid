@@ -827,7 +827,12 @@ git commit -m "feat(panel): every slot has its words, and Tab swaps the face"
 - **Task 2 complete** (`8f423e8`). The pool is `4 * MAX_DEVICES + 2` — eighteen at four devices — with `every_slot_can_be_a_delay_at_once`
   proving ten live lines (both slots of four strips and both of the rack's) and `delay_passes` counting the rack's as well as the
   strips'.
-- **Where the next session picks up: Task 3, the picker.** It is the first task that touches `ui/mod.rs`'s card order; read
-  `device_card::Picker` and the frame's draw order first, then the task's Interfaces block (`SlotTarget`, `picker_rect`,
-  `picker_rows`, `draw`). Nothing is half-built: every gate is green at `8f423e8`.
+- **Task 3 complete.** The heading is the door and the card is `ui::effect_picker`. `SlotTarget` names a slot (which carrier, which
+  half), `picker_rect`/`picker_rows` lay the card out from the band it opens over, and `draw` returns the kind a row was picked for.
+  The card is painted **after** the device picker — so Escape's new rung sits above it — and the heading's interact is registered
+  before its row's keys, so `FREE` and `PING` still take the clicks under the heading (the existing rack-delay test proves it).
+  Five new live tests: the heading's target on the **rack's** row, the row redrawing on a kind change with the knobs kept, CLOSE,
+  Escape's rung, and both hover helps; the modal sweep gained the card. Two rulings, in the ledger: the brief's "no `PING` at all"
+  assertion was wrong (the rack's launch delay keeps its keys — now pinned as exactly one), and `EffectKind::says()` had no caller
+  (a rule-9 finding carried from Task 1) and is now the computed detail line on the heading and the picker rows.
 - **Not yet in this plan, deliberately:** the branch review at the pull request (`AGENTS.md`).

@@ -272,16 +272,21 @@ pub fn handle(
     Handled::Shortcut(shortcut)
 }
 
-/// Escape gives up on one thing at a time: the picker (over everything), then the device card (and its theme list above it),
-/// then the kit browser, then the settings card, then help, then the songs card, then a learn in progress, and last the mixing
-/// console. Returns whether there was anything to close.
+/// Escape gives up on one thing at a time: the effect picker (over everything, and opened from the band), then the device
+/// picker, then the device card (and its theme list above it), then the kit browser, then the settings card, then help, then the
+/// songs card, then a learn in progress, and last the mixing console. Returns whether there was anything to close.
 ///
 /// The topmost card first is the rule, and the songs card is the exception already — it is painted over help but closed after
 /// it. The console is last because it is a face rather than a card: everything laid over it, and every gesture half-done in
 /// front of it, goes before it (`plans/phase 10/01-the-track-mixer.md`, *The face* → Leaving). It lives here rather than in
 /// `main` because the order is the behaviour, and `main` is a binary no test can call.
 pub fn escape(panel: &mut PanelState, shared: &SharedState) -> bool {
-    // The picker is painted last, so it is the first thing Escape gives up on; then the device card under it.
+    // The effect picker is painted after even the device picker — the band is the bottom of the console and the card stands over
+    // it — so it is the first rung: one Escape for it, the next for whatever it covered.
+    if panel.effect_picker.take().is_some() {
+        return true;
+    }
+    // The picker is painted last of the console's cards, so it is the first thing Escape gives up on; then the device card under it.
     if panel.device_picker.open {
         panel.device_picker.open = false;
         return true;
