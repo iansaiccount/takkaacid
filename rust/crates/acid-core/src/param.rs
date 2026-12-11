@@ -40,17 +40,33 @@ pub fn accent_amount(k: f32) -> f32 {
 /// click.
 pub const VOLUME_MS: f32 = 10.0;
 
+/// FREE `TIME`: a delay's repeat between 10 ms and one second, logarithmically.
+///
+/// The synced mode is a catalogue of divisions; this is the other half of the same knob, and the range is a dub echo's —
+/// shorter is a slapback that stops being a repeat, longer than a second is a second delay's job. A time longer than the
+/// line is clamped by the delay itself, which is what a free time means.
+pub fn free_delay_seconds(k: f32) -> f32 {
+    log_map(k, 0.010, 1.0)
+}
+
 /// VOLUME: perceptual taper, quiet half of the range.
 pub fn master_volume(k: f32) -> f32 {
     k.clamp(0.0, 1.0).powf(2.0)
 }
+
+/// How long a return takes to fade to silence when its effect is switched off or the device that owned it has gone, in
+/// milliseconds.
+///
+/// One number for every effect: the mixer fades a removed device's reverb with it, and [`crate::delay::Delay`] fades its
+/// own return with it when `ON` goes off, so "how long does a dying tail take" has one answer in the tree rather than two
+/// constants that can drift apart into a click.
+pub const DYING_MS: f32 = 50.0;
 
 /// Logarithmic interpolation between two positive bounds.
 fn log_map(k: f32, min: f32, max: f32) -> f32 {
     min * (max / min).powf(k.clamp(0.0, 1.0))
 }
 
-/// One-pole smoother for parameter changes, so a knob move never clicks.
 #[derive(Copy, Clone, Debug)]
 pub struct Smooth {
     value: f32,

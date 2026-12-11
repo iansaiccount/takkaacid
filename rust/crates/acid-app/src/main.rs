@@ -1,4 +1,5 @@
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use acid_app::audio::{self, Rig};
 use acid_app::demo;
@@ -38,6 +39,11 @@ fn main() -> eframe::Result {
     let saved_tooltips = saved.tooltips;
     // Saving is manual unless the player turned autosave on, so the switch is carried like the rest.
     let saved_autosave = saved.autosave;
+    // Eco sizes the console's delay lines, and they are laid out when the mixer is built — so this is read before the
+    // stream opens, and a session opened in eco never allocates the bigger lines at all.
+    let saved_eco = saved.eco;
+    let eco = Arc::new(std::sync::atomic::AtomicBool::new(saved_eco));
+    let eco_for_mixer = Arc::clone(&eco);
     // The randomise dials are panel state too, so they travel the same way.
     let saved_density = saved.density.clamp(0.0, 1.0);
     let saved_scale = panel_ui::scale::Scale::from_index(saved.scale as usize);
@@ -49,7 +55,10 @@ fn main() -> eframe::Result {
     // the rack can add or remove one without the stream noticing.
     let bus = rack.bus();
     let rig = Rig::new(move |sample_rate| {
-        let mut mixer = audio::mixer::Mixer::new(sample_rate, audio::MAX_BLOCK, Arc::clone(&bus));
+        // Read at every open, not captured: toggling eco reopens the stream, and the new lines are sized here.
+        let eco = eco_for_mixer.load(std::sync::atomic::Ordering::Relaxed);
+        let mut mixer =
+            audio::mixer::Mixer::new(sample_rate, audio::MAX_BLOCK, Arc::clone(&bus), eco);
         // A stereo bus, written to whatever the device takes: `Opened::spawn` folds it down to one channel if it must.
         Box::new(move |left: &mut [f32], right: &mut [f32]| mixer.render(left, right))
     });
@@ -82,6 +91,7 @@ fn main() -> eframe::Result {
                 // The hover-help switch and the randomise dials the last session was left with.
                 tooltips: saved_tooltips,
                 autosave: saved_autosave,
+                eco: saved_eco,
                 density: saved_density,
                 scale: saved_scale,
                 scale_knob: panel_ui::scale::scale_position(saved_scale),
@@ -97,6 +107,7 @@ fn main() -> eframe::Result {
             let midi_bus = rack.bus();
             Ok(Box::new(TakkaApp {
                 rig,
+                eco,
                 rack,
                 panel,
                 autosave: persist::Autosave::new(),
@@ -113,8 +124,26 @@ fn main() -> eframe::Result {
     )
 }
 
+/// Apply a change of the eco flag — the panel's own and the one the mixer factory reads — and say whether the stream has to be
+/// rebuilt for it.
+///
+/// Free and pure apart from its two arguments, so a test can hold it: `TakkaApp` cannot be built without an audio device, which is
+/// why this decision lived untested in the binary. The caller reopens the stream when this answers `true`, and only then — a song
+/// load that carries the flag the session already had must not cost a moment of silence.
+fn store_eco(panel: &mut panel_ui::PanelState, flag: &AtomicBool, on: bool) -> bool {
+    if panel.eco == on {
+        return false;
+    }
+    panel.eco = on;
+    flag.store(on, Ordering::Relaxed);
+    true
+}
+
 struct TakkaApp {
     rig: Rig,
+    /// The eco switch as the mixer factory sees it: set here, read at every stream open, so the lines are never resized on
+    /// the audio path.
+    eco: Arc<std::sync::atomic::AtomicBool>,
     /// The devices, the selection and the transport. Only the selected device's pattern lives in its own `state`.
     rack: device::Rack,
     panel: panel_ui::PanelState,
@@ -565,6 +594,7 @@ impl TakkaApp {
                                 self.panel.dirty = true;
                                 self.panel.tooltips = demo.state.tooltips;
                                 self.panel.autosave = demo.state.autosave;
+                                self.set_eco(demo.state.eco);
                                 self.panel.set_density(demo.state.density);
                                 self.panel.set_scale(panel_ui::scale::Scale::from_index(
                                     demo.state.scale as usize,
@@ -993,6 +1023,19 @@ impl TakkaApp {
 
     /// Do what the settings card asked for. The folds and CLOSE never arrive here — they are the card's own state — and
     /// every case below is reachable, because `Request` only names the work `main` can do.
+    /// Put the console on eco's shorter delay lines, or back on the full ones — the switch, a song load and a demo load all
+    /// come through here.
+    ///
+    /// The lines are cut to length when the mixer is built and never resized inside the callback, so a change is a **new
+    /// stream**: a moment of silence, once, when the player asks for it. And the panel's flag is what the `TIME` knob reads its
+    /// detents from, so the two must move together — a panel showing eco's five divisions over a full-length line would offer a
+    /// division the machine is not playing, which is the one thing a detent may not do.
+    fn set_eco(&mut self, on: bool) {
+        if store_eco(&mut self.panel, &self.eco, on) {
+            self.rig.reopen();
+        }
+    }
+
     fn apply_settings_request(&mut self, request: panel_ui::settings::Request) {
         use panel_ui::settings::Request;
         match request {
@@ -1004,6 +1047,7 @@ impl TakkaApp {
                 self.panel.autosave = !self.panel.autosave;
                 self.panel.dirty = true;
             }
+            Request::Eco => self.set_eco(!self.panel.eco),
             Request::Retry => self.panel.reprobe_requested = true,
             // A port row opens or closes one input. `enable` probes at once, because the player asked for it.
             Request::MidiPort(name, on) => {
@@ -1253,6 +1297,7 @@ impl TakkaApp {
         }
         self.panel.tooltips = saved.tooltips;
         self.panel.autosave = saved.autosave;
+        self.set_eco(saved.eco);
         self.panel.set_density(saved.density);
         self.panel
             .set_scale(panel_ui::scale::Scale::from_index(saved.scale as usize));
@@ -1475,6 +1520,7 @@ impl TakkaApp {
         // The hover-help switch is panel state, so it is carried here rather than in `rack_to_saved`.
         saved.tooltips = self.panel.tooltips;
         saved.autosave = self.panel.autosave;
+        saved.eco = self.panel.eco;
         saved.density = self.panel.density;
         saved.scale = self.panel.scale.index() as u8;
         saved
@@ -1722,6 +1768,36 @@ mod tests {
     use std::sync::Arc;
 
     use super::{Midi, still_wanted};
+    /// The eco switch's decision, held by itself: the flag the panel draws and the flag the mixer factory reads move together,
+    /// and only a real change asks for the stream to be rebuilt.
+    #[test]
+    fn only_a_real_change_of_the_eco_flag_reopens_the_stream() {
+        let mut panel = acid_app::ui::PanelState::default();
+        let flag = std::sync::atomic::AtomicBool::new(false);
+        assert!(
+            !super::store_eco(&mut panel, &flag, false),
+            "a load that carries the flag the session already had costs no silence"
+        );
+        assert!(!flag.load(std::sync::atomic::Ordering::Relaxed));
+
+        assert!(
+            super::store_eco(&mut panel, &flag, true),
+            "the switch asks for a reopen"
+        );
+        assert!(panel.eco, "the panel draws eco on");
+        assert!(
+            flag.load(std::sync::atomic::Ordering::Relaxed),
+            "and the mixer factory will size eco's lines at its next open"
+        );
+
+        assert!(
+            !super::store_eco(&mut panel, &flag, true),
+            "asking for what is already set changes nothing"
+        );
+        assert!(super::store_eco(&mut panel, &flag, false), "and back again");
+        assert!(!panel.eco && !flag.load(std::sync::atomic::Ordering::Relaxed));
+    }
+
     /// A `Midi` with no rack behind it: the roster is all these tests touch, and a real `MidiIn` would need a device.
     fn midi_for_test(enabled: Vec<String>) -> Midi {
         Midi::new(

@@ -149,6 +149,13 @@ fn the_switches_ask_for_their_flip() {
     click(&ctx, &mut autosave, &shared, at);
     assert_eq!(autosave.settings_request, Some(Request::Autosave));
     assert!(autosave.settings_open);
+
+    // ECO is the third switch: about the machine, not the mix, and it asks for its own flip as the other two do.
+    let mut eco = open_settings(&[], &[]);
+    let at = rows(&eco).eco.center();
+    click(&ctx, &mut eco, &shared, at);
+    assert_eq!(eco.settings_request, Some(Request::Eco));
+    assert!(eco.settings_open);
 }
 
 /// The sound section folds and unfolds on its own, independently of the MIDI one.

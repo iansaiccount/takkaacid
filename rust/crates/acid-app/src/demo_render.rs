@@ -131,7 +131,7 @@ fn rack_of(demo: &Demo, drums_only: bool) -> Rack {
 
 /// One bar per slot, summed by the mixer: the machines read the pattern each of them owns for that slot.
 fn render_rack(rack: &Rack, demo: &Demo) -> Rendered {
-    let mut mixer = Mixer::new(SAMPLE_RATE, MAX_BLOCK, rack.bus());
+    let mut mixer = Mixer::new(SAMPLE_RATE, MAX_BLOCK, rack.bus(), false);
     // The right side is discarded: a demo has every pan centred, where the two channels are the same samples, and the takes
     // are compared and measured as one channel's worth of sound.
     let mut right = vec![0.0; BLOCK];

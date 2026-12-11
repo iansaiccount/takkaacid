@@ -71,7 +71,7 @@ fn what_the_app_saves_is_what_it_restores() {
     rack.devices()[0].state.verb_send.set(0.7);
     rack.devices()[0]
         .state
-        .verb_pre
+        .sends_pre
         .store(true, std::sync::atomic::Ordering::Relaxed);
     rack.global_arc().master.set(0.5);
     let mut document = acid_app::persist::rack_to_saved(&rack);
@@ -84,7 +84,7 @@ fn what_the_app_saves_is_what_it_restores() {
     assert!(
         reopened.devices()[0]
             .state
-            .verb_pre
+            .sends_pre
             .load(std::sync::atomic::Ordering::Relaxed)
     );
     assert_eq!(reopened.global_arc().master.get(), 0.5);

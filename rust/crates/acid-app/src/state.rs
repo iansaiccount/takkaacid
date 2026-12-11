@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex};
 
 use crate::device::DeviceKind;
 use crate::notes::NoteQueue;
+use acid_core::delay::{Division, position_of};
 use acid_core::drums::{Drum, Kit, default_kit};
 use acid_core::engine::DEFAULT_TUNING_KNOB;
 use acid_core::oscillator::Waveform;
@@ -167,16 +168,45 @@ pub struct SharedState {
     pub peak: AtomicF32,
     /// How much of this strip goes into **its own** reverb, `0.0..=1.0`. The send amount *is* the mix: the reverb is 100% wet.
     pub verb_send: AtomicF32,
-    /// How much of this strip, post fader, goes into the **global** reverb. Post-fader always: there is one global reverb and
-    /// two answers to "where does this go in" would be one too many.
+    /// How much of this strip goes into the **global** reverb, taken where the strip's `sends_pre` says — the one pair of keys
+    /// decides every send this strip has.
     pub global_send: AtomicF32,
-    /// Whether the track send taps before the fader and the mute (`true`) or after them (`false`).
-    pub verb_pre: AtomicBool,
+    /// Whether **this strip's sends** are taken before its fader and after its mute (`true`) or after both (`false`).
+    ///
+    /// One switch for all four sends, because the strip has room for one pair of keys. `PRE` is *before the fader*, so a fader
+    /// move does not take a send with it, and *after the mute*, because a muted strip is a strip nobody hears and it feeds
+    /// nothing.
+    pub sends_pre: AtomicBool,
     /// This strip's reverb: whether it is on, and its three controls.
     pub reverb_on: AtomicBool,
     pub reverb_size: AtomicF32,
     pub reverb_damp: AtomicF32,
     pub reverb_predelay: AtomicF32,
+    /// This strip's EQ: whether it is on, and its three gains as knob positions. `0.5` is 0 dB and is the launch
+    /// position, so a session that has never touched them is filtered by nothing — the bands at the centre are a bypass,
+    /// not a very small EQ.
+    pub eq_on: AtomicBool,
+    pub eq_low: AtomicF32,
+    pub eq_mid: AtomicF32,
+    pub eq_high: AtomicF32,
+    /// How much of this strip goes into **its own** delay, `0.0..=1.0`, and the delay's own five controls.
+    ///
+    /// The send is taken where the strip's `sends_pre` says, like the other three: `PRE` throws echoes with the fader down,
+    /// `POST` follows the fader down, and the mute takes either.
+    pub delay_send: AtomicF32,
+    pub delay_on: AtomicBool,
+    /// `TIME`, as a **knob position** in both modes rather than milliseconds: synced it rounds to a detent of the division
+    /// catalogue, `FREE` it maps 10…1000 ms. One unit, so turning `FREE` keeps the knob where the hand left it instead of
+    /// jumping through a second stored value that only one mode uses.
+    pub delay_time: AtomicF32,
+    /// Whether `TIME` is a free time rather than a division of the tempo.
+    pub delay_free: AtomicBool,
+    pub delay_feedback: AtomicF32,
+    pub delay_tone: AtomicF32,
+    pub delay_pingpong: AtomicBool,
+    /// How much of this strip goes into the **rack's** delay, taken where the strip's `sends_pre` says — the same pair the other
+    /// three sends are taken at.
+    pub global_delay_send: AtomicF32,
     /// Frequency of the note a MIDI keyboard is holding, in Hz.
     pub midi_hz: AtomicF32,
     /// True while a MIDI note is held.
@@ -282,11 +312,27 @@ impl SharedState {
             global_send: AtomicF32::new(0.0),
             // POST is the default because it is the one that follows the fader and the mute: a send nobody has thought about
             // should go quiet when the strip does.
-            verb_pre: AtomicBool::new(false),
+            sends_pre: AtomicBool::new(false),
             reverb_on: AtomicBool::new(false),
             reverb_size: AtomicF32::new(0.5),
             reverb_damp: AtomicF32::new(0.5),
             reverb_predelay: AtomicF32::new(0.0),
+            // Flat and off: the three gains sit at the centre, which is a bypass, so a new device is unfiltered.
+            eq_on: AtomicBool::new(false),
+            eq_low: AtomicF32::new(0.5),
+            eq_mid: AtomicF32::new(0.5),
+            eq_high: AtomicF32::new(0.5),
+            // A strip's delay starts silent, off, and where a dub echo starts: `1/4` on the synced knob, a third of the way
+            // back from the top, so a repeat is audible the moment the send is opened. The keepers of these numbers are
+            // `persist::Mix::default`, which `the_files_defaults_are_the_launch_position` holds to this list.
+            delay_send: AtomicF32::new(0.0),
+            delay_on: AtomicBool::new(false),
+            delay_time: AtomicF32::new(position_of(Division::Quarter, &Division::ALL)),
+            delay_free: AtomicBool::new(false),
+            delay_feedback: AtomicF32::new(0.4),
+            delay_tone: AtomicF32::new(0.6),
+            delay_pingpong: AtomicBool::new(false),
+            global_delay_send: AtomicF32::new(0.0),
             pattern: ArcSwap::from_pointee(Pattern::empty()),
             kit: ArcSwap::from(kit),
             drum_mute,

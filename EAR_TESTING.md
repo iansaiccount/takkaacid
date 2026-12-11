@@ -170,12 +170,13 @@ Then add a second machine (`+`, the `ACID` row) and put one of them in a room.
    tail should darken without shortening. `PRE-DELAY` at the right-hand end should put the tail clearly behind the note — a
    slap rather than a room — and at the left it starts with the note. **Then switch `ON` off while the tail is ringing**: the
    tail must stop at once, with no click, and switch back on to nothing (no ghost of the old tail).
-5. **`PRE` and `POST`.** With the send open and the reverb ringing, mute the strip. On `POST` the dry sound *and* the feed
-   stop — the tail already in the room keeps ringing, which is what a muted strip means. Switch to `PRE` and unmute, then mute
-   again: now the room keeps being fed while the machine itself is silent, and the tail you get is new. That is the difference,
-   and it is the one the guide's sentence claims.
+5. **`PRE` and `POST`.** With the send open and the reverb ringing, mute the strip: the dry sound *and* the feed stop, on
+   either setting — the tail already in the room keeps ringing, which is what a muted strip means. Unmute, set `PRE`, and pull
+   the **fader** to nothing instead: now the machine is silent and the room keeps being fed, so the tail you get is new.
+   Set `POST` and pull the fader down again: the feed goes with it. That is the difference the pair makes, and it is the one
+   the guide's sentence claims.
 6. **The global reverb** does the same for both strips at once: open both `GLB` sends and you should hear one room with two
-   machines in it, not two rooms. Muting a strip takes it out of that room (the send is post-fader) and leaves the tail.
+   machines in it, not two rooms. Muting a strip takes it out of that room (the mute takes the send) and leaves the tail.
 7. **The mute and the fader do not click.** Pull a fader down with a machine sounding, and mute a strip mid-note. Both are
    ramps, not steps; a click here means the smoother was skipped.
 8. **The master before the ceiling.** Pull the master fader right down and back up while the line plays. Nothing should ever
@@ -237,6 +238,44 @@ if a change makes the sound better but a test fail, the test is telling you what
 
 When a phase adds a Voice/Engine parameter, add a take for it in `takes()` — one entry, a hint, and a
 `with_knobs(...)` call — so the ear check keeps pace with the tests.
+
+## The effects: does the mix move only when I ask it to?
+
+Phase 11 added an EQ on every strip and on the master, a delay on every strip and on the master, and two more sends. Judge it
+in this order, because each check assumes the one above it.
+
+1. **A default session sounds exactly as it did.** Load a song written before this round, or a fresh one, and play it. Nothing
+   about the level, the tone or the tails may have moved: every EQ band is at its centre, which is a bypass, and both delays
+   are off. If you can hear a difference, that is the round's bug, not a matter of taste.
+2. **A strip's shelf is the strip's.** Open `MIX`, drag the `EQ` column's track row `LOW` to the top, then `HIGH`. The bottom
+   should thicken and then the top should lift, and `VERB` should carry the change too — open the strip's reverb send and the
+   room should be fed what you shaped, not what the machine made.
+3. **Look for the zipper.** Sweep `LOW` from the centre to the top slowly, then quickly. There must be no stepping, no
+   crackle: the band's gain slides rather than jumps. Then click the track `ON` off and on again: off is unfiltered, at once.
+4. **The master's EQ reaches the rooms.** Put one strip's `VERB` send at three quarters and its `PRE` on, pull the strip's
+   **fader** to nothing, and sweep the `GLOBAL EQ` `LOW`. The tail of the room must move under your hand — if only the strips
+   moved, the master's EQ is in the wrong place. (The fader, not the mute: a muted strip feeds nothing at all now.)
+5. **One repeat.** Turn a strip's `DLY` send up and its delay `ON`, `FDBK` low, `TIME` at `1/8`, and play one note. One repeat,
+   at the division, no click at the start of it.
+6. **A throw.** Raise `FDBK` to about three quarters and `TONE` to taste, then hit one accented note. Five or six repeats should
+   ring, each darker than the last, and then it should die. It must not run away — the knob stops before it can.
+7. **Turn the tempo while it rings.** With a throw ringing, move the tempo a few BPM. The tail should bend — a small wobble in
+   pitch — and never click.
+8. **`FREE` keeps the knob.** With `TIME` on `1/4`, click `FREE` and then `SYNC` again. The knob must not jump: it keeps the
+   position it had in both modes.
+9. **`PING` alternates.** Hold a throw with `PING` on: the first repeat is on one side and the next on the other.
+10. **The pair governs every send.** With a delay throw ringing and `PRE` lit, pull the strip's fader to nothing: the dry goes
+    silent and the repeats must still arrive — that is what a send before the fader is for. Now press `MUTE`: everything stops
+    being fed, the reverb's and the delay's, because a muted strip is a strip nobody hears. Flip to `POST` and repeat: the
+    echoes now follow the fader down. Check the rack's `GLB` and `GDL` the same way — all four sends move together.
+11. **`ON` off fades.** Switch a ringing delay off. It fades over a moment rather than chopping, and switching it back on does
+    not replay what it was holding.
+12. **The two delay `ON`s are two delays.** `TRACK DELAY` off leaves the rack's delay ringing, and the reverse.
+13. **Eco.** In the settings card, turn `ECO` on. The stream reopens — a moment of silence — and after it every effect sounds
+    the same except that the synced `TIME` knob has fewer divisions and no `1/2`. Turn `1/2` loose on a full console at 40 BPM
+    first, then confirm eco does not offer it.
+14. **A saved band comes back.** Set a strip's EQ and delay, save, quit, open the song. Every knob returns where you left it,
+    and a song written before this round opens flat and off.
 
 ## Adding or changing a take
 

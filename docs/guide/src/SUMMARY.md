@@ -16,6 +16,7 @@
 - [A starting patch](07-a-starting-patch.md)
 - [The drum machine](22-the-drum-machine.md)
 - [The mixer](24-the-mixer.md)
+- [The effects](25-the-effects.md)
 
 # Part III — Writing and playing a line
 

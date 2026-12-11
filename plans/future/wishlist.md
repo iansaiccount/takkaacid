@@ -381,3 +381,54 @@ it which pattern to play at the bar instead of the device's own index; `pattern_
 which is the expensive part and the player's to decide. And an `arrangement` field on `SavedState`, which is a `SAVE_VERSION`
 bump: that is why it sits after phase 5, because bumping twice for one document is the waste the ordering avoids. Whether it takes
 a phase number, and where it sits in the queue, is the player's to say.
+
+### Choosing effects per track — the picker
+
+Asked for by the player as "more effects", and answered for this round by *every* track having both of them. The next round is the
+one that makes an effect a **slot** rather than a position: up to two effects per track and two for the rack, chosen from a
+catalogue, so the console can grow without the band growing a fourth column beside the third.
+
+**Why not now.** Phase 11 proves the plumbing — an effect is a module with `set`/`process`/`is_silent`/`clear`, wired into the
+strip and the master — but the console still draws one column per effect and allocates one instance per effect per track. A picker
+means a track's two slots can each be *any* catalogue entry, which is nine delay lines and eleven reverbs at three tracks.
+
+**What would have to move.** `ui::mixer_panel::Effect` is already the band's one list, so the band becomes a loop over a track's
+two chosen slots instead of over the catalogue; the strip's four send knobs become two per slot; `SharedState` stops carrying one
+set of fields per effect and starts carrying a *slot* whose kind decides which atomics matter — a real refactor of the console,
+and the reason this is a round and not a step. The save file grows a slot list per strip, which is a `SAVE_VERSION` bump. The
+allocating pool (`Mixer::new`'s delay lines) becomes kind-dependent, so "no allocation on the audio path" has to be re-argued for
+every effect rather than for nine fixed lines. And the face has to say which two effects a track runs without a page per strip,
+which is the player's call.
+
+### A delay that can run away — self-oscillation
+
+Decided by the player: "self oscillation later". Phase 11's `FDBK` stops at `0.95`, below unity at every frequency, so a delay
+always decays and a knob cannot be asked for a howl.
+
+**Why not now.** A loop gain above one grows without bound: reaching a *level* rather than a runaway needs a nonlinearity in the
+loop, and every nonlinearity makes the stability question a different one. `TONE`'s one-pole and the fixed high-pass would have to
+be analysed with it, and the answer depends on the input level, which is the point of a self-oscillating delay and also the reason
+it cannot be tested with the assertions this round's delay tests use (an echo that decays).
+
+**What would have to move.** A soft-clip in the loop — a `tanh` or a bounded saturator — placed before the feedback multiply, and a
+stability test that drives the loop with a burst and asserts the *level* it settles at rather than that it decays; `MAX_FEEDBACK`
+becomes a decision (`1.0` and above means "this mode is on"); the panel's `FDBK` knob needs a detent where the loop starts to sing
+so the player can find it; and the book needs a paragraph about a delay that becomes a drone, because a knob that can make a sound
+forever is a thing to warn about rather than to hide.
+
+### A pre/post switch per send — the console's one asymmetry
+
+Asked for while the send tap was being fixed: a delay could not be thrown with the fader down, and one pair of keys decided four
+sends. The fix gives the pair to all four; a DAW gives each send its own, which is the honest shape and the one a player who has
+mixed elsewhere will look for first.
+
+**Why not now.** The strip is 183 × 262 design pixels and its send row is four knobs in 34 px. Four switches need somewhere to
+live: a key beside each knob does not fit at 0.65×, and a menu or a page per strip is the picker round's face, not this one's. One
+pair was what the face could hold, and it is what the fixed rule says.
+
+**What would have to move.** `SharedState::sends_pre` becomes four `AtomicBool`s — or one per *slot* once a track can choose its
+effects, which is why this belongs with **choosing effects per track**: the slot list already has to say which sends a track has,
+and a per-slot tap is a field on that list rather than four fields on every strip. `persist::Mix` grows the same fields (a
+`SAVE_VERSION` bump, or a slot list that carries them), `audio::mixer::render_slot` computes one `tapped` per send instead of one
+for the strip, and the tips gain an entry per tap. The face is the expensive half and the player's to decide: four small keys, a
+long-press menu on each send knob, or a per-send page behind the band.
