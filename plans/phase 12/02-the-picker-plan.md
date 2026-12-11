@@ -822,8 +822,33 @@ git commit -m "feat(panel): every slot has its words, and Tab swaps the face"
   untouched** — the refactor moved no sample. The migration is tested against `tests/fixtures/session_v16.json`, which the
   pre-refactor build wrote itself. Two bugs were found by the task's own tests and fixed: a v14 document's fold landed on zeros
   (the legacy fields needed the version-16 launch values as their serde defaults), and the rack's returns ran on a shut send and
-  left a 1e-19 denormal on the bus (the gate is now the strip's). Rulings are in `.superpowers/sdd/02-the-picker-plan/task1-rulings.md`
-  and in the ledger's `Ruling:` lines.
+  left a 1e-19 denormal on the bus (the gate is now the strip's). Its rulings are below, moved here from the scratch ledger when that
+  workspace was retired — the plan is the record, and `.superpowers/` is not in git.
+
+  - **RED:** the behavioural tests were written first and watched fail — `E0432 unresolved import acid_app::effects`, nine `E0609 no
+    field slots on SharedState`, two on `GlobalMix`. The catalogue's own two tests are content pins written with the data they pin
+    (there is no behaviour to watch fail); every other test in the task was RED before its code.
+  - The fixture `tests/fixtures/session_v16.json` was written by the **pre-refactor** build (a throwaway test, run once, deleted), so
+    the migration is tested against bytes a version-16 build really wrote, not against a reading of one.
+  - **Ruling:** `Column::Slot(usize)` + `Column::Eq`, not `Slot0`/`Slot1` variants with a `match` returning 0 and 1 — the position is
+    carried, never restated. **Cost if wrong:** a column and a slot can disagree only if someone edits `Column::ALL` without the band.
+  - **Ruling:** the band draws **nothing** on a frame with no strip behind it (the well only), where the old code drew zero-filled rows.
+    `main` fills the mirror before the first draw, so it is a first-frame path. **Cost if wrong:** one frame of a bare well.
+  - **Ruling:** `sends_pre` is written as `sends_pre` from version 17, with `verb_pre` as a `#[serde(alias)]`; the guard checks both
+    directions. **Cost if wrong:** a build between v16 and this one writes a name this build reads anyway.
+  - **Ruling:** the band has **two** section tips per row-pair (`MixTrackSlots`, `MixGlobalSlots`), not one per column: the strip's two
+    slots are one section, because a slot's *words* move with its kind and its explanation does not. `MixTrackReverb`,
+    `MixTrackDelay`, `MixGlobalReverb`, `MixGlobalDelay` and the delay's two key tips leave with it (Task 8 gave the heading its own
+    `MixSlotPicker` and the picker its rows' `EffectKind`). **Cost if wrong:** a player hovering one kind's knob reads about both slots.
+  - **Bug found by `a_v14_file_loads_at_todays_sound_and_a_v15_mix_round_trips`:** a document older than the legacy fields (v14) folds
+    them from `f32::default()` — zero — so its room opened with `SIZE` at 0 and its echo at no time. The legacy fields carry the
+    version-16 launch values as their serde defaults now, so a v14 song opens on the launch slots, which is how it sounded.
+  - **Bug found by `the_rack_sends_follow_the_same_pair`:** the first `render_rack` gate was `if !on && engine.is_silent()`, so a rack
+    reverb left *on* with every send shut still ran and put 3.9e-19 on a silent bus. The gate is now the strip's (the shape this
+    round's review then fixed on the strip side: input gated on `ON`, the tail term not).
+  - The pool was `2 * MAX_DEVICES + 2` in Task 1 and Task 2 raised it to eighteen for the picker's worst case.
+  - Files touched beyond the plan's list: the six test files the sweep moved off the twelve bespoke cells onto the slots, and
+    `tests/rack_recall.rs`/`tests/restore.rs` (mechanical follow-ons of the rename).
 - **Task 2 complete** (`8f423e8`). The pool is `4 * MAX_DEVICES + 2` — eighteen at four devices — with `every_slot_can_be_a_delay_at_once`
   proving ten live lines (both slots of four strips and both of the rack's) and `delay_passes` counting the rack's as well as the
   strips'.
