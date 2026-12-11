@@ -6,7 +6,7 @@ use std::sync::atomic::Ordering;
 use acid_app::audio::MAX_BLOCK;
 use acid_app::audio::mixer::Mixer;
 use acid_app::audio::renderer::AudioRenderer;
-use acid_app::device::{BusState, DeviceKind, Rack, Transport};
+use acid_app::device::{BusState, DeviceKind, MAX_DEVICES, Rack, Transport};
 use acid_app::effects::EffectKind;
 use acid_app::midi::route::InputFilter;
 use acid_app::persist;
@@ -1722,7 +1722,7 @@ fn the_delay_pool_is_sized_once() {
     assert_eq!(
         mixer.delay_pool_len(),
         // Two lines per strip, two for the rack, and two per device for the tails of devices that go.
-        acid_app::device::MAX_DEVICES * 2 + 2
+        MAX_DEVICES * 2 + 2 + MAX_DEVICES * 2
     );
 }
 
@@ -2144,4 +2144,40 @@ fn a_kind_change_leaves_no_ghost_in_the_line() {
         mixer.render(&mut l, &mut r);
     }
     assert_eq!(peak_of(&l), 0.0, "the old line came back");
+}
+
+#[test]
+fn every_slot_can_be_a_delay_at_once() {
+    // The worst case the picker makes reachable: both slots of every strip and both of the rack's are delays — ten live lines —
+    // and the parked ones are still there for the tails of devices that go.
+    let rack = rack_of(MAX_DEVICES);
+    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
+    assert_eq!(
+        mixer.delay_pool_len(),
+        MAX_DEVICES * 2 + 2 + MAX_DEVICES * 2
+    );
+    for device in rack.devices() {
+        for slot in [0, 1] {
+            device.state.slots[slot].set_kind(EffectKind::Delay);
+            device.state.slots[slot].set_on(true);
+            device.state.sends[slot].set(1.0);
+            device.state.global_sends[slot].set(1.0);
+        }
+    }
+    let global = rack.global_arc();
+    for slot in [0, 1] {
+        global.slots[slot].set_kind(EffectKind::Delay);
+        global.slots[slot].set_on(true);
+    }
+    rack.set_transport(Transport::Playing);
+    let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
+    for _ in 0..8 {
+        mixer.render(&mut l, &mut r);
+    }
+    // Every slot got a line, so every slot echoed: ten delays fed for eight blocks is ten passes a block.
+    assert!(
+        mixer.delay_passes() >= 10 * 8,
+        "a slot went without a line: {}",
+        mixer.delay_passes()
+    );
 }

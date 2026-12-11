@@ -180,6 +180,9 @@ struct RackEffect {
     engine: Option<Engine>,
     wet_l: Vec<f32>,
     wet_r: Vec<f32>,
+    /// How many blocks this effect was actually run in, counted for the same reason a strip's is: a skip makes no sound, so
+    /// nothing audible can show it.
+    runs: usize,
 }
 
 /// One device as the audio thread holds it.
@@ -387,10 +390,11 @@ pub struct Mixer {
     /// The reverbs of devices that have gone, each fading its return to zero. Sized `MAX_DEVICES` at open and never grown, so a
     /// removal *moves* a reverb into it (a few `Vec` pointers) instead of allocating one.
     orphans: Vec<Option<Orphan>>,
-    /// The delay lines that are not in a slot: `MAX_DEVICES` of them for strips, and `MAX_DEVICES` more for the tails of
-    /// devices that have gone, so four strips can each be throwing echoes while four others fade behind them. Laid out at
-    /// open — 3.2 s a line, about 1.23 MB each — because resizing one inside the callback is the allocation this round may
-    /// not make. A slot takes one, and a dying device gives its own back when its fade ends.
+    /// Every delay line the console can need, in one pool that strips and the rack both draw on: two per strip (both of its
+    /// slots can be delays), the rack's two, and two per device for the tails of devices that have gone — eighteen at four
+    /// devices, about 22 MB at 3.2 s a line (14 MB in eco). Laid out at open, because resizing one inside the callback is the
+    /// allocation this round may not make. A slot takes one when its kind becomes a delay, and hands it back when the kind
+    /// changes or the device goes.
     spares: Vec<Option<Delay>>,
     /// The orphan pass's own wet buffers, laid out once at open.
     /// The rack's two effects, and the send buffer every strip sums into for each. Built in `reconcile` like a strip's, because
@@ -439,7 +443,7 @@ impl Mixer {
             // devices that go. Eco sizes them at two seconds instead, which is a settings switch about the machine and not a
             // control in the mix — and because this is where they are made, a session opened in eco never allocates the big
             // ones at all.
-            spares: (0..2 * MAX_DEVICES + 2)
+            spares: (0..4 * MAX_DEVICES + 2)
                 .map(|_| {
                     Some(Delay::new(
                         sample_rate,
@@ -458,11 +462,13 @@ impl Mixer {
                     engine: None,
                     wet_l: vec![0.0; max_block],
                     wet_r: vec![0.0; max_block],
+                    runs: 0,
                 },
                 RackEffect {
                     engine: None,
                     wet_l: vec![0.0; max_block],
                     wet_r: vec![0.0; max_block],
+                    runs: 0,
                 },
             ],
             rack_sends: [vec![0.0; max_block], vec![0.0; max_block]],
@@ -491,7 +497,8 @@ impl Mixer {
     /// How many blocks a strip's delay has been run in: a delay whose send is shut and whose tail has died is skipped, and a
     /// skip makes no sound, so this is how a test sees it.
     pub fn delay_passes(&self) -> usize {
-        self.slots
+        let strips = self
+            .slots
             .iter()
             .flat_map(|slot| slot.effects.iter())
             .filter(|effect| {
@@ -500,8 +507,18 @@ impl Mixer {
                     .as_ref()
                     .is_some_and(|engine| engine.kind() == EffectKind::Delay)
             })
-            .map(|effect| effect.runs)
-            .sum()
+            .map(|effect| effect.runs);
+        let rack = self
+            .rack
+            .iter()
+            .filter(|effect| {
+                effect
+                    .engine
+                    .as_ref()
+                    .is_some_and(|engine| engine.kind() == EffectKind::Delay)
+            })
+            .map(|effect| effect.runs);
+        strips.chain(rack).sum()
     }
 
     /// How many dying reverbs the pool can hold. `MAX_DEVICES`, because a removal cannot take more than the rack has.
@@ -528,8 +545,8 @@ impl Mixer {
         }
     }
 
-    /// How many delay lines `Mixer::new` laid out, in one pool that both strips and the rack draw on: two per strip, two for
-    /// the rack, and two per device for the tails of devices that go.
+    /// How many delay lines `Mixer::new` laid out: two per strip, two for the rack, and two per device for the tails of devices
+    /// that go. Eighteen at four devices, which is one more than every slot can need.
     pub fn delay_pool_len(&self) -> usize {
         self.spares.len()
     }
@@ -569,6 +586,7 @@ impl Mixer {
             if !on || (!feeding && engine.is_silent()) {
                 continue;
             }
+            effect.runs += 1;
             engine.process(
                 &sends[index][..n],
                 &mut effect.wet_l[..n],
