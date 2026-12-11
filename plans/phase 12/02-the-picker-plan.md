@@ -877,4 +877,19 @@ git commit -m "feat(panel): every slot has its words, and Tab swaps the face"
   budgets: a fourth line overflowed at 0.65× by 7.7 px (`the_card_fits_inside_the_panel_at_both_scale_extremes`) and a merged line was
   77 chars against `HELP_LINE_MAX` = 64. The MIX section is three lines again, each under 64, and `PRE/POST` left the card (its own tip
   and the book still say it).
-- **Not yet in this plan, deliberately:** the branch review at the pull request (`AGENTS.md`).
+- **Task 9 complete.** `25-the-effects.md` rewritten around slots (the heading is the door, the picker, the six characters one by one, the four
+  sends by slot name, what a kind change does); `24-the-mixer.md` gained a `## The slots` section and lost the "a track cannot choose
+  which effects it runs" sentence that this round made false; `20-reference.md` gained `Tab`, the four slot-name sends, the picker's
+  gestures and the picker's words. `check.sh` pins `SLOT 1`/`SLOT 2`, `TRACK EFFECT 1`, the six kind names, `TRK1`…`GLB2`, `BIAS`,
+  `BITS`, `DEPTH`, `Tab`, "The knobs stay where you are" and "The tail is cut", and guards the four retired send captions with
+  backticked `gone_re`s. Pictures, on a verified 2000 × 1400 `Xvfb :86` with `getwindowgeometry` `1960x1340`: `mixer.png` retaken,
+  `effect-picker.png` new (opened on a slot already switched to `CHORUS`, so the lit row is not the first), `help-card.png` retaken —
+  its MIX lines named the old captions and the old band. `img/README.md` records all three and the session; `EAR_TESTING.md` gained ten
+  listening checks (a v16 song unchanged, the picker in use, the cut tail, each character, `Tab`, one card at a time); the wishlist's
+  picker entry left and **inserts** and **a mix knob per slot** arrived, each with the reason the sends won and what would move.
+  Two pins had to follow the round's words rather than change them: `Muting a strip stops it feeding its slots` (was "a reverb") and
+  `A rack slot does not feed another` (was "effect") — the facts are the same. **The third finding, at the end:** the guide's own
+  pins caught three sentences the rewrite had dropped (`mute takes it away`, the rack-return rule, and the old band names), which is
+  what the pin list is for.
+- **All nine tasks are done.** The branch is `phase-12-picker` stacked on `phase-11-effects`; the branch review at the pull request is
+  the next step (`AGENTS.md`).
