@@ -2,6 +2,10 @@
 //!
 //! One scrim and one shield (`ui::modal`), so a fourth card cannot invent a third idiom — and so the panel keeps reading
 //! as the thing behind the card rather than as a picture of one.
+//!
+//! The sweep below is the list of cards, and it has grown since it was written: the effect picker is the newest, and the two tests
+//! that walk it are what say a new card dims the face and closes from outside. A card added to the panel and not to that list is a
+//! card a player can be stuck behind.
 
 use acid_app::state::SharedState;
 use acid_app::ui::banks::Banks;

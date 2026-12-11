@@ -17,6 +17,7 @@ pub mod pattern;
 pub mod pitch;
 pub mod reverb;
 pub mod sequencer;
+pub mod shaper;
 pub mod timing;
 pub mod voice;
 

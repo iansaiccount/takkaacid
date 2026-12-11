@@ -28,11 +28,17 @@ pub enum EffectKind {
     Delay,
     /// The four characters the picker was built for; `CHORUS` is the first of them.
     Chorus,
+    Drive,
 }
 
 impl EffectKind {
     /// Every kind, in the order the picker offers them — which is also the order the file records.
-    pub const ALL: [EffectKind; 3] = [EffectKind::Reverb, EffectKind::Delay, EffectKind::Chorus];
+    pub const ALL: [EffectKind; 4] = [
+        EffectKind::Reverb,
+        EffectKind::Delay,
+        EffectKind::Chorus,
+        EffectKind::Drive,
+    ];
     /// Where this kind sits in [`Self::ALL`], which is what the file stores.
     pub fn index(self) -> usize {
         Self::ALL
@@ -53,6 +59,7 @@ impl EffectKind {
             EffectKind::Reverb => "REVERB",
             EffectKind::Delay => "DELAY",
             EffectKind::Chorus => "CHORUS",
+            EffectKind::Drive => "DRIVE",
         }
     }
 
@@ -64,6 +71,7 @@ impl EffectKind {
             // `TONE` is the delay's word too, on purpose: it is the same one-pole in a different wet path, and a player who
             // has met it once should meet it again by the same name.
             EffectKind::Chorus => ["RATE", "DEPTH", "TONE"],
+            EffectKind::Drive => ["DRIVE", "TONE", "BIAS"],
         }
     }
 
@@ -85,6 +93,7 @@ impl EffectKind {
             // A chorus has no mode and no routing key: three knobs and an `ON` is the whole of it, so the two spare rects under
             // the heading are left unpainted and unhit-tested rather than given keys that do nothing.
             EffectKind::Chorus => [None, None],
+            EffectKind::Drive => [None, None],
         }
     }
 
@@ -99,6 +108,8 @@ impl EffectKind {
             // A slow drift at half depth, bright: a fresh pick is heard as movement and not as a wobble, which is the difference
             // between "something happened" and "something is wrong".
             EffectKind::Chorus => [0.35, 0.5, 0.7],
+            // A third of the way into the clip with a little bias: dirt you can hear, not a wall, and the evens already there.
+            EffectKind::Drive => [0.35, 0.7, 0.15],
         }
     }
 
@@ -113,6 +124,9 @@ impl EffectKind {
             }
             EffectKind::Chorus => {
                 "A shimmer: RATE for how fast it drifts, DEPTH for how far, TONE to take the fizz off what comes back."
+            }
+            EffectKind::Drive => {
+                "A wave-shaper: DRIVE for how hard it clips, TONE for how dark after the clip, BIAS to tip it and bring the even harmonics."
             }
         }
     }

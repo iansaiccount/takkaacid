@@ -15,6 +15,7 @@ use acid_core::eq::Eq;
 use acid_core::limiter::Limiter;
 use acid_core::param::{Smooth, master_volume};
 use acid_core::reverb::{Reverb, SILENCE};
+use acid_core::shaper::Shaper;
 use arc_swap::ArcSwap;
 
 use super::renderer::AudioRenderer;
@@ -69,6 +70,7 @@ enum Engine {
     Reverb(Reverb),
     Delay(Delay),
     Chorus(Chorus),
+    Drive(Shaper),
 }
 
 impl Engine {
@@ -78,6 +80,7 @@ impl Engine {
             Engine::Reverb(_) => EffectKind::Reverb,
             Engine::Delay(_) => EffectKind::Delay,
             Engine::Chorus(_) => EffectKind::Chorus,
+            Engine::Drive(_) => EffectKind::Drive,
         }
     }
 
@@ -104,6 +107,10 @@ impl Engine {
                 // Three positions and no switch: `RATE` is hertz, `DEPTH` the swing, `TONE` the wet path's filter.
                 chorus.set(slot.is_on(), slot.knob(0), slot.knob(1), slot.knob(2));
             }
+            Engine::Drive(shaper) => {
+                // `DRIVE`, `TONE`, `BIAS`, in the order the column draws them.
+                shaper.set(slot.is_on(), slot.knob(0), slot.knob(1), slot.knob(2));
+            }
         }
     }
 
@@ -112,6 +119,7 @@ impl Engine {
             Engine::Reverb(reverb) => reverb.process(input, out_l, out_r),
             Engine::Delay(delay) => delay.process(input, out_l, out_r),
             Engine::Chorus(chorus) => chorus.process(input, out_l, out_r),
+            Engine::Drive(shaper) => shaper.process(input, out_l, out_r),
         }
     }
 
@@ -120,6 +128,7 @@ impl Engine {
             Engine::Reverb(reverb) => reverb.is_silent(),
             Engine::Delay(delay) => delay.is_silent(),
             Engine::Chorus(chorus) => chorus.is_silent(),
+            Engine::Drive(shaper) => shaper.is_silent(),
         }
     }
 
@@ -130,6 +139,7 @@ impl Engine {
             Engine::Reverb(reverb) => reverb.clear(),
             Engine::Delay(delay) => delay.clear(),
             Engine::Chorus(chorus) => chorus.clear(),
+            Engine::Drive(shaper) => shaper.clear(),
         }
     }
 
@@ -141,6 +151,7 @@ impl Engine {
         match self {
             Engine::Reverb(_) => None,
             Engine::Chorus(_) => None,
+            Engine::Drive(_) => None,
             Engine::Delay(delay) => Some(delay),
         }
     }
@@ -158,6 +169,8 @@ fn build_engine(
         EffectKind::Delay => spares.iter_mut().find_map(Option::take).map(Engine::Delay),
         // A chorus lays its two kilobytes out here, on the path that already allocates — never in the render loop.
         EffectKind::Chorus => Some(Engine::Chorus(Chorus::new(sample_rate))),
+        // A drive holds no buffers at all: it is filters and arithmetic, so building one is a few dozen bytes.
+        EffectKind::Drive => Some(Engine::Drive(Shaper::new(sample_rate))),
     }
 }
 

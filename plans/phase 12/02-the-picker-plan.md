@@ -843,4 +843,12 @@ git commit -m "feat(panel): every slot has its words, and Tab swaps the face"
   DEPTH test probed a 10 ms lag but the base is 12.5 ms, so the probe now reads `chorus::BASE_SECONDS`; and Task 1's "no two kinds
   share a caption" was **wrong against the design's own table** (`TONE` is four kinds'), so it now asserts captions are distinct
   *within* a kind. `rate_hz` is `pub` so "hertz, not divisions" has a test and a caller.
+- **Task 5 complete — with a name change.** The console's `DRIVE` is `acid_core::shaper::Shaper`, **not** `acid_core::drive::Drive`:
+  `drive.rs` is already the 303's own drive stage (mono `process(x)`, `set_amount`, per voice, before the limiter) and `tests/drive.rs`
+  already tested it — the brief's file name collided with a shipped module. I overwrote `tests/drive.rs` before noticing and restored it
+  from git in the same turn, before any commit; nothing of the round's is in that file. The shaper reuses `drive::soft_clip` (one answer
+  to "what a soft clip is"), and the engine variant stays `Engine::Drive(Shaper)` so the face's word and the enum agree. Chain:
+  `gain → +bias → soft clip → DC block → tone`, normalised by `soft_clip(gain)` the way the 303's stage is. Four tests beyond the brief's
+  four: TONE darkens the harmonics, `is_silent` after the filters settle, both sides are the same signal (it is a mix colour, not a
+  widener), and the bias leaves no DC on the return. `tests/no_alloc` gained the drive window beside the chorus's.
 - **Not yet in this plan, deliberately:** the branch review at the pull request (`AGENTS.md`).

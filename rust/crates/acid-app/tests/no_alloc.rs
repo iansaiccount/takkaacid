@@ -241,4 +241,18 @@ fn the_audio_path_never_allocates() {
         chorused, 0,
         "a chorus in a slot allocated {chorused} times in the mix path"
     );
+
+    // And the drive, on the same slot: a waveshaper holds no buffers at all, so what this window proves is that swapping the
+    // slot's kind in `reconcile` is the only place anything happens and the render loop stays arithmetic.
+    rack.devices()[0].state.slots[0].set_kind(acid_app::effects::EffectKind::Drive);
+    mixer.render(&mut mix, &mut mix_r); // warm-up: `reconcile` builds the shaper
+    reset();
+    for _ in 0..1_000 {
+        mixer.render(&mut mix, &mut mix_r);
+    }
+    let driven = count();
+    assert_eq!(
+        driven, 0,
+        "a drive in a slot allocated {driven} times in the mix path"
+    );
 }
