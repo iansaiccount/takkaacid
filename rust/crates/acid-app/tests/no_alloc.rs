@@ -227,4 +227,18 @@ fn the_audio_path_never_allocates() {
         reswapped, 0,
         "a kit swapped mid-tail allocated {reswapped} times in the mix path"
     );
+
+    // The chorus, the first of the picker's four new characters on the mix path. Its line is laid out in `reconcile` — the one
+    // path that allocates, and it runs in this warm-up block — and the measured blocks only read and write it.
+    rack.devices()[0].state.slots[0].set_kind(acid_app::effects::EffectKind::Chorus);
+    mixer.render(&mut mix, &mut mix_r); // warm-up: `reconcile` builds the chorus and lays its line out
+    reset();
+    for _ in 0..1_000 {
+        mixer.render(&mut mix, &mut mix_r);
+    }
+    let chorused = count();
+    assert_eq!(
+        chorused, 0,
+        "a chorus in a slot allocated {chorused} times in the mix path"
+    );
 }

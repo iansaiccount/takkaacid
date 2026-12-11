@@ -26,12 +26,13 @@ pub struct KindSwitch {
 pub enum EffectKind {
     Reverb,
     Delay,
+    /// The four characters the picker was built for; `CHORUS` is the first of them.
+    Chorus,
 }
 
 impl EffectKind {
     /// Every kind, in the order the picker offers them — which is also the order the file records.
-    pub const ALL: [EffectKind; 2] = [EffectKind::Reverb, EffectKind::Delay];
-
+    pub const ALL: [EffectKind; 3] = [EffectKind::Reverb, EffectKind::Delay, EffectKind::Chorus];
     /// Where this kind sits in [`Self::ALL`], which is what the file stores.
     pub fn index(self) -> usize {
         Self::ALL
@@ -51,6 +52,7 @@ impl EffectKind {
         match self {
             EffectKind::Reverb => "REVERB",
             EffectKind::Delay => "DELAY",
+            EffectKind::Chorus => "CHORUS",
         }
     }
 
@@ -59,6 +61,9 @@ impl EffectKind {
         match self {
             EffectKind::Reverb => ["SIZE", "DAMP", "PRE-DLY"],
             EffectKind::Delay => ["TIME", "FDBK", "TONE"],
+            // `TONE` is the delay's word too, on purpose: it is the same one-pole in a different wet path, and a player who
+            // has met it once should meet it again by the same name.
+            EffectKind::Chorus => ["RATE", "DEPTH", "TONE"],
         }
     }
 
@@ -77,6 +82,9 @@ impl EffectKind {
                     off: "PING",
                 }),
             ],
+            // A chorus has no mode and no routing key: three knobs and an `ON` is the whole of it, so the two spare rects under
+            // the heading are left unpainted and unhit-tested rather than given keys that do nothing.
+            EffectKind::Chorus => [None, None],
         }
     }
 
@@ -88,6 +96,9 @@ impl EffectKind {
         match self {
             EffectKind::Reverb => [0.5, 0.5, 0.0],
             EffectKind::Delay => [position_of(Division::Quarter, &Division::ALL), 0.4, 0.6],
+            // A slow drift at half depth, bright: a fresh pick is heard as movement and not as a wobble, which is the difference
+            // between "something happened" and "something is wrong".
+            EffectKind::Chorus => [0.35, 0.5, 0.7],
         }
     }
 
@@ -99,6 +110,9 @@ impl EffectKind {
             }
             EffectKind::Delay => {
                 "An echo: TIME for how far apart the repeats are, FDBK for how many, TONE for how dark each pass returns."
+            }
+            EffectKind::Chorus => {
+                "A shimmer: RATE for how fast it drifts, DEPTH for how far, TONE to take the fizz off what comes back."
             }
         }
     }
@@ -141,8 +155,11 @@ mod tests {
     }
 
     #[test]
-    fn every_kind_says_what_its_knobs_do_and_no_two_share_a_caption() {
-        let mut seen: Vec<&'static str> = Vec::new();
+    fn every_kind_says_what_its_knobs_do_and_its_own_captions_are_distinct() {
+        // **Captions are shared across kinds on purpose.** `TONE` is the delay's third knob and the chorus's, and the design's
+        // table gives it to four of the six: it is the same one-pole in a different wet path, and a player who has met the word
+        // once should meet it again by the same name. So the rule is within a kind — one row cannot put two `TONE`s in front of
+        // a player — and every caption is a word, not a glyph.
         for kind in EffectKind::ALL {
             assert_eq!(
                 EffectKind::from_index(kind.index() as u8),
@@ -161,9 +178,10 @@ mod tests {
                 "{} launches outside the knob range",
                 kind.label()
             );
+            let mut seen: Vec<&'static str> = Vec::new();
             for label in kind.knobs() {
                 assert!(!label.is_empty() && label.is_ascii());
-                assert!(!seen.contains(&label), "{label} appears on two kinds");
+                assert!(!seen.contains(&label), "{label} appears twice on one kind");
                 seen.push(label);
             }
             for switch in kind.switches().into_iter().flatten() {

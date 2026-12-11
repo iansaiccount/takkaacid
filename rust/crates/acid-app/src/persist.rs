@@ -1174,6 +1174,9 @@ fn sanitize_slot(slot: &mut SavedSlot, fallback: EffectKind) {
             slot.knobs[1] = sane(slot.knobs[1], 0.0, acid_core::delay::MAX_FEEDBACK, 0.4);
             slot.knobs[2] = sane(slot.knobs[2], 0.0, 1.0, 0.6);
         }
+        // A chorus narrows nothing: its three positions are the plain `0…1` the loop above has already clamped, which is what an
+        // arm with no body says. The narrowing of a delay's `FDBK` is the only one, so far.
+        EffectKind::Chorus => {}
     }
 }
 

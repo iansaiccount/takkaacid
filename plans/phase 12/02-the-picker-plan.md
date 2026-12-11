@@ -835,4 +835,12 @@ git commit -m "feat(panel): every slot has its words, and Tab swaps the face"
   Escape's rung, and both hover helps; the modal sweep gained the card. Two rulings, in the ledger: the brief's "no `PING` at all"
   assertion was wrong (the rack's launch delay keeps its keys — now pinned as exactly one), and `EffectKind::says()` had no caller
   (a rule-9 finding carried from Task 1) and is now the computed detail line on the heading and the picker rows.
+- **Task 4 complete.** `acid_core::chorus`: one 24 ms line, two taps a quarter-cycle apart, `RATE` in hertz (log 0.05…8 Hz),
+  `DEPTH` swinging ±10 ms around a 12.5 ms centre, `TONE` a one-pole in the wet path, off = exact silence and a cleared line.
+  `EffectKind::Chorus` is appended (index 2), `Engine::Chorus` built in `build_engine` — the path that already allocates — and
+  `tests/no_alloc` renders a thousand blocks with one live at zero allocations. Three rulings: the brief's "two 25 ms lines" is
+  **one line and two taps** (the send is mono, so a second line is the same bytes twice; the width is the two lags); the brief's
+  DEPTH test probed a 10 ms lag but the base is 12.5 ms, so the probe now reads `chorus::BASE_SECONDS`; and Task 1's "no two kinds
+  share a caption" was **wrong against the design's own table** (`TONE` is four kinds'), so it now asserts captions are distinct
+  *within* a kind. `rate_hz` is `pub` so "hertz, not divisions" has a test and a caller.
 - **Not yet in this plan, deliberately:** the branch review at the pull request (`AGENTS.md`).

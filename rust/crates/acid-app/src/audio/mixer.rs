@@ -9,6 +9,7 @@
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
+use acid_core::chorus::Chorus;
 use acid_core::delay::{self, Delay};
 use acid_core::eq::Eq;
 use acid_core::limiter::Limiter;
@@ -67,6 +68,7 @@ pub const ECO_DELAY_SECONDS: f32 = 2.0;
 enum Engine {
     Reverb(Reverb),
     Delay(Delay),
+    Chorus(Chorus),
 }
 
 impl Engine {
@@ -75,6 +77,7 @@ impl Engine {
         match self {
             Engine::Reverb(_) => EffectKind::Reverb,
             Engine::Delay(_) => EffectKind::Delay,
+            Engine::Chorus(_) => EffectKind::Chorus,
         }
     }
 
@@ -97,6 +100,10 @@ impl Engine {
                     slot.switch(1),
                 );
             }
+            Engine::Chorus(chorus) => {
+                // Three positions and no switch: `RATE` is hertz, `DEPTH` the swing, `TONE` the wet path's filter.
+                chorus.set(slot.is_on(), slot.knob(0), slot.knob(1), slot.knob(2));
+            }
         }
     }
 
@@ -104,6 +111,7 @@ impl Engine {
         match self {
             Engine::Reverb(reverb) => reverb.process(input, out_l, out_r),
             Engine::Delay(delay) => delay.process(input, out_l, out_r),
+            Engine::Chorus(chorus) => chorus.process(input, out_l, out_r),
         }
     }
 
@@ -111,6 +119,7 @@ impl Engine {
         match self {
             Engine::Reverb(reverb) => reverb.is_silent(),
             Engine::Delay(delay) => delay.is_silent(),
+            Engine::Chorus(chorus) => chorus.is_silent(),
         }
     }
 
@@ -120,13 +129,18 @@ impl Engine {
         match self {
             Engine::Reverb(reverb) => reverb.clear(),
             Engine::Delay(delay) => delay.clear(),
+            Engine::Chorus(chorus) => chorus.clear(),
         }
     }
 
     /// The line, if this engine is a delay: how a dropped engine gives its megabyte back to the pool.
+    ///
+    /// A chorus has a line too, but it is two kilobytes and its own — it is laid out with the engine and dies with it, so
+    /// there is nothing to hand back.
     fn take_line(self) -> Option<Delay> {
         match self {
             Engine::Reverb(_) => None,
+            Engine::Chorus(_) => None,
             Engine::Delay(delay) => Some(delay),
         }
     }
@@ -142,6 +156,8 @@ fn build_engine(
     match kind {
         EffectKind::Reverb => Some(Engine::Reverb(Reverb::new(sample_rate))),
         EffectKind::Delay => spares.iter_mut().find_map(Option::take).map(Engine::Delay),
+        // A chorus lays its two kilobytes out here, on the path that already allocates — never in the render loop.
+        EffectKind::Chorus => Some(Engine::Chorus(Chorus::new(sample_rate))),
     }
 }
 

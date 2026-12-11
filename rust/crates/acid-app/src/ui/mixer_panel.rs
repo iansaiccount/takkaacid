@@ -294,8 +294,26 @@ fn draw_band(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, scale: f32, 
                 // the rest. Registered after the keys, a heading would swallow `FREE` and `PING`.
                 heading_door(ui, state, Row::Track, column, track_kind, rects[0].heading);
                 heading_door(ui, state, Row::Global, column, rack_kind, rects[1].heading);
-                draw_slot_row(ui, state, &rects[0], track_slot, Row::Track, scale, palette);
-                draw_slot_row(ui, state, &rects[1], rack_slot, Row::Global, scale, palette);
+                draw_slot_row(
+                    ui,
+                    state,
+                    column,
+                    &rects[0],
+                    track_slot,
+                    Row::Track,
+                    scale,
+                    palette,
+                );
+                draw_slot_row(
+                    ui,
+                    state,
+                    column,
+                    &rects[1],
+                    rack_slot,
+                    Row::Global,
+                    scale,
+                    palette,
+                );
             }
             None => {
                 draw_row_heading(ui, Row::Track, "EQ", &rects[0], &name, scale, palette);
@@ -312,22 +330,42 @@ fn draw_band(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, scale: f32, 
 /// The kind decides the painter and the words; the *rects* do not move, because a slot always offers three knobs, two spare keys
 /// and an `ON`. A kind that lands in a later round adds its arm here — and the match is written out in full, so it cannot be
 /// forgotten.
+#[allow(clippy::too_many_arguments)]
 fn draw_slot_row(
     ui: &mut egui::Ui,
     state: &mut PanelState,
+    column: Column,
     rects: &ColumnRects,
-    slot: &crate::state::EffectSlot,
+    effect: &crate::state::EffectSlot,
     row: Row,
     scale: f32,
     palette: Palette,
 ) {
-    let params = SlotRow(slot);
-    match slot.kind() {
+    // The tip is the section's, and the section is the column's: read here rather than in each painter, so a row cannot
+    // explain itself as another column's.
+    let control = row.tip(column);
+    let params = SlotRow(effect);
+    match effect.kind() {
         crate::effects::EffectKind::Reverb => {
-            draw_verb_row(ui, state, rects, &params, row, scale, palette);
+            draw_verb_row(ui, state, rects, &params, control, row, scale, palette);
         }
         crate::effects::EffectKind::Delay => {
-            draw_delay_row(ui, state, rects, &params, row, scale, palette);
+            draw_delay_row(ui, state, rects, &params, control, row, scale, palette);
+        }
+        // The four characters that are three knobs and an `ON` — no mode, no routing key — share one painter: the catalogue
+        // gives their words, and there is nothing else about them a row needs to know.
+        crate::effects::EffectKind::Chorus => {
+            draw_plain_row(
+                ui,
+                state,
+                rects,
+                effect,
+                crate::effects::EffectKind::Chorus,
+                row,
+                control,
+                scale,
+                palette,
+            );
         }
     }
 }
@@ -604,6 +642,25 @@ struct DelayCell<'a> {
     catalogue: &'a [acid_core::delay::Division],
 }
 
+/// One position of a slot, by index: a switchless kind has no knob names of its own to translate, because the catalogue's
+/// captions are already in slot order.
+struct SlotCell<'a> {
+    slot: &'a crate::state::EffectSlot,
+    index: usize,
+}
+
+impl KnobSource for SlotCell<'_> {
+    fn get(&self) -> f32 {
+        self.slot.knob(self.index)
+    }
+    fn set(&self, value: f32) {
+        self.slot.set_knob(self.index, value);
+    }
+    fn range(&self) -> (f32, f32) {
+        (0.0, 1.0)
+    }
+}
+
 impl KnobSource for DelayCell<'_> {
     fn get(&self) -> f32 {
         self.params.get(self.knob)
@@ -664,6 +721,54 @@ fn bool_key(
     response.clicked()
 }
 
+/// One row of a slot whose kind is three knobs and an `ON` — `CHORUS`, and the three characters after it.
+///
+/// No spare keys, so the two rects under the heading stay unpainted and unhit-tested: a click there lands on the heading's own
+/// door, which is where a player would expect it. The captions come from the catalogue, so one painter draws all four kinds and a
+/// fifth switchless kind is a variant and a `match` arm rather than a copy of this function.
+#[allow(clippy::too_many_arguments)]
+fn draw_plain_row(
+    ui: &mut egui::Ui,
+    state: &mut PanelState,
+    rects: &ColumnRects,
+    slot: &crate::state::EffectSlot,
+    kind: crate::effects::EffectKind,
+    row: Row,
+    control: tips::Control,
+    scale: f32,
+    palette: Palette,
+) {
+    let global = row == Row::Global;
+    let captions = kind.knobs();
+    for (index, caption) in captions.iter().enumerate() {
+        knob_cell(
+            ui,
+            state,
+            rects.knobs[index],
+            egui::Id::unique(("mix-plain-knob", kind.label(), index, global)),
+            caption,
+            &mut SlotCell { slot, index },
+            control,
+            scale,
+            palette,
+        );
+    }
+    let on = slot.is_on();
+    if bool_key(
+        ui,
+        state,
+        rects.on,
+        egui::Id::unique(("mix-plain-on", kind.label(), global)),
+        if on { "ON" } else { "OFF" },
+        on,
+        control,
+        scale,
+        palette,
+    ) {
+        slot.set_on(!on);
+        state.dirty = true;
+    }
+}
 /// One row of the delay column: `TIME`, `FDBK`, `TONE`, then `FREE`/`SYNC`, `PING` and `ON`.
 #[allow(clippy::too_many_arguments)]
 fn draw_delay_row(
@@ -671,6 +776,7 @@ fn draw_delay_row(
     state: &mut PanelState,
     rects: &ColumnRects,
     params: &dyn DelayParams,
+    control: tips::Control,
     row: Row,
     scale: f32,
     palette: Palette,
@@ -683,7 +789,6 @@ fn draw_delay_row(
         super::super::audio::mixer::DELAY_SECONDS
     };
     let catalogue = acid_core::delay::affordable(line_seconds);
-    let control = row.tip(Column::Slot(1));
     for (index, knob) in DelayKnob::ALL.into_iter().enumerate() {
         knob_cell(
             ui,
@@ -817,13 +922,13 @@ fn draw_verb_row(
     state: &mut PanelState,
     rects: &ColumnRects,
     params: &dyn VerbParams,
+    control: tips::Control,
     row: Row,
     scale: f32,
     palette: Palette,
 ) {
     let painter = ui.painter().clone();
     let on_rect = rects.on;
-    let control = row.tip(Column::Slot(0));
     for (index, knob) in VerbKnob::ALL.into_iter().enumerate() {
         knob_cell(
             ui,
