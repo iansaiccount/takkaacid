@@ -356,7 +356,8 @@ fn draw_slot_row(
         // gives their words, and there is nothing else about them a row needs to know.
         crate::effects::EffectKind::Chorus
         | crate::effects::EffectKind::Drive
-        | crate::effects::EffectKind::Phaser => {
+        | crate::effects::EffectKind::Phaser
+        | crate::effects::EffectKind::Crush => {
             draw_plain_row(
                 ui,
                 state,

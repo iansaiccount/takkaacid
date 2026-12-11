@@ -30,16 +30,18 @@ pub enum EffectKind {
     Chorus,
     Drive,
     Phaser,
+    Crush,
 }
 
 impl EffectKind {
     /// Every kind, in the order the picker offers them — which is also the order the file records.
-    pub const ALL: [EffectKind; 5] = [
+    pub const ALL: [EffectKind; 6] = [
         EffectKind::Reverb,
         EffectKind::Delay,
         EffectKind::Chorus,
         EffectKind::Drive,
         EffectKind::Phaser,
+        EffectKind::Crush,
     ];
     /// Where this kind sits in [`Self::ALL`], which is what the file stores.
     pub fn index(self) -> usize {
@@ -63,6 +65,7 @@ impl EffectKind {
             EffectKind::Chorus => "CHORUS",
             EffectKind::Drive => "DRIVE",
             EffectKind::Phaser => "PHASER",
+            EffectKind::Crush => "CRUSH",
         }
     }
 
@@ -76,6 +79,7 @@ impl EffectKind {
             EffectKind::Chorus => ["RATE", "DEPTH", "TONE"],
             EffectKind::Drive => ["DRIVE", "TONE", "BIAS"],
             EffectKind::Phaser => ["RATE", "DEPTH", "FDBK"],
+            EffectKind::Crush => ["BITS", "RATE", "TONE"],
         }
     }
 
@@ -99,6 +103,7 @@ impl EffectKind {
             EffectKind::Chorus => [None, None],
             EffectKind::Drive => [None, None],
             EffectKind::Phaser => [None, None],
+            EffectKind::Crush => [None, None],
         }
     }
 
@@ -118,6 +123,8 @@ impl EffectKind {
             // A slow sweep at half depth with a little resonance: the swoosh is audible on the first pick, the whistle is the
             // player's to find.
             EffectKind::Phaser => [0.3, 0.5, 0.35],
+            // Twelve bits with no hold and a gentle tone: a first pick is audibly digital without being a wall of aliasing.
+            EffectKind::Crush => [0.65, 0.0, 0.9],
         }
     }
 
@@ -139,6 +146,9 @@ impl EffectKind {
             EffectKind::Phaser => {
                 "A sweep: RATE for how fast the notches travel, DEPTH for how far, FDBK to sharpen them into a whistle."
             }
+            EffectKind::Crush => {
+                "A defect by design: BITS for how few levels a sample may land on, RATE for how long each is held, TONE for the hiss."
+            }
         }
     }
 }
@@ -148,13 +158,20 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_catalogue_starts_with_the_two_the_console_had() {
-        // The kind is written to the file as its index, so this order is a contract with every song written from here: REVERB
-        // is 0 and DELAY is 1, and a kind appended after them cannot move either. The *prefix* is the contract; the finished
-        // list is pinned once, in the task that completes the catalogue.
+    fn the_finished_catalogue_is_pinned_in_order() {
+        // The kind is written to the file as its index, so this order is a contract with every song written from here: REVERB is
+        // 0 and DELAY is 1, and every kind added after them is appended. This is the one place the whole order is stated, in
+        // values rather than in a comment — a reorder is a save-file break, and a seventh kind has to edit this line.
         assert_eq!(
-            &EffectKind::ALL[..2],
-            &[EffectKind::Reverb, EffectKind::Delay]
+            EffectKind::ALL,
+            [
+                EffectKind::Reverb,
+                EffectKind::Delay,
+                EffectKind::Chorus,
+                EffectKind::Drive,
+                EffectKind::Phaser,
+                EffectKind::Crush,
+            ]
         );
         assert_eq!(EffectKind::Reverb.knobs(), ["SIZE", "DAMP", "PRE-DLY"]);
         assert_eq!(EffectKind::Delay.knobs(), ["TIME", "FDBK", "TONE"]);

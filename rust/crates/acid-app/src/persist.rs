@@ -1179,6 +1179,7 @@ fn sanitize_slot(slot: &mut SavedSlot, fallback: EffectKind) {
         EffectKind::Chorus => {}
         EffectKind::Drive => {}
         EffectKind::Phaser => {}
+        EffectKind::Crush => {}
     }
 }
 

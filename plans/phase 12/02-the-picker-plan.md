@@ -859,4 +859,13 @@ git commit -m "feat(panel): every slot has its words, and Tab swaps the face"
   setting measured stationary (1.14 against the required 2.0) — the window is now 480 samples, ten cycles of the probe tone; and the
   LFO curve moved from `chorus::rate_hz` to `param::lfo_rate_hz` (`LFO_MIN_HZ`/`LFO_MAX_HZ`), because the phaser's `RATE` is the same
   knob and a second copy is a second answer.
+- **Task 7 complete — the catalogue is finished.** `acid_core::crush`: `BITS` 4…16 bits (16…65 536 levels), `RATE` a 1…64-sample
+  hold, `TONE` a one-pole after both; one held sample and one filter word, no buffers. `EffectKind::Crush` is index 5, and
+  `the_finished_catalogue_is_pinned_in_order` now states the whole six-kind order in values (it replaced the prefix assertion — the
+  save-file order is pinned once, here). `tests/no_alloc` gained the crush window. Three rulings: the brief's levels probe counted
+  distinct values on a *ramp through TONE*, and a one-pole smears every step, so 4 bits measured 66 levels — it now reads the grid at
+  steady state (constant inputs, whose settled output is the quantised level: 9 at 4 bits); the brief's TONE probe held each sample 64
+  times, which makes a 375 Hz square *below* TONE's darkest corner (500 Hz), so TONE could not touch it (0.5 against 0.49999997) — it
+  now probes a Nyquist alternation with no hold, which is what TONE is for; and `BITS`'s range is the brief's "four at the bottom,
+  sixteen at the top", so the top of the knob is clean and the rest is a slide into grit.
 - **Not yet in this plan, deliberately:** the branch review at the pull request (`AGENTS.md`).

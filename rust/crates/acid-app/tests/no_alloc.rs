@@ -269,4 +269,18 @@ fn the_audio_path_never_allocates() {
         swept, 0,
         "a phaser in a slot allocated {swept} times in the mix path"
     );
+
+    // And the crush, the last of the six: a held sample and one filter word, so the window proves the quantiser runs on the
+    // render loop's arithmetic too.
+    rack.devices()[0].state.slots[0].set_kind(acid_app::effects::EffectKind::Crush);
+    mixer.render(&mut mix, &mut mix_r); // warm-up: `reconcile` builds the crush
+    reset();
+    for _ in 0..1_000 {
+        mixer.render(&mut mix, &mut mix_r);
+    }
+    let crushed = count();
+    assert_eq!(
+        crushed, 0,
+        "a crush in a slot allocated {crushed} times in the mix path"
+    );
 }

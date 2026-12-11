@@ -10,6 +10,7 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 use acid_core::chorus::Chorus;
+use acid_core::crush::Crush;
 use acid_core::delay::{self, Delay};
 use acid_core::eq::Eq;
 use acid_core::limiter::Limiter;
@@ -73,6 +74,7 @@ enum Engine {
     Chorus(Chorus),
     Drive(Shaper),
     Phaser(Phaser),
+    Crush(Crush),
 }
 
 impl Engine {
@@ -84,6 +86,7 @@ impl Engine {
             Engine::Chorus(_) => EffectKind::Chorus,
             Engine::Drive(_) => EffectKind::Drive,
             Engine::Phaser(_) => EffectKind::Phaser,
+            Engine::Crush(_) => EffectKind::Crush,
         }
     }
 
@@ -118,6 +121,10 @@ impl Engine {
                 // `RATE`, `DEPTH`, `FDBK` — the same three positions in the column's order.
                 phaser.set(slot.is_on(), slot.knob(0), slot.knob(1), slot.knob(2));
             }
+            Engine::Crush(crush) => {
+                // `BITS`, `RATE`, `TONE` — the column's order, which is not the delay's.
+                crush.set(slot.is_on(), slot.knob(0), slot.knob(1), slot.knob(2));
+            }
         }
     }
 
@@ -128,6 +135,7 @@ impl Engine {
             Engine::Chorus(chorus) => chorus.process(input, out_l, out_r),
             Engine::Drive(shaper) => shaper.process(input, out_l, out_r),
             Engine::Phaser(phaser) => phaser.process(input, out_l, out_r),
+            Engine::Crush(crush) => crush.process(input, out_l, out_r),
         }
     }
 
@@ -138,6 +146,7 @@ impl Engine {
             Engine::Chorus(chorus) => chorus.is_silent(),
             Engine::Drive(shaper) => shaper.is_silent(),
             Engine::Phaser(phaser) => phaser.is_silent(),
+            Engine::Crush(crush) => crush.is_silent(),
         }
     }
 
@@ -150,6 +159,7 @@ impl Engine {
             Engine::Chorus(chorus) => chorus.clear(),
             Engine::Drive(shaper) => shaper.clear(),
             Engine::Phaser(phaser) => phaser.clear(),
+            Engine::Crush(crush) => crush.clear(),
         }
     }
 
@@ -163,6 +173,7 @@ impl Engine {
             Engine::Chorus(_) => None,
             Engine::Drive(_) => None,
             Engine::Phaser(_) => None,
+            Engine::Crush(_) => None,
             Engine::Delay(delay) => Some(delay),
         }
     }
@@ -184,6 +195,8 @@ fn build_engine(
         EffectKind::Drive => Some(Engine::Drive(Shaper::new(sample_rate))),
         // A phaser holds no buffers either: eight state words per side and some arithmetic.
         EffectKind::Phaser => Some(Engine::Phaser(Phaser::new(sample_rate))),
+        // A crush holds one sample and one filter word; nothing to lay out.
+        EffectKind::Crush => Some(Engine::Crush(Crush::new(sample_rate))),
     }
 }
 
