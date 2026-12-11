@@ -54,6 +54,19 @@ pub fn master_volume(k: f32) -> f32 {
     k.clamp(0.0, 1.0).powf(2.0)
 }
 
+/// The ends of the two swept effects' `RATE` knob, in hertz: a slow drift at the bottom of the travel and a shimmer at the top.
+///
+/// One mapping for both — the chorus's LFO and the phaser's — because they are the same control on two rows of the same band, and
+/// a player who has found the fast end on one should find it in the same place on the other. Neither follows the tempo: the delay
+/// owns the synced clock, and two clocks in one console would be a second thing to learn.
+pub const LFO_MIN_HZ: f32 = 0.05;
+pub const LFO_MAX_HZ: f32 = 8.0;
+
+/// A `RATE` position as hertz, logarithmically: even steps in octaves, which is how a sweep is heard.
+pub fn lfo_rate_hz(k: f32) -> f32 {
+    log_map(k, LFO_MIN_HZ, LFO_MAX_HZ)
+}
+
 /// How long a return takes to fade to silence when its effect is switched off or the device that owned it has gone, in
 /// milliseconds.
 ///

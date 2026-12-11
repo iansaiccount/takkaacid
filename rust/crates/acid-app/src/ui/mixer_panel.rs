@@ -354,7 +354,9 @@ fn draw_slot_row(
         }
         // The four characters that are three knobs and an `ON` — no mode, no routing key — share one painter: the catalogue
         // gives their words, and there is nothing else about them a row needs to know.
-        crate::effects::EffectKind::Chorus | crate::effects::EffectKind::Drive => {
+        crate::effects::EffectKind::Chorus
+        | crate::effects::EffectKind::Drive
+        | crate::effects::EffectKind::Phaser => {
             draw_plain_row(
                 ui,
                 state,

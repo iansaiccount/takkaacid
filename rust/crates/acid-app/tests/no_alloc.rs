@@ -255,4 +255,18 @@ fn the_audio_path_never_allocates() {
         driven, 0,
         "a drive in a slot allocated {driven} times in the mix path"
     );
+
+    // And the phaser: eight state words a side, no buffers, so this window proves the sweep runs on the render loop's own
+    // arithmetic and nothing else.
+    rack.devices()[0].state.slots[0].set_kind(acid_app::effects::EffectKind::Phaser);
+    mixer.render(&mut mix, &mut mix_r); // warm-up: `reconcile` builds the phaser
+    reset();
+    for _ in 0..1_000 {
+        mixer.render(&mut mix, &mut mix_r);
+    }
+    let swept = count();
+    assert_eq!(
+        swept, 0,
+        "a phaser in a slot allocated {swept} times in the mix path"
+    );
 }

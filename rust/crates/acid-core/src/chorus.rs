@@ -18,11 +18,8 @@
 //! It is the first of the picker's four characters — `DRIVE`, `PHASER` and `CRUSH` follow it — and the shape it sets is theirs:
 //! allocated once with the engine, mono in, stereo out, and silent when it is off.
 
+use crate::param::{LFO_MIN_HZ, lfo_rate_hz};
 use crate::reverb::SILENCE;
-
-/// The slowest and the fastest the LFO runs, in hertz: the ends of `RATE`. A slow drift and a shimmer, logarithmically between.
-pub const MIN_RATE_HZ: f32 = 0.05;
-pub const MAX_RATE_HZ: f32 = 8.0;
 
 /// The lag at `DEPTH` zero, in seconds: where the tap sits when nothing moves it.
 ///
@@ -49,12 +46,6 @@ const SILENT_RUN: usize = 512;
 /// The alternating offset added to the input, as the reverb and the delay do, so a silent line cannot leave denormals in the
 /// filter or the tap's interpolation.
 const DENORMAL_OFFSET: f32 = 1e-20;
-
-/// The LFO's rate for a `RATE` knob position: [`MIN_RATE_HZ`] to [`MAX_RATE_HZ`], logarithmically, because that is the way a
-/// sweep is heard — even steps in octaves rather than in hertz.
-pub fn rate_hz(position: f32) -> f32 {
-    MIN_RATE_HZ * (MAX_RATE_HZ / MIN_RATE_HZ).powf(position.clamp(0.0, 1.0))
-}
 
 /// A chorus. See the module documentation for what it promises.
 pub struct Chorus {
@@ -86,7 +77,7 @@ impl Chorus {
             line: vec![0.0; (LINE_SECONDS * rate) as usize + 2],
             index: 0,
             phase: 0.0,
-            step: MIN_RATE_HZ / rate,
+            step: LFO_MIN_HZ / rate,
             base: BASE_SECONDS * rate,
             swing: 0.0,
             tone: 1.0,
@@ -104,7 +95,7 @@ impl Chorus {
             self.clear();
         }
         self.on = on;
-        self.step = rate_hz(rate) / self.sample_rate;
+        self.step = lfo_rate_hz(rate) / self.sample_rate;
         self.swing = MAX_SWING_SECONDS * depth.clamp(0.0, 1.0) * self.sample_rate;
         self.tone = lowpass_coefficient(tone, self.sample_rate);
     }

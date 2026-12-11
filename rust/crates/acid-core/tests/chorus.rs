@@ -97,19 +97,13 @@ fn a_feeding_chorus_is_not_silent_and_a_decayed_one_is() {
 fn the_rate_knob_is_hertz_and_covers_the_drift_to_the_shimmer() {
     // `RATE` is hertz, not a division of the tempo — the delay owns the synced clock, and a chorus that followed it would be a
     // second thing to learn. The travel is logarithmic, so the slow end is a drift and the fast end a shimmer.
-    let slow = acid_core::chorus::rate_hz(0.0);
-    let fast = acid_core::chorus::rate_hz(1.0);
+    let slow = acid_core::param::lfo_rate_hz(0.0);
+    let fast = acid_core::param::lfo_rate_hz(1.0);
+    assert!((slow - acid_core::param::LFO_MIN_HZ).abs() < 1e-4, "{slow}");
+    assert!((fast - acid_core::param::LFO_MAX_HZ).abs() < 1e-2, "{fast}");
+    let half = acid_core::param::lfo_rate_hz(0.5);
     assert!(
-        (slow - acid_core::chorus::MIN_RATE_HZ).abs() < 1e-4,
-        "{slow}"
-    );
-    assert!(
-        (fast - acid_core::chorus::MAX_RATE_HZ).abs() < 1e-2,
-        "{fast}"
-    );
-    let half = acid_core::chorus::rate_hz(0.5);
-    assert!(
-        acid_core::chorus::rate_hz(0.25) < half && half < acid_core::chorus::rate_hz(0.75),
+        acid_core::param::lfo_rate_hz(0.25) < half && half < acid_core::param::lfo_rate_hz(0.75),
         "the travel must climb"
     );
 }

@@ -29,15 +29,17 @@ pub enum EffectKind {
     /// The four characters the picker was built for; `CHORUS` is the first of them.
     Chorus,
     Drive,
+    Phaser,
 }
 
 impl EffectKind {
     /// Every kind, in the order the picker offers them — which is also the order the file records.
-    pub const ALL: [EffectKind; 4] = [
+    pub const ALL: [EffectKind; 5] = [
         EffectKind::Reverb,
         EffectKind::Delay,
         EffectKind::Chorus,
         EffectKind::Drive,
+        EffectKind::Phaser,
     ];
     /// Where this kind sits in [`Self::ALL`], which is what the file stores.
     pub fn index(self) -> usize {
@@ -60,6 +62,7 @@ impl EffectKind {
             EffectKind::Delay => "DELAY",
             EffectKind::Chorus => "CHORUS",
             EffectKind::Drive => "DRIVE",
+            EffectKind::Phaser => "PHASER",
         }
     }
 
@@ -72,6 +75,7 @@ impl EffectKind {
             // has met it once should meet it again by the same name.
             EffectKind::Chorus => ["RATE", "DEPTH", "TONE"],
             EffectKind::Drive => ["DRIVE", "TONE", "BIAS"],
+            EffectKind::Phaser => ["RATE", "DEPTH", "FDBK"],
         }
     }
 
@@ -94,6 +98,7 @@ impl EffectKind {
             // the heading are left unpainted and unhit-tested rather than given keys that do nothing.
             EffectKind::Chorus => [None, None],
             EffectKind::Drive => [None, None],
+            EffectKind::Phaser => [None, None],
         }
     }
 
@@ -110,6 +115,9 @@ impl EffectKind {
             EffectKind::Chorus => [0.35, 0.5, 0.7],
             // A third of the way into the clip with a little bias: dirt you can hear, not a wall, and the evens already there.
             EffectKind::Drive => [0.35, 0.7, 0.15],
+            // A slow sweep at half depth with a little resonance: the swoosh is audible on the first pick, the whistle is the
+            // player's to find.
+            EffectKind::Phaser => [0.3, 0.5, 0.35],
         }
     }
 
@@ -127,6 +135,9 @@ impl EffectKind {
             }
             EffectKind::Drive => {
                 "A wave-shaper: DRIVE for how hard it clips, TONE for how dark after the clip, BIAS to tip it and bring the even harmonics."
+            }
+            EffectKind::Phaser => {
+                "A sweep: RATE for how fast the notches travel, DEPTH for how far, FDBK to sharpen them into a whistle."
             }
         }
     }

@@ -1178,6 +1178,7 @@ fn sanitize_slot(slot: &mut SavedSlot, fallback: EffectKind) {
         // arm with no body says. The narrowing of a delay's `FDBK` is the only one, so far.
         EffectKind::Chorus => {}
         EffectKind::Drive => {}
+        EffectKind::Phaser => {}
     }
 }
 

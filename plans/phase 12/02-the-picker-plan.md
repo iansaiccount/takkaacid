@@ -851,4 +851,12 @@ git commit -m "feat(panel): every slot has its words, and Tab swaps the face"
   `gain → +bias → soft clip → DC block → tone`, normalised by `soft_clip(gain)` the way the 303's stage is. Four tests beyond the brief's
   four: TONE darkens the harmonics, `is_silent` after the filters settle, both sides are the same signal (it is a mix colour, not a
   widener), and the bias leaves no DC on the return. `tests/no_alloc` gained the drive window beside the chorus's.
+- **Task 6 complete.** `acid_core::phaser`: four first-order allpasses per side, summed with the input — the sum *is* the effect, and
+  it is why this one is not wet-only in the way the room and the echo are — with `RATE` (the chorus's own hertz curve), `DEPTH` in
+  octaves around a 600 Hz centre, and `FDBK` capped at 0.9 so a loop of unity-gain allpasses cannot run away. `EffectKind::Phaser`
+  is index 4; `tests/no_alloc` gained the phaser window. Two rulings: the brief's sweep probe used a 4 800-sample window, which is
+  longer than the LFO's own period at the rate it probes (8 Hz = 6 000 samples a cycle), so it averaged the notch away and every
+  setting measured stationary (1.14 against the required 2.0) — the window is now 480 samples, ten cycles of the probe tone; and the
+  LFO curve moved from `chorus::rate_hz` to `param::lfo_rate_hz` (`LFO_MIN_HZ`/`LFO_MAX_HZ`), because the phaser's `RATE` is the same
+  knob and a second copy is a second answer.
 - **Not yet in this plan, deliberately:** the branch review at the pull request (`AGENTS.md`).
