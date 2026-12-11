@@ -7,8 +7,9 @@ use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU8, AtomicU32, AtomicUsize,
 use std::sync::{Arc, Mutex};
 
 use crate::device::DeviceKind;
+use crate::effects::EffectKind;
 use crate::notes::NoteQueue;
-use acid_core::delay::{Division, position_of};
+
 use acid_core::drums::{Drum, Kit, default_kit};
 use acid_core::engine::DEFAULT_TUNING_KNOB;
 use acid_core::oscillator::Waveform;
@@ -20,6 +21,84 @@ use acid_core::voice::{
 use arc_swap::ArcSwap;
 /// Tempo used until the sequencer owns one (Phase 05's `timing` module takes this over).
 pub const DEFAULT_BPM: f32 = 130.0;
+
+/// One effect slot: what it is, whether it is on, and the five controls every kind has a use for.
+///
+/// One shape for all six kinds is the point of the round. A slot always offers three knob positions and two switches, so
+/// choosing a different effect redraws the captions and changes what the knobs mean — it never moves a control, and a knob
+/// keeps the position the hand left it at. `FREE`/`SYNC` is the same idiom inside one kind: one knob, two readings.
+///
+/// Everything here is an atomic written by the panel or the MIDI thread and read by the mixer once a block, like the knobs
+/// beside it.
+#[derive(Debug)]
+pub struct EffectSlot {
+    /// The kind, as its index in [`EffectKind::ALL`] — the same number the file stores, so a slot on the face and a slot in
+    /// the document cannot disagree.
+    kind: AtomicU8,
+    on: AtomicBool,
+    knobs: [AtomicF32; 3],
+    switches: [AtomicBool; 2],
+}
+
+impl EffectSlot {
+    /// A slot of `kind`, switched off, with its three knobs at the kind's launch positions.
+    pub fn new(kind: EffectKind) -> Self {
+        let launch = kind.launch();
+        Self {
+            kind: AtomicU8::new(kind.index() as u8),
+            on: AtomicBool::new(false),
+            knobs: [
+                AtomicF32::new(launch[0]),
+                AtomicF32::new(launch[1]),
+                AtomicF32::new(launch[2]),
+            ],
+            switches: [AtomicBool::new(false), AtomicBool::new(false)],
+        }
+    }
+
+    pub fn kind(&self) -> EffectKind {
+        EffectKind::from_index(self.kind.load(Ordering::Relaxed))
+    }
+
+    /// Change what this slot is, and nothing else: the knobs and the switches stay where the previous kind left them, which
+    /// is what makes a pick a change of character rather than a reset. The mixer cuts the outgoing effect's tail — see
+    /// `Mixer::reconcile`.
+    pub fn set_kind(&self, kind: EffectKind) {
+        self.kind.store(kind.index() as u8, Ordering::Relaxed);
+    }
+
+    pub fn is_on(&self) -> bool {
+        self.on.load(Ordering::Relaxed)
+    }
+
+    pub fn set_on(&self, on: bool) {
+        self.on.store(on, Ordering::Relaxed);
+    }
+
+    pub fn knob(&self, index: usize) -> f32 {
+        self.knobs[index].get()
+    }
+
+    pub fn set_knob(&self, index: usize, value: f32) {
+        self.knobs[index].set(value.clamp(0.0, 1.0));
+    }
+
+    /// The two spare keys' states. A kind that has no switch for one of them never reads it.
+    pub fn switch(&self, index: usize) -> bool {
+        self.switches[index].load(Ordering::Relaxed)
+    }
+
+    pub fn set_switch(&self, index: usize, value: bool) {
+        self.switches[index].store(value, Ordering::Relaxed);
+    }
+}
+
+impl Default for EffectSlot {
+    /// A fresh slot is a room: the first kind, and the one every song before the picker opened on.
+    fn default() -> Self {
+        Self::new(EffectKind::Reverb)
+    }
+}
 
 /// Default master volume knob position.
 pub const DEFAULT_VOLUME: f32 = 0.8;
@@ -166,22 +245,22 @@ pub struct SharedState {
     /// The peak of this strip's last block, after the mute and before the pan — what a meter draws. Written by the mixer,
     /// once per block; the panel applies the fall-off, so the ballistics cost the audio thread nothing.
     pub peak: AtomicF32,
-    /// How much of this strip goes into **its own** reverb, `0.0..=1.0`. The send amount *is* the mix: the reverb is 100% wet.
-    pub verb_send: AtomicF32,
-    /// How much of this strip goes into the **global** reverb, taken where the strip's `sends_pre` says — the one pair of keys
-    /// decides every send this strip has.
-    pub global_send: AtomicF32,
+    /// This strip's two effect slots, in the band's order: `slots[0]` is the left column and `slots[1]` the middle one. Each is
+    /// a kind, an `ON`, three knob positions and two switches — one shape for every kind, so a pick changes the words and not
+    /// the face.
+    pub slots: [EffectSlot; 2],
+    /// How much of this strip goes into the rack's first slot, `0.0..=1.0`, taken where `sends_pre` says. The rack's effect is
+    /// fully wet, so this knob *is* that effect's mix.
+    pub global_sends: [AtomicF32; 2],
     /// Whether **this strip's sends** are taken before its fader and after its mute (`true`) or after both (`false`).
     ///
     /// One switch for all four sends, because the strip has room for one pair of keys. `PRE` is *before the fader*, so a fader
     /// move does not take a send with it, and *after the mute*, because a muted strip is a strip nobody hears and it feeds
     /// nothing.
     pub sends_pre: AtomicBool,
-    /// This strip's reverb: whether it is on, and its three controls.
-    pub reverb_on: AtomicBool,
-    pub reverb_size: AtomicF32,
-    pub reverb_damp: AtomicF32,
-    pub reverb_predelay: AtomicF32,
+    /// How much of this strip goes into its own slot `0` and slot `1`, `0.0..=1.0` each, taken where `sends_pre` says. Both
+    /// slots' effects are fully wet, so the send *is* the mix.
+    pub sends: [AtomicF32; 2],
     /// This strip's EQ: whether it is on, and its three gains as knob positions. `0.5` is 0 dB and is the launch
     /// position, so a session that has never touched them is filtered by nothing — the bands at the centre are a bypass,
     /// not a very small EQ.
@@ -189,24 +268,6 @@ pub struct SharedState {
     pub eq_low: AtomicF32,
     pub eq_mid: AtomicF32,
     pub eq_high: AtomicF32,
-    /// How much of this strip goes into **its own** delay, `0.0..=1.0`, and the delay's own five controls.
-    ///
-    /// The send is taken where the strip's `sends_pre` says, like the other three: `PRE` throws echoes with the fader down,
-    /// `POST` follows the fader down, and the mute takes either.
-    pub delay_send: AtomicF32,
-    pub delay_on: AtomicBool,
-    /// `TIME`, as a **knob position** in both modes rather than milliseconds: synced it rounds to a detent of the division
-    /// catalogue, `FREE` it maps 10…1000 ms. One unit, so turning `FREE` keeps the knob where the hand left it instead of
-    /// jumping through a second stored value that only one mode uses.
-    pub delay_time: AtomicF32,
-    /// Whether `TIME` is a free time rather than a division of the tempo.
-    pub delay_free: AtomicBool,
-    pub delay_feedback: AtomicF32,
-    pub delay_tone: AtomicF32,
-    pub delay_pingpong: AtomicBool,
-    /// How much of this strip goes into the **rack's** delay, taken where the strip's `sends_pre` says — the same pair the other
-    /// three sends are taken at.
-    pub global_delay_send: AtomicF32,
     /// Frequency of the note a MIDI keyboard is holding, in Hz.
     pub midi_hz: AtomicF32,
     /// True while a MIDI note is held.
@@ -308,15 +369,15 @@ impl SharedState {
             volume: AtomicF32::new(DEFAULT_VOLUME),
             pan: AtomicF32::new(0.0),
             peak: AtomicF32::new(0.0),
-            verb_send: AtomicF32::new(0.0),
-            global_send: AtomicF32::new(0.0),
+            slots: [
+                EffectSlot::new(EffectKind::Reverb),
+                EffectSlot::new(EffectKind::Delay),
+            ],
+            global_sends: [AtomicF32::new(0.0), AtomicF32::new(0.0)],
+            sends: [AtomicF32::new(0.0), AtomicF32::new(0.0)],
             // POST is the default because it is the one that follows the fader and the mute: a send nobody has thought about
             // should go quiet when the strip does.
             sends_pre: AtomicBool::new(false),
-            reverb_on: AtomicBool::new(false),
-            reverb_size: AtomicF32::new(0.5),
-            reverb_damp: AtomicF32::new(0.5),
-            reverb_predelay: AtomicF32::new(0.0),
             // Flat and off: the three gains sit at the centre, which is a bypass, so a new device is unfiltered.
             eq_on: AtomicBool::new(false),
             eq_low: AtomicF32::new(0.5),
@@ -325,14 +386,6 @@ impl SharedState {
             // A strip's delay starts silent, off, and where a dub echo starts: `1/4` on the synced knob, a third of the way
             // back from the top, so a repeat is audible the moment the send is opened. The keepers of these numbers are
             // `persist::Mix::default`, which `the_files_defaults_are_the_launch_position` holds to this list.
-            delay_send: AtomicF32::new(0.0),
-            delay_on: AtomicBool::new(false),
-            delay_time: AtomicF32::new(position_of(Division::Quarter, &Division::ALL)),
-            delay_free: AtomicBool::new(false),
-            delay_feedback: AtomicF32::new(0.4),
-            delay_tone: AtomicF32::new(0.6),
-            delay_pingpong: AtomicBool::new(false),
-            global_delay_send: AtomicF32::new(0.0),
             pattern: ArcSwap::from_pointee(Pattern::empty()),
             kit: ArcSwap::from(kit),
             drum_mute,

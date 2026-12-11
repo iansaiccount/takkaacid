@@ -105,36 +105,36 @@ pub fn strip_rects(area: Rect, count: usize) -> Vec<StripRects> {
         .collect()
 }
 
-/// The effects the band has a column for, left to right.
+/// What a column of the band shows: one of a strip's two effect slots, or the fixed EQ.
 ///
-/// **One list of the band's columns.** The geometry walks it, the headings are read from it, and the panel's tests count it —
-/// so a fourth effect is a variant and a column rather than a new set of rects beside the old ones. The picker round that
-/// chooses which two a track runs replaces the *drawing* loop, not this list.
+/// **One list of the band's columns.** The geometry walks it, the headings are read from it, and the panel's tests count it — so
+/// a fourth column is an entry here and a rect, not a new set of rects beside the old ones. A slot's *kind* is not here: it is
+/// state, and it decides the words and the controls, not where they sit.
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
-pub enum Effect {
-    Verb,
-    Delay,
+pub enum Column {
+    /// A slot of the strip's two, by index. `slots[0]` is the left column and `slots[1]` the middle one.
+    Slot(usize),
+    /// The strip's EQ, which is not a slot: it is always there, always the same three bands.
     Eq,
 }
 
-impl Effect {
+impl Column {
     /// Every column, in the order the band shows them.
-    pub const ALL: [Effect; 3] = [Effect::Verb, Effect::Delay, Effect::Eq];
+    pub const ALL: [Column; 3] = [Column::Slot(0), Column::Slot(1), Column::Eq];
 
     /// Where this column sits in [`Self::ALL`].
     pub fn index(self) -> usize {
         Self::ALL
             .iter()
-            .position(|effect| *effect == self)
-            .expect("every effect is in ALL")
+            .position(|column| *column == self)
+            .expect("every column is in ALL")
     }
 
-    /// The word at the top of its column, after `TRACK` or `GLOBAL`.
-    pub fn title(self) -> &'static str {
+    /// Which of the strip's slots this column draws, and `None` for the EQ — the one question the drawing loop asks.
+    pub fn slot(self) -> Option<usize> {
         match self {
-            Effect::Verb => "REVERB",
-            Effect::Delay => "DELAY",
-            Effect::Eq => "EQ",
+            Column::Slot(index) => Some(index),
+            Column::Eq => None,
         }
     }
 }
@@ -160,7 +160,7 @@ pub struct BandRects {
 pub fn band_rects(area: Rect) -> BandRects {
     let unit = area.height() / layout::MIXER_BAND_HEIGHT;
     let inset = 10.0 * unit;
-    let columns = Effect::ALL.len() as f32;
+    let columns = Column::ALL.len() as f32;
     let width = (area.width() - 2.0 * inset - (columns - 1.0) * theme::GAP) / columns;
     let row = |column: usize, top: f32| {
         // Two design pixels short of half the band: the rows are 14 and 78 down and 56 tall, so the second row's foot sits
@@ -254,41 +254,144 @@ fn draw_band(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, scale: f32, 
         .map(|cell| cell.name.clone())
         .unwrap_or_default();
     // The strip the band names is the strip whose effects the knobs shape, and it is the rack's mirror, not a copy: clicking a
-    // strip above moves both.
-    // Cloned out of the panel before anything is drawn, so the rows can take `&mut PanelState` while reading the strip.
+    // strip above moves both. Cloned out of the panel before anything is drawn, so the rows can take `&mut PanelState` while
+    // reading the strip.
     let strip = state.states.get(selected).cloned();
-    let track: &dyn VerbParams = match strip.as_ref() {
-        Some(shared) => &**shared,
-        None => &NoVerb,
+    // A band with no strip behind it is a band with no effects to shape: `main` fills the mirror before the first draw, and the
+    // one frame that arrives without it shows the well rather than a row of dead knobs.
+    let Some(track) = strip else {
+        return;
     };
-    // The same strip as the delay's and the EQ's controls see it: one device, three views, chosen once here.
-    let track_fx: &dyn DelayParams = match strip.as_ref() {
-        Some(shared) => &**shared,
-        None => &NoEffect,
-    };
-    let track_eq: &dyn EqParams = match strip.as_ref() {
-        Some(shared) => &**shared,
-        None => &NoEffect,
-    };
-    let global = Arc::clone(&state.global);
-    for effect in Effect::ALL {
-        let column = &rects.columns[effect.index()];
-        draw_row_heading(ui, Row::Track, effect, &column[0], &name, scale, palette);
-        draw_row_heading(ui, Row::Global, effect, &column[1], "", scale, palette);
-        match effect {
-            Effect::Verb => {
-                draw_verb_row(ui, state, &column[0], track, Row::Track, scale, palette);
-                draw_verb_row(ui, state, &column[1], &*global, Row::Global, scale, palette);
+    let rack = Arc::clone(&state.global);
+    for column in Column::ALL {
+        let rects = &rects.columns[column.index()];
+        match column.slot() {
+            Some(slot) => {
+                let track_slot = &track.slots[slot];
+                let rack_slot = &rack.slots[slot];
+                draw_row_heading(
+                    ui,
+                    Row::Track,
+                    track_slot.kind().label(),
+                    &rects[0],
+                    &name,
+                    scale,
+                    palette,
+                );
+                draw_row_heading(
+                    ui,
+                    Row::Global,
+                    rack_slot.kind().label(),
+                    &rects[1],
+                    "",
+                    scale,
+                    palette,
+                );
+                draw_slot_row(ui, state, &rects[0], track_slot, Row::Track, scale, palette);
+                draw_slot_row(ui, state, &rects[1], rack_slot, Row::Global, scale, palette);
             }
-            Effect::Delay => {
-                draw_delay_row(ui, state, &column[0], track_fx, Row::Track, scale, palette);
-                draw_delay_row(ui, state, &column[1], &*global, Row::Global, scale, palette);
-            }
-            Effect::Eq => {
-                draw_eq_row(ui, state, &column[0], track_eq, Row::Track, scale, palette);
-                draw_eq_row(ui, state, &column[1], &*global, Row::Global, scale, palette);
+            None => {
+                draw_row_heading(ui, Row::Track, "EQ", &rects[0], &name, scale, palette);
+                draw_row_heading(ui, Row::Global, "EQ", &rects[1], "", scale, palette);
+                draw_eq_row(ui, state, &rects[0], &*track, Row::Track, scale, palette);
+                draw_eq_row(ui, state, &rects[1], &*rack, Row::Global, scale, palette);
             }
         }
+    }
+}
+
+/// One row of a slot's column, drawn as whatever kind the slot holds.
+///
+/// The kind decides the painter and the words; the *rects* do not move, because a slot always offers three knobs, two spare keys
+/// and an `ON`. A kind that lands in a later round adds its arm here — and the match is written out in full, so it cannot be
+/// forgotten.
+fn draw_slot_row(
+    ui: &mut egui::Ui,
+    state: &mut PanelState,
+    rects: &ColumnRects,
+    slot: &crate::state::EffectSlot,
+    row: Row,
+    scale: f32,
+    palette: Palette,
+) {
+    let params = SlotRow(slot);
+    match slot.kind() {
+        crate::effects::EffectKind::Reverb => {
+            draw_verb_row(ui, state, rects, &params, row, scale, palette);
+        }
+        crate::effects::EffectKind::Delay => {
+            draw_delay_row(ui, state, rects, &params, row, scale, palette);
+        }
+    }
+}
+
+/// One slot, as the row painters ask for it: every question either painter has, answered from the same five cells.
+///
+/// This is why the two effects keep their own painters: a reverb and a delay differ in which switch means what, and the row that
+/// knows is the row that draws them. What they share is where the numbers live.
+struct SlotRow<'a>(&'a crate::state::EffectSlot);
+
+impl VerbParams for SlotRow<'_> {
+    fn get(&self, knob: VerbKnob) -> f32 {
+        self.0.knob(
+            VerbKnob::ALL
+                .iter()
+                .position(|each| *each == knob)
+                .expect("knob in ALL"),
+        )
+    }
+    fn set(&self, knob: VerbKnob, value: f32) {
+        self.0.set_knob(
+            VerbKnob::ALL
+                .iter()
+                .position(|each| *each == knob)
+                .expect("knob in ALL"),
+            value,
+        );
+    }
+    fn on(&self) -> bool {
+        self.0.is_on()
+    }
+    fn set_on(&self, on: bool) {
+        self.0.set_on(on);
+    }
+}
+
+impl DelayParams for SlotRow<'_> {
+    fn get(&self, knob: DelayKnob) -> f32 {
+        self.0.knob(
+            DelayKnob::ALL
+                .iter()
+                .position(|each| *each == knob)
+                .expect("knob in ALL"),
+        )
+    }
+    fn set(&self, knob: DelayKnob, value: f32) {
+        self.0.set_knob(
+            DelayKnob::ALL
+                .iter()
+                .position(|each| *each == knob)
+                .expect("knob in ALL"),
+            value,
+        );
+    }
+    fn on(&self) -> bool {
+        self.0.is_on()
+    }
+    fn set_on(&self, on: bool) {
+        self.0.set_on(on);
+    }
+    fn free(&self) -> bool {
+        self.0.switch(0)
+    }
+    fn set_free(&self, free: bool) {
+        self.0.set_switch(0, free);
+    }
+    fn ping(&self) -> bool {
+        self.0.switch(1)
+    }
+    fn set_ping(&self, ping: bool) {
+        self.0.set_switch(1, ping);
     }
 }
 
@@ -296,7 +399,7 @@ fn draw_band(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, scale: f32, 
 fn draw_row_heading(
     ui: &mut egui::Ui,
     row: Row,
-    effect: Effect,
+    title: &str,
     rects: &ColumnRects,
     named: &str,
     scale: f32,
@@ -309,7 +412,7 @@ fn draw_row_heading(
         Align2::LEFT_CENTER,
         text::fit(
             &painter,
-            &format!("{} {}", row.prefix(), effect.title()),
+            &format!("{} {title}", row.prefix()),
             FontId::monospace(10.0 * scale),
             heading.width(),
         ),
@@ -349,17 +452,16 @@ impl Row {
     }
 
     /// The row's tip: a column's three knobs and its keys are one section, and one entry explains the section.
-    fn tip(self, effect: Effect) -> tips::Control {
-        match effect {
-            Effect::Verb => match self {
-                Row::Track => tips::Control::MixTrackReverb,
-                Row::Global => tips::Control::MixGlobalReverb,
+    ///
+    /// Four sections and no more: the strip's two slots are one section (a slot's *words* move with its kind, its explanation
+    /// does not), the rack's two are one, and the two EQs are one each.
+    fn tip(self, column: Column) -> tips::Control {
+        match column {
+            Column::Slot(_) => match self {
+                Row::Track => tips::Control::MixTrackSlots,
+                Row::Global => tips::Control::MixGlobalSlots,
             },
-            Effect::Delay => match self {
-                Row::Track => tips::Control::MixTrackDelay,
-                Row::Global => tips::Control::MixGlobalDelay,
-            },
-            Effect::Eq => match self {
+            Column::Eq => match self {
                 Row::Track => tips::Control::MixTrackEq,
                 Row::Global => tips::Control::MixGlobalEq,
             },
@@ -377,14 +479,6 @@ enum DelayKnob {
 
 impl DelayKnob {
     const ALL: [DelayKnob; 3] = [DelayKnob::Time, DelayKnob::Feedback, DelayKnob::Tone];
-
-    fn label(self) -> &'static str {
-        match self {
-            DelayKnob::Time => "TIME",
-            DelayKnob::Feedback => "FDBK",
-            DelayKnob::Tone => "TONE",
-        }
-    }
 }
 
 /// One of the EQ's three bands, in the order the column draws them — and the order `acid_core::eq` filters them in.
@@ -432,42 +526,6 @@ trait EqParams {
 /// without a second painter and neither can be wired to the other's atomic.
 macro_rules! effect_params {
     ($carrier:ty) => {
-        impl DelayParams for $carrier {
-            fn get(&self, knob: DelayKnob) -> f32 {
-                match knob {
-                    DelayKnob::Time => self.delay_time.get(),
-                    DelayKnob::Feedback => self.delay_feedback.get(),
-                    DelayKnob::Tone => self.delay_tone.get(),
-                }
-            }
-            fn set(&self, knob: DelayKnob, value: f32) {
-                let cell = match knob {
-                    DelayKnob::Time => &self.delay_time,
-                    DelayKnob::Feedback => &self.delay_feedback,
-                    DelayKnob::Tone => &self.delay_tone,
-                };
-                cell.set(value);
-            }
-            fn on(&self) -> bool {
-                self.delay_on.load(Ordering::Relaxed)
-            }
-            fn set_on(&self, on: bool) {
-                self.delay_on.store(on, Ordering::Relaxed);
-            }
-            fn free(&self) -> bool {
-                self.delay_free.load(Ordering::Relaxed)
-            }
-            fn set_free(&self, free: bool) {
-                self.delay_free.store(free, Ordering::Relaxed);
-            }
-            fn ping(&self) -> bool {
-                self.delay_pingpong.load(Ordering::Relaxed)
-            }
-            fn set_ping(&self, ping: bool) {
-                self.delay_pingpong.store(ping, Ordering::Relaxed);
-            }
-        }
-
         impl EqParams for $carrier {
             fn get(&self, band: EqBand) -> f32 {
                 match band {
@@ -496,41 +554,6 @@ macro_rules! effect_params {
 
 effect_params!(SharedState);
 effect_params!(crate::device::GlobalMix);
-
-/// A delay or EQ row with nothing behind it: the panel's first frame, before `main` has filled the rack's mirror. The columns
-/// keep their shape for that frame instead of flickering a hole in the middle of the band.
-struct NoEffect;
-
-impl DelayParams for NoEffect {
-    fn get(&self, _knob: DelayKnob) -> f32 {
-        0.0
-    }
-    fn set(&self, _knob: DelayKnob, _value: f32) {}
-    fn on(&self) -> bool {
-        false
-    }
-    fn set_on(&self, _on: bool) {}
-    fn free(&self) -> bool {
-        false
-    }
-    fn set_free(&self, _free: bool) {}
-    fn ping(&self) -> bool {
-        false
-    }
-    fn set_ping(&self, _ping: bool) {}
-}
-
-impl EqParams for NoEffect {
-    /// A flat EQ, which is what an absent one is: the knobs sit at the centre, where a band is a bypass.
-    fn get(&self, _band: EqBand) -> f32 {
-        0.5
-    }
-    fn set(&self, _band: EqBand, _value: f32) {}
-    fn on(&self) -> bool {
-        false
-    }
-    fn set_on(&self, _on: bool) {}
-}
 
 /// One delay knob. `TIME` is a **switch** while synced — every value it is given lands on a detent — and a dial in `FREE`,
 /// which is the same knob with two characters rather than two controls.
@@ -620,14 +643,14 @@ fn draw_delay_row(
         super::super::audio::mixer::DELAY_SECONDS
     };
     let catalogue = acid_core::delay::affordable(line_seconds);
-    let control = row.tip(Effect::Delay);
+    let control = row.tip(Column::Slot(1));
     for (index, knob) in DelayKnob::ALL.into_iter().enumerate() {
         knob_cell(
             ui,
             state,
             rects.knobs[index],
             egui::Id::unique(("mix-delay-knob", index, row == Row::Global)),
-            knob.label(),
+            crate::effects::EffectKind::Delay.knobs()[index],
             &mut DelayCell {
                 params,
                 knob,
@@ -697,7 +720,7 @@ fn draw_eq_row(
     scale: f32,
     palette: Palette,
 ) {
-    let control = row.tip(Effect::Eq);
+    let control = row.tip(Column::Eq);
     for (index, band) in EqBand::ALL.into_iter().enumerate() {
         knob_cell(
             ui,
@@ -730,6 +753,24 @@ fn draw_eq_row(
 
 /// One row of a column: three knobs and an `ON` key, driving whichever effect `params` is. The heading was drawn with the
 /// column's, so this is the controls alone.
+/// One reverb knob, from whichever slot the row is drawing: the position comes from the params, the range is the knob's own.
+struct VerbCell<'a> {
+    params: &'a dyn VerbParams,
+    knob: VerbKnob,
+}
+
+impl KnobSource for VerbCell<'_> {
+    fn get(&self) -> f32 {
+        self.params.get(self.knob)
+    }
+    fn set(&self, value: f32) {
+        self.params.set(self.knob, value);
+    }
+    fn range(&self) -> (f32, f32) {
+        (0.0, 1.0)
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn draw_verb_row(
     ui: &mut egui::Ui,
@@ -742,14 +783,14 @@ fn draw_verb_row(
 ) {
     let painter = ui.painter().clone();
     let on_rect = rects.on;
-    let control = row.tip(Effect::Verb);
+    let control = row.tip(Column::Slot(0));
     for (index, knob) in VerbKnob::ALL.into_iter().enumerate() {
         knob_cell(
             ui,
             state,
             rects.knobs[index],
             egui::Id::unique(("mix-verb-knob", index, row == Row::Global)),
-            knob.label(),
+            crate::effects::EffectKind::Reverb.knobs()[index],
             &mut VerbCell { params, knob },
             control,
             scale,
@@ -845,48 +886,52 @@ fn draw_strip(
         scale,
         palette,
     );
-    // The four sends, one narrow cell each: `VERB` and `GLB` are the two reverbs, `DLY` and `GDL` the two delays. All four are
-    // taken at the strip's one `PRE`/`POST` pair, so a fader move can leave them where they are and a mute always takes them.
-    let mut send_knob =
-        |caption: &str, id: &'static str, send: Send, control: tips::Control, rect: Rect| {
-            knob_cell(
-                ui,
-                state,
-                rect,
-                egui::Id::unique((id, index)),
-                caption,
-                &mut SendCell { shared, send },
-                control,
-                scale,
-                palette,
-            );
-        };
+    // The four sends, one narrow cell each: `TRK1` and `TRK2` go into the strip's own two slots, `GLB1` and `GLB2` into the
+    // rack's. All four are taken at the strip's one `PRE`/`POST` pair, so a fader move can leave them where they are and a mute
+    // always takes them. A caption names a slot, never a kind, so choosing a different effect never renames a send.
+    let mut send_knob = |caption: &str,
+                         id: &'static str,
+                         cell: &crate::state::AtomicF32,
+                         control: tips::Control,
+                         rect: Rect| {
+        knob_cell(
+            ui,
+            state,
+            rect,
+            egui::Id::unique((id, index)),
+            caption,
+            &mut SendCell { cell },
+            control,
+            scale,
+            palette,
+        );
+    };
     // The ids are the ones these knobs have always had, so a drag in progress survives the row splitting in two.
     send_knob(
-        "VERB",
+        "TRK1",
         "mix-verb",
-        Send::Track,
+        &shared.sends[0],
         tips::Control::MixVerbSend,
         rects.verb,
     );
     send_knob(
-        "GLB",
+        "GLB1",
         "mix-global",
-        Send::Global,
+        &shared.global_sends[0],
         tips::Control::MixGlobalSend,
         rects.verb_global,
     );
     send_knob(
-        "DLY",
+        "TRK2",
         "mix-delay",
-        Send::Delay,
+        &shared.sends[1],
         tips::Control::MixSendDelay,
         rects.delay,
     );
     send_knob(
-        "GDL",
+        "GLB2",
         "mix-gdelay",
-        Send::DelayGlobal,
+        &shared.global_sends[1],
         tips::Control::MixSendDelayGlobal,
         rects.delay_global,
     );
@@ -1106,38 +1151,21 @@ impl KnobSource for PanCell<'_> {
     }
 }
 
-/// Which of a strip's four sends a knob is: its own reverb, the rack's reverb, its own delay, the rack's delay.
-#[derive(Copy, Clone, PartialEq, Eq)]
-enum Send {
-    Track,
-    Global,
-    Delay,
-    DelayGlobal,
-}
-
-impl Send {
-    fn atomic(self, shared: &SharedState) -> &crate::state::AtomicF32 {
-        match self {
-            Send::Track => &shared.verb_send,
-            Send::Global => &shared.global_send,
-            Send::Delay => &shared.delay_send,
-            Send::DelayGlobal => &shared.global_delay_send,
-        }
-    }
-}
-
-/// One of a strip's two send knobs.
+/// One of a strip's four send knobs: which cell of the two arrays it turns.
+///
+/// The four are one pair into the strip's own slots and one pair into the rack's, and all four are taken at the strip's one
+/// `PRE`/`POST` pair. The cell is handed over directly rather than named by an enum: four variants over four fields would be a
+/// second list of the four sends, and the knobs' captions already name them.
 struct SendCell<'a> {
-    shared: &'a Arc<SharedState>,
-    send: Send,
+    cell: &'a crate::state::AtomicF32,
 }
 
 impl KnobSource for SendCell<'_> {
     fn get(&self) -> f32 {
-        self.send.atomic(self.shared).get()
+        self.cell.get()
     }
     fn set(&self, value: f32) {
-        self.send.atomic(self.shared).set(value);
+        self.cell.set(value);
     }
     fn range(&self) -> (f32, f32) {
         (0.0, 1.0)
@@ -1156,14 +1184,6 @@ impl VerbKnob {
     /// The three, left to right. The band's row and its rectangles both walk this, so a control added here is drawn and
     /// hit-tested without a second list.
     const ALL: [VerbKnob; 3] = [VerbKnob::Size, VerbKnob::Damp, VerbKnob::Predelay];
-
-    fn label(self) -> &'static str {
-        match self {
-            VerbKnob::Size => "SIZE",
-            VerbKnob::Damp => "DAMP",
-            VerbKnob::Predelay => "PRE-DELAY",
-        }
-    }
 }
 
 /// A reverb's four controls, whichever reverb it is: the track's lives on a device's `SharedState`, the global one on the rack's
@@ -1176,88 +1196,6 @@ trait VerbParams {
     fn set(&self, knob: VerbKnob, value: f32);
     fn on(&self) -> bool;
     fn set_on(&self, on: bool);
-}
-
-impl VerbParams for SharedState {
-    /// Which number a reverb knob drives — the one mapping, per type, in the module that draws it.
-    fn get(&self, knob: VerbKnob) -> f32 {
-        match knob {
-            VerbKnob::Size => self.reverb_size.get(),
-            VerbKnob::Damp => self.reverb_damp.get(),
-            VerbKnob::Predelay => self.reverb_predelay.get(),
-        }
-    }
-    fn set(&self, knob: VerbKnob, value: f32) {
-        let cell = match knob {
-            VerbKnob::Size => &self.reverb_size,
-            VerbKnob::Damp => &self.reverb_damp,
-            VerbKnob::Predelay => &self.reverb_predelay,
-        };
-        cell.set(value);
-    }
-    fn on(&self) -> bool {
-        self.reverb_on.load(Ordering::Relaxed)
-    }
-    fn set_on(&self, on: bool) {
-        self.reverb_on.store(on, Ordering::Relaxed);
-    }
-}
-
-impl VerbParams for crate::device::GlobalMix {
-    fn get(&self, knob: VerbKnob) -> f32 {
-        match knob {
-            VerbKnob::Size => self.reverb_size.get(),
-            VerbKnob::Damp => self.reverb_damp.get(),
-            VerbKnob::Predelay => self.reverb_predelay.get(),
-        }
-    }
-    fn set(&self, knob: VerbKnob, value: f32) {
-        let cell = match knob {
-            VerbKnob::Size => &self.reverb_size,
-            VerbKnob::Damp => &self.reverb_damp,
-            VerbKnob::Predelay => &self.reverb_predelay,
-        };
-        cell.set(value);
-    }
-    fn on(&self) -> bool {
-        self.reverb_on.load(Ordering::Relaxed)
-    }
-    fn set_on(&self, on: bool) {
-        self.reverb_on.store(on, Ordering::Relaxed);
-    }
-}
-
-/// A reverb row with nothing behind it: the panel's first frame, before `main` has filled the rack's mirror. The knobs are drawn
-/// and inert, so the band keeps its shape for that frame instead of flickering a hole in the middle of the mixer.
-struct NoVerb;
-
-impl VerbParams for NoVerb {
-    fn get(&self, _knob: VerbKnob) -> f32 {
-        0.0
-    }
-    fn set(&self, _knob: VerbKnob, _value: f32) {}
-    fn on(&self) -> bool {
-        false
-    }
-    fn set_on(&self, _on: bool) {}
-}
-
-/// One knob in the reverb band.
-struct VerbCell<'a> {
-    params: &'a dyn VerbParams,
-    knob: VerbKnob,
-}
-
-impl KnobSource for VerbCell<'_> {
-    fn get(&self) -> f32 {
-        self.params.get(self.knob)
-    }
-    fn set(&self, value: f32) {
-        self.params.set(self.knob, value);
-    }
-    fn range(&self) -> (f32, f32) {
-        (0.0, 1.0)
-    }
 }
 
 #[allow(clippy::too_many_arguments)]

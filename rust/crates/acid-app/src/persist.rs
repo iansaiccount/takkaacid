@@ -21,9 +21,10 @@ use anyhow::{Context, Result, anyhow};
 use serde::{Deserialize, Serialize};
 
 use crate::device::{Device, DeviceKind, MAX_DEVICES, Rack, Scheme};
+use crate::effects::EffectKind;
 use crate::knobs::Knob;
 use crate::midi::route::{Channel, Ports, Role};
-use crate::state::{AtomicF32, SharedState};
+use crate::state::{AtomicF32, EffectSlot, SharedState};
 
 /// Directory name under the data home.
 pub const APP_DIR: &str = "takka-acid";
@@ -132,6 +133,90 @@ pub struct SavedDevice {
     pub mix: Mix,
 }
 
+/// The version-16 launch values, for the legacy effect fields: a document older than them has none, and a `f32`'s default is
+/// zero, which would fold that song into a room with `SIZE` at nothing and an echo at no time at all.
+fn legacy_reverb_size() -> f32 {
+    0.5
+}
+fn legacy_reverb_damp() -> f32 {
+    0.5
+}
+fn legacy_delay_time() -> f32 {
+    acid_core::delay::position_of(
+        acid_core::delay::Division::Quarter,
+        &acid_core::delay::Division::ALL,
+    )
+}
+fn legacy_delay_feedback() -> f32 {
+    0.4
+}
+fn legacy_delay_tone() -> f32 {
+    0.6
+}
+
+/// One effect slot, as the file stores it: what it is, whether it is on, and its five controls.
+///
+/// The kind is an index into `EffectKind`'s catalogue rather than a name, which is why that catalogue's order is a save-file
+/// fact: `REVERB` is 0 and `DELAY` is 1 in every document this build writes, and a kind appended after them cannot move either.
+#[derive(Copy, Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SavedSlot {
+    pub kind: u8,
+    pub on: bool,
+    pub knobs: [f32; 3],
+    pub switches: [bool; 2],
+}
+
+impl SavedSlot {
+    /// A slot of `kind` at its launch positions — the same numbers `EffectSlot::new` gives a running console, because both read
+    /// them from the catalogue.
+    pub fn new(kind: EffectKind) -> Self {
+        Self {
+            kind: kind.index() as u8,
+            on: false,
+            knobs: kind.launch(),
+            switches: [false, false],
+        }
+    }
+
+    /// This slot's kind, wherever in the catalogue that index lands. A hand-edited file that says 200 is the last kind, which
+    /// `sanitize_slot` then writes back, so the document and the sound cannot disagree.
+    pub fn effect(&self) -> EffectKind {
+        EffectKind::from_index(self.kind)
+    }
+}
+
+impl Default for SavedSlot {
+    /// A fresh slot is a room: the first kind, and the one every song before the picker opened on.
+    fn default() -> Self {
+        Self::new(EffectKind::Reverb)
+    }
+}
+
+impl Mix {
+    /// Fold a **version-16** document's bespoke effect fields onto the two slots. Only an old document has them — this build
+    /// writes none of them — so this runs once, on load, and the slots take the sound the song had: the room it was, above the
+    /// echo it was, with the same sends into each.
+    fn fold_legacy_effects(&mut self) {
+        self.slots[0] = SavedSlot {
+            kind: EffectKind::Reverb.index() as u8,
+            on: self.reverb_on,
+            knobs: [self.reverb_size, self.reverb_damp, self.reverb_predelay],
+            switches: [false, false],
+        };
+        // `FREE` and `PING` were the delay's two spare keys, which are the slot's two switches: the row keeps its shape, and the
+        // meanings land where the face already showed them.
+        self.slots[1] = SavedSlot {
+            kind: EffectKind::Delay.index() as u8,
+            on: self.delay_on,
+            knobs: [self.delay_time, self.delay_feedback, self.delay_tone],
+            switches: [self.delay_free, self.delay_pingpong],
+        };
+        self.sends = [self.verb_send, self.delay_send];
+        self.global_sends = [self.global_send, self.global_delay_send];
+    }
+}
+
 /// One machine's place in the mix, as the file stores it.
 ///
 /// The fader is **not** here: a strip's level is the machine's own `VOLUME`, written in `knobs`, and a second copy of it would be
@@ -141,63 +226,89 @@ pub struct SavedDevice {
 pub struct Mix {
     /// `-1` hard left … `+1` hard right; centre is unity in both channels.
     pub pan: f32,
-    /// `0…1` into this machine's own reverb. The reverb is fully wet, so the send *is* the mix.
-    pub verb_send: f32,
-    /// `0…1` into the rack's one shared reverb, taken where the strip's `sends_pre` says.
-    pub global_send: f32,
-    /// Whether this strip's sends tap **before the fader and after the mute** (`true`) or after both (`false`). One switch for
-    /// all four sends.
+    /// This machine's two effect slots, in the band's order. A version-16 document has `reverb_*` and `delay_*` instead, which
+    /// `fold_legacy_effects` reads into these two and never writes back.
+    pub slots: [SavedSlot; 2],
+    /// `0…1` into each of this machine's own slots, taken where the strip's `sends_pre` says. A slot's effect is fully wet, so
+    /// the send *is* that effect's mix.
+    pub sends: [f32; 2],
+    /// `0…1` into the rack's slot 0 and slot 1, taken at the same tap.
+    pub global_sends: [f32; 2],
+    /// Whether **this strip's sends** are taken before its fader and after its mute (`true`) or after both (`false`). One switch
+    /// for every send the strip has: `PRE` is *before the fader*, so a fader move does not take a send with it, and *after the
+    /// mute*, because a muted strip is a strip nobody hears and it feeds nothing.
     ///
-    /// The wire name is `verb_pre`, from when the pair governed the reverb send alone: a version-16 file must still read, and the
-    /// bytes of every file this build writes are unchanged, so the rename costs no version bump.
-    #[serde(rename = "verb_pre")]
+    /// The wire name is `sends_pre` from version 17; a version-16 document called it `verb_pre`, from when the pair governed the
+    /// reverb send alone, and the alias is what still lets that file read.
+    #[serde(alias = "verb_pre")]
     pub sends_pre: bool,
-    pub reverb_on: bool,
-    pub reverb_size: f32,
-    pub reverb_damp: f32,
-    pub reverb_predelay: f32,
-    /// The strip's EQ: whether it is on, and its three gains as knob positions, `0.5` being 0 dB. Appended after every field a
-    /// version-15 build knows, so its prefix still reads.
+    /// The strip's EQ: whether it is on, and its three gains as knob positions, `0.5` being 0 dB and the launch position, so a
+    /// session that has never touched them is filtered by nothing.
     pub eq_on: bool,
     pub eq_low: f32,
     pub eq_mid: f32,
     pub eq_high: f32,
-    /// The strip's delay: its send, its five controls. `delay_time` is a **knob position**, one unit in both modes, so a
-    /// session saved with `1/8` synced opens on the knob that means it rather than on a millisecond count that only one mode
-    /// uses.
-    pub delay_send: f32,
+    /// The version-16 effect fields, kept **read-only**: a document written before the picker has no slots, and these are what
+    /// the migration folds into them. `skip_serializing` is the point — this build never writes them, so a saved song says one
+    /// thing per question and the next migration has one history to reconcile.
+    #[serde(default, skip_serializing)]
+    pub reverb_on: bool,
+    #[serde(default = "legacy_reverb_size", skip_serializing)]
+    pub reverb_size: f32,
+    #[serde(default = "legacy_reverb_damp", skip_serializing)]
+    pub reverb_damp: f32,
+    #[serde(default, skip_serializing)]
+    pub reverb_predelay: f32,
+    #[serde(default, skip_serializing)]
     pub delay_on: bool,
+    #[serde(default = "legacy_delay_time", skip_serializing)]
     pub delay_time: f32,
+    #[serde(default, skip_serializing)]
     pub delay_free: bool,
+    #[serde(default = "legacy_delay_feedback", skip_serializing)]
     pub delay_feedback: f32,
+    #[serde(default = "legacy_delay_tone", skip_serializing)]
     pub delay_tone: f32,
+    #[serde(default, skip_serializing)]
     pub delay_pingpong: bool,
-    /// `0…1` into the rack's one shared delay, taken where the strip's `sends_pre` says. Appended last, so a version-15 file's
-    /// bytes are still its own prefix.
+    #[serde(default, skip_serializing)]
+    pub verb_send: f32,
+    #[serde(default, skip_serializing)]
+    pub delay_send: f32,
+    #[serde(default, skip_serializing)]
+    pub global_send: f32,
+    #[serde(default, skip_serializing)]
     pub global_delay_send: f32,
 }
 
 impl Default for Mix {
-    /// The mix a machine that has never been moved has: sends shut, pan centred, its reverb off. These are the numbers
-    /// `SharedState::new` gives a device, and `the_files_defaults_are_the_launch_position` pins the two together, so a default
-    /// changed in one place cannot quietly change the sound of every song written before the mixer.
+    /// The mix a machine that has never been moved has: sends shut, pan centred, its two slots at their launch positions and
+    /// switched off. These are the numbers `SharedState::new` gives a device — both read them from `EffectKind`, so a default
+    /// changed in one place cannot quietly change the sound of every song written before the mixer — and
+    /// `the_files_defaults_are_the_launch_position` pins the two together.
+    ///
+    /// The legacy fields are left at their type's default: nothing this build writes has them, and only a version-16 document
+    /// fills them, so a `Mix` in memory says one thing about the effects.
     fn default() -> Self {
         Self {
             pan: 0.0,
-            verb_send: 0.0,
-            global_send: 0.0,
+            slots: [
+                SavedSlot::new(EffectKind::Reverb),
+                SavedSlot::new(EffectKind::Delay),
+            ],
+            sends: [0.0, 0.0],
+            global_sends: [0.0, 0.0],
             sends_pre: false,
-            reverb_on: false,
-            reverb_size: 0.5,
-            reverb_damp: 0.5,
-            reverb_predelay: 0.0,
-            // A flat, switched-off EQ and a silent, switched-off delay: the strip a version-15 session opens on is filtered by
-            // nothing and makes no echoes.
             eq_on: false,
             eq_low: 0.5,
             eq_mid: 0.5,
             eq_high: 0.5,
-            delay_send: 0.0,
+            // The version-16 launch values, because a document older than the slots folds onto these: the room it opens on is
+            // `SIZE`/`DAMP`/`PRE-DELAY` at 0.5/0.5/0, and the echo at a quarter note, `FDBK` 0.4 and `TONE` 0.6.
+            reverb_on: false,
+            reverb_size: 0.5,
+            reverb_damp: 0.5,
+            reverb_predelay: 0.0,
             delay_on: false,
             delay_time: acid_core::delay::position_of(
                 acid_core::delay::Division::Quarter,
@@ -207,6 +318,9 @@ impl Default for Mix {
             delay_feedback: 0.4,
             delay_tone: 0.6,
             delay_pingpong: false,
+            verb_send: 0.0,
+            delay_send: 0.0,
+            global_send: 0.0,
             global_delay_send: 0.0,
         }
     }
@@ -219,37 +333,59 @@ impl Default for Mix {
 pub struct GlobalMix {
     /// `0…1`, unity at `1.0`; one gain over both channels, applied before the ceiling.
     pub master: f32,
-    pub reverb_on: bool,
-    pub reverb_size: f32,
-    pub reverb_damp: f32,
-    pub reverb_predelay: f32,
-    /// The rack's EQ and its one delay, appended after every field a version-15 build knows. `global_delay_send` is *not*
-    /// here: it is a strip's send, so it lives on `Mix`.
+    /// The rack's two effect slots, in the band's order. Every strip's send for a slot goes into that one instance, so a second
+    /// strip in the rack's room is a louder room, not a second one.
+    pub slots: [SavedSlot; 2],
+    /// The rack's EQ: whether it is on, and its three gains as knob positions. It sits **after every return and before the
+    /// master fader**, so it is the master's tone and shapes the rooms and the echoes; the fader and the ceiling stay the last
+    /// things done to the mix.
     pub eq_on: bool,
     pub eq_low: f32,
     pub eq_mid: f32,
     pub eq_high: f32,
+    /// The version-16 rack fields, read-only, exactly as a strip's: a document written before the picker has no slots and these
+    /// are what the migration folds into them.
+    #[serde(default, skip_serializing)]
+    pub reverb_on: bool,
+    #[serde(default = "legacy_reverb_size", skip_serializing)]
+    pub reverb_size: f32,
+    #[serde(default = "legacy_reverb_damp", skip_serializing)]
+    pub reverb_damp: f32,
+    #[serde(default, skip_serializing)]
+    pub reverb_predelay: f32,
+    #[serde(default, skip_serializing)]
     pub delay_on: bool,
+    #[serde(default = "legacy_delay_time", skip_serializing)]
     pub delay_time: f32,
+    #[serde(default, skip_serializing)]
     pub delay_free: bool,
+    #[serde(default = "legacy_delay_feedback", skip_serializing)]
     pub delay_feedback: f32,
+    #[serde(default = "legacy_delay_tone", skip_serializing)]
     pub delay_tone: f32,
+    #[serde(default, skip_serializing)]
     pub delay_pingpong: bool,
 }
 
 impl Default for GlobalMix {
-    /// Master at unity and the shared reverb off: the rack a version-14 session opens on.
+    /// Master at unity and both of the rack's slots at their launch positions, switched off: the rack a version-14 session opens
+    /// on. The legacy fields keep their type's default, as a strip's do.
     fn default() -> Self {
         Self {
             master: 1.0,
-            reverb_on: false,
-            reverb_size: 0.5,
-            reverb_damp: 0.5,
-            reverb_predelay: 0.0,
+            slots: [
+                SavedSlot::new(EffectKind::Reverb),
+                SavedSlot::new(EffectKind::Delay),
+            ],
             eq_on: false,
             eq_low: 0.5,
             eq_mid: 0.5,
             eq_high: 0.5,
+            // The version-16 launch values, for the same reason a strip's are: a document older than the slots folds onto them.
+            reverb_on: false,
+            reverb_size: 0.5,
+            reverb_damp: 0.5,
+            reverb_predelay: 0.0,
             delay_on: false,
             delay_time: acid_core::delay::position_of(
                 acid_core::delay::Division::Quarter,
@@ -260,6 +396,24 @@ impl Default for GlobalMix {
             delay_tone: 0.6,
             delay_pingpong: false,
         }
+    }
+}
+
+/// The rack's read of a version-16 document, folded onto its two slots exactly as a strip's is.
+impl GlobalMix {
+    fn fold_legacy_effects(&mut self) {
+        self.slots[0] = SavedSlot {
+            kind: EffectKind::Reverb.index() as u8,
+            on: self.reverb_on,
+            knobs: [self.reverb_size, self.reverb_damp, self.reverb_predelay],
+            switches: [false, false],
+        };
+        self.slots[1] = SavedSlot {
+            kind: EffectKind::Delay.index() as u8,
+            on: self.delay_on,
+            knobs: [self.delay_time, self.delay_feedback, self.delay_tone],
+            switches: [self.delay_free, self.delay_pingpong],
+        };
     }
 }
 
@@ -315,7 +469,7 @@ impl SavedDevice {
 }
 
 /// The save-file format this build writes. A file without the field is version 0 and is upgraded on load.
-pub const SAVE_VERSION: u32 = 16;
+pub const SAVE_VERSION: u32 = 17;
 
 /// Everything that survives a restart.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -650,116 +804,87 @@ fn saved_fields(shared: &SharedState) -> (Knobs, f32, Vec<u8>) {
 pub fn mix_from(shared: &SharedState) -> Mix {
     Mix {
         pan: shared.pan.get(),
-        verb_send: shared.verb_send.get(),
-        global_send: shared.global_send.get(),
+        slots: [saved_slot(&shared.slots[0]), saved_slot(&shared.slots[1])],
+        sends: [shared.sends[0].get(), shared.sends[1].get()],
+        global_sends: [shared.global_sends[0].get(), shared.global_sends[1].get()],
         sends_pre: shared.sends_pre.load(std::sync::atomic::Ordering::Relaxed),
-        reverb_on: shared.reverb_on.load(std::sync::atomic::Ordering::Relaxed),
-        reverb_size: shared.reverb_size.get(),
-        reverb_damp: shared.reverb_damp.get(),
-        reverb_predelay: shared.reverb_predelay.get(),
         eq_on: shared.eq_on.load(std::sync::atomic::Ordering::Relaxed),
         eq_low: shared.eq_low.get(),
         eq_mid: shared.eq_mid.get(),
         eq_high: shared.eq_high.get(),
-        delay_send: shared.delay_send.get(),
-        global_delay_send: shared.global_delay_send.get(),
-        delay_on: shared.delay_on.load(std::sync::atomic::Ordering::Relaxed),
-        delay_time: shared.delay_time.get(),
-        delay_free: shared.delay_free.load(std::sync::atomic::Ordering::Relaxed),
-        delay_feedback: shared.delay_feedback.get(),
-        delay_tone: shared.delay_tone.get(),
-        delay_pingpong: shared
-            .delay_pingpong
-            .load(std::sync::atomic::Ordering::Relaxed),
+        // The legacy fields stay at their default: they are a version-16 document's, read on load and never written.
+        ..Mix::default()
     }
+}
+
+/// One slot, read off the atomics the mixer reads.
+pub fn saved_slot(slot: &EffectSlot) -> SavedSlot {
+    SavedSlot {
+        kind: slot.kind().index() as u8,
+        on: slot.is_on(),
+        knobs: [slot.knob(0), slot.knob(1), slot.knob(2)],
+        switches: [slot.switch(0), slot.switch(1)],
+    }
+}
+
+/// One slot, poured into a running machine. The kind first, then the positions: a slot keeps its knobs across a kind change, so a
+/// load that wrote only one of the two would show one kind's words over another's positions.
+pub fn apply_slot(saved: &SavedSlot, slot: &EffectSlot) {
+    slot.set_kind(saved.effect());
+    slot.set_knob(0, saved.knobs[0]);
+    slot.set_knob(1, saved.knobs[1]);
+    slot.set_knob(2, saved.knobs[2]);
+    slot.set_switch(0, saved.switches[0]);
+    slot.set_switch(1, saved.switches[1]);
+    slot.set_on(saved.on);
 }
 
 /// Pour a saved mix into a running machine. The other half of [`mix_from`], so a save and a load cannot answer a field differently.
 pub fn apply_mix(mix: &Mix, shared: &SharedState) {
     shared.pan.set(mix.pan);
-    shared.verb_send.set(mix.verb_send);
-    shared.global_send.set(mix.global_send);
+    apply_slot(&mix.slots[0], &shared.slots[0]);
+    apply_slot(&mix.slots[1], &shared.slots[1]);
+    for (index, amount) in mix.sends.iter().enumerate() {
+        shared.sends[index].set(*amount);
+    }
+    for (index, amount) in mix.global_sends.iter().enumerate() {
+        shared.global_sends[index].set(*amount);
+    }
     shared
         .sends_pre
         .store(mix.sends_pre, std::sync::atomic::Ordering::Relaxed);
-    shared
-        .reverb_on
-        .store(mix.reverb_on, std::sync::atomic::Ordering::Relaxed);
-    shared.reverb_size.set(mix.reverb_size);
-    shared.reverb_damp.set(mix.reverb_damp);
-    shared.reverb_predelay.set(mix.reverb_predelay);
     shared
         .eq_on
         .store(mix.eq_on, std::sync::atomic::Ordering::Relaxed);
     shared.eq_low.set(mix.eq_low);
     shared.eq_mid.set(mix.eq_mid);
     shared.eq_high.set(mix.eq_high);
-    shared.delay_send.set(mix.delay_send);
-    shared.global_delay_send.set(mix.global_delay_send);
-    shared
-        .delay_on
-        .store(mix.delay_on, std::sync::atomic::Ordering::Relaxed);
-    shared.delay_time.set(mix.delay_time);
-    shared
-        .delay_free
-        .store(mix.delay_free, std::sync::atomic::Ordering::Relaxed);
-    shared.delay_feedback.set(mix.delay_feedback);
-    shared.delay_tone.set(mix.delay_tone);
-    shared
-        .delay_pingpong
-        .store(mix.delay_pingpong, std::sync::atomic::Ordering::Relaxed);
 }
 
 /// The rack's mix, read off the cells the mixer reads: the master fader and the one shared reverb.
 pub fn global_mix_from(global: &crate::device::GlobalMix) -> GlobalMix {
     GlobalMix {
         master: global.master.get(),
-        reverb_on: global.reverb_on.load(std::sync::atomic::Ordering::Relaxed),
-        reverb_size: global.reverb_size.get(),
-        reverb_damp: global.reverb_damp.get(),
-        reverb_predelay: global.reverb_predelay.get(),
+        slots: [saved_slot(&global.slots[0]), saved_slot(&global.slots[1])],
         eq_on: global.eq_on.load(std::sync::atomic::Ordering::Relaxed),
         eq_low: global.eq_low.get(),
         eq_mid: global.eq_mid.get(),
         eq_high: global.eq_high.get(),
-        delay_on: global.delay_on.load(std::sync::atomic::Ordering::Relaxed),
-        delay_time: global.delay_time.get(),
-        delay_free: global.delay_free.load(std::sync::atomic::Ordering::Relaxed),
-        delay_feedback: global.delay_feedback.get(),
-        delay_tone: global.delay_tone.get(),
-        delay_pingpong: global
-            .delay_pingpong
-            .load(std::sync::atomic::Ordering::Relaxed),
+        ..GlobalMix::default()
     }
 }
 
 /// Pour a saved rack mix into the running one. The meter cell is not in the file: it is the last block's peak, not a position.
 pub fn apply_global(saved: &GlobalMix, global: &crate::device::GlobalMix) {
     global.master.set(saved.master);
-    global
-        .reverb_on
-        .store(saved.reverb_on, std::sync::atomic::Ordering::Relaxed);
-    global.reverb_size.set(saved.reverb_size);
-    global.reverb_damp.set(saved.reverb_damp);
-    global.reverb_predelay.set(saved.reverb_predelay);
+    apply_slot(&saved.slots[0], &global.slots[0]);
+    apply_slot(&saved.slots[1], &global.slots[1]);
     global
         .eq_on
         .store(saved.eq_on, std::sync::atomic::Ordering::Relaxed);
     global.eq_low.set(saved.eq_low);
     global.eq_mid.set(saved.eq_mid);
     global.eq_high.set(saved.eq_high);
-    global
-        .delay_on
-        .store(saved.delay_on, std::sync::atomic::Ordering::Relaxed);
-    global.delay_time.set(saved.delay_time);
-    global
-        .delay_free
-        .store(saved.delay_free, std::sync::atomic::Ordering::Relaxed);
-    global.delay_feedback.set(saved.delay_feedback);
-    global.delay_tone.set(saved.delay_tone);
-    global
-        .delay_pingpong
-        .store(saved.delay_pingpong, std::sync::atomic::Ordering::Relaxed);
 }
 
 /// One machine, as the file stores it.
@@ -967,6 +1092,9 @@ pub fn song_exists(dir: &Path, name: &str) -> bool {
 /// Clamp everything a hand-edited file could get wrong, so an edited JSON can never build an invalid
 /// engine.
 pub fn sanitize(state: &mut SavedState) {
+    // Before the clamps, because the fold produces the values the clamps then check: a document written before the picker has its
+    // effects in fourteen bespoke fields per strip and none in the slots.
+    migrate_effects(state);
     state.bpm = acid_core::timing::clamp_bpm(state.bpm);
     state.swing = state.swing.clamp(0.0, 1.0);
     sanitize_knobs(&mut state.knobs);
@@ -982,74 +1110,71 @@ pub fn sanitize(state: &mut SavedState) {
     sanitize_devices(state);
 }
 
+/// Bring a document written before the picker forward: its bespoke effect fields are folded onto the two slots.
+///
+/// The version decides, not the presence of the fields: this build marks them `skip_serializing`, so a document it wrote has none
+/// of them and is left exactly as it is. Only a document older than 17 is read through them.
+fn migrate_effects(state: &mut SavedState) {
+    if state.version >= 17 {
+        return;
+    }
+    for device in &mut state.devices {
+        device.mix.fold_legacy_effects();
+    }
+    state.global.fold_legacy_effects();
+}
+
 /// Every level the console has is a `0…1` position except `pan`, which is a side: `-1` hard left, `+1` hard right.
 ///
 /// A NaN becomes the field's default rather than a silent mute — a hand-edited file that says `NaN` asked for a knob nobody
 /// turned, not for silence, and a NaN in an atomic is a value the panel's own arithmetic would carry into every frame.
 fn sanitize_global_mix(global: &mut GlobalMix) {
     global.master = sane(global.master, 0.0, 1.0, 1.0);
-    global.reverb_size = sane(global.reverb_size, 0.0, 1.0, 0.5);
-    global.reverb_damp = sane(global.reverb_damp, 0.0, 1.0, 0.5);
-    global.reverb_predelay = sane(global.reverb_predelay, 0.0, 1.0, 0.0);
-    sanitize_effects(
-        &mut global.eq_low,
-        &mut global.eq_mid,
-        &mut global.eq_high,
-        &mut global.delay_time,
-        &mut global.delay_feedback,
-        &mut global.delay_tone,
-    );
+    sanitize_slot(&mut global.slots[0], EffectKind::Reverb);
+    sanitize_slot(&mut global.slots[1], EffectKind::Delay);
+    global.eq_low = sane(global.eq_low, 0.0, 1.0, 0.5);
+    global.eq_mid = sane(global.eq_mid, 0.0, 1.0, 0.5);
+    global.eq_high = sane(global.eq_high, 0.0, 1.0, 0.5);
 }
 
 /// One strip's half of the same pass.
 fn sanitize_device_mix(mix: &mut Mix) {
     mix.pan = sane(mix.pan, -1.0, 1.0, 0.0);
-    mix.verb_send = sane(mix.verb_send, 0.0, 1.0, 0.0);
-    mix.global_send = sane(mix.global_send, 0.0, 1.0, 0.0);
-    mix.delay_send = sane(mix.delay_send, 0.0, 1.0, 0.0);
-    mix.global_delay_send = sane(mix.global_delay_send, 0.0, 1.0, 0.0);
-    mix.reverb_size = sane(mix.reverb_size, 0.0, 1.0, 0.5);
-    mix.reverb_damp = sane(mix.reverb_damp, 0.0, 1.0, 0.5);
-    mix.reverb_predelay = sane(mix.reverb_predelay, 0.0, 1.0, 0.0);
-    sanitize_effects(
-        &mut mix.eq_low,
-        &mut mix.eq_mid,
-        &mut mix.eq_high,
-        &mut mix.delay_time,
-        &mut mix.delay_feedback,
-        &mut mix.delay_tone,
-    );
+    mix.sends[0] = sane(mix.sends[0], 0.0, 1.0, 0.0);
+    mix.sends[1] = sane(mix.sends[1], 0.0, 1.0, 0.0);
+    mix.global_sends[0] = sane(mix.global_sends[0], 0.0, 1.0, 0.0);
+    mix.global_sends[1] = sane(mix.global_sends[1], 0.0, 1.0, 0.0);
+    mix.eq_low = sane(mix.eq_low, 0.0, 1.0, 0.5);
+    mix.eq_mid = sane(mix.eq_mid, 0.0, 1.0, 0.5);
+    mix.eq_high = sane(mix.eq_high, 0.0, 1.0, 0.5);
+    sanitize_slot(&mut mix.slots[0], EffectKind::Reverb);
+    sanitize_slot(&mut mix.slots[1], EffectKind::Delay);
 }
 
-/// The EQ's three gains and the delay's three knobs, for a strip and for the rack alike: one body, so a clamp cannot be added to
-/// one of the two and forgotten in the other.
+/// One slot, brought back inside what its kind can mean.
 ///
-/// `TIME` is a **knob position**, so its clamp is `0…1` and not a millisecond range: a free time is `param::free_delay_seconds`
-/// of that position, and the delay clamps the result to its own line. `FDBK` stops at `delay::MAX_FEEDBACK` — a feedback above
-/// one is not a louder echo but a growing one, and a file may not ask for that.
-#[allow(clippy::too_many_arguments)]
-fn sanitize_effects(
-    eq_low: &mut f32,
-    eq_mid: &mut f32,
-    eq_high: &mut f32,
-    delay_time: &mut f32,
-    delay_feedback: &mut f32,
-    delay_tone: &mut f32,
-) {
-    *eq_low = sane(*eq_low, 0.0, 1.0, 0.5);
-    *eq_mid = sane(*eq_mid, 0.0, 1.0, 0.5);
-    *eq_high = sane(*eq_high, 0.0, 1.0, 0.5);
-    *delay_time = sane(
-        *delay_time,
-        0.0,
-        1.0,
-        acid_core::delay::position_of(
-            acid_core::delay::Division::Quarter,
-            &acid_core::delay::Division::ALL,
-        ),
-    );
-    *delay_feedback = sane(*delay_feedback, 0.0, acid_core::delay::MAX_FEEDBACK, 0.4);
-    *delay_tone = sane(*delay_tone, 0.0, 1.0, 0.6);
+/// The kind is clamped to the catalogue, and `fallback` is the kind the row was built for: a hand-edited document that says 200
+/// lands on the wrong kind rather than on the end of the catalogue, so a corrupt byte cannot silently turn a strip's room into an
+/// echo. The three positions are `0…1` like every level here, except where a kind narrows one — a delay's `FDBK` stops at
+/// `delay::MAX_FEEDBACK`, because a feedback above it is not a louder echo but a growing one, and a file may not ask for that.
+fn sanitize_slot(slot: &mut SavedSlot, fallback: EffectKind) {
+    let kind = if usize::from(slot.kind) < EffectKind::ALL.len() {
+        EffectKind::from_index(slot.kind)
+    } else {
+        slot.kind = fallback.index() as u8;
+        fallback
+    };
+    let launch = kind.launch();
+    for (index, value) in slot.knobs.iter_mut().enumerate() {
+        *value = sane(*value, 0.0, 1.0, launch[index]);
+    }
+    match kind {
+        EffectKind::Reverb => {}
+        EffectKind::Delay => {
+            slot.knobs[1] = sane(slot.knobs[1], 0.0, acid_core::delay::MAX_FEEDBACK, 0.4);
+            slot.knobs[2] = sane(slot.knobs[2], 0.0, 1.0, 0.6);
+        }
+    }
 }
 
 /// `value` clamped into `low..=high`, or `fallback` when it is not a number.

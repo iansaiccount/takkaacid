@@ -45,7 +45,7 @@ The failure modes the spec implies and no single task's tests would otherwise ca
 - Modify: `rust/crates/acid-app/src/audio/mixer.rs` (`EffectEngine`, `reconcile`, `render_slot`, `render_global_delay`)
 - Modify: `rust/crates/acid-app/src/persist.rs` (`SAVE_VERSION` 17, `SavedSlot`, the legacy fields, the migration, `sanitize_effects`)
 - Modify: `rust/crates/acid-app/src/ui/mixer_panel.rs` (`Effect` → the slot columns; the heading from the kind; the strip's four captions)
-- Modify: `rust/crates/acid-app/src/ui/tips.rs` (the four section tips become the four slot-section tips)
+- Modify: `rust/crates/acid-app/src/ui/tips.rs` (the four section tips become the four slot-section tips, and the four send tips' titles move to the face's new words)
 - Test: `src/effects.rs` (module tests), `tests/mixer.rs`, `tests/mixer_live.rs`, `tests/persist.rs`
 
 **Interfaces:**
@@ -97,8 +97,9 @@ impl Default for EffectSlot { fn default() -> Self { Self::new(EffectKind::Rever
 #[test]
 fn the_catalogue_starts_with_the_two_the_console_had() {
     // The kind is written to the file as its index, so this order is a contract with every song written from here: REVERB is
-    // 0 and DELAY is 1, and a kind appended after them cannot move either.
-    assert_eq!(EffectKind::ALL, [EffectKind::Reverb, EffectKind::Delay]);
+    // 0 and DELAY is 1, and a kind appended after them cannot move either. The *prefix* is the contract; the finished list is
+    // pinned once, in the task that completes the catalogue.
+    assert_eq!(&EffectKind::ALL[..2], &[EffectKind::Reverb, EffectKind::Delay]);
     assert_eq!(EffectKind::Reverb.knobs(), ["SIZE", "DAMP", "PRE-DLY"]);
     assert_eq!(EffectKind::Delay.knobs(), ["TIME", "FDBK", "TONE"]);
     assert_eq!(EffectKind::Reverb.switches(), [None, None]);
@@ -261,7 +262,7 @@ Expected: FAIL — `unresolved import acid_app::effects`, `no field slots`, `no 
 
 - [ ] **Step 3: Implement**
 
-The catalogue; `EffectSlot` in `state.rs` beside `AtomicF32`, every access `Ordering::Relaxed` as the neighbours are; `SharedState` and `GlobalMix` swap their bespoke effect fields for the slots and the two send arrays; `EffectEngine` in `audio/mixer.rs` with `Reverb` and `Delay` arms (the four others arrive with their tasks, so no `_` arm is ever written); `reconcile` compares each slot's kind with the built engine's and rebuilds on a difference, clearing the outgoing one; `render_slot` feeds both slots from `tapped` and the strip's `sends`, and the rack's two from `global_sends`. In `persist`, `SavedSlot` and the fold: each old field onto its slot's position, the two old rack sends onto `global_sends`, `skip_serializing` on all fourteen and ten. In the panel, `Effect` becomes the band's three columns (`slot 0 | slot 1 | EQ`), the heading is `TRACK <kind.label()>` / `GLOBAL <kind.label()>`, and the row draws `kind.knobs()` and `kind.switches()`. The strip's four cells become `TRK1 GLB1 TRK2 GLB2`. The four section tips become the four slot tips, each carrying `kind.says()` as its `text_with` detail line.
+The catalogue; `EffectSlot` in `state.rs` beside `AtomicF32`, every access `Ordering::Relaxed` as the neighbours are; `SharedState` and `GlobalMix` swap their bespoke effect fields for the slots and the two send arrays; `EffectEngine` in `audio/mixer.rs` with `Reverb` and `Delay` arms (the four others arrive with their tasks, so no `_` arm is ever written); `reconcile` compares each slot's kind with the built engine's and rebuilds on a difference, clearing the outgoing one; `render_slot` feeds both slots from `tapped` and the strip's `sends`, and the rack's two from `global_sends`. In `persist`, `SavedSlot` and the fold: each old field onto its slot's position, the two old rack sends onto `global_sends`, `skip_serializing` on all fourteen and ten. In the panel, `Effect` becomes the band's three columns (`slot 0 | slot 1 | EQ`), the heading is `TRACK <kind.label()>` / `GLOBAL <kind.label()>`, and the row draws `kind.knobs()` and `kind.switches()`. The strip's four cells become `TRK1 GLB1 TRK2 GLB2`, and the four send tips' titles become `TRK1 SEND`, `GLB1 SEND`, `TRK2 SEND`, `GLB2 SEND` in the same commit — a control's words move with the control, and `the_four_send_cells_are_named_for_their_slots` is the test that reads them. The four section tips become the four slot tips, each carrying `kind.says()` as its `text_with` detail line.
 
 - [ ] **Step 4: Run the tests and the gates**
 
@@ -691,21 +692,21 @@ fn a_bypassed_crush_is_exact_silence() {
 }
 ```
 
-- [ ] **Step 2–5:** fail; implement (quantise to the levels `BITS` names — four at the bottom, sixteen at the top — hold each sample for the multiple `RATE` names, `TONE` a one-pole after); gates; commit `feat(core): a crush — bits, a hold, and a tone to tame it`.
+- [ ] **Step 2–5:** fail; implement (quantise to the levels `BITS` names — four at the bottom, sixteen at the top — hold each sample for the multiple `RATE` names, `TONE` a one-pole after); **pin the finished catalogue** in `src/effects.rs` — `assert_eq!(EffectKind::ALL, [EffectKind::Reverb, EffectKind::Delay, EffectKind::Chorus, EffectKind::Drive, EffectKind::Phaser, EffectKind::Crush])`, because the kind's index is a save-file fact and this is the one place the whole order is stated; gates; commit `feat(core): a crush — bits, a hold, and a tone to tame it`.
 
 ---
 
 ### Task 8: `Tab`, and the words for what moved
 
 **Files:**
-- Modify: `rust/crates/acid-app/src/ui/tips.rs` (the picker's tip; `MixVerbSend`, `MixGlobalSend`, `MixSendDelay`, `MixSendDelayGlobal` renamed to the face's new words)
+- Modify: `rust/crates/acid-app/src/ui/tips.rs` (the picker's tip — the send tips' titles moved with the captions in Task 1)
 - Modify: `rust/crates/acid-app/src/ui/effect_picker.rs` (the heading's and `CLOSE`'s tips)
 - Modify: `rust/crates/acid-app/src/ui/dispatch.rs` (`Handled::Face`, `is_panel_key` learns `Tab`, `handle` toggles the console)
 - Modify: `rust/crates/acid-app/src/ui/help.rs` (the card's `Tab` line)
 - Test: `src/ui/dispatch.rs`'s own tests, `tests/mixer_live.rs`
 
 **Interfaces:**
-- Produces: `tips::Control::MixSlotPicker` (and the four renamed send controls); `dispatch::Handled::Face` — a key that changed which face the panel shows, which `main` acts on only after the frame.
+- Produces: `tips::Control::MixSlotPicker`; `dispatch::Handled::Face` — a key that changed which face the panel shows, which `main` acts on only after the frame.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -782,7 +783,7 @@ fn the_four_send_cells_are_named_for_their_slots() {
 
 - [ ] **Step 3: Implement**
 
-`Tab` is a **panel key, not a `Shortcut`**: `shortcuts::apply` has no `PanelState`, and the key changes which face is up, so it is answered in `handle` beside `F3` and `Escape` — the `Escape` precedent, where the panel-level rung lives in `dispatch` so it can be tested without a window. It is added to `is_panel_key`, refused while `panel.a_card_is_up()`, and returns `Handled::Face`. Nothing else in the panel takes `Tab`; egui's focus traversal has no focusable widget on this face (the text fields are all inside cards, which refuse the key), so a press only swaps the console. Say that in the doc comment, because it is the one thing that would silently change. The picker's tip names the kind (`Tip::text_with` takes the computed line). The four send tips' titles move to `TRK1`/`GLB1`/`TRK2`/`GLB2` with their sentences unchanged.
+`Tab` is a **panel key, not a `Shortcut`**: `shortcuts::apply` has no `PanelState`, and the key changes which face is up, so it is answered in `handle` beside `F3` and `Escape` — the `Escape` precedent, where the panel-level rung lives in `dispatch` so it can be tested without a window. It is added to `is_panel_key`, refused while `panel.a_card_is_up()`, and returns `Handled::Face`. Nothing else in the panel takes `Tab`; egui's focus traversal has no focusable widget on this face (the text fields are all inside cards, which refuse the key), so a press only swaps the console. Say that in the doc comment, because it is the one thing that would silently change. The picker's tip names the kind (`Tip::text_with` takes the computed line). The four send tips were re-titled with their captions in Task 1, so nothing here moves them again.
 
 - [ ] **Step 4: Gates as Task 1, plus `./docs/guide/check.sh`.**
 

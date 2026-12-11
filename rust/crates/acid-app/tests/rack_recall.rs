@@ -67,6 +67,7 @@ fn a_saved_device(
             delay_feedback: 0.6,
             delay_tone: 0.4,
             delay_pingpong: true,
+            ..acid_app::persist::Mix::default()
         },
     }
 }
@@ -108,6 +109,7 @@ fn a_recall_replaces_the_machines_and_answers_what_is_left_to_do() {
             delay_feedback: 0.65,
             delay_tone: 0.35,
             delay_pingpong: false,
+            ..acid_app::persist::GlobalMix::default()
         },
     };
 

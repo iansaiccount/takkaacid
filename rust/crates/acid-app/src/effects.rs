@@ -1,0 +1,174 @@
+//! The effects a slot can be.
+//!
+//! One list holds every kind and the words it puts on the face: its heading, its three knob captions, its two spare keys, where
+//! a fresh slot starts, and the one sentence a tooltip adds under its section's. The band reads its captions from here, the
+//! picker reads its rows from here, the save file writes the kind as [`EffectKind::index`], and a kind that is not in this list
+//! cannot be picked, drawn, saved or loaded.
+//!
+//! **The order is a save-file fact.** A slot's kind is stored as its position in [`EffectKind::ALL`], so the first two are
+//! `Reverb` and `Delay` forever: every song written before the picker opened on a room above an echo, and a new kind is
+//! appended after them.
+
+use acid_core::delay::{Division, position_of};
+
+/// One switch under a column's heading: the word it shows lit, and the word it shows dark.
+///
+/// Two words rather than one and a `bool`, because the console already had a key whose caption changes with its state — the
+/// delay's `FREE`/`SYNC` — and the face should not learn a second way to say the same thing.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub struct KindSwitch {
+    pub on: &'static str,
+    pub off: &'static str,
+}
+
+/// What an effect slot can be.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum EffectKind {
+    Reverb,
+    Delay,
+}
+
+impl EffectKind {
+    /// Every kind, in the order the picker offers them — which is also the order the file records.
+    pub const ALL: [EffectKind; 2] = [EffectKind::Reverb, EffectKind::Delay];
+
+    /// Where this kind sits in [`Self::ALL`], which is what the file stores.
+    pub fn index(self) -> usize {
+        Self::ALL
+            .iter()
+            .position(|kind| *kind == self)
+            .expect("every kind is in ALL")
+    }
+
+    /// The kind at a stored position. A file is not trusted: a position past the end is the last kind rather than a panic on
+    /// the audio thread, and `sanitize_effects` writes it back as the kind it loaded as.
+    pub fn from_index(index: u8) -> EffectKind {
+        Self::ALL[usize::from(index).min(Self::ALL.len() - 1)]
+    }
+
+    /// The word in the column's heading, after `TRACK` or `GLOBAL`, and in the picker's rows.
+    pub fn label(self) -> &'static str {
+        match self {
+            EffectKind::Reverb => "REVERB",
+            EffectKind::Delay => "DELAY",
+        }
+    }
+
+    /// The three knob captions, left to right. A slot has room for three, whatever its kind.
+    pub fn knobs(self) -> [&'static str; 3] {
+        match self {
+            EffectKind::Reverb => ["SIZE", "DAMP", "PRE-DLY"],
+            EffectKind::Delay => ["TIME", "FDBK", "TONE"],
+        }
+    }
+
+    /// The two spare keys under the heading, and the words each shows. `None` where the kind has no second key, so a column
+    /// whose kind has none draws nothing there rather than a key that does nothing.
+    pub fn switches(self) -> [Option<KindSwitch>; 2] {
+        match self {
+            EffectKind::Reverb => [None, None],
+            EffectKind::Delay => [
+                Some(KindSwitch {
+                    on: "FREE",
+                    off: "SYNC",
+                }),
+                Some(KindSwitch {
+                    on: "PING",
+                    off: "PING",
+                }),
+            ],
+        }
+    }
+
+    /// Where a fresh slot of this kind starts, as the three knob positions.
+    ///
+    /// These are the launch positions, so they are also the file's defaults: `the_files_defaults_are_the_launch_position` pins
+    /// them together, and a fresh console sounds exactly as it did before there were slots.
+    pub fn launch(self) -> [f32; 3] {
+        match self {
+            EffectKind::Reverb => [0.5, 0.5, 0.0],
+            EffectKind::Delay => [position_of(Division::Quarter, &Division::ALL), 0.4, 0.6],
+        }
+    }
+
+    /// One sentence for the tooltip's computed line: what this kind is, and what its three knobs do.
+    pub fn says(self) -> &'static str {
+        match self {
+            EffectKind::Reverb => {
+                "A room: SIZE for how long it rings, DAMP for how dark, PRE-DELAY to set the tail back from the note."
+            }
+            EffectKind::Delay => {
+                "An echo: TIME for how far apart the repeats are, FDBK for how many, TONE for how dark each pass returns."
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_catalogue_starts_with_the_two_the_console_had() {
+        // The kind is written to the file as its index, so this order is a contract with every song written from here: REVERB
+        // is 0 and DELAY is 1, and a kind appended after them cannot move either. The *prefix* is the contract; the finished
+        // list is pinned once, in the task that completes the catalogue.
+        assert_eq!(
+            &EffectKind::ALL[..2],
+            &[EffectKind::Reverb, EffectKind::Delay]
+        );
+        assert_eq!(EffectKind::Reverb.knobs(), ["SIZE", "DAMP", "PRE-DLY"]);
+        assert_eq!(EffectKind::Delay.knobs(), ["TIME", "FDBK", "TONE"]);
+        assert_eq!(EffectKind::Reverb.switches(), [None, None]);
+        assert_eq!(
+            EffectKind::Delay.switches(),
+            [
+                Some(KindSwitch {
+                    on: "FREE",
+                    off: "SYNC"
+                }),
+                Some(KindSwitch {
+                    on: "PING",
+                    off: "PING"
+                })
+            ]
+        );
+        // A hand-edited file may hold any byte: a kind past the end is the last kind, never a panic on the audio path.
+        assert_eq!(
+            EffectKind::from_index(200),
+            *EffectKind::ALL.last().unwrap()
+        );
+    }
+
+    #[test]
+    fn every_kind_says_what_its_knobs_do_and_no_two_share_a_caption() {
+        let mut seen: Vec<&'static str> = Vec::new();
+        for kind in EffectKind::ALL {
+            assert_eq!(
+                EffectKind::from_index(kind.index() as u8),
+                kind,
+                "index and ALL must agree"
+            );
+            assert!(
+                kind.says().len() > 20 && kind.says().is_ascii(),
+                "{} needs a sentence",
+                kind.label()
+            );
+            assert!(kind.label().is_ascii() && !kind.label().is_empty());
+            let launch = kind.launch();
+            assert!(
+                launch.iter().all(|position| (0.0..=1.0).contains(position)),
+                "{} launches outside the knob range",
+                kind.label()
+            );
+            for label in kind.knobs() {
+                assert!(!label.is_empty() && label.is_ascii());
+                assert!(!seen.contains(&label), "{label} appears on two kinds");
+                seen.push(label);
+            }
+            for switch in kind.switches().into_iter().flatten() {
+                assert!(switch.on.is_ascii() && switch.off.is_ascii());
+            }
+        }
+    }
+}
