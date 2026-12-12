@@ -22,7 +22,7 @@ use arc_swap::ArcSwap;
 
 use super::renderer::AudioRenderer;
 use crate::device::{BusState, GlobalMix, MAX_DEVICES, Transport};
-use crate::effects::EffectKind;
+use crate::effects::{EffectKind, Routing};
 use crate::state::{EffectSlot, SharedState};
 /// The time a delay's `TIME` knob means, in seconds: a detent of the divisions the line can hold when it is synced, a free
 /// time when `FREE` is on. One function for a strip's delay and the rack's, so the two faces cannot disagree about what a
@@ -222,6 +222,18 @@ fn give_back(line: Option<Delay>, spares: &mut [Option<Delay>]) {
     }
 }
 
+/// Where a slot's sound goes, as the pair the mixer works in: whether the engine is fed from the strip's channel, and the share of
+/// its output that stays in the channel (`0` for a send, `1` for an insert).
+///
+/// Written out as a `match` rather than compared with `==`, so a third routing fails to compile here — the one place the audio path
+/// turns a routing byte into a path. `Routing`'s own `label` is the face's word for the same thing.
+fn routing_path(routing: Routing) -> (bool, f32) {
+    match routing {
+        Routing::Send => (false, 0.0),
+        Routing::Insert => (true, 1.0),
+    }
+}
+
 /// One of a strip's two effects: the engine, the send it is fed from, and the buffers its return needs.
 ///
 /// Everything here is laid out when the device joins the rack or when its slot changes kind — `reconcile`, the one path that
@@ -230,8 +242,15 @@ struct StripEffect {
     /// `None` before the first reconcile, and only if the pool were empty. A slot with no engine makes no sound and costs
     /// nothing until `reconcile` builds it.
     engine: Option<Engine>,
-    /// The send amount, ramped like the fader so a knob turn does not step.
+    /// The knob's amount, ramped like the fader so a knob turn does not step. In `SEND` it is how much of the tap goes into a
+    /// 100 %-wet engine; in `INSERT` it is the same engine's wet/dry mix in the strip's channel. One smoother, two readings.
     send: Smooth,
+    /// Where this slot's engine sends its sound, as a gain: `1` while inserted, `0` while sent. A routing change moves this one
+    /// number, so the same sound crosses from one destination to the other instead of being cut.
+    routing_gain: Smooth,
+    /// Which side the engine was fed from this block — the channel when it is inserted, the tap when it is sent. The last routing
+    /// the engine saw, read by the loops below so a block cannot feed one path and sum the other.
+    inserting: bool,
     /// The send, one block of it, and the two wet sides the return writes.
     input: Vec<f32>,
     wet_l: Vec<f32>,
@@ -355,6 +374,45 @@ fn render_slot(
         slot.volume.snap(gain);
     }
     let n = left.len().min(right.len()).min(frame.len());
+
+    // The inserts, in column order and so in signal order: a slot routed into the channel runs over the strip after its EQ and
+    // mixes its **mono fold** back with the dry, before the mute, the meter, the tap and the fader see the block. Two inserts are
+    // therefore a chain — slot 2 processes what slot 1 left — which is the band's left-to-right order promising the same thing.
+    for (index, (effect, slot_state)) in slot
+        .effects
+        .iter_mut()
+        .zip(slot.state.slots.iter())
+        .enumerate()
+    {
+        let (inserted, target) = routing_path(slot_state.routing());
+        effect.inserting = inserted;
+        // A settled routing costs one store; Task 3's blend walks this number one sample at a time instead of snapping it.
+        effect.routing_gain.snap(target);
+        if !inserted {
+            continue;
+        }
+        // `ON` off is a **bypass**, not silence: no engine runs and the dry passes at unity below, so the strip is the strip
+        // without this effect. A mix of 0 is the same bypass — and the smoother is left alone, so a knob turned back up ramps from
+        // where it stopped rather than from zero.
+        let knob = send_knobs[index];
+        if !slot_state.is_on() || (knob <= 0.0 && effect.send.value() <= SILENCE) {
+            continue;
+        }
+        let Some(engine) = effect.engine.as_mut() else {
+            continue;
+        };
+        effect.runs += 1;
+        // The engine reads the channel itself — the samples this loop then replaces — so the insert processes what the EQ left and
+        // not the mix it is about to make.
+        engine.process(&frame[..n], &mut effect.wet_l[..n], &mut effect.wet_r[..n]);
+        let gain = effect.routing_gain.value();
+        let wet_l = &effect.wet_l[..n];
+        let wet_r = &effect.wet_r[..n];
+        for ((sample, l), r) in frame.iter_mut().zip(wet_l).zip(wet_r) {
+            let wet = effect.send.process(knob) * gain;
+            *sample = *sample * (1.0 - wet) + 0.5 * (l + r) * wet;
+        }
+    }
     let mut peak = 0.0f32;
     for i in 0..n {
         let level = if snap {
@@ -383,9 +441,16 @@ fn render_slot(
         // a knob turn ramps rather than steps.
         for index in 0..slot.effects.len() {
             let effect = &mut slot.effects[index];
-            let amount = tapped * effect.send.process(send_knobs[index]);
-            effect.feeding |= amount.abs() >= SILENCE;
-            effect.input[i] = amount;
+            // An inserted slot is in the channel: it was fed and mixed above, so its tap amount is nobody's and its `send`
+            // smoother has already been advanced by the mix. `input` is left at zero so the return below cannot make a send of a
+            // stale block.
+            if effect.inserting {
+                effect.input[i] = 0.0;
+            } else {
+                let amount = tapped * effect.send.process(send_knobs[index]);
+                effect.feeding |= amount.abs() >= SILENCE;
+                effect.input[i] = amount;
+            }
             rack_sends[index][i] += tapped * slot.global_sends[index].process(global_knobs[index]);
         }
         left[i] += dry * left_gain;
@@ -398,6 +463,11 @@ fn render_slot(
     for index in 0..slot.effects.len() {
         let on = slot.state.slots[index].is_on();
         let effect = &mut slot.effects[index];
+        // An inserted slot has already run, over the channel, and its sound is in the block: there is no return to add. The rack's
+        // two slots are not here at all — they have no channel, and `render_rack` reads no routing.
+        if effect.inserting {
+            continue;
+        }
         let Some(engine) = effect.engine.as_mut() else {
             continue;
         };
@@ -953,14 +1023,19 @@ impl Mixer {
         self.sync_engines(published);
     }
 
-    /// One of a strip's two effects, laid out for a device that is joining: the engine its kind asks for, the send it is fed
-    /// from, and the buffers its return needs.
+    /// One of a strip's two effects, laid out for a device that is joining: the engine its kind asks for, the knob it is fed or
+    /// mixed by, and the buffers its return needs.
     fn strip_effect(&mut self, state: &SharedState, which: usize) -> StripEffect {
         let rate = self.sample_rate;
         let block = self.max_block;
+        // A slot that is already inserted starts there rather than ramping in from `SEND`: the device is joining with a routing the
+        // file gave it, and there is no earlier block to blend from.
+        let (inserting, gain) = routing_path(state.slots[which].routing());
         StripEffect {
             engine: build_engine(state.slots[which].kind(), rate, &mut self.spares),
             send: Smooth::new(state.sends[which].get(), MUTE_MS, rate),
+            routing_gain: Smooth::new(gain, MUTE_MS, rate),
+            inserting,
             input: vec![0.0; block],
             wet_l: vec![0.0; block],
             wet_r: vec![0.0; block],
