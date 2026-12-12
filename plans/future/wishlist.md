@@ -419,6 +419,29 @@ changes and the audio path nearly all of it does, which is why the mono fold cam
 **What it buys.** The two wide kinds in line with the channel — the only effects whose reason is a difference between the ears — and
 an insert that does not quietly change a song's image when it is switched on.
 
+### The master's clip light, and a master volume that survives a load
+
+Two gaps in the master the compressor round found and deliberately left: nothing on the console says the mix **clipped**, and the
+master volume knob is not in the saved file — the output level is the interface's, so it is `DEFAULT_VOLUME_KNOB` after every launch.
+
+**What would have to move.** The clip light is one `AtomicBool` written by the master's block (the mix went over full scale *before*
+the limiter, which is what a clip light means) and read by the master column's lamp; a limiter that never clips the light out would
+be a light that never comes on, so the light has to watch the pre-limiter sum. The volume is a `SavedState` field, and a
+`SAVE_VERSION` bump with a `serde(default)` at `DEFAULT_VOLUME_KNOB`, because a file written before it must open at unity rather than
+at zero. Both are small and both want a design pass on where a "master" ends: the knob is the interface's today because the audio
+thread is opened by `main`, and saving it makes it the song's.
+
+### A compressor with makeup gain
+
+`COMPRESSOR` has no makeup knob on purpose — the slot's send knob is the makeup in `SEND`, and the wet/dry mix is in `INSERT`, so the
+level is already in the hand. What that costs: a heavily compressed strip cannot be **brought back up** without moving the fader,
+which also moves its four sends, and a ducker's pumping cannot be exaggerated past the ratio without the strip also getting quieter.
+
+**What would have to move.** A fourth knob the kind's three slots have no room for, or a second page per row; a `makeup` number in
+the engine (it is one multiply on the detector's gain, `Compressor::gain()` already returns it); and a saved field per slot, which is
+the third `SAVE_VERSION` bump in a row for one knob. The band's shape — three knobs and at most two keys, whatever the kind — is the
+thing that stops it, and that shape is worth more than the knob.
+
 ### A delay that can run away — self-oscillation
 
 Decided by the player: "self oscillation later". Phase 11's `FDBK` stops at `0.95`, below unity at every frequency, so a delay

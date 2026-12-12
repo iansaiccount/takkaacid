@@ -24,7 +24,7 @@ use crate::device::{Device, DeviceKind, MAX_DEVICES, Rack, Scheme};
 use crate::effects::{EffectKind, Routing};
 use crate::knobs::Knob;
 use crate::midi::route::{Channel, Ports, Role};
-use crate::state::{AtomicF32, EffectSlot, SharedState};
+use crate::state::{AtomicF32, EffectSlot, SharedState, a_live_source};
 
 /// Directory name under the data home.
 pub const APP_DIR: &str = "takka-acid";
@@ -166,6 +166,14 @@ pub struct SavedSlot {
     /// and therefore what an absent field has to mean: a version-17 song has no routing at all, and `#[serde(default)]`'s zero is the
     /// console it was written on.
     pub routing: u8,
+    /// The **device number** a compressor's detector listens to, or `0` for `SELF`: its own sound, and every slot's default.
+    ///
+    /// A number rather than a rack position, because positions move when a device is dragged and numbers never do. A number that names
+    /// nothing, or that names the slot's own device, is repaired to `0` on load — see `state::a_live_source`.
+    pub sidechain: usize,
+    /// Where that key is taken from the source track: `false` is **after** its fader — the tap version 19 shipped, and therefore what an
+    /// absent field has to mean — and `true` is before the fader and after the mute.
+    pub key_pre: bool,
     pub on: bool,
     pub knobs: [f32; 3],
     pub switches: [bool; 2],
@@ -178,6 +186,8 @@ impl SavedSlot {
         Self {
             kind: kind.index() as u8,
             routing: Routing::Send.index() as u8,
+            sidechain: 0,
+            key_pre: false,
             on: false,
             knobs: kind.launch(),
             switches: [false, false],
@@ -207,6 +217,8 @@ impl Mix {
             kind: EffectKind::Reverb.index() as u8,
             // A version-16 document has no routing: it was all sends, and it plays as all sends.
             routing: Routing::Send.index() as u8,
+            sidechain: 0,
+            key_pre: false,
             on: self.reverb_on,
             knobs: [self.reverb_size, self.reverb_damp, self.reverb_predelay],
             switches: [false, false],
@@ -216,6 +228,8 @@ impl Mix {
         self.slots[1] = SavedSlot {
             kind: EffectKind::Delay.index() as u8,
             routing: Routing::Send.index() as u8,
+            sidechain: 0,
+            key_pre: false,
             on: self.delay_on,
             knobs: [self.delay_time, self.delay_feedback, self.delay_tone],
             switches: [self.delay_free, self.delay_pingpong],
@@ -407,6 +421,8 @@ impl GlobalMix {
         self.slots[0] = SavedSlot {
             kind: EffectKind::Reverb.index() as u8,
             routing: Routing::Send.index() as u8,
+            sidechain: 0,
+            key_pre: false,
             on: self.reverb_on,
             knobs: [self.reverb_size, self.reverb_damp, self.reverb_predelay],
             switches: [false, false],
@@ -414,6 +430,8 @@ impl GlobalMix {
         self.slots[1] = SavedSlot {
             kind: EffectKind::Delay.index() as u8,
             routing: Routing::Send.index() as u8,
+            sidechain: 0,
+            key_pre: false,
             on: self.delay_on,
             knobs: [self.delay_time, self.delay_feedback, self.delay_tone],
             switches: [self.delay_free, self.delay_pingpong],
@@ -473,7 +491,10 @@ impl SavedDevice {
 }
 
 /// The save-file format this build writes. A file without the field is version 0 and is upgraded on load.
-pub const SAVE_VERSION: u32 = 18;
+///
+/// **20** added a slot's key tap (`SavedSlot::key_pre`): a version-19 document has one tap, the post-fader one, and an absent field opens
+/// there. **19** added the sidechain's source; **18** the routing; **17** `sends_pre` (with `verb_pre` still read as its alias).
+pub const SAVE_VERSION: u32 = 20;
 
 /// Everything that survives a restart.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -826,6 +847,8 @@ pub fn saved_slot(slot: &EffectSlot) -> SavedSlot {
     SavedSlot {
         kind: slot.kind().index() as u8,
         routing: slot.routing().index() as u8,
+        sidechain: slot.sidechain(),
+        key_pre: slot.key_pre(),
         on: slot.is_on(),
         knobs: [slot.knob(0), slot.knob(1), slot.knob(2)],
         switches: [slot.switch(0), slot.switch(1)],
@@ -838,6 +861,8 @@ pub fn saved_slot(slot: &EffectSlot) -> SavedSlot {
 pub fn apply_slot(saved: &SavedSlot, slot: &EffectSlot) {
     slot.set_kind(saved.effect());
     slot.set_routing(Routing::from_index(saved.routing));
+    slot.set_sidechain(saved.sidechain);
+    slot.set_key_pre(saved.key_pre);
     slot.set_knob(0, saved.knobs[0]);
     slot.set_knob(1, saved.knobs[1]);
     slot.set_knob(2, saved.knobs[2]);
@@ -1115,6 +1140,19 @@ pub fn sanitize(state: &mut SavedState) {
     state.bank.normalise();
     sanitize_global_mix(&mut state.global);
     sanitize_devices(state);
+    // The sidechain's source is a device number and a document may name one it no longer has — or itself. `a_live_source` is the one
+    // rule, and this is the pass that puts its answer in the file. **After** `sanitize_devices`, because that is where numbers are
+    // de-duplicated and floored: a document with duplicate numbers would otherwise repair the wrong slot.
+    let numbers: Vec<usize> = state.devices.iter().map(|device| device.number).collect();
+    for device in &mut state.devices {
+        let own = Some(device.number);
+        for slot in &mut device.mix.slots {
+            slot.sidechain = a_live_source(slot.sidechain, &numbers, own);
+        }
+    }
+    for slot in &mut state.global.slots {
+        slot.sidechain = a_live_source(slot.sidechain, &numbers, None);
+    }
 }
 
 /// Bring a document written before the picker forward: its bespoke effect fields are folded onto the two slots.
@@ -1195,6 +1233,9 @@ fn sanitize_slot(slot: &mut SavedSlot, fallback: EffectKind) {
         EffectKind::Drive => {}
         EffectKind::Phaser => {}
         EffectKind::Crush => {}
+        // A compressor narrows nothing either: its three knobs are positions, and its switches are the attack's mode and the
+        // sidechain's door, which the mixer and the card own rather than the file.
+        EffectKind::Compressor => {}
     }
 }
 
@@ -1269,7 +1310,8 @@ fn sanitize_devices(state: &mut SavedState) {
         .unwrap_or(0)
         + 1;
     for device in &mut state.devices {
-        while numbers.contains(&device.number) {
+        // `0` is the sidechain's "no key", so a document may not number a device with it: a hand-edited zero is floored too.
+        while device.number == 0 || numbers.contains(&device.number) {
             device.number = next;
             next += 1;
         }

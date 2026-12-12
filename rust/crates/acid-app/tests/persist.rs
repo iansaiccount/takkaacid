@@ -505,14 +505,14 @@ fn a_saved_file_names_its_version_and_an_old_one_upgrades_to_it() {
 /// an accidental bump fail the suite instead of passing every test that compares a file against `SAVE_VERSION` itself.
 /// (Nothing in this build yet refuses a *newer* version — see the wishlist — so the number is a promise, not a guard.)
 #[test]
-fn the_save_version_is_pinned_at_eighteen() {
-    assert_eq!(SAVE_VERSION, 18, "a bump is a migration, not an edit");
+fn the_save_version_is_pinned_at_twenty() {
+    assert_eq!(SAVE_VERSION, 20, "a bump is a migration, not an edit");
 
     let dir = tempfile::tempdir().unwrap();
     save(dir.path(), &SavedState::default()).unwrap();
     let text = std::fs::read_to_string(dir.path().join("state.json")).unwrap();
     assert!(
-        text.contains("\"version\": 18"),
+        text.contains("\"version\": 20"),
         "the document names the version it was written in"
     );
     // `devices` is appended after every field a version-11 build knows, so its prefix — `kit` included — still reads.
@@ -1259,6 +1259,8 @@ fn a_saved_device(number: usize, name: &str, kind: &str) -> SavedDevice {
                 SavedSlot {
                     kind: EffectKind::Chorus.index() as u8,
                     routing: Routing::Send.index() as u8,
+                    sidechain: 0,
+                    key_pre: false,
                     on: true,
                     knobs: [0.2 + 0.1 * number as f32, 0.5, 0.8],
                     switches: [true, false],
@@ -1266,6 +1268,8 @@ fn a_saved_device(number: usize, name: &str, kind: &str) -> SavedDevice {
                 SavedSlot {
                     kind: EffectKind::Drive.index() as u8,
                     routing: Routing::Send.index() as u8,
+                    sidechain: 0,
+                    key_pre: false,
                     on: number.is_multiple_of(2),
                     knobs: [0.7, 0.3, 0.6],
                     switches: [false, true],
@@ -2156,6 +2160,8 @@ fn a_v14_file_loads_at_todays_sound_and_a_v15_mix_round_trips() {
             acid_app::persist::SavedSlot {
                 kind: 0,
                 routing: Routing::Insert.index() as u8,
+                sidechain: 0,
+                key_pre: false,
                 on: true,
                 knobs: [0.9, 0.1, 0.4],
                 switches: [false, false],
@@ -2163,6 +2169,8 @@ fn a_v14_file_loads_at_todays_sound_and_a_v15_mix_round_trips() {
             acid_app::persist::SavedSlot {
                 kind: 1,
                 routing: Routing::Send.index() as u8,
+                sidechain: 0,
+                key_pre: false,
                 on: true,
                 knobs: [0.25, 0.6, 0.4],
                 switches: [false, true],
@@ -2180,6 +2188,8 @@ fn a_v14_file_loads_at_todays_sound_and_a_v15_mix_round_trips() {
             acid_app::persist::SavedSlot {
                 kind: 0,
                 routing: Routing::Send.index() as u8,
+                sidechain: 0,
+                key_pre: false,
                 on: true,
                 knobs: [0.3, 0.2, 0.8],
                 switches: [false, false],
@@ -2187,6 +2197,8 @@ fn a_v14_file_loads_at_todays_sound_and_a_v15_mix_round_trips() {
             acid_app::persist::SavedSlot {
                 kind: 1,
                 routing: Routing::Send.index() as u8,
+                sidechain: 0,
+                key_pre: false,
                 on: true,
                 knobs: [0.45, 0.65, 0.35],
                 switches: [true, false],
@@ -2217,6 +2229,8 @@ fn sanitize_clamps_a_wild_mix() {
             acid_app::persist::SavedSlot {
                 kind: 0,
                 routing: Routing::Send.index() as u8,
+                sidechain: 0,
+                key_pre: false,
                 on: true,
                 knobs: [f32::NAN, -1.0, 3.0],
                 switches: [false, false],
@@ -2224,6 +2238,8 @@ fn sanitize_clamps_a_wild_mix() {
             acid_app::persist::SavedSlot {
                 kind: 1,
                 routing: Routing::Send.index() as u8,
+                sidechain: 0,
+                key_pre: false,
                 on: true,
                 knobs: [5.0, 4.0, -0.5],
                 switches: [true, true],
@@ -2241,6 +2257,8 @@ fn sanitize_clamps_a_wild_mix() {
             acid_app::persist::SavedSlot {
                 kind: 0,
                 routing: Routing::Send.index() as u8,
+                sidechain: 0,
+                key_pre: false,
                 on: false,
                 knobs: [2.0, f32::NAN, -4.0],
                 switches: [false, false],
@@ -2248,6 +2266,8 @@ fn sanitize_clamps_a_wild_mix() {
             acid_app::persist::SavedSlot {
                 kind: 1,
                 routing: Routing::Send.index() as u8,
+                sidechain: 0,
+                key_pre: false,
                 on: true,
                 knobs: [-3.0, 9.0, 4.0],
                 switches: [false, true],
@@ -2417,6 +2437,8 @@ fn a_v16_song_opens_on_the_same_two_effects() {
     let slot = |kind: EffectKind, on: bool, knobs: [f32; 3], switches: [bool; 2]| SavedSlot {
         kind: kind.index() as u8,
         routing: Routing::Send.index() as u8,
+        sidechain: 0,
+        key_pre: false,
         on,
         knobs,
         switches,
@@ -2511,6 +2533,8 @@ fn the_slots_survive_a_round_trip() {
     state.devices[0].mix.slots[0] = SavedSlot {
         kind: EffectKind::Delay.index() as u8,
         routing: Routing::Insert.index() as u8,
+        sidechain: 0,
+        key_pre: false,
         on: true,
         knobs: [0.1, 0.2, 0.3],
         switches: [true, false],
@@ -2518,6 +2542,8 @@ fn the_slots_survive_a_round_trip() {
     state.devices[0].mix.slots[1] = SavedSlot {
         kind: EffectKind::Reverb.index() as u8,
         routing: Routing::Send.index() as u8,
+        sidechain: 0,
+        key_pre: false,
         on: false,
         knobs: [0.9, 0.8, 0.7],
         switches: [false, true],
@@ -2629,4 +2655,198 @@ fn a_rack_slot_never_inserts() {
     let opened = load_or_default(dir.path());
     assert_eq!(opened.global.slots[0].routing, Routing::Send.index() as u8);
     assert_eq!(opened.global.slots[1].routing, Routing::Send.index() as u8);
+}
+
+/// A document with the given device numbers, both halves repaired by `sanitize` on load.
+fn devices(numbered: &[usize]) -> SavedState {
+    let mut state = SavedState::default();
+    state.devices = numbered
+        .iter()
+        .map(|number| {
+            let mut device = SavedDevice::from_mirror(&state);
+            device.number = *number;
+            device.name = format!("ACID {number}");
+            device
+        })
+        .collect();
+    state
+}
+
+#[test]
+fn a_v18_document_opens_with_every_sidechain_self() {
+    // The field is new at 19, and a song written at 18 never had one: every slot opens as a compressor of its own strip.
+    let state = devices(&[1]);
+    let mut document = serde_json::to_value(&state).expect("a document");
+    document["version"] = serde_json::json!(18);
+    for half in 0..2 {
+        let slots = if half == 0 {
+            &mut document["devices"][0]["mix"]["slots"]
+        } else {
+            &mut document["global"]["slots"]
+        };
+        for index in 0..2 {
+            slots[index]
+                .as_object_mut()
+                .expect("a slot")
+                .remove("sidechain");
+        }
+    }
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("state.json"),
+        serde_json::to_vec(&document).unwrap(),
+    )
+    .unwrap();
+    let opened = load_or_default(dir.path());
+    for slot in opened.devices[0]
+        .mix
+        .slots
+        .iter()
+        .chain(&opened.global.slots)
+    {
+        assert_eq!(slot.sidechain, 0, "a v18 song has no keys in it");
+    }
+}
+
+#[test]
+fn a_sidechain_survives_a_round_trip() {
+    // A track slot keyed to the second device, and the rack's first slot keyed to the first: both come back as they were.
+    let mut state = devices(&[1, 2]);
+    state.devices[0].mix.slots[0].sidechain = 2;
+    state.global.slots[0].sidechain = 1;
+    let dir = tempfile::tempdir().unwrap();
+    save(dir.path(), &state).unwrap();
+    let opened = load_or_default(dir.path());
+    assert_eq!(opened.devices[0].mix.slots[0].sidechain, 2);
+    assert_eq!(
+        opened.global.slots[0].sidechain, 1,
+        "the rack may name any track"
+    );
+}
+
+#[test]
+fn a_v19_document_opens_with_every_key_post() {
+    // Version 19 had one tap: post-fader. An absent field has to mean that, or every saved song becomes a ducking one.
+    let mut document = serde_json::to_value(devices(&[1, 2])).expect("a document");
+    document["version"] = serde_json::json!(19);
+    document["devices"][0]["mix"]["slots"][0]
+        .as_object_mut()
+        .expect("a slot")
+        .remove("key_pre");
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("state.json"),
+        serde_json::to_vec(&document).unwrap(),
+    )
+    .unwrap();
+    let opened = load_or_default(dir.path());
+    assert!(
+        !opened.devices[0].mix.slots[0].key_pre,
+        "a version-19 slot keys post-fader"
+    );
+}
+
+#[test]
+fn a_key_tap_survives_a_round_trip() {
+    // The tap is a byte like any other: what the panel writes, the save carries and the load writes back.
+    let mut state = devices(&[1, 2]);
+    state.devices[0].mix.slots[0].key_pre = true;
+    let dir = tempfile::tempdir().unwrap();
+    save(dir.path(), &state).unwrap();
+    let opened = load_or_default(dir.path());
+    assert!(opened.devices[0].mix.slots[0].key_pre);
+    assert!(
+        !opened.devices[0].mix.slots[1].key_pre,
+        "and the slot beside it is untouched"
+    );
+}
+
+#[test]
+fn a_slots_byte_is_what_the_file_carries() {
+    // The file's fields and the slots' atomics are one fact: the save reads `slot.sidechain()` and `slot.key_pre()`, and the load writes
+    // both back to the slot the mixer reads. `a_sidechain_survives_a_round_trip` and `a_key_tap_survives_a_round_trip` build their
+    // `SavedSlot`s by hand, so either wire could be missing and they would still pass.
+    let mut rack = Rack::from_saved(&SavedState::default());
+    rack.add(DeviceKind::Acid)
+        .expect("room for a second device");
+    let source = rack.devices()[1].number;
+    rack.devices()[0]
+        .state
+        .slots
+        .first()
+        .expect("two slots")
+        .set_sidechain(source);
+    rack.devices()[0]
+        .state
+        .slots
+        .first()
+        .expect("two slots")
+        .set_key_pre(true);
+    let mut saved = rack_to_saved(&rack);
+    assert_eq!(
+        saved.devices[0].mix.slots[0].sidechain, source,
+        "the save reads the slot's source byte"
+    );
+    assert!(
+        saved.devices[0].mix.slots[0].key_pre,
+        "and the slot's tap byte"
+    );
+    sanitize(&mut saved);
+    let shared = saved_to_shared(&saved);
+    assert_eq!(
+        shared.slots[0].sidechain(),
+        source,
+        "and the load writes the source back to the slot the mixer listens to"
+    );
+    assert!(
+        shared.slots[0].key_pre(),
+        "and the tap with it, or a player's pre-fader key would come back post-fader"
+    );
+}
+
+#[test]
+fn a_sidechain_to_a_missing_device_is_self() {
+    // A number no device owns is repaired to `0` rather than left pointing at nothing.
+    let mut state = devices(&[1]);
+    state.devices[0].mix.slots[0].sidechain = 9;
+    let dir = tempfile::tempdir().unwrap();
+    save(dir.path(), &state).unwrap();
+    let opened = load_or_default(dir.path());
+    assert_eq!(opened.devices[0].mix.slots[0].sidechain, 0);
+}
+
+#[test]
+fn a_track_never_keys_itself() {
+    // "Self" has one spelling — SELF is `0` — so a track slot naming its own device is repaired to `0`.
+    let mut state = devices(&[1]);
+    state.devices[0].mix.slots[1].sidechain = 1;
+    let dir = tempfile::tempdir().unwrap();
+    save(dir.path(), &state).unwrap();
+    let opened = load_or_default(dir.path());
+    assert_eq!(opened.devices[0].mix.slots[1].sidechain, 0);
+}
+
+#[test]
+fn a_device_numbered_zero_is_repaired_so_zero_is_only_self() {
+    // `0` is the sentinel for SELF, so a hand-edited document may not number a device `0`: the number is floored.
+    let state = devices(&[1]);
+    let mut document = serde_json::to_value(&state).expect("a document");
+    document["devices"][0]["number"] = serde_json::json!(0);
+    document["devices"][0]["mix"]["slots"][0]["sidechain"] = serde_json::json!(0);
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("state.json"),
+        serde_json::to_vec(&document).unwrap(),
+    )
+    .unwrap();
+    let opened = load_or_default(dir.path());
+    assert!(
+        opened.devices[0].number >= 1,
+        "a device may not be numbered zero: {}",
+        opened.devices[0].number
+    );
+    assert_eq!(
+        opened.devices[0].mix.slots[0].sidechain, 0,
+        "and `0` still means SELF"
+    );
 }

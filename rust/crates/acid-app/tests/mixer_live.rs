@@ -9,7 +9,7 @@ use acid_app::device::GlobalMix;
 use acid_app::effects::{EffectKind, Routing};
 use acid_app::state::SharedState;
 use acid_app::ui::{self, PanelState, dispatch, layout, switches};
-use common::{click, design_screen, hover, painted_text, run_frame, screen};
+use common::{click, design_screen, hover, painted_rects, painted_text, run_frame, screen};
 use eframe::egui::{Context, Event, Modifiers, Pos2};
 
 /// A press, three moved frames and a release — the harness has no drag of its own, and a relative drag needs the frames
@@ -1848,5 +1848,474 @@ fn the_send_knob_says_what_it_is_for_its_slot() {
     assert!(
         !rack.contains("Inserted"),
         "the rack has no channel, so its send is only ever a send: {rack:?}"
+    );
+}
+
+#[test]
+fn the_compressor_row_draws_its_knobs_and_its_keys() {
+    // The compressor is three knobs and two keys: the attack's mode and the sidechain's door, at the foot of the heading.
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = PanelState {
+        mixer: true,
+        states: vec![Arc::clone(&shared)],
+        ..PanelState::default()
+    };
+    shared.slots[0].set_kind(EffectKind::Compressor);
+    panel.global.slots[0].set_kind(EffectKind::Compressor);
+    let words = painted_text(&run_frame(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        vec![],
+    ));
+    for caption in ["THRESH", "RATIO", "RELEASE"] {
+        assert_eq!(
+            words.iter().filter(|line| *line == caption).count(),
+            2,
+            "{caption} on the track's row and the rack's"
+        );
+    }
+    assert_eq!(
+        words.iter().filter(|line| *line == "SLOW").count(),
+        2,
+        "the attack's dark word, on both rows"
+    );
+    assert_eq!(
+        words.iter().filter(|line| *line == "SC").count(),
+        2,
+        "the sidechain's key, on both rows"
+    );
+}
+
+#[test]
+fn the_compressor_keys_write_their_own_slot() {
+    // A click on the first column's attack key flips that slot's switch 0, and the neighbouring slot keeps its own.
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = PanelState {
+        mixer: true,
+        states: vec![Arc::clone(&shared)],
+        ..PanelState::default()
+    };
+    shared.slots[0].set_kind(EffectKind::Compressor);
+    let band = ui::mixer_panel::band_rects(upper_band());
+    let column = ui::mixer_panel::Column::Slot(0).index();
+    let fast = band.columns[column][0].extras[0].center();
+    common::click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        fast,
+        Modifiers::NONE,
+    );
+    assert!(shared.slots[0].switch(0), "the attack key is this slot's");
+    assert!(
+        !shared.slots[1].switch(0),
+        "and not the second slot's, which is a delay"
+    );
+}
+
+#[test]
+fn the_picker_offers_the_seventh_kind() {
+    // The card's rows are the catalogue, so a new kind is a row without a second list to edit; and the order is the file's.
+    let target = ui::SlotTarget {
+        slot: 0,
+        global: false,
+    };
+    let rows = ui::effect_picker::picker_rows(
+        ui::effect_picker::picker_rect(upper_band(), 1.0, target),
+        1.0,
+        target,
+    );
+    assert_eq!(rows.kinds.len(), EffectKind::ALL.len());
+    assert_eq!(rows.kinds.len(), 7);
+    assert_eq!(EffectKind::ALL.last(), Some(&EffectKind::Compressor));
+}
+
+/// A panel with the console up and three tracks on the strip — the shape the sidechain-card tests share.
+fn three_track_panel(kind: EffectKind) -> (PanelState, Arc<SharedState>) {
+    let shared = SharedState::new();
+    shared.slots[0].set_kind(kind);
+    let mut panel = PanelState {
+        mixer: true,
+        states: vec![Arc::clone(&shared)],
+        ..PanelState::default()
+    };
+    panel.strip.cells = (1..=3)
+        .map(|number| ui::strip::StripCell {
+            name: format!("ACID {number}"),
+            number,
+            scheme: acid_app::device::Scheme::Black,
+            running: false,
+            muted: false,
+            kind: acid_app::device::DeviceKind::Acid,
+        })
+        .collect();
+    (panel, shared)
+}
+
+#[test]
+fn the_sc_key_opens_the_sidechain_card() {
+    // The `SC` key on the compressor's row is the door: a click opens the list of tracks on that slot.
+    let ctx = Context::default();
+    let (mut panel, shared) = three_track_panel(EffectKind::Compressor);
+    let band = ui::mixer_panel::band_rects(upper_band());
+    let sc = band.columns[ui::mixer_panel::Column::Slot(0).index()][0].extras[1].center();
+    common::click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        sc,
+        Modifiers::NONE,
+    );
+    assert_eq!(
+        panel.sidechain_picker,
+        Some(ui::SlotTarget {
+            slot: 0,
+            global: false
+        })
+    );
+}
+
+#[test]
+fn the_sidechain_card_lists_self_and_the_other_tracks() {
+    // The card paints `SELF` first, then every other track by name — never the slot's own, because `SELF` is that strip. A `GLOBAL` row's
+    // card paints every track, because the rack has no track of its own to leave out. Read off the frame, not off the helper that feeds it.
+    let ctx = Context::default();
+    let (mut panel, shared) = three_track_panel(EffectKind::Compressor);
+    panel.sidechain_picker = Some(ui::SlotTarget {
+        slot: 0,
+        global: false,
+    });
+    let words = painted_text(&run_frame(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        vec![],
+    ));
+    // The card is the tail of the frame — everything painted after its own title — so the assertions are about *its* rows and not about the
+    // strip band, which prints the selected track's name too.
+    let card: Vec<&String> = words
+        .iter()
+        .skip_while(|word| *word != "SIDECHAIN")
+        .collect();
+    assert!(card.iter().any(|word| **word == "TRACK EFFECT 1"));
+    assert!(card.iter().any(|word| **word == "SELF"));
+    assert!(card.iter().any(|word| **word == "ACID 2"));
+    assert!(card.iter().any(|word| **word == "ACID 3"));
+    assert!(card.iter().any(|word| **word == "CLOSE"));
+    assert!(
+        !card.iter().any(|word| **word == "ACID 1"),
+        "the strip the band shows is `SELF`, so the card must not offer it: {card:?}"
+    );
+    panel.sidechain_picker = Some(ui::SlotTarget {
+        slot: 1,
+        global: true,
+    });
+    let rack = painted_text(&run_frame(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        vec![],
+    ));
+    assert!(rack.iter().any(|word| word == "GLOBAL EFFECT 2"));
+    assert!(
+        rack.iter().any(|word| word == "ACID 1"),
+        "a `GLOBAL` row may be keyed by any track: {rack:?}"
+    );
+}
+
+#[test]
+fn picking_a_track_keys_the_compressor_and_lights_sc() {
+    // A row is the answer: the source's number is written, the card closes, the session is dirty, and the key's tip names the track.
+    let ctx = Context::default();
+    let (mut panel, shared) = three_track_panel(EffectKind::Compressor);
+    let target = ui::SlotTarget {
+        slot: 0,
+        global: false,
+    };
+    panel.sidechain_picker = Some(target);
+    let rows = ui::sidechain_card::picker_rows(
+        ui::sidechain_card::picker_rect(upper_band(), 1.0, 3),
+        1.0,
+        3,
+    );
+    common::click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        rows.sources[1].center(),
+        Modifiers::NONE,
+    );
+    assert_eq!(shared.slots[0].sidechain(), 2, "ACID 2 is the key");
+    assert!(
+        panel.sidechain_picker.is_none(),
+        "and the card answers once"
+    );
+    assert!(panel.dirty);
+    let band = ui::mixer_panel::band_rects(upper_band());
+    let sc = band.columns[ui::mixer_panel::Column::Slot(0).index()][0].extras[1].center();
+    let tip = tip_at(&ctx, &mut panel, &shared, sc);
+    assert!(tip.contains("ACID 2"), "the key names its track: {tip:?}");
+}
+
+#[test]
+fn picking_self_unkeys_it() {
+    // `SELF` is the same state as the key being off, and `0` is how the file spells it.
+    let ctx = Context::default();
+    let (mut panel, shared) = three_track_panel(EffectKind::Compressor);
+    shared.slots[0].set_sidechain(3);
+    panel.sidechain_picker = Some(ui::SlotTarget {
+        slot: 0,
+        global: false,
+    });
+    let rows = ui::sidechain_card::picker_rows(
+        ui::sidechain_card::picker_rect(upper_band(), 1.0, 3),
+        1.0,
+        3,
+    );
+    common::click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        rows.sources[0].center(),
+        Modifiers::NONE,
+    );
+    assert_eq!(shared.slots[0].sidechain(), 0);
+    assert!(panel.sidechain_picker.is_none());
+}
+
+#[test]
+fn the_sidechain_card_closes_on_escape_first() {
+    // It is painted over the band, so it is the first rung: one Escape gives it up and the console stays up.
+    let shared = SharedState::new();
+    let (mut panel, _) = three_track_panel(EffectKind::Compressor);
+    panel.sidechain_picker = Some(ui::SlotTarget {
+        slot: 0,
+        global: false,
+    });
+    assert!(ui::dispatch::escape(&mut panel, &shared));
+    assert!(panel.sidechain_picker.is_none());
+    assert!(panel.mixer, "and the console is still up");
+}
+
+#[test]
+fn the_sidechain_card_fits_the_smallest_window() {
+    // At 0.65× the panel is 637 × 436, and the card's height follows its rows: with four tracks every row must still be inside it.
+    let scale = 0.65;
+    let small = eframe::egui::Rect::from_min_size(
+        Pos2::ZERO,
+        eframe::egui::vec2(
+            ui::theme::DESIGN_SIZE.x * scale,
+            ui::theme::DESIGN_SIZE.y * scale,
+        ),
+    );
+    let s = ui::layout::scale(small);
+    let areas = layout::mixer_areas(layout::layout(small).knobs.area);
+    let card = ui::sidechain_card::picker_rect(areas.band, s, 4);
+    assert!(
+        small.contains_rect(card),
+        "the card must fit the window: {card:?} in {small:?}"
+    );
+    let rows = ui::sidechain_card::picker_rows(card, s, 4);
+    assert_eq!(rows.sources.len(), 4);
+    for row in &rows.sources {
+        assert!(
+            card.contains_rect(*row) && row.height() > 4.0,
+            "every row must be inside the card and tall enough to hit: {row:?}"
+        );
+    }
+    // Two title lines — `SIDECHAIN` and the slot's name — stand above the first row, and at an 18 px title the subtitle's
+    // descenders ran under it. The clearance is what a reader sees: a 13 pt line, a 10 pt line and the padding between them.
+    let clearance = rows.sources[0].top() - card.top();
+    assert!(
+        clearance >= 36.0 * s,
+        "the two title lines need room above the first row, not {clearance}"
+    );
+    // The tap's pair sits in the same row as CLOSE: both halves reachable at the smallest face, in their own cells, and never overlapping
+    // each other or the key beside them.
+    for (name, key) in [("PRE", rows.pre), ("POST", rows.post)] {
+        assert!(
+            card.contains_rect(key) && key.height() > 4.0,
+            "{name} must be inside the card and tall enough to hit: {key:?}"
+        );
+    }
+    assert!(
+        !rows.pre.intersects(rows.post) && !rows.post.intersects(rows.close),
+        "the three keys of the bottom row must not overlap: {:?} {:?} {:?}",
+        rows.pre,
+        rows.post,
+        rows.close
+    );
+    assert!(card.contains_rect(rows.close), "and so must CLOSE");
+}
+
+#[test]
+fn the_sc_light_goes_out_when_the_byte_does() {
+    // The panel half of "a removal takes its key with it": `Rack::remove` repairs the byte (pinned in `tests/mixer.rs`), and the key's tip
+    // is drawn from that byte — so once the byte is `0`, no track is named and the key is dark. `main` is what calls the removal, which is
+    // why that half is a request in a panel test and a repair in the rack's own test.
+    let ctx = Context::default();
+    let (mut panel, shared) = three_track_panel(EffectKind::Compressor);
+    shared.slots[0].set_sidechain(2);
+    let band = ui::mixer_panel::band_rects(upper_band());
+    let sc = band.columns[ui::mixer_panel::Column::Slot(0).index()][0].extras[1].center();
+    let keyed = tip_at(&ctx, &mut panel, &shared, sc);
+    assert!(
+        keyed.contains("ACID 2"),
+        "the key names its track: {keyed:?}"
+    );
+    shared.slots[0].set_sidechain(0);
+    let plain = tip_at(&ctx, &mut panel, &shared, sc);
+    assert!(
+        !plain.contains("ACID"),
+        "a dark key names no track: {plain:?}"
+    );
+}
+
+#[test]
+fn the_card_writes_the_key_tap_and_stays_open() {
+    // A tap is a mode, not an answer — the picker's `SEND`/`INSERT` precedent: the key writes the byte, the card stays up, and the light
+    // behind it follows. `PRE` is the dark half, `POST` the lit one, exactly as the strip's own send pair is drawn.
+    let ctx = Context::default();
+    let (mut panel, shared) = three_track_panel(EffectKind::Compressor);
+    panel.sidechain_picker = Some(ui::SlotTarget {
+        slot: 0,
+        global: false,
+    });
+    let rows = ui::sidechain_card::picker_rows(
+        ui::sidechain_card::picker_rect(upper_band(), 1.0, 3),
+        1.0,
+        3,
+    );
+    common::click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        rows.pre.center(),
+        Modifiers::NONE,
+    );
+    assert!(shared.slots[0].key_pre(), "`PRE` writes the byte");
+    assert!(panel.sidechain_picker.is_some(), "and the card stays open");
+    assert!(panel.dirty);
+    common::click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        rows.post.center(),
+        Modifiers::NONE,
+    );
+    assert!(!shared.slots[0].key_pre(), "`POST` writes it back");
+    assert!(panel.sidechain_picker.is_some());
+    // And the pair works on a `GLOBAL` row's card, which writes the **rack's** slot rather than the selected strip's: `SlotTarget::slot`
+    // is the one mapping, and this is what proves the card uses it.
+    panel.sidechain_picker = Some(ui::SlotTarget {
+        slot: 0,
+        global: true,
+    });
+    // A `GLOBAL` row's list is every track, so its card is one row taller than a track's: the rect comes from the count the card itself
+    // draws, the way `draw` asks `candidates` for it.
+    let wide = ui::sidechain_card::candidates(
+        &panel,
+        ui::SlotTarget {
+            slot: 0,
+            global: true,
+        },
+    )
+    .len();
+    let global_rows = ui::sidechain_card::picker_rows(
+        ui::sidechain_card::picker_rect(upper_band(), 1.0, wide),
+        1.0,
+        wide,
+    );
+    common::click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        global_rows.pre.center(),
+        Modifiers::NONE,
+    );
+    assert!(
+        panel.global.slots[0].key_pre(),
+        "a `GLOBAL` row's card writes the rack's slot"
+    );
+    assert!(
+        !shared.slots[0].key_pre(),
+        "and leaves the strip's slot alone"
+    );
+}
+
+#[test]
+fn the_pre_key_is_lit_from_the_byte() {
+    // The light is a reading of the byte, so the **fill** of each half has to follow it. Both captions are painted either way, so a text
+    // assertion alone would pass with `lit` hard-wired to one answer — the lesson the tape deck's playhead test already records.
+    let ctx = Context::default();
+    let (mut panel, shared) = three_track_panel(EffectKind::Compressor);
+    shared.slots[0].set_sidechain(2);
+    panel.sidechain_picker = Some(ui::SlotTarget {
+        slot: 0,
+        global: false,
+    });
+    let rows = ui::sidechain_card::picker_rows(
+        ui::sidechain_card::picker_rect(upper_band(), 1.0, 3),
+        1.0,
+        3,
+    );
+    // Every fill painted inside a half, in paint order: a key is a face plus whatever it puts on top of it, so the whole set is what
+    // "how this key looks" means. The claim is that a half's set **changes when the byte flips** and that the two halves differ in each
+    // state — which a `lit` hard-wired to one answer cannot satisfy.
+    let face = |panel: &mut PanelState| {
+        let output = run_frame(&ctx, design_screen(), panel, &shared, vec![]);
+        let painted = painted_rects(&output);
+        let fills = |rect: eframe::egui::Rect| -> Vec<eframe::egui::Color32> {
+            painted
+                .iter()
+                .filter(|(painted, _)| painted.contains(rect.center()))
+                .map(|(_, colour)| *colour)
+                .collect()
+        };
+        (fills(rows.pre), fills(rows.post))
+    };
+    shared.slots[0].set_key_pre(true);
+    let (pre_with_pre_set, post_with_pre_set) = face(&mut panel);
+    shared.slots[0].set_key_pre(false);
+    let (pre_with_post_set, post_with_post_set) = face(&mut panel);
+    assert!(
+        !pre_with_pre_set.is_empty() && !post_with_post_set.is_empty(),
+        "both halves must be painted: {pre_with_pre_set:?} {post_with_post_set:?}"
+    );
+    assert!(
+        pre_with_pre_set != pre_with_post_set,
+        "the `PRE` half changes when the byte flips: {pre_with_pre_set:?} against {pre_with_post_set:?}"
+    );
+    assert!(
+        post_with_pre_set != post_with_post_set,
+        "and so does `POST`: {post_with_pre_set:?} against {post_with_post_set:?}"
+    );
+    assert!(
+        pre_with_pre_set != post_with_pre_set && pre_with_post_set != post_with_post_set,
+        "in each state the two halves must look different from each other, or nothing is lit"
+    );
+    // The row's tip is read with the card put away: a card's shield is over the band, so nothing behind it is hovered — which is the
+    // panel's own rule, not a gap in the test.
+    shared.slots[0].set_key_pre(true);
+    panel.sidechain_picker = None;
+    let band = ui::mixer_panel::band_rects(upper_band());
+    let sc = band.columns[ui::mixer_panel::Column::Slot(0).index()][0].extras[1].center();
+    let tip = tip_at(&ctx, &mut panel, &shared, sc);
+    assert!(
+        tip.contains("pre-fader"),
+        "the row's tip names the tap it listens at: {tip:?}"
     );
 }

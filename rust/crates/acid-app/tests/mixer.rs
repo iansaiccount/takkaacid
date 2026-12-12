@@ -296,6 +296,7 @@ fn a_bus_of_the_same_length_with_a_different_device_is_not_treated_as_unchanged(
         slots: vec![SharedState::new(), kept],
         routes,
         global: std::sync::Arc::new(acid_app::device::GlobalMix::default()),
+        numbers: vec![1, 2],
     }));
     monaural(&mut mixer, &mut out);
 
@@ -2851,4 +2852,396 @@ fn a_routing_change_on_an_instantaneous_effect_does_not_click() {
         seam <= steady * 1.5,
         "the input switch must not be heard: the material steps {steady}, the seam {seam}"
     );
+}
+
+/// A rack of two acid strips where the first carries an **inserted compressor** at a hard setting, keyed to `key` (a device number;
+/// `0` is its own sound), rendered for `blocks` blocks. Returns the first strip's meter peak, which is the compressor's output: the
+/// fader is at unity and the pan centred, so nothing else touches it.
+///
+/// `source` is what happens to the second strip — its fader, whether its line plays, whether it is muted, and an inserted compressor of
+/// its own — because every one of those has to reach the key.
+struct Ducking {
+    key: usize,
+    fader: f32,
+    playing: bool,
+    muted: bool,
+    source_squashed: bool,
+    /// Where the listener takes its key: before the source's fader, or after it.
+    key_pre: bool,
+}
+
+impl Default for Ducking {
+    fn default() -> Self {
+        Self {
+            key: 2,
+            fader: 1.0,
+            playing: true,
+            muted: false,
+            source_squashed: false,
+            key_pre: false,
+        }
+    }
+}
+
+fn ducked_peak(how: Ducking, blocks: usize) -> f32 {
+    let rack = rack_of(2);
+    let state = Arc::clone(&rack.devices()[0].state);
+    let source = Arc::clone(&rack.devices()[1].state);
+    rack.set_transport(Transport::Playing);
+    source.volume.set(how.fader);
+    source.set_mute(how.muted);
+    if !how.playing {
+        source.set_pattern(Arc::new(Pattern::from_steps([Step::rest(); 16])));
+    }
+    if how.source_squashed {
+        source.slots[0].set_kind(EffectKind::Compressor);
+        source.slots[0].set_on(true);
+        source.slots[0].set_routing(Routing::Insert);
+        source.slots[0].set_knob(0, 0.7);
+        source.slots[0].set_knob(1, 1.0);
+        source.sends[0].set(1.0);
+    }
+    state.volume.set(1.0);
+    let slot = &state.slots[0];
+    slot.set_kind(EffectKind::Compressor);
+    slot.set_on(true);
+    slot.set_routing(Routing::Insert);
+    slot.set_knob(0, 0.6); // threshold about −29 dBFS: a normal line crosses it
+    slot.set_knob(1, 0.9); // hard
+    slot.set_knob(2, 0.1); // a short release, so the duck follows the notes
+    slot.set_switch(0, true);
+    // The insert's mix is the slot's own send knob: at 1 it is the compressor alone, which is what the measurement wants.
+    // The strip's own signal is cut **before** the insert, so at `SELF` the detector barely moves: what is measured from here on is
+    // the key. Without this the strip compresses itself and the two cases cannot be told apart.
+    state.eq_on.store(true, Ordering::Relaxed);
+    state.eq_low.set(0.0);
+    state.eq_mid.set(0.0);
+    state.eq_high.set(0.0);
+    state.sends[0].set(1.0);
+    slot.set_sidechain(how.key);
+    slot.set_key_pre(how.key_pre);
+    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
+    let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
+    // The first blocks are the key charging — the mixer's key taps start silent, and the detector needs its attack — so the window
+    // measured is the one after the duck has settled.
+    for _ in 0..8 {
+        mixer.render(&mut l, &mut r);
+    }
+    let mut peak = 0.0f32;
+    for _ in 0..blocks {
+        mixer.render(&mut l, &mut r);
+        peak = peak.max(state.peak.get());
+    }
+    peak
+}
+
+#[test]
+fn a_keyed_compressor_ducks_when_the_key_plays() {
+    // The strip's own signal is loud enough to compress itself, so the comparison is the **key**: with the source's line cleared the
+    // detector has nothing to follow and the strip passes; with it playing the strip is held down.
+    let playing = ducked_peak(Ducking::default(), 16);
+    let silent = ducked_peak(
+        Ducking {
+            playing: false,
+            ..Ducking::default()
+        },
+        16,
+    );
+    assert!(
+        playing < silent * 0.9,
+        "the key must duck the strip: {playing} against {silent}"
+    );
+}
+
+#[test]
+fn the_key_follows_its_sources_fader() {
+    // The key is taken after the source's fader: pulling it down ducks less, which is how a player rides the trigger.
+    let loud = ducked_peak(Ducking::default(), 16);
+    let quiet = ducked_peak(
+        Ducking {
+            fader: 0.2,
+            ..Ducking::default()
+        },
+        16,
+    );
+    assert!(
+        quiet > loud,
+        "a quieter source must duck less: {quiet} against {loud}"
+    );
+}
+
+#[test]
+fn the_key_stops_with_its_sources_mute() {
+    // And the mute takes it, even with the fader at unity: a strip nobody hears cannot duck another.
+    let muted = ducked_peak(
+        Ducking {
+            muted: true,
+            ..Ducking::default()
+        },
+        16,
+    );
+    let silent = ducked_peak(
+        Ducking {
+            playing: false,
+            ..Ducking::default()
+        },
+        16,
+    );
+    assert!(
+        (muted - silent).abs() < 1e-6,
+        "a muted source is no key at all: {muted} against {silent}"
+    );
+}
+
+#[test]
+fn the_keys_insert_is_in_the_key() {
+    // The tap is at the end of the source's channel, so a compressor inserted in the *source* lowers the key it gives: its own dirt is
+    // in what ducks this strip.
+    let plain = ducked_peak(Ducking::default(), 16);
+    let squashed = ducked_peak(
+        Ducking {
+            source_squashed: true,
+            ..Ducking::default()
+        },
+        16,
+    );
+    assert!(
+        squashed > plain,
+        "the source's own compression must be in the key: {squashed} against {plain}"
+    );
+}
+
+#[test]
+fn a_removed_source_falls_back_to_the_compressor_itself() {
+    // A key that names a device nobody owns is no key: the compressor listens to its own sound, exactly as it would at `SELF`.
+    let mut rack = rack_of(2);
+    let state = Arc::clone(&rack.devices()[0].state);
+    rack.set_transport(Transport::Playing);
+    state.volume.set(1.0);
+    let slot = &state.slots[0];
+    slot.set_kind(EffectKind::Compressor);
+    slot.set_on(true);
+    slot.set_routing(Routing::Insert);
+    slot.set_knob(0, 0.6);
+    slot.set_knob(1, 0.9);
+    // The insert's mix at 1, so the strip's own meter is the compressor's output.
+    // The same cut as the ducking fixture: the strip's own signal is quiet at the insert, so only a key can compress it.
+    state.eq_on.store(true, Ordering::Relaxed);
+    state.eq_low.set(0.0);
+    state.eq_mid.set(0.0);
+    state.eq_high.set(0.0);
+    state.sends[0].set(1.0);
+    slot.set_sidechain(2);
+    rack.remove(1).expect("the second device goes");
+    // The removal repairs the byte — that is `Rack::remove`'s own rule, and `removing_the_keying_track_unkeys_the_compressor` pins it. This
+    // test is about the *other* half: a byte nobody repaired, naming a number no device owns. The mixer may not trust the file, so it must
+    // resolve the source itself and listen to its own sound.
+    slot.set_sidechain(9);
+    rack.publish();
+    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
+    let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
+    // The peak over a window, not one block's: a bar's notes are not equally loud, so a single block compared across two windows
+    // measures the pattern, not the compressor.
+    let mut gone = 0.0f32;
+    for _ in 0..16 {
+        mixer.render(&mut l, &mut r);
+        gone = gone.max(state.peak.get());
+    }
+    let slot = &state.slots[0];
+    slot.set_sidechain(0);
+    let mut own = 0.0f32;
+    for _ in 0..16 {
+        mixer.render(&mut l, &mut r);
+        own = own.max(state.peak.get());
+    }
+    assert!(
+        (gone - own).abs() < gone * 0.05,
+        "a source nobody owns is the compressor's own sound: {gone} against {own}"
+    );
+}
+
+#[test]
+fn a_rack_slot_can_be_keyed_by_a_track() {
+    // The rack's two slots have no channel, but they can still listen to one: a compressor there, fed by a quiet global send, ducks
+    // when the track it is keyed to plays.
+    // The comparison is the **key**, not the pattern: the source plays in both runs, so the only difference is what the rack's
+    // compressor listens to — its own quiet global send at `SELF`, or the loud track.
+    let render = |key: usize| -> f32 {
+        let rack = rack_of(2);
+        let state = Arc::clone(&rack.devices()[0].state);
+        rack.set_transport(Transport::Playing);
+        state.volume.set(0.2);
+        state.global_sends[0].set(0.2);
+        // The key is taken **before** the source's pan, so panning it hard right removes its dry from the left channel while it keeps
+        // ducking the rack's return, which comes back on both sides: the left is then the strip plus the return, and nothing else.
+        Arc::clone(&rack.devices()[1].state).pan.set(1.0);
+        let global = rack.global_arc();
+        global.slots[0].set_kind(EffectKind::Compressor);
+        global.slots[0].set_on(true);
+        global.slots[0].set_knob(0, 0.5);
+        global.slots[0].set_knob(1, 1.0);
+        global.slots[0].set_sidechain(key);
+        let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
+        let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
+        let mut peak = 0.0f32;
+        for _ in 0..16 {
+            mixer.render(&mut l, &mut r);
+            peak = peak.max(l.iter().fold(0.0f32, |m, s| m.max(s.abs())));
+        }
+        peak
+    };
+    let keyed = render(2);
+    let own = render(0);
+    assert!(
+        keyed < own,
+        "the rack's compressor must duck its return against the track it is keyed to: {keyed} against {own}"
+    );
+}
+
+#[test]
+fn a_compressor_works_sent_and_inserted() {
+    // The same compressor, bypassed as the reference: in the channel it replaces the dry and in a send it adds to it, and both are
+    // quieter than a strip with no compression at all.
+    let render = |routing: Routing, on: bool| -> f32 {
+        let rack = rack_of(1);
+        let state = Arc::clone(&rack.devices()[0].state);
+        rack.set_transport(Transport::Playing);
+        state.volume.set(1.0);
+        let slot = &state.slots[0];
+        slot.set_kind(EffectKind::Compressor);
+        slot.set_on(on);
+        slot.set_routing(routing);
+        slot.set_knob(0, 0.5);
+        slot.set_knob(1, 1.0);
+        slot.set_knob(2, 0.2);
+        slot.set_switch(0, true);
+        state.sends[0].set(1.0);
+        let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
+        let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
+        let mut peak = 0.0f32;
+        for _ in 0..16 {
+            mixer.render(&mut l, &mut r);
+            peak = peak.max(l.iter().fold(0.0f32, |m, s| m.max(s.abs())));
+        }
+        peak
+    };
+    let bypassed = render(Routing::Send, false);
+    let inserted = render(Routing::Insert, true);
+    let sent = render(Routing::Send, true);
+    assert!(
+        inserted < bypassed,
+        "inserted: {inserted} against {bypassed}"
+    );
+    assert!(sent > 0.0, "a sent compressor still returns: {sent}");
+}
+
+#[test]
+fn removing_the_keying_track_unkeys_the_compressor() {
+    // A removal repairs the byte through the same rule the file uses, so the live session and the next save agree and the `SC` light —
+    // which reads the byte — goes out with the track.
+    let mut rack = rack_of(2);
+    rack.devices()[0].state.slots[0].set_sidechain(2);
+    assert_eq!(rack.devices()[0].state.slots[0].sidechain(), 2);
+    rack.remove(1).expect("the keying track goes");
+    assert_eq!(
+        rack.devices()[0].state.slots[0].sidechain(),
+        0,
+        "a key that named the removed device is `SELF`"
+    );
+}
+
+#[test]
+fn a_pre_fader_key_keeps_ducking_with_the_source_fader_down() {
+    // The bug this round exists for: a kick pulled down under the mix must still duck a bass keyed to it *before* its fader. The two
+    // cases are compared to each other rather than to an absolute level, because a compressor keyed to `SELF` compresses its own
+    // (EQ-cut) signal and would make a misleading baseline.
+    let post_zero = ducked_peak(
+        Ducking {
+            fader: 0.0,
+            ..Ducking::default()
+        },
+        16,
+    );
+    let pre_zero = ducked_peak(
+        Ducking {
+            fader: 0.0,
+            key_pre: true,
+            ..Ducking::default()
+        },
+        16,
+    );
+    assert!(
+        pre_zero < post_zero * 0.9,
+        "a pre-fader key ducks with the fader down, and a post-fader one cannot: {pre_zero} against {post_zero}"
+    );
+}
+
+#[test]
+fn the_key_still_dies_with_its_sources_mute() {
+    // `PRE` on this console is before the fader and **after** the mute: a muted strip is nothing, in a send and in a key. Both taps are
+    // measured muted, so the claim is that being pre-fader changes nothing once the source is silent.
+    let muted_post = ducked_peak(
+        Ducking {
+            muted: true,
+            ..Ducking::default()
+        },
+        16,
+    );
+    let muted_pre = ducked_peak(
+        Ducking {
+            muted: true,
+            key_pre: true,
+            ..Ducking::default()
+        },
+        16,
+    );
+    assert!(
+        (muted_pre - muted_post).abs() < muted_post * 0.1,
+        "a muted source keys nothing, pre-fader included: {muted_pre} against {muted_post}"
+    );
+}
+
+#[test]
+fn two_duckers_key_one_track_at_their_own_taps() {
+    // Two listeners on one source, one keyed pre-fader and one post, in the same render pass: both read the same device's row and take
+    // different taps of it, which is why the bus carries two. The source's fader is at zero, so only the pre-fader listener can duck.
+    let (pre_peak, post_peak) = two_listener_peaks();
+    assert!(
+        pre_peak < post_peak * 0.9,
+        "the pre-fader listener ducks and the post-fader one does not: {pre_peak} against {post_peak}"
+    );
+}
+
+/// Three strips: device 1 is the source with its fader down, device 0 listens pre-fader and device 2 post-fader. One pass, two peaks.
+fn two_listener_peaks() -> (f32, f32) {
+    let rack = rack_of(3);
+    rack.set_transport(Transport::Playing);
+    let source = Arc::clone(&rack.devices()[1].state);
+    source.volume.set(0.0);
+    let pre_state = Arc::clone(&rack.devices()[0].state);
+    let post_state = Arc::clone(&rack.devices()[2].state);
+    for (state, pre) in [(&pre_state, true), (&post_state, false)] {
+        state.volume.set(1.0);
+        let slot = &state.slots[0];
+        slot.set_kind(EffectKind::Compressor);
+        slot.set_on(true);
+        slot.set_routing(Routing::Insert);
+        slot.set_knob(0, 0.9);
+        slot.set_knob(1, 1.0);
+        slot.set_sidechain(rack.devices()[1].number);
+        slot.set_key_pre(pre);
+        state.sends[0].set(1.0);
+    }
+    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
+    let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
+    for _ in 0..8 {
+        mixer.render(&mut l, &mut r);
+    }
+    let (mut pre_peak, mut post_peak) = (0.0f32, 0.0f32);
+    for _ in 0..16 {
+        mixer.render(&mut l, &mut r);
+        pre_peak = pre_peak.max(pre_state.peak.get());
+        post_peak = post_peak.max(post_state.peak.get());
+    }
+    (pre_peak, post_peak)
 }

@@ -24,7 +24,7 @@ pub const DEFAULT_BPM: f32 = 130.0;
 
 /// One effect slot: what it is, whether it is on, and the five controls every kind has a use for.
 ///
-/// One shape for all six kinds is the point of the round. A slot always offers three knob positions and two switches, so
+/// One shape for all seven kinds is the point of the round. A slot always offers three knob positions and two switches, so
 /// choosing a different effect redraws the captions and changes what the knobs mean — it never moves a control, and a knob
 /// keeps the position the hand left it at. `FREE`/`SYNC` is the same idiom inside one kind: one knob, two readings.
 ///
@@ -38,6 +38,12 @@ pub struct EffectSlot {
     /// Where it sits, as its index in [`Routing::ALL`] — the same number the file stores. Every slot is a `Send` until a player
     /// says otherwise; the rack's two are never anything else, because they have no channel to sit in.
     routing: AtomicU8,
+    /// The **device number** a compressor's detector listens to instead of its own sound; `0` is `SELF`, which is every slot's
+    /// default. A number rather than a rack position because positions move when a device is dragged and numbers never do.
+    sidechain: AtomicUsize,
+    /// Where the key is taken from that track: `false` is **after** its fader (the tap the compressor round shipped, and every slot's
+    /// default), `true` is **before** the fader and after the mute — so a ducked track keeps pumping with the source's fader down.
+    key_pre: AtomicBool,
     on: AtomicBool,
     knobs: [AtomicF32; 3],
     switches: [AtomicBool; 2],
@@ -50,6 +56,8 @@ impl EffectSlot {
         Self {
             kind: AtomicU8::new(kind.index() as u8),
             routing: AtomicU8::new(Routing::Send.index() as u8),
+            sidechain: AtomicUsize::new(0),
+            key_pre: AtomicBool::new(false),
             on: AtomicBool::new(false),
             knobs: [
                 AtomicF32::new(launch[0]),
@@ -81,6 +89,30 @@ impl EffectSlot {
     /// this way by the face — the card offers no key on a GLOBAL row — and `sanitize` repairs a file that tries.
     pub fn set_routing(&self, routing: Routing) {
         self.routing.store(routing.index() as u8, Ordering::Relaxed);
+    }
+
+    /// Which track this slot's detector listens to: `0` is `SELF` — its own sound, and every slot's default.
+    pub fn sidechain(&self) -> usize {
+        self.sidechain.load(Ordering::Relaxed)
+    }
+
+    /// Key this slot's compressor to another track, by that track's **device number**; `0` puts it back on itself. The source is
+    /// resolved against the live rack when it is read, so a number nobody owns means `SELF` and never silence.
+    pub fn set_sidechain(&self, source: usize) {
+        self.sidechain.store(source, Ordering::Relaxed);
+    }
+
+    /// Where the key is taken from the track [`Self::sidechain`] names: `false` is **after** that track's fader — the tap every slot had
+    /// before this existed — and `true` is **before** the fader and after the mute, so a fader move does not take the key with it.
+    ///
+    /// The mute takes it either way: `PRE` on this console has never meant before the mute, because a muted strip is nothing.
+    pub fn key_pre(&self) -> bool {
+        self.key_pre.load(Ordering::Relaxed)
+    }
+
+    /// Take this slot's key before its source's fader, or put it back after it. One byte, and the face, the tip and the mixer all read it.
+    pub fn set_key_pre(&self, pre: bool) {
+        self.key_pre.store(pre, Ordering::Relaxed);
     }
 
     pub fn is_on(&self) -> bool {
@@ -118,6 +150,19 @@ impl Default for EffectSlot {
 
 /// Default master volume knob position.
 pub const DEFAULT_VOLUME: f32 = 0.8;
+/// The one answer to "is this sidechain source still one of ours": a source that names no device in `numbers`, or that is the owner's
+/// own number, is `0` — which is `SELF`.
+///
+/// One function with three callers — the file's repair, the mixer's resolution and a removal's repair — because those three must not
+/// answer it differently: a file that keeps a key the rack has lost and a face that still lights it is the "hidden setting" a sidechain
+/// must never be.
+pub fn a_live_source(source: usize, numbers: &[usize], own: Option<usize>) -> usize {
+    if source == 0 || Some(source) == own || !numbers.contains(&source) {
+        0
+    } else {
+        source
+    }
+}
 
 /// An `f32` behind an atomic, for knobs read by the audio thread once per block.
 #[derive(Debug, Default)]
@@ -778,5 +823,24 @@ mod tests {
         // A slot nobody has touched is a send: that is the console every song was written on.
         assert_eq!(EffectSlot::new(EffectKind::Reverb).routing(), Routing::Send);
         assert_eq!(EffectSlot::default().routing(), Routing::Send);
+    }
+
+    #[test]
+    fn a_fresh_slot_has_no_key() {
+        // A slot nobody has touched compresses its own sound: `0` is SELF, and a fresh compressor starts there.
+        assert_eq!(EffectSlot::new(EffectKind::Compressor).sidechain(), 0);
+    }
+
+    #[test]
+    fn a_fresh_slot_keys_post_fader() {
+        // A slot nobody has touched listens to its source after that track's fader — the tap the compressor round shipped — so an old
+        // song and a zeroed byte mean the sound they already had.
+        let slot = EffectSlot::new(EffectKind::Compressor);
+        assert!(
+            !slot.key_pre(),
+            "a fresh key listens after the source fader"
+        );
+        slot.set_key_pre(true);
+        assert!(slot.key_pre(), "and the byte is the only truth");
     }
 }

@@ -42,6 +42,9 @@ Three tables and the files: every gesture, the factory controller map, and the w
 | click `MUTE` | silence the strip without stopping it |
 | drag the master fader | the whole rack's output level |
 | click an `ON` key | switch that effect on or off; a reverb clears its tail, a delay fades it out |
+| click the compressor's `FAST` / `SLOW` key | the attack: a transient caught in 5 ms, or let through for 35 |
+| click the compressor's `SC` key | open the `SIDECHAIN` card: `SELF` or another track, one click, and the card closes |
+| click the sidechain card's `PRE` / `POST` key | where the key is taken from the track that was picked: before its fader, or after it — the card stays open |
 | drag `TIME` | the delay's repeat: a division of the tempo, or free milliseconds with `FREE` on |
 | click `FREE` | swap `TIME` between the tempo's divisions and a free time |
 | click `PING` | throw the repeats across the image |
@@ -81,7 +84,7 @@ The console is mouse-only this round: no control on it can be taught to a contro
 | `Tab` | the console up or down — the same as `MIX`, and it does nothing while a card is up |
 | `Ctrl+1` … `Ctrl+4` | put that device on the panel |
 | `Ctrl+C` / `Ctrl+V` | copy the pattern on the panel / paste one into it |
-| `escape` | close the topmost card — the effect picker, the device picker, the device card, the kit browser, settings, help, the bank browser — then give up on a `LEARN` |
+| `escape` | close the topmost card — the sidechain card, the effect picker, the device picker, the device card, the kit browser, settings, help, the bank browser — then give up on a `LEARN` |
 
 **The panel's own keys:** `REVERSE`, `TRANS -`, the transpose's readout, `TRANS +`, `GRID` and the grid's readout, then `LEARN`, in the
 bottom row; `OCT -` `OCT +` `CLEAR` `RANDOM` in the performance row's left cluster, with `SHUFFLE`, density and scale at its
@@ -165,13 +168,21 @@ right wall prints **`MASTER`** over its meter and its fader. The band is two eff
 
 **The band's rows.** Each slot column prints `TRACK <KIND>` over `GLOBAL <KIND>`, with the selected strip's name under the track
 row's heading, and an inserted slot's says so: `ACID 1 (INSERT)`. Whatever kind a slot holds prints its three captions and its `ON` / `OFF` key — the delay adds **`FREE`** /
-**`SYNC`** and **`PING`** — and the `EQ` column prints **`TRACK EQ`** and **`GLOBAL EQ`** with **`LOW`**, **`MID`**, **`HIGH`**
-and **`ON`** / **`OFF`**. Hovering a heading says what the picker behind it opens and names the kind that row holds; every
-control explains itself on hover ([`24-the-mixer`](24-the-mixer.md), [`25-the-effects`](25-the-effects.md)).
+**`SYNC`** and **`PING`**, the compressor adds **`FAST`** / **`SLOW`** and **`SC`** — and the `EQ` column prints **`TRACK EQ`** and
+**`GLOBAL EQ`** with **`LOW`**, **`MID`**, **`HIGH`** and **`ON`** / **`OFF`**. Hovering a heading says what the picker behind it opens
+and names the kind that row holds; hovering `SC` says which track keys the slot; every control explains itself on hover
+([`24-the-mixer`](24-the-mixer.md), [`25-the-effects`](25-the-effects.md)).
 
 **The effect picker.** `TRACK EFFECT 1` or `GLOBAL EFFECT 2` over one row per kind — `REVERB`, `DELAY`, `CHORUS`, `DRIVE`,
-`PHASER`, `CRUSH` — with the slot's current kind lit, then the routing key — `SEND` plain or `INSERT` lit, and no key at all on a
-`GLOBAL` row — and `CLOSE`. A row's hint names the kind and what its knobs do; the routing key's says what a click would make it.
+`PHASER`, `CRUSH`, `COMPRESSOR` — with the slot's current kind lit, then the routing key — `SEND` plain or `INSERT` lit, and no key
+at all on a `GLOBAL` row — and `CLOSE`. A row's hint names the kind and what its knobs do; the routing key's says what a click would
+make it.
+
+**The sidechain card.** `SIDECHAIN` over `TRACK EFFECT 1` or `GLOBAL EFFECT 2`, one row per source — **`SELF`** first, then every other
+track by name, the strip the band is showing left out — with the slot's current source lit, then the tap pair **`PRE`** / **`POST`** beside
+`CLOSE`. A row's hint says what a track would make the slot listen to; picking one writes it and **closes** the card. The pair's hint says
+what the tap does; a click writes it and **leaves the card open**, with `POST` lit for the key taken after the source's fader and `PRE` for
+before it.
 
 **The clipboard's notices**, in the same corridor as the name: `copied A1`, `pasted A1 into A2`, `the clipboard has no pattern`.
 

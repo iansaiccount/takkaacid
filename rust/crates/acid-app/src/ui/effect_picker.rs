@@ -20,7 +20,8 @@ const ROW: f32 = 22.0;
 const GAP: f32 = 2.0;
 const TITLE: f32 = 18.0;
 /// How wide the card is, as a fraction of the area it opens over, and the narrowest it may get. Narrower than the device
-/// picker: a kind's name is six letters at most, and nothing sits under the rows but the one key.
+/// picker: a kind's name is one word — the longest is `COMPRESSOR`, and the retaken picture shows it fitting — and nothing sits
+/// under the rows but the one key.
 const WIDTH: f32 = 0.32;
 const MIN_WIDTH: f32 = 280.0;
 
