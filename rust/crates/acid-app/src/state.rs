@@ -41,6 +41,9 @@ pub struct EffectSlot {
     /// The **device number** a compressor's detector listens to instead of its own sound; `0` is `SELF`, which is every slot's
     /// default. A number rather than a rack position because positions move when a device is dragged and numbers never do.
     sidechain: AtomicUsize,
+    /// Where the key is taken from that track: `false` is **after** its fader (the tap the compressor round shipped, and every slot's
+    /// default), `true` is **before** the fader and after the mute — so a ducked track keeps pumping with the source's fader down.
+    key_pre: AtomicBool,
     on: AtomicBool,
     knobs: [AtomicF32; 3],
     switches: [AtomicBool; 2],
@@ -54,6 +57,7 @@ impl EffectSlot {
             kind: AtomicU8::new(kind.index() as u8),
             routing: AtomicU8::new(Routing::Send.index() as u8),
             sidechain: AtomicUsize::new(0),
+            key_pre: AtomicBool::new(false),
             on: AtomicBool::new(false),
             knobs: [
                 AtomicF32::new(launch[0]),
@@ -96,6 +100,19 @@ impl EffectSlot {
     /// resolved against the live rack when it is read, so a number nobody owns means `SELF` and never silence.
     pub fn set_sidechain(&self, source: usize) {
         self.sidechain.store(source, Ordering::Relaxed);
+    }
+
+    /// Where the key is taken from the track [`Self::sidechain`] names: `false` is **after** that track's fader — the tap every slot had
+    /// before this existed — and `true` is **before** the fader and after the mute, so a fader move does not take the key with it.
+    ///
+    /// The mute takes it either way: `PRE` on this console has never meant before the mute, because a muted strip is nothing.
+    pub fn key_pre(&self) -> bool {
+        self.key_pre.load(Ordering::Relaxed)
+    }
+
+    /// Take this slot's key before its source's fader, or put it back after it. One byte, and the face, the tip and the mixer all read it.
+    pub fn set_key_pre(&self, pre: bool) {
+        self.key_pre.store(pre, Ordering::Relaxed);
     }
 
     pub fn is_on(&self) -> bool {
@@ -812,5 +829,18 @@ mod tests {
     fn a_fresh_slot_has_no_key() {
         // A slot nobody has touched compresses its own sound: `0` is SELF, and a fresh compressor starts there.
         assert_eq!(EffectSlot::new(EffectKind::Compressor).sidechain(), 0);
+    }
+
+    #[test]
+    fn a_fresh_slot_keys_post_fader() {
+        // A slot nobody has touched listens to its source after that track's fader — the tap the compressor round shipped — so an old
+        // song and a zeroed byte mean the sound they already had.
+        let slot = EffectSlot::new(EffectKind::Compressor);
+        assert!(
+            !slot.key_pre(),
+            "a fresh key listens after the source fader"
+        );
+        slot.set_key_pre(true);
+        assert!(slot.key_pre(), "and the byte is the only truth");
     }
 }

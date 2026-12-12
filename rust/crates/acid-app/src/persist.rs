@@ -171,6 +171,9 @@ pub struct SavedSlot {
     /// A number rather than a rack position, because positions move when a device is dragged and numbers never do. A number that names
     /// nothing, or that names the slot's own device, is repaired to `0` on load — see `state::a_live_source`.
     pub sidechain: usize,
+    /// Where that key is taken from the source track: `false` is **after** its fader — the tap version 19 shipped, and therefore what an
+    /// absent field has to mean — and `true` is before the fader and after the mute.
+    pub key_pre: bool,
     pub on: bool,
     pub knobs: [f32; 3],
     pub switches: [bool; 2],
@@ -184,6 +187,7 @@ impl SavedSlot {
             kind: kind.index() as u8,
             routing: Routing::Send.index() as u8,
             sidechain: 0,
+            key_pre: false,
             on: false,
             knobs: kind.launch(),
             switches: [false, false],
@@ -214,6 +218,7 @@ impl Mix {
             // A version-16 document has no routing: it was all sends, and it plays as all sends.
             routing: Routing::Send.index() as u8,
             sidechain: 0,
+            key_pre: false,
             on: self.reverb_on,
             knobs: [self.reverb_size, self.reverb_damp, self.reverb_predelay],
             switches: [false, false],
@@ -224,6 +229,7 @@ impl Mix {
             kind: EffectKind::Delay.index() as u8,
             routing: Routing::Send.index() as u8,
             sidechain: 0,
+            key_pre: false,
             on: self.delay_on,
             knobs: [self.delay_time, self.delay_feedback, self.delay_tone],
             switches: [self.delay_free, self.delay_pingpong],
@@ -416,6 +422,7 @@ impl GlobalMix {
             kind: EffectKind::Reverb.index() as u8,
             routing: Routing::Send.index() as u8,
             sidechain: 0,
+            key_pre: false,
             on: self.reverb_on,
             knobs: [self.reverb_size, self.reverb_damp, self.reverb_predelay],
             switches: [false, false],
@@ -424,6 +431,7 @@ impl GlobalMix {
             kind: EffectKind::Delay.index() as u8,
             routing: Routing::Send.index() as u8,
             sidechain: 0,
+            key_pre: false,
             on: self.delay_on,
             knobs: [self.delay_time, self.delay_feedback, self.delay_tone],
             switches: [self.delay_free, self.delay_pingpong],
@@ -483,7 +491,7 @@ impl SavedDevice {
 }
 
 /// The save-file format this build writes. A file without the field is version 0 and is upgraded on load.
-pub const SAVE_VERSION: u32 = 19;
+pub const SAVE_VERSION: u32 = 20;
 
 /// Everything that survives a restart.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -837,6 +845,7 @@ pub fn saved_slot(slot: &EffectSlot) -> SavedSlot {
         kind: slot.kind().index() as u8,
         routing: slot.routing().index() as u8,
         sidechain: slot.sidechain(),
+        key_pre: slot.key_pre(),
         on: slot.is_on(),
         knobs: [slot.knob(0), slot.knob(1), slot.knob(2)],
         switches: [slot.switch(0), slot.switch(1)],
@@ -850,6 +859,7 @@ pub fn apply_slot(saved: &SavedSlot, slot: &EffectSlot) {
     slot.set_kind(saved.effect());
     slot.set_routing(Routing::from_index(saved.routing));
     slot.set_sidechain(saved.sidechain);
+    slot.set_key_pre(saved.key_pre);
     slot.set_knob(0, saved.knobs[0]);
     slot.set_knob(1, saved.knobs[1]);
     slot.set_knob(2, saved.knobs[2]);

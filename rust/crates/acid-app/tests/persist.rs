@@ -505,14 +505,14 @@ fn a_saved_file_names_its_version_and_an_old_one_upgrades_to_it() {
 /// an accidental bump fail the suite instead of passing every test that compares a file against `SAVE_VERSION` itself.
 /// (Nothing in this build yet refuses a *newer* version — see the wishlist — so the number is a promise, not a guard.)
 #[test]
-fn the_save_version_is_pinned_at_nineteen() {
-    assert_eq!(SAVE_VERSION, 19, "a bump is a migration, not an edit");
+fn the_save_version_is_pinned_at_twenty() {
+    assert_eq!(SAVE_VERSION, 20, "a bump is a migration, not an edit");
 
     let dir = tempfile::tempdir().unwrap();
     save(dir.path(), &SavedState::default()).unwrap();
     let text = std::fs::read_to_string(dir.path().join("state.json")).unwrap();
     assert!(
-        text.contains("\"version\": 19"),
+        text.contains("\"version\": 20"),
         "the document names the version it was written in"
     );
     // `devices` is appended after every field a version-11 build knows, so its prefix — `kit` included — still reads.
@@ -1260,6 +1260,7 @@ fn a_saved_device(number: usize, name: &str, kind: &str) -> SavedDevice {
                     kind: EffectKind::Chorus.index() as u8,
                     routing: Routing::Send.index() as u8,
                     sidechain: 0,
+                    key_pre: false,
                     on: true,
                     knobs: [0.2 + 0.1 * number as f32, 0.5, 0.8],
                     switches: [true, false],
@@ -1268,6 +1269,7 @@ fn a_saved_device(number: usize, name: &str, kind: &str) -> SavedDevice {
                     kind: EffectKind::Drive.index() as u8,
                     routing: Routing::Send.index() as u8,
                     sidechain: 0,
+                    key_pre: false,
                     on: number.is_multiple_of(2),
                     knobs: [0.7, 0.3, 0.6],
                     switches: [false, true],
@@ -2159,6 +2161,7 @@ fn a_v14_file_loads_at_todays_sound_and_a_v15_mix_round_trips() {
                 kind: 0,
                 routing: Routing::Insert.index() as u8,
                 sidechain: 0,
+                key_pre: false,
                 on: true,
                 knobs: [0.9, 0.1, 0.4],
                 switches: [false, false],
@@ -2167,6 +2170,7 @@ fn a_v14_file_loads_at_todays_sound_and_a_v15_mix_round_trips() {
                 kind: 1,
                 routing: Routing::Send.index() as u8,
                 sidechain: 0,
+                key_pre: false,
                 on: true,
                 knobs: [0.25, 0.6, 0.4],
                 switches: [false, true],
@@ -2185,6 +2189,7 @@ fn a_v14_file_loads_at_todays_sound_and_a_v15_mix_round_trips() {
                 kind: 0,
                 routing: Routing::Send.index() as u8,
                 sidechain: 0,
+                key_pre: false,
                 on: true,
                 knobs: [0.3, 0.2, 0.8],
                 switches: [false, false],
@@ -2193,6 +2198,7 @@ fn a_v14_file_loads_at_todays_sound_and_a_v15_mix_round_trips() {
                 kind: 1,
                 routing: Routing::Send.index() as u8,
                 sidechain: 0,
+                key_pre: false,
                 on: true,
                 knobs: [0.45, 0.65, 0.35],
                 switches: [true, false],
@@ -2224,6 +2230,7 @@ fn sanitize_clamps_a_wild_mix() {
                 kind: 0,
                 routing: Routing::Send.index() as u8,
                 sidechain: 0,
+                key_pre: false,
                 on: true,
                 knobs: [f32::NAN, -1.0, 3.0],
                 switches: [false, false],
@@ -2232,6 +2239,7 @@ fn sanitize_clamps_a_wild_mix() {
                 kind: 1,
                 routing: Routing::Send.index() as u8,
                 sidechain: 0,
+                key_pre: false,
                 on: true,
                 knobs: [5.0, 4.0, -0.5],
                 switches: [true, true],
@@ -2250,6 +2258,7 @@ fn sanitize_clamps_a_wild_mix() {
                 kind: 0,
                 routing: Routing::Send.index() as u8,
                 sidechain: 0,
+                key_pre: false,
                 on: false,
                 knobs: [2.0, f32::NAN, -4.0],
                 switches: [false, false],
@@ -2258,6 +2267,7 @@ fn sanitize_clamps_a_wild_mix() {
                 kind: 1,
                 routing: Routing::Send.index() as u8,
                 sidechain: 0,
+                key_pre: false,
                 on: true,
                 knobs: [-3.0, 9.0, 4.0],
                 switches: [false, true],
@@ -2428,6 +2438,7 @@ fn a_v16_song_opens_on_the_same_two_effects() {
         kind: kind.index() as u8,
         routing: Routing::Send.index() as u8,
         sidechain: 0,
+        key_pre: false,
         on,
         knobs,
         switches,
@@ -2523,6 +2534,7 @@ fn the_slots_survive_a_round_trip() {
         kind: EffectKind::Delay.index() as u8,
         routing: Routing::Insert.index() as u8,
         sidechain: 0,
+        key_pre: false,
         on: true,
         knobs: [0.1, 0.2, 0.3],
         switches: [true, false],
@@ -2531,6 +2543,7 @@ fn the_slots_survive_a_round_trip() {
         kind: EffectKind::Reverb.index() as u8,
         routing: Routing::Send.index() as u8,
         sidechain: 0,
+        key_pre: false,
         on: false,
         knobs: [0.9, 0.8, 0.7],
         switches: [false, true],
@@ -2708,6 +2721,43 @@ fn a_sidechain_survives_a_round_trip() {
     assert_eq!(
         opened.global.slots[0].sidechain, 1,
         "the rack may name any track"
+    );
+}
+
+#[test]
+fn a_v19_document_opens_with_every_key_post() {
+    // Version 19 had one tap: post-fader. An absent field has to mean that, or every saved song becomes a ducking one.
+    let mut document = serde_json::to_value(devices(&[1, 2])).expect("a document");
+    document["version"] = serde_json::json!(19);
+    document["devices"][0]["mix"]["slots"][0]
+        .as_object_mut()
+        .expect("a slot")
+        .remove("key_pre");
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("state.json"),
+        serde_json::to_vec(&document).unwrap(),
+    )
+    .unwrap();
+    let opened = load_or_default(dir.path());
+    assert!(
+        !opened.devices[0].mix.slots[0].key_pre,
+        "a version-19 slot keys post-fader"
+    );
+}
+
+#[test]
+fn a_key_tap_survives_a_round_trip() {
+    // The tap is a byte like any other: what the panel writes, the save carries and the load writes back.
+    let mut state = devices(&[1, 2]);
+    state.devices[0].mix.slots[0].key_pre = true;
+    let dir = tempfile::tempdir().unwrap();
+    save(dir.path(), &state).unwrap();
+    let opened = load_or_default(dir.path());
+    assert!(opened.devices[0].mix.slots[0].key_pre);
+    assert!(
+        !opened.devices[0].mix.slots[1].key_pre,
+        "and the slot beside it is untouched"
     );
 }
 
