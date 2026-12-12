@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 use acid_app::device::GlobalMix;
-use acid_app::effects::EffectKind;
+use acid_app::effects::{EffectKind, Routing};
 use acid_app::state::SharedState;
 use acid_app::ui::{self, PanelState, dispatch, layout, switches};
 use common::{click, design_screen, hover, painted_text, run_frame, screen};
@@ -1176,8 +1176,14 @@ fn the_heading_opens_the_picker_and_a_row_sets_that_rows_kind() {
     );
 
     // Rows are in catalogue order: DELAY is the second.
-    let rows =
-        ui::effect_picker::picker_rows(ui::effect_picker::picker_rect(upper_band(), 1.0), 1.0);
+    // Rows are in catalogue order: DELAY is the second. The card is the one the panel says is open, so the layout the test
+    // clicks is the layout the face drew — target and all.
+    let target = panel.effect_picker.expect("the card is open");
+    let rows = ui::effect_picker::picker_rows(
+        ui::effect_picker::picker_rect(upper_band(), 1.0, target),
+        1.0,
+        target,
+    );
     common::click_in(
         &ctx,
         design_screen(),
@@ -1255,8 +1261,12 @@ fn the_effect_pickers_close_key_puts_it_away() {
         }),
         ..PanelState::default()
     };
-    let rows =
-        ui::effect_picker::picker_rows(ui::effect_picker::picker_rect(upper_band(), 1.0), 1.0);
+    let target = panel.effect_picker.expect("the card is open");
+    let rows = ui::effect_picker::picker_rows(
+        ui::effect_picker::picker_rect(upper_band(), 1.0, target),
+        1.0,
+        target,
+    );
     common::click_in(
         &ctx,
         design_screen(),
@@ -1362,8 +1372,12 @@ fn the_effect_pickers_rows_say_what_each_kind_is() {
         }),
         ..PanelState::default()
     };
-    let rows =
-        ui::effect_picker::picker_rows(ui::effect_picker::picker_rect(upper_band(), 1.0), 1.0);
+    let target = panel.effect_picker.expect("the card is open");
+    let rows = ui::effect_picker::picker_rows(
+        ui::effect_picker::picker_rect(upper_band(), 1.0, target),
+        1.0,
+        target,
+    );
     let tip = tip_at(&ctx, &mut panel, &shared, rows.kinds[1].center());
     assert!(
         tip.starts_with("EFFECT KIND"),
@@ -1554,12 +1568,16 @@ fn the_effect_picker_lands_inside_the_smallest_window() {
     );
     let s = ui::layout::scale(small);
     let areas = layout::mixer_areas(layout::layout(small).knobs.area);
-    let card = ui::effect_picker::picker_rect(areas.band, s);
+    let target = ui::SlotTarget {
+        slot: 0,
+        global: false,
+    };
+    let card = ui::effect_picker::picker_rect(areas.band, s, target);
     assert!(
         small.contains_rect(card),
         "the card must fit the window it draws in: {card:?} in {small:?}"
     );
-    let rows = ui::effect_picker::picker_rows(card, s);
+    let rows = ui::effect_picker::picker_rows(card, s, target);
     assert_eq!(rows.kinds.len(), EffectKind::ALL.len());
     for row in &rows.kinds {
         assert!(
@@ -1567,5 +1585,238 @@ fn the_effect_picker_lands_inside_the_smallest_window() {
             "every row must be inside the card and tall enough to hit: {row:?}"
         );
     }
+    let routing = rows.routing.expect("a track row's card has a routing key");
+    assert!(
+        card.contains_rect(routing) && routing.height() > 4.0,
+        "the routing key must fit the card and be tall enough to hit: {routing:?}"
+    );
     assert!(card.contains_rect(rows.close), "and so must CLOSE");
+
+    // The rack's card has one row less and no routing key, so it fits with room to spare: the rack's two slots have no channel.
+    let rack = ui::SlotTarget {
+        slot: 1,
+        global: true,
+    };
+    let rack_card = ui::effect_picker::picker_rect(areas.band, s, rack);
+    assert!(small.contains_rect(rack_card), "{rack_card:?}");
+    assert!(
+        rack_card.height() < card.height(),
+        "a card with no routing key is one row shorter: {rack_card:?} against {card:?}"
+    );
+    assert!(
+        ui::effect_picker::picker_rows(rack_card, s, rack)
+            .routing
+            .is_none(),
+        "and offers no key to click"
+    );
+}
+
+#[test]
+fn the_pickers_routing_key_toggles_and_keeps_the_card_up() {
+    // A routing is a mode, not an answer: the card stays up so the player watches the row behind it change, and the slot keeps
+    // its three knobs and its two keys either way.
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let target = ui::SlotTarget {
+        slot: 0,
+        global: false,
+    };
+    let mut panel = PanelState {
+        mixer: true,
+        states: vec![Arc::clone(&shared)],
+        effect_picker: Some(target),
+        ..PanelState::default()
+    };
+    let rows = ui::effect_picker::picker_rows(
+        ui::effect_picker::picker_rect(upper_band(), 1.0, target),
+        1.0,
+        target,
+    );
+    let key = rows.routing.expect("a track row's card has one");
+    assert_eq!(
+        shared.slots[0].routing(),
+        Routing::Send,
+        "a slot nobody has touched sends"
+    );
+
+    common::click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        key.center(),
+        Modifiers::NONE,
+    );
+    assert_eq!(
+        shared.slots[0].routing(),
+        Routing::Insert,
+        "the key writes the slot it is about"
+    );
+    assert_eq!(
+        panel.effect_picker,
+        Some(target),
+        "and the card stays up: a routing is a mode, not an answer"
+    );
+
+    // And back again. The rects do not move between the two clicks — the card's height is a function of the target, not of the
+    // routing — so the same centre is the same key.
+    common::click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        key.center(),
+        Modifiers::NONE,
+    );
+    assert_eq!(shared.slots[0].routing(), Routing::Send);
+}
+
+#[test]
+fn the_global_rows_card_offers_no_routing() {
+    // The rack's two slots are fed at the master and have no channel: the card says so by not offering a key that could do nothing.
+    // The second slot, so this is not the first slot's answer leaking to the other row.
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let target = ui::SlotTarget {
+        slot: 1,
+        global: true,
+    };
+    let mut panel = PanelState {
+        mixer: true,
+        states: vec![Arc::clone(&shared)],
+        effect_picker: Some(target),
+        ..PanelState::default()
+    };
+    let rows = ui::effect_picker::picker_rows(
+        ui::effect_picker::picker_rect(upper_band(), 1.0, target),
+        1.0,
+        target,
+    );
+    assert!(rows.routing.is_none(), "the rack cannot insert");
+    // A click where a track's card would have its key writes nothing: the key is not there to be hit.
+    let track = ui::SlotTarget {
+        slot: 1,
+        global: false,
+    };
+    let rack_card = ui::effect_picker::picker_rect(upper_band(), 1.0, target);
+    let at = |target: ui::SlotTarget| {
+        ui::effect_picker::picker_rows(
+            ui::effect_picker::picker_rect(upper_band(), 1.0, target),
+            1.0,
+            target,
+        )
+    };
+    let _ = rack_card;
+    let track_key = at(track).routing.expect("the track's card has one");
+    common::click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        track_key.center(),
+        Modifiers::NONE,
+    );
+    assert_eq!(
+        panel.global.slots[1].routing(),
+        Routing::Send,
+        "and a click in the rack card's dead space writes no routing"
+    );
+    assert_eq!(shared.slots[1].routing(), Routing::Send);
+}
+
+#[test]
+fn the_heading_says_when_a_slot_is_inserted() {
+    // The mode is one click away in the card, so the heading prints it: `ACID 1 (INSERT)` on the inserted slot's column, and never
+    // on the EQ's — that column is handed the same name and is not routed — and never on the rack's row.
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = PanelState {
+        mixer: true,
+        states: vec![Arc::clone(&shared)],
+        ..PanelState::default()
+    };
+    panel.strip.cells = vec![ui::strip::StripCell {
+        name: "ACID 1".to_string(),
+        kind: acid_app::device::DeviceKind::Acid,
+        number: 0,
+        scheme: acid_app::device::Scheme::Black,
+        running: false,
+        muted: false,
+    }];
+    let sent = painted_text(&run_frame(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        vec![],
+    ));
+    assert!(
+        sent.iter().any(|line| line == "ACID 1"),
+        "the strip's own name: {sent:?}"
+    );
+    assert!(
+        !sent.iter().any(|line| line.contains("INSERT")),
+        "and no mode while the slot sends: {sent:?}"
+    );
+
+    shared.slots[0].set_routing(Routing::Insert);
+    let inserted = painted_text(&run_frame(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        vec![],
+    ));
+    assert_eq!(
+        inserted
+            .iter()
+            .filter(|line| *line == "ACID 1 (INSERT)")
+            .count(),
+        1,
+        "the inserted slot's column says so, and only it: {inserted:?}"
+    );
+    assert!(
+        inserted.iter().any(|line| line == "ACID 1"),
+        "the EQ's heading keeps the plain name: {inserted:?}"
+    );
+}
+
+#[test]
+fn the_send_knob_says_what_it_is_for_its_slot() {
+    // The knob's meaning depends on its slot's routing, so its words have to say which reading is live. `GLB1` never does: the
+    // rack's slots have no channel to be inserted into.
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = PanelState {
+        mixer: true,
+        states: vec![Arc::clone(&shared)],
+        ..PanelState::default()
+    };
+    let rects = &ui::mixer_panel::strip_rects(strips_area(), 1)[0];
+    let sent = tip_at(&ctx, &mut panel, &shared, rects.verb.center());
+    assert!(sent.contains("TRK1"), "the send's own words: {sent:?}");
+    assert!(
+        !sent.contains("Inserted"),
+        "and nothing about a mix while it sends: {sent:?}"
+    );
+
+    shared.slots[0].set_routing(Routing::Insert);
+    let inserted = tip_at(&ctx, &mut panel, &shared, rects.verb.center());
+    assert!(
+        inserted.contains("Inserted"),
+        "the knob is this slot's mix now: {inserted:?}"
+    );
+    assert!(
+        inserted.contains("mix"),
+        "and it says so in the player's word: {inserted:?}"
+    );
+
+    // The rack's send reads the same whatever the rack's slot says, because the rack's slot cannot go anywhere.
+    panel.global.slots[0].set_routing(Routing::Insert);
+    let rack = tip_at(&ctx, &mut panel, &shared, rects.verb_global.center());
+    assert!(rack.contains("GLB1"), "{rack:?}");
+    assert!(
+        !rack.contains("Inserted"),
+        "the rack has no channel, so its send is only ever a send: {rack:?}"
+    );
 }

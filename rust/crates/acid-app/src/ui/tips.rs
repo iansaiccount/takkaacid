@@ -198,6 +198,9 @@ catalogue! {
     KitsImport => Tip { title: "IMPORT KIT", what: "Copies a kit folder from your own disk into the library and loads it.", shortcut: None },
     PickerKind => Tip { title: "DEVICE KIND", what: "One kind per row: adds a machine of that kind to the rack, up to four.", shortcut: None },
     EffectKind => Tip { title: "EFFECT KIND", what: "One row per effect. Picking a row makes this slot that effect and the slot keeps its three knob positions; the effect it was holding is cut, tail and all.", shortcut: None },
+    /// The picker's routing key: where a slot's sound goes. A track row's card has one; the rack's has none, because the rack's
+    /// two slots are fed at the master and have no channel to sit in.
+    Routing => Tip { title: "ROUTING", what: "Where this slot sits. SEND runs it beside the channel: the knob is how much of the strip goes into a fully wet effect, returned at the master. INSERT puts it in the channel after the EQ and before the mute, so the fader rides it and the knob becomes its wet/dry mix. The rack's two slots only ever send.", shortcut: None },
     /// The device card's `DUPLICATE`: a second machine of the one the card is about, placed last under a name the rack makes
     /// distinct.
     DeviceDuplicate => Tip { title: "DUPLICATE", what: "A second machine of this one: the same bank, patch, kit, colour, routing and learned controllers, placed last under a name the rack makes distinct. Four machines is the limit.", shortcut: None },

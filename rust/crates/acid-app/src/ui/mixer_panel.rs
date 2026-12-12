@@ -29,6 +29,7 @@ use std::sync::atomic::Ordering;
 use eframe::egui::Painter;
 use eframe::egui::{self, Align2, FontId, Pos2, Rect, Sense, Stroke, Vec2};
 
+use crate::effects::Routing;
 use crate::state::SharedState;
 
 use super::layout::{self, MixerAreas};
@@ -335,12 +336,15 @@ fn draw_band(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, scale: f32, 
                 let rack_slot = &rack.slots[slot];
                 let track_kind = track_slot.kind();
                 let rack_kind = rack_slot.kind();
+                // The track row names its strip, and says when the slot it heads sits in the channel. Only a slot column asks:
+                // the EQ's heading is handed the plain name and is not routed, so it never prints a marker.
+                let track_named = headed_name(&name, track_slot.routing());
                 draw_row_heading(
                     ui,
                     Row::Track,
                     track_kind.label(),
                     &rects[0],
-                    &name,
+                    &track_named,
                     scale,
                     palette,
                 );
@@ -515,6 +519,19 @@ impl DelayParams for SlotRow<'_> {
     }
     fn set_ping(&self, ping: bool) {
         self.0.set_switch(1, ping);
+    }
+}
+
+/// The track row's second line where a slot's mode belongs: the strip's name while the slot sends, and `ACID 1 (INSERT)` while it
+/// sits in the channel.
+///
+/// Only a slot column asks. The `EQ` column is handed the same name and is not routed, so it prints the name alone and can never
+/// wear a mode it does not have — which is why the marker is decided here rather than read back off the name. `text::fit` still
+/// guards a name plus marker that overruns the heading.
+fn headed_name(name: &str, routing: Routing) -> String {
+    match routing {
+        Routing::Send => name.to_string(),
+        Routing::Insert => format!("{name} (INSERT)"),
     }
 }
 
@@ -845,6 +862,7 @@ fn draw_plain_row(
                 index,
             },
             control,
+            None,
             scale,
             palette,
         );
@@ -899,6 +917,7 @@ fn draw_delay_row(
                 catalogue,
             },
             control,
+            None,
             scale,
             palette,
         );
@@ -972,6 +991,7 @@ fn draw_eq_row(
             band.label(),
             &mut EqCell { params, band },
             control,
+            None,
             scale,
             palette,
         );
@@ -1036,6 +1056,7 @@ fn draw_verb_row(
             crate::effects::EffectKind::Reverb.knobs()[index],
             &mut VerbCell { params, knob },
             control,
+            None,
             scale,
             palette,
         );
@@ -1126,16 +1147,29 @@ fn draw_strip(
         "PAN",
         &mut PanCell { shared },
         tips::Control::MixPan,
+        None,
         scale,
         palette,
     );
     // The four sends, one narrow cell each: `TRK1` and `TRK2` go into the strip's own two slots, `GLB1` and `GLB2` into the
     // rack's. All four are taken at the strip's one `PRE`/`POST` pair, so a fader move can leave them where they are and a mute
     // always takes them. A caption names a slot, never a kind, so choosing a different effect never renames a send.
+    // What a send means depends on its slot's routing, so the two track sends add a line when their slot is inserted: the same
+    // knob is then the slot's wet/dry mix. `GLB1`/`GLB2` never do — the rack's two slots have no channel.
+    let inserted_line = |routing: Routing, which: &str| -> Option<String> {
+        match routing {
+            // The tip's own sentence already says what a send is, so a sent slot leaves it alone.
+            Routing::Send => None,
+            Routing::Insert => Some(format!(
+                "Inserted: the mix of this strip's {which} slot. Left is dry, right is the slot alone."
+            )),
+        }
+    };
     let mut send_knob = |caption: &str,
                          id: &'static str,
                          cell: &crate::state::AtomicF32,
                          control: tips::Control,
+                         detail: Option<&str>,
                          rect: Rect| {
         knob_cell(
             ui,
@@ -1145,6 +1179,7 @@ fn draw_strip(
             caption,
             &mut SendCell { cell },
             control,
+            detail,
             scale,
             palette,
         );
@@ -1155,6 +1190,7 @@ fn draw_strip(
         "mix-verb",
         &shared.sends[0],
         tips::Control::MixVerbSend,
+        inserted_line(shared.slots[0].routing(), "first").as_deref(),
         rects.verb,
     );
     send_knob(
@@ -1162,6 +1198,7 @@ fn draw_strip(
         "mix-global",
         &shared.global_sends[0],
         tips::Control::MixGlobalSend,
+        None,
         rects.verb_global,
     );
     send_knob(
@@ -1169,6 +1206,7 @@ fn draw_strip(
         "mix-delay",
         &shared.sends[1],
         tips::Control::MixSendDelay,
+        inserted_line(shared.slots[1].routing(), "second").as_deref(),
         rects.delay,
     );
     send_knob(
@@ -1176,6 +1214,7 @@ fn draw_strip(
         "mix-gdelay",
         &shared.global_sends[1],
         tips::Control::MixSendDelayGlobal,
+        None,
         rects.delay_global,
     );
     // `PRE` and `POST` are one switch drawn twice: clicking either writes `sends_pre`, and the pair lights the one this
@@ -1450,6 +1489,9 @@ fn knob_cell(
     label: &str,
     source: &mut dyn KnobSource,
     control: tips::Control,
+    // One line the catalogue cannot write: what *this* knob does here, where the surface knows something the tip does not — a
+    // send's second reading while its slot is inserted. `None` everywhere the `what` already says it.
+    detail: Option<&str>,
     scale: f32,
     palette: Palette,
 ) {
@@ -1492,7 +1534,7 @@ fn knob_cell(
         FontId::monospace(9.0 * scale),
         palette.silkscreen,
     );
-    tips::hover(&response, state.help(), control);
+    tips::hover_with(&response, state.help(), control, detail);
 }
 
 /// The master column: the output meter and the master fader — the control the wishlist had been holding a place for.
