@@ -528,3 +528,9 @@ fn the_sixteen_are_named_and_distinct() { /* names are ASCII, distinct, and the 
   - Deferred to Task 3, where the caller is: `age()` (Task 3's Interfaces already give the machine `ages: [u64; VOICES]`, so a
     counter on the voice would be the same fact twice) and the loop region (a `Zone.looped` fact — no constructor in Task 1's
     Interfaces can express one). Cost if wrong: Task 3 widens the private `Source`, which it touches anyway.
+- **Task 2 — the LFO. Done.** `acid-core/src/lfo.rs`: `Shape` and `Dest` are catalogues with `ALL` and a derived `index()`,
+  `Dest::amount(knob)` is the one home of the four depth numbers (±12 semitones, ±4 octaves, ±0.5 gain, ±1 pan), and `Lfo`
+  carries a free-running phase with `new`/`set`/`advance`/`value`. `tests/lfo.rs` pins all four shapes inside `-1.0..=1.0` and
+  reaching both ends, the sine's two zero crossings a cycle, the rate as `param::lfo_rate_hz` at both ends of the travel, and the
+  depth law at zero, half, full and past both ends of the knob. `chorus`/`phaser` keep their own inline phases — out of this
+  round, and their sound is pinned by their own tests; the ruling and its cost are in the ledger.

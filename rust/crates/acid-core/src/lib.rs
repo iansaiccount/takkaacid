@@ -12,6 +12,7 @@ pub mod envelope;
 pub mod eq;
 pub mod factory;
 pub mod filter;
+pub mod lfo;
 pub mod limiter;
 pub mod oscillator;
 pub mod param;
