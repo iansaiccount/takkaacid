@@ -121,6 +121,39 @@ impl Dest {
     }
 }
 
+/// One LFO's four knobs, as a machine re-states them.
+///
+/// A machine holds two of these and pushes them into its [`Lfo`]s; the face and the save file carry the same four numbers.
+/// It is a struct rather than four arguments so a re-statement at every block cannot swap two of them.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub struct Setting {
+    /// The `RATE` knob, `0.0..=1.0`, mapped by [`crate::param::lfo_rate_hz`].
+    pub rate: f32,
+    pub shape: Shape,
+    pub dest: Dest,
+    /// The `DEPTH` knob, `0.0..=1.0`, mapped by [`Dest::amount`].
+    pub depth: f32,
+}
+
+impl Default for Setting {
+    /// Flat: the sine, routed to the amp, at no depth — so a machine that has never been given settings is not modulated.
+    fn default() -> Self {
+        Self {
+            rate: 0.0,
+            shape: Shape::Sine,
+            dest: Dest::Amp,
+            depth: 0.0,
+        }
+    }
+}
+
+impl Setting {
+    /// Point an `lfo` at these settings.
+    pub fn apply_to(&self, lfo: &mut Lfo) {
+        lfo.set(self.rate, self.shape, self.dest, self.depth);
+    }
+}
+
 pub struct Lfo {
     sample_rate: f32,
     /// `0.0..1.0`, advanced by `step` per sample. Always wrapped, so a long run cannot lose precision to a big number.
@@ -171,14 +204,20 @@ impl Lfo {
     /// before the filter and amp after it, and one of the four destinations is the mixer's rather than the machine's.
     pub fn advance(&mut self, out: &mut [f32]) {
         for slot in out.iter_mut() {
-            let value = self.shape.at(self.phase);
-            self.value = value;
-            *slot = value;
-            self.phase += self.step;
-            if self.phase >= 1.0 {
-                self.phase -= 1.0;
-            }
+            *slot = self.tick();
         }
+    }
+
+    /// One sample of the LFO: the value at the current phase, then the phase moves on. The per-sample entry a machine uses
+    /// when its voices are summed sample by sample.
+    pub fn tick(&mut self) -> f32 {
+        let value = self.shape.at(self.phase);
+        self.value = value;
+        self.phase += self.step;
+        if self.phase >= 1.0 {
+            self.phase -= 1.0;
+        }
+        value
     }
 
     /// The value at the current phase, `-1.0..=1.0`.

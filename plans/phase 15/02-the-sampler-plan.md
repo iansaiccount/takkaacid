@@ -534,3 +534,15 @@ fn the_sixteen_are_named_and_distinct() { /* names are ASCII, distinct, and the 
   reaching both ends, the sine's two zero crossings a cycle, the rate as `param::lfo_rate_hz` at both ends of the travel, and the
   depth law at zero, half, full and past both ends of the knob. `chorus`/`phaser` keep their own inline phases — out of this
   round, and their sound is pinned by their own tests; the ruling and its cost are in the ledger.
+- **Task 3 — the sampler machine. Done.** `acid-core/src/sampler.rs`: `Zone`/`Patch`/`Tone`, a ten-voice `SamplerMachine` that is the
+  `Performer` (stealing the lowest level, then the oldest; a released voice returning to the pool), and `Sampler` = the 303's `Sequencer` +
+  that machine. `tests/sampler.rs` has 14 tests: which zone a key reaches and what ratio its root gives it, a key in a gap being silent, a
+  looped zone holding a note past the end of its file, both stealing tie-breaks, a release returning the pool, a slide bending the tape, the
+  sequence taking and releasing voices, all four LFO destinations (pitch, cutoff, amp, and `pan` pinned as the mixer's no-op), and the
+  machine's six tone knobs landing on every held voice. Rulings, in the ledger with their costs: `Tone` is a named struct rather than the
+  plan's `[f32; 6]` (a positional array would be a second hand-kept list against Task 7's `SamplerKnob`, across a crate boundary); the
+  `Performer` impl is the machine's, as `Drums` does it; `Zone.looped` wraps the whole file because a `bool` carries no loop region, so
+  Task 8 must pick loop points at a zero crossing; `ZONE` has no engine reader yet (a key outside the map is silent, per the plan) and its
+  audition is Task 7's; `Dest::Pan` is the mixer's and `Sampler::pan()` exposes it for Task 5. **A bug the tests caught:** re-stating the
+  tone every block used to restart the glide, so a slide jumped to its destination at the first block boundary — `Voice::set_tuning_semitones`
+  now returns early on an unchanged value, and `a_slide_survives_the_settings_being_re_stated_every_block` is the test that failed first.

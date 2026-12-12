@@ -20,6 +20,7 @@ pub mod pattern;
 pub mod phaser;
 pub mod pitch;
 pub mod reverb;
+pub mod sampler;
 pub mod sequencer;
 pub mod shaper;
 pub mod timing;
