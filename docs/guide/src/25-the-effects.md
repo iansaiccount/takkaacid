@@ -6,7 +6,7 @@ Under the channel strips is the **effects band**, and it is three columns wide. 
 strip's **`EQ`**. Each column has two rows — the **selected track's**, over the **rack's** — so four slot instances and both EQs
 are visible at once, and nothing is hidden behind a page.
 
-A slot is a **place**, not an effect: it holds one of six kinds, and you choose which. That is what keeps the band the same size
+A slot is a **place**, not an effect: it holds one of seven kinds, and you choose which. That is what keeps the band the same size
 whatever you pick — every kind is three knobs and an `ON`, and at most two keys — so choosing a different effect redraws the
 captions rather than moving the console.
 
@@ -35,7 +35,7 @@ into the channel comes back at the insert's mix rather than being cut, and nothi
 
 Hovering a heading explains the door and names the kind that row holds; hovering a knob explains what that kind's knobs do.
 
-## The six kinds
+## The seven kinds
 
 | Kind | What it is | Its three knobs | Under the heading |
 |---|---|---|---|
@@ -45,6 +45,7 @@ Hovering a heading explains the door and names the kind that row holds; hovering
 | `DRIVE` | a wave-shaper: parallel dirt under the dry when sent, the channel itself when inserted | `DRIVE`, `TONE`, `BIAS` | — |
 | `PHASER` | four swept notches: the chorus's swooshing counterpart | `RATE`, `DEPTH`, `FDBK` | — |
 | `CRUSH` | a defect by design: fewer bits and a slower sample rate | `BITS`, `RATE`, `TONE` | — |
+| `COMPRESSOR` | a level controller that can listen to another track | `THRESH`, `RATIO`, `RELEASE` | `FAST`/`SLOW`, `SC` |
 
 Every kind is **wet**: there is no dry signal inside the effect to blend it against, so the mix is made outside it. Where that
 happens is the slot's **routing** — `SEND`, beside the channel, or `INSERT`, in it — and [`SEND` and `INSERT`](#send-and-insert)
@@ -163,6 +164,60 @@ Deliberately ugly, and the one effect in the catalogue that is a defect by desig
 | `TONE` | a filter after both, for the cases where the fizz is the point but the hiss is not |
 
 The hold is what turns a quantiser's noise into aliasing, and it is the one the delay's feedback loves.
+
+### `COMPRESSOR`
+
+A level controller, and the one kind whose detector can listen somewhere else: it turns the slot down when **another track** is loud,
+which is what makes a bass duck under a kick without anyone riding a fader.
+
+| Knob | What it does |
+|---|---|
+| `THRESH` | where it starts: 0 dB at the left, which nothing reaches, down to -48 dB at the right, which everything does |
+| `RATIO` | how far it leans once it is over: 1:1 is nothing at all, 20:1 is nearly a limiter |
+| `RELEASE` | how long it takes to let go, from 30 ms — a grip — to a second, a slow breath |
+| `FAST` | the attack: `FAST` catches a transient in 5 ms, `SLOW` in 35 and lets the front of a note through |
+| `SC` | which track the detector hears. `SELF` (the key dark) is the slot's own sound; lit is another track |
+| `ON` | whether it works at all |
+
+There is **no makeup knob**, and that is deliberate: in `SEND` the slot's knob is how much of the compressed sound you want back, and
+in `INSERT` it is the wet/dry mix, so the level is already in your hand. The slot's own placement is the makeup.
+
+The contrast is a ratio and not a colour: a `RATIO` of 1:1 and a `THRESH` at the left are both "not working", so the knobs read as
+numbers rather than as a taste.
+
+Switch `ON` off and it is a **bypass**: the engine clears, and the slot is itself at once, with no gain step left behind — a
+compressor's gain is a state, so the engine's `clear` zeroes it rather than letting the last few decibels of reduction ring on.
+
+### The key: `SC`
+
+The second key is a **door and a light**. A click opens a `SIDECHAIN` card listing **`SELF`** and every other track by name; a row is
+the answer — the slot is keyed by that track, the card closes, and the key's tip says `Keyed from ACID 2.`
+
+![The sidechain card: SELF and the other tracks, with the one the slot listens to lit](img/sidechain-card.png)
+
+`SELF` is the key **dark**, and it is what a fresh compressor has: the slot listens to its own input, which is an ordinary
+compressor. A track that is keyed by another is the other thing — its own sound decides nothing, and it goes quiet when the key
+plays. That is a ducker, and it is the point of the card.
+
+**What the detector hears** is the key track's output **after its fader and after its mute, before its pan** — so pulling the key's
+fader down makes the ducker let go, and muting the key is not a trigger. It is one block old, which is under a millisecond and
+inaudible next to the attack you chose.
+
+Only the **compressor** reads a key. Every other kind has the same two key slots — a slot is the same shape whatever it holds — but
+their second key is nothing, so a kind change keeps the source and stops using it: pick `REVERB` in a keyed slot and it sounds like
+a `REVERB`; pick `COMPRESSOR` back and the track is still the key, exactly as the knobs come back.
+
+**A key is a track, not a position.** The source is stored by the track's **device number**, which never moves when a machine is
+dragged or removed-and-readded, so a reorder leaves the ducker listening to the same machine. When the track that keyed it is
+**removed**, the slot falls back to `SELF` — in the session at once and in the next save — because a hidden setting pointing at a
+machine that is gone would be a compressor that ducked to nothing. The key is a light, and it goes out with the track.
+
+A `GLOBAL` slot can be keyed too, and its list is every track: the rack has no track of its own to leave out. The rack's own slots
+are fed by every strip's global send, so a rack compressor keyed by the kick ducks the whole console's send.
+
+A compressor works **either way**: `SEND` puts the compressed sound beside the channel and the knob decides how much comes back;
+`INSERT` puts it in the channel and the knob is the wet/dry mix. A keyed insert is a ducked strip — the usual way to build the
+pumping bass.
 
 ## `SEND` and `INSERT`
 

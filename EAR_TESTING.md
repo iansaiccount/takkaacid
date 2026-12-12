@@ -345,6 +345,44 @@ before the mute. The channel order is pinned by `tests/mixer.rs` (`the_insert_si
    nothing else.
 10. **A saved routing comes back.** Insert a slot, save, quit and reopen. The heading reads `ACID 1 (INSERT)`, the key is lit, and the
     sound is where you left it. A song written before this round opens sending.
+## The compressor: does a ducker duck, and only when it should?
+
+Phase 14 added a seventh kind, `COMPRESSOR` — `THRESH`, `RATIO`, `RELEASE`, the `FAST`/`SLOW` attack key — and gave it one extra:
+`SC` opens a card that picks **which track the detector listens to**. `SELF` (the key dark) is its own sound; any other row makes it a
+ducker. The threshold curve, the one-block key delay and the fallback to `SELF` when a keying track is removed are pinned by
+`acid-core/tests/compressor.rs` and `tests/mixer.rs` (`a_keyed_compressor_ducks_when_the_key_plays`, `the_key_follows_its_sources_fader`,
+`the_key_stops_with_its_sources_mute`, `a_removed_source_falls_back_to_the_compressor_itself`); what follows is what only ears settle.
+
+1. **A fresh slot is an ordinary compressor.** Put `COMPRESSOR` in a track's slot, leave `SC` dark, and play that track. With `THRESH`
+   near the right and `RATIO` past half, the sound should go flat and stay put — squashed, not distorted. `FAST` should catch the
+   front of each note; `SLOW` should let the attack through and then clamp the body. If the two attacks sound the same, the 5 and 35 ms
+   are not reaching the detector.
+2. **`RELEASE` is a time, not a level.** From a gripped setting, sweep `RELEASE` right while the track plays a repetitive line. The
+   sound should *breathe* out at the bottom of each note, slower and slower, without changing how hard it clamps at the top.
+3. **The key is what ducks.** With the track playing a held note, open `SC` and pick another track; press that other track's pad (or
+   let its pattern run). The first track should **duck** — audibly, in time with the key, and to nothing at all at a high `RATIO`.
+   Dark the key again and the ducking must stop, with the slot back to listening to itself.
+4. **The key follows its fader, and dies with its mute.** With the ducker working, pull the **key** track's fader down: the ducking
+   should ease off as the key gets quieter, and at the bottom there should be none. Now `MUTE` the key track instead: the ducking must
+   go **at once** — a muted track is nothing, and it cannot be the loudest thing in a detector.
+5. **The key is a track, not a slot.** Key one track by another, then **drag the keying track to a different position** in the strip.
+   The ducking must be unchanged: the source is a machine's number, not its place in the rack.
+6. **Removing the key puts the light out.** With the ducker working, remove the keying track from its card. The `SC` key must go
+   **out** and the slot must fall back to its own sound on the same block — no silent strip that a hidden setting is holding down.
+7. **A key is one block old.** Two tracks, one ducking the other, both playing the same bar. The ducking should sit *inside* the beat
+   where you put it, with no audible lag — one block at 48 kHz is about 5 ms, which is a transient's worth of smear and not a groove's.
+8. **It works sent and inserted.** Set the ducker's slot to `SEND` with `TRK1` up: the compressed sound sits beside the channel and
+   the knob decides how much comes back. Switch the same slot to `INSERT`: the strip itself is ducked, and the knob is the wet/dry
+   mix. Both should duck; the difference is where the compressed sound lands.
+9. **A key is kept across a kind change.** Key a slot, pick `REVERB` in it, listen (a room, no ducking), then pick `COMPRESSOR` again:
+   the same track is still the key and the `SC` light comes back with it. The knobs keep their positions too — that is the same rule
+   every kind change has.
+10. **The card fits, and answers once.** At 0.65× — the smallest face the panel draws — `SC`, the card's rows and `CLOSE` must all be
+    reachable, and the two title lines must not run into `SELF`. Picking a row must close the card, and `Escape` must give the card up
+    before the console.
+11. **A saved key comes back.** Key a slot by another track, save, quit and reopen. The `SC` key is lit, the tip names the same track,
+    and the sound ducks where it did. A session saved before this round opens with every slot on `SELF`, which is what it was.
+
 ## Adding or changing a take
 
 `rust/crates/acid-core/examples/earcheck.rs` holds a `takes()` list. Each entry is a name, a one-line

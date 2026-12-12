@@ -111,6 +111,7 @@ gone_re 'PRE. is the one that keeps the strip feeding it' "the guide says PRE su
 # own sentence was scoped in the same round: an inserted slot is fed before the mute, so "it feeds nothing" is now "nothing to its sends".
 gone_re 'send knob \*is\* the mix' "the guide says a send knob is only ever a mix"
 gone_re 'every kind is wet: its send knob' "the guide gives a slot one reading again"
+gone_re 'six kinds' "the guide counts the kinds short again"
 for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RETRY' '--midi-map' \
             'Ctrl+1' 'F3' 'COLOUR' 'DUPLICATE' 'drag a cell' 'moves it in the rack' 'Ctrl+C' 'four machines' 'VINYL NOIR' \
             'every machine in the rack' 'theme is saved with the device' 'unmuted, running forwards and in tune' \
@@ -150,6 +151,9 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             'a fader at zero is **silence**' '`ON` off is a bypass, not silence' \
             'A routing change does not' 'two slots only ever send' \
             'the same knob is its **wet/dry mix**' 'its routing' \
+            'COMPRESSOR' 'THRESH' 'RATIO' 'RELEASE' 'FAST' 'SLOW' 'SC' 'SIDECHAIN' 'SELF' \
+            'no makeup knob' 'A key is a track, not a position' 'Keyed from ACID 2.' 'falls back to `SELF`' \
+            '`GLOBAL` slot can be keyed too' 'the seven kinds one by one' \
             'send shut, every pan centred and the master at unity'; do
   grep -rqF -- "$word" src || { echo "the guide never says: $word"; exit 1; }
 done

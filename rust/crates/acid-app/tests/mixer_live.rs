@@ -2115,5 +2115,12 @@ fn the_sidechain_card_fits_the_smallest_window() {
             "every row must be inside the card and tall enough to hit: {row:?}"
         );
     }
+    // Two title lines — `SIDECHAIN` and the slot's name — stand above the first row, and at an 18 px title the subtitle's
+    // descenders ran under it. The clearance is what a reader sees: a 13 pt line, a 10 pt line and the padding between them.
+    let clearance = rows.sources[0].top() - card.top();
+    assert!(
+        clearance >= 36.0 * s,
+        "the two title lines need room above the first row, not {clearance}"
+    );
     assert!(card.contains_rect(rows.close), "and so must CLOSE");
 }

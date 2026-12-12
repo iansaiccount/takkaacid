@@ -16,7 +16,9 @@ use super::{PanelState, SlotTarget, modal, text, theme, tips, transport};
 const PADDING: f32 = 12.0;
 const ROW: f32 = 22.0;
 const GAP: f32 = 2.0;
-const TITLE: f32 = 18.0;
+/// Room for **two** title lines — `SIDECHAIN` at 13 and the slot's name at 10 — which is why it is taller than the effect
+/// picker's one-line title. At 18 the subtitle's descenders ran under the first row.
+const TITLE: f32 = 28.0;
 /// The card is as wide as the effect picker's narrowest, so a track's name has room to be read.
 const WIDTH: f32 = 0.28;
 const MIN_WIDTH: f32 = 260.0;

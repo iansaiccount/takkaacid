@@ -165,13 +165,19 @@ right wall prints **`MASTER`** over its meter and its fader. The band is two eff
 
 **The band's rows.** Each slot column prints `TRACK <KIND>` over `GLOBAL <KIND>`, with the selected strip's name under the track
 row's heading, and an inserted slot's says so: `ACID 1 (INSERT)`. Whatever kind a slot holds prints its three captions and its `ON` / `OFF` key — the delay adds **`FREE`** /
-**`SYNC`** and **`PING`** — and the `EQ` column prints **`TRACK EQ`** and **`GLOBAL EQ`** with **`LOW`**, **`MID`**, **`HIGH`**
-and **`ON`** / **`OFF`**. Hovering a heading says what the picker behind it opens and names the kind that row holds; every
-control explains itself on hover ([`24-the-mixer`](24-the-mixer.md), [`25-the-effects`](25-the-effects.md)).
+**`SYNC`** and **`PING`**, the compressor adds **`FAST`** / **`SLOW`** and **`SC`** — and the `EQ` column prints **`TRACK EQ`** and
+**`GLOBAL EQ`** with **`LOW`**, **`MID`**, **`HIGH`** and **`ON`** / **`OFF`**. Hovering a heading says what the picker behind it opens
+and names the kind that row holds; hovering `SC` says which track keys the slot; every control explains itself on hover
+([`24-the-mixer`](24-the-mixer.md), [`25-the-effects`](25-the-effects.md)).
 
 **The effect picker.** `TRACK EFFECT 1` or `GLOBAL EFFECT 2` over one row per kind — `REVERB`, `DELAY`, `CHORUS`, `DRIVE`,
-`PHASER`, `CRUSH` — with the slot's current kind lit, then the routing key — `SEND` plain or `INSERT` lit, and no key at all on a
-`GLOBAL` row — and `CLOSE`. A row's hint names the kind and what its knobs do; the routing key's says what a click would make it.
+`PHASER`, `CRUSH`, `COMPRESSOR` — with the slot's current kind lit, then the routing key — `SEND` plain or `INSERT` lit, and no key
+at all on a `GLOBAL` row — and `CLOSE`. A row's hint names the kind and what its knobs do; the routing key's says what a click would
+make it.
+
+**The sidechain card.** `SIDECHAIN` over `TRACK EFFECT 1` or `GLOBAL EFFECT 2`, one row per source — **`SELF`** first, then every other
+track by name, the strip the band is showing left out — with the slot's current source lit, and `CLOSE`. A row's hint says what a
+track would make the slot listen to; picking one writes it and closes the card.
 
 **The clipboard's notices**, in the same corridor as the name: `copied A1`, `pasted A1 into A2`, `the clipboard has no pattern`.
 
