@@ -2140,6 +2140,21 @@ fn the_sidechain_card_fits_the_smallest_window() {
         clearance >= 36.0 * s,
         "the two title lines need room above the first row, not {clearance}"
     );
+    // The tap's pair sits in the same row as CLOSE: both halves reachable at the smallest face, in their own cells, and never overlapping
+    // each other or the key beside them.
+    for (name, key) in [("PRE", rows.pre), ("POST", rows.post)] {
+        assert!(
+            card.contains_rect(key) && key.height() > 4.0,
+            "{name} must be inside the card and tall enough to hit: {key:?}"
+        );
+    }
+    assert!(
+        !rows.pre.intersects(rows.post) && !rows.post.intersects(rows.close),
+        "the three keys of the bottom row must not overlap: {:?} {:?} {:?}",
+        rows.pre,
+        rows.post,
+        rows.close
+    );
     assert!(card.contains_rect(rows.close), "and so must CLOSE");
 }
 
@@ -2163,5 +2178,79 @@ fn the_sc_light_goes_out_when_the_byte_does() {
     assert!(
         !plain.contains("ACID"),
         "a dark key names no track: {plain:?}"
+    );
+}
+
+#[test]
+fn the_card_writes_the_key_tap_and_stays_open() {
+    // A tap is a mode, not an answer — the picker's `SEND`/`INSERT` precedent: the key writes the byte, the card stays up, and the light
+    // behind it follows. `PRE` is the dark half, `POST` the lit one, exactly as the strip's own send pair is drawn.
+    let ctx = Context::default();
+    let (mut panel, shared) = three_track_panel(EffectKind::Compressor);
+    panel.sidechain_picker = Some(ui::SlotTarget {
+        slot: 0,
+        global: false,
+    });
+    let rows = ui::sidechain_card::picker_rows(
+        ui::sidechain_card::picker_rect(upper_band(), 1.0, 3),
+        1.0,
+        3,
+    );
+    common::click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        rows.pre.center(),
+        Modifiers::NONE,
+    );
+    assert!(shared.slots[0].key_pre(), "`PRE` writes the byte");
+    assert!(panel.sidechain_picker.is_some(), "and the card stays open");
+    assert!(panel.dirty);
+    common::click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        rows.post.center(),
+        Modifiers::NONE,
+    );
+    assert!(!shared.slots[0].key_pre(), "`POST` writes it back");
+    assert!(panel.sidechain_picker.is_some());
+}
+
+#[test]
+fn the_pre_key_is_lit_from_the_byte() {
+    // The card paints both keys and the row's `SC` tip names the tap its byte says: one byte, read by the face with nothing beside it.
+    let ctx = Context::default();
+    let (mut panel, shared) = three_track_panel(EffectKind::Compressor);
+    shared.slots[0].set_sidechain(2);
+    shared.slots[0].set_key_pre(true);
+    panel.sidechain_picker = Some(ui::SlotTarget {
+        slot: 0,
+        global: false,
+    });
+    let words = painted_text(&run_frame(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        vec![],
+    ));
+    let card: Vec<&String> = words
+        .iter()
+        .skip_while(|word| *word != "SIDECHAIN")
+        .collect();
+    assert!(card.iter().any(|word| **word == "PRE"), "{card:?}");
+    assert!(card.iter().any(|word| **word == "POST"), "{card:?}");
+    // The row's tip is read with the card put away: a card's shield is over the band, so nothing behind it is hovered — which is the
+    // panel's own rule, not a gap in the test.
+    panel.sidechain_picker = None;
+    let band = ui::mixer_panel::band_rects(upper_band());
+    let sc = band.columns[ui::mixer_panel::Column::Slot(0).index()][0].extras[1].center();
+    let tip = tip_at(&ctx, &mut panel, &shared, sc);
+    assert!(
+        tip.contains("pre-fader"),
+        "the row's tip names the tap it listens at: {tip:?}"
     );
 }

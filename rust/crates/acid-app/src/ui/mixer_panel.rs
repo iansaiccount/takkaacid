@@ -949,12 +949,18 @@ fn draw_compressor_row(
     );
     paint_key(ui.painter(), rects.extras[1], "SC", keyed, scale, palette);
     // The key is a door and a light: a click opens the sidechain card, and the tip names the track it is lit for.
+    // The tip names the track the key is lit for **and** the tap: `pre-fader` is the whole difference between a fader that lets the duck
+    // go and one that does not, so it belongs where the player looks.
+    let tap = match effect.key_pre() {
+        true => ", pre-fader",
+        false => "",
+    };
     let keyed_by = state
         .strip
         .cells
         .iter()
         .find(|cell| cell.number == effect.sidechain())
-        .map(|cell| format!("Keyed from {}.", cell.name));
+        .map(|cell| format!("Keyed from {}{tap}.", cell.name));
     tips::hover_with(
         &response,
         state.help(),
