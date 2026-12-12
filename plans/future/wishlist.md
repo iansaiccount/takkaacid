@@ -41,21 +41,6 @@ derived mute in `sync_transport`-adjacent code.
 
 ## The console
 
-### A stereo strip — an insert that keeps its width
-
-Phase 13 gave a slot a **routing**, and an inserted slot's return is **folded to mono**. That is the one thing inserts cost: a `CHORUS` or
-a `PHASER` inserted is not wide, because the console's strips are mono until their pans. Those two kinds stay better **sent**, where the
-return is stereo and the width is the point — but a player who wants a phaser *in line* and still wide cannot have both today.
-
-**What would have to move.** The strip becomes stereo from the insert onward: the machine's mono output is duplicated, each insert's return
-arrives as a stereo pair instead of a folded sum, and then **every stage downstream is re-argued** — the mute's ramp (one gain over two
-channels), the meter (one number or two?), the pan (a balance law built for a mono source), the `PRE`/`POST` tap, and all four sends, each
-of which feeds a **mono-in** engine and would have to fold the stereo tap back down before it can be sent. The rack's two slots and every
-effect in the catalogue are mono-in, so the fold would not disappear; it would move. The face barely changes and the audio path nearly all
-of it does, which is why the mono fold came first.
-
-**What it buys.** The two wide kinds in line with the channel — the only effects whose reason is a difference between the ears — and an
-insert that does not quietly change a song's image when it is switched on.
 
 ### A pre/post switch per send — the console's one asymmetry
 

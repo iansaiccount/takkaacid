@@ -275,7 +275,7 @@ the dry is still scaled by `1 - mix`. That is what a wet/dry mix *is*; the engin
 
 An inserted effect's stereo return is **folded to one channel** (`l == r`): a `CHORUS` or `PHASER` inserted is not wide. The
 console's strips are mono until their pans, and a stereo channel would re-argue the mute, the meter, the pan, the tap and all four
-sends — so the fold came first and the wide strip is a round of its own. What you give up is the width, which is why those two
+sends — so the fold came first, and a stereo strip was weighed and **dropped**: the strips stay mono until their pans. What you
 kinds are usually better **sent**: as a send their return is stereo, and the width is the point.
 
 ### The rack's two slots only ever send
