@@ -452,6 +452,9 @@ fn draw_slot_row(
                 palette,
             );
         }
+        crate::effects::EffectKind::Compressor => {
+            draw_compressor_row(ui, state, rects, effect, slot, row, control, scale, palette);
+        }
     }
 }
 
@@ -886,6 +889,83 @@ fn draw_plain_row(
         state.dirty = true;
     }
 }
+/// One row of the compressor's column: `THRESH`, `RATIO`, `RELEASE`, then the attack's mode key, the sidechain's key and `ON`.
+///
+/// The `SC` key is a **door and a light**: it is lit while a track keys this slot, and its click opens the sidechain card. It is not a
+/// `KindSwitch`, because the source lives in the slot's own byte and a second flag would be a second answer to one question.
+#[allow(clippy::too_many_arguments)]
+fn draw_compressor_row(
+    ui: &mut egui::Ui,
+    state: &mut PanelState,
+    rects: &ColumnRects,
+    effect: &crate::state::EffectSlot,
+    slot: usize,
+    row: Row,
+    control: tips::Control,
+    scale: f32,
+    palette: Palette,
+) {
+    let global = row == Row::Global;
+    let kind = crate::effects::EffectKind::Compressor;
+    for (index, caption) in kind.knobs().iter().enumerate() {
+        knob_cell(
+            ui,
+            state,
+            rects.knobs[index],
+            egui::Id::unique(("mix-compressor-knob", slot, index, global)),
+            caption,
+            &mut SlotCell {
+                slot: effect,
+                index,
+            },
+            control,
+            None,
+            scale,
+            palette,
+        );
+    }
+    // The attack's two words come from the catalogue, where the kind states them.
+    let attack = kind.switches()[0].expect("the compressor's first key is FAST/SLOW");
+    let fast = effect.switch(0);
+    if bool_key(
+        ui,
+        state,
+        rects.extras[0],
+        egui::Id::unique(("mix-comp-fast", slot, global)),
+        if fast { attack.on } else { attack.off },
+        fast,
+        tips::Control::MixCompAttack,
+        scale,
+        palette,
+    ) {
+        effect.set_switch(0, !fast);
+        state.dirty = true;
+    }
+    let keyed = effect.sidechain() != 0;
+    let response = ui.interact(
+        rects.extras[1],
+        egui::Id::unique(("mix-comp-sidechain", slot, global)),
+        egui::Sense::click(),
+    );
+    paint_key(ui.painter(), rects.extras[1], "SC", keyed, scale, palette);
+    tips::hover(&response, state.help(), tips::Control::MixCompSidechain);
+    let on = effect.is_on();
+    if bool_key(
+        ui,
+        state,
+        rects.on,
+        egui::Id::unique(("mix-compressor-on", slot, global)),
+        if on { "ON" } else { "OFF" },
+        on,
+        control,
+        scale,
+        palette,
+    ) {
+        effect.set_on(!on);
+        state.dirty = true;
+    }
+}
+
 /// One row of the delay column: `TIME`, `FDBK`, `TONE`, then `FREE`/`SYNC`, `PING` and `ON`.
 #[allow(clippy::too_many_arguments)]
 fn draw_delay_row(
@@ -926,6 +1006,10 @@ fn draw_delay_row(
         );
     }
     let global = row == Row::Global;
+    // The two keys' words come from the catalogue, where the kind states them.
+    let switches = crate::effects::EffectKind::Delay.switches();
+    let free_words = switches[0].expect("the delay's first key is FREE/SYNC");
+    let ping_words = switches[1].expect("the delay's second key is PING");
     // `FREE` is the mode `TIME` is in, so the key prints the one it is on: lit and `FREE`, or plain and `SYNC`.
     let free = params.free();
     if bool_key(
@@ -933,7 +1017,7 @@ fn draw_delay_row(
         state,
         rects.extras[0],
         egui::Id::unique(("mix-free", slot, global)),
-        if free { "FREE" } else { "SYNC" },
+        if free { free_words.on } else { free_words.off },
         free,
         tips::Control::MixDelayFree,
         scale,
@@ -948,7 +1032,7 @@ fn draw_delay_row(
         state,
         rects.extras[1],
         egui::Id::unique(("mix-ping", slot, global)),
-        "PING",
+        ping_words.on,
         ping,
         tips::Control::MixDelayPing,
         scale,

@@ -10,6 +10,7 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 use acid_core::chorus::Chorus;
+use acid_core::compressor::Compressor;
 use acid_core::crush::Crush;
 use acid_core::delay::{self, Delay};
 use acid_core::eq::Eq;
@@ -75,6 +76,7 @@ enum Engine {
     Drive(Shaper),
     Phaser(Phaser),
     Crush(Crush),
+    Compressor(Compressor),
 }
 
 impl Engine {
@@ -87,6 +89,7 @@ impl Engine {
             Engine::Drive(_) => EffectKind::Drive,
             Engine::Phaser(_) => EffectKind::Phaser,
             Engine::Crush(_) => EffectKind::Crush,
+            Engine::Compressor(_) => EffectKind::Compressor,
         }
     }
 
@@ -100,6 +103,7 @@ impl Engine {
             Engine::Drive(_) => false,
             Engine::Phaser(_) => false,
             Engine::Crush(_) => false,
+            Engine::Compressor(_) => false,
         }
     }
 
@@ -138,6 +142,17 @@ impl Engine {
                 // `BITS`, `RATE`, `TONE` — the column's order, which is not the delay's.
                 crush.set(slot.is_on(), slot.knob(0), slot.knob(1), slot.knob(2));
             }
+            Engine::Compressor(compressor) => {
+                // `THRESH`, `RATIO`, `RELEASE` and the `FAST`/`SLOW` key; the `SC` key is the slot's byte, which the key slice
+                // carries once the mixer has resolved it (Task 4).
+                compressor.set(
+                    slot.is_on(),
+                    slot.knob(0),
+                    slot.knob(1),
+                    slot.knob(2),
+                    slot.switch(0),
+                );
+            }
         }
     }
 
@@ -149,6 +164,8 @@ impl Engine {
             Engine::Drive(shaper) => shaper.process(input, out_l, out_r),
             Engine::Phaser(phaser) => phaser.process(input, out_l, out_r),
             Engine::Crush(crush) => crush.process(input, out_l, out_r),
+            // No key yet: the mixer hands every engine an empty slice until Task 4 resolves one from the taps.
+            Engine::Compressor(compressor) => compressor.process(input, &[], out_l, out_r),
         }
     }
 
@@ -160,6 +177,7 @@ impl Engine {
             Engine::Drive(shaper) => shaper.is_silent(),
             Engine::Phaser(phaser) => phaser.is_silent(),
             Engine::Crush(crush) => crush.is_silent(),
+            Engine::Compressor(compressor) => compressor.is_silent(),
         }
     }
 
@@ -173,6 +191,7 @@ impl Engine {
             Engine::Drive(shaper) => shaper.clear(),
             Engine::Phaser(phaser) => phaser.clear(),
             Engine::Crush(crush) => crush.clear(),
+            Engine::Compressor(compressor) => compressor.clear(),
         }
     }
 
@@ -187,6 +206,7 @@ impl Engine {
             Engine::Drive(_) => None,
             Engine::Phaser(_) => None,
             Engine::Crush(_) => None,
+            Engine::Compressor(_) => None,
             Engine::Delay(delay) => Some(delay),
         }
     }
@@ -210,6 +230,8 @@ fn build_engine(
         EffectKind::Phaser => Some(Engine::Phaser(Phaser::new(sample_rate))),
         // A crush holds one sample and one filter word; nothing to lay out.
         EffectKind::Crush => Some(Engine::Crush(Crush::new(sample_rate))),
+        // A compressor holds no buffers at all: a detector's level and a gain, so building one is a few dozen bytes.
+        EffectKind::Compressor => Some(Engine::Compressor(Compressor::new(sample_rate))),
     }
 }
 

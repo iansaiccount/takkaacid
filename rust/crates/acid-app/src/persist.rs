@@ -1195,6 +1195,9 @@ fn sanitize_slot(slot: &mut SavedSlot, fallback: EffectKind) {
         EffectKind::Drive => {}
         EffectKind::Phaser => {}
         EffectKind::Crush => {}
+        // A compressor narrows nothing either: its three knobs are positions, and its switches are the attack's mode and the
+        // sidechain's door, which the mixer and the card own rather than the file.
+        EffectKind::Compressor => {}
     }
 }
 

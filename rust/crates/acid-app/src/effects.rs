@@ -31,17 +31,20 @@ pub enum EffectKind {
     Drive,
     Phaser,
     Crush,
+    /// The console's level: a compressor with an optional key, so one track can duck another. Appended at 6.
+    Compressor,
 }
 
 impl EffectKind {
     /// Every kind, in the order the picker offers them — which is also the order the file records.
-    pub const ALL: [EffectKind; 6] = [
+    pub const ALL: [EffectKind; 7] = [
         EffectKind::Reverb,
         EffectKind::Delay,
         EffectKind::Chorus,
         EffectKind::Drive,
         EffectKind::Phaser,
         EffectKind::Crush,
+        EffectKind::Compressor,
     ];
 
     /// What a fresh slot holds, by slot index: slot 1 a room, slot 2 an echo — the console every song was written on.
@@ -72,6 +75,7 @@ impl EffectKind {
             EffectKind::Drive => "DRIVE",
             EffectKind::Phaser => "PHASER",
             EffectKind::Crush => "CRUSH",
+            EffectKind::Compressor => "COMPRESSOR",
         }
     }
 
@@ -86,6 +90,7 @@ impl EffectKind {
             EffectKind::Drive => ["DRIVE", "TONE", "BIAS"],
             EffectKind::Phaser => ["RATE", "DEPTH", "FDBK"],
             EffectKind::Crush => ["BITS", "RATE", "TONE"],
+            EffectKind::Compressor => ["THRESH", "RATIO", "RELEASE"],
         }
     }
 
@@ -110,6 +115,15 @@ impl EffectKind {
             EffectKind::Drive => [None, None],
             EffectKind::Phaser => [None, None],
             EffectKind::Crush => [None, None],
+            // The compressor's two spare rects: `FAST`/`SLOW` is a state, and the `SC` key is a door — its light is the slot's own
+            // byte, so no `KindSwitch` describes it.
+            EffectKind::Compressor => [
+                Some(KindSwitch {
+                    on: "FAST",
+                    off: "SLOW",
+                }),
+                None,
+            ],
         }
     }
 
@@ -133,6 +147,8 @@ impl EffectKind {
             // choice — twelve bits and no hold — was so nearly transparent that a player at maximum send heard the dry and nothing
             // else, which reads as a broken effect rather than a subtle one.
             EffectKind::Crush => [0.45, 0.15, 0.75],
+            // Threshold a little over half (about −26 dBFS), about 4.5:1, a medium release: the first pick compresses, and is heard to.
+            EffectKind::Compressor => [0.55, 0.5, 0.45],
         }
     }
 
@@ -156,6 +172,9 @@ impl EffectKind {
             }
             EffectKind::Crush => {
                 "A defect by design: BITS for how few levels a sample may land on, RATE for how long each is held, TONE for the hiss."
+            }
+            EffectKind::Compressor => {
+                "A compressor: THRESH for where it starts, RATIO for how hard, RELEASE for how fast it lets go; SLOW/FAST is its attack and SC keys it to another track."
             }
         }
     }
@@ -230,6 +249,7 @@ mod tests {
                 EffectKind::Drive,
                 EffectKind::Phaser,
                 EffectKind::Crush,
+                EffectKind::Compressor,
             ]
         );
         assert_eq!(EffectKind::Reverb.knobs(), ["SIZE", "DAMP", "PRE-DLY"]);
@@ -246,6 +266,23 @@ mod tests {
                     on: "PING",
                     off: "PING"
                 })
+            ]
+        );
+        // The compressor's own five controls: three knobs, and one switch — the sidechain's key is a door, not a state, because the
+        // source lives in the slot's byte and a second flag would be a second answer.
+        assert_eq!(EffectKind::Compressor.index(), 6);
+        assert_eq!(
+            EffectKind::Compressor.knobs(),
+            ["THRESH", "RATIO", "RELEASE"]
+        );
+        assert_eq!(
+            EffectKind::Compressor.switches(),
+            [
+                Some(KindSwitch {
+                    on: "FAST",
+                    off: "SLOW"
+                }),
+                None
             ]
         );
         // A hand-edited file may hold any byte: a kind past the end is the last kind, never a panic on the audio path.

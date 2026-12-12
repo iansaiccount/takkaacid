@@ -1850,3 +1850,87 @@ fn the_send_knob_says_what_it_is_for_its_slot() {
         "the rack has no channel, so its send is only ever a send: {rack:?}"
     );
 }
+
+#[test]
+fn the_compressor_row_draws_its_knobs_and_its_keys() {
+    // The compressor is three knobs and two keys: the attack's mode and the sidechain's door, at the foot of the heading.
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = PanelState {
+        mixer: true,
+        states: vec![Arc::clone(&shared)],
+        ..PanelState::default()
+    };
+    shared.slots[0].set_kind(EffectKind::Compressor);
+    panel.global.slots[0].set_kind(EffectKind::Compressor);
+    let words = painted_text(&run_frame(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        vec![],
+    ));
+    for caption in ["THRESH", "RATIO", "RELEASE"] {
+        assert_eq!(
+            words.iter().filter(|line| *line == caption).count(),
+            2,
+            "{caption} on the track's row and the rack's"
+        );
+    }
+    assert_eq!(
+        words.iter().filter(|line| *line == "SLOW").count(),
+        2,
+        "the attack's dark word, on both rows"
+    );
+    assert_eq!(
+        words.iter().filter(|line| *line == "SC").count(),
+        2,
+        "the sidechain's key, on both rows"
+    );
+}
+
+#[test]
+fn the_compressor_keys_write_their_own_slot() {
+    // A click on the first column's attack key flips that slot's switch 0, and the neighbouring slot keeps its own.
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = PanelState {
+        mixer: true,
+        states: vec![Arc::clone(&shared)],
+        ..PanelState::default()
+    };
+    shared.slots[0].set_kind(EffectKind::Compressor);
+    let band = ui::mixer_panel::band_rects(upper_band());
+    let column = ui::mixer_panel::Column::Slot(0).index();
+    let fast = band.columns[column][0].extras[0].center();
+    common::click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        fast,
+        Modifiers::NONE,
+    );
+    assert!(shared.slots[0].switch(0), "the attack key is this slot's");
+    assert!(
+        !shared.slots[1].switch(0),
+        "and not the second slot's, which is a delay"
+    );
+}
+
+#[test]
+fn the_picker_offers_the_seventh_kind() {
+    // The card's rows are the catalogue, so a new kind is a row without a second list to edit; and the order is the file's.
+    let target = ui::SlotTarget {
+        slot: 0,
+        global: false,
+    };
+    let rows = ui::effect_picker::picker_rows(
+        ui::effect_picker::picker_rect(upper_band(), 1.0, target),
+        1.0,
+        target,
+    );
+    assert_eq!(rows.kinds.len(), EffectKind::ALL.len());
+    assert_eq!(rows.kinds.len(), 7);
+    assert_eq!(EffectKind::ALL.last(), Some(&EffectKind::Compressor));
+}
