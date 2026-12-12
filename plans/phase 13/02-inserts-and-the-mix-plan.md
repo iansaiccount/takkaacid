@@ -528,5 +528,29 @@ git commit -m "docs(guide): the inserts — a slot in the channel, and the send 
   The check also caught, and the plan now carries: `Routing::Send` must be index 0 and pinned in values (the file's serde default); the
   `(INSERT)` marker is computed per column because `draw_row_heading` is shared with the `EQ`; the routing key needs `tips::Control::Routing`
   and a line in the F1 card if it fits its two budgets; and the routing key uses a `match`, never `==`.
-- **Nothing is built.** The branch is `phase-13-inserts`, cut from `main` at `3c33dc8` — phase 11's send tap and phase 12's picker,
-  squash-merged as #32 — so this round's PR is based on `main` and is **not** stacked.
+- **All five tasks are built** on `phase-13-inserts`, cut from `main` at `3c33dc8` — phase 11's send tap and phase 12's picker,
+  squash-merged as #32 — so this round's PR is based on `main` and is **not** stacked. Each task was committed on its own with all
+  gates green (`cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check`, and
+  `./docs/guide/check.sh` when the book moved):
+  1. `feat(persist): a slot's routing, at SAVE_VERSION 18` — `effects::Routing` (`Send` index 0, `from_index` clamping past the
+     catalogue back to `SEND`), `EffectSlot::routing`, `SavedSlot::routing` defaulted, and `sanitize_global_mix` repairing a rack slot
+     to `SEND`. Silent by construction: `the_console_still_writes_these_bytes` and the v16 fixture were not touched.
+  2. `feat(mixer): a slot in the channel — an insert after the EQ, before the mute` — `routing_path` is the one `match` from routing
+     to (on the channel, gain), the insert pre-pass runs the slot's own engine over the post-EQ channel and mixes its mono fold,
+     `ON` off is a bypass at unity, and the returns loop skips a slot the pre-pass fed. `tests/no_alloc.rs` gained a thousand-block
+     inserted window.
+  3. `feat(mixer): a routing change cross-fades, and the insert order is the band's` — `routing_gain` walks per sample and snaps at
+     its ends, the `1 - gain` share goes to the return it is leaving, and a slot walking out of `INSERT` keeps its input until the
+     gain has finished. The seam between blocks is what the click test measures.
+  4. `feat(panel): the routing is in the card, and the row says so` — the card's routing key (a `match` giving caption, light and next
+     mode; the card stays up), `headed_name` printing `ACID 1 (INSERT)` on the slot columns only, and the track sends' computed tip
+     line.
+  5. `docs(guide): the inserts — a slot in the channel, and the send knob as its mix` — `25-the-effects.md`'s routing section,
+     `24-the-mixer.md`, `20-reference.md`, `check.sh`'s pins and its two new `gone_re`s, `EAR_TESTING.md`'s ten ear checks, the
+     wishlist (inserts and the per-slot mix knob shipped; **the stereo strip** arrived), and both pictures retaken.
+- **Deviations, each with its cost**, are in the run's Rulings ledger (`.superpowers/sdd/02-inserts-and-the-mix-plan/progress.md`).
+  The three that changed the shape of the work: `Routing::from_index` clamps past the catalogue to `SEND` (the plan's prose said
+  "like `EffectKind`", which would be the last variant; its own test and the design's "a wild routing byte is `SEND`" won); no
+  `mix` buffer was added to `StripEffect` (the mixing loop advances the smoother inline); and **the F1 card did not gain a routing
+  line**, because a line for it made the card 437.97 px tall at 0.65× against 430.30 available — the plan's own fallback, with the
+  key's tip and the guide's routing section as where it is said.
