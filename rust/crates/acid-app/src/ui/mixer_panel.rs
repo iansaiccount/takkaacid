@@ -12,6 +12,17 @@
 /// How many sends a strip has: its own reverb, the rack's reverb, its own delay, the rack's delay.
 const SENDS: usize = 4;
 
+/// How far a knob's circle sits below its cell's top, in design pixels. Four above and four below its caption is what makes a cell
+/// look centred; at two the circle hugged the border and the caption had all the room.
+const KNOB_DROP: f32 = 4.0;
+/// The gap between a knob's circle and its caption, in design pixels. `band_rects` reads it too, because the delay's spare keys stand
+/// on the caption's own line — one constant, so the two cannot drift apart.
+const LABEL_GAP: f32 = 8.0;
+/// How far the `ON` key stands in from the cell's content edge, in design pixels: the key was flush with the padding either side of it.
+const KEY_INSET: f32 = 2.0;
+/// How far a heading's text stands in from its rect, in design pixels: the kind and the strip's name were on the border.
+const HEADING_INSET: f32 = 2.0;
+
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
@@ -142,6 +153,8 @@ impl Column {
 /// One column of the band, for one row: the heading that names it, the three knobs it draws, its `ON` key, and two spare keys
 /// — the delay's `FREE` and `PING`, which live under the heading so the three knobs keep their width.
 pub struct ColumnRects {
+    /// The whole row of the column, for the line round it: a block is the column's width by its row's height.
+    pub cell: Rect,
     pub heading: Rect,
     pub knobs: [Rect; 3],
     pub on: Rect,
@@ -161,50 +174,68 @@ pub struct BandRects {
 /// its wall. Which column a rect belongs to is the only thing that varies, so a change to the shape of the band is one edit.
 pub fn band_rects(area: Rect) -> BandRects {
     let unit = area.height() / layout::MIXER_BAND_HEIGHT;
-    let inset = 10.0 * unit;
     let columns = Column::ALL.len() as f32;
-    let width = (area.width() - 2.0 * inset - (columns - 1.0) * theme::GAP) / columns;
+    // **Flush with the strips above.** The first cell's left edge is the strip area's left edge and the last cell's right edge is the
+    // master's right edge, so the band and the console share one rectangle instead of the band sitting inset inside another one. Each
+    // cell is a few pixels wider for it.
+    let width = (area.width() - (columns - 1.0) * theme::GAP) / columns;
+    // Eight design pixels of air above, between and below the two rows: 8 + 56 + 8 + 56 + 8 = 136, so the rows fill the band's height
+    // evenly rather than leaving 14 above and 2 below.
+    let air = 8.0 * unit;
+    let height = (area.height() - 2.0 * air - air) / 2.0;
+    // The content stands this far inside a cell's line, so no caption and no key touches its own border.
+    let pad = 3.0 * unit;
     let row = |column: usize, top: f32| {
-        // Two design pixels short of half the band: the rows are 14 and 78 down and 56 tall, so the second row's foot sits
-        // inside the band rather than exactly on its edge, where scaling to 0.65x rounds it a fraction of a pixel outside.
-        let height = (56.0 * unit).min(area.height() / 2.0 - inset);
-        let left = area.left() + inset + column as f32 * (width + theme::GAP);
+        let left = area.left() + column as f32 * (width + theme::GAP);
         let right = left + width;
         let top = area.top() + top * unit;
+        let cell = Rect::from_min_max(Pos2::new(left, top), Pos2::new(right, top + height));
+        let inner = cell.shrink(pad);
+        // The content's right edge, and the `ON` key stands in a couple of pixels from it so the key is not flush with the line.
+        let content_right = inner.right() - KEY_INSET * unit;
         // The heading names the column; the spare keys sit under its name, and the three knobs and `ON` share what is left.
-        let heading_width = width * 0.30;
+        let heading_width = inner.width() * 0.30;
         let key_width = 34.0 * unit;
         let heading = Rect::from_min_max(
-            Pos2::new(left, top),
-            Pos2::new(left + heading_width, top + height),
+            inner.min,
+            Pos2::new(inner.left() + heading_width, inner.bottom()),
         );
+        // The two keys share the foot of the heading cell **side by side**, and their captions stand on the knob captions' own line:
+        // the label's centre is computed here from the same constants `knob_cell` draws with, so a caption and the key beside it cannot
+        // end up at different heights. The heading prints the row's name under its kind, and a stacked pair sat on that line.
         let spare_height = 14.0 * unit;
-        // The two keys share the foot of the heading cell **side by side**. The heading prints the row's name under its kind, and a
-        // stacked pair sat on the name's line; one row at the foot keeps both clear of it, and half a heading each still holds four
-        // capitals at 0.65x.
         let spare_width = (heading_width - 2.0 * theme::GAP) / 2.0;
-        let spare_top = top + height - spare_height - 2.0 * unit;
+        let radius = (inner.height() * 0.5 - 10.0 * unit).max(4.0 * unit);
+        let label_y = inner.top() + KNOB_DROP * unit + 2.0 * radius + LABEL_GAP * unit;
+        let spare_top = label_y - spare_height / 2.0;
         let spare = |index: usize| {
-            let x = left + index as f32 * (spare_width + theme::GAP);
+            let x = inner.left() + index as f32 * (spare_width + theme::GAP);
             Rect::from_min_max(
                 Pos2::new(x, spare_top),
                 Pos2::new(x + spare_width, spare_top + spare_height),
             )
         };
         let on = Rect::from_min_max(
-            Pos2::new(right - key_width, top + height * 0.25),
-            Pos2::new(right, top + height * 0.75),
+            Pos2::new(
+                content_right - key_width,
+                inner.top() + inner.height() * 0.25,
+            ),
+            Pos2::new(content_right, inner.top() + inner.height() * 0.75),
         );
-        let knobs_left = left + heading_width + theme::GAP;
-        // Three cells and three gaps from the heading to the key: the two between the knobs and the one before the key. One
-        // gap short and the third knob's right edge sits over the key's left edge, where the key — hit-tested last — would take
-        // a click meant for the knob.
-        let cell = (right - key_width - 3.0 * theme::GAP - knobs_left) / 3.0;
+        // Three cells with **two** gaps between them, then one gap to the key. The old arithmetic took a third gap out of the knobs'
+        // width as well, which left 18 px of dead space before the `ON` — that is the room the knobs use now.
+        let knobs_left = inner.left() + heading_width + theme::GAP;
+        let knobs_right = content_right - key_width - theme::GAP;
+        let knob_width = (knobs_right - knobs_left - 2.0 * theme::GAP) / 3.0;
         let knob = |index: usize| {
-            let x = knobs_left + index as f32 * (cell + theme::GAP);
-            Rect::from_min_max(Pos2::new(x, top), Pos2::new(x + cell, top + height))
+            let x = knobs_left + index as f32 * (knob_width + theme::GAP);
+            Rect::from_min_max(
+                Pos2::new(x, inner.top()),
+                Pos2::new(x + knob_width, inner.bottom()),
+            )
         };
         ColumnRects {
+            cell,
             heading,
             knobs: [knob(0), knob(1), knob(2)],
             on,
@@ -212,7 +243,13 @@ pub fn band_rects(area: Rect) -> BandRects {
         }
     };
     BandRects {
-        columns: std::array::from_fn(|index| [row(index, 14.0), row(index, 78.0)]),
+        columns: std::array::from_fn(|index| {
+            // `row`'s `top` is a design offset into the band: 8, then 8 + the row's height + the air between them.
+            [
+                row(index, air / unit),
+                row(index, air / unit + height / unit + air / unit),
+            ]
+        }),
     }
 }
 
@@ -238,6 +275,30 @@ pub fn draw(
     }
     draw_master(ui, state, &areas, scale, palette);
     draw_band(ui, state, areas.band, scale, palette);
+    // The lines round the blocks, last so nothing a block draws covers its neighbour's edge. The strips are one well painted in one
+    // fill, so without these the four channels read as one field and the eight band cells as three. A strip the rack does not have yet
+    // is drawn as its own box too: the console is four channels wide whether or not they are filled, and an empty box says where the
+    // next machine goes.
+    let painter = ui.painter();
+    for cell in layout::mixer_strip_cells(areas.strips, crate::device::MAX_DEVICES) {
+        block_outline(painter, cell, scale, palette);
+    }
+    block_outline(painter, layout::master_cell(areas.strips), scale, palette);
+}
+
+/// The thin line round a block of the console — a strip, the master, or a cell of the band.
+///
+/// `silkscreen` at 0.7 is the amber the mockup was chosen with: warm enough to read on the black face, dim enough that a lit key still
+/// wins the eye, and the same line in the amber scheme because it is that palette's own ink. At 0.65x the width is floored at **one
+/// device pixel**, or the line shimmers between frames and vanishes at some sizes.
+fn block_outline(painter: &Painter, rect: Rect, scale: f32, palette: Palette) {
+    let width = (1.5 * scale).max(1.0);
+    painter.rect_stroke(
+        rect,
+        0.0,
+        Stroke::new(width, palette.silkscreen.gamma_multiply(0.7)),
+        egui::StrokeKind::Inside,
+    );
 }
 
 /// The effects band: three columns, `REVERB` | `DELAY` | `EQ`, each with the selected track's row over the rack's.
@@ -324,6 +385,12 @@ fn draw_band(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, scale: f32, 
                 draw_eq_row(ui, state, &rects[0], &*track, Row::Track, scale, palette);
                 draw_eq_row(ui, state, &rects[1], &*rack, Row::Global, scale, palette);
             }
+        }
+    }
+    // The line round each of the band's six cells, last for the reason the strips' are last: a block may not cover its neighbour's edge.
+    for column in Column::ALL {
+        for row in &rects.columns[column.index()] {
+            block_outline(ui.painter(), row.cell, scale, palette);
         }
     }
 }
@@ -464,13 +531,16 @@ fn draw_row_heading(
     let painter = ui.painter().clone();
     let heading = rects.heading;
     painter.text(
-        Pos2::new(heading.left(), heading.top() + 8.0 * scale),
+        Pos2::new(
+            heading.left() + HEADING_INSET * scale,
+            heading.top() + 8.0 * scale,
+        ),
         Align2::LEFT_CENTER,
         text::fit(
             &painter,
             &format!("{} {title}", row.prefix()),
             FontId::monospace(10.0 * scale),
-            heading.width(),
+            heading.width() - HEADING_INSET * scale,
         ),
         FontId::monospace(10.0 * scale),
         palette.silkscreen,
@@ -478,13 +548,16 @@ fn draw_row_heading(
     // The strip's own name under the section, at half the weight: the section is what the row is, the name is whose it is.
     if !named.is_empty() {
         painter.text(
-            Pos2::new(heading.left(), heading.top() + 22.0 * scale),
+            Pos2::new(
+                heading.left() + HEADING_INSET * scale,
+                heading.top() + 22.0 * scale,
+            ),
             Align2::LEFT_CENTER,
             text::fit(
                 &painter,
                 named,
                 FontId::proportional(10.0 * scale),
-                heading.width(),
+                heading.width() - HEADING_INSET * scale,
             ),
             FontId::proportional(10.0 * scale),
             palette.silkscreen_dim,
@@ -1400,7 +1473,7 @@ fn knob_cell(
     }
     let painter = ui.painter();
     let radius = (rect.height() * 0.5 - 10.0 * scale).max(4.0);
-    let centre = Pos2::new(rect.center().x, rect.top() + radius + 2.0 * scale);
+    let centre = Pos2::new(rect.center().x, rect.top() + KNOB_DROP * scale + radius);
     painter.circle_filled(centre, radius, palette.panel_raised);
     painter.circle_stroke(centre, radius, Stroke::new(1.0, palette.silkscreen_dim));
     // The pointer turns from -135° (bottom left) to +135° (bottom right) across the knob's own range.
@@ -1413,7 +1486,7 @@ fn knob_cell(
     let tip = centre + Vec2::new(angle.sin(), -angle.cos()) * radius;
     painter.line_segment([centre, tip], Stroke::new(1.5 * scale, palette.raised_ink));
     painter.text(
-        Pos2::new(rect.center().x, centre.y + radius + 8.0 * scale),
+        Pos2::new(rect.center().x, centre.y + radius + LABEL_GAP * scale),
         Align2::CENTER_CENTER,
         label,
         FontId::monospace(9.0 * scale),

@@ -1426,6 +1426,88 @@ fn two_columns_of_one_kind_keep_their_own_controls() {
 }
 
 #[test]
+fn every_channel_and_every_band_cell_wears_a_line() {
+    // The strips are one well painted in one fill and the band's cells are the same colour: without a line the four channels read as one
+    // field and the eight cells as three. Each block is stroked, the stroke is the face's own amber dimmed, and it is never thinner than
+    // one device pixel — at 0.65x a design pixel is 0.65 of one, so the line would otherwise shimmer or vanish.
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = PanelState {
+        mixer: true,
+        states: vec![Arc::clone(&shared)],
+        ..PanelState::default()
+    };
+    let areas = layout::mixer_areas(layout::layout(design_screen()).knobs.area);
+    let strokes = common::painted_strokes(&run_frame(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        vec![],
+    ));
+    // Half a pixel of tolerance: a window whose height is fractional (670 x 0.65 = 435.5) rounds the layout's rects, and a boundary is
+    // the same boundary however the last bit of its edges fell.
+    let near = |each: eframe::egui::Rect, rect: eframe::egui::Rect| {
+        (each.left() - rect.left()).abs() < 0.5
+            && (each.top() - rect.top()).abs() < 0.5
+            && (each.right() - rect.right()).abs() < 0.5
+            && (each.bottom() - rect.bottom()).abs() < 0.5
+    };
+    let on = |strokes: &[(eframe::egui::Rect, eframe::egui::Stroke)], rect: eframe::egui::Rect| {
+        strokes
+            .iter()
+            .filter(|(each, _)| near(*each, rect))
+            .map(|(_, stroke)| *stroke)
+            .next_back()
+    };
+
+    let strip = ui::mixer_panel::strip_rects(areas.strips, 1)[0].strip;
+    let line = on(&strokes, strip).expect("the channel has no line round it");
+    assert!(line.width >= 1.0, "a hairline channel: {}", line.width);
+    assert_eq!(
+        line.color,
+        ui::theme::BLACK.silkscreen.gamma_multiply(0.7),
+        "the line is the face's own amber, dimmed"
+    );
+    assert!(
+        on(&strokes, layout::master_cell(areas.strips)).is_some(),
+        "the master has no line round it"
+    );
+    for column in ui::mixer_panel::band_rects(areas.band).columns {
+        for row in column {
+            assert!(
+                on(&strokes, row.cell).is_some_and(|stroke| stroke.width >= 1.0),
+                "a band cell has no line: {:?}",
+                row.cell
+            );
+        }
+    }
+
+    // And at the smallest window the line is still a whole device pixel.
+    let small = eframe::egui::Rect::from_min_size(
+        Pos2::ZERO,
+        eframe::egui::vec2(
+            ui::theme::DESIGN_SIZE.x * 0.65,
+            ui::theme::DESIGN_SIZE.y * 0.65,
+        ),
+    );
+    let mut panel = PanelState {
+        mixer: true,
+        states: vec![Arc::clone(&shared)],
+        ..PanelState::default()
+    };
+    let strokes = common::painted_strokes(&run_frame(&ctx, small, &mut panel, &shared, vec![]));
+    let small_areas = layout::mixer_areas(layout::layout(small).knobs.area);
+    let strip = ui::mixer_panel::strip_rects(small_areas.strips, 1)[0].strip;
+    let width = strokes
+        .iter()
+        .filter(|(each, _)| near(*each, strip))
+        .map(|(_, stroke)| stroke.width)
+        .fold(0.0f32, f32::max);
+    assert!(width >= 1.0, "the line vanishes at 0.65x: {width}");
+}
+
+#[test]
 fn the_two_spare_keys_share_one_row_below_the_heading_text() {
     // A delay's `SYNC` and `PING` used to be stacked under the heading, and the stack sat on the strip's name: the name is drawn
     // 22 design pixels into the heading cell, which is where the upper key began. They share one row at the foot now, under the

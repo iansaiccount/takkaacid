@@ -985,3 +985,30 @@ heading cell, half a heading each, which is wide enough for four capitals even a
 pins it (the keys' tops equal, side by side, both clear of the heading's two text lines), and `mixer.png`/`delay-column.png` were
 retaken because the band's shape is in both. Cost if wrong: the keys are smaller than they were — the player accepted that — and a
 fifth letter in a key's caption would be cut by `text::fit` at the small size.
+
+**A visual pass, on the player's word ("it is difficult to see where the effects blocks separate, and also the mixer channels"):** the
+strips and the band were one field of `#020202` wells with no edges. A browser mockup (the visual companion) offered four placements and
+the player picked **every block**: each channel and each of the band's six cells wears a 1.5 design-px line in `silkscreen` at 0.7 — the
+palette's own amber dimmed, so the amber scheme gets a line that belongs to it. `block_outline` draws it and floors the width at **one
+device pixel**, because at 0.65× a design pixel is 0.65 of one and the line would shimmer or vanish. `ColumnRects` gained the `cell` rect
+the line needs, and the geometry was recomputed: **flush with the strips above** (the first cell's left edge is the strip area's, the last
+cell's right edge the master's, replacing the old 10 px inset), rows spaced 8 / 8 / 8 to fill the band's height evenly (it was 14 at the top
+and 2 at the foot), and 3 px of padding inside every cell so no caption, key or knob touches its own border. A second pass on the player's
+eye then moved the knobs down 2 px (`KNOB_DROP` 4: 4 px of air above a circle against 3.5 below its caption, where it was 2 against 5.5),
+put `SYNC`/`PING` on the captions' line (the keys' centres are computed from `KNOB_DROP` and `LABEL_GAP`, the same two constants
+`knob_cell` draws with, so they cannot drift apart again), moved the heading text in 2 px (`HEADING_INSET`, with the `text::fit` width
+reduced by the same so a long kind cannot overrun), and moved `ON`/`OFF` in 2 px (`KEY_INSET`) while the knobs' span gave up a third gap
+it had been subtracting twice — each knob an imperceptible 0.7 px narrower and the gap before the key now the same 6 px as between the
+knobs.
+
+Three rulings inside the pass: **four channel boxes whether or not the rack has four machines** (the mockup drew four strips; an empty box
+says where the next machine goes, and boxing only the filled one left a wide unmarked void between `ACID 1` and `MASTER`) — cost: a first
+run shows three empty boxes; the line's colour and the one-device-pixel floor — cost: a scheme whose `silkscreen` is dark enough would need
+a colour of its own; and **the band's flush geometry** replacing the inset — cost: the crop arithmetic the book's own ledger relied on moved
+with it, `delay-column.png`'s origin from 644 to 660.
+
+`every_channel_and_every_band_cell_wears_a_line` pins it (every channel, the master and all six cells; the palette's amber at 0.7; at least
+one device pixel at 1× and at 0.65×), on a `common::painted_strokes` walker added to the one harness. No prose changed in the book — it
+never described how the wells separated — but three pictures did (`mixer.png`, `delay-column.png`, `effect-picker.png`), so they were
+retaken and `docs/guide/src/img/README.md` records the pass, including the heading click that moved from 144,852 to 130,840 with the band.
+Gates: 92 test binaries green, `clippy -D warnings`, `cargo fmt --check`, `./docs/guide/check.sh` → `guide: ok`.
