@@ -305,6 +305,11 @@ pub fn handle(
 pub fn escape(panel: &mut PanelState, shared: &SharedState) -> bool {
     // The effect picker is painted after even the device picker — the band is the bottom of the console and the card stands over
     // it — so it is the first rung: one Escape for it, the next for whatever it covered.
+    // The sidechain card is painted over the band, like the effect picker, and it was opened from a row rather than the heading: it is
+    // the first rung, so one Escape gives it up before the console.
+    if panel.sidechain_picker.take().is_some() {
+        return true;
+    }
     if panel.effect_picker.take().is_some() {
         return true;
     }

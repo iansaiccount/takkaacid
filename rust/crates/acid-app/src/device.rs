@@ -743,6 +743,22 @@ impl Rack {
             return Err(RemoveError::LastDevice);
         }
         self.devices.remove(index);
+        // A sidechain that named the device that just went is no key: the same rule the file uses, so the live session and the next save
+        // agree without a restart. One function, `a_live_source`, and the light follows the byte, so the `SC` key goes out with the track.
+        let numbers: Vec<usize> = self.devices.iter().map(|device| device.number).collect();
+        for device in &mut self.devices {
+            let own = Some(device.number);
+            for slot in &device.state.slots {
+                slot.set_sidechain(crate::state::a_live_source(slot.sidechain(), &numbers, own));
+            }
+        }
+        for slot in &self.global.slots {
+            slot.set_sidechain(crate::state::a_live_source(
+                slot.sidechain(),
+                &numbers,
+                None,
+            ));
+        }
         if self.selected >= self.devices.len() {
             self.selected = self.devices.len() - 1;
         }

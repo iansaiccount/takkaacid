@@ -3126,3 +3126,18 @@ fn a_compressor_works_sent_and_inserted() {
     );
     assert!(sent > 0.0, "a sent compressor still returns: {sent}");
 }
+
+#[test]
+fn removing_the_keying_track_unkeys_the_compressor() {
+    // A removal repairs the byte through the same rule the file uses, so the live session and the next save agree and the `SC` light —
+    // which reads the byte — goes out with the track.
+    let mut rack = rack_of(2);
+    rack.devices()[0].state.slots[0].set_sidechain(2);
+    assert_eq!(rack.devices()[0].state.slots[0].sidechain(), 2);
+    rack.remove(1).expect("the keying track goes");
+    assert_eq!(
+        rack.devices()[0].state.slots[0].sidechain(),
+        0,
+        "a key that named the removed device is `SELF`"
+    );
+}

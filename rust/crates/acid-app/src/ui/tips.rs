@@ -114,6 +114,8 @@ catalogue! {
     /// The compressor's two keys: the attack's mode, and the sidechain's door.
     MixCompAttack => Tip { title: "COMP ATTACK", what: "How fast the compressor catches a loud part: FAST catches a drum's transient and SLOW lets the front of a note through before it clamps.", shortcut: None },
     MixCompSidechain => Tip { title: "COMP SIDECHAIN", what: "Which track this compressor listens to instead of its own sound. A click opens the list of tracks; SELF is its own, and the key is lit while another track keys it.", shortcut: None },
+    /// One row of the sidechain card: a track the slot can listen to.
+    SidechainSource => Tip { title: "SIDECHAIN SOURCE", what: "A track this compressor can listen to instead of its own sound. SELF is its own; any other row ducks this slot with that track's output, taken after that track's fader and mute.", shortcut: None },
     MixTrackEq => Tip { title: "TRACK EQ", what: "The selected strip's own tone: LOW is a shelf under the bass, MID a bell on the boxy middle, HIGH a shelf over the bite, each 15 dB either side of flat, and ON to switch it off.", shortcut: None },
     MixGlobalEq => Tip { title: "GLOBAL EQ", what: "The rack's tone, after every return and before the master fader, so it shapes the rooms and the echoes too: LOW, MID and HIGH as the track's, and ON to switch it off.", shortcut: None },
     MixMaster => Tip { title: "MIX MASTER", what: "The whole rack's output level, after every strip and every return and before the ceiling: drag up for louder, down for quieter.", shortcut: None },

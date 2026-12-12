@@ -948,7 +948,23 @@ fn draw_compressor_row(
         egui::Sense::click(),
     );
     paint_key(ui.painter(), rects.extras[1], "SC", keyed, scale, palette);
-    tips::hover(&response, state.help(), tips::Control::MixCompSidechain);
+    // The key is a door and a light: a click opens the sidechain card, and the tip names the track it is lit for.
+    let keyed_by = state
+        .strip
+        .cells
+        .iter()
+        .find(|cell| cell.number == effect.sidechain())
+        .map(|cell| format!("Keyed from {}.", cell.name));
+    tips::hover_with(
+        &response,
+        state.help(),
+        tips::Control::MixCompSidechain,
+        keyed_by.as_deref(),
+    );
+    if response.clicked() {
+        state.put_cards_away();
+        state.sidechain_picker = Some(SlotTarget { slot, global });
+    }
     let on = effect.is_on();
     if bool_key(
         ui,

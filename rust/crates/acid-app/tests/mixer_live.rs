@@ -1934,3 +1934,186 @@ fn the_picker_offers_the_seventh_kind() {
     assert_eq!(rows.kinds.len(), 7);
     assert_eq!(EffectKind::ALL.last(), Some(&EffectKind::Compressor));
 }
+
+/// A panel with the console up and three tracks on the strip — the shape the sidechain-card tests share.
+fn three_track_panel(kind: EffectKind) -> (PanelState, Arc<SharedState>) {
+    let shared = SharedState::new();
+    shared.slots[0].set_kind(kind);
+    let mut panel = PanelState {
+        mixer: true,
+        states: vec![Arc::clone(&shared)],
+        ..PanelState::default()
+    };
+    panel.strip.cells = (1..=3)
+        .map(|number| ui::strip::StripCell {
+            name: format!("ACID {number}"),
+            number,
+            scheme: acid_app::device::Scheme::Black,
+            running: false,
+            muted: false,
+            kind: acid_app::device::DeviceKind::Acid,
+        })
+        .collect();
+    (panel, shared)
+}
+
+#[test]
+fn the_sc_key_opens_the_sidechain_card() {
+    // The `SC` key on the compressor's row is the door: a click opens the list of tracks on that slot.
+    let ctx = Context::default();
+    let (mut panel, shared) = three_track_panel(EffectKind::Compressor);
+    let band = ui::mixer_panel::band_rects(upper_band());
+    let sc = band.columns[ui::mixer_panel::Column::Slot(0).index()][0].extras[1].center();
+    common::click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        sc,
+        Modifiers::NONE,
+    );
+    assert_eq!(
+        panel.sidechain_picker,
+        Some(ui::SlotTarget {
+            slot: 0,
+            global: false
+        })
+    );
+}
+
+#[test]
+fn the_sidechain_card_lists_self_and_the_other_tracks() {
+    // `SELF` first, then every other track by name — never the slot's own, because `SELF` is that strip. A `GLOBAL` slot's list is every
+    // track: the rack has no track of its own to leave out.
+    let (panel, _) = three_track_panel(EffectKind::Compressor);
+    let track = ui::sidechain_card::candidates(
+        &panel,
+        ui::SlotTarget {
+            slot: 0,
+            global: false,
+        },
+    );
+    assert_eq!(
+        track.iter().map(|(number, _)| *number).collect::<Vec<_>>(),
+        vec![0, 2, 3]
+    );
+    assert_eq!(track[0].1, "SELF");
+    assert_eq!(track[1].1, "ACID 2");
+    let rack = ui::sidechain_card::candidates(
+        &panel,
+        ui::SlotTarget {
+            slot: 1,
+            global: true,
+        },
+    );
+    assert_eq!(
+        rack.iter().map(|(number, _)| *number).collect::<Vec<_>>(),
+        vec![0, 1, 2, 3]
+    );
+}
+
+#[test]
+fn picking_a_track_keys_the_compressor_and_lights_sc() {
+    // A row is the answer: the source's number is written, the card closes, the session is dirty, and the key's tip names the track.
+    let ctx = Context::default();
+    let (mut panel, shared) = three_track_panel(EffectKind::Compressor);
+    let target = ui::SlotTarget {
+        slot: 0,
+        global: false,
+    };
+    panel.sidechain_picker = Some(target);
+    let rows = ui::sidechain_card::picker_rows(
+        ui::sidechain_card::picker_rect(upper_band(), 1.0, 3),
+        1.0,
+        3,
+    );
+    common::click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        rows.sources[1].center(),
+        Modifiers::NONE,
+    );
+    assert_eq!(shared.slots[0].sidechain(), 2, "ACID 2 is the key");
+    assert!(
+        panel.sidechain_picker.is_none(),
+        "and the card answers once"
+    );
+    assert!(panel.dirty);
+    let band = ui::mixer_panel::band_rects(upper_band());
+    let sc = band.columns[ui::mixer_panel::Column::Slot(0).index()][0].extras[1].center();
+    let tip = tip_at(&ctx, &mut panel, &shared, sc);
+    assert!(tip.contains("ACID 2"), "the key names its track: {tip:?}");
+}
+
+#[test]
+fn picking_self_unkeys_it() {
+    // `SELF` is the same state as the key being off, and `0` is how the file spells it.
+    let ctx = Context::default();
+    let (mut panel, shared) = three_track_panel(EffectKind::Compressor);
+    shared.slots[0].set_sidechain(3);
+    panel.sidechain_picker = Some(ui::SlotTarget {
+        slot: 0,
+        global: false,
+    });
+    let rows = ui::sidechain_card::picker_rows(
+        ui::sidechain_card::picker_rect(upper_band(), 1.0, 3),
+        1.0,
+        3,
+    );
+    common::click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        rows.sources[0].center(),
+        Modifiers::NONE,
+    );
+    assert_eq!(shared.slots[0].sidechain(), 0);
+    assert!(panel.sidechain_picker.is_none());
+}
+
+#[test]
+fn the_sidechain_card_closes_on_escape_first() {
+    // It is painted over the band, so it is the first rung: one Escape gives it up and the console stays up.
+    let (_panel, _) = three_track_panel(EffectKind::Compressor);
+    let shared = SharedState::new();
+    let (mut panel, _) = three_track_panel(EffectKind::Compressor);
+    panel.sidechain_picker = Some(ui::SlotTarget {
+        slot: 0,
+        global: false,
+    });
+    assert!(ui::dispatch::escape(&mut panel, &shared));
+    assert!(panel.sidechain_picker.is_none());
+    assert!(panel.mixer, "and the console is still up");
+}
+
+#[test]
+fn the_sidechain_card_fits_the_smallest_window() {
+    // At 0.65× the panel is 637 × 436, and the card's height follows its rows: with four tracks every row must still be inside it.
+    let scale = 0.65;
+    let small = eframe::egui::Rect::from_min_size(
+        Pos2::ZERO,
+        eframe::egui::vec2(
+            ui::theme::DESIGN_SIZE.x * scale,
+            ui::theme::DESIGN_SIZE.y * scale,
+        ),
+    );
+    let s = ui::layout::scale(small);
+    let areas = layout::mixer_areas(layout::layout(small).knobs.area);
+    let card = ui::sidechain_card::picker_rect(areas.band, s, 4);
+    assert!(
+        small.contains_rect(card),
+        "the card must fit the window: {card:?} in {small:?}"
+    );
+    let rows = ui::sidechain_card::picker_rows(card, s, 4);
+    assert_eq!(rows.sources.len(), 4);
+    for row in &rows.sources {
+        assert!(
+            card.contains_rect(*row) && row.height() > 4.0,
+            "every row must be inside the card and tall enough to hit: {row:?}"
+        );
+    }
+    assert!(card.contains_rect(rows.close), "and so must CLOSE");
+}

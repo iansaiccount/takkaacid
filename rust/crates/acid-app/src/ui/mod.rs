@@ -29,6 +29,7 @@ pub mod scale;
 pub mod selection;
 pub mod settings;
 pub mod shortcuts;
+pub mod sidechain_card;
 pub mod step_key;
 pub mod strip;
 pub mod switches;
@@ -218,6 +219,9 @@ pub struct PanelState {
     /// The effect picker: which slot's card is up, if one is. The band's heading opens it, it writes the kind a row was clicked
     /// for, and it closes itself — nothing on it is a reading of the machine.
     pub effect_picker: Option<SlotTarget>,
+    /// The sidechain card: which track a compressor's detector listens to. The row's `SC` key opens it, a row answers it and it closes
+    /// itself — like the effect picker, nothing on it is a reading of the machine.
+    pub sidechain_picker: Option<SlotTarget>,
     /// The device whose editor the flat fields currently hold, by its number — the identity that does not move when a
     /// device before it is removed. `None` until the first frame shows one.
     pub focused: Option<usize>,
@@ -316,6 +320,7 @@ impl Default for PanelState {
             device_card: device_card::Card::default(),
             device_picker: device_card::Picker::default(),
             effect_picker: None,
+            sidechain_picker: None,
             focused: None,
             edit_slots: BTreeMap::new(),
         }
@@ -375,6 +380,7 @@ impl PanelState {
         self.device_card = device_card::Card::default();
         self.device_picker.open = false;
         self.effect_picker = None;
+        self.sidechain_picker = None;
         self.settings_open = false;
         self.help_visible = false;
         self.songs.card = None;
@@ -403,6 +409,7 @@ impl PanelState {
             || self.device_card.open.is_some()
             || self.device_picker.open
             || self.effect_picker.is_some()
+            || self.sidechain_picker.is_some()
     }
 
     /// Show the picker, and put every other card away: there is room for one, and this is the one that adds a device.
@@ -1129,6 +1136,16 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
         // A pick is a change of character, not a reset: the knobs stay where they are, and the mixer cuts the outgoing effect's
         // tail on its next `reconcile`. Nothing is saved from here — the file's own fields are written by `main`.
         slot.set_kind(kind);
+        state.dirty = true;
+    }
+    // The sidechain card stands over the same band and answers a row: like the picker, it is painted after everything else, and it is
+    // the card Escape gives up before the picker under it.
+    let sidechain_target = state.sidechain_picker;
+    if let Some(source) = sidechain_card::draw(ui, state, layout::mixer_areas(l.knobs.area).band, s)
+        && let Some(slot) = sidechain_target.and_then(|target| target.slot(state))
+    {
+        // A row is the answer: the source's device number, or `0` for `SELF` — one byte, which is also the `SC` key's light.
+        slot.set_sidechain(source);
         state.dirty = true;
     }
 }
