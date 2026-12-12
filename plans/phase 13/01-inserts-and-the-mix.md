@@ -15,8 +15,7 @@ routing switch is where inserts belong"*.
 ## Goals
 
 1. **A slot is either `SEND` or `INSERT`.** `SEND` is what every slot is today, unchanged. `INSERT` puts the slot **in the channel**.
-2. **An insert sits after the strip's EQ and before its mute.** The fader rides the processed signal, the mute silences it, the meter
-   reads it, and the strip's one `PRE`/`POST` tap sees it — so a send taken from that strip carries the inserted sound.
+2. **An insert sits after the strip's EQ and before its mute.** The fader rides the processed signal — so a fader at zero is **silence**, which is the opposite of a `PRE` send and is the point of the switch — the mute silences it, the meter reads it, and the strip's one `PRE`/`POST` tap sees it, so a send taken from that strip carries the inserted sound. The engine is fed **before** the fader, so pulling the fader down does not stop a tail: it is there when the fader comes back.
 3. **The send knob becomes the insert's wet/dry mix** in `INSERT` — one control, two readings, the `FREE`/`SYNC` idiom the console
    already teaches. The face gains no knob, and the strip's four send cells keep their captions.
 4. **A version-17 song opens with every slot `SEND`** and sounds exactly as it did; the v16 migration is untouched.
@@ -35,8 +34,11 @@ routing switch is where inserts belong"*.
 What would make this a failure even if it works:
 
 - **An insert that also sends.** A slot has one routing; the send path of an inserted slot is dead, and the rack's sends never reach it.
-- **A routing change that clicks or leaves a ghost.** The two paths ramp, and the engine is cleared on the change — a tail from the
-  send path must not arrive in the channel.
+- **A routing change that clicks or leaves a ghost.** One `Smooth` per slot blends the engine's input from the tap to the channel and its
+  output from the return to the channel, so the same sound moves from one destination to the other; a tail from the send path is not cut
+  and does not arrive as a stale echo either.
+- **A strip that goes silent because an effect is switched off.** `ON` off on an inserted slot is a **bypass**: the wet gain is 0 and the
+  dry passes at unity, so the strip is the strip without that effect — never silence at a mix of 1.
 - **A second list of routings.** `Routing` is one catalogue with `ALL`, `index`, `from_index` and `label`, exactly like `EffectKind`.
 - **A save that loses a routing**, or a wild routing byte that panics or silently changes a song.
 - **A face where the mode is invisible.** A slot that is inserted says so where its kind is printed; a hidden mode is a knob whose
@@ -63,7 +65,7 @@ What would make this a failure even if it works:
 | **The insert's width** | fold its stereo return to mono · make the strip stereo from the insert onward | **Fold to mono.** The stereo strip re-argues the mute, the meter, the pan, the tap and all four sends, and each send would have to fold a stereo tap back down anyway for a mono-in engine. The cost, stated: an inserted `CHORUS` or `PHASER` loses the width that is why you would pick it — they remain available as sends, where the width is the point. The stereo strip is the wishlist's next entry. |
 | **The control** | a fourth knob on the row · the send knob re-read as the mix · a mix key | **The send knob.** The row has no room for a fourth knob at 0.65×, the send already has a `Smooth`, and the console already teaches one control with two readings (`FREE`/`SYNC`, where `TIME` is a division in one mode and a time in the other). The cost, stated: a knob's meaning now depends on its slot's routing, so the tip must say which it is and the band must show the mode. |
 | **Where the switch is** | a third spare key per row · the picker card · a key on the strip | **The picker card.** It is the "what this slot is" surface, a setup choice like `COLOUR`/`ROLE`/`KIT` (not a performance one), and the heading's key row is full on a delay. The cost: the mode is one click away, so the heading prints it — a track row's second line reads `ACID 1 (INSERT)` and only `ACID 1` in `SEND`. |
-| **What a routing change does to the tail** | keep the engine's line · clear it | **Clear it**, exactly as a kind change does. A send's ringing delay flipped into the channel would otherwise spit its old repeats into the dry path. The cost: flipping a ringing slot cuts its tail — the console's one deliberate kind of cut, now in two places. |
+| **What a routing change does to the tail** | clear the engine · blend one engine between the two paths | **Blend.** The slot owns one engine, so it cannot be fed from the tap and the channel at once; what it can do is move: its input switches at the block boundary and its output is taken `1 - gain` to the return and `gain` to the channel, by one `Smooth` per slot over the mute's short ramp. Nothing is cleared, so the tail the player was hearing continues into the channel instead of being cut, and there is no hole to fall into while a room's pre-delay or a chorus's lag arrives. The cost, stated: flipping a ringing send into the channel does not cut it — the repeats come back at the insert's mix rather than fading away (a *kind* change still clears, in `reconcile`). |
 
 ## The design
 
@@ -89,13 +91,19 @@ machine ─► EQ ─► [SLOT 1 insert] ─► [SLOT 2 insert] ─► mute ─�
 - The return is folded: `wet_mono = 0.5 * (wet_l + wet_r)`.
 - The mix is the strip's send knob for that slot, already smoothed: `out = dry * (1 - mix) + wet_mono * mix`.
 - In column order, slot 1 then slot 2, so two inserts are a chain and the band's left-to-right order is the signal's order.
-- `mix == 0` with a silent engine skips the insert, exactly as a shut send skips a return.
+- `mix == 0` or `ON` off is a **bypass**: the wet gain is 0 and the dry passes at unity, so an inserted slot that is switched off leaves the
+  strip exactly as it was — never silence at a mix of 1. An `ON` slot whose engine has nothing to say yet (a delay between repeats, a
+  room whose tail has died) contributes silence and the dry is still scaled by `1 - mix`: that is what a wet/dry mix *is*.
 - The tap sees the inserted dry — a send taken from that strip carries the processed sound, at `PRE` or `POST` as the pair says.
 
 ### A routing change
 
-The routing byte is read once a block. A block that sees a new routing **clears the engine** (no ghost of the other path) and the two
-contributions ramp over the same short ramp the mute uses, so a flip is a crossfade rather than a step. Nothing is allocated.
+The routing byte is read once a block. The slot owns **one engine** and an engine is a *block* of work, so a flip is a move rather than a second
+path: the engine's **input switches at the block boundary** (the tap in `SEND`, the channel after the EQ in `INSERT`), and its **output
+moves** from the master return to the channel over the same short ramp the mute uses — one `Smooth` per slot gives the return `1 - gain`
+and the channel's wet `gain`. The engine is **not** cleared, so the sound the player was hearing carries on into its new place: there is
+no hole to fall into while a room's pre-delay or a chorus's lag arrives, and no stale echo either. A *kind* change still clears, in
+`reconcile`, exactly as before. Nothing is allocated.
 
 ### The face
 
@@ -116,11 +124,13 @@ to `SEND`; a document this build writes carries the routing on every slot, inclu
 
 ### The tests that make it safe
 
-- **Unit, the channel**: an inserted drive at mix 1 replaces the dry (a fader at zero still sounds, and a fader move changes the level
-  of the *processed* sound); at mix 0 the dry is untouched and the engine is not run; the mute takes an insert; the EQ is before it; the
-  insert is mono (`l == r`); the inserted slot's send path is dead; a send taken from the strip carries the inserted sound.
-- **Unit, the flip**: a routing change clears the tail and does not click (the block after a flip has no discontinuity above the
-  signal's own slope), and two inserted slots chain in column order.
+- **Unit, the channel**: an inserted drive at mix 1 replaces the dry (a fader move changes the level of the *processed* sound; a fader at
+  zero is silence, because the fader is after the insert — while a `PRE` send is the one that still sounds at a fader of zero); at mix 0 the
+  dry is untouched; `ON` off is a bypass (the block equals the same strip with the slot sent and its send shut); the mute takes an insert;
+  the EQ is before it; the insert is mono (`l == r`); the inserted slot's send path is dead; a send taken from the strip carries the inserted
+  sound; and the engine is still fed at a fader of zero, so a delay's tail is there when the fader returns.
+- **Unit, the flip**: a routing change keeps the tail (the ringing line comes back at the insert's mix, not cut), does not click (the
+  largest sample-to-sample step around the flip is no larger than the steady one), and two inserted slots chain in column order.
 - **The rack**: a `GlobalMix` slot ignores `INSERT`; a file that says `INSERT` on a rack slot loads as `SEND`.
 - **The file**: a v18 round-trip field for field; a v17 document opens all-`SEND`; a wild routing byte is `SEND`; the v16 fixture and
   `the_console_still_writes_these_bytes` are untouched.
@@ -141,8 +151,22 @@ to `SEND`; a document this build writes carries the routing on every slot, inclu
 
 ## What is left to the builder
 
-- The ramp's length and shape for a routing change, and whether the engine is cleared before or after the ramp starts.
+- The ramp's length and shape for a routing change, and where the two gains snap to their targets.
 - The fold's gain (`0.5 + 0.5` or equal-power).
 - The card's wording for the routing key and whether `SEND` lit or `INSERT` lit reads better.
-- The exact `(INSERT)` marker text, and where `text::fit` may have to win on a long name.
+- The exact `(INSERT)` marker text, how it is computed per column (the EQ's heading shares the track row's `name` and is not routed), and
+  where `text::fit` may have to win on a long name.
 - Whether an inserted slot's `SEND` key should be greyed or read `SEND` lit — the face's call.
+
+### Settled by the builder check, 2026-12-11 (recorded here as the author's calls)
+
+A fresh builder read this design against the code and raised three questions; each is answered above, and the answers moved the design:
+
+- **The fader rides the insert, and the safety net had it backwards.** The test list said a fader of zero still sounded, which is the
+  signature of the wiring the approach table rejects. The insert is before the mute *and therefore before the fader*: a fader of zero is
+  silence, and a `PRE` send is the one that sounds there. The engine is fed before the fader, so a tail survives a fader pull.
+- **`ON` on an insert is a bypass, not silence.** With the mechanical wiring, `ON` off at mix 1 would have made the *strip* silent. It is
+  written down now: off means the wet gain is 0 and the dry passes at unity.
+- **A routing flip blends one engine between two paths; it does not clear.** Clearing could not be reconciled with "no click, no ghost" on
+  a single engine. The engine keeps its state and its input and output move over the mute's ramp, so the tail the player was hearing
+  continues into the channel — the flip is the sound changing *place*, not being cut.

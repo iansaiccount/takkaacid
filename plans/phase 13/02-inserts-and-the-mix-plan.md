@@ -107,6 +107,9 @@ fn the_routing_catalogue_is_two_and_never_panics_on_a_byte() {
         assert_eq!(Routing::from_index(routing.index() as u8), routing);
     }
     assert_eq!(Routing::from_index(200), Routing::Send);
+    // `Send` is index 0 because the file's `#[serde(default)]` is 0: a version-17 document has no routing field, and 0 has to be the
+    // default the console has always had. Pinned in values, like the kind order is.
+    assert_eq!(Routing::Send.index(), 0);
 }
 ```
 
@@ -221,13 +224,14 @@ struct StripEffect {
 
 ```rust
 #[test]
-fn an_inserted_slot_replaces_the_dry() {
-    // The whole point: with the fader down an inserted drive still sounds, because it is in the channel *before* the fader.
-    // A sent drive at a fader of zero is silent (its send is taken after the mute and the fader), which is the contrast.
+fn an_inserted_slot_replaces_the_dry_after_the_fader() {
+    // The insert is in the channel before the mute and so **before the fader**: at a mix of 1 the strip *is* the effect, and a fader of
+    // zero is silence. A `PRE` send is the one that still sounds at a fader of zero — that contrast is what this round is for.
     let render = |routing: Routing, mix: f32, fader: f32| -> f32 {
         let rack = rack_of(1);
         let state = Arc::clone(&rack.devices()[0].state);
         rack.set_transport(Transport::Playing);
+        state.sends_pre.store(true, Ordering::Relaxed); // the send side of the comparison is a PRE send
         state.volume.set(fader);
         state.slots[0].set_kind(EffectKind::Drive);
         state.slots[0].set_on(true);
@@ -240,9 +244,35 @@ fn an_inserted_slot_replaces_the_dry() {
         }
         peak_of(&l)
     };
-    assert!(render(Routing::Insert, 1.0, 0.0) > 0.01, "an insert before the fader sounds at a fader of zero");
-    assert_eq!(render(Routing::Send, 1.0, 0.0), 0.0, "a send after the fader does not");
-    assert!(render(Routing::Insert, 1.0, 1.0) > render(Routing::Insert, 1.0, 0.0), "and the fader rides it");
+    assert_eq!(
+        render(Routing::Insert, 1.0, 0.0),
+        0.0,
+        "the fader is after the insert: a fader at zero is silence"
+    );
+    assert!(
+        render(Routing::Send, 1.0, 0.0) > 0.01,
+        "and a PRE send is the one that sounds there"
+    );
+    assert!(render(Routing::Insert, 1.0, 1.0) > 0.01, "at a normal fader the insert sounds");
+    assert!(
+        render(Routing::Insert, 1.0, 0.5) < render(Routing::Insert, 1.0, 1.0),
+        "and the fader rides the processed sound, not only the dry"
+    );
+}
+
+#[test]
+fn an_inserted_slot_that_is_off_is_a_bypass() {
+    // `ON` off on an insert means "the strip without this effect", never silence: the wet gain is 0 and the dry passes at unity. The
+    // mechanical wiring — `out = dry*(1-mix) + wet*mix` with the engine silenced — would mute the strip at a mix of 1, which is the one
+    // thing an `ON` key must not do.
+    let render = |on: bool| -> f32 { /* Drive, inserted, mix 1, fader 1, `on` as given */ };
+    let stopped = render(false);
+    let reference = /* the same rack with the slot never switched on and the send shut: the strip itself */;
+    assert!(
+        (stopped - reference).abs() < 1e-6,
+        "an off insert is the strip itself: {stopped} against {reference}"
+    );
+    assert!(render(true) > stopped, "and switched on, it is heard");
 }
 
 #[test]
@@ -268,9 +298,9 @@ with the routing byte at `Send`).
 1. `render_mono(frame)` (as today), then the EQ (as today).
 2. **The insert pre-pass**: for each of the strip's two slots in column order, if `slot.routing() == Insert`, compute the block's
    per-sample knob value into `effect.mix[..n]` (one `send.process` call per sample — the send path's own value), run the engine over
-   `frame[..n]`, fold `0.5 * (wet_l + wet_r)`, and mix into `frame[i]`: `frame[i] = frame[i] * (1 - mix) + wet * mix`. Skip the slot
-   when `mix == 0` and the engine is silent (`mix` 0 with a live tail keeps the engine running so its tail is there when the knob
-   returns).
+   `frame[..n]`, fold `0.5 * (wet_l + wet_r)`, and mix into `frame[i]`. The **wet gain** is `mix` when the slot is `ON` and 0 when it is not
+   (`ON` off is a bypass — the dry passes at unity); the **dry gain** is `1 - wet gain`, so an `ON` slot whose engine is silent still
+   scales the dry by `1 - mix`, which is what a mix means. A slot at `mix == 0` or off runs no engine at all.
 3. The per-sample loop as today — dry, mute, tap, sends — except that a slot whose routing is `Insert` is **not** fed: its
    `effect.input[i]` stays 0 and `feeding` stays false, and in the returns loop it is not summed (it already contributed to `frame`).
 4. The returns for the `Send` slots, as today.
@@ -306,9 +336,10 @@ sequence. The tests are about what is *not* heard (an old tail, a step at the se
 
 ```rust
 #[test]
-fn a_routing_change_cuts_the_old_paths_tail() {
-    // A ringing send flipped into the channel must not spit its repeats into the dry path: the engine is cleared on the change, the
-    // same deliberate cut a kind change makes.
+fn a_routing_change_keeps_the_tail_and_moves_it() {
+    // One engine, two destinations. Flipping a ringing send into the channel does not cut the throw — its repeats come back at the
+    // insert's mix — and it does not click: the engine's input switches at the block boundary and its output is taken `1 - gain` to the
+    // return and `gain` to the channel over the mute's ramp. A *kind* change is what clears, in `reconcile`.
     let rack = rack_of(1);
     let state = Arc::clone(&rack.devices()[0].state);
     rack.set_transport(Transport::Playing);
@@ -317,7 +348,7 @@ fn a_routing_change_cuts_the_old_paths_tail() {
     state.slots[1].set_on(true);
     state.sends[1].set(1.0);
     state.slots[1].set_knob(1, 0.8); // a long throw
-    state.volume.set(0.0);
+    state.volume.set(1.0);
     let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
     let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
     for _ in 0..8 {
@@ -325,35 +356,34 @@ fn a_routing_change_cuts_the_old_paths_tail() {
     }
     assert!(peak_of(&l) > 0.01, "the throw has to be ringing");
     state.slots[1].set_routing(Routing::Insert);
+    let mut steps = 0.0f32;
     for _ in 0..4 {
         mixer.render(&mut l, &mut r);
+        steps = steps.max(l.windows(2).map(|p| (p[1] - p[0]).abs()).fold(0.0, f32::max));
     }
-    assert!(peak_of(&l) < 0.01, "the old line must not arrive in the channel: {}", peak_of(&l));
-}
-
-#[test]
-fn a_routing_change_does_not_click() {
-    // A step at the seam is a click; a crossfade is not. The measure is the largest sample-to-sample jump in the four blocks around
-    // the flip, against the same measure a block earlier while it was steady.
-    // …render a steady chorus-inserted strip, record the steady max step, flip to Send and back, and assert the flip's steps are no
-    // larger than twice the steady one…
+    assert!(
+        peak_of(&l) > 0.01,
+        "the throw must survive the flip, not be cut: {}",
+        peak_of(&l)
+    );
+    assert!(steps < 0.5, "and it must not click: the largest step was {steps}");
 }
 
 #[test]
 fn two_inserts_chain_in_column_order() {
     // Slot 1 then slot 2, the band's left-to-right order: a drive before a crush is not the same sound as a crush before a drive.
-    // …render both orders and assert the blocks differ…
+    // …render both orders (the same two kinds, swapped) and assert the blocks differ…
 }
 ```
 
-- [ ] **Step 2: Run them to fail** — the ghost test hears the old tail (the engine is not cleared yet); the click test sees a step; the
-  chain test compares two identical blocks.
+- [ ] **Step 2: Run them to fail** — the tail test hears the old path cut (the engine is cleared today by nothing, so the repeats are
+  returned as a send, not mixed into the channel, and the flip's output steps); the chain test compares two identical blocks.
 
-- [ ] **Step 3: Implement** the routing-change handling: before the insert pre-pass, compare `slot.routing()` with `effect.inserting`
-  for each strip slot; on a difference, `engine.clear()`, set `inserting`, and start `routing_gain` walking to its new target (1 for
-  `Insert`, 0 for `Send`) over the same short ramp the mute uses. Apply `routing_gain` to the insert's mix and its complement to the
-  send's amount, so the two paths crossfade. Snap the gain when it is within a sample of its target, like the mute does, so a settled
-  slot costs no extra arithmetic.
+- [ ] **Step 3: Implement** the routing-change handling: each strip slot's engine is fed **the tap** in `Send` and **the channel** in
+  `Insert`, and that input switches at the block boundary. Its **output** is taken `1 - gain` to the master return and `gain` into the
+  channel (the insert's mix), where one `Smooth` per slot — `routing_gain`, walking to 1 for `Insert` and 0 for `Send` over the mute's ramp
+  — drives the pair. Never clear the engine on a routing change: a *kind* change clears in `reconcile`. Snap the gain when it is within a
+  sample of its target, like the mute does, so a settled slot costs no extra arithmetic.
 
 - [ ] **Step 4: Gates.**
 
@@ -425,14 +455,19 @@ fn the_card_still_fits_the_smallest_window() {
 - [ ] **Step 3: Implement**
 
 - The card's foot gains a routing key between the kind rows and `CLOSE`: `transport::card_button(ui, "effect-picker-routing", rect,
-  routing.label(), routing == Insert)` — a `match` on the routing, not `==`; hovering it is `tips::Control::Routing` with a computed
-  line naming what it will do. A click writes `target.slot(state).set_routing(...)` and leaves `state.effect_picker` set; the card's
-  height grows by one `ROW + GAP`.
-- The heading's second line (the strip's name) gains the marker: in `Insert` it prints `format!("{name} (INSERT)")`, in `Send` just the
-  name. The global row never has one.
+  routing.label(), lit)` where `lit` and the label come from a **`match` on `Routing`**, written out — never `==`, which is
+  `AGENTS.md`'s rule 3. Hovering it is `tips::Control::Routing` with a computed line naming what the key will do. A click writes
+  `target.slot(state).set_routing(next)` and leaves `state.effect_picker` set; the card's height grows by one `ROW + GAP`, and `draw`
+  re-reads the routing each frame so the key's caption follows the change.
+- The heading's second line (the strip's name) gains the marker **for the slot columns only**: `draw_row_heading` is shared with the `EQ`
+  column, which is handed the same `&name` and is not routed, so the marker is computed from the column (a `match` on `Column`) and the
+  `EQ` heading never prints it. In `Insert` it reads `format!("{name} (INSERT)")`; in `Send`, the name alone.
 - The send cells' tip detail: `TRK1`'s and `TRK2`'s computed line depends on their slot's routing — "Inserted: the mix of its first
-  slot — left is dry, right is the slot alone" or the send's sentence. `GLB1`/`GLB2` keep the send's, always.
-- `Control::Routing` is added to the tips catalogue (one row), so every pointer-landable control still has words.
+  slot — left is dry, right is the slot alone" or the send's sentence. `GLB1`/`GLB2` keep the send's, always. The line is what makes
+  "the send knob writes the mix" visible; the knob's atomic is the same one either way.
+- `Control::Routing` is added to the tips catalogue (one row), so every pointer-landable control still has words, and the F1 card's
+  band line in `ui/help.rs` gains the routing key if it fits `HELP_LINE_MAX` (64 chars, and the card's height budget at 0.65× — the
+  phase-12 ruling); if it does not fit, the tip is the only place and the plan's Progress says so.
 
 - [ ] **Step 4: Gates**, plus `./docs/guide/check.sh` (the book does not move yet; the check must stay green).
 
@@ -481,5 +516,17 @@ git commit -m "docs(guide): the inserts — a slot in the channel, and the send 
 
 - **The design is approved** (`01-inserts-and-the-mix.md`, 2026-12-11). The player picked the mono fold, the send knob as the mix and
   the card as the switch ("Go with your pick"), after a send at maximum left the dry audible under a drive.
-- **Nothing is built.** The branch is `phase-13-inserts`, cut from `phase-12-picker` (which is itself stacked on
+- **The builder check** (a fresh subagent, `builder-check-prompt.md`) read the design against the code and raised three questions; all
+  three were settled by the author and moved the design, recorded in the design's own *Settled by the builder check*:
+  1. **The fader rides the insert**, and the safety net had it backwards: a fader at zero is **silence** (a `PRE` send is the one that
+     sounds there), and the engine is fed before the fader so a tail survives a pull. The plan's test now pins the right half.
+  2. **`ON` off on an insert is a bypass**, not silence — the mechanical `dry*(1-mix) + wet*mix` with the engine silenced would have muted
+     the strip at a mix of 1. Wet gain 0, dry at unity; the test is `an_inserted_slot_that_is_off_is_a_bypass`.
+  3. **A routing change blends one engine between two paths** instead of clearing it: its input switches at the block boundary, its output
+     moves from the return to the channel over the mute's ramp, so a ringing throw carries on into the channel rather than being cut, and
+     there is no hole while a room's pre-delay arrives. The *kind* change still clears, in `reconcile`.
+  The check also caught, and the plan now carries: `Routing::Send` must be index 0 and pinned in values (the file's serde default); the
+  `(INSERT)` marker is computed per column because `draw_row_heading` is shared with the `EQ`; the routing key needs `tips::Control::Routing`
+  and a line in the F1 card if it fits its two budgets; and the routing key uses a `match`, never `==`.
+- **Nothing is built.** The branch is `phase-13-inserts` (`5f5b726`), cut from `phase-12-picker` (which is itself stacked on
   `phase-11-effects` — the picker's PR #31 is open against it), so this round's PR is stacked on the picker's.
