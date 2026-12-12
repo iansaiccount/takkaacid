@@ -2639,3 +2639,143 @@ fn an_inserted_rack_slot_is_ignored() {
         "a routing byte on a rack slot changes nothing"
     );
 }
+
+/// The largest jump between neighbouring samples of a run: what a click looks like in a block.
+fn largest_step(stream: &[f32]) -> f32 {
+    stream
+        .windows(2)
+        .map(|pair| (pair[1] - pair[0]).abs())
+        .fold(0.0f32, f32::max)
+}
+
+/// A strip whose own material is smooth, so a click cannot hide behind a step the waveform makes: a drum machine holding one
+/// sine in every voice with a held envelope, and the 303 beside it muted so the measurement is that one strip.
+///
+/// A 303 would not do: its saw resets once a cycle, which is a step larger than the ones this test is looking for.
+fn a_smooth_strip() -> (Rack, Arc<SharedState>) {
+    let rack = rack_with_drums(sustained(stub_kit(2.0, 0.2)), kick_bar());
+    rack.devices()[0].state.set_mute(true);
+    let state = Arc::clone(&rack.devices()[1].state);
+    (rack, state)
+}
+
+#[test]
+fn a_routing_change_keeps_the_tail_and_moves_it() {
+    // One engine, two destinations. Flipping a ringing send into the channel does not cut the throw — its repeats come back at the
+    // insert's mix — and it does not click: the engine's input switches at the block boundary and its output is taken `1 - gain` to
+    // the return and `gain` to the channel, over the mute's ramp. A *kind* change is what clears, in `reconcile`.
+    let (rack, state) = a_smooth_strip();
+    state.sends_pre.store(true, Ordering::Relaxed);
+    state.slots[1].set_on(true);
+    state.slots[1].set_knob(1, 0.6); // a long throw
+    state.sends[1].set(1.0);
+    state.volume.set(1.0);
+    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
+    let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
+    let mut previous = Vec::new();
+    let mut steady = 0.0f32;
+    // Past a quarter-note throw at 130 bpm, so the repeats are back and the engine has a tail worth keeping.
+    for _ in 0..60 {
+        mixer.render(&mut l, &mut r);
+        steady = steady.max(largest_step(&l));
+        previous = l.clone();
+    }
+    assert!(peak_of(&previous) > 0.01, "the throw has to be ringing");
+
+    state.slots[1].set_routing(Routing::Insert);
+    let mut seam = 0.0f32;
+    let mut tail = 0.0f32;
+    for _ in 0..4 {
+        mixer.render(&mut l, &mut r);
+        // The click lives *between* blocks, where a block-at-a-time measurement would look straight past it.
+        seam = seam.max((l[0] - previous[previous.len() - 1]).abs());
+        tail = tail.max(peak_of(&l));
+        previous = l.clone();
+    }
+    assert!(
+        tail > 0.01,
+        "the throw must survive the flip, not be cut: {tail}"
+    );
+    assert!(
+        seam <= steady * 1.5,
+        "and it must not click: the largest step in the material is {steady}, and the seam is {seam}"
+    );
+}
+
+#[test]
+fn a_routing_change_back_to_send_keeps_it_too() {
+    // The other direction. A slot walking out of `INSERT` keeps its engine fed from the channel until the gain has finished moving,
+    // so the sound crosses to the return instead of vanishing from the channel at the seam.
+    let (rack, state) = a_smooth_strip();
+    state.sends_pre.store(true, Ordering::Relaxed);
+    state.slots[1].set_on(true);
+    state.slots[1].set_routing(Routing::Insert);
+    state.slots[1].set_knob(1, 0.6);
+    state.sends[1].set(1.0);
+    state.volume.set(1.0);
+    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
+    let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
+    let mut previous = Vec::new();
+    let mut steady = 0.0f32;
+    for _ in 0..60 {
+        mixer.render(&mut l, &mut r);
+        steady = steady.max(largest_step(&l));
+        previous = l.clone();
+    }
+    assert!(
+        peak_of(&previous) > 0.01,
+        "the inserted throw has to be ringing"
+    );
+
+    state.slots[1].set_routing(Routing::Send);
+    let mut seam = 0.0f32;
+    let mut tail = 0.0f32;
+    for _ in 0..4 {
+        mixer.render(&mut l, &mut r);
+        seam = seam.max((l[0] - previous[previous.len() - 1]).abs());
+        tail = tail.max(peak_of(&l));
+        previous = l.clone();
+    }
+    assert!(tail > 0.01, "the throw must survive the way back: {tail}");
+    assert!(
+        seam <= steady * 1.5,
+        "and it must not click on the way out either: the material steps {steady}, the seam {seam}"
+    );
+}
+
+#[test]
+fn two_inserts_chain_in_column_order() {
+    // Slot 1 then slot 2, the band's left-to-right order: a drive before a crush is not the same sound as a crush before a drive,
+    // so a pre-pass that walked the slots backwards — or that fed both from the same dry block — would be heard here.
+    let render = |first: EffectKind, second: EffectKind| -> Vec<f32> {
+        let rack = rack_of(1);
+        let state = Arc::clone(&rack.devices()[0].state);
+        rack.set_transport(Transport::Playing);
+        state.volume.set(1.0);
+        state.slots[0].set_kind(first);
+        state.slots[0].set_on(true);
+        state.slots[0].set_routing(Routing::Insert);
+        state.sends[0].set(1.0);
+        state.slots[1].set_kind(second);
+        state.slots[1].set_on(true);
+        state.slots[1].set_routing(Routing::Insert);
+        state.sends[1].set(1.0);
+        let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
+        let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
+        for _ in 0..12 {
+            mixer.render(&mut l, &mut r);
+        }
+        l
+    };
+    let drive_crush = render(EffectKind::Drive, EffectKind::Crush);
+    let crush_drive = render(EffectKind::Crush, EffectKind::Drive);
+    assert!(peak_of(&drive_crush) > 0.01 && peak_of(&crush_drive) > 0.01);
+    let difference = drive_crush
+        .iter()
+        .zip(&crush_drive)
+        .fold(0.0f32, |wide, (a, b)| wide.max((a - b).abs()));
+    assert!(
+        difference > 0.01,
+        "the two orders must not be the same sound: they differ by {difference}"
+    );
+}

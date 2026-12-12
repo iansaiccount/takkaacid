@@ -385,10 +385,12 @@ fn render_slot(
         .enumerate()
     {
         let (inserted, target) = routing_path(slot_state.routing());
-        effect.inserting = inserted;
-        // A settled routing costs one store; Task 3's blend walks this number one sample at a time instead of snapping it.
-        effect.routing_gain.snap(target);
-        if !inserted {
+        // The engine is fed the channel while the sound is still in it: a slot walking *out* of `INSERT` keeps its input here
+        // until the gain has finished moving, so the block that ends the blend hands the return the same sound it has been getting.
+        // A settled slot reads its own routing byte and nothing else.
+        let on_channel = inserted || effect.routing_gain.value() > 0.0;
+        effect.inserting = on_channel;
+        if !on_channel {
             continue;
         }
         // `ON` off is a **bypass**, not silence: no engine runs and the dry passes at unity below, so the strip is the strip
@@ -405,12 +407,29 @@ fn render_slot(
         // The engine reads the channel itself — the samples this loop then replaces — so the insert processes what the EQ left and
         // not the mix it is about to make.
         engine.process(&frame[..n], &mut effect.wet_l[..n], &mut effect.wet_r[..n]);
-        let gain = effect.routing_gain.value();
         let wet_l = &effect.wet_l[..n];
         let wet_r = &effect.wet_r[..n];
-        for ((sample, l), r) in frame.iter_mut().zip(wet_l).zip(wet_r) {
+        for (i, ((sample, out_l), out_r)) in frame
+            .iter_mut()
+            .zip(left.iter_mut())
+            .zip(right.iter_mut())
+            .enumerate()
+        {
+            // The routing gain walks one sample at a time, over the mute's ramp, and snaps at its ends like the mute does: a
+            // settled slot costs no smoothing arithmetic, and a `Send` really is a send rather than a very small insert.
+            let mut gain = effect.routing_gain.process(target);
+            if (gain - target).abs() < SILENCE {
+                effect.routing_gain.snap(target);
+                gain = target;
+            }
+            // The channel's share: the dry is pulled down by the same amount the folded return is mixed in, so the knob is a
+            // wet/dry control and not a level.
             let wet = effect.send.process(knob) * gain;
-            *sample = *sample * (1.0 - wet) + 0.5 * (l + r) * wet;
+            *sample = *sample * (1.0 - wet) + 0.5 * (wet_l[i] + wet_r[i]) * wet;
+            // And the share still on its way out of the channel goes to the return it is leaving — one engine, two destinations,
+            // so a flip moves the sound instead of doubling or dropping it at the seam.
+            *out_l += wet_l[i] * (1.0 - gain);
+            *out_r += wet_r[i] * (1.0 - gain);
         }
     }
     let mut peak = 0.0f32;
@@ -441,9 +460,9 @@ fn render_slot(
         // a knob turn ramps rather than steps.
         for index in 0..slot.effects.len() {
             let effect = &mut slot.effects[index];
-            // An inserted slot is in the channel: it was fed and mixed above, so its tap amount is nobody's and its `send`
-            // smoother has already been advanced by the mix. `input` is left at zero so the return below cannot make a send of a
-            // stale block.
+            // A slot whose engine was fed from the channel has already been mixed into the block above, so its tap amount is
+            // nobody's and its `send` smoother has already been advanced by the mix. `input` is left at zero so the return below
+            // cannot make a send of a stale block.
             if effect.inserting {
                 effect.input[i] = 0.0;
             } else {
@@ -463,8 +482,8 @@ fn render_slot(
     for index in 0..slot.effects.len() {
         let on = slot.state.slots[index].is_on();
         let effect = &mut slot.effects[index];
-        // An inserted slot has already run, over the channel, and its sound is in the block: there is no return to add. The rack's
-        // two slots are not here at all — they have no channel, and `render_rack` reads no routing.
+        // A slot the pre-pass fed from the channel has already run, and its sound — its channel share and its return share —
+        // is in the block. The rack's two slots are not here at all: they have no channel, and `render_rack` reads no routing.
         if effect.inserting {
             continue;
         }
