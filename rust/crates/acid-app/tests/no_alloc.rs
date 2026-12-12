@@ -298,4 +298,19 @@ fn the_audio_path_never_allocates() {
         inserted, 0,
         "an inserted slot allocated {inserted} times in the mix path"
     );
+
+    // And the same inserted slot **keyed** to the rack's second machine: the tap copy, the double buffer and the resolution are on
+    // the measured path now, and none of them may allocate.
+    let source = rack.devices()[1].number;
+    rack.devices()[0].state.slots[0].set_sidechain(source);
+    mixer.render(&mut mix, &mut mix_r); // warm-up: the first block's key tap is silent
+    reset();
+    for _ in 0..1_000 {
+        mixer.render(&mut mix, &mut mix_r);
+    }
+    let keyed = count();
+    assert_eq!(
+        keyed, 0,
+        "a sidechained slot allocated {keyed} times in the mix path"
+    );
 }

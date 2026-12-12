@@ -361,6 +361,11 @@ pub struct BusState {
     /// The rack's one mix — the master fader, the master meter and the global reverb. Shared with the panel, because it is
     /// nobody's device: `Arc::clone` moves a pointer, not a parameter, so a knob move costs the bus no publish at all.
     pub global: Arc<GlobalMix>,
+    /// One entry per device, in the same order: each device's **stable number**, which is what a sidechain names its source by.
+    ///
+    /// Derived from the devices on every publish rather than stored twice: `Device::number` is the one home of the fact, and this is
+    /// the list the mixer resolves a slot's key against.
+    pub numbers: Vec<usize>,
 }
 
 /// The rack refused to take another device.
@@ -516,6 +521,7 @@ impl Rack {
                 slots: Vec::new(),
                 routes: Vec::new(),
                 global: Arc::clone(&global),
+                numbers: Vec::new(),
             })),
             global,
         };
@@ -607,14 +613,17 @@ impl Rack {
         // Built in one pass, so the two lists cannot drift: every reader assumes `routes[i]` belongs to `slots[i]`.
         let mut slots = Vec::with_capacity(self.devices.len());
         let mut routes = Vec::with_capacity(self.devices.len());
+        let mut numbers = Vec::with_capacity(self.devices.len());
         for device in &self.devices {
             slots.push(Arc::clone(&device.state));
             routes.push(device.inputs.clone());
+            numbers.push(device.number);
         }
         self.bus.store(Arc::new(BusState {
             slots,
             routes,
             global: Arc::clone(&self.global),
+            numbers,
         }));
     }
 

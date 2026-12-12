@@ -206,10 +206,12 @@ mod tests {
     }
 
     fn bus_with(slots: Vec<Arc<crate::state::SharedState>>, routes: Vec<InputFilter>) -> BusState {
+        let numbers = (1..=slots.len()).collect();
         BusState {
             slots,
             routes,
             global: Arc::new(crate::device::GlobalMix::default()),
+            numbers,
         }
     }
 

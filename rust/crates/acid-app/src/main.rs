@@ -1808,6 +1808,7 @@ mod tests {
                     slots: Vec::new(),
                     routes: Vec::new(),
                     global: Arc::new(acid_app::device::GlobalMix::default()),
+                    numbers: Vec::new(),
                 },
             )),
         )

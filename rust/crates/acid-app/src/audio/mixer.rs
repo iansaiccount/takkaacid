@@ -24,7 +24,7 @@ use arc_swap::ArcSwap;
 use super::renderer::AudioRenderer;
 use crate::device::{BusState, GlobalMix, MAX_DEVICES, Transport};
 use crate::effects::{EffectKind, Routing};
-use crate::state::{EffectSlot, SharedState};
+use crate::state::{EffectSlot, SharedState, a_live_source};
 /// The time a delay's `TIME` knob means, in seconds: a detent of the divisions the line can hold when it is synced, a free
 /// time when `FREE` is on. One function for a strip's delay and the rack's, so the two faces cannot disagree about what a
 /// position means.
@@ -143,8 +143,8 @@ impl Engine {
                 crush.set(slot.is_on(), slot.knob(0), slot.knob(1), slot.knob(2));
             }
             Engine::Compressor(compressor) => {
-                // `THRESH`, `RATIO`, `RELEASE` and the `FAST`/`SLOW` key; the `SC` key is the slot's byte, which the key slice
-                // carries once the mixer has resolved it (Task 4).
+                // `THRESH`, `RATIO`, `RELEASE` and the `FAST`/`SLOW` key. The `SC` key is the slot's byte, carried to `process` as the
+                // key slice when a live track owns it.
                 compressor.set(
                     slot.is_on(),
                     slot.knob(0),
@@ -156,7 +156,9 @@ impl Engine {
         }
     }
 
-    fn process(&mut self, input: &[f32], out_l: &mut [f32], out_r: &mut [f32]) {
+    /// Feed one block. `key` is the sidechain's signal — empty for every kind but a compressor, and for a compressor that is not keyed;
+    /// a compressor measures it instead of the input when it is there.
+    fn process(&mut self, input: &[f32], key: &[f32], out_l: &mut [f32], out_r: &mut [f32]) {
         match self {
             Engine::Reverb(reverb) => reverb.process(input, out_l, out_r),
             Engine::Delay(delay) => delay.process(input, out_l, out_r),
@@ -164,8 +166,8 @@ impl Engine {
             Engine::Drive(shaper) => shaper.process(input, out_l, out_r),
             Engine::Phaser(phaser) => phaser.process(input, out_l, out_r),
             Engine::Crush(crush) => crush.process(input, out_l, out_r),
-            // No key yet: the mixer hands every engine an empty slice until Task 4 resolves one from the taps.
-            Engine::Compressor(compressor) => compressor.process(input, &[], out_l, out_r),
+            // The one kind with a second input: `key` is the source's tap, or empty for `SELF` — which is the compressor's own.
+            Engine::Compressor(compressor) => compressor.process(input, key, out_l, out_r),
         }
     }
 
@@ -340,6 +342,33 @@ pub fn pan_gains(pan: f32) -> (f32, f32) {
     )
 }
 
+/// The key a slot can listen to: the **previous block's** tap for every strip, and the device numbers that name them.
+///
+/// Double-buffered rather than read in rack order, so the latency is one block for every source — a key from a strip that sorts *after*
+/// the one it ducks is not a block fresher than one from a strip before it. `&[]` is "no key": `SELF`, a source the rack has lost, and a
+/// track's own number, all decided by [`a_live_source`] so the mixer cannot answer that question differently from the file.
+struct Taps<'a> {
+    prev: &'a [Vec<f32>],
+    numbers: &'a [usize],
+}
+
+impl Taps<'_> {
+    /// The key for `slot`, whose owner is at `owner` — `None` for one of the rack's slots, which has no track of its own.
+    fn key_for(&self, slot: &EffectSlot, owner: Option<usize>) -> &[f32] {
+        let own = owner.and_then(|position| self.numbers.get(position).copied());
+        let source = a_live_source(slot.sidechain(), self.numbers, own);
+        if source == 0 {
+            return &[];
+        }
+        self.numbers
+            .iter()
+            .position(|number| *number == source)
+            .and_then(|position| self.prev.get(position))
+            .map(Vec::as_slice)
+            .unwrap_or_default()
+    }
+}
+
 /// Render one slot into `frame` and add it to the two sums, under its fader, mute, pan and its two effects.
 ///
 /// The chain has one order: machine → EQ → mute → tap → fader → dry and meter, where the **tap** is the one place a strip's
@@ -353,12 +382,19 @@ pub fn pan_gains(pan: f32) -> (f32, f32) {
 ///
 /// Answers the peak of what it added — the dry tap, after the mute and before the pan — which is what the strip's meter draws.
 /// The caller keeps the largest of a block's chunks, so a device buffer longer than `MAX_BLOCK` still meters the block.
+// The strip's channel, in one place and in signal order: splitting it to satisfy the count would hide the order it exists to keep.
+#[allow(clippy::too_many_arguments)]
 fn render_slot(
     slot: &mut Slot,
     frame: &mut [f32],
     left: &mut [f32],
     right: &mut [f32],
     rack_sends: [&mut [f32]; 2],
+    taps: &Taps,
+    // This strip's position in the rack, so a slot keyed to its own device resolves to `SELF`.
+    position: usize,
+    // Where this strip's tap is written: its previous-block signal for another slot to key on.
+    key_out: &mut [f32],
 ) -> f32 {
     // Muting publishes nothing: the device's own atomic is read here, once per block.
     let target = if slot.state.is_muted() { 0.0 } else { 1.0 };
@@ -412,6 +448,8 @@ fn render_slot(
         .enumerate()
     {
         let (inserted, target) = routing_path(slot_state.routing());
+        // The key this slot listens to — `&[]` for `SELF`, for a source the rack has lost, and for the strip's own device.
+        let key = taps.key_for(slot_state, Some(position));
         // The engine is fed the channel while the sound is still in it: a slot walking *out* of `INSERT` keeps its input here
         // until the gain has finished moving, so the block that ends the blend hands the return the same sound it has been getting.
         // A settled slot reads its own routing byte and nothing else.
@@ -436,7 +474,12 @@ fn render_slot(
         if shut {
             // Bypassed: nothing of the engine reaches the block — the dry already passes at unity and the crossfade has landed in the
             // channel — so its input need not be blended. The engine is run only so that it can finish fading and empty itself.
-            engine.process(&frame[..n], &mut effect.wet_l[..n], &mut effect.wet_r[..n]);
+            engine.process(
+                &frame[..n],
+                &[],
+                &mut effect.wet_l[..n],
+                &mut effect.wet_r[..n],
+            );
             continue;
         }
         // The engine's input walks from the tap to the channel as the routing gain walks. The two are the same signal at two levels —
@@ -463,6 +506,7 @@ fn render_slot(
         // towards the tap — so an insert processes the sound it replaces and not the mix it is about to make.
         engine.process(
             &effect.input[..n],
+            key,
             &mut effect.wet_l[..n],
             &mut effect.wet_r[..n],
         );
@@ -505,6 +549,9 @@ fn render_slot(
         let pre = frame[i];
         // The dry tap is post-fader and post-mute, and the pan is the last thing done to it.
         let dry = pre * level * fade;
+        // The strip's tap, for another slot to key on: post-mute and post-fader, the signal the player hears, and pre-pan, because
+        // where a strip sits is not how loud it is.
+        key_out[i] = dry;
         peak = peak.max(dry.abs());
         // The tap: `PRE` is the strip before its **fader** — a fader move does not take a send with it — and **after** the mute,
         // because the mute is the switch that says this strip is silent, and a silent strip feeds nothing. `POST` is the dry tap.
@@ -546,9 +593,12 @@ fn render_slot(
         if !((on && effect.feeding) || !engine.is_silent()) {
             continue;
         }
+        // The key this slot listens to, resolved the same way the pre-pass does.
+        let key = taps.key_for(&slot.state.slots[index], Some(position));
         effect.runs += 1;
         engine.process(
             &effect.input[..n],
+            key,
             &mut effect.wet_l[..n],
             &mut effect.wet_r[..n],
         );
@@ -591,6 +641,11 @@ pub struct Mixer {
     /// One peak per slot, accumulated over the block's chunks so a meter reads the block and not its last chunk. Sized
     /// `MAX_DEVICES` at open, which no rack can outgrow, so nothing here allocates per block.
     peaks: Vec<f32>,
+    /// Every strip's tap as of the **last** block, and the block being built: one `Vec` per device, laid out at open, so a key is a
+    /// slice of one and a tap is a copy. Double-buffered, because a strip cannot see another's block as it is being built — the key
+    /// is always one block old, whichever side of the ducked strip the source sorts on.
+    keys: Vec<Vec<f32>>,
+    next_keys: Vec<Vec<f32>>,
     /// The sum's ceiling. A 303's own limiter holds its own output and a drum machine has none, so two devices can reach
     /// twice this and one drum device can reach it with sixteen voices on one step.
     master: Limiter,
@@ -647,6 +702,8 @@ impl Mixer {
             slots: Vec::new(),
             scratch: vec![0.0; max_block],
             peaks: vec![0.0; MAX_DEVICES],
+            keys: (0..MAX_DEVICES).map(|_| vec![0.0; max_block]).collect(),
+            next_keys: (0..MAX_DEVICES).map(|_| vec![0.0; max_block]).collect(),
             master: Limiter::new(sample_rate),
             rebuilds: 0,
             orphans: (0..MAX_DEVICES).map(|_| None).collect(),
@@ -779,9 +836,12 @@ impl Mixer {
         sends: [&mut [f32]; 2],
         left: &mut [f32],
         right: &mut [f32],
+        taps: &Taps,
     ) {
         for (index, (effect, slot)) in self.rack.iter_mut().zip(global.slots.iter()).enumerate() {
             let on = slot.is_on();
+            // One of the rack's slots: no track of its own, so a key is any track the byte names.
+            let key = taps.key_for(slot, None);
             let Some(engine) = effect.engine.as_mut() else {
                 continue;
             };
@@ -800,6 +860,7 @@ impl Mixer {
             effect.runs += 1;
             engine.process(
                 &sends[index][..n],
+                key,
                 &mut effect.wet_l[..n],
                 &mut effect.wet_r[..n],
             );
@@ -841,6 +902,10 @@ impl Mixer {
         // Borrowed out of `self` so the loop can call `&mut self` methods while it reads here — the same trick
         // `AudioRenderer::render_into` uses.
         let mut scratch = std::mem::take(&mut self.scratch);
+        // The key taps, double-buffered: `keys` is what this block's slots listen to (the block before) and `next_keys` is what the
+        // strips write as they render, so every key is exactly one block old whichever side of its ducked strip the source is on.
+        let mut keys = std::mem::take(&mut self.keys);
+        let mut next_keys = std::mem::take(&mut self.next_keys);
         for (lchunk, rchunk) in left
             .chunks_mut(self.max_block)
             .zip(right.chunks_mut(self.max_block))
@@ -849,6 +914,14 @@ impl Mixer {
             rchunk.fill(0.0);
             let n = lchunk.len();
             let frame = &mut scratch[..n];
+            // This block's taps start silent: a strip that is not rendered — a waiting one, or none — hands nobody a stale block.
+            for key in next_keys.iter_mut() {
+                key[..n].fill(0.0);
+            }
+            let taps = Taps {
+                prev: &keys,
+                numbers: &published.numbers,
+            };
             // The global reverb's send, summed from every strip and fed to the one instance after them all. Borrowed out of
             // `self` for the same reason `scratch` is: the loop calls `&mut self` methods while it writes here.
             let mut rack_sends = std::mem::take(&mut self.rack_sends);
@@ -865,6 +938,9 @@ impl Mixer {
                     lchunk,
                     rchunk,
                     [&mut send0[..n], &mut send1[..n]],
+                    &taps,
+                    0,
+                    &mut next_keys[0],
                 );
                 if let Some(held) = self.peaks.first_mut() {
                     *held = held.max(peak);
@@ -887,6 +963,9 @@ impl Mixer {
                         lchunk,
                         rchunk,
                         [&mut send0[..n], &mut send1[..n]],
+                        &taps,
+                        index + 1,
+                        &mut next_keys[index + 1],
                     );
                     if let Some(held) = self.peaks.get_mut(index + 1) {
                         *held = held.max(peak);
@@ -914,6 +993,7 @@ impl Mixer {
                 [&mut send0[..n], &mut send1[..n]],
                 lchunk,
                 rchunk,
+                &taps,
             );
             self.rack_sends = rack_sends;
             // The tails of reverbs whose devices have gone: they keep decaying, and their return fades to zero over 50 ms.
@@ -930,7 +1010,7 @@ impl Mixer {
                     // already ringing are part of what the device left behind, so they die together.
                     let [first, second] = &mut orphan.engines;
                     if let Some(engine) = first.as_mut() {
-                        engine.process(frame, &mut wet_l[..n], &mut wet_r[..n]);
+                        engine.process(frame, &[], &mut wet_l[..n], &mut wet_r[..n]);
                     } else if second.is_some() {
                         // Nothing in the first slot: the second's return is the whole of it, so start from silence rather
                         // than from the last orphan's tail.
@@ -938,7 +1018,7 @@ impl Mixer {
                         wet_r[..n].fill(0.0);
                     }
                     if let Some(engine) = second.as_mut() {
-                        engine.process(frame, &mut delay_l[..n], &mut delay_r[..n]);
+                        engine.process(frame, &[], &mut delay_l[..n], &mut delay_r[..n]);
                         for i in 0..n {
                             wet_l[i] += delay_l[i];
                             wet_r[i] += delay_r[i];
@@ -977,6 +1057,10 @@ impl Mixer {
             }
         }
         self.scratch = scratch;
+        // This block's taps become the ones the next block listens to.
+        std::mem::swap(&mut keys, &mut next_keys);
+        self.keys = keys;
+        self.next_keys = next_keys;
         // A fading reverb that has reached zero is cleared: past the fade there is nothing, not a very small tail.
         for slot in self.orphans.iter_mut() {
             if slot.as_ref().is_some_and(|orphan| orphan.gain <= 0.0) {
