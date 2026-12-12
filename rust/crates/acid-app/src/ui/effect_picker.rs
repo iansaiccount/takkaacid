@@ -9,7 +9,7 @@
 
 use eframe::egui::{self, Align2, Pos2, Rect, Ui};
 
-use crate::effects::EffectKind;
+use crate::effects::{EffectKind, Routing};
 
 use super::{PanelState, SlotTarget, modal, theme, tips, transport};
 
@@ -24,14 +24,25 @@ const TITLE: f32 = 18.0;
 const WIDTH: f32 = 0.32;
 const MIN_WIDTH: f32 = 280.0;
 
-/// The card's rect inside `panel`: centred, and as tall as its rows and its one key need.
+/// Whether a card's target has a routing key at all: a track slot does, and the rack's two do not — they are fed by every strip's
+/// global send and sit at the master, so there is no channel for an insert to sit in.
+///
+/// One answer, because the card's **height** and its **layout** must agree: asked twice, the two could disagree and `CLOSE` would
+/// land on a kind's row. The same question is why a `GLOBAL` row offers no key in the picker at all.
+fn has_routing(target: SlotTarget) -> bool {
+    !target.global
+}
+
+/// The card's rect inside `panel`: centred, and as tall as its rows, its routing key and its one answer key need.
 ///
 /// `panel` is the band the card opens from rather than the whole face, so the card stands over the console's effects and the
 /// heading that opened it is behind it. The count comes from [`EffectKind::ALL`], so a seventh kind is a variant and a taller
-/// card.
-pub fn picker_rect(panel: Rect, s: f32) -> Rect {
+/// card. A `GLOBAL` target has no routing key — the rack's two slots are fed at the master and have no channel to sit in — so its
+/// card is one row shorter.
+pub fn picker_rect(panel: Rect, s: f32, target: SlotTarget) -> Rect {
     let rows = EffectKind::ALL.len();
-    let height = PADDING + TITLE + rows as f32 * (ROW + GAP) + ROW + PADDING;
+    let foot = usize::from(has_routing(target));
+    let height = PADDING + TITLE + (rows + foot) as f32 * (ROW + GAP) + ROW + PADDING;
     Rect::from_center_size(
         panel.center(),
         egui::vec2(
@@ -41,14 +52,17 @@ pub fn picker_rect(panel: Rect, s: f32) -> Rect {
     )
 }
 
-/// One rect per kind, in [`EffectKind::ALL`] order, and the CLOSE key under them.
+/// One rect per kind, in [`EffectKind::ALL`] order, the routing key under them, and the CLOSE key under that.
 pub struct PickerRows {
     pub kinds: Vec<Rect>,
+    /// The routing key: `SEND` or `INSERT` for this slot. `None` on a `GLOBAL` target, because the rack's slots have no channel —
+    /// the card offers no key rather than a key that could not do anything.
+    pub routing: Option<Rect>,
     pub close: Rect,
 }
 
 /// Lay the card out. The count comes from the catalogue, so a second kind is a variant and a row here.
-pub fn picker_rows(area: Rect, s: f32) -> PickerRows {
+pub fn picker_rows(area: Rect, s: f32, target: SlotTarget) -> PickerRows {
     let left = area.left() + PADDING * s;
     let width = area.width() - PADDING * 2.0 * s;
     let top = area.top() + (PADDING + TITLE) * s;
@@ -60,6 +74,15 @@ pub fn picker_rows(area: Rect, s: f32) -> PickerRows {
             )
         })
         .collect();
+    let routing = if !has_routing(target) {
+        None
+    } else {
+        // The mode's own row, the width of a kind's: a mode is not an answer, so it does not stand beside CLOSE.
+        Some(Rect::from_min_size(
+            Pos2::new(left, top + EffectKind::ALL.len() as f32 * (ROW + GAP) * s),
+            egui::vec2(width, ROW * s),
+        ))
+    };
     let close = Rect::from_min_size(
         Pos2::new(
             area.right() - PADDING * s - 80.0 * s,
@@ -67,7 +90,11 @@ pub fn picker_rows(area: Rect, s: f32) -> PickerRows {
         ),
         egui::vec2(80.0 * s, ROW * s),
     );
-    PickerRows { kinds, close }
+    PickerRows {
+        kinds,
+        routing,
+        close,
+    }
 }
 
 /// What the card is about, in the device picker's voice: `TRACK EFFECT 1`, `GLOBAL EFFECT 2`.
@@ -89,8 +116,8 @@ fn title(target: SlotTarget) -> String {
 #[must_use]
 pub fn draw(ui: &mut Ui, state: &mut PanelState, panel: Rect, s: f32) -> Option<EffectKind> {
     let target = state.effect_picker?;
-    let area = picker_rect(panel, s);
-    let rows = picker_rows(area, s);
+    let area = picker_rect(panel, s, target);
+    let rows = picker_rows(area, s, target);
     let shield = modal::shield(ui, ui.max_rect(), "effect-picker-shield");
     {
         let painter = ui.painter();
@@ -104,12 +131,14 @@ pub fn draw(ui: &mut Ui, state: &mut PanelState, panel: Rect, s: f32) -> Option<
         );
     }
 
-    // What the slot is now, so its row can be lit. Read before the rows so the borrow of the panel ends with this line.
-    let current = target.slot(state).map(|slot| slot.kind());
+    // What the slot is now, so its row can be lit and its routing key worded. Read before the rows so the borrow of the panel ends
+    // with this line.
+    let current = target.slot(state).map(|slot| (slot.kind(), slot.routing()));
     let mut picked: Option<EffectKind> = None;
+    let mut rerouted: Option<Routing> = None;
     for (index, kind) in EffectKind::ALL.iter().enumerate() {
         let rect = rows.kinds.get(index).copied()?;
-        let lit = current.is_some_and(|current| current.index() == kind.index());
+        let lit = current.is_some_and(|(now, _)| now.index() == kind.index());
         let key = transport::card_button(
             ui,
             &format!("effect-picker-kind-{index}"),
@@ -130,13 +159,42 @@ pub fn draw(ui: &mut Ui, state: &mut PanelState, panel: Rect, s: f32) -> Option<
         }
     }
 
+    // The slot's mode, in the row under the kinds: the key says what the slot **is**, and its tip says what a click would make
+    // it. One `match` gives the caption, the light and the next mode, so the key cannot disagree with itself.
+    if let (Some(rect), Some((_, routing))) = (rows.routing, current) {
+        let (caption, lit, next) = match routing {
+            Routing::Send => (Routing::Send.label(), false, Routing::Insert),
+            Routing::Insert => (Routing::Insert.label(), true, Routing::Send),
+        };
+        let detail = match next {
+            Routing::Send => {
+                "Click: back beside the channel, where the strip's dry is its own. The send knob becomes this slot's level again."
+            }
+            Routing::Insert => {
+                "Click: into the channel, after the EQ and before the mute. The send knob becomes this slot's wet/dry mix and the fader rides it."
+            }
+        };
+        let key = transport::card_button(ui, "effect-picker-routing", rect, caption, lit);
+        tips::hover_with(&key, state.tooltips, tips::Control::Routing, Some(detail));
+        if key.clicked() {
+            rerouted = Some(next);
+        }
+    }
+
     let close = transport::card_button(ui, "effect-picker-close", rows.close, "CLOSE", false);
     tips::hover(&close, state.tooltips, tips::Control::CardClose);
     if close.clicked() || shield.clicked() {
         state.effect_picker = None;
         return None;
     }
-    if picked.is_some() {
+    if let Some(routing) = rerouted {
+        // A routing is a mode rather than an answer: the card stays up so the player watches the row behind it change, and the
+        // slot keeps its kind, its knobs and its two keys. Nothing is cut — the mixer blends one engine between the two paths.
+        if let Some(slot) = target.slot(state) {
+            slot.set_routing(routing);
+        }
+        state.dirty = true;
+    } else if picked.is_some() {
         // A row answered the question the card asked, so the card goes.
         state.effect_picker = None;
     }

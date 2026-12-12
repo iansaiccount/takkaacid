@@ -19,15 +19,19 @@ the strip band lights, and a global row is the rack's own instance.
 row: a card over the band with one row per kind and the slot's current kind lit. Picking a row makes that slot that kind and closes
 the card; `CLOSE`, `Escape` and a click outside the card put it away without changing anything.
 
-![The effect picker: the kinds a slot can hold, with the one it holds now lit](img/effect-picker.png)
+![The effect picker: the kinds a slot can hold, with the one it holds now lit, and its routing key under them](img/effect-picker.png)
 
 **The knobs stay where you are.** A kind change writes the kind and nothing else: the three positions and the two keys are exactly
 where the previous kind left them. Switch a slot from `CHORUS` to `PHASER` and back and you get the positions you left, both times
 — which, for a kind whose captions are different, means the *positions*, not the old meaning.
 
-**The tail is cut.** What a slot was holding is emptied when its kind changes, so a delay that was ringing stops on the block the
-picker closes. That is the one deliberate cut this console makes, and it is what stops a ghost: switching back finds the knobs
-where you left them and the line empty.
+**A kind change cuts the tail.** What a slot was holding is emptied when its kind changes, so a delay that was ringing stops on the
+block the picker closes. That is the one deliberate cut this console makes, and it is what stops a ghost: switching back finds the
+knobs where you left them and the line empty.
+
+**A routing change does not.** Moving a slot between `SEND` and `INSERT` is the same effect changing *place*: its engine keeps
+everything it was holding, and its sound crosses from the return to the channel over a few milliseconds. A ringing throw flipped
+into the channel comes back at the insert's mix rather than being cut, and nothing clicks.
 
 Hovering a heading explains the door and names the kind that row holds; hovering a knob explains what that kind's knobs do.
 
@@ -38,11 +42,13 @@ Hovering a heading explains the door and names the kind that row holds; hovering
 | `REVERB` | a room | `SIZE`, `DAMP`, `PRE-DLY` | — |
 | `DELAY` | an echo that follows the tempo | `TIME`, `FDBK`, `TONE` | `FREE`/`SYNC`, `PING` |
 | `CHORUS` | a short modulated delay: one machine made to sound like two | `RATE`, `DEPTH`, `TONE` | — |
-| `DRIVE` | a wave-shaper: parallel dirt under the dry | `DRIVE`, `TONE`, `BIAS` | — |
+| `DRIVE` | a wave-shaper: parallel dirt under the dry when sent, the channel itself when inserted | `DRIVE`, `TONE`, `BIAS` | — |
 | `PHASER` | four swept notches: the chorus's swooshing counterpart | `RATE`, `DEPTH`, `FDBK` | — |
 | `CRUSH` | a defect by design: fewer bits and a slower sample rate | `BITS`, `RATE`, `TONE` | — |
 
-Every kind is wet: its send knob *is* the mix, because there is no dry signal inside the effect to blend it against.
+Every kind is **wet**: there is no dry signal inside the effect to blend it against, so the mix is made outside it. Where that
+happens is the slot's **routing** — `SEND`, beside the channel, or `INSERT`, in it — and [`SEND` and `INSERT`](#send-and-insert)
+below is the page for it.
 
 ### `REVERB`
 
@@ -104,7 +110,8 @@ within a blink, and switching it back on cannot replay the tail it was holding.
 ### `CHORUS`
 
 A short modulated delay — up to about 20 ms — read from one line by two taps, the right side's sweep a quarter of a cycle behind
-the left's. One machine sounds like two, and the strip's mono send comes back wide.
+the left's. One machine sounds like two, and the strip's mono send comes back wide. Inserted instead of sent, the two sides are
+folded to one — the strip is mono until its pan — so the width is a send's.
 
 | Knob | What it does |
 |---|---|
@@ -157,6 +164,65 @@ Deliberately ugly, and the one effect in the catalogue that is a defect by desig
 
 The hold is what turns a quantiser's noise into aliasing, and it is the one the delay's feedback loves.
 
+## `SEND` and `INSERT`
+
+A slot has a **routing** as well as a kind: where its sound goes. The picker's card answers it, with a key under the list of
+kinds that reads the mode the slot is in — plain **`SEND`**, lit **`INSERT`**. A click writes the other one and **leaves the card
+open**, because a routing is a mode rather than an answer: the row behind the card changes while you watch it.
+
+| Routing | Where the slot sits | What its knob is |
+|---|---|---|
+| `SEND` | beside the channel: fed by the strip's send, returned at the master | how much of the strip goes into a fully wet effect |
+| `INSERT` | **in** the channel, after the strip's `EQ` and before its `MUTE` | the effect's **wet/dry mix**: left is the dry, right is the effect alone |
+
+`SEND` is what every slot was before this existed, and it is what a song written on an older build opens with. It is what you want
+for a room or an echo: the effect sits beside the channel, the dry stays the loudest thing, and a fader move leaves the effect
+where it is.
+
+`INSERT` is what you want for **dirt and character** — a `DRIVE`, a `CRUSH`, a `CHORUS` — because the effect *replaces* the sound
+rather than sitting under it. It is in the channel, so:
+
+- the fader **rides the processed sound**: at a mix of 1 the strip *is* the effect, and a fader at zero is **silence**. That is the
+  opposite of a `PRE` send, which is the one that still sounds with the fader down;
+- the **mute** takes it, and the strip's **meter** reads it;
+- the strip's `PRE`/`POST` **tap** sees it, so a send taken from that strip — its own, or the rack's — carries the inserted sound;
+- the engine is fed **before** the fader, so pulling the fader down does not stop a delay filling: the tail is there when the
+  fader comes back.
+
+**Two inserts are a chain.** Slots run left to right, slot 1 then slot 2, so a drive in the first and a crush in the second is not
+the same sound as the other way round — the signal order is the band's order, as printed.
+
+### `ON` off is a bypass, not silence
+
+On an inserted slot, `ON` off means **the strip without that effect**: no engine runs and the dry passes at unity. It is never
+silence at a mix of 1 — a mix of 1 with `ON` off would be a strip that a key silently muted, which is the one thing an `ON` key
+must not do. A mix of **0** is the same bypass: the strip is itself.
+
+An `ON` slot whose engine has nothing to say yet — a delay between repeats, a room whose tail has died — contributes silence and
+the dry is still scaled by `1 - mix`. That is what a wet/dry mix *is*; the engine's silence is not the knob's business.
+
+### The return is folded to mono
+
+An inserted effect's stereo return is **folded to one channel** (`l == r`): a `CHORUS` or `PHASER` inserted is not wide. The
+console's strips are mono until their pans, and a stereo channel would re-argue the mute, the meter, the pan, the tap and all four
+sends — so the fold came first and the wide strip is a round of its own. What you give up is the width, which is why those two
+kinds are usually better **sent**: as a send their return is stereo, and the width is the point.
+
+### The rack's two slots only ever send
+
+A `GLOBAL` row's card has **no routing key**. The rack's two slots are fed by every strip's global send and sit at the master;
+there is no one channel for them to be inserted into. A file that says otherwise is repaired on load. `TRK1` and `TRK2` are the
+two that can insert, and their tips say so when their slot is.
+
+### Changing the routing
+
+A slot owns **one** engine, so a flip cannot be two paths at once: it is a **move**. The engine is fed the channel either way — at
+`SEND` the tap, which is that same signal scaled by the mute (and, at `POST`, the fader); at `INSERT` the channel itself — so over a
+few milliseconds the input's level and the output's destination slide **together**: the channel's share rises exactly as the
+return's falls, and the same sound crosses from one place to the other. Nothing is cleared: a tail you were hearing carries on into
+its new place, and there is no hole to fall into while a room's pre-delay or a chorus's lag arrives. A **kind** change still cuts,
+as above.
+
 ## The EQ
 
 The thing every mix reaches for first: broad strokes and no menus.
@@ -184,8 +250,8 @@ from the middle to the top and listen to the bottom of the mix arrive rather tha
 
 ## The four sends
 
-Each strip has **four places to send it**, and each is a knob whose send amount *is* the mix — every kind is completely wet, so
-there is no dry/wet control to hunt for:
+Each strip has **four places to send it**, and each is a knob. Every kind is completely wet, so in `SEND` the knob is how much of
+the strip goes into the effect — there is no dry/wet control to hunt for inside the effect, because the dry was never in it:
 
 | Knob | Feeds |
 |---|---|
@@ -196,6 +262,11 @@ there is no dry/wet control to hunt for:
 
 A caption names a **slot**, never a kind: choosing a different effect never renames a send, and `TRK1` keeps meaning "this strip's
 first slot" whether that slot is a room, a chorus or a crusher.
+
+**When your slot is `INSERT`ed, its send knob changes reading.** `TRK1` is no longer "how much goes into the first slot": the slot
+is in the channel, so the same knob is its **wet/dry mix** — left is the dry, right is the slot alone. `TRK2` reads the same way
+for the second slot. `GLB1` and `GLB2` never change: the rack's slots cannot be inserted, so they are always sends. A knob whose
+meaning moves says so in its tip.
 
 All four are taken at the **same tap**, and the pair below the send row is what decides where that is — one switch for the strip,
 because the strip has room for one. (A DAW gives each send its own; that is the wishlist's, and this page says why the face does
@@ -213,21 +284,22 @@ not.)
 
 `PRE` is what a send *before the fader* means on a console: the fader is your hand on the channel, and a send taken before it does
 not move when you move that hand. The **mute** is not the fader — it is the switch that says this strip is silent — so it takes
-everything, `PRE` or `POST`. A muted strip feeds nothing: either way, the **mute takes it away**.
+everything, `PRE` or `POST`, of every send. A muted strip feeds nothing to its sends: either way, the **mute takes it away**.
 
-**Muting a strip stops it feeding its slots; it does not empty them.** Its dry sound, all four of its sends and its meter go —
-there is no key that keeps a muted strip feeding anything — and the tail that is already in the room keeps ringing until it decays.
-If you want silence, `MUTE` is the control. If you want the room to keep being fed while the machine goes quiet, leave the strip
-unmuted and pull its **fader** down: with `PRE` lit the sends do not follow the fader.
+**Muting a strip stops it feeding the slots it sends to; it does not empty them.** Its dry sound, all four of its sends and its
+meter go, and the tail that is already in the room keeps ringing until it decays. An **inserted** slot is the exception and it is
+the insert's own point: it sits in the channel before the mute, so a muted strip keeps filling it — silently, because the insert's
+output is muted with the rest — and that is why its tail is still there when you unmute. If you want silence, `MUTE` is the
+control. If you want a *sent* room to keep being fed while the machine goes quiet, leave the strip unmuted and pull its **fader**
+down: with `PRE` lit the sends do not follow the fader.
 
 ## Where the effects sit
 
 ```
-machine ─► EQ ─┬─► mute ─┬──────────────► every send, when the pair says PRE
-               │         │                 (TRK1, GLB1, TRK2, GLB2)
-               │         ├─► meter (post-mute, pre-pan)
-               │         └─► fader ─┬────► every send, when it says POST
-               │                    └────► dry × pan
+machine ─► EQ ─► [SLOT 1 if INSERT] ─► [SLOT 2 if INSERT] ─► mute ─┬─► meter (post-mute, pre-pan)
+                                                                   ├─► every send, when the pair says PRE
+                                                                   └─► fader ─┬─► every send, when it says POST
+                                                                              └─► dry × pan
 ```
 
 and at the master:
@@ -256,13 +328,15 @@ console is built, and never resized while it plays.
 
 ## What is saved
 
-Every position on the band travels with the song and with a rack file: each of a machine's two slots (its kind, its `ON`, its three
-positions and its two keys) and its four sends, its `PRE`/`POST` and its EQ; and the rack's master, its two slots, its EQ and its
-sends' destinations. `ECO` travels with the session too, beside `TOOLTIPS` and `AUTOSAVE`, because it is a choice about the machine
-and not about the mix.
+Every position on the band travels with the song and with a rack file: each of a machine's two slots (its kind, its **routing**,
+its `ON`, its three positions and its two keys) and its four sends, its `PRE`/`POST` and its EQ; and the rack's master, its two
+slots (always `SEND`), its EQ and its shared sends' destinations. `ECO` travels with the session too, beside `TOOLTIPS` and
+`AUTOSAVE`, because it is a choice about the machine and not about the mix.
 
 A song written before the picker opens with **slot 1 = `REVERB` and slot 2 = `DELAY`**, at exactly the settings it had, and its four
-sends where they were: the sound it had, in the console's new clothes. Nothing of its mix moves until you pick something.
+sends where they were: the sound it had, in the console's new clothes. Nothing of its mix moves until you pick something. And a song
+written before the **routing** existed opens with every slot `SEND`, which is what it was: no slot of yours is inserted until you
+say so.
 
 ## Elsewhere
 

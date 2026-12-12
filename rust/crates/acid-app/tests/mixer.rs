@@ -7,7 +7,7 @@ use acid_app::audio::MAX_BLOCK;
 use acid_app::audio::mixer::Mixer;
 use acid_app::audio::renderer::AudioRenderer;
 use acid_app::device::{BusState, DeviceKind, MAX_DEVICES, Rack, Transport};
-use acid_app::effects::EffectKind;
+use acid_app::effects::{EffectKind, Routing};
 use acid_app::midi::route::InputFilter;
 use acid_app::persist;
 use acid_app::state::{DEFAULT_VOLUME, SharedState};
@@ -2280,5 +2280,575 @@ fn a_delay_switched_off_fades_its_return_rather_than_cutting_it() {
         peak_of(&l) < 1e-9,
         "and the fade must land on silence: {}",
         peak_of(&l)
+    );
+}
+
+/// A strip with `slot` routed `routing` at `mix`, and nothing else touched: the shape every insert test below renders.
+///
+/// The engine is the slot's own, so a test says which kind it is and where its sound goes — `SEND` beside the channel, `INSERT`
+/// in it — and the rendering after that is the console's business.
+fn inserted(routing: Routing, kind: EffectKind, mix: f32, fader: f32) -> f32 {
+    let rack = rack_of(1);
+    let state = Arc::clone(&rack.devices()[0].state);
+    rack.set_transport(Transport::Playing);
+    state.sends_pre.store(true, Ordering::Relaxed);
+    state.volume.set(fader);
+    state.slots[0].set_kind(kind);
+    state.slots[0].set_on(true);
+    state.slots[0].set_routing(routing);
+    state.sends[0].set(mix);
+    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
+    let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
+    for _ in 0..12 {
+        mixer.render(&mut l, &mut r);
+    }
+    peak_of(&l)
+}
+
+/// The same strip with its first slot never switched on and its send shut: the strip itself, for a test that says an insert must
+/// leave it alone.
+fn the_strip(fader: f32) -> f32 {
+    let rack = rack_of(1);
+    let state = Arc::clone(&rack.devices()[0].state);
+    rack.set_transport(Transport::Playing);
+    state.sends_pre.store(true, Ordering::Relaxed);
+    state.volume.set(fader);
+    state.slots[0].set_kind(EffectKind::Drive);
+    state.slots[0].set_on(false);
+    state.slots[0].set_routing(Routing::Send);
+    state.sends[0].set(0.0);
+    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
+    let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
+    for _ in 0..12 {
+        mixer.render(&mut l, &mut r);
+    }
+    peak_of(&l)
+}
+
+#[test]
+fn an_inserted_slot_replaces_the_dry_after_the_fader() {
+    // The insert is in the channel before the mute and so **before the fader**: at a mix of 1 the strip *is* the effect, and a fader
+    // of zero is silence. A `PRE` send is the one that still sounds at a fader of zero — that contrast is what this round is for.
+    assert_eq!(
+        inserted(Routing::Insert, EffectKind::Drive, 1.0, 0.0),
+        0.0,
+        "the fader is after the insert: a fader at zero is silence"
+    );
+    assert!(
+        inserted(Routing::Send, EffectKind::Drive, 1.0, 0.0) > 0.01,
+        "and a PRE send is the one that sounds there"
+    );
+    assert!(
+        inserted(Routing::Insert, EffectKind::Drive, 1.0, 1.0) > 0.01,
+        "at a normal fader the insert sounds"
+    );
+    assert!(
+        inserted(Routing::Insert, EffectKind::Drive, 1.0, 0.5)
+            < inserted(Routing::Insert, EffectKind::Drive, 1.0, 1.0),
+        "and the fader rides the processed sound, not only the dry"
+    );
+}
+
+#[test]
+fn an_inserted_slot_that_is_off_is_a_bypass() {
+    // `ON` off on an insert means "the strip without this effect", never silence: the wet gain is 0 and the dry passes at unity. The
+    // mechanical wiring — `out = dry*(1-mix) + wet*mix` with the engine silenced — would mute the strip at a mix of 1, which is the
+    // one thing an `ON` key must not do.
+    let stopped = {
+        let rack = rack_of(1);
+        let state = Arc::clone(&rack.devices()[0].state);
+        rack.set_transport(Transport::Playing);
+        state.volume.set(1.0);
+        state.slots[0].set_kind(EffectKind::Drive);
+        state.slots[0].set_on(false);
+        state.slots[0].set_routing(Routing::Insert);
+        state.sends[0].set(1.0);
+        let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
+        let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
+        for _ in 0..12 {
+            mixer.render(&mut l, &mut r);
+        }
+        peak_of(&l)
+    };
+    let reference = the_strip(1.0);
+    assert!(
+        (stopped - reference).abs() < 1e-6,
+        "an off insert is the strip itself: {stopped} against {reference}"
+    );
+    assert!(
+        inserted(Routing::Insert, EffectKind::Drive, 1.0, 1.0) > stopped,
+        "and switched on, it is heard"
+    );
+}
+
+#[test]
+fn an_inserts_mix_is_the_send_knob() {
+    // At the left the dry is untouched, at the right the slot's processed sound replaces it, and in between the dry is **scaled by
+    // `1 - mix`** — the law that makes a knob a wet/dry control and not a send. A send leaves the dry alone at every setting, so the
+    // sample-by-sample check below is the difference between the two readings of this one knob.
+    let block = |routing: Routing, on: bool, mix: f32| -> Vec<f32> {
+        let rack = rack_of(1);
+        let state = Arc::clone(&rack.devices()[0].state);
+        rack.set_transport(Transport::Playing);
+        // The master well down, so the ceiling never engages: past it the block is not a linear sum of its parts any more, and the
+        // law below could not be compared sample for sample.
+        rack.global_arc().master.set(0.5);
+        state.volume.set(1.0);
+        state.slots[0].set_kind(EffectKind::Drive);
+        state.slots[0].set_on(on);
+        state.slots[0].set_routing(routing);
+        state.sends[0].set(mix);
+        let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
+        let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
+        for _ in 0..12 {
+            mixer.render(&mut l, &mut r);
+        }
+        l
+    };
+    let dry = block(Routing::Insert, true, 0.0);
+    let wet = block(Routing::Insert, true, 1.0);
+    let half = block(Routing::Insert, true, 0.5);
+    let strip = block(Routing::Send, false, 0.0);
+    assert!(
+        (peak_of(&dry) - peak_of(&strip)).abs() < 1e-9,
+        "mix at the left is the dry alone: {} against the strip's {}",
+        peak_of(&dry),
+        peak_of(&strip)
+    );
+    assert!(
+        (peak_of(&wet) - peak_of(&dry)).abs() > 0.02,
+        "and at the right the processed sound is what is heard"
+    );
+    let expected = |i: usize| 0.5 * dry[i] + 0.5 * wet[i];
+    let worst = (0..half.len()).fold(0.0f32, |worst, i| worst.max((half[i] - expected(i)).abs()));
+    assert!(
+        worst < 1e-6,
+        "at half the dry is halved and the wet added, not the dry plus half a send: worst {worst}"
+    );
+}
+
+#[test]
+fn the_mute_takes_an_insert() {
+    // The mute is after the insert, so an inserted strip goes silent when it is muted — the dry *and* the wet, because the wet
+    // arrived in the channel before the mute.
+    let rack = rack_of(1);
+    let state = Arc::clone(&rack.devices()[0].state);
+    rack.set_transport(Transport::Playing);
+    state.volume.set(1.0);
+    state.slots[0].set_kind(EffectKind::Drive);
+    state.slots[0].set_on(true);
+    state.slots[0].set_routing(Routing::Insert);
+    state.sends[0].set(1.0);
+    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
+    let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
+    for _ in 0..8 {
+        mixer.render(&mut l, &mut r);
+    }
+    assert!(peak_of(&l) > 0.01, "the inserted drive has to be heard");
+
+    state.set_mute(true);
+    for _ in 0..100 {
+        mixer.render(&mut l, &mut r);
+    }
+    assert_eq!(
+        peak_of(&l).max(peak_of(&r)),
+        0.0,
+        "and the mute takes it, dry and wet together"
+    );
+}
+
+#[test]
+fn the_insert_sits_after_the_eq() {
+    // The EQ is at the top of the strip, so it shapes what the insert processes *and* the dry mixed with it: a cut moves both
+    // readings of the block, which is what "the EQ is before the insert" means.
+    let render = |eq_on: bool, mix: f32| -> f32 {
+        let rack = rack_of(1);
+        let state = Arc::clone(&rack.devices()[0].state);
+        rack.set_transport(Transport::Playing);
+        state.volume.set(1.0);
+        state.eq_on.store(eq_on, Ordering::Relaxed);
+        state.eq_low.set(0.0);
+        state.eq_mid.set(0.0);
+        state.eq_high.set(0.0);
+        state.slots[0].set_kind(EffectKind::Drive);
+        state.slots[0].set_on(true);
+        state.slots[0].set_routing(Routing::Insert);
+        state.sends[0].set(mix);
+        let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
+        let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
+        for _ in 0..16 {
+            mixer.render(&mut l, &mut r);
+        }
+        peak_of(&l)
+    };
+    let inserted_cut = render(true, 1.0);
+    let inserted_flat = render(false, 1.0);
+    assert!(
+        (inserted_cut - inserted_flat).abs() > 0.01,
+        "the EQ is inside the inserted path: {inserted_cut} against {inserted_flat}"
+    );
+    let dry_cut = render(true, 0.0);
+    let dry_flat = render(false, 0.0);
+    assert!(
+        (dry_cut - dry_flat).abs() > 0.01,
+        "and upstream of the dry as well: {dry_cut} against {dry_flat}"
+    );
+}
+
+#[test]
+fn an_insert_is_mono() {
+    // The engine's return is folded to mono, so a centred strip's two channels are the same samples — the cost the design stated for
+    // the stereo strip it did not build. Sent instead, the same chorus is wide: that contrast is what the fold gives up.
+    let render = |routing: Routing| -> (f32, f32) {
+        let rack = rack_of(1);
+        let state = Arc::clone(&rack.devices()[0].state);
+        rack.set_transport(Transport::Playing);
+        state.volume.set(1.0);
+        state.slots[0].set_kind(EffectKind::Chorus);
+        state.slots[0].set_on(true);
+        state.slots[0].set_routing(routing);
+        state.sends[0].set(1.0);
+        let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
+        let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
+        let mut widest = 0.0f32;
+        for _ in 0..8 {
+            mixer.render(&mut l, &mut r);
+            widest = widest.max(
+                l.iter()
+                    .zip(&r)
+                    .fold(0.0f32, |wide, (l, r)| wide.max((l - r).abs())),
+            );
+        }
+        (peak_of(&l), widest)
+    };
+    let (signal, width) = render(Routing::Insert);
+    assert!(signal > 0.01, "the chorus has to be heard: {signal}");
+    assert_eq!(
+        width, 0.0,
+        "an inserted return is folded: the strip is mono until the pan"
+    );
+    let (_, sent_width) = render(Routing::Send);
+    assert!(
+        sent_width > 1e-4,
+        "and sent, the same chorus is wide: {sent_width}"
+    );
+}
+
+#[test]
+fn a_send_taken_from_an_inserted_strip_carries_it() {
+    // The tap is after the insert and after the mute, so a `PRE` send from an inserted strip carries the processed sound: with the
+    // fader down the strip's own meter is silent and the rack's room is still fed.
+    let rack = rack_of(1);
+    let state = Arc::clone(&rack.devices()[0].state);
+    rack.set_transport(Transport::Playing);
+    state.sends_pre.store(true, Ordering::Relaxed);
+    state.volume.set(0.0);
+    state.slots[0].set_kind(EffectKind::Drive);
+    state.slots[0].set_on(true);
+    state.slots[0].set_routing(Routing::Insert);
+    state.sends[0].set(1.0);
+    state.global_sends[0].set(1.0);
+    let global = rack.global_arc();
+    global.slots[0].set_kind(EffectKind::Reverb);
+    global.slots[0].set_on(true);
+    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
+    let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
+    let mut master_peak = 0.0f32;
+    for _ in 0..24 {
+        mixer.render(&mut l, &mut r);
+        master_peak = master_peak.max(global.master_peak.get());
+    }
+    assert_eq!(
+        state.peak.get(),
+        0.0,
+        "the strip's own meter is after the fader, and the fader is down"
+    );
+    assert!(
+        master_peak > 0.001,
+        "the rack's room is fed the inserted sound: {master_peak}"
+    );
+}
+
+#[test]
+fn an_inserts_engine_is_fed_with_the_fader_down() {
+    // The engine is fed before the fader, so a fader move does not starve it: the line keeps being filled while the fader is down,
+    // and is there when it comes back. Fed after the fader it would have been filled with silence for that whole window, and the
+    // first blocks after the fader returns would be a hole.
+    let rack = rack_of(1);
+    let state = Arc::clone(&rack.devices()[0].state);
+    rack.set_transport(Transport::Playing);
+    state.volume.set(1.0);
+    state.slots[1].set_on(true);
+    state.slots[1].set_routing(Routing::Insert);
+    state.slots[1].set_knob(1, 0.3); // a modest feedback, so the content from before the pull has decayed away
+    state.sends[1].set(1.0);
+    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
+    let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
+    for _ in 0..8 {
+        mixer.render(&mut l, &mut r);
+    }
+    assert!(peak_of(&l) > 0.01, "the throw has to be ringing");
+
+    state.volume.set(0.0);
+    for _ in 0..200 {
+        mixer.render(&mut l, &mut r);
+    }
+    assert_eq!(
+        peak_of(&l).max(peak_of(&r)),
+        0.0,
+        "a fader at zero is silence on an inserted slot"
+    );
+
+    state.volume.set(1.0);
+    let mut heard = 0.0f32;
+    for _ in 0..4 {
+        mixer.render(&mut l, &mut r);
+        heard = heard.max(peak_of(&l));
+    }
+    assert!(
+        heard > 0.01,
+        "the line was filled while the fader was down: {heard}"
+    );
+}
+
+#[test]
+fn an_inserted_rack_slot_is_ignored() {
+    // The rack has no channel to sit in: a routing byte of `INSERT` on one of its slots changes nothing, because `render_rack` reads
+    // no routing at all. `sanitize` repairs the file too — this is the guard on the audio path.
+    let render = |routing: Routing| -> f32 {
+        let rack = rack_of(1);
+        let state = Arc::clone(&rack.devices()[0].state);
+        rack.set_transport(Transport::Playing);
+        state.global_sends[0].set(1.0);
+        let global = rack.global_arc();
+        global.slots[0].set_kind(EffectKind::Drive);
+        global.slots[0].set_on(true);
+        global.slots[0].set_routing(routing);
+        let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
+        let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
+        for _ in 0..8 {
+            mixer.render(&mut l, &mut r);
+        }
+        peak_of(&l)
+    };
+    let sent = render(Routing::Send);
+    assert!(sent > 0.01, "the rack's drive is heard as a send: {sent}");
+    assert_eq!(
+        render(Routing::Insert),
+        sent,
+        "a routing byte on a rack slot changes nothing"
+    );
+}
+
+/// The largest jump between neighbouring samples of a run: what a click looks like in a block.
+fn largest_step(stream: &[f32]) -> f32 {
+    stream
+        .windows(2)
+        .map(|pair| (pair[1] - pair[0]).abs())
+        .fold(0.0f32, f32::max)
+}
+
+/// A strip whose own material is smooth, so a click cannot hide behind a step the waveform makes: a drum machine holding one
+/// sine in every voice with a held envelope, and the 303 beside it muted so the measurement is that one strip.
+///
+/// A 303 would not do: its saw resets once a cycle, which is a step larger than the ones this test is looking for.
+fn a_smooth_strip() -> (Rack, Arc<SharedState>) {
+    let rack = rack_with_drums(sustained(stub_kit(2.0, 0.2)), kick_bar());
+    rack.devices()[0].state.set_mute(true);
+    let state = Arc::clone(&rack.devices()[1].state);
+    (rack, state)
+}
+
+#[test]
+fn a_routing_change_keeps_the_tail_and_moves_it() {
+    // One engine, two destinations. Flipping a ringing send into the channel does not cut the throw — its repeats come back at the
+    // insert's mix — and it does not click: the engine's input switches at the block boundary and its output is taken `1 - gain` to
+    // the return and `gain` to the channel, over the mute's ramp. A *kind* change is what clears, in `reconcile`.
+    let (rack, state) = a_smooth_strip();
+    state.sends_pre.store(true, Ordering::Relaxed);
+    state.slots[1].set_on(true);
+    state.slots[1].set_knob(1, 0.6); // a long throw
+    state.sends[1].set(1.0);
+    state.volume.set(1.0);
+    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
+    let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
+    let mut previous = Vec::new();
+    let mut steady = 0.0f32;
+    // Past a quarter-note throw at 130 bpm, so the repeats are back and the engine has a tail worth keeping.
+    for _ in 0..60 {
+        mixer.render(&mut l, &mut r);
+        steady = steady.max(largest_step(&l));
+        previous = l.clone();
+    }
+    assert!(peak_of(&previous) > 0.01, "the throw has to be ringing");
+
+    state.slots[1].set_routing(Routing::Insert);
+    let mut seam = 0.0f32;
+    let mut tail = 0.0f32;
+    for _ in 0..4 {
+        mixer.render(&mut l, &mut r);
+        // The click lives *between* blocks, where a block-at-a-time measurement would look straight past it.
+        seam = seam.max((l[0] - previous[previous.len() - 1]).abs());
+        tail = tail.max(peak_of(&l));
+        previous = l.clone();
+    }
+    assert!(
+        tail > 0.01,
+        "the throw must survive the flip, not be cut: {tail}"
+    );
+    assert!(
+        seam <= steady * 1.5,
+        "and it must not click: the largest step in the material is {steady}, and the seam is {seam}"
+    );
+}
+
+#[test]
+fn a_routing_change_back_to_send_keeps_it_too() {
+    // The other direction. A slot walking out of `INSERT` keeps its engine fed from the channel until the gain has finished moving,
+    // so the sound crosses to the return instead of vanishing from the channel at the seam.
+    let (rack, state) = a_smooth_strip();
+    state.sends_pre.store(true, Ordering::Relaxed);
+    state.slots[1].set_on(true);
+    state.slots[1].set_routing(Routing::Insert);
+    state.slots[1].set_knob(1, 0.6);
+    state.sends[1].set(1.0);
+    state.volume.set(1.0);
+    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
+    let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
+    let mut previous = Vec::new();
+    let mut steady = 0.0f32;
+    for _ in 0..60 {
+        mixer.render(&mut l, &mut r);
+        steady = steady.max(largest_step(&l));
+        previous = l.clone();
+    }
+    assert!(
+        peak_of(&previous) > 0.01,
+        "the inserted throw has to be ringing"
+    );
+
+    state.slots[1].set_routing(Routing::Send);
+    let mut seam = 0.0f32;
+    let mut tail = 0.0f32;
+    for _ in 0..4 {
+        mixer.render(&mut l, &mut r);
+        seam = seam.max((l[0] - previous[previous.len() - 1]).abs());
+        tail = tail.max(peak_of(&l));
+        previous = l.clone();
+    }
+    assert!(tail > 0.01, "the throw must survive the way back: {tail}");
+    assert!(
+        seam <= steady * 1.5,
+        "and it must not click on the way out either: the material steps {steady}, the seam {seam}"
+    );
+}
+
+#[test]
+fn two_inserts_chain_in_column_order() {
+    // Slot 1 then slot 2, the band's left-to-right order: a drive before a crush is not the same sound as a crush before a drive,
+    // so a pre-pass that walked the slots backwards — or that fed both from the same dry block — would be heard here.
+    let render = |first: EffectKind, second: EffectKind| -> Vec<f32> {
+        let rack = rack_of(1);
+        let state = Arc::clone(&rack.devices()[0].state);
+        rack.set_transport(Transport::Playing);
+        state.volume.set(1.0);
+        state.slots[0].set_kind(first);
+        state.slots[0].set_on(true);
+        state.slots[0].set_routing(Routing::Insert);
+        state.sends[0].set(1.0);
+        state.slots[1].set_kind(second);
+        state.slots[1].set_on(true);
+        state.slots[1].set_routing(Routing::Insert);
+        state.sends[1].set(1.0);
+        let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
+        let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
+        for _ in 0..12 {
+            mixer.render(&mut l, &mut r);
+        }
+        l
+    };
+    let drive_crush = render(EffectKind::Drive, EffectKind::Crush);
+    let crush_drive = render(EffectKind::Crush, EffectKind::Drive);
+    assert!(peak_of(&drive_crush) > 0.01 && peak_of(&crush_drive) > 0.01);
+    let difference = drive_crush
+        .iter()
+        .zip(&crush_drive)
+        .fold(0.0f32, |wide, (a, b)| wide.max((a - b).abs()));
+    assert!(
+        difference > 0.01,
+        "the two orders must not be the same sound: they differ by {difference}"
+    );
+}
+
+#[test]
+fn an_inserted_delays_off_clears_the_line() {
+    // An inserted delay whose `ON` goes off is a **bypass** — the strip is itself — and its line must still fade out and clear while
+    // it bypasses. The fade lives in the engine's `process`, so a bypass that skipped the engine would freeze the line at full gain
+    // and switching back on would replay the tail it was holding, which is the one thing the delay's own contract forbids. This is the
+    // insert's mirror of `a_delay_switched_off_fades_its_return_rather_than_cutting_it`.
+    let (rack, state) = a_smooth_strip();
+    state.volume.set(1.0);
+    state.slots[1].set_on(true);
+    state.slots[1].set_routing(Routing::Insert);
+    state.slots[1].set_knob(1, 0.6); // a long throw, so the line is still full when it is switched off
+    state.sends[1].set(1.0);
+    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
+    let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
+    for _ in 0..60 {
+        mixer.render(&mut l, &mut r);
+    }
+    assert!(peak_of(&l) > 0.01, "the throw has to be ringing first");
+
+    state.slots[1].set_on(false);
+    for _ in 0..40 {
+        mixer.render(&mut l, &mut r);
+    }
+    assert!(
+        peak_of(&l) > 0.01,
+        "a bypassed insert is the strip itself, not silence"
+    );
+
+    state.slots[1].set_on(true);
+    mixer.render(&mut l, &mut r);
+    let replayed = peak_of(&l);
+    assert!(
+        replayed < 0.01,
+        "the line was cleared while it bypassed: switching back on replayed it at {replayed}"
+    );
+}
+
+#[test]
+fn a_routing_change_on_an_instantaneous_effect_does_not_click() {
+    // `a_routing_change_keeps_the_tail_and_moves_it` flips a delay, whose wet is content from a delay ago — so the engine's input
+    // switching at the block boundary cannot show. A drive's wet is *this* sample's, so the switch itself is the risk, and `POST`
+    // with the fader below unity is where the tap and the channel differ most. If this seam holds, the flip is safe for both kinds
+    // of wet; if it does not, the input has to move under the gain too.
+    let (rack, state) = a_smooth_strip();
+    state.sends_pre.store(false, Ordering::Relaxed);
+    state.slots[1].set_kind(EffectKind::Drive);
+    state.slots[1].set_on(true);
+    state.sends[1].set(1.0);
+    state.volume.set(0.5);
+    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
+    let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
+    let mut previous = Vec::new();
+    let mut steady = 0.0f32;
+    for _ in 0..60 {
+        mixer.render(&mut l, &mut r);
+        steady = steady.max(largest_step(&l));
+        previous = l.clone();
+    }
+    assert!(peak_of(&previous) > 0.01, "the sent drive has to be heard");
+
+    state.slots[1].set_routing(Routing::Insert);
+    let mut seam = 0.0f32;
+    for _ in 0..4 {
+        mixer.render(&mut l, &mut r);
+        seam = seam.max((l[0] - previous[previous.len() - 1]).abs());
+        previous = l.clone();
+    }
+    assert!(
+        seam <= steady * 1.5,
+        "the input switch must not be heard: the material steps {steady}, the seam {seam}"
     );
 }

@@ -9,8 +9,8 @@ those entries says what the phase is and what would have to move, and none of th
 
 ## Decided, and since shipped
 
-Both entries in this section were decisions taken in an earlier phase and landed in a later one. The reasoning stays because it
-is why the shapes are what they are; the heading and the first line say where each one shipped.
+This section holds entries that were decided in an earlier phase and landed in a later one. The reasoning stays because it is why
+the shapes are what they are; the heading and the first line say where each one shipped.
 
 ### Save the whole rack — **done, phase 5 round 01**
 
@@ -45,6 +45,26 @@ that list, the knobs and the kits, and no transport and no song name — so it l
 `save_rack`/`load_rack` beside `save_song`/`load_song`, with the same `sanitize` pass and the same "never overwrite" rule
 `import_song` has, and the dialogs stay in `main`. **Phase 5 draws the buttons and wires nothing:** the place on the face is
 found and labelled once, and the buttons refuse with a notice naming the round that will make them work.
+
+### Inserts — an effect in the channel rather than beside it — **done, phase 13**
+
+Shipped in `plans/phase 13/02-inserts-and-the-mix-plan.md`: `effects::Routing` (`SEND`/`INSERT`), a routing byte on every slot at
+`SAVE_VERSION` 18, the insert in `render_slot` after the strip's EQ and before its mute with the return folded to mono, and the
+picker's routing key. The question was asked while the picker was being designed — *"should we make the track effects inserts too
+rather than sends with dry/wet?"* — and answered **no, for that round**, because a slot was a send, there was no fourth position on
+the row for a mix, and a mono strip cannot take a stereo return. All three were answered in the end without a fourth knob: the
+strip's own send knob became the insert's wet/dry mix, the return folds to mono, and the stereo strip is the entry below.
+
+What the entry said would have to move, and did: a routing switch per slot in `SavedSlot` (a bump), `render_slot` rendering the
+insert after the EQ and before the mute, and a crossfade rather than a clear on a routing change — the panel's card is the switch.
+The fourth control did **not** arrive: `TRK1`/`TRK2` have a second reading instead, and the row keeps its three knobs.
+
+### A mix knob per slot — **answered, by the insert's second reading**
+
+A send sets the wet level against a dry that is always at unity: the right control for a room, an echo or a shimmer, and the wrong
+one for a drive someone wants to keep the clean transient under. Phase 13 answered it without a fourth knob: a slot that is
+**inserted** puts the same send knob in the wet/dry position, and a slot that is **sent** keeps it as a level. One control, two
+readings, exactly as `FREE`/`SYNC` already works on the delay. The face is unchanged and every kind kept its three captions.
 
 ## The save file
 
@@ -382,36 +402,22 @@ which is the expensive part and the player's to decide. And an `arrangement` fie
 bump: that is why it sits after phase 5, because bumping twice for one document is the waste the ordering avoids. Whether it takes
 a phase number, and where it sits in the queue, is the player's to say.
 
-### Inserts — an effect in the channel rather than beside it
+### A stereo strip — an insert that keeps its width
 
-Asked for while the picker was being designed: *"should we make the track effects inserts too rather than sends with dry/wet?"*
-It was answered **no, for that round** — a slot is a send, fed by its knob and returned 100 % wet — and the reason is worth
-keeping, because it is the cost of the change.
+Phase 13 gave a slot a **routing**, and an inserted slot's return is **folded to mono**. That is the one thing inserts cost: a
+`CHORUS` or a `PHASER` inserted is not wide, because the console's strips are mono until their pans. Those two kinds stay better
+**sent**, where the return is stereo and the width is the point — but a player who wants a phaser *in line* and still wide cannot
+have both today.
 
-**Why not now.** The send knob already is the mix: the effect is fully wet and the dry stays at unity, so the knob is the wet
-level against it — what `MIX` does inside an insert. An insert also needs a fourth control (the mix) on a row that holds exactly
-three, and the strip is **mono** while a chorus or a phaser returns *stereo*: inserted, it would either fold its own width back to
-mono — losing the reason to have it — or the strip would have to become stereo from the insert onward, which rewrites the fader,
-the mute, the meter, the pre tap, the pan and every send. What an insert buys is ordering: the fader riding the processed signal,
-and a drive that dirties the whole channel instead of sitting under it. That is a different sound, not a better one.
+**What would have to move.** The strip becomes stereo from the insert onward: the machine's mono output is duplicated, each insert's
+return arrives as a stereo pair instead of a folded sum, and then **every stage downstream is re-argued** — the mute's ramp (one
+gain over two channels), the meter (one number or two?), the pan (a balance law built for a mono source), the `PRE`/`POST` tap, and
+all four sends, each of which feeds a **mono-in** engine and would have to fold the stereo tap back down before it can be sent. The
+rack's two slots and every effect in the catalogue are mono-in, so the fold would not disappear; it would move. The face barely
+changes and the audio path nearly all of it does, which is why the mono fold came first.
 
-**What would have to move.** A routing switch per slot (`SEND` / `INSERT`) in `persist::SavedSlot` (a `SAVE_VERSION` bump), a
-fourth control on the band's row — or a mix knob that takes one of the three away — `render_slot` rendering the insert *after* the
-EQ and *before* the mute with the strip's own buffers grown to stereo, and every downstream stage (mute, meter, pan, tap, sends)
-re-argued for a stereo strip. The drive before the fader is the sound that makes it worth doing.
-
-### A mix knob per slot — the wet/dry a send cannot give you
-
-A send sets the wet level against a dry that is always at unity. That is the right control for a room, an echo or a shimmer, and
-the wrong one for a drive someone wants to keep the clean transient under, or a crush they want to blend rather than drown in.
-
-**Why not now.** It is a fourth control on a row that holds three, and every kind would have to say what its dry path is — a
-phaser's dry *is* the effect, so a mix knob there is a second blend into the same sum. The design chose one set of three
-positions for every kind, and five controls would move every caption.
-
-**What would have to move.** A fourth knob per slot (or a switch that turns the middle one into `MIX`), a dry/wet crossfade in
-`render_slot` around the slot's return — which means the wet buffers and the send's tap have to meet in one place for every kind —
-and a book paragraph per kind saying what its dry is. The face is the expensive half.
+**What it buys.** The two wide kinds in line with the channel — the only effects whose reason is a difference between the ears — and
+an insert that does not quietly change a song's image when it is switched on.
 
 ### A delay that can run away — self-oscillation
 

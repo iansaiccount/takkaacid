@@ -283,4 +283,19 @@ fn the_audio_path_never_allocates() {
         crushed, 0,
         "a crush in a slot allocated {crushed} times in the mix path"
     );
+
+    // And the same slot **inserted**, which is the second reading of that one send knob: the engine runs over the strip's
+    // channel and its folded return is mixed back by the smoother the send path already had. Nothing new is laid out, so what
+    // this window proves is that a routing is a byte and the insert is arithmetic on a block.
+    rack.devices()[0].state.slots[0].set_routing(acid_app::effects::Routing::Insert);
+    mixer.render(&mut mix, &mut mix_r); // warm-up: the routing settles and the engine runs in the channel
+    reset();
+    for _ in 0..1_000 {
+        mixer.render(&mut mix, &mut mix_r);
+    }
+    let inserted = count();
+    assert_eq!(
+        inserted, 0,
+        "an inserted slot allocated {inserted} times in the mix path"
+    );
 }

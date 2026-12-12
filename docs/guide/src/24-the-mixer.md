@@ -52,8 +52,8 @@ constant power with a 3 dB dip at centre, would quietly change the level of ever
 
 ### The four sends
 
-Each strip has **four places to send it**, and each is a knob whose send amount *is* the mix — every one of these effects
-is completely wet, so there is no dry/wet control to hunt for:
+Each strip has **four places to send it**, and each is a knob. Every one of these effects is completely wet, so in `SEND` the knob
+is how much of the strip goes into the effect — there is no dry/wet control to hunt for inside it:
 
 - **`TRK1`** feeds the strip's **own** first slot: the band's first column, track row. It belongs to that machine, and it dies
   with it.
@@ -62,6 +62,10 @@ is completely wet, so there is no dry/wet control to hunt for:
 - **`GLB2`** feeds the **one shared** second slot: the second column's global row.
 
 A caption names a **slot**, never a kind, so choosing a different effect for a slot never renames a send.
+
+`TRK1` and `TRK2` have a **second reading**: when their slot is **inserted** rather than sent, the same knob is that slot's wet/dry
+mix, and the strip's heading in the band says `(INSERT)` so you can see it. `GLB1` and `GLB2` never change — the rack's slots
+cannot be inserted ([`25-the-effects`](25-the-effects.md)).
 
 All four are taken at the **same tap**, and the pair below the send row is what decides where that is — one switch for the
 strip, because the strip has room for one. (A DAW gives each send its own; that is the wishlist's, and
@@ -79,12 +83,14 @@ strip, because the strip has room for one. (A DAW gives each send its own; that 
 
 `PRE` is what a send *before the fader* means on a console: the fader is your hand on the channel, and a send taken before
 it does not move when you move that hand. The **mute** is not the fader — it is the switch that says this strip is silent
-— so it takes everything, `PRE` or `POST`. A muted strip feeds nothing.
+— so it takes everything, `PRE` or `POST`. A muted strip feeds nothing to any of its four sends.
 
-**Muting a strip stops it feeding its slots; it does not empty them.** Its dry sound, all four of its sends and its meter go
-— there is no key that keeps a muted strip feeding anything — and the tail that is already in the room keeps ringing until
-it decays. If you want silence, `MUTE` is the control. If you want the room to keep being fed while the machine goes quiet,
-leave the strip unmuted and pull its **fader** down: with `PRE` lit the sends do not follow the fader.
+**Muting a strip stops it feeding the slots it sends to; it does not empty them.** Its dry sound, all four of its sends and its
+meter go, and the tail that is already in the room keeps ringing until it decays. One thing is not a send and is therefore not
+taken away: an **inserted** slot sits in the channel *before* the mute, so a muted strip keeps filling it — silently, because the
+insert's output is muted with everything else, and that is why its tail is still there when you unmute
+([`25-the-effects`](25-the-effects.md)). If you want silence, `MUTE` is the control. If you want the room to keep being fed while
+the machine goes quiet, leave the strip unmuted and pull its **fader** down: with `PRE` lit the sends do not follow the fader.
 
 ## The slots
 
@@ -129,8 +135,8 @@ fold-down costs, and it is what any console does.
 ## What is saved
 
 Every position on this face travels with the song and with a rack file: each machine's pan, its four sends, `PRE`/`POST`, its two
-slots (each kind, `ON`, three positions and two keys) and its EQ's four; and the rack's master, its two slots, its EQ and its
-shared sends' destinations.
+slots (each kind, its routing, `ON`, three positions and two keys) and its EQ's four; and the rack's master, its two slots, its EQ
+and its shared sends' destinations.
 A song written before the console existed opens with every send shut, every pan centred and the master at unity — the
 sound it had — and one written before the picker opens on a room and an echo, which is the same sound again.
 

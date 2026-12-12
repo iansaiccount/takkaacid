@@ -311,6 +311,40 @@ what follows is what only a pair of ears can settle.
 10. **One card at a time.** `Escape` with the picker up closes the picker and `Escape` again gives up the console; a new card puts
     the picker away, and the picker puts a card away. Two cards standing at once is a bug the modal sweep should have caught.
 
+
+## The inserts: does a slot in the channel sound like a slot in the channel?
+
+Phase 13 gave a slot a **routing**: `SEND`, which is what every slot was, or `INSERT`, which puts it in the channel after the EQ and
+before the mute. The channel order is pinned by `tests/mixer.rs` (`the_insert_sits_after_the_eq`, `an_inserted_slot_replaces_the_dry_after_the_fader`,
+`the_mute_takes_an_insert`), and so is the mono fold and the flip's crossfade; what follows is what only ears settle.
+
+1. **Nothing moved at launch.** A fresh session, and a song written before this round, open with every slot `SEND`: the same room and
+   echo, the same sends, the same sound. If anything is different, the byte's default is wrong, not a matter of taste.
+2. **An inserted `DRIVE` is the channel.** Open `TRACK REVERB`'s card, switch its routing to `INSERT`, and pick `DRIVE`. Put its knob
+   (the send cell `TRK1`) at the right and play. The dirt should now be the strip: there is no clean sound underneath it any more —
+   that is exactly what a send could not do. A `DRIVE` **sent** at the same knob setting has the clean transient over the dirt; the
+   two are different sounds, and that difference is the round.
+3. **The fader rides it.** With that `DRIVE` inserted, pull the fader down. The whole sound goes, and at the bottom it is **silence** —
+   not the dry, and not a whisper of the effect. Now set the pair to `PRE` and pull the fader down again: the inserted slot is still
+   silent (the insert is before the fader, so nothing reaches the master through it), but a *sent* effect would still sound. That
+   contrast is why the round exists.
+4. **Mix at the left is the dry.** Turn `TRK1` (now the insert's mix) all the way left. The strip should be exactly what it was before
+   you chose the effect — not quieter, not coloured. Sweep it right and the effect arrives as the dry leaves.
+5. **`ON` off is a bypass.** With the inserted `DRIVE` at a mix of 1, click its `ON` off. The strip must be **the strip**, at full
+   level — never silence, never a dip. Clicking back on restores the dirt.
+6. **A `CHORUS` inserted is not wide.** On headphones, insert a `CHORUS` and listen: both ears get the same thing, because the return
+   is folded to mono. Send the same chorus instead and it opens out. That is the cost stated in the guide, and it is why the width
+   belongs to sends.
+7. **A flip keeps the tail.** Send a delay (`TRK2`, `FDBK` about two thirds) and let it ring. With the repeats still arriving, open
+   slot 2's card and switch it to `INSERT`. The repeats must **carry on** — they move into the channel at the insert's mix instead
+   of being cut — and there must be no click at the seam and no doubling while it moves. (A *kind* change still cuts; that is the one
+   deliberate cut.)
+8. **Two inserts are a chain.** Insert a `DRIVE` in slot 1 and a `CRUSH` in slot 2, both at a mix of 1, then swap them. The two are
+   not the same sound: the signal order is the band's, left to right, as printed.
+9. **The rack cannot insert.** Open a `GLOBAL` row's card: there is no routing key at all, only the kinds. A rack slot is a send and
+   nothing else.
+10. **A saved routing comes back.** Insert a slot, save, quit and reopen. The heading reads `ACID 1 (INSERT)`, the key is lit, and the
+    sound is where you left it. A song written before this round opens sending.
 ## Adding or changing a take
 
 `rust/crates/acid-core/examples/earcheck.rs` holds a `takes()` list. Each entry is a name, a one-line
