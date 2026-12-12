@@ -43,6 +43,9 @@ pub enum Handled {
     Nothing,
     /// The rack: `Ctrl` and a digit asked for one of the devices, and `main` answers it after the frame.
     Rack,
+    /// A key that changed which face the panel shows — `Tab`, the console up or down. Nothing else moves: the key is the whole
+    /// change, and `main` reads the panel's own `mixer` flag after the frame rather than acting on this value.
+    Face,
 }
 
 /// Whether holding the key may repeat its action: only the arrows, which walk or sweep while held — plain ones move the face's
@@ -58,6 +61,12 @@ fn repeats_allowed(key: Key) -> bool {
 /// did not ask would either steal the note or leave the hit unrouted. What both faces share — a `Ctrl` digit, the transport
 /// and the pattern keys — is answered first.
 pub fn is_panel_key(key: Key, kind: DeviceKind, shift: bool, ctrl: bool) -> bool {
+    // `Tab` is the console's own key and belongs to no face, so it is asked before either machine's list. It is claimed here —
+    // out of the frame's events, by `take_presses` — so egui's focus traversal never sees it; there is no focusable widget on the
+    // face outside the cards, and a card refuses the key, so a press can only swap the console.
+    if matches!(key, Key::Tab) {
+        return true;
+    }
     if (ctrl && device_key(key).is_some()) || shortcuts::shortcut_for(key, shift).is_some() {
         return true;
     }
@@ -134,10 +143,23 @@ pub fn handle(
         && let Some(index) = device_key(press.key)
     {
         // A switch changes what the panel is showing, so a card about the device it was showing goes with it: the card is
-        // a reading of one device, and a reading of the one you just left is a card about nothing.
+        // a reading of one device, and a reading of the one you just left is a card about nothing. The effect picker names a
+        // *row*, and a track row belongs to the selected strip, so it goes too — left up it would write the next strip's slot
+        // while its title still named this one's.
         panel.close_device_card();
+        panel.effect_picker = None;
         panel.device_request = Some(crate::device::Request::Select(index));
         return Handled::Rack;
+    }
+    // `Tab` swaps the console for the machine and back. It is a panel key rather than a `Shortcut` because `shortcuts::apply`
+    // has no `PanelState` and this press changes which *face* is up; the `Escape` precedent, kept here so it is testable without
+    // a window. A card takes it first, like every other key that would change what a player sees behind the card.
+    if matches!(press.key, Key::Tab) {
+        if panel.a_card_is_up() {
+            return Handled::Nothing;
+        }
+        panel.mixer = !panel.mixer;
+        return Handled::Face;
     }
     // The drum face owns its own keys: plain `left`/`right` move the step and `up`/`down` walk the voice, `enter` writes the
     // selected voice into that step (`shift` accents it), `h` strikes it without writing, and `l`/`b`/`p` choose a side of the
@@ -272,16 +294,21 @@ pub fn handle(
     Handled::Shortcut(shortcut)
 }
 
-/// Escape gives up on one thing at a time: the picker (over everything), then the device card (and its theme list above it),
-/// then the kit browser, then the settings card, then help, then the songs card, then a learn in progress, and last the mixing
-/// console. Returns whether there was anything to close.
+/// Escape gives up on one thing at a time: the effect picker (over everything, and opened from the band), then the device
+/// picker, then the device card (and its theme list above it), then the kit browser, then the settings card, then help, then the
+/// songs card, then a learn in progress, and last the mixing console. Returns whether there was anything to close.
 ///
 /// The topmost card first is the rule, and the songs card is the exception already — it is painted over help but closed after
 /// it. The console is last because it is a face rather than a card: everything laid over it, and every gesture half-done in
 /// front of it, goes before it (`plans/phase 10/01-the-track-mixer.md`, *The face* → Leaving). It lives here rather than in
 /// `main` because the order is the behaviour, and `main` is a binary no test can call.
 pub fn escape(panel: &mut PanelState, shared: &SharedState) -> bool {
-    // The picker is painted last, so it is the first thing Escape gives up on; then the device card under it.
+    // The effect picker is painted after even the device picker — the band is the bottom of the console and the card stands over
+    // it — so it is the first rung: one Escape for it, the next for whatever it covered.
+    if panel.effect_picker.take().is_some() {
+        return true;
+    }
+    // The picker is painted last of the console's cards, so it is the first thing Escape gives up on; then the device card under it.
     if panel.device_picker.open {
         panel.device_picker.open = false;
         return true;
@@ -662,6 +689,72 @@ mod tests {
         assert!(!panel.help_visible, "the card must close from the keyboard");
     }
 
+    #[test]
+    fn tab_swaps_the_console_and_a_card_takes_the_key_first() {
+        let shared = lit_shared();
+        let mut bank = PatternBank::factory();
+        let mut panel = PanelState::default();
+        let tab = KeyPress {
+            key: Key::Tab,
+            shift: false,
+            ctrl: false,
+        };
+
+        assert_eq!(handle(tab, &mut panel, &shared, &mut bank), Handled::Face);
+        assert!(panel.mixer, "Tab puts the console up");
+        assert_eq!(handle(tab, &mut panel, &shared, &mut bank), Handled::Face);
+        assert!(!panel.mixer, "and takes it down");
+
+        panel.open_device_card(0);
+        assert_eq!(
+            handle(tab, &mut panel, &shared, &mut bank),
+            Handled::Nothing
+        );
+        assert!(!panel.mixer, "a card owns the key while it is up");
+    }
+
+    #[test]
+    fn tab_is_a_panel_key_and_a_held_one_does_not_repeat() {
+        // It is in `is_panel_key`, or the event never becomes a press; and it must not repeat, or a held Tab would strobe the face.
+        assert!(is_panel_key(Key::Tab, DeviceKind::Acid, false, false));
+        let held = Event::Key {
+            key: Key::Tab,
+            physical_key: None,
+            pressed: true,
+            repeat: true,
+            modifiers: Modifiers::NONE,
+        };
+        assert!(presses(&[held], DeviceKind::Acid).is_empty());
+    }
+
+    #[test]
+    fn a_ctrl_digit_closes_the_effect_picker_rather_than_retargeting_it() {
+        // The card names a *row* — and a `TRACK` row belongs to the selected strip. Leaving it up while the selection moves would
+        // make the next click write another strip's slot while the title still says this one's.
+        let shared = lit_shared();
+        let mut bank = PatternBank::factory();
+        let mut panel = PanelState {
+            effect_picker: Some(super::super::SlotTarget {
+                slot: 0,
+                global: false,
+            }),
+            ..PanelState::default()
+        };
+        handle(
+            KeyPress {
+                key: Key::Num2,
+                shift: false,
+                ctrl: true,
+            },
+            &mut panel,
+            &shared,
+            &mut bank,
+        );
+        assert!(
+            panel.effect_picker.is_none(),
+            "the card goes with the selection it was opened on"
+        );
+    }
     #[test]
     fn a_key_with_no_meaning_does_nothing() {
         let shared = lit_shared();

@@ -1,6 +1,8 @@
 pub mod analysis;
 pub mod bank;
+pub mod chorus;
 pub mod clock;
+pub mod crush;
 pub mod delay;
 pub mod drive;
 pub mod drums;
@@ -13,9 +15,11 @@ pub mod limiter;
 pub mod oscillator;
 pub mod param;
 pub mod pattern;
+pub mod phaser;
 pub mod pitch;
 pub mod reverb;
 pub mod sequencer;
+pub mod shaper;
 pub mod timing;
 pub mod voice;
 

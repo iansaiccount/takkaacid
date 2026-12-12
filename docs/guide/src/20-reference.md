@@ -31,11 +31,13 @@ Three tables and the files: every gesture, the factory controller map, and the w
 | click a strip | select that device for the panel |
 | drag a strip's fader | that machine's `VOLUME`; up is louder |
 | drag `PAN` | move the strip in the image; centre is unity in both channels |
-| drag `VERB` | how much of the strip goes into its own reverb |
-| drag `GLB` | how much of it goes into the rack's shared reverb |
-| drag `DLY` | how much of it goes into its own delay |
-| drag `GDL` | how much of it goes into the rack's shared delay |
+| drag `TRK1` | how much of the strip goes into its own first slot |
+| drag `GLB1` | how much of it goes into the rack's shared first slot |
+| drag `TRK2` | how much of it goes into its own second slot |
+| drag `GLB2` | how much of it goes into the rack's shared second slot |
 | click `PRE` / `POST` | where **every** send from this strip is taken: before the fader and after the mute, or after both |
+| click a slot's heading | open the picker for that row — `TRACK` for the selected strip, `GLOBAL` for the rack |
+| click a picker row | make that slot that kind, and close the card; the knob positions stay where they were |
 | click `MUTE` | silence the strip without stopping it |
 | drag the master fader | the whole rack's output level |
 | click an `ON` key | switch that effect on or off; a reverb clears its tail, a delay fades it out |
@@ -75,9 +77,10 @@ The console is mouse-only this round: no control on it can be taught to a contro
 | `F1`, `shift+?`, or the `?` | the help card |
 | `F2`, or the gear | the settings card |
 | `F3`, or the caret on the selected cell | the device card |
+| `Tab` | the console up or down — the same as `MIX`, and it does nothing while a card is up |
 | `Ctrl+1` … `Ctrl+4` | put that device on the panel |
 | `Ctrl+C` / `Ctrl+V` | copy the pattern on the panel / paste one into it |
-| `escape` | close the topmost card — the picker, the device card, the kit browser, settings, help, the bank browser — then give up on a `LEARN` |
+| `escape` | close the topmost card — the effect picker, the device picker, the device card, the kit browser, settings, help, the bank browser — then give up on a `LEARN` |
 
 **The panel's own keys:** `REVERSE`, `TRANS -`, the transpose's readout, `TRANS +`, `GRID` and the grid's readout, then `LEARN`, in the
 bottom row; `OCT -` `OCT +` `CLEAR` `RANDOM` in the performance row's left cluster, with `SHUFFLE`, density and scale at its
@@ -152,16 +155,21 @@ on `HIT`, `L`, `B` and `P` under the filter's sides — and each of those nine c
 `RANDOM` and the density and scale dials are not on that face, `STEP` lights and writes nothing there, and the machine takes no
 notes this round.
 
-**The mixer**, which `MIX` swaps the knobs and the step keys for: a column per machine, then the master, then the effects
-band. A strip prints its machine's **name**, its **fader** and its **meter**, **`PAN`**, the four send knobs **`VERB`**,
-**`GLB`**, **`DLY`** and **`GDL`**, the tap pair **`PRE`** / **`POST`**, and **`MUTE ON`** / **`MUTE OFF`**. The column at the
-right wall prints **`MASTER`** over its meter and its fader.
+**The mixer**, which `MIX` or `Tab` swaps the knobs and the step keys for: a column per machine, then the master, then the effects
+band. A strip prints its machine's **name**, its **fader** and its **meter**, **`PAN`**, the four send knobs **`TRK1`**,
+**`GLB1`**, **`TRK2`** and **`GLB2`**, the tap pair **`PRE`** / **`POST`**, and **`MUTE ON`** / **`MUTE OFF`**. The column at the
+right wall prints **`MASTER`** over its meter and its fader. The band is two effect slots and the EQ: a row's heading reads
+**`TRACK`** or **`GLOBAL`** and then the kind the slot holds, and a click on it opens the picker
+([`25-the-effects`](25-the-effects.md)).
 
-The band under the strips is three columns, each with the selected strip's row over the rack's: **`TRACK REVERB`** and
-**`GLOBAL REVERB`** with **`SIZE`**, **`DAMP`**, **`PRE-DELAY`** and an **`ON`** / **`OFF`** key; **`TRACK DELAY`** and
-**`GLOBAL DELAY`** with **`TIME`**, **`FDBK`**, **`TONE`**, the mode key **`FREE`** / **`SYNC`**, **`PING`** and **`ON`** /
-**`OFF`**; and **`TRACK EQ`** and **`GLOBAL EQ`** with **`LOW`**, **`MID`**, **`HIGH`** and **`ON`** / **`OFF`**. Every one
-of those controls explains itself on hover ([`24-the-mixer`](24-the-mixer.md), [`25-the-effects`](25-the-effects.md)).
+**The band's rows.** Each slot column prints `TRACK <KIND>` over `GLOBAL <KIND>`, with the selected strip's name under the track
+row's heading. Whatever kind a slot holds prints its three captions and its `ON` / `OFF` key — the delay adds **`FREE`** /
+**`SYNC`** and **`PING`** — and the `EQ` column prints **`TRACK EQ`** and **`GLOBAL EQ`** with **`LOW`**, **`MID`**, **`HIGH`**
+and **`ON`** / **`OFF`**. Hovering a heading says what the picker behind it opens and names the kind that row holds; every
+control explains itself on hover ([`24-the-mixer`](24-the-mixer.md), [`25-the-effects`](25-the-effects.md)).
+
+**The effect picker.** `TRACK EFFECT 1` or `GLOBAL EFFECT 2` over one row per kind — `REVERB`, `DELAY`, `CHORUS`, `DRIVE`,
+`PHASER`, `CRUSH` — with the slot's current kind lit, and `CLOSE`. A row's hint names the kind and what its knobs do.
 
 **The clipboard's notices**, in the same corridor as the name: `copied A1`, `pasted A1 into A2`, `the clipboard has no pattern`.
 

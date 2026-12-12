@@ -99,6 +99,12 @@ gone 'five demo' "the guide still counts five demos"
 # character before `up` must not be a `+`.
 gone_re '(^|[^+])up / down: tempo' "the guide gives the tempo the plain arrows again"
 gone_re 'where the `VERB` send is taken' "the guide gives the send pair the reverb's send alone again"
+# The picker made a slot a place rather than an effect, and the four send captions are slot names now. These are the old
+# captions as the face spelled them: `REVERB` is a kind, `PRE-DLY` is a knob, and neither is the send the strip used to have.
+gone_re '`VERB`' "the guide names a send after a kind again"
+gone_re '`GLB`' "the guide names a send after a kind again"
+gone_re '`GDL`' "the guide names a send after a kind again"
+gone_re '`DLY`' "the guide names a send after a kind again"
 gone_re 'PRE. is the one that keeps the strip feeding it' "the guide says PRE survives the mute again"
 for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RETRY' '--midi-map' \
             'Ctrl+1' 'F3' 'COLOUR' 'DUPLICATE' 'drag a cell' 'moves it in the rack' 'Ctrl+C' 'four machines' 'VINYL NOIR' \
@@ -125,11 +131,13 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             'Makes a new file, Easy 2.' \
             '1/16' '1/32' '1/8T' 'GRID' 'Acid Jazz' 'Fast Acid' 'newer' 'HELD' \
             'could not save: ' 'Every control in the row explains itself' \
-            'MIX' 'TRACK REVERB' 'GLOBAL REVERB' 'PRE' 'POST' 'MASTER' \
+            'MIX' 'Tab' 'PRE' 'POST' 'MASTER' \
             'A muted strip feeds nothing' 'mute takes it away' 'every send this strip has' \
-            'TRACK DELAY' 'GLOBAL DELAY' 'TRACK EQ' 'GLOBAL EQ' 'FDBK' 'PING' 'ECO' \
-            'fades its return over a moment' 'after every return' 'A rack effect does not feed another' \
-            'Muting a strip stops it feeding a reverb; it does not empty one.' \
+            'TRACK EQ' 'GLOBAL EQ' 'LOW' 'MID' 'HIGH' 'FDBK' 'PING' 'ECO' \
+            'fades its return over a moment' 'after every return' 'A rack slot does not feed another' \
+            'SLOT 1' 'SLOT 2' 'TRACK EFFECT 1' 'The knobs stay where you are' 'The tail is cut' \
+            'CHORUS' 'DRIVE' 'PHASER' 'CRUSH' 'TRK1' 'GLB1' 'TRK2' 'GLB2' 'BIAS' 'BITS' 'DEPTH' \
+            'Muting a strip stops it feeding its slots; it does not empty them.' \
             'a hard-panned strip sits 6 dB lower there than it does in stereo' \
             'send shut, every pan centred and the master at unity'; do
   grep -rqF -- "$word" src || { echo "the guide never says: $word"; exit 1; }

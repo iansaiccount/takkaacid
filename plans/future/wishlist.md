@@ -382,23 +382,36 @@ which is the expensive part and the player's to decide. And an `arrangement` fie
 bump: that is why it sits after phase 5, because bumping twice for one document is the waste the ordering avoids. Whether it takes
 a phase number, and where it sits in the queue, is the player's to say.
 
-### Choosing effects per track — the picker
+### Inserts — an effect in the channel rather than beside it
 
-Asked for by the player as "more effects", and answered for this round by *every* track having both of them. The next round is the
-one that makes an effect a **slot** rather than a position: up to two effects per track and two for the rack, chosen from a
-catalogue, so the console can grow without the band growing a fourth column beside the third.
+Asked for while the picker was being designed: *"should we make the track effects inserts too rather than sends with dry/wet?"*
+It was answered **no, for that round** — a slot is a send, fed by its knob and returned 100 % wet — and the reason is worth
+keeping, because it is the cost of the change.
 
-**Why not now.** Phase 11 proves the plumbing — an effect is a module with `set`/`process`/`is_silent`/`clear`, wired into the
-strip and the master — but the console still draws one column per effect and allocates one instance per effect per track. A picker
-means a track's two slots can each be *any* catalogue entry, which is nine delay lines and eleven reverbs at three tracks.
+**Why not now.** The send knob already is the mix: the effect is fully wet and the dry stays at unity, so the knob is the wet
+level against it — what `MIX` does inside an insert. An insert also needs a fourth control (the mix) on a row that holds exactly
+three, and the strip is **mono** while a chorus or a phaser returns *stereo*: inserted, it would either fold its own width back to
+mono — losing the reason to have it — or the strip would have to become stereo from the insert onward, which rewrites the fader,
+the mute, the meter, the pre tap, the pan and every send. What an insert buys is ordering: the fader riding the processed signal,
+and a drive that dirties the whole channel instead of sitting under it. That is a different sound, not a better one.
 
-**What would have to move.** `ui::mixer_panel::Effect` is already the band's one list, so the band becomes a loop over a track's
-two chosen slots instead of over the catalogue; the strip's four send knobs become two per slot; `SharedState` stops carrying one
-set of fields per effect and starts carrying a *slot* whose kind decides which atomics matter — a real refactor of the console,
-and the reason this is a round and not a step. The save file grows a slot list per strip, which is a `SAVE_VERSION` bump. The
-allocating pool (`Mixer::new`'s delay lines) becomes kind-dependent, so "no allocation on the audio path" has to be re-argued for
-every effect rather than for nine fixed lines. And the face has to say which two effects a track runs without a page per strip,
-which is the player's call.
+**What would have to move.** A routing switch per slot (`SEND` / `INSERT`) in `persist::SavedSlot` (a `SAVE_VERSION` bump), a
+fourth control on the band's row — or a mix knob that takes one of the three away — `render_slot` rendering the insert *after* the
+EQ and *before* the mute with the strip's own buffers grown to stereo, and every downstream stage (mute, meter, pan, tap, sends)
+re-argued for a stereo strip. The drive before the fader is the sound that makes it worth doing.
+
+### A mix knob per slot — the wet/dry a send cannot give you
+
+A send sets the wet level against a dry that is always at unity. That is the right control for a room, an echo or a shimmer, and
+the wrong one for a drive someone wants to keep the clean transient under, or a crush they want to blend rather than drown in.
+
+**Why not now.** It is a fourth control on a row that holds three, and every kind would have to say what its dry path is — a
+phaser's dry *is* the effect, so a mix knob there is a second blend into the same sum. The design chose one set of three
+positions for every kind, and five controls would move every caption.
+
+**What would have to move.** A fourth knob per slot (or a switch that turns the middle one into `MIX`), a dry/wet crossfade in
+`render_slot` around the slot's return — which means the wet buffers and the send's tap have to meet in one place for every kind —
+and a book paragraph per kind saying what its dry is. The face is the expensive half.
 
 ### A delay that can run away — self-oscillation
 
@@ -426,8 +439,8 @@ mixed elsewhere will look for first.
 live: a key beside each knob does not fit at 0.65×, and a menu or a page per strip is the picker round's face, not this one's. One
 pair was what the face could hold, and it is what the fixed rule says.
 
-**What would have to move.** `SharedState::sends_pre` becomes four `AtomicBool`s — or one per *slot* once a track can choose its
-effects, which is why this belongs with **choosing effects per track**: the slot list already has to say which sends a track has,
+**What would have to move.** `SharedState::sends_pre` becomes four `AtomicBool`s — or one per *slot*, since a track chooses what
+its slots are and a slot list that carries its own tap is the better shape: the slot list already says which sends a track has,
 and a per-slot tap is a field on that list rather than four fields on every strip. `persist::Mix` grows the same fields (a
 `SAVE_VERSION` bump, or a slot list that carries them), `audio::mixer::render_slot` computes one `tapped` per send instead of one
 for the strip, and the tips gain an entry per tap. The face is the expensive half and the player's to decide: four small keys, a

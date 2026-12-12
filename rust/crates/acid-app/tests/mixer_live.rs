@@ -6,6 +6,7 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 use acid_app::device::GlobalMix;
+use acid_app::effects::EffectKind;
 use acid_app::state::SharedState;
 use acid_app::ui::{self, PanelState, dispatch, layout, switches};
 use common::{click, design_screen, hover, painted_text, run_frame, screen};
@@ -340,8 +341,8 @@ fn the_send_knobs_write_their_atomics_and_pre_post_is_one_switch() {
     );
     assert!(!shared.sends_pre.load(Ordering::Relaxed));
     // Each send is a drag on its own atomic: the strip has two places to go, and one knob cannot write the other's.
-    let verb = shared.verb_send.get();
-    let global = shared.global_send.get();
+    let verb = shared.sends[0].get();
+    let global = shared.global_sends[0].get();
     drag_knob(
         &ctx,
         design_screen(),
@@ -351,10 +352,14 @@ fn the_send_knobs_write_their_atomics_and_pre_post_is_one_switch() {
         -30.0,
     );
     assert!(
-        shared.verb_send.get() > verb,
+        shared.sends[0].get() > verb,
         "the VERB knob writes the track send"
     );
-    assert_eq!(shared.global_send.get(), global, "and not the global one");
+    assert_eq!(
+        shared.global_sends[0].get(),
+        global,
+        "and not the global one"
+    );
     drag_knob(
         &ctx,
         design_screen(),
@@ -364,12 +369,12 @@ fn the_send_knobs_write_their_atomics_and_pre_post_is_one_switch() {
         -30.0,
     );
     assert!(
-        shared.global_send.get() > global,
+        shared.global_sends[0].get() > global,
         "the GLB knob writes the global send"
     );
     // And the two delay sends are the other two places: four cells, four atomics, no two wired together.
-    let own_delay = shared.delay_send.get();
-    let rack_delay = shared.global_delay_send.get();
+    let own_delay = shared.sends[1].get();
+    let rack_delay = shared.global_sends[1].get();
     drag_knob(
         &ctx,
         design_screen(),
@@ -379,11 +384,11 @@ fn the_send_knobs_write_their_atomics_and_pre_post_is_one_switch() {
         -30.0,
     );
     assert!(
-        shared.delay_send.get() > own_delay,
+        shared.sends[1].get() > own_delay,
         "the DLY knob writes the strip's delay send"
     );
     assert_eq!(
-        shared.global_delay_send.get(),
+        shared.global_sends[1].get(),
         rack_delay,
         "and not the rack's"
     );
@@ -396,11 +401,11 @@ fn the_send_knobs_write_their_atomics_and_pre_post_is_one_switch() {
         -30.0,
     );
     assert!(
-        shared.global_delay_send.get() > rack_delay,
+        shared.global_sends[1].get() > rack_delay,
         "the GDL knob writes the rack's delay send"
     );
     assert!(
-        shared.verb_send.get() > verb && shared.global_send.get() > global,
+        shared.sends[0].get() > verb && shared.global_sends[0].get() > global,
         "and the two reverb sends were not touched by the delay knobs"
     );
 }
@@ -442,35 +447,35 @@ fn the_reverb_band_names_the_selected_strip_and_its_keys_flip_their_atomics() {
     );
     let band = ui::mixer_panel::band_rects(upper_band());
     // The two ON keys are different switches: the track's is this strip's, the global's is the rack's one mix.
-    let track = shared.reverb_on.load(Ordering::Relaxed);
+    let track = shared.slots[0].is_on();
     common::click_in(
         &ctx,
         design_screen(),
         &mut panel,
         &shared,
-        band.columns[ui::mixer_panel::Effect::Verb.index()][0]
+        band.columns[ui::mixer_panel::Column::Slot(0).index()][0]
             .on
             .center(),
         Modifiers::NONE,
     );
     assert_ne!(
-        shared.reverb_on.load(Ordering::Relaxed),
+        shared.slots[0].is_on(),
         track,
         "the track key is this strip's"
     );
-    let rack = global.reverb_on.load(Ordering::Relaxed);
+    let rack = global.slots[0].is_on();
     common::click_in(
         &ctx,
         design_screen(),
         &mut panel,
         &shared,
-        band.columns[ui::mixer_panel::Effect::Verb.index()][1]
+        band.columns[ui::mixer_panel::Column::Slot(0).index()][1]
             .on
             .center(),
         Modifiers::NONE,
     );
     assert_ne!(
-        global.reverb_on.load(Ordering::Relaxed),
+        global.slots[0].is_on(),
         rack,
         "the global key is the rack's"
     );
@@ -480,16 +485,16 @@ fn the_reverb_band_names_the_selected_strip_and_its_keys_flip_their_atomics() {
         design_screen(),
         &mut panel,
         &shared,
-        band.columns[ui::mixer_panel::Effect::Verb.index()][0].knobs[0].center(),
+        band.columns[ui::mixer_panel::Column::Slot(0).index()][0].knobs[0].center(),
         -30.0,
     );
     assert!(
-        shared.reverb_size.get() > 0.5,
+        shared.slots[0].knob(0) > 0.5,
         "the track row's SIZE writes this strip's reverb: {}",
-        shared.reverb_size.get()
+        shared.slots[0].knob(0)
     );
     assert_eq!(
-        global.reverb_size.get(),
+        global.slots[0].knob(0),
         0.5,
         "and leaves the global reverb's own SIZE where it was"
     );
@@ -498,13 +503,13 @@ fn the_reverb_band_names_the_selected_strip_and_its_keys_flip_their_atomics() {
         design_screen(),
         &mut panel,
         &shared,
-        band.columns[ui::mixer_panel::Effect::Verb.index()][1].knobs[0].center(),
+        band.columns[ui::mixer_panel::Column::Slot(0).index()][1].knobs[0].center(),
         -30.0,
     );
     assert!(
-        global.reverb_size.get() > 0.5,
+        global.slots[0].knob(0) > 0.5,
         "the global row's SIZE writes the shared reverb: {}",
-        global.reverb_size.get()
+        global.slots[0].knob(0)
     );
 }
 
@@ -543,10 +548,10 @@ fn every_control_on_a_strip_explains_itself() {
     for (name, at, title) in [
         ("the fader", strip.fader.center(), "MIX FADER"),
         ("PAN", strip.pan.center(), "MIX PAN"),
-        ("VERB", strip.verb.center(), "MIX SEND"),
-        ("GLB", strip.verb_global.center(), "MIX GLOBAL SEND"),
-        ("DLY", strip.delay.center(), "MIX DELAY SEND"),
-        ("GDL", strip.delay_global.center(), "MIX GLOBAL DELAY SEND"),
+        ("TRK1", strip.verb.center(), "TRK1 SEND"),
+        ("GLB1", strip.verb_global.center(), "GLB1 SEND"),
+        ("TRK2", strip.delay.center(), "TRK2 SEND"),
+        ("GLB2", strip.delay_global.center(), "GLB2 SEND"),
         ("PRE", strip.pre.center(), "MIX PRE/POST"),
         ("POST", strip.post.center(), "MIX PRE/POST"),
         ("MUTE", strip.mute.center(), "MIX MUTE"),
@@ -592,47 +597,47 @@ fn every_control_on_the_reverb_band_explains_itself() {
     for (name, at, title) in [
         (
             "the track row's SIZE",
-            band.columns[ui::mixer_panel::Effect::Verb.index()][0].knobs[0].center(),
-            "TRACK REVERB",
+            band.columns[ui::mixer_panel::Column::Slot(0).index()][0].knobs[0].center(),
+            "TRACK EFFECTS",
         ),
         (
             "DAMP",
-            band.columns[ui::mixer_panel::Effect::Verb.index()][0].knobs[1].center(),
-            "TRACK REVERB",
+            band.columns[ui::mixer_panel::Column::Slot(0).index()][0].knobs[1].center(),
+            "TRACK EFFECTS",
         ),
         (
             "PRE-DELAY",
-            band.columns[ui::mixer_panel::Effect::Verb.index()][0].knobs[2].center(),
-            "TRACK REVERB",
+            band.columns[ui::mixer_panel::Column::Slot(0).index()][0].knobs[2].center(),
+            "TRACK EFFECTS",
         ),
         (
             "the track ON key",
-            band.columns[ui::mixer_panel::Effect::Verb.index()][0]
+            band.columns[ui::mixer_panel::Column::Slot(0).index()][0]
                 .on
                 .center(),
-            "TRACK REVERB",
+            "TRACK EFFECTS",
         ),
         (
             "the global row's SIZE",
-            band.columns[ui::mixer_panel::Effect::Verb.index()][1].knobs[0].center(),
-            "GLOBAL REVERB",
+            band.columns[ui::mixer_panel::Column::Slot(0).index()][1].knobs[0].center(),
+            "GLOBAL EFFECTS",
         ),
         (
             "its DAMP",
-            band.columns[ui::mixer_panel::Effect::Verb.index()][1].knobs[1].center(),
-            "GLOBAL REVERB",
+            band.columns[ui::mixer_panel::Column::Slot(0).index()][1].knobs[1].center(),
+            "GLOBAL EFFECTS",
         ),
         (
             "its PRE-DELAY",
-            band.columns[ui::mixer_panel::Effect::Verb.index()][1].knobs[2].center(),
-            "GLOBAL REVERB",
+            band.columns[ui::mixer_panel::Column::Slot(0).index()][1].knobs[2].center(),
+            "GLOBAL EFFECTS",
         ),
         (
             "the global ON key",
-            band.columns[ui::mixer_panel::Effect::Verb.index()][1]
+            band.columns[ui::mixer_panel::Column::Slot(0).index()][1]
                 .on
                 .center(),
-            "GLOBAL REVERB",
+            "GLOBAL EFFECTS",
         ),
     ] {
         let tip = tip_at(&ctx, &mut panel, &shared, at);
@@ -665,7 +670,7 @@ fn the_band_has_three_columns_of_two_rows_each() {
     // Three columns — `REVERB` | `DELAY` | `EQ` — each with the selected track's row over the rack's. The catalogue is the
     // list; the geometry walks it, so a fourth effect would be a variant and a column rather than a new set of rects.
     let band = ui::mixer_panel::band_rects(upper_band());
-    assert_eq!(ui::mixer_panel::Effect::ALL.len(), 3);
+    assert_eq!(ui::mixer_panel::Column::ALL.len(), 3);
     for (index, column) in band.columns.iter().enumerate() {
         for row in column {
             assert!(
@@ -728,10 +733,10 @@ fn the_delay_column_writes_its_atomics_and_time_steps_by_division() {
         ..PanelState::default()
     };
     let band = ui::mixer_panel::band_rects(upper_band());
-    let column = &band.columns[ui::mixer_panel::Effect::Delay.index()];
+    let column = &band.columns[ui::mixer_panel::Column::Slot(1).index()];
 
     // Each key flips its own atomic, and only its own: the column is the track's delay, the second row the rack's.
-    assert!(!shared.delay_on.load(Ordering::Relaxed));
+    assert!(!shared.slots[1].is_on());
     common::click_in(
         &ctx,
         design_screen(),
@@ -740,12 +745,9 @@ fn the_delay_column_writes_its_atomics_and_time_steps_by_division() {
         column[0].on.center(),
         Modifiers::NONE,
     );
-    assert!(shared.delay_on.load(Ordering::Relaxed), "the track ON");
-    assert!(
-        !global.delay_on.load(Ordering::Relaxed),
-        "and not the rack's"
-    );
-    assert!(!shared.delay_pingpong.load(Ordering::Relaxed));
+    assert!(shared.slots[1].is_on(), "the track ON");
+    assert!(!global.slots[1].is_on(), "and not the rack's");
+    assert!(!shared.slots[1].switch(1));
     common::click_in(
         &ctx,
         design_screen(),
@@ -754,8 +756,8 @@ fn the_delay_column_writes_its_atomics_and_time_steps_by_division() {
         column[0].extras[1].center(),
         Modifiers::NONE,
     );
-    assert!(shared.delay_pingpong.load(Ordering::Relaxed), "PING");
-    assert!(!shared.delay_free.load(Ordering::Relaxed));
+    assert!(shared.slots[1].switch(1), "PING");
+    assert!(!shared.slots[1].switch(0));
     common::click_in(
         &ctx,
         design_screen(),
@@ -764,17 +766,17 @@ fn the_delay_column_writes_its_atomics_and_time_steps_by_division() {
         column[0].extras[0].center(),
         Modifiers::NONE,
     );
-    assert!(shared.delay_free.load(Ordering::Relaxed), "FREE");
+    assert!(shared.slots[1].switch(0), "FREE");
 
     // In `FREE`, `TIME` is a dial: a drag lands *between* divisions, and nothing snaps it onto one.
     // (The third key click above left `FREE` on, so this is the mode the knob is already in.)
     let catalogue = acid_core::delay::affordable(acid_app::audio::mixer::DELAY_SECONDS);
     assert_eq!(catalogue.len(), 7);
     // One known detent to start from: `0.5` is `1/8.`, the fourth of seven.
-    shared.delay_time.set(0.5);
+    shared.slots[1].set_knob(0, 0.5);
 
     // In `FREE`, `TIME` is a dial: the same drag lands *between* divisions and nothing snaps it onto one.
-    let before = shared.delay_time.get();
+    let before = shared.slots[1].knob(0);
     drag_knob(
         &ctx,
         design_screen(),
@@ -783,7 +785,7 @@ fn the_delay_column_writes_its_atomics_and_time_steps_by_division() {
         column[0].knobs[0].center(),
         -12.0,
     );
-    let free = shared.delay_time.get();
+    let free = shared.slots[1].knob(0);
     assert_ne!(free, before, "a free TIME moves");
     assert!(
         catalogue.iter().all(|division| (free
@@ -795,8 +797,8 @@ fn the_delay_column_writes_its_atomics_and_time_steps_by_division() {
 
     // While synced it is a switch: `-12 px` is 0.207 of the travel — between one detent and two — and the knob comes to rest
     // exactly one division up, where a dial would have stopped at 0.707.
-    shared.delay_free.store(false, Ordering::Relaxed);
-    shared.delay_time.set(0.5);
+    shared.slots[1].set_switch(0, false);
+    shared.slots[1].set_knob(0, 0.5);
     drag_knob(
         &ctx,
         design_screen(),
@@ -806,13 +808,13 @@ fn the_delay_column_writes_its_atomics_and_time_steps_by_division() {
         -12.0,
     );
     let stepped = acid_core::delay::position_of(
-        acid_core::delay::nearest(shared.delay_time.get(), catalogue),
+        acid_core::delay::nearest(shared.slots[1].knob(0), catalogue),
         catalogue,
     );
     assert!(
-        (shared.delay_time.get() - stepped).abs() < 1e-5,
+        (shared.slots[1].knob(0) - stepped).abs() < 1e-5,
         "a synced TIME rests on a division: {} between detents",
-        shared.delay_time.get()
+        shared.slots[1].knob(0)
     );
     assert!(
         stepped > 0.5,
@@ -830,7 +832,7 @@ fn the_eq_column_writes_its_atomics() {
         ..PanelState::default()
     };
     let band = ui::mixer_panel::band_rects(upper_band());
-    let column = &band.columns[ui::mixer_panel::Effect::Eq.index()];
+    let column = &band.columns[ui::mixer_panel::Column::Eq.index()];
 
     assert!(!shared.eq_on.load(Ordering::Relaxed));
     common::click_in(
@@ -890,8 +892,8 @@ fn every_control_on_the_delay_and_eq_columns_explains_itself() {
     };
     let band = ui::mixer_panel::band_rects(upper_band());
     for (index, effect) in [
-        (ui::mixer_panel::Effect::Delay.index(), "TRACK DELAY"),
-        (ui::mixer_panel::Effect::Eq.index(), "TRACK EQ"),
+        (ui::mixer_panel::Column::Slot(1).index(), "TRACK EFFECTS"),
+        (ui::mixer_panel::Column::Eq.index(), "TRACK EQ"),
     ] {
         let column = &band.columns[index][0];
         let mut ats = vec![("its ON key", column.on.center(), effect)];
@@ -910,7 +912,7 @@ fn every_control_on_the_delay_and_eq_columns_explains_itself() {
         }
     }
     // `FREE` and `PING` have words of their own.
-    let delay = &band.columns[ui::mixer_panel::Effect::Delay.index()][0];
+    let delay = &band.columns[ui::mixer_panel::Column::Slot(1).index()][0];
     for (at, title) in [
         (delay.extras[0].center(), "MIX DELAY TIME MODE"),
         (delay.extras[1].center(), "MIX DELAY PING"),
@@ -1005,7 +1007,7 @@ fn the_rack_rows_of_the_delay_and_eq_columns_write_the_racks_atomics() {
     };
     let band = ui::mixer_panel::band_rects(upper_band());
 
-    let delay = &band.columns[ui::mixer_panel::Effect::Delay.index()][1];
+    let delay = &band.columns[ui::mixer_panel::Column::Slot(1).index()][1];
     common::click_in(
         &ctx,
         design_screen(),
@@ -1014,15 +1016,9 @@ fn the_rack_rows_of_the_delay_and_eq_columns_write_the_racks_atomics() {
         delay.on.center(),
         Modifiers::NONE,
     );
-    assert!(
-        global.delay_on.load(Ordering::Relaxed),
-        "the rack's delay ON"
-    );
-    assert!(
-        !shared.delay_on.load(Ordering::Relaxed),
-        "and not the selected strip's"
-    );
-    let was = global.delay_feedback.get();
+    assert!(global.slots[1].is_on(), "the rack's delay ON");
+    assert!(!shared.slots[1].is_on(), "and not the selected strip's");
+    let was = global.slots[1].knob(1);
     drag_knob(
         &ctx,
         design_screen(),
@@ -1032,7 +1028,7 @@ fn the_rack_rows_of_the_delay_and_eq_columns_write_the_racks_atomics() {
         -20.0,
     );
     assert!(
-        global.delay_feedback.get() > was,
+        global.slots[1].knob(1) > was,
         "the rack's FDBK writes the rack's delay"
     );
     common::click_in(
@@ -1043,12 +1039,9 @@ fn the_rack_rows_of_the_delay_and_eq_columns_write_the_racks_atomics() {
         delay.extras[1].center(),
         Modifiers::NONE,
     );
-    assert!(
-        global.delay_pingpong.load(Ordering::Relaxed),
-        "the rack's PING"
-    );
+    assert!(global.slots[1].switch(1), "the rack's PING");
 
-    let eq = &band.columns[ui::mixer_panel::Effect::Eq.index()][1];
+    let eq = &band.columns[ui::mixer_panel::Column::Eq.index()][1];
     common::click_in(
         &ctx,
         design_screen(),
@@ -1102,7 +1095,7 @@ fn a_send_knob_turns_at_the_smallest_window() {
         states: vec![Arc::clone(&shared)],
         ..PanelState::default()
     };
-    let before = shared.global_delay_send.get();
+    let before = shared.global_sends[1].get();
     drag_knob(
         &ctx,
         window,
@@ -1112,8 +1105,467 @@ fn a_send_knob_turns_at_the_smallest_window() {
         -20.0,
     );
     assert!(
-        shared.global_delay_send.get() > before,
+        shared.global_sends[1].get() > before,
         "the GDL knob must turn at 0.65x: {} of {before}",
-        shared.global_delay_send.get()
+        shared.global_sends[1].get()
     );
+}
+
+#[test]
+fn the_band_draws_each_slot_by_its_kind() {
+    // Slot 0 is a reverb and slot 1 a delay at launch, so the band reads as it did — but the words come from the catalogue,
+    // which is what makes a picker possible.
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = PanelState {
+        mixer: true,
+        states: vec![Arc::clone(&shared)],
+        ..PanelState::default()
+    };
+    let words = painted_text(&run_frame(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        vec![],
+    ));
+    assert!(words.iter().any(|line| line == "TRACK REVERB"));
+    assert!(words.iter().any(|line| line == "TRACK DELAY"));
+    assert!(
+        words.iter().any(|line| line == "SIZE") && words.iter().any(|line| line == "PRE-DLY"),
+        "the reverb's three captions"
+    );
+    // And the strip's four cells are named for their slots, not for a kind, so a picker change never renames a send.
+    for caption in ["TRK1", "GLB1", "TRK2", "GLB2"] {
+        assert!(words.iter().any(|line| line == caption), "{caption}");
+    }
+}
+
+#[test]
+fn the_heading_opens_the_picker_and_a_row_sets_that_rows_kind() {
+    // The heading is the door, and the row it opens on is the row it belongs to. The **rack's** heading is the one that matters:
+    // a picker that wrote the selected strip would pass on the track's row and be wrong on this one.
+    let ctx = Context::default();
+    let global = Arc::new(GlobalMix::default());
+    let shared = SharedState::new();
+    let mut panel = PanelState {
+        mixer: true,
+        states: vec![Arc::clone(&shared)],
+        global: Arc::clone(&global),
+        ..PanelState::default()
+    };
+    let band = ui::mixer_panel::band_rects(upper_band());
+
+    let heading = band.columns[ui::mixer_panel::Column::Slot(0).index()][1]
+        .heading
+        .center();
+    common::click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        heading,
+        Modifiers::NONE,
+    );
+    assert_eq!(
+        panel.effect_picker,
+        Some(ui::SlotTarget {
+            slot: 0,
+            global: true
+        })
+    );
+
+    // Rows are in catalogue order: DELAY is the second.
+    let rows =
+        ui::effect_picker::picker_rows(ui::effect_picker::picker_rect(upper_band(), 1.0), 1.0);
+    common::click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        rows.kinds[1].center(),
+        Modifiers::NONE,
+    );
+    assert_eq!(
+        global.slots[0].kind(),
+        EffectKind::Delay,
+        "the rack's first slot is a delay now"
+    );
+    assert_eq!(
+        shared.slots[0].kind(),
+        EffectKind::Reverb,
+        "and the strip's first slot is untouched"
+    );
+    assert!(panel.effect_picker.is_none(), "picking closes the card");
+}
+
+#[test]
+fn a_kind_change_on_the_face_redraws_that_row_and_cuts_the_tail() {
+    // The slot keeps its positions and the row takes the new kind's words: one decision, two consequences a player hears and
+    // sees. The tail is the mixer's (`the engine that was there is dropped`), and the face must not keep a word from it.
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = PanelState {
+        mixer: true,
+        states: vec![Arc::clone(&shared)],
+        ..PanelState::default()
+    };
+    shared.slots[1].set_kind(EffectKind::Reverb); // slot 1 becomes a second reverb
+    shared.slots[1].set_knob(0, 0.2); // and keeps a position from the delay, not the reverb's launch
+    let words = painted_text(&run_frame(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        vec![],
+    ));
+    assert_eq!(
+        words.iter().filter(|line| *line == "TRACK REVERB").count(),
+        2,
+        "both columns are rooms now"
+    );
+    assert!(
+        words.iter().any(|line| line == "SIZE"),
+        "the reverb's captions, not the delay's"
+    );
+    assert_eq!(
+        shared.slots[1].knob(0),
+        0.2,
+        "the knob stayed where the delay left it"
+    );
+    // One `PING` is left in the band, and it is the rack's delay under the track's new room: the row that changed dropped its
+    // keys, the row that did not kept them.
+    assert_eq!(
+        words.iter().filter(|line| *line == "PING").count(),
+        1,
+        "only the row whose kind did not change keeps its spare keys"
+    );
+}
+
+#[test]
+fn the_effect_pickers_close_key_puts_it_away() {
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = PanelState {
+        mixer: true,
+        states: vec![Arc::clone(&shared)],
+        effect_picker: Some(ui::SlotTarget {
+            slot: 1,
+            global: false,
+        }),
+        ..PanelState::default()
+    };
+    let rows =
+        ui::effect_picker::picker_rows(ui::effect_picker::picker_rect(upper_band(), 1.0), 1.0);
+    common::click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        rows.close.center(),
+        Modifiers::NONE,
+    );
+    assert!(panel.effect_picker.is_none());
+    assert_eq!(
+        shared.slots[1].kind(),
+        EffectKind::Delay,
+        "and CLOSE changed no slot"
+    );
+}
+
+#[test]
+fn escape_gives_up_the_effect_picker_before_the_console() {
+    // The card is painted last of all, so it is the first rung of Escape's ladder: one Escape for the card, the next for the
+    // face it opened from. A rung below `mixer` would put the console away and leave the card over nothing.
+    let shared = SharedState::new();
+    let mut panel = PanelState {
+        mixer: true,
+        states: vec![Arc::clone(&shared)],
+        effect_picker: Some(ui::SlotTarget {
+            slot: 0,
+            global: false,
+        }),
+        ..PanelState::default()
+    };
+    assert!(dispatch::escape(&mut panel, &shared));
+    assert!(panel.effect_picker.is_none(), "Escape closed the card");
+    assert!(panel.mixer, "and left the console up");
+    assert!(dispatch::escape(&mut panel, &shared));
+    assert!(!panel.mixer, "the second Escape put the console away");
+}
+
+#[test]
+fn the_pickers_door_and_its_rows_are_tipped() {
+    // The heading is the door, so it explains the door and says what is behind it — the kind this slot is now — rather than
+    // repeating the section's explanation of the knobs beside it.
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = PanelState {
+        mixer: true,
+        states: vec![Arc::clone(&shared)],
+        ..PanelState::default()
+    };
+    let band = ui::mixer_panel::band_rects(upper_band());
+    let heading = band.columns[ui::mixer_panel::Column::Slot(0).index()][0]
+        .heading
+        .center();
+    let tip = tip_at(&ctx, &mut panel, &shared, heading);
+    assert!(
+        tip.starts_with("EFFECT"),
+        "the heading says what it opens: {tip:?}"
+    );
+    assert!(
+        tip.contains(EffectKind::Reverb.label()),
+        "and the kind this slot is: {tip:?}"
+    );
+    assert!(
+        tip.contains(EffectKind::Reverb.says()),
+        "with the catalogue's own sentence under it: {tip:?}"
+    );
+}
+
+#[test]
+fn the_four_send_cells_are_named_for_their_slots() {
+    // The captions became `TRK1`/`GLB1`/`TRK2`/`GLB2` when a slot stopped being a kind, so a send never renames itself when the
+    // picker changes what its slot holds. The tips carry the same names as the face.
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = PanelState {
+        mixer: true,
+        states: vec![Arc::clone(&shared)],
+        ..PanelState::default()
+    };
+    let strip = layout::mixer_areas(layout::layout(design_screen()).knobs.area).strips;
+    let rects = &ui::mixer_panel::strip_rects(strip, 1)[0];
+    for (at, title) in [
+        (rects.verb.center(), "TRK1"),
+        (rects.verb_global.center(), "GLB1"),
+        (rects.delay.center(), "TRK2"),
+        (rects.delay_global.center(), "GLB2"),
+    ] {
+        let tip = tip_at(&ctx, &mut panel, &shared, at);
+        assert!(tip.contains(title), "{title} must be in its tip: {tip:?}");
+    }
+}
+
+#[test]
+fn the_effect_pickers_rows_say_what_each_kind_is() {
+    // Every pointer-landable control has words, and a row is not one sentence for six effects: the resolved line is the kind's.
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = PanelState {
+        mixer: true,
+        states: vec![Arc::clone(&shared)],
+        effect_picker: Some(ui::SlotTarget {
+            slot: 0,
+            global: false,
+        }),
+        ..PanelState::default()
+    };
+    let rows =
+        ui::effect_picker::picker_rows(ui::effect_picker::picker_rect(upper_band(), 1.0), 1.0);
+    let tip = tip_at(&ctx, &mut panel, &shared, rows.kinds[1].center());
+    assert!(
+        tip.starts_with("EFFECT KIND"),
+        "a row is the picker's key: {tip:?}"
+    );
+    assert!(
+        tip.contains(EffectKind::Delay.says()),
+        "and it names the kind it sets: {tip:?}"
+    );
+}
+
+#[test]
+fn two_columns_of_one_kind_keep_their_own_controls() {
+    // The picker makes two columns of one kind reachable, and an `egui::Id` is how egui routes a click and a drag: two columns
+    // whose rows share their ids are one control drawn twice — the later column owns the pointer, and a drag on it writes *both*
+    // slots. Before the picker the column determined the painter, so the ids were unique by construction.
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = PanelState {
+        mixer: true,
+        states: vec![Arc::clone(&shared)],
+        ..PanelState::default()
+    };
+    shared.slots[1].set_kind(EffectKind::Reverb); // both columns are rooms
+    shared.slots[0].set_knob(0, 0.5);
+    shared.slots[1].set_knob(0, 0.5);
+    let band = ui::mixer_panel::band_rects(upper_band());
+    let column = |index: usize| ui::mixer_panel::Column::Slot(index).index();
+    drag_knob(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        band.columns[column(1)][0].knobs[0].center(),
+        -20.0,
+    );
+    assert!(
+        shared.slots[1].knob(0) > 0.5,
+        "the second column's knob must turn"
+    );
+    assert_eq!(
+        shared.slots[0].knob(0),
+        0.5,
+        "and the first column's must not move with it"
+    );
+
+    // The same for a key: a click on the first column's `ON` must not also switch the second on.
+    shared.slots[0].set_on(false);
+    shared.slots[1].set_on(false);
+    common::click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        band.columns[column(0)][0].on.center(),
+        Modifiers::NONE,
+    );
+    assert!(shared.slots[0].is_on(), "the first column's ON");
+    assert!(!shared.slots[1].is_on(), "and not the second's");
+}
+
+#[test]
+fn every_channel_and_every_band_cell_wears_a_line() {
+    // The strips are one well painted in one fill and the band's cells are the same colour: without a line the four channels read as one
+    // field and the eight cells as three. Each block is stroked, the stroke is the face's own amber dimmed, and it is never thinner than
+    // one device pixel — at 0.65x a design pixel is 0.65 of one, so the line would otherwise shimmer or vanish.
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = PanelState {
+        mixer: true,
+        states: vec![Arc::clone(&shared)],
+        ..PanelState::default()
+    };
+    let areas = layout::mixer_areas(layout::layout(design_screen()).knobs.area);
+    let strokes = common::painted_strokes(&run_frame(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        vec![],
+    ));
+    // Half a pixel of tolerance: a window whose height is fractional (670 x 0.65 = 435.5) rounds the layout's rects, and a boundary is
+    // the same boundary however the last bit of its edges fell.
+    let near = |each: eframe::egui::Rect, rect: eframe::egui::Rect| {
+        (each.left() - rect.left()).abs() < 0.5
+            && (each.top() - rect.top()).abs() < 0.5
+            && (each.right() - rect.right()).abs() < 0.5
+            && (each.bottom() - rect.bottom()).abs() < 0.5
+    };
+    let on = |strokes: &[(eframe::egui::Rect, eframe::egui::Stroke)], rect: eframe::egui::Rect| {
+        strokes
+            .iter()
+            .filter(|(each, _)| near(*each, rect))
+            .map(|(_, stroke)| *stroke)
+            .next_back()
+    };
+
+    let strip = ui::mixer_panel::strip_rects(areas.strips, 1)[0].strip;
+    let line = on(&strokes, strip).expect("the channel has no line round it");
+    assert!(line.width >= 1.0, "a hairline channel: {}", line.width);
+    assert_eq!(
+        line.color,
+        ui::theme::BLACK.silkscreen.gamma_multiply(0.7),
+        "the line is the face's own amber, dimmed"
+    );
+    assert!(
+        on(&strokes, layout::master_cell(areas.strips)).is_some(),
+        "the master has no line round it"
+    );
+    for column in ui::mixer_panel::band_rects(areas.band).columns {
+        for row in column {
+            assert!(
+                on(&strokes, row.cell).is_some_and(|stroke| stroke.width >= 1.0),
+                "a band cell has no line: {:?}",
+                row.cell
+            );
+        }
+    }
+
+    // And at the smallest window the line is still a whole device pixel.
+    let small = eframe::egui::Rect::from_min_size(
+        Pos2::ZERO,
+        eframe::egui::vec2(
+            ui::theme::DESIGN_SIZE.x * 0.65,
+            ui::theme::DESIGN_SIZE.y * 0.65,
+        ),
+    );
+    let mut panel = PanelState {
+        mixer: true,
+        states: vec![Arc::clone(&shared)],
+        ..PanelState::default()
+    };
+    let strokes = common::painted_strokes(&run_frame(&ctx, small, &mut panel, &shared, vec![]));
+    let small_areas = layout::mixer_areas(layout::layout(small).knobs.area);
+    let strip = ui::mixer_panel::strip_rects(small_areas.strips, 1)[0].strip;
+    let width = strokes
+        .iter()
+        .filter(|(each, _)| near(*each, strip))
+        .map(|(_, stroke)| stroke.width)
+        .fold(0.0f32, f32::max);
+    assert!(width >= 1.0, "the line vanishes at 0.65x: {width}");
+}
+
+#[test]
+fn the_two_spare_keys_share_one_row_below_the_heading_text() {
+    // A delay's `SYNC` and `PING` used to be stacked under the heading, and the stack sat on the strip's name: the name is drawn
+    // 22 design pixels into the heading cell, which is where the upper key began. They share one row at the foot now, under the
+    // name, so nothing on the face covers the name of the strip the row belongs to.
+    let band = ui::mixer_panel::band_rects(upper_band());
+    let unit = upper_band().height() / layout::MIXER_BAND_HEIGHT;
+    // The heading prints two lines, at 8 and 22 design pixels; the name's line ends well inside 32.
+    let name_line = 32.0 * unit;
+    for column in 0..ui::mixer_panel::Column::ALL.len() - 1 {
+        for row in 0..2 {
+            let rects = &band.columns[column][row];
+            let (first, second) = (rects.extras[0], rects.extras[1]);
+            assert!(
+                (first.top() - second.top()).abs() < 0.01,
+                "the two keys must share one row: {first:?} {second:?}"
+            );
+            assert!(
+                first.right() < second.left(),
+                "and sit side by side: {first:?} {second:?}"
+            );
+            let text_row = eframe::egui::Rect::from_min_max(
+                rects.heading.min,
+                Pos2::new(rects.heading.right(), rects.heading.top() + name_line),
+            );
+            assert!(
+                !first.intersects(text_row) && !second.intersects(text_row),
+                "a spare key covers the heading's name: {first:?} {second:?} in {text_row:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn the_effect_picker_lands_inside_the_smallest_window() {
+    // The card is taller than the band it opens over, and at 0.65× the panel is 637 × 436. The help card has a test for this and
+    // the picker did not: a modal whose rows fall outside the window is a card a player cannot answer.
+    let scale = 0.65;
+    let small = eframe::egui::Rect::from_min_size(
+        Pos2::ZERO,
+        eframe::egui::vec2(
+            ui::theme::DESIGN_SIZE.x * scale,
+            ui::theme::DESIGN_SIZE.y * scale,
+        ),
+    );
+    let s = ui::layout::scale(small);
+    let areas = layout::mixer_areas(layout::layout(small).knobs.area);
+    let card = ui::effect_picker::picker_rect(areas.band, s);
+    assert!(
+        small.contains_rect(card),
+        "the card must fit the window it draws in: {card:?} in {small:?}"
+    );
+    let rows = ui::effect_picker::picker_rows(card, s);
+    assert_eq!(rows.kinds.len(), EffectKind::ALL.len());
+    for row in &rows.kinds {
+        assert!(
+            card.contains_rect(*row) && row.height() > 4.0,
+            "every row must be inside the card and tall enough to hit: {row:?}"
+        );
+    }
+    assert!(card.contains_rect(rows.close), "and so must CLOSE");
 }

@@ -1,0 +1,144 @@
+//! The effect picker: the card that chooses what one slot is.
+//!
+//! It is the device picker's shape because it is the same question — a card with a title, one row per catalogue entry and one
+//! key — and it is a card rather than a popup under the heading because a row that opened below the band would be clipped by
+//! the window's own edge.
+//!
+//! **It writes and closes itself.** A row is the answer the card asked for, so `draw` hands the kind back and the caller writes
+//! it to the slot the target names; nothing here reads the machine, and there is no mirror to drop (unlike the device card).
+
+use eframe::egui::{self, Align2, Pos2, Rect, Ui};
+
+use crate::effects::EffectKind;
+
+use super::{PanelState, SlotTarget, modal, theme, tips, transport};
+
+/// The card's padding, row height, gap and title, in design pixels: the device picker's own measurements, so two cards that
+/// offer a list of rows read as the same object.
+const PADDING: f32 = 12.0;
+const ROW: f32 = 22.0;
+const GAP: f32 = 2.0;
+const TITLE: f32 = 18.0;
+/// How wide the card is, as a fraction of the area it opens over, and the narrowest it may get. Narrower than the device
+/// picker: a kind's name is six letters at most, and nothing sits under the rows but the one key.
+const WIDTH: f32 = 0.32;
+const MIN_WIDTH: f32 = 280.0;
+
+/// The card's rect inside `panel`: centred, and as tall as its rows and its one key need.
+///
+/// `panel` is the band the card opens from rather than the whole face, so the card stands over the console's effects and the
+/// heading that opened it is behind it. The count comes from [`EffectKind::ALL`], so a seventh kind is a variant and a taller
+/// card.
+pub fn picker_rect(panel: Rect, s: f32) -> Rect {
+    let rows = EffectKind::ALL.len();
+    let height = PADDING + TITLE + rows as f32 * (ROW + GAP) + ROW + PADDING;
+    Rect::from_center_size(
+        panel.center(),
+        egui::vec2(
+            panel.width().mul_add(WIDTH, 0.0).max(MIN_WIDTH * s),
+            height * s,
+        ),
+    )
+}
+
+/// One rect per kind, in [`EffectKind::ALL`] order, and the CLOSE key under them.
+pub struct PickerRows {
+    pub kinds: Vec<Rect>,
+    pub close: Rect,
+}
+
+/// Lay the card out. The count comes from the catalogue, so a second kind is a variant and a row here.
+pub fn picker_rows(area: Rect, s: f32) -> PickerRows {
+    let left = area.left() + PADDING * s;
+    let width = area.width() - PADDING * 2.0 * s;
+    let top = area.top() + (PADDING + TITLE) * s;
+    let kinds: Vec<Rect> = (0..EffectKind::ALL.len())
+        .map(|index| {
+            Rect::from_min_size(
+                Pos2::new(left, top + index as f32 * (ROW + GAP) * s),
+                egui::vec2(width, ROW * s),
+            )
+        })
+        .collect();
+    let close = Rect::from_min_size(
+        Pos2::new(
+            area.right() - PADDING * s - 80.0 * s,
+            area.top() + area.height() - PADDING * s - ROW * s,
+        ),
+        egui::vec2(80.0 * s, ROW * s),
+    );
+    PickerRows { kinds, close }
+}
+
+/// What the card is about, in the device picker's voice: `TRACK EFFECT 1`, `GLOBAL EFFECT 2`.
+///
+/// The row is a word and the slot is the one a player counts on the face, so it is printed from one, not from zero.
+fn title(target: SlotTarget) -> String {
+    let row = match target.global {
+        true => "GLOBAL",
+        false => "TRACK",
+    };
+    format!("{row} EFFECT {}", target.slot + 1)
+}
+
+/// Paint the card and answer what the player picked: `Some` is a row, and the caller writes it to the slot.
+///
+/// The card closes on every answer — a picked row, CLOSE, Escape (which `dispatch` handles) or a click outside — so nothing here
+/// has to be dismissed. The current kind's row is lit, which is the whole of "this is what the slot is": there is no tick,
+/// because a tick is a character from a font this panel does not ship.
+#[must_use]
+pub fn draw(ui: &mut Ui, state: &mut PanelState, panel: Rect, s: f32) -> Option<EffectKind> {
+    let target = state.effect_picker?;
+    let area = picker_rect(panel, s);
+    let rows = picker_rows(area, s);
+    let shield = modal::shield(ui, ui.max_rect(), "effect-picker-shield");
+    {
+        let painter = ui.painter();
+        theme::raised_face(painter, area, theme::CARD_CORNER, s);
+        painter.text(
+            Pos2::new(area.left() + PADDING * s, area.top() + PADDING * s),
+            Align2::LEFT_TOP,
+            title(target),
+            theme::legend(13.0 * s),
+            theme::BLACK.silkscreen,
+        );
+    }
+
+    // What the slot is now, so its row can be lit. Read before the rows so the borrow of the panel ends with this line.
+    let current = target.slot(state).map(|slot| slot.kind());
+    let mut picked: Option<EffectKind> = None;
+    for (index, kind) in EffectKind::ALL.iter().enumerate() {
+        let rect = rows.kinds.get(index).copied()?;
+        let lit = current.is_some_and(|current| current.index() == kind.index());
+        let key = transport::card_button(
+            ui,
+            &format!("effect-picker-kind-{index}"),
+            rect,
+            kind.label(),
+            lit,
+        );
+        // The card is a card, so the help it accepts is the player's switch and not `PanelState::help` — that answers "is the
+        // face covered", and the answer while this is up is yes.
+        tips::hover_with(
+            &key,
+            state.tooltips,
+            tips::Control::EffectKind,
+            Some(kind.says()),
+        );
+        if key.clicked() {
+            picked = Some(*kind);
+        }
+    }
+
+    let close = transport::card_button(ui, "effect-picker-close", rows.close, "CLOSE", false);
+    tips::hover(&close, state.tooltips, tips::Control::CardClose);
+    if close.clicked() || shield.clicked() {
+        state.effect_picker = None;
+        return None;
+    }
+    if picked.is_some() {
+        // A row answered the question the card asked, so the card goes.
+        state.effect_picker = None;
+    }
+    picked
+}

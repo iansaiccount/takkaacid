@@ -3,12 +3,13 @@
 ![The mixer: four channel strips and a master, and the effects band under them](img/mixer.png)
 
 The rack has a mixing console behind it. **`MIX`** — the last key in the switch row — swaps the tone knobs, the performance
-row and the step keys for it, and `MIX` again puts them back. Everything above and below stays where it is: the song's name,
-the tempo, the pattern and the transport are still there while you mix.
+row and the step keys for it, and `MIX` again puts them back. **`Tab`** does the same from the keyboard, and only while no card is
+up: a card takes the key first. Everything above and below stays where it is: the song's name, the tempo, the pattern and the
+transport are still there while you mix.
 
 The 406 pixels the three bands took — the knob row, the performance row and the step keys — hold the console instead: one
 **channel strip** per machine in the rack, a **master** column pinned to the panel's right edge, and, under them, the
-**effects band**: three columns, `REVERB`, `DELAY` and `EQ` ([`25-the-effects`](25-the-effects.md)).
+**effects band**: three columns — two effect **slots** and the `EQ` ([`25-the-effects`](25-the-effects.md)).
 
 A rack of one, two or three machines keeps the strips four wide and leaves the dark face at the right of the last strip: a
 console with unused channels, which is what it is.
@@ -20,7 +21,7 @@ Each strip is the machine the strip band already has, seen from the bus end:
 - the machine's **name**, the same cell the strip band lights — hovering it says what a strip is;
 - a **fader** and its **meter**;
 - **`PAN`**;
-- four sends, **`VERB`**, **`GLB`**, **`DLY`** and **`GDL`**;
+- four sends, **`TRK1`**, **`GLB1`**, **`TRK2`** and **`GLB2`**;
 - **`PRE`** and **`POST`**, the pair that says where **every send from this strip** is taken;
 - **`MUTE`**, at the foot of the strip.
 
@@ -54,11 +55,13 @@ constant power with a 3 dB dip at centre, would quietly change the level of ever
 Each strip has **four places to send it**, and each is a knob whose send amount *is* the mix — every one of these effects
 is completely wet, so there is no dry/wet control to hunt for:
 
-- **`VERB`** feeds the strip's **own** reverb: the `REVERB` column's track row, under the strips. It belongs to that
-  machine, and it dies with it.
-- **`GLB`** feeds the **one shared** reverb every strip sends into: the `REVERB` column's global row.
-- **`DLY`** feeds the strip's **own delay**: the `DELAY` column's track row.
-- **`GDL`** feeds the **one shared** delay: the `DELAY` column's global row.
+- **`TRK1`** feeds the strip's **own** first slot: the band's first column, track row. It belongs to that machine, and it dies
+  with it.
+- **`GLB1`** feeds the **one shared** first slot every strip sends into: the band's first column, global row.
+- **`TRK2`** feeds the strip's **own** second slot: the second column's track row.
+- **`GLB2`** feeds the **one shared** second slot: the second column's global row.
+
+A caption names a **slot**, never a kind, so choosing a different effect for a slot never renames a send.
 
 All four are taken at the **same tap**, and the pair below the send row is what decides where that is — one switch for the
 strip, because the strip has room for one. (A DAW gives each send its own; that is the wishlist's, and
@@ -66,8 +69,8 @@ strip, because the strip has room for one. (A DAW gives each send its own; that 
 
 ### `PRE` and `POST`
 
-`PRE` and `POST` are **one switch drawn twice**: they say where **every send this strip has** is taken — `VERB`, `GLB`,
-`DLY` and `GDL` alike.
+`PRE` and `POST` are **one switch drawn twice**: they say where **every send this strip has** is taken — `TRK1`, `GLB1`,
+`TRK2` and `GLB2` alike.
 
 | The pair | Every send is taken |
 |---|---|
@@ -78,32 +81,28 @@ strip, because the strip has room for one. (A DAW gives each send its own; that 
 it does not move when you move that hand. The **mute** is not the fader — it is the switch that says this strip is silent
 — so it takes everything, `PRE` or `POST`. A muted strip feeds nothing.
 
-**Muting a strip stops it feeding a reverb; it does not empty one.** Its dry sound, all four of its sends and its meter go
+**Muting a strip stops it feeding its slots; it does not empty them.** Its dry sound, all four of its sends and its meter go
 — there is no key that keeps a muted strip feeding anything — and the tail that is already in the room keeps ringing until
 it decays. If you want silence, `MUTE` is the control. If you want the room to keep being fed while the machine goes quiet,
 leave the strip unmuted and pull its **fader** down: with `PRE` lit the sends do not follow the fader.
 
-## The reverbs
+## The slots
 
-The `REVERB` column of the band is two rows, each with the same three knobs and its own `ON` key:
+The band's first two columns are **effect slots**, each with the same three knobs, an `ON` and at most two keys, whatever it
+holds. That is the point of the round: a slot is a place, and what sits in it is chosen from a list of six — `REVERB`, `DELAY`,
+`CHORUS`, `DRIVE`, `PHASER`, `CRUSH`.
 
-| Knob | What it does |
-|---|---|
-| `SIZE` | how long the room rings: small and tight at the left, a long bright plate at the right |
-| `DAMP` | how dark the tail is — the air being absorbed |
-| `PRE-DELAY` | how far behind the note the tail starts, up to 100 ms |
-| `ON` | whether the reverb runs at all |
+**The heading is the door.** It reads `TRACK <KIND>` or `GLOBAL <KIND>`, the strip's name is printed under the track row's so you
+can see whose slot you are shaping, and a click on it opens the picker for that row. A kind change keeps the three positions where
+the previous kind left them and cuts the tail it was holding.
 
-**`TRACK REVERB`** is the **selected strip's** own reverb, and the strip's name is printed under the heading so you can see
-whose room you are shaping. Click another strip and the row is that machine's; each of the four keeps its own settings.
+The `EQ` column is not a slot: it is always there and always the same three bands.
 
-**`GLOBAL REVERB`** is the rack's: one room for every machine, with its own three knobs and its own `ON`.
-
-The other two columns of the band are the **EQ** and the **delay**, and they have a page of their own:
+The whole band — the six kinds one by one, the picker, the sends and what a kind change does — has a page of its own:
 [`25-the-effects`](25-the-effects.md).
 
-An `ON` you switch off clears the reverb's tail at once — no ghost when it comes back — and a reverb that is off, or whose
-tail has died, costs nothing at all.
+A slot's `ON` off stops it as its kind's own rule says — at once for a room, over a moment for an echo — and a slot that is off,
+or whose tail has died, costs nothing at all.
 
 A tail outlives an unrelated change: adding or removing another machine never cuts a ringing room. When the machine a track
 reverb belongs to **is** removed, its tail fades out over 50 ms and is gone — a removed machine is already silent, and a
@@ -113,8 +112,8 @@ room hanging on after it would be a sound with nothing behind it. To keep a room
 
 The column at the right wall is the rack's own: the **output meter** and the **master fader**.
 
-The master is one gain over both channels, applied after every strip and every return — both reverbs, both delays, the
-rack's EQ — and before the ceiling. It is saved with the song the way everything else here is.
+The master is one gain over both channels, applied after every strip and every return — every slot's return, the rack's EQ — and
+before the ceiling. It is saved with the song the way everything else here is.
 
 The output is protected by a **linked limiter**: it reads the louder of the two channels, sample by sample, and turns both
 down by the same amount, so a peak on one side can never shift the image. At unity and with every send shut, the ceiling
@@ -129,14 +128,15 @@ fold-down costs, and it is what any console does.
 
 ## What is saved
 
-Every position on this face travels with the song and with a rack file: each machine's pan, its four sends, `PRE`/`POST`,
-its own reverb's four, its EQ's four and its delay's six; and the rack's master, its shared reverb, its EQ and its delay.
+Every position on this face travels with the song and with a rack file: each machine's pan, its four sends, `PRE`/`POST`, its two
+slots (each kind, `ON`, three positions and two keys) and its EQ's four; and the rack's master, its two slots, its EQ and its
+shared sends' destinations.
 A song written before the console existed opens with every send shut, every pan centred and the master at unity — the
-sound it had, and one written before this round opens with every band flat and both delays off, which is the same sound.
+sound it had — and one written before the picker opens on a room and an echo, which is the same sound again.
 
-Three things the console does not do yet: a machine's **drum voices** are not separately sendable — the whole machine is one
-strip — no control here can be taught to a controller, and a track cannot choose *which* effects it runs: every strip has
-both of them. All three are rounds of their own, recorded where the project keeps them.
+Two things the console does not do yet: a machine's **drum voices** are not separately sendable — the whole machine is one
+strip — and no control here can be taught to a controller. Both are rounds of their own, recorded where the project keeps them.
+(A third one left this list: a track can choose which effects it runs now, two slots each, and the rack has two of its own.)
 
 ## Elsewhere
 

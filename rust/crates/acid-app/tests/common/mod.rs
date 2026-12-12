@@ -286,6 +286,30 @@ pub fn painted_rects(
     out
 }
 
+/// Every rectangle one frame **stroked** rather than filled, with its stroke: the walker for a boundary that carries no fill, like
+/// the line round a channel or a band cell.
+pub fn painted_strokes(
+    output: &eframe::egui::FullOutput,
+) -> Vec<(eframe::egui::Rect, eframe::egui::Stroke)> {
+    fn walk(
+        shape: &eframe::egui::Shape,
+        out: &mut Vec<(eframe::egui::Rect, eframe::egui::Stroke)>,
+    ) {
+        match shape {
+            eframe::egui::Shape::Rect(rect) if rect.stroke.width > 0.0 => {
+                out.push((rect.rect, rect.stroke));
+            }
+            eframe::egui::Shape::Vec(shapes) => shapes.iter().for_each(|shape| walk(shape, out)),
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    for clipped in &output.shapes {
+        walk(&clipped.shape, &mut out);
+    }
+    out
+}
+
 /// Where a chip is: the catalogue's order is the card's order, so this is a lookup rather than a second list.
 pub fn chip_centre(filter: Filter) -> Pos2 {
     let index = Filter::ALL
