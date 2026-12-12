@@ -96,8 +96,11 @@ pub fn strip_rects(area: Rect, count: usize) -> Vec<StripRects> {
                 let cell_left = left + index as f32 * (cell + theme::GAP);
                 row(184.0, 218.0, cell_left, cell_left + cell)
             };
-            let pre = row(222.0, 238.0, left, left + cell);
-            let post = row(222.0, 238.0, left + cell + theme::GAP, right);
+            // One switch drawn twice, so the two keys are the same size: a pair that reads as a pair is two equal halves of the row,
+            // not one key the width of a send cell beside another three times its width.
+            let half = (right - left - theme::GAP) / 2.0;
+            let pre = row(222.0, 238.0, left, left + half);
+            let post = row(222.0, 238.0, left + half + theme::GAP, right);
             let mute = row(242.0, 258.0, left, right);
             StripRects {
                 strip,

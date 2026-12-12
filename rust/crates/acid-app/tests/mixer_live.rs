@@ -1359,6 +1359,36 @@ fn the_four_send_cells_are_named_for_their_slots() {
 }
 
 #[test]
+fn the_pre_and_post_keys_are_the_same_size() {
+    // `PRE` and `POST` are one switch drawn twice, and a pair reads as a pair only if the two keys are the same size. The row gave
+    // `PRE` one send cell and `POST` the whole rest of the strip, so the pair looked like a key and a bar.
+    let strip = layout::mixer_areas(layout::layout(design_screen()).knobs.area).strips;
+    let strips = ui::mixer_panel::strip_rects(strip, 1);
+    let rects = &strips[0];
+    assert!(
+        (rects.pre.width() - rects.post.width()).abs() < 0.01,
+        "PRE and POST must be the same width: {} against {}",
+        rects.pre.width(),
+        rects.post.width()
+    );
+    assert_eq!(
+        rects.pre.height(),
+        rects.post.height(),
+        "and the same height"
+    );
+    assert!(
+        rects.pre.right() < rects.post.left(),
+        "side by side rather than over each other: {:?} {:?}",
+        rects.pre,
+        rects.post
+    );
+    assert!(
+        rects.strip.contains_rect(rects.pre) && rects.strip.contains_rect(rects.post),
+        "and both inside the strip they belong to"
+    );
+}
+
+#[test]
 fn the_effect_pickers_rows_say_what_each_kind_is() {
     // Every pointer-landable control has words, and a row is not one sentence for six effects: the resolved line is the kind's.
     let ctx = Context::default();

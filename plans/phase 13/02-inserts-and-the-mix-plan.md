@@ -578,3 +578,8 @@ git commit -m "docs(guide): the inserts — a slot in the channel, and the send 
   and a muted strip keeps filling it (its `check.sh` pin moved with the sentence, and two new pins hold the insert's exception); and the
   sixth — retitling the tip from `ROUTING` to `SEND / INSERT` — was **declined**, because the plan names the title and no other control's
   *title* uses the word (the device card's "routing" is a sentence about ports, not a title).
+- **One cosmetic, asked for after the review**: `PRE` and `POST` are one switch drawn twice, and the row gave `PRE` a single send
+  cell while `POST` took the rest of the strip — a key and a bar rather than a pair. They are two equal halves now
+  (`a_pre_and_post_keys_are_the_same_size` pins the width, the height, the side-by-side order and that both stay inside the strip),
+  and `mixer.png` was retaken because the strip's shape moved. Nothing else about the pair changes: one pair for all four sends, one
+  click each, the same tips.
