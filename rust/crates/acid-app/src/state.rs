@@ -133,6 +133,19 @@ impl Default for EffectSlot {
 
 /// Default master volume knob position.
 pub const DEFAULT_VOLUME: f32 = 0.8;
+/// The one answer to "is this sidechain source still one of ours": a source that names no device in `numbers`, or that is the owner's
+/// own number, is `0` — which is `SELF`.
+///
+/// One function with three callers — the file's repair, the mixer's resolution and a removal's repair — because those three must not
+/// answer it differently: a file that keeps a key the rack has lost and a face that still lights it is the "hidden setting" a sidechain
+/// must never be.
+pub fn a_live_source(source: usize, numbers: &[usize], own: Option<usize>) -> usize {
+    if source == 0 || Some(source) == own || !numbers.contains(&source) {
+        0
+    } else {
+        source
+    }
+}
 
 /// An `f32` behind an atomic, for knobs read by the audio thread once per block.
 #[derive(Debug, Default)]

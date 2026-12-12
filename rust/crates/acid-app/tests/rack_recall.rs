@@ -53,6 +53,7 @@ fn a_saved_device(
                 acid_app::persist::SavedSlot {
                     kind: acid_app::effects::EffectKind::Phaser.index() as u8,
                     routing: Routing::Send.index() as u8,
+                    sidechain: 0,
                     on: true,
                     knobs: [0.1 * number as f32, 0.4, 0.6],
                     switches: [true, false],
@@ -60,6 +61,7 @@ fn a_saved_device(
                 acid_app::persist::SavedSlot {
                     kind: acid_app::effects::EffectKind::Crush.index() as u8,
                     routing: Routing::Send.index() as u8,
+                    sidechain: 0,
                     on: number == 1,
                     knobs: [0.9, 0.2, 0.5],
                     switches: [false, true],
