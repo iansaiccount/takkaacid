@@ -68,7 +68,7 @@ fn what_the_app_saves_is_what_it_restores() {
     // travels. A mixer that forgot them would reopen every song with every fader at unity and every send shut.
     let rack = acid_app::device::Rack::from_saved(&SavedState::default());
     rack.devices()[0].state.pan.set(-0.5);
-    rack.devices()[0].state.verb_send.set(0.7);
+    rack.devices()[0].state.sends[0].set(0.7);
     rack.devices()[0]
         .state
         .sends_pre
@@ -80,7 +80,7 @@ fn what_the_app_saves_is_what_it_restores() {
     save(dir.path(), &document).unwrap();
     let reopened = acid_app::device::Rack::from_saved(&load_or_default(dir.path()));
     assert_eq!(reopened.devices()[0].state.pan.get(), -0.5);
-    assert_eq!(reopened.devices()[0].state.verb_send.get(), 0.7);
+    assert_eq!(reopened.devices()[0].state.sends[0].get(), 0.7);
     assert!(
         reopened.devices()[0]
             .state

@@ -12,6 +12,17 @@
 /// How many sends a strip has: its own reverb, the rack's reverb, its own delay, the rack's delay.
 const SENDS: usize = 4;
 
+/// How far a knob's circle sits below its cell's top, in design pixels. Four above and four below its caption is what makes a cell
+/// look centred; at two the circle hugged the border and the caption had all the room.
+const KNOB_DROP: f32 = 4.0;
+/// The gap between a knob's circle and its caption, in design pixels. `band_rects` reads it too, because the delay's spare keys stand
+/// on the caption's own line — one constant, so the two cannot drift apart.
+const LABEL_GAP: f32 = 8.0;
+/// How far the `ON` key stands in from the cell's content edge, in design pixels: the key was flush with the padding either side of it.
+const KEY_INSET: f32 = 2.0;
+/// How far a heading's text stands in from its rect, in design pixels: the kind and the strip's name were on the border.
+const HEADING_INSET: f32 = 2.0;
+
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
@@ -23,7 +34,7 @@ use crate::state::SharedState;
 use super::layout::{self, MixerAreas};
 use super::theme::{self, Palette};
 use super::tips;
-use super::{PanelState, text};
+use super::{PanelState, SlotTarget, text};
 
 /// One strip's furniture. Every rect is inside the strip it belongs to, so the painter and a click cannot disagree.
 pub struct StripRects {
@@ -105,36 +116,36 @@ pub fn strip_rects(area: Rect, count: usize) -> Vec<StripRects> {
         .collect()
 }
 
-/// The effects the band has a column for, left to right.
+/// What a column of the band shows: one of a strip's two effect slots, or the fixed EQ.
 ///
-/// **One list of the band's columns.** The geometry walks it, the headings are read from it, and the panel's tests count it —
-/// so a fourth effect is a variant and a column rather than a new set of rects beside the old ones. The picker round that
-/// chooses which two a track runs replaces the *drawing* loop, not this list.
+/// **One list of the band's columns.** The geometry walks it, the headings are read from it, and the panel's tests count it — so
+/// a fourth column is an entry here and a rect, not a new set of rects beside the old ones. A slot's *kind* is not here: it is
+/// state, and it decides the words and the controls, not where they sit.
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
-pub enum Effect {
-    Verb,
-    Delay,
+pub enum Column {
+    /// A slot of the strip's two, by index. `slots[0]` is the left column and `slots[1]` the middle one.
+    Slot(usize),
+    /// The strip's EQ, which is not a slot: it is always there, always the same three bands.
     Eq,
 }
 
-impl Effect {
+impl Column {
     /// Every column, in the order the band shows them.
-    pub const ALL: [Effect; 3] = [Effect::Verb, Effect::Delay, Effect::Eq];
+    pub const ALL: [Column; 3] = [Column::Slot(0), Column::Slot(1), Column::Eq];
 
     /// Where this column sits in [`Self::ALL`].
     pub fn index(self) -> usize {
         Self::ALL
             .iter()
-            .position(|effect| *effect == self)
-            .expect("every effect is in ALL")
+            .position(|column| *column == self)
+            .expect("every column is in ALL")
     }
 
-    /// The word at the top of its column, after `TRACK` or `GLOBAL`.
-    pub fn title(self) -> &'static str {
+    /// Which of the strip's slots this column draws, and `None` for the EQ — the one question the drawing loop asks.
+    pub fn slot(self) -> Option<usize> {
         match self {
-            Effect::Verb => "REVERB",
-            Effect::Delay => "DELAY",
-            Effect::Eq => "EQ",
+            Column::Slot(index) => Some(index),
+            Column::Eq => None,
         }
     }
 }
@@ -142,6 +153,8 @@ impl Effect {
 /// One column of the band, for one row: the heading that names it, the three knobs it draws, its `ON` key, and two spare keys
 /// — the delay's `FREE` and `PING`, which live under the heading so the three knobs keep their width.
 pub struct ColumnRects {
+    /// The whole row of the column, for the line round it: a block is the column's width by its row's height.
+    pub cell: Rect,
     pub heading: Rect,
     pub knobs: [Rect; 3],
     pub on: Rect,
@@ -150,7 +163,9 @@ pub struct ColumnRects {
 
 /// The band's furniture: `columns[effect][row]`, row 0 the selected track's and row 1 the rack's.
 pub struct BandRects {
-    pub columns: [[ColumnRects; 2]; 3],
+    /// One entry per column, in `Column::ALL` order: the length is the catalogue's, so a fourth column is an entry there and a
+    /// rect here rather than a line to remember.
+    pub columns: [[ColumnRects; 2]; Column::ALL.len()],
 }
 
 /// The band's three columns, each with the track's row over the global's.
@@ -159,45 +174,68 @@ pub struct BandRects {
 /// its wall. Which column a rect belongs to is the only thing that varies, so a change to the shape of the band is one edit.
 pub fn band_rects(area: Rect) -> BandRects {
     let unit = area.height() / layout::MIXER_BAND_HEIGHT;
-    let inset = 10.0 * unit;
-    let columns = Effect::ALL.len() as f32;
-    let width = (area.width() - 2.0 * inset - (columns - 1.0) * theme::GAP) / columns;
+    let columns = Column::ALL.len() as f32;
+    // **Flush with the strips above.** The first cell's left edge is the strip area's left edge and the last cell's right edge is the
+    // master's right edge, so the band and the console share one rectangle instead of the band sitting inset inside another one. Each
+    // cell is a few pixels wider for it.
+    let width = (area.width() - (columns - 1.0) * theme::GAP) / columns;
+    // Eight design pixels of air above, between and below the two rows: 8 + 56 + 8 + 56 + 8 = 136, so the rows fill the band's height
+    // evenly rather than leaving 14 above and 2 below.
+    let air = 8.0 * unit;
+    let height = (area.height() - 2.0 * air - air) / 2.0;
+    // The content stands this far inside a cell's line, so no caption and no key touches its own border.
+    let pad = 3.0 * unit;
     let row = |column: usize, top: f32| {
-        // Two design pixels short of half the band: the rows are 14 and 78 down and 56 tall, so the second row's foot sits
-        // inside the band rather than exactly on its edge, where scaling to 0.65x rounds it a fraction of a pixel outside.
-        let height = (56.0 * unit).min(area.height() / 2.0 - inset);
-        let left = area.left() + inset + column as f32 * (width + theme::GAP);
+        let left = area.left() + column as f32 * (width + theme::GAP);
         let right = left + width;
         let top = area.top() + top * unit;
+        let cell = Rect::from_min_max(Pos2::new(left, top), Pos2::new(right, top + height));
+        let inner = cell.shrink(pad);
+        // The content's right edge, and the `ON` key stands in a couple of pixels from it so the key is not flush with the line.
+        let content_right = inner.right() - KEY_INSET * unit;
         // The heading names the column; the spare keys sit under its name, and the three knobs and `ON` share what is left.
-        let heading_width = width * 0.30;
+        let heading_width = inner.width() * 0.30;
         let key_width = 34.0 * unit;
         let heading = Rect::from_min_max(
-            Pos2::new(left, top),
-            Pos2::new(left + heading_width, top + height),
+            inner.min,
+            Pos2::new(inner.left() + heading_width, inner.bottom()),
         );
+        // The two keys share the foot of the heading cell **side by side**, and their captions stand on the knob captions' own line:
+        // the label's centre is computed here from the same constants `knob_cell` draws with, so a caption and the key beside it cannot
+        // end up at different heights. The heading prints the row's name under its kind, and a stacked pair sat on that line.
         let spare_height = 14.0 * unit;
+        let spare_width = (heading_width - 2.0 * theme::GAP) / 2.0;
+        let radius = (inner.height() * 0.5 - 10.0 * unit).max(4.0 * unit);
+        let label_y = inner.top() + KNOB_DROP * unit + 2.0 * radius + LABEL_GAP * unit;
+        let spare_top = label_y - spare_height / 2.0;
         let spare = |index: usize| {
-            let y = top + height - (2.0 - index as f32) * (spare_height + 2.0 * unit);
+            let x = inner.left() + index as f32 * (spare_width + theme::GAP);
             Rect::from_min_max(
-                Pos2::new(left, y),
-                Pos2::new(left + heading_width - theme::GAP, y + spare_height),
+                Pos2::new(x, spare_top),
+                Pos2::new(x + spare_width, spare_top + spare_height),
             )
         };
         let on = Rect::from_min_max(
-            Pos2::new(right - key_width, top + height * 0.25),
-            Pos2::new(right, top + height * 0.75),
+            Pos2::new(
+                content_right - key_width,
+                inner.top() + inner.height() * 0.25,
+            ),
+            Pos2::new(content_right, inner.top() + inner.height() * 0.75),
         );
-        let knobs_left = left + heading_width + theme::GAP;
-        // Three cells and three gaps from the heading to the key: the two between the knobs and the one before the key. One
-        // gap short and the third knob's right edge sits over the key's left edge, where the key — hit-tested last — would take
-        // a click meant for the knob.
-        let cell = (right - key_width - 3.0 * theme::GAP - knobs_left) / 3.0;
+        // Three cells with **two** gaps between them, then one gap to the key. The old arithmetic took a third gap out of the knobs'
+        // width as well, which left 18 px of dead space before the `ON` — that is the room the knobs use now.
+        let knobs_left = inner.left() + heading_width + theme::GAP;
+        let knobs_right = content_right - key_width - theme::GAP;
+        let knob_width = (knobs_right - knobs_left - 2.0 * theme::GAP) / 3.0;
         let knob = |index: usize| {
-            let x = knobs_left + index as f32 * (cell + theme::GAP);
-            Rect::from_min_max(Pos2::new(x, top), Pos2::new(x + cell, top + height))
+            let x = knobs_left + index as f32 * (knob_width + theme::GAP);
+            Rect::from_min_max(
+                Pos2::new(x, inner.top()),
+                Pos2::new(x + knob_width, inner.bottom()),
+            )
         };
         ColumnRects {
+            cell,
             heading,
             knobs: [knob(0), knob(1), knob(2)],
             on,
@@ -205,11 +243,13 @@ pub fn band_rects(area: Rect) -> BandRects {
         }
     };
     BandRects {
-        columns: [
-            [row(0, 14.0), row(0, 78.0)],
-            [row(1, 14.0), row(1, 78.0)],
-            [row(2, 14.0), row(2, 78.0)],
-        ],
+        columns: std::array::from_fn(|index| {
+            // `row`'s `top` is a design offset into the band: 8, then 8 + the row's height + the air between them.
+            [
+                row(index, air / unit),
+                row(index, air / unit + height / unit + air / unit),
+            ]
+        }),
     }
 }
 
@@ -235,6 +275,30 @@ pub fn draw(
     }
     draw_master(ui, state, &areas, scale, palette);
     draw_band(ui, state, areas.band, scale, palette);
+    // The lines round the blocks, last so nothing a block draws covers its neighbour's edge. The strips are one well painted in one
+    // fill, so without these the four channels read as one field and the eight band cells as three. A strip the rack does not have yet
+    // is drawn as its own box too: the console is four channels wide whether or not they are filled, and an empty box says where the
+    // next machine goes.
+    let painter = ui.painter();
+    for cell in layout::mixer_strip_cells(areas.strips, crate::device::MAX_DEVICES) {
+        block_outline(painter, cell, scale, palette);
+    }
+    block_outline(painter, layout::master_cell(areas.strips), scale, palette);
+}
+
+/// The thin line round a block of the console — a strip, the master, or a cell of the band.
+///
+/// `silkscreen` at 0.7 is the amber the mockup was chosen with: warm enough to read on the black face, dim enough that a lit key still
+/// wins the eye, and the same line in the amber scheme because it is that palette's own ink. At 0.65x the width is floored at **one
+/// device pixel**, or the line shimmers between frames and vanishes at some sizes.
+fn block_outline(painter: &Painter, rect: Rect, scale: f32, palette: Palette) {
+    let width = (1.5 * scale).max(1.0);
+    painter.rect_stroke(
+        rect,
+        0.0,
+        Stroke::new(width, palette.silkscreen.gamma_multiply(0.7)),
+        egui::StrokeKind::Inside,
+    );
 }
 
 /// The effects band: three columns, `REVERB` | `DELAY` | `EQ`, each with the selected track's row over the rack's.
@@ -254,41 +318,203 @@ fn draw_band(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, scale: f32, 
         .map(|cell| cell.name.clone())
         .unwrap_or_default();
     // The strip the band names is the strip whose effects the knobs shape, and it is the rack's mirror, not a copy: clicking a
-    // strip above moves both.
-    // Cloned out of the panel before anything is drawn, so the rows can take `&mut PanelState` while reading the strip.
+    // strip above moves both. Cloned out of the panel before anything is drawn, so the rows can take `&mut PanelState` while
+    // reading the strip.
     let strip = state.states.get(selected).cloned();
-    let track: &dyn VerbParams = match strip.as_ref() {
-        Some(shared) => &**shared,
-        None => &NoVerb,
+    // A band with no strip behind it is a band with no effects to shape: `main` fills the mirror before the first draw, and the
+    // one frame that arrives without it shows the well rather than a row of dead knobs.
+    let Some(track) = strip else {
+        return;
     };
-    // The same strip as the delay's and the EQ's controls see it: one device, three views, chosen once here.
-    let track_fx: &dyn DelayParams = match strip.as_ref() {
-        Some(shared) => &**shared,
-        None => &NoEffect,
-    };
-    let track_eq: &dyn EqParams = match strip.as_ref() {
-        Some(shared) => &**shared,
-        None => &NoEffect,
-    };
-    let global = Arc::clone(&state.global);
-    for effect in Effect::ALL {
-        let column = &rects.columns[effect.index()];
-        draw_row_heading(ui, Row::Track, effect, &column[0], &name, scale, palette);
-        draw_row_heading(ui, Row::Global, effect, &column[1], "", scale, palette);
-        match effect {
-            Effect::Verb => {
-                draw_verb_row(ui, state, &column[0], track, Row::Track, scale, palette);
-                draw_verb_row(ui, state, &column[1], &*global, Row::Global, scale, palette);
+    let rack = Arc::clone(&state.global);
+    for column in Column::ALL {
+        let rects = &rects.columns[column.index()];
+        match column.slot() {
+            Some(slot) => {
+                let track_slot = &track.slots[slot];
+                let rack_slot = &rack.slots[slot];
+                let track_kind = track_slot.kind();
+                let rack_kind = rack_slot.kind();
+                draw_row_heading(
+                    ui,
+                    Row::Track,
+                    track_kind.label(),
+                    &rects[0],
+                    &name,
+                    scale,
+                    palette,
+                );
+                draw_row_heading(
+                    ui,
+                    Row::Global,
+                    rack_kind.label(),
+                    &rects[1],
+                    "",
+                    scale,
+                    palette,
+                );
+                // The two headings are doors, and they are registered before the rows' own keys: a spare key sits under the
+                // heading, and a later widget wins the hit-test, so the key takes a click meant for it and the heading takes
+                // the rest. Registered after the keys, a heading would swallow `FREE` and `PING`.
+                heading_door(ui, state, Row::Track, column, track_kind, rects[0].heading);
+                heading_door(ui, state, Row::Global, column, rack_kind, rects[1].heading);
+                draw_slot_row(
+                    ui,
+                    state,
+                    slot,
+                    &rects[0],
+                    track_slot,
+                    Row::Track,
+                    scale,
+                    palette,
+                );
+                draw_slot_row(
+                    ui,
+                    state,
+                    slot,
+                    &rects[1],
+                    rack_slot,
+                    Row::Global,
+                    scale,
+                    palette,
+                );
             }
-            Effect::Delay => {
-                draw_delay_row(ui, state, &column[0], track_fx, Row::Track, scale, palette);
-                draw_delay_row(ui, state, &column[1], &*global, Row::Global, scale, palette);
-            }
-            Effect::Eq => {
-                draw_eq_row(ui, state, &column[0], track_eq, Row::Track, scale, palette);
-                draw_eq_row(ui, state, &column[1], &*global, Row::Global, scale, palette);
+            None => {
+                draw_row_heading(ui, Row::Track, "EQ", &rects[0], &name, scale, palette);
+                draw_row_heading(ui, Row::Global, "EQ", &rects[1], "", scale, palette);
+                draw_eq_row(ui, state, &rects[0], &*track, Row::Track, scale, palette);
+                draw_eq_row(ui, state, &rects[1], &*rack, Row::Global, scale, palette);
             }
         }
+    }
+    // The line round each of the band's six cells, last for the reason the strips' are last: a block may not cover its neighbour's edge.
+    for column in Column::ALL {
+        for row in &rects.columns[column.index()] {
+            block_outline(ui.painter(), row.cell, scale, palette);
+        }
+    }
+}
+
+/// One row of a slot's column, drawn as whatever kind the slot holds.
+///
+/// The kind decides the painter and the words; the *rects* do not move, because a slot always offers three knobs, two spare keys
+/// and an `ON`. A kind that lands in a later round adds its arm here — and the match is written out in full, so it cannot be
+/// forgotten.
+#[allow(clippy::too_many_arguments)]
+fn draw_slot_row(
+    ui: &mut egui::Ui,
+    state: &mut PanelState,
+    slot: usize,
+    rects: &ColumnRects,
+    effect: &crate::state::EffectSlot,
+    row: Row,
+    scale: f32,
+    palette: Palette,
+) {
+    // The tip is the section's, and the section is the column's: read here rather than in each painter, so a row cannot
+    // explain itself as another column's.
+    let control = row.tip(Column::Slot(slot));
+    let params = SlotRow(effect);
+    match effect.kind() {
+        crate::effects::EffectKind::Reverb => {
+            draw_verb_row(
+                ui, state, rects, &params, control, slot, row, scale, palette,
+            );
+        }
+        crate::effects::EffectKind::Delay => {
+            draw_delay_row(
+                ui, state, rects, &params, control, slot, row, scale, palette,
+            );
+        }
+        // The four characters that are three knobs and an `ON` — no mode, no routing key — share one painter: the catalogue
+        // gives their words, and there is nothing else about them a row needs to know.
+        crate::effects::EffectKind::Chorus
+        | crate::effects::EffectKind::Drive
+        | crate::effects::EffectKind::Phaser
+        | crate::effects::EffectKind::Crush => {
+            draw_plain_row(
+                ui,
+                state,
+                rects,
+                effect,
+                effect.kind(),
+                slot,
+                row,
+                control,
+                scale,
+                palette,
+            );
+        }
+    }
+}
+
+/// One slot, as the row painters ask for it: every question either painter has, answered from the same five cells.
+///
+/// This is why the two effects keep their own painters: a reverb and a delay differ in which switch means what, and the row that
+/// knows is the row that draws them. What they share is where the numbers live.
+struct SlotRow<'a>(&'a crate::state::EffectSlot);
+
+impl VerbParams for SlotRow<'_> {
+    fn get(&self, knob: VerbKnob) -> f32 {
+        self.0.knob(
+            VerbKnob::ALL
+                .iter()
+                .position(|each| *each == knob)
+                .expect("knob in ALL"),
+        )
+    }
+    fn set(&self, knob: VerbKnob, value: f32) {
+        self.0.set_knob(
+            VerbKnob::ALL
+                .iter()
+                .position(|each| *each == knob)
+                .expect("knob in ALL"),
+            value,
+        );
+    }
+    fn on(&self) -> bool {
+        self.0.is_on()
+    }
+    fn set_on(&self, on: bool) {
+        self.0.set_on(on);
+    }
+}
+
+impl DelayParams for SlotRow<'_> {
+    fn get(&self, knob: DelayKnob) -> f32 {
+        self.0.knob(
+            DelayKnob::ALL
+                .iter()
+                .position(|each| *each == knob)
+                .expect("knob in ALL"),
+        )
+    }
+    fn set(&self, knob: DelayKnob, value: f32) {
+        self.0.set_knob(
+            DelayKnob::ALL
+                .iter()
+                .position(|each| *each == knob)
+                .expect("knob in ALL"),
+            value,
+        );
+    }
+    fn on(&self) -> bool {
+        self.0.is_on()
+    }
+    fn set_on(&self, on: bool) {
+        self.0.set_on(on);
+    }
+    fn free(&self) -> bool {
+        self.0.switch(0)
+    }
+    fn set_free(&self, free: bool) {
+        self.0.set_switch(0, free);
+    }
+    fn ping(&self) -> bool {
+        self.0.switch(1)
+    }
+    fn set_ping(&self, ping: bool) {
+        self.0.set_switch(1, ping);
     }
 }
 
@@ -296,7 +522,7 @@ fn draw_band(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, scale: f32, 
 fn draw_row_heading(
     ui: &mut egui::Ui,
     row: Row,
-    effect: Effect,
+    title: &str,
     rects: &ColumnRects,
     named: &str,
     scale: f32,
@@ -305,13 +531,16 @@ fn draw_row_heading(
     let painter = ui.painter().clone();
     let heading = rects.heading;
     painter.text(
-        Pos2::new(heading.left(), heading.top() + 8.0 * scale),
+        Pos2::new(
+            heading.left() + HEADING_INSET * scale,
+            heading.top() + 8.0 * scale,
+        ),
         Align2::LEFT_CENTER,
         text::fit(
             &painter,
-            &format!("{} {}", row.prefix(), effect.title()),
+            &format!("{} {title}", row.prefix()),
             FontId::monospace(10.0 * scale),
-            heading.width(),
+            heading.width() - HEADING_INSET * scale,
         ),
         FontId::monospace(10.0 * scale),
         palette.silkscreen,
@@ -319,17 +548,61 @@ fn draw_row_heading(
     // The strip's own name under the section, at half the weight: the section is what the row is, the name is whose it is.
     if !named.is_empty() {
         painter.text(
-            Pos2::new(heading.left(), heading.top() + 22.0 * scale),
+            Pos2::new(
+                heading.left() + HEADING_INSET * scale,
+                heading.top() + 22.0 * scale,
+            ),
             Align2::LEFT_CENTER,
             text::fit(
                 &painter,
                 named,
                 FontId::proportional(10.0 * scale),
-                heading.width(),
+                heading.width() - HEADING_INSET * scale,
             ),
             FontId::proportional(10.0 * scale),
             palette.silkscreen_dim,
         );
+    }
+}
+
+/// The heading is the door: a click on it opens the picker on that row's slot, and the hover help is the section's own with the
+/// kind's sentence under it.
+///
+/// One control per row, not per knob: the section tip already explains the whole row, and the computed line is the one fact the
+/// catalogue can answer and the tip cannot — what *this* kind is. Registered before the row's keys so the keys win the rects
+/// under the heading (see the caller).
+fn heading_door(
+    ui: &mut egui::Ui,
+    state: &mut PanelState,
+    row: Row,
+    column: Column,
+    kind: crate::effects::EffectKind,
+    rect: Rect,
+) {
+    let Some(slot) = column.slot() else {
+        return;
+    };
+    let response = ui.interact(
+        rect,
+        egui::Id::unique(("mix-heading", column.index(), row == Row::Global)),
+        Sense::click(),
+    );
+    // The heading explains the door, and the computed line says what is behind it: the kind the slot holds now, in the
+    // catalogue's own words. The section's explanation stays on the knobs beside it, which are what it is about.
+    let detail = format!("Now {}. {}", kind.label(), kind.says());
+    tips::hover_with(
+        &response,
+        state.help(),
+        tips::Control::MixSlotPicker,
+        Some(&detail),
+    );
+    if response.clicked() {
+        // One card at a time, and the same spelling every other opener uses.
+        state.put_cards_away();
+        state.effect_picker = Some(SlotTarget {
+            slot,
+            global: row == Row::Global,
+        });
     }
 }
 /// Which of the band's two rows a control belongs to.
@@ -349,17 +622,16 @@ impl Row {
     }
 
     /// The row's tip: a column's three knobs and its keys are one section, and one entry explains the section.
-    fn tip(self, effect: Effect) -> tips::Control {
-        match effect {
-            Effect::Verb => match self {
-                Row::Track => tips::Control::MixTrackReverb,
-                Row::Global => tips::Control::MixGlobalReverb,
+    ///
+    /// Four sections and no more: the strip's two slots are one section (a slot's *words* move with its kind, its explanation
+    /// does not), the rack's two are one, and the two EQs are one each.
+    fn tip(self, column: Column) -> tips::Control {
+        match column {
+            Column::Slot(_) => match self {
+                Row::Track => tips::Control::MixTrackSlots,
+                Row::Global => tips::Control::MixGlobalSlots,
             },
-            Effect::Delay => match self {
-                Row::Track => tips::Control::MixTrackDelay,
-                Row::Global => tips::Control::MixGlobalDelay,
-            },
-            Effect::Eq => match self {
+            Column::Eq => match self {
                 Row::Track => tips::Control::MixTrackEq,
                 Row::Global => tips::Control::MixGlobalEq,
             },
@@ -377,14 +649,6 @@ enum DelayKnob {
 
 impl DelayKnob {
     const ALL: [DelayKnob; 3] = [DelayKnob::Time, DelayKnob::Feedback, DelayKnob::Tone];
-
-    fn label(self) -> &'static str {
-        match self {
-            DelayKnob::Time => "TIME",
-            DelayKnob::Feedback => "FDBK",
-            DelayKnob::Tone => "TONE",
-        }
-    }
 }
 
 /// One of the EQ's three bands, in the order the column draws them — and the order `acid_core::eq` filters them in.
@@ -432,42 +696,6 @@ trait EqParams {
 /// without a second painter and neither can be wired to the other's atomic.
 macro_rules! effect_params {
     ($carrier:ty) => {
-        impl DelayParams for $carrier {
-            fn get(&self, knob: DelayKnob) -> f32 {
-                match knob {
-                    DelayKnob::Time => self.delay_time.get(),
-                    DelayKnob::Feedback => self.delay_feedback.get(),
-                    DelayKnob::Tone => self.delay_tone.get(),
-                }
-            }
-            fn set(&self, knob: DelayKnob, value: f32) {
-                let cell = match knob {
-                    DelayKnob::Time => &self.delay_time,
-                    DelayKnob::Feedback => &self.delay_feedback,
-                    DelayKnob::Tone => &self.delay_tone,
-                };
-                cell.set(value);
-            }
-            fn on(&self) -> bool {
-                self.delay_on.load(Ordering::Relaxed)
-            }
-            fn set_on(&self, on: bool) {
-                self.delay_on.store(on, Ordering::Relaxed);
-            }
-            fn free(&self) -> bool {
-                self.delay_free.load(Ordering::Relaxed)
-            }
-            fn set_free(&self, free: bool) {
-                self.delay_free.store(free, Ordering::Relaxed);
-            }
-            fn ping(&self) -> bool {
-                self.delay_pingpong.load(Ordering::Relaxed)
-            }
-            fn set_ping(&self, ping: bool) {
-                self.delay_pingpong.store(ping, Ordering::Relaxed);
-            }
-        }
-
         impl EqParams for $carrier {
             fn get(&self, band: EqBand) -> f32 {
                 match band {
@@ -497,41 +725,6 @@ macro_rules! effect_params {
 effect_params!(SharedState);
 effect_params!(crate::device::GlobalMix);
 
-/// A delay or EQ row with nothing behind it: the panel's first frame, before `main` has filled the rack's mirror. The columns
-/// keep their shape for that frame instead of flickering a hole in the middle of the band.
-struct NoEffect;
-
-impl DelayParams for NoEffect {
-    fn get(&self, _knob: DelayKnob) -> f32 {
-        0.0
-    }
-    fn set(&self, _knob: DelayKnob, _value: f32) {}
-    fn on(&self) -> bool {
-        false
-    }
-    fn set_on(&self, _on: bool) {}
-    fn free(&self) -> bool {
-        false
-    }
-    fn set_free(&self, _free: bool) {}
-    fn ping(&self) -> bool {
-        false
-    }
-    fn set_ping(&self, _ping: bool) {}
-}
-
-impl EqParams for NoEffect {
-    /// A flat EQ, which is what an absent one is: the knobs sit at the centre, where a band is a bypass.
-    fn get(&self, _band: EqBand) -> f32 {
-        0.5
-    }
-    fn set(&self, _band: EqBand, _value: f32) {}
-    fn on(&self) -> bool {
-        false
-    }
-    fn set_on(&self, _on: bool) {}
-}
-
 /// One delay knob. `TIME` is a **switch** while synced — every value it is given lands on a detent — and a dial in `FREE`,
 /// which is the same knob with two characters rather than two controls.
 struct DelayCell<'a> {
@@ -539,6 +732,25 @@ struct DelayCell<'a> {
     knob: DelayKnob,
     /// The divisions this console's lines can hold, which is fewer in eco.
     catalogue: &'a [acid_core::delay::Division],
+}
+
+/// One position of a slot, by index: a switchless kind has no knob names of its own to translate, because the catalogue's
+/// captions are already in slot order.
+struct SlotCell<'a> {
+    slot: &'a crate::state::EffectSlot,
+    index: usize,
+}
+
+impl KnobSource for SlotCell<'_> {
+    fn get(&self) -> f32 {
+        self.slot.knob(self.index)
+    }
+    fn set(&self, value: f32) {
+        self.slot.set_knob(self.index, value);
+    }
+    fn range(&self) -> (f32, f32) {
+        (0.0, 1.0)
+    }
 }
 
 impl KnobSource for DelayCell<'_> {
@@ -601,6 +813,58 @@ fn bool_key(
     response.clicked()
 }
 
+/// One row of a slot whose kind is three knobs and an `ON` — `CHORUS`, and the three characters after it.
+///
+/// No spare keys, so the two rects under the heading stay unpainted and unhit-tested: a click there lands on the heading's own
+/// door, which is where a player would expect it. The captions come from the catalogue, so one painter draws all four kinds and a
+/// fifth switchless kind is a variant and a `match` arm rather than a copy of this function.
+#[allow(clippy::too_many_arguments)]
+fn draw_plain_row(
+    ui: &mut egui::Ui,
+    state: &mut PanelState,
+    rects: &ColumnRects,
+    effect: &crate::state::EffectSlot,
+    kind: crate::effects::EffectKind,
+    slot: usize,
+    row: Row,
+    control: tips::Control,
+    scale: f32,
+    palette: Palette,
+) {
+    let global = row == Row::Global;
+    let captions = kind.knobs();
+    for (index, caption) in captions.iter().enumerate() {
+        knob_cell(
+            ui,
+            state,
+            rects.knobs[index],
+            egui::Id::unique(("mix-plain-knob", kind.label(), slot, index, global)),
+            caption,
+            &mut SlotCell {
+                slot: effect,
+                index,
+            },
+            control,
+            scale,
+            palette,
+        );
+    }
+    let on = effect.is_on();
+    if bool_key(
+        ui,
+        state,
+        rects.on,
+        egui::Id::unique(("mix-plain-on", kind.label(), slot, global)),
+        if on { "ON" } else { "OFF" },
+        on,
+        control,
+        scale,
+        palette,
+    ) {
+        effect.set_on(!on);
+        state.dirty = true;
+    }
+}
 /// One row of the delay column: `TIME`, `FDBK`, `TONE`, then `FREE`/`SYNC`, `PING` and `ON`.
 #[allow(clippy::too_many_arguments)]
 fn draw_delay_row(
@@ -608,6 +872,8 @@ fn draw_delay_row(
     state: &mut PanelState,
     rects: &ColumnRects,
     params: &dyn DelayParams,
+    control: tips::Control,
+    slot: usize,
     row: Row,
     scale: f32,
     palette: Palette,
@@ -620,14 +886,13 @@ fn draw_delay_row(
         super::super::audio::mixer::DELAY_SECONDS
     };
     let catalogue = acid_core::delay::affordable(line_seconds);
-    let control = row.tip(Effect::Delay);
     for (index, knob) in DelayKnob::ALL.into_iter().enumerate() {
         knob_cell(
             ui,
             state,
             rects.knobs[index],
-            egui::Id::unique(("mix-delay-knob", index, row == Row::Global)),
-            knob.label(),
+            egui::Id::unique(("mix-delay-knob", slot, index, row == Row::Global)),
+            crate::effects::EffectKind::Delay.knobs()[index],
             &mut DelayCell {
                 params,
                 knob,
@@ -645,7 +910,7 @@ fn draw_delay_row(
         ui,
         state,
         rects.extras[0],
-        egui::Id::unique(("mix-free", global)),
+        egui::Id::unique(("mix-free", slot, global)),
         if free { "FREE" } else { "SYNC" },
         free,
         tips::Control::MixDelayFree,
@@ -660,7 +925,7 @@ fn draw_delay_row(
         ui,
         state,
         rects.extras[1],
-        egui::Id::unique(("mix-ping", global)),
+        egui::Id::unique(("mix-ping", slot, global)),
         "PING",
         ping,
         tips::Control::MixDelayPing,
@@ -675,7 +940,7 @@ fn draw_delay_row(
         ui,
         state,
         rects.on,
-        egui::Id::unique(("mix-delay-on", global)),
+        egui::Id::unique(("mix-delay-on", slot, global)),
         if on { "ON" } else { "OFF" },
         on,
         control,
@@ -697,7 +962,7 @@ fn draw_eq_row(
     scale: f32,
     palette: Palette,
 ) {
-    let control = row.tip(Effect::Eq);
+    let control = row.tip(Column::Eq);
     for (index, band) in EqBand::ALL.into_iter().enumerate() {
         knob_cell(
             ui,
@@ -730,26 +995,45 @@ fn draw_eq_row(
 
 /// One row of a column: three knobs and an `ON` key, driving whichever effect `params` is. The heading was drawn with the
 /// column's, so this is the controls alone.
+/// One reverb knob, from whichever slot the row is drawing: the position comes from the params, the range is the knob's own.
+struct VerbCell<'a> {
+    params: &'a dyn VerbParams,
+    knob: VerbKnob,
+}
+
+impl KnobSource for VerbCell<'_> {
+    fn get(&self) -> f32 {
+        self.params.get(self.knob)
+    }
+    fn set(&self, value: f32) {
+        self.params.set(self.knob, value);
+    }
+    fn range(&self) -> (f32, f32) {
+        (0.0, 1.0)
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn draw_verb_row(
     ui: &mut egui::Ui,
     state: &mut PanelState,
     rects: &ColumnRects,
     params: &dyn VerbParams,
+    control: tips::Control,
+    slot: usize,
     row: Row,
     scale: f32,
     palette: Palette,
 ) {
     let painter = ui.painter().clone();
     let on_rect = rects.on;
-    let control = row.tip(Effect::Verb);
     for (index, knob) in VerbKnob::ALL.into_iter().enumerate() {
         knob_cell(
             ui,
             state,
             rects.knobs[index],
-            egui::Id::unique(("mix-verb-knob", index, row == Row::Global)),
-            knob.label(),
+            egui::Id::unique(("mix-verb-knob", slot, index, row == Row::Global)),
+            crate::effects::EffectKind::Reverb.knobs()[index],
             &mut VerbCell { params, knob },
             control,
             scale,
@@ -759,7 +1043,7 @@ fn draw_verb_row(
     let on = params.on();
     let response = ui.interact(
         on_rect,
-        egui::Id::unique(("mix-verb-on", row == Row::Global)),
+        egui::Id::unique(("mix-verb-on", slot, row == Row::Global)),
         Sense::click(),
     );
     paint_key(
@@ -845,48 +1129,52 @@ fn draw_strip(
         scale,
         palette,
     );
-    // The four sends, one narrow cell each: `VERB` and `GLB` are the two reverbs, `DLY` and `GDL` the two delays. All four are
-    // taken at the strip's one `PRE`/`POST` pair, so a fader move can leave them where they are and a mute always takes them.
-    let mut send_knob =
-        |caption: &str, id: &'static str, send: Send, control: tips::Control, rect: Rect| {
-            knob_cell(
-                ui,
-                state,
-                rect,
-                egui::Id::unique((id, index)),
-                caption,
-                &mut SendCell { shared, send },
-                control,
-                scale,
-                palette,
-            );
-        };
+    // The four sends, one narrow cell each: `TRK1` and `TRK2` go into the strip's own two slots, `GLB1` and `GLB2` into the
+    // rack's. All four are taken at the strip's one `PRE`/`POST` pair, so a fader move can leave them where they are and a mute
+    // always takes them. A caption names a slot, never a kind, so choosing a different effect never renames a send.
+    let mut send_knob = |caption: &str,
+                         id: &'static str,
+                         cell: &crate::state::AtomicF32,
+                         control: tips::Control,
+                         rect: Rect| {
+        knob_cell(
+            ui,
+            state,
+            rect,
+            egui::Id::unique((id, index)),
+            caption,
+            &mut SendCell { cell },
+            control,
+            scale,
+            palette,
+        );
+    };
     // The ids are the ones these knobs have always had, so a drag in progress survives the row splitting in two.
     send_knob(
-        "VERB",
+        "TRK1",
         "mix-verb",
-        Send::Track,
+        &shared.sends[0],
         tips::Control::MixVerbSend,
         rects.verb,
     );
     send_knob(
-        "GLB",
+        "GLB1",
         "mix-global",
-        Send::Global,
+        &shared.global_sends[0],
         tips::Control::MixGlobalSend,
         rects.verb_global,
     );
     send_knob(
-        "DLY",
+        "TRK2",
         "mix-delay",
-        Send::Delay,
+        &shared.sends[1],
         tips::Control::MixSendDelay,
         rects.delay,
     );
     send_knob(
-        "GDL",
+        "GLB2",
         "mix-gdelay",
-        Send::DelayGlobal,
+        &shared.global_sends[1],
         tips::Control::MixSendDelayGlobal,
         rects.delay_global,
     );
@@ -1106,38 +1394,21 @@ impl KnobSource for PanCell<'_> {
     }
 }
 
-/// Which of a strip's four sends a knob is: its own reverb, the rack's reverb, its own delay, the rack's delay.
-#[derive(Copy, Clone, PartialEq, Eq)]
-enum Send {
-    Track,
-    Global,
-    Delay,
-    DelayGlobal,
-}
-
-impl Send {
-    fn atomic(self, shared: &SharedState) -> &crate::state::AtomicF32 {
-        match self {
-            Send::Track => &shared.verb_send,
-            Send::Global => &shared.global_send,
-            Send::Delay => &shared.delay_send,
-            Send::DelayGlobal => &shared.global_delay_send,
-        }
-    }
-}
-
-/// One of a strip's two send knobs.
+/// One of a strip's four send knobs: which cell of the two arrays it turns.
+///
+/// The four are one pair into the strip's own slots and one pair into the rack's, and all four are taken at the strip's one
+/// `PRE`/`POST` pair. The cell is handed over directly rather than named by an enum: four variants over four fields would be a
+/// second list of the four sends, and the knobs' captions already name them.
 struct SendCell<'a> {
-    shared: &'a Arc<SharedState>,
-    send: Send,
+    cell: &'a crate::state::AtomicF32,
 }
 
 impl KnobSource for SendCell<'_> {
     fn get(&self) -> f32 {
-        self.send.atomic(self.shared).get()
+        self.cell.get()
     }
     fn set(&self, value: f32) {
-        self.send.atomic(self.shared).set(value);
+        self.cell.set(value);
     }
     fn range(&self) -> (f32, f32) {
         (0.0, 1.0)
@@ -1156,14 +1427,6 @@ impl VerbKnob {
     /// The three, left to right. The band's row and its rectangles both walk this, so a control added here is drawn and
     /// hit-tested without a second list.
     const ALL: [VerbKnob; 3] = [VerbKnob::Size, VerbKnob::Damp, VerbKnob::Predelay];
-
-    fn label(self) -> &'static str {
-        match self {
-            VerbKnob::Size => "SIZE",
-            VerbKnob::Damp => "DAMP",
-            VerbKnob::Predelay => "PRE-DELAY",
-        }
-    }
 }
 
 /// A reverb's four controls, whichever reverb it is: the track's lives on a device's `SharedState`, the global one on the rack's
@@ -1176,88 +1439,6 @@ trait VerbParams {
     fn set(&self, knob: VerbKnob, value: f32);
     fn on(&self) -> bool;
     fn set_on(&self, on: bool);
-}
-
-impl VerbParams for SharedState {
-    /// Which number a reverb knob drives — the one mapping, per type, in the module that draws it.
-    fn get(&self, knob: VerbKnob) -> f32 {
-        match knob {
-            VerbKnob::Size => self.reverb_size.get(),
-            VerbKnob::Damp => self.reverb_damp.get(),
-            VerbKnob::Predelay => self.reverb_predelay.get(),
-        }
-    }
-    fn set(&self, knob: VerbKnob, value: f32) {
-        let cell = match knob {
-            VerbKnob::Size => &self.reverb_size,
-            VerbKnob::Damp => &self.reverb_damp,
-            VerbKnob::Predelay => &self.reverb_predelay,
-        };
-        cell.set(value);
-    }
-    fn on(&self) -> bool {
-        self.reverb_on.load(Ordering::Relaxed)
-    }
-    fn set_on(&self, on: bool) {
-        self.reverb_on.store(on, Ordering::Relaxed);
-    }
-}
-
-impl VerbParams for crate::device::GlobalMix {
-    fn get(&self, knob: VerbKnob) -> f32 {
-        match knob {
-            VerbKnob::Size => self.reverb_size.get(),
-            VerbKnob::Damp => self.reverb_damp.get(),
-            VerbKnob::Predelay => self.reverb_predelay.get(),
-        }
-    }
-    fn set(&self, knob: VerbKnob, value: f32) {
-        let cell = match knob {
-            VerbKnob::Size => &self.reverb_size,
-            VerbKnob::Damp => &self.reverb_damp,
-            VerbKnob::Predelay => &self.reverb_predelay,
-        };
-        cell.set(value);
-    }
-    fn on(&self) -> bool {
-        self.reverb_on.load(Ordering::Relaxed)
-    }
-    fn set_on(&self, on: bool) {
-        self.reverb_on.store(on, Ordering::Relaxed);
-    }
-}
-
-/// A reverb row with nothing behind it: the panel's first frame, before `main` has filled the rack's mirror. The knobs are drawn
-/// and inert, so the band keeps its shape for that frame instead of flickering a hole in the middle of the mixer.
-struct NoVerb;
-
-impl VerbParams for NoVerb {
-    fn get(&self, _knob: VerbKnob) -> f32 {
-        0.0
-    }
-    fn set(&self, _knob: VerbKnob, _value: f32) {}
-    fn on(&self) -> bool {
-        false
-    }
-    fn set_on(&self, _on: bool) {}
-}
-
-/// One knob in the reverb band.
-struct VerbCell<'a> {
-    params: &'a dyn VerbParams,
-    knob: VerbKnob,
-}
-
-impl KnobSource for VerbCell<'_> {
-    fn get(&self) -> f32 {
-        self.params.get(self.knob)
-    }
-    fn set(&self, value: f32) {
-        self.params.set(self.knob, value);
-    }
-    fn range(&self) -> (f32, f32) {
-        (0.0, 1.0)
-    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1292,7 +1473,7 @@ fn knob_cell(
     }
     let painter = ui.painter();
     let radius = (rect.height() * 0.5 - 10.0 * scale).max(4.0);
-    let centre = Pos2::new(rect.center().x, rect.top() + radius + 2.0 * scale);
+    let centre = Pos2::new(rect.center().x, rect.top() + KNOB_DROP * scale + radius);
     painter.circle_filled(centre, radius, palette.panel_raised);
     painter.circle_stroke(centre, radius, Stroke::new(1.0, palette.silkscreen_dim));
     // The pointer turns from -135° (bottom left) to +135° (bottom right) across the knob's own range.
@@ -1305,7 +1486,7 @@ fn knob_cell(
     let tip = centre + Vec2::new(angle.sin(), -angle.cos()) * radius;
     painter.line_segment([centre, tip], Stroke::new(1.5 * scale, palette.raised_ink));
     painter.text(
-        Pos2::new(rect.center().x, centre.y + radius + 8.0 * scale),
+        Pos2::new(rect.center().x, centre.y + radius + LABEL_GAP * scale),
         Align2::CENTER_CENTER,
         label,
         FontId::monospace(9.0 * scale),

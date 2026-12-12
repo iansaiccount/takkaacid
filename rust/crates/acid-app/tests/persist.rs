@@ -1,6 +1,7 @@
 //! The save file: round-trip, atomicity, and the two conversions between disk and running state.
 
 use acid_app::device::{DeviceKind, MAX_DEVICES, Rack, Scheme};
+use acid_app::effects::EffectKind;
 use acid_app::midi::cc::LEARNABLE;
 use acid_app::midi::route::{Channel, InputFilter, Ports, Role};
 use acid_app::persist::{
@@ -11,8 +12,9 @@ use acid_app::persist::{
     session_song_file,
 };
 use acid_app::persist::{
-    ENV_DATA_DIR, Knobs, SAVE_VERSION, SavedDevice, SavedInputs, SavedState, data_dir, load, open,
-    rack_to_saved, sanitize, save, saved_to_shared, shared_to_saved, unopened_ports, wanted_kits,
+    ENV_DATA_DIR, Knobs, SAVE_VERSION, SavedDevice, SavedInputs, SavedSlot, SavedState, data_dir,
+    load, load_or_default, open, rack_to_saved, sanitize, save, saved_to_shared, shared_to_saved,
+    unopened_ports, wanted_kits,
 };
 use acid_core::bank::PatternBank;
 use acid_core::drums::Drum;
@@ -503,14 +505,14 @@ fn a_saved_file_names_its_version_and_an_old_one_upgrades_to_it() {
 /// an accidental bump fail the suite instead of passing every test that compares a file against `SAVE_VERSION` itself.
 /// (Nothing in this build yet refuses a *newer* version — see the wishlist — so the number is a promise, not a guard.)
 #[test]
-fn the_save_version_is_pinned_at_sixteen() {
-    assert_eq!(SAVE_VERSION, 16, "a bump is a migration, not an edit");
+fn the_save_version_is_pinned_at_seventeen() {
+    assert_eq!(SAVE_VERSION, 17, "a bump is a migration, not an edit");
 
     let dir = tempfile::tempdir().unwrap();
     save(dir.path(), &SavedState::default()).unwrap();
     let text = std::fs::read_to_string(dir.path().join("state.json")).unwrap();
     assert!(
-        text.contains("\"version\": 16"),
+        text.contains("\"version\": 17"),
         "the document names the version it was written in"
     );
     // `devices` is appended after every field a version-11 build knows, so its prefix — `kit` included — still reads.
@@ -530,13 +532,13 @@ fn the_save_version_is_pinned_at_sixteen() {
     );
 }
 
-/// The strip's send tap is saved as `verb_pre`, whatever the Rust field is called.
+/// The strip's send tap is written as `sends_pre` from version 17, and a version-16 document's `verb_pre` still reads.
 ///
-/// The wire name is a contract: it is what a version-15 and a version-16 build both read, and renaming it would silently open
-/// every saved session on `POST` — the tap the player did not choose. The `#[serde(rename)]` is the whole guard, so this is the
-/// test that holds it, on a document that actually carries a device mix.
+/// The old name is a contract with every file already on disk: renaming the field without the alias would silently open every
+/// saved session on `POST` — the tap the player did not choose. The `#[serde(alias)]` is the whole guard, so this is the test that
+/// holds it, in both directions.
 #[test]
-fn the_send_tap_is_saved_under_its_old_name() {
+fn the_send_tap_is_written_as_sends_pre_and_a_version_16_name_still_reads() {
     let dir = tempfile::tempdir().unwrap();
     let mut state = SavedState::default();
     state.devices = vec![SavedDevice::from_mirror(&state)];
@@ -545,17 +547,26 @@ fn the_send_tap_is_saved_under_its_old_name() {
 
     let text = std::fs::read_to_string(dir.path().join("state.json")).unwrap();
     assert!(
-        text.contains("\"verb_pre\""),
-        "the saved field keeps its name: {}",
+        text.contains("\"sends_pre\""),
+        "the field is written under the name the Rust field has: {}",
         &text[..text.len().min(200)]
     );
     assert!(
-        !text.contains("\"sends_pre\""),
-        "and the Rust name never reaches the file"
+        !text.contains("\"verb_pre\""),
+        "and the version-16 name is not written any more"
     );
-    // And it reads back: a v16 file this build wrote opens with the strip's sends where they were.
+    // And it reads back, and the old name reads in: a document that says `verb_pre` opens on the same tap.
     let back = load(dir.path()).unwrap().unwrap();
     assert!(back.devices[0].mix.sends_pre, "the tap survives a save");
+    let old = std::fs::read_to_string(dir.path().join("state.json"))
+        .unwrap()
+        .replace("\"sends_pre\"", "\"verb_pre\"");
+    std::fs::write(dir.path().join("state.json"), old).unwrap();
+    let back = load(dir.path()).unwrap().unwrap();
+    assert!(
+        back.devices[0].mix.sends_pre,
+        "a version-16 document still says where its tap is"
+    );
 }
 
 /// A pattern's grid travels with it: a thirty-second bar writes thirty-two steps and says which grid they are on.
@@ -1244,25 +1255,28 @@ fn a_saved_device(number: usize, name: &str, kind: &str) -> SavedDevice {
         kit: (kind == "DRUMS").then(|| "808".to_string()),
         mix: acid_app::persist::Mix {
             pan: -0.25 * number as f32,
-            verb_send: 0.15 * number as f32,
-            global_send: 0.35,
+            slots: [
+                SavedSlot {
+                    kind: EffectKind::Chorus.index() as u8,
+                    on: true,
+                    knobs: [0.2 + 0.1 * number as f32, 0.5, 0.8],
+                    switches: [true, false],
+                },
+                SavedSlot {
+                    kind: EffectKind::Drive.index() as u8,
+                    on: number.is_multiple_of(2),
+                    knobs: [0.7, 0.3, 0.6],
+                    switches: [false, true],
+                },
+            ],
+            sends: [0.15 * number as f32, 0.4],
+            global_sends: [0.35, 0.2],
             sends_pre: number.is_multiple_of(2),
-            reverb_on: true,
-            reverb_size: 0.65,
-            reverb_damp: 0.35,
-            reverb_predelay: 0.05 * number as f32,
             eq_on: true,
             eq_low: 0.7,
             eq_mid: 0.3,
             eq_high: 0.9,
-            delay_send: 0.4,
-            global_delay_send: 0.2,
-            delay_on: true,
-            delay_time: 0.35,
-            delay_free: true,
-            delay_feedback: 0.55,
-            delay_tone: 0.25,
-            delay_pingpong: true,
+            ..acid_app::persist::Mix::default()
         },
     }
 }
@@ -1290,7 +1304,11 @@ fn a_three_device_song_round_trips_every_field() {
     sanitize(&mut loaded);
     let loaded = loaded.upgraded();
 
-    assert_eq!(loaded.devices, state.devices, "every field of every device");
+    assert_eq!(
+        meaning(&loaded.devices),
+        meaning(&state.devices),
+        "every field of every device"
+    );
     // The flat fields are device 1's mirror, which is the machine a version-11 build can read.
     let first = &loaded.devices[0];
     assert_eq!(loaded.bank, first.bank, "the mirror's bank");
@@ -1814,6 +1832,7 @@ fn a_rack_document(devices: Vec<SavedDevice>) -> RackDocument {
             delay_feedback: 0.7,
             delay_tone: 0.15,
             delay_pingpong: false,
+            ..acid_app::persist::GlobalMix::default()
         },
     }
 }
@@ -1835,7 +1854,8 @@ fn a_rack_document_round_trips_lists_and_deletes() {
     );
     let back = load_rack(dir.path(), "Live").unwrap();
     assert_eq!(
-        back.devices, document.devices,
+        meaning(&back.devices),
+        meaning(&document.devices),
         "every field of every machine"
     );
     assert_eq!(back.version, SAVE_VERSION, "the format it was read as");
@@ -2127,42 +2147,50 @@ fn a_v14_file_loads_at_todays_sound_and_a_v15_mix_round_trips() {
     saved.devices = vec![SavedDevice::from_mirror(&saved)];
     saved.devices[0].mix = acid_app::persist::Mix {
         pan: -0.5,
-        verb_send: 0.75,
-        global_send: 0.25,
+        sends: [0.75, 0.5],
+        global_sends: [0.25, 0.3],
         sends_pre: true,
-        reverb_on: true,
-        reverb_size: 0.9,
-        reverb_damp: 0.1,
-        reverb_predelay: 0.4,
+        slots: [
+            acid_app::persist::SavedSlot {
+                kind: 0,
+                on: true,
+                knobs: [0.9, 0.1, 0.4],
+                switches: [false, false],
+            },
+            acid_app::persist::SavedSlot {
+                kind: 1,
+                on: true,
+                knobs: [0.25, 0.6, 0.4],
+                switches: [false, true],
+            },
+        ],
         eq_on: true,
         eq_low: 0.6,
         eq_mid: 0.4,
         eq_high: 0.8,
-        delay_send: 0.5,
-        global_delay_send: 0.3,
-        delay_on: true,
-        delay_time: 0.25,
-        delay_free: false,
-        delay_feedback: 0.6,
-        delay_tone: 0.4,
-        delay_pingpong: true,
+        ..acid_app::persist::Mix::default()
     };
     saved.global = acid_app::persist::GlobalMix {
         master: 0.6,
-        reverb_on: true,
-        reverb_size: 0.3,
-        reverb_damp: 0.2,
-        reverb_predelay: 0.8,
+        slots: [
+            acid_app::persist::SavedSlot {
+                kind: 0,
+                on: true,
+                knobs: [0.3, 0.2, 0.8],
+                switches: [false, false],
+            },
+            acid_app::persist::SavedSlot {
+                kind: 1,
+                on: true,
+                knobs: [0.45, 0.65, 0.35],
+                switches: [true, false],
+            },
+        ],
         eq_on: true,
         eq_low: 0.3,
         eq_mid: 0.7,
         eq_high: 0.5,
-        delay_on: true,
-        delay_time: 0.45,
-        delay_free: true,
-        delay_feedback: 0.65,
-        delay_tone: 0.35,
-        delay_pingpong: false,
+        ..acid_app::persist::GlobalMix::default()
     };
     save(dir.path(), &saved).unwrap();
     let back = load(dir.path()).unwrap().unwrap();
@@ -2176,82 +2204,108 @@ fn sanitize_clamps_a_wild_mix() {
     state.devices = vec![SavedDevice::from_mirror(&state)];
     state.devices[0].mix = acid_app::persist::Mix {
         pan: 9.0,
-        verb_send: -2.0,
-        global_send: 40.0,
+        sends: [-2.0, 12.0],
+        global_sends: [40.0, -1.0],
         sends_pre: false,
-        reverb_on: true,
-        reverb_size: f32::NAN,
-        reverb_damp: -1.0,
-        reverb_predelay: 3.0,
+        slots: [
+            acid_app::persist::SavedSlot {
+                kind: 0,
+                on: true,
+                knobs: [f32::NAN, -1.0, 3.0],
+                switches: [false, false],
+            },
+            acid_app::persist::SavedSlot {
+                kind: 1,
+                on: true,
+                knobs: [5.0, 4.0, -0.5],
+                switches: [true, true],
+            },
+        ],
         eq_on: true,
         eq_low: -4.0,
         eq_mid: 7.0,
         eq_high: f32::NAN,
-        delay_send: 12.0,
-        global_delay_send: -1.0,
-        delay_on: true,
-        delay_time: 5.0,
-        delay_free: true,
-        delay_feedback: 4.0,
-        delay_tone: -0.5,
-        delay_pingpong: true,
+        ..acid_app::persist::Mix::default()
     };
     state.global = acid_app::persist::GlobalMix {
         master: 4.0,
-        reverb_on: false,
-        reverb_size: 2.0,
-        reverb_damp: f32::NAN,
-        reverb_predelay: -4.0,
+        slots: [
+            acid_app::persist::SavedSlot {
+                kind: 0,
+                on: false,
+                knobs: [2.0, f32::NAN, -4.0],
+                switches: [false, false],
+            },
+            acid_app::persist::SavedSlot {
+                kind: 1,
+                on: true,
+                knobs: [-3.0, 9.0, 4.0],
+                switches: [false, true],
+            },
+        ],
         eq_on: true,
         eq_low: 4.0,
         eq_mid: -2.0,
         eq_high: f32::NAN,
-        delay_on: true,
-        delay_time: -3.0,
-        delay_free: false,
-        delay_feedback: 9.0,
-        delay_tone: 4.0,
-        delay_pingpong: true,
+        ..acid_app::persist::GlobalMix::default()
     };
     sanitize(&mut state);
 
     let mix = &state.devices[0].mix;
     assert_eq!(mix.pan, 1.0, "pan is a side, not a multiple of one");
-    assert_eq!(mix.verb_send, 0.0);
-    assert_eq!(mix.global_send, 1.0);
+    assert_eq!(mix.sends[0], 0.0, "a NaN send is silence, not a number");
+    assert_eq!(mix.global_sends[0], 1.0);
     assert_eq!(
-        mix.reverb_size, 0.5,
+        mix.slots[0].knobs[2], 1.0,
+        "a pre-delay past the end is the end"
+    );
+    assert_eq!(
+        mix.slots[1].knobs[1], 0.95,
+        "FDBK stops below one, or the echo grows"
+    );
+    assert_eq!(
+        mix.slots[0].knobs[0], 0.5,
         "a NaN is the knob's default, not a mute"
     );
-    assert_eq!(mix.reverb_damp, 0.0);
-    assert_eq!(mix.reverb_predelay, 1.0);
-    assert_eq!(state.global.master, 1.0);
-    assert_eq!(state.global.reverb_size, 1.0);
     assert_eq!(
-        state.global.reverb_damp, 0.5,
+        mix.slots[0].knobs[1], 0.0,
+        "a negative damp is the dark end"
+    );
+    assert_eq!(state.global.master, 1.0, "the master stops at unity");
+    assert_eq!(
+        state.global.slots[0].knobs[0], 1.0,
+        "a size past the end is the end"
+    );
+    assert_eq!(
+        state.global.slots[0].knobs[1], 0.5,
         "a NaN is the default here too"
     );
-    assert_eq!(state.global.reverb_predelay, 0.0);
     // The EQ is a knob position per band, so ±4 dB of travel past the ends is the rail; a NaN is flat, not muted.
     assert_eq!(mix.eq_low, 0.0);
     assert_eq!(mix.eq_mid, 1.0);
     assert_eq!(mix.eq_high, 0.5, "a NaN band is flat, which is the bypass");
-    assert_eq!(mix.delay_send, 1.0);
-    assert_eq!(mix.global_delay_send, 0.0);
+    assert_eq!(mix.sends[1], 1.0, "a send past the end is the end");
+    assert_eq!(mix.global_sends[1], 0.0);
     // `TIME` is a position in both modes, so it is clamped as one — a free time is derived from it and clamped to the line.
-    assert_eq!(mix.delay_time, 1.0);
+    assert_eq!(mix.slots[1].knobs[0], 1.0);
     assert_eq!(
-        mix.delay_feedback,
+        mix.slots[1].knobs[1],
         acid_core::delay::MAX_FEEDBACK,
         "the loop may not be asked to run away"
     );
-    assert_eq!(mix.delay_tone, 0.0);
+    assert_eq!(mix.slots[1].knobs[2], 0.0);
     assert_eq!(state.global.eq_low, 1.0);
     assert_eq!(state.global.eq_mid, 0.0);
     assert_eq!(state.global.eq_high, 0.5);
-    assert_eq!(state.global.delay_time, 0.0);
-    assert_eq!(state.global.delay_feedback, acid_core::delay::MAX_FEEDBACK);
-    assert_eq!(state.global.delay_tone, 1.0);
+    assert_eq!(
+        state.global.slots[1].knobs[0], 0.0,
+        "a negative time is the shortest"
+    );
+    assert_eq!(
+        state.global.slots[1].knobs[1],
+        acid_core::delay::MAX_FEEDBACK
+    );
+    assert_eq!(state.global.slots[1].knobs[2], 1.0);
 }
 
 /// `Mix::default` promises to be the position a fresh device has, and `GlobalMix::default` the rack a new session opens on. The
@@ -2310,19 +2364,190 @@ fn a_rack_file_carries_the_mix() {
     let rack = Rack::from_saved(&SavedState::default());
     let mut document = RackDocument::of(&rack);
     document.devices[0].mix.pan = -1.0;
-    document.devices[0].mix.global_send = 0.5;
+    document.devices[0].mix.global_sends[0] = 0.5;
     document.global.master = 0.25;
 
     let dir = tempfile::tempdir().unwrap();
     save_rack(dir.path(), "Mix Rack", &document).unwrap();
     let back = load_rack(dir.path(), "Mix Rack").unwrap();
-    assert_eq!(back.devices[0].mix, document.devices[0].mix);
-    assert_eq!(back.global, document.global);
+    assert_eq!(
+        meaning(&back.devices[0].mix),
+        meaning(&document.devices[0].mix)
+    );
+    assert_eq!(meaning(&back.global), meaning(&document.global));
 
     // And loading it writes the atomics the mixer reads, not just the document.
     let saved = back.into_saved();
     let rebuilt = Rack::from_saved(&saved);
     assert_eq!(rebuilt.devices()[0].state.pan.get(), -1.0);
-    assert_eq!(rebuilt.devices()[0].state.global_send.get(), 0.5);
+    assert_eq!(rebuilt.devices()[0].state.global_sends[0].get(), 0.5);
     assert_eq!(rebuilt.global_arc().master.get(), 0.25);
+}
+/// The version-16 document this round has to read back exactly: a real build's own bytes, frozen before the slots existed
+/// (`tests/fixtures/session_v16.json`, written by the pre-refactor code and never edited since).
+const SESSION_V16: &str = include_str!("fixtures/session_v16.json");
+
+fn load_the_v16_session() -> SavedState {
+    let document: serde_json::Value =
+        serde_json::from_str(SESSION_V16).expect("the frozen document parses");
+    assert_eq!(
+        document["version"], 16,
+        "the fixture is the version-16 build's own bytes"
+    );
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("state.json"), SESSION_V16).unwrap();
+    load_or_default(dir.path())
+}
+
+#[test]
+fn a_v16_song_opens_on_the_same_two_effects() {
+    // The one thing a player loses if this is wrong: the song they wrote on Thursday opens on a different room and a different
+    // echo, and nothing on the face says so.
+    let opened = load_the_v16_session();
+    let slot = |kind: EffectKind, on: bool, knobs: [f32; 3], switches: [bool; 2]| SavedSlot {
+        kind: kind.index() as u8,
+        on,
+        knobs,
+        switches,
+    };
+
+    let track = &opened.devices[0];
+    assert_eq!(
+        track.mix.slots,
+        [
+            slot(EffectKind::Reverb, true, [0.75, 0.25, 0.5], [false, false]),
+            slot(EffectKind::Delay, true, [0.25, 0.65, 0.35], [true, true]),
+        ],
+        "SIZE/DAMP/PRE-DLY and TIME/FDBK/TONE, with FREE and PING lit"
+    );
+    assert_eq!(
+        track.mix.sends,
+        [0.3, 0.4],
+        "the strip's two taps: into its own room, then into its own echo"
+    );
+    assert_eq!(
+        track.mix.global_sends,
+        [0.2, 0.6],
+        "and its two sends to the rack, folded out of two scalar names"
+    );
+
+    let rack = &opened.global;
+    assert_eq!(
+        rack.slots,
+        [
+            slot(EffectKind::Reverb, true, [0.6, 0.4, 0.1], [false, false]),
+            slot(EffectKind::Delay, true, [0.5, 0.5, 0.5], [false, false]),
+        ]
+    );
+    assert_eq!(
+        (rack.master, rack.eq_on),
+        (0.8, true),
+        "the master and the EQ were not effect fields"
+    );
+    assert_eq!(
+        opened.version, SAVE_VERSION,
+        "it is written back as this build's version"
+    );
+}
+
+/// What a value says to the file: the fields this build writes. The legacy effect fields are read-only, so a comparison that
+/// included them would fail on a value no document ever carried.
+fn meaning<T: serde::Serialize>(value: &T) -> serde_json::Value {
+    serde_json::to_value(value).expect("a value the file would carry")
+}
+
+#[test]
+fn a_v17_document_never_writes_the_legacy_fields() {
+    // The legacy fields are read-only: a build that wrote them back would keep a second answer alive in every file it saved,
+    // and the next migration would have two histories to reconcile.
+    let mut state = SavedState::default();
+    state.devices = vec![SavedDevice::from_mirror(&state)];
+    let text = serde_json::to_string(&state).unwrap();
+    for legacy in [
+        "reverb_on",
+        "reverb_size",
+        "reverb_damp",
+        "reverb_predelay",
+        "delay_on",
+        "delay_time",
+        "delay_free",
+        "delay_feedback",
+        "delay_tone",
+        "delay_pingpong",
+        "verb_send",
+        "delay_send",
+        "verb_pre",
+    ] {
+        assert!(!text.contains(legacy), "{legacy} is read-only now");
+    }
+    // The two scalar rack sends are prefixes of the arrays that replaced them, so they are checked as keys.
+    for legacy in ["\"global_send\":", "\"global_delay_send\":"] {
+        assert!(!text.contains(legacy), "{legacy} is read-only now");
+    }
+    assert!(
+        text.contains("\"slots\"")
+            && text.contains("\"sends\"")
+            && text.contains("\"global_sends\""),
+        "and the slots are what it writes"
+    );
+}
+
+#[test]
+fn the_slots_survive_a_round_trip() {
+    // A song saved by this build comes back the same, whichever kind each slot holds and whatever the knobs say.
+    let mut state = SavedState::default();
+    state.devices = vec![SavedDevice::from_mirror(&state)];
+    state.devices[0].mix.slots[0] = SavedSlot {
+        kind: EffectKind::Delay.index() as u8,
+        on: true,
+        knobs: [0.1, 0.2, 0.3],
+        switches: [true, false],
+    };
+    state.devices[0].mix.slots[1] = SavedSlot {
+        kind: EffectKind::Reverb.index() as u8,
+        on: false,
+        knobs: [0.9, 0.8, 0.7],
+        switches: [false, true],
+    };
+    state.devices[0].mix.sends = [0.25, 0.75];
+    state.devices[0].mix.global_sends = [0.5, 0.05];
+    let dir = tempfile::tempdir().unwrap();
+    save(dir.path(), &state).unwrap();
+    let opened = load_or_default(dir.path());
+    assert_eq!(opened.devices[0].mix.slots, state.devices[0].mix.slots);
+    assert_eq!(opened.devices[0].mix.sends, state.devices[0].mix.sends);
+    assert_eq!(
+        opened.devices[0].mix.global_sends,
+        state.devices[0].mix.global_sends
+    );
+}
+
+#[test]
+fn a_slot_kind_past_the_catalogue_lands_on_that_rows_own_kind() {
+    // A hand-edited or corrupted document may hold any byte. `EffectKind::from_index` clamps a 200 to the last kind, but the row
+    // it is on decides the repair: slot 1 is a room's row and slot 2 an echo's, so a wild byte cannot silently turn a strip's room
+    // into a crusher. The repaired index is written back, so the next save is honest about what is playing.
+    let mut state = SavedState::default();
+    state.devices = vec![SavedDevice::from_mirror(&state)];
+    let mut document = serde_json::to_value(&state).expect("the default session serialises");
+    document["devices"][0]["mix"]["slots"][0]["kind"] = serde_json::json!(200);
+    document["devices"][0]["mix"]["slots"][1]["kind"] = serde_json::json!(200);
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("state.json"),
+        serde_json::to_vec(&document).unwrap(),
+    )
+    .unwrap();
+
+    let opened = load_or_default(dir.path());
+    assert_eq!(
+        opened.devices[0].mix.slots[0].kind,
+        EffectKind::Reverb.index() as u8,
+        "slot 1's row is a room"
+    );
+    assert_eq!(
+        opened.devices[0].mix.slots[1].kind,
+        EffectKind::Delay.index() as u8,
+        "and slot 2's is an echo"
+    );
 }

@@ -93,24 +93,26 @@ catalogue! {
     Step => Tip { title: "STEP", what: "Key down writes the selected step, key up walks to the next one.", shortcut: None },
     Mix => Tip { title: "MIX", what: "Swaps the knobs, the performance row and the step keys for the console: four strips and a master.", shortcut: None },
     MixFader => Tip { title: "MIX FADER", what: "The machine's own VOLUME, seen from the console: drag up for louder, down for quieter.", shortcut: None },
-    MixMute => Tip { title: "MIX MUTE", what: "Silences this strip. A muted strip stops feeding its reverb; the tail already in the room keeps ringing.", shortcut: None },
-    /// The mixer's own controls. The two send knobs, the tap they are taken at, and the two reverb sections: nine entries for
-    /// the console's fourteen controls, because a row of three knobs and its `ON` key are one section with one explanation.
+    MixMute => Tip { title: "MIX MUTE", what: "Silences this strip. A muted strip stops feeding its slots; the tail already in the room keeps ringing.", shortcut: None },
+    /// The mixer's own controls: one entry per section — the four sends, the tap they are taken at, the two slots and the heading
+    /// that opens the picker, the delay's two keys, the two EQs and the master — because a row of three knobs and its `ON` key are
+    /// one section with one explanation.
     MixPan => Tip { title: "MIX PAN", what: "Where this strip sits in the image: left, centre or right. Centre is unity in both channels, so a song that never moved it sounds as it did.", shortcut: None },
-    MixVerbSend => Tip { title: "MIX SEND", what: "How much of this strip goes into its own reverb. The reverb is fully wet, so this knob is the mix.", shortcut: None },
-    MixGlobalSend => Tip { title: "MIX GLOBAL SEND", what: "How much of this strip goes into the rack's shared reverb, taken where the strip's PRE/POST says.", shortcut: None },
-    MixSendDelay => Tip { title: "MIX DELAY SEND", what: "How much of this strip goes into its own delay, taken where the strip's PRE/POST says. The delay is fully wet, so this knob is the mix.", shortcut: None },
-    MixSendDelayGlobal => Tip { title: "MIX GLOBAL DELAY SEND", what: "How much of this strip goes into the rack's shared delay, taken where the strip's PRE/POST says.", shortcut: None },
+    MixVerbSend => Tip { title: "TRK1 SEND", what: "How much of this strip goes into its own first slot. Whatever is there is fully wet, so this knob is the mix.", shortcut: None },
+    MixGlobalSend => Tip { title: "GLB1 SEND", what: "How much of this strip goes into the rack's shared first slot, taken where the strip's PRE/POST says.", shortcut: None },
+    MixSendDelay => Tip { title: "TRK2 SEND", what: "How much of this strip goes into its own second slot, taken where the strip's PRE/POST says. Whatever is there is fully wet, so this knob is the mix.", shortcut: None },
+    MixSendDelayGlobal => Tip { title: "GLB2 SEND", what: "How much of this strip goes into the rack's shared second slot, taken where the strip's PRE/POST says.", shortcut: None },
     MixSendsPre => Tip { title: "MIX PRE/POST", what: "Where every send from this strip is taken. PRE is before the fader and after the mute, so a fader move leaves the sends where they are; POST follows the fader and the mute. Either way a muted strip feeds nothing.", shortcut: None },
     Eco => Tip { title: "ECO", what: "Runs the console on shorter delay lines: two seconds instead of three and a fifth, about four megabytes less, and the longest synced divisions are not offered because the line cannot hold them.", shortcut: None },
-    MixTrackReverb => Tip { title: "TRACK REVERB", what: "The selected strip's own room: SIZE for how long it rings, DAMP for how dark, PRE-DELAY to set the tail back from the note, and ON to switch it off.", shortcut: None },
-    MixTrackDelay => Tip { title: "TRACK DELAY", what: "The selected strip's own echo: TIME for how far apart the repeats are, FDBK for how many, TONE for how dark each pass comes back, FREE to set the time in milliseconds rather than in divisions of the tempo, PING to throw the repeats across the image, and ON to switch it off.", shortcut: None },
-    MixGlobalDelay => Tip { title: "GLOBAL DELAY", what: "One echo for the whole rack, fed by every strip's GDL send: TIME, FDBK, TONE, FREE and PING as the track's, and ON to switch it off.", shortcut: None },
+    MixTrackSlots => Tip { title: "TRACK EFFECTS", what: "The selected strip's two effects. Each heading chooses what its slot is, and the row's three knobs and two keys are that effect's; a knob keeps its position when the kind changes, and the old tail is cut.", shortcut: None },
+    MixGlobalSlots => Tip { title: "GLOBAL EFFECTS", what: "The rack's two effects, one for every strip: each one is fed by that slot's GLOBAL send at the strip's own PRE/POST. Each heading chooses what its slot is; a knob keeps its position and the old tail is cut.", shortcut: None },
+    /// The heading over a slot's row: the door to the picker, not the section's explanation — that belongs to the knobs
+    /// beside it, and stays there.
+    MixSlotPicker => Tip { title: "EFFECT", what: "The heading over a slot: a click opens the list of effects, and the row's three knobs and key are whatever this slot is. A knob keeps its position when the kind changes, and the effect it was holding is cut.", shortcut: None },
     MixDelayFree => Tip { title: "MIX DELAY TIME MODE", what: "Switches TIME between the tempo's divisions and a free time in milliseconds. The knob keeps its position either way.", shortcut: None },
     MixDelayPing => Tip { title: "MIX DELAY PING", what: "Throws the repeats across the image: the first comes back on one side and the next on the other.", shortcut: None },
     MixTrackEq => Tip { title: "TRACK EQ", what: "The selected strip's own tone: LOW is a shelf under the bass, MID a bell on the boxy middle, HIGH a shelf over the bite, each 15 dB either side of flat, and ON to switch it off.", shortcut: None },
     MixGlobalEq => Tip { title: "GLOBAL EQ", what: "The rack's tone, after every return and before the master fader, so it shapes the rooms and the echoes too: LOW, MID and HIGH as the track's, and ON to switch it off.", shortcut: None },
-    MixGlobalReverb => Tip { title: "GLOBAL REVERB", what: "One room for every strip, fed by each one's GLOBAL send: SIZE, DAMP and PRE-DELAY as the track's, and ON to switch it off.", shortcut: None },
     MixMaster => Tip { title: "MIX MASTER", what: "The whole rack's output level, after every strip and every return and before the ceiling: drag up for louder, down for quieter.", shortcut: None },
     Stop => Tip { title: "STOP", what: "Stops the transport and returns to the first step.", shortcut: None },
     TempoDown => Tip { title: "TEMPO -", what: "One BPM slower.", shortcut: Some("shift+down arrow: one BPM slower") },
@@ -183,7 +185,7 @@ catalogue! {
     SongImport => Tip { title: "IMPORT", what: "Copies a song file from your own disk into the library and loads it; a taken name lands beside, never over.", shortcut: None },
     SongExport => Tip { title: "EXPORT", what: "Writes the session out to a file you choose, in the library's own format.", shortcut: None },
     CardDelete => Tip { title: "DELETE", what: "Deletes the file this cross belongs to. Takes two clicks, because a delete has no undo.", shortcut: None },
-    /// The one `CLOSE`, shared by all four cards: it does one thing wherever it stands.
+    /// The one `CLOSE`, shared by every card: it does one thing wherever it stands.
     CardClose => Tip { title: "CLOSE", what: "Puts this card away; Escape and a click outside do the same.", shortcut: None },
     /// The device card's own keys. `MUTE` is not here — it borrows the strip's tip, because it is the same switch.
     DeviceRole => Tip { title: "ROLE", what: "Whether the machine plays notes as well as answering a controller: PLAY + CTRL, or CTRL ONLY.", shortcut: None },
@@ -195,6 +197,7 @@ catalogue! {
     /// The kit browser's `IMPORT`, and the picker's one key per kind.
     KitsImport => Tip { title: "IMPORT KIT", what: "Copies a kit folder from your own disk into the library and loads it.", shortcut: None },
     PickerKind => Tip { title: "DEVICE KIND", what: "One kind per row: adds a machine of that kind to the rack, up to four.", shortcut: None },
+    EffectKind => Tip { title: "EFFECT KIND", what: "One row per effect. Picking a row makes this slot that effect and the slot keeps its three knob positions; the effect it was holding is cut, tail and all.", shortcut: None },
     /// The device card's `DUPLICATE`: a second machine of the one the card is about, placed last under a name the rack makes
     /// distinct.
     DeviceDuplicate => Tip { title: "DUPLICATE", what: "A second machine of this one: the same bank, patch, kit, colour, routing and learned controllers, placed last under a name the rack makes distinct. Four machines is the limit.", shortcut: None },

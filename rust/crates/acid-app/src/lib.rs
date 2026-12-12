@@ -3,6 +3,7 @@ pub mod clipboard;
 pub mod demo;
 pub mod demo_render;
 pub mod device;
+pub mod effects;
 pub mod kits;
 pub mod knobs;
 pub mod midi;

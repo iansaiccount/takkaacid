@@ -277,6 +277,40 @@ in this order, because each check assumes the one above it.
 14. **A saved band comes back.** Set a strip's EQ and delay, save, quit, open the song. Every knob returns where you left it,
     and a song written before this round opens flat and off.
 
+## The picker: six characters, and a slot each
+
+Phase 12 made an effect a **slot** — two per strip, two for the rack, each chosen from six — and added `CHORUS`, `DRIVE`, `PHASER`
+and `CRUSH`. The numbers are pinned (`tests/chorus.rs`, `drive.rs`/`shaper.rs`, `phaser.rs`, `crush.rs`, and `tests/persist.rs`);
+what follows is what only a pair of ears can settle.
+
+1. **A song written before the picker sounds exactly as it did.** Load one in the old format — its slot 1 opens on `REVERB` and its
+   slot 2 on `DELAY`, at the settings it had, with its four sends where they were. Play a bar and compare against the same song saved
+   by the older build. Nothing may move: not the level, not the tails, not the pan. If it does, that is the round's bug.
+2. **A fresh session is still one room and one echo.** Nothing at launch may differ from the last build: `TRACK REVERB` over
+   `GLOBAL REVERB`, `TRACK DELAY` over `GLOBAL DELAY`, every send shut.
+3. **The picker in use.** Press `MIX` (or `Tab`), click the `TRACK` heading of slot 1 — `TRACK REVERB` — and the card opens with
+   `REVERB` lit. Pick `CHORUS`: the card closes, the heading now reads `TRACK CHORUS`, and the three captions become `RATE`,
+   `DEPTH`, `TONE`. **The knobs did not move** — they are where the room left them, so the chorus starts at the room's positions.
+   Open the card again, pick `REVERB`: the positions are still the ones you left.
+4. **The tail is cut, on purpose.** Raise `TRK2` so the delay is ringing, then switch slot 2 to `CRUSH` while it rings. The repeats
+   stop on the block the card closes — no fade, no ghost. That is the one deliberate cut this console makes; if it *fades*, the cut
+   is not happening and something is holding the old engine.
+5. **`CHORUS`.** On headphones the two sides must differ — one machine that sounds like two. `DEPTH` at zero is a fixed, very short
+   delay: the shimmer stops and a hollow comb remains. `RATE` at the top of its travel is a fast shimmer; at the bottom it is a slow
+   drift. `TONE` down takes the fizz off without changing the movement.
+6. **`DRIVE`.** It is a parallel bus, so the clean transient stays under it — that is the design, not a bug. Push `DRIVE` up: the
+   sound thickens and stays about as loud (the return is normalised). `BIAS` is the interesting one: at zero it is a grinder (odd
+   harmonics); turned up it becomes a valve (the evens arrive). `TONE` takes the fizz off without changing how hard it bites.
+7. **`PHASER`.** A slow sweep at half `DEPTH` should swoosh — notches travelling across the note. `DEPTH` at zero freezes them: a
+   static comb, no movement. `FDBK` up sharpens the notches until it nearly whistles; it must never take off or ring forever.
+8. **`CRUSH`.** `BITS` at the bottom is a four-bit sampler's shout; at the top it is clean. `RATE` holds each sample longer and
+   longer — the sample rate coming down to meet the music — and that is what a delay's feedback loves to chew on. `TONE` decides
+   whether that is a texture or a hiss. It is the one effect that is a defect by design; judge it as grit, not as fidelity.
+9. **`Tab`.** With no card up, `Tab` swaps the console in and out, exactly as `MIX` does. With a card up it does nothing — the card
+   owns the key — and the face behind must not change. Hold `Tab` down: the face must not strobe, because the key does not repeat.
+10. **One card at a time.** `Escape` with the picker up closes the picker and `Escape` again gives up the console; a new card puts
+    the picker away, and the picker puts a card away. Two cards standing at once is a bug the modal sweep should have caught.
+
 ## Adding or changing a take
 
 `rust/crates/acid-core/examples/earcheck.rs` holds a `takes()` list. Each entry is a name, a one-line

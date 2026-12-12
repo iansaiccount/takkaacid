@@ -6,7 +6,8 @@ use std::sync::atomic::Ordering;
 use acid_app::audio::MAX_BLOCK;
 use acid_app::audio::mixer::Mixer;
 use acid_app::audio::renderer::AudioRenderer;
-use acid_app::device::{BusState, DeviceKind, Rack, Transport};
+use acid_app::device::{BusState, DeviceKind, MAX_DEVICES, Rack, Transport};
+use acid_app::effects::EffectKind;
 use acid_app::midi::route::InputFilter;
 use acid_app::persist;
 use acid_app::state::{DEFAULT_VOLUME, SharedState};
@@ -1348,9 +1349,9 @@ fn a_pre_send_follows_the_mute_and_not_the_fader() {
     let state = Arc::clone(&rack.devices()[0].state);
     rack.set_transport(Transport::Playing);
     state.sends_pre.store(true, Ordering::Relaxed);
-    state.verb_send.set(1.0);
-    state.reverb_on.store(true, Ordering::Relaxed);
-    state.reverb_size.set(0.9);
+    state.sends[0].set(1.0);
+    state.slots[0].set_on(true);
+    state.slots[0].set_knob(0, 0.9);
     // The fader at zero: the dry is exact silence, so what is heard is the return and nothing else.
     state.volume.set(0.0);
     let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
@@ -1383,11 +1384,11 @@ fn a_pre_delay_send_throws_with_the_fader_down() {
     let state = Arc::clone(&rack.devices()[0].state);
     rack.set_transport(Transport::Playing);
     state.sends_pre.store(true, Ordering::Relaxed);
-    state.delay_on.store(true, Ordering::Relaxed);
-    state.delay_send.set(1.0);
+    state.slots[1].set_on(true);
+    state.sends[1].set(1.0);
     // A modest feedback, so the tail is gone by the end of the test: "exactly zero" has to be a statement about the mute and
     // not about how long the echoes happened to ring.
-    state.delay_feedback.set(0.3);
+    state.slots[1].set_knob(1, 0.3);
     state.volume.set(0.0);
     let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
     let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
@@ -1426,9 +1427,9 @@ fn a_post_fader_send_dies_with_the_mute() {
     let state = Arc::clone(&rack.devices()[0].state);
     rack.set_transport(Transport::Playing);
     state.sends_pre.store(false, Ordering::Relaxed);
-    state.verb_send.set(1.0);
-    state.reverb_on.store(true, Ordering::Relaxed);
-    state.reverb_size.set(0.9);
+    state.sends[0].set(1.0);
+    state.slots[0].set_on(true);
+    state.slots[0].set_knob(0, 0.9);
     let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
     let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
     mixer.render(&mut l, &mut r);
@@ -1452,9 +1453,9 @@ fn a_removed_devices_reverb_fades_in_fifty_ms_without_a_click() {
     rack.set_transport(Transport::Playing);
     rack.devices()[0].state.volume.set(0.0);
     let ringing = Arc::clone(&rack.devices()[1].state);
-    ringing.reverb_on.store(true, Ordering::Relaxed);
-    ringing.verb_send.set(1.0);
-    ringing.reverb_size.set(0.9);
+    ringing.slots[0].set_on(true);
+    ringing.sends[0].set(1.0);
+    ringing.slots[0].set_knob(0, 0.9);
     let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
     let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
     for _ in 0..40 {
@@ -1504,11 +1505,11 @@ fn a_global_send_puts_every_strip_into_one_shared_reverb() {
         let rack = rack_of(2);
         for device in rack.devices() {
             device.state.set_transport(Transport::Playing);
-            device.state.global_send.set(global_send);
+            device.state.global_sends[0].set(global_send);
         }
         let global = rack.global_arc();
-        global.reverb_on.store(true, Ordering::Relaxed);
-        global.reverb_size.set(0.9);
+        global.slots[0].set_on(true);
+        global.slots[0].set_knob(0, 0.9);
         let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
         let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
         mixer.render(&mut l, &mut r);
@@ -1579,8 +1580,8 @@ fn a_strips_eq_shapes_its_dry_and_what_it_sends() {
         // The tap is `PRE` so the send is the machine whichever the fader does — which is what lets the send be measured
         // with the fader at zero and only the return left.
         device.state.sends_pre.store(true, Ordering::Relaxed);
-        device.state.verb_send.set(1.0);
-        device.state.reverb_on.store(true, Ordering::Relaxed);
+        device.state.sends[0].set(1.0);
+        device.state.slots[0].set_on(true);
         rack.set_transport(Transport::Playing);
         let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
         let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
@@ -1657,8 +1658,8 @@ fn the_delay_send_dies_with_the_mute() {
     // Post-fader, post-mute: a muted strip feeds no echoes, and the tail already in the line keeps ringing until it decays.
     let rack = rack_of(1);
     let device = rack.device();
-    device.state.delay_on.store(true, Ordering::Relaxed);
-    device.state.delay_send.set(1.0);
+    device.state.slots[1].set_on(true);
+    device.state.sends[1].set(1.0);
     rack.set_transport(Transport::Playing);
     let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
     let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
@@ -1673,8 +1674,8 @@ fn the_delay_send_dies_with_the_mute() {
     // echoes at all, which is how this test was green for nothing on its first run.
     let shut = {
         let rack = rack_of(1);
-        rack.device().state.delay_on.store(true, Ordering::Relaxed);
-        rack.device().state.delay_send.set(0.0);
+        rack.device().state.slots[1].set_on(true);
+        rack.device().state.sends[1].set(0.0);
         rack.set_transport(Transport::Playing);
         let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
         let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
@@ -1720,7 +1721,8 @@ fn the_delay_pool_is_sized_once() {
     let mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
     assert_eq!(
         mixer.delay_pool_len(),
-        acid_app::device::MAX_DEVICES + 1 + acid_app::device::MAX_DEVICES
+        // Two lines per strip, two for the rack, and two per device for the tails of devices that go.
+        MAX_DEVICES * 2 + 2 + MAX_DEVICES * 2
     );
 }
 
@@ -1747,10 +1749,10 @@ fn the_global_eq_sits_after_the_returns() {
     let tail_energy = |shelf: f32| -> f32 {
         let rack = rack_of(1);
         let device = rack.device();
-        device.state.global_send.set(1.0);
+        device.state.global_sends[0].set(1.0);
         let global = rack.global_arc();
-        global.reverb_on.store(true, Ordering::Relaxed);
-        global.reverb_size.set(0.95);
+        global.slots[0].set_on(true);
+        global.slots[0].set_knob(0, 0.95);
         global.eq_on.store(true, Ordering::Relaxed);
         global.eq_low.set(shelf);
         rack.set_transport(Transport::Playing);
@@ -1786,12 +1788,12 @@ fn a_global_send_puts_every_strip_into_one_shared_delay() {
     let with = |devices: usize| -> f32 {
         let rack = rack_of(devices);
         let global = rack.global_arc();
-        global.delay_on.store(true, Ordering::Relaxed);
+        global.slots[1].set_on(true);
         // A knob position, not a time: `0.2` is near the short end of the division catalogue.
-        global.delay_time.set(0.2);
-        global.delay_feedback.set(0.6);
+        global.slots[1].set_knob(0, 0.2);
+        global.slots[1].set_knob(1, 0.6);
         for device in rack.devices() {
-            device.state.global_delay_send.set(1.0);
+            device.state.global_sends[1].set(1.0);
         }
         tail_of(&rack)
     };
@@ -1814,9 +1816,9 @@ fn a_removed_devices_delay_fades_in_fifty_ms_without_a_click() {
     let mut rack = rack_of(2);
     rack.devices()[0].state.volume.set(0.0);
     let ringing = Arc::clone(&rack.devices()[1].state);
-    ringing.delay_on.store(true, Ordering::Relaxed);
-    ringing.delay_send.set(1.0);
-    ringing.delay_time.set(0.5);
+    ringing.slots[1].set_on(true);
+    ringing.sends[1].set(1.0);
+    ringing.slots[1].set_knob(0, 0.5);
     rack.set_transport(Transport::Playing);
     let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
     let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
@@ -1962,10 +1964,10 @@ fn a_reused_delay_line_does_not_play_the_removed_devices_throw() {
     let mut rack = rack_of(2);
     rack.devices()[0].state.volume.set(0.0);
     let ringing = Arc::clone(&rack.devices()[1].state);
-    ringing.delay_on.store(true, Ordering::Relaxed);
-    ringing.delay_send.set(1.0);
-    ringing.delay_time.set(0.5);
-    ringing.delay_feedback.set(0.9);
+    ringing.slots[1].set_on(true);
+    ringing.sends[1].set(1.0);
+    ringing.slots[1].set_knob(0, 0.5);
+    ringing.slots[1].set_knob(1, 0.9);
     rack.set_transport(Transport::Playing);
     let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
     let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
@@ -2013,14 +2015,14 @@ fn the_rack_sends_follow_the_same_pair() {
         let global = rack.global_arc();
         match opening {
             Opening::GlobalReverb => {
-                state.global_send.set(1.0);
-                global.reverb_on.store(true, Ordering::Relaxed);
-                global.reverb_size.set(0.9);
+                state.global_sends[0].set(1.0);
+                global.slots[0].set_on(true);
+                global.slots[0].set_knob(0, 0.9);
             }
             Opening::GlobalDelay => {
-                state.global_delay_send.set(1.0);
-                global.delay_on.store(true, Ordering::Relaxed);
-                global.delay_feedback.set(0.6);
+                state.global_sends[1].set(1.0);
+                global.slots[1].set_on(true);
+                global.slots[1].set_knob(1, 0.6);
             }
         }
         let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
@@ -2071,8 +2073,8 @@ fn a_delay_with_a_shut_send_is_not_processed() {
     let rack = rack_of(1);
     let state = Arc::clone(&rack.devices()[0].state);
     rack.set_transport(Transport::Playing);
-    state.delay_on.store(true, Ordering::Relaxed);
-    state.delay_send.set(0.0);
+    state.slots[1].set_on(true);
+    state.sends[1].set(0.0);
     let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
     let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
     mixer.render(&mut l, &mut r); // the slot is built here
@@ -2087,12 +2089,196 @@ fn a_delay_with_a_shut_send_is_not_processed() {
     );
 
     // Opening the send wakes it, and it runs from the first block that has something to do.
-    state.delay_send.set(1.0);
+    state.sends[1].set(1.0);
     mixer.render(&mut l, &mut r);
     assert!(
         mixer.delay_passes() > idle,
         "the send opening must run the delay: {} still {}",
         mixer.delay_passes(),
         idle
+    );
+}
+
+#[test]
+fn a_fresh_slot_is_a_reverb_first_and_a_delay_second() {
+    // The launch position, and the reason a song written before the picker still sounds the way it did: slot 0 is a room and
+    // slot 1 is an echo, at the positions the two effects used to launch at.
+    let shared = SharedState::new();
+    assert_eq!(shared.slots[0].kind(), EffectKind::Reverb);
+    assert_eq!(shared.slots[1].kind(), EffectKind::Delay);
+    assert!(!shared.slots[0].is_on() && !shared.slots[1].is_on());
+    assert_eq!(shared.slots[0].knob(0), 0.5, "SIZE at its old launch");
+    let rack = rack_of(1);
+    let global = rack.global_arc();
+    assert_eq!(global.slots[0].kind(), EffectKind::Reverb);
+    assert_eq!(global.slots[1].kind(), EffectKind::Delay);
+}
+
+#[test]
+fn a_kind_change_leaves_no_ghost_in_the_line() {
+    // A delay ringing, turned to a reverb and back: the line it gets on the way back comes from the pool emptied, so the old
+    // throw cannot return. The drop is a cut, the one deliberate cut this console makes.
+    let rack = rack_of(1);
+    let state = Arc::clone(&rack.devices()[0].state);
+    rack.set_transport(Transport::Playing);
+    state.slots[1].set_on(true);
+    state.sends[1].set(1.0);
+    state.slots[1].set_knob(1, 0.9);
+    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
+    let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
+    for _ in 0..8 {
+        mixer.render(&mut l, &mut r);
+    }
+    assert!(
+        peak_of(&l) > 0.01,
+        "the throw is ringing first: {}",
+        peak_of(&l)
+    );
+    state.slots[1].set_kind(EffectKind::Reverb);
+    mixer.render(&mut l, &mut r);
+    state.slots[1].set_kind(EffectKind::Delay);
+    // The machine stops with the kind change, so the assertion is about the line and not about a tail: a fresh line holds
+    // nothing, and the block it would have echoed from is silent on the very first sample it is fed.
+    rack.set_transport(Transport::Stopped);
+    for _ in 0..2 {
+        mixer.render(&mut l, &mut r);
+    }
+    assert_eq!(peak_of(&l), 0.0, "the old line came back");
+}
+
+#[test]
+fn every_slot_can_be_a_delay_at_once() {
+    // The worst case the picker makes reachable: both slots of every strip and both of the rack's are delays — ten live lines —
+    // and the parked ones are still there for the tails of devices that go.
+    let rack = rack_of(MAX_DEVICES);
+    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
+    assert_eq!(
+        mixer.delay_pool_len(),
+        MAX_DEVICES * 2 + 2 + MAX_DEVICES * 2
+    );
+    for device in rack.devices() {
+        for slot in [0, 1] {
+            device.state.slots[slot].set_kind(EffectKind::Delay);
+            device.state.slots[slot].set_on(true);
+            device.state.sends[slot].set(1.0);
+            device.state.global_sends[slot].set(1.0);
+        }
+    }
+    let global = rack.global_arc();
+    for slot in [0, 1] {
+        global.slots[slot].set_kind(EffectKind::Delay);
+        global.slots[slot].set_on(true);
+    }
+    rack.set_transport(Transport::Playing);
+    let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
+    for _ in 0..8 {
+        mixer.render(&mut l, &mut r);
+    }
+    // Every slot got a line, so every slot echoed: ten delays fed for eight blocks is ten passes a block.
+    assert!(
+        mixer.delay_passes() >= 10 * 8,
+        "a slot went without a line: {}",
+        mixer.delay_passes()
+    );
+}
+
+#[test]
+fn every_new_kind_is_routed_by_the_pair_and_never_leaks_the_dry() {
+    // The four characters were added after the send tap was written, and only their DSP was tested. What a player does with them is
+    // send to them, so the routing is pinned here for all four: at a fader of zero and `PRE` the block is the effect alone; a shut
+    // send is exact silence with the fader down (a dry leak would show here, and nowhere else); and `POST` at a fader of zero is
+    // silent too, because the post tap is after the fader.
+    let block = |kind: EffectKind, fader: f32, send: f32, pre: bool| -> (f32, f32) {
+        let rack = rack_of(1);
+        let state = Arc::clone(&rack.devices()[0].state);
+        rack.set_transport(Transport::Playing);
+        state.volume.set(fader);
+        state.sends_pre.store(pre, Ordering::Relaxed);
+        state.sends[0].set(send);
+        state.slots[0].set_kind(kind);
+        state.slots[0].set_on(true);
+        for (index, value) in kind.launch().iter().enumerate() {
+            state.slots[0].set_knob(index, *value);
+        }
+        let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
+        let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
+        for _ in 0..16 {
+            mixer.render(&mut l, &mut r); // settle the smoothers
+        }
+        (peak_of(&l), peak_of(&r))
+    };
+
+    for kind in [
+        EffectKind::Chorus,
+        EffectKind::Drive,
+        EffectKind::Phaser,
+        EffectKind::Crush,
+    ] {
+        let (held, _) = block(kind, 0.0, 1.0, true);
+        assert!(
+            held > 0.005,
+            "{} at a fader of zero and PRE must be the effect alone, and it is silent: {held}",
+            kind.label()
+        );
+        let (shut, _) = block(kind, 0.0, 0.0, true);
+        assert_eq!(
+            shut,
+            0.0,
+            "{} leaks something through a shut send at a fader of zero — that is dry, and there is no dry on a PRE send",
+            kind.label()
+        );
+        let (post, _) = block(kind, 0.0, 1.0, false);
+        assert_eq!(
+            post,
+            0.0,
+            "{} is fed by a POST send with the fader at zero, where a POST send must carry nothing",
+            kind.label()
+        );
+        // And the dry is where it should be: a send at zero leaves the fader's dry untouched.
+        let (dry, _) = block(kind, 0.9, 0.0, true);
+        assert!(
+            dry > 0.01,
+            "{}: the dry must sound with a shut send",
+            kind.label()
+        );
+    }
+}
+
+#[test]
+fn a_delay_switched_off_fades_its_return_rather_than_cutting_it() {
+    // A delay's own `ON` off starts a fifty-millisecond fade, and that fade only happens if the mixer keeps feeding the engine.
+    // The block after the switch must still carry the throw, and the fade must land on exact silence — this is the one place the
+    // console fades a tail it was told to stop, and the book says so.
+    let rack = rack_of(1);
+    let state = Arc::clone(&rack.devices()[0].state);
+    rack.set_transport(Transport::Playing);
+    state.sends_pre.store(true, Ordering::Relaxed);
+    state.slots[1].set_on(true);
+    state.sends[1].set(1.0);
+    state.slots[1].set_knob(1, 0.6); // a long throw, so the line is still ringing when it is switched off
+    state.volume.set(0.0); // the dry is exact silence: what is left in the block is the return
+    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
+    let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
+    for _ in 0..8 {
+        mixer.render(&mut l, &mut r);
+    }
+    assert!(peak_of(&l) > 0.001, "the throw has to be ringing first");
+
+    state.slots[1].set_on(false);
+    mixer.render(&mut l, &mut r);
+    let after = peak_of(&l);
+    assert!(
+        after > 0.001,
+        "the block after OFF must still return the tail, not cut it: {after}"
+    );
+
+    // Fifty milliseconds at 48 kHz is 2 400 samples: ten blocks of 256 and a margin.
+    for _ in 0..20 {
+        mixer.render(&mut l, &mut r);
+    }
+    assert!(
+        peak_of(&l) < 1e-9,
+        "and the fade must land on silence: {}",
+        peak_of(&l)
     );
 }

@@ -8,6 +8,7 @@ pub mod dispatch;
 pub mod display;
 pub mod drum_panel;
 pub mod edit;
+pub mod effect_picker;
 pub mod face;
 pub mod help;
 pub mod keys;
@@ -51,6 +52,36 @@ use crate::state::SharedState;
 use self::controls::{Key, learn_pick, switch_key};
 
 use acid_core::pitch::Pitch;
+
+/// Which effect slot a picker is open on: one of the selected strip's two, or one of the rack's.
+///
+/// A slot is a position on the face, not a kind: `slot` is the band column's half and `global` says which carrier owns the
+/// atomics — the selected strip's [`crate::state::SharedState`] or the rack's [`crate::device::GlobalMix`]. The picker is told
+/// this when a heading is clicked and writes the kind it was answered with, so the one place that maps a target to a slot is
+/// [`SlotTarget::slot`].
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub struct SlotTarget {
+    /// `0` or `1`: which of the two slots the band's column draws.
+    pub slot: usize,
+    /// The rack's slot when true, the selected strip's when false.
+    pub global: bool,
+}
+
+impl SlotTarget {
+    /// The slot this target names, on whichever carrier owns it.
+    ///
+    /// `None` when a track target has no strip behind it — the frame after a removal, before `main` refills the mirror — and a
+    /// card that names a slot nobody owns must write nothing rather than the wrong strip's.
+    pub fn slot(self, panel: &PanelState) -> Option<&crate::state::EffectSlot> {
+        match self.global {
+            true => panel.global.slots.get(self.slot),
+            false => panel
+                .states
+                .get(panel.strip.selected)
+                .map(|strip| &strip.slots[self.slot]),
+        }
+    }
+}
 
 /// Everything the panel needs in order to draw itself.
 ///
@@ -172,8 +203,8 @@ pub struct PanelState {
     /// and the bands above and below stay where they are.
     pub mixer: bool,
     /// Which way round to paint the face: the selected device's scheme, filled by `main` every frame the way the strip is.
-    /// The five cards ignore it — they are furniture, and stay black whatever the face does. The picker is the sixth surface
-    /// over the panel and is furniture too.
+    /// The cards ignore it — they are furniture, and stay black whatever the face does. Every surface laid over the panel is a
+    /// card and is furniture too.
     pub scheme: crate::device::Scheme,
     /// Set by the strip and by `Ctrl+1..4`, drained by `main` after the frame. The panel cannot reach the rack, so asking
     /// is the only way it can select a device, mute one or add one.
@@ -184,6 +215,9 @@ pub struct PanelState {
     /// The picker: whether the card that offers the kinds of device is up. The strip's `+` asks for it and `main` opens it;
     /// it closes itself, because nothing on it is a reading of the machine.
     pub device_picker: device_card::Picker,
+    /// The effect picker: which slot's card is up, if one is. The band's heading opens it, it writes the kind a row was clicked
+    /// for, and it closes itself — nothing on it is a reading of the machine.
+    pub effect_picker: Option<SlotTarget>,
     /// The device whose editor the flat fields currently hold, by its number — the identity that does not move when a
     /// device before it is removed. `None` until the first frame shows one.
     pub focused: Option<usize>,
@@ -281,6 +315,7 @@ impl Default for PanelState {
             device_request: None,
             device_card: device_card::Card::default(),
             device_picker: device_card::Picker::default(),
+            effect_picker: None,
             focused: None,
             edit_slots: BTreeMap::new(),
         }
@@ -339,6 +374,7 @@ impl PanelState {
     pub fn put_cards_away(&mut self) {
         self.device_card = device_card::Card::default();
         self.device_picker.open = false;
+        self.effect_picker = None;
         self.settings_open = false;
         self.help_visible = false;
         self.songs.card = None;
@@ -366,6 +402,7 @@ impl PanelState {
             || self.songs.card.is_some()
             || self.device_card.open.is_some()
             || self.device_picker.open
+            || self.effect_picker.is_some()
     }
 
     /// Show the picker, and put every other card away: there is room for one, and this is the one that adds a device.
@@ -1083,6 +1120,17 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
     // The picker is the last thing painted of all: it is the card that adds a device, so it is the one that opens over
     // everything else and the one Escape closes first.
     device_card::paint_picker(ui, state, l.panel, s);
+    // The effect picker is the last thing painted of all: it opens from the band at the foot of the console, and it is the card
+    // Escape gives up first. It stands over the band rather than the whole face, so the heading it was opened from is behind it.
+    let target = state.effect_picker;
+    if let Some(kind) = effect_picker::draw(ui, state, layout::mixer_areas(l.knobs.area).band, s)
+        && let Some(slot) = target.and_then(|target| target.slot(state))
+    {
+        // A pick is a change of character, not a reset: the knobs stay where they are, and the mixer cuts the outgoing effect's
+        // tail on its next `reconcile`. Nothing is saved from here — the file's own fields are written by `main`.
+        slot.set_kind(kind);
+        state.dirty = true;
+    }
 }
 
 /// The computer keyboard plays through the same route as a MIDI keyboard, so both share one voice.

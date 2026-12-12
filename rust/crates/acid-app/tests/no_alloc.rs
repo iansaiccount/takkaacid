@@ -148,21 +148,21 @@ fn the_audio_path_never_allocates() {
     // with the effects off would measure none of them. The transport is running, so each strip is genuinely feeding its
     // sends.
     for device in rack.devices() {
-        device.state.reverb_on.store(true, Ordering::Relaxed);
-        device.state.verb_send.set(1.0);
-        device.state.global_send.set(1.0);
+        device.state.slots[0].set_on(true);
+        device.state.sends[0].set(1.0);
+        device.state.global_sends[0].set(1.0);
         device.state.eq_on.store(true, Ordering::Relaxed);
         device.state.eq_low.set(1.0);
         device.state.eq_high.set(0.0);
-        device.state.delay_on.store(true, Ordering::Relaxed);
-        device.state.delay_send.set(1.0);
-        device.state.global_delay_send.set(1.0);
+        device.state.slots[1].set_on(true);
+        device.state.sends[1].set(1.0);
+        device.state.global_sends[1].set(1.0);
     }
     // And the rack's own delay, with the master's EQ engaged, so the second line and the two master biquads are in the window
     // as well. Outside the loop: these are the rack's cells, not a device's, and writing them once per device was the same store
     // repeated.
-    rack.global_arc().reverb_on.store(true, Ordering::Relaxed);
-    rack.global_arc().delay_on.store(true, Ordering::Relaxed);
+    rack.global_arc().slots[0].set_on(true);
+    rack.global_arc().slots[1].set_on(true);
     rack.global_arc().eq_on.store(true, Ordering::Relaxed);
     rack.global_arc().eq_mid.set(1.0);
     let mut mixer = Mixer::new(48_000.0, 2, rack.bus(), false);
@@ -226,5 +226,61 @@ fn the_audio_path_never_allocates() {
     assert_eq!(
         reswapped, 0,
         "a kit swapped mid-tail allocated {reswapped} times in the mix path"
+    );
+
+    // The chorus, the first of the picker's four new characters on the mix path. Its line is laid out in `reconcile` — the one
+    // path that allocates, and it runs in this warm-up block — and the measured blocks only read and write it.
+    rack.devices()[0].state.slots[0].set_kind(acid_app::effects::EffectKind::Chorus);
+    mixer.render(&mut mix, &mut mix_r); // warm-up: `reconcile` builds the chorus and lays its line out
+    reset();
+    for _ in 0..1_000 {
+        mixer.render(&mut mix, &mut mix_r);
+    }
+    let chorused = count();
+    assert_eq!(
+        chorused, 0,
+        "a chorus in a slot allocated {chorused} times in the mix path"
+    );
+
+    // And the drive, on the same slot: a waveshaper holds no buffers at all, so what this window proves is that swapping the
+    // slot's kind in `reconcile` is the only place anything happens and the render loop stays arithmetic.
+    rack.devices()[0].state.slots[0].set_kind(acid_app::effects::EffectKind::Drive);
+    mixer.render(&mut mix, &mut mix_r); // warm-up: `reconcile` builds the shaper
+    reset();
+    for _ in 0..1_000 {
+        mixer.render(&mut mix, &mut mix_r);
+    }
+    let driven = count();
+    assert_eq!(
+        driven, 0,
+        "a drive in a slot allocated {driven} times in the mix path"
+    );
+
+    // And the phaser: eight state words a side, no buffers, so this window proves the sweep runs on the render loop's own
+    // arithmetic and nothing else.
+    rack.devices()[0].state.slots[0].set_kind(acid_app::effects::EffectKind::Phaser);
+    mixer.render(&mut mix, &mut mix_r); // warm-up: `reconcile` builds the phaser
+    reset();
+    for _ in 0..1_000 {
+        mixer.render(&mut mix, &mut mix_r);
+    }
+    let swept = count();
+    assert_eq!(
+        swept, 0,
+        "a phaser in a slot allocated {swept} times in the mix path"
+    );
+
+    // And the crush, the last of the six: a held sample and one filter word, so the window proves the quantiser runs on the
+    // render loop's arithmetic too.
+    rack.devices()[0].state.slots[0].set_kind(acid_app::effects::EffectKind::Crush);
+    mixer.render(&mut mix, &mut mix_r); // warm-up: `reconcile` builds the crush
+    reset();
+    for _ in 0..1_000 {
+        mixer.render(&mut mix, &mut mix_r);
+    }
+    let crushed = count();
+    assert_eq!(
+        crushed, 0,
+        "a crush in a slot allocated {crushed} times in the mix path"
     );
 }
