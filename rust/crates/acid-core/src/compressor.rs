@@ -7,7 +7,8 @@
 //!
 //! **The key.** `process` takes a second slice: a compressor whose key is not empty measures *that* instead of its own input, so one
 //! strip can duck another. An empty key is the ordinary compressor — its own signal is the detector's. The key is read, never written,
-//! and it is the same length as the block; the three slices are read to the shortest of them, as every engine here does.
+//! and it is read, never written. The three buffers — input, left and right — are read to the shortest of them, as every engine here
+//! does; a key shorter than that block is not trusted at all and the detector falls back to the input rather than reading past it.
 //!
 //! **No makeup gain.** A compressor only ever turns things down. What makes up the level is the fader it sits under, or the send knob
 //! when the slot is sent — the two controls a console already has for exactly that.

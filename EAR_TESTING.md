@@ -370,7 +370,7 @@ ducker. The threshold curve, the one-block key delay and the fallback to `SELF` 
 6. **Removing the key puts the light out.** With the ducker working, remove the keying track from its card. The `SC` key must go
    **out** and the slot must fall back to its own sound on the same block — no silent strip that a hidden setting is holding down.
 7. **A key is one block old.** Two tracks, one ducking the other, both playing the same bar. The ducking should sit *inside* the beat
-   where you put it, with no audible lag — one block at 48 kHz is about 5 ms, which is a transient's worth of smear and not a groove's.
+   where you put it — one audio buffer is around ten milliseconds, a transient's worth of smear and not a groove's.
 8. **It works sent and inserted.** Set the ducker's slot to `SEND` with `TRK1` up: the compressed sound sits beside the channel and
    the knob decides how much comes back. Switch the same slot to `INSERT`: the strip itself is ducked, and the knob is the wet/dry
    mix. Both should duck; the difference is where the compressed sound lands.

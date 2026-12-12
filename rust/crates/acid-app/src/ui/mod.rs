@@ -1127,8 +1127,9 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
     // The picker is the last thing painted of all: it is the card that adds a device, so it is the one that opens over
     // everything else and the one Escape closes first.
     device_card::paint_picker(ui, state, l.panel, s);
-    // The effect picker is the last thing painted of all: it opens from the band at the foot of the console, and it is the card
-    // Escape gives up first. It stands over the band rather than the whole face, so the heading it was opened from is behind it.
+    // The effect picker is painted after the console's cards: it opens from the band at the foot of the console, and it stands over the
+    // band rather than the whole face, so the heading it was opened from is behind it. The sidechain card is painted after it and is the
+    // first thing Escape gives up (`dispatch::escape`).
     let target = state.effect_picker;
     if let Some(kind) = effect_picker::draw(ui, state, layout::mixer_areas(l.knobs.area).band, s)
         && let Some(slot) = target.and_then(|target| target.slot(state))

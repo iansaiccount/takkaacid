@@ -614,5 +614,38 @@ git add -A && git commit -m "docs(guide): the compressor and its key"
   the cross-strip key, then the `SC` key's own card listing the tracks, with `SELF` = off and the effects picker kept kinds-only. A
   builder check read the design against the code and raised three questions; two were settled in the design (the byte is the only truth;
   a device number is floored at 1) and the third — a source removed mid-session — the player ruled on: clear it at removal.
-- **Nothing is built.** The branch is `phase-14-compressor`, cut from `phase-13-inserts` (PR #33, open), so it is stacked on the inserts
-  round and rebases onto `main` when that merges.
+- **All six tasks are built**, one commit each, and the branch's review has been answered. The branch is `phase-14-compressor`, cut from
+  `phase-13-inserts` (PR #33, open), so it is stacked on the inserts round and rebases onto `main` when that merges. Per task, the
+  commit that carries it and the tests that prove it:
+  - Task 1 `a5d2082` — `acid-core/src/compressor.rs` and its eight tests.
+  - Task 2 `c6cb1ed` — `EffectKind::Compressor`, `EffectSlot::sidechain`, the row and its three tests.
+  - Task 3 `5cc6a9d` — `SavedSlot::sidechain` at `SAVE_VERSION` 19, `state::a_live_source`, five persist tests.
+  - Task 4 `2c57948` — `BusState::numbers`, the `Taps` double buffer, seven mixer tests and the keyed `no_alloc` windows.
+  - Task 5 `1154526` — `ui/sidechain_card.rs`, the `SC` door, `Rack::remove`'s repair, six panel tests and the modal sweep's eighth card.
+  - Task 6 `e5f777e` — the book, `check.sh`'s pins, both pictures, `EAR_TESTING.md` and the wishlist.
+- **The branch review** (a fresh read-only subagent over `git diff phase-13-inserts..HEAD`) found no Critical, three Important and nine
+  Minor; all are settled in this branch. What it found and what was done:
+  - **I1 — the guide's key latency was wrong by an order of magnitude** ("under a millisecond"; one buffer is ~10.7 ms at 512 frames). Both
+    `25-the-effects.md` and `EAR_TESTING.md` now say "one audio buffer, around ten milliseconds".
+  - **I2 — the `no_alloc` keyed window measured a `CRUSH`**, because the slot's kind was left as the crush from the window above it, and there
+    was no rack-slot window at all. The keyed window now sets `Compressor`, and a second thousand-block window keys a **rack** slot.
+  - **I3 — `a_removed_source_falls_back_to_the_compressor_itself` compared `SELF` with `SELF`**, because `Rack::remove` had already repaired
+    the byte. It now writes a number no device owns after the removal, so the mixer's own resolution is what the first window measures.
+  - **M1 — the removal's panel half**: `main` is what applies a `REMOVE` request, so the repair is tested where it can be called (`Rack::remove`)
+    and the light's half is a new panel test, `the_sc_light_goes_out_when_the_byte_does`. Cost if this is not enough: no test clicks `REMOVE`
+    and watches the byte fall to `SELF` in one frame, because no test can call `main`.
+  - **M2 — the live atomics ↔ file link** is now `a_slots_byte_is_what_the_file_carries`, which saves a rack whose slot carries a byte and
+    loads it back to the slot the mixer reads.
+  - **M3 — positional taps**: a rack whose list changed could hand a keyed slot the machine that used to stand there for one block. `reconcile`
+    now clears both tap buffers when the list changes.
+  - **M4 — the zeroing was per chunk and the swap per callback.** The zeroing moved out of the chunk loop, so both are once per callback.
+  - **M5 — four comments that said something false**: the kind count in `state.rs`, "six letters at most" in `effect_picker.rs` (`COMPRESSOR` is
+    ten), and the paint order and Escape order in `ui/mod.rs` and `dispatch.rs`, which now name the sidechain card.
+  - **M6 — two book omissions**: `24-the-mixer`'s "What is saved" names the sidechain source, and `20-reference`'s gesture table gains the
+    compressor's two keys.
+  - **M7 — `compressor.rs`'s module doc miscounted its slices**: the four buffers are stated, and a key shorter than the block is refused rather
+    than truncated.
+  - **M8 — this section** said "nothing is built"; it is the list above.
+  - **M9 — test hygiene**: the duplicate `three_track_panel` call is gone, and the card's row test reads the **painted card** instead of the
+    helper that feeds it. The `index() == 6` assertion the reviewer flagged as a restated position is kept: `EffectKind::index` is the save
+    file's numbering, and pinning it in values is what rule 4 asks for.

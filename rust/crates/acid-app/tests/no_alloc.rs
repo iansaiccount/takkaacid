@@ -299,8 +299,10 @@ fn the_audio_path_never_allocates() {
         "an inserted slot allocated {inserted} times in the mix path"
     );
 
-    // And the same inserted slot **keyed** to the rack's second machine: the tap copy, the double buffer and the resolution are on
-    // the measured path now, and none of them may allocate.
+    // And the same inserted slot **keyed** to the rack's second machine, and holding the one kind that reads a key: the tap copy, the
+    // double buffer and the detector are on the measured path now, and none of them may allocate. The kind is written here rather than
+    // left as the crush above — a keyed *crush* would have measured nothing but the taps.
+    rack.devices()[0].state.slots[0].set_kind(acid_app::effects::EffectKind::Compressor);
     let source = rack.devices()[1].number;
     rack.devices()[0].state.slots[0].set_sidechain(source);
     mixer.render(&mut mix, &mut mix_r); // warm-up: the first block's key tap is silent
@@ -312,5 +314,21 @@ fn the_audio_path_never_allocates() {
     assert_eq!(
         keyed, 0,
         "a sidechained slot allocated {keyed} times in the mix path"
+    );
+
+    // And a compressor in a **rack** slot, keyed to a track: `render_rack` takes a key too, and it reads the same taps. The strip's own
+    // key is put back to `SELF` first, so what this window measures is the rack's key and not the strip's.
+    rack.devices()[0].state.slots[0].set_sidechain(0);
+    rack.global_arc().slots[0].set_kind(acid_app::effects::EffectKind::Compressor);
+    rack.global_arc().slots[0].set_sidechain(rack.devices()[1].number);
+    mixer.render(&mut mix, &mut mix_r); // warm-up: the rack slot's engine is built in `reconcile`
+    reset();
+    for _ in 0..1_000 {
+        mixer.render(&mut mix, &mut mix_r);
+    }
+    let rack_keyed = count();
+    assert_eq!(
+        rack_keyed, 0,
+        "a keyed rack compressor allocated {rack_keyed} times in the mix path"
     );
 }

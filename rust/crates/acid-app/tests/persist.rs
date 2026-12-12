@@ -2712,6 +2712,34 @@ fn a_sidechain_survives_a_round_trip() {
 }
 
 #[test]
+fn a_slots_byte_is_what_the_file_carries() {
+    // The file's field and the slot's atomic are one fact: the save reads `slot.sidechain()` and the load writes it back to the slot the
+    // mixer reads. `a_sidechain_survives_a_round_trip` builds its `SavedSlot` by hand, so it would pass with either wire missing.
+    let mut rack = Rack::from_saved(&SavedState::default());
+    rack.add(DeviceKind::Acid)
+        .expect("room for a second device");
+    let source = rack.devices()[1].number;
+    rack.devices()[0]
+        .state
+        .slots
+        .first()
+        .expect("two slots")
+        .set_sidechain(source);
+    let mut saved = rack_to_saved(&rack);
+    assert_eq!(
+        saved.devices[0].mix.slots[0].sidechain, source,
+        "the save reads the slot's byte"
+    );
+    sanitize(&mut saved);
+    let shared = saved_to_shared(&saved);
+    assert_eq!(
+        shared.slots[0].sidechain(),
+        source,
+        "and the load writes it back to the slot the mixer listens to"
+    );
+}
+
+#[test]
 fn a_sidechain_to_a_missing_device_is_self() {
     // A number no device owns is repaired to `0` rather than left pointing at nothing.
     let mut state = devices(&[1]);

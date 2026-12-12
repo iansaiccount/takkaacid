@@ -42,6 +42,8 @@ Three tables and the files: every gesture, the factory controller map, and the w
 | click `MUTE` | silence the strip without stopping it |
 | drag the master fader | the whole rack's output level |
 | click an `ON` key | switch that effect on or off; a reverb clears its tail, a delay fades it out |
+| click the compressor's `FAST` / `SLOW` key | the attack: a transient caught in 5 ms, or let through for 35 |
+| click the compressor's `SC` key | open the `SIDECHAIN` card: `SELF` or another track, one click, and the card closes |
 | drag `TIME` | the delay's repeat: a division of the tempo, or free milliseconds with `FREE` on |
 | click `FREE` | swap `TIME` between the tempo's divisions and a free time |
 | click `PING` | throw the repeats across the image |
@@ -81,7 +83,7 @@ The console is mouse-only this round: no control on it can be taught to a contro
 | `Tab` | the console up or down — the same as `MIX`, and it does nothing while a card is up |
 | `Ctrl+1` … `Ctrl+4` | put that device on the panel |
 | `Ctrl+C` / `Ctrl+V` | copy the pattern on the panel / paste one into it |
-| `escape` | close the topmost card — the effect picker, the device picker, the device card, the kit browser, settings, help, the bank browser — then give up on a `LEARN` |
+| `escape` | close the topmost card — the sidechain card, the effect picker, the device picker, the device card, the kit browser, settings, help, the bank browser — then give up on a `LEARN` |
 
 **The panel's own keys:** `REVERSE`, `TRANS -`, the transpose's readout, `TRANS +`, `GRID` and the grid's readout, then `LEARN`, in the
 bottom row; `OCT -` `OCT +` `CLEAR` `RANDOM` in the performance row's left cluster, with `SHUFFLE`, density and scale at its

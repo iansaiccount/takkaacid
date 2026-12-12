@@ -3029,6 +3029,10 @@ fn a_removed_source_falls_back_to_the_compressor_itself() {
     state.sends[0].set(1.0);
     slot.set_sidechain(2);
     rack.remove(1).expect("the second device goes");
+    // The removal repairs the byte — that is `Rack::remove`'s own rule, and `removing_the_keying_track_unkeys_the_compressor` pins it. This
+    // test is about the *other* half: a byte nobody repaired, naming a number no device owns. The mixer may not trust the file, so it must
+    // resolve the source itself and listen to its own sound.
+    slot.set_sidechain(9);
     rack.publish();
     let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
     let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);

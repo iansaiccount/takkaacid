@@ -906,6 +906,12 @@ impl Mixer {
         // strips write as they render, so every key is exactly one block old whichever side of its ducked strip the source is on.
         let mut keys = std::mem::take(&mut self.keys);
         let mut next_keys = std::mem::take(&mut self.next_keys);
+        // This callback's taps start silent: a strip that is not rendered — a waiting one, or none — hands nobody a stale block. Once
+        // per callback rather than once per chunk, because the swap below is once per callback: a zeroing inside the chunk loop would be
+        // overwritten by the next chunk's writes and left at the wrong granularity.
+        for key in next_keys.iter_mut() {
+            key.fill(0.0);
+        }
         for (lchunk, rchunk) in left
             .chunks_mut(self.max_block)
             .zip(right.chunks_mut(self.max_block))
@@ -914,10 +920,6 @@ impl Mixer {
             rchunk.fill(0.0);
             let n = lchunk.len();
             let frame = &mut scratch[..n];
-            // This block's taps start silent: a strip that is not rendered — a waiting one, or none — hands nobody a stale block.
-            for key in next_keys.iter_mut() {
-                key[..n].fill(0.0);
-            }
             let taps = Taps {
                 prev: &keys,
                 numbers: &published.numbers,
@@ -1100,6 +1102,12 @@ impl Mixer {
             return;
         }
 
+        // The taps are positional — one row per rack position — and the list just changed, so the previous block's rows may belong to a
+        // machine that has moved or gone. A keyed slot would read the machine that used to stand there for one block; one silent block
+        // is cheaper than an aliased duck.
+        for key in self.keys.iter_mut().chain(self.next_keys.iter_mut()) {
+            key.fill(0.0);
+        }
         let reference = published.slots.first().map(|state| Journey {
             step: state.position.load(Ordering::Relaxed),
             transport: state.transport(),

@@ -294,9 +294,10 @@ pub fn handle(
     Handled::Shortcut(shortcut)
 }
 
-/// Escape gives up on one thing at a time: the effect picker (over everything, and opened from the band), then the device
-/// picker, then the device card (and its theme list above it), then the kit browser, then the settings card, then help, then the
-/// songs card, then a learn in progress, and last the mixing console. Returns whether there was anything to close.
+/// Escape gives up on one thing at a time: the sidechain card (painted last, and opened from a band row rather than the face), then the
+/// effect picker (over the band), then the device picker, then the device card (and its theme list above it), then the kit browser, then
+/// the settings card, then help, then the songs card, then a learn in progress, and last the mixing console. Returns whether there was
+/// anything to close.
 ///
 /// The topmost card first is the rule, and the songs card is the exception already — it is painted over help but closed after
 /// it. The console is last because it is a face rather than a card: everything laid over it, and every gesture half-done in

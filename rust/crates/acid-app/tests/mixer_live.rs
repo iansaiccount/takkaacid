@@ -1983,32 +1983,51 @@ fn the_sc_key_opens_the_sidechain_card() {
 
 #[test]
 fn the_sidechain_card_lists_self_and_the_other_tracks() {
-    // `SELF` first, then every other track by name — never the slot's own, because `SELF` is that strip. A `GLOBAL` slot's list is every
-    // track: the rack has no track of its own to leave out.
-    let (panel, _) = three_track_panel(EffectKind::Compressor);
-    let track = ui::sidechain_card::candidates(
-        &panel,
-        ui::SlotTarget {
-            slot: 0,
-            global: false,
-        },
+    // The card paints `SELF` first, then every other track by name — never the slot's own, because `SELF` is that strip. A `GLOBAL` row's
+    // card paints every track, because the rack has no track of its own to leave out. Read off the frame, not off the helper that feeds it.
+    let ctx = Context::default();
+    let (mut panel, shared) = three_track_panel(EffectKind::Compressor);
+    panel.sidechain_picker = Some(ui::SlotTarget {
+        slot: 0,
+        global: false,
+    });
+    let words = painted_text(&run_frame(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        vec![],
+    ));
+    // The card is the tail of the frame — everything painted after its own title — so the assertions are about *its* rows and not about the
+    // strip band, which prints the selected track's name too.
+    let card: Vec<&String> = words
+        .iter()
+        .skip_while(|word| *word != "SIDECHAIN")
+        .collect();
+    assert!(card.iter().any(|word| **word == "TRACK EFFECT 1"));
+    assert!(card.iter().any(|word| **word == "SELF"));
+    assert!(card.iter().any(|word| **word == "ACID 2"));
+    assert!(card.iter().any(|word| **word == "ACID 3"));
+    assert!(card.iter().any(|word| **word == "CLOSE"));
+    assert!(
+        !card.iter().any(|word| **word == "ACID 1"),
+        "the strip the band shows is `SELF`, so the card must not offer it: {card:?}"
     );
-    assert_eq!(
-        track.iter().map(|(number, _)| *number).collect::<Vec<_>>(),
-        vec![0, 2, 3]
-    );
-    assert_eq!(track[0].1, "SELF");
-    assert_eq!(track[1].1, "ACID 2");
-    let rack = ui::sidechain_card::candidates(
-        &panel,
-        ui::SlotTarget {
-            slot: 1,
-            global: true,
-        },
-    );
-    assert_eq!(
-        rack.iter().map(|(number, _)| *number).collect::<Vec<_>>(),
-        vec![0, 1, 2, 3]
+    panel.sidechain_picker = Some(ui::SlotTarget {
+        slot: 1,
+        global: true,
+    });
+    let rack = painted_text(&run_frame(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        vec![],
+    ));
+    assert!(rack.iter().any(|word| word == "GLOBAL EFFECT 2"));
+    assert!(
+        rack.iter().any(|word| word == "ACID 1"),
+        "a `GLOBAL` row may be keyed by any track: {rack:?}"
     );
 }
 
@@ -2077,7 +2096,6 @@ fn picking_self_unkeys_it() {
 #[test]
 fn the_sidechain_card_closes_on_escape_first() {
     // It is painted over the band, so it is the first rung: one Escape gives it up and the console stays up.
-    let (_panel, _) = three_track_panel(EffectKind::Compressor);
     let shared = SharedState::new();
     let (mut panel, _) = three_track_panel(EffectKind::Compressor);
     panel.sidechain_picker = Some(ui::SlotTarget {
@@ -2123,4 +2141,27 @@ fn the_sidechain_card_fits_the_smallest_window() {
         "the two title lines need room above the first row, not {clearance}"
     );
     assert!(card.contains_rect(rows.close), "and so must CLOSE");
+}
+
+#[test]
+fn the_sc_light_goes_out_when_the_byte_does() {
+    // The panel half of "a removal takes its key with it": `Rack::remove` repairs the byte (pinned in `tests/mixer.rs`), and the key's tip
+    // is drawn from that byte — so once the byte is `0`, no track is named and the key is dark. `main` is what calls the removal, which is
+    // why that half is a request in a panel test and a repair in the rack's own test.
+    let ctx = Context::default();
+    let (mut panel, shared) = three_track_panel(EffectKind::Compressor);
+    shared.slots[0].set_sidechain(2);
+    let band = ui::mixer_panel::band_rects(upper_band());
+    let sc = band.columns[ui::mixer_panel::Column::Slot(0).index()][0].extras[1].center();
+    let keyed = tip_at(&ctx, &mut panel, &shared, sc);
+    assert!(
+        keyed.contains("ACID 2"),
+        "the key names its track: {keyed:?}"
+    );
+    shared.slots[0].set_sidechain(0);
+    let plain = tip_at(&ctx, &mut panel, &shared, sc);
+    assert!(
+        !plain.contains("ACID"),
+        "a dark key names no track: {plain:?}"
+    );
 }

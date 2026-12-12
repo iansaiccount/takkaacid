@@ -137,8 +137,9 @@ fold-down costs, and it is what any console does.
 ## What is saved
 
 Every position on this face travels with the song and with a rack file: each machine's pan, its four sends, `PRE`/`POST`, its two
-slots (each kind, its routing, `ON`, three positions and two keys) and its EQ's four; and the rack's master, its two slots, its EQ
-and its shared sends' destinations.
+slots (each kind, its routing, `ON`, three positions, two keys and — on a compressor — the track its `SC` key listens to) and its EQ's
+four; and the rack's master, its two slots, its EQ and its shared sends' destinations. A keyed slot travels by **device number**, not by
+position, so a rack reloaded in a different order ducks from the same machine.
 A song written before the console existed opens with every send shut, every pan centred and the master at unity — the
 sound it had — and one written before the picker opens on a room and an echo, which is the same sound again.
 
