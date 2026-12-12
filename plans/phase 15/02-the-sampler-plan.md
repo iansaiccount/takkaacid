@@ -510,4 +510,21 @@ fn the_sixteen_are_named_and_distinct() { /* names are ASCII, distinct, and the 
 - **The design is approved** (`01-the-sampler.md`, 2026-12-12), after one builder check that caught a false claim about MIDI notes reaching
   the machine, a save-file contradiction (per-zone tone), and four decisions the player settled: knobs are the machine's, zones are a pure
   sample map, the sampler is **polyphonic**, and `Voice` gains a source so the 303's tone is single-copy.
-- **Nothing is built yet.** Tasks 1-9 follow in order; each ends green, committed, and with this section updated.
+- **Task 1 — `Voice` gains a source. Done.** `voice.rs` holds a private `Source { Oscillator, Sample }`; `Voice::oscillator` is
+  the 303's and `Voice::sample(rate, arc, root_hz)` reads a file through the same tone stage. Proven by the new
+  `tests/voice_source.rs`: a sample at its root plays the file's pitch, an octave up doubles it, `SLIDE` bends the ratio
+  monotonically to the new note, and the file running out leaves a decay rather than a held sample. **The 303 did not move**:
+  `an_oscillator_voice_is_the_303_still` pins the first 64 samples as bit patterns captured from the build before the refactor,
+  and every existing `voice_*`/`accent`/`gain_staging`/`waveform` test passes **unmodified**. Rulings, each with its cost, are in
+  the SDD ledger; the three that change the plan's Interfaces block:
+  - `note_on` keeps its `(hz, accent)` signature and `note_at(hz, accent, velocity)` its own. The plan wrote
+    `note_on(hz, velocity, accent)`, which no existing test could compile against; the Global Constraint wins over the Interfaces
+    block. Cost if wrong: Task 3 calls `note_at` where the plan said `note_on` — same fields, no behaviour.
+  - `Voice::new` stays, as a one-line alias of `Voice::oscillator`. The plan allowed it to disappear only "if every caller is in
+    the same crate"; the integration tests are separate crates, so it does not. Cost if wrong: one extra name for one constructor.
+  - `is_idle` was **not** added — `is_active` already answers that question, and a second name for one question is the bug the
+    maintainability rules exist to stop. `waveform()` became `Option<Waveform>`, because a sample voice makes no waveform and the
+    alternative was returning a shape it is not making. Both cost: a reader of Task 3's Interfaces finds `is_active` not `is_idle`.
+  - Deferred to Task 3, where the caller is: `age()` (Task 3's Interfaces already give the machine `ages: [u64; VOICES]`, so a
+    counter on the voice would be the same fact twice) and the loop region (a `Zone.looped` fact — no constructor in Task 1's
+    Interfaces can express one). Cost if wrong: Task 3 widens the private `Source`, which it touches anyway.
