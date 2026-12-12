@@ -552,12 +552,13 @@ git commit -m "docs(guide): the inserts — a slot in the channel, and the send 
   5. `docs(guide): the inserts — a slot in the channel, and the send knob as its mix` — `25-the-effects.md`'s routing section,
      `24-the-mixer.md`, `20-reference.md`, `check.sh`'s pins and its two new `gone_re`s, `EAR_TESTING.md`'s ten ear checks, the
      wishlist (inserts and the per-slot mix knob shipped; **the stereo strip** arrived), and both pictures retaken.
-- **Deviations, each with its cost**, are in the run's Rulings ledger (`.superpowers/sdd/02-inserts-and-the-mix-plan/progress.md`).
-  The three that changed the shape of the work: `Routing::from_index` clamps past the catalogue to `SEND` (the plan's prose said
-  "like `EffectKind`", which would be the last variant; its own test and the design's "a wild routing byte is `SEND`" won); no
-  `mix` buffer was added to `StripEffect` (the mixing loop advances the smoother inline); and **the F1 card did not gain a routing
-  line**, because a line for it made the card 437.97 px tall at 0.65× against 430.30 available — the plan's own fallback, with the
-  key's tip and the guide's routing section as where it is said.
+- **Deviations, each with its cost**, are recorded here and in the run's Rulings ledger (scratch, and may be gone): this section is
+  the record. The three that changed the shape of the work: `Routing::from_index` clamps past the catalogue to `SEND` (the plan's prose
+  said "like `EffectKind`", which would have been the last variant; the plan's own test and the design's "a wild routing byte is
+  `SEND`" won); no `mix` buffer was added to `StripEffect` in Task 2 (the mixing loop advanced the smoother inline — until the review
+  below found the flip needs the per-sample gain after all); and **the F1 card did not gain a routing line**, because a line for it
+  made the card 437.97 px tall at 0.65× against 430.30 available — the plan's own fallback, with the key's tip and the guide's routing
+  section as where it is said.
 - **The branch review** (a fresh reviewer subagent, read-only, over `3c33dc8..7404afd`) found no Critical, two Important and four
   Minor findings. Both Important ones were real and are fixed on the branch with a RED test each:
   1. **An inserted delay that was switched off never reached its own fade-and-clear**, so switching it back on replayed the tail it was
