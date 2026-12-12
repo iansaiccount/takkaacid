@@ -1426,6 +1426,39 @@ fn two_columns_of_one_kind_keep_their_own_controls() {
 }
 
 #[test]
+fn the_two_spare_keys_share_one_row_below_the_heading_text() {
+    // A delay's `SYNC` and `PING` used to be stacked under the heading, and the stack sat on the strip's name: the name is drawn
+    // 22 design pixels into the heading cell, which is where the upper key began. They share one row at the foot now, under the
+    // name, so nothing on the face covers the name of the strip the row belongs to.
+    let band = ui::mixer_panel::band_rects(upper_band());
+    let unit = upper_band().height() / layout::MIXER_BAND_HEIGHT;
+    // The heading prints two lines, at 8 and 22 design pixels; the name's line ends well inside 32.
+    let name_line = 32.0 * unit;
+    for column in 0..ui::mixer_panel::Column::ALL.len() - 1 {
+        for row in 0..2 {
+            let rects = &band.columns[column][row];
+            let (first, second) = (rects.extras[0], rects.extras[1]);
+            assert!(
+                (first.top() - second.top()).abs() < 0.01,
+                "the two keys must share one row: {first:?} {second:?}"
+            );
+            assert!(
+                first.right() < second.left(),
+                "and sit side by side: {first:?} {second:?}"
+            );
+            let text_row = eframe::egui::Rect::from_min_max(
+                rects.heading.min,
+                Pos2::new(rects.heading.right(), rects.heading.top() + name_line),
+            );
+            assert!(
+                !first.intersects(text_row) && !second.intersects(text_row),
+                "a spare key covers the heading's name: {first:?} {second:?} in {text_row:?}"
+            );
+        }
+    }
+}
+
+#[test]
 fn the_effect_picker_lands_inside_the_smallest_window() {
     // The card is taller than the band it opens over, and at 0.65× the panel is 637 × 436. The help card has a test for this and
     // the picker did not: a modal whose rows fall outside the window is a card a player cannot answer.

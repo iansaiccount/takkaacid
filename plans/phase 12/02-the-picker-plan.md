@@ -959,3 +959,10 @@ tone). They live in `EffectKind::launch`, which is also the file's `SavedSlot` d
 
 No finding was deferred and no ruling was overturned. Gates after the fix pass: 92 test binaries green, `clippy -D warnings` clean,
 `cargo fmt --check` clean, `./docs/guide/check.sh` → `guide: ok`.
+
+**After the review, from the player's eye:** the delay's `SYNC` and `PING` keys were stacked under the heading and the upper one sat
+on the strip's name (`ACID 1`) printed there — the player reported the name was obscured. They now share one row at the foot of the
+heading cell, half a heading each, which is wide enough for four capitals even at 0.65×. `the_two_spare_keys_share_one_row_below_the_heading_text`
+pins it (the keys' tops equal, side by side, both clear of the heading's two text lines), and `mixer.png`/`delay-column.png` were
+retaken because the band's shape is in both. Cost if wrong: the keys are smaller than they were — the player accepted that — and a
+fifth letter in a key's caption would be cut by `text::fit` at the small size.

@@ -66,7 +66,7 @@ after it would be a sound with nothing behind it. To keep a room ringing, `MUTE`
 
 A dub echo: an echo you send to, one line per slot.
 
-![The band's middle column holding a delay, both rows: TIME, FDBK and TONE, with SYNC and PING under each heading](img/delay-column.png)
+![The band's middle column holding a delay, both rows: TIME, FDBK and TONE, with SYNC and PING side by side under each heading](img/delay-column.png)
 
 | Knob | What it does |
 |---|---|

@@ -179,11 +179,16 @@ pub fn band_rects(area: Rect) -> BandRects {
             Pos2::new(left + heading_width, top + height),
         );
         let spare_height = 14.0 * unit;
+        // The two keys share the foot of the heading cell **side by side**. The heading prints the row's name under its kind, and a
+        // stacked pair sat on the name's line; one row at the foot keeps both clear of it, and half a heading each still holds four
+        // capitals at 0.65x.
+        let spare_width = (heading_width - 2.0 * theme::GAP) / 2.0;
+        let spare_top = top + height - spare_height - 2.0 * unit;
         let spare = |index: usize| {
-            let y = top + height - (2.0 - index as f32) * (spare_height + 2.0 * unit);
+            let x = left + index as f32 * (spare_width + theme::GAP);
             Rect::from_min_max(
-                Pos2::new(left, y),
-                Pos2::new(left + heading_width - theme::GAP, y + spare_height),
+                Pos2::new(x, spare_top),
+                Pos2::new(x + spare_width, spare_top + spare_height),
             )
         };
         let on = Rect::from_min_max(
