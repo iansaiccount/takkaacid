@@ -528,5 +528,6 @@ git commit -m "docs(guide): the inserts — a slot in the channel, and the send 
   The check also caught, and the plan now carries: `Routing::Send` must be index 0 and pinned in values (the file's serde default); the
   `(INSERT)` marker is computed per column because `draw_row_heading` is shared with the `EQ`; the routing key needs `tips::Control::Routing`
   and a line in the F1 card if it fits its two budgets; and the routing key uses a `match`, never `==`.
-- **Nothing is built.** The branch is `phase-13-inserts` (`5f5b726`), cut from `phase-12-picker` (which is itself stacked on
-  `phase-11-effects` — the picker's PR #31 is open against it), so this round's PR is stacked on the picker's.
+- **Nothing is built.** The branch is `phase-13-inserts`, cut from `phase-12-picker` at `8bf9c90`. Phase 12 merged into
+  `phase-11-effects` as #31, and that branch's PR (#32) lands both rounds on `main`, so this round rebases onto `main` before Task 1 and
+  its own PR is **not** stacked.
