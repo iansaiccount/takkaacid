@@ -2183,6 +2183,68 @@ fn every_slot_can_be_a_delay_at_once() {
 }
 
 #[test]
+fn every_new_kind_is_routed_by_the_pair_and_never_leaks_the_dry() {
+    // The four characters were added after the send tap was written, and only their DSP was tested. What a player does with them is
+    // send to them, so the routing is pinned here for all four: at a fader of zero and `PRE` the block is the effect alone; a shut
+    // send is exact silence with the fader down (a dry leak would show here, and nowhere else); and `POST` at a fader of zero is
+    // silent too, because the post tap is after the fader.
+    let block = |kind: EffectKind, fader: f32, send: f32, pre: bool| -> (f32, f32) {
+        let rack = rack_of(1);
+        let state = Arc::clone(&rack.devices()[0].state);
+        rack.set_transport(Transport::Playing);
+        state.volume.set(fader);
+        state.sends_pre.store(pre, Ordering::Relaxed);
+        state.sends[0].set(send);
+        state.slots[0].set_kind(kind);
+        state.slots[0].set_on(true);
+        for (index, value) in kind.launch().iter().enumerate() {
+            state.slots[0].set_knob(index, *value);
+        }
+        let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
+        let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
+        for _ in 0..16 {
+            mixer.render(&mut l, &mut r); // settle the smoothers
+        }
+        (peak_of(&l), peak_of(&r))
+    };
+
+    for kind in [
+        EffectKind::Chorus,
+        EffectKind::Drive,
+        EffectKind::Phaser,
+        EffectKind::Crush,
+    ] {
+        let (held, _) = block(kind, 0.0, 1.0, true);
+        assert!(
+            held > 0.005,
+            "{} at a fader of zero and PRE must be the effect alone, and it is silent: {held}",
+            kind.label()
+        );
+        let (shut, _) = block(kind, 0.0, 0.0, true);
+        assert_eq!(
+            shut,
+            0.0,
+            "{} leaks something through a shut send at a fader of zero — that is dry, and there is no dry on a PRE send",
+            kind.label()
+        );
+        let (post, _) = block(kind, 0.0, 1.0, false);
+        assert_eq!(
+            post,
+            0.0,
+            "{} is fed by a POST send with the fader at zero, where a POST send must carry nothing",
+            kind.label()
+        );
+        // And the dry is where it should be: a send at zero leaves the fader's dry untouched.
+        let (dry, _) = block(kind, 0.9, 0.0, true);
+        assert!(
+            dry > 0.01,
+            "{}: the dry must sound with a shut send",
+            kind.label()
+        );
+    }
+}
+
+#[test]
 fn a_delay_switched_off_fades_its_return_rather_than_cutting_it() {
     // A delay's own `ON` off starts a fifty-millisecond fade, and that fade only happens if the mixer keeps feeding the engine.
     // The block after the switch must still carry the throw, and the fade must land on exact silence — this is the one place the

@@ -954,8 +954,27 @@ into a crusher) and is what `a_slot_kind_past_the_catalogue_lands_on_that_rows_o
 
 **The four launch positions**, as promised by this plan's first ruling, each chosen so a fresh pick is audible and not extreme:
 `CHORUS` `[0.35, 0.5, 0.7]` (a slow drift at half depth, bright), `DRIVE` `[0.35, 0.7, 0.15]` (a third into the clip, a little bias),
-`PHASER` `[0.3, 0.5, 0.35]` (a slow swoosh, the whistle left to the player), `CRUSH` `[0.65, 0.0, 0.9]` (twelve bits, no hold, a gentle
-tone). They live in `EffectKind::launch`, which is also the file's `SavedSlot` default.
+`PHASER` `[0.3, 0.5, 0.35]` (a slow swoosh, the whistle left to the player), `CRUSH` `[0.45, 0.15, 0.75]` (about nine and a half bits
+with a ten-sample hold — its first choice was too subtle to hear; see below). They live in `EffectKind::launch`, which is also the
+file's `SavedSlot` default.
+
+**From the player's ear, after the review: "I think I can still hear some of the dry" with `PRE`, a slot on `CRUSH` or `DRIVE`, and the send
+at maximum.** Measured on a one-strip rack at a steady block, with `PRE`: at a **fader of zero and the send at maximum** the block is the
+effect alone (`CRUSH` peak 0.100, `DRIVE` 0.340) — the dry is exactly 0; with the **send shut** at a fader of zero the block is exactly
+`0.000000`, which is the one place a dry leak would show, and there is none; and `POST` at a fader of zero is exactly 0 too. So there is
+no leak: what a player hears at a *normal* fader is the strip's own dry at unity, because a send is **parallel** — the design's
+non-goal is inserts, and the send knob is the wet level *against* the dry, not a replacement for it. Pinned by
+`every_new_kind_is_routed_by_the_pair_and_never_leaks_the_dry` (all four characters: effect-alone at a zero fader, exact silence through
+a shut send, exact silence on `POST` at a zero fader, dry audible with the send shut).
+
+But the report was right about a real defect, one layer in: **`CRUSH`'s launch was too subtle to be heard.** Its first positions were
+twelve bits and no hold, and a twelve-bit quantiser on a 303 line is a near-copy of the dry, so a fresh pick sounded like the dry and
+nothing else — a player reads that as a broken effect, not as a subtle one. The launch is now `[0.45, 0.15, 0.75]` — about nine and a
+half bits with a ten-sample hold — which is unmistakably a crusher without being a wall. `DRIVE`'s launch was already audible (peak
+0.269 against a dry of 0.100) and is unchanged. **No test pins the launch's taste:** a generic "is the launch audible" test was written
+and discarded, because it passed with the old launch too — `TONE` alone makes the wet differ from the dry — and any test that did catch
+it would have to restate the knob→bits mapping in the catalogue, which is the duplication this repo forbids. The launch is a choice of
+the player's ear, recorded here with its numbers.
 
 No finding was deferred and no ruling was overturned. Gates after the fix pass: 92 test binaries green, `clippy -D warnings` clean,
 `cargo fmt --check` clean, `./docs/guide/check.sh` → `guide: ok`.

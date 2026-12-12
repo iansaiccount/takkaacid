@@ -129,8 +129,10 @@ impl EffectKind {
             // A slow sweep at half depth with a little resonance: the swoosh is audible on the first pick, the whistle is the
             // player's to find.
             EffectKind::Phaser => [0.3, 0.5, 0.35],
-            // Twelve bits with no hold and a gentle tone: a first pick is audibly digital without being a wall of aliasing.
-            EffectKind::Crush => [0.65, 0.0, 0.9],
+            // Nine-ish bits and a ten-sample hold, tone fairly open: a fresh `CRUSH` has to be *unmistakably* a crusher. The first
+            // choice — twelve bits and no hold — was so nearly transparent that a player at maximum send heard the dry and nothing
+            // else, which reads as a broken effect rather than a subtle one.
+            EffectKind::Crush => [0.45, 0.15, 0.75],
         }
     }
 
