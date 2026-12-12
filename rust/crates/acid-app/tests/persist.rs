@@ -2763,8 +2763,9 @@ fn a_key_tap_survives_a_round_trip() {
 
 #[test]
 fn a_slots_byte_is_what_the_file_carries() {
-    // The file's field and the slot's atomic are one fact: the save reads `slot.sidechain()` and the load writes it back to the slot the
-    // mixer reads. `a_sidechain_survives_a_round_trip` builds its `SavedSlot` by hand, so it would pass with either wire missing.
+    // The file's fields and the slots' atomics are one fact: the save reads `slot.sidechain()` and `slot.key_pre()`, and the load writes
+    // both back to the slot the mixer reads. `a_sidechain_survives_a_round_trip` and `a_key_tap_survives_a_round_trip` build their
+    // `SavedSlot`s by hand, so either wire could be missing and they would still pass.
     let mut rack = Rack::from_saved(&SavedState::default());
     rack.add(DeviceKind::Acid)
         .expect("room for a second device");
@@ -2775,17 +2776,31 @@ fn a_slots_byte_is_what_the_file_carries() {
         .first()
         .expect("two slots")
         .set_sidechain(source);
+    rack.devices()[0]
+        .state
+        .slots
+        .first()
+        .expect("two slots")
+        .set_key_pre(true);
     let mut saved = rack_to_saved(&rack);
     assert_eq!(
         saved.devices[0].mix.slots[0].sidechain, source,
-        "the save reads the slot's byte"
+        "the save reads the slot's source byte"
+    );
+    assert!(
+        saved.devices[0].mix.slots[0].key_pre,
+        "and the slot's tap byte"
     );
     sanitize(&mut saved);
     let shared = saved_to_shared(&saved);
     assert_eq!(
         shared.slots[0].sidechain(),
         source,
-        "and the load writes it back to the slot the mixer listens to"
+        "and the load writes the source back to the slot the mixer listens to"
+    );
+    assert!(
+        shared.slots[0].key_pre(),
+        "and the tap with it, or a player's pre-fader key would come back post-fader"
     );
 }
 

@@ -383,4 +383,26 @@ git add -A && git commit -m "docs(guide): a key from before the fader"
 - **The design is approved** (`03-the-keys-tap.md`, 2026-12-12): the player asked for a pre-fader key so a ducked track keeps pumping with
   the source fader down; they picked approach **B** — a per-slot byte answered by `PRE`/`POST` keys in the `SIDECHAIN` card — over
   following the strip's send tap, because that would reinterpret songs already saved with `PRE` sends.
-- **Nothing is built yet.** This plan is the round's fourth document; tasks 1-4 follow in order.
+- **All four tasks are built**, one commit each, and the branch's review has been answered. Per task, the commit and the tests that prove it:
+  - Task 1 `1089edb` — `EffectSlot::key_pre`, `SavedSlot::key_pre`, `SAVE_VERSION` 20. `a_fresh_slot_keys_post_fader`,
+    `a_v19_document_opens_with_every_key_post`, `a_key_tap_survives_a_round_trip`, `the_save_version_is_pinned_at_twenty`.
+  - Task 2 `d6e0592` — the bus's second tap. `a_pre_fader_key_keeps_ducking_with_the_source_fader_down`,
+    `the_key_still_dies_with_its_sources_mute`, `two_duckers_key_one_track_at_their_own_taps`, and a pre-fader window in `no_alloc`.
+  - Task 3 `9eeee3d` — the card's `PRE`/`POST` pair. `the_card_writes_the_key_tap_and_stays_open`, `the_pre_key_is_lit_from_the_byte`,
+    `the_sidechain_card_fits_the_smallest_window` (extended).
+  - Task 4 `f8ea01a` — the book, `check.sh`'s pins, the retaken `sidechain-card.png`, this round in `00-phase-14.md`.
+- **The branch review** (a fresh read-only subagent; it could not see the diff or run the gates from its runtime, so it read the tree at HEAD
+  and the gates were run here) found no Critical, four Important and six Minor. All settled in the review commit:
+  - **The tap's two save-file wires were untested**: `a_slots_byte_is_what_the_file_carries` now sets `key_pre` on a rack slot and asserts it
+    through `rack_to_saved`/`saved_to_shared`; dropping the wire in `saved_slot` makes it fail.
+  - **`the_pre_key_is_lit_from_the_byte` did not test the light**: both captions are painted whatever `lit` is. It now compares every fill
+    painted inside each half across the two byte states; hard-wiring `lit` makes it fail.
+  - **This section** said "nothing is built"; it is the list above.
+  - **The card's row tip stated the old behaviour** ("taken after that track's fader and mute"), on the card that carries the pair; it now
+    says "taken where the pair below the list says".
+  - The Minor ones: `SAVE_VERSION`'s doc names what 20 is, the card's own header says a row answers and closes while the pair is a mode, a
+    `GLOBAL` row's pair is tested (and it taught the card is one row taller there), `25-the-effects` gives the `PRE` tip and separates the two
+    `PRE`/`POST` pairs, `24-the-mixer`'s saved list names the tap, and `EAR_TESTING.md` gains take 12 — the by-ear check of the round itself.
+- **The design's own measurements**: the pair's rect is `56 × ROW` at the left of `CLOSE`'s row; the second tap pair is two more
+  `MAX_DEVICES`-by-`max_block` buffers, about 32 KB at 48 kHz; a `GLOBAL` card is one row taller than a track's, which is why its rect must
+  be asked for with `candidates(...).len()`.

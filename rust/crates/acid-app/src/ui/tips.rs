@@ -115,7 +115,7 @@ catalogue! {
     MixCompAttack => Tip { title: "COMP ATTACK", what: "How fast the compressor catches a loud part: FAST catches a drum's transient and SLOW lets the front of a note through before it clamps.", shortcut: None },
     MixCompSidechain => Tip { title: "COMP SIDECHAIN", what: "Which track this compressor listens to instead of its own sound. A click opens the list of tracks; SELF is its own, and the key is lit while another track keys it.", shortcut: None },
     /// One row of the sidechain card: a track the slot can listen to.
-    SidechainSource => Tip { title: "SIDECHAIN SOURCE", what: "A track this compressor can listen to instead of its own sound. SELF is its own; any other row ducks this slot with that track's output, taken after that track's fader and mute.", shortcut: None },
+    SidechainSource => Tip { title: "SIDECHAIN SOURCE", what: "A track this compressor can listen to instead of its own sound. SELF is its own; any other row ducks this slot with that track's output, taken where the pair below the list says.", shortcut: None },
     /// The sidechain card's two mode keys: where the key is taken from the track that was picked.
     SidechainTap => Tip { title: "KEY TAP", what: "Where the key is taken from the track you picked. POST is after that track's fader, so pulling the fader down lets the duck go; PRE is before it, so the pump stays with the fader down. Either way the mute takes it away.", shortcut: None },
     MixTrackEq => Tip { title: "TRACK EQ", what: "The selected strip's own tone: LOW is a shelf under the bass, MID a bell on the boxy middle, HIGH a shelf over the bite, each 15 dB either side of flat, and ON to switch it off.", shortcut: None },

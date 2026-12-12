@@ -9,7 +9,7 @@ use acid_app::device::GlobalMix;
 use acid_app::effects::{EffectKind, Routing};
 use acid_app::state::SharedState;
 use acid_app::ui::{self, PanelState, dispatch, layout, switches};
-use common::{click, design_screen, hover, painted_text, run_frame, screen};
+use common::{click, design_screen, hover, painted_rects, painted_text, run_frame, screen};
 use eframe::egui::{Context, Event, Modifiers, Pos2};
 
 /// A press, three moved frames and a release — the harness has no drag of its own, and a relative drag needs the frames
@@ -2217,34 +2217,99 @@ fn the_card_writes_the_key_tap_and_stays_open() {
     );
     assert!(!shared.slots[0].key_pre(), "`POST` writes it back");
     assert!(panel.sidechain_picker.is_some());
-}
-
-#[test]
-fn the_pre_key_is_lit_from_the_byte() {
-    // The card paints both keys and the row's `SC` tip names the tap its byte says: one byte, read by the face with nothing beside it.
-    let ctx = Context::default();
-    let (mut panel, shared) = three_track_panel(EffectKind::Compressor);
-    shared.slots[0].set_sidechain(2);
-    shared.slots[0].set_key_pre(true);
+    // And the pair works on a `GLOBAL` row's card, which writes the **rack's** slot rather than the selected strip's: `SlotTarget::slot`
+    // is the one mapping, and this is what proves the card uses it.
     panel.sidechain_picker = Some(ui::SlotTarget {
         slot: 0,
-        global: false,
+        global: true,
     });
-    let words = painted_text(&run_frame(
+    // A `GLOBAL` row's list is every track, so its card is one row taller than a track's: the rect comes from the count the card itself
+    // draws, the way `draw` asks `candidates` for it.
+    let wide = ui::sidechain_card::candidates(
+        &panel,
+        ui::SlotTarget {
+            slot: 0,
+            global: true,
+        },
+    )
+    .len();
+    let global_rows = ui::sidechain_card::picker_rows(
+        ui::sidechain_card::picker_rect(upper_band(), 1.0, wide),
+        1.0,
+        wide,
+    );
+    common::click_in(
         &ctx,
         design_screen(),
         &mut panel,
         &shared,
-        vec![],
-    ));
-    let card: Vec<&String> = words
-        .iter()
-        .skip_while(|word| *word != "SIDECHAIN")
-        .collect();
-    assert!(card.iter().any(|word| **word == "PRE"), "{card:?}");
-    assert!(card.iter().any(|word| **word == "POST"), "{card:?}");
+        global_rows.pre.center(),
+        Modifiers::NONE,
+    );
+    assert!(
+        panel.global.slots[0].key_pre(),
+        "a `GLOBAL` row's card writes the rack's slot"
+    );
+    assert!(
+        !shared.slots[0].key_pre(),
+        "and leaves the strip's slot alone"
+    );
+}
+
+#[test]
+fn the_pre_key_is_lit_from_the_byte() {
+    // The light is a reading of the byte, so the **fill** of each half has to follow it. Both captions are painted either way, so a text
+    // assertion alone would pass with `lit` hard-wired to one answer — the lesson the tape deck's playhead test already records.
+    let ctx = Context::default();
+    let (mut panel, shared) = three_track_panel(EffectKind::Compressor);
+    shared.slots[0].set_sidechain(2);
+    panel.sidechain_picker = Some(ui::SlotTarget {
+        slot: 0,
+        global: false,
+    });
+    let rows = ui::sidechain_card::picker_rows(
+        ui::sidechain_card::picker_rect(upper_band(), 1.0, 3),
+        1.0,
+        3,
+    );
+    // Every fill painted inside a half, in paint order: a key is a face plus whatever it puts on top of it, so the whole set is what
+    // "how this key looks" means. The claim is that a half's set **changes when the byte flips** and that the two halves differ in each
+    // state — which a `lit` hard-wired to one answer cannot satisfy.
+    let face = |panel: &mut PanelState| {
+        let output = run_frame(&ctx, design_screen(), panel, &shared, vec![]);
+        let painted = painted_rects(&output);
+        let fills = |rect: eframe::egui::Rect| -> Vec<eframe::egui::Color32> {
+            painted
+                .iter()
+                .filter(|(painted, _)| painted.contains(rect.center()))
+                .map(|(_, colour)| *colour)
+                .collect()
+        };
+        (fills(rows.pre), fills(rows.post))
+    };
+    shared.slots[0].set_key_pre(true);
+    let (pre_with_pre_set, post_with_pre_set) = face(&mut panel);
+    shared.slots[0].set_key_pre(false);
+    let (pre_with_post_set, post_with_post_set) = face(&mut panel);
+    assert!(
+        !pre_with_pre_set.is_empty() && !post_with_post_set.is_empty(),
+        "both halves must be painted: {pre_with_pre_set:?} {post_with_post_set:?}"
+    );
+    assert!(
+        pre_with_pre_set != pre_with_post_set,
+        "the `PRE` half changes when the byte flips: {pre_with_pre_set:?} against {pre_with_post_set:?}"
+    );
+    assert!(
+        post_with_pre_set != post_with_post_set,
+        "and so does `POST`: {post_with_pre_set:?} against {post_with_post_set:?}"
+    );
+    assert!(
+        pre_with_pre_set != post_with_pre_set && pre_with_post_set != post_with_post_set,
+        "in each state the two halves must look different from each other, or nothing is lit"
+    );
     // The row's tip is read with the card put away: a card's shield is over the band, so nothing behind it is hovered — which is the
     // panel's own rule, not a gap in the test.
+    shared.slots[0].set_key_pre(true);
     panel.sidechain_picker = None;
     let band = ui::mixer_panel::band_rects(upper_band());
     let sc = band.columns[ui::mixer_panel::Column::Slot(0).index()][0].extras[1].center();

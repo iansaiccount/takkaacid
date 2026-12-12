@@ -191,7 +191,8 @@ compressor's gain is a state, so the engine's `clear` zeroes it rather than lett
 ### The key: `SC`
 
 The second key is a **door and a light**. A click opens a `SIDECHAIN` card listing **`SELF`** and every other track by name; a row is
-the answer — the slot is keyed by that track, the card closes, and the key's tip says `Keyed from ACID 2.`
+the answer — the slot is keyed by that track, the card closes, and the key's tip names it: `Keyed from ACID 2.`, or `Keyed from
+ACID 2, pre-fader.` once the tap is `PRE`.
 
 ![The sidechain card: SELF and the other tracks, with the one the slot listens to lit](img/sidechain-card.png)
 
@@ -210,6 +211,9 @@ the idiom the strip's own send pair uses — and the lit half is what the slot l
 A click writes the tap and **leaves the card open**, because a tap is a mode rather than the answer a row gives. `PRE` is how a kick keeps
 ducking the bass while the kick itself sits low in the mix. The **mute** takes the key away either way — `PRE` has never meant before the
 mute on this console, and a silent strip is nothing in a detector.
+
+The strip's own `PRE`/`POST` pair is the **sends'** (below, [the four sends](#the-four-sends)); the key's tap is this card's, and the two
+never move each other — a strip sending `PRE` can still be keyed `POST`, and the other way round.
 
 **A key is one audio buffer old** — around ten milliseconds at the size the app asks for — so the duck lands just behind the transient that
 caused it rather than on it, and the `FAST` attack closes the rest of the gap.

@@ -1,11 +1,13 @@
 //! The sidechain card: which track a compressor's detector listens to.
 //!
-//! It is the effect picker's shape because it is the same kind of question — a card with a title, one row per answer and one key — but the
-//! answers are **tracks**, not effects: `SELF` first (the compressor's own sound, which is the same state as the `SC` key being dark),
-//! then every other track by name. The track the card is open on is not offered: a compressor keyed to its own strip is a compressor with
-//! no key, and `SELF` already says that once.
+//! It is the effect picker's shape because it is the same kind of question — a card with a title, one row per answer — but the answers
+//! are **tracks**, not effects: `SELF` first (the compressor's own sound, which is the same state as the `SC` key being dark), then every
+//! other track by name. The track the card is open on is not offered: a compressor keyed to its own strip is a compressor with no key,
+//! and `SELF` already says that once.
 //!
-//! **It answers and closes itself**, like the device picker: a row is the answer, and the caller writes it to the slot the target names.
+//! **A row answers and closes the card**, like the device picker: the caller writes it to the slot the target names. The bottom row is
+//! two kinds of key that do not: `PRE`/`POST` is a **mode** — it writes the slot's key tap and leaves the card up, as the picker's routing
+//! key does — and `CLOSE` is the way out, with Escape and a click outside it.
 
 use eframe::egui::{self, Align2, Pos2, Rect, Ui};
 

@@ -382,6 +382,11 @@ ducker. The threshold curve, the one-block key delay and the fallback to `SELF` 
     before the console.
 11. **A saved key comes back.** Key a slot by another track, save, quit and reopen. The `SC` key is lit, the tip names the same track,
     and the sound ducks where it did. A session saved before this round opens with every slot on `SELF`, which is what it was.
+12. **The tap is yours to choose.** With the ducker working, open `SC` and click **`PRE`** — the dark half of the pair beside `CLOSE`, which
+    stays lit after the click because a tap is a mode. Now pull the **key** track's fader all the way down: the ducking must **stay**, in
+    time with a key you can no longer hear. Click `POST` again and the ducking must go with the fader, as it did in 4. Muting the key must
+    still stop the duck either way — `PRE` is before the fader, never before the mute. Save and reopen on `PRE`: the key comes back
+    pre-fader, and the row's tip says so.
 
 ## Adding or changing a take
 

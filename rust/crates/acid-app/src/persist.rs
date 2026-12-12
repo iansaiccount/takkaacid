@@ -491,6 +491,9 @@ impl SavedDevice {
 }
 
 /// The save-file format this build writes. A file without the field is version 0 and is upgraded on load.
+///
+/// **20** added a slot's key tap (`SavedSlot::key_pre`): a version-19 document has one tap, the post-fader one, and an absent field opens
+/// there. **19** added the sidechain's source; **18** the routing; **17** `sends_pre` (with `verb_pre` still read as its alias).
 pub const SAVE_VERSION: u32 = 20;
 
 /// Everything that survives a restart.
