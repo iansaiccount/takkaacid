@@ -31,13 +31,14 @@ Three tables and the files: every gesture, the factory controller map, and the w
 | click a strip | select that device for the panel |
 | drag a strip's fader | that machine's `VOLUME`; up is louder |
 | drag `PAN` | move the strip in the image; centre is unity in both channels |
-| drag `TRK1` | how much of the strip goes into its own first slot |
+| drag `TRK1` | how much of the strip goes into its own first slot — or, when that slot is inserted, its wet/dry mix |
 | drag `GLB1` | how much of it goes into the rack's shared first slot |
-| drag `TRK2` | how much of it goes into its own second slot |
+| drag `TRK2` | how much of it goes into its own second slot — or, when that slot is inserted, its wet/dry mix |
 | drag `GLB2` | how much of it goes into the rack's shared second slot |
 | click `PRE` / `POST` | where **every** send from this strip is taken: before the fader and after the mute, or after both |
 | click a slot's heading | open the picker for that row — `TRACK` for the selected strip, `GLOBAL` for the rack |
 | click a picker row | make that slot that kind, and close the card; the knob positions stay where they were |
+| click the picker's `SEND` / `INSERT` key | move that slot between the channel and beside it; the card stays open, and nothing is cut |
 | click `MUTE` | silence the strip without stopping it |
 | drag the master fader | the whole rack's output level |
 | click an `ON` key | switch that effect on or off; a reverb clears its tail, a delay fades it out |
@@ -163,13 +164,14 @@ right wall prints **`MASTER`** over its meter and its fader. The band is two eff
 ([`25-the-effects`](25-the-effects.md)).
 
 **The band's rows.** Each slot column prints `TRACK <KIND>` over `GLOBAL <KIND>`, with the selected strip's name under the track
-row's heading. Whatever kind a slot holds prints its three captions and its `ON` / `OFF` key — the delay adds **`FREE`** /
+row's heading, and an inserted slot's says so: `ACID 1 (INSERT)`. Whatever kind a slot holds prints its three captions and its `ON` / `OFF` key — the delay adds **`FREE`** /
 **`SYNC`** and **`PING`** — and the `EQ` column prints **`TRACK EQ`** and **`GLOBAL EQ`** with **`LOW`**, **`MID`**, **`HIGH`**
 and **`ON`** / **`OFF`**. Hovering a heading says what the picker behind it opens and names the kind that row holds; every
 control explains itself on hover ([`24-the-mixer`](24-the-mixer.md), [`25-the-effects`](25-the-effects.md)).
 
 **The effect picker.** `TRACK EFFECT 1` or `GLOBAL EFFECT 2` over one row per kind — `REVERB`, `DELAY`, `CHORUS`, `DRIVE`,
-`PHASER`, `CRUSH` — with the slot's current kind lit, and `CLOSE`. A row's hint names the kind and what its knobs do.
+`PHASER`, `CRUSH` — with the slot's current kind lit, then the routing key — `SEND` plain or `INSERT` lit, and no key at all on a
+`GLOBAL` row — and `CLOSE`. A row's hint names the kind and what its knobs do; the routing key's says what a click would make it.
 
 **The clipboard's notices**, in the same corridor as the name: `copied A1`, `pasted A1 into A2`, `the clipboard has no pattern`.
 

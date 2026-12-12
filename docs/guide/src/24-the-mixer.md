@@ -52,8 +52,8 @@ constant power with a 3 dB dip at centre, would quietly change the level of ever
 
 ### The four sends
 
-Each strip has **four places to send it**, and each is a knob whose send amount *is* the mix — every one of these effects
-is completely wet, so there is no dry/wet control to hunt for:
+Each strip has **four places to send it**, and each is a knob. Every one of these effects is completely wet, so in `SEND` the knob
+is how much of the strip goes into the effect — there is no dry/wet control to hunt for inside it:
 
 - **`TRK1`** feeds the strip's **own** first slot: the band's first column, track row. It belongs to that machine, and it dies
   with it.
@@ -62,6 +62,10 @@ is completely wet, so there is no dry/wet control to hunt for:
 - **`GLB2`** feeds the **one shared** second slot: the second column's global row.
 
 A caption names a **slot**, never a kind, so choosing a different effect for a slot never renames a send.
+
+`TRK1` and `TRK2` have a **second reading**: when their slot is **inserted** rather than sent, the same knob is that slot's wet/dry
+mix, and the strip's heading in the band says `(INSERT)` so you can see it. `GLB1` and `GLB2` never change — the rack's slots
+cannot be inserted ([`25-the-effects`](25-the-effects.md)).
 
 All four are taken at the **same tap**, and the pair below the send row is what decides where that is — one switch for the
 strip, because the strip has room for one. (A DAW gives each send its own; that is the wishlist's, and
@@ -129,8 +133,8 @@ fold-down costs, and it is what any console does.
 ## What is saved
 
 Every position on this face travels with the song and with a rack file: each machine's pan, its four sends, `PRE`/`POST`, its two
-slots (each kind, `ON`, three positions and two keys) and its EQ's four; and the rack's master, its two slots, its EQ and its
-shared sends' destinations.
+slots (each kind, its routing, `ON`, three positions and two keys) and its EQ's four; and the rack's master, its two slots, its EQ
+and its shared sends' destinations.
 A song written before the console existed opens with every send shut, every pan centred and the master at unity — the
 sound it had — and one written before the picker opens on a room and an echo, which is the same sound again.
 

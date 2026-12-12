@@ -106,6 +106,10 @@ gone_re '`GLB`' "the guide names a send after a kind again"
 gone_re '`GDL`' "the guide names a send after a kind again"
 gone_re '`DLY`' "the guide names a send after a kind again"
 gone_re 'PRE. is the one that keeps the strip feeding it' "the guide says PRE survives the mute again"
+# The routing changed what a send knob is. The retired claim was absolute — a knob that *is* the mix, because nothing else could be
+# — and it is replaced by two readings of one knob, so the old sentence may not come back. The new ones are pinned below.
+gone_re 'send knob \*is\* the mix' "the guide says a send knob is only ever a mix"
+gone_re 'every kind is wet: its send knob' "the guide gives a slot one reading again"
 for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RETRY' '--midi-map' \
             'Ctrl+1' 'F3' 'COLOUR' 'DUPLICATE' 'drag a cell' 'moves it in the rack' 'Ctrl+C' 'four machines' 'VINYL NOIR' \
             'every machine in the rack' 'theme is saved with the device' 'unmuted, running forwards and in tune' \
@@ -135,10 +139,15 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             'A muted strip feeds nothing' 'mute takes it away' 'every send this strip has' \
             'TRACK EQ' 'GLOBAL EQ' 'LOW' 'MID' 'HIGH' 'FDBK' 'PING' 'ECO' \
             'fades its return over a moment' 'after every return' 'A rack slot does not feed another' \
-            'SLOT 1' 'SLOT 2' 'TRACK EFFECT 1' 'The knobs stay where you are' 'The tail is cut' \
+            'SLOT 1' 'SLOT 2' 'TRACK EFFECT 1' 'The knobs stay where you are' 'A kind change cuts the tail' \
             'CHORUS' 'DRIVE' 'PHASER' 'CRUSH' 'TRK1' 'GLB1' 'TRK2' 'GLB2' 'BIAS' 'BITS' 'DEPTH' \
             'Muting a strip stops it feeding its slots; it does not empty them.' \
             'a hard-panned strip sits 6 dB lower there than it does in stereo' \
+            'SEND' 'INSERT' '(INSERT)' 'no routing key' 'folded to one channel' \
+            'after the strip'"'"'s `EQ` and before its `MUTE`' \
+            'a fader at zero is **silence**' '`ON` off is a bypass, not silence' \
+            'A routing change does not' 'two slots only ever send' \
+            'the same knob is its **wet/dry mix**' 'its routing' \
             'send shut, every pan centred and the master at unity'; do
   grep -rqF -- "$word" src || { echo "the guide never says: $word"; exit 1; }
 done
