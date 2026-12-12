@@ -1,0 +1,485 @@
+# The Inserts Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans (inline) or superpowers:subagent-driven-development.
+> Steps use `- [ ]` checkboxes.
+
+**Goal:** give an effect slot a **routing** — `SEND`, which is what every slot is today, or `INSERT`, which puts it in the channel
+after the strip's EQ and before its mute — with the strip's send knob re-read as the insert's wet/dry mix, at `SAVE_VERSION` 18.
+
+**Architecture:** `effects::Routing` is a second catalogue beside `EffectKind` (`SEND`/`INSERT`, `ALL`/`index`/`from_index`/`label`);
+`state::EffectSlot` carries it as an atomic, and `persist::SavedSlot` writes it. In the mixer a strip's two slots each get a path: a
+send (the existing one — a smoothed amount into a 100 %-wet engine whose return is summed at the master) or an insert (the engine run
+over the strip's channel after the EQ, its stereo return folded to mono, and mixed with the dry by that same knob). A routing change
+clears the engine and crossfades the two paths with one `Smooth` per slot. The rack's two slots are always `SEND`: they are fed by every
+strip's global send and have no channel. The panel chooses the routing in the picker card and prints the mode on the row's heading.
+
+**Tech Stack:** Rust 2024, `acid-core` (DSP), `acid-app` (egui 0.37 / eframe, cpal, midir, serde), `cargo test`/`clippy`/`fmt`.
+
+**Spec:** `plans/phase 13/01-inserts-and-the-mix.md` — read it first. Its approach table is the record of the player's decision (the mono
+fold, the knob as the mix, the card as the switch, a clear on a routing change) and states each cost. Where this plan is silent, that
+design's *What is left to the builder* decides.
+
+## Global Constraints
+
+- **The default console does not move.** Every slot is `SEND` at launch, so a fresh session is byte-identical in sound:
+  `the_console_still_writes_these_bytes` against `tests/fixtures/console_default.bin` stays green, untouched, in every task.
+- **A version-17 song opens with every slot sending** and sounds exactly as it did. `tests/fixtures/session_v16.json` is a real
+  version-16 document and is never regenerated; the v16 fold is not touched.
+- **`SAVE_VERSION` 18.** Every new field `#[serde(default)]`; `tests/persist.rs` pins the bytes and the migration.
+- **No allocation in the render loop.** The insert uses the engine the slot already owns; the per-sample knob buffer is laid out in
+  `Mixer::new`. `tests/no_alloc.rs` covers an inserted slot.
+- **One catalogue per kind of thing.** `Routing` is `ALL` + `index` + `from_index` + `label`, no `_` arm, no `==` on it, no positional
+  map; the strip's four send captions keep naming slots.
+- **The rack's two slots are never inserted.** They have no channel; the mixer ignores a routing byte on them and `sanitize` repairs a
+  file to `SEND`.
+- **The mode is visible.** A slot that is inserted says so on its row's heading; a knob whose meaning changes says so in its tip.
+- **Catalogue rules** (`AGENTS.md`): no font glyphs, a named `egui::Id` for every new control, every pointer-landable control has a
+  `tips::Control` entry, every new `pub fn` has a caller.
+- **Gate, every task:** `cd rust && cargo test --workspace && cargo clippy --workspace --all-targets -- -D warnings && cargo fmt --check`,
+  plus `./docs/guide/check.sh` from the root when the book moves.
+
+## Review Focus
+
+The failure modes the spec implies and no single task's tests would otherwise catch. Each has its test named in the task that owns it.
+
+1. **A version-17 song after the upgrade.** It must open with every slot sending and sound identical — Task 1's migration test and
+   Task 2's "a sent slot is byte-for-byte what the suite already pins".
+2. **The insert's place in the chain.** The fader rides it, the mute takes it, the meter sees it, and a send taken from that strip
+   carries it — Task 2.
+3. **A routing change under a ringing tail.** No ghost of the send path, no click, and the insert starts from its knobs — Task 3.
+4. **The rack's two slots.** A routing byte that must never be honoured, from the mixer and from a file — Tasks 1 and 2.
+5. **The mode at 0.65×.** The heading's marker and the card's extra key must still fit and hit — Task 4.
+
+---
+
+### Task 1: A slot's routing, and the file at 18
+
+**Why this is one task.** The catalogue, the state and the file must agree that a slot has a routing, and the change is *silent*: every
+slot is `SEND`, so nothing sounds different until Task 2 gives `INSERT` a meaning. Proving that silence is the task — the console's
+fixture and the v16 document are the evidence.
+
+**Files:**
+- Modify: `rust/crates/acid-app/src/effects.rs` (`Routing`)
+- Modify: `rust/crates/acid-app/src/state.rs` (`EffectSlot::routing`)
+- Modify: `rust/crates/acid-app/src/persist.rs` (`SAVE_VERSION` 18, `SavedSlot::routing`, the mapping, `sanitize_slot`)
+- Test: `src/effects.rs` (module tests), `tests/persist.rs`
+
+**Interfaces:**
+
+```rust
+// acid_app::effects
+pub enum Routing { Send, Insert }
+impl Routing {
+    pub const ALL: [Routing; 2];
+    pub fn index(self) -> usize;
+    pub fn from_index(index: u8) -> Routing;   // clamps past the end, like EffectKind::from_index
+    pub fn label(self) -> &'static str;        // "SEND", "INSERT"
+}
+
+// acid_app::state
+impl EffectSlot {
+    pub fn routing(&self) -> Routing;
+    pub fn set_routing(&self, routing: Routing);
+}
+
+// acid_app::persist
+pub struct SavedSlot {
+    pub kind: u8,
+    pub routing: u8,        // Routing::index, `#[serde(default)]` = 0 (SEND)
+    pub on: bool,
+    pub knobs: [f32; 3],
+    pub switches: [bool; 2],
+}
+pub const SAVE_VERSION: u32 = 18;
+```
+
+- [ ] **Step 1: Write the failing tests**
+
+In `src/effects.rs`'s tests, beside the kind catalogue's:
+
+```rust
+#[test]
+fn the_routing_catalogue_is_two_and_never_panics_on_a_byte() {
+    assert_eq!(Routing::ALL, [Routing::Send, Routing::Insert]);
+    assert_eq!(Routing::Send.label(), "SEND");
+    assert_eq!(Routing::Insert.label(), "INSERT");
+    for routing in Routing::ALL {
+        assert_eq!(Routing::from_index(routing.index() as u8), routing);
+    }
+    assert_eq!(Routing::from_index(200), Routing::Send);
+}
+```
+
+In `src/state.rs`'s tests (or beside `EffectSlot`):
+
+```rust
+#[test]
+fn a_fresh_slot_sends() {
+    // A slot nobody has touched is a send: that is the console every song was written on.
+    assert_eq!(EffectSlot::new(EffectKind::Reverb).routing(), Routing::Send);
+    assert_eq!(EffectSlot::default().routing(), Routing::Send);
+}
+```
+
+In `tests/persist.rs`:
+
+```rust
+#[test]
+fn a_v17_document_opens_with_every_slot_sending() {
+    // The routing is new at 18, and a song written at 17 never had one: it must open sending, which is what it was.
+    let mut state = SavedState::default();
+    state.devices = vec![SavedDevice::from_mirror(&state)];
+    let mut document = serde_json::to_value(&state).expect("a document");
+    document["version"] = serde_json::json!(17);
+    document["devices"][0]["mix"]["slots"][0]
+        .as_object_mut()
+        .expect("a slot")
+        .remove("routing");
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("state.json"), serde_json::to_vec(&document).unwrap()).unwrap();
+    let opened = load_or_default(dir.path());
+    for slot in opened.devices[0].mix.slots.iter().chain(&opened.global.slots) {
+        assert_eq!(slot.routing, Routing::Send.index() as u8);
+    }
+}
+
+#[test]
+fn a_wild_routing_byte_is_a_send() {
+    let mut state = SavedState::default();
+    state.devices = vec![SavedDevice::from_mirror(&state)];
+    let mut document = serde_json::to_value(&state).expect("a document");
+    document["devices"][0]["mix"]["slots"][0]["routing"] = serde_json::json!(200);
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("state.json"), serde_json::to_vec(&document).unwrap()).unwrap();
+    let opened = load_or_default(dir.path());
+    assert_eq!(opened.devices[0].mix.slots[0].routing, Routing::Send.index() as u8);
+}
+
+#[test]
+fn a_rack_slot_never_inserts() {
+    // The rack's two slots are fed by every strip's global send; they have no channel to sit in, so a file is repaired rather than
+    // honoured.
+    let mut state = SavedState::default();
+    state.devices = vec![SavedDevice::from_mirror(&state)];
+    let mut document = serde_json::to_value(&state).expect("a document");
+    document["global"]["slots"][0]["routing"] = serde_json::json!(Routing::Insert.index());
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("state.json"), serde_json::to_vec(&document).unwrap()).unwrap();
+    let opened = load_or_default(dir.path());
+    assert_eq!(opened.global.slots[0].routing, Routing::Send.index() as u8);
+    assert_eq!(opened.global.slots[1].routing, Routing::Send.index() as u8);
+}
+```
+
+- [ ] **Step 2: Run them to fail** — `cannot find enum Routing`, `no field routing`, `no method named routing`.
+
+- [ ] **Step 3: Implement**
+
+`effects::Routing` written out in full: `ALL`, `index` (position in `ALL`), `from_index` (clamped), `label`, and a `says` sentence if
+the tips need one. `EffectSlot` gains `routing: AtomicU8`, initialised to `Routing::Send.index()`, with `routing()`/`set_routing()`
+reading and writing it like `kind` does. `SAVE_VERSION` 18; `SavedSlot.routing` with `#[serde(default)]`; `saved_slot`/`apply_slot`
+carry it; `sanitize_slot` clamps it with `Routing::from_index` and, for a `GlobalMix` slot, writes `SEND` back; a `Mix`/`GlobalMix`
+default writes `SEND` on every slot, so the file is honest about the rack's two.
+
+- [ ] **Step 4: Gates as the Global Constraints, and prove the silence** — `the_console_still_writes_these_bytes` and the v16 migration
+  tests (`a_v16_song_opens_on_the_same_two_effects`, `the_slots_survive_a_round_trip`) pass with no edit to their fixtures.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add -A
+git commit -m "feat(persist): a slot's routing, at SAVE_VERSION 18"
+```
+
+---
+
+### Task 2: The insert — a slot in the channel
+
+**Why this is one task.** The inject point, the mix, the fold and the gating are one path through one function: half of them is a slot
+that sounds when it should not, or one that does not sound when it should. The flip is Task 3 because it is a *transition*, and a
+transition tested together with a steady state hides which one broke.
+
+**Files:**
+- Modify: `rust/crates/acid-app/src/audio/mixer.rs` (`StripEffect`, `render_slot`, `render_rack`'s guard)
+- Test: `tests/mixer.rs`, `tests/no_alloc.rs`
+
+**Interfaces:** internal to `audio::mixer` (no new public API). `StripEffect` grows:
+
+```rust
+struct StripEffect {
+    engine: Option<Engine>,
+    send: Smooth,          // the knob's amount — the send's level, or the insert's mix
+    mix: Vec<f32>,         // that smoother's per-sample value for this block, laid out in `Mixer::new`
+    routing_gain: Smooth,  // 1 while inserted, 0 while sent: the crossfade Task 3 ramps
+    inserting: bool,       // the routing the engine last saw
+    input: Vec<f32>, wet_l: Vec<f32>, wet_r: Vec<f32>,
+    feeding: bool, runs: usize,
+}
+```
+
+- [ ] **Step 1: Write the failing tests** (in `tests/mixer.rs`, which owns `rack_of`, `RATE`, `MAX_BLOCK`, `peak_of`)
+
+```rust
+#[test]
+fn an_inserted_slot_replaces_the_dry() {
+    // The whole point: with the fader down an inserted drive still sounds, because it is in the channel *before* the fader.
+    // A sent drive at a fader of zero is silent (its send is taken after the mute and the fader), which is the contrast.
+    let render = |routing: Routing, mix: f32, fader: f32| -> f32 {
+        let rack = rack_of(1);
+        let state = Arc::clone(&rack.devices()[0].state);
+        rack.set_transport(Transport::Playing);
+        state.volume.set(fader);
+        state.slots[0].set_kind(EffectKind::Drive);
+        state.slots[0].set_on(true);
+        state.slots[0].set_routing(routing);
+        state.sends[0].set(mix);
+        let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
+        let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
+        for _ in 0..12 {
+            mixer.render(&mut l, &mut r);
+        }
+        peak_of(&l)
+    };
+    assert!(render(Routing::Insert, 1.0, 0.0) > 0.01, "an insert before the fader sounds at a fader of zero");
+    assert_eq!(render(Routing::Send, 1.0, 0.0), 0.0, "a send after the fader does not");
+    assert!(render(Routing::Insert, 1.0, 1.0) > render(Routing::Insert, 1.0, 0.0), "and the fader rides it");
+}
+
+#[test]
+fn an_inserts_mix_is_the_send_knob() {
+    // At the left the dry is untouched; at the right the slot's processed sound replaces it.
+    let dry = /* … same rack, Drive, insert, mix 0.0, fader 1.0 … */;
+    let wet = /* … mix 1.0 … */;
+    assert!((dry - 0.1002).abs() < 0.01, "mix at the left is the dry alone: {dry}");
+    assert!((wet - dry).abs() > 0.02, "and at the right the processed sound is what is heard");
+}
+```
+
+and, in the same file, for the chain's order and the boundaries: `the_mute_takes_an_insert`, `the_insert_sits_after_the_eq` (an EQ cut
+changes the inserted output, and the dry path with it), `an_insert_is_mono` (`l == r` with a `Chorus` inserted — the fold), and
+`a_sent_slot_is_what_it_was` (a `Send` slot's block equals the same rack before this round, i.e. the existing send tests keep passing
+with the routing byte at `Send`).
+
+- [ ] **Step 2: Run them to fail** — the insert tests sound like a send (silent at a fader of zero) or fail to compile on
+  `set_routing`/`Routing`'s use in the test.
+
+- [ ] **Step 3: Implement** in `render_slot`, in this order:
+
+1. `render_mono(frame)` (as today), then the EQ (as today).
+2. **The insert pre-pass**: for each of the strip's two slots in column order, if `slot.routing() == Insert`, compute the block's
+   per-sample knob value into `effect.mix[..n]` (one `send.process` call per sample — the send path's own value), run the engine over
+   `frame[..n]`, fold `0.5 * (wet_l + wet_r)`, and mix into `frame[i]`: `frame[i] = frame[i] * (1 - mix) + wet * mix`. Skip the slot
+   when `mix == 0` and the engine is silent (`mix` 0 with a live tail keeps the engine running so its tail is there when the knob
+   returns).
+3. The per-sample loop as today — dry, mute, tap, sends — except that a slot whose routing is `Insert` is **not** fed: its
+   `effect.input[i]` stays 0 and `feeding` stays false, and in the returns loop it is not summed (it already contributed to `frame`).
+4. The returns for the `Send` slots, as today.
+
+`render_rack` is unchanged and reads no routing: the rack's slots are always sends (`filters` on `GlobalMix`'s slots never run the insert
+path — assert it with `an_inserted_rack_slot_is_ignored`, which is a test of the mixer's guard even if `sanitize` already repaired the
+file).
+
+- [ ] **Step 4: Gates**, plus `tests/no_alloc.rs` with one slot inserted and mixing (a thousand blocks, zero allocations), and the
+  existing send tests untouched.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add -A
+git commit -m "feat(mixer): a slot in the channel — an insert after the EQ, before the mute"
+```
+
+---
+
+### Task 3: The flip — no ghost, no click, and two inserts in order
+
+**Why this is one task.** Both are about a block that is not a steady state: a routing change is a transition, and two inserts are a
+sequence. The tests are about what is *not* heard (an old tail, a step at the seam) and what order is heard.
+
+**Files:**
+- Modify: `rust/crates/acid-app/src/audio/mixer.rs` (`render_slot`'s flip handling, `routing_gain`)
+- Test: `tests/mixer.rs`
+
+**Interfaces:** none public. `StripEffect::inserting: bool` is the last routing the engine saw; `routing_gain: Smooth` is the crossfade.
+
+- [ ] **Step 1: Write the failing tests**
+
+```rust
+#[test]
+fn a_routing_change_cuts_the_old_paths_tail() {
+    // A ringing send flipped into the channel must not spit its repeats into the dry path: the engine is cleared on the change, the
+    // same deliberate cut a kind change makes.
+    let rack = rack_of(1);
+    let state = Arc::clone(&rack.devices()[0].state);
+    rack.set_transport(Transport::Playing);
+    state.sends_pre.store(true, Ordering::Relaxed);
+    state.slots[1].set_kind(EffectKind::Delay);
+    state.slots[1].set_on(true);
+    state.sends[1].set(1.0);
+    state.slots[1].set_knob(1, 0.8); // a long throw
+    state.volume.set(0.0);
+    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
+    let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
+    for _ in 0..8 {
+        mixer.render(&mut l, &mut r); // build the throw
+    }
+    assert!(peak_of(&l) > 0.01, "the throw has to be ringing");
+    state.slots[1].set_routing(Routing::Insert);
+    for _ in 0..4 {
+        mixer.render(&mut l, &mut r);
+    }
+    assert!(peak_of(&l) < 0.01, "the old line must not arrive in the channel: {}", peak_of(&l));
+}
+
+#[test]
+fn a_routing_change_does_not_click() {
+    // A step at the seam is a click; a crossfade is not. The measure is the largest sample-to-sample jump in the four blocks around
+    // the flip, against the same measure a block earlier while it was steady.
+    // …render a steady chorus-inserted strip, record the steady max step, flip to Send and back, and assert the flip's steps are no
+    // larger than twice the steady one…
+}
+
+#[test]
+fn two_inserts_chain_in_column_order() {
+    // Slot 1 then slot 2, the band's left-to-right order: a drive before a crush is not the same sound as a crush before a drive.
+    // …render both orders and assert the blocks differ…
+}
+```
+
+- [ ] **Step 2: Run them to fail** — the ghost test hears the old tail (the engine is not cleared yet); the click test sees a step; the
+  chain test compares two identical blocks.
+
+- [ ] **Step 3: Implement** the routing-change handling: before the insert pre-pass, compare `slot.routing()` with `effect.inserting`
+  for each strip slot; on a difference, `engine.clear()`, set `inserting`, and start `routing_gain` walking to its new target (1 for
+  `Insert`, 0 for `Send`) over the same short ramp the mute uses. Apply `routing_gain` to the insert's mix and its complement to the
+  send's amount, so the two paths crossfade. Snap the gain when it is within a sample of its target, like the mute does, so a settled
+  slot costs no extra arithmetic.
+
+- [ ] **Step 4: Gates.**
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add -A
+git commit -m "feat(mixer): a routing change cross-fades, and the insert order is the band's"
+```
+
+---
+
+### Task 4: The face — the card's key, the heading's marker, the knob's words
+
+**Why this is one task.** The three surfaces say one thing between them: *what a slot is* (the card), *that it is inserted* (the heading),
+and *what its send knob now means* (the tip). A face that tells two of the three lies at the third.
+
+**Files:**
+- Modify: `rust/crates/acid-app/src/ui/effect_picker.rs` (the routing key, the card's height)
+- Modify: `rust/crates/acid-app/src/ui/mixer_panel.rs` (the heading's second line, the send cells' detail)
+- Modify: `rust/crates/acid-app/src/ui/tips.rs` (`Control::Routing`, and the send tips' computed line)
+- Test: `tests/mixer_live.rs`
+
+**Interfaces:**
+
+```rust
+// acid_app::ui::tips
+Control::Routing        // title "ROUTING", what "…"; the card's key
+
+// acid_app::ui::effect_picker
+// `picker_rows` gains `routing: Option<Rect>` — `None` on a `GLOBAL` target, because the rack has no channel.
+pub struct PickerRows { pub kinds: Vec<Rect>, pub routing: Option<Rect>, pub close: Rect }
+```
+
+- [ ] **Step 1: Write the failing tests** (in `tests/mixer_live.rs`, which owns `upper_band`, `design_screen`, `click_in`, `tip_at`)
+
+```rust
+#[test]
+fn the_pickers_routing_key_toggles_and_keeps_the_card_up() {
+    // A routing is a mode, not an answer: the card stays up so the player watches the row change behind it.
+    // …open the card on slot 0 of the track row, click rows.routing.expect("a track row has one"),
+    //    assert shared.slots[0].routing() == Insert and panel.effect_picker.is_some()…
+}
+
+#[test]
+fn the_global_rows_card_offers_no_routing() {
+    // The rack's two slots have no channel; the card says so by not offering the key.
+    // …open the card on a GLOBAL target, assert picker_rows(...).routing.is_none()…
+}
+
+#[test]
+fn the_heading_says_when_a_slot_is_inserted() {
+    // …set slot 0 inserted, paint a frame, assert the words contain "ACID 1 (INSERT)" and, back at Send, "ACID 1"…
+}
+
+#[test]
+fn the_send_knob_says_what_it_is_for_its_slot() {
+    // …hover TRK1 with slot 0 inserted: the tip says it is the mix; with it sent: it says it is the amount into a fully wet slot…
+}
+
+#[test]
+fn the_card_still_fits_the_smallest_window() {
+    // The card grew a row; the test that pinned its geometry at 0.65x must still hold, routing key inside the card.
+}
+```
+
+- [ ] **Step 2: Run them to fail** — no `routing` field on `PickerRows`, no tip that says "mix", no `(INSERT)` in the painted words.
+
+- [ ] **Step 3: Implement**
+
+- The card's foot gains a routing key between the kind rows and `CLOSE`: `transport::card_button(ui, "effect-picker-routing", rect,
+  routing.label(), routing == Insert)` — a `match` on the routing, not `==`; hovering it is `tips::Control::Routing` with a computed
+  line naming what it will do. A click writes `target.slot(state).set_routing(...)` and leaves `state.effect_picker` set; the card's
+  height grows by one `ROW + GAP`.
+- The heading's second line (the strip's name) gains the marker: in `Insert` it prints `format!("{name} (INSERT)")`, in `Send` just the
+  name. The global row never has one.
+- The send cells' tip detail: `TRK1`'s and `TRK2`'s computed line depends on their slot's routing — "Inserted: the mix of its first
+  slot — left is dry, right is the slot alone" or the send's sentence. `GLB1`/`GLB2` keep the send's, always.
+- `Control::Routing` is added to the tips catalogue (one row), so every pointer-landable control still has words.
+
+- [ ] **Step 4: Gates**, plus `./docs/guide/check.sh` (the book does not move yet; the check must stay green).
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add -A
+git commit -m "feat(panel): the routing is in the card, and the row says so"
+```
+
+---
+
+### Task 5: The book, the pictures, the ear and the wishlist
+
+**Files:**
+- Modify: `docs/guide/src/25-the-effects.md`, `24-the-mixer.md`, `20-reference.md`, `check.sh`, `src/img/README.md`, `EAR_TESTING.md`,
+  `plans/future/wishlist.md`
+- Create: the picker card retaken (`docs/guide/src/img/effect-picker.png`), and the band with a track slot inserted
+  (`docs/guide/src/img/mixer.png` retaken, or a crop of the inserted row)
+
+- [ ] **Step 1: The routing section** in `25-the-effects.md`: what an insert is (in the channel, after the EQ, before the mute), what it
+  costs (the return is folded to mono — a chorus or phaser inserted is not wide, and that is what sends are for), that the send knob is
+  the mix when inserted, that the rack's two slots cannot insert, and that a routing change cuts the tail it was holding.
+- [ ] **Step 2: The neighbours** — `24-the-mixer.md`'s send section says what `TRK1`/`TRK2` mean when their slot is inserted;
+  `20-reference.md`'s card words gain `SEND`/`INSERT` and the heading's marker; `24`'s "what is saved" gains the routing.
+- [ ] **Step 3: The pins** in `check.sh`: `INSERT`, `SEND`, the heading marker's shape, the sentence about the mono fold, and a
+  `gone_re` for the retired claim (`a slot is always a send` and its phrasing).
+- [ ] **Step 4: The pictures** the way `AGENTS.md` says — a fresh `TAKKA_ACID_DATA_DIR`, a display whose `getdisplaygeometry` is
+  2000 × 1400 or more, `getwindowgeometry` 1960 × 1340, the pointer parked away. The picker card retaken with its routing key; the band
+  with a track slot inserted and its heading marked.
+- [ ] **Step 5: The ear** in `EAR_TESTING.md`: an inserted `DRIVE` at mix 1 with the fader down (the dirt alone), the fader riding it,
+  mix at the left (the dry, untouched), the mute taking it, and a `CHORUS` inserted sounding narrower than the same chorus sent.
+- [ ] **Step 6: The wishlist** — **inserts leave**; **a stereo strip** arrives (what it would move: mute, meter, pan, tap, all four
+  sends, and a mono-in engine per send that would have to fold a stereo tap); **a mix knob per slot** leaves, recorded as answered by the
+  send knob's second reading.
+- [ ] **Step 7: Gates and commit**
+
+```bash
+git add -A
+git commit -m "docs(guide): the inserts — a slot in the channel, and the send knob as its mix"
+```
+
+---
+
+## Progress
+
+- **The design is approved** (`01-inserts-and-the-mix.md`, 2026-12-11). The player picked the mono fold, the send knob as the mix and
+  the card as the switch ("Go with your pick"), after a send at maximum left the dry audible under a drive.
+- **Nothing is built.** The branch is `phase-13-inserts`, cut from `phase-12-picker` (which is itself stacked on
+  `phase-11-effects` — the picker's PR #31 is open against it), so this round's PR is stacked on the picker's.
