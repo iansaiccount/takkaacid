@@ -8,6 +8,9 @@ today's code would have to move for it.
 `plans/phase 13/` still says why an insert folds to mono, `plans/phase 14/03-the-keys-tap.md` still says why the key's tap belongs to the
 listener. What is below is what is left, in rough order of what a round would cost.
 
+**And one has left for a plan rather than for shipping** — the sampler is `plans/phase 15/` now, which is what "leaves" means for an entry
+that earned its round.
+
 ## The next round, most likely
 
 ### The master's clip light, and a master volume that survives a load
@@ -102,27 +105,6 @@ with it. `cc::mapped()` and `mapping_lines()` generate the help card from that p
 number yet.
 
 ## The machine
-
-### A third device type — the sampler
-
-`device::DeviceKind` is a two-entry catalogue (`ACID`, `DRUMS`) with an exhaustive `match`, on purpose: adding a variant fails to compile
-wherever a decision is owed. The drum machine was the first second type, and it landed as `audio::renderer::Machine` — an enum inside
-`AudioRenderer`, one arm per kind — rather than as the `Box<dyn Voice>` trait object this entry used to imagine: two kinds of machine are an
-enum with every arm written out, and a trait object earns its place at the third, when the arms stop fitting on a screen. When that third kind
-arrives, the trait is the shape to reach for, and the enum stays as the front door that says which one. Note where it lives: not on
-`device::Device` (`state`, `bank`, `inputs`, `number`, `name`, `scheme`) but in `audio::renderer::AudioRenderer`, one per mixer slot, built
-from the `kind` the device's `SharedState` carries.
-
-A **sampler** is the kind that would earn it: recorded sound, pitched from the keyboard, under the same sequencer, transport and rack.
-
-**Why not now.** It is the trait object built for the first time, and it is the first thing in the project that has to read a file the player
-chooses and hold it in memory while the audio thread reads it.
-
-**What would have to move.** The audio callback allocates nothing and holds no locks (`tests/no_alloc.rs` is the gate), so a sample cannot be
-loaded on the audio path: it arrives as an `Arc` swapped in through an `ArcSwap`, decoded off-thread, with a rule for when a half-loaded
-sample is allowed to sound — not at all, or the previous one until the new one is whole. Memory is the other half: a bank of samples is the
-first thing here that can exhaust a machine, so the count and the length need limits the way devices do. Decoding is a new dependency in
-`acid-core`'s clean dependency graph, which is a decision about where the sampler lives, not a detail of its implementation.
 
 ### A rate change must not undo the player's mutes
 

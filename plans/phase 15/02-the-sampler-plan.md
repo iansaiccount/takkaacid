@@ -1,0 +1,513 @@
+# The Sampler — Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans (inline) or superpowers:subagent-driven-development.
+> Steps use `- [ ]` checkboxes.
+
+**Goal:** a third device kind, `SAMPLER` — a polyphonic, multisampled, *pitched* machine with the 303's tone section in front of a sample
+reader, two routable LFOs, a patch box of sixteen factory patches, `SAVE_VERSION` 21, and the sample-identity seam that lets phase two load
+the player's own WAVs without rewriting any of it.
+
+**Architecture:** `acid-core/src/voice.rs` gains a private `Source` enum so one `Voice` can be fed by the 303's `Oscillator` or by a sample
+reader — the tone stage (envelope-modulated filter, accent pulse, glide, velocity, tuning) stays single-copy. `acid-core/src/sampler.rs`
+owns a ten-voice `SamplerMachine` (a `Performer` like `DrumMachine`) driven by the same `Sequencer`, with stealing, and an `Lfo` module.
+`acid-app` owns the device: `DeviceKind::Sampler`, a `Machine::Sampler` arm whose patch is an `Arc<CompiledPatch>` published through an
+`ArcSwap` the way a kit is, `main` compiling patches wherever it already decodes kits, an eight-slot note set per device so the keyboard can
+play chords, and a face whose LFO row sits in the band the 303 gives its performance row.
+
+**Tech Stack:** Rust 2024, `acid-core` (DSP, no dependencies beyond `std`), `acid-app` (egui 0.37 / eframe, cpal, midir, serde,
+`arc-swap`), `cargo test`/`clippy`/`fmt`.
+
+**Spec:** `plans/phase 15/01-the-sampler.md` — read it first. Its approach tables are the record of the player's calls (zones are a pure
+sample map, the knobs are the machine's, the sampler is polyphonic), its `## The how` is what this plan implements, and its
+`## The seam phase two uses` is why four of the fields below exist now rather than later.
+
+**Base:** `main` via `phase-14-compressor` (PR #34, open). Cut this phase's branch `phase-15-sampler` from it; when #34 merges, rebase and
+retarget the PR to `main`.
+
+## Global Constraints
+
+- **The 303 does not move.** After Task 1, the acid's engine renders exactly what it rendered before. `tests/voice_*.rs`, `tests/accent.rs`,
+  `tests/gain_staging.rs` and `tests/waveform.rs` are the net and must pass **unmodified**; if a test needs editing, the refactor is wrong,
+  not the test.
+- **The default console's bytes do not move.** `the_console_still_writes_these_bytes` and `tests/fixtures/console_default.bin` stay
+  byte-identical; `tests/fixtures/session_v16.json` is never regenerated.
+- **`SAVE_VERSION` 21.** Every new field `#[serde(default)]`, so a version-20 document opens with every sampler on the first factory patch
+  and both LFOs flat. `tests/persist.rs` pins the bytes and the migration.
+- **No allocation, no lock on the audio path.** A patch resolves where it is published; the audio thread reads `Arc`s and walks samples.
+  `tests/no_alloc.rs` gains a sampler window (a patch playing, both LFOs moving, a key held).
+- **One catalogue per kind of control.** `DeviceKind`, `SamplerKnob`, `Lfo::Shape`, `Lfo::Dest` each have `ALL` and an index *derived*
+  from it; every `match` on them is written out (no `_` arm), and no `==` on one. `Knob::ALL` remains the acid's and is not reused.
+- **A `tips::Control` for every pointer-landable control** the face adds, each with a named `egui::Id`; no font glyphs.
+- **The save file is a contract**: the sixteen factory patches are *code* (`include_bytes!`), so a session stores a patch **name**; the
+  player's own zones (phase two) are the only sample data a file ever carries, and `SavedSampler.zones` exists from Task 6 to carry them.
+- **Panel behaviour is tested through `draw_panel`** in `tests/*_live.rs`, with the harness in `tests/common/mod.rs` — no second geometry.
+- **Gate, every task:** `cd rust && cargo test --workspace && cargo clippy --workspace --all-targets -- -D warnings && cargo fmt --check`,
+  plus `./docs/guide/check.sh` from the root when the book moves.
+
+## Review Focus
+
+The failure modes this phase implies, each with the test that owns it, in the task below.
+
+1. **The 303 sounds different after the refactor.** The single riskiest change: `Voice` gains a source. Task 1 — the nine existing
+   `voice_*`/`accent`/`gain_staging` tests unmodified, plus `an_oscillator_voice_is_the_303_still`.
+2. **A freshly added sampler is silent.** Nothing compiles its patch, or compiles it at the wrong rate. Task 5 —
+   `a_sampler_device_is_audible_the_block_it_is_added`, `a_rate_change_recompiles_the_patch`.
+3. **An allocation appears on the audio path.** A patch compiled lazily, an `Arc` cloned per block, a `Vec` for the voices. Task 5 —
+   `a_sampler_in_the_rack_allocates_nothing`.
+4. **Polyphony that leaks or never steals.** A pad's release eating all ten voices, or a chord stealing the note being played. Task 3 —
+   `ten_voices_steal_the_quietest`, `a_release_does_not_eat_the_pool`.
+5. **`slide` on a sampler that clicks or does nothing.** The 303's glide is the seam; a sample source must glide by ratio. Task 1 and Task 3
+   — `a_sample_voice_glides_between_notes`, `a_slide_step_glides_the_ratio`.
+6. **An old file turning into a sampler.** A version-20 document must open as it was. Task 6 — `a_v20_document_opens_with_no_samplers`.
+7. **The face at 0.65×.** Eight cells in the performance band, the seven knobs, the patch heading. Task 7 —
+   `the_sampler_face_fits_the_smallest_window`.
+
+---
+
+### Task 1: `Voice` gains a source — the seam
+
+**Files:**
+- Modify: `rust/crates/acid-core/src/voice.rs`
+- Test: `rust/crates/acid-core/src/voice.rs`'s `mod tests`, and `rust/crates/acid-core/tests/voice_source.rs` (new)
+
+**Interfaces:**
+- Consumes: `Oscillator`, `Envelope`, `MultimodeFilter`, `param::{cutoff_hz, env_mod, decay_seconds, accent_amount}` as they are.
+- Produces: `Voice::oscillator(sample_rate: f32) -> Voice`; `Voice::sample(sample_rate: f32, sample: Arc<[f32]>, root_hz: f32) -> Voice`;
+  `Voice::note_on(&mut self, hz: f32, velocity: f32, accent: bool)`; `Voice::release(&mut self)`; `Voice::render(&mut self, out: &mut [f32])`;
+  `Voice::is_idle(&self) -> bool`; `Voice::level(&self) -> f32`; `Voice::age(&mut self) -> u64` (**not** in `Envelope`). The old
+  `Voice::new` keeps its signature as `Voice::oscillator`'s alias only if every caller is in the same crate — otherwise it becomes
+  `oscillator` everywhere.
+
+**Steps:**
+
+- [ ] **Step 1: Write the failing test** — `acid-core/tests/voice_source.rs`:
+
+```rust
+// A sample source is pitched by the note against its root, and follows the same tone stage as the oscillator.
+#[test]
+fn a_sample_voice_plays_the_note_its_root_is_tuned_to() {
+    // A 1 kHz sine at 48 kHz, one second, its root at A4 (440 Hz).
+    let sample: Arc<[f32]> = sine(1000.0, 48_000.0, 1.0).into();
+    let mut voice = Voice::sample(48_000.0, Arc::clone(&sample), 440.0);
+    voice.note_on(440.0, 1.0, false);           // unity ratio: the file as recorded
+    // …render one block and assert the output's dominant frequency is the file's (1 kHz), within a few Hz.
+}
+
+#[test]
+fn a_sample_voice_glides_between_notes() {
+    // The 303's glide is the seam: ratio follows `hz / root_hz`, and `slide` moves it over the glide time.
+    // Assert the measured frequency moves monotonically from the first note's to the second's across a glide.
+}
+
+#[test]
+fn an_oscillator_voice_is_the_303_still() {
+    // The refactor's own guard: a fresh oscillator voice at 55 Hz, accent off, renders the same first 64 samples as the
+    // committed expectation (captured from the pre-refactor build in the same commit, as a byte slice in the test file).
+}
+```
+
+- [ ] **Step 2: Run it and watch it fail** — `cd rust && cargo test -p acid-core --test voice_source`
+  Expected: FAIL to compile, `no function or associated item named 'sample'`.
+
+- [ ] **Step 3: Implement** — in `voice.rs`, replace the `oscillator: Oscillator` field with
+  `source: Source` where `enum Source { Oscillator(Oscillator), Sample { sample: Arc<[f32]>, position: f32, ratio: f32, root_hz: f32 } }`,
+  keep every other field, and give the render loop one arm per source (the oscillator's existing code moves verbatim into its arm). A sample
+  is read with **linear interpolation** at `position`, advanced by `ratio` per sample, and wraps at its loop region when it has one. Add
+  `age` (a monotonic `u64` set on `note_on`) and `level()` (the amp envelope's value). `Engine` calls `Voice::oscillator`.
+
+- [ ] **Step 4: Run the tests and make them pass** — `cargo test -p acid-core`
+  Expected: PASS, and **the nine existing voice tests untouched**.
+
+- [ ] **Step 5: Gates and commit**
+
+```bash
+cd rust && cargo test --workspace && cargo clippy --workspace --all-targets -- -D warnings && cargo fmt --check
+cd .. && ./docs/guide/check.sh
+git add -A && git commit -m "feat(core): a voice can be fed by a sample, and the 303 does not hear it"
+```
+
+---
+
+### Task 2: The LFO
+
+**Files:**
+- Create: `rust/crates/acid-core/src/lfo.rs`
+- Modify: `rust/crates/acid-core/src/lib.rs` (`pub mod lfo;`)
+- Test: `rust/crates/acid-core/tests/lfo.rs`
+
+**Interfaces:**
+- Consumes: `param::lfo_rate_hz(k: f32) -> f32` (already exists).
+- Produces: `lfo::Shape { Sine, Triangle, Square, Saw }` with `ALL: [Shape; 4]` and a derived `index()`;
+  `lfo::Dest { Pitch, Cutoff, Amp, Pan }` with `ALL: [Dest; 4]`, `index()`, and `amount(knob: f32) -> f32` (the per-destination depth law);
+  `lfo::Lfo::new(sample_rate: f32)`; `set(rate_knob: f32, shape: Shape, dest: Dest, depth: f32)`; `advance(&mut self, out: &mut [f32])`;
+  `value(&self) -> f32` in `-1.0..=1.0`.
+
+**Steps:**
+
+- [ ] **Step 1: Write the failing test** — `acid-core/tests/lfo.rs`:
+
+```rust
+#[test]
+fn every_shape_stays_inside_its_range() {
+    // Each shape over ten seconds at full depth: min >= -1.0, max <= 1.0, and a sine crosses zero twice per cycle.
+}
+
+#[test]
+fn the_rate_is_the_one_the_chorus_uses() {
+    // The same `param::lfo_rate_hz` the chorus and phaser share: a rate knob of 0.0 is LFO_MIN_HZ, 1.0 is LFO_MAX_HZ.
+}
+
+#[test]
+fn the_destination_sets_the_depth_law() {
+    // `Dest::Pitch.amount(1.0) == 12.0` semitones, `Cutoff` 4 octaves, `Amp` 0.5, `Pan` 1.0 — the four numbers the design names.
+}
+```
+
+- [ ] **Step 2: Run it and watch it fail** — `cargo test -p acid-core --test lfo` (expected: no module).
+
+- [ ] **Step 3: Implement** — a normalised phase `0.0..1.0` advanced by `rate / sample_rate` per sample, `shape` mapped from the phase, and
+  `advance` writing one value per output sample (the machine multiplies it by the destination's law). No allocation, no branches per sample
+  beyond the shape match — which is a `match` written out in full.
+
+- [ ] **Step 4: Run and make green** — `cargo test -p acid-core --test lfo`.
+
+- [ ] **Step 5: Gates and commit** — as Task 1, message `feat(core): a general lfo, with four shapes and four destinations`.
+
+---
+
+### Task 3: `SamplerMachine` and `Sampler` — polyphony, zones, stealing
+
+**Files:**
+- Create: `rust/crates/acid-core/src/sampler.rs`
+- Modify: `rust/crates/acid-core/src/lib.rs`
+- Test: `rust/crates/acid-core/tests/sampler.rs`
+
+**Interfaces:**
+- Consumes: `Voice` (Task 1), `Lfo` (Task 2), `sequencer::{Performer, Sequencer}`, `pitch::step_hz`.
+- Produces: `sampler::Zone { sample: Arc<[f32]>, root_hz: f32, key_low: u8, key_high: u8, level: f32, looped: bool }`;
+  `sampler::Patch { name: &'static str, zones: Vec<Zone>, launch: [f32; 6] }`;
+  `sampler::Sampler::new(sample_rate: f32, patch: Arc<Patch>)`; `set_patch(&mut self, patch: Arc<Patch>)`; `set_params(&mut self, tone: [f32; 6], lfos: [LfoSetting; 2], zone: u8)`;
+  `Sampler::note_on(&mut self, midi: u8, velocity: f32)`; `note_off(&mut self, midi: u8)`; and `impl Performer for Sampler`.
+  `const VOICES: usize = 10;`
+
+**Steps:**
+
+- [ ] **Step 1: Write the failing tests** — `acid-core/tests/sampler.rs`, each with a two-zone patch built in the test (a 440 Hz sine
+  zoned C3–B3 rooted at C3, a 880 Hz sine zoned C4–B4 rooted at C4):
+
+```rust
+#[test]
+fn a_note_plays_the_zone_its_key_falls_in() {
+    // Play C#3 and C#4; the first is the low zone's sample at its ratio, the second the high zone's. Measured dominant frequency.
+}
+
+#[test]
+fn ten_voices_steal_the_quietest() {
+    // Eleven notes held: the eleventh takes the voice whose envelope is lowest, and the loudest ten are still audible.
+}
+
+#[test]
+fn a_release_does_not_eat_the_pool() {
+    // Ten notes, all released, two blocks of release: the pool's idle count returns to ten and nothing is left gated.
+}
+
+#[test]
+fn a_slide_step_glides_the_ratio() {
+    // Two steps with `slide` on the second: the output's frequency moves monotonically between them.
+}
+
+#[test]
+fn the_two_lfos_reach_their_destinations() {
+    // LFO 0 → cutoff at full depth: a bright sample's high-frequency energy swings at the LFO's rate.
+    // LFO 1 → amp at full depth: the output's envelope swings at the LFO's rate.
+}
+
+#[test]
+fn a_sequenced_step_takes_a_voice_and_the_last_one_releases() {
+    // A sixteen-step line with a long release: every step sounds, and the voice count stays at `VOICES`.
+}
+```
+
+- [ ] **Step 2: Run them and watch them fail** — `cargo test -p acid-core --test sampler`.
+
+- [ ] **Step 3: Implement** — `Sampler` = `Sequencer` + `SamplerMachine { voices: [Voice; VOICES], notes: [Option<u8>; VOICES], ages: [u64; VOICES], next_age: u64, lfos: [Lfo; 2], settings }`.
+  `note_on` allocates (free voice → same note → lowest `level()` → oldest `age`), computes `hz = midi_to_hz(midi)` and calls `Voice::note_on`
+  with the zone's `root_hz`, and the zone's `level`. `Performer::step` reads the step's pitch/octave/velocity/accent/slide, calls `note_on`
+  for the previous note's `note_off` first unless the step slides, and `release` releases the sequence's note. `render` sums the voices and
+  applies both LFOs to their destinations (pitch → the voice's ratio before `render`, cutoff → the filter's cutoff, amp → the sum, pan is the
+  app's job and stays `Dest::Pan` only on the sampler's stereo path — in `acid-core` the sampler is mono like every machine and `Pan` is
+  applied by the mixer, so **`Dest::Pan` is a no-op in this task and is wired in Task 5**; record that in the plan's Progress).
+  A patch with a zone whose range the note misses is silent, not an error.
+
+- [ ] **Step 4: Run and make green** — `cargo test -p acid-core --test sampler && cargo test -p acid-core`.
+
+- [ ] **Step 5: Gates and commit** — message `feat(core): a ten-voice sampler, with zones, stealing and two lfos`.
+
+---
+
+### Task 4: The note set — a device can hold a chord
+
+**Files:**
+- Modify: `rust/crates/acid-app/src/state.rs` (the note/gate pair), `rust/crates/acid-app/src/audio/renderer.rs`
+  (`midi_gate_on` and the acid-only note path), `rust/crates/acid-app/src/main.rs` or wherever the MIDI handler writes the note
+- Test: `rust/crates/acid-app/tests/state_live.rs` (or the nearest existing home), `rust/crates/acid-app/tests/mixer.rs`
+
+**Interfaces:**
+- Consumes: nothing from Task 3 (the machine is independent).
+- Produces: `state::Notes` — eight slots, each an `AtomicU8` note number plus `0xFF` for empty, with `press(&self, midi: u8)`,
+  `release(&self, midi: u8)`, `last(&self) -> Option<u8>`, `iter(&self) -> impl Iterator<Item = u8>`, and a `version(&self) -> u32` bumped on
+  every change so a block that changes nothing costs one load. `SharedState::notes: Notes`; the old `note`/`gate` fields go.
+
+**Steps:**
+
+- [ ] **Step 1: Write the failing tests**
+
+```rust
+// state.rs's tests
+#[test]
+fn the_last_note_wins_and_a_release_frees_its_slot() { /* press 60, 64, release 64 → last is 60, iter is [60] */ }
+
+// tests/mixer.rs
+#[test]
+fn the_303_plays_the_last_note_of_a_chord() {
+    // Two notes pressed in one block: the acid's engine sounds the newer, which is exactly the behaviour the old pair had.
+}
+```
+
+- [ ] **Step 2: Run them and watch them fail.**
+
+- [ ] **Step 3: Implement** — `Notes` in `state.rs` (eight slots; a ninth press replaces the oldest slot; `release` clears its slot);
+  `SharedState` holds one; the MIDI handler writes `press`/`release` instead of the pair; `AudioRenderer` reads
+  `last()` for a machine that is not polyphonic and `iter()` for one that is (a `Machine::accepts_chords(&self) -> bool`, `false` for
+  `Acid` and `Drums`, `true` for `Sampler`), calling `note_on`/`note_off` per note. The 303's behaviour must be indistinguishable: same note,
+  same block, same gate.
+
+- [ ] **Step 4: Run and make green** — `cargo test -p acid-app --test mixer --test state_live --test keys_live`.
+
+- [ ] **Step 5: Gates and commit** — message `feat(panel): a device can hold eight notes, and the 303 still takes the last`.
+
+---
+
+### Task 5: The third kind, and a patch on the audio path
+
+**Files:**
+- Modify: `rust/crates/acid-app/src/device.rs` (`DeviceKind`), `rust/crates/acid-app/src/audio/renderer.rs` (`Machine`, every arm),
+  `rust/crates/acid-app/src/state.rs` (`adopt_patch`), `rust/crates/acid-app/src/main.rs` (compile a patch on add, on pick, on rate change)
+- Create: `rust/crates/acid-app/src/sampler_patches.rs` (the pool table and one `SAMPLER INIT` patch in this task; the sixteen arrive in Task 8)
+- Test: `rust/crates/acid-app/tests/mixer.rs`, `rust/crates/acid-app/tests/no_alloc.rs`, `rust/crates/acid-app/tests/devices_live.rs`
+
+**Interfaces:**
+- Consumes: `sampler::{Sampler, Patch, Zone}` (Task 3), `Notes` (Task 4), `wav::decode`, `state::adopt_kit`'s shape.
+- Produces: `DeviceKind::Sampler` (with `name()`, `ALL`, `default_name`, `every match` written out); `Machine::Sampler { sampler, patch: Arc<Patch> }`;
+  `sampler_patches::compile(patch: &Patch, rate: f32) -> Arc<Patch>` (bundled bytes → `Arc<[f32]>` per zone) and
+  `sampler_patches::first_patch(rate: f32) -> Arc<Patch>`; `SharedState::adopt_patch(patch: Arc<Patch>)` over an `ArcSwap`.
+
+**Steps:**
+
+- [ ] **Step 1: Write the failing tests**
+
+```rust
+// tests/mixer.rs
+#[test]
+fn a_sampler_device_is_audible_the_block_it_is_added() {
+    // A rack with one sampler, its `INIT` patch, a note pressed: the master peak is above zero on the next block, with no patch
+    // compiled by the test itself.
+}
+
+#[test]
+fn a_rate_change_recompiles_the_patch() {
+    // The path `main` uses for kits, called for a sampler: the sample's length changes and the pitch does not.
+}
+
+// tests/no_alloc.rs
+#[test] // a window inside `the_audio_path_never_allocates`, the pattern the file already uses
+fn a_sampler_in_the_rack_allocates_nothing() {
+    // One sampler device, a note held, both LFOs at full depth and an LFO on cutoff: 1,000 blocks, zero allocations.
+}
+```
+
+- [ ] **Step 2: Run and watch them fail** — expected: no `DeviceKind::Sampler`.
+
+- [ ] **Step 3: Implement** — the catalogue variant (the compiler names every match site: `device.rs`'s `name`/`ALL`/`default_name`,
+  `audio/renderer.rs`'s seven `Machine` matches, `persist`'s kind round trip, `ui`'s face dispatch, `midi`'s channel filter);
+  `Machine::Sampler { sampler, patch }` with the refcount-compare-before-`set_patch` idiom `Machine::Drums` uses for a kit; `adopt_patch`
+  cloning `adopt_kit`'s shape; `main`'s add/pick/rate-change arms compiling through `sampler_patches::compile`; and **`Dest::Pan`** wired
+  here, in `render_slot`'s pan stage, as the one destination the core cannot apply.
+
+- [ ] **Step 4: Run and make green** — `cargo test --workspace`.
+
+- [ ] **Step 5: Gates and commit** — message `feat(device): the sampler, a third kind that is audible on its first block`.
+
+---
+
+### Task 6: The file at 21
+
+**Files:**
+- Modify: `rust/crates/acid-app/src/persist.rs` (`SavedDevice`, `SAVE_VERSION`, `saved_device_from`, `apply`, `sanitize`)
+- Test: `rust/crates/acid-app/tests/persist.rs`, `rust/crates/acid-app/tests/rack_recall.rs`
+
+**Interfaces:**
+- Consumes: the patch names from Task 5.
+- Produces: `SavedSampler { patch: Option<String>, zone: u8, tone: [f32; 6], lfos: [SavedLfo; 2], zones: Vec<SavedZone> }` with
+  `SavedLfo { rate: f32, shape: u8, dest: u8, depth: f32 }` and `SavedZone { source: String, root: u8, low: u8, high: u8, level: f32 }`, all
+  `#[serde(default)]`; `SAVE_VERSION = 21`; the version pin renamed `the_save_version_is_pinned_at_twenty_one`.
+
+**Steps:**
+
+- [ ] **Step 1: Write the failing tests**
+
+```rust
+#[test]
+fn a_v20_document_opens_with_no_samplers() { /* a v20 file with two acids opens as it was: no sampler fields, no panic */ }
+
+#[test]
+fn a_sampler_survives_a_round_trip() {
+    // patch "CHOIR AHH", zone 2, a non-flat tone, LFO 1 on amp at 0.7: all back on load, and the LFO's shape/dest are the same variants.
+}
+
+#[test]
+fn a_patch_name_nobody_ships_opens_the_first() { /* sanitize repairs the name and reports nothing, as a missing kit does */ }
+
+#[test]
+fn a_zone_index_past_the_patch_is_clamped() { /* zone 7 into a two-zone patch opens on the last zone */ }
+```
+
+- [ ] **Step 2: Run and watch them fail.**
+
+- [ ] **Step 3: Implement** — the struct and the bump; `saved_device_from` reads the `SharedState`'s patch name (a `name` on `Patch`), zone,
+  tone and LFOs; the load path publishes through `adopt_patch` **after** `sanitize` has resolved the name, and clamps `zone`; every
+  `SavedDevice` literal in the tests gains `sampler: SavedSampler::default()`.
+
+- [ ] **Step 4: Run and make green** — `cargo test -p acid-app --test persist --test rack_recall`.
+
+- [ ] **Step 5: Gates and commit** — message `feat(persist): a sampler's patch, tone and lfos, at SAVE_VERSION 21`.
+
+---
+
+### Task 7: The face
+
+**Files:**
+- Create: `rust/crates/acid-app/src/ui/sampler_panel.rs`
+- Modify: `rust/crates/acid-app/src/ui/mod.rs` (dispatch by `showing_kind`), `rust/crates/acid-app/src/ui/tips.rs`
+  (`SamplerKnob`-driven entries, `SamplerLfoDest`, `SamplerLfoShape`, `SamplerPatch`), `rust/crates/acid-app/src/ui/perm`/`knobs` as the
+  existing rows require
+- Test: `rust/crates/acid-app/tests/sampler_live.rs`
+
+**Interfaces:**
+- Consumes: `SamplerKnob` (a new seven-variant catalogue in `ui/knobs.rs` or a `sampler_panel` module of its own), `Lfo::{Shape, Dest}`,
+  `sampler_patches`' names.
+- Produces: `sampler_panel::draw(ui, state, shared, rects, scale, palette)`; `sampler_panel::patch_card` (the sixteen as rows, the current
+  one lit); `tips::Control::{SamplerKnob(Knob), SamplerLfoDest, SamplerLfoShape, SamplerPatch}`.
+
+**Steps:**
+
+- [ ] **Step 1: Write the failing tests** — `tests/sampler_live.rs`, with the `tests/common` harness:
+
+```rust
+#[test]
+fn the_seven_sampler_knobs_write_their_atomics() { /* drag each cell; assert the matching SharedState cell moved */ }
+
+#[test]
+fn the_lfo_row_writes_shape_and_destination() {
+    // Click cell 3 of LFO 0 twice: dest cycles PITCH → CUTOFF → AMP → PAN → PITCH, and the saved byte follows.
+}
+
+#[test]
+fn the_patch_heading_opens_the_sixteen() { /* click the heading, assert sixteen rows painted and the current one lit */ }
+
+#[test]
+fn picking_a_patch_writes_its_launch_and_keeps_the_lfos() {
+    // Choose a patch whose launch differs; the six tone cells move to it, the two LFOs and `volume` do not.
+}
+
+#[test]
+fn the_sampler_face_fits_the_smallest_window() {
+    // At 0.65×: the seven knobs, eight LFO cells and the heading all inside the panel, and the eight cells do not overlap.
+}
+```
+
+- [ ] **Step 2: Run them and watch them fail.**
+
+- [ ] **Step 3: Implement** — the face draws the seven knob cells (one per `SamplerKnob`, with `ZONE` stepping through the patch's zones as
+  it turns), the eight LFO cells in the `perform` band (`DEST` key, `RATE` knob, `SHAPE` key, `DEPTH` knob per LFO), the step row and the
+  switch row as the acid's, the patch name as the heading, and the patch card over the band the way `effect_picker` does it. Every control
+  gets a named id built from its catalogue index, never a literal.
+
+- [ ] **Step 4: Run and make green** — `cargo test -p acid-app --test sampler_live --test modal_live`.
+
+- [ ] **Step 5: Gates and commit** — message `feat(panel): the sampler's face, its lfo row and its patch card`.
+
+---
+
+### Task 8: The pool and the sixteen patches
+
+**Files:**
+- Modify: `rust/crates/acid-app/src/sampler_patches.rs`, `rust/crates/acid-app/kits/…` (a `samples/` directory), `refresh.py`, `CREDITS.md`
+- Test: `rust/crates/acid-app/tests/sampler_patches.rs`
+
+**Interfaces:**
+- Consumes: `Patch`, `Zone`, `SampleSource` (Tasks 3 and 5).
+- Produces: `sampler_patches::POOL: [PoolEntry; 8]` and `sampler_patches::PATCHES: [Patch; 16]`, each with a `&'static str` name, and
+  `first_patch(rate)` returning `SAMPLER INIT`.
+
+**Steps:**
+
+- [ ] **Step 1: Write the failing tests**
+
+```rust
+#[test]
+fn every_patch_covers_the_keyboard_without_a_gap() {
+    // For all sixteen: sorted zones' ranges are contiguous and reach low to high; no zone is empty (level > 0, root inside its range).
+}
+
+#[test]
+fn every_bundled_sample_decodes() {
+    // Each pool entry's bytes decode at 48 kHz to a non-empty `Arc<[f32]>` whose peak is above -40 dBFS.
+}
+
+#[test]
+fn the_pool_fits_its_budget() {
+    // The sum of `POOL`'s embedded bytes is under six megabytes, and no sample is longer than three seconds.
+}
+
+#[test]
+fn the_sixteen_are_named_and_distinct() { /* names are ASCII, distinct, and the first is `SAMPLER INIT` */ }
+```
+
+- [ ] **Step 2: Run and watch them fail.**
+
+- [ ] **Step 3: Implement** — fetch and shape the eight instruments with `refresh.py` (mono, 48 kHz, one velocity, trimmed, looped where
+  the design says), write the `include_bytes!` table and the sixteen patches with their launch positions, and add the credits rows.
+
+- [ ] **Step 4: Run and make green** — `cargo test -p acid-app --test sampler_patches`.
+
+- [ ] **Step 5: Gates and commit** — message `feat(samples): a pool of eight and sixteen patches over them`.
+
+---
+
+### Task 9: The book
+
+**Files:**
+- Create: `docs/guide/src/NN-the-sampler.md`, a picture or two (`docs/guide/src/img/`), and their `img/README.md` rows
+- Modify: `docs/guide/src/SUMMARY.md`, `20-reference.md`, the device-picker's page, `09-the-drum-machine.md` (a cross-reference),
+  `docs/guide/check.sh`, `EAR_TESTING.md`, `plans/future/wishlist.md` (the sampler entry leaves), `plans/phase 15/00-phase-15.md`
+
+**Steps:**
+
+- [ ] **Step 1: Write the page** — what the machine is, the patch box and how to change a patch, the seven knobs (with `ZONE` as the sample
+  chooser), the LFO row, and the sixteen by name with one line each on what they are for.
+- [ ] **Step 2: Pin the facts** in `check.sh` and run `./docs/guide/check.sh` → `guide: ok`.
+- [ ] **Step 3: Pictures** — the sampler's face and the patch card, taken by the `AGENTS.md` procedure (a display checked for 2000×1400, the
+  window at 1960×1340, rects from a throwaway `print_rects` example, the pointer parked), with `img/README.md` rows.
+- [ ] **Step 4: The wishlist and the overview** — the sampler leaves `plans/future/wishlist.md` (it has a design and a plan now), and
+  `00-phase-15.md` says what shipped.
+- [ ] **Step 5: Gates and commit** — message `docs(guide): the sampler, its sixteen patches and its lfo row`.
+
+---
+
+## Progress
+
+- **The design is approved** (`01-the-sampler.md`, 2026-12-12), after one builder check that caught a false claim about MIDI notes reaching
+  the machine, a save-file contradiction (per-zone tone), and four decisions the player settled: knobs are the machine's, zones are a pure
+  sample map, the sampler is **polyphonic**, and `Voice` gains a source so the 303's tone is single-copy.
+- **Nothing is built yet.** Tasks 1-9 follow in order; each ends green, committed, and with this section updated.
