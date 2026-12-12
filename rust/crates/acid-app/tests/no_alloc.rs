@@ -331,4 +331,18 @@ fn the_audio_path_never_allocates() {
         rack_keyed, 0,
         "a keyed rack compressor allocated {rack_keyed} times in the mix path"
     );
+
+    // And the inserted slot keyed **pre-fader**: the other tap, written by the same per-sample loop, on the measured path.
+    rack.devices()[0].state.slots[0].set_sidechain(rack.devices()[1].number);
+    rack.devices()[0].state.slots[0].set_key_pre(true);
+    mixer.render(&mut mix, &mut mix_r); // warm-up: the first block's pre-fader tap is silent too
+    reset();
+    for _ in 0..1_000 {
+        mixer.render(&mut mix, &mut mix_r);
+    }
+    let pre_keyed = count();
+    assert_eq!(
+        pre_keyed, 0,
+        "a pre-fader key allocated {pre_keyed} times in the mix path"
+    );
 }

@@ -2866,6 +2866,8 @@ struct Ducking {
     playing: bool,
     muted: bool,
     source_squashed: bool,
+    /// Where the listener takes its key: before the source's fader, or after it.
+    key_pre: bool,
 }
 
 impl Default for Ducking {
@@ -2876,6 +2878,7 @@ impl Default for Ducking {
             playing: true,
             muted: false,
             source_squashed: false,
+            key_pre: false,
         }
     }
 }
@@ -2916,6 +2919,7 @@ fn ducked_peak(how: Ducking, blocks: usize) -> f32 {
     state.eq_high.set(0.0);
     state.sends[0].set(1.0);
     slot.set_sidechain(how.key);
+    slot.set_key_pre(how.key_pre);
     let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
     let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
     // The first blocks are the key charging — the mixer's key taps start silent, and the detector needs its attack — so the window
@@ -3144,4 +3148,100 @@ fn removing_the_keying_track_unkeys_the_compressor() {
         0,
         "a key that named the removed device is `SELF`"
     );
+}
+
+#[test]
+fn a_pre_fader_key_keeps_ducking_with_the_source_fader_down() {
+    // The bug this round exists for: a kick pulled down under the mix must still duck a bass keyed to it *before* its fader. The two
+    // cases are compared to each other rather than to an absolute level, because a compressor keyed to `SELF` compresses its own
+    // (EQ-cut) signal and would make a misleading baseline.
+    let post_zero = ducked_peak(
+        Ducking {
+            fader: 0.0,
+            ..Ducking::default()
+        },
+        16,
+    );
+    let pre_zero = ducked_peak(
+        Ducking {
+            fader: 0.0,
+            key_pre: true,
+            ..Ducking::default()
+        },
+        16,
+    );
+    assert!(
+        pre_zero < post_zero * 0.9,
+        "a pre-fader key ducks with the fader down, and a post-fader one cannot: {pre_zero} against {post_zero}"
+    );
+}
+
+#[test]
+fn the_key_still_dies_with_its_sources_mute() {
+    // `PRE` on this console is before the fader and **after** the mute: a muted strip is nothing, in a send and in a key. Both taps are
+    // measured muted, so the claim is that being pre-fader changes nothing once the source is silent.
+    let muted_post = ducked_peak(
+        Ducking {
+            muted: true,
+            ..Ducking::default()
+        },
+        16,
+    );
+    let muted_pre = ducked_peak(
+        Ducking {
+            muted: true,
+            key_pre: true,
+            ..Ducking::default()
+        },
+        16,
+    );
+    assert!(
+        (muted_pre - muted_post).abs() < muted_post * 0.1,
+        "a muted source keys nothing, pre-fader included: {muted_pre} against {muted_post}"
+    );
+}
+
+#[test]
+fn two_duckers_key_one_track_at_their_own_taps() {
+    // Two listeners on one source, one keyed pre-fader and one post, in the same render pass: both read the same device's row and take
+    // different taps of it, which is why the bus carries two. The source's fader is at zero, so only the pre-fader listener can duck.
+    let (pre_peak, post_peak) = two_listener_peaks();
+    assert!(
+        pre_peak < post_peak * 0.9,
+        "the pre-fader listener ducks and the post-fader one does not: {pre_peak} against {post_peak}"
+    );
+}
+
+/// Three strips: device 1 is the source with its fader down, device 0 listens pre-fader and device 2 post-fader. One pass, two peaks.
+fn two_listener_peaks() -> (f32, f32) {
+    let rack = rack_of(3);
+    rack.set_transport(Transport::Playing);
+    let source = Arc::clone(&rack.devices()[1].state);
+    source.volume.set(0.0);
+    let pre_state = Arc::clone(&rack.devices()[0].state);
+    let post_state = Arc::clone(&rack.devices()[2].state);
+    for (state, pre) in [(&pre_state, true), (&post_state, false)] {
+        state.volume.set(1.0);
+        let slot = &state.slots[0];
+        slot.set_kind(EffectKind::Compressor);
+        slot.set_on(true);
+        slot.set_routing(Routing::Insert);
+        slot.set_knob(0, 0.9);
+        slot.set_knob(1, 1.0);
+        slot.set_sidechain(rack.devices()[1].number);
+        slot.set_key_pre(pre);
+        state.sends[0].set(1.0);
+    }
+    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
+    let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
+    for _ in 0..8 {
+        mixer.render(&mut l, &mut r);
+    }
+    let (mut pre_peak, mut post_peak) = (0.0f32, 0.0f32);
+    for _ in 0..16 {
+        mixer.render(&mut l, &mut r);
+        pre_peak = pre_peak.max(pre_state.peak.get());
+        post_peak = post_peak.max(post_state.peak.get());
+    }
+    (pre_peak, post_peak)
 }

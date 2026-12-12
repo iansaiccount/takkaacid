@@ -348,7 +348,11 @@ pub fn pan_gains(pan: f32) -> (f32, f32) {
 /// the one it ducks is not a block fresher than one from a strip before it. `&[]` is "no key": `SELF`, a source the rack has lost, and a
 /// track's own number, all decided by [`a_live_source`] so the mixer cannot answer that question differently from the file.
 struct Taps<'a> {
-    prev: &'a [Vec<f32>],
+    /// The strips as of the last block, two answers per device: what each one **sounds like** (`prev_post`, after its fader) and the
+    /// same strip **before its fader** (`prev_pre`, after its mute). A keyed slot takes whichever its own byte asks for, so two duckers
+    /// may listen to one track at different taps.
+    prev_post: &'a [Vec<f32>],
+    prev_pre: &'a [Vec<f32>],
     numbers: &'a [usize],
 }
 
@@ -360,10 +364,14 @@ impl Taps<'_> {
         if source == 0 {
             return &[];
         }
+        let taps = match slot.key_pre() {
+            true => self.prev_pre,
+            false => self.prev_post,
+        };
         self.numbers
             .iter()
             .position(|number| *number == source)
-            .and_then(|position| self.prev.get(position))
+            .and_then(|position| taps.get(position))
             .map(Vec::as_slice)
             .unwrap_or_default()
     }
@@ -393,8 +401,8 @@ fn render_slot(
     taps: &Taps,
     // This strip's position in the rack, so a slot keyed to its own device resolves to `SELF`.
     position: usize,
-    // Where this strip's tap is written: its previous-block signal for another slot to key on.
-    key_out: &mut [f32],
+    // Where this strip's two taps are written: its dry sound and the same sound before its fader, each for another slot to key on.
+    key_out: (&mut [f32], &mut [f32]),
 ) -> f32 {
     // Muting publishes nothing: the device's own atomic is read here, once per block.
     let target = if slot.state.is_muted() { 0.0 } else { 1.0 };
@@ -437,6 +445,8 @@ fn render_slot(
         slot.volume.snap(gain);
     }
     let n = left.len().min(right.len()).min(frame.len());
+    // The two taps this strip publishes, borrowed out of the pair so the per-sample loop below writes both without a tuple index.
+    let (post_out, pre_out) = key_out;
 
     // The inserts, in column order and so in signal order: a slot routed into the channel runs over the strip after its EQ and
     // mixes its **mono fold** back with the dry, before the mute, the meter, the tap and the fader see the block. Two inserts are
@@ -549,9 +559,11 @@ fn render_slot(
         let pre = frame[i];
         // The dry tap is post-fader and post-mute, and the pan is the last thing done to it.
         let dry = pre * level * fade;
-        // The strip's tap, for another slot to key on: post-mute and post-fader, the signal the player hears, and pre-pan, because
-        // where a strip sits is not how loud it is.
-        key_out[i] = dry;
+        // The strip's two taps, for another slot to key on: what the player hears — post-mute, post-fader, pre-pan, because where a
+        // strip sits is not how loud it is — and the same sound **before its fader**, which a keyed slot can ask for so that pulling
+        // the source's fader down does not take the duck with it.
+        post_out[i] = dry;
+        pre_out[i] = pre * fade;
         peak = peak.max(dry.abs());
         // The tap: `PRE` is the strip before its **fader** — a fader move does not take a send with it — and **after** the mute,
         // because the mute is the switch that says this strip is silent, and a silent strip feeds nothing. `POST` is the dry tap.
@@ -646,6 +658,10 @@ pub struct Mixer {
     /// is always one block old, whichever side of the ducked strip the source sorts on.
     keys: Vec<Vec<f32>>,
     next_keys: Vec<Vec<f32>>,
+    /// The same two rows for the **other** tap: each strip before its own fader, after its mute. A keyed slot reads whichever pair its
+    /// `key_pre` byte asks for; a second pair is the whole cost of a tap that belongs to the listener rather than to the source.
+    keys_pre: Vec<Vec<f32>>,
+    next_keys_pre: Vec<Vec<f32>>,
     /// The sum's ceiling. A 303's own limiter holds its own output and a drum machine has none, so two devices can reach
     /// twice this and one drum device can reach it with sixteen voices on one step.
     master: Limiter,
@@ -704,6 +720,8 @@ impl Mixer {
             peaks: vec![0.0; MAX_DEVICES],
             keys: (0..MAX_DEVICES).map(|_| vec![0.0; max_block]).collect(),
             next_keys: (0..MAX_DEVICES).map(|_| vec![0.0; max_block]).collect(),
+            keys_pre: (0..MAX_DEVICES).map(|_| vec![0.0; max_block]).collect(),
+            next_keys_pre: (0..MAX_DEVICES).map(|_| vec![0.0; max_block]).collect(),
             master: Limiter::new(sample_rate),
             rebuilds: 0,
             orphans: (0..MAX_DEVICES).map(|_| None).collect(),
@@ -906,10 +924,12 @@ impl Mixer {
         // strips write as they render, so every key is exactly one block old whichever side of its ducked strip the source is on.
         let mut keys = std::mem::take(&mut self.keys);
         let mut next_keys = std::mem::take(&mut self.next_keys);
+        let mut keys_pre = std::mem::take(&mut self.keys_pre);
+        let mut next_keys_pre = std::mem::take(&mut self.next_keys_pre);
         // This callback's taps start silent: a strip that is not rendered — a waiting one, or none — hands nobody a stale block. Once
         // per callback rather than once per chunk, because the swap below is once per callback: a zeroing inside the chunk loop would be
         // overwritten by the next chunk's writes and left at the wrong granularity.
-        for key in next_keys.iter_mut() {
+        for key in next_keys.iter_mut().chain(next_keys_pre.iter_mut()) {
             key.fill(0.0);
         }
         for (lchunk, rchunk) in left
@@ -921,7 +941,8 @@ impl Mixer {
             let n = lchunk.len();
             let frame = &mut scratch[..n];
             let taps = Taps {
-                prev: &keys,
+                prev_post: &keys,
+                prev_pre: &keys_pre,
                 numbers: &published.numbers,
             };
             // The global reverb's send, summed from every strip and fed to the one instance after them all. Borrowed out of
@@ -942,7 +963,7 @@ impl Mixer {
                     [&mut send0[..n], &mut send1[..n]],
                     &taps,
                     0,
-                    &mut next_keys[0],
+                    (&mut next_keys[0], &mut next_keys_pre[0]),
                 );
                 if let Some(held) = self.peaks.first_mut() {
                     *held = held.max(peak);
@@ -967,7 +988,7 @@ impl Mixer {
                         [&mut send0[..n], &mut send1[..n]],
                         &taps,
                         index + 1,
-                        &mut next_keys[index + 1],
+                        (&mut next_keys[index + 1], &mut next_keys_pre[index + 1]),
                     );
                     if let Some(held) = self.peaks.get_mut(index + 1) {
                         *held = held.max(peak);
@@ -1061,8 +1082,11 @@ impl Mixer {
         self.scratch = scratch;
         // This block's taps become the ones the next block listens to.
         std::mem::swap(&mut keys, &mut next_keys);
+        std::mem::swap(&mut keys_pre, &mut next_keys_pre);
         self.keys = keys;
         self.next_keys = next_keys;
+        self.keys_pre = keys_pre;
+        self.next_keys_pre = next_keys_pre;
         // A fading reverb that has reached zero is cleared: past the fade there is nothing, not a very small tail.
         for slot in self.orphans.iter_mut() {
             if slot.as_ref().is_some_and(|orphan| orphan.gain <= 0.0) {
@@ -1105,7 +1129,13 @@ impl Mixer {
         // The taps are positional — one row per rack position — and the list just changed, so the previous block's rows may belong to a
         // machine that has moved or gone. A keyed slot would read the machine that used to stand there for one block; one silent block
         // is cheaper than an aliased duck.
-        for key in self.keys.iter_mut().chain(self.next_keys.iter_mut()) {
+        for key in self
+            .keys
+            .iter_mut()
+            .chain(self.next_keys.iter_mut())
+            .chain(self.keys_pre.iter_mut())
+            .chain(self.next_keys_pre.iter_mut())
+        {
             key.fill(0.0);
         }
         let reference = published.slots.first().map(|state| Journey {
