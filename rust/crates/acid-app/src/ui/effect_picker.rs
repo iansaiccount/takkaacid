@@ -24,6 +24,15 @@ const TITLE: f32 = 18.0;
 const WIDTH: f32 = 0.32;
 const MIN_WIDTH: f32 = 280.0;
 
+/// Whether a card's target has a routing key at all: a track slot does, and the rack's two do not — they are fed by every strip's
+/// global send and sit at the master, so there is no channel for an insert to sit in.
+///
+/// One answer, because the card's **height** and its **layout** must agree: asked twice, the two could disagree and `CLOSE` would
+/// land on a kind's row. The same question is why a `GLOBAL` row offers no key in the picker at all.
+fn has_routing(target: SlotTarget) -> bool {
+    !target.global
+}
+
 /// The card's rect inside `panel`: centred, and as tall as its rows, its routing key and its one answer key need.
 ///
 /// `panel` is the band the card opens from rather than the whole face, so the card stands over the console's effects and the
@@ -32,7 +41,7 @@ const MIN_WIDTH: f32 = 280.0;
 /// card is one row shorter.
 pub fn picker_rect(panel: Rect, s: f32, target: SlotTarget) -> Rect {
     let rows = EffectKind::ALL.len();
-    let foot = if target.global { 0 } else { 1 };
+    let foot = usize::from(has_routing(target));
     let height = PADDING + TITLE + (rows + foot) as f32 * (ROW + GAP) + ROW + PADDING;
     Rect::from_center_size(
         panel.center(),
@@ -65,7 +74,7 @@ pub fn picker_rows(area: Rect, s: f32, target: SlotTarget) -> PickerRows {
             )
         })
         .collect();
-    let routing = if target.global {
+    let routing = if !has_routing(target) {
         None
     } else {
         // The mode's own row, the width of a kind's: a mode is not an answer, so it does not stand beside CLOSE.

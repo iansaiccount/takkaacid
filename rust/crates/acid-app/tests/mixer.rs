@@ -2779,3 +2779,76 @@ fn two_inserts_chain_in_column_order() {
         "the two orders must not be the same sound: they differ by {difference}"
     );
 }
+
+#[test]
+fn an_inserted_delays_off_clears_the_line() {
+    // An inserted delay whose `ON` goes off is a **bypass** — the strip is itself — and its line must still fade out and clear while
+    // it bypasses. The fade lives in the engine's `process`, so a bypass that skipped the engine would freeze the line at full gain
+    // and switching back on would replay the tail it was holding, which is the one thing the delay's own contract forbids. This is the
+    // insert's mirror of `a_delay_switched_off_fades_its_return_rather_than_cutting_it`.
+    let (rack, state) = a_smooth_strip();
+    state.volume.set(1.0);
+    state.slots[1].set_on(true);
+    state.slots[1].set_routing(Routing::Insert);
+    state.slots[1].set_knob(1, 0.6); // a long throw, so the line is still full when it is switched off
+    state.sends[1].set(1.0);
+    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
+    let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
+    for _ in 0..60 {
+        mixer.render(&mut l, &mut r);
+    }
+    assert!(peak_of(&l) > 0.01, "the throw has to be ringing first");
+
+    state.slots[1].set_on(false);
+    for _ in 0..40 {
+        mixer.render(&mut l, &mut r);
+    }
+    assert!(
+        peak_of(&l) > 0.01,
+        "a bypassed insert is the strip itself, not silence"
+    );
+
+    state.slots[1].set_on(true);
+    mixer.render(&mut l, &mut r);
+    let replayed = peak_of(&l);
+    assert!(
+        replayed < 0.01,
+        "the line was cleared while it bypassed: switching back on replayed it at {replayed}"
+    );
+}
+
+#[test]
+fn a_routing_change_on_an_instantaneous_effect_does_not_click() {
+    // `a_routing_change_keeps_the_tail_and_moves_it` flips a delay, whose wet is content from a delay ago — so the engine's input
+    // switching at the block boundary cannot show. A drive's wet is *this* sample's, so the switch itself is the risk, and `POST`
+    // with the fader below unity is where the tap and the channel differ most. If this seam holds, the flip is safe for both kinds
+    // of wet; if it does not, the input has to move under the gain too.
+    let (rack, state) = a_smooth_strip();
+    state.sends_pre.store(false, Ordering::Relaxed);
+    state.slots[1].set_kind(EffectKind::Drive);
+    state.slots[1].set_on(true);
+    state.sends[1].set(1.0);
+    state.volume.set(0.5);
+    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
+    let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
+    let mut previous = Vec::new();
+    let mut steady = 0.0f32;
+    for _ in 0..60 {
+        mixer.render(&mut l, &mut r);
+        steady = steady.max(largest_step(&l));
+        previous = l.clone();
+    }
+    assert!(peak_of(&previous) > 0.01, "the sent drive has to be heard");
+
+    state.slots[1].set_routing(Routing::Insert);
+    let mut seam = 0.0f32;
+    for _ in 0..4 {
+        mixer.render(&mut l, &mut r);
+        seam = seam.max((l[0] - previous[previous.len() - 1]).abs());
+        previous = l.clone();
+    }
+    assert!(
+        seam <= steady * 1.5,
+        "the input switch must not be heard: the material steps {steady}, the seam {seam}"
+    );
+}

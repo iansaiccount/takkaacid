@@ -107,7 +107,8 @@ gone_re '`GDL`' "the guide names a send after a kind again"
 gone_re '`DLY`' "the guide names a send after a kind again"
 gone_re 'PRE. is the one that keeps the strip feeding it' "the guide says PRE survives the mute again"
 # The routing changed what a send knob is. The retired claim was absolute — a knob that *is* the mix, because nothing else could be
-# — and it is replaced by two readings of one knob, so the old sentence may not come back. The new ones are pinned below.
+# — and it is replaced by two readings of one knob, so the old sentence may not come back. The new ones are pinned below. The mute's
+# own sentence was scoped in the same round: an inserted slot is fed before the mute, so "it feeds nothing" is now "nothing to its sends".
 gone_re 'send knob \*is\* the mix' "the guide says a send knob is only ever a mix"
 gone_re 'every kind is wet: its send knob' "the guide gives a slot one reading again"
 for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RETRY' '--midi-map' \
@@ -136,12 +137,13 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             '1/16' '1/32' '1/8T' 'GRID' 'Acid Jazz' 'Fast Acid' 'newer' 'HELD' \
             'could not save: ' 'Every control in the row explains itself' \
             'MIX' 'Tab' 'PRE' 'POST' 'MASTER' \
-            'A muted strip feeds nothing' 'mute takes it away' 'every send this strip has' \
+            'A muted strip feeds nothing to its sends' 'mute takes it away' 'every send this strip has' \
+            'Muting a strip stops it feeding the slots it sends to; it does not empty them.' \
+            'a muted strip keeps filling it' \
             'TRACK EQ' 'GLOBAL EQ' 'LOW' 'MID' 'HIGH' 'FDBK' 'PING' 'ECO' \
             'fades its return over a moment' 'after every return' 'A rack slot does not feed another' \
             'SLOT 1' 'SLOT 2' 'TRACK EFFECT 1' 'The knobs stay where you are' 'A kind change cuts the tail' \
             'CHORUS' 'DRIVE' 'PHASER' 'CRUSH' 'TRK1' 'GLB1' 'TRK2' 'GLB2' 'BIAS' 'BITS' 'DEPTH' \
-            'Muting a strip stops it feeding its slots; it does not empty them.' \
             'a hard-panned strip sits 6 dB lower there than it does in stereo' \
             'SEND' 'INSERT' '(INSERT)' 'no routing key' 'folded to one channel' \
             'after the strip'"'"'s `EQ` and before its `MUTE`' \

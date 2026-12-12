@@ -251,10 +251,15 @@ struct StripEffect {
     /// Which side the engine was fed from this block — the channel when it is inserted, the tap when it is sent. The last routing
     /// the engine saw, read by the loops below so a block cannot feed one path and sum the other.
     inserting: bool,
-    /// The send, one block of it, and the two wet sides the return writes.
+    /// The send, one block of it, the two wet sides the return writes, and the routing gain this block walked through.
+    ///
+    /// `input` is the engine's own input for the block: the tap on a send, the strip's channel on an insert, and a blend of the two
+    /// while a routing change is in flight — so it is written before the engine runs and read by nobody after. `mix` keeps that
+    /// walk, because the mixing loop needs the same number the input was scaled by.
     input: Vec<f32>,
     wet_l: Vec<f32>,
     wet_r: Vec<f32>,
+    mix: Vec<f32>,
     /// Whether anything was sent this block. The gate that skips an idle effect is a cost and not a sound, so nothing audible
     /// can show it — `Mixer::delay_passes` sums the runs and a test reads the answer.
     feeding: bool,
@@ -393,20 +398,52 @@ fn render_slot(
         if !on_channel {
             continue;
         }
-        // `ON` off is a **bypass**, not silence: no engine runs and the dry passes at unity below, so the strip is the strip
-        // without this effect. A mix of 0 is the same bypass — and the smoother is left alone, so a knob turned back up ramps from
-        // where it stopped rather than from zero.
+        // `ON` off is a **bypass**, not silence: the wet is 0 and the dry passes at unity, so the strip is the strip without this
+        // effect. A mix of 0 is the same bypass. The engine is still **run** while it holds something, though: a delay's fade and
+        // its clear live in `process`, so a bypass that skipped the engine would freeze the line and switching the effect back on
+        // would replay the tail it was holding — the one thing the delay's own contract forbids.
         let knob = send_knobs[index];
-        if !slot_state.is_on() || (knob <= 0.0 && effect.send.value() <= SILENCE) {
-            continue;
-        }
+        let shut = !slot_state.is_on() || (knob <= 0.0 && effect.send.value() <= SILENCE);
         let Some(engine) = effect.engine.as_mut() else {
             continue;
         };
+        if shut && engine.is_silent() {
+            continue;
+        }
         effect.runs += 1;
-        // The engine reads the channel itself — the samples this loop then replaces — so the insert processes what the EQ left and
-        // not the mix it is about to make.
-        engine.process(&frame[..n], &mut effect.wet_l[..n], &mut effect.wet_r[..n]);
+        if shut {
+            // Bypassed: nothing of the engine reaches the block — the dry already passes at unity and the crossfade has landed in the
+            // channel — so its input need not be blended. The engine is run only so that it can finish fading and empty itself.
+            engine.process(&frame[..n], &mut effect.wet_l[..n], &mut effect.wet_r[..n]);
+            continue;
+        }
+        // The engine's input walks from the tap to the channel as the routing gain walks. The two are the same signal at two levels —
+        // the tap is the channel scaled by the mute, and at `POST` by the fader — which is what makes this a level and not a second
+        // path. A step here is what an **instantaneous** wet (a drive, a crusher) would make audible, and no amount of output
+        // crossfade could hide it.
+        let tap_level = if sends_pre {
+            slot.mute.value()
+        } else {
+            slot.mute.value() * slot.volume.value()
+        };
+        for (i, (sample, input)) in frame.iter().zip(effect.input.iter_mut()).enumerate() {
+            // The gain walks one sample at a time, over the mute's ramp, and snaps at its ends like the mute does: a settled slot
+            // costs no smoothing arithmetic, and a `Send` really is a send rather than a very small insert.
+            let mut walked = effect.routing_gain.process(target);
+            if (walked - target).abs() < SILENCE {
+                effect.routing_gain.snap(target);
+                walked = target;
+            }
+            effect.mix[i] = walked;
+            *input = sample * (walked + (1.0 - walked) * tap_level);
+        }
+        // The engine reads the input the loop above just wrote — the channel after this block's EQ and the inserts before it, walked
+        // towards the tap — so an insert processes the sound it replaces and not the mix it is about to make.
+        engine.process(
+            &effect.input[..n],
+            &mut effect.wet_l[..n],
+            &mut effect.wet_r[..n],
+        );
         let wet_l = &effect.wet_l[..n];
         let wet_r = &effect.wet_r[..n];
         for (i, ((sample, out_l), out_r)) in frame
@@ -415,13 +452,7 @@ fn render_slot(
             .zip(right.iter_mut())
             .enumerate()
         {
-            // The routing gain walks one sample at a time, over the mute's ramp, and snaps at its ends like the mute does: a
-            // settled slot costs no smoothing arithmetic, and a `Send` really is a send rather than a very small insert.
-            let mut gain = effect.routing_gain.process(target);
-            if (gain - target).abs() < SILENCE {
-                effect.routing_gain.snap(target);
-                gain = target;
-            }
+            let gain = effect.mix[i];
             // The channel's share: the dry is pulled down by the same amount the folded return is mixed in, so the knob is a
             // wet/dry control and not a level.
             let wet = effect.send.process(knob) * gain;
@@ -460,9 +491,9 @@ fn render_slot(
         // a knob turn ramps rather than steps.
         for index in 0..slot.effects.len() {
             let effect = &mut slot.effects[index];
-            // A slot whose engine was fed from the channel has already been mixed into the block above, so its tap amount is
-            // nobody's and its `send` smoother has already been advanced by the mix. `input` is left at zero so the return below
-            // cannot make a send of a stale block.
+            // A slot whose engine was fed from the channel has already run, on the input the pre-pass wrote, and its sound is in the
+            // block; nothing here reads `input` for it again, because the returns loop skips it. A sending slot's input is written
+            // here, from the tap.
             if effect.inserting {
                 effect.input[i] = 0.0;
             } else {
@@ -1058,6 +1089,7 @@ impl Mixer {
             input: vec![0.0; block],
             wet_l: vec![0.0; block],
             wet_r: vec![0.0; block],
+            mix: vec![0.0; block],
             feeding: false,
             runs: 0,
         }

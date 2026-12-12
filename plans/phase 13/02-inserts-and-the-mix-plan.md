@@ -300,7 +300,9 @@ with the routing byte at `Send`).
    per-sample knob value into `effect.mix[..n]` (one `send.process` call per sample — the send path's own value), run the engine over
    `frame[..n]`, fold `0.5 * (wet_l + wet_r)`, and mix into `frame[i]`. The **wet gain** is `mix` when the slot is `ON` and 0 when it is not
    (`ON` off is a bypass — the dry passes at unity); the **dry gain** is `1 - wet gain`, so an `ON` slot whose engine is silent still
-   scales the dry by `1 - mix`, which is what a mix means. A slot at `mix == 0` or off runs no engine at all.
+   scales the dry by `1 - mix`, which is what a mix means. A slot at `mix == 0` or off contributes nothing — but its engine is still
+   **run** while it holds something, because a delay's fade and its clear live in `process` and skipping them would freeze the line
+   (found in review; `an_inserted_delays_off_clears_the_line`).
 3. The per-sample loop as today — dry, mute, tap, sends — except that a slot whose routing is `Insert` is **not** fed: its
    `effect.input[i]` stays 0 and `feeding` stays false, and in the returns loop it is not summed (it already contributed to `frame`).
 4. The returns for the `Send` slots, as today.
@@ -380,7 +382,9 @@ fn two_inserts_chain_in_column_order() {
   returned as a send, not mixed into the channel, and the flip's output steps); the chain test compares two identical blocks.
 
 - [ ] **Step 3: Implement** the routing-change handling: each strip slot's engine is fed **the tap** in `Send` and **the channel** in
-  `Insert`, and that input switches at the block boundary. Its **output** is taken `1 - gain` to the master return and `gain` into the
+  `Insert`, and the input **walks** between the two levels as the gain walks — the tap is the same signal scaled by the mute and, at
+  `POST`, the fader, so a step there would be audible on an instantaneous wet (found in review; a step was 1.8× the material's own
+  step on a drive). Its **output** is taken `1 - gain` to the master return and `gain` into the
   channel (the insert's mix), where one `Smooth` per slot — `routing_gain`, walking to 1 for `Insert` and 0 for `Send` over the mute's ramp
   — drives the pair. Never clear the engine on a routing change: a *kind* change clears in `reconcile`. Snap the gain when it is within a
   sample of its target, like the mute does, so a settled slot costs no extra arithmetic.
@@ -554,3 +558,22 @@ git commit -m "docs(guide): the inserts — a slot in the channel, and the send 
   `mix` buffer was added to `StripEffect` (the mixing loop advances the smoother inline); and **the F1 card did not gain a routing
   line**, because a line for it made the card 437.97 px tall at 0.65× against 430.30 available — the plan's own fallback, with the
   key's tip and the guide's routing section as where it is said.
+- **The branch review** (a fresh reviewer subagent, read-only, over `3c33dc8..7404afd`) found no Critical, two Important and four
+  Minor findings. Both Important ones were real and are fixed on the branch with a RED test each:
+  1. **An inserted delay that was switched off never reached its own fade-and-clear**, so switching it back on replayed the tail it was
+     holding — against the delay's own contract and against a sentence this round had just put in the book. The pre-pass now **runs** a
+     bypassed engine while it still holds something and discards its output, so the fade lands and the line empties.
+     `an_inserted_delays_off_clears_the_line` was RED (the replay came back at 0.41) and is green. The plan's "runs no engine at all"
+     above is corrected in Task 2's step 3.
+  2. **The flip's "no click" held only for a delay**, whose wet is old content; a drive's wet is this sample's, so switching the engine's
+     input in one step at the block boundary was audible — a seam of `0.13` against material that steps `0.0725`, at `POST` with the
+     fader at half. The engine's input now **walks** from the tap's level to the channel's as `routing_gain` walks, so no output crossfade
+     is asked to hide an input step; `a_routing_change_on_an_instantaneous_effect_does_not_click` was RED and is green. **This supersedes
+     the design's "the input switches at the block boundary"** (builder-check answer 3 above) and **reverses the first "no `mix` buffer"
+     ruling**: the walk needs the per-sample gain that the mixing loop also reads, so `StripEffect::mix` is laid out with `input`/`wet_l`/
+     `wet_r` at reconcile. The guide's "Changing the routing" paragraph now says the same thing.
+  The four Minors: the picker's two `target.global` decisions became one `has_routing`; `25-the-effects.md`'s saved paragraph got its
+  "shared" back and was re-wrapped; the book's mute sentence is now scoped to **sends**, because an inserted slot sits before the mute
+  and a muted strip keeps filling it (its `check.sh` pin moved with the sentence, and two new pins hold the insert's exception); and the
+  sixth — retitling the tip from `ROUTING` to `SEND / INSERT` — was **declined**, because the plan names the title and no other control's
+  *title* uses the word (the device card's "routing" is a sentence about ports, not a title).

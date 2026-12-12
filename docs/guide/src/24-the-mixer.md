@@ -83,12 +83,14 @@ strip, because the strip has room for one. (A DAW gives each send its own; that 
 
 `PRE` is what a send *before the fader* means on a console: the fader is your hand on the channel, and a send taken before
 it does not move when you move that hand. The **mute** is not the fader — it is the switch that says this strip is silent
-— so it takes everything, `PRE` or `POST`. A muted strip feeds nothing.
+— so it takes everything, `PRE` or `POST`. A muted strip feeds nothing to any of its four sends.
 
-**Muting a strip stops it feeding its slots; it does not empty them.** Its dry sound, all four of its sends and its meter go
-— there is no key that keeps a muted strip feeding anything — and the tail that is already in the room keeps ringing until
-it decays. If you want silence, `MUTE` is the control. If you want the room to keep being fed while the machine goes quiet,
-leave the strip unmuted and pull its **fader** down: with `PRE` lit the sends do not follow the fader.
+**Muting a strip stops it feeding the slots it sends to; it does not empty them.** Its dry sound, all four of its sends and its
+meter go, and the tail that is already in the room keeps ringing until it decays. One thing is not a send and is therefore not
+taken away: an **inserted** slot sits in the channel *before* the mute, so a muted strip keeps filling it — silently, because the
+insert's output is muted with everything else, and that is why its tail is still there when you unmute
+([`25-the-effects`](25-the-effects.md)). If you want silence, `MUTE` is the control. If you want the room to keep being fed while
+the machine goes quiet, leave the strip unmuted and pull its **fader** down: with `PRE` lit the sends do not follow the fader.
 
 ## The slots
 

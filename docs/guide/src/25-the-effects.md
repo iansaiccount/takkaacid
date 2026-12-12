@@ -216,11 +216,12 @@ two that can insert, and their tips say so when their slot is.
 
 ### Changing the routing
 
-A slot owns **one** engine, so a flip cannot be two paths at once: it is a **move**. The engine's input switches at the block
-boundary — the tap in `SEND`, the channel after the `EQ` in `INSERT` — and its output slides from the return to the channel over a
-few milliseconds, so the same sound crosses from one destination to the other. Nothing is cleared: a tail you were hearing carries
-on into its new place, and there is no hole to fall into while a room's pre-delay or a chorus's lag arrives. A **kind** change
-still cuts, as above.
+A slot owns **one** engine, so a flip cannot be two paths at once: it is a **move**. The engine is fed the channel either way — at
+`SEND` the tap, which is that same signal scaled by the mute (and, at `POST`, the fader); at `INSERT` the channel itself — so over a
+few milliseconds the input's level and the output's destination slide **together**: the channel's share rises exactly as the
+return's falls, and the same sound crosses from one place to the other. Nothing is cleared: a tail you were hearing carries on into
+its new place, and there is no hole to fall into while a room's pre-delay or a chorus's lag arrives. A **kind** change still cuts,
+as above.
 
 ## The EQ
 
@@ -283,12 +284,14 @@ not.)
 
 `PRE` is what a send *before the fader* means on a console: the fader is your hand on the channel, and a send taken before it does
 not move when you move that hand. The **mute** is not the fader — it is the switch that says this strip is silent — so it takes
-everything, `PRE` or `POST`. A muted strip feeds nothing: either way, the **mute takes it away**.
+everything, `PRE` or `POST`, of every send. A muted strip feeds nothing to its sends: either way, the **mute takes it away**.
 
-**Muting a strip stops it feeding its slots; it does not empty them.** Its dry sound, all four of its sends and its meter go —
-there is no key that keeps a muted strip feeding anything — and the tail that is already in the room keeps ringing until it decays.
-If you want silence, `MUTE` is the control. If you want the room to keep being fed while the machine goes quiet, leave the strip
-unmuted and pull its **fader** down: with `PRE` lit the sends do not follow the fader.
+**Muting a strip stops it feeding the slots it sends to; it does not empty them.** Its dry sound, all four of its sends and its
+meter go, and the tail that is already in the room keeps ringing until it decays. An **inserted** slot is the exception and it is
+the insert's own point: it sits in the channel before the mute, so a muted strip keeps filling it — silently, because the insert's
+output is muted with the rest — and that is why its tail is still there when you unmute. If you want silence, `MUTE` is the
+control. If you want a *sent* room to keep being fed while the machine goes quiet, leave the strip unmuted and pull its **fader**
+down: with `PRE` lit the sends do not follow the fader.
 
 ## Where the effects sit
 
@@ -325,11 +328,10 @@ console is built, and never resized while it plays.
 
 ## What is saved
 
-Every position on the band travels with the song and with a rack file: each of a machine's two slots (its kind, its **routing**, its
-`ON`, its three positions and its two keys) and its four sends, its `PRE`/`POST` and its EQ; and the rack's master, its two slots
-(always `SEND`), its EQ and its
-sends' destinations. `ECO` travels with the session too, beside `TOOLTIPS` and `AUTOSAVE`, because it is a choice about the machine
-and not about the mix.
+Every position on the band travels with the song and with a rack file: each of a machine's two slots (its kind, its **routing**,
+its `ON`, its three positions and its two keys) and its four sends, its `PRE`/`POST` and its EQ; and the rack's master, its two
+slots (always `SEND`), its EQ and its shared sends' destinations. `ECO` travels with the session too, beside `TOOLTIPS` and
+`AUTOSAVE`, because it is a choice about the machine and not about the mix.
 
 A song written before the picker opens with **slot 1 = `REVERB` and slot 2 = `DELAY`**, at exactly the settings it had, and its four
 sends where they were: the sound it had, in the console's new clothes. Nothing of its mix moves until you pick something. And a song
