@@ -161,6 +161,57 @@ impl EffectKind {
     }
 }
 
+/// Where a slot sits: beside the channel, or in it.
+///
+/// [`EffectKind`]'s second catalogue, and deliberately the same shape — `ALL`, `index`, `from_index`, `label` — because the file
+/// stores a routing as its position exactly as it stores a kind, the card offers the two in this order, and a routing added later
+/// would be appended here rather than written into a second list somewhere else.
+///
+/// **The order is a save-file fact, and the first entry is the default.** `Send` is index 0 because a version-17 document has no
+/// routing field at all, so the file's `#[serde(default)]` zero has to mean the console every song was written on; `Insert` is
+/// appended after it. The rack's two slots are never `Insert` — they are fed by every strip's global send and have no channel —
+/// and `persist::sanitize` repairs a file that says otherwise.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum Routing {
+    /// Beside the channel: the strip's send knob feeds a 100 %-wet engine whose return is summed at the master. What every slot
+    /// was before this existed, and what the rack's two always are.
+    Send,
+    /// In the channel, after the strip's EQ and before its mute, with the strip's send knob read as the wet/dry mix.
+    Insert,
+}
+
+impl Routing {
+    /// Every routing, in the order the card offers them — which is also the order the file records.
+    pub const ALL: [Routing; 2] = [Routing::Send, Routing::Insert];
+
+    /// Where this routing sits in [`Self::ALL`], which is what the file stores. Found rather than written down: a second
+    /// positional list is the bug this repo has paid for twice.
+    pub fn index(self) -> usize {
+        Self::ALL
+            .iter()
+            .position(|routing| *routing == self)
+            .expect("every routing is in ALL")
+    }
+
+    /// The routing at a stored position. A file is not trusted, and unlike a kind a position past the end is **`Send`**, not the
+    /// last variant: a byte this build never wrote must leave the slot beside the channel rather than put an effect into a channel
+    /// nobody asked for. `persist::sanitize_slot` writes the repair back, so the document and the sound cannot disagree.
+    pub fn from_index(index: u8) -> Routing {
+        Self::ALL
+            .get(usize::from(index))
+            .copied()
+            .unwrap_or(Routing::Send)
+    }
+
+    /// The word on the card's key and on the row's heading.
+    pub fn label(self) -> &'static str {
+        match self {
+            Routing::Send => "SEND",
+            Routing::Insert => "INSERT",
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -238,5 +289,22 @@ mod tests {
                 assert!(switch.on.is_ascii() && switch.off.is_ascii());
             }
         }
+    }
+
+    #[test]
+    fn the_routing_catalogue_is_two_and_never_panics_on_a_byte() {
+        assert_eq!(Routing::ALL, [Routing::Send, Routing::Insert]);
+        assert_eq!(Routing::Send.label(), "SEND");
+        assert_eq!(Routing::Insert.label(), "INSERT");
+        for routing in Routing::ALL {
+            assert_eq!(Routing::from_index(routing.index() as u8), routing);
+        }
+        // Unlike the kind, a byte past the end is **the default**, not the last variant: a routing this build never wrote must put
+        // the slot back beside the channel, where a song it does not understand is still safe. A 200 that became `INSERT` would
+        // silently put an effect in a channel a hand-edit never asked for.
+        assert_eq!(Routing::from_index(200), Routing::Send);
+        // `Send` is index 0 because the file's `#[serde(default)]` is 0: a version-17 document has no routing field, and 0 has to be
+        // the default the console has always had. Pinned in values, like the kind order is.
+        assert_eq!(Routing::Send.index(), 0);
     }
 }

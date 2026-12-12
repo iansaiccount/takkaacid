@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU8, AtomicU32, AtomicUsize,
 use std::sync::{Arc, Mutex};
 
 use crate::device::DeviceKind;
-use crate::effects::EffectKind;
+use crate::effects::{EffectKind, Routing};
 use crate::notes::NoteQueue;
 
 use acid_core::drums::{Drum, Kit, default_kit};
@@ -35,6 +35,9 @@ pub struct EffectSlot {
     /// The kind, as its index in [`EffectKind::ALL`] — the same number the file stores, so a slot on the face and a slot in
     /// the document cannot disagree.
     kind: AtomicU8,
+    /// Where it sits, as its index in [`Routing::ALL`] — the same number the file stores. Every slot is a `Send` until a player
+    /// says otherwise; the rack's two are never anything else, because they have no channel to sit in.
+    routing: AtomicU8,
     on: AtomicBool,
     knobs: [AtomicF32; 3],
     switches: [AtomicBool; 2],
@@ -46,6 +49,7 @@ impl EffectSlot {
         let launch = kind.launch();
         Self {
             kind: AtomicU8::new(kind.index() as u8),
+            routing: AtomicU8::new(Routing::Send.index() as u8),
             on: AtomicBool::new(false),
             knobs: [
                 AtomicF32::new(launch[0]),
@@ -65,6 +69,18 @@ impl EffectSlot {
     /// `Mixer::reconcile`.
     pub fn set_kind(&self, kind: EffectKind) {
         self.kind.store(kind.index() as u8, Ordering::Relaxed);
+    }
+
+    /// Where this slot's sound goes: beside the channel, or in it. Read once a block by the mixer, like the kind.
+    pub fn routing(&self) -> Routing {
+        Routing::from_index(self.routing.load(Ordering::Relaxed))
+    }
+
+    /// Move the slot between the two paths. The engine is not cleared: the mixer blends it from one destination to the other over
+    /// its mute's ramp, so a tail the player was hearing carries on instead of being cut. The rack's two slots are never written
+    /// this way by the face — the card offers no key on a GLOBAL row — and `sanitize` repairs a file that tries.
+    pub fn set_routing(&self, routing: Routing) {
+        self.routing.store(routing.index() as u8, Ordering::Relaxed);
     }
 
     pub fn is_on(&self) -> bool {
@@ -755,5 +771,12 @@ mod tests {
             "the last voice is not past the end of the catalogue"
         );
         assert_eq!(s.take_audition(), None);
+    }
+
+    #[test]
+    fn a_fresh_slot_sends() {
+        // A slot nobody has touched is a send: that is the console every song was written on.
+        assert_eq!(EffectSlot::new(EffectKind::Reverb).routing(), Routing::Send);
+        assert_eq!(EffectSlot::default().routing(), Routing::Send);
     }
 }

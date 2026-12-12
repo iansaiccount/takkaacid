@@ -5,6 +5,7 @@
 //! is the decoding and the MIDI, and it performs them from `Recalled`.
 
 use acid_app::device::{DeviceKind, Rack, Scheme};
+use acid_app::effects::Routing;
 use acid_app::midi::route::{Channel, Ports, Role};
 use acid_app::persist::{self, Knobs, RackDocument, SAVE_VERSION, SavedDevice, SavedInputs};
 use acid_app::rack_recall;
@@ -51,12 +52,14 @@ fn a_saved_device(
             slots: [
                 acid_app::persist::SavedSlot {
                     kind: acid_app::effects::EffectKind::Phaser.index() as u8,
+                    routing: Routing::Send.index() as u8,
                     on: true,
                     knobs: [0.1 * number as f32, 0.4, 0.6],
                     switches: [true, false],
                 },
                 acid_app::persist::SavedSlot {
                     kind: acid_app::effects::EffectKind::Crush.index() as u8,
+                    routing: Routing::Send.index() as u8,
                     on: number == 1,
                     knobs: [0.9, 0.2, 0.5],
                     switches: [false, true],

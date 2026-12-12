@@ -1,7 +1,7 @@
 //! The save file: round-trip, atomicity, and the two conversions between disk and running state.
 
 use acid_app::device::{DeviceKind, MAX_DEVICES, Rack, Scheme};
-use acid_app::effects::EffectKind;
+use acid_app::effects::{EffectKind, Routing};
 use acid_app::midi::cc::LEARNABLE;
 use acid_app::midi::route::{Channel, InputFilter, Ports, Role};
 use acid_app::persist::{
@@ -505,14 +505,14 @@ fn a_saved_file_names_its_version_and_an_old_one_upgrades_to_it() {
 /// an accidental bump fail the suite instead of passing every test that compares a file against `SAVE_VERSION` itself.
 /// (Nothing in this build yet refuses a *newer* version — see the wishlist — so the number is a promise, not a guard.)
 #[test]
-fn the_save_version_is_pinned_at_seventeen() {
-    assert_eq!(SAVE_VERSION, 17, "a bump is a migration, not an edit");
+fn the_save_version_is_pinned_at_eighteen() {
+    assert_eq!(SAVE_VERSION, 18, "a bump is a migration, not an edit");
 
     let dir = tempfile::tempdir().unwrap();
     save(dir.path(), &SavedState::default()).unwrap();
     let text = std::fs::read_to_string(dir.path().join("state.json")).unwrap();
     assert!(
-        text.contains("\"version\": 17"),
+        text.contains("\"version\": 18"),
         "the document names the version it was written in"
     );
     // `devices` is appended after every field a version-11 build knows, so its prefix — `kit` included — still reads.
@@ -1258,12 +1258,14 @@ fn a_saved_device(number: usize, name: &str, kind: &str) -> SavedDevice {
             slots: [
                 SavedSlot {
                     kind: EffectKind::Chorus.index() as u8,
+                    routing: Routing::Send.index() as u8,
                     on: true,
                     knobs: [0.2 + 0.1 * number as f32, 0.5, 0.8],
                     switches: [true, false],
                 },
                 SavedSlot {
                     kind: EffectKind::Drive.index() as u8,
+                    routing: Routing::Send.index() as u8,
                     on: number.is_multiple_of(2),
                     knobs: [0.7, 0.3, 0.6],
                     switches: [false, true],
@@ -2153,12 +2155,14 @@ fn a_v14_file_loads_at_todays_sound_and_a_v15_mix_round_trips() {
         slots: [
             acid_app::persist::SavedSlot {
                 kind: 0,
+                routing: Routing::Insert.index() as u8,
                 on: true,
                 knobs: [0.9, 0.1, 0.4],
                 switches: [false, false],
             },
             acid_app::persist::SavedSlot {
                 kind: 1,
+                routing: Routing::Send.index() as u8,
                 on: true,
                 knobs: [0.25, 0.6, 0.4],
                 switches: [false, true],
@@ -2175,12 +2179,14 @@ fn a_v14_file_loads_at_todays_sound_and_a_v15_mix_round_trips() {
         slots: [
             acid_app::persist::SavedSlot {
                 kind: 0,
+                routing: Routing::Send.index() as u8,
                 on: true,
                 knobs: [0.3, 0.2, 0.8],
                 switches: [false, false],
             },
             acid_app::persist::SavedSlot {
                 kind: 1,
+                routing: Routing::Send.index() as u8,
                 on: true,
                 knobs: [0.45, 0.65, 0.35],
                 switches: [true, false],
@@ -2210,12 +2216,14 @@ fn sanitize_clamps_a_wild_mix() {
         slots: [
             acid_app::persist::SavedSlot {
                 kind: 0,
+                routing: Routing::Send.index() as u8,
                 on: true,
                 knobs: [f32::NAN, -1.0, 3.0],
                 switches: [false, false],
             },
             acid_app::persist::SavedSlot {
                 kind: 1,
+                routing: Routing::Send.index() as u8,
                 on: true,
                 knobs: [5.0, 4.0, -0.5],
                 switches: [true, true],
@@ -2232,12 +2240,14 @@ fn sanitize_clamps_a_wild_mix() {
         slots: [
             acid_app::persist::SavedSlot {
                 kind: 0,
+                routing: Routing::Send.index() as u8,
                 on: false,
                 knobs: [2.0, f32::NAN, -4.0],
                 switches: [false, false],
             },
             acid_app::persist::SavedSlot {
                 kind: 1,
+                routing: Routing::Send.index() as u8,
                 on: true,
                 knobs: [-3.0, 9.0, 4.0],
                 switches: [false, true],
@@ -2406,6 +2416,7 @@ fn a_v16_song_opens_on_the_same_two_effects() {
     let opened = load_the_v16_session();
     let slot = |kind: EffectKind, on: bool, knobs: [f32; 3], switches: [bool; 2]| SavedSlot {
         kind: kind.index() as u8,
+        routing: Routing::Send.index() as u8,
         on,
         knobs,
         switches,
@@ -2499,12 +2510,14 @@ fn the_slots_survive_a_round_trip() {
     state.devices = vec![SavedDevice::from_mirror(&state)];
     state.devices[0].mix.slots[0] = SavedSlot {
         kind: EffectKind::Delay.index() as u8,
+        routing: Routing::Insert.index() as u8,
         on: true,
         knobs: [0.1, 0.2, 0.3],
         switches: [true, false],
     };
     state.devices[0].mix.slots[1] = SavedSlot {
         kind: EffectKind::Reverb.index() as u8,
+        routing: Routing::Send.index() as u8,
         on: false,
         knobs: [0.9, 0.8, 0.7],
         switches: [false, true],
@@ -2550,4 +2563,70 @@ fn a_slot_kind_past_the_catalogue_lands_on_that_rows_own_kind() {
         EffectKind::Delay.index() as u8,
         "and slot 2's is an echo"
     );
+}
+
+#[test]
+fn a_v17_document_opens_with_every_slot_sending() {
+    // The routing is new at 18, and a song written at 17 never had one: it must open sending, which is what it was.
+    let mut state = SavedState::default();
+    state.devices = vec![SavedDevice::from_mirror(&state)];
+    let mut document = serde_json::to_value(&state).expect("a document");
+    document["version"] = serde_json::json!(17);
+    document["devices"][0]["mix"]["slots"][0]
+        .as_object_mut()
+        .expect("a slot")
+        .remove("routing");
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("state.json"),
+        serde_json::to_vec(&document).unwrap(),
+    )
+    .unwrap();
+    let opened = load_or_default(dir.path());
+    for slot in opened.devices[0]
+        .mix
+        .slots
+        .iter()
+        .chain(&opened.global.slots)
+    {
+        assert_eq!(slot.routing, Routing::Send.index() as u8);
+    }
+}
+
+#[test]
+fn a_wild_routing_byte_is_a_send() {
+    let mut state = SavedState::default();
+    state.devices = vec![SavedDevice::from_mirror(&state)];
+    let mut document = serde_json::to_value(&state).expect("a document");
+    document["devices"][0]["mix"]["slots"][0]["routing"] = serde_json::json!(200);
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("state.json"),
+        serde_json::to_vec(&document).unwrap(),
+    )
+    .unwrap();
+    let opened = load_or_default(dir.path());
+    assert_eq!(
+        opened.devices[0].mix.slots[0].routing,
+        Routing::Send.index() as u8
+    );
+}
+
+#[test]
+fn a_rack_slot_never_inserts() {
+    // The rack's two slots are fed by every strip's global send; they have no channel to sit in, so a file is repaired rather than
+    // honoured.
+    let mut state = SavedState::default();
+    state.devices = vec![SavedDevice::from_mirror(&state)];
+    let mut document = serde_json::to_value(&state).expect("a document");
+    document["global"]["slots"][0]["routing"] = serde_json::json!(Routing::Insert.index());
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("state.json"),
+        serde_json::to_vec(&document).unwrap(),
+    )
+    .unwrap();
+    let opened = load_or_default(dir.path());
+    assert_eq!(opened.global.slots[0].routing, Routing::Send.index() as u8);
+    assert_eq!(opened.global.slots[1].routing, Routing::Send.index() as u8);
 }
