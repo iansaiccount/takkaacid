@@ -199,10 +199,20 @@ the answer — the slot is keyed by that track, the card closes, and the key's t
 compressor. A track that is keyed by another is the other thing — its own sound decides nothing, and it goes quiet when the key
 plays. That is a ducker, and it is the point of the card.
 
-**What the detector hears** is the key track's output **after its fader and after its mute, before its pan** — so pulling the key's
-fader down makes the ducker let go, and muting the key is not a trigger. It is one audio buffer old — around ten milliseconds at the
-size the app asks for — so the duck lands just behind the transient that caused it rather than on it, and the `FAST` attack is what
-closes the rest of the gap.
+**Where the key is taken is yours to choose.** The card's bottom row carries `PRE` and `POST` beside `CLOSE` — one switch drawn twice,
+the idiom the strip's own send pair uses — and the lit half is what the slot listens at:
+
+| The pair | The detector hears |
+|---|---|
+| `POST` lit, the default | the key track **after its fader** and after its mute, before its pan: the fader is the key's level, so pulling it down lets the duck go |
+| `PRE` lit | the key track **before its fader** and after its mute, before its pan: the pump stays with the source's fader down |
+
+A click writes the tap and **leaves the card open**, because a tap is a mode rather than the answer a row gives. `PRE` is how a kick keeps
+ducking the bass while the kick itself sits low in the mix. The **mute** takes the key away either way — `PRE` has never meant before the
+mute on this console, and a silent strip is nothing in a detector.
+
+**A key is one audio buffer old** — around ten milliseconds at the size the app asks for — so the duck lands just behind the transient that
+caused it rather than on it, and the `FAST` attack closes the rest of the gap.
 
 Only the **compressor** reads a key. Every other kind has the same two key slots — a slot is the same shape whatever it holds — but
 their second key is nothing, so a kind change keeps the source and stops using it: pick `REVERB` in a keyed slot and it sounds like

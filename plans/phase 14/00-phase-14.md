@@ -14,6 +14,9 @@ insert and to listen somewhere else, so this round is where the console learns i
   `ROUTING` key stays where phase 13 put it); `THRESH`/`RATIO`/`RELEASE` on the three knobs with `FAST`/`SLOW` and `SC` on the keys.
   **Read it first** — the approach table is the record of those calls and states each cost.
 - The plan is written after the design is approved, in this directory, in the shape phase 13's plan takes.
+- [`03-the-keys-tap`](03-the-keys-tap.md) and [`04-the-keys-tap-plan`](04-the-keys-tap-plan.md) — **the follow-up round**, asked for by the
+  player after playing 02: the key was taken after the source's fader, so pulling that fader down took the duck with it. The same
+  compressor, with a tap the **listener** chooses — `PRE` or `POST` in the `SIDECHAIN` card — at `SAVE_VERSION` 20.
 
 **What phase 14 does not do:** the output clip light and the master-volume question (they were asked for in the same breath and are the
 next round); a makeup knob, a knee, RMS detection, a lookahead, a filtered key; a stereo key; keying from the master bus; an order swap
