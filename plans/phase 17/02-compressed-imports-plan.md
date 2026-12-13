@@ -366,14 +366,67 @@ fn the_dialog_offers_every_container() {
 
 ## Progress
 
-**Not started.** Start at Task 1; each task ends with the gates green, this ledger current, and a commit.
+**Done, reviewed and fixed. Six commits on `phase-17-compressed-imports`; every gate green at every task.**
 
-- **Base:** `main` at `de30b34`. Branch `phase-17-compressed-imports`, not yet cut.
-- **Rulings carried in from the design:** the format set is MP3 + FLAC (the player's call); the row is
-  `NEW PATCH FROM A SAMPLE` (the player's word, 2026-12-13); the sentence is generated from `Container::ALL` rather than
-  written twice; the kit's "not a WAV" sentence stays, so `check.sh`'s pin splits in two instead of being rewritten.
-- **The one measurement that must be recorded, not estimated** — Task 2's cold-build cost with `symphonia` in the tree.
-  If it is materially worse than a dependency-free build, say so in this ledger with the figure and take it to the player
-  before Task 3, because it is the only cost of this round that is not reversible by an edit.
-- **Authoring-time check:** `ffmpeg` n9.1, `lame` and `flac` are installed here, so the fixture commands are runnable; the
-  fixtures themselves are committed so no test needs them.
+- **Base, corrected:** this branch is cut from `de30b34` — the **unmerged phase-16 head** — not from `main`, which is at
+  `34f6e00` (phase 15) and holds no `patch_library`, no `pitch` and no `sampler::lay_out`. It is a stacked branch until phase
+  16 merges. The ledger's first ruling has the reasoning and the cost. The diff this round is `git diff de30b34..HEAD`.
+- **Task 1 — the WAV half.** `wav::MAX_SAMPLES` public; `decode` splits into `decode_with(bytes, rate, None)` and
+  `decode_upto(bytes, rate, limit)`; `wav::out_len` replaces `output_length` (refusing vs cutting); `wav::to_engine_rate` is
+  the one fold-and-resample; `decoder::{Container, DecodeError, decode_any}` with the WAV arm. Five tests in
+  `tests/decoder.rs`, RED first as three compile errors. Rulings: `Broken` deferred to Task 2 (a variant with no constructor
+  fails `-D warnings`); the plan's `--test wav` does not exist, the suite is `src/wav.rs`'s inline `mod tests`; the fold is
+  fed only the frames the answer needs, and `decode`'s output is unchanged.
+- **Task 2 — `symphonia`.** `symphonia` 0.6.1, `default-features = false, features = ["mp3", "flac", "id3v2"]`;
+  `decoder::symphonia_any` is both compressed arms and stops decoding when it has enough frames for `MAX_SAMPLES`. Six tests,
+  three committed fixtures, `tests/fixtures/README.md` recording each command. **Measured:** cold `cargo build -p acid-app
+  --lib` from an empty target is **26.5 s / 2.0 GB with the dependency, 26 s / 1.9 GB without it** — 12 crates, +0.5 s,
+  +0.1 GB, so no decision was owed to the player. Licence MPL-2.0, recorded in `README.md`. Two findings worth keeping:
+  `copy_to_vec_interleaved` **replaces** its vector (the first version imported each fixture as its own last frame, 0.003 s of
+  a 2 s tone, caught by the length assertion), and 0.6's API is not 0.5's (`next_packet` answers `Option`, tracks are asked
+  for by `TrackType`, `make_audio_decoder`, and `CodecParameters` is `#[non_exhaustive]` — the module's one `_`).
+- **Task 3 — both call sites.** `land_one` and `build_zones` on `decode_any`; `ImportError::Undecodable` generated from
+  `Container::list_words()`; a long file is **cut**, which is what page 26 has promised since phase 16. Seven tests, six RED
+  first; the seventh was green from the start because this build's decoder salvages a partially readable MP3, so the refusal
+  test cuts to 120 bytes (ledger has the ruling). `main` needed no change.
+- **Task 4 — the face's word.** The row reads `NEW PATCH FROM A SAMPLE`; `Container::dialog_filter()` is the only emitter of
+  the dialog's filter; `sampler-card.png` **retaken for real** (display checked at 2000×1400, window at 1960×1340, a fresh
+  data directory with one hand-written patch, the grab read back before it was installed) and `img/README.md`'s row updated.
+  The design's "`check.sh`'s pin splits in two" was **wrong** — the kit path prints `WavError`'s own words — so the pin is
+  changed, not split.
+- **Task 5 — the book.** Page 26 on the three formats and decode-once-to-a-WAV; two new pins; `EAR_TESTING.md` item 14; the
+  licence note in `README.md` rather than a CREDITS file (the only `CREDITS.md` is the kits' sample provenance).
+- **Task 6 — the review. Done, and it blocked on three P1s, all now fixed.** A fresh reviewer that wrote none of this read
+  the tree at `20a90ca` (it had no shell, and said so) against the plan's Files blocks and `## Review Focus`, and reported
+  every "does it do only what was asked" question clean, with the catalogue, the one entry, the one resampler, the untouched
+  save file and the untouched kits all verified. What it found, and what was done:
+  - **P1 — this Progress said "Not started".** Fixed here: a git-ignored ledger is not the plan's Progress, and `AGENTS.md`
+    requires the plan to be current. The base line above is corrected in the same edit.
+  - **P1 — `20-reference.md:73` still said "choose a WAV" for `ADD A ZONE`**, which now offers three formats through the same
+    dialog. Fixed, and `check.sh` pins the new sentence so it cannot drift back.
+  - **P1 — Review Focus 8's `a_stem_with_a_dot_and_a_tag_still_folds_to_a_name` did not exist.** Written; it asserts the
+    shape a name takes (`my.take` → `MY TAKE`, `my-take_v2` → `MY TAKE V2`, a run of punctuation collapsing to one space,
+    and `???` naming nothing). It was green on its first run, which is the honest shape of a *missing* test: it pins
+    behaviour that was already right and had no proof.
+  - **P2 — two doc blocks interleaved in `decoder.rs`** (`sniff`'s paragraph sat above `dialog_filter`, leaving `sniff`
+    undocumented). Fixed.
+  - **P2 — `DecodeError::Wav`'s doc** said "refused by the RIFF decoder", but the compressed arm maps `to_engine_rate`'s
+    `WavError` into it. Widened.
+  - **P2 — a stale quote in a test's comment** (`"is not a WAV file this build can read"`). Requoted.
+  - **P2 — `device.rs` and `ui/sampler_panel.rs` still said "Add a WAV to the patch".** Fixed to "a file": the ledger's
+    deferral covered the *identifiers*, not this prose.
+  - **P2 — `CodecParameters::Video(_) | Subtitle(_) | _` might trip `clippy::wildcard_in_or_patterns`.** It does not: the
+    gate is `-D warnings` and clippy is clean on every run, before and after the review. Nothing changed.
+- **Deferred, deliberately:** `Row::NewFromWav` and `Request::NewPatchFromWav` keep their names (a rename for a tidying
+  round, not this one); the harness's stale finding on `tests/decoder.rs` could not be retired from this side and is believed
+  against `cargo check -p acid-app --all-targets` per `AGENTS.md`.
+
+### The gates, at the end of the round
+
+`cd rust && cargo test --workspace` → **101 suites, 0 failed**; `cargo clippy --workspace --all-targets -- -D warnings` clean;
+`cargo fmt --check` clean; `./docs/guide/check.sh` → `guide: ok`.
+
+### What phase 18 inherits
+
+The region is counted in **seconds**, so it is format-blind, and the import is the only place a compressed file is ever read:
+phase 18 changes what the import *keeps* without adding a second place a decoder can be reached from.

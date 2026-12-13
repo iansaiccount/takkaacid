@@ -70,7 +70,7 @@ controller this round.
 | click the patch name | open the patch card: your own patches above the sixteen, the playing one lit, and a window that scrolls with the wheel |
 | click a patch row | make that patch the machine's; the card closes, the six dials take its launch positions, and `VOLUME` and both LFOs stay |
 | click `NEW PATCH FROM A SAMPLE` | choose a file: it becomes a patch of your own, named after it, rooted at the note it is sounding |
-| click `ADD A ZONE` | choose a WAV to add to the patch playing — the row is only there when that patch is one of yours, because a factory patch is part of the app |
+| click `ADD A ZONE` | choose a file to add to the patch playing — a WAV, an MP3 or a FLAC; the row is only there when that patch is one of yours, because a factory patch is part of the app |
 | click `DELETE` twice | remove the patch playing, and take it off the device that was on it |
 | click the destination key | cycle that LFO's destination: `PITCH`, `CUTOFF`, `AMP`, `PAN` — the key prints the one it is on |
 | drag `RATE` | that LFO's speed |

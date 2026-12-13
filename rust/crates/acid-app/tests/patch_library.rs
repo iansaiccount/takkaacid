@@ -452,7 +452,7 @@ fn a_refused_import_leaves_no_patch_behind() {
 /// A file whose tail is still sounding but which is too short to hold a loop plays out, and is not called unreadable.
 ///
 /// The looped cut starts `ATTACK` past where the sound does, so a file shorter than that has no loop point to find. A WAV this
-/// build decoded perfectly must not come back as "is not a WAV file this build can read".
+/// build decoded perfectly must not come back as "is not a WAV, MP3 or FLAC file this build can read".
 #[test]
 fn a_file_too_short_to_hold_a_loop_plays_out() {
     let root = tempfile::tempdir().expect("a scratch directory");
@@ -766,5 +766,28 @@ fn an_mp3_s_encoder_delay_is_trimmed() {
     assert!(
         opening > peak * 0.5,
         "the written file opens at {opening} against a peak of {peak}: the encoder's delay is still in front of the sound"
+    );
+}
+
+#[test]
+fn a_stem_with_a_dot_and_a_tag_still_folds_to_a_name() {
+    // A file's name is its **stem**: the extension is gone by the time the import looks, and what is left is folded to what
+    // the bundled font can draw — upper-case ASCII, with any run of other characters collapsed to one space. A tag, an
+    // artwork or a bitrate never reaches here at all: the decoder throws metadata away rather than handing it a name.
+    assert_eq!(name_from_stem("my.take"), Some("MY TAKE".to_string()));
+    assert_eq!(
+        name_from_stem("my-take_v2"),
+        Some("MY TAKE V2".to_string()),
+        "a hyphen and an underscore are not letters either"
+    );
+    assert_eq!(
+        name_from_stem("Take... 2 (final)"),
+        Some("TAKE 2 FINAL".to_string()),
+        "a run of punctuation is one space, not four"
+    );
+    assert_eq!(
+        name_from_stem("???"),
+        None,
+        "nothing printable names no patch"
     );
 }

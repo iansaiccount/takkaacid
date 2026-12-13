@@ -437,7 +437,7 @@ pub enum Row {
     Yours(String),
     /// Start a patch from a sample — the card's `NEW PATCH FROM A SAMPLE`.
     NewFromWav,
-    /// Add a WAV to the patch playing now — offered only when that patch is one of the player's.
+    /// Add a file to the patch playing now — offered only when that patch is one of the player's.
     AddZone,
 }
 

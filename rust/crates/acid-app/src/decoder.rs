@@ -79,10 +79,6 @@ impl Container {
         words
     }
 
-    /// Which container `bytes` claims to be, from its first bytes alone.
-    ///
-    /// `RIFF` is enough for [`Self::Wav`]: a RIFF that is not a WAVE is then refused by the decoder with its own words
-    /// (`not a WAVE file`) rather than by a sniffer that cannot say why.
     /// The name and the extensions a file dialog offers: the catalogue's, in both cases.
     ///
     /// rfd matches an extension exactly on some platforms, and a file copied from elsewhere can be `PIANO.WAV`, so each
@@ -98,6 +94,10 @@ impl Container {
         (Self::list_words(), extensions)
     }
 
+    /// Which container `bytes` claims to be, from its first bytes alone.
+    ///
+    /// `RIFF` is enough for [`Self::Wav`]: a RIFF that is not a WAVE is then refused by the decoder with its own words
+    /// (`not a WAVE file`) rather than by a sniffer that cannot say why.
     pub fn sniff(bytes: &[u8]) -> Option<Self> {
         if bytes.starts_with(b"RIFF") {
             return Some(Self::Wav);
@@ -122,7 +122,8 @@ impl Container {
 /// player holding a file needs to know what *would* read, not which layer refused it.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum DecodeError {
-    /// A WAV, refused by the RIFF decoder with its own reason: truncated, a compression, a width.
+    /// A WAV, refused by the RIFF decoder with its own reason — or the shared fold-and-resample both arms finish in, which
+    /// is where a compressed file's rate is refused.
     Wav(WavError),
     /// A container this build recognises, whose frames would not decode: a tag alone, a file cut inside its first frame, a
     /// stream of nothing but garbage after a valid header.
