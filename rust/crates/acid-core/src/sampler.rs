@@ -118,15 +118,13 @@ pub fn lay_out(roots_hz: &[f32]) -> Vec<(u8, u8)> {
     }
     // The note a frequency sits nearest, which is also the clamping the map needs at both ends of the keyboard.
     fn note_of(hz: f32) -> u8 {
-        let note = 69.0_f32 + 12.0 * (hz / 440.0).log2();
-        note.round().clamp(0.0, 127.0) as u8
+        crate::pitch::hz_to_midi(hz).round().clamp(0.0, 127.0) as u8
     }
     // The last key of the lower of two zones: the midpoint in pitch, floored, so the cut between two keys sits within
     // half a semitone of it. Clamped below 127 because a boundary at the top would leave the upper zone no keys.
     fn boundary_of(low_hz: f32, high_hz: f32) -> u8 {
         let middle = (low_hz * high_hz).sqrt();
-        let note = 69.0_f32 + 12.0 * (middle / 440.0).log2();
-        (note.floor() as i32).clamp(0, 126) as u8
+        (crate::pitch::hz_to_midi(middle).floor() as i32).clamp(0, 126) as u8
     }
 
     // Every distinct pitch in order, by frequency rather than by the note it rounds to: the boundary is a midpoint in

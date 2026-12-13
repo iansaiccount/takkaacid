@@ -130,10 +130,32 @@ fn patch_name(shared: &SharedState) -> String {
 }
 
 /// How many zones the patch the machine is playing has — the travel of the `ZONE` knob.
+///
+/// Read off the **published** patch, which is the one the engine plays: the factory table answers for the sixteen and for
+/// nothing else, so asking it here left `ZONE` a dead readout on every patch of the player's own.
 fn zone_count(shared: &SharedState) -> usize {
-    sampler_patches::zone_count(&patch_name(shared))
+    shared
+        .patch()
+        .map(|patch| patch.zones.len())
         .unwrap_or(1)
         .max(1)
+}
+
+/// How many zones of the playing patch have no sound behind them — a file that has gone, or one that cannot be read.
+///
+/// An empty sample *is* the missing zone (`patch_library::build_zones` publishes one), so the count is the patch's own; a
+/// factory patch never has one.
+fn missing_count(shared: &SharedState) -> usize {
+    shared
+        .patch()
+        .map(|patch| {
+            patch
+                .zones
+                .iter()
+                .filter(|zone| zone.sample.is_empty())
+                .count()
+        })
+        .unwrap_or(0)
 }
 
 /// Draw the sampler's face: the patch heading and the two LFOs in the performance band, the six dials and `ZONE` above them.
@@ -285,6 +307,18 @@ fn draw_zone(
     }
 }
 
+/// What the heading says: the patch's name, and how many of its zones have no sound behind them.
+///
+/// A missing file is silence in the mix and one notice on the status line, which a player can be looking away from — so the
+/// record of it stays on the face for as long as the hole does.
+fn heading_text(shared: &SharedState) -> String {
+    let name = patch_name(shared);
+    match missing_count(shared) {
+        0 => name,
+        missing => format!("{name} ({missing} MISSING)"),
+    }
+}
+
 /// The patch heading: the name of the patch playing, and the door to the card.
 fn draw_heading(
     state: &mut PanelState,
@@ -303,7 +337,7 @@ fn draw_heading(
     let font = theme::legend(11.0 * s);
     let name = text::fit(
         ui.painter(),
-        &patch_name(shared),
+        &heading_text(shared),
         font.clone(),
         cell.width() - 12.0 * s,
     );

@@ -16,6 +16,7 @@ whose key falls in a zone plays that recording at the right speed.
 holds more than one voice too. The eleventh note takes the voice that is quietest, and the oldest if they tie — so a held pad cannot
 steal the note under a finger before it fades. The MIDI thread and the bar both feed the same pool.
 
+
 ## The patch box
 
 Sixteen patches ship, and the name of the one playing is printed where the 303 keeps its `OCT -` cell. Click it and the patch card
@@ -147,6 +148,7 @@ A factory patch cannot take a zone: the sixteen are part of the app.
 **You do not set the key ranges.** You give it files, and it puts each one on the note it is actually sounding — it
 measures the recording rather than reading the file's name — and then splits the keyboard between neighbouring notes at
 the point halfway between them in pitch. Import a note at A2, another at A3 and another at A4, and you have a three-note
+map with no gaps: every key plays something, and the boundaries sit where the two nearest roots are equally far apart. A
 file it cannot hear a pitch in — a drum, a noise sweep, a chord with no one note under it — lands on middle C and says
 so, and you can import it again if you wanted it elsewhere. A chord that *does* have a bass note under its louder ones is
 rooted on that note: the root is the key that plays the file at the speed it was recorded at, and a patch rooted two
@@ -158,7 +160,7 @@ a kick — plays out as recorded with a fade at the tail. The notice says which 
 
 The status line says what landed, in the same voice as the kit browser: `IMPORTED PIANO - 1 ZONES, ROOTED A3, LOOPED`, or
 `ADDED TO PIANO - 2 ZONES, ROOTED C4, ONE SHOT` when it joined a patch you already had. A file it could not read at all
-says that instead: `could not import: … is not a WAV file this build can read`.
+names itself and says why: `could not import PIANO.WAV: is not a WAV file this build can read`.
 
 Your patches live in `<data>/patches/`, one folder each beside your kits: a small document and its WAVs. The session file
 holds the patch's **name** and nothing else, exactly as it holds a kit's — so a song and its patches travel together when

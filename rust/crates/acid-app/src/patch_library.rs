@@ -80,12 +80,13 @@ pub struct LoadedPatch {
     pub problems: Vec<(String, ImportError)>,
 }
 
-/// What an import gives back: the patch, its problems, and what the notice has to say about it.
+/// What an import gives back: the patch, the note it was measured at, and what the notice has to say about it.
+///
+/// There is no `problems` here, unlike a load: a file that half arrives is a refused import, not a patch with a hole in it.
 #[derive(Clone, Debug)]
 pub struct ImportedPatch {
     pub name: String,
     pub patch: Patch,
-    pub problems: Vec<(String, ImportError)>,
     /// The frequency the file was measured at, or `None` when there was no honest answer and it landed at C3.
     pub root_hz: Option<f32>,
     /// Whether the file was cut into a loop.
@@ -123,33 +124,29 @@ impl std::fmt::Display for ImportError {
 }
 
 /// The patches in `dir`, by name. A directory that does not exist yet has none — a first import makes it.
+///
+/// A folder is a patch when its document is in it, which is the kit browser's rule (`persist::kit_names`): an import that
+/// failed half way leaves a folder, and a card row that could never play is worse than no row at all.
 pub fn list_patches(dir: &Path) -> Vec<String> {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return Vec::new();
     };
     let mut names: Vec<String> = entries
         .filter_map(|entry| entry.ok())
-        .filter(|entry| entry.path().is_dir())
+        .filter(|entry| entry.path().join(PATCH_FILE).is_file())
         .filter_map(|entry| entry.file_name().to_str().map(str::to_string))
         .collect();
     names.sort();
     names
 }
 
-/// `wanted`, or the first free `wanted N` beside it — an import never overwrites a patch.
+/// `wanted`, or the first free `wanted (2)` beside it — an import never overwrites a patch.
+///
+/// [`persist::free_name`] is the one rule for telling two names of a kind apart, and a patch is no exception: it is what a
+/// song, a bank and a kit already go through, and a second copy of it here spelled the suffix differently (`PIANO 2` where
+/// every other name is `PIANO (2)`).
 pub fn free_patch_name(dir: &Path, wanted: &str) -> String {
-    let taken = list_patches(dir);
-    if !taken.iter().any(|name| name == wanted) {
-        return wanted.to_string();
-    }
-    let mut suffix = 2;
-    loop {
-        let candidate = format!("{wanted} {suffix}");
-        if !taken.contains(&candidate) {
-            return candidate;
-        }
-        suffix += 1;
-    }
+    persist::free_name(wanted, |name| dir.join(name).exists())
 }
 
 /// The name a patch takes from the file it came from: upper-case ASCII, so it sits beside the factory sixteen in the
@@ -195,7 +192,16 @@ pub fn import_sample(
     let folder = dir.join(&name);
     std::fs::create_dir_all(&folder).map_err(|error| ImportError::Write(error.kind()))?;
 
-    let zone = land_one(from, &folder, rate)?;
+    let zone = match land_one(from, &folder, rate) {
+        Ok(zone) => zone,
+        Err(error) => {
+            // The folder was this import's and nothing else's: a patch that half arrived is not a patch, and the next
+            // import of the same name should get the name back.
+            let _ = std::fs::remove_dir_all(&folder);
+            return Err(error);
+        }
+    };
+
     let root_hz = Some(zone.root_hz);
     let looped = zone.looped;
     let document = SavedPatch {
@@ -208,7 +214,6 @@ pub fn import_sample(
     Ok(ImportedPatch {
         name,
         patch,
-        problems: Vec::new(),
         root_hz,
         looped,
     })
@@ -221,7 +226,7 @@ pub fn add_zone(
     name: &str,
     rate: f32,
 ) -> Result<ImportedPatch, ImportError> {
-    let folder = dir.join(name);
+    let folder = patch_folder(dir, name)?;
     let mut document = read_document(&folder)?;
     let zone = land_one(from, &folder, rate)?;
     let root_hz = Some(zone.root_hz);
@@ -232,7 +237,6 @@ pub fn add_zone(
     Ok(ImportedPatch {
         name: document.name,
         patch,
-        problems: Vec::new(),
         root_hz,
         looped,
     })
@@ -240,7 +244,7 @@ pub fn add_zone(
 
 /// The patch `name` in `dir`, decoded at `rate`, with every zone whose file could not be read named.
 pub fn load_patch(dir: &Path, name: &str, rate: f32) -> Result<LoadedPatch, ImportError> {
-    let folder = dir.join(name);
+    let folder = patch_folder(dir, name)?;
     let document = read_document(&folder)?;
     let mut problems = Vec::new();
     let zones = build_zones(&document, &folder, rate, &mut problems);
@@ -274,17 +278,32 @@ pub fn resolve(
             problems.extend(loaded.problems);
             Some(Arc::new(loaded.patch))
         }
-        Err(_) => None,
+        // A name with nothing readable behind it is silence carrying the name, and *why* is the player's one clue, so it
+        // leaves here with the rest of the problems rather than being dropped.
+        Err(error) => {
+            problems.push((name.to_string(), error));
+            None
+        }
     }
 }
 
 /// Remove a patch's folder.
 pub fn delete_patch(dir: &Path, name: &str) -> Result<(), ImportError> {
-    let folder = dir.join(name);
+    let folder = patch_folder(dir, name)?;
     std::fs::remove_dir_all(&folder).map_err(|error| match error.kind() {
         std::io::ErrorKind::NotFound => ImportError::NoDocument,
         kind => ImportError::Write(kind),
     })
+}
+
+/// The folder a patch's name points at, refused when the name is not a name.
+///
+/// A patch's name arrives from a document and from a card's click, and it becomes a path — so it goes through the one rule
+/// every other name that becomes a path goes through (`persist::document_name`). A delete that joined a name blindly would
+/// remove whatever the name pointed at: `..` is the data directory.
+fn patch_folder(dir: &Path, name: &str) -> Result<std::path::PathBuf, ImportError> {
+    let name = persist::document_name(name).ok_or(ImportError::BadName)?;
+    Ok(dir.join(name))
 }
 
 /// Read a patch's document, or say which of the two ways it is not there.
@@ -315,8 +334,21 @@ fn land_one(from: &Path, folder: &Path, rate: f32) -> Result<SavedPatchZone, Imp
     // A file with no honest fundamental lands at C3 rather than being refused: a kick drum is a thing to import.
     let measured = pitch::root_of(&samples, rate);
     let root_hz = measured.unwrap_or_else(|| midi_to_hz(f32::from(FALLBACK_MIDI)));
-    let looped = pitch::tail_is_sounding(&samples, rate);
-    let shaped = shape(&samples, rate, looped, root_hz).ok_or(ImportError::Undecodable)?;
+    // A file whose tail is still sounding is cut into a loop — unless it is too short to hold one, which is a file that
+    // plays out rather than a file this build cannot read. Calling a readable WAV "not a WAV" is the lie to avoid here.
+    let (shaped, looped) = match pitch::tail_is_sounding(&samples, rate) {
+        true => match shape(&samples, rate, true, root_hz) {
+            Some(shaped) => (shaped, true),
+            None => (
+                shape(&samples, rate, false, root_hz).ok_or(ImportError::Undecodable)?,
+                false,
+            ),
+        },
+        false => (
+            shape(&samples, rate, false, root_hz).ok_or(ImportError::Undecodable)?,
+            false,
+        ),
+    };
     let source = free_file_name(from, folder)?;
     std::fs::write(folder.join(&source), wav::encode(&shaped, rate))
         .map_err(|error| ImportError::Write(error.kind()))?;
@@ -434,7 +466,7 @@ fn shape(samples: &[f32], rate: f32, looped: bool, root_hz: f32) -> Option<Vec<f
         }
         region
     } else {
-        let start = attack_end(samples);
+        let start = attack_end(samples, rate);
         let end = (start + cap).min(samples.len());
         if end <= start {
             return None;
@@ -476,7 +508,7 @@ fn rising_before(samples: &[f32], index: usize, span: usize) -> Option<usize> {
 }
 
 /// Where a struck recording's attack begins, less 1 ms, so a hit lands on time.
-fn attack_end(samples: &[f32]) -> usize {
+fn attack_end(samples: &[f32], rate: f32) -> usize {
     let highest = samples
         .iter()
         .fold(0.0_f32, |worst, value| worst.max(value.abs()));
@@ -488,7 +520,7 @@ fn attack_end(samples: &[f32]) -> usize {
         .iter()
         .position(|value| value.abs() >= floor)
         .unwrap_or(0);
-    start.saturating_sub((0.001 * 48_000.0) as usize)
+    start.saturating_sub((0.001 * rate) as usize)
 }
 
 /// Where a recording stops being sound: its last sample above -60 dBFS.

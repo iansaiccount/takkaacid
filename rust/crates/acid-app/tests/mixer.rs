@@ -3278,8 +3278,8 @@ fn two_listener_peaks() -> (f32, f32) {
 }
 
 /// The sampler, on the bus: a device nobody has pressed a note on yet is audible the block after its patch arrives, with the
-/// patch compiled by the app's own path and never by the test.
-/// nothing about the path a `+` click takes — which is where a silent third machine would come from.
+/// patch compiled by the app's own path and never by the test, so it says nothing about the path a `+` click takes — which
+/// is where a silent third machine would come from.
 ///
 /// The order is the app's, which is the whole point: the mixer builds its slot the frame the device is added, **before** the
 /// frame that knows the sample rate compiles a patch. So the machine opens on a patch with no zones and is silent until the

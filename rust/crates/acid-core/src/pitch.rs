@@ -74,6 +74,14 @@ pub fn midi_to_hz(midi: f32) -> f32 {
     440.0 * 2f32.powf((midi - 69.0) / 12.0)
 }
 
+/// The MIDI note of a frequency, `midi_to_hz` read backwards.
+///
+/// A frequency and not a note: 69.0 is A4 and 69.4 is the same note forty cents sharp, so a caller that wants a note rounds
+/// for itself. One inverse for the whole workspace — the map's boundaries, a measured root, and a note name all count notes.
+pub fn hz_to_midi(hz: f32) -> f32 {
+    69.0 + 12.0 * (hz / 440.0).log2()
+}
+
 /// Frequency of a step's pitch at an octave offset.
 pub fn step_hz(pitch: Pitch, octave_offset: i8) -> f32 {
     midi_to_hz(ROOT_MIDI as f32 + pitch.semitones() as f32 + 12.0 * octave_offset as f32)

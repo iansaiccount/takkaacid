@@ -1049,8 +1049,8 @@ fn saved_sampler(shared: &SharedState) -> SavedSampler {
             .or_else(|| shared.want_patch()),
         zone: shared.zone(),
         lfos: std::array::from_fn(|index| shared.lfo(index).into()),
-        // The player's own zones are the next phase's; this one writes the list empty, and `skip_serializing_if` keeps the
-        // document looking exactly as it did before the field existed.
+        // A zone list is not written: a user patch's zones are its **folder's** document, and this one holds the name that
+        // folder is called. The field this comment used to sit on is gone.
     }
 }
 
@@ -1400,25 +1400,22 @@ fn sanitize_map(map: &mut Vec<u8>) {
 
 /// A sampler's half, repaired where a hand-edited file or a build from the future could get it wrong.
 ///
-/// A name nobody ships becomes **absent**, not the first patch's name: absence already means "the first patch" everywhere
-/// else (a `SavedDevice::kit` that names nothing, a device that has never had one), and writing the first patch's name here
-/// would be a second spelling of the same meaning.
+/// Only a **factory** name can be judged here, because it is the only one whose zone count is in the build. Any other name is
+/// left exactly as written: it is the player's own patch (`<data>/patches/<name>`) or a folder that has gone, and only the
+/// load path in `main`, which owns the directory, can tell those apart. This function runs on the **save** path too, so
+/// clearing a name it does not know would empty the player's patch out of their song at the first autosave — and a folder
+/// that has gone must keep its name, which is the design's rule: silence, a notice, and the name back with the folder.
+///
+/// An **absent** name means the first patch — every other absent name in a document does — so its `ZONE` is clamped against
+/// the first patch's count. A name with no count here keeps its `ZONE`, and the patch that arrives clamps it again.
 fn sanitize_sampler(sampler: &mut SavedSampler) {
-    if let Some(name) = sampler.patch.as_deref()
-        && !crate::sampler_patches::ships(name)
-    {
-        sampler.patch = None;
+    let name = sampler
+        .patch
+        .as_deref()
+        .unwrap_or_else(|| crate::sampler_patches::first_name());
+    if let Some(count) = crate::sampler_patches::zone_count(name) {
+        sampler.zone = sampler.zone.min((count.max(1) - 1) as u8);
     }
-    // The clamp is the patch's own count — the first patch's, when the file names none — read off the spec, because a load
-    // does not decode a recording to find out how many zones it has.
-    let count = {
-        let name = sampler
-            .patch
-            .as_deref()
-            .unwrap_or_else(|| crate::sampler_patches::first_name());
-        crate::sampler_patches::zone_count(name).unwrap_or(1).max(1)
-    };
-    sampler.zone = sampler.zone.min((count - 1) as u8);
 }
 
 /// The device list and the flat fields are one thing seen twice: the list is the rack, and the flat fields are device 1's

@@ -5,7 +5,7 @@
 //! needs and the one question a buffer never asks.
 
 use acid_core::analysis::dominant_hz;
-use acid_core::pitch::midi_to_hz;
+use acid_core::pitch::{hz_to_midi, midi_to_hz};
 
 /// The window a root is measured over: `dominant_hz`'s own ceiling, and long enough for a 40 Hz note to hold three
 /// periods.
@@ -85,8 +85,8 @@ fn partial_root(window: &[f32], rate: f32, answer: f32) -> Option<f32> {
 /// A semitone grid because a partial is a note and the answer is within a semitone of it; a Hann taper because a loud
 /// partial's own leakage would otherwise be read as a quieter note beside it.
 fn lowest_partial(window: &[f32], rate: f32, top: f32) -> Option<f32> {
-    let floor = midi_of(LOWEST_PARTIAL).ceil();
-    let ceiling = midi_of(top).floor();
+    let floor = hz_to_midi(LOWEST_PARTIAL).ceil();
+    let ceiling = hz_to_midi(top).floor();
     let mut note = floor;
     let mut grid: Vec<f32> = Vec::new();
     while note <= ceiling {
@@ -176,12 +176,6 @@ fn loudest_window(samples: &[f32], size: usize, from: usize) -> usize {
     best
 }
 
-/// The MIDI note of a frequency, `midi_to_hz` read backwards: the semitone grid a partial is looked for on, and the
-/// number a note name is spelled from.
-fn midi_of(hz: f32) -> f32 {
-    69.0 + 12.0 * (hz / 440.0).log2()
-}
-
 /// The nearest note name to a frequency, as a player reads it: `A4`, `C#3`.
 ///
 /// The notice an import prints names the note a file was measured at, so a player can see what the machine decided
@@ -193,7 +187,7 @@ pub fn note_name(hz: f32) -> String {
     if !hz.is_finite() || hz <= 0.0 {
         return "C3".to_string();
     }
-    let note = midi_of(hz).round() as i32;
+    let note = hz_to_midi(hz).round() as i32;
     format!(
         "{}{}",
         NAMES[note.rem_euclid(12) as usize],

@@ -733,7 +733,15 @@ impl TakkaApp {
                 self.panel.sampler_refresh = true;
                 self.notice(words);
             }
-            Err(error) => self.notice(format!("could not import: {error}")),
+            // The file's own name, in the kit browser's voice: the reason alone ("is not a WAV file this build can read") is a
+            // sentence with no subject, and a player who dropped two files needs to know which one was refused.
+            Err(error) => {
+                let file = path
+                    .file_name()
+                    .map(|name| name.to_string_lossy().into_owned())
+                    .unwrap_or_else(|| path.display().to_string());
+                self.notice(format!("could not import {file}: {error}"))
+            }
         }
     }
 
@@ -791,30 +799,14 @@ impl TakkaApp {
                     // And a rate change re-decodes every sampler's patch for the same reason: a sample at the old rate plays
                     // at the wrong pitch. The **reload** seam, not the load one: the six tone knobs are the player's, and a
                     // device change must not move them.
-                    let patches: Vec<(usize, String)> = self
-                        .rack
-                        .devices()
-                        .iter()
-                        .enumerate()
-                        .filter(|(_, device)| device.kind().has_patch())
-                        .filter_map(|(index, device)| {
-                            device
-                                .state
-                                .patch()
-                                .map(|patch| (index, patch.name.clone()))
-                        })
-                        .collect();
-                    // Through the one lookup, not the factory table: a player's patch has to be re-read from its folder at
-                    // the new rate too, or its files keep the old one and the machine plays them at the wrong pitch.
-                    let patch_dir = acid_app::persist::patches_dir();
-                    for (index, name) in patches {
-                        let mut problems = Vec::new();
-                        if let Some(patch) =
-                            acid_app::patch_library::resolve(&name, rate, &patch_dir, &mut problems)
-                        {
-                            self.rack.devices()[index].state.set_patch(patch);
-                        }
-                    }
+                    // And a rate change re-decodes every sampler's patch for the same reason, through the one lookup so a
+                    // player's folder is re-read too. The **reload** seam, not the load one: the six tone knobs are the
+                    // player's, and a device change must not move them.
+                    acid_app::sampler_patches::republish_samplers(
+                        &self.rack,
+                        rate,
+                        &acid_app::persist::patches_dir(),
+                    );
                 }
                 Some(_) => {}
             }
@@ -1283,9 +1275,9 @@ impl TakkaApp {
 
             // A colour is the panel's business alone: nothing on the bus carries it, so nothing is published.
             device::Request::SetScheme(index, scheme) => self.rack.set_scheme(index, scheme),
-            // A pick is a sound, so its six launch positions land now — a launch needs no rate. The samples do, and the
-            // frame that knows it resolves the name this leaves behind (`sampler_patches::fill_if_silent`), so a pick made
-            // before the stream opens is not lost.
+            // A pick is a sound: its six launch positions land now, and its samples land with them when the rate is known.
+            // A **user** patch's positions live in its document, so the one lookup answers a factory name and a folder alike
+            // — and `adopt_patch` seeds the tone *and* publishes, which leaves the frame after it nothing to resolve.
             // An import is a dialog and then a file operation, and the delete is a folder: both are `main`'s, because a
             // dialog blocks and the patch folder belongs to `persist`.
             device::Request::NewPatchFromWav => self.import_a_wav(None),
@@ -1302,8 +1294,28 @@ impl TakkaApp {
             device::Request::SetPatch(name) => {
                 let state = self.rack.device().state.clone();
                 state.set_want_patch(Some(name.clone()));
-                if let Some(launch) = acid_app::sampler_patches::launch(&name) {
-                    state.seed_tone(launch);
+                match self.kit_rate {
+                    Some(rate) => {
+                        let mut problems = Vec::new();
+                        if let Some(patch) = acid_app::patch_library::resolve(
+                            &name,
+                            rate,
+                            &acid_app::persist::patches_dir(),
+                            &mut problems,
+                        ) {
+                            state.adopt_patch(patch);
+                        }
+                        if let Some((source, error)) = problems.first() {
+                            self.notice(format!("{source} {error}"));
+                        }
+                    }
+                    // A factory launch needs no rate, so a pick made before the stream opens still moves the knobs; its
+                    // samples follow through `fill_if_silent`, which is where a name no rate has reached lands.
+                    None => {
+                        if let Some(launch) = acid_app::sampler_patches::launch(&name) {
+                            state.seed_tone(launch);
+                        }
+                    }
                 }
                 self.panel.dirty = true;
             }

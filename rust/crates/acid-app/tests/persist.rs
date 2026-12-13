@@ -672,31 +672,76 @@ fn a_sampler_survives_a_round_trip() {
     );
 }
 
-/// A name nobody ships is repaired to "the first patch", which is what an absent name means — the same rule a missing kit
-/// follows. The repair is silent because it is a file from another build, not a mistake the player made.
+/// A name this build does not ship is a player's patch, or one whose folder has gone — and neither is the first patch.
+///
+/// `sanitize` runs on the **save** path as well as on every load, so a name it does not recognise has to be left alone: clearing
+/// it there empties the player's patch out of their song at the first autosave. What the load path in `main` does with the name
+/// is the design's rule, and this test is that rule: the folder is gone, the machine keeps the name, and it plays silence
+/// rather than substituting a factory sound.
 #[test]
-fn a_patch_name_nobody_ships_opens_the_first() {
+fn a_missing_patch_keeps_its_name_and_plays_nothing() {
     let mut state = SavedState {
         devices: vec![a_saved_device(1, "CHOIR", "SAMPLER")],
         ..SavedState::default()
     };
-    state.devices[0].sampler.patch = Some("A PATCH FROM THE FUTURE".to_string());
+    state.devices[0].sampler.patch = Some("MY PIANO".to_string());
     sanitize(&mut state);
     assert_eq!(
-        state.devices[0].sampler.patch, None,
-        "an absent name is \"the first patch\", so that is what an unknown one becomes"
+        state.devices[0].sampler.patch.as_deref(),
+        Some("MY PIANO"),
+        "a name the build does not ship is the player's, and a save may not drop it"
     );
 
     let shared = saved_device_to_shared(&state.devices[0], Arc::new(AtomicF32::new(DEFAULT_BPM)));
+    let mut problems = Vec::new();
     assert!(acid_app::sampler_patches::fill_if_silent(
         &shared,
         RATE,
         std::path::Path::new(""),
-        &mut Vec::new()
+        &mut problems
     ));
+    let patch = shared.patch().expect("a patch is published");
+    assert_eq!(patch.name, "MY PIANO", "the name survives the silence");
+    assert_eq!(
+        patch.zones.len(),
+        0,
+        "and a folder that has gone is silence, not `SAMPLER INIT` standing in for it"
+    );
+}
+
+/// A missing patch settles: the first frame publishes silence carrying the name, and every frame after it does nothing.
+///
+/// The silent patch's name is what makes that true. A nameless one never matches the name it was asked for, so it would
+/// republish an `Arc` every frame for ever — on the UI thread, silently, which is the kind of leak no notice reports.
+#[test]
+fn a_missing_patch_settles_instead_of_republishing() {
+    let mut saved = a_saved_device(1, "CHOIR", "SAMPLER");
+    saved.sampler.patch = Some("GONE".to_string());
+    let shared = saved_device_to_shared(&saved, Arc::new(AtomicF32::new(DEFAULT_BPM)));
+
+    let mut problems = Vec::new();
+    assert!(
+        acid_app::sampler_patches::fill_if_silent(
+            &shared,
+            RATE,
+            std::path::Path::new(""),
+            &mut problems
+        ),
+        "the first frame has work to do"
+    );
     assert_eq!(
         shared.patch().map(|patch| patch.name.clone()),
-        Some("SAMPLER INIT".to_string())
+        Some("GONE".to_string()),
+        "and what it published is silence carrying the name"
+    );
+    assert!(
+        !acid_app::sampler_patches::fill_if_silent(
+            &shared,
+            RATE,
+            std::path::Path::new(""),
+            &mut problems
+        ),
+        "the second frame has nothing to do: the name it was asked for is the name playing"
     );
 }
 

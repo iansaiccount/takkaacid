@@ -851,6 +851,31 @@ pub fn silent(name: &str) -> Arc<Patch> {
     })
 }
 
+/// Re-resolve every sampler at a new rate: the audio device changed, so every decoded recording is the wrong length.
+///
+/// Through **the one lookup** (`patch_library::resolve`), because a player's patch is a folder and its files have to be re-read
+/// at the new rate too. Asking the factory table alone leaves a user patch's files at the old rate and the machine playing them
+/// at the wrong pitch — sharp or flat for ever, and silent about it. A device that names no patch, or names one with nothing
+/// behind it, is left alone: it is already playing the silence it means.
+///
+/// Answers how many were republished, which is what a test has to see.
+/// `dir` is a parameter for `fill_if_silent`'s reason: a function that reads the player's own data directory makes a test read
+/// the developer's.
+pub fn republish_samplers(rack: &crate::device::Rack, rate: f32, dir: &Path) -> usize {
+    let mut republished = 0;
+    for device in rack.devices() {
+        let Some(name) = device.state.patch().map(|patch| patch.name.clone()) else {
+            continue;
+        };
+        let mut problems = Vec::new();
+        if let Some(patch) = crate::patch_library::resolve(&name, rate, dir, &mut problems) {
+            device.state.set_patch(patch);
+            republished += 1;
+        }
+    }
+    republished
+}
+
 /// Give the first patch to a sampler that has none, resolving it at `rate`. Answers whether it filled it.
 ///
 /// The mirror of `kits::fill_if_silent`, and for the same reason: a `SharedState` cannot decode a WAV, and the rate is only

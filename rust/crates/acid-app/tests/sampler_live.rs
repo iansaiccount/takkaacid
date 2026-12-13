@@ -176,6 +176,44 @@ fn the_patch_heading_opens_the_list_and_a_row_asks_for_it() {
     assert!(!panel.sampler_card, "and the card goes with its answer");
 }
 
+/// A zone whose file has gone is silence in the mix and one notice on the status line — so the heading keeps the count, because
+/// a notice clears in three seconds and a hole in a patch does not.
+#[test]
+fn the_heading_counts_the_zones_with_no_sound() {
+    let (mut panel, shared) = a_sampler();
+    let ctx = Context::default();
+    run(&ctx, &mut panel, &shared);
+    let painted = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    assert!(
+        !painted_text(&painted)
+            .iter()
+            .any(|text| text.contains("MISSING")),
+        "a patch whose files are all there says nothing about missing ones"
+    );
+
+    // An empty sample *is* the missing zone: `patch_library::build_zones` publishes one for a file it could not read.
+    shared.set_patch(Arc::new(acid_core::sampler::Patch {
+        name: "MY PIANO".to_string(),
+        zones: vec![acid_core::sampler::Zone {
+            sample: Arc::from(Vec::new()),
+            root_hz: 220.0,
+            key_low: 0,
+            key_high: 127,
+            level: 1.0,
+            looped: false,
+        }],
+        launch: acid_core::sampler::Tone::LAUNCH,
+    }));
+    let painted = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    let text = painted_text(&painted);
+    assert!(
+        // The cell is a ninth of the band, so `text::fit` cuts the word: what has to be there is the count, and the ellipsis
+        // says the rest was cut, which is the one place this book allows that mark.
+        text.iter().any(|line| line.starts_with("MY PIANO (1")),
+        "the heading counts the hole: {text:?}"
+    );
+}
+
 /// The pick's own half, tested where it lives: `main` is what turns a `SetPatch` into these two calls, and neither needs a
 /// sample rate. The launch moves the six knobs; the LFOs and the volume are nobody's but the hand's.
 #[test]
