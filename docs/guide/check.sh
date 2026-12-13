@@ -162,7 +162,10 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             'Ten voices' 'steal the note under a finger before it fades' \
             'the tape bending between two notes' 'run free' \
             'Eight instruments across twenty-nine recordings' \
-            'the sixteen' 'Where the sounds come from'; do
+            'the sixteen' 'Where the sounds come from' \
+            'same row the 303 has' 'the band'"'"'s bottom row' 'the band'"'"'s top row' \
+            'transposes the sampler'"'"'s pattern' 'the sampler'"'"'s own swing' \
+            'in the same place' 'space kept for a later round'; do
   grep -rqF -- "$word" src || { echo "the guide never says: $word"; exit 1; }
 done
 echo "guide: ok"

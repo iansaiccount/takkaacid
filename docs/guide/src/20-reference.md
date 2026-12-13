@@ -177,8 +177,11 @@ notes this round.
 and `ZONE`, with the patch's **name** — `SAMPLER INIT` on a fresh one — in the first of the **nine** cells above them and one LFO's
 four in each of the four after: a destination key, a `RATE` dial, a shape key and a `DEPTH` dial. The destination key prints the one
 it is on — `PITCH`, `CUTOFF`, `AMP` or `PAN` — and the shape key prints `SINE`, `TRI`, `SQR` or `SAW`; either is lit when it is off its
-first entry. The step row under them is the
-acid's, because a sampler plays the same `Pattern`, and the patch card is `SAMPLER`'s sixteen names with the playing one lit. The
+first entry. The band those cells sit in has **two rows**: the LFO row above, and under it the 303's own performance row —
+`OCT -`, `OCT +`, `CLEAR`, `RANDOM`, `SHUFFLE`, the density and the scale — at the same cells the 303 draws them in, which is why a
+shared button is in the same place on either machine. A 303 leaves the band's top row empty; it is space kept for a later round. The
+step row under them is the acid's, because a sampler plays the same `Pattern`, and the patch card is `SAMPLER`'s sixteen names with the
+playing one lit. The
 performance row's `OCT`, `RANDOM`, `SHUFFLE` and the density and scale dials are **not** on this face — the LFO row has that band —
 and a sampler's device card carries no `KIT` row.
 

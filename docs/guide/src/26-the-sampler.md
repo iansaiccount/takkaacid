@@ -53,8 +53,8 @@ There is no waveform switch on this face: the machine has no oscillator to shape
 
 ![The sampler's LFO row](img/sampler-lfo.png)
 
-Two LFOs, four cells each, in the band the 303 spends on its performance keys: for each LFO, a **destination key**, a **`RATE`**
-dial, a **shape key** and a **`DEPTH`** dial. The two keys print what they are set to — `PITCH`, `SINE` on a machine nobody has
+Two LFOs, four cells each, in the top row of the band the 303 spends on its performance row: for each LFO, a **destination key**, a
+**`RATE`** dial, a **shape key** and a **`DEPTH`** dial. The two keys print what they are set to — `PITCH`, `SINE` on a machine nobody has
 routed — and each explains itself on hover.
 
 | Cell | What it is |
@@ -71,6 +71,23 @@ restarting it. A key is lit when it is off its first entry — `PITCH` for the d
 routed shows both keys dark, which is the flat LFO.
 
 Like `VOLUME`, both LFOs belong to the device and are saved with it. A patch pick does not touch them.
+
+## The performance row
+
+Under the LFOs, on the band's bottom row, is the **same row the 303 has** — the same seven cells in the same place, so a button is
+where your hand left it whichever machine is on the panel ([`10-performance-row`](10-performance-row.md) is what each one does):
+
+| Control | What it does on a sampler |
+|---|---|
+| `OCT -` / `OCT +` | transposes the sampler's pattern an octave down or up — the notes are rewritten, and a save keeps them |
+| `CLEAR` | empties the bar on the second click, the same two-click rule as the 303's |
+| `RANDOM` | rolls a fresh line from the density and scale dials beside it, keeping each step's accent, slide and velocity |
+| `SHUFFLE` | the sampler's own swing, the same clock the 303 keeps |
+| density / scale | the two dials `RANDOM` draws from: how full the bar is, and which six-note scale it stays in |
+
+A sampler plays the same `Pattern` the 303 does and takes notes from the same keyboard, so all of it means what it means on the acid.
+The band has two rows because of this: the LFOs above, the performance row below, and a 303 leaves the top row empty — space kept for a
+later round rather than filled with something nobody asked for.
 
 ## The bar, the pattern and the keys
 

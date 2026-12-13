@@ -172,3 +172,23 @@ pub fn perform_rows(area: Rect) -> PerformRows { … }   // 62 / gap 6 / 62, sna
   height: the row was paid for by growing the panel, not by squeezing the instrument" — the player chose a design that squeezes them by 24
   px — and keeps the relation (a key is the band's full height) plus a 70 px readability floor. Cost if wrong: that sentence was phase 2's
   promise that a new row never costs the pattern editor; this round spends 24 px of it, and the drum grid gains 44 as a side effect.
+- **Tasks 2 and 3 — the two faces. Done.** `sampler_panel::draw` takes its LFO row from `l.perform_top` and calls `row_perform::draw` for
+  the shared row; `row_perform` itself did not change, because it reads `l.perform` and that is now the bottom row on every face. Tests:
+  `the_octave_keys_transpose_a_samplers_pattern`, `clear_empties_a_samplers_pattern_on_the_second_click`, `randomise_rolls_a_samplers_pattern`,
+  `the_shuffle_knob_turns_on_a_sampler`, `every_shared_control_lands_in_the_same_place_on_both_faces` (the player's correction made
+  checkable: the same drag point turns the swing on a 303 and on a sampler, and every shared cell is inside the shared row and clear of the
+  LFO row), and `a_303s_performance_band_has_an_empty_row_above_its_controls` (a click in the reserved row changes no pattern, no octave and
+  is not an edit). **A correction to this plan's own wording:** `OCT -`/`OCT +` do not write `SharedState::octave` — they transpose the
+  *pattern* an octave (`perform_live`'s test says so, and the sampler's test now proves the same on its face); the keyboard's octave is `Z`/`X`.
+  Cost if wrong: the plan's earlier sentence would have described the wrong control.
+- **Task 4 — the book. Prose done, pictures in progress.** Page 10 now says the row is every machine's and that a sampler has it in the
+  same place; page 26 gains `## The performance row` (what each of the seven does on a sampler, and why the band has two rows); the reference
+  describes the two-row band; `check.sh` pins seven new phrases; `EAR_TESTING.md` gains item 10 (a finger on `SHUFFLE` must not move between
+  faces). **The pictures are the open item**: the band move and the 24 px step-key squeeze change the 303's face, the sampler's face, the
+  mixer (its unit height follows the knob band), the drum grid (+44 px) and every crop taken at a fixed pixel offset. `sampler-face.png`,
+  `sampler-lfo.png` and `sampler-card.png` were retaken; the remaining pictures of a face — `first-sound.png`, `running.png`, `knob-row.png`,
+  `step-row.png`, `switches.png`, `transport.png`, `35-grid.png`, `mixer.png`, `delay-column.png`, `effect-picker.png`,
+  `sidechain-card.png`, `drum-face.png`, `drum-playing.png`, `kit-browser.png`, and the cards photographed over a face (`picker.png`,
+  `device-card.png`, `theme-list.png`, `two-devices.png`, `strip.png`, `banks-card.png`, `settings-card.png`, `help-card.png`,
+  `clipboard-notice.png`) — are **pending**, each with its state and crop recorded in `img/README.md`. The branch is not ready for its review
+  until they are retaken: a picture whose bands moved is a contradiction the eye believes (`AGENTS.md`, *Documentation*).

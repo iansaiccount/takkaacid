@@ -419,6 +419,10 @@ budget, a loop's seam) and the face by `tests/sampler_live.rs`. What only ears s
    and both LFOs must stay where you left them, and no patch should be silent. `SAMPLER INIT` is what a fresh device arrives on.
 9. **Two machines, one bar.** A `SAMPLER` on `BASS FINGER` under a 303 line: the sampler must sit in the mix as a machine, at its own
    fader and pan, and the line must keep its place.
+10. **The performance row is the 303's, in the 303's place.** Select the sampler, then the 303, and put your finger on `SHUFFLE`
+    without looking: it must be the same screen position on both faces, and so must `OCT -`, `CLEAR`, `RANDOM` and the two dials. On
+    the sampler, `OCT +` must transpose the sampler's line an octave (audibly, on the next step), `RANDOM` must roll it, and turning
+    `SHUFFLE` must swing it — the same behaviour, from the same cell, as the acid's.
 
 
 ## Adding or changing a take
