@@ -58,6 +58,9 @@ gone 'not yet on disk, `UNSAVED`' "the guide spells a word the face no longer pr
 gone 'MY SONGS' "the guide names the bank browser as it was, not as it is"
 gone 'the next start begins from the top of the bar' "the guide gives the pause the stop's rule"
 gone_re 'hears it|walked by ear|identify by ear' "the guide sells a selection by ear"
+# The sampler has the performance row now; the sentence that said it did not outlived the band it described, and a green gate did not
+# see it. Narrowed to the clause, because the *rest* of that sentence (`KIT` row) is still true.
+gone 'are **not** on this face — the LFO row has that band' "the guide says the sampler has no performance row"
 # The drum machine's nine controls did print their captions and nothing more, and this round gave every one of them a tip: the
 # bullet that said so is deleted from page 22, and this guard is why a rewrite cannot put the claim back.
 gone 'No per-voice hover help yet' "the guide says the drum controls have no hover help"
@@ -156,7 +159,17 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             '`GLOBAL` slot can be keyed too' 'the seven kinds one by one' \
             'Where the key is taken is yours to choose' 'before its fader' 'the pump stays with the source' \
             'A key is one audio buffer old' 'one switch drawn twice' 'leaves the card open' \
-            'send shut, every pan centred and the master at unity'; do
+            'send shut, every pan centred and the master at unity' \
+            'SAMPLER' 'SAMPLER INIT' 'ZONE' 'RATE' 'DEPTH' 'the destination key' 'the shape key' \
+            'PITCH' 'CUTOFF' 'AMP' 'PAN' 'SINE' 'TRI' 'SQR' 'SAW' \
+            'Ten voices' 'steal the note under a finger before it fades' \
+            'the tape bending between two notes' 'run free' \
+            'Eight instruments across twenty-nine recordings' \
+            'the sixteen' 'Where the sounds come from' \
+            'same row the 303 has' 'the band'"'"'s bottom row' 'the band'"'"'s top row' \
+            'transposes the sampler'"'"'s pattern' 'the sampler'"'"'s own swing' \
+            'in the same place' 'space kept for a later round' \
+            'has this row, in the same place'; do
   grep -rqF -- "$word" src || { echo "the guide never says: $word"; exit 1; }
 done
 echo "guide: ok"

@@ -11,7 +11,9 @@ use std::sync::Arc;
 use acid_core::bank::PatternBank;
 use acid_core::drums::{Drum, FilterKind, Kit, default_kit};
 use acid_core::engine::{DEFAULT_TUNING_KNOB, DEFAULT_VOLUME_KNOB};
+use acid_core::lfo::{Dest, Setting, Shape};
 use acid_core::oscillator::Waveform;
+use acid_core::sampler::LFOS;
 use acid_core::timing::DEFAULT_BPM;
 use acid_core::voice::{
     DEFAULT_ACCENT_KNOB, DEFAULT_CUTOFF_KNOB, DEFAULT_DECAY_KNOB, DEFAULT_ENV_MOD_KNOB,
@@ -131,6 +133,105 @@ pub struct SavedDevice {
     /// position a machine has when nobody has moved anything — so a version-14 song loads at exactly the sound it had.
     #[serde(default)]
     pub mix: Mix,
+    /// The sampler's own half: the patch it plays, its `ZONE` knob, its two LFOs, and the zones a player brought in.
+    ///
+    /// Appended after `mix` so a build that knows version 20 reads the prefix it wrote and ignores this one word; every field
+    /// inside defaults too, so an absent half is a `SAMPLER INIT` patch, `ZONE` at zero and both LFOs flat — exactly the
+    /// machine a version-20 build could not have had.
+    #[serde(default)]
+    pub sampler: SavedSampler,
+}
+
+/// A sampler's own half of a document.
+///
+/// The six tone knobs are **not** here: they are the device's own `knobs`, which every machine writes and `apply_device`
+/// pours. The sampler's tone *is* the 303's tone, so a second copy of six floats in this struct would be a second answer to
+/// "where is CUTOFF", free to disagree with the first.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct SavedSampler {
+    /// The patch's **name**, never its samples: a factory patch is code, and a document carries the word a player picks by.
+    /// `None` is the first patch, the same meaning `SavedDevice::kit`'s `None` has for the default kit.
+    #[serde(default)]
+    pub patch: Option<String>,
+    /// The `ZONE` knob, clamped to the patch's own zone count on load.
+    #[serde(default)]
+    pub zone: u8,
+    /// Both LFOs, in `sampler::LFOS` order.
+    #[serde(default)]
+    pub lfos: [SavedLfo; LFOS],
+    /// The player's own zones — the next phase's data, written empty in this one and skipped when empty, so a document that
+    /// carries none looks exactly as it did before the field existed.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub zones: Vec<SavedZone>,
+}
+
+/// One LFO's four numbers, in the shape the face and the machine both use.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SavedLfo {
+    /// The `RATE` knob, `0.0..=1.0`.
+    #[serde(default)]
+    pub rate: f32,
+    /// `lfo::Shape`'s index, clipped by the catalogue on the way back in.
+    #[serde(default)]
+    pub shape: u8,
+    /// `lfo::Dest`'s index, clipped the same way.
+    #[serde(default)]
+    pub dest: u8,
+    /// The `DEPTH` knob, `0.0..=1.0`.
+    #[serde(default)]
+    pub depth: f32,
+}
+
+impl Default for SavedLfo {
+    /// Flat, and the same four numbers [`Setting::default`] gives a machine nobody has routed: the sine, to `PITCH`, at no depth.
+    /// Written *from* that default rather than derived beside it, so "no LFOs in the document" and "the machine's own default" cannot
+    /// drift into two answers.
+    fn default() -> Self {
+        Setting::default().into()
+    }
+}
+
+impl From<Setting> for SavedLfo {
+    fn from(setting: Setting) -> Self {
+        Self {
+            rate: setting.rate,
+            shape: setting.shape.index() as u8,
+            dest: setting.dest.index() as u8,
+            depth: setting.depth,
+        }
+    }
+}
+
+impl From<&SavedLfo> for Setting {
+    fn from(saved: &SavedLfo) -> Self {
+        Setting {
+            rate: saved.rate.clamp(0.0, 1.0),
+            shape: Shape::from_index(usize::from(saved.shape)),
+            dest: Dest::from_index(usize::from(saved.dest)),
+            depth: saved.depth.clamp(0.0, 1.0),
+        }
+    }
+}
+
+/// One zone a player brought in — the next phase's data, written empty in this one.
+///
+/// A zone is a key range, a recording and the note it was recorded at, so a sample that is gone leaves the range and the name
+/// standing (the design's `## The seam phase two uses`): that is why the source is a word and the key range is its own field.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct SavedZone {
+    /// Where the recording comes from — a pool name now, a file's path in the next phase.
+    #[serde(default)]
+    pub source: String,
+    /// The MIDI note the recording is tuned to.
+    #[serde(default)]
+    pub root: u8,
+    /// The keys that reach this zone, inclusive.
+    #[serde(default)]
+    pub low: u8,
+    #[serde(default)]
+    pub high: u8,
+    #[serde(default)]
+    pub level: f32,
 }
 
 /// The version-16 launch values, for the legacy effect fields: a document older than them has none, and a `f32`'s default is
@@ -486,15 +587,20 @@ impl SavedDevice {
             // The flat mirror a version-11 file writes has no mix, so a device rebuilt from it arrives where the mixer's
             // defaults put it. A file that carries a device list carries its mix on the device.
             mix: Mix::default(),
+            // A version-11 file predates the sampler too, so its half is the default: no patch named, `ZONE` at zero.
+            sampler: SavedSampler::default(),
         }
     }
 }
 
 /// The save-file format this build writes. A file without the field is version 0 and is upgraded on load.
 ///
-/// **20** added a slot's key tap (`SavedSlot::key_pre`): a version-19 document has one tap, the post-fader one, and an absent field opens
-/// there. **19** added the sidechain's source; **18** the routing; **17** `sends_pre` (with `verb_pre` still read as its alias).
-pub const SAVE_VERSION: u32 = 20;
+/// **21** added `SavedDevice::sampler` — a sampler's patch by name, its `ZONE`, both LFOs and (empty in this phase) the
+/// player's own zones. Every field of it defaults, so a version-20 document opens with no sampler on any device and every
+/// other device exactly as it was. **20** added a slot's key tap (`SavedSlot::key_pre`): a version-19 document has one tap,
+/// the post-fader one, and an absent field opens there. **19** added the sidechain's source; **18** the routing; **17**
+/// `sends_pre` (with `verb_pre` still read as its alias).
+pub const SAVE_VERSION: u32 = 21;
 
 /// Everything that survives a restart.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -794,6 +900,9 @@ fn apply_device(saved: &SavedDevice, shared: &SharedState) {
             std::sync::atomic::Ordering::Relaxed,
         );
     }
+    // The sampler's half: the patch it is meant to play (a name, resolved where the rate is known), its `ZONE` and both LFOs.
+    // A machine of another kind reads none of them, and the defaults are what it gets.
+    apply_sampler(&saved.sampler, shared);
     // The console's positions last: one strip's pan, sends and reverb, written into the same atomics the mixer reads.
     apply_mix(&saved.mix, shared);
 }
@@ -942,6 +1051,42 @@ pub fn saved_device_from(device: &Device) -> SavedDevice {
             .filter(|name| name != acid_core::drums::DEFAULT_KIT_NAME),
         // The console's positions, read off the same atomics the mixer reads — never from the panel's copy of them.
         mix: mix_from(&device.state),
+        // A sampler's four facts. On a machine of another kind they are the defaults, which is what its kind never reads.
+        sampler: saved_sampler(&device.state),
+    }
+}
+
+/// A sampler's own half, read off the atomics the audio thread reads.
+///
+/// The patch's *name* is what a file keeps: a factory patch is code, and `include_bytes!` is not something a document carries.
+/// A device between the file and the frame that knows the rate has only the name — it is waiting in `want_patch` — so that is
+/// read as well, and the two cannot disagree because publishing a patch is what clears the wait.
+fn saved_sampler(shared: &SharedState) -> SavedSampler {
+    SavedSampler {
+        patch: shared
+            .patch()
+            .map(|patch| patch.name.to_string())
+            // The silent machine a sampler is built on before its patch arrives has no name: it is not a patch anybody chose.
+            .filter(|name| !name.is_empty())
+            .or_else(|| shared.want_patch()),
+        zone: shared.zone(),
+        lfos: std::array::from_fn(|index| shared.lfo(index).into()),
+        // The player's own zones are the next phase's; this one writes the list empty, and `skip_serializing_if` keeps the
+        // document looking exactly as it did before the field existed.
+        zones: Vec::new(),
+    }
+}
+
+/// The sampler's half of a load: which patch it is *meant* to play, its `ZONE`, and both LFOs.
+///
+/// The patch itself is not resolved here — a `SharedState` cannot decode a WAV, and the rate is only known when the stream
+/// opens — so the name is left in [`SharedState::want_patch`] for the frame that can. Everything else is an atomic and lands
+/// now, because the face draws it before any rate is known.
+fn apply_sampler(saved: &SavedSampler, shared: &SharedState) {
+    shared.set_want_patch(saved.patch.clone());
+    shared.set_zone(saved.zone);
+    for (index, lfo) in saved.lfos.iter().enumerate() {
+        shared.set_lfo(index, lfo.into());
     }
 }
 
@@ -1270,9 +1415,33 @@ fn sanitize_map(map: &mut Vec<u8>) {
     if map.len() > crate::midi::cc::LEARNABLE.len() {
         *map = crate::midi::cc::DEFAULT_CC.to_vec();
     }
+
     for cc in map.iter_mut() {
         *cc = (*cc).min(127);
     }
+}
+
+/// A sampler's half, repaired where a hand-edited file or a build from the future could get it wrong.
+///
+/// A name nobody ships becomes **absent**, not the first patch's name: absence already means "the first patch" everywhere
+/// else (a `SavedDevice::kit` that names nothing, a device that has never had one), and writing the first patch's name here
+/// would be a second spelling of the same meaning.
+fn sanitize_sampler(sampler: &mut SavedSampler) {
+    if let Some(name) = sampler.patch.as_deref()
+        && !crate::sampler_patches::ships(name)
+    {
+        sampler.patch = None;
+    }
+    // The clamp is the patch's own count — the first patch's, when the file names none — read off the spec, because a load
+    // does not decode a recording to find out how many zones it has.
+    let count = {
+        let name = sampler
+            .patch
+            .as_deref()
+            .unwrap_or_else(|| crate::sampler_patches::first_name());
+        crate::sampler_patches::zone_count(name).unwrap_or(1).max(1)
+    };
+    sampler.zone = sampler.zone.min((count - 1) as u8);
 }
 
 /// The device list and the flat fields are one thing seen twice: the list is the rack, and the flat fields are device 1's
@@ -1297,6 +1466,8 @@ fn sanitize_devices(state: &mut SavedState) {
         sanitize_knobs(&mut device.knobs);
         sanitize_device_mix(&mut device.mix);
         sanitize_map(&mut device.cc_map);
+        // The sampler's half: a name nobody ships is the first patch, and a `ZONE` past the patch's count is the last one.
+        sanitize_sampler(&mut device.sampler);
         device.bank.normalise();
     }
     // Numbers before names: the default a blank name falls back to is built from the number, so the number has to be settled

@@ -6,3 +6,18 @@ members = ["crates/acid-core", "crates/acid-app"]
 version = "0.1.0"
 edition = "2024"
 license = "MIT"
+
+# The gates are dominated by linking, not by compiling: every `tests/*.rs` is its
+# own crate that statically links egui, eframe and std. With the default
+# `debug = 2` each of the ~95 test binaries is 240-350 MB of DWARF, so one edit to
+# `acid-app` rewrites ~18 GB and the workspace gate takes ~8 minutes of I/O on this
+# machine (btrfs over dm-crypt). Line tables keep `backtrace` and breakpoints
+# working at a fraction of the bytes; `unpacked` keeps the DWARF out of the
+# executable so the linker writes less.
+[profile.dev]
+debug = 1
+split-debuginfo = "unpacked"
+
+[profile.test]
+debug = 1
+split-debuginfo = "unpacked"

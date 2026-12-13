@@ -216,7 +216,7 @@ mod tests {
     }
 
     fn gate(slot: &crate::state::SharedState) -> bool {
-        slot.midi_gate.load(std::sync::atomic::Ordering::Relaxed)
+        !slot.notes.is_empty()
     }
 
     #[test]
@@ -244,7 +244,8 @@ mod tests {
                 .load(std::sync::atomic::Ordering::Relaxed),
             100
         );
-        assert!((bus.slots[0].midi_hz.get() - bus.slots[1].midi_hz.get()).abs() < 1e-3);
+        assert_eq!(bus.slots[0].notes.last(), bus.slots[1].notes.last());
+        assert_eq!(bus.slots[0].notes.last(), Some(60));
     }
 
     #[test]

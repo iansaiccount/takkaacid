@@ -34,19 +34,42 @@ fn holding_a_key_opens_the_gate_and_releasing_it_closes_it() {
         &mut panel,
         vec![vec![], vec![key_event(Key::A, true)]],
     );
-    assert!(
-        shared.midi_gate.load(std::sync::atomic::Ordering::Relaxed),
-        "A should open the gate"
-    );
-    assert!(
-        (shared.midi_hz.get() - 55.0).abs() < 0.5,
-        "A is the 55 Hz anchor"
+    assert_eq!(
+        shared.notes.last(),
+        Some(33),
+        "A should open the gate at the panel's 55 Hz anchor"
     );
 
     frames(&shared, &mut panel, vec![vec![key_event(Key::A, false)]]);
     assert!(
-        !shared.midi_gate.load(std::sync::atomic::Ordering::Relaxed),
+        shared.notes.is_empty(),
         "releasing every mapped key should close the gate"
+    );
+}
+
+#[test]
+fn a_note_a_controller_is_holding_survives_a_panel_frame() {
+    // The computer keyboard and a MIDI controller share one note set, so the sweep that lets go of a key whose release the
+    // window never saw must let go of *its own* keys only. It emptied the whole set, which meant a held MIDI note — the one
+    // thing a sampler's chords are made of — lasted exactly one frame of the panel showing the device.
+    let shared = SharedState::new();
+    let mut panel = PanelState::default();
+    shared.notes.press(64); // the MIDI thread's write, with no key on the panel's keyboard
+    frames(&shared, &mut panel, vec![vec![], vec![]]);
+    assert_eq!(
+        shared.notes.last(),
+        Some(64),
+        "a controller's note is not the computer keyboard's to release"
+    );
+
+    // And the panel's own key still lets go: a press no release follows must not wedge the voice.
+    frames(&shared, &mut panel, vec![vec![key_event(Key::A, true)]]);
+    assert_eq!(shared.notes.last(), Some(33));
+    frames(&shared, &mut panel, vec![vec![key_event(Key::A, false)]]);
+    assert_eq!(
+        shared.notes.last(),
+        Some(64),
+        "letting go of A leaves the controller's note sounding"
     );
 }
 
@@ -77,11 +100,7 @@ fn the_keyboard_plays_in_the_selected_octave() {
         &mut panel,
         vec![vec![], vec![key_event(Key::A, true)]],
     );
-    assert!(
-        (shared.midi_hz.get() - 110.0).abs() < 1.0,
-        "A an octave up is 110 Hz, got {}",
-        shared.midi_hz.get()
-    );
+    assert_eq!(shared.notes.last(), Some(45), "A an octave up is 110 Hz");
 }
 
 /// A card over the face is modal: a key that would write a step behind it is a note instead, and a MIDI note waiting to be
@@ -113,7 +132,7 @@ fn a_card_up_stops_a_key_and_a_midi_note_from_writing_a_step() {
         "a key behind a card writes no step"
     );
     assert!(
-        shared.midi_gate.load(std::sync::atomic::Ordering::Relaxed),
+        !shared.notes.is_empty(),
         "it is an audition instead: the gate is what a card does not hide"
     );
     assert!(!panel.dirty, "and the session is not marked unsaved by it");
@@ -121,7 +140,7 @@ fn a_card_up_stops_a_key_and_a_midi_note_from_writing_a_step() {
     frames(&shared, &mut panel, vec![vec![key_event(Key::A, false)]]);
 
     // The same for a note that arrived from MIDI while the card was up: drained, not placed.
-    assert!(shared.notes.push(45, 100), "a note is waiting");
+    assert!(shared.waiting.push(45, 100), "a note is waiting");
     frames(&shared, &mut panel, vec![vec![]]);
     assert_eq!(
         shared.pattern().steps,
@@ -129,7 +148,7 @@ fn a_card_up_stops_a_key_and_a_midi_note_from_writing_a_step() {
         "a MIDI note behind a card writes no step either"
     );
     assert!(
-        shared.notes.is_empty(),
+        shared.waiting.is_empty(),
         "the note was drained, not left waiting to land when the card closes"
     );
 }

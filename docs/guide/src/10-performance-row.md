@@ -3,6 +3,12 @@
 The row between the knobs and the step keys is what you reach for **while the line is running**. Everything on it is safe
 to touch mid-bar, and all of it can be heard without stopping.
 
+**Every machine that plays a pattern has this row, in the same place.** The 303 and the sampler draw it on their bands' bottom row, at
+the same cells, so it is the acid's row twice over. A drum machine is the exception and has no performance row at all: it has no pattern of
+pitches to transpose or roll, so its `SHUFFLE` sits in its own row above the grid. A sampler has the whole row, and it is in the row's own place on the panel, at the
+same cells — so `OCT -`, `CLEAR`, `SHUFFLE` and the rest are where your hand left them whichever machine you are looking at
+([`26-the-sampler`](26-the-sampler.md)). A 303's row sits under the empty half of the band it shares with a sampler's LFO row.
+
 ## `OCT -` and `OCT +`
 
 Transpose the whole pattern an octave down or up. This is not a temporary shift: the notes themselves are rewritten, so

@@ -1191,7 +1191,7 @@ fn a_drum_device_ignores_the_keyboard_and_the_note_queue() {
         &shared,
         vec![key_press(Key::Enter, Modifiers::default())],
     );
-    assert!(shared.notes.push(60, 100), "the queue has room");
+    assert!(shared.waiting.push(60, 100), "the queue has room");
     run(&ctx, screen(), &mut panel, &shared, vec![]);
 
     assert_eq!(
@@ -1200,13 +1200,10 @@ fn a_drum_device_ignores_the_keyboard_and_the_note_queue() {
         "a drum face's keyboard and MIDI notes write nothing"
     );
     assert!(
-        shared.notes.is_empty(),
+        shared.waiting.is_empty(),
         "the note queue is still drained, so nothing lands later"
     );
-    assert!(
-        !shared.midi_gate.load(Ordering::Relaxed),
-        "and no audition was sounded"
-    );
+    assert!(shared.notes.is_empty(), "and no audition was sounded");
 
     // The dispatcher answers the drum face's own keys: `enter` writes the selected voice into the selected step, and it
     // writes no 303 note with it. (A step's `on` bit follows its drum mask, which is `Step::hit`'s own rule and the click's
@@ -2028,5 +2025,24 @@ fn every_drum_control_explains_itself() {
             .iter()
             .any(|text| text.contains(tips::Control::DrumAttack.tip().what)),
         "help that is turned off must not talk on the drum face: {seen:?}"
+    );
+}
+
+#[test]
+fn the_voice_dials_keep_a_hittable_size_after_the_band_move() {
+    // Phase 15 shortened the knob band, and the dial row is a fraction of it, so the dials are smaller than they were (77.8 -> 63.4 px).
+    // That is the recorded cost; this is the floor beneath it, because the same fraction will shrink them again the next time a band moves.
+    let l = layout(screen());
+    let cell = drum_panel::dial_cells(&l)[0];
+    let diameter = cell.width().min(cell.height() * 0.78);
+    assert!(
+        diameter >= 60.0,
+        "the voice dials are {diameter} px across, under the 60 px floor: the dial row is {} px",
+        drum_panel::dial_area(&l).height()
+    );
+    let row = drum_panel::dial_area(&l);
+    assert!(
+        drum_panel::grid_area(&l).top() >= row.bottom() - 0.01,
+        "the grid starts inside the dial row"
     );
 }

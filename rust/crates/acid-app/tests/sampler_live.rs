@@ -1,0 +1,480 @@
+//! The sampler's face, driven through `draw_panel`: its six dials and `ZONE`, the two LFOs' row, the patch heading and the
+//! card behind it.
+//!
+//! Every position comes from the panel's own geometry (`ui::layout` and `ui::sampler_panel`), never from a number written here:
+//! a row that moves must move these tests with it rather than fail them for the wrong reason.
+
+use std::sync::Arc;
+
+use acid_app::device::{DeviceKind, Request, Scheme};
+use acid_app::state::SharedState;
+use acid_app::ui::PanelState;
+use acid_app::ui::layout::{layout, scale};
+use acid_app::ui::perform::{self, Perform};
+use acid_app::ui::sampler_panel::{self, LfoControl, dials};
+use acid_app::ui::strip::StripCell;
+use acid_core::lfo::{Dest, Setting, Shape};
+use acid_core::pattern::Step;
+use acid_core::pitch::Pitch;
+use eframe::egui::{Context, Event, Modifiers, Pos2, vec2};
+
+mod common;
+use common::*;
+
+/// A panel showing one sampler, and the state that machine reads.
+///
+/// The strip's cell is what decides which face draws (`PanelState::showing_kind`), and the shared state's kind is what the
+/// engine builds — a sampler on the panel and a 303 behind it is a bug this helper cannot express.
+fn a_sampler() -> (PanelState, Arc<SharedState>) {
+    let shared = SharedState::for_kind(DeviceKind::Sampler);
+    let mut panel = PanelState::default();
+    panel.strip.cells = vec![StripCell {
+        name: "SAMPLER 1".to_string(),
+        kind: DeviceKind::Sampler,
+        number: 1,
+        scheme: Scheme::Black,
+        running: false,
+        muted: false,
+    }];
+    panel.strip.selected = 0;
+    panel.selected = 0;
+    (panel, shared)
+}
+
+/// One frame, its paint dropped.
+fn run(ctx: &Context, panel: &mut PanelState, shared: &SharedState) {
+    run_on(ctx, panel, shared, vec![]);
+}
+
+#[test]
+fn the_six_sampler_dials_write_their_atomics() {
+    let (mut panel, shared) = a_sampler();
+    let ctx = Context::default();
+    run(&ctx, &mut panel, &shared);
+    let l = layout(screen());
+
+    // One dial per catalogue entry that is a dial, in the face's own order — six of the acid's seven, without the switch.
+    let cells: Vec<_> = dials()
+        .enumerate()
+        .map(|(slot, knob)| {
+            assert_eq!(knob.kind(), acid_app::knobs::Kind::Dial,);
+            (
+                knob,
+                l.knobs
+                    .cells
+                    .get(slot)
+                    .copied()
+                    .expect("the band has a cell per dial"),
+            )
+        })
+        .collect();
+    assert_eq!(cells.len(), 6, "the sampler has six tone dials");
+
+    for (knob, cell) in cells {
+        let before = knob.read(&shared);
+        wheel_at(&ctx, &mut panel, &shared, cell.center(), 100.0);
+        let after = knob.read(&shared);
+        assert!(
+            (after - before).abs() > 0.05,
+            "{knob:?} did not move: {before} -> {after}"
+        );
+    }
+}
+
+#[test]
+fn the_lfo_row_writes_shape_and_destination() {
+    let (mut panel, shared) = a_sampler();
+    let ctx = Context::default();
+    run(&ctx, &mut panel, &shared);
+    let band = layout(screen()).perform_top;
+    let dest = sampler_panel::lfo_cell(band, 0, LfoControl::Dest);
+    let shape = sampler_panel::lfo_cell(band, 1, LfoControl::Shape);
+
+    // A click takes the next destination in the catalogue, and the catalogue is the only list of them.
+    let first = shared.lfo(0).dest;
+    click(&ctx, &mut panel, &shared, dest.center());
+    let second = shared.lfo(0).dest;
+    assert_eq!(
+        second,
+        Dest::ALL[(first.index() + 1) % Dest::ALL.len()],
+        "the DEST key walks the destination catalogue"
+    );
+    click(&ctx, &mut panel, &shared, dest.center());
+    assert_eq!(
+        shared.lfo(0).dest,
+        Dest::ALL[(second.index() + 1) % Dest::ALL.len()],
+        "and again on the next click"
+    );
+
+    // The second LFO's SHAPE key is the same rule on the shape catalogue.
+    let before = shared.lfo(1).shape;
+    click(&ctx, &mut panel, &shared, shape.center());
+    assert_eq!(
+        shared.lfo(1).shape,
+        Shape::ALL[(before.index() + 1) % Shape::ALL.len()],
+        "the SHAPE key walks the shape catalogue"
+    );
+    assert_eq!(
+        shared.lfo(0).shape,
+        Setting::default().shape,
+        "and it moved only its own LFO"
+    );
+}
+
+#[test]
+fn the_patch_heading_opens_the_list_and_a_row_asks_for_it() {
+    let (mut panel, shared) = a_sampler();
+    let ctx = Context::default();
+    let painted = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    // The heading names the patch the machine is playing, which is the first one while no rate has compiled anything.
+    assert!(
+        painted_text(&painted)
+            .iter()
+            .any(|text| text.contains("SAMPLER INIT")),
+        "the heading names the patch: {:?}",
+        painted_text(&painted)
+    );
+
+    let heading = sampler_panel::heading_cell(layout(screen()).perform_top);
+    click(&ctx, &mut panel, &shared, heading.center());
+    assert!(panel.sampler_card, "the heading opened the card");
+
+    // One row per patch that ships — the table's count, not a literal — and the card says what it is.
+    let painted = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    let text = painted_text(&painted);
+    assert!(text.iter().any(|line| line.contains("PATCH")), "{text:?}");
+    let s = scale(screen());
+    // The rect the frame paints the card over — the same call `draw_panel` makes, so the rows a test clicks are the rows the
+    // player sees. It is the **panel**: sixteen rows are taller than the mixer's band, and a card centred on the band puts its
+    // last rows under the window.
+    let panel_rect = acid_app::ui::layout::layout(screen()).panel;
+    let rows = sampler_panel::card_rows(sampler_panel::card_rect(panel_rect, s), s);
+    for row in &rows.patches {
+        assert!(
+            panel_rect.contains_rect(*row),
+            "every row of the card is on the panel, or it cannot be clicked: {row:?} in {panel_rect:?}"
+        );
+    }
+    assert_eq!(
+        rows.patches.len(),
+        acid_app::sampler_patches::PATCHES.len(),
+        "a row per patch in the table"
+    );
+
+    // A row is the answer, and it is a request: compiling a patch needs the sample rate, which this panel never sees.
+    click(&ctx, &mut panel, &shared, rows.patches[0].center());
+    assert_eq!(
+        panel.device_request,
+        Some(Request::SetPatch(
+            acid_app::sampler_patches::first_name().to_string()
+        )),
+        "a row asks the rack for that patch"
+    );
+    assert!(!panel.sampler_card, "and the card goes with its answer");
+}
+
+/// The pick's own half, tested where it lives: `main` is what turns a `SetPatch` into these two calls, and neither needs a
+/// sample rate. The launch moves the six knobs; the LFOs and the volume are nobody's but the hand's.
+#[test]
+fn a_patch_hands_over_its_launch_and_leaves_the_lfos_alone() {
+    let shared = SharedState::for_kind(DeviceKind::Sampler);
+    let routed = Setting {
+        rate: 0.7,
+        shape: Shape::Square,
+        dest: Dest::Cutoff,
+        depth: 0.6,
+    };
+    shared.set_lfo(1, routed);
+    shared.volume.set(0.42);
+
+    let name = acid_app::sampler_patches::first_name();
+    let launch = acid_app::sampler_patches::launch(name).expect("the first patch ships");
+    shared.seed_tone(launch);
+
+    assert!((shared.cutoff.get() - launch.cutoff).abs() < 1e-6);
+    assert!((shared.resonance.get() - launch.resonance).abs() < 1e-6);
+    assert_eq!(shared.lfo(1), routed, "a patch does not route the LFOs");
+    assert!((shared.volume.get() - 0.42).abs() < 1e-6, "nor the fader");
+}
+
+#[test]
+fn the_sampler_face_fits_the_smallest_window() {
+    // The design size shrunk to the clamp: the smallest window the panel is ever laid out in.
+    let window = eframe::egui::Rect::from_min_size(
+        eframe::egui::Pos2::ZERO,
+        acid_app::ui::theme::DESIGN_SIZE * 0.65,
+    );
+    assert!((scale(window) - 0.65).abs() < 1e-6, "the clamp is the case");
+    let l = layout(window);
+    let band = l.perform_top;
+
+    // The LFO row: one cell per heading and control, all inside the band, none overlapping.
+    let cells = sampler_panel::lfo_row_cells(band);
+    assert_eq!(cells.len(), sampler_panel::lfo_row_len());
+    for (index, cell) in cells.iter().enumerate() {
+        assert!(
+            band.contains_rect(*cell),
+            "LFO cell {index} escapes the band at 0.65x: {cell:?} in {band:?}"
+        );
+        if index > 0 {
+            assert!(
+                cells[index - 1].right() <= cell.left() + 0.01,
+                "LFO cell {index} overlaps its neighbour"
+            );
+        }
+    }
+    // The performance band's two rows: the shared row's cells inside it and clear of the LFO row, at the smallest face there is.
+    for which in Perform::ALL {
+        let cell = perform::cell(l.perform.area, which);
+        assert!(
+            l.perform.area.contains_rect(cell),
+            "{which:?} escapes the shared row at 0.65x: {cell:?} in {:?}",
+            l.perform.area
+        );
+        assert!(
+            !l.perform_top.intersects(cell),
+            "{which:?} reaches into the LFO row at 0.65x"
+        );
+    }
+    assert!(
+        !l.perform_top.intersects(l.perform.area),
+        "the band's two rows overlap at 0.65x"
+    );
+
+    // And the seven knob cells are the six dials and `ZONE`, all inside their band.
+    assert_eq!(sampler_panel::dials().count() + 1, l.knobs.cells.len());
+    let zone = sampler_panel::zone_cell(&l);
+    assert!(
+        l.knobs.area.contains_rect(zone),
+        "ZONE escapes the knob band"
+    );
+    for cell in &l.knobs.cells {
+        assert!(l.knobs.area.contains_rect(*cell));
+    }
+
+    // And a real frame at that size paints it: a face that only lays out is not a face.
+    let (mut panel, shared) = a_sampler();
+    let ctx = Context::default();
+    drop(run_frame(&ctx, window, &mut panel, &shared, vec![]));
+    let heading = sampler_panel::heading_cell(band);
+    click_in(
+        &ctx,
+        window,
+        &mut panel,
+        &shared,
+        heading.center(),
+        eframe::egui::Modifiers::default(),
+    );
+    assert!(
+        panel.sampler_card,
+        "the heading is reachable at the smallest window"
+    );
+    let s = scale(window);
+    let card = sampler_panel::card_rect(l.panel, s);
+    assert!(
+        l.panel.contains_rect(card),
+        "the card must fit the panel at 0.65x: {card:?} in {:?}",
+        l.panel
+    );
+    // And every row with it: a card that fits while its sixteenth row hangs off the bottom is a patch nobody can pick.
+    let rows = sampler_panel::card_rows(card, s);
+    assert_eq!(rows.patches.len(), acid_app::sampler_patches::PATCHES.len());
+    for (index, row) in rows.patches.iter().enumerate() {
+        assert!(
+            l.panel.contains_rect(*row),
+            "patch row {index} escapes the panel at 0.65x: {row:?} in {:?}",
+            l.panel
+        );
+    }
+    assert!(
+        l.panel.contains_rect(rows.close),
+        "the card's CLOSE escapes the panel at 0.65x"
+    )
+}
+
+/// The centre of one shared control — the acid's row geometry, which the sampler now draws over as well.
+fn shared_cell(which: Perform) -> Pos2 {
+    perform::cell(layout(screen()).perform.area, which).center()
+}
+
+/// A sampler whose pattern has four notes in it, so a transpose or a roll has something to act on.
+fn a_sampler_with_notes() -> (PanelState, Arc<SharedState>) {
+    let (panel, shared) = a_sampler();
+    for index in [0, 2, 4, 6] {
+        shared.set_step(index, Step::note(Pitch::C, 1));
+    }
+    (panel, shared)
+}
+
+/// A hand on a knob at `at`: a warm-up frame, the press, the move, and the release that lands a detent.
+fn turn(ctx: &Context, panel: &mut PanelState, shared: &SharedState, at: Pos2, dy: f32) {
+    run_on(ctx, panel, shared, vec![]);
+    run_on(
+        ctx,
+        panel,
+        shared,
+        vec![Event::PointerMoved(at), press(at, Modifiers::default())],
+    );
+    run_on(
+        ctx,
+        panel,
+        shared,
+        vec![Event::PointerMoved(at - vec2(0.0, dy))],
+    );
+    run_on(ctx, panel, shared, vec![release(at)]);
+}
+
+#[test]
+fn the_octave_keys_transpose_a_samplers_pattern() {
+    // `OCT -` and `OCT +` are the pattern's, not the keyboard's: a sampler plays the same `Pattern`, so they mean the same thing.
+    let (mut panel, shared) = a_sampler_with_notes();
+    let ctx = Context::default();
+    let before = shared.pattern().steps[0].midi();
+
+    click(&ctx, &mut panel, &shared, shared_cell(Perform::OctaveUp));
+    assert_eq!(
+        shared.pattern().steps[0].midi(),
+        before + 12,
+        "OCT + transposes the sampler's pattern an octave up"
+    );
+    click(&ctx, &mut panel, &shared, shared_cell(Perform::OctaveDown));
+    assert_eq!(
+        shared.pattern().steps[0].midi(),
+        before,
+        "and back is exact"
+    );
+}
+
+#[test]
+fn randomise_rolls_a_samplers_pattern() {
+    let (mut panel, shared) = a_sampler_with_notes();
+    let ctx = Context::default();
+    let before = shared.pattern();
+
+    click(&ctx, &mut panel, &shared, shared_cell(Perform::Randomise));
+    assert_ne!(shared.pattern(), before, "nothing was randomised");
+    assert!(panel.dirty);
+}
+
+#[test]
+fn clear_empties_a_samplers_pattern_on_the_second_click() {
+    let (mut panel, shared) = a_sampler_with_notes();
+    let ctx = Context::default();
+    let at = shared_cell(Perform::Clear);
+
+    click(&ctx, &mut panel, &shared, at);
+    assert!(panel.clear_armed_at.is_some(), "the first click arms");
+    assert!(
+        shared.pattern().iter().any(|step| step.on),
+        "an armed CLEAR has not cleared yet"
+    );
+
+    click(&ctx, &mut panel, &shared, at);
+    assert!(
+        shared.pattern().iter().all(|step| !step.on),
+        "the second click clears"
+    );
+    assert!(panel.clear_armed_at.is_none(), "and it disarms itself");
+}
+
+#[test]
+fn the_shuffle_knob_turns_on_a_sampler() {
+    let (mut panel, shared) = a_sampler_with_notes();
+    let ctx = Context::default();
+    assert_eq!(shared.swing.get(), 0.0);
+
+    turn(
+        &ctx,
+        &mut panel,
+        &shared,
+        shared_cell(Perform::Shuffle),
+        30.0,
+    );
+    assert!(
+        shared.swing.get() > 0.0,
+        "the sampler's own swing should turn"
+    );
+}
+
+#[test]
+fn every_shared_control_lands_in_the_same_place_on_both_faces() {
+    // The player's rule: a shared button is read by its place. Both faces draw `row_perform` over `layout.perform`, so the same
+    // screen point is `SHUFFLE` — and every other shared control — whichever machine is on the panel. Proven end to end: the same
+    // drag turns the swing on a 303 and on a sampler.
+    for (mut panel, shared) in [
+        (PanelState::default(), SharedState::new()),
+        a_sampler_with_notes(),
+    ] {
+        let ctx = Context::default();
+        assert_eq!(shared.swing.get(), 0.0);
+        turn(
+            &ctx,
+            &mut panel,
+            &shared,
+            shared_cell(Perform::Shuffle),
+            30.0,
+        );
+        assert!(
+            shared.swing.get() > 0.0,
+            "SHUFFLE at {:?} did nothing on {:?}",
+            shared_cell(Perform::Shuffle),
+            panel.showing_kind()
+        );
+    }
+
+    // And structurally: every shared cell is inside the shared row and clear of the band's top row, which is the sampler's LFOs.
+    let l = layout(screen());
+    for which in Perform::ALL {
+        let cell = perform::cell(l.perform.area, which);
+        assert!(
+            l.perform.area.contains_rect(cell),
+            "{which:?} escapes the shared row"
+        );
+        assert!(
+            !l.perform_top.intersects(cell),
+            "{which:?} reaches into the band's top row"
+        );
+    }
+}
+
+#[test]
+fn a_303s_performance_band_has_an_empty_row_above_its_controls() {
+    // The row above the shared one is the sampler's LFOs; on a 303 it is reserved, and a click in it must do nothing rather than
+    // land on a control nobody drew.
+    let shared = SharedState::new();
+    let mut panel = PanelState::default();
+    let ctx = Context::default();
+    let band = layout(screen()).perform_top;
+    let pattern = shared.pattern();
+    let octave = shared.octave.load(std::sync::atomic::Ordering::Relaxed);
+
+    click(&ctx, &mut panel, &shared, band.center());
+    assert_eq!(
+        shared.pattern(),
+        pattern,
+        "a click in the reserved row changed the pattern"
+    );
+    assert_eq!(
+        shared.octave.load(std::sync::atomic::Ordering::Relaxed),
+        octave,
+        "a click in the reserved row changed the octave"
+    );
+    assert!(!panel.dirty, "a click in the reserved row is not an edit");
+}
+
+#[test]
+fn a_303s_reserved_row_paints_nothing() {
+    // The band's top row is the sampler's LFOs and, on a 303, reserved space. A click at the row's centre proves little — a control in
+    // its left third, where the sampler puts its heading, would pass that. What must hold is that no *text* is painted in the row at all.
+    let shared = SharedState::new();
+    let mut panel = PanelState::default();
+    let ctx = Context::default();
+    let frame = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    let band = layout(screen()).perform_top;
+    for (rect, text) in painted_text_rects(&frame) {
+        assert!(
+            !rect.intersects(band),
+            "the 303's reserved row paints {text:?} at {rect:?} — it is not empty"
+        );
+    }
+}

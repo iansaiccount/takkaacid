@@ -21,6 +21,7 @@ use acid_app::device::{DeviceKind, Rack};
 use acid_app::persist;
 use acid_app::state::SharedState;
 use acid_core::drums::{Drum, Kit, default_kit};
+use acid_core::lfo::{Dest, Setting, Shape};
 use acid_core::pattern::{PATTERN_SLOTS, Pattern, Step};
 use acid_core::pitch::Pitch;
 
@@ -344,5 +345,47 @@ fn the_audio_path_never_allocates() {
     assert_eq!(
         pre_keyed, 0,
         "a pre-fader key allocated {pre_keyed} times in the mix path"
+    );
+
+    // The third kind of machine, and the only one whose sound is a patch published through the state: ten voices, ten
+    // samples being walked, two LFOs and a pan stage that reads one of them. The patch is compiled here, on this side of the
+    // counter — a patch is a load, and what the window measures is a block that plays one.
+    let index = rack.add(DeviceKind::Sampler).expect("room for a sampler");
+    let sampler = Arc::clone(&rack.devices()[index].state);
+    assert!(
+        acid_app::sampler_patches::fill_if_silent(&sampler, RATE),
+        "the app's own path gives the new sampler its patch"
+    );
+    sampler.notes.press(60);
+    sampler.notes.press(64);
+    sampler.notes.press(67);
+    // Both LFOs moving, on the two destinations a block has to pay for: the machine's cutoff and the mixer's pan.
+    sampler.set_lfo(
+        0,
+        Setting {
+            rate: 1.0,
+            shape: Shape::Sine,
+            dest: Dest::Cutoff,
+            depth: 1.0,
+        },
+    );
+    sampler.set_lfo(
+        1,
+        Setting {
+            rate: 0.5,
+            shape: Shape::Triangle,
+            dest: Dest::Pan,
+            depth: 1.0,
+        },
+    );
+    mixer.render(&mut mix, &mut mix_r); // warm-up: builds the slot and swaps the patch in
+    reset();
+    for _ in 0..1_000 {
+        mixer.render(&mut mix, &mut mix_r);
+    }
+    let sampled = count();
+    assert_eq!(
+        sampled, 0,
+        "a sampler in the rack allocated {sampled} times in the mix path"
     );
 }

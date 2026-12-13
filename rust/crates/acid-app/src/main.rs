@@ -570,7 +570,10 @@ impl TakkaApp {
                     // The five rows are the demos' own names on either face, so what a row *does* is the device's kind —
                     // the one question `Device::kind` answers. Written out, so a third machine has to decide here.
                     match self.rack.device().kind() {
-                        device::DeviceKind::Acid => {
+                        // A sampler plays the same `Pattern` a 303 does, so a demo song lands in it exactly as it lands in an
+                        // acid: the same bank, the same tone atomics, the same line. Only the drum machine has its own idea
+                        // of what a demo is.
+                        device::DeviceKind::Acid | device::DeviceKind::Sampler => {
                             if let Some(demo) = demo::songs().into_iter().nth(index) {
                                 self.save();
                                 let device = self.rack.device_mut();
@@ -706,14 +709,35 @@ impl TakkaApp {
                     for (index, name) in live {
                         self.load_kit_now(index, &name, rate);
                     }
+                    // And a rate change re-decodes every sampler's patch for the same reason: a sample at the old rate plays
+                    // at the wrong pitch. The **reload** seam, not the load one: the six tone knobs are the player's, and a
+                    // device change must not move them.
+                    let patches: Vec<(usize, &'static str)> = self
+                        .rack
+                        .devices()
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, device)| device.kind().has_patch())
+                        .filter_map(|(index, device)| {
+                            device.state.patch().map(|patch| (index, patch.name))
+                        })
+                        .collect();
+                    for (index, name) in patches {
+                        if let Some(patch) = acid_app::sampler_patches::named(name, rate) {
+                            self.rack.devices()[index].state.set_patch(patch);
+                        }
+                    }
                 }
                 Some(_) => {}
             }
             // A drum machine is built on the `Init` kit — sixteen voices and no samples — because a state cannot decode a WAV;
             // the rate is only known here. So every drum device that has never had a kit is given the default factory kit the
             // frame this runs: a device the player has just added is device 2 or later, and nothing else ever loads its kit.
+            // A sampler is the same shape with a patch in place of a kit: it opens on silence because a state cannot decode
+            // one either, and this is the half that makes it audible.
             for device in self.rack.devices() {
                 acid_app::kits::fill_if_silent(&device.state, rate);
+                acid_app::sampler_patches::fill_if_silent(&device.state, rate);
             }
         }
         // The kits on offer, read when they are needed: on the first frame — the copy a factory edit makes has to know which
@@ -1149,6 +1173,17 @@ impl TakkaApp {
             }
             // A colour is the panel's business alone: nothing on the bus carries it, so nothing is published.
             device::Request::SetScheme(index, scheme) => self.rack.set_scheme(index, scheme),
+            // A pick is a sound, so its six launch positions land now — a launch needs no rate. The samples do, and the
+            // frame that knows it resolves the name this leaves behind (`sampler_patches::fill_if_silent`), so a pick made
+            // before the stream opens is not lost.
+            device::Request::SetPatch(name) => {
+                let state = self.rack.device().state.clone();
+                state.set_want_patch(Some(name.clone()));
+                if let Some(launch) = acid_app::sampler_patches::launch(&name) {
+                    state.seed_tone(launch);
+                }
+                self.panel.dirty = true;
+            }
             // The last device cannot go, and the panel cannot see the rack, so the refusal is said here.
             device::Request::ConfirmRemove(index) => match self.rack.remove(index) {
                 Ok(()) => {

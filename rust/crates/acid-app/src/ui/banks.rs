@@ -936,6 +936,8 @@ fn armed_hint(kind: crate::device::DeviceKind) -> &'static str {
     match kind {
         crate::device::DeviceKind::Acid => "click again to replace",
         crate::device::DeviceKind::Drums => "click again to replace the grid",
+        // A sampler plays the same `Pattern` a 303 does — a line, not a grid — so its rows say what an acid's do.
+        crate::device::DeviceKind::Sampler => "click again to replace",
     }
 }
 
@@ -945,6 +947,7 @@ fn guard_message(kind: crate::device::DeviceKind) -> &'static str {
     match kind {
         crate::device::DeviceKind::Acid => "unsaved session: click again to replace it",
         crate::device::DeviceKind::Drums => "unsaved: click again to replace this machine's grid",
+        crate::device::DeviceKind::Sampler => "unsaved session: click again to replace it",
     }
 }
 

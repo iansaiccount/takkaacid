@@ -19,8 +19,14 @@ use crate::state::SharedState;
 
 use super::{PanelState, kits, knob, layout, theme, tips, transport};
 
-/// The slice of the 303's knob band the dials take: the rest goes to the grid, and the dials give up height rather than the
-/// grid giving up a row. 0.55 of the band puts the grid's first row where the spec's mockup starts it.
+/// The slice of the 303's knob band the dials take: the rest goes to the grid, and the dials give up height rather than the grid giving
+/// up a row. 0.55 of the band puts the grid's first row where the spec's mockup starts it.
+///
+/// **A fraction on purpose, and it costs the dials.** Phase 15 shortened the knob band 216 → 176 to pay for the performance band's second
+/// row, so the drum's voice dials (and the three keys beside them) went from 77.8 px to 63.4 — 18 % smaller. A fixed design height was
+/// tried instead and made the grid 291 px tall, which puts a grid cell at 7.6 px on the 0.65× face: below the 8 px
+/// `the_grid_stays_hittable_at_both_scale_extremes` floor. A drum grid a finger cannot hit is worse than a dial a fifth smaller, so the
+/// dials pay.
 const DIAL_BAND: f32 = 0.55;
 
 /// The voice's name, over the dials, as a fraction of the dial band.
@@ -280,10 +286,9 @@ impl DrumKey {
 /// The band the dials live in: the top of the 303's knob row.
 pub fn dial_area(l: &layout::PanelLayout) -> Rect {
     let band = l.knobs.area;
-    Rect::from_min_max(
-        band.min,
-        Pos2::new(band.right(), band.top() + band.height() * DIAL_BAND),
-    )
+    // Clamped to the band, so a face shorter than the row cannot make the dials overflow it.
+    let height = band.height() * DIAL_BAND;
+    Rect::from_min_max(band.min, Pos2::new(band.right(), band.top() + height))
 }
 
 /// The dials row: the 303's seven cells plus the three keys, under the voice's name.

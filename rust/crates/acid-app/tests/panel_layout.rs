@@ -5,7 +5,10 @@
 //! the pairs an overlap would be a bug in: bands against each other, cells within a row, and the knob row
 //! against the step row.
 
-use acid_app::ui::layout::{layout, step_cells};
+use acid_app::ui::layout::{
+    KNOB_BAND_HEIGHT, MIXER_STRIP_HEIGHT, layout, mixer_areas, perform_rows, step_cells,
+};
+use acid_app::ui::theme;
 use egui::{Pos2, Rect};
 
 #[test]
@@ -65,6 +68,55 @@ fn the_panel_never_overlaps_itself_at_any_reasonable_size() {
         }
     }
 }
+/// The performance band is two rows, and the row the shared controls live in is the **bottom** one — the player's rule, because a
+/// shared button is read by its place: `SHUFFLE` must be where `SHUFFLE` was, whichever machine is on the panel.
+#[test]
+fn the_performance_band_is_two_equal_rows_with_the_shared_row_at_the_bottom() {
+    let band = Rect::from_min_max(Pos2::new(16.0, 302.0), Pos2::new(964.0, 432.0));
+    let rows = perform_rows(band);
+    assert!(band.contains_rect(rows.top) && band.contains_rect(rows.shared));
+    assert!(!rows.top.intersects(rows.shared), "the two rows overlap");
+    assert!(
+        (rows.top.top() - band.top()).abs() < 0.01
+            && (rows.shared.bottom() - band.bottom()).abs() < 0.01,
+        "the rows must reach the band's own edges: {:?} / {:?} in {band:?}",
+        rows.top,
+        rows.shared
+    );
+    assert!(
+        (rows.top.height() - rows.shared.height()).abs() < 0.01,
+        "the band's two rows are the same height"
+    );
+    assert!(
+        (rows.shared.top() - rows.top.bottom() - theme::GAP).abs() < 0.01,
+        "the rows are one gap apart"
+    );
+    // A row shorter than this cannot hold a key's caption, which is what the band was made taller for.
+    assert!(
+        rows.shared.height() >= 60.0 && rows.top.height() >= 60.0,
+        "a row of {:.1} px is too short for a captioned control",
+        rows.shared.height()
+    );
+}
+
+#[test]
+fn the_layout_gives_the_shared_row_the_bottom_of_the_band() {
+    for (w, h) in [(700.0, 400.0), (980.0, 670.0), (1920.0, 1080.0)] {
+        let l = layout(Rect::from_min_size(Pos2::ZERO, egui::vec2(w, h)));
+        assert!(
+            l.perform.area.top() > l.perform_top.top(),
+            "the shared row is below the band's top row at {w}x{h}"
+        );
+        assert!(
+            !l.perform_top.intersects(l.perform.area),
+            "the band's two rows overlap at {w}x{h}"
+        );
+        assert!(
+            l.perform_top.bottom() <= l.perform.area.top(),
+            "the top row reaches into the shared row at {w}x{h}"
+        );
+    }
+}
 
 #[test]
 fn knob_hit_targets_stay_usable_at_the_smallest_size() {
@@ -74,5 +126,38 @@ fn knob_hit_targets_stay_usable_at_the_smallest_size() {
             .cells
             .iter()
             .all(|r| r.width() >= 40.0 && r.height() >= 40.0)
+    );
+}
+
+#[test]
+fn the_knob_band_is_short_enough_that_width_still_sets_a_dial() {
+    // Design A's whole argument was that shortening the knob band costs the dials nothing, because they are width-limited: 0.78 of the
+    // band's height must still beat a cell's width. If a later round shortens the band again, this fails before the dials quietly shrink.
+    for (w, h) in [(980.0, 670.0), (700.0, 400.0)] {
+        let l = layout(Rect::from_min_size(Pos2::ZERO, egui::vec2(w, h)));
+        for cell in &l.knobs.cells {
+            assert!(
+                cell.height() * 0.78 >= cell.width(),
+                "the knob band caps the dials at {}x{h}: {cell:?}",
+                cell.width()
+            );
+        }
+    }
+}
+
+#[test]
+fn the_mixer_scales_with_the_knob_band_it_is_drawn_over() {
+    // A stale `MIXER_UNIT_HEIGHT` is invisible: every mixer test derives its unit from the rect it is handed. At the design size the
+    // strips must be their own design height, which is only true while the constant and the knob band agree.
+    let l = layout(Rect::from_min_size(
+        Pos2::ZERO,
+        acid_app::ui::theme::DESIGN_SIZE,
+    ));
+    let areas = mixer_areas(l.knobs.area);
+    assert!((l.knobs.area.height() - KNOB_BAND_HEIGHT).abs() < 0.01);
+    assert!(
+        (areas.strips.height() - MIXER_STRIP_HEIGHT).abs() < 0.01,
+        "the mixer's strips are {} px at the design size, not {MIXER_STRIP_HEIGHT}",
+        areas.strips.height()
     );
 }

@@ -6,7 +6,7 @@
 
 use egui::{Rect, Response};
 
-use super::{edit, theme};
+use super::{edit, layout, theme};
 use acid_core::pattern::{Grid, Step};
 
 /// The paint inputs for one key.
@@ -85,8 +85,9 @@ pub fn step_key(
         ui.scope_id().with(("step-key", index)),
         egui::Sense::click_and_drag(),
     );
-    // The design cell is 104 tall; everything below is scaled from that.
-    let s = (rect.height() / 104.0).max(0.5);
+    // The design cell is the step band's own height; everything below is scaled from that, so a shorter band does not shrink the notes
+    // on the keys with it.
+    let s = (rect.height() / layout::STEP_BAND_HEIGHT).max(0.5);
     let led_band = 12.0 * s;
     let gap = 2.0 * s;
     let bar = 3.0 * s;

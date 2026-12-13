@@ -1,7 +1,11 @@
-//! One mono synth voice.
+//! One mono synth voice, with one of two sources: the 303's oscillator, or a sample reader.
 //!
-//! Signal order: glide → oscillator → (filter, Phase 04 Task 17) → VCA. The VCA envelope is the amp
-//! envelope; accent multiplies its output.
+//! Signal order: glide → source → (filter, Phase 04 Task 17) → VCA. The VCA envelope is the amp
+//! envelope; accent multiplies its output. The tone stage is the same whichever source is plugged in —
+//! that is the whole reason the sampler sounds like a 303 — and a sample is pitched by the note against
+//! its file's root, so `SLIDE` is a slide on the tape as much as on the oscillator.
+
+use std::sync::Arc;
 
 use crate::envelope::Envelope;
 use crate::filter::LadderFilter;
@@ -58,8 +62,88 @@ pub const DEFAULT_RESONANCE_KNOB: f32 = 0.55;
 /// ENV MOD knob position at launch.
 pub const DEFAULT_ENV_MOD_KNOB: f32 = 0.5;
 
+/// What a voice reads: the 303's oscillator, or a sample and the ratio the note gives it.
+///
+/// Private on purpose. A [`Voice`] is built by [`Voice::oscillator`] or [`Voice::sample`], so nothing outside this file
+/// needs to know which one it holds — everything else about the voice, from the glide to the filter to the accent pulse, is
+/// the same either way.
+enum Source {
+    Oscillator(Oscillator),
+    Sample {
+        /// The file, mono, at the engine's rate. `Arc` so a patch's samples are shared, never copied, and reading one is
+        /// a pointer chase rather than an allocation.
+        sample: Arc<[f32]>,
+        /// Read position in the file, in samples. Fractional: the ratio is rarely a whole number.
+        position: f32,
+        /// How far `position` moves per output sample — the note's frequency over the file's root. Recomputed from the
+        /// glide's `current_hz` every sample, which is what makes `SLIDE` bend the tape instead of the oscillator.
+        ratio: f32,
+        /// The frequency the file was recorded at, so a note at the root plays it at its own speed.
+        root_hz: f32,
+        /// Wrap at the end of the file instead of running out: a sustained pad's note is longer than its recording.
+        looped: bool,
+    },
+}
+
+impl Source {
+    /// One sample of the source, moved to `hz` — the frequency the glide has reached for this very sample.
+    fn next(&mut self, hz: f32) -> f32 {
+        match self {
+            Source::Oscillator(oscillator) => {
+                oscillator.set_frequency(hz);
+                oscillator.next_sample()
+            }
+            Source::Sample {
+                sample,
+                position,
+                ratio,
+                root_hz,
+                looped,
+            } => {
+                *ratio = hz / *root_hz;
+                let len = sample.len();
+                if len == 0 {
+                    return 0.0;
+                }
+                let length = len as f32;
+                // A loop wraps before it reads, so a run of any length — and any ratio — stays inside the file.
+                if *looped && (*position >= length || *position < 0.0) {
+                    *position = position.rem_euclid(length);
+                }
+                let index = *position as usize;
+                let value = match (sample.get(index), sample.get(index + 1)) {
+                    (Some(low), Some(high)) => {
+                        let fraction = *position - index as f32;
+                        low + (high - low) * fraction
+                    }
+                    // The last sample of a loop interpolates back into the first, so the seam is one sample wide rather
+                    // than one sample silent.
+                    (Some(low), None) if *looped => {
+                        let fraction = *position - index as f32;
+                        low + (sample[0] - low) * fraction
+                    }
+                    // Past the end of a file that does not loop there is nothing to read: the voice contributes silence
+                    // while its envelope finishes, never the last sample held — a held sample is a click.
+                    (Some(low), None) => *low,
+                    (None, _) => 0.0,
+                };
+                *position += *ratio;
+                value
+            }
+        }
+    }
+
+    /// A struck note reads its file from the top. The oscillator has no position to restart, so its arm is empty.
+    fn retrigger(&mut self) {
+        match self {
+            Source::Oscillator(_) => {}
+            Source::Sample { position, .. } => *position = 0.0,
+        }
+    }
+}
+
 pub struct Voice {
-    oscillator: Oscillator,
+    source: Source,
     sample_rate: f32,
     amp_env: Envelope,
     /// Current oscillator frequency in hertz; the glide moves this toward `glide_target_hz`.
@@ -86,10 +170,73 @@ pub struct Voice {
     /// what a start clears ([`Performer::arm`]), and it moved here from the sequencer when the clock stopped knowing what
     /// a slide was: a drum machine's step has no slide to remember.
     prev_slide: bool,
+    /// A multiplier on the frequency the glide has reached: the LFO's `PITCH` destination, set per sample. `1.0` — the
+    /// launch value, and the only value the 303 ever sees — is a bit-exact no-op.
+    pitch_mod: f32,
+    /// Octaves added to the cutoff after the knob and the filter envelope: the LFO's `CUTOFF` destination. `0.0` at rest.
+    cutoff_mod_octaves: f32,
 }
 
 impl Voice {
+    /// The 303's voice: an oscillator through the tone stage.
+    pub fn oscillator(sample_rate: f32) -> Self {
+        Self::launch(
+            sample_rate,
+            Source::Oscillator(Oscillator::new(sample_rate)),
+        )
+    }
+
+    /// A sample voice: the same tone stage, reading `sample` instead of an oscillator.
+    ///
+    /// `root_hz` is the frequency the file was recorded at. A note at the root reads it at its own speed, an octave up
+    /// reads it twice as fast, and `SLIDE` between two notes bends the tape between their ratios — so a sampler's slide is
+    /// the 303's slide, heard on a recording.
+    pub fn sample(sample_rate: f32, sample: Arc<[f32]>, root_hz: f32) -> Self {
+        Self::launch(
+            sample_rate,
+            Source::Sample {
+                sample,
+                position: 0.0,
+                ratio: 1.0,
+                root_hz: root_hz.max(1.0),
+                looped: false,
+            },
+        )
+    }
+
+    /// Point the voice at another file — a zone's sample and the note it was recorded at — without a new voice, so a pool
+    /// reuses its ten and a stolen voice keeps its filter state rather than being rebuilt under the finger.
+    pub fn set_sample(&mut self, sample: Arc<[f32]>, root_hz: f32, looped: bool) {
+        self.source = Source::Sample {
+            sample,
+            position: 0.0,
+            ratio: 1.0,
+            root_hz: root_hz.max(1.0),
+            looped,
+        };
+        self.apply_pitch();
+    }
+
+    /// The LFO's `PITCH` destination: a multiplier on the glide's frequency, `1.0` for none.
+    ///
+    /// A ratio rather than semitones because a machine with a pitch LFO computes it once per sample for all its voices, and
+    /// `2^(semitones/12)` per voice per sample is the expensive half of that.
+    pub fn set_pitch_mod(&mut self, ratio: f32) {
+        self.pitch_mod = ratio;
+    }
+
+    /// The LFO's `CUTOFF` destination: octaves on top of the knob and the filter envelope, `0.0` for none.
+    pub fn set_cutoff_mod_octaves(&mut self, octaves: f32) {
+        self.cutoff_mod_octaves = octaves;
+    }
+
+    /// The oscillator voice under the name every caller had before a voice could read a sample. Kept because
+    /// `tests/voice_*.rs` are separate crates and must not move.
     pub fn new(sample_rate: f32) -> Self {
+        Self::oscillator(sample_rate)
+    }
+
+    fn launch(sample_rate: f32, source: Source) -> Self {
         let mut amp_env = Envelope::new(sample_rate);
         amp_env.set_attack_ms(ATTACK_MS);
         amp_env.set_sustain(SUSTAIN);
@@ -97,7 +244,7 @@ impl Voice {
         amp_env.set_decay_seconds(param::decay_seconds(DEFAULT_DECAY_KNOB));
 
         let mut voice = Self {
-            oscillator: Oscillator::new(sample_rate),
+            source,
             sample_rate,
             amp_env,
             current_hz: 55.0,
@@ -130,6 +277,8 @@ impl Voice {
             resonance_knob: DEFAULT_RESONANCE_KNOB,
             env_mod_knob: DEFAULT_ENV_MOD_KNOB,
             prev_slide: false,
+            pitch_mod: 1.0,
+            cutoff_mod_octaves: 0.0,
         };
         voice.apply_pitch();
         voice
@@ -149,6 +298,8 @@ impl Voice {
         // A note either carries the accent pulse or it does not — the 303 retriggers the accent with the note.
         self.accent_pulse = if accent { 1.0 } else { 0.0 };
         self.apply_pitch();
+        // A struck note starts its file from the top; on the oscillator this is nothing to do.
+        self.source.retrigger();
         self.amp_env.gate_on();
         self.filter_env.gate_on();
     }
@@ -169,17 +320,33 @@ impl Voice {
         self.glide_target_hz
     }
 
+    /// TUNING in semitones, `-12.0..=12.0`.
+    ///
+    /// A value that has not changed is not reapplied, under the same rule as the envelope's setters and for a sharper
+    /// reason: re-stating the tuning restarts the glide from wherever it had got to, so a machine that pushes its knobs at
+    /// every block — the sampler does — would retune a note mid-slide into its destination.
     pub fn set_tuning_semitones(&mut self, semitones: f32) {
+        if semitones == self.tuning_semitones {
+            return;
+        }
         self.tuning_semitones = semitones;
         self.apply_pitch();
     }
 
+    /// WAVEFORM: the oscillator's, and the oscillator's only. A sample voice has no waveform to set, which is why the
+    /// getter reports `None` rather than naming a shape it is not making.
     pub fn set_waveform(&mut self, waveform: Waveform) {
-        self.oscillator.set_waveform(waveform);
+        match &mut self.source {
+            Source::Oscillator(oscillator) => oscillator.set_waveform(waveform),
+            Source::Sample { .. } => {}
+        }
     }
 
-    pub fn waveform(&self) -> Waveform {
-        self.oscillator.waveform()
+    pub fn waveform(&self) -> Option<Waveform> {
+        match &self.source {
+            Source::Oscillator(oscillator) => Some(oscillator.waveform()),
+            Source::Sample { .. } => None,
+        }
     }
 
     /// DECAY knob in `0.0..=1.0`, mapped by [`param::decay_seconds`].
@@ -220,11 +387,21 @@ impl Voice {
         !self.amp_env.is_idle()
     }
 
+    /// The amp envelope's level right now, `0.0..=1.0` — what this voice is doing, for a pool choosing which one to steal.
+    pub fn level(&self) -> f32 {
+        self.amp_env.level()
+    }
+
     fn apply_pitch(&mut self) {
         let hz = self.base_hz * 2f32.powf(self.tuning_semitones / 12.0);
         self.current_hz = hz;
         self.glide_target_hz = hz;
-        self.oscillator.set_frequency(hz);
+        // The oscillator takes its frequency now; a sample recomputes its ratio per sample from `current_hz`, because the
+        // glide moves one sample at a time and the tape has to follow it.
+        match &mut self.source {
+            Source::Oscillator(oscillator) => oscillator.set_frequency(hz),
+            Source::Sample { root_hz, ratio, .. } => *ratio = hz / *root_hz,
+        }
     }
 
     fn accent_gain(&self) -> f32 {
@@ -240,6 +417,41 @@ impl Voice {
     #[allow(dead_code)]
     pub fn sample_rate(&self) -> f32 {
         self.sample_rate
+    }
+
+    /// One sample of the voice: glide, source, filter, VCA, accent.
+    ///
+    /// The block form is [`Performer::render`]; a polyphonic machine sums its voices sample by sample instead of into ten
+    /// scratch buffers, so it asks for one sample at a time and this is the same arithmetic either way.
+    pub fn tick(&mut self) -> f32 {
+        let amp = AMPLITUDE * self.accent_gain() * self.velocity_gain;
+
+        // Glide first: the oscillator must be at the right frequency for this very sample.
+        if (self.glide_target_hz - self.current_hz).abs() < 0.01 {
+            self.current_hz = self.glide_target_hz;
+        } else {
+            self.current_hz += (self.glide_target_hz - self.current_hz) * self.glide_coeff;
+        }
+
+        let amp_level = self.amp_env.next();
+        let filter_level = self.filter_env.next();
+        // The accent kick: the pulse opens the cut-off and falls away in tens of milliseconds, so an accented note
+        // is a "wow" at the attack rather than a uniformly brighter note. The ACCENT knob scales it, and at zero it
+        // is nothing.
+        let kick = ACCENT_SWEEP_OCTAVES * self.accent_amount * self.accent_pulse;
+        self.accent_pulse *= self.accent_pulse_coeff;
+        let octaves =
+            ENV_MOD_OCTAVES * self.env_mod_knob * filter_level + kick + self.cutoff_mod_octaves;
+        let cutoff = param::cutoff_hz(self.cutoff_knob) * 2f32.powf(octaves);
+        self.filter.set_cutoff_hz(cutoff);
+
+        let filtered = self
+            .filter
+            .process(self.source.next(self.current_hz * self.pitch_mod));
+        let sample = (filtered * amp_level * amp).clamp(-0.999, 0.999);
+        // Flush denormals: a released note leaves the filter ringing at 1e-30 magnitudes, which
+        // costs CPU on every later sample for no audible signal.
+        if sample.abs() < 1e-20 { 0.0 } else { sample }
     }
 }
 
@@ -272,33 +484,8 @@ impl Performer for Voice {
     }
 
     fn render(&mut self, out: &mut [f32]) {
-        let amp = AMPLITUDE * self.accent_gain() * self.velocity_gain;
-
         for slot in out.iter_mut() {
-            // Glide first: the oscillator must be at the right frequency for this very sample.
-            if (self.glide_target_hz - self.current_hz).abs() < 0.01 {
-                self.current_hz = self.glide_target_hz;
-            } else {
-                self.current_hz += (self.glide_target_hz - self.current_hz) * self.glide_coeff;
-            }
-            self.oscillator.set_frequency(self.current_hz);
-
-            let amp_level = self.amp_env.next();
-            let filter_level = self.filter_env.next();
-            // The accent kick: the pulse opens the cut-off and falls away in tens of milliseconds, so an accented note
-            // is a "wow" at the attack rather than a uniformly brighter note. The ACCENT knob scales it, and at zero it
-            // is nothing.
-            let kick = ACCENT_SWEEP_OCTAVES * self.accent_amount * self.accent_pulse;
-            self.accent_pulse *= self.accent_pulse_coeff;
-            let octaves = ENV_MOD_OCTAVES * self.env_mod_knob * filter_level + kick;
-            let cutoff = param::cutoff_hz(self.cutoff_knob) * 2f32.powf(octaves);
-            self.filter.set_cutoff_hz(cutoff);
-
-            let filtered = self.filter.process(self.oscillator.next_sample());
-            let sample = (filtered * amp_level * amp).clamp(-0.999, 0.999);
-            // Flush denormals: a released note leaves the filter ringing at 1e-30 magnitudes, which
-            // costs CPU on every later sample for no audible signal.
-            *slot = if sample.abs() < 1e-20 { 0.0 } else { sample };
+            *slot = self.tick();
         }
     }
 

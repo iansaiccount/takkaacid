@@ -3,6 +3,8 @@
 
 # mdBook's built site — never committed
 docs/guide/book/
+# Python's byte-code cache, from running kits/refresh.py — never committed
+__pycache__/
 
 # graphify's generated graph — local analysis, never committed
 graphify-out/

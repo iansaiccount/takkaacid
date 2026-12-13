@@ -75,6 +75,9 @@ pub fn is_panel_key(key: Key, kind: DeviceKind, shift: bool, ctrl: bool) -> bool
     match kind {
         DeviceKind::Acid => selection::edit_key(key, shift).is_some(),
         DeviceKind::Drums => drum_panel::face_key(key, shift).is_some(),
+        // The sampler's editor is the 303's step row, so it claims the 303's keys: the same step, the same border, the same
+        // clipboard. What it does not claim is the drum face's, which belongs to a grid it does not have.
+        DeviceKind::Sampler => selection::edit_key(key, shift).is_some(),
     }
 }
 
@@ -167,15 +170,19 @@ pub fn handle(
     // transport and pattern shortcuts below are both machines' — one drum voice does not make the deck another deck — so only a
     // face's own keys are decided here.
     match panel.showing_kind() {
-        DeviceKind::Acid => match selection::dispatch(press.key, press.shift, panel, shared) {
-            selection::Press::Applied => {
-                // An edit makes a pending CLEAR stale: it was armed against a pattern that no longer exists.
-                super::clear::disarm(panel);
-                return Handled::Selection;
+        // The sampler's face has the 303's step editor, so it answers the same keys through the same dispatch: one editor,
+        // not a second one that would drift. The drum machine's grid is the fourth kind's and belongs to it alone.
+        DeviceKind::Acid | DeviceKind::Sampler => {
+            match selection::dispatch(press.key, press.shift, panel, shared) {
+                selection::Press::Applied => {
+                    // An edit makes a pending CLEAR stale: it was armed against a pattern that no longer exists.
+                    super::clear::disarm(panel);
+                    return Handled::Selection;
+                }
+                selection::Press::Refused => return Handled::Refused,
+                selection::Press::NotOurs => {}
             }
-            selection::Press::Refused => return Handled::Refused,
-            selection::Press::NotOurs => {}
-        },
+        }
         DeviceKind::Drums => {
             if let Some(face) = drum_panel::face_key(press.key, press.shift) {
                 // A card is modal for everything that moves a selection or writes a step; a hit is a sound, and the 303's
@@ -312,6 +319,12 @@ pub fn escape(panel: &mut PanelState, shared: &SharedState) -> bool {
         return true;
     }
     if panel.effect_picker.take().is_some() {
+        return true;
+    }
+    // The patch card stands over the same band and was opened from a machine's heading: like the other two, one Escape puts it
+    // away before the console it covers.
+    if panel.sampler_card {
+        panel.sampler_card = false;
         return true;
     }
     // The picker is painted last of the console's cards, so it is the first thing Escape gives up on; then the device card under it.

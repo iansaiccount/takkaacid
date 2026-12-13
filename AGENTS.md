@@ -16,6 +16,22 @@ Always use graphify query for questions about the codebase where possible. Updat
 
 We should be automatically using the git hook to update the graph.! 
 
+### Two traps that have already cost a session
+
+**A language-server finding goes stale, and `cargo` is the authority.** When a diagnostic names a file this round has already
+changed, it can outlive the fix by half an hour: the server's cache entry is checked and never retired, so it reports an error
+that a green build has already answered. Re-run `cargo check -p acid-app --all-targets` and believe that; do not re-read the file
+to look for what the server claims, and do not change code to satisfy it. A finding on a file this round has *not* touched is a
+real finding and is treated as one.
+
+**Line anchors do not survive a rewrite of the file.** An edit tool that addresses a line by the anchor it carried when it was
+last read — `read`/`replace`/`replace_match`/`insert`/`copy`/`move` in pi — refuses the edit the moment anything rewrites the file
+underneath it, and `cargo fmt` does exactly that, as does another session's write. After a `cargo fmt`, a formatter, or any write
+from outside, re-read the region and take the fresh anchors instead of retrying the old ones. Two consequences worth knowing: a
+range of whole lines is replaced with `replace` and its `remove_from`/`remove_to`/`text`, while `replace_match` is for a fragment
+inside one line; and a same-message batch replies only with its combined diff, so anchors for the edit *after* the batch are read
+from that diff, not reused from before it.
+
 ## Gates
 
 Every change ends here, all three green, and the book's own check with them when the change touches it:
@@ -31,6 +47,44 @@ cargo fmt --check
 
 Run it with `cargo run -p acid-app --bin takka-acid`, and `--midi-map` to print what the app makes of every note
 number without opening an audio device or a window.
+
+### What the gates cost, and why they were slow
+
+Measured on 2026-12-13, 24 cores, `btrfs` over `dm-crypt`, warm tree:
+
+| step | cost |
+| --- | --- |
+| `cargo test --workspace`, run phase (97 test binaries) | **~116 s** |
+| `cargo test --workspace --no-run` after touching `acid-app`'s lib (52 test binaries relinked) | 7-8 s |
+| cold `cargo test --workspace --no-run` from an empty `target` | 40 s |
+| `cargo clippy --workspace --all-targets` warm / cold | 0.1 s / 22 s |
+| `cargo fmt --check` | 0.4 s |
+| `target/` after all of the above | 7.6 GB |
+
+The gates are not slow to *compile*; they are slow to *link* and slow to *run*. Every `tests/*.rs` in
+`crates/acid-app` is its own crate that statically links egui, eframe and std, so `--all-targets` links
+~95 separate executables, and one edit under `src/` relinks all 52 app ones.
+
+Two things used to make that catastrophic, and both are now fixed; do not undo them without measuring:
+
+1. **`rust/Cargo.toml` keeps `debug = 1` (line tables) and `split-debuginfo = "unpacked"`.** With rustc's
+   default `debug = 2` each test binary was **240-350 MB** of DWARF, `target/` reached **100-112 GB**, and the
+   same relink-after-an-edit took **509 s**. Line tables keep `backtrace` and breakpoints working. If a full
+   `debug = 2` is ever needed, set it in a temporary env var (`CARGO_PROFILE_DEV_DEBUG=2`) for that one
+   command, never in the manifest.
+2. **`target/debug/deps` collects orphaned `.rcgu.o` files.** A rustc killed mid-link - an agent tool timeout,
+   a `Ctrl-C`, a CI kill - leaves one object file per codegen unit behind, and each name carries a per-session
+   segment, so no later build ever reuses or removes them. This tree had grown **1 084 857** of them in one
+   directory. They are pure garbage; remove them with `find rust/target -name '*.rcgu.o' -delete`, and never
+   delete anything else inside `deps` by hand.
+
+Two more, when the gates still feel slow:
+
+- **Finish the whole cycle with one writer.** Two `cargo` invocations in this workspace at once - an agent's
+  `clippy` beside a human's `test` - serialize on the target directory and each appears to hang.
+- **The run phase is now the biggest item**, and it is 97 processes deep. `cargo nextest run --workspace`
+  runs test *binaries* in parallel and per-test parallel within them, and is the one change left that would
+  cut it; `mold` (or `lld`) as the linker is the next one for the link step. Neither is installed here.
 
 ## Documentation
 

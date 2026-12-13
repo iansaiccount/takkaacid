@@ -17,7 +17,7 @@ is still the loudest thing in the mix — because a send is parallel. The measur
 on top), and the fix is not a bug fix: it is the routing the picker's design named as this round's — *"the round that gives a slot a
 routing switch is where inserts belong"*.
 
-**What phase 13 does not do:** a stereo strip (the insert's return is folded to mono, and the wishlist carries the stereo strip), inserts
+**What phase 13 does not do:** a stereo strip (the insert's return is folded to mono, and the player has since dropped the stereo strip), inserts
 on the rack's two slots (they have no channel), a mix knob separate from the send, per-drum-voice inserts, teaching routing to a
 controller, or anything sequenced.
 

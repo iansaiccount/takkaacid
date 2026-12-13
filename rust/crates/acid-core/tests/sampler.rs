@@ -1,0 +1,560 @@
+//! The sampler: ten voices over a patch's zones, the 303's tone on each, and two LFOs it can route.
+//!
+//! A patch here is a plain two-zone map built in the test: a 440 Hz file rooted at C3 over C3–B3, an 880 Hz file rooted at
+//! C4 over C4–B4. So a note's measured pitch says two things at once — which zone it reached, and what ratio that zone's
+//! root gave it.
+
+use std::sync::Arc;
+
+use acid_core::analysis::{brightness, dominant_hz, rms};
+use acid_core::lfo::{Dest, Setting, Shape};
+use acid_core::pattern::{Pattern, Step};
+use acid_core::pitch::{Pitch, midi_to_hz};
+use acid_core::sampler::{Patch, Sampler, SamplerMachine, Tone, VOICES, Zone};
+use acid_core::sequencer::Performer;
+use acid_core::voice::DEFAULT_CUTOFF_KNOB;
+
+const SR: f32 = 48_000.0;
+
+/// C3 and C4: the roots of the two zones, and the notes the two files were recorded at.
+const C3: u8 = 48;
+const C4: u8 = 60;
+
+fn sine(hz: f32, seconds: f32) -> Arc<[f32]> {
+    let n = (SR * seconds) as usize;
+    (0..n)
+        .map(|i| (core::f32::consts::TAU * hz * i as f32 / SR).sin())
+        .collect::<Vec<_>>()
+        .into()
+}
+
+/// A bright file: one ramp per cycle, so an LFO on the cutoff has high-frequency energy to swing.
+fn saw(hz: f32, seconds: f32) -> Arc<[f32]> {
+    let n = (SR * seconds) as usize;
+    (0..n)
+        .map(|i| 2.0 * (hz * i as f32 / SR).fract() - 1.0)
+        .collect::<Vec<_>>()
+        .into()
+}
+
+/// The tone a test wants: the filter wide open and still, the note long. Nothing here is about the tone section — the
+/// pitch, the zones, the pool and the LFOs are.
+fn open_tone() -> Tone {
+    Tone {
+        tuning: 0.5,
+        cutoff: 1.0,
+        resonance: 0.0,
+        env_mod: 0.0,
+        decay: 1.0,
+        accent: 0.0,
+    }
+}
+
+fn flat() -> Setting {
+    Setting {
+        rate: 0.0,
+        shape: Shape::Sine,
+        dest: Dest::Amp,
+        depth: 0.0,
+    }
+}
+
+fn two_zones(sample: impl Fn(f32) -> Arc<[f32]>) -> Patch {
+    Patch {
+        name: "TEST TWO ZONES",
+        zones: vec![
+            Zone {
+                sample: sample(440.0),
+                root_hz: midi_to_hz(f32::from(C3)),
+                key_low: C3,
+                key_high: 59,
+                level: 1.0,
+                looped: false,
+            },
+            Zone {
+                sample: sample(880.0),
+                root_hz: midi_to_hz(f32::from(C4)),
+                key_low: C4,
+                key_high: 71,
+                level: 1.0,
+                looped: false,
+            },
+        ],
+        launch: open_tone(),
+    }
+}
+
+fn sampler() -> Sampler {
+    Sampler::new(SR, Arc::new(two_zones(|hz| sine(hz, 2.0))))
+}
+
+fn play(midi: u8) -> f32 {
+    let mut sampler = sampler();
+    sampler.note_on(midi, 1.0);
+    let mut buf = vec![0.0f32; 12_000];
+    sampler.render(&mut buf);
+    dominant_hz(&buf[6_000..], SR)
+}
+
+/// The peak-to-peak ratio of a measurement taken in windows across `buf` — how much something swung.
+fn swing(buf: &[f32], window: usize, measure: impl Fn(&[f32]) -> f32) -> f32 {
+    let values: Vec<f32> = buf.chunks(window).map(&measure).collect();
+    let high = values.iter().fold(0.0f32, |m, v| m.max(*v));
+    let low = values.iter().fold(f32::INFINITY, |m, v| m.min(*v));
+    high / low.max(1e-9)
+}
+
+#[test]
+fn a_note_plays_the_zone_its_key_falls_in() {
+    // At the root a zone plays its file at the speed it was recorded, so the pitch *is* the file's.
+    let at_root_c3 = play(C3);
+    assert!(
+        (at_root_c3 - 440.0).abs() < 8.0,
+        "C3 at the low zone's root should be the file's 440 Hz, got {at_root_c3}"
+    );
+    let at_root_c4 = play(C4);
+    assert!(
+        (at_root_c4 - 880.0).abs() < 16.0,
+        "C4 is the high zone's root, so its own file at 880 Hz, got {at_root_c4}"
+    );
+
+    // A semitone above each root is a semitone above each file: the *zones* choose the sample, and the root tunes it.
+    let c_sharp_3 = play(C3 + 1);
+    assert!(
+        (c_sharp_3 - 440.0 * 2f32.powf(1.0 / 12.0)).abs() < 10.0,
+        "C#3 should be the low file a semitone up, got {c_sharp_3}"
+    );
+    let c_sharp_4 = play(C4 + 1);
+    assert!(
+        (c_sharp_4 - 880.0 * 2f32.powf(1.0 / 12.0)).abs() < 20.0,
+        "C#4 should be the *high* file a semitone up, got {c_sharp_4}"
+    );
+}
+
+#[test]
+fn a_key_no_zone_reaches_plays_the_zone_the_knob_names() {
+    // Two zones that are *not* an octave apart, so the pitch says which file played: 440 Hz rooted at C3, 660 Hz rooted at C4.
+    let patch = || {
+        Arc::new(Patch {
+            name: "TWO ZONES",
+            zones: vec![
+                Zone {
+                    sample: sine(440.0, 2.0),
+                    root_hz: midi_to_hz(f32::from(C3)),
+                    key_low: C3,
+                    key_high: 59,
+                    level: 1.0,
+                    looped: false,
+                },
+                Zone {
+                    sample: sine(660.0, 2.0),
+                    root_hz: midi_to_hz(f32::from(C4)),
+                    key_low: C4,
+                    key_high: 71,
+                    level: 1.0,
+                    looped: false,
+                },
+            ],
+            launch: open_tone(),
+        })
+    };
+    let below_both = 20; // under both ranges, so only `ZONE` can answer it
+
+    let mut low = Sampler::new(SR, patch());
+    low.note_on(below_both, 1.0);
+    let mut buf = vec![0.0f32; 12_000];
+    low.render(&mut buf);
+    let low_hz = dominant_hz(&buf[6_000..], SR);
+    // Zone 0's file, an octave and a half below its root: 440 * 2^((20-48)/12).
+    assert!(
+        (low_hz - 440.0 * 2f32.powf((f32::from(below_both) - f32::from(C3)) / 12.0)).abs() < 8.0,
+        "ZONE at 0 should play the low file, got {low_hz}"
+    );
+
+    let mut high = Sampler::new(SR, patch());
+    high.set_params(open_tone(), [flat(), flat()], 1);
+    high.note_on(below_both, 1.0);
+    let mut buf = vec![0.0f32; 12_000];
+    high.render(&mut buf);
+    let high_hz = dominant_hz(&buf[6_000..], SR);
+    assert!(
+        (high_hz - 660.0 * 2f32.powf((f32::from(below_both) - f32::from(C4)) / 12.0)).abs() < 8.0,
+        "ZONE at 1 should play the high file, got {high_hz}"
+    );
+
+    // A patch with no zones at all — the machine before one is published — is the one key that is silent.
+    let mut none = Sampler::new(
+        SR,
+        Arc::new(Patch {
+            name: "NONE",
+            zones: Vec::new(),
+            launch: open_tone(),
+        }),
+    );
+    none.note_on(C3, 1.0);
+    let mut buf = vec![0.0f32; 4_800];
+    none.render(&mut buf);
+    assert!(rms(&buf) < 1e-6, "a patch with no zones should be silent");
+    assert_eq!(none.sounding(), 0);
+}
+
+#[test]
+fn a_looped_zone_holds_a_note_past_the_end_of_its_file() {
+    // A tenth of a second of file, looped, held for half a second: the note is still there at the end, and it is still in
+    // tune — a loop that drifted would show up as a pitch that moved.
+    let tenth = Arc::new(Patch {
+        name: "LOOPED",
+        zones: vec![Zone {
+            sample: sine(440.0, 0.1),
+            root_hz: midi_to_hz(f32::from(C3)),
+            key_low: C3,
+            key_high: 59,
+            level: 1.0,
+            looped: true,
+        }],
+        launch: open_tone(),
+    });
+    let mut sampler = Sampler::new(SR, tenth);
+    sampler.note_on(C3, 1.0);
+    let mut buf = vec![0.0f32; 24_000];
+    sampler.render(&mut buf);
+    let late = rms(&buf[20_000..]);
+    assert!(late > 0.01, "a looped note died at the end of its file");
+    let hz = dominant_hz(&buf[12_000..], SR);
+    assert!(
+        (hz - 440.0).abs() < 8.0,
+        "the loop should stay in tune, measured {hz}"
+    );
+}
+
+#[test]
+fn ten_voices_steal_the_quietest() {
+    let mut sampler = sampler();
+    for midi in C3..C3 + 10 {
+        sampler.note_on(midi, 1.0);
+    }
+    assert_eq!(sampler.sounding(), VOICES, "ten notes, ten voices");
+    sampler.render(&mut vec![0.0f32; 4_800]); // 100 ms: every voice in its sustain
+
+    // The newest starts its release, so it is the quietest voice in the pool — and a dying voice is the one to take, not
+    // the oldest sounding one.
+    sampler.note_off(C3 + 9);
+    sampler.render(&mut vec![0.0f32; 240]); // 5 ms of release
+    sampler.note_on(C3 + 10, 1.0);
+
+    assert_eq!(sampler.sounding(), VOICES, "the pool stayed full");
+    assert!(
+        sampler.is_held(C3),
+        "the oldest sounding note was stolen where a dying one was available"
+    );
+    assert!(!sampler.is_held(C3 + 9), "the released voice was taken");
+    assert!(sampler.is_held(C3 + 10), "the eleventh note sounds");
+}
+
+#[test]
+fn a_full_pool_steals_the_oldest_when_the_levels_tie() {
+    let mut sampler = sampler();
+    // Eleven notes with no time passing: every envelope is at the same level, so only age can decide.
+    for midi in C3..C3 + 11 {
+        sampler.note_on(midi, 1.0);
+    }
+    assert_eq!(sampler.sounding(), VOICES);
+    assert!(
+        !sampler.is_held(C3),
+        "with every level equal the oldest note is the one that goes"
+    );
+    assert!(
+        sampler.is_held(C3 + 10),
+        "and the note just played is not the one that goes"
+    );
+}
+
+#[test]
+fn a_release_does_not_eat_the_pool() {
+    let mut sampler = sampler();
+    for midi in C3..C3 + 10 {
+        sampler.note_on(midi, 1.0);
+    }
+    sampler.note_off_all();
+    // Two blocks: the release is 20 ms, and a released voice must go idle rather than stay in the pool for ever.
+    sampler.render(&mut vec![0.0f32; 4_800]);
+    sampler.render(&mut vec![0.0f32; 4_800]);
+    assert_eq!(sampler.sounding(), 0, "every voice is idle again");
+
+    // And the whole pool is available: eleven notes now sound as many as the pool holds.
+    for midi in C3..C3 + 11 {
+        sampler.note_on(midi, 1.0);
+    }
+    assert_eq!(sampler.sounding(), VOICES);
+}
+
+#[test]
+fn a_slide_step_glides_the_ratio() {
+    // Driven a step at a time, so how many samples sit under each note is the test's choice rather than the clock's.
+    let mut machine = SamplerMachine::new(SR, Arc::new(two_zones(|hz| sine(hz, 2.0))));
+    machine.set_params(open_tone(), [flat(), flat()], 0);
+
+    let mut first = Step::note(Pitch::C, 3); // C3: the low file at its own speed, 440 Hz
+    first.slide = true; // …and it slides into the step after it
+    machine.step(&first);
+    machine.render(&mut vec![0.0f32; 4_800]);
+
+    machine.step(&Step::note(Pitch::C, 4)); // C4: twice the file's speed, 880 Hz
+    let mut buf = vec![0.0f32; 24_000];
+    machine.render(&mut buf);
+
+    let windows: Vec<f32> = buf.chunks(6_000).map(|w| dominant_hz(w, SR)).collect();
+    for pair in windows.windows(2) {
+        assert!(
+            pair[1] > pair[0],
+            "a slide should raise the tape at every window: {windows:?}"
+        );
+    }
+    let arrived = *windows.last().expect("four windows");
+    assert!(
+        (arrived - 880.0).abs() < 20.0,
+        "the slide should arrive an octave up, got {arrived} from {windows:?}"
+    );
+}
+
+#[test]
+fn a_sequenced_step_takes_a_voice_and_the_last_one_releases() {
+    let mut sampler = sampler();
+    // A sixteen-step line of long notes at 300 BPM: a step is 50 ms, so consecutive steps overlap in the pool.
+    let mut pattern = Pattern::empty();
+    for (index, step) in pattern.steps.iter_mut().enumerate() {
+        *step = Step::note(Pitch::C, if index % 2 == 0 { 3 } else { 4 });
+    }
+    sampler.set_pattern(Arc::new(pattern));
+    sampler.set_bpm(300.0);
+    sampler.start();
+
+    let mut loud = 0usize;
+    for _ in 0..16 {
+        let mut buf = vec![0.0f32; 2_400]; // one step
+        sampler.render(&mut buf);
+        if rms(&buf[600..]) > 0.01 {
+            loud += 1;
+        }
+        assert!(
+            sampler.sounding() <= VOICES,
+            "the pool grew past its ten voices"
+        );
+    }
+    assert_eq!(loud, 16, "every step of a sixteen-step line should sound");
+}
+
+#[test]
+fn an_lfo_on_the_pitch_bends_the_note() {
+    // Full depth is an octave either way, so a 440 Hz note swings between 220 and 880 — measured in windows narrow
+    // enough that each one is a fairly steady pitch.
+    let tone = open_tone();
+    let window = 1_200;
+    let pitch = |depth: f32| {
+        let mut sampler = sampler();
+        sampler.set_params(
+            tone,
+            [
+                Setting {
+                    rate: 0.85,
+                    shape: Shape::Sine,
+                    dest: Dest::Pitch,
+                    depth,
+                },
+                flat(),
+            ],
+            0,
+        );
+        sampler.note_on(C3, 1.0);
+        let mut buf = vec![0.0f32; 24_000];
+        sampler.render(&mut buf);
+        let values: Vec<f32> = buf.chunks(window).map(|w| dominant_hz(w, SR)).collect();
+        let low = values.iter().fold(f32::INFINITY, |m, v| m.min(*v));
+        let high = values.iter().fold(0.0f32, |m, v| m.max(*v));
+        (low, high)
+    };
+
+    let (low, high) = pitch(1.0);
+    assert!(
+        low < 300.0 && high > 650.0,
+        "an LFO on the pitch should swing an octave either way, measured {low}..={high}"
+    );
+    let (still_low, still_high) = pitch(0.0);
+    assert!(
+        (still_low - 440.0).abs() < 10.0 && (still_high - 440.0).abs() < 10.0,
+        "with no depth the note should not bend, measured {still_low}..={still_high}"
+    );
+}
+
+#[test]
+fn an_lfo_on_the_amp_swings_the_level() {
+    let tone = open_tone();
+    let window = 1_200; // 25 ms: a tenth of a cycle at this rate, so the tremolo is sampled, not averaged away
+
+    let measure = |lfos: [Setting; 2]| {
+        let mut sampler = sampler();
+        sampler.set_params(tone, lfos, 0);
+        sampler.note_on(C3, 1.0);
+        let mut buf = vec![0.0f32; 24_000]; // 0.5 s
+        sampler.render(&mut buf);
+        swing(&buf, window, rms)
+    };
+
+    let moving = measure([
+        Setting {
+            rate: 0.85,
+            shape: Shape::Sine,
+            dest: Dest::Amp,
+            depth: 1.0,
+        },
+        flat(),
+    ]);
+    let still = measure([flat(), flat()]);
+    assert!(
+        moving > 2.0,
+        "an LFO on the amp should swing the level, measured {moving}"
+    );
+    assert!(
+        still < 1.4,
+        "with both LFOs flat the level should only be the note's own decay, measured {still}"
+    );
+}
+
+#[test]
+fn an_lfo_on_the_cutoff_swings_the_brightness() {
+    let tone = Tone {
+        cutoff: 0.5, // 800 Hz: low enough that ±4 octaves is the whole filter's travel
+        ..open_tone()
+    };
+    let window = 1_200;
+
+    let measure = |lfos: [Setting; 2]| {
+        let mut sampler = Sampler::new(SR, Arc::new(two_zones(|hz| saw(hz, 2.0))));
+        sampler.set_params(tone, lfos, 0);
+        sampler.note_on(C3, 1.0);
+        let mut buf = vec![0.0f32; 24_000];
+        sampler.render(&mut buf);
+        swing(&buf, window, brightness)
+    };
+
+    let moving = measure([
+        Setting {
+            rate: 0.85,
+            shape: Shape::Sine,
+            dest: Dest::Cutoff,
+            depth: 1.0,
+        },
+        flat(),
+    ]);
+    let still = measure([flat(), flat()]);
+    assert!(
+        moving > 2.0,
+        "an LFO on the cutoff should swing the brightness, measured {moving}"
+    );
+    assert!(
+        still < 1.4,
+        "with both LFOs flat the brightness should hold, measured {still}"
+    );
+}
+
+#[test]
+fn an_lfo_on_the_pan_is_the_mixers_and_changes_nothing_here() {
+    // A machine in `acid-core` is mono like every other, and the rack applies pan where it applies volume. So routed to
+    // `Pan`, an LFO at full depth must leave the machine's own output alone — the one destination with no work in the core.
+    let tone = open_tone();
+    let render = |dest: Dest, depth: f32| {
+        let mut sampler = sampler();
+        sampler.set_params(
+            tone,
+            [
+                Setting {
+                    rate: 0.85,
+                    shape: Shape::Sine,
+                    dest,
+                    depth,
+                },
+                flat(),
+            ],
+            0,
+        );
+        sampler.note_on(C3, 1.0);
+        let mut buf = vec![0.0f32; 9_600];
+        sampler.render(&mut buf);
+        buf
+    };
+
+    let panned = render(Dest::Pan, 1.0);
+    let flat_out = render(Dest::Pan, 0.0);
+    assert_eq!(
+        panned.iter().map(|s| s.to_bits()).collect::<Vec<_>>(),
+        flat_out.iter().map(|s| s.to_bits()).collect::<Vec<_>>(),
+        "a pan LFO is the mixer's, so the machine's own samples do not move"
+    );
+}
+
+#[test]
+fn the_tone_knobs_are_the_machines_and_land_on_every_voice() {
+    // Cutting the filter back has to be audible on every voice of a chord, not only the newest one.
+    let mut sampler = Sampler::new(SR, Arc::new(two_zones(|hz| saw(hz, 2.0))));
+    for midi in C3..C3 + 4 {
+        sampler.note_on(midi, 1.0);
+    }
+    sampler.set_params(
+        Tone {
+            cutoff: DEFAULT_CUTOFF_KNOB,
+            ..open_tone()
+        },
+        [flat(), flat()],
+        0,
+    );
+    let mut dark = vec![0.0f32; 12_000];
+    sampler.render(&mut dark);
+    let dark = brightness(&dark[6_000..]);
+
+    let mut open = Sampler::new(SR, Arc::new(two_zones(|hz| saw(hz, 2.0))));
+    for midi in C3..C3 + 4 {
+        open.note_on(midi, 1.0);
+    }
+    let mut bright = vec![0.0f32; 12_000];
+    open.render(&mut bright);
+    let bright = brightness(&bright[6_000..]);
+
+    assert!(
+        bright > dark * 1.5,
+        "the CUTOFF knob should darken every held voice: open {bright}, dark {dark}"
+    );
+}
+
+#[test]
+fn a_slide_survives_the_settings_being_re_stated_every_block() {
+    // The rack re-states the tone every block, and a slide outlasts a block. Re-stating must not retune a voice that is
+    // mid-glide: a knob that has not moved has nothing to say to a note that is already bending.
+    let mut machine = SamplerMachine::new(SR, Arc::new(two_zones(|hz| sine(hz, 2.0))));
+    let tone = open_tone();
+    machine.set_params(tone, [flat(), flat()], 0);
+
+    let mut first = Step::note(Pitch::C, 3);
+    first.slide = true;
+    machine.step(&first);
+    machine.render(&mut vec![0.0f32; 4_800]);
+
+    machine.step(&Step::note(Pitch::C, 4));
+    let mut buf = vec![0.0f32; 24_000];
+    for block in buf.chunks_mut(64) {
+        machine.set_params(tone, [flat(), flat()], 0);
+        machine.render(block);
+    }
+
+    let windows: Vec<f32> = buf.chunks(6_000).map(|w| dominant_hz(w, SR)).collect();
+    for pair in windows.windows(2) {
+        assert!(
+            pair[1] > pair[0],
+            "a re-stated block should not cut the slide short: {windows:?}"
+        );
+    }
+    let arrived = *windows.last().expect("four windows");
+    assert!(
+        (arrived - 880.0).abs() < 20.0,
+        "the slide should still arrive an octave up, got {arrived} from {windows:?}"
+    );
+}

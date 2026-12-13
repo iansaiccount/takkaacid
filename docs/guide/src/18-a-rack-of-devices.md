@@ -28,10 +28,10 @@ playing, at its own tempo, with its own pattern.
 
 ## Adding one
 
-`+` at the right end of the strip asks what kind of device to add — a picker opens with the kinds there are, `ACID` and
-`DRUMS` — and a click puts the new machine last in the strip and on the panel.
-[`22-the-drum-machine`](22-the-drum-machine.md) is what the second kind does; the two share the strip, the transport and the
-bar, and nothing else about them is the same.
+`+` at the right end of the strip asks what kind of device to add — a picker opens with the kinds there are, `ACID`, `DRUMS` and
+`SAMPLER` — and a click puts the new machine last in the strip and on the panel.
+[`22-the-drum-machine`](22-the-drum-machine.md) is what the second kind does and [`26-the-sampler`](26-the-sampler.md) the third;
+the three share the strip, the transport and the bar, and nothing else about them is the same.
 
 Click the row and the device is there, last in the strip and on the panel. At four devices the row greys out; the key still
 answers, so a click says the rack is full rather than doing nothing.

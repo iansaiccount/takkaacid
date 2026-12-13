@@ -1094,9 +1094,11 @@ mod tests {
                             "the kit row sits between COLOUR and the keys at {s}x"
                         );
                     }
-                    DeviceKind::Acid => assert!(
+                    // Neither of the other two kinds carries a kit: the acid has no samples at all, and the sampler's
+                    // sound is a patch, which is Task 7's row and not this one.
+                    DeviceKind::Acid | DeviceKind::Sampler => assert!(
                         laid.kit.is_none(),
-                        "an acid device has no kit, so its card has no row for one"
+                        "only a drum machine has a kit, so only its card has a row for one"
                     ),
                 }
                 // Either way the keys are two rows and they are inside the card.

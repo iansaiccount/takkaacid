@@ -21,6 +21,16 @@ use acid_core::drums::Drum;
 use acid_core::pattern::{Grid, Pattern, Step};
 use acid_core::pitch::Pitch;
 
+use std::sync::Arc;
+
+use acid_core::lfo::{Dest, Shape};
+
+use acid_app::persist::{SavedLfo, SavedSampler, saved_device_to_shared};
+use acid_app::state::{AtomicF32, DEFAULT_BPM};
+
+/// The rate every sampler test here decodes at, so a patch compiled in a test and the app's own path agree.
+const RATE: f32 = 48_000.0;
+
 #[test]
 fn a_document_name_has_to_be_a_name_and_not_a_path() {
     assert_eq!(document_name("Acid 1").as_deref(), Some("Acid 1"));
@@ -505,14 +515,14 @@ fn a_saved_file_names_its_version_and_an_old_one_upgrades_to_it() {
 /// an accidental bump fail the suite instead of passing every test that compares a file against `SAVE_VERSION` itself.
 /// (Nothing in this build yet refuses a *newer* version — see the wishlist — so the number is a promise, not a guard.)
 #[test]
-fn the_save_version_is_pinned_at_twenty() {
-    assert_eq!(SAVE_VERSION, 20, "a bump is a migration, not an edit");
+fn the_save_version_is_pinned_at_twenty_one() {
+    assert_eq!(SAVE_VERSION, 21, "a bump is a migration, not an edit");
 
     let dir = tempfile::tempdir().unwrap();
     save(dir.path(), &SavedState::default()).unwrap();
     let text = std::fs::read_to_string(dir.path().join("state.json")).unwrap();
     assert!(
-        text.contains("\"version\": 20"),
+        text.contains("\"version\": 21"),
         "the document names the version it was written in"
     );
     // `devices` is appended after every field a version-11 build knows, so its prefix — `kit` included — still reads.
@@ -530,6 +540,146 @@ fn the_save_version_is_pinned_at_twenty() {
         text.contains("\"devices\": []"),
         "one device is the empty list: the mirror above is the machine, and `sanitize` builds it back from there"
     );
+}
+
+/// A version-20 document has no `sampler` on any device. It must open exactly as it was — every field it does carry, and a
+/// sampler half that is the default, which is what "every sampler field is `#[serde(default)]`" buys.
+///
+/// The bytes are what is tested, not a struct: a struct that already has the field would pass whatever the reader did.
+#[test]
+fn a_v20_document_opens_with_no_samplers() {
+    let device = a_saved_device(1, "BASS", "ACID");
+    let mut value = serde_json::to_value(&device).expect("a device serializes");
+    // Exactly the edit a v20 file is: the one field this version added, gone.
+    let removed = value
+        .as_object_mut()
+        .expect("a device is an object")
+        .remove("sampler");
+    assert!(removed.is_some(), "the field this test removes must exist");
+
+    let back: SavedDevice = serde_json::from_value(value).expect("a v20 device must still read");
+    assert_eq!(back.name, "BASS");
+    assert_eq!(back.kind, "ACID");
+    assert_eq!(
+        back.knobs.cutoff, device.knobs.cutoff,
+        "every old field reads"
+    );
+    assert_eq!(
+        back.sampler,
+        SavedSampler::default(),
+        "an absent sampler half is the default: no patch, zone 0, both LFOs flat, no player samples"
+    );
+    assert!(back.sampler.patch.is_none());
+    assert!(back.sampler.zones.is_empty(), "and no zone data at all");
+}
+
+/// A sampler's four facts — the patch by name, the zone, both LFOs and the tone the hand left — come back from a file.
+///
+/// The tone rides in the device's seven knobs, which every machine already writes, so what this asserts is that the sampler
+/// half adds the three that are genuinely new and does not lose the six that are not.
+#[test]
+fn a_sampler_survives_a_round_trip() {
+    use acid_core::lfo::{Dest, Setting, Shape};
+
+    let mut rack = Rack::from_saved(&SavedState::default());
+    let index = rack.add(DeviceKind::Sampler).expect("a sampler fits");
+    let state = Arc::clone(&rack.devices()[index].state);
+    state.set_patch(acid_app::sampler_patches::first_patch(RATE));
+    // A tone a hand moved off the launch, and two LFOs routed somewhere that is not their default.
+    state.cutoff.set(0.9);
+    state.resonance.set(0.15);
+    state.set_lfo(
+        0,
+        Setting {
+            rate: 0.7,
+            shape: Shape::Square,
+            dest: Dest::Amp,
+            depth: 0.65,
+        },
+    );
+    state.set_lfo(
+        1,
+        Setting {
+            rate: 0.2,
+            shape: Shape::Saw,
+            dest: Dest::Pitch,
+            depth: 0.4,
+        },
+    );
+
+    let json = serde_json::to_string(&rack_to_saved(&rack)).expect("the rack saves");
+    let document: SavedState = serde_json::from_str(&json).expect("and reads back");
+    assert_eq!(document.devices[index].kind, "SAMPLER");
+    assert_eq!(
+        document.devices[index].sampler.patch.as_deref(),
+        Some("SAMPLER INIT"),
+        "a patch is stored by the name a player picks by, never by its samples"
+    );
+
+    let rebuilt = Rack::from_saved(&document);
+    let loaded = Arc::clone(&rebuilt.devices()[index].state);
+    assert_eq!(loaded.kind, DeviceKind::Sampler);
+    assert_eq!(
+        loaded.want_patch().as_deref(),
+        Some("SAMPLER INIT"),
+        "the name is what a load carries until the rate is known"
+    );
+    assert_eq!(loaded.lfo(0), state.lfo(0), "the first LFO's four numbers");
+    assert_eq!(loaded.lfo(1), state.lfo(1), "and the second's");
+    assert!(
+        (loaded.cutoff.get() - 0.9).abs() < 1e-6 && (loaded.resonance.get() - 0.15).abs() < 1e-6,
+        "the tone a hand moved rides in the device's own knobs"
+    );
+
+    // And the frame that knows the rate turns that name into the patch the audio thread reads.
+    assert!(acid_app::sampler_patches::fill_if_silent(&loaded, RATE));
+    assert_eq!(
+        loaded.patch().map(|patch| patch.name),
+        Some("SAMPLER INIT"),
+        "the name the file carried is the patch that is published"
+    );
+}
+
+/// A name nobody ships is repaired to "the first patch", which is what an absent name means — the same rule a missing kit
+/// follows. The repair is silent because it is a file from another build, not a mistake the player made.
+#[test]
+fn a_patch_name_nobody_ships_opens_the_first() {
+    let mut state = SavedState {
+        devices: vec![a_saved_device(1, "CHOIR", "SAMPLER")],
+        ..SavedState::default()
+    };
+    state.devices[0].sampler.patch = Some("A PATCH FROM THE FUTURE".to_string());
+    sanitize(&mut state);
+    assert_eq!(
+        state.devices[0].sampler.patch, None,
+        "an absent name is \"the first patch\", so that is what an unknown one becomes"
+    );
+
+    let shared = saved_device_to_shared(&state.devices[0], Arc::new(AtomicF32::new(DEFAULT_BPM)));
+    assert!(acid_app::sampler_patches::fill_if_silent(&shared, RATE));
+    assert_eq!(shared.patch().map(|patch| patch.name), Some("SAMPLER INIT"));
+}
+
+/// The `ZONE` knob cannot name a zone the patch does not have: a file that says 7 opens on the last one, which is what the
+/// engine's own `clamp_zone` does when a knob is turned past the end.
+#[test]
+fn a_zone_index_past_the_patch_is_clamped() {
+    let mut state = SavedState {
+        devices: vec![a_saved_device(1, "CHOIR", "SAMPLER")],
+        ..SavedState::default()
+    };
+    // `SAMPLER INIT` is one zone over the whole keyboard, so anything past zero clamps to zero.
+    state.devices[0].sampler.zone = 7;
+    sanitize(&mut state);
+    assert_eq!(
+        state.devices[0].sampler.zone,
+        // The clamp is the patch's own count, asked of the one function that knows it, not a literal written here.
+        acid_app::sampler_patches::zone_count("SAMPLER INIT").expect("the first patch ships") as u8
+            - 1,
+        "a zone past the patch opens on the last one it has"
+    );
+    // The other direction — two zones, a zone of 1 kept and a zone of 2 clamped — needs a multi-zone patch, and the
+    // sixteen of those arrive in Task 8. The count this clamps by is already the patch's, so nothing here changes then.
 }
 
 /// The strip's send tap is written as `sends_pre` from version 17, and a version-16 document's `verb_pre` still reads.
@@ -1284,6 +1434,26 @@ fn a_saved_device(number: usize, name: &str, kind: &str) -> SavedDevice {
             eq_high: 0.9,
             ..acid_app::persist::Mix::default()
         },
+        // A sampler's half, set to something a default would not produce: a named patch and a routed LFO. The `zone` is 0
+        // because `SAMPLER INIT` is one zone wide and a load clamps anything else to it.
+        sampler: if kind == "SAMPLER" {
+            SavedSampler {
+                patch: Some("SAMPLER INIT".to_string()),
+                zone: 0,
+                lfos: [
+                    SavedLfo {
+                        rate: 0.4 * number as f32,
+                        shape: Shape::Square.index() as u8,
+                        dest: Dest::Pan.index() as u8,
+                        depth: 0.75,
+                    },
+                    SavedLfo::default(),
+                ],
+                zones: Vec::new(),
+            }
+        } else {
+            SavedSampler::default()
+        },
     }
 }
 
@@ -1391,8 +1561,9 @@ fn sanitize_repairs_a_devices_list() {
         devices: vec![
             a_saved_device(1, "BASS", "ACID"),
             a_saved_device(2, "BASS", "ACID"),
-            // A duplicate number, a blank name and a kind this build does not have, all on one machine.
-            a_saved_device(2, "", "SAMPLER"),
+            // A duplicate number, a blank name and a kind this build does not have, all on one machine. The word is one no
+            // catalogue entry spells: `SAMPLER` used to be the unknown one, and it is a kind this build knows now.
+            a_saved_device(2, "", "UKULELE"),
             a_saved_device(3, "LEAD", "DRUMS"),
             // One more than the strip can show.
             a_saved_device(4, "PAD", "ACID"),

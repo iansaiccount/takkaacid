@@ -1,29 +1,33 @@
-"""Refresh the factory kits' samples and CREDITS.md from their sources.
+"""Refresh the factory samples and CREDITS.md from their sources.
 
-Both sources are CC0 and both are named in the drum machine's design spec:
+Both sources are CC0, and both are named in the design specs of the two machines that use them:
 
   * smpldsnds/sonic-pi-samples — CC0 per its README, which links a freesound page per sample
   * sgossner/VCSL              — CC0 per its README
 
-This is the only place the mapping from a voice to a recording is written down: CREDITS.md is
-generated from the same table, so a file's credit and the bytes beside it cannot disagree. To change
-a voice's sound, change this table and re-run; do not hand-edit a WAV or the credits.
+This is the only place the mapping from a voice (or a sampler pool entry) to a recording is written
+down: CREDITS.md is generated from the same table, so a file's credit and the bytes beside it cannot
+disagree. To change a sound, change this table and re-run; do not hand-edit a WAV or the credits.
 
-Usage:  python3 rust/crates/acid-app/kits/refresh.py [--measure-only] [--cache DIR]
+Usage:  python3 rust/crates/acid-app/kits/refresh.py [--measure-only] [--pool-only] [--cache DIR]
 
-Every voice becomes 16-bit mono 44.1 kHz, trimmed to at most MAX_SECONDS with a fade at the tail,
-and peak-normalised — `include_bytes!` puts every byte in the binary, and a clip plays back as a
-click.
+Every drum voice becomes 16-bit mono 44.1 kHz, trimmed to at most MAX_SECONDS with a fade at the tail,
+and peak-normalised — `include_bytes!` puts every byte in the binary, and a clip plays back as a click.
+
+Every sampler pool entry becomes 16-bit mono 48 kHz, at most POOL_MAX_SECONDS long, peak-normalised, and
+starts and ends at a rising zero crossing when it is meant to loop, so the wrap back to its first sample
+is a continuation of the wave rather than a click.
 """
 
 import argparse
-
+import math
 import os
 import struct
 import subprocess
 import sys
 import tempfile
 import wave
+from urllib.parse import quote
 
 MAX_SECONDS = 0.6
 TARGET_RATE = 44100
@@ -118,9 +122,10 @@ KIT_NOTES = {
 
 
 def url(source, path):
+    # Quoted, not merely space-replaced: half of VCSL's note names carry a `#`, which a URL reads as a fragment.
     if source == "sp":
-        return SONIC_PI.format(name=path)
-    return VCSL.format(path=path.replace(" ", "%20"))
+        return SONIC_PI.format(name=quote(path))
+    return VCSL.format(path=quote(path, safe="/"))
 
 
 def licence(source):
@@ -138,10 +143,10 @@ def fetch(source, path, cache):
     return local
 
 
-def samples_of(local):
-    """Decode anything ffmpeg knows into mono float32 at `TARGET_RATE`."""
+def samples_of(local, rate=TARGET_RATE):
+    """Decode anything ffmpeg knows into mono float32 at `rate`."""
     raw = subprocess.run(
-        ["ffmpeg", "-v", "error", "-i", local, "-ac", "1", "-ar", str(TARGET_RATE),
+        ["ffmpeg", "-v", "error", "-i", local, "-ac", "1", "-ar", str(rate),
          "-f", "f32le", "-"],
         capture_output=True, check=True).stdout
     return [value for (value,) in struct.iter_unpack("<f", raw[:len(raw) // 4 * 4])]
@@ -165,21 +170,289 @@ def shape(samples):
     return samples
 
 
-def write_wav(path, samples):
+def write_wav(path, samples, rate=TARGET_RATE):
     frames = bytearray()
     for value in samples:
         frames += struct.pack("<h", int(round(max(-1.0, min(1.0, value)) * 32767)))
     with wave.open(path, "wb") as out:
         out.setnchannels(1)
         out.setsampwidth(2)
-        out.setframerate(TARGET_RATE)
+        out.setframerate(rate)
         out.writeframes(bytes(frames))
 
 
-def crossing_rate(samples):
+def crossing_rate(samples, rate=TARGET_RATE):
     """Zero crossings a second: a gross check that a file is the sort of sound its name says."""
     crossings = sum(1 for a, b in zip(samples, samples[1:], strict=False) if (a < 0) != (b < 0))
-    return crossings / 2.0 / max(len(samples) / TARGET_RATE, 1e-9)
+    return crossings / 2.0 / max(len(samples) / rate, 1e-9)
+
+
+# --- The sampler's pool -----------------------------------------------------
+#
+# The sampler is a pitched machine, so one file per register, and a register's own fundamental is the root
+# a zone plays it at. The names carry their instrument as a prefix — `strings-low`, `marimba-hard-high` —
+# because the "pool of eight" the design names is eight instruments and one instrument is several
+# recordings; `acid-app/tests/sampler_patches.rs` derives the eight from that prefix.
+#
+# The root column is a measurement, not a reading: it is the recording's own fundamental, and `periodicity`
+# refuses a file that does not repeat there — a root a fifth out is every key in that zone out of tune.
+SAMPLES = "samples"  # the pool's folder, beside the drum kits'
+
+POOL_RATE = 48000
+POOL_MAX_SECONDS = 3.0
+POOL_PEAK = 0.89
+POOL_FADE = 0.010  # seconds of fade at the tail of a struck recording, so the cut cannot click
+LOOP_FADE = 0.010  # seconds of a looped recording blended into the material before the cut, so the wrap is a wave
+ATTACK = 0.12  # seconds skipped before a loop starts: the loop is the steady part of a note
+
+POOL = [
+    # name, source, path or name, root in hertz, what the recording is, seconds, looped
+    #
+    # The roots are *measured* from the recordings, not read off the names: the two libraries number their
+    # octaves differently — a VCSL `C4` is a piano's `C5` — and some glasses are 20 cents off equal
+    # temperament, which a name cannot say. `refresh.py` checks each one by correlation, and so does
+    # `acid-app/tests/sampler_patches.rs`.
+    ("organ-low", "vcsl",
+     "Aerophones/Edge-blown Aerophones/Pipe Organ/Quiet/NT5_Man3Quiet_C2_rr1.wav",
+     131.84, "pipe organ, open flute stop, soft", 2.5, True),
+    ("organ-high", "vcsl",
+     "Aerophones/Edge-blown Aerophones/Pipe Organ/Quiet/NT5_Man3Quiet_C4_rr1.wav",
+     521.48, "pipe organ, open flute stop, soft", 2.5, True),
+    ("organ-stab-low", "vcsl",
+     "Aerophones/Edge-blown Aerophones/Pipe Organ/Loud/Rode_Man3Open_C2.wav",
+     131.10, "pipe organ, open flute stop, loud", 1.4, False),
+    ("organ-stab-high", "vcsl",
+     "Aerophones/Edge-blown Aerophones/Pipe Organ/Loud/Rode_Man3Open_C4.wav",
+     261.47, "pipe organ, open flute stop, loud", 1.4, False),
+    ("strings-low", "vcsl",
+     "Chordophones/Zithers/Psaltery, Bowed and Plucked/LongBow/BowedPsaltery_C4_Main_LongBow_rr1.wav",
+     524.41, "bowed psaltery, long bow", 2.5, True),
+    ("strings-high", "vcsl",
+     "Chordophones/Zithers/Psaltery, Bowed and Plucked/LongBow/BowedPsaltery_C5_Main_LongBow_rr1.wav",
+     1045.90, "bowed psaltery, long bow", 2.5, True),
+    ("strings-pluck-low", "vcsl",
+     "Chordophones/Zithers/Psaltery, Bowed and Plucked/Pluck/BowedPsaltery_C4_Main_Pluck_rr1.wav",
+     523.44, "bowed psaltery, plucked", 1.4, False),
+    ("strings-pluck-high", "vcsl",
+     "Chordophones/Zithers/Psaltery, Bowed and Plucked/Pluck/BowedPsaltery_C5_Main_Pluck_rr1.wav",
+     1045.90, "bowed psaltery, plucked", 1.4, False),
+    ("flute-low", "vcsl",
+     "Aerophones/Edge-blown Aerophones/Baroque Soprano Recorder/Sustain/SopRecorder_Sus_C4_rr1_Main.wav",
+     524.41, "baroque soprano recorder, sustained", 2.5, True),
+    ("flute-high", "vcsl",
+     "Aerophones/Edge-blown Aerophones/Baroque Soprano Recorder/Sustain/SopRecorder_Sus_C5_rr1_Main.wav",
+     1045.90, "baroque soprano recorder, sustained", 2.5, True),
+    ("marimba-soft-low", "vcsl",
+     "Idiophones/Struck Idiophones/Marimba/Marimba_hit_Outrigger_F1_soft_01.wav",
+     87.89, "marimba, soft mallet", 1.4, False),
+    ("marimba-soft-mid", "vcsl",
+     "Idiophones/Struck Idiophones/Marimba/Marimba_hit_Outrigger_C4_soft_01.wav",
+     524.41, "marimba, soft mallet", 1.4, False),
+    ("marimba-soft-high", "vcsl",
+     "Idiophones/Struck Idiophones/Marimba/Marimba_hit_Outrigger_B4_soft_01.wav",
+     987.30, "marimba, soft mallet", 1.4, False),
+    ("marimba-hard-low", "vcsl",
+     "Idiophones/Struck Idiophones/Marimba/Marimba_hit_Outrigger_F1_loud_01.wav",
+     87.89, "marimba, hard mallet", 1.4, False),
+    ("marimba-hard-mid", "vcsl",
+     "Idiophones/Struck Idiophones/Marimba/Marimba_hit_Outrigger_C4_loud_01.wav",
+     524.41, "marimba, hard mallet", 1.4, False),
+    ("marimba-hard-high", "vcsl",
+     "Idiophones/Struck Idiophones/Marimba/Marimba_hit_Outrigger_C6_loud_01.wav",
+     2091.80, "marimba, hard mallet", 1.4, False),
+    ("rhodes-low", "vcsl", "Electrophones/TX81Z/FM Piano/FMPiano_C1_vl2.wav",
+     32.23, "TX81Z FM piano", 2.0, False),
+    ("rhodes-mid", "vcsl", "Electrophones/TX81Z/FM Piano/FMPiano_C4_vl2.wav",
+     260.74, "TX81Z FM piano", 2.0, False),
+    ("rhodes-high", "vcsl", "Electrophones/TX81Z/FM Piano/FMPiano_C6_vl2.wav",
+     1045.90, "TX81Z FM piano", 1.8, False),
+    ("koto-low", "vcsl", "Chordophones/Zithers/Dan Tranh/Normal/B3_ff_1.wav",
+     486.33, "dan tranh, plucked", 1.4, False),
+    ("koto-high", "vcsl", "Chordophones/Zithers/Dan Tranh/Normal/B4_ff_1.wav",
+     987.30, "dan tranh, plucked", 1.4, False),
+    ("koto-trem-low", "vcsl", "Chordophones/Zithers/Dan Tranh/Tremolo/B2_Trem_1.wav",
+     246.09, "dan tranh, tremolo", 1.8, False),
+    ("koto-trem-high", "vcsl", "Chordophones/Zithers/Dan Tranh/Tremolo/B4_Trem_1.wav",
+     984.38, "dan tranh, tremolo", 1.8, False),
+    ("bass-round", "sp", "bass_woodsy_c", 64.45, "electric bass, plucked", 1.6, False),
+    ("bass-deep", "sp", "bass_thick_c", 64.45, "electric bass, thick", 1.6, False),
+    ("glass-bell-low", "vcsl",
+     "Idiophones/Friction Idiophones/Wine Glasses/Releases/Fast/glass1_D#4_Fast_1_Decay.wav",
+     629.88, "a wine glass, struck", 1.4, False),
+    ("glass-bell-high", "vcsl",
+     "Idiophones/Friction Idiophones/Wine Glasses/Releases/Fast/glass4_D5_Fast_1_Decay.wav",
+     1180.66, "a wine glass, struck", 1.4, False),
+    ("glass-wash-low", "vcsl",
+     "Idiophones/Friction Idiophones/Wine Glasses/Sustains/Slow/glass2_F#4_Slow_1_Main.wav",
+     735.35, "a wine glass, rubbed", 2.5, True),
+    ("glass-wash-high", "vcsl",
+     "Idiophones/Friction Idiophones/Wine Glasses/Sustains/Slow/glass4_D5_Slow_2_Main.wav",
+     1177.73, "a wine glass, rubbed", 2.5, True),
+]
+
+NOTES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
+
+
+def note_of(hz):
+    """The nearest note name, its octave, and how far the measurement sits from it in cents."""
+    midi = 69 + 12 * math.log2(max(hz, 1.0) / 440.0)
+    nearest = round(midi)
+    return NOTES[nearest % 12], nearest // 12 - 1, (midi - nearest) * 100
+
+
+def loudest_window(samples, size):
+    """Where the loudest `size` samples begin: a note is measured in its body, not in its attack."""
+    if len(samples) <= size:
+        return 0
+    running = sum(value * value for value in samples[:size])
+    best, best_level = 0, running
+    for index in range(1, len(samples) - size + 1):
+        running += samples[index + size - 1] ** 2 - samples[index - 1] ** 2
+        if running > best_level:
+            best, best_level = index, running
+    return best
+
+
+def periodicity(samples, hz):
+    """How strongly the recording repeats at `hz`, `0.0..=1.0`: the claim a zone's root makes.
+
+    The same measurement `acid-app/tests/sampler_patches.rs` makes, for the same reason: a root a fifth
+    away from the recording's fundamental correlates at roughly nothing, and every key that zone answers
+    would then play the file at the wrong speed — a machine out of tune across its keyboard.
+    """
+    lag = int(round(POOL_RATE / hz))
+    window = min(len(samples), int(0.10 * POOL_RATE))
+    if len(samples) < window + lag:
+        raise SystemExit("a pool recording too short to hold one period of its own root")
+    start = loudest_window(samples, window + lag)
+    first = samples[start:start + window]
+    second = samples[start + lag:start + lag + window]
+    energy = math.sqrt(sum(a * a for a in first) * sum(b * b for b in second))
+    product = sum(a * b for a, b in zip(first, second, strict=True))
+    return product / energy if energy > 0.0 else 0.0
+
+
+def rising(samples, index):
+    """The index at or after `index` where the signal crosses zero going up, or `None`."""
+    while index + 1 < len(samples):
+        if samples[index] <= 0.0 < samples[index + 1]:
+            return index + 1
+        index += 1
+    return None
+
+
+def rising_before(samples, index, span):
+    """The last rising zero crossing in `index - span ..= index`, or `None`."""
+    for candidate in range(min(index, len(samples) - 2), max(index - span, 1), -1):
+        if samples[candidate - 1] <= 0.0 < samples[candidate]:
+            return candidate
+    return None
+
+
+def attack_end(samples):
+    """Where a struck recording's attack begins, less 1 ms, so a hit lands on time."""
+    highest = max((abs(value) for value in samples), default=0.0)
+    if highest <= 0.0:
+        raise SystemExit("a silent sample")
+    floor = highest * 10 ** (-60 / 20)
+    start = 0
+    while start < len(samples) and abs(samples[start]) < floor:
+        start += 1
+    return max(0, start - POOL_RATE // 1000)
+
+
+def trim_end(samples):
+    """Where a recording stops being sound: its last sample above -60 dBFS."""
+    highest = max((abs(value) for value in samples), default=0.0)
+    floor = highest * 10 ** (-60 / 20)
+    end = len(samples)
+    while end > 0 and abs(samples[end - 1]) < floor:
+        end -= 1
+    return end
+
+
+def pool_shape(samples, seconds, looped, root_hz):
+    """One pool recording: mono 48 kHz, one velocity, at most `seconds` long, peak-normalised.
+
+    A looped recording is cut from one rising zero crossing to another, an integer number of its own periods
+    apart, and then its last `LOOP_FADE` seconds are blended with the material that *precedes* the cut: that
+    material is what leads into the first sample, so the wrap back to the head continues the wave instead of
+    stepping off it. A struck one keeps its attack, is trimmed, and fades at the tail — a fade there cannot be
+    heard once a loop, because it is not in a loop.
+
+    `root_hz` is the recording's own fundamental, measured once: the cut lands on a whole number of periods
+    rather than three quarters of one.
+    """
+    seconds = min(seconds, POOL_MAX_SECONDS)
+    if looped:
+        start = rising(samples, int(ATTACK * POOL_RATE))
+        if start is None:
+            raise SystemExit("a looped recording with no zero crossing after its attack")
+        # A recording's own tail — a decay into silence — is not part of a loop, so the cut cannot be later
+        # than the last sample above the floor.
+        span = max(int(0.05 * POOL_RATE), int(2 * POOL_RATE / root_hz) + 4)
+        target = min(start + int(seconds * POOL_RATE), trim_end(samples))
+        end = rising_before(samples, target, span)
+        if end is None or end <= start:
+            raise SystemExit(f"a looped recording with no zero crossing within {span} samples of its cut")
+        region = samples[start:end]
+        # The seam, blended: the recording's own noise is not periodic, so a cut at a crossing alone still leaves a
+        # step. The tail becomes the material just before the cut — which is exactly what precedes the head.
+        fade = min(int(LOOP_FADE * POOL_RATE), start, len(region) // 4)
+        for index in range(fade):
+            weight = (index + 1) / fade
+            tail = len(region) - fade + index
+            region[tail] = region[tail] * (1.0 - weight) + samples[start - fade + index] * weight
+    else:
+        start = attack_end(samples)
+        region = samples[start:start + int(seconds * POOL_RATE)]
+        fade = min(len(region), int(POOL_FADE * POOL_RATE))
+        for index in range(fade):
+            region[-1 - index] *= index / fade
+    peak = max((abs(value) for value in region), default=0.0)
+    if peak <= 0.0:
+        raise SystemExit("a pool recording that shapes to silence")
+    return [value * (POOL_PEAK / peak) for value in region]
+
+
+def pool_credits(manifest):
+    lines = [
+        "## The sampler's pool",
+        "",
+        "The sampler is a pitched machine: each file is one note of one instrument, and a patch maps several"
+        " of them across the keyboard. Eight instruments and twenty-nine recordings — `organ`, `strings`,"
+        " `flute`, `marimba`, `rhodes`, `koto`, `bass`, `glass` — and every pool name begins with its own.",
+        "",
+        "**A recording's root is measured from the file, not read off its name.** The libraries number their"
+        " octaves differently — a VCSL `C4` is a piano's `C5` — and a wine glass sits 20 cents off equal"
+        " temperament. A zone whose root is a semitone out is a machine out of tune in every key it answers, so"
+        " `refresh.py` writes each root from a measurement of the recording and refuses one that does not"
+        " repeat there, and the app's own tests refuse the same.",
+        "",
+        "| file | pool | recording | note | length | loop | source | licence |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- |",
+    ]
+    for name, entry in manifest.items():
+        lines.append(
+            f"| `samples/{name}.wav` | `{name}` | {entry['what']} | {entry['note']}{entry['octave']}"
+            f" | {entry['seconds']:.2f} s | {'yes' if entry['looped'] else 'no'}"
+            f" | <{entry['url']}> | {entry['licence']} |")
+    lines += [
+        "",
+        "## What was done to them",
+        "",
+        "Each file was decoded, folded to one channel, and resampled to 48 kHz, at one velocity. A struck"
+        " recording keeps its attack, is trimmed to at most three seconds, and fades over its last 10 ms. A"
+        " sustained one — the pads and the glass — skips its attack and is cut from a rising zero crossing to"
+        " another, an integer number of the recording's own periods apart. Its last 10 ms are then blended with"
+        " the material that precedes the cut, so the wrap back to the first sample continues the wave instead of"
+        " stepping off it: a loop region is not saved with a sample, so the whole file is the loop. Both are"
+        " peak-normalised to 0.89. Nothing else: no EQ, no compression, no pitch shift. What makes one of the"
+        " sixteen patches sound like itself is the tone section's settings, which are the same tone section a"
+        " 303 has.",
+        "",
+    ]
+    return lines
 
 
 def credits(manifest):
@@ -213,7 +486,7 @@ def credits(manifest):
         " the same table it fetched with — so a credit and the bytes beside it cannot disagree.",
         "",
     ]
-    for kit in ["acoustic", "808", "909"]:
+    for kit in KITS:
         lines += [
             f"## `{kit}`",
             "",
@@ -227,31 +500,27 @@ def credits(manifest):
             lines.append(f"| `{kit}/{voice}.wav` | {voice} | {entry['what']} "
                          f"| <{entry['url']}> | {entry['licence']} |")
         lines.append("")
-    return "\n".join(lines)
+    return "\n".join(lines + pool_credits(manifest["pool"]))
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--measure-only", action="store_true",
                         help="decode and report, without writing any WAV")
+    parser.add_argument("--pool-only", action="store_true",
+                        help="refresh the sampler's pool and leave the drum kits alone")
     parser.add_argument("--cache", default=os.path.join(tempfile.gettempdir(), "takka-kits"),
                         help="where the downloads are kept between runs")
     args = parser.parse_args()
     os.makedirs(args.cache, exist_ok=True)
 
     manifest = {}
+    # The page is generated from the tables, not from what this run happened to fetch — so `--pool-only`
+    # still writes the drum kits' rows, and a kit nobody re-shaped keeps its credit.
     for kit, voices in KITS.items():
         if len(voices) != len(VOICES):
             raise SystemExit(f"{kit} has {len(voices)} voices, not {len(VOICES)}")
-        folder = os.path.join(OUT, kit)
-        if not args.measure_only:
-            os.makedirs(folder, exist_ok=True)
         for voice, (source, path, what) in zip(VOICES, voices, strict=True):
-            samples = shape(samples_of(fetch(source, path, args.cache)))
-            if not args.measure_only:
-                write_wav(os.path.join(folder, voice + ".wav"), samples)
-            print(f"{kit:9s} {voice:5s} {len(samples) / TARGET_RATE:5.3f}s "
-                  f"{len(samples) * 2 // 1024:4d}K ~{crossing_rate(samples):6.0f}Hz  {what}")
             manifest.setdefault(kit, {})[voice] = {
                 "voice": voice,
                 "source": source,
@@ -261,13 +530,61 @@ def main():
                 "what": what,
             }
 
+    if not args.pool_only:
+        for kit, voices in KITS.items():
+            folder = os.path.join(OUT, kit)
+            if not args.measure_only:
+                os.makedirs(folder, exist_ok=True)
+            for voice, (source, path, what) in zip(VOICES, voices, strict=True):
+                samples = shape(samples_of(fetch(source, path, args.cache)))
+                if not args.measure_only:
+                    write_wav(os.path.join(folder, voice + ".wav"), samples)
+                print(f"{kit:9s} {voice:5s} {len(samples) / TARGET_RATE:5.3f}s "
+                      f"{len(samples) * 2 // 1024:4d}K ~{crossing_rate(samples):6.0f}Hz  {what}")
+
+    pool = {}
+    folder = os.path.join(OUT, SAMPLES)
+    if not args.measure_only:
+        os.makedirs(folder, exist_ok=True)
+    for name, source, path, root_hz, what, seconds, looped in POOL:
+        shaped = pool_shape(samples_of(fetch(source, path, args.cache), POOL_RATE),
+                            seconds, looped, root_hz)
+        # The root is a claim about the recording, and this is the check that it is true: a fifth or an
+        # octave out, and every key the zone answers plays the file at the wrong speed.
+        correlation = periodicity(shaped, root_hz)
+        if correlation < 0.30:
+            raise SystemExit(f"{name}: the recording does not repeat at {root_hz:.2f} Hz "
+                             f"(correlation {correlation:.2f}) — a wrong root, or the wrong file")
+        if not args.measure_only:
+            write_wav(os.path.join(folder, name + ".wav"), shaped, POOL_RATE)
+        note, octave, cents = note_of(root_hz)
+        print(f"{name:20s} {len(shaped) / POOL_RATE:5.2f}s {len(shaped) * 2 // 1024:4d}K "
+              f"{root_hz:8.2f}Hz {note}{octave} {cents:+4.0f}c ac {correlation:.2f}"
+              f" {'loop' if looped else '    '}  {what}")
+        pool[name] = {
+            "note": note,
+            "octave": octave,
+            "root_hz": root_hz,
+            "cents": cents,
+            "seconds": len(shaped) / POOL_RATE,
+            "looped": looped,
+            "source": source,
+            "path": path,
+            "url": url(source, path),
+            "licence": licence(source),
+            "what": what,
+        }
+    manifest["pool"] = pool
+
     if args.measure_only:
         return
     with open(os.path.join(OUT, "CREDITS.md"), "w") as handle:
         handle.write(credits(manifest) + "\n")
     total = sum(os.path.getsize(os.path.join(OUT, kit, voice + ".wav"))
                 for kit in KITS for voice in VOICES)
-    print(f"\ntotal {total / 1024 / 1024:.2f} MiB across {len(KITS) * len(VOICES)} voices")
+    total += sum(os.path.getsize(os.path.join(OUT, SAMPLES, name + ".wav")) for name, *_ in POOL)
+    print(f"\ntotal {total / 1024 / 1024:.2f} MiB across {len(KITS) * len(VOICES)} drum voices "
+          f"and {len(POOL)} sampler recordings")
 
 
 if __name__ == "__main__":

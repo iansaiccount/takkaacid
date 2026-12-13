@@ -1,0 +1,136 @@
+# The sampler
+
+![The sampler's face](img/sampler-face.png)
+
+A third kind of device: a **pitched, polyphonic machine that plays recordings** through the 303's tone section. Add one with `+` on
+the strip and pick `SAMPLER` ([`18-a-rack-of-devices`](18-a-rack-of-devices.md)); what comes up is an electric piano called
+`SAMPLER INIT`, playable at once.
+
+It is a 303 under the keys and a sampler over them. `CUT OFF`, `RESONANCE`, `ENV MOD`, `DECAY`, `ACCENT` and `TUNING` shape a piano or
+a string bed exactly as they shape the acid's own oscillator — the same filter, the same envelope, the same accent pulse — so a
+recording here does not sound sampled, it sounds *played* ([`06-the-knobs`](06-the-knobs.md) is what each dial does). What is new is
+that a key picks a *recording* as well as a pitch: each patch maps the keyboard onto two or three notes of one instrument, and a note
+whose key falls in a zone plays that recording at the right speed.
+
+**Ten voices.** Hold a chord from a controller and every note sounds, up to ten of them together; a pattern written on the step row
+holds more than one voice too. The eleventh note takes the voice that is quietest, and the oldest if they tie — so a held pad cannot
+steal the note under a finger before it fades. The MIDI thread and the bar both feed the same pool.
+
+## The patch box
+
+Sixteen patches ship, and the name of the one playing is printed where the 303 keeps its `OCT -` cell. Click it and the patch card
+opens: a row for each of the sixteen, with the playing one lit, exactly as an effect's heading opens its picker
+([`25-the-effects`](25-the-effects.md) is that card).
+
+A click on a row chooses that patch. Choosing one does two things — it maps the keyboard onto the new patch's zones, **and** it hands
+the six tone dials the positions the patch launches with, because a patch is a sound and not only a set of recordings. It leaves
+`VOLUME` and both LFOs where you put them: those are the machine's, not the patch's.
+
+`SAMPLER INIT` is what a new device opens on, and the one a song opens on when it names no patch.
+
+## The seven knobs
+
+Six of the seventh-cell band are the 303's own dials, and the seventh is `ZONE`:
+
+| Dial | What it does |
+|---|---|
+| `TUNING` | the whole machine a semitone either way, centred at the top |
+| `CUT OFF` | the filter's corner, in the 303's positions |
+| `RESONANCE` | how much the corner is emphasised |
+| `ENV MOD` | how far the envelope throws the filter open on each note |
+| `DECAY` | how long a note rings, and how fast the filter closes |
+| `ACCENT` | how much an accented step shouts |
+| `ZONE` | which of the patch's zones sounds for a key that reaches none of them |
+
+`ZONE` is a detent knob with one stop per zone of the patch — a detent, because a zone is a choice and not a sweep — so a two-zone
+patch turns between two stops and a one-zone patch does not turn at all. Every factory patch covers the whole keyboard, so on the
+sixteen there is no key it has to answer and it is a readout; it is saved with the device, and it is the knob a zone map with a hole
+in it leans on.
+
+There is no waveform switch on this face: the machine has no oscillator to shape, only the recording.
+
+## The LFO row
+
+![The sampler's LFO row](img/sampler-lfo.png)
+
+Two LFOs, four cells each, in the top row of the band the 303 spends on its performance row: for each LFO, a **destination key**, a
+**`RATE`** dial, a **shape key** and a **`DEPTH`** dial. The two keys print what they are set to — `PITCH`, `SINE` on a machine nobody has
+routed — and each explains itself on hover.
+
+| Cell | What it is |
+|---|---|
+| the destination key | a click cycles `PITCH`, `CUTOFF`, `AMP`, `PAN` — the one thing this LFO moves |
+| `RATE` | how fast it moves it, from a slow swell to a shimmer |
+| the shape key | a click cycles `SINE`, `TRI`, `SQR`, `SAW` |
+| `DEPTH` | how far it moves it, in that destination's own unit |
+
+At full depth `PITCH` bends ±12 semitones, `CUTOFF` sweeps ±4 octaves, `AMP` swings the level by ±0.5 and `PAN` throws the voice
+across the image — which the mixer applies, because a device is mono ([`24-the-mixer`](24-the-mixer.md)). Both LFOs **run free**: they
+are not retriggered by a note, so a pad and its shimmer keep their own phases, and turning `RATE` moves the shape rather than
+restarting it. A key is lit when it is off its first entry — `PITCH` for the destination, `SINE` for the shape — so a machine nobody has
+routed shows both keys dark, which is the flat LFO.
+
+Like `VOLUME`, both LFOs belong to the device and are saved with it. A patch pick does not touch them.
+
+## The performance row
+
+Under the LFOs, on the band's bottom row, is the **same row the 303 has** — the same seven cells in the same place, so a button is
+where your hand left it whichever machine is on the panel ([`10-performance-row`](10-performance-row.md) is what each one does):
+
+| Control | What it does on a sampler |
+|---|---|
+| `OCT -` / `OCT +` | transposes the sampler's pattern an octave down or up — the notes are rewritten, and a save keeps them |
+| `CLEAR` | empties the bar on the second click, the same two-click rule as the 303's |
+| `RANDOM` | rolls a fresh line from the density and scale dials beside it, keeping each step's accent, slide and velocity |
+| `SHUFFLE` | the sampler's own swing, the same clock the 303 keeps |
+| density / scale | the two dials `RANDOM` draws from: how full the bar is, and which six-note scale it stays in |
+
+A sampler plays the same `Pattern` the 303 does and takes notes from the same keyboard, so all of it means what it means on the acid.
+The band has two rows because of this: the LFOs above, the performance row below, and a 303 leaves the top row empty — space kept for a
+later round rather than filled with something nobody asked for.
+
+## The bar, the pattern and the keys
+
+A sampler plays the **same `Pattern`** the 303 does, so the step row under the LFOs is the acid's own editor: click a step, drag it,
+`SHIFT` for an accent, `alt` for a slide, `COPY` and `PASTE`, `REVERSE`, `TRANS +-`, `GRID`, the banks and the demos all work
+([`08-writing-steps`](08-writing-steps.md), [`10-performance-row`](10-performance-row.md)). What a slide does is different, and it is
+the whole reason this machine is built on the 303: **a `SLIDE` step glides the recording's speed**, the tape bending between two notes,
+instead of jumping to the next pitch.
+
+The computer keyboard plays it like the 303 ([`15-keyboard`](15-keyboard.md)), one note at a time; a MIDI controller plays the
+chords ([`14-midi`](14-midi.md)). Velocity and the step's accent reach the level and the filter, as they do on the acid.
+
+## The sixteen
+
+| Patch | What it is for |
+|---|---|
+| `SAMPLER INIT` | an electric piano with the 303's launch tone: what a fresh device arrives on |
+| `ORGAN PAD` | a pipe organ's soft open flute stop, held — the breathy bed, looped so a chord outlasts its file |
+| `ORGAN STAB` | the same stop struck short and bright, for a chord that hits and gets out of the way |
+| `STRING BED` | a bowed psaltery held: an ensemble pad, two registers an octave apart |
+| `STRING PIZZ` | the same instrument plucked, the filter envelope doing the pluck |
+| `FLUTE SOLO` | a recorder's sustained note, looped: the solo voice, and the one `CUTOFF` opens up |
+| `MARIMBA SOFT` | soft mallets, three registers — `DECAY` is most of this patch |
+| `MARIMBA HARD` | hard mallets, a brighter filter, more of everything |
+| `RHODES GLASS` | the electric piano with the filter wide open: glassy, and a favourite of a `CUTOFF` LFO |
+| `RHODES DIRT` | the same piano through a closed, resonant filter, the 303 doing the dirt |
+| `KOTO PLUCK` | a plucked zither dying — `DECAY` and `ACCENT` own it |
+| `KOTO TREM` | the same zither's recorded tremolo, so the shudder is in the sound and not in an LFO |
+| `BASS FINGER` | a plucked electric bass, the sampler under a 303 line |
+| `BASS SUB` | the thick one with the filter almost shut, for a line to sit on |
+| `GLASS BELL` | a struck wine glass: the brightest patch in the box |
+| `GLASS WASH` | a wine glass rubbed into a sustained ring, looped — the patch a `CUTOFF` LFO is for |
+
+## Where the sounds come from
+
+Every recording is **CC0** and ships inside the binary, from the Versilian Community Sample Library and Sonic Pi's sample set — the same
+two collections the drum kits come from. Eight instruments across twenty-nine recordings; each patch maps two or three of them onto
+the keyboard.
+
+Each recording's root — the note it was played at — is *measured* from the file rather than read off its name, because the libraries
+number their octaves differently and a wine glass is a little off equal temperament. A root a semitone out is a machine that is out of
+tune in every key it answers, which is why the app's own tests re-measure every file at the root its zones play it at.
+
+`rust/crates/acid-app/kits/CREDITS.md` in the repository names every file, the recording it is, its source page and the licence, and
+`refresh.py` beside it is the script that fetched and shaped them — so a credit and the bytes cannot disagree. Nothing here is merely
+"royalty-free": a bundled sample is redistributed inside the app, which is a different right.

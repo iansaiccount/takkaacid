@@ -25,6 +25,7 @@ pub mod randomise;
 pub mod row_knobs;
 pub mod row_perform;
 pub mod row_transport;
+pub mod sampler_panel;
 pub mod scale;
 pub mod selection;
 pub mod settings;
@@ -222,6 +223,10 @@ pub struct PanelState {
     /// The sidechain card: which track a compressor's detector listens to. The row's `SC` key opens it, a row answers it and it closes
     /// itself — like the effect picker, nothing on it is a reading of the machine.
     pub sidechain_picker: Option<SlotTarget>,
+    /// The sampler's patch card: whether the list of patches is up. The face's heading opens it, a row asks the rack for that
+    /// patch (`device::Request::SetPatch`) and it closes itself — like the effect picker, nothing on it is a reading of the
+    /// machine, because which patch a sampler plays is a name the loader resolves and this card only offers the names.
+    pub sampler_card: bool,
     /// The device whose editor the flat fields currently hold, by its number — the identity that does not move when a
     /// device before it is removed. `None` until the first frame shows one.
     pub focused: Option<usize>,
@@ -321,6 +326,7 @@ impl Default for PanelState {
             device_picker: device_card::Picker::default(),
             effect_picker: None,
             sidechain_picker: None,
+            sampler_card: false,
             focused: None,
             edit_slots: BTreeMap::new(),
         }
@@ -385,6 +391,7 @@ impl PanelState {
         self.help_visible = false;
         self.songs.card = None;
         kits::close(self);
+        self.sampler_card = false;
     }
 
     /// Put the device card away, mirror and all: its name, its route and its arming are readings of one device, and none of
@@ -410,6 +417,7 @@ impl PanelState {
             || self.device_picker.open
             || self.effect_picker.is_some()
             || self.sidechain_picker.is_some()
+            || self.sampler_card
     }
 
     /// Show the picker, and put every other card away: there is room for one, and this is the one that adds a device.
@@ -589,12 +597,14 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
     // A card over the face is modal: a note that would land in a step nobody can see is drained and dropped, not placed.
     let editing =
         (state.step_mode || ui.input(|input| input.modifiers.shift)) && !state.a_card_is_up();
-    while let Some(waiting) = shared.notes.pop() {
+    while let Some(waiting) = shared.waiting.pop() {
         // The queue is drained for every kind — a note that arrived while a drum device was on the panel must not be placed
         // later — but only the 303 writes it into a step. A drum device's MIDI notes are a later round.
         let writes_a_step = match kind {
             crate::device::DeviceKind::Acid => editing,
             crate::device::DeviceKind::Drums => false,
+            // A sampler's notes are pitches played by a voice, so a MIDI note lands in a step exactly as a 303's does.
+            crate::device::DeviceKind::Sampler => editing,
         };
         if !writes_a_step {
             continue;
@@ -781,6 +791,12 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
             crate::device::DeviceKind::Acid => {
                 row_knobs::draw(state, shared, ui, &l, s, p);
                 row_perform::draw(state, shared, ui, &l, s, p);
+            }
+            crate::device::DeviceKind::Sampler => {
+                // Its own face: the six tone dials and `ZONE` above, the patch heading and the two LFOs in the band the acid
+                // spends on its pattern, and the acid's step row under both (drawn by `face::step_row`, which a sampler
+                // shares because it plays the same `Pattern`).
+                sampler_panel::draw(state, shared, ui, &l, s, p);
             }
             crate::device::DeviceKind::Drums => {
                 // The dials, the filter key, SHUFFLE, HIT and the grid replace the knob, performance and step rows: on a drum
@@ -1139,6 +1155,13 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
         slot.set_kind(kind);
         state.dirty = true;
     }
+    // The sampler's patch card, over the **panel** rather than the mixer's band: sixteen rows are taller than that band, and
+    // a card whose last row is below the window is a patch nobody can pick. It opens from a machine's heading and answers
+    // with a patch's name, which `main` resolves — a patch is code, and compiling it needs the sample rate this panel never
+    // sees.
+    if let Some(name) = sampler_panel::patch_card(ui, state, shared, l.panel, s) {
+        state.device_request = Some(crate::device::Request::SetPatch(name.to_string()));
+    }
     // The sidechain card stands over the same band and answers a row: like the picker, it is painted after everything else, and it is
     // the card Escape gives up before the picker under it.
     let sidechain_target = state.sidechain_picker;
@@ -1151,10 +1174,12 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
     }
 }
 
-/// The computer keyboard plays through the same route as a MIDI keyboard, so both share one voice.
+/// The computer keyboard writes the same note set a MIDI keyboard writes, so both play through one machine.
 ///
-/// A held key keeps the gate open; the gate closes when every mapped key is up. Releasing a computer key therefore
-/// also ends a MIDI note that is sounding — one voice, one gate.
+/// A held key holds a note there, and the note set is the one truth about what is sounding. What this panel may release,
+/// though, is only what it pressed: a controller's notes live in the same set and outlive a frame of the panel, which is what
+/// makes a held chord possible at all. So a key with no release behind it is let go from [`PanelState::placed`] — the keys
+/// this panel pressed — and never by emptying the set.
 ///
 /// With shift held, or in step mode, a key is an *edit*: the note goes into the selected step instead of the voice.
 ///
@@ -1205,9 +1230,8 @@ fn play_computer_keys(shared: &SharedState, ui: &egui::Ui, state: &mut PanelStat
                                 selection::place_note(state, shared, step_pitch, step_octave, None);
                             }
                         } else {
-                            shared.midi_hz.set(keys::key_hz(pitch, octave));
+                            shared.notes.press(keys::key_midi(pitch, octave));
                             shared.midi_accent.store(false, Ordering::Relaxed);
-                            shared.midi_gate.store(true, Ordering::Relaxed);
                         }
                     }
                     // Backspace empties the selected step to a rest while editing: the keyboard's counterpart to
@@ -1221,6 +1245,12 @@ fn play_computer_keys(shared: &SharedState, ui: &egui::Ui, state: &mut PanelStat
                     }
                 }
                 keys::KeyAction::Release { key } => {
+                    // A key that was playing lets its note go wherever the release lands, whether or not this frame is the
+                    // one that walks the border. A key that was writing a step played nothing, and a stray release frees
+                    // nothing.
+                    if let Some(pitch) = keys::pitch_for(key) {
+                        shared.notes.release(keys::key_midi(pitch, octave));
+                    }
                     // Only a key this panel wrote with walks on: an auditioned note is not an edit, and a release with
                     // no press behind it (a lost frame, a stuck key) moves nothing.
                     if keys::release(&mut state.placed, key) && state.step_mode && !state.a_card_is_up() {
@@ -1231,7 +1261,22 @@ fn play_computer_keys(shared: &SharedState, ui: &egui::Ui, state: &mut PanelStat
             }
         }
         if !keys::KEY_MAP.iter().any(|(key, _)| input.key_down(*key)) {
-            shared.midi_gate.store(false, Ordering::Relaxed);
+            // A release this frame never saw — a window that lost the focus, a key held across a mode change — still
+            // has to let go, and only for the keys **this panel** pressed and the input no longer reports down. Two things
+            // this must not do: empty the whole note set, which ended a MIDI controller's held chord on the frame after it
+            // began, and forget a key that is still down, whose release event is what walks the border in step mode.
+            let mut index = 0;
+            while index < state.placed.len() {
+                let key = state.placed[index];
+                if input.key_down(key) {
+                    index += 1;
+                    continue;
+                }
+                state.placed.remove(index);
+                if let Some(pitch) = keys::pitch_for(key) {
+                    shared.notes.release(keys::key_midi(pitch, octave));
+                }
+            }
         }
     });
 }

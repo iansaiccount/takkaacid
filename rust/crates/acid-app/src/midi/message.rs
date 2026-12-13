@@ -111,25 +111,28 @@ pub fn concert_name(note: u8) -> String {
 pub fn handle(event: MidiEvent, state: &SharedState) -> bool {
     match event {
         // A note-on with zero velocity is the running-status way of saying note off.
-        MidiEvent::NoteOn { velocity: 0, .. } | MidiEvent::NoteOff { .. } => {
-            state.midi_gate.store(false, Ordering::Relaxed);
+        MidiEvent::NoteOff { note, .. }
+        | MidiEvent::NoteOn {
+            note, velocity: 0, ..
+        } => {
+            state.notes.release(note);
             true
         }
         MidiEvent::NoteOn { note, velocity, .. } => {
             crate::trace::note("midi in", || format!("note {note} velocity {velocity}"));
-            state.midi_hz.set(note_hz(note));
             state
                 .midi_velocity
                 .store(u32::from(velocity), Ordering::Relaxed);
             state
                 .midi_accent
                 .store(is_accent(velocity), Ordering::Relaxed);
-            // `Release` here and `Acquire` on the read: the frequency and velocity written above must be visible before
-            // the gate that says "play this note". Without it the audio thread can start the previous note's pitch.
-            state.midi_gate.store(true, Ordering::Release);
+            // `Release` inside `press` and `Acquire` on the audio thread's read: the velocity and accent written above must
+            // be visible before the note that says "play this one". Without it the audio thread can start the previous
+            // note's pitch.
             // The panel decides whether this is an audition or a note for the selected step (step mode, or shift
             // held): the MIDI thread only says that a note arrived, which one, and how hard it was struck.
-            state.notes.push(note, velocity);
+            state.notes.press(note);
+            state.waiting.push(note, velocity);
             true
         }
         MidiEvent::ControlChange { .. }
@@ -309,9 +312,9 @@ mod tests {
             },
             &s
         ));
-        assert!(s.midi_gate.load(Ordering::Relaxed));
+        assert_eq!(s.notes.last(), Some(45));
         assert!(s.midi_accent.load(Ordering::Relaxed));
-        assert!((s.midi_hz.get() - note_hz(45)).abs() < 0.01);
+
         assert!(handle(
             MidiEvent::NoteOff {
                 channel: 3,
@@ -319,7 +322,7 @@ mod tests {
             },
             &s
         ));
-        assert!(!s.midi_gate.load(Ordering::Relaxed));
+        assert!(s.notes.is_empty());
     }
 
     #[test]
@@ -334,7 +337,7 @@ mod tests {
             },
             &s
         ));
-        assert!(s.midi_gate.load(Ordering::Relaxed));
+        assert_eq!(s.notes.last(), Some(50));
     }
 
     #[test]
@@ -356,6 +359,6 @@ mod tests {
             },
             &s
         ));
-        assert!(!s.midi_gate.load(Ordering::Relaxed));
+        assert!(s.notes.is_empty());
     }
 }

@@ -68,7 +68,7 @@ fn shift_and_a_note_writes_the_selected_step() {
     assert_eq!(step.pitch, Pitch::CSharp);
     assert_eq!(panel.selected, 4, "shift does not walk the steps");
     assert!(
-        !shared.midi_gate.load(Ordering::Relaxed),
+        shared.notes.is_empty(),
         "an edit must not also sound the voice"
     );
 }
@@ -129,10 +129,7 @@ fn a_note_without_shift_or_step_mode_only_sounds() {
     run_on(&ctx, &mut panel, &shared, vec![key_press(Key::A, false)]);
 
     assert_eq!(shared.pattern().steps, before, "nothing was written");
-    assert!(
-        shared.midi_gate.load(Ordering::Relaxed),
-        "the note was auditioned instead"
-    );
+    assert!(!shared.notes.is_empty(), "the note was auditioned instead");
     assert_eq!(panel.selected, 2);
 }
 
@@ -167,12 +164,12 @@ fn a_midi_note_writes_the_step_when_the_panel_is_editing() {
 /// Publish a MIDI note the way the MIDI thread does: the audition side first, then the note for the panel to place.
 fn midi_note(shared: &SharedState, note: u8, velocity: u8) {
     // The real predicate, so a change to the accent threshold is felt here rather than silently duplicated.
-    shared.midi_gate.store(true, Ordering::Relaxed);
     shared.midi_accent.store(
         acid_app::midi::message::is_accent(velocity),
         Ordering::Relaxed,
     );
-    assert!(shared.notes.push(note, velocity), "the queue has room");
+    shared.notes.press(note);
+    assert!(shared.waiting.push(note, velocity), "the queue has room");
 }
 
 #[test]
@@ -336,7 +333,7 @@ fn notes_wait_for_the_panel_even_when_it_is_not_editing() {
         "not editing, so nothing written"
     );
     assert!(
-        shared.notes.is_empty(),
+        shared.waiting.is_empty(),
         "but the note was taken, not left waiting"
     );
 
