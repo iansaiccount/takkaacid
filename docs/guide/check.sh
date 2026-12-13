@@ -172,6 +172,7 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             'in the same place' 'space kept for a later round' \
             'has this row, in the same place' \
             'Your own samples' 'NEW PATCH FROM A SAMPLE' 'ADD A ZONE' 'DELETE' \
+            'The file can be a WAV, an MP3 or a FLAC' 'a patch is a folder of WAVs' \
             'halfway between them in pitch' 'keeps the silence rather than substituting a sound' \
             'A file longer than ten seconds is cut at ten' 'measured an octave low' \
             'IMPORTED PIANO - 1 ZONES, ROOTED A3, LOOPED' \

@@ -441,6 +441,11 @@ ears settle:
 13. **Does the map split where you would put the split?** Import the same instrument at two notes an octave apart and play
     up through the boundary. It must change files where the two notes are equally far away — halfway in **pitch**, not
     halfway in hertz — and no key between them may be silent or play the wrong file twice.
+14. **Does an MP3 of yours sound like the WAV of it?** Import the same held note twice, once as a WAV and once as an MP3.
+    Play each and listen for the first fifty milliseconds: an MP3 carries about that much encoder delay at its head, and the
+    import's attack trim is what removes it, so a file that opens on a click of silence is that trim failing rather than the
+    encoder. Then hold a chord past the file's end: a compressed pad must loop exactly as its WAV does, because by the time
+    the machine sees it the file *is* a WAV.
 
 
 ## Adding or changing a take
