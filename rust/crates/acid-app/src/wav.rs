@@ -18,7 +18,16 @@ use std::sync::Arc;
 /// *output* length — before either the mono fold or the resampled `Vec` is allocated — so a file whose header claims hours
 /// of audio is refused before this process reserves the memory for it. At 48 kHz it is 21.8 seconds, and the longest voice
 /// the drum machine's spec allows is 0.6 s, so the only file it refuses is one that is not a drum sample at all.
-const MAX_SAMPLES: usize = 1 << 20;
+/// The longest sample one voice may hold, in samples.
+///
+/// The cap is in samples rather than bytes so that it does not move with the file's width, and it is checked against the
+/// *output* length — before either the mono fold or the resampled `Vec` is allocated — so a file whose header claims hours
+/// of audio is refused before this process reserves the memory for it. At 48 kHz it is 21.8 seconds, and the longest voice
+/// the drum machine's spec allows is 0.6 s, so the only file it refuses is one that is not a drum sample at all.
+///
+/// Public because it is the *machine's* bound and not the WAV format's: the compressed door in [`crate::decoder`] cuts at the
+/// same number rather than inventing a second one.
+pub const MAX_SAMPLES: usize = 1 << 20;
 
 /// Why a file could not be decoded.
 ///
@@ -59,7 +68,26 @@ impl std::error::Error for WavError {}
 ///
 /// Accepts PCM in 8, 16, 24 or 32 bits and 32-bit IEEE float, one or two channels, and resamples linearly to `target_rate`.
 /// Chunks this decoder does not know are skipped, including the `LIST`/`INFO` block most encoders write before the samples.
+///
+/// A file longer than [`MAX_SAMPLES`] is [`WavError::TooLong`] here, because this is the decoder a drum kit and the sampler's
+/// pool are read with and a 22-second drum voice is a mistake. A door that takes a player's music asks [`decode_upto`], which
+/// cuts instead.
 pub fn decode(bytes: &[u8], target_rate: f32) -> Result<Arc<[f32]>, WavError> {
+    decode_with(bytes, target_rate, None)
+}
+
+/// The same decoder, keeping at most `limit` samples instead of refusing a long file.
+///
+/// One implementation with [`decode`], because two decoders is two answers about how long a file is.
+pub fn decode_upto(bytes: &[u8], target_rate: f32, limit: usize) -> Result<Arc<[f32]>, WavError> {
+    decode_with(bytes, target_rate, Some(limit))
+}
+
+fn decode_with(
+    bytes: &[u8],
+    target_rate: f32,
+    limit: Option<usize>,
+) -> Result<Arc<[f32]>, WavError> {
     // A rate this decoder cannot divide by is the caller's mistake, not the file's, and refusing it here keeps the notice
     // task 6 prints in one vocabulary. `is_finite` also catches a NaN rate, which `<= 0.0` alone would let through.
     if !target_rate.is_finite() || target_rate <= 0.0 {
@@ -101,8 +129,11 @@ pub fn decode(bytes: &[u8], target_rate: f32) -> Result<Arc<[f32]>, WavError> {
     })?;
 
     let frames = data.len() / format.frame();
-    let out_len = output_length(frames, format.rate, target_rate)?;
-    let mono = format.fold(data, frames)?;
+    let out_len = out_len(frames, format.rate, target_rate, limit)?;
+    // Fold only the frames the answer needs: a header claiming two hours no longer costs a two-hour `Vec` on the way to
+    // the cut, and a caller that asked for less than the file holds pays for what it asked for.
+    let needed = needed_frames(out_len, format.rate, target_rate).min(frames);
+    let mono = format.fold(data, needed)?;
     Ok(resample(&mono, format.rate, target_rate, out_len).into())
 }
 
@@ -300,27 +331,79 @@ fn u32_at(bytes: &[u8], at: usize) -> Result<u32, WavError> {
     Ok(u32::from_le_bytes(exact(take(bytes, at, 4)?)?))
 }
 
-/// How many samples `frames` at `rate` become at `target`, rounded rather than grown.
+/// How many samples `frames` at `rate` become at `target`, rounded rather than grown — and cut at `limit` when there is one.
 ///
 /// The length is computed, not discovered: it is what tells a file that is not a drum sample from one that is, before the
 /// output `Vec` exists. `f64` because the product of a long file and a rate ratio overflows an `f32` mantissa's worth of
 /// significant digits long before it overflows `usize`.
-fn output_length(frames: usize, rate: f32, target: f32) -> Result<usize, WavError> {
+///
+/// `None` is [`decode`]'s question and refuses a file past [`MAX_SAMPLES`]; `Some` is a door's and cuts.
+fn out_len(frames: usize, rate: f32, target: f32, limit: Option<usize>) -> Result<usize, WavError> {
     let scaled = frames as f64 * f64::from(target) / f64::from(rate);
-    if !scaled.is_finite() || scaled > MAX_SAMPLES as f64 {
+    if !scaled.is_finite() {
         return Err(WavError::TooLong);
     }
-    Ok(scaled.round() as usize)
+    match limit {
+        None if scaled > MAX_SAMPLES as f64 => Err(WavError::TooLong),
+        None => Ok(scaled.round() as usize),
+        Some(limit) => Ok((scaled.round() as usize).min(limit)),
+    }
+}
+
+/// How many source frames `out_len` output samples are read from, plus two so the resample's interpolation and its `last`
+/// clamp always have a neighbour to land on.
+fn needed_frames(out_len: usize, rate: f32, target: f32) -> usize {
+    let span = out_len as f64 * f64::from(rate) / f64::from(target);
+    span.ceil() as usize + 2
+}
+
+/// Interleaved samples at `from`, folded to one channel and resampled to `target` — the half every decoder shares.
+///
+/// `channels` is the file's count: one is itself, two is the mean of the pair (summing a correlated pair doubles it, which is
+/// the bug `Format::fold` documents), and more than two is the mean of all of them, because a surround file's answer to "one
+/// channel" is not its silent centre. At most `limit` output samples are kept, so a caller with a cap does not hold the whole
+/// file on the way to it.
+pub fn to_engine_rate(
+    interleaved: &[f32],
+    channels: usize,
+    from: f32,
+    target: f32,
+    limit: usize,
+) -> Result<Arc<[f32]>, WavError> {
+    if !target.is_finite() || target <= 0.0 {
+        return Err(WavError::Unsupported {
+            what: "a target rate of zero",
+        });
+    }
+    if !from.is_finite() || from <= 0.0 {
+        return Err(WavError::Unsupported {
+            what: "a sample rate of zero",
+        });
+    }
+    if channels == 0 {
+        return Err(WavError::Unsupported {
+            what: "no channels",
+        });
+    }
+    let frames = interleaved.len() / channels;
+    let out_len = out_len(frames, from, target, Some(limit))?;
+    let needed = needed_frames(out_len, from, target).min(frames);
+    let mut mono = Vec::with_capacity(needed);
+    for frames in interleaved.chunks_exact(channels).take(needed) {
+        let sum: f32 = frames.iter().copied().sum();
+        mono.push(sum / channels as f32);
+    }
+    Ok(resample(&mono, from, target, out_len).into())
 }
 
 /// Resample linearly to exactly `out_len` samples, reading between the source's samples and clamping at its end.
 ///
-/// `out_len` comes from [`output_length`], so it is zero when there are no frames and the loop below — which would otherwise
-/// be the one place a sample index could reach an empty slice — does not run.
+/// `out_len` comes from [`out_len`], so it is zero when there are no frames and the loop below — which would otherwise be
+/// the one place a sample index could reach an empty slice — does not run.
 fn resample(mono: &[f32], rate: f32, target: f32, out_len: usize) -> Vec<f32> {
     debug_assert!(
         out_len == 0 || !mono.is_empty(),
-        "out_len comes from output_length, so it is zero when there are no frames"
+        "out_len comes from out_len, so it is zero when there are no frames"
     );
     let step = f64::from(rate) / f64::from(target);
     let last = mono.len().saturating_sub(1);
