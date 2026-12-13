@@ -38,22 +38,28 @@ pub struct PanelLayout {
     pub strip: Rect,
     pub top: Rect,
     pub knobs: Row,
-    /// The performance row under the knobs: octave down/up, shuffle, randomise.
+    /// The **shared** performance row: octave down/up, clear, randomise, shuffle, density and scale — the same rects on every face, on
+    /// the performance band's bottom row, so a shared button sits in the same place whichever machine is on the panel.
     pub perform: Row,
+    /// The performance band's top row: the sampler's LFOs, and an empty row on a 303 (kept for a later round).
+    pub perform_top: Rect,
     pub steps: Rect,
     pub switches: Rect,
     pub transport: Rect,
 }
 
-/// The six bands as fractions of the panel height: 46..102, 114..330, 342..404, 416..520, 532..590, 600..644 on a
-/// 670-tall panel. That is the six bands this plan inherited, each moved down exactly 30 px by the strip band above them:
-/// their pixel heights are unchanged, so the face did not shrink to make room for the strip.
+/// The six bands as fractions of the panel height: 46..102, 114..290, 302..432, 444..524, 536..590, 600..644 on a 670-tall panel.
+///
+/// Phase 15 doubled the performance band (62 → 130) so the shared performance row can sit on its **bottom** row on every face, with a
+/// second row above it: the sampler's LFO row, and — on a 303 — a row kept empty for a later round. The height came from the knob band
+/// (216 → 176, which still draws its 130 px dials because they are width-limited) and from the step and switch bands (104 → 80, 58 → 54),
+/// so the face's total did not move: the six bands and their gaps still run from 46 to 644.
 const BANDS: [(f32, f32); 6] = [
     (46.0 / 670.0, 102.0 / 670.0),
-    (114.0 / 670.0, 330.0 / 670.0),
-    (342.0 / 670.0, 404.0 / 670.0),
-    (416.0 / 670.0, 520.0 / 670.0),
-    (532.0 / 670.0, 590.0 / 670.0),
+    (114.0 / 670.0, 290.0 / 670.0),
+    (302.0 / 670.0, 432.0 / 670.0),
+    (444.0 / 670.0, 524.0 / 670.0),
+    (536.0 / 670.0, 590.0 / 670.0),
     (600.0 / 670.0, 644.0 / 670.0),
 ];
 
@@ -89,7 +95,7 @@ pub fn layout(window: Rect) -> PanelLayout {
     let panel = design_rect(window);
     let band = |i: usize| band_of(&panel, BANDS[i]);
     let knobs_area = band(1);
-    let perform_area = band(2);
+    let rows = perform_rows(band(2));
 
     PanelLayout {
         panel,
@@ -100,9 +106,10 @@ pub fn layout(window: Rect) -> PanelLayout {
             cells: knob_cells(knobs_area, KNOB_COUNT),
         },
         perform: Row {
-            area: perform_area,
-            cells: perform_cells(perform_area),
+            area: rows.shared,
+            cells: perform_cells(rows.shared),
         },
+        perform_top: rows.top,
         steps: band(3),
         switches: band(4),
         transport: band(5),
@@ -143,7 +150,7 @@ const MIXER_GAP: f32 = 8.0;
 pub const MIXER_STRIP_WIDTH: f32 = 183.0;
 /// The knob band's design height, which is what the mixer scales with: it replaces those bands, so a window big enough to scale
 /// the face scales the mixer by the same factor.
-const MIXER_UNIT_HEIGHT: f32 = 216.0;
+const MIXER_UNIT_HEIGHT: f32 = 176.0;
 
 /// The two regions of the mixer: the channel strips and the reverb band under them.
 pub struct MixerAreas {
@@ -228,6 +235,29 @@ pub fn knob_cells(area: Rect, count: usize) -> Vec<Rect> {
 }
 
 /// The performance row: two clusters, one against each wall, with open face between them.
+/// The performance band's two rows: the shared row on the **bottom**, and the row above it.
+///
+/// The shared row is the bottom one on every face, because the player reads a shared button by its place: `SHUFFLE` must be where
+/// `SHUFFLE` was whichever machine is on the panel. The row above is the sampler's LFO row, and on a 303 it is empty — kept for a later
+/// round rather than filled, so a placeholder control cannot become one nobody asked for.
+pub struct PerformRows {
+    pub top: Rect,
+    pub shared: Rect,
+}
+
+/// Split the performance band into its two rows: 62, `theme::GAP`, 62, snapped to the band's own top and bottom so float rounding
+/// cannot leave a row a fraction of a pixel outside it.
+pub fn perform_rows(area: Rect) -> PerformRows {
+    let height = ((area.height() - theme::GAP) / 2.0).max(0.0);
+    PerformRows {
+        top: Rect::from_min_max(area.min, Pos2::new(area.right(), area.top() + height)),
+        shared: Rect::from_min_max(
+            Pos2::new(area.left(), area.top() + height + theme::GAP),
+            area.max,
+        ),
+    }
+}
+
 ///
 /// Octave and shuffle are played while the pattern runs; randomise, density and scale shape the next roll. Spreading six
 /// equal cells across the whole row would put a play control next to a dice dial and make the row read as one run, so
@@ -351,8 +381,15 @@ mod tests {
             // Tall enough to hold a knob and its caption at 1x.
             assert!(cell.height() >= 40.0, "row too shallow: {}", cell.height());
         }
-        // The step keys keep their height: the row was paid for by growing the panel, not by squeezing the instrument.
-        assert!(step_cells(l.steps, Grid::Sixteenth.steps_per_bar())[0].height() > 100.0);
+        // The step keys are the step band's full height, and deep enough for a note and its number to read: phase 15 took 24 px from
+        // them to pay for the performance band's second row (the player's call), so this is a floor rather than the old 104.
+        let keys = step_cells(l.steps, Grid::Sixteenth.steps_per_bar());
+        assert!((keys[0].height() - l.steps.height()).abs() < 0.01);
+        assert!(
+            keys[0].height() >= 70.0,
+            "step keys too shallow to read: {}",
+            keys[0].height()
+        );
     }
 
     #[test]
@@ -468,13 +505,16 @@ mod strip_tests {
             "the strip is 30 design px: {}",
             l.strip.height()
         );
-        // Every band keeps its pixel height: the strip cost the panel 30 px, not the face.
+        // The strip cost the panel 30 px, not the face, and the six bands are the heights phase 15 gave them: the performance
+        // band doubled so the shared performance row can sit on its bottom row with a second row above it, funded by the knob band
+        // and by the step and switch bands. The face still ends where it ended.
         for (band, height) in [
             (l.top, 56.0),
-            (l.knobs.area, 216.0),
+            (l.knobs.area, 176.0),
+            (l.perform_top, 62.0),
             (l.perform.area, 62.0),
-            (l.steps, 104.0),
-            (l.switches, 58.0),
+            (l.steps, 80.0),
+            (l.switches, 54.0),
             (l.transport, 44.0),
         ] {
             assert!(
@@ -483,6 +523,11 @@ mod strip_tests {
                 band.height()
             );
         }
+        assert!(
+            (l.transport.bottom() - l.panel.top() - 644.0).abs() < 1.5,
+            "the bands and their gaps still end at 644: {}",
+            l.transport.bottom() - l.panel.top()
+        );
         assert!(
             l.transport.bottom() < l.panel.bottom(),
             "the bottom margin survives"

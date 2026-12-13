@@ -160,3 +160,15 @@ pub fn perform_rows(area: Rect) -> PerformRows { … }   // 62 / gap 6 / 62, sna
   is the chosen design on the sampler with its LFO row above the shared one. Nothing is built: task 1 starts at the bands.
 - The HTML page's four figures were rasterised and read one by one with `rsvg` rather than through a browser: `chromium` is not on this
   machine's shell allowlist, so the page itself was not screenshotted. Its markup, CSS and hash routing are hand-checked.
+- **Task 1 — the bands and the two rows. Done.** `BANDS` moved to 46..102 / 114..290 / 302..432 / 444..524 / 536..590 / 600..644;
+  `layout::perform_rows(area)` splits the performance band into `top` and `shared` (62 each, one `theme::GAP`, snapped to the band's
+  edges); `PanelLayout` gains `perform_top: Rect` and keeps `perform` as the **shared** row, so `perform::cell` and `row_perform::draw`
+  are unchanged and the same rects land on every face; `MIXER_UNIT_HEIGHT` follows the knob band (216 → 176). Tests:
+  `the_performance_band_is_two_equal_rows_with_the_shared_row_at_the_bottom` (the helper, on a synthetic band: edges, equal heights, one
+  gap, a 60 px floor so a captioned control fits) and `the_layout_gives_the_shared_row_the_bottom_of_the_band` (through `layout`, at three
+  window sizes). **Two phase-2 tests asserted what this round deliberately changes** and were rewritten, with the trade recorded rather
+  than the assertion loosened: `the_strip_sits_above_the_top_strip_and_nothing_else_moves_height` now pins the seven heights *and* that the
+  bands and their gaps still end at 644; `the_performance_row_sits_between_the_knobs_and_the_steps` loses "the step keys keep their
+  height: the row was paid for by growing the panel, not by squeezing the instrument" — the player chose a design that squeezes them by 24
+  px — and keeps the relation (a key is the band's full height) plus a 70 px readability floor. Cost if wrong: that sentence was phase 2's
+  promise that a new row never costs the pattern editor; this round spends 24 px of it, and the drum grid gains 44 as a side effect.
