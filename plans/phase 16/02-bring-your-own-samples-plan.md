@@ -529,7 +529,7 @@ fn the_card_fits_the_smallest_window_with_your_patches() {
   ("keeps the silence"), the retaken `sampler-card.png` through `img/README.md`'s procedure, and `EAR_TESTING.md`'s three
   items — the octave above ~3 kHz, a pad that must sustain, and a loop's seam. Then Task 9's branch review, which is not
   optional and must be a subagent that wrote none of this.
-- **Task 8 — the book. Prose and pins done; the picture is open.** Page 26 gains `## Your own samples` — the import, the
+- **Task 8 — the book. Done, picture included.** Page 26 gains `## Your own samples` — the import, the
   measured root, the splits halfway in pitch, which files loop, where the patches live, the missing-folder rule, `DELETE`,
   and the two limits a player will hit (a 10 s cut, and the octave above ~3 kHz). It also quotes the notices verbatim:
   `IMPORTED PIANO - 1 ZONES, ROOTED A3, LOOPED`, `ADDED TO PIANO - 2 ZONES, ROOTED C4, ONE SHOT`, and
@@ -538,9 +538,57 @@ fn the_card_fits_the_smallest_window_with_your_patches() {
   the card's rows from the factory table. `EAR_TESTING.md` gains a `## Your own samples` section with three items: the
   octave the suite cannot see, a pad that must sustain against a pluck that must die, and the split falling halfway in
   pitch. `./docs/guide/check.sh` → `guide: ok`.
-- **The picture is the open item, and it is recorded, not pretended.** `img/sampler-card.png` is now **stale**: the card
+- **The picture was the open item, and it was recorded rather than pretended; it is now retaken.** `img/sampler-card.png` was
+  left **stale** at the end of that session: the card
   gained the `YOURS` group, the two import rows and `DELETE`, and it is the panel's height with a scrolled window instead
   of sixteen fixed rows. Its `img/README.md` row now says STALE, why, and the exact state to photograph. It was not retaken
   because the session ran out of room: the shot needs a `SAMPLER` device on the panel, which means driving the strip's `+`
   and the picker's row, and the throwaway `examples/print_rects.rs` that would give those coordinates was written, run for
-  the heading (`132,666`, scale 1), and deleted again. **The branch must not open its PR before this is retaken.**
+  the heading (`132,666`, scale 1), and deleted again. **It has since been retaken** — see the picture bullet below.
+- **Both defects the player found by playing it are fixed, each with a test that failed first.** What they were:
+  1. **The looped cut ignored where the sound starts.** `shape`'s looped branch began at `rising(samples, ATTACK * rate)` — a
+     fixed 0.12 s — while the one-shot branch asked `attack_end`. `sound_start` now answers the first 10 ms block within
+     `ROOM` (a twentieth, -26 dB) of the file's loudest block, and the loop begins `ATTACK` after that, so a take that starts on
+     its first sample answers 0 and nothing that already worked moved.
+  2. **A chord was rooted on a partial.** `partial_root` holds `dominant_hz`'s answer to the file's own spectrum: the lowest
+     local maximum on the semitone grid below it (`LOWEST_PARTIAL`, A1 — below that a window's own decay is the loudest thing
+     it holds), within `PARTIAL` of the loudest one down there, that the answer is a whole multiple of (`PARTIALS`, a quarter
+     tone of slack). Then the lower note is the root.
+  Both were found by ear and not by the suite, so each got a test that would have caught it — which is why they were fixed
+  before the review rather than after.
+- **Final: fixed the looped cut ignoring the room before the sound — `a_loop_is_cut_from_the_sound_and_not_from_the_room_before_it`
+  RED→GREEN, suite 100/100.** RED: `the loop begins inside the tone: 2.68s landed of a 0.8s tone, so most of it is the room
+  before it`. GREEN: 0.68 s, rms/peak 0.71. Evidence for the threshold: the player's own long recording opens with 1.55 s of
+  room tone at -43.6 dB against a choir at -15 dB, which is *above* `attack_end`'s -60 dBFS floor — that is why the looped
+  branch needed its own measurement and the one-shot branch did not.
+- **Final: fixed a chord rooted on a partial of its bass — `a_chord_is_not_rooted_on_a_partial_of_its_bass` RED→GREEN, suite
+  100/100.** RED: `two notes: rooted 24 semitones above the lowest note — 441.91 Hz for a chord on 110 Hz`. GREEN: 109.83 Hz.
+  Rulings, with the evidence they were made on (a throwaway probe over the pool's 29 recordings and the player's six stabs):
+  - The guard is **not** a bass finder. A "lowest significant partial" root finder, measured over the whole file, corrects the
+    worst stab (488 Hz → 81.5 Hz, its real E2) but moves **seven** pool recordings by a fifth or worse — `koto-low` to D3,
+    `marimba-hard-high` to D2, `organ-high` to B1 — because a decaying recording's window carries real low-frequency energy
+    that is not a note. That is a design change for its own round, not a guard, and it would silently mistune the shipped
+    sixteen. Cost if wrong: a chord whose bass is *not* a whole multiple of the loudest note (a choir stab rooted on its
+    loudest voice) keeps that answer, and `EAR_TESTING.md`'s note covers it.
+  - Measured in the **root_of window**, in the band **below the answer**: with the band capped at the answer, the relative
+    level of a quiet bass is the honest one, and this is what makes the player's own offending stab (488 Hz) land on its E2
+    without touching a single pool recording. The corpus test — all 29 by pitch class — is the net and it stayed green.
+  - `midi_of` was added and `note_name` now reads it, so the frequency-to-note-number inverse lives in one place (rule 1).
+- **Also recorded from this session, and out of scope for phase 16:** the player wants a real sampler's trim — start,
+  length and loop sections — in a future phase. It is written up in `plans/future/wishlist.md` with what it would cost. The
+  one-line reason it is not here: `Zone.looped` is a `bool` that wraps the whole file, so the import bakes its trim into
+  the bytes and there are no loop points to move.
+
+- **Final: `sampler-card.png` is retaken, and the page that describes the card shows it.** `Xvfb :86` checked at
+  `getdisplaygeometry` `2000 1400`, the window `1960x1340`, a fresh `TAKKA_ACID_DATA_DIR=/tmp/takka-guide-16`, and one patch
+  (`GUIDE PAD`, a 2 s 220 Hz loop) imported into `<data>/patches` by a throwaway example before the app started. The picture
+  is the state that shows everything new: `GUIDE PAD` playing, so the card carries `NEW PATCH FROM A WAV`, `ADD A ZONE` and
+  `DELETE` beside the sixteen in its scrolled window, and the heading cell behind it reads `GUIDE PAD` rather than
+  `SAMPLER INIT`. `DELETE` is drawn unarmed, which is the state the face rests in. Clicks: `+` 1898,62, the picker's
+  `SAMPLER` 980,712, the heading **135,687** (not the `132,666` the old row recorded — that point was the panel's, not the
+  cell's; the cell is `sampler_panel::heading_cell` at design 67,343, doubled), `GUIDE PAD` 979,246, the heading again; pointer
+  parked at 20,1340, `import -window` uncropped, 1960x1340. `img/README.md`'s row is updated and page 26 now shows the picture
+  in `## Your own samples` — it had been listed in the table but referenced by no page, which is its own kind of staleness.
+- **The book's other stale sentence, fixed with it:** `## The patch box` still said the card opens "a row for each of the
+  sixteen", which the card has not done since Task 7. It now says your own first, under `NEW PATCH FROM A WAV`, then the
+  sixteen, and `check.sh` pins that phrase so a rewrite cannot quietly drop the group again.
