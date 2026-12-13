@@ -5,6 +5,7 @@
 //! needs and the one question a buffer never asks.
 
 use acid_core::analysis::dominant_hz;
+use acid_core::pitch::midi_to_hz;
 
 /// The window a root is measured over: `dominant_hz`'s own ceiling, and long enough for a 40 Hz note to hold three
 /// periods.
@@ -32,8 +33,102 @@ pub fn root_of(samples: &[f32], rate: f32) -> Option<f32> {
     let past = (SKIP_ATTACK * rate) as usize;
     let floor = past.min(samples.len() - WINDOW);
     let start = loudest_window(samples, WINDOW, floor);
-    let hz = dominant_hz(&samples[start..start + WINDOW], rate);
-    (hz.is_finite() && hz > 0.0).then_some(hz)
+    let window = &samples[start..start + WINDOW];
+    let hz = dominant_hz(window, rate);
+    if !(hz.is_finite() && hz > 0.0) {
+        return None;
+    }
+    Some(partial_root(window, rate, hz).unwrap_or(hz))
+}
+
+/// The lowest partial a root is argued down to: A1. Below it a window's own decay is the loudest thing it holds.
+const LOWEST_PARTIAL: f32 = 55.0;
+
+/// How quiet a partial may sit against the loudest one below the answer and still be a note the file sounds.
+const PARTIAL: f32 = 0.10;
+
+/// The biggest whole multiple of a lower note the answer may be and still be that note's partial. Past it the "note" is
+/// a fraction of a hertz — the common period of a chord's whole stack, which no key plays.
+const PARTIALS: f32 = 8.0;
+
+/// How far off a whole multiple a partial may sit, as a share of that multiple: about a quarter of a tone.
+const PARTIAL_SLACK: f32 = 0.03;
+
+/// The root a file's own partials argue for: `answer`, unless the answer is a small whole multiple of a lower note the
+/// file also sounds.
+///
+/// A single-lag autocorrelation answers the loudest periodicity in its window, and a chord has several at once: a bass
+/// note under a louder partial of it makes the answer the partial, and every key below the answer then plays the file at
+/// a fraction of its speed — inaudible at middle C and obvious everywhere else. The bass is the key that plays the file
+/// at the speed it was recorded at, so it is the answer a player can use, and it is found the one way a file shows it: a
+/// local maximum in the spectrum below the answer, close to the loudest thing down there, that the answer is a whole
+/// multiple of.
+///
+/// This does not sort the voices of a chord. A choir stab whose loudest voice sits well above its bass is answered by
+/// that voice when the bass is too weak to be a note of its own in the window; that limit is `EAR_TESTING.md`'s, beside
+/// the octave.
+fn partial_root(window: &[f32], rate: f32, answer: f32) -> Option<f32> {
+    if !(LOWEST_PARTIAL..=5000.0).contains(&answer) {
+        return None;
+    }
+    let low = lowest_partial(window, rate, answer)?;
+    let multiple = answer / low;
+    let nearest = multiple.round();
+    let whole = (2.0..=PARTIALS).contains(&nearest);
+    let close = (multiple - nearest).abs() / nearest <= PARTIAL_SLACK;
+    (whole && close).then_some(low)
+}
+
+/// The lowest local maximum on the semitone grid below `top` that is within [`PARTIAL`] of the loudest one there,
+/// refined by the three magnitudes around it so the answer is a frequency and not a grid step.
+///
+/// A semitone grid because a partial is a note and the answer is within a semitone of it; a Hann taper because a loud
+/// partial's own leakage would otherwise be read as a quieter note beside it.
+fn lowest_partial(window: &[f32], rate: f32, top: f32) -> Option<f32> {
+    let floor = midi_of(LOWEST_PARTIAL).ceil();
+    let ceiling = midi_of(top).floor();
+    let mut note = floor;
+    let mut grid: Vec<f32> = Vec::new();
+    while note <= ceiling {
+        grid.push(magnitude(window, rate, midi_to_hz(note)));
+        note += 1.0;
+    }
+    if grid.len() < 3 {
+        return None;
+    }
+    let loudest = grid.iter().fold(0.0_f32, |worst, level| worst.max(*level));
+    if loudest <= 0.0 {
+        return None;
+    }
+    for index in 1..grid.len() - 1 {
+        let level = grid[index];
+        let (below, above) = (grid[index - 1], grid[index + 1]);
+        if level < PARTIAL * loudest || level < below || level < above {
+            continue;
+        }
+        let curvature = below - 2.0 * level + above;
+        let delta = if curvature.abs() > 1e-12 {
+            (0.5 * (below - above) / curvature).clamp(-0.5, 0.5)
+        } else {
+            0.0
+        };
+        return Some(midi_to_hz(floor + index as f32 + delta));
+    }
+    None
+}
+
+/// How much of `hz` a window holds, on a Hann taper.
+fn magnitude(window: &[f32], rate: f32, hz: f32) -> f32 {
+    let count = window.len() as f32;
+    let (mut real, mut imaginary) = (0.0_f64, 0.0_f64);
+    for (index, value) in window.iter().enumerate() {
+        let taper = 0.5 - 0.5 * (core::f32::consts::TAU * index as f32 / count).cos();
+        let angle = core::f32::consts::TAU * hz * index as f32 / rate;
+        let weighted = f64::from(*value * taper);
+        real += weighted * f64::from(angle.cos());
+        imaginary -= weighted * f64::from(angle.sin());
+    }
+    ((real * real + imaginary * imaginary).sqrt() / f64::from(count)) as f32
 }
 
 /// Whether a file is still sounding when it ends — the one question a loop turns on.
@@ -81,6 +176,12 @@ fn loudest_window(samples: &[f32], size: usize, from: usize) -> usize {
     best
 }
 
+/// The MIDI note of a frequency, `midi_to_hz` read backwards: the semitone grid a partial is looked for on, and the
+/// number a note name is spelled from.
+fn midi_of(hz: f32) -> f32 {
+    69.0 + 12.0 * (hz / 440.0).log2()
+}
+
 /// The nearest note name to a frequency, as a player reads it: `A4`, `C#3`.
 ///
 /// The notice an import prints names the note a file was measured at, so a player can see what the machine decided
@@ -92,7 +193,7 @@ pub fn note_name(hz: f32) -> String {
     if !hz.is_finite() || hz <= 0.0 {
         return "C3".to_string();
     }
-    let note = (69.0_f32 + 12.0 * (hz / 440.0).log2()).round() as i32;
+    let note = midi_of(hz).round() as i32;
     format!(
         "{}{}",
         NAMES[note.rem_euclid(12) as usize],

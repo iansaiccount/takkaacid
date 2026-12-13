@@ -46,3 +46,45 @@ fn a_root_agrees_with_every_pool_recording_it_was_measured_for() {
         );
     }
 }
+
+/// A chord is several periodicities at once, and a single-lag estimator answers the loudest of them.
+///
+/// A bass note under a louder note that is a whole multiple of it — an organ's 4' stop, a voice with a strong formant, two
+/// notes of one chord — is exactly that shape, and the answer lands on the partial. Then every key below the answer plays
+/// the file at a fraction of its speed, which is inaudible at middle C and obvious everywhere else. The root is the key
+/// that plays the file at the speed it was recorded at, so the bass is the answer a player can use: the measurement may
+/// sit an octave above it (the corpus cannot settle an octave) but not two.
+#[test]
+fn a_chord_is_not_rooted_on_a_partial_of_its_bass() {
+    for (label, notes) in [
+        ("two notes", vec![(110.0, 0.15), (440.0, 0.5)]),
+        (
+            "three notes",
+            vec![(110.0, 0.12), (440.0, 0.3), (660.0, 0.3)],
+        ),
+    ] {
+        let chord: Vec<f32> = {
+            let mut mix = vec![0.0_f32; (RATE * 2.0) as usize];
+            for (hz, amp) in &notes {
+                for (index, value) in sine(*hz, *amp).iter().enumerate() {
+                    mix[index] += value;
+                }
+            }
+            mix
+        };
+        let lowest = notes.iter().map(|(hz, _)| *hz).fold(f32::MAX, f32::min);
+        let root = root_of(&chord, RATE).expect("a chord is still a sound");
+        let above = 12.0 * (root / lowest).log2();
+        assert!(
+            above <= 12.0,
+            "{label}: rooted {above:.0} semitones above the lowest note — {root:.2} Hz for a chord on {lowest} Hz"
+        );
+    }
+}
+
+/// Two seconds of a sine at `hz`, at `amp`, at the engine's rate.
+fn sine(hz: f32, amp: f32) -> Vec<f32> {
+    (0..(RATE * 2.0) as usize)
+        .map(|index| amp * (core::f32::consts::TAU * hz * index as f32 / RATE).sin())
+        .collect()
+}
