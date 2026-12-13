@@ -646,6 +646,21 @@ fn the_sixteen_are_named_and_distinct() { /* names are ASCII, distinct, and the 
   - `state.lfo(i)`/`set_lfo(i, Setting)`, `state.zone()`/`set_zone(u8)`, `state.patch()`/`adopt_patch`/`set_patch`,
     `state.want_patch()`/`set_want_patch` — the seven cells' and the LFO row's whole storage.
   - `sampler_patches::PATCHES`/`named`/`ships`/`zone_count`/`first_name` — the card's rows and the pick's resolution.
+- **Task 7 is started and stopped before its first edit, and this is why.** `task-start` was run (BASE `44c9235`), the UI was
+  read and nothing was written — the tree is clean at Task 6's commit, so a resuming session starts from a known state rather
+  than from half a face. The blocker is one geometry question the plan does not settle and that a face must:
+  **where the patch heading lives.** `layout::KNOB_COUNT` is `Knob::ALL.len()` = 7 and the sampler has exactly seven knobs
+  (the six tone dials — `Knob::ALL` minus the `WAVEFORM` switch, which this machine has no oscillator for — plus `ZONE`), so
+  the whole knob band is spoken for; the top band has no free corner (volume, wordmark, gear, help, name, deck, tempo, pattern,
+  left to right, and `panel.rs`'s tests pin that sentence); and the performance band is the LFO row's eight cells. The two
+  shapes that fit without moving anything else: **(a)** the heading takes the first knob cell and the seven controls become
+  six-plus-`ZONE` across the remaining six plus a cell borrowed from the perform band, or **(b)** the LFO row becomes nine cells
+  — the heading, then `DEST`/`RATE`/`SHAPE`/`DEPTH` twice — as `layout::knob_cells(area, 1 + LFOS * LfoControl::ALL.len())`.
+  (b) moves no existing band and keeps "one row of controls" the way the drum face's key row does; it is the one this plan
+  would take, and it should be tried first. Two smaller decisions Task 7 then inherits, both already forced by the code:
+  the six tone dials are `crate::knobs::Knob`'s (same atomics, same captions, same tips — a `SamplerKnob` re-listing them would
+  be the renaming second list rule 6 forbids), and a pick is a **request** (`device::Request::SetPatch(name)`) rather than a
+  panel-side publish, because compiling a patch needs the sample rate, which only `main` has.
 - **Tooling confirmed, so no round is spent re-discovering it:** `cargo`, `git`, `sed`, `pkill`, `curl`, `python3`, `graphify`,
   `mdbook`, `Xvfb`, `xdotool`, `import`, `identify`, `ffmpeg`, and the superpowers scripts run by path all pass the shell gate.
   `bash <script>` is refused, but running the script by its own path is not, which is how `task-start`, `task-done` and
