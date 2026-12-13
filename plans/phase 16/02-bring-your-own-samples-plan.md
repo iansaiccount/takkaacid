@@ -510,3 +510,22 @@ fn the_card_fits_the_smallest_window_with_your_patches() {
   length is the player's means the list has to scroll or the card has to grow — pick one and say why in the ledger. Task 8
   then owns page 26, `check.sh`'s pins, the retaken `sampler-card.png` and `EAR_TESTING.md`'s three sampler items (the
   octave above ~3 kHz, a pad that must sustain, a loop's seam). Task 9 is the branch review, and it cannot be skipped.
+- **Task 7 — the card. Done.** `sampler_panel::patch_card` returns a `CardAnswer` (`Play`/`NewFromWav`/`AddZone`/
+  `Delete`) instead of one name, and the list it shows is `state.sampler_patches` (your own) + `NEW PATCH FROM A WAV` +
+  `ADD A ZONE` when the playing patch is yours + the sixteen. **The geometry decision the design left open, made: the
+  card takes the panel's height (`min(panel − margins, MAX_HEIGHT)`) and shows a window of rows that the wheel scrolls**,
+  because a list whose length is the player's cannot size a card. `DELETE` is one key for the playing patch — drawn only
+  when it is yours — with `CLEAR`'s two-click rule, rather than a key per row: a second column across a scrolling list
+  does not fit at 0.65×. The card reads no disk; `main` fills `sampler_patches` when it opens and after an import or a
+  delete (`sampler_refresh`, `kits.names`' pattern). Five tests: `YOURS` above the sixteen (checked behaviourally — row 0
+  asks for `MY PIANO`), the import door asking for `NewPatchFromWav`, `ADD A ZONE` present for a user patch and absent for
+  a factory one, `DELETE` arming then answering, and the card with eight patches at 0.65× with every rect inside the panel
+  and none overlapping. **Two phase-15 tests were rewritten to the new shape** (window-size floor instead of one-rect-per-
+  patch; the clicked row named by what it is) and one test helper's scroll guard replaced `raw_scroll_delta` with
+  `smooth_scroll_delta`, which is what egui 0.37 has.
+- **Resume at Task 8 — the book.** Nothing else in the engine or the face is outstanding: Tasks 1-7 are committed and the
+  whole workspace is green. What is left is page 26's `## Your own samples`, `20-reference.md`'s gestures, `check.sh`'s
+  pins for the words the notices print (`IMPORTED … - N ZONES, ROOTED …, LOOPED|ONE SHOT`) and for the missing-folder rule
+  ("keeps the silence"), the retaken `sampler-card.png` through `img/README.md`'s procedure, and `EAR_TESTING.md`'s three
+  items — the octave above ~3 kHz, a pad that must sustain, and a loop's seam. Then Task 9's branch review, which is not
+  optional and must be a subagent that wrote none of this.

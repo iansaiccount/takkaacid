@@ -730,6 +730,7 @@ impl TakkaApp {
                 );
                 self.rack.device().state.set_want_patch(Some(done.name));
                 self.panel.dirty = true;
+                self.panel.sampler_refresh = true;
                 self.notice(words);
             }
             Err(error) => self.notice(format!("could not import: {error}")),
@@ -749,6 +750,7 @@ impl TakkaApp {
                     }
                 }
                 self.panel.dirty = true;
+                self.panel.sampler_refresh = true;
                 self.notice(format!("deleted {name}"));
             }
             Err(error) => self.notice(format!("could not delete {name}: {error}")),
@@ -845,6 +847,13 @@ impl TakkaApp {
         if self.panel.kits.refresh {
             self.panel.kits.refresh = false;
             self.panel.kits.names = persist::kit_names(&persist::kits_dir());
+        }
+        // The patch card's own names, read for the same reason and at the same moments: when the card opens, and after
+        // anything that changes the folder.
+        if self.panel.sampler_refresh {
+            self.panel.sampler_refresh = false;
+            self.panel.sampler_patches =
+                acid_app::patch_library::list_patches(&persist::patches_dir());
         }
     }
 
