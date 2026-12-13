@@ -209,11 +209,11 @@ pub(super) fn draw(
             if transport::transport_button(ui, &id, cell, caption, lit, p, None).clicked() {
                 match which {
                     LfoControl::Dest => {
-                        setting.dest = next(Dest::ALL, setting.dest.index());
+                        setting.dest = next(&Dest::ALL, setting.dest.index());
                         chosen = Some((lfo, setting));
                     }
                     LfoControl::Shape => {
-                        setting.shape = next(Shape::ALL, setting.shape.index());
+                        setting.shape = next(&Shape::ALL, setting.shape.index());
                         chosen = Some((lfo, setting));
                     }
                     LfoControl::Rate | LfoControl::Depth => {}
@@ -231,7 +231,7 @@ pub(super) fn draw(
 }
 
 /// The cell after `now` in a catalogue, wrapping: the rule both cycled keys share, derived from the catalogue's length.
-fn next<T: Copy>(all: [T; 4], now: usize) -> T {
+fn next<T: Copy>(all: &[T], now: usize) -> T {
     all[(now + 1) % all.len()]
 }
 

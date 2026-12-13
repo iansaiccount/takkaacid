@@ -29,10 +29,11 @@ pub struct PoolEntry {
 /// first `-`, so the eight are *derived* from these names rather than listed a second time — `tests/sampler_patches.rs`
 /// counts them that way.
 ///
-/// Every root below is the recording's **own fundamental**, measured from the file when it was shaped, not the note the
-/// filename claims: the two libraries number their octaves differently, and a wine glass sits 20 cents off equal
-/// temperament. A root a fifth out is a machine out of tune in every key it answers, which is why the app's own test
-/// re-measures the period of each file at the root its zones play it at.
+/// Every root below is the recording's **own fundamental**, measured from the file when it was shaped rather than read off the
+/// name: the two libraries number their octaves differently, and a wine glass sits 20 cents off equal temperament.
+/// `tests/sampler_patches.rs` proves the half of that a test can prove — the file repeats at the root its zones play it at, so a
+/// fifth or a third out fails — and the octave itself is an ear's: a recording with a weak fundamental repeats an octave down
+/// just as well, which is what `EAR_TESTING.md`'s first sampler item is for. `kits/refresh.py` is what measured it.
 pub const POOL: [PoolEntry; 29] = [
     PoolEntry {
         name: "organ-low",

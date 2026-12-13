@@ -1155,7 +1155,6 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
         slot.set_kind(kind);
         state.dirty = true;
     }
-    // The sampler's patch card, over the same band: it opens from a machine's heading and answers with a patch's name, which
     // The sampler's patch card, over the **panel** rather than the mixer's band: sixteen rows are taller than that band, and
     // a card whose last row is below the window is a patch nobody can pick. It opens from a machine's heading and answers
     // with a patch's name, which `main` resolves — a patch is code, and compiling it needs the sample rate this panel never
@@ -1175,10 +1174,12 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
     }
 }
 
-/// The computer keyboard plays through the same route as a MIDI keyboard, so both share one voice.
+/// The computer keyboard writes the same note set a MIDI keyboard writes, so both play through one machine.
 ///
-/// A held key keeps the gate open; the gate closes when every mapped key is up. Releasing a computer key therefore
-/// also ends a MIDI note that is sounding — one voice, one gate.
+/// A held key holds a note there, and the note set is the one truth about what is sounding. What this panel may release,
+/// though, is only what it pressed: a controller's notes live in the same set and outlive a frame of the panel, which is what
+/// makes a held chord possible at all. So a key with no release behind it is let go from [`PanelState::placed`] — the keys
+/// this panel pressed — and never by emptying the set.
 ///
 /// With shift held, or in step mode, a key is an *edit*: the note goes into the selected step instead of the voice.
 ///
@@ -1261,8 +1262,21 @@ fn play_computer_keys(shared: &SharedState, ui: &egui::Ui, state: &mut PanelStat
         }
         if !keys::KEY_MAP.iter().any(|(key, _)| input.key_down(*key)) {
             // A release this frame never saw — a window that lost the focus, a key held across a mode change — still
-            // has to let go: the note set is the one truth about what is held, so an empty keyboard empties it.
-            shared.notes.release_all();
+            // has to let go, and only for the keys **this panel** pressed and the input no longer reports down. Two things
+            // this must not do: empty the whole note set, which ended a MIDI controller's held chord on the frame after it
+            // began, and forget a key that is still down, whose release event is what walks the border in step mode.
+            let mut index = 0;
+            while index < state.placed.len() {
+                let key = state.placed[index];
+                if input.key_down(key) {
+                    index += 1;
+                    continue;
+                }
+                state.placed.remove(index);
+                if let Some(pitch) = keys::pitch_for(key) {
+                    shared.notes.release(keys::key_midi(pitch, octave));
+                }
+            }
         }
     });
 }

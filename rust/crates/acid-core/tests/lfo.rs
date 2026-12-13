@@ -136,3 +136,22 @@ fn both_catalogues_round_trip_and_are_named() {
     assert_eq!(Shape::from_index(99), *Shape::ALL.last().expect("four"));
     assert_eq!(Dest::from_index(99), *Dest::ALL.last().expect("four"));
 }
+
+#[test]
+fn a_flat_lfo_sits_at_its_catalogues_home() {
+    // The face lights a cycled key when it is off its catalogue's first entry, and the book says a fresh machine's row is dark.
+    // Both are only true while the flat default *is* the home of both catalogues: a destination that is not the first entry
+    // would paint the row lit on a machine nobody has touched, on an LFO that moves nothing at depth zero.
+    let flat = acid_core::lfo::Setting::default();
+    assert_eq!(
+        flat.dest,
+        Dest::ALL[0],
+        "a flat LFO's destination is the row's first entry"
+    );
+    assert_eq!(
+        flat.shape,
+        Shape::ALL[0],
+        "a flat LFO's shape is the row's first entry"
+    );
+    assert_eq!(flat.depth, 0.0, "a flat LFO moves nothing");
+}

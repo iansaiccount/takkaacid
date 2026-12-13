@@ -136,12 +136,14 @@ pub struct Setting {
 }
 
 impl Default for Setting {
-    /// Flat: the sine, routed to the amp, at no depth — so a machine that has never been given settings is not modulated.
+    /// Flat: each catalogue's **first entry** at no depth — so a machine that has never been given settings is not modulated,
+    /// and the face's rule ("a cycled key is lit when it is off its first entry") paints a fresh machine's row dark. A
+    /// destination anywhere else would light a key on an LFO that moves nothing.
     fn default() -> Self {
         Self {
             rate: 0.0,
-            shape: Shape::Sine,
-            dest: Dest::Amp,
+            shape: Shape::ALL[0],
+            dest: Dest::ALL[0],
             depth: 0.0,
         }
     }
@@ -174,8 +176,8 @@ impl Lfo {
             sample_rate,
             phase: 0.0,
             step: 0.0,
-            shape: Shape::Sine,
-            dest: Dest::Amp,
+            shape: Shape::ALL[0],
+            dest: Dest::ALL[0],
             depth: 0.0,
             value: 0.0,
         }

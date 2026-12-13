@@ -174,10 +174,10 @@ on `HIT`, `L`, `B` and `P` under the filter's sides — and each of those nine c
 notes this round.
 
 **The sampler's face.** `SAMPLER` is the device; its seven dials are `TUNING`, `CUT OFF`, `RESONANCE`, `ENV MOD`, `DECAY`, `ACCENT`
-and `ZONE`, with the patch's **name** — `SAMPLER INIT` on a fresh one — in the first of the eight cells above them and one LFO's
-four in each half of the rest: a destination key, a `RATE` dial, a shape key and a `DEPTH` dial. The destination key prints the one
+and `ZONE`, with the patch's **name** — `SAMPLER INIT` on a fresh one — in the first of the **nine** cells above them and one LFO's
+four in each of the four after: a destination key, a `RATE` dial, a shape key and a `DEPTH` dial. The destination key prints the one
 it is on — `PITCH`, `CUTOFF`, `AMP` or `PAN` — and the shape key prints `SINE`, `TRI`, `SQR` or `SAW`; either is lit when it is off its
-first entry.
+first entry. The step row under them is the
 acid's, because a sampler plays the same `Pattern`, and the patch card is `SAMPLER`'s sixteen names with the playing one lit. The
 performance row's `OCT`, `RANDOM`, `SHUFFLE` and the density and scale dials are **not** on this face — the LFO row has that band —
 and a sampler's device card carries no `KIT` row.

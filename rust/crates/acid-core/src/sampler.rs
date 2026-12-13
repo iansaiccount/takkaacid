@@ -90,9 +90,9 @@ pub struct Patch {
 impl Patch {
     /// The zone a key reaches, if any.
     ///
-    /// A key between two zones' ranges — a gap in a hand-built patch — is silence rather than an error or a neighbour's
-    /// file: the factory patches cover the keyboard end to end, and guessing would make a mistake in the map sound like a
-    /// feature.
+    /// A gap in a hand-built map is not the machine's business: what a key no range covers plays is the `ZONE` knob's zone,
+    /// which `SamplerMachine::strike` asks for when this answers `None`. A neighbour's file would make a mistake in the map
+    /// sound like a feature, and the factory patches cover the keyboard end to end, so the question does not arise for them.
     pub fn zone_for(&self, midi: u8) -> Option<&Zone> {
         self.zones.iter().find(|zone| zone.covers(midi))
     }
@@ -331,17 +331,6 @@ impl SamplerMachine {
         pan.clamp(-1.0, 1.0)
     }
 
-    /// Which zone the `ZONE` knob names, clamped to this patch. The face turns it to audition one sample of the map;
-    /// nothing in the engine plays differently because of it.
-    pub fn zone(&self) -> u8 {
-        self.settings.zone
-    }
-
-    /// The patch being played, for a face that names it and a save file that stores its name.
-    pub fn patch(&self) -> &Arc<Patch> {
-        &self.patch
-    }
-
     /// Every MIDI note a voice is still holding — the set a reader compares a keyboard against, so a key let go releases
     /// exactly its own note and nothing else.
     ///
@@ -478,11 +467,6 @@ impl Sampler {
     /// The pan an `PAN`-routed LFO asks for, `-1.0..=1.0`, for the mixer's pan stage.
     pub fn pan(&self) -> f32 {
         self.machine.pan()
-    }
-
-    /// The patch being played, for a face that names it and a save file that stores its name.
-    pub fn patch(&self) -> &Arc<Patch> {
-        self.machine.patch()
     }
 
     /// Fill `out` with the next block.

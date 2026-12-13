@@ -156,7 +156,14 @@ fn every_patch_covers_the_keyboard_without_a_gap() {
 #[test]
 fn every_bundled_sample_decodes() {
     let mut instruments = BTreeSet::new();
+    let mut names = BTreeSet::new();
     for entry in &POOL {
+        // A duplicated name would serve one recording to two zones and nothing else would notice: `decoded` caches by name.
+        assert!(
+            names.insert(entry.name),
+            "two pool entries are called {:?}",
+            entry.name
+        );
         let samples = decode(entry.name);
         assert!(!samples.is_empty(), "{} decodes to nothing", entry.name);
         let highest = peak(&samples);

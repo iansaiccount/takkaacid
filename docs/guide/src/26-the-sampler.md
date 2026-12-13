@@ -54,8 +54,8 @@ There is no waveform switch on this face: the machine has no oscillator to shape
 ![The sampler's LFO row](img/sampler-lfo.png)
 
 Two LFOs, four cells each, in the band the 303 spends on its performance keys: for each LFO, a **destination key**, a **`RATE`**
-dial, a **shape key** and a **`DEPTH`** dial. The two keys print what they are set to — `AMP`, `SINE` — and each explains itself on
-hover.
+dial, a **shape key** and a **`DEPTH`** dial. The two keys print what they are set to — `PITCH`, `SINE` on a machine nobody has
+routed — and each explains itself on hover.
 
 | Cell | What it is |
 |---|---|
@@ -67,7 +67,8 @@ hover.
 At full depth `PITCH` bends ±12 semitones, `CUTOFF` sweeps ±4 octaves, `AMP` swings the level by ±0.5 and `PAN` throws the voice
 across the image — which the mixer applies, because a device is mono ([`24-the-mixer`](24-the-mixer.md)). Both LFOs **run free**: they
 are not retriggered by a note, so a pad and its shimmer keep their own phases, and turning `RATE` moves the shape rather than
-restarting it. A key with a non-default choice is lit; both keys light their first entry when a patch arrives, which is the flat LFO.
+restarting it. A key is lit when it is off its first entry — `PITCH` for the destination, `SINE` for the shape — so a machine nobody has
+routed shows both keys dark, which is the flat LFO.
 
 Like `VOLUME`, both LFOs belong to the device and are saved with it. A patch pick does not touch them.
 
