@@ -22,7 +22,7 @@ A kit of real drums and percussion: every voice is a recording from the Versilia
 | file | voice | recording | source | licence |
 | --- | --- | --- | --- | --- |
 | `acoustic/KICK.wav` | KICK | Bass Drum 1, hard hit | <https://raw.githubusercontent.com/sgossner/vcsl/master/Membranophones/Struck%20Membranophones/Bass%20Drum%201/BDrumNew_hit_v5_rr1_Sum.wav> | CC0 (Versilian Community Sample Library) |
-| `acoustic/SNR.wav` | SNR | Snare Drum, Modern 1, stick hit | <https://raw.githubusercontent.com/sgossner/vcsl/master/Membranophones/Struck%20Membranophones/Snare%20Drum,%20Modern%201/Snare2_HitSN_v5_rr1_Mid.wav> | CC0 (Versilian Community Sample Library) |
+| `acoustic/SNR.wav` | SNR | Snare Drum, Modern 1, stick hit | <https://raw.githubusercontent.com/sgossner/vcsl/master/Membranophones/Struck%20Membranophones/Snare%20Drum%2C%20Modern%201/Snare2_HitSN_v5_rr1_Mid.wav> | CC0 (Versilian Community Sample Library) |
 | `acoustic/RIM.wav` | RIM | Tom 1, rim shot | <https://raw.githubusercontent.com/sgossner/vcsl/master/Membranophones/Struck%20Membranophones/Tom%201/TomH_rimS_v2_rr1_Mid.wav> | CC0 (Versilian Community Sample Library) |
 | `acoustic/CLAP.wav` | CLAP | Claps, single | <https://raw.githubusercontent.com/sgossner/vcsl/master/Idiophones/Struck%20Idiophones/Claps/Clap_rr1.wav> | CC0 (Versilian Community Sample Library) |
 | `acoustic/CHH.wav` | CHH | Hi-hat, closed | <https://raw.githubusercontent.com/sgossner/vcsl/master/Idiophones/Struck%20Idiophones/Hi-Hat%20Cymbal/HiHat_HitC_v2_rr1_Mid.wav> | CC0 (Versilian Community Sample Library) |
@@ -36,7 +36,7 @@ A kit of real drums and percussion: every voice is a recording from the Versilia
 | `acoustic/LCO.wav` | LCO | Conga, tumba (low), open tone | <https://raw.githubusercontent.com/sgossner/vcsl/master/Membranophones/Struck%20Membranophones/Conga/Tumba_HitN_v2_rr1_Sum.wav> | CC0 (Versilian Community Sample Library) |
 | `acoustic/HCO.wav` | HCO | Conga, quinto (high), open tone | <https://raw.githubusercontent.com/sgossner/vcsl/master/Membranophones/Struck%20Membranophones/Conga/Quinto_HitN_v2_rr1_Sum.wav> | CC0 (Versilian Community Sample Library) |
 | `acoustic/CLV.wav` | CLV | Claves 1, hit | <https://raw.githubusercontent.com/sgossner/vcsl/master/Idiophones/Struck%20Idiophones/Claves/Claves1_Hit_v2_rr1_Mid.wav> | CC0 (Versilian Community Sample Library) |
-| `acoustic/SHK.wav` | SHK | Small shaker, slap | <https://raw.githubusercontent.com/sgossner/vcsl/master/Idiophones/Struck%20Idiophones/Shaker,%20Small/Mid_Shaker_Slap_rr1.wav> | CC0 (Versilian Community Sample Library) |
+| `acoustic/SHK.wav` | SHK | Small shaker, slap | <https://raw.githubusercontent.com/sgossner/vcsl/master/Idiophones/Struck%20Idiophones/Shaker%2C%20Small/Mid_Shaker_Slap_rr1.wav> | CC0 (Versilian Community Sample Library) |
 
 ## `808`
 
@@ -59,7 +59,7 @@ A drum machine kit, long and dark. The kick, snare, hats and electro voices are 
 | `808/LCO.wav` | LCO | Conga, tumba (low), muted tone | <https://raw.githubusercontent.com/sgossner/vcsl/master/Membranophones/Struck%20Membranophones/Conga/Tumba_HitFM_v2_rr1_Sum.wav> | CC0 (Versilian Community Sample Library) |
 | `808/HCO.wav` | HCO | Conga, quinto (high), muted tone | <https://raw.githubusercontent.com/sgossner/vcsl/master/Membranophones/Struck%20Membranophones/Conga/Quinto_HitFM1_v2_rr1_Sum.wav> | CC0 (Versilian Community Sample Library) |
 | `808/CLV.wav` | CLV | Claves 2, hit | <https://raw.githubusercontent.com/sgossner/vcsl/master/Idiophones/Struck%20Idiophones/Claves/Claves2_Hit_v2_rr1_Mid.wav> | CC0 (Versilian Community Sample Library) |
-| `808/SHK.wav` | SHK | Large shaker, hit | <https://raw.githubusercontent.com/sgossner/vcsl/master/Idiophones/Struck%20Idiophones/Shaker,%20Large/LShaker_Hit_rr1_Mid.wav> | CC0 (Versilian Community Sample Library) |
+| `808/SHK.wav` | SHK | Large shaker, hit | <https://raw.githubusercontent.com/sgossner/vcsl/master/Idiophones/Struck%20Idiophones/Shaker%2C%20Large/LShaker_Hit_rr1_Mid.wav> | CC0 (Versilian Community Sample Library) |
 
 ## `909`
 
@@ -82,5 +82,47 @@ A drum machine kit, brighter and tighter than `808`. The kick, snare, hats and c
 | `909/LCO.wav` | LCO | Conga, tumba (low), open tone | <https://raw.githubusercontent.com/sgossner/vcsl/master/Membranophones/Struck%20Membranophones/Conga/Tumba_HitN_v3_rr1_Sum.wav> | CC0 (Versilian Community Sample Library) |
 | `909/HCO.wav` | HCO | Conga, open tone | <https://raw.githubusercontent.com/sgossner/vcsl/master/Membranophones/Struck%20Membranophones/Conga/Conga_HitN_v2_rr1_Sum.wav> | CC0 (Versilian Community Sample Library) |
 | `909/CLV.wav` | CLV | Claves, loud | <https://raw.githubusercontent.com/sgossner/vcsl/master/Idiophones/Struck%20Idiophones/Claves/Legacy/claves_ff.wav> | CC0 (Versilian Community Sample Library) |
-| `909/SHK.wav` | SHK | Large shaker, shake down | <https://raw.githubusercontent.com/sgossner/vcsl/master/Idiophones/Struck%20Idiophones/Shaker,%20Large/LShaker_Shake1D_rr2_Mid.wav> | CC0 (Versilian Community Sample Library) |
+| `909/SHK.wav` | SHK | Large shaker, shake down | <https://raw.githubusercontent.com/sgossner/vcsl/master/Idiophones/Struck%20Idiophones/Shaker%2C%20Large/LShaker_Shake1D_rr2_Mid.wav> | CC0 (Versilian Community Sample Library) |
+
+## The sampler's pool
+
+The sampler is a pitched machine: each file is one note of one instrument, and a patch maps several of them across the keyboard. Eight instruments and twenty-nine recordings — `organ`, `strings`, `flute`, `marimba`, `rhodes`, `koto`, `bass`, `glass` — and every pool name begins with its own.
+
+**A recording's root is measured from the file, not read off its name.** The libraries number their octaves differently — a VCSL `C4` is a piano's `C5` — and a wine glass sits 20 cents off equal temperament. A zone whose root is a semitone out is a machine out of tune in every key it answers, so `refresh.py` writes each root from a measurement of the recording and refuses one that does not repeat there, and the app's own tests refuse the same.
+
+| file | pool | recording | note | length | loop | source | licence |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `samples/organ-low.wav` | `organ-low` | pipe organ, open flute stop, soft | C3 | 2.49 s | yes | <https://raw.githubusercontent.com/sgossner/vcsl/master/Aerophones/Edge-blown%20Aerophones/Pipe%20Organ/Quiet/NT5_Man3Quiet_C2_rr1.wav> | CC0 (Versilian Community Sample Library) |
+| `samples/organ-high.wav` | `organ-high` | pipe organ, open flute stop, soft | C5 | 2.50 s | yes | <https://raw.githubusercontent.com/sgossner/vcsl/master/Aerophones/Edge-blown%20Aerophones/Pipe%20Organ/Quiet/NT5_Man3Quiet_C4_rr1.wav> | CC0 (Versilian Community Sample Library) |
+| `samples/organ-stab-low.wav` | `organ-stab-low` | pipe organ, open flute stop, loud | C3 | 1.40 s | no | <https://raw.githubusercontent.com/sgossner/vcsl/master/Aerophones/Edge-blown%20Aerophones/Pipe%20Organ/Loud/Rode_Man3Open_C2.wav> | CC0 (Versilian Community Sample Library) |
+| `samples/organ-stab-high.wav` | `organ-stab-high` | pipe organ, open flute stop, loud | C4 | 1.40 s | no | <https://raw.githubusercontent.com/sgossner/vcsl/master/Aerophones/Edge-blown%20Aerophones/Pipe%20Organ/Loud/Rode_Man3Open_C4.wav> | CC0 (Versilian Community Sample Library) |
+| `samples/strings-low.wav` | `strings-low` | bowed psaltery, long bow | C5 | 2.50 s | yes | <https://raw.githubusercontent.com/sgossner/vcsl/master/Chordophones/Zithers/Psaltery%2C%20Bowed%20and%20Plucked/LongBow/BowedPsaltery_C4_Main_LongBow_rr1.wav> | CC0 (Versilian Community Sample Library) |
+| `samples/strings-high.wav` | `strings-high` | bowed psaltery, long bow | C6 | 2.50 s | yes | <https://raw.githubusercontent.com/sgossner/vcsl/master/Chordophones/Zithers/Psaltery%2C%20Bowed%20and%20Plucked/LongBow/BowedPsaltery_C5_Main_LongBow_rr1.wav> | CC0 (Versilian Community Sample Library) |
+| `samples/strings-pluck-low.wav` | `strings-pluck-low` | bowed psaltery, plucked | C5 | 1.40 s | no | <https://raw.githubusercontent.com/sgossner/vcsl/master/Chordophones/Zithers/Psaltery%2C%20Bowed%20and%20Plucked/Pluck/BowedPsaltery_C4_Main_Pluck_rr1.wav> | CC0 (Versilian Community Sample Library) |
+| `samples/strings-pluck-high.wav` | `strings-pluck-high` | bowed psaltery, plucked | C6 | 1.40 s | no | <https://raw.githubusercontent.com/sgossner/vcsl/master/Chordophones/Zithers/Psaltery%2C%20Bowed%20and%20Plucked/Pluck/BowedPsaltery_C5_Main_Pluck_rr1.wav> | CC0 (Versilian Community Sample Library) |
+| `samples/flute-low.wav` | `flute-low` | baroque soprano recorder, sustained | C5 | 2.50 s | yes | <https://raw.githubusercontent.com/sgossner/vcsl/master/Aerophones/Edge-blown%20Aerophones/Baroque%20Soprano%20Recorder/Sustain/SopRecorder_Sus_C4_rr1_Main.wav> | CC0 (Versilian Community Sample Library) |
+| `samples/flute-high.wav` | `flute-high` | baroque soprano recorder, sustained | C6 | 2.50 s | yes | <https://raw.githubusercontent.com/sgossner/vcsl/master/Aerophones/Edge-blown%20Aerophones/Baroque%20Soprano%20Recorder/Sustain/SopRecorder_Sus_C5_rr1_Main.wav> | CC0 (Versilian Community Sample Library) |
+| `samples/marimba-soft-low.wav` | `marimba-soft-low` | marimba, soft mallet | F2 | 1.40 s | no | <https://raw.githubusercontent.com/sgossner/vcsl/master/Idiophones/Struck%20Idiophones/Marimba/Marimba_hit_Outrigger_F1_soft_01.wav> | CC0 (Versilian Community Sample Library) |
+| `samples/marimba-soft-mid.wav` | `marimba-soft-mid` | marimba, soft mallet | C5 | 1.40 s | no | <https://raw.githubusercontent.com/sgossner/vcsl/master/Idiophones/Struck%20Idiophones/Marimba/Marimba_hit_Outrigger_C4_soft_01.wav> | CC0 (Versilian Community Sample Library) |
+| `samples/marimba-soft-high.wav` | `marimba-soft-high` | marimba, soft mallet | B5 | 1.40 s | no | <https://raw.githubusercontent.com/sgossner/vcsl/master/Idiophones/Struck%20Idiophones/Marimba/Marimba_hit_Outrigger_B4_soft_01.wav> | CC0 (Versilian Community Sample Library) |
+| `samples/marimba-hard-low.wav` | `marimba-hard-low` | marimba, hard mallet | F2 | 1.40 s | no | <https://raw.githubusercontent.com/sgossner/vcsl/master/Idiophones/Struck%20Idiophones/Marimba/Marimba_hit_Outrigger_F1_loud_01.wav> | CC0 (Versilian Community Sample Library) |
+| `samples/marimba-hard-mid.wav` | `marimba-hard-mid` | marimba, hard mallet | C5 | 1.40 s | no | <https://raw.githubusercontent.com/sgossner/vcsl/master/Idiophones/Struck%20Idiophones/Marimba/Marimba_hit_Outrigger_C4_loud_01.wav> | CC0 (Versilian Community Sample Library) |
+| `samples/marimba-hard-high.wav` | `marimba-hard-high` | marimba, hard mallet | C7 | 1.40 s | no | <https://raw.githubusercontent.com/sgossner/vcsl/master/Idiophones/Struck%20Idiophones/Marimba/Marimba_hit_Outrigger_C6_loud_01.wav> | CC0 (Versilian Community Sample Library) |
+| `samples/rhodes-low.wav` | `rhodes-low` | TX81Z FM piano | C1 | 2.00 s | no | <https://raw.githubusercontent.com/sgossner/vcsl/master/Electrophones/TX81Z/FM%20Piano/FMPiano_C1_vl2.wav> | CC0 (Versilian Community Sample Library) |
+| `samples/rhodes-mid.wav` | `rhodes-mid` | TX81Z FM piano | C4 | 2.00 s | no | <https://raw.githubusercontent.com/sgossner/vcsl/master/Electrophones/TX81Z/FM%20Piano/FMPiano_C4_vl2.wav> | CC0 (Versilian Community Sample Library) |
+| `samples/rhodes-high.wav` | `rhodes-high` | TX81Z FM piano | C6 | 1.80 s | no | <https://raw.githubusercontent.com/sgossner/vcsl/master/Electrophones/TX81Z/FM%20Piano/FMPiano_C6_vl2.wav> | CC0 (Versilian Community Sample Library) |
+| `samples/koto-low.wav` | `koto-low` | dan tranh, plucked | B4 | 1.40 s | no | <https://raw.githubusercontent.com/sgossner/vcsl/master/Chordophones/Zithers/Dan%20Tranh/Normal/B3_ff_1.wav> | CC0 (Versilian Community Sample Library) |
+| `samples/koto-high.wav` | `koto-high` | dan tranh, plucked | B5 | 1.40 s | no | <https://raw.githubusercontent.com/sgossner/vcsl/master/Chordophones/Zithers/Dan%20Tranh/Normal/B4_ff_1.wav> | CC0 (Versilian Community Sample Library) |
+| `samples/koto-trem-low.wav` | `koto-trem-low` | dan tranh, tremolo | B3 | 1.80 s | no | <https://raw.githubusercontent.com/sgossner/vcsl/master/Chordophones/Zithers/Dan%20Tranh/Tremolo/B2_Trem_1.wav> | CC0 (Versilian Community Sample Library) |
+| `samples/koto-trem-high.wav` | `koto-trem-high` | dan tranh, tremolo | B5 | 1.80 s | no | <https://raw.githubusercontent.com/sgossner/vcsl/master/Chordophones/Zithers/Dan%20Tranh/Tremolo/B4_Trem_1.wav> | CC0 (Versilian Community Sample Library) |
+| `samples/bass-round.wav` | `bass-round` | electric bass, plucked | C2 | 1.60 s | no | <https://raw.githubusercontent.com/smpldsnds/sonic-pi-samples/main/samples/bass_woodsy_c.ogg> | CC0 (Sonic Pi's sample set) |
+| `samples/bass-deep.wav` | `bass-deep` | electric bass, thick | C2 | 1.60 s | no | <https://raw.githubusercontent.com/smpldsnds/sonic-pi-samples/main/samples/bass_thick_c.ogg> | CC0 (Sonic Pi's sample set) |
+| `samples/glass-bell-low.wav` | `glass-bell-low` | a wine glass, struck | D#5 | 1.40 s | no | <https://raw.githubusercontent.com/sgossner/vcsl/master/Idiophones/Friction%20Idiophones/Wine%20Glasses/Releases/Fast/glass1_D%234_Fast_1_Decay.wav> | CC0 (Versilian Community Sample Library) |
+| `samples/glass-bell-high.wav` | `glass-bell-high` | a wine glass, struck | D6 | 1.32 s | no | <https://raw.githubusercontent.com/sgossner/vcsl/master/Idiophones/Friction%20Idiophones/Wine%20Glasses/Releases/Fast/glass4_D5_Fast_1_Decay.wav> | CC0 (Versilian Community Sample Library) |
+| `samples/glass-wash-low.wav` | `glass-wash-low` | a wine glass, rubbed | F#5 | 2.50 s | yes | <https://raw.githubusercontent.com/sgossner/vcsl/master/Idiophones/Friction%20Idiophones/Wine%20Glasses/Sustains/Slow/glass2_F%234_Slow_1_Main.wav> | CC0 (Versilian Community Sample Library) |
+| `samples/glass-wash-high.wav` | `glass-wash-high` | a wine glass, rubbed | D6 | 2.50 s | yes | <https://raw.githubusercontent.com/sgossner/vcsl/master/Idiophones/Friction%20Idiophones/Wine%20Glasses/Sustains/Slow/glass4_D5_Slow_2_Main.wav> | CC0 (Versilian Community Sample Library) |
+
+## What was done to them
+
+Each file was decoded, folded to one channel, and resampled to 48 kHz, at one velocity. A struck recording keeps its attack, is trimmed to at most three seconds, and fades over its last 10 ms. A sustained one — the pads and the glass — skips its attack and is cut from a rising zero crossing to another, an integer number of the recording's own periods apart. Its last 10 ms are then blended with the material that precedes the cut, so the wrap back to the first sample continues the wave instead of stepping off it: a loop region is not saved with a sample, so the whole file is the loop. Both are peak-normalised to 0.89. Nothing else: no EQ, no compression, no pitch shift. What makes one of the sixteen patches sound like itself is the tone section's settings, which are the same tone section a 303 has.
 

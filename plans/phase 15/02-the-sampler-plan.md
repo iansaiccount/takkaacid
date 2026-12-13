@@ -690,6 +690,55 @@ fn the_sixteen_are_named_and_distinct() { /* names are ASCII, distinct, and the 
   - **The book has not moved yet and must move before this is pushed.** This task is the first player-visible change of the
     phase: the sampler's page, its pictures and `check.sh`'s pins are Task 9's, in this same branch, and the PR must not open
     without them (`AGENTS.md`, *Documentation*).
+- **Task 8 — the pool and the sixteen patches. Done.** `sampler_patches.rs` carries a pool of **eight instruments in 29 recordings**
+  and **sixteen patches**, each with its own zones and launch tone; `kits/samples/` holds the files, `kits/refresh.py` fetches,
+  measures, shapes and generates the page, and `kits/CREDITS.md` gains both halves of the sampler's story (the table of 29
+  recordings with a measured note each, and what was done to them). Tests: `tests/sampler_patches.rs`, six of them — the sixteen are
+  named, uppercased ASCII, distinct, and the first is `SAMPLER INIT`; every patch's sorted zones are contiguous from 0 to 127, each
+  zone's level is in range and its root's note falls inside its own range; every bundled sample decodes and peaks above -40 dBFS; the
+  pool is under six megabytes with no file longer than three seconds; **every zone's file repeats at the root its zone plays it at**;
+  and a looped file's seam is a wave and not a step. `kits/samples/init.wav`, the placeholder this plan's Task 5 ruling owned, is
+  deleted. Rulings, with their costs:
+  - **The pool is twenty-nine recordings, not eight files.** The Interfaces block said `POOL: [PoolEntry; 8]`; a multisample needs
+    one recording per register because a zone's root must be the recording's *own* fundamental — one file cannot honestly serve three
+    roots. The design's "pool of eight" survives as eight **instruments**, which is the prefix of each pool name, and the test derives
+    the eight from those prefixes rather than listing them again. Cost: a reader of the Interfaces block finds a longer table, and
+    "eight" is a count of instruments rather than of files.
+  - **The two choir patches became `ORGAN PAD` and `ORGAN STAB` — a player-visible change, and the one ruling here that needs the
+    player's word.** Sonic Pi's only choir recording (`ambi_choir`) is a chord, not a note: its strongest partial is 638 Hz with a
+    separate 278 Hz series beside it, so it has no single fundamental and cannot root a pitched zone. Neither collection holds a
+    monophonic choir. VCSL's pipe organ open-flute stop is the closest sustained pad, so both patches ship over it, under names that
+    match what a player hears. Cost if wrong: two of the design's sixteen names differ (`CHOIR AHH`/`CHOIR STAB`) — one row each in
+    the table and one line in the book change them back, and the pool would need a recording that does not exist in either CC0
+    collection.
+  - **`KOTO TREM` is the recording's own tremolo, not an LFO.** The design's parenthetical said "(LFO on amp)", but an LFO belongs to
+    the *machine* — a pick deliberately leaves both LFOs alone — so a patch cannot carry one. VCSL's Dan Tranh tremolo files make the
+    patch's character part of its sound, which is what a factory patch should be. Cost: the design's parenthetical is not what ships.
+  - **GLASS BELL and GLASS WASH are wine glasses, not a glockenspiel.** A glockenspiel bar is inharmonic: its autocorrelation at the
+    nominal fundamental measured -0.36 to 0.30 across the files, so it cannot satisfy "a zone's root is the recording's fundamental"
+    without a hand-kept exemption — exactly the kind of exception the pitch test exists to refuse. A wine glass is almost a sine
+    (correlation 1.00), and VCSL has both struck (its `Releases`) and rubbed (its `Sustains`) takes. Cost: two recordings re-sourced;
+    the bell is struck glass rather than a mallet on a bar.
+  - **The loop seam takes a crossfade, not only a zero crossing.** `Zone.looped` wraps the whole file, so Task 3's ruling asked for a
+    cut at a zero crossing; the test found that a crossing alone still steps 11% of peak at the wrap, because the recording's bow
+    noise is not periodic. `refresh.py` now blends the last 10 ms with the material that *precedes* the cut — the material that leads
+    into the first sample — so the wrap continues the wave. Cost: one more constant and a loop 10 ms shorter than it asks for.
+  - **The loop test measures the wave, not zero.** "Both ends near zero" is not the property: at 1046 Hz a wave at 48 kHz moves a
+    tenth of its own peak between two samples, so the first sample after a rising crossing is legitimately 8.6% of peak. The test
+    measures each end against the file's own RMS sample step instead, which fails a cut through the slope and passes a cut at a
+    crossing. Cost: a reader expecting a "near zero" test finds a slope test, and its threshold is derived from the file rather than
+    a number.
+  - **Mutation checks, both restored (backups, not `git checkout` — see the ledger):** a zone root moved a fifth (260.74 → 390.00)
+    fails `every_zone_root_is_the_recordings_own_pitch`; a one-key gap (`key_high: 41` → `40`) fails
+    `every_patch_covers_the_keyboard_without_a_gap`. Both were reverted and the suite re-run green.
+  - **A tooling trap that cost a rewrite:** `git checkout -- <file>` on a file that is *uncommitted* restores HEAD, not the working
+    tree, so it destroyed the new table once mid-mutation. Later mutations were applied and reverted with `cp` backups. Recorded in
+    the ledger; the plan's own "two traps" list is the right place for it, and Task 9's session may want it there.
+  - The pool is **4.9 MiB of the six-megabyte budget**; `cargo test --workspace` is 98 suites, clippy `-D warnings` and `cargo fmt
+    --check` clean, `./docs/guide/check.sh` → `guide: ok`.
+- **Resume at Task 9 — the book.** The sampler is now player-visible *and* its sounds are real, so every page of Task 9 may describe
+  them: the sixteen names are in `sampler_patches::PATCHES`, their characters are the `launch` tones beside them, and `CREDITS.md`
+  names what each recording actually is (which is where the book can point a reader who asks "is that really a koto?").
 - **Tooling confirmed, so no round is spent re-discovering it:** `cargo`, `git`, `sed`, `pkill`, `curl`, `python3`, `graphify`,
   `mdbook`, `Xvfb`, `xdotool`, `import`, `identify`, `ffmpeg`, and the superpowers scripts run by path all pass the shell gate.
   `bash <script>` is refused, but running the script by its own path is not, which is how `task-start`, `task-done` and

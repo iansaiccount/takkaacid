@@ -3,6 +3,9 @@
 //! A patch is **code**, for the same reason a factory kit is: its samples are `include_bytes!`, so a bundled patch costs no
 //! file handling, and a saved song can name one without carrying it. [`SampleSource`] is the seam the next phase uses for the
 //! player's own WAVs — `Bundled` here, `File` there — resolved by [`compile`] either way, always off the audio path.
+//!
+//! The pool and the patches are *data*, and `kits/refresh.py` beside them is the tool that made the data: it fetched each
+//! recording, folded it to one channel, measured its fundamental, cut it, and generated the credits page from the same table.
 
 use std::sync::{Arc, Mutex};
 
@@ -13,23 +16,141 @@ use crate::wav;
 
 /// One recording in the pool: the name a zone asks for, and the bytes the binary carries.
 pub struct PoolEntry {
-    /// The pool name a [`SampleSource::Bundled`] names. Not a word a player reads: the *patch* has the name a player picks by.
+    /// The pool name a [`SampleSource::Bundled`] names — `<instrument>-<register>`, never a word a player reads. The
+    /// *patch* has the name a player picks by.
     pub name: &'static str,
     pub bytes: &'static [u8],
 }
 
-/// The name of the one recording this build carries — see [`POOL`] for why there is one.
-const INIT_SAMPLE: &str = "init";
-
-/// The recordings that ship.
+/// The recordings that ship: one note of one instrument each.
 ///
-/// **One entry, and it is a placeholder.** The file beside this table is a synthesised 110 Hz tone, not a pooled sample: a
-/// sampler needs *something* to play before Task 8 of this phase fetches the real pool, and a generated tone is cheaper than
-/// an early fetch. Task 8 replaces both this table and that file; until it does, nothing in the book describes its sound.
-pub const POOL: [PoolEntry; 1] = [PoolEntry {
-    name: INIT_SAMPLE,
-    bytes: include_bytes!("../kits/samples/init.wav"),
-}];
+/// Eight instruments, and one recording per register, because a pitched machine that stretches one file across the
+/// keyboard is a Mellotron and not a multisample. The instrument an entry belongs to is the part of its name before the
+/// first `-`, so the eight are *derived* from these names rather than listed a second time — `tests/sampler_patches.rs`
+/// counts them that way.
+///
+/// Every root below is the recording's **own fundamental**, measured from the file when it was shaped, not the note the
+/// filename claims: the two libraries number their octaves differently, and a wine glass sits 20 cents off equal
+/// temperament. A root a fifth out is a machine out of tune in every key it answers, which is why the app's own test
+/// re-measures the period of each file at the root its zones play it at.
+pub const POOL: [PoolEntry; 29] = [
+    PoolEntry {
+        name: "organ-low",
+        bytes: include_bytes!("../kits/samples/organ-low.wav"),
+    },
+    PoolEntry {
+        name: "organ-high",
+        bytes: include_bytes!("../kits/samples/organ-high.wav"),
+    },
+    PoolEntry {
+        name: "organ-stab-low",
+        bytes: include_bytes!("../kits/samples/organ-stab-low.wav"),
+    },
+    PoolEntry {
+        name: "organ-stab-high",
+        bytes: include_bytes!("../kits/samples/organ-stab-high.wav"),
+    },
+    PoolEntry {
+        name: "strings-low",
+        bytes: include_bytes!("../kits/samples/strings-low.wav"),
+    },
+    PoolEntry {
+        name: "strings-high",
+        bytes: include_bytes!("../kits/samples/strings-high.wav"),
+    },
+    PoolEntry {
+        name: "strings-pluck-low",
+        bytes: include_bytes!("../kits/samples/strings-pluck-low.wav"),
+    },
+    PoolEntry {
+        name: "strings-pluck-high",
+        bytes: include_bytes!("../kits/samples/strings-pluck-high.wav"),
+    },
+    PoolEntry {
+        name: "flute-low",
+        bytes: include_bytes!("../kits/samples/flute-low.wav"),
+    },
+    PoolEntry {
+        name: "flute-high",
+        bytes: include_bytes!("../kits/samples/flute-high.wav"),
+    },
+    PoolEntry {
+        name: "marimba-soft-low",
+        bytes: include_bytes!("../kits/samples/marimba-soft-low.wav"),
+    },
+    PoolEntry {
+        name: "marimba-soft-mid",
+        bytes: include_bytes!("../kits/samples/marimba-soft-mid.wav"),
+    },
+    PoolEntry {
+        name: "marimba-soft-high",
+        bytes: include_bytes!("../kits/samples/marimba-soft-high.wav"),
+    },
+    PoolEntry {
+        name: "marimba-hard-low",
+        bytes: include_bytes!("../kits/samples/marimba-hard-low.wav"),
+    },
+    PoolEntry {
+        name: "marimba-hard-mid",
+        bytes: include_bytes!("../kits/samples/marimba-hard-mid.wav"),
+    },
+    PoolEntry {
+        name: "marimba-hard-high",
+        bytes: include_bytes!("../kits/samples/marimba-hard-high.wav"),
+    },
+    PoolEntry {
+        name: "rhodes-low",
+        bytes: include_bytes!("../kits/samples/rhodes-low.wav"),
+    },
+    PoolEntry {
+        name: "rhodes-mid",
+        bytes: include_bytes!("../kits/samples/rhodes-mid.wav"),
+    },
+    PoolEntry {
+        name: "rhodes-high",
+        bytes: include_bytes!("../kits/samples/rhodes-high.wav"),
+    },
+    PoolEntry {
+        name: "koto-low",
+        bytes: include_bytes!("../kits/samples/koto-low.wav"),
+    },
+    PoolEntry {
+        name: "koto-high",
+        bytes: include_bytes!("../kits/samples/koto-high.wav"),
+    },
+    PoolEntry {
+        name: "koto-trem-low",
+        bytes: include_bytes!("../kits/samples/koto-trem-low.wav"),
+    },
+    PoolEntry {
+        name: "koto-trem-high",
+        bytes: include_bytes!("../kits/samples/koto-trem-high.wav"),
+    },
+    PoolEntry {
+        name: "bass-round",
+        bytes: include_bytes!("../kits/samples/bass-round.wav"),
+    },
+    PoolEntry {
+        name: "bass-deep",
+        bytes: include_bytes!("../kits/samples/bass-deep.wav"),
+    },
+    PoolEntry {
+        name: "glass-bell-low",
+        bytes: include_bytes!("../kits/samples/glass-bell-low.wav"),
+    },
+    PoolEntry {
+        name: "glass-bell-high",
+        bytes: include_bytes!("../kits/samples/glass-bell-high.wav"),
+    },
+    PoolEntry {
+        name: "glass-wash-low",
+        bytes: include_bytes!("../kits/samples/glass-wash-low.wav"),
+    },
+    PoolEntry {
+        name: "glass-wash-high",
+        bytes: include_bytes!("../kits/samples/glass-wash-high.wav"),
+    },
+];
 
 /// Where a zone's recording comes from.
 ///
@@ -59,27 +180,541 @@ pub struct PatchSpec {
     pub launch: Tone,
 }
 
-/// The patch a sampler opens on: one recording over the whole keyboard.
+/// The patch a sampler opens on, and the one a session that names no patch opens on.
 ///
-/// The sixteen real patches arrive in Task 8; this one exists so the machine sounds the block it is added, which is what the
-/// review's "a freshly added sampler is silent" is about.
+/// The electric piano, on the 303's own launch tone: the most ordinary of the sixteen, so a device added to a rack sounds
+/// like an instrument before a player has chosen anything.
 pub const INIT: PatchSpec = PatchSpec {
     name: "SAMPLER INIT",
-    zones: &[ZoneSpec {
-        sample: SampleSource::Bundled(INIT_SAMPLE),
-        // The placeholder's own fundamental, so the machine is in tune across the keyboard instead of stretched.
-        root_hz: 110.0,
-        key_low: 0,
-        key_high: 127,
-        level: 1.0,
-        // Struck, not sustained: a tone with a decay in it lets its recording run out, which is what the file is.
-        looped: false,
-    }],
+    zones: &[
+        ZoneSpec {
+            sample: SampleSource::Bundled("rhodes-low"),
+            root_hz: 32.23,
+            key_low: 0,
+            key_high: 41,
+            level: 1.0,
+            looped: false,
+        },
+        ZoneSpec {
+            sample: SampleSource::Bundled("rhodes-mid"),
+            root_hz: 260.74,
+            key_low: 42,
+            key_high: 71,
+            level: 1.0,
+            looped: false,
+        },
+        ZoneSpec {
+            sample: SampleSource::Bundled("rhodes-high"),
+            root_hz: 1045.90,
+            key_low: 72,
+            key_high: 127,
+            level: 1.0,
+            looped: false,
+        },
+    ],
     launch: Tone::LAUNCH,
 };
 
-/// Every patch that ships, in the order the patch card offers them: one today, the sixteen in Task 8.
-pub const PATCHES: [PatchSpec; 1] = [INIT];
+/// A held pad from the organ's soft open-flute stop: the slow, breathy bed, looped so a chord outlasts its file.
+pub const ORGAN_PAD: PatchSpec = PatchSpec {
+    name: "ORGAN PAD",
+    zones: &[
+        ZoneSpec {
+            sample: SampleSource::Bundled("organ-low"),
+            root_hz: 131.84,
+            key_low: 0,
+            key_high: 59,
+            level: 1.0,
+            looped: true,
+        },
+        ZoneSpec {
+            sample: SampleSource::Bundled("organ-high"),
+            root_hz: 521.48,
+            key_low: 60,
+            key_high: 127,
+            level: 1.0,
+            looped: true,
+        },
+    ],
+    launch: Tone {
+        tuning: 0.5,
+        cutoff: 0.5,
+        resonance: 0.25,
+        env_mod: 0.15,
+        decay: 0.8,
+        accent: 0.2,
+    },
+};
+
+/// The same stop struck: the loud recording, a fast decay, and enough `ENV MOD` to bite.
+pub const ORGAN_STAB: PatchSpec = PatchSpec {
+    name: "ORGAN STAB",
+    zones: &[
+        ZoneSpec {
+            sample: SampleSource::Bundled("organ-stab-low"),
+            root_hz: 131.10,
+            key_low: 0,
+            key_high: 53,
+            level: 1.0,
+            looped: false,
+        },
+        ZoneSpec {
+            sample: SampleSource::Bundled("organ-stab-high"),
+            root_hz: 261.47,
+            key_low: 54,
+            key_high: 127,
+            level: 1.0,
+            looped: false,
+        },
+    ],
+    launch: Tone {
+        tuning: 0.5,
+        cutoff: 0.68,
+        resonance: 0.4,
+        env_mod: 0.6,
+        decay: 0.3,
+        accent: 0.55,
+    },
+};
+
+/// Bowed psaltery, held: the ensemble bed. Two registers, an octave apart, so the top of the keyboard is a stretched string
+/// rather than a stretched tape.
+pub const STRING_BED: PatchSpec = PatchSpec {
+    name: "STRING BED",
+    zones: &[
+        ZoneSpec {
+            sample: SampleSource::Bundled("strings-low"),
+            root_hz: 524.41,
+            key_low: 0,
+            key_high: 77,
+            level: 1.0,
+            looped: true,
+        },
+        ZoneSpec {
+            sample: SampleSource::Bundled("strings-high"),
+            root_hz: 1045.90,
+            key_low: 78,
+            key_high: 127,
+            level: 1.0,
+            looped: true,
+        },
+    ],
+    launch: Tone {
+        tuning: 0.5,
+        cutoff: 0.45,
+        resonance: 0.2,
+        env_mod: 0.12,
+        decay: 0.85,
+        accent: 0.15,
+    },
+};
+
+/// The same instrument plucked: short, and the filter envelope does the pluck.
+pub const STRING_PIZZ: PatchSpec = PatchSpec {
+    name: "STRING PIZZ",
+    zones: &[
+        ZoneSpec {
+            sample: SampleSource::Bundled("strings-pluck-low"),
+            root_hz: 523.44,
+            key_low: 0,
+            key_high: 77,
+            level: 1.0,
+            looped: false,
+        },
+        ZoneSpec {
+            sample: SampleSource::Bundled("strings-pluck-high"),
+            root_hz: 1045.90,
+            key_low: 78,
+            key_high: 127,
+            level: 1.0,
+            looped: false,
+        },
+    ],
+    launch: Tone {
+        tuning: 0.5,
+        cutoff: 0.62,
+        resonance: 0.35,
+        env_mod: 0.55,
+        decay: 0.35,
+        accent: 0.45,
+    },
+};
+
+/// A recorder's sustained note: the solo voice, looped, with the resonance low so it stays breath rather than buzz.
+pub const FLUTE_SOLO: PatchSpec = PatchSpec {
+    name: "FLUTE SOLO",
+    zones: &[
+        ZoneSpec {
+            sample: SampleSource::Bundled("flute-low"),
+            root_hz: 524.41,
+            key_low: 0,
+            key_high: 77,
+            level: 1.0,
+            looped: true,
+        },
+        ZoneSpec {
+            sample: SampleSource::Bundled("flute-high"),
+            root_hz: 1045.90,
+            key_low: 78,
+            key_high: 127,
+            level: 1.0,
+            looped: true,
+        },
+    ],
+    launch: Tone {
+        tuning: 0.5,
+        cutoff: 0.58,
+        resonance: 0.15,
+        env_mod: 0.3,
+        decay: 0.8,
+        accent: 0.25,
+    },
+};
+
+/// Marimba, soft mallet, three registers: `DECAY` is most of this patch's character.
+pub const MARIMBA_SOFT: PatchSpec = PatchSpec {
+    name: "MARIMBA SOFT",
+    zones: &[
+        ZoneSpec {
+            sample: SampleSource::Bundled("marimba-soft-low"),
+            root_hz: 87.89,
+            key_low: 0,
+            key_high: 55,
+            level: 1.0,
+            looped: false,
+        },
+        ZoneSpec {
+            sample: SampleSource::Bundled("marimba-soft-mid"),
+            root_hz: 524.41,
+            key_low: 56,
+            key_high: 77,
+            level: 1.0,
+            looped: false,
+        },
+        ZoneSpec {
+            sample: SampleSource::Bundled("marimba-soft-high"),
+            root_hz: 987.30,
+            key_low: 78,
+            key_high: 127,
+            level: 1.0,
+            looped: false,
+        },
+    ],
+    launch: Tone {
+        tuning: 0.5,
+        cutoff: 0.5,
+        resonance: 0.2,
+        env_mod: 0.3,
+        decay: 0.45,
+        accent: 0.3,
+    },
+};
+
+/// Marimba, hard mallet: the loud recordings, a brighter filter and more of everything.
+pub const MARIMBA_HARD: PatchSpec = PatchSpec {
+    name: "MARIMBA HARD",
+    zones: &[
+        ZoneSpec {
+            sample: SampleSource::Bundled("marimba-hard-low"),
+            root_hz: 87.89,
+            key_low: 0,
+            key_high: 55,
+            level: 1.0,
+            looped: false,
+        },
+        ZoneSpec {
+            sample: SampleSource::Bundled("marimba-hard-mid"),
+            root_hz: 524.41,
+            key_low: 56,
+            key_high: 77,
+            level: 1.0,
+            looped: false,
+        },
+        ZoneSpec {
+            sample: SampleSource::Bundled("marimba-hard-high"),
+            root_hz: 2091.80,
+            key_low: 78,
+            key_high: 127,
+            level: 1.0,
+            looped: false,
+        },
+    ],
+    launch: Tone {
+        tuning: 0.5,
+        cutoff: 0.75,
+        resonance: 0.35,
+        env_mod: 0.7,
+        decay: 0.5,
+        accent: 0.6,
+    },
+};
+
+/// The electric piano with the filter open: glassy, and the patch `CUTOFF` and the LFO like most.
+pub const RHODES_GLASS: PatchSpec = PatchSpec {
+    name: "RHODES GLASS",
+    zones: &[
+        ZoneSpec {
+            sample: SampleSource::Bundled("rhodes-low"),
+            root_hz: 32.23,
+            key_low: 0,
+            key_high: 41,
+            level: 1.0,
+            looped: false,
+        },
+        ZoneSpec {
+            sample: SampleSource::Bundled("rhodes-mid"),
+            root_hz: 260.74,
+            key_low: 42,
+            key_high: 71,
+            level: 1.0,
+            looped: false,
+        },
+        ZoneSpec {
+            sample: SampleSource::Bundled("rhodes-high"),
+            root_hz: 1045.90,
+            key_low: 72,
+            key_high: 127,
+            level: 1.0,
+            looped: false,
+        },
+    ],
+    launch: Tone {
+        tuning: 0.5,
+        cutoff: 0.82,
+        resonance: 0.22,
+        env_mod: 0.4,
+        decay: 0.7,
+        accent: 0.35,
+    },
+};
+
+/// The same piano pushed through a closed, resonant filter: a dirty electric piano, the 303's filter doing the work.
+pub const RHODES_DIRT: PatchSpec = PatchSpec {
+    name: "RHODES DIRT",
+    zones: &[
+        ZoneSpec {
+            sample: SampleSource::Bundled("rhodes-low"),
+            root_hz: 32.23,
+            key_low: 0,
+            key_high: 41,
+            level: 1.0,
+            looped: false,
+        },
+        ZoneSpec {
+            sample: SampleSource::Bundled("rhodes-mid"),
+            root_hz: 260.74,
+            key_low: 42,
+            key_high: 71,
+            level: 1.0,
+            looped: false,
+        },
+        ZoneSpec {
+            sample: SampleSource::Bundled("rhodes-high"),
+            root_hz: 1045.90,
+            key_low: 72,
+            key_high: 127,
+            level: 1.0,
+            looped: false,
+        },
+    ],
+    launch: Tone {
+        tuning: 0.5,
+        cutoff: 0.32,
+        resonance: 0.72,
+        env_mod: 0.75,
+        decay: 0.6,
+        accent: 0.7,
+    },
+};
+
+/// A plucked zither, dying: `DECAY` and `ACCENT` own this patch.
+pub const KOTO_PLUCK: PatchSpec = PatchSpec {
+    name: "KOTO PLUCK",
+    zones: &[
+        ZoneSpec {
+            sample: SampleSource::Bundled("koto-low"),
+            root_hz: 486.33,
+            key_low: 0,
+            key_high: 76,
+            level: 1.0,
+            looped: false,
+        },
+        ZoneSpec {
+            sample: SampleSource::Bundled("koto-high"),
+            root_hz: 987.30,
+            key_low: 77,
+            key_high: 127,
+            level: 1.0,
+            looped: false,
+        },
+    ],
+    launch: Tone {
+        tuning: 0.5,
+        cutoff: 0.65,
+        resonance: 0.3,
+        env_mod: 0.5,
+        decay: 0.45,
+        accent: 0.5,
+    },
+};
+
+/// The same zither's tremolo, recorded — not an LFO, because an LFO belongs to the machine and this belongs to the sound.
+pub const KOTO_TREM: PatchSpec = PatchSpec {
+    name: "KOTO TREM",
+    zones: &[
+        ZoneSpec {
+            sample: SampleSource::Bundled("koto-trem-low"),
+            root_hz: 246.09,
+            key_low: 0,
+            key_high: 70,
+            level: 1.0,
+            looped: false,
+        },
+        ZoneSpec {
+            sample: SampleSource::Bundled("koto-trem-high"),
+            root_hz: 984.38,
+            key_low: 71,
+            key_high: 127,
+            level: 1.0,
+            looped: false,
+        },
+    ],
+    launch: Tone {
+        tuning: 0.5,
+        cutoff: 0.55,
+        resonance: 0.4,
+        env_mod: 0.35,
+        decay: 0.75,
+        accent: 0.3,
+    },
+};
+
+/// A plucked electric bass: the sampler under a 303 line.
+pub const BASS_FINGER: PatchSpec = PatchSpec {
+    name: "BASS FINGER",
+    zones: &[ZoneSpec {
+        sample: SampleSource::Bundled("bass-round"),
+        root_hz: 64.45,
+        key_low: 0,
+        key_high: 127,
+        level: 1.0,
+        looped: false,
+    }],
+    launch: Tone {
+        tuning: 0.5,
+        cutoff: 0.4,
+        resonance: 0.35,
+        env_mod: 0.55,
+        decay: 0.4,
+        accent: 0.45,
+    },
+};
+
+/// The thick electric bass with the filter almost shut: a sub, for a 303 line to sit on.
+pub const BASS_SUB: PatchSpec = PatchSpec {
+    name: "BASS SUB",
+    zones: &[ZoneSpec {
+        sample: SampleSource::Bundled("bass-deep"),
+        root_hz: 64.45,
+        key_low: 0,
+        key_high: 127,
+        level: 1.0,
+        looped: false,
+    }],
+    launch: Tone {
+        tuning: 0.5,
+        cutoff: 0.22,
+        resonance: 0.2,
+        env_mod: 0.3,
+        decay: 0.8,
+        accent: 0.2,
+    },
+};
+
+/// A struck wine glass: a bell, two registers, and the brightest patch in the box.
+pub const GLASS_BELL: PatchSpec = PatchSpec {
+    name: "GLASS BELL",
+    zones: &[
+        ZoneSpec {
+            sample: SampleSource::Bundled("glass-bell-low"),
+            root_hz: 629.88,
+            key_low: 0,
+            key_high: 79,
+            level: 1.0,
+            looped: false,
+        },
+        ZoneSpec {
+            sample: SampleSource::Bundled("glass-bell-high"),
+            root_hz: 1180.66,
+            key_low: 80,
+            key_high: 127,
+            level: 1.0,
+            looped: false,
+        },
+    ],
+    launch: Tone {
+        tuning: 0.5,
+        cutoff: 0.85,
+        resonance: 0.3,
+        env_mod: 0.45,
+        decay: 0.55,
+        accent: 0.4,
+    },
+};
+
+/// A wine glass rubbed into a sustained ring, looped: the patch a `CUTOFF` LFO is for.
+pub const GLASS_WASH: PatchSpec = PatchSpec {
+    name: "GLASS WASH",
+    zones: &[
+        ZoneSpec {
+            sample: SampleSource::Bundled("glass-wash-low"),
+            root_hz: 735.35,
+            key_low: 0,
+            key_high: 81,
+            level: 1.0,
+            looped: true,
+        },
+        ZoneSpec {
+            sample: SampleSource::Bundled("glass-wash-high"),
+            root_hz: 1177.73,
+            key_low: 82,
+            key_high: 127,
+            level: 1.0,
+            looped: true,
+        },
+    ],
+    launch: Tone {
+        tuning: 0.5,
+        cutoff: 0.7,
+        resonance: 0.5,
+        env_mod: 0.2,
+        decay: 0.85,
+        accent: 0.15,
+    },
+};
+
+/// Every patch that ships, in the order the patch card offers them.
+///
+/// Sixteen, and the first is the one a fresh device opens on: a patch box is the machine's first journey, so it is a list a
+/// player reads rather than a set a loader happens to find.
+pub const PATCHES: [PatchSpec; 16] = [
+    INIT,
+    ORGAN_PAD,
+    ORGAN_STAB,
+    STRING_BED,
+    STRING_PIZZ,
+    FLUTE_SOLO,
+    MARIMBA_SOFT,
+    MARIMBA_HARD,
+    RHODES_GLASS,
+    RHODES_DIRT,
+    KOTO_PLUCK,
+    KOTO_TREM,
+    BASS_FINGER,
+    BASS_SUB,
+    GLASS_BELL,
+    GLASS_WASH,
+];
 
 /// The pool decoded at `rate`, and the rate it was decoded at.
 ///
