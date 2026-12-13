@@ -1,0 +1,156 @@
+//! The two measurements an import makes of a file the player brought in.
+//!
+//! A root and a loop are both claims about a recording, and both are made once, when the file lands — never on the audio
+//! path. The estimator is `acid_core::analysis::dominant_hz`, the crate's own; this module adds the windowing a *file*
+//! needs and the one question a buffer never asks.
+
+use acid_core::analysis::dominant_hz;
+
+/// The window a root is measured over: `dominant_hz`'s own ceiling, and long enough for a 40 Hz note to hold three
+/// periods.
+const WINDOW: usize = 4096;
+
+/// How much of a file's opening a root is not measured in: an attack transient is a different sound from the note.
+const SKIP_ATTACK: f32 = 0.15;
+
+/// The frequency a file is sounding, or `None` when it has no honest one.
+///
+/// `dominant_hz` reads its first 4096 samples. For a rendered buffer that is the note; for a file it can be the silence
+/// before a bow bites, so the window here is the **loudest** one — the note is measured in its body, not its attack.
+///
+/// **The ceiling is the estimator's, and it is real.** Above roughly 3 kHz the sub-octave guard reports an octave low, so
+/// a file whose fundamental sits up there is rooted a twelfth of the keyboard down. The pool's own top register is
+/// 2091.80 Hz and all 29 recordings are inside the range that works; `EAR_TESTING.md` carries the trip, because a file
+/// that plays an octave low is a file that was measured above the guard's reach.
+pub fn root_of(samples: &[f32], rate: f32) -> Option<f32> {
+    if samples.len() < WINDOW {
+        return None;
+    }
+    // The loudest window *past the attack*, because the attack is not the note: a struck bar's transient puts its fourth
+    // partial on top and reads six semitones high or worse, while a window later in the body is where the fundamental is
+    // the thing that rings.
+    let past = (SKIP_ATTACK * rate) as usize;
+    let floor = past.min(samples.len() - WINDOW);
+    let start = loudest_window(samples, WINDOW, floor);
+    let hz = dominant_hz(&samples[start..start + WINDOW], rate);
+    (hz.is_finite() && hz > 0.0).then_some(hz)
+}
+
+/// Whether a file is still sounding when it ends — the one question a loop turns on.
+///
+/// The tail is the last 20 ms, measured against the file's own peak: a pluck that has decayed to silence answers false
+/// and plays out, a pad or a held note answers true and is cut into a loop. Silent files answer false.
+pub fn tail_is_sounding(samples: &[f32], rate: f32) -> bool {
+    let tail = (0.020 * rate) as usize;
+    if samples.len() <= tail.max(1) {
+        return false;
+    }
+    let peak = samples
+        .iter()
+        .fold(0.0_f32, |worst, value| worst.max(value.abs()));
+    if peak <= 0.0 {
+        return false;
+    }
+    let end = &samples[samples.len() - tail..];
+    let energy = end.iter().map(|value| value * value).sum::<f32>() / tail as f32;
+    energy.sqrt() >= 0.10 * peak
+}
+
+/// The start of the loudest `size`-sample window at or after `from`, scanned in eighths of itself: a three-second file
+/// then costs a few hundred sums rather than one sum per sample.
+fn loudest_window(samples: &[f32], size: usize, from: usize) -> usize {
+    let last = samples.len() - size;
+    if last <= from {
+        return last;
+    }
+    let step = (size / 8).max(1);
+    let mut best = from;
+    let mut best_energy = f32::MIN;
+    let mut start = from;
+    while start <= last {
+        let energy: f32 = samples[start..start + size]
+            .iter()
+            .map(|value| value * value)
+            .sum();
+        if energy > best_energy {
+            best_energy = energy;
+            best = start;
+        }
+        start += step;
+    }
+    best
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SR: f32 = 48_000.0;
+
+    fn sine(hz: f32, seconds: f32) -> Vec<f32> {
+        let n = (SR * seconds) as usize;
+        (0..n)
+            .map(|i| (core::f32::consts::TAU * hz * i as f32 / SR).sin())
+            .collect()
+    }
+
+    #[test]
+    fn a_root_is_the_frequency_a_file_sounds() {
+        // The octave half: a sine's fundamental is unambiguous, so an octave error here is the estimator's, not the
+        // material's.
+        for hz in [55.0, 110.0, 440.0, 1760.0, 2091.8] {
+            let got = root_of(&sine(hz, 0.5), SR).expect("a sine has a root");
+            assert!((got - hz).abs() < hz * 0.01, "expected {hz}, got {got}");
+        }
+    }
+
+    #[test]
+    fn a_root_is_measured_in_the_body_and_not_the_silence_before_it() {
+        // A file that opens with a fifth of a second of room tone: the first window is silence, so a measurement that
+        // reads it answers nothing.
+        let mut file = vec![0.0_f32; (0.2 * SR) as usize];
+        file.extend(sine(220.0, 0.3));
+        let got = root_of(&file, SR).expect("the body has a root");
+        assert!(
+            (got - 220.0).abs() < 2.2,
+            "expected 220 in the body, got {got}"
+        );
+    }
+
+    #[test]
+    fn a_file_with_no_pitch_has_no_root() {
+        assert!(
+            root_of(&vec![0.0; 8_000], SR).is_none(),
+            "silence has no root"
+        );
+        assert!(
+            root_of(&sine(440.0, 0.01), SR).is_none(),
+            "a window too short has no root"
+        );
+    }
+
+    #[test]
+    fn a_tail_that_is_still_sounding_is_not_a_tail_that_died() {
+        assert!(
+            tail_is_sounding(&sine(220.0, 0.5), SR),
+            "a held note is still sounding"
+        );
+        assert!(
+            !tail_is_sounding(&vec![0.0; 24_000], SR),
+            "silence is not a sounding tail"
+        );
+    }
+
+    #[test]
+    fn a_decayed_tail_is_not_sounding() {
+        // A pluck: a burst that dies away by its end.
+        let mut file = sine(220.0, 0.3);
+        let n = file.len();
+        for (index, value) in file.iter_mut().enumerate() {
+            *value *= 1.0 - index as f32 / n as f32;
+        }
+        assert!(
+            !tail_is_sounding(&file, SR),
+            "a decayed tail plays out instead of looping"
+        );
+    }
+}

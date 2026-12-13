@@ -9,6 +9,7 @@ pub mod knobs;
 pub mod midi;
 pub mod notes;
 pub mod persist;
+pub mod pitch;
 pub mod rack_recall;
 pub mod sampler_patches;
 pub mod state;
