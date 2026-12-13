@@ -121,17 +121,17 @@ pub fn dials() -> impl Iterator<Item = Knob> {
 }
 
 /// The patch the heading names: the published one, or the first that ships while the rate is still unknown.
-fn patch_name(shared: &SharedState) -> &'static str {
+fn patch_name(shared: &SharedState) -> String {
     shared
         .patch()
-        .map(|patch| patch.name)
+        .map(|patch| patch.name.clone())
         .filter(|name| !name.is_empty())
-        .unwrap_or_else(sampler_patches::first_name)
+        .unwrap_or_else(|| sampler_patches::first_name().to_string())
 }
 
 /// How many zones the patch the machine is playing has — the travel of the `ZONE` knob.
 fn zone_count(shared: &SharedState) -> usize {
-    sampler_patches::zone_count(patch_name(shared))
+    sampler_patches::zone_count(&patch_name(shared))
         .unwrap_or(1)
         .max(1)
 }
@@ -303,7 +303,7 @@ fn draw_heading(
     let font = theme::legend(11.0 * s);
     let name = text::fit(
         ui.painter(),
-        patch_name(shared),
+        &patch_name(shared),
         font.clone(),
         cell.width() - 12.0 * s,
     );
@@ -458,7 +458,7 @@ pub fn patch_card(
     for (index, spec) in sampler_patches::PATCHES.iter().enumerate() {
         // The row's rect, or nothing to answer with: a frame whose card has fewer rows than the table is one mid-layout.
         let rect = rows.patches.get(index).copied()?;
-        let lit = spec.name == current;
+        let lit = spec.name == current.as_str();
         let key = transport::card_button(
             ui,
             &format!("sampler-patch-row-{index}"),

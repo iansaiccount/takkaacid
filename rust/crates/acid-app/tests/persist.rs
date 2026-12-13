@@ -634,8 +634,8 @@ fn a_sampler_survives_a_round_trip() {
     // And the frame that knows the rate turns that name into the patch the audio thread reads.
     assert!(acid_app::sampler_patches::fill_if_silent(&loaded, RATE));
     assert_eq!(
-        loaded.patch().map(|patch| patch.name),
-        Some("SAMPLER INIT"),
+        loaded.patch().map(|patch| patch.name.clone()),
+        Some("SAMPLER INIT".to_string()),
         "the name the file carried is the patch that is published"
     );
 }
@@ -657,7 +657,10 @@ fn a_patch_name_nobody_ships_opens_the_first() {
 
     let shared = saved_device_to_shared(&state.devices[0], Arc::new(AtomicF32::new(DEFAULT_BPM)));
     assert!(acid_app::sampler_patches::fill_if_silent(&shared, RATE));
-    assert_eq!(shared.patch().map(|patch| patch.name), Some("SAMPLER INIT"));
+    assert_eq!(
+        shared.patch().map(|patch| patch.name.clone()),
+        Some("SAMPLER INIT".to_string())
+    );
 }
 
 /// The `ZONE` knob cannot name a zone the patch does not have: a file that says 7 opens on the last one, which is what the

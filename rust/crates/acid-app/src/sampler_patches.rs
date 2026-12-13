@@ -777,7 +777,7 @@ pub fn compile(spec: &PatchSpec, rate: f32) -> Arc<Patch> {
         })
         .collect();
     Arc::new(Patch {
-        name: spec.name,
+        name: spec.name.to_string(),
         zones,
         launch: spec.launch,
     })
@@ -838,7 +838,7 @@ pub fn first_patch(rate: f32) -> Arc<Patch> {
 /// Its name is empty on purpose — it is not a patch anybody chose, and `sanitize` reads a name nobody ships as the first one.
 pub fn silent() -> Arc<Patch> {
     Arc::new(Patch {
-        name: "",
+        name: String::new(),
         zones: Vec::new(),
         launch: Tone::LAUNCH,
     })

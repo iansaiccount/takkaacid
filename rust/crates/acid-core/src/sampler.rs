@@ -81,7 +81,9 @@ impl Tone {
 /// A patch: a name, the zones of its map, and the tone it launches with.
 #[derive(Clone, Debug)]
 pub struct Patch {
-    pub name: &'static str,
+    /// The word a document stores and the card prints. Owned because a patch the player brought in has a name that
+    /// exists only at runtime — the sixteen factory names are literals that arrive here as `String`s.
+    pub name: String,
     pub zones: Vec<Zone>,
     /// What choosing this patch does to the six tone knobs. A patch is a sound, not only a sample set.
     pub launch: Tone,
@@ -96,6 +98,69 @@ impl Patch {
     pub fn zone_for(&self, midi: u8) -> Option<&Zone> {
         self.zones.iter().find(|zone| zone.covers(midi))
     }
+}
+
+/// The key ranges a set of roots lays out, one per root, in the order the roots were given.
+///
+/// A patch the player brought in has no hand-set ranges: its roots are the only input, and the map follows from them.
+/// The boundary between two neighbours sits at the midpoint **in pitch** — the geometric mean of the two frequencies,
+/// which between 32 Hz and 261 Hz is 92 Hz and not the 146 Hz an arithmetic midpoint would give — so a zone reaches
+/// exactly as far as its ratio to each neighbour says it should. The lowest zone starts at key 0 and the highest ends at
+/// 127, which is what makes "no gap" a property of the arithmetic rather than a rule to remember.
+///
+/// Two zones rooted on the same note share one range: a repeated root cannot split the map, so [`Patch::zone_for`] gives
+/// those keys to the first and the later duplicate is reachable only with the `ZONE` knob.
+pub fn lay_out(roots_hz: &[f32]) -> Vec<(u8, u8)> {
+    const LOW: u8 = 0;
+    const HIGH: u8 = 127;
+    if roots_hz.is_empty() {
+        return Vec::new();
+    }
+    // The note a frequency sits nearest, which is also the clamping the map needs at both ends of the keyboard.
+    fn note_of(hz: f32) -> u8 {
+        let note = 69.0_f32 + 12.0 * (hz / 440.0).log2();
+        note.round().clamp(0.0, 127.0) as u8
+    }
+    // The last key of the lower of two zones: the midpoint in pitch, floored, so the cut between two keys sits within
+    // half a semitone of it. Clamped below 127 because a boundary at the top would leave the upper zone no keys.
+    fn boundary_of(low_hz: f32, high_hz: f32) -> u8 {
+        let middle = (low_hz * high_hz).sqrt();
+        let note = 69.0_f32 + 12.0 * (middle / 440.0).log2();
+        (note.floor() as i32).clamp(0, 126) as u8
+    }
+
+    // Every distinct pitch in order, by frequency rather than by the note it rounds to: the boundary is a midpoint in
+    // pitch, so rounding the roots first would move it. Two roots that round to the same note are one pitch here.
+    let mut distinct: Vec<f32> = roots_hz.to_vec();
+    distinct.sort_by(f32::total_cmp);
+    distinct.dedup_by(|a, b| note_of(*a) == note_of(*b));
+
+    // One boundary per pair of neighbours, at the midpoint in pitch.
+    let boundaries: Vec<u8> = distinct
+        .windows(2)
+        .map(|pair| boundary_of(pair[0], pair[1]))
+        .collect();
+
+    roots_hz
+        .iter()
+        .map(|root| {
+            let slot = distinct
+                .iter()
+                .position(|other| note_of(*other) == note_of(*root))
+                .expect("every root is one of the distinct pitches");
+            let low = if slot == 0 {
+                LOW
+            } else {
+                boundaries[slot - 1] + 1
+            };
+            let high = if slot + 1 == distinct.len() {
+                HIGH
+            } else {
+                boundaries[slot]
+            };
+            (low, high)
+        })
+        .collect()
 }
 
 /// What the machine is told at every block, and re-states into its voices and LFOs.

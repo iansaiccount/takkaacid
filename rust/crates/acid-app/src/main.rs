@@ -712,18 +712,21 @@ impl TakkaApp {
                     // And a rate change re-decodes every sampler's patch for the same reason: a sample at the old rate plays
                     // at the wrong pitch. The **reload** seam, not the load one: the six tone knobs are the player's, and a
                     // device change must not move them.
-                    let patches: Vec<(usize, &'static str)> = self
+                    let patches: Vec<(usize, String)> = self
                         .rack
                         .devices()
                         .iter()
                         .enumerate()
                         .filter(|(_, device)| device.kind().has_patch())
                         .filter_map(|(index, device)| {
-                            device.state.patch().map(|patch| (index, patch.name))
+                            device
+                                .state
+                                .patch()
+                                .map(|patch| (index, patch.name.clone()))
                         })
                         .collect();
                     for (index, name) in patches {
-                        if let Some(patch) = acid_app::sampler_patches::named(name, rate) {
+                        if let Some(patch) = acid_app::sampler_patches::named(&name, rate) {
                             self.rack.devices()[index].state.set_patch(patch);
                         }
                     }
