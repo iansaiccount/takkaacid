@@ -3,6 +3,8 @@
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans (inline) or superpowers:subagent-driven-development.
 
 **Status: proposed — the geometry is the player's to choose (Design A or Design B, below). Nothing is built yet.**
+Open `mockup-a-and-b.html` beside this plan in a browser: one self-contained page with both designs and both faces, a toggle for each,
+the numbers side by side, and a linkable state (`#A/sampler`, `#B/acid`).
 
 ## What is wrong today
 
@@ -135,7 +137,12 @@ pub fn sampler_rows(knobs: Rect) -> SamplerRows { … }   // dials = knob_cells(
 
 ## Progress
 
-- **Design proposed, awaiting the player's call between A and B.** Two mockups are committed beside this plan, both drawn from the layout's
-  own arithmetic in design pixels (the rects are the numbers the code would use; the shapes are approximations, not screenshots):
-  `mockup-b-sampler-face.png` is the recommended design's whole face, and `mockup-a-two-rows.png` is the alternative's two bands, on both
-  machines. Nothing is built: the plan's tasks start at the geometry, and every one of them is downstream of which design wins.
+- **Design proposed, awaiting the player's call between A and B.** Three mockups are committed beside this plan, all drawn from the
+  layout's own arithmetic in design pixels (the rects are the numbers the code would use; the shapes are approximations, not screenshots):
+  `mockup-a-and-b.html` is the interactive one — both designs × both faces in a browser, with the numbers in a table, the cost of each in
+  prose, and a linkable state; `mockup-b-sampler-face.png` is the recommended design's whole face; `mockup-a-two-rows.png` is the
+  alternative's two bands, on both machines. Nothing is built: the plan's tasks start at the geometry, and every one of them is downstream
+  of which design wins.
+- The HTML page's four figures were rasterised and read one by one (rsvg) rather than through a browser: `chromium` is not on this
+  machine's shell allowlist, so the page itself was not screenshotted. Its markup, CSS and the hash routing are hand-checked; a reader who
+  opens it sees four panels, one at a time.
