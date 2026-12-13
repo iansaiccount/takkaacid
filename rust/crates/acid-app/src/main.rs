@@ -1173,6 +1173,17 @@ impl TakkaApp {
             }
             // A colour is the panel's business alone: nothing on the bus carries it, so nothing is published.
             device::Request::SetScheme(index, scheme) => self.rack.set_scheme(index, scheme),
+            // A pick is a sound, so its six launch positions land now — a launch needs no rate. The samples do, and the
+            // frame that knows it resolves the name this leaves behind (`sampler_patches::fill_if_silent`), so a pick made
+            // before the stream opens is not lost.
+            device::Request::SetPatch(name) => {
+                let state = self.rack.device().state.clone();
+                state.set_want_patch(Some(name.clone()));
+                if let Some(launch) = acid_app::sampler_patches::launch(&name) {
+                    state.seed_tone(launch);
+                }
+                self.panel.dirty = true;
+            }
             // The last device cannot go, and the panel cannot see the rack, so the refusal is said here.
             device::Request::ConfirmRemove(index) => match self.rack.remove(index) {
                 Ok(()) => {

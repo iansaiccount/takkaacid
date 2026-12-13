@@ -819,6 +819,16 @@ impl SharedState {
     /// a sample set: choosing one moves the six knobs to the positions it launches on, exactly where an effect's kind change
     /// puts its five. A *reload* must not, or every device change would undo a hand's work on the tone.
     pub fn adopt_patch(&self, patch: Arc<Patch>) {
+        self.seed_tone(patch.launch);
+        self.set_patch(patch);
+    }
+
+    /// Move the six tone knobs to a patch's launch positions, and nothing else.
+    ///
+    /// The half of [`SharedState::adopt_patch`] a pick needs **before** the rate is known: a launch is six numbers, while the
+    /// patch's samples are the part that waits for the stream. One writer for "where a patch puts the knobs", so a pick and a
+    /// load cannot land them differently.
+    pub fn seed_tone(&self, launch: Tone) {
         let Tone {
             tuning,
             cutoff,
@@ -826,14 +836,13 @@ impl SharedState {
             env_mod,
             decay,
             accent,
-        } = patch.launch;
+        } = launch;
         self.tuning.set(tuning);
         self.cutoff.set(cutoff);
         self.resonance.set(resonance);
         self.env_mod.set(env_mod);
         self.decay.set(decay);
         self.accent.set(accent);
-        self.patch.store(Some(patch));
     }
 
     /// One of the sampler's two LFOs, as the machine takes it. An index past the end reads the last, as the catalogue does.

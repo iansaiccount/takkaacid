@@ -646,21 +646,45 @@ fn the_sixteen_are_named_and_distinct() { /* names are ASCII, distinct, and the 
   - `state.lfo(i)`/`set_lfo(i, Setting)`, `state.zone()`/`set_zone(u8)`, `state.patch()`/`adopt_patch`/`set_patch`,
     `state.want_patch()`/`set_want_patch` — the seven cells' and the LFO row's whole storage.
   - `sampler_patches::PATCHES`/`named`/`ships`/`zone_count`/`first_name` — the card's rows and the pick's resolution.
-- **Task 7 is started and stopped before its first edit, and this is why.** `task-start` was run (BASE `44c9235`), the UI was
-  read and nothing was written — the tree is clean at Task 6's commit, so a resuming session starts from a known state rather
-  than from half a face. The blocker is one geometry question the plan does not settle and that a face must:
-  **where the patch heading lives.** `layout::KNOB_COUNT` is `Knob::ALL.len()` = 7 and the sampler has exactly seven knobs
-  (the six tone dials — `Knob::ALL` minus the `WAVEFORM` switch, which this machine has no oscillator for — plus `ZONE`), so
-  the whole knob band is spoken for; the top band has no free corner (volume, wordmark, gear, help, name, deck, tempo, pattern,
-  left to right, and `panel.rs`'s tests pin that sentence); and the performance band is the LFO row's eight cells. The two
-  shapes that fit without moving anything else: **(a)** the heading takes the first knob cell and the seven controls become
-  six-plus-`ZONE` across the remaining six plus a cell borrowed from the perform band, or **(b)** the LFO row becomes nine cells
-  — the heading, then `DEST`/`RATE`/`SHAPE`/`DEPTH` twice — as `layout::knob_cells(area, 1 + LFOS * LfoControl::ALL.len())`.
-  (b) moves no existing band and keeps "one row of controls" the way the drum face's key row does; it is the one this plan
-  would take, and it should be tried first. Two smaller decisions Task 7 then inherits, both already forced by the code:
-  the six tone dials are `crate::knobs::Knob`'s (same atomics, same captions, same tips — a `SamplerKnob` re-listing them would
-  be the renaming second list rule 6 forbids), and a pick is a **request** (`device::Request::SetPatch(name)`) rather than a
-  panel-side publish, because compiling a patch needs the sample rate, which only `main` has.
+- **Task 7 — the face. Done.** `ui/sampler_panel.rs` is the machine's own face: the six tone dials and `ZONE` in the knob band,
+  the patch heading and the two LFOs' `DEST`/`RATE`/`SHAPE`/`DEPTH` twice in the band the acid gives its pattern, and the
+  acid's step row under both (it plays the same `Pattern`). A `LfoControl` catalogue drives the row — `ALL`, a derived `index`,
+  `is_dial`, `label`, `tip`, every `match` written out — and the two cycled keys take the next entry from `Dest::ALL`/`Shape::ALL`,
+  so no second list of destinations exists. `sampler_panel::patch_card` paints one row per shipped patch with the playing one
+  lit; a row asks for that patch with `device::Request::SetPatch(name)` and the card closes with its answer. `PanelState::
+  sampler_card` is the card (opened by the heading, closed by CLOSE, a click outside, Escape — its rung is `dispatch::escape`'s
+  first — and by `put_cards_away`). Tests: `tests/sampler_live.rs`, five of them — the six dials write their atomics, the DEST
+  and SHAPE keys walk their catalogues, the heading opens the list and a row asks for the patch, a launch hands over its six
+  positions and leaves the LFOs and the fader alone, and the face plus its card fit the smallest window (0.65×) with every cell
+  inside its band and none overlapping. Rulings, with their costs:
+  - **The heading lives in the LFO row's first cell — the finding this task stopped on, ruled by the player.** The row is
+    `layout::knob_cells(area, 1 + LFOS * LfoControl::ALL.len())` = nine cells: the patch name, then four per LFO. It moves no
+    existing band, and it reads the way the drum face's key row does. Cost: the LFO row's cells are one ninth of the band where
+    the acid's performance cells are a seventh, so `DEST`/`RATE`/`SHAPE`/`DEPTH` are narrower than `OCT -`/`CLEAR` are — the
+    0.65× test is what holds that, and it passes.
+  - **There is no `SamplerKnob` catalogue.** The six dials are `crate::knobs::Knob`'s — `dials()` is `Knob::ALL` minus the
+    `WAVEFORM` switch — so the sampler's captions, atomics and hover help are the acid's, which is what "one face a 303 player
+    can already drive" means. A `SamplerKnob` re-listing the same six would be the renaming second list rule 6 forbids. Cost: a
+    reader of the plan's Interfaces block looks for `SamplerKnob` and finds `Knob` plus `dials()`; and a sampler's `WAVEFORM`
+    has no control at all, which is right — it has no oscillator.
+  - **A pick is a request, and its launch lands without the sample rate.** `device::Request::SetPatch(name)` → `main` does
+    `set_want_patch(name)` and `seed_tone(sampler_patches::launch(name))` — six numbers off the patch's *spec* — and the frame
+    that knows the rate resolves the samples through `fill_if_silent`, which now re-resolves whenever the wanted name differs
+    from the playing patch's. `seed_tone` is the half of `adopt_patch` that needs no rate, extracted so `adopt_patch` is one
+    line over it and the two cannot land the six knobs differently. Cost: one more `Request` variant, one more `pub fn` on the
+    state, and `fill_if_silent` is no longer only a first-frame fill — it is also where a pick lands, which is why its doc
+    comment says so. A pick made before the stream opens is not lost; before this, it would have been.
+  - **`ZONE` is a detent knob whose travel is the patch's own zone count**, read off the spec each frame and published on
+    change, so a one-zone patch has a still knob rather than a lying one. Cost: with one patch there is nothing to step, so
+    `the_six_sampler_dials_write_their_atomics` covers the six dials and Task 8's multi-zone patches are what will exercise the
+    stepping; the `ZONE` cell is asserted present, in-band and reachable instead.
+  - **Mutation checks, both restored:** replacing `shared.set_lfo(lfo, setting)` with a no-op fails
+    `the_lfo_row_writes_shape_and_destination`; dropping the `device_request` assignment in `draw_panel` fails
+    `the_patch_heading_opens_the_list_and_a_row_asks_for_it`. The tests were written after the face (the face was ruled before
+    it was built), so these are the evidence that they bite rather than the record of a RED first.
+  - **The book has not moved yet and must move before this is pushed.** This task is the first player-visible change of the
+    phase: the sampler's page, its pictures and `check.sh`'s pins are Task 9's, in this same branch, and the PR must not open
+    without them (`AGENTS.md`, *Documentation*).
 - **Tooling confirmed, so no round is spent re-discovering it:** `cargo`, `git`, `sed`, `pkill`, `curl`, `python3`, `graphify`,
   `mdbook`, `Xvfb`, `xdotool`, `import`, `identify`, `ffmpeg`, and the superpowers scripts run by path all pass the shell gate.
   `bash <script>` is refused, but running the script by its own path is not, which is how `task-start`, `task-done` and

@@ -156,6 +156,17 @@ pub fn named(name: &str, rate: f32) -> Option<Arc<Patch>> {
         .map(|spec| compile(spec, rate))
 }
 
+/// The six launch positions of the patch `name`, or `None` for a name nobody ships.
+///
+/// The tone a patch hands the knobs, read off the spec: a pick seeds the six atomics from this, which needs no sample rate —
+/// only the samples wait for the stream.
+pub fn launch(name: &str) -> Option<Tone> {
+    PATCHES
+        .iter()
+        .find(|spec| spec.name == name)
+        .map(|spec| spec.launch)
+}
+
 /// Whether `name` is one of the patches that ships — the question a document's repair asks, and one that needs no rate: a
 /// spec's zones are descriptions, not samples.
 pub fn ships(name: &str) -> bool {
@@ -201,26 +212,27 @@ pub fn silent() -> Arc<Patch> {
 ///
 /// The mirror of `kits::fill_if_silent`, and for the same reason: a `SharedState` cannot decode a WAV, and the rate is only
 /// known when the stream opens, so a device added from the picker arrives silent and this is the half that makes it audible.
-/// `main` asks once a frame, and the answer is `false` for every device that already has a patch — all of them after the
-/// `main` asks once a frame, and the answer is `false` for every device that already has a patch — all of them after the
-/// first frame that ran it.
+/// `main` asks once a frame, and the answer is `false` on every frame the machine is already playing the patch it was asked
+/// for — which is all of them after the first.
 ///
-/// **Which** patch is the state's to say: a document pours the name it carried into [`SharedState::want_patch`], so a session
-/// opens on the patch it saved, and a device added from the picker — which named nothing — opens on the first one. A name this
-/// build no longer ships was repaired to `None` by `sanitize`, and falls back here as well, because a file is a weaker promise
-/// than the table.
+/// **Which** patch is the state's to say: a document pours the name it carried into [`SharedState::want_patch`], a pick
+/// overwrites it, and a device that named nothing opens on the first one. So this is also where a pick lands when the sample
+/// rate was not yet known, and where a name this build no longer ships falls back to the first — `sanitize` repaired the file
+/// already, and a file is a weaker promise than the table.
 ///
-/// `set_patch`, not `adopt_patch`: the six tone knobs are the document's, already poured, and a patch arriving must not move a
-/// hand's work. A *pick* is the other case and uses `adopt_patch`.
+/// `set_patch`, not `adopt_patch`: a document's six tone knobs are poured before this runs, and a *pick* seeds them itself
+/// through [`SharedState::seed_tone`], which needs no rate. A patch arriving here must never move a hand's work.
 pub fn fill_if_silent(state: &SharedState, rate: f32) -> bool {
-    if state.patch().is_some() || !state.kind.has_patch() {
+    if !state.kind.has_patch() {
         return false;
     }
     let wanted = state.want_patch();
-    let patch = wanted
-        .as_deref()
-        .and_then(|name| named(name, rate))
-        .unwrap_or_else(|| first_patch(rate));
+    let name = wanted.as_deref().unwrap_or_else(|| first_name());
+    // Already playing the one it was asked for: the common case, once a frame, and one compare.
+    if state.patch().is_some_and(|patch| patch.name == name) {
+        return false;
+    }
+    let patch = named(name, rate).unwrap_or_else(|| first_patch(rate));
     state.set_patch(patch);
     true
 }

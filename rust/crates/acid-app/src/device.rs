@@ -440,6 +440,9 @@ pub enum Request {
     /// A copy of this device: the card's `DUPLICATE`. The rack places it last under a name it makes distinct and carries the
     /// source's decoded kit, so nothing here needs a sample rate.
     Duplicate(usize),
+    /// Play this patch on the **selected** device — the sampler's card. A name, because a patch is code: resolving it needs
+    /// the sample rate, which is `main`'s and not the panel's.
+    SetPatch(String),
 
     /// A drag on the strip, released: move the device `number` to the slot `to`. The **number** rather than an index, because
     /// the cell the drag started on may name a slot that has moved by the time the hand lets go.

@@ -25,6 +25,7 @@ pub mod randomise;
 pub mod row_knobs;
 pub mod row_perform;
 pub mod row_transport;
+pub mod sampler_panel;
 pub mod scale;
 pub mod selection;
 pub mod settings;
@@ -222,6 +223,10 @@ pub struct PanelState {
     /// The sidechain card: which track a compressor's detector listens to. The row's `SC` key opens it, a row answers it and it closes
     /// itself — like the effect picker, nothing on it is a reading of the machine.
     pub sidechain_picker: Option<SlotTarget>,
+    /// The sampler's patch card: whether the list of patches is up. The face's heading opens it, a row asks the rack for that
+    /// patch (`device::Request::SetPatch`) and it closes itself — like the effect picker, nothing on it is a reading of the
+    /// machine, because which patch a sampler plays is a name the loader resolves and this card only offers the names.
+    pub sampler_card: bool,
     /// The device whose editor the flat fields currently hold, by its number — the identity that does not move when a
     /// device before it is removed. `None` until the first frame shows one.
     pub focused: Option<usize>,
@@ -321,6 +326,7 @@ impl Default for PanelState {
             device_picker: device_card::Picker::default(),
             effect_picker: None,
             sidechain_picker: None,
+            sampler_card: false,
             focused: None,
             edit_slots: BTreeMap::new(),
         }
@@ -385,6 +391,7 @@ impl PanelState {
         self.help_visible = false;
         self.songs.card = None;
         kits::close(self);
+        self.sampler_card = false;
     }
 
     /// Put the device card away, mirror and all: its name, its route and its arming are readings of one device, and none of
@@ -410,6 +417,7 @@ impl PanelState {
             || self.device_picker.open
             || self.effect_picker.is_some()
             || self.sidechain_picker.is_some()
+            || self.sampler_card
     }
 
     /// Show the picker, and put every other card away: there is room for one, and this is the one that adds a device.
@@ -780,12 +788,15 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
         mixer_panel::draw(ui, state, areas, s, *p);
     } else {
         match kind {
-            // Until its own face lands, the sampler draws the 303's rows over its own six atomics: the knobs are the same
-            // six, so what a hand turns is real, and `Task 7` replaces the captions and the performance band with `ZONE` and
-            // the two LFOs. The step row under them is already the right one.
-            crate::device::DeviceKind::Acid | crate::device::DeviceKind::Sampler => {
+            crate::device::DeviceKind::Acid => {
                 row_knobs::draw(state, shared, ui, &l, s, p);
                 row_perform::draw(state, shared, ui, &l, s, p);
+            }
+            crate::device::DeviceKind::Sampler => {
+                // Its own face: the six tone dials and `ZONE` above, the patch heading and the two LFOs in the band the acid
+                // spends on its pattern, and the acid's step row under both (drawn by `face::step_row`, which a sampler
+                // shares because it plays the same `Pattern`).
+                sampler_panel::draw(state, shared, ui, &l, s, p);
             }
             crate::device::DeviceKind::Drums => {
                 // The dials, the filter key, SHUFFLE, HIT and the grid replace the knob, performance and step rows: on a drum
@@ -1143,6 +1154,13 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
         // tail on its next `reconcile`. Nothing is saved from here — the file's own fields are written by `main`.
         slot.set_kind(kind);
         state.dirty = true;
+    }
+    // The sampler's patch card, over the same band: it opens from a machine's heading and answers with a patch's name, which
+    // `main` resolves — a patch is code, and compiling it needs the sample rate this panel never sees.
+    if let Some(name) =
+        sampler_panel::patch_card(ui, state, shared, layout::mixer_areas(l.knobs.area).band, s)
+    {
+        state.device_request = Some(crate::device::Request::SetPatch(name.to_string()));
     }
     // The sidechain card stands over the same band and answers a row: like the picker, it is painted after everything else, and it is
     // the card Escape gives up before the picker under it.

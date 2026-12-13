@@ -321,6 +321,12 @@ pub fn escape(panel: &mut PanelState, shared: &SharedState) -> bool {
     if panel.effect_picker.take().is_some() {
         return true;
     }
+    // The patch card stands over the same band and was opened from a machine's heading: like the other two, one Escape puts it
+    // away before the console it covers.
+    if panel.sampler_card {
+        panel.sampler_card = false;
+        return true;
+    }
     // The picker is painted last of the console's cards, so it is the first thing Escape gives up on; then the device card under it.
     if panel.device_picker.open {
         panel.device_picker.open = false;

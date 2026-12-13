@@ -211,6 +211,14 @@ catalogue! {
     /// The device card's `DUPLICATE`: a second machine of the one the card is about, placed last under a name the rack makes
     /// distinct.
     DeviceDuplicate => Tip { title: "DUPLICATE", what: "A second machine of this one: the same bank, patch, kit, colour, routing and learned controllers, placed last under a name the rack makes distinct. Four machines is the limit.", shortcut: None },
+    /// The sampler's own controls: its seventh tone knob, the door to its patch card, and the row of two LFOs. The six tone
+    /// dials beside them borrow the 303's entries, because they are the same knobs on the same atomics.
+    SamplerZone => Tip { title: "ZONE", what: "Which sample of the patch a key outside its map plays. Turning it walks the patch's zones so you can hear each one; it shapes nothing.", shortcut: None },
+    SamplerPatch => Tip { title: "PATCH", what: "The patch this machine plays: a click opens the list of the ones that ship, and picking one loads its samples and its six launch positions.", shortcut: None },
+    SamplerLfoDest => Tip { title: "LFO DEST", what: "What this LFO moves: the pitch, the filter's cut-off, the level or the stereo position. A click takes the next one.", shortcut: None },
+    SamplerLfoRate => Tip { title: "LFO RATE", what: "How fast this LFO moves: a slow drift at the bottom of the travel, a shimmer at the top. It runs free, so a note never restarts it.", shortcut: None },
+    SamplerLfoShape => Tip { title: "LFO SHAPE", what: "The shape this LFO sweeps: sine, triangle, square or saw. A click takes the next one.", shortcut: None },
+    SamplerLfoDepth => Tip { title: "LFO DEPTH", what: "How far this LFO moves its destination. Each destination has its own idea of all the way: an octave either side of the pitch, four octaves of cut-off, half the level or hard left to hard right.", shortcut: None },
 }
 
 impl Control {
