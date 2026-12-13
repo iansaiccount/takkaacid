@@ -10,8 +10,9 @@ Read AGENTS.md first; it is binding (catalogues with no _ arms, the save-file co
 must match the panel, the four gates).
 
 Where you are. Phase 15 (the sampler) is finished and pushed; **PR #35, "Phase 15 — the sampler", is open against `main`**, mergeable,
-base = `3328a39` (phase 14, already merged). Branch `phase-15-sampler`, HEAD `bdfe1a2`, clean tree, 21 commits ahead of origin/main.
-Gates green on the tip: `cargo test --workspace` 98/98, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check`,
+base = `3328a39` (phase 14, already merged). Branch `phase-15-sampler`, tree clean, ahead of `origin/main` by the plans commits only —
+no hash is quoted here on purpose, because it would rot; `git log --oneline -1` is the tip and `git rev-list --count origin/main..HEAD` is
+the count. Gates green on the tip: `cargo test --workspace` 98/98, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check`,
 `./docs/guide/check.sh` → `guide: ok` (all from `rust/` except the last, from the root).
 
 Read, in this order:
