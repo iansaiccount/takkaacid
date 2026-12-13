@@ -435,7 +435,7 @@ pub enum Row {
     Factory(&'static str),
     /// One of the player's own, by name.
     Yours(String),
-    /// Start a patch from a WAV — the card's `NEW PATCH FROM A WAV`.
+    /// Start a patch from a sample — the card's `NEW PATCH FROM A SAMPLE`.
     NewFromWav,
     /// Add a WAV to the patch playing now — offered only when that patch is one of the player's.
     AddZone,
@@ -583,7 +583,7 @@ pub fn patch_card(
                 current.as_str() == name.as_str(),
             ),
             Row::NewFromWav => (
-                "NEW PATCH FROM A WAV".to_string(),
+                "NEW PATCH FROM A SAMPLE".to_string(),
                 "sampler-patch-new".to_string(),
                 false,
             ),

@@ -581,6 +581,26 @@ fn the_new_patch_row_asks_for_a_dialog() {
     assert_eq!(panel.device_request, Some(Request::NewPatchFromWav));
 }
 
+/// The door takes more than a WAV now, and the row says so: a word the player reads must not promise a format the door
+/// refuses, which is why phase 17 asked for this label rather than inventing it.
+#[test]
+fn the_new_patch_row_reads_from_a_sample() {
+    let shared = Arc::new(SharedState::for_kind(DeviceKind::Sampler));
+    let mut panel = a_card_with(&shared, &[]);
+    let ctx = Context::default();
+    let frame = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    let text = painted_text(&frame);
+    assert!(
+        text.iter()
+            .any(|line| line.contains("NEW PATCH FROM A SAMPLE")),
+        "the row names what it takes: {text:?}"
+    );
+    assert!(
+        !text.iter().any(|line| line.contains("FROM A WAV")),
+        "and it no longer promises a WAV: {text:?}"
+    );
+}
+
 /// `ADD A ZONE` is only drawn for a patch the player brought in: a factory patch is code, and nothing can be added to it.
 #[test]
 fn the_add_zone_row_appears_only_for_a_user_patch() {

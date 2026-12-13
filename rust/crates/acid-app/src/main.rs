@@ -694,8 +694,10 @@ impl TakkaApp {
             self.notice(format!("{name} is not a patch you can add to"));
             return;
         }
+        // The dialog's filter is the decoder's own catalogue, so it cannot offer a format this build cannot read.
+        let (filter, extensions) = acid_app::decoder::Container::dialog_filter();
         let Some(path) = rfd::FileDialog::new()
-            .add_filter("WAV", &["wav", "WAV"])
+            .add_filter(filter, &extensions)
             .set_title("Bring a sample in")
             .pick_file()
         else {
@@ -735,7 +737,7 @@ impl TakkaApp {
                 self.panel.sampler_refresh = true;
                 self.notice(words);
             }
-            // The file's own name, in the kit browser's voice: the reason alone ("is not a WAV file this build can read") is a
+            // The file's own name, in the kit browser's voice: the reason alone ("is not a WAV, MP3 or FLAC file this build
             // sentence with no subject, and a player who dropped two files needs to know which one was refused.
             Err(error) => {
                 let file = path

@@ -83,6 +83,21 @@ impl Container {
     ///
     /// `RIFF` is enough for [`Self::Wav`]: a RIFF that is not a WAVE is then refused by the decoder with its own words
     /// (`not a WAVE file`) rather than by a sniffer that cannot say why.
+    /// The name and the extensions a file dialog offers: the catalogue's, in both cases.
+    ///
+    /// rfd matches an extension exactly on some platforms, and a file copied from elsewhere can be `PIANO.WAV`, so each
+    /// container contributes its extension and its label — and the label is the extension in capitals, which is the one
+    /// relationship this leans on. `main` builds the filter from here, so the dialog cannot offer a format the decoder does
+    /// not read, nor leave one out.
+    pub fn dialog_filter() -> (String, Vec<&'static str>) {
+        let mut extensions = Vec::with_capacity(Self::ALL.len() * 2);
+        for container in Self::ALL {
+            extensions.push(container.extension());
+            extensions.push(container.label());
+        }
+        (Self::list_words(), extensions)
+    }
+
     pub fn sniff(bytes: &[u8]) -> Option<Self> {
         if bytes.starts_with(b"RIFF") {
             return Some(Self::Wav);
