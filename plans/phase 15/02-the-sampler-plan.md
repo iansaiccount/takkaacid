@@ -607,6 +607,45 @@ fn the_sixteen_are_named_and_distinct() { /* names are ASCII, distinct, and the 
     first caller.
   - `SavedDevice::from_mirror` infers `Drums` from a kit name and `Acid` otherwise; a version-11 file cannot name a sampler, so
     nothing changes there.
+- **Task 6 — the file at 21. Done.** `SAVE_VERSION = 21`; `SavedDevice::sampler: SavedSampler` appended after `mix` with
+  `#[serde(default)]`, and inside it `patch: Option<String>`, `zone: u8`, `lfos: [SavedLfo; LFOS]`, `zones: Vec<SavedZone>`
+  (empty in this phase, skipped when empty). `SavedLfo` and `SavedZone` carry `#[serde(default)]` on every field, and
+  `SavedLfo::default()` is written *from* `lfo::Setting::default()` so "a machine nobody routed" is one answer. Tests:
+  `a_v20_document_opens_with_no_samplers` (the field removed from a serialized device, then read back), `a_sampler_survives_a_round_trip`
+  (patch name, both LFOs, the hand's tone, and the name resolving to the patch the audio thread reads),
+  `a_patch_name_nobody_ships_opens_the_first`, `a_zone_index_past_the_patch_is_clamped`, the pin renamed
+  `the_save_version_is_pinned_at_twenty_one`, and `rack_recall`'s document gained a sampler device whose half the recall test
+  now reads back. Rulings, with their costs:
+  - **`SavedSampler` carries no `tone`.** The plan's Interfaces block wrote `tone: [f32; 6]`, but the six are the device's own
+    `knobs`, which every machine already writes and `apply_device` already pours — the sampler's tone *is* the 303's tone. A
+    second copy of six floats in the same file would be a second answer to "where is CUTOFF", free to disagree with the first.
+    Cost: a reader of the plan finds a field that is not there, and must look one level up at `SavedDevice::knobs`.
+  - **The wanted patch name lives on the state** (`SharedState::want_patch`, a `Mutex<Option<String>>`, UI-thread only and
+    never touched by the audio thread) rather than in a queue on `main` beside `kit_wanted`. Every load path — a song, a rack,
+    a recall, a duplicate, the next launch — funnels through `apply_device`, so one writer and one reader (`fill_if_silent`)
+    is right for all of them; a queue in `main` would have needed a call site in each. Cost: a non-atomic field on a struct
+    that is otherwise atomics, and a lock the audio path must keep ignoring.
+  - `fill_if_silent` now reads that name and publishes with **`set_patch`**, not `adopt_patch`: the document's six knobs are
+    already poured and a patch arriving must not move a hand's work. `adopt_patch` is the *pick* path (Task 7), where the
+    launch really is what should move them. Cost: `fill_if_silent` no longer seeds the tone; a device added from the picker
+    arrives on the state's own launch, which is `Tone::LAUNCH` — the same six numbers — so nothing audible changed.
+  - `sanitize` repairs an unknown patch name to **`None`**, not to the first patch's name: absence already means "the first
+    patch" everywhere else in this file, so writing the name would be a second spelling of one meaning. The `zone` clamp is
+    `sampler_patches::zone_count(name)` — off the *spec*, so a load does not decode a recording to count its zones — and falls
+    back to the first patch's count when the file names none.
+  - `SharedState::set_zone` returns, with `apply_sampler` as the caller Task 5's ledger said Task 6 would be.
+  - Unrelated to the sampler and fixed on the way past: this task's edits to `tests/persist.rs` and `tests/rack_recall.rs`
+    needed `SavedLfo`/`SavedSampler` in two fixtures — the fixtures are the file's "every field set to something a default
+    would not produce" shape, so the sampler half is set only on a `SAMPLER`-kinded device.
+- **Resume at Task 7.** Tasks 1-6 are committed and green. `cargo test --workspace` 96 suites, clippy `-D warnings` clean,
+  `cargo fmt --check` clean, `./docs/guide/check.sh` → `guide: ok`. The book still has not moved, and Task 6 is invisible to it:
+  a version number and a field nobody reads yet. Anchors Task 7 needs:
+  - `ui/mod.rs:780` — the face dispatch; a sampler currently draws `row_knobs`/`row_perform` (the 303's rows) over its own six
+    atomics, and `ui/face.rs`'s `step_row`/`read_knobs`/`computer_keys` already route the sampler to the 303's answers. Task 7
+    adds `ui/sampler_panel.rs` and swaps the `Acid | Sampler` arm's body.
+  - `state.lfo(i)`/`set_lfo(i, Setting)`, `state.zone()`/`set_zone(u8)`, `state.patch()`/`adopt_patch`/`set_patch`,
+    `state.want_patch()`/`set_want_patch` — the seven cells' and the LFO row's whole storage.
+  - `sampler_patches::PATCHES`/`named`/`ships`/`zone_count`/`first_name` — the card's rows and the pick's resolution.
 - **Tooling confirmed, so no round is spent re-discovering it:** `cargo`, `git`, `sed`, `pkill`, `curl`, `python3`, `graphify`,
   `mdbook`, `Xvfb`, `xdotool`, `import`, `identify`, `ffmpeg`, and the superpowers scripts run by path all pass the shell gate.
   `bash <script>` is refused, but running the script by its own path is not, which is how `task-start`, `task-done` and

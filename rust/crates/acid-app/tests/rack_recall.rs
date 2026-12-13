@@ -7,7 +7,9 @@
 use acid_app::device::{DeviceKind, Rack, Scheme};
 use acid_app::effects::Routing;
 use acid_app::midi::route::{Channel, Ports, Role};
-use acid_app::persist::{self, Knobs, RackDocument, SAVE_VERSION, SavedDevice, SavedInputs};
+use acid_app::persist::{
+    self, Knobs, RackDocument, SAVE_VERSION, SavedDevice, SavedInputs, SavedLfo, SavedSampler,
+};
 use acid_app::rack_recall;
 use acid_app::ui::PanelState;
 use acid_core::bank::PatternBank;
@@ -78,6 +80,23 @@ fn a_saved_device(
             eq_high: 0.8,
             ..acid_app::persist::Mix::default()
         },
+        // A sampler's half, set to something a default would not produce: a named patch, a `ZONE` and an LFO routed.
+        sampler: SavedSampler {
+            patch: (kind == "SAMPLER").then(|| "SAMPLER INIT".to_string()),
+            // `SAMPLER INIT` is one zone over the whole keyboard, so zero is the only zone a document can hold: the clamp
+            // of a larger one is `tests/persist.rs`'s `a_zone_index_past_the_patch_is_clamped`.
+            zone: 0,
+            lfos: [
+                SavedLfo {
+                    rate: 0.3 * number as f32,
+                    shape: 2,
+                    dest: 3,
+                    depth: 0.8,
+                },
+                SavedLfo::default(),
+            ],
+            zones: Vec::new(),
+        },
     }
 }
 
@@ -101,6 +120,9 @@ fn a_recall_replaces_the_machines_and_answers_what_is_left_to_do() {
         devices: vec![
             a_saved_device(1, "KIT", "DRUMS", Some("909"), "Port A"),
             a_saved_device(2, "BASS", "ACID", None, "Port B"),
+            // A sampler, so a recall's carrying of its own half — the patch by name and the LFO routed into it — is read
+            // back here rather than assumed from the fact that a document was poured at all.
+            a_saved_device(3, "CHOIR", "SAMPLER", None, "Port A"),
         ],
         global: persist::GlobalMix {
             master: 0.4,
@@ -125,7 +147,11 @@ fn a_recall_replaces_the_machines_and_answers_what_is_left_to_do() {
     let recalled = rack_recall::recall(&mut rack, &mut panel, &document, &["Port A".to_string()]);
 
     let names: Vec<&str> = rack.devices().iter().map(|one| one.name.as_str()).collect();
-    assert_eq!(names, ["KIT", "BASS"], "the document's machines, in order");
+    assert_eq!(
+        names,
+        ["KIT", "BASS", "CHOIR"],
+        "the document's machines, in order"
+    );
     assert_eq!(rack.devices()[0].kind(), DeviceKind::Drums);
     assert_eq!(rack.devices()[1].scheme, Scheme::VinylNoir);
     assert_eq!(
@@ -145,6 +171,26 @@ fn a_recall_replaces_the_machines_and_answers_what_is_left_to_do() {
         );
         assert_eq!(device.state.transpose(), 0, "and in tune");
     }
+
+    // A sampler's own half comes with the machine: the patch *by name*, because a factory patch is code a file never carries,
+    // and the LFO the file routed. A recall that dropped either would leave the machine on the first patch, unmodulated.
+    let choir = rack.devices()[2].state.clone();
+    assert_eq!(choir.kind, DeviceKind::Sampler);
+    assert_eq!(
+        choir.want_patch().as_deref(),
+        Some("SAMPLER INIT"),
+        "the patch the file named is the one the machine is waiting for"
+    );
+    assert_eq!(
+        choir.lfo(0),
+        (&document.devices[2].sampler.lfos[0]).into(),
+        "and the first LFO is the one the file routed"
+    );
+    assert_eq!(
+        choir.lfo(1),
+        acid_core::lfo::Setting::default(),
+        "the second is flat, as the file left it"
+    );
 
     assert!(panel.dirty, "the session changed under the player");
     assert_eq!(

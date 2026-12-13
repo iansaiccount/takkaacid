@@ -532,6 +532,13 @@ pub struct SharedState {
     /// The patch a sampler plays. A whole patch is swapped at once, as a kit is, so the audio thread reads one patch or the
     /// next and never a half-resolved zone table. `None` until the frame that knows the sample rate compiles the first one.
     pub patch: ArcSwapOption<Patch>,
+    /// The patch this device is **meant** to be playing, by name, until the frame that knows the sample rate compiles it.
+    ///
+    /// A `Mutex` rather than an atomic because it holds a word: a document pours the name it carried here, and `main`'s
+    /// once-a-frame fill reads it to decide *which* factory patch to resolve. Never touched by the audio thread, which reads
+    /// the compiled [`SharedState::patch`] and nothing else — so it is UI-thread state that has to outlive a frame, like
+    /// [`SharedState::status`]. `None` is "the first patch", the same as a `SavedDevice::sampler.patch` that names nothing.
+    want_patch: Mutex<Option<String>>,
     /// The sampler's `ZONE` knob: which zone a key outside the patch's map falls back to. Read by no other kind.
     pub zone: AtomicU8,
     /// The sampler's two LFOs, in `RATE`/`SHAPE`/`DEST`/`DEPTH` order. Read by no other kind, and flat until a hand routes one.
@@ -620,6 +627,8 @@ impl SharedState {
             // A sampler's patch, empty until the frame that knows the rate compiles one: a state cannot decode a WAV, so a
             // device added from the picker arrives silent and `sampler_patches::fill_if_silent` is the half that fills it.
             patch: ArcSwapOption::empty(),
+            // Nothing named yet: a device added from the picker opens on the first patch.
+            want_patch: Mutex::new(None),
             // Flat, sine-routed-to-amp and no depth: a machine nobody has routed anything on is not modulated.
             lfos: std::array::from_fn(|_| LfoParams::new(Setting::default())),
             zone: AtomicU8::new(0),
@@ -780,6 +789,23 @@ impl SharedState {
         self.patch.load_full()
     }
 
+    /// The patch name this device is meant to play, if a document or a pick named one.
+    pub fn want_patch(&self) -> Option<String> {
+        self.want_patch
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone()
+    }
+
+    /// Say which patch this device should play, until the frame that knows the rate can compile it. `None` is "the first
+    /// patch"; a pick and a document both arrive here.
+    pub fn set_want_patch(&self, name: Option<String>) {
+        *self
+            .want_patch
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = name;
+    }
+
     /// Publish a whole patch, and nothing else — the **reload** path, for the rate change that re-decodes every device's
     /// samples. The player's six tone positions survive it, because a rate is not a sound.
     pub fn set_patch(&self, patch: Arc<Patch>) {
@@ -823,6 +849,11 @@ impl SharedState {
     /// The sampler's `ZONE` knob position.
     pub fn zone(&self) -> u8 {
         self.zone.load(Ordering::Relaxed)
+    }
+
+    /// Point the `ZONE` knob. A load's first caller: a document says which zone the knob was on.
+    pub fn set_zone(&self, zone: u8) {
+        self.zone.store(zone, Ordering::Relaxed);
     }
 
     /// Ask for a voice to be heard, stopped or running. The renderer drains it at the next block.

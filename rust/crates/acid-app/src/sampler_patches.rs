@@ -156,6 +156,31 @@ pub fn named(name: &str, rate: f32) -> Option<Arc<Patch>> {
         .map(|spec| compile(spec, rate))
 }
 
+/// Whether `name` is one of the patches that ships — the question a document's repair asks, and one that needs no rate: a
+/// spec's zones are descriptions, not samples.
+pub fn ships(name: &str) -> bool {
+    PATCHES.iter().any(|spec| spec.name == name)
+}
+
+/// How many zones the patch `name` names has, or `None` for a name nobody ships.
+///
+/// The count a saved `ZONE` knob is clamped to. Read off the spec, so a load does not decode a recording to find out how many
+/// zones its patch has.
+pub fn zone_count(name: &str) -> Option<usize> {
+    PATCHES
+        .iter()
+        .find(|spec| spec.name == name)
+        .map(|spec| spec.zones.len())
+}
+
+/// The name of the patch a sampler opens on, and the one a session that names nothing opens on.
+///
+/// The name, not the patch: a file that names no patch means this one, and `sanitize` asks for this word to know how many
+/// zones "no name" has. Compiling it needs a rate; naming it does not.
+pub fn first_name() -> &'static str {
+    INIT.name
+}
+
 /// The patch a sampler opens on, and the one a session that names nothing opens on.
 pub fn first_patch(rate: f32) -> Arc<Patch> {
     named(INIT.name, rate).expect("the first patch is one this build ships")
@@ -177,11 +202,25 @@ pub fn silent() -> Arc<Patch> {
 /// The mirror of `kits::fill_if_silent`, and for the same reason: a `SharedState` cannot decode a WAV, and the rate is only
 /// known when the stream opens, so a device added from the picker arrives silent and this is the half that makes it audible.
 /// `main` asks once a frame, and the answer is `false` for every device that already has a patch — all of them after the
+/// `main` asks once a frame, and the answer is `false` for every device that already has a patch — all of them after the
 /// first frame that ran it.
+///
+/// **Which** patch is the state's to say: a document pours the name it carried into [`SharedState::want_patch`], so a session
+/// opens on the patch it saved, and a device added from the picker — which named nothing — opens on the first one. A name this
+/// build no longer ships was repaired to `None` by `sanitize`, and falls back here as well, because a file is a weaker promise
+/// than the table.
+///
+/// `set_patch`, not `adopt_patch`: the six tone knobs are the document's, already poured, and a patch arriving must not move a
+/// hand's work. A *pick* is the other case and uses `adopt_patch`.
 pub fn fill_if_silent(state: &SharedState, rate: f32) -> bool {
     if state.patch().is_some() || !state.kind.has_patch() {
         return false;
     }
-    state.adopt_patch(first_patch(rate));
+    let wanted = state.want_patch();
+    let patch = wanted
+        .as_deref()
+        .and_then(|name| named(name, rate))
+        .unwrap_or_else(|| first_patch(rate));
+    state.set_patch(patch);
     true
 }
