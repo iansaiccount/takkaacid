@@ -2,12 +2,17 @@
 //!
 //! A patch is **code**, for the same reason a factory kit is: its samples are `include_bytes!`, so a bundled patch costs no
 //! file handling, and a saved song can name one without carrying it. [`SampleSource`] is the seam the next phase uses for the
-//! player's own WAVs — `Bundled` here, `File` there — resolved by [`compile`] either way, always off the audio path.
+//! file handling, and a saved song can name one without carrying it. A zone's *unresolved* form is a pool name here and a
+//! file name in the player's own patch document, which [`crate::patch_library`] owns; both are resolved to samples off the
+//! audio path, and that — not one enum over two tables — is the seam.
 //!
 //! The pool and the patches are *data*, and `kits/refresh.py` beside them is the tool that made the data: it fetched each
 //! recording, folded it to one channel, measured its fundamental, cut it, and generated the credits page from the same table.
 
+use std::path::Path;
 use std::sync::{Arc, Mutex};
+
+use crate::patch_library::ImportError;
 
 use acid_core::sampler::{Patch, Tone, Zone};
 
@@ -833,12 +838,14 @@ pub fn first_patch(rate: f32) -> Arc<Patch> {
     named(INIT.name, rate).expect("the first patch is one this build ships")
 }
 
-/// A patch with no zones: the machine the audio thread builds for a sampler whose patch has not been published yet.
+/// A patch with no zones: the machine the audio thread builds for a sampler whose patch cannot be resolved at all.
 ///
-/// Its name is empty on purpose — it is not a patch anybody chose, and `sanitize` reads a name nobody ships as the first one.
-pub fn silent() -> Arc<Patch> {
+/// It **carries the name it stands for**, and that is not a detail: `fill_if_silent` compares the published patch's name
+/// against the name it was asked for once a frame, so a silent patch with no name would never match and would republish an
+/// allocation every frame for ever.
+pub fn silent(name: &str) -> Arc<Patch> {
     Arc::new(Patch {
-        name: String::new(),
+        name: name.to_string(),
         zones: Vec::new(),
         launch: Tone::LAUNCH,
     })
@@ -853,12 +860,17 @@ pub fn silent() -> Arc<Patch> {
 ///
 /// **Which** patch is the state's to say: a document pours the name it carried into [`SharedState::want_patch`], a pick
 /// overwrites it, and a device that named nothing opens on the first one. So this is also where a pick lands when the sample
-/// rate was not yet known, and where a name this build no longer ships falls back to the first — `sanitize` repaired the file
-/// already, and a file is a weaker promise than the table.
+/// rate was not yet known, and where a name whose patch is gone lands on **silence that keeps the name** rather than a
+/// substitute — the same promise the book makes for a kit.
 ///
 /// `set_patch`, not `adopt_patch`: a document's six tone knobs are poured before this runs, and a *pick* seeds them itself
 /// through [`SharedState::seed_tone`], which needs no rate. A patch arriving here must never move a hand's work.
-pub fn fill_if_silent(state: &SharedState, rate: f32) -> bool {
+pub fn fill_if_silent(
+    state: &SharedState,
+    rate: f32,
+    dir: &Path,
+    problems: &mut Vec<(String, ImportError)>,
+) -> bool {
     if !state.kind.has_patch() {
         return false;
     }
@@ -868,7 +880,10 @@ pub fn fill_if_silent(state: &SharedState, rate: f32) -> bool {
     if state.patch().is_some_and(|patch| patch.name == name) {
         return false;
     }
-    let patch = named(name, rate).unwrap_or_else(|| first_patch(rate));
+    // Code first, then the player's folder. A name with nothing behind it is **silence carrying that name** — the book's
+    // rule for a kit whose folder has gone, and what lets a restored folder bring the sound back.
+    let patch =
+        crate::patch_library::resolve(name, rate, dir, problems).unwrap_or_else(|| silent(name));
     state.set_patch(patch);
     true
 }

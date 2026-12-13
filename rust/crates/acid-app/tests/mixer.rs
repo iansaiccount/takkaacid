@@ -3309,7 +3309,12 @@ fn a_sampler_device_is_audible_the_block_it_is_added() {
 
     // The frame `main` runs: a sampler that has never had a patch is given the first factory one.
     assert!(
-        acid_app::sampler_patches::fill_if_silent(&state, RATE),
+        acid_app::sampler_patches::fill_if_silent(
+            &state,
+            RATE,
+            std::path::Path::new(""),
+            &mut Vec::new()
+        ),
         "the first frame that knows the rate gives a sampler its patch"
     );
     assert!(
@@ -3368,7 +3373,12 @@ fn a_pan_routed_lfo_moves_the_sampler_across_the_bus() {
     let index = rack.add(DeviceKind::Sampler).expect("a sampler fits");
     let state = Arc::clone(&rack.devices()[index].state);
     assert!(
-        acid_app::sampler_patches::fill_if_silent(&state, RATE),
+        acid_app::sampler_patches::fill_if_silent(
+            &state,
+            RATE,
+            std::path::Path::new(""),
+            &mut Vec::new()
+        ),
         "the sampler needs its patch to have something to sweep"
     );
     // Panned by nobody by hand: the image is the LFO's alone, so what moves it is the wiring under test.

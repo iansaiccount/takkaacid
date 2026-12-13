@@ -515,14 +515,14 @@ fn a_saved_file_names_its_version_and_an_old_one_upgrades_to_it() {
 /// an accidental bump fail the suite instead of passing every test that compares a file against `SAVE_VERSION` itself.
 /// (Nothing in this build yet refuses a *newer* version — see the wishlist — so the number is a promise, not a guard.)
 #[test]
-fn the_save_version_is_pinned_at_twenty_one() {
-    assert_eq!(SAVE_VERSION, 21, "a bump is a migration, not an edit");
+fn the_save_version_is_pinned_at_twenty_two() {
+    assert_eq!(SAVE_VERSION, 22, "a bump is a migration, not an edit");
 
     let dir = tempfile::tempdir().unwrap();
     save(dir.path(), &SavedState::default()).unwrap();
     let text = std::fs::read_to_string(dir.path().join("state.json")).unwrap();
     assert!(
-        text.contains("\"version\": 21"),
+        text.contains("\"version\": 22"),
         "the document names the version it was written in"
     );
     // `devices` is appended after every field a version-11 build knows, so its prefix — `kit` included — still reads.
@@ -567,10 +567,37 @@ fn a_v20_document_opens_with_no_samplers() {
     assert_eq!(
         back.sampler,
         SavedSampler::default(),
-        "an absent sampler half is the default: no patch, zone 0, both LFOs flat, no player samples"
+        "an absent sampler half is the default: no patch, zone 0 and both LFOs flat"
     );
-    assert!(back.sampler.patch.is_none());
-    assert!(back.sampler.zones.is_empty(), "and no zone data at all");
+    assert!(back.sampler.patch.is_none(), "and no patch named");
+}
+
+#[test]
+fn a_v21_document_opens_as_it_was() {
+    // A version-21 sampler carried a `zones` array — always empty, since the field shipped before there was anything to
+    // put in it. Version 22 moved a player's zones into the patch's own folder, so the key is simply gone; a file that
+    // still writes it must open with its patch, its `ZONE` and its LFOs exactly as it left them.
+    let mut device = a_saved_device(1, "KEYS", "SAMPLER");
+    device.sampler.patch = Some("SAMPLER INIT".to_string());
+    device.sampler.zone = 1;
+    let mut value = serde_json::to_value(&device).expect("a device serializes");
+    let sampler = value
+        .as_object_mut()
+        .expect("a device is an object")
+        .get_mut("sampler")
+        .expect("a sampler device writes its half")
+        .as_object_mut()
+        .expect("the half is an object");
+    assert!(
+        !sampler.contains_key("zones"),
+        "22 does not write the field it dropped"
+    );
+    sampler.insert("zones".to_string(), serde_json::json!([]));
+
+    let back: SavedDevice = serde_json::from_value(value).expect("a v21 device must still read");
+    assert_eq!(back.sampler.patch.as_deref(), Some("SAMPLER INIT"));
+    assert_eq!(back.sampler.zone, 1, "the ZONE knob survives");
+    assert_eq!(back.sampler, device.sampler, "nothing else moved");
 }
 
 /// A sampler's four facts — the patch by name, the zone, both LFOs and the tone the hand left — come back from a file.
@@ -632,7 +659,12 @@ fn a_sampler_survives_a_round_trip() {
     );
 
     // And the frame that knows the rate turns that name into the patch the audio thread reads.
-    assert!(acid_app::sampler_patches::fill_if_silent(&loaded, RATE));
+    assert!(acid_app::sampler_patches::fill_if_silent(
+        &loaded,
+        RATE,
+        std::path::Path::new(""),
+        &mut Vec::new()
+    ));
     assert_eq!(
         loaded.patch().map(|patch| patch.name.clone()),
         Some("SAMPLER INIT".to_string()),
@@ -656,7 +688,12 @@ fn a_patch_name_nobody_ships_opens_the_first() {
     );
 
     let shared = saved_device_to_shared(&state.devices[0], Arc::new(AtomicF32::new(DEFAULT_BPM)));
-    assert!(acid_app::sampler_patches::fill_if_silent(&shared, RATE));
+    assert!(acid_app::sampler_patches::fill_if_silent(
+        &shared,
+        RATE,
+        std::path::Path::new(""),
+        &mut Vec::new()
+    ));
     assert_eq!(
         shared.patch().map(|patch| patch.name.clone()),
         Some("SAMPLER INIT".to_string())
@@ -1452,7 +1489,6 @@ fn a_saved_device(number: usize, name: &str, kind: &str) -> SavedDevice {
                     },
                     SavedLfo::default(),
                 ],
-                zones: Vec::new(),
             }
         } else {
             SavedSampler::default()

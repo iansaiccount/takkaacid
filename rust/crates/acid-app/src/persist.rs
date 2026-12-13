@@ -159,10 +159,6 @@ pub struct SavedSampler {
     /// Both LFOs, in `sampler::LFOS` order.
     #[serde(default)]
     pub lfos: [SavedLfo; LFOS],
-    /// The player's own zones — the next phase's data, written empty in this one and skipped when empty, so a document that
-    /// carries none looks exactly as it did before the field existed.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub zones: Vec<SavedZone>,
 }
 
 /// One LFO's four numbers, in the shape the face and the machine both use.
@@ -211,27 +207,6 @@ impl From<&SavedLfo> for Setting {
             depth: saved.depth.clamp(0.0, 1.0),
         }
     }
-}
-
-/// One zone a player brought in — the next phase's data, written empty in this one.
-///
-/// A zone is a key range, a recording and the note it was recorded at, so a sample that is gone leaves the range and the name
-/// standing (the design's `## The seam phase two uses`): that is why the source is a word and the key range is its own field.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub struct SavedZone {
-    /// Where the recording comes from — a pool name now, a file's path in the next phase.
-    #[serde(default)]
-    pub source: String,
-    /// The MIDI note the recording is tuned to.
-    #[serde(default)]
-    pub root: u8,
-    /// The keys that reach this zone, inclusive.
-    #[serde(default)]
-    pub low: u8,
-    #[serde(default)]
-    pub high: u8,
-    #[serde(default)]
-    pub level: f32,
 }
 
 /// The version-16 launch values, for the legacy effect fields: a document older than them has none, and a `f32`'s default is
@@ -595,12 +570,15 @@ impl SavedDevice {
 
 /// The save-file format this build writes. A file without the field is version 0 and is upgraded on load.
 ///
-/// **21** added `SavedDevice::sampler` — a sampler's patch by name, its `ZONE`, both LFOs and (empty in this phase) the
+/// **22** moved a player's zones out of the document and into the patch's own folder under `<data>/patches`: a session
+/// stores the **name** of the patch it plays, and `SavedSampler::zones` — which shipped empty at 21 — is gone. A version-21
+/// document opens with every sampler on the patch it named, which is the state 22 can express.
+/// **21** added `SavedDevice::sampler` — a sampler's patch by name, its `ZONE` and both LFOs.
 /// player's own zones. Every field of it defaults, so a version-20 document opens with no sampler on any device and every
 /// other device exactly as it was. **20** added a slot's key tap (`SavedSlot::key_pre`): a version-19 document has one tap,
 /// the post-fader one, and an absent field opens there. **19** added the sidechain's source; **18** the routing; **17**
 /// `sends_pre` (with `verb_pre` still read as its alias).
-pub const SAVE_VERSION: u32 = 21;
+pub const SAVE_VERSION: u32 = 22;
 
 /// Everything that survives a restart.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -1073,7 +1051,6 @@ fn saved_sampler(shared: &SharedState) -> SavedSampler {
         lfos: std::array::from_fn(|index| shared.lfo(index).into()),
         // The player's own zones are the next phase's; this one writes the list empty, and `skip_serializing_if` keeps the
         // document looking exactly as it did before the field existed.
-        zones: Vec::new(),
     }
 }
 

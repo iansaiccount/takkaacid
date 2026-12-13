@@ -476,3 +476,18 @@ fn the_card_fits_the_smallest_window_with_your_patches() {
 - **A trap re-confirmed, at cost:** the language server reported `patch_library.rs` "not found", then a blocker in
   `lib.rs`, both on files this round had just written; `cargo check -p acid-app --all-targets` finished clean at each
   point and the full gate is green. `cargo` is the authority (`AGENTS.md`).
+- **Task 4 — one lookup. Done.** `patch_library::resolve(name, rate, dir, &mut problems)` answers for a factory name and a
+  user folder alike, code asked first. **`SampleSource::File` was deliberately not built** (see the task's ruling): the
+  seam's real content is that samples are resolved off the audio path, and the unresolved side is two tables, not one
+  enum — a `File` variant would have had a single caller and no reader. Four tests: a factory name beating a folder that
+  wears its name, a user patch resolving, a patch with a missing file resolving *and* reporting, and a name with nothing
+  behind it resolving to nothing.
+- **Task 5 — the file at 22. Done.** `SAVE_VERSION = 22`; `SavedSampler::zones` and `SavedZone` deleted;
+  `fill_if_silent(state, rate, dir, &mut problems)` resolves through `resolve` and publishes **silence carrying the name**
+  when a name has nothing behind it — never `SAMPLER INIT` as a stand-in, and it settles instead of republishing every
+  frame. `main` puts the first problem on the status line, so nothing is swallowed. Tests: `a_v21_document_opens_as_it_was`
+  (a v21 file that still writes `"zones": []` opens with its patch, `ZONE` and LFOs), the pin renamed to
+  `the_save_version_is_pinned_at_twenty_two` with its document sentence moved to 22. **Resume at Task 6**: `main`'s dialog
+  and `device::Request` variants, `delete_patch` clearing `want_patch`, and the two Task 6 tests (`a_user_patch_is_audible_the_block_it_is_picked`,
+  `a_silent_zone_allocates_nothing`). Task 6's notice for a refused import is partly in place already (the fill path's
+  problems reach the status line).

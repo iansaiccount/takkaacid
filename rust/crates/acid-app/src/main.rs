@@ -738,9 +738,23 @@ impl TakkaApp {
             // frame this runs: a device the player has just added is device 2 or later, and nothing else ever loads its kit.
             // A sampler is the same shape with a patch in place of a kit: it opens on silence because a state cannot decode
             // one either, and this is the half that makes it audible.
+            let patch_dir = acid_app::persist::patches_dir();
+            let mut said: Option<String> = None;
             for device in self.rack.devices() {
                 acid_app::kits::fill_if_silent(&device.state, rate);
-                acid_app::sampler_patches::fill_if_silent(&device.state, rate);
+                let mut problems = Vec::new();
+                acid_app::sampler_patches::fill_if_silent(
+                    &device.state,
+                    rate,
+                    &patch_dir,
+                    &mut problems,
+                );
+                if let Some((source, error)) = problems.first() {
+                    said = Some(format!("{source} {error}"));
+                }
+            }
+            if let Some(words) = said {
+                self.panel.notice = Some((words, std::time::Instant::now()));
             }
         }
         // The kits on offer, read when they are needed: on the first frame — the copy a factory edit makes has to know which

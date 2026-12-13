@@ -353,7 +353,12 @@ fn the_audio_path_never_allocates() {
     let index = rack.add(DeviceKind::Sampler).expect("room for a sampler");
     let sampler = Arc::clone(&rack.devices()[index].state);
     assert!(
-        acid_app::sampler_patches::fill_if_silent(&sampler, RATE),
+        acid_app::sampler_patches::fill_if_silent(
+            &sampler,
+            RATE,
+            std::path::Path::new(""),
+            &mut Vec::new()
+        ),
         "the app's own path gives the new sampler its patch"
     );
     sampler.notes.press(60);
