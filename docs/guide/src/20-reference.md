@@ -181,9 +181,7 @@ first entry. The band those cells sit in has **two rows**: the LFO row above, an
 `OCT -`, `OCT +`, `CLEAR`, `RANDOM`, `SHUFFLE`, the density and the scale — at the same cells the 303 draws them in, which is why a
 shared button is in the same place on either machine. A 303 leaves the band's top row empty; it is space kept for a later round. The
 step row under them is the acid's, because a sampler plays the same `Pattern`, and the patch card is `SAMPLER`'s sixteen names with the
-playing one lit. The
-performance row's `OCT`, `RANDOM`, `SHUFFLE` and the density and scale dials are **not** on this face — the LFO row has that band —
-and a sampler's device card carries no `KIT` row.
+playing one lit. A sampler's device card carries no `KIT` row.
 
 **The mixer**, which `MIX` or `Tab` swaps the knobs and the step keys for: a column per machine, then the master, then the effects
 band. A strip prints its machine's **name**, its **fader** and its **meter**, **`PAN`**, the four send knobs **`TRK1`**,

@@ -248,6 +248,30 @@ pub fn hover(
     seen
 }
 
+/// Every piece of text one frame painted **and where it landed**, tooltips included.
+///
+/// The rect is what a test about an empty band needs: `painted_text` can say which words were drawn, not whether any of them fell in a row
+/// that must stay empty.
+pub fn painted_text_rects(output: &eframe::egui::FullOutput) -> Vec<(eframe::egui::Rect, String)> {
+    fn walk(shape: &eframe::egui::Shape, out: &mut Vec<(eframe::egui::Rect, String)>) {
+        match shape {
+            eframe::egui::Shape::Text(text) => {
+                out.push((
+                    text.galley.rect.translate(text.pos.to_vec2()),
+                    text.galley.text().to_string(),
+                ));
+            }
+            eframe::egui::Shape::Vec(shapes) => shapes.iter().for_each(|shape| walk(shape, out)),
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    for clipped in &output.shapes {
+        walk(&clipped.shape, &mut out);
+    }
+    out
+}
+
 /// Every piece of text one frame painted, tooltips included.
 pub fn painted_text(output: &eframe::egui::FullOutput) -> Vec<String> {
     fn walk(shape: &eframe::egui::Shape, out: &mut Vec<String>) {

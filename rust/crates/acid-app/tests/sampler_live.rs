@@ -223,6 +223,24 @@ fn the_sampler_face_fits_the_smallest_window() {
             );
         }
     }
+    // The performance band's two rows: the shared row's cells inside it and clear of the LFO row, at the smallest face there is.
+    for which in Perform::ALL {
+        let cell = perform::cell(l.perform.area, which);
+        assert!(
+            l.perform.area.contains_rect(cell),
+            "{which:?} escapes the shared row at 0.65x: {cell:?} in {:?}",
+            l.perform.area
+        );
+        assert!(
+            !l.perform_top.intersects(cell),
+            "{which:?} reaches into the LFO row at 0.65x"
+        );
+    }
+    assert!(
+        !l.perform_top.intersects(l.perform.area),
+        "the band's two rows overlap at 0.65x"
+    );
+
     // And the seven knob cells are the six dials and `ZONE`, all inside their band.
     assert_eq!(sampler_panel::dials().count() + 1, l.knobs.cells.len());
     let zone = sampler_panel::zone_cell(&l);
@@ -442,4 +460,21 @@ fn a_303s_performance_band_has_an_empty_row_above_its_controls() {
         "a click in the reserved row changed the octave"
     );
     assert!(!panel.dirty, "a click in the reserved row is not an edit");
+}
+
+#[test]
+fn a_303s_reserved_row_paints_nothing() {
+    // The band's top row is the sampler's LFOs and, on a 303, reserved space. A click at the row's centre proves little — a control in
+    // its left third, where the sampler puts its heading, would pass that. What must hold is that no *text* is painted in the row at all.
+    let shared = SharedState::new();
+    let mut panel = PanelState::default();
+    let ctx = Context::default();
+    let frame = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    let band = layout(screen()).perform_top;
+    for (rect, text) in painted_text_rects(&frame) {
+        assert!(
+            !rect.intersects(band),
+            "the 303's reserved row paints {text:?} at {rect:?} — it is not empty"
+        );
+    }
 }

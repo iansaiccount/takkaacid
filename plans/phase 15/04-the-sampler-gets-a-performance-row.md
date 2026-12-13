@@ -210,4 +210,39 @@ pub fn perform_rows(area: Rect) -> PerformRows { … }   // 62 / gap 6 / 62, sna
   `device_card::rows` prints with a default card**, because the real card shows its port — `COLOUR` is at 866,658, not 866,624, and `KIT`
   one row under it.
 - **The book is whole**: every page says what the panel does, `check.sh` is green, and every picture of a face is a picture of this face.
-  The branch is ready for its review.
+- **The branch review — one Critical, four Important, and the fixes are in.** A fresh read-only reviewer read the whole diff against `main`
+  with this plan's Files/Interfaces blocks and not this session's reasoning. What it found, and what was done:
+  - **Critical — the reference said the sampler had no performance row**, two sentences under the one giving it the row: plan 15's old
+    truth, left behind, with `check.sh` green because no guard named it. The clause is deleted and a `gone` guard now holds it out; the
+    guard was watched failing first.
+  - **Important — the drum's dials shrank and nobody owned it.** `dial_area` is 0.55 of the knob band, so shortening the band 216 → 176 took
+    the drum's voice dials from 77.8 px to **63.4 (−18 %)** and grew the grid 287.2 → **313.2 (+26, not the +44 this plan claimed)**. Two
+    rulings: the *numbers* in this plan and in `img/README.md` are corrected (and "the grid's rows are thinner" was backwards — they are
+    taller, 17.95 → 19.57 px a row); and the *design* stays a fraction, because the alternative — a fixed 118.8 px dial row — makes the grid
+    291 px and puts a grid cell at 7.6 px on the 0.65× face, under the 8 px floor `the_grid_stays_hittable_at_both_scale_extremes` sets. A
+    grid a finger cannot hit is worse than a dial a fifth smaller, so the dials pay, and `the_voice_dials_keep_a_hittable_size_after_the_band_move`
+    puts a 60 px floor under them. Cost if wrong: the drum face loses 18 % of its dial size to a change it did not ask for; restoring it
+    means taking the height from the grid and lowering that floor deliberately.
+  - **Important — plan tests 4 and 7 were never written.** Two relations were missing, and the drum's silent shrink is the proof the class is
+    live: `the_knob_band_is_short_enough_that_width_still_sets_a_dial` (`0.78 × height ≥ width` for every knob cell, at two window sizes) and
+    the performance band's two rows swept at 0.65× inside `the_sampler_face_fits_the_smallest_window`. Cost if wrong: a later round shortens
+    the band again and the dials shrink quietly — the test now fails instead.
+  - **Important — `MIXER_UNIT_HEIGHT` was a hand-kept copy of the knob band's height.** It is now derived (`= KNOB_BAND_HEIGHT`), and the
+    bands are the one source (`BANDS_PX`, in design pixels, emitting both the fractions and the heights a face scales from;
+    `STEP_BAND_HEIGHT` and `SWITCH_BAND_HEIGHT` come from the same table). `the_mixer_scales_with_the_knob_band_it_is_drawn_over` pins the
+    relation at the design size, because a stale constant is otherwise invisible to every mixer test.
+  - **Important — the reserved row was guarded by a click, not by paint.** `a_303s_reserved_row_paints_nothing` uses a new
+    `common::painted_text_rects` (the shared harness, not a second copy) and asserts no *text* lands inside `l.perform_top` on a 303 frame:
+    a click at the row's centre could not see a control drawn in its left third, where the sampler puts its heading.
+  - **Minors, fixed because the files were open:** the mixer's 406-vs-410 comments; the `perform_cells` summary that had drifted onto
+    `PerformRows`; **the step keys' scale constant** — `step_key` divided by the old 104 px cell, so the notes on every keycap had shrunk 23 %
+    (12 pt → 9.2) with the band and no test could see it; it divides by `layout::STEP_BAND_HEIGHT` now, and the switch-band test helper
+    follows; page 10's lead sentence ("every machine" was false for the drum) and its too-loose pin; `04-the-face.md` gains the band's
+    second row and the third face; `SavedLfo::default`'s doc described the default phase 15 replaced; and the renamed
+    `the_strip_sits_above_the_top_strip_and_the_bands_still_end_at_644`, whose old name asserted the opposite of what it checks.
+  - **Declined by the reviewer, and standing as written:** the pictures (it could not open them — and the one row it could falsify, the
+    drum's, was wrong and is fixed); the mockups; the 29 pool recordings; and taste. Its process note is honest too: no shell in its
+    session, so it read the branch artefact rather than `git diff` for attribution — the plan-04 hunks are all in files this plan names.
+- **The pictures were retaken again after the step-key fix**, because the notes on every keycap went back to their design size: the 303's
+  face and its crops, the sampler's face and card, and the cards photographed over the face. The drum's and the mixer's stand, as the step
+  keys are not on either.

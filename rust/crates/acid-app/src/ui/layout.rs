@@ -48,20 +48,47 @@ pub struct PanelLayout {
     pub transport: Rect,
 }
 
-/// The six bands as fractions of the panel height: 46..102, 114..290, 302..432, 444..524, 536..590, 600..644 on a 670-tall panel.
+/// The six bands in **design pixels**, top to bottom: 46..102, 114..290, 302..432, 444..524, 536..590, 600..644 on a 670-tall panel.
 ///
 /// Phase 15 doubled the performance band (62 → 130) so the shared performance row can sit on its **bottom** row on every face, with a
 /// second row above it: the sampler's LFO row, and — on a 303 — a row kept empty for a later round. The height came from the knob band
 /// (216 → 176, which still draws its 130 px dials because they are width-limited) and from the step and switch bands (104 → 80, 58 → 54),
 /// so the face's total did not move: the six bands and their gaps still run from 46 to 644.
-const BANDS: [(f32, f32); 6] = [
-    (46.0 / 670.0, 102.0 / 670.0),
-    (114.0 / 670.0, 290.0 / 670.0),
-    (302.0 / 670.0, 432.0 / 670.0),
-    (444.0 / 670.0, 524.0 / 670.0),
-    (536.0 / 670.0, 590.0 / 670.0),
-    (600.0 / 670.0, 644.0 / 670.0),
+///
+/// Pixels, not fractions, because this is the source: [`BANDS`] is these over the panel's height, and the heights a face outside this
+/// module scales from ([`KNOB_BAND_HEIGHT`], [`STEP_BAND_HEIGHT`]) are differences of these pairs. A hand-kept second copy of one of
+/// them goes stale silently — the mixer had one, and the drum face's dial band was a *fraction* of the knob band's height, so shortening
+/// the band shortened its dials by 18 %.
+const BANDS_PX: [(f32, f32); 6] = [
+    (46.0, 102.0),
+    (114.0, 290.0),
+    (302.0, 432.0),
+    (444.0, 524.0),
+    (536.0, 590.0),
+    (600.0, 644.0),
 ];
+
+/// The panel's design height, which is what the bands are fractions of.
+const DESIGN_HEIGHT: f32 = 670.0;
+
+/// The six bands as fractions of the panel height.
+const BANDS: [(f32, f32); 6] = [
+    (BANDS_PX[0].0 / DESIGN_HEIGHT, BANDS_PX[0].1 / DESIGN_HEIGHT),
+    (BANDS_PX[1].0 / DESIGN_HEIGHT, BANDS_PX[1].1 / DESIGN_HEIGHT),
+    (BANDS_PX[2].0 / DESIGN_HEIGHT, BANDS_PX[2].1 / DESIGN_HEIGHT),
+    (BANDS_PX[3].0 / DESIGN_HEIGHT, BANDS_PX[3].1 / DESIGN_HEIGHT),
+    (BANDS_PX[4].0 / DESIGN_HEIGHT, BANDS_PX[4].1 / DESIGN_HEIGHT),
+    (BANDS_PX[5].0 / DESIGN_HEIGHT, BANDS_PX[5].1 / DESIGN_HEIGHT),
+];
+
+/// The knob band's design height: what the mixer scales from, and what caps a dial's diameter at the design size.
+pub const KNOB_BAND_HEIGHT: f32 = BANDS_PX[1].1 - BANDS_PX[1].0;
+
+/// The step band's design height: what a step key's own scale is a fraction of.
+pub const STEP_BAND_HEIGHT: f32 = BANDS_PX[3].1 - BANDS_PX[3].0;
+
+/// The switch band's design height, for the tests that build a band of their own to lay a key in.
+pub const SWITCH_BAND_HEIGHT: f32 = BANDS_PX[4].1 - BANDS_PX[4].0;
 
 /// The strip band, as fractions of the panel height: the 30 px above the top strip. Its own constant rather than a seventh
 /// `BANDS` entry — `BANDS` is the six bands `paint_panel` walks, and a seventh would change what "every band" means to
@@ -139,8 +166,9 @@ pub fn strip_cells(area: Rect, count: usize) -> Vec<Rect> {
     knob_cells(room, count)
 }
 
-/// The mixer, in design pixels: four strips and a master across the face, and two rows of reverb controls under them. The three
-/// bands it replaces — knobs, performance, steps — are 406 px tall together, and so is this.
+/// The mixer, in design pixels: four strips and a master across the face, and two rows of reverb controls under them. It keeps its
+/// 406 px of design height; the three bands it replaces — knobs, performance, steps — are 410 px tall together now, so four pixels of
+/// face show under its band rather than the band stretching to fill them.
 pub const MIXER_STRIP_HEIGHT: f32 = 262.0;
 /// The reverb band under the strips.
 pub const MIXER_BAND_HEIGHT: f32 = 136.0;
@@ -148,9 +176,9 @@ pub const MIXER_BAND_HEIGHT: f32 = 136.0;
 const MIXER_GAP: f32 = 8.0;
 /// One strip: what four devices need across the face, plus the master's own column at the wall.
 pub const MIXER_STRIP_WIDTH: f32 = 183.0;
-/// The knob band's design height, which is what the mixer scales with: it replaces those bands, so a window big enough to scale
-/// the face scales the mixer by the same factor.
-const MIXER_UNIT_HEIGHT: f32 = 176.0;
+/// What the mixer scales with: the knob band's design height, derived rather than kept beside it. A stale copy here is invisible —
+/// every mixer test derives its unit from the rect it is handed — so the one source is [`KNOB_BAND_HEIGHT`].
+const MIXER_UNIT_HEIGHT: f32 = KNOB_BAND_HEIGHT;
 
 /// The two regions of the mixer: the channel strips and the reverb band under them.
 pub struct MixerAreas {
@@ -158,7 +186,7 @@ pub struct MixerAreas {
     pub band: Rect,
 }
 
-/// The mixer's two regions, laid out from the band the knob row occupies — the top of the 406 px the mixer takes over.
+/// The mixer's two regions, laid out from the band the knob row occupies — the top of the 410 px the mixer takes over.
 pub fn mixer_areas(knobs: Rect) -> MixerAreas {
     // One design pixel in window pixels: the ratio of the knob band to its design height. Everything in the mixer is a design
     // measurement, so a window that halves the face halves the mixer with it.
@@ -234,7 +262,6 @@ pub fn knob_cells(area: Rect, count: usize) -> Vec<Rect> {
         .collect()
 }
 
-/// The performance row: two clusters, one against each wall, with open face between them.
 /// The performance band's two rows: the shared row on the **bottom**, and the row above it.
 ///
 /// The shared row is the bottom one on every face, because the player reads a shared button by its place: `SHUFFLE` must be where
@@ -258,6 +285,7 @@ pub fn perform_rows(area: Rect) -> PerformRows {
     }
 }
 
+/// The performance row: two clusters, one against each wall, with open face between them.
 ///
 /// Octave and shuffle are played while the pattern runs; randomise, density and scale shape the next roll. Spreading six
 /// equal cells across the whole row would put a play control next to a dice dial and make the row read as one run, so
@@ -496,7 +524,7 @@ mod strip_tests {
     use super::*;
 
     #[test]
-    fn the_strip_sits_above_the_top_strip_and_nothing_else_moves_height() {
+    fn the_strip_sits_above_the_top_strip_and_the_bands_still_end_at_644() {
         let window = Rect::from_min_size(Pos2::ZERO, egui::vec2(980.0, 670.0));
         let l = layout(window);
         assert!(l.strip.top() < l.top.top(), "the strip is the first band");

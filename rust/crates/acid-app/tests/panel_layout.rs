@@ -5,7 +5,9 @@
 //! the pairs an overlap would be a bug in: bands against each other, cells within a row, and the knob row
 //! against the step row.
 
-use acid_app::ui::layout::{layout, perform_rows, step_cells};
+use acid_app::ui::layout::{
+    KNOB_BAND_HEIGHT, MIXER_STRIP_HEIGHT, layout, mixer_areas, perform_rows, step_cells,
+};
 use acid_app::ui::theme;
 use egui::{Pos2, Rect};
 
@@ -124,5 +126,38 @@ fn knob_hit_targets_stay_usable_at_the_smallest_size() {
             .cells
             .iter()
             .all(|r| r.width() >= 40.0 && r.height() >= 40.0)
+    );
+}
+
+#[test]
+fn the_knob_band_is_short_enough_that_width_still_sets_a_dial() {
+    // Design A's whole argument was that shortening the knob band costs the dials nothing, because they are width-limited: 0.78 of the
+    // band's height must still beat a cell's width. If a later round shortens the band again, this fails before the dials quietly shrink.
+    for (w, h) in [(980.0, 670.0), (700.0, 400.0)] {
+        let l = layout(Rect::from_min_size(Pos2::ZERO, egui::vec2(w, h)));
+        for cell in &l.knobs.cells {
+            assert!(
+                cell.height() * 0.78 >= cell.width(),
+                "the knob band caps the dials at {}x{h}: {cell:?}",
+                cell.width()
+            );
+        }
+    }
+}
+
+#[test]
+fn the_mixer_scales_with_the_knob_band_it_is_drawn_over() {
+    // A stale `MIXER_UNIT_HEIGHT` is invisible: every mixer test derives its unit from the rect it is handed. At the design size the
+    // strips must be their own design height, which is only true while the constant and the knob band agree.
+    let l = layout(Rect::from_min_size(
+        Pos2::ZERO,
+        acid_app::ui::theme::DESIGN_SIZE,
+    ));
+    let areas = mixer_areas(l.knobs.area);
+    assert!((l.knobs.area.height() - KNOB_BAND_HEIGHT).abs() < 0.01);
+    assert!(
+        (areas.strips.height() - MIXER_STRIP_HEIGHT).abs() < 0.01,
+        "the mixer's strips are {} px at the design size, not {MIXER_STRIP_HEIGHT}",
+        areas.strips.height()
     );
 }

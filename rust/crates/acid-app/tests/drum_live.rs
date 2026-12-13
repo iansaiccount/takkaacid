@@ -2027,3 +2027,22 @@ fn every_drum_control_explains_itself() {
         "help that is turned off must not talk on the drum face: {seen:?}"
     );
 }
+
+#[test]
+fn the_voice_dials_keep_a_hittable_size_after_the_band_move() {
+    // Phase 15 shortened the knob band, and the dial row is a fraction of it, so the dials are smaller than they were (77.8 -> 63.4 px).
+    // That is the recorded cost; this is the floor beneath it, because the same fraction will shrink them again the next time a band moves.
+    let l = layout(screen());
+    let cell = drum_panel::dial_cells(&l)[0];
+    let diameter = cell.width().min(cell.height() * 0.78);
+    assert!(
+        diameter >= 60.0,
+        "the voice dials are {diameter} px across, under the 60 px floor: the dial row is {} px",
+        drum_panel::dial_area(&l).height()
+    );
+    let row = drum_panel::dial_area(&l);
+    assert!(
+        drum_panel::grid_area(&l).top() >= row.bottom() - 0.01,
+        "the grid starts inside the dial row"
+    );
+}

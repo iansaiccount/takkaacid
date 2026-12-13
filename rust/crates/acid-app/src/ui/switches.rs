@@ -73,7 +73,7 @@ mod tests {
     use eframe::egui::{Pos2, Rect, vec2};
 
     fn area() -> Rect {
-        Rect::from_min_size(Pos2::ZERO, vec2(980.0, 58.0))
+        Rect::from_min_size(Pos2::ZERO, vec2(980.0, layout::SWITCH_BAND_HEIGHT))
     }
 
     #[test]

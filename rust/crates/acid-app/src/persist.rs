@@ -183,9 +183,9 @@ pub struct SavedLfo {
 }
 
 impl Default for SavedLfo {
-    /// Flat, and the same four numbers [`Setting::default`] gives a machine nobody has routed: the sine, to the amp, at no
-    /// depth. Written from there rather than derived, because `Dest`'s own default is `Pitch` — a document with no LFOs must
-    /// open on the machine's default, not the catalogue's.
+    /// Flat, and the same four numbers [`Setting::default`] gives a machine nobody has routed: the sine, to `PITCH`, at no depth.
+    /// Written *from* that default rather than derived beside it, so "no LFOs in the document" and "the machine's own default" cannot
+    /// drift into two answers.
     fn default() -> Self {
         Setting::default().into()
     }
