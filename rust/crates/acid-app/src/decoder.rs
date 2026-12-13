@@ -109,6 +109,9 @@ impl Container {
 pub enum DecodeError {
     /// A WAV, refused by the RIFF decoder with its own reason: truncated, a compression, a width.
     Wav(WavError),
+    /// A container this build recognises, whose frames would not decode: a tag alone, a file cut inside its first frame, a
+    /// stream of nothing but garbage after a valid header.
+    Broken,
     /// No container this build recognises.
     Unknown,
 }
@@ -117,6 +120,7 @@ impl fmt::Display for DecodeError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Wav(error) => write!(f, "wav: {error}"),
+            Self::Broken => f.write_str("the container's frames would not decode"),
             Self::Unknown => f.write_str("no container this build recognises"),
         }
     }
@@ -134,9 +138,103 @@ pub fn decode_any(bytes: &[u8], rate: f32) -> Result<Arc<[f32]>, DecodeError> {
         Some(Container::Wav) => {
             wav::decode_upto(bytes, rate, wav::MAX_SAMPLES).map_err(DecodeError::Wav)
         }
-        // Recognised and not yet read: Task 2 of `plans/phase 17/02-compressed-imports-plan.md` fills these two in. Until
-        // then a compressed file is the same answer as a file this build cannot read, which is true of this commit.
-        Some(Container::Mp3 | Container::Flac) => Err(DecodeError::Unknown),
+        Some(container @ (Container::Mp3 | Container::Flac)) => {
+            symphonia_any(bytes, container, rate)
+        }
         None => Err(DecodeError::Unknown),
     }
+}
+
+/// The compressed arms: symphonia demuxes and decodes, and this crate's own fold and resample finish the job.
+///
+/// The decode stops once it has enough frames to answer `wav::MAX_SAMPLES` at the engine's rate, so a four-minute track costs
+/// the ten seconds the import keeps and a little more, not four minutes of `f32`. A failure before any audio is [`Broken`];
+/// a failure after some is the cut a short decode always was — a half-copied file imports what it has, exactly as a WAV cut
+/// at the cap does.
+fn symphonia_any(bytes: &[u8], container: Container, rate: f32) -> Result<Arc<[f32]>, DecodeError> {
+    use symphonia::core::codecs::CodecParameters;
+    use symphonia::core::codecs::audio::AudioDecoderOptions;
+    use symphonia::core::errors::Error;
+    use symphonia::core::formats::probe::Hint;
+    use symphonia::core::formats::{FormatOptions, TrackType};
+    use symphonia::core::io::{MediaSourceStream, MediaSourceStreamOptions};
+    use symphonia::core::meta::MetadataOptions;
+
+    // The hint carries the extension the sniff already decided, so the prober does not have to guess twice. The bytes are
+    // copied rather than borrowed: a stream reading a `&[u8]` would tie its lifetime to the caller's slice, and this runs
+    // once, on the UI thread, over a file the import already read whole.
+    let mut hint = Hint::new();
+    hint.with_extension(container.extension());
+    let source = MediaSourceStream::new(
+        Box::new(std::io::Cursor::new(bytes.to_vec())),
+        MediaSourceStreamOptions::default(),
+    );
+    let mut format = symphonia::default::get_probe()
+        .probe(
+            &hint,
+            source,
+            FormatOptions::default(),
+            MetadataOptions::default(),
+        )
+        .map_err(|_| DecodeError::Broken)?;
+    let track = format
+        .default_track(TrackType::Audio)
+        .ok_or(DecodeError::Broken)?
+        .clone();
+    // A `codec_params` of `None` is a stream symphonia could not identify: it is there, and it cannot be read. A video or a
+    // subtitle track reached by mistake is the same answer, because neither is a sample.
+    let params = match track.codec_params.clone().ok_or(DecodeError::Broken)? {
+        CodecParameters::Audio(params) => params,
+        // The three this build knows, named so a reader sees what was decided, and then `_` because the enum is
+        // `#[non_exhaustive]`: a variant a later symphonia adds is not a sample this build can read, and that is the same
+        // answer the video and subtitle tracks get. This is the one `_` in the module, and it is the language's, not a
+        // catalogue's.
+        CodecParameters::Video(_) | CodecParameters::Subtitle(_) | _ => {
+            return Err(DecodeError::Broken);
+        }
+    };
+    let mut decoder = symphonia::default::get_codecs()
+        .make_audio_decoder(&params, &AudioDecoderOptions::default())
+        .map_err(|_| DecodeError::Broken)?;
+
+    let mut interleaved: Vec<f32> = Vec::new();
+    let mut channels = 0usize;
+    let mut file_rate = 0.0f32;
+    let mut budget = 0usize;
+    // The end of the media, and a container that stops inside a header, are both how a file ends — and a cut is what a cut
+    // always was, so neither is an error here.
+    while let Ok(Some(packet)) = format.next_packet() {
+        // A container may hold more than audio; only the track the decoder was made for is read.
+        if packet.track_id != track.id {
+            continue;
+        }
+        let decoded = match decoder.decode(&packet) {
+            Ok(decoded) => decoded,
+            // One frame that will not decode is not the file: the rest of it may be sound, and a player's MP3 with a bad
+            // frame in the middle is worth importing.
+            Err(Error::DecodeError(_)) => continue,
+            Err(_) => break,
+        };
+        if channels == 0 {
+            let spec = decoded.spec();
+            channels = spec.channels().count().max(1);
+            file_rate = spec.rate() as f32;
+            budget = wav::needed_frames(wav::MAX_SAMPLES, file_rate, rate);
+        }
+        // `copy_to_vec_interleaved` *replaces* its vector rather than appending to it, which is how the first version of
+        // this loop ended up importing the last frame of a file. The buffer is written into the end of the accumulator
+        // instead, growing it by exactly one decoded buffer.
+        let frames = decoded.frames();
+        let at = interleaved.len();
+        interleaved.resize(at + frames * channels, 0.0);
+        decoded.copy_to_slice_interleaved(&mut interleaved[at..]);
+        if interleaved.len() / channels >= budget {
+            break;
+        }
+    }
+    if interleaved.is_empty() {
+        return Err(DecodeError::Broken);
+    }
+    wav::to_engine_rate(&interleaved, channels, file_rate, rate, wav::MAX_SAMPLES)
+        .map_err(DecodeError::Wav)
 }

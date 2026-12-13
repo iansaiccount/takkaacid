@@ -179,3 +179,108 @@ fn the_filter_and_the_sentence_name_every_container() {
         );
     }
 }
+
+/// A committed fixture, read from the crate's own directory: the suite never shells out to `ffmpeg`, so a machine without it
+/// still runs these tests. `README.md` beside them records the command each file came from.
+fn fixture(name: &str) -> Vec<u8> {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures")
+        .join(name);
+    std::fs::read(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()))
+}
+
+/// The tone every fixture holds, within 1 %: an MP3 is lossy, so the answer is the note and not the samples.
+fn assert_the_tone(samples: &[f32], what: &str) {
+    let root = acid_app::pitch::root_of(samples, RATE)
+        .unwrap_or_else(|| panic!("{what}: no fundamental at all"));
+    assert!(
+        (root - 220.0).abs() < 2.2,
+        "{what}: the entry measured {root} Hz, and the fixture is a 220 Hz tone"
+    );
+}
+
+#[test]
+fn an_mp3_decodes_to_the_tone_it_holds() {
+    let samples = decoder::decode_any(&fixture("tone.mp3"), RATE).expect("an mp3 this build reads");
+    let seconds = samples.len() as f32 / RATE;
+    assert!(
+        (seconds - 2.0).abs() < 0.05,
+        "the fixture is two seconds long, and the entry answered {seconds}"
+    );
+    assert_the_tone(&samples, "tone.mp3");
+}
+
+#[test]
+fn a_flac_decodes_to_the_tone_it_holds() {
+    let samples =
+        decoder::decode_any(&fixture("tone.flac"), RATE).expect("a flac this build reads");
+    let seconds = samples.len() as f32 / RATE;
+    assert!(
+        (seconds - 2.0).abs() < 0.05,
+        "the fixture is two seconds long, and the entry answered {seconds}"
+    );
+    assert_the_tone(&samples, "tone.flac");
+}
+
+#[test]
+fn an_mp3_with_an_id3v2_tag_decodes() {
+    // The file a player actually has: most MP3s open with a tag rather than with a frame, and a reader without the metadata
+    // feature has no answer for those bytes. The assertion on the bytes is what makes this fixture's purpose a fact.
+    let bytes = fixture("tone-tagged.mp3");
+    assert!(
+        bytes.starts_with(b"ID3"),
+        "the tagged fixture lost its tag, so this test would prove nothing"
+    );
+    let samples = decoder::decode_any(&bytes, RATE).expect("an mp3 with a tag is still an mp3");
+    assert_the_tone(&samples, "tone-tagged.mp3");
+}
+
+#[test]
+fn every_container_lands_at_the_same_pitch() {
+    // One resampler, one pitch: the same tone in three containers is the same note, and the WAV arm is the reference.
+    let wav_bytes = wav::encode(&sine(220.0, 2.0, 44_100.0), 44_100.0);
+    for (what, bytes) in [
+        ("a wav", wav_bytes),
+        ("an mp3", fixture("tone.mp3")),
+        ("a flac", fixture("tone.flac")),
+    ] {
+        let samples = decoder::decode_any(&bytes, RATE).expect("one of the three containers");
+        assert_the_tone(&samples, what);
+    }
+}
+
+#[test]
+fn a_truncated_mp3_is_broken_not_empty() {
+    // A file cut while copying must not import as a silent zone: it is either refused or decoded into something with sound in
+    // it. Silence is the one answer that would look like success.
+    let mut bytes = fixture("tone.mp3");
+    bytes.truncate(4096);
+    match decoder::decode_any(&bytes, RATE) {
+        Err(decoder::DecodeError::Broken) => {}
+        Ok(samples) => {
+            let peak = samples.iter().fold(0.0f32, |loud, one| loud.max(one.abs()));
+            assert!(
+                peak > 0.05,
+                "a half an mp3 decoded into {} samples of near-silence (peak {peak})",
+                samples.len()
+            );
+        }
+        other => panic!("a truncated mp3 answered {other:?}"),
+    }
+}
+
+#[test]
+fn a_compressed_file_is_never_mistaken_for_a_wav() {
+    assert_eq!(
+        decoder::Container::sniff(&fixture("tone.mp3")),
+        Some(decoder::Container::Mp3)
+    );
+    assert_eq!(
+        decoder::Container::sniff(&fixture("tone.flac")),
+        Some(decoder::Container::Flac)
+    );
+    assert_eq!(
+        decoder::Container::sniff(&wav::encode(&sine(220.0, 0.1, RATE), RATE)),
+        Some(decoder::Container::Wav)
+    );
+}

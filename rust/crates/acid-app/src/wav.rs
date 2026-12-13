@@ -352,7 +352,10 @@ fn out_len(frames: usize, rate: f32, target: f32, limit: Option<usize>) -> Resul
 
 /// How many source frames `out_len` output samples are read from, plus two so the resample's interpolation and its `last`
 /// clamp always have a neighbour to land on.
-fn needed_frames(out_len: usize, rate: f32, target: f32) -> usize {
+///
+/// Public because the compressed arms in [`crate::decoder`] need the same arithmetic to know when to stop decoding: one
+/// conversion, so a decode's budget and the resample that follows it cannot disagree about how long a file is.
+pub fn needed_frames(out_len: usize, rate: f32, target: f32) -> usize {
     let span = out_len as f64 * f64::from(rate) / f64::from(target);
     span.ceil() as usize + 2
 }
