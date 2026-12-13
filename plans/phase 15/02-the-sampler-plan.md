@@ -637,15 +637,20 @@ fn the_sixteen_are_named_and_distinct() { /* names are ASCII, distinct, and the 
   - Unrelated to the sampler and fixed on the way past: this task's edits to `tests/persist.rs` and `tests/rack_recall.rs`
     needed `SavedLfo`/`SavedSampler` in two fixtures — the fixtures are the file's "every field set to something a default
     would not produce" shape, so the sampler half is set only on a `SAMPLER`-kinded device.
-- **Resume at Task 7.** Tasks 1-6 are committed and green. `cargo test --workspace` 96 suites, clippy `-D warnings` clean,
-  `cargo fmt --check` clean, `./docs/guide/check.sh` → `guide: ok`. The book still has not moved, and Task 6 is invisible to it:
-  a version number and a field nobody reads yet. Anchors Task 7 needs:
-  - `ui/mod.rs:780` — the face dispatch; a sampler currently draws `row_knobs`/`row_perform` (the 303's rows) over its own six
-    atomics, and `ui/face.rs`'s `step_row`/`read_knobs`/`computer_keys` already route the sampler to the 303's answers. Task 7
-    adds `ui/sampler_panel.rs` and swaps the `Acid | Sampler` arm's body.
-  - `state.lfo(i)`/`set_lfo(i, Setting)`, `state.zone()`/`set_zone(u8)`, `state.patch()`/`adopt_patch`/`set_patch`,
-    `state.want_patch()`/`set_want_patch` — the seven cells' and the LFO row's whole storage.
-  - `sampler_patches::PATCHES`/`named`/`ships`/`zone_count`/`first_name` — the card's rows and the pick's resolution.
+- **Resume at Task 8 — the pool and the sixteen patches.** Tasks 1-7 are committed and green: `cargo test --workspace` 97
+  suites, clippy `-D warnings` clean, `cargo fmt --check` clean, `./docs/guide/check.sh` → `guide: ok`. Anchors:
+  - `sampler_patches.rs` — `POOL` (one entry: the placeholder), `INIT` (a `PatchSpec` with one zone over 0..=127 at root 110 Hz),
+    `PATCHES` (`[PatchSpec; 1]`), and the functions already name-driven: `compile`, `named`, `launch`, `ships`, `zone_count`,
+    `first_name`, `first_patch`, `silent`, `fill_if_silent`, plus the per-rate decoded-pool cache `DECODED`. Task 8 replaces the
+    pool, the patch table, the file beside it (`kits/samples/init.wav` — **the placeholder this plan's Task 5 ruling owns**) and
+    adds the credits rows; nothing else in the tree needs to change for sixteen patches of several zones.
+  - `kits/refresh.py` and `kits/CREDITS.md` — the fetch-and-shape script, and the page it generates from its own table; the
+    "what was done to them" paragraph is the shape the sampler's rows should take. A `samples/` directory beside the drum kits'.
+  - The card and the face read `PATCHES.len()` and `spec.zones.len()`; `tests/sampler_live.rs`'s row count and the card's height
+    are both derived, so sixteen patches need no test edit either.
+  - `ZONE`'s stepping is the one behaviour waiting on multi-zone patches (Task 7's ruling); the engine's half of it is
+    `tests/sampler.rs`'s `a_note_plays_the_zone_its_key_falls_in`.
+  - Then Task 9, and **the book is not optional before the PR**: Task 7 made the sampler visible.
 - **Task 7 — the face. Done.** `ui/sampler_panel.rs` is the machine's own face: the six tone dials and `ZONE` in the knob band,
   the patch heading and the two LFOs' `DEST`/`RATE`/`SHAPE`/`DEPTH` twice in the band the acid gives its pattern, and the
   acid's step row under both (it plays the same `Pattern`). A `LfoControl` catalogue drives the row — `ALL`, a derived `index`,
