@@ -98,6 +98,7 @@ gone 'is a later round' "the guide defers a round that has landed"
 gone 'TBC' "the guide still names the undecided cells"
 gone 'CLEARED' "the guide still says a grid press destroys notes"
 gone 'five demo' "the guide still counts five demos"
+gone 'sixteen rows, the playing one lit' "the guide counts the card's rows from the factory table alone"
 # Anchored so the *correct* card line (`shift+up / down: tempo by 1 BPM`, which a page may quote) cannot trip it: the
 # character before `up` must not be a `+`.
 gone_re '(^|[^+])up / down: tempo' "the guide gives the tempo the plain arrows again"
@@ -169,7 +170,12 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             'same row the 303 has' 'the band'"'"'s bottom row' 'the band'"'"'s top row' \
             'transposes the sampler'"'"'s pattern' 'the sampler'"'"'s own swing' \
             'in the same place' 'space kept for a later round' \
-            'has this row, in the same place'; do
+            'has this row, in the same place' \
+            'Your own samples' 'NEW PATCH FROM A WAV' 'ADD A ZONE' 'DELETE' \
+            'halfway between them in pitch' 'keeps the silence rather than substituting a sound' \
+            'A file longer than ten seconds is cut at ten' 'measured an octave low' \
+            'IMPORTED PIANO - 1 ZONES, ROOTED A3, LOOPED' \
+            'is not a WAV file this build can read'; do
   grep -rqF -- "$word" src || { echo "the guide never says: $word"; exit 1; }
 done
 echo "guide: ok"

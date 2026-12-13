@@ -529,3 +529,18 @@ fn the_card_fits_the_smallest_window_with_your_patches() {
   ("keeps the silence"), the retaken `sampler-card.png` through `img/README.md`'s procedure, and `EAR_TESTING.md`'s three
   items — the octave above ~3 kHz, a pad that must sustain, and a loop's seam. Then Task 9's branch review, which is not
   optional and must be a subagent that wrote none of this.
+- **Task 8 — the book. Prose and pins done; the picture is open.** Page 26 gains `## Your own samples` — the import, the
+  measured root, the splits halfway in pitch, which files loop, where the patches live, the missing-folder rule, `DELETE`,
+  and the two limits a player will hit (a 10 s cut, and the octave above ~3 kHz). It also quotes the notices verbatim:
+  `IMPORTED PIANO - 1 ZONES, ROOTED A3, LOOPED`, `ADDED TO PIANO - 2 ZONES, ROOTED C4, ONE SHOT`, and
+  `could not import: … is not a WAV file this build can read`. `20-reference.md` gains four gesture rows and the card's
+  new shape in the sampler's face paragraph. `check.sh` gains ten pins and one `gone` guard for the sentence that counted
+  the card's rows from the factory table. `EAR_TESTING.md` gains a `## Your own samples` section with three items: the
+  octave the suite cannot see, a pad that must sustain against a pluck that must die, and the split falling halfway in
+  pitch. `./docs/guide/check.sh` → `guide: ok`.
+- **The picture is the open item, and it is recorded, not pretended.** `img/sampler-card.png` is now **stale**: the card
+  gained the `YOURS` group, the two import rows and `DELETE`, and it is the panel's height with a scrolled window instead
+  of sixteen fixed rows. Its `img/README.md` row now says STALE, why, and the exact state to photograph. It was not retaken
+  because the session ran out of room: the shot needs a `SAMPLER` device on the panel, which means driving the strip's `+`
+  and the picker's row, and the throwaway `examples/print_rects.rs` that would give those coordinates was written, run for
+  the heading (`132,666`, scale 1), and deleted again. **The branch must not open its PR before this is retaken.**
