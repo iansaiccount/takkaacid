@@ -192,3 +192,19 @@ pub fn perform_rows(area: Rect) -> PerformRows { … }   // 62 / gap 6 / 62, sna
   `device-card.png`, `theme-list.png`, `two-devices.png`, `strip.png`, `banks-card.png`, `settings-card.png`, `help-card.png`,
   `clipboard-notice.png`) — are **pending**, each with its state and crop recorded in `img/README.md`. The branch is not ready for its review
   until they are retaken: a picture whose bands moved is a contradiction the eye believes (`AGENTS.md`, *Documentation*).
+- **The pictures retaken so far, on `/tmp/takka-guide-15c` and `/tmp/takka-guide-15d`** (`Xvfb :95`, window 1960×1340, a fresh data
+  directory each, pointer parked): `sampler-face.png`, `sampler-lfo.png` (a crop of the band's top row, now at design y 302),
+  `sampler-card.png`, `first-sound.png`, `running.png`, `knob-row.png`, `step-row.png`, `switches.png`, `transport.png`, `35-grid.png`
+  (a `1/32` pattern at the shorter band) and `drum-face.png` (its grid is 44 px taller). Each row in `img/README.md` carries its new state
+  and crop.
+- **Four pictures needed no retake, and why:** `mixer.png`, `delay-column.png`, `effect-picker.png` and `sidechain-card.png`. The mixer's
+  own measurements are absolute design pixels and its scale is `unit = knob band / MIXER_UNIT_HEIGHT`, which was 216/216 and is now
+  176/176 — still 1 at the design size — and its region still runs from the knob band's top (114) to 114 + 262 + 8 + 136 = 520. So the
+  console's face is pixel-identical; had `MIXER_UNIT_HEIGHT` been left at 216 the mixer would have shrunk by 18 % and every one of those
+  pictures would have had to be retaken. `top-strip.png` and `strip.png` are crops of bands this round did not touch (46..102 and 16..46).
+- **Still pending, with the reason each waits:** `drum-playing.png` (the playing column, which needs its own click sequence over the
+  thinner rows), `kit-browser.png` and the cards photographed over a face — `picker.png`, `device-card.png`, `theme-list.png`,
+  `two-devices.png`, `banks-card.png`, `settings-card.png`, `help-card.png`, `clipboard-notice.png`. Their *subject* is the card, and no
+  card's own geometry changed; what is stale is the face behind them, which moved 28 px down and lost 24 px of step key. `two-devices.png`
+  also needs the theme round trip (a second device on `FESTIVAL CITRUS`) to be re-staged. None of these may be left for a later branch: the
+  review does not start until they are taken.
