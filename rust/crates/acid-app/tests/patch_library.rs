@@ -597,3 +597,174 @@ fn a_zone_added_to_the_playing_patch_reaches_the_machine() {
         "the name did not change, so the frame's publisher is settled: the publish had to be the import's"
     );
 }
+
+/// A committed fixture (phase 17): the same 220 Hz tone as a WAV, an MP3 and a FLAC. The suite never runs `ffmpeg`;
+/// `tests/fixtures/README.md` records the command each file came from.
+fn a_fixture(name: &str) -> std::path::PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures")
+        .join(name)
+}
+
+/// The one WAV inside a patch's folder, by name, and its bytes.
+fn the_wav_in(folder: &Path) -> (String, Vec<u8>) {
+    let names: Vec<String> = std::fs::read_dir(folder)
+        .expect("a patch's folder reads")
+        .filter_map(|entry| entry.ok())
+        .filter_map(|entry| entry.file_name().to_str().map(str::to_string))
+        .filter(|name| name.to_lowercase().ends_with(".wav"))
+        .collect();
+    assert_eq!(
+        names.len(),
+        1,
+        "a patch of one file holds one wav: {names:?}"
+    );
+    let bytes = std::fs::read(folder.join(&names[0])).expect("the wav reads");
+    (names[0].clone(), bytes)
+}
+
+#[test]
+fn an_mp3_imports_as_a_wav() {
+    // The door widened and nothing behind it moved: what lands in the folder is a WAV this build's own decoder reads.
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let imported = import_sample(&a_fixture("tone.mp3"), &patches, RATE, launch())
+        .expect("an mp3 this build reads");
+    assert_eq!(imported.name, "TONE");
+    let (name, bytes) = the_wav_in(&patches.join("TONE"));
+    assert!(name.to_lowercase().ends_with(".wav"));
+    assert!(
+        bytes.starts_with(b"RIFF"),
+        "an import writes a wav, whatever it read"
+    );
+    let samples = wav::decode(&bytes, RATE).expect("and the wav decoder reads what it wrote");
+    assert!(!samples.is_empty());
+    let rooted = imported.root_hz.expect("a tone has a root");
+    assert!((rooted - 220.0).abs() < 2.2, "rooted at {rooted}, not 220");
+}
+
+#[test]
+fn a_flac_imports_as_a_wav() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let imported = import_sample(&a_fixture("tone.flac"), &patches, RATE, launch())
+        .expect("a flac this build reads");
+    assert_eq!(imported.name, "TONE");
+    let (_, bytes) = the_wav_in(&patches.join("TONE"));
+    assert!(bytes.starts_with(b"RIFF"));
+    let rooted = imported.root_hz.expect("a tone has a root");
+    assert!((rooted - 220.0).abs() < 2.2, "rooted at {rooted}, not 220");
+}
+
+#[test]
+fn a_compressed_file_dropped_into_a_folder_loads() {
+    // A player who copies a file into a patch's folder by hand and renames it in `patch.json` should not get a silence: the
+    // load path goes through the same one entry the import does, and that is the asymmetry this test exists to prevent.
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let imported = import_sample(
+        &a_wav_file(root.path(), "piano.wav", 220.0),
+        &patches,
+        RATE,
+        launch(),
+    )
+    .expect("an import");
+    let folder = patches.join(&imported.name);
+    let (name, _) = the_wav_in(&folder);
+    std::fs::copy(a_fixture("tone.mp3"), folder.join(&name)).expect("a hand-placed file");
+
+    let loaded = load_patch(&patches, &imported.name, RATE).expect("the patch still loads");
+    assert!(loaded.problems.is_empty(), "{:?}", loaded.problems);
+    let zone = &loaded.patch.zones[0];
+    assert!(
+        !zone.sample.is_empty(),
+        "a compressed file in a folder is decoded, not a silent zone"
+    );
+    assert!(
+        (zone.root_hz - 220.0).abs() < 2.2,
+        "and it is the file's own root: {}",
+        zone.root_hz
+    );
+}
+
+#[test]
+fn a_long_song_lands_as_ten_seconds() {
+    // `26-the-sampler.md` says a file longer than ten seconds is cut at ten, and until now a file longer than 21.8 s was
+    // refused instead. A player sampling a track should be able to.
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let long = root.path().join("long take.wav");
+    let count = (30.0 * RATE) as usize;
+    let samples: Vec<f32> = (0..count)
+        .map(|at| 0.5 * (core::f32::consts::TAU * 220.0 * at as f32 / RATE).sin())
+        .collect();
+    std::fs::write(&long, wav::encode(&samples, RATE)).expect("a test writes its own wav");
+
+    let imported =
+        import_sample(&long, &patches, RATE, launch()).expect("a long file is cut, not refused");
+    let (_, bytes) = the_wav_in(&patches.join(&imported.name));
+    let kept = wav::decode(&bytes, RATE).expect("the written file reads");
+    let seconds = kept.len() as f32 / RATE;
+    assert!(
+        (9.0..=10.5).contains(&seconds),
+        "the import keeps ten seconds of a thirty-second file, and kept {seconds}"
+    );
+}
+
+#[test]
+fn a_file_cut_mid_copy_leaves_no_patch_behind() {
+    // A file copied while it was being written: refused, and the folder it made is gone, so the next import of the same name
+    // gets the name back. (Cut to 120 bytes rather than to half — this build's decoder salvages a partially readable MP3 on
+    // purpose, so "half" would import the readable part, which is the behaviour Task 2 wanted. A refusal needs a file that is
+    // refused.)
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let mut bytes = std::fs::read(a_fixture("tone.mp3")).expect("the fixture reads");
+    bytes.truncate(120);
+    let half = root.path().join("half.mp3");
+    std::fs::write(&half, &bytes).expect("a cut file");
+
+    let refused = import_sample(&half, &patches, RATE, launch());
+    assert!(refused.is_err(), "a file cut mid-copy is refused");
+    assert!(!patches.join("HALF").exists(), "and its folder is gone");
+    assert!(
+        list_patches(&patches).is_empty(),
+        "and the library holds nothing"
+    );
+}
+
+#[test]
+fn a_file_that_is_not_audio_names_the_formats_this_build_reads() {
+    // A refusal a player can act on: which formats *would* read, not which layer said no. `check.sh` pins the same words.
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let notes = root.path().join("notes.txt");
+    std::fs::write(&notes, b"a shopping list").expect("a file that is not audio");
+
+    let refused =
+        import_sample(&notes, &patches, RATE, launch()).expect_err("a text file is refused");
+    assert_eq!(refused, ImportError::Undecodable);
+    assert_eq!(
+        refused.to_string(),
+        "is not a WAV, MP3 or FLAC file this build can read"
+    );
+}
+
+#[test]
+fn an_mp3_s_encoder_delay_is_trimmed() {
+    // An MP3 carries about 50 ms of encoder delay at its head. The import's attack trim already removes it, so the file that
+    // lands opens on the tone rather than on the encoder's silence.
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let imported = import_sample(&a_fixture("tone.mp3"), &patches, RATE, launch())
+        .expect("an mp3 this build reads");
+    let (_, bytes) = the_wav_in(&patches.join(&imported.name));
+    let samples = wav::decode(&bytes, RATE).expect("the written file reads");
+    let open = &samples[..(0.010 * RATE) as usize];
+    let peak = samples.iter().fold(0.0f32, |loud, one| loud.max(one.abs()));
+    let opening = open.iter().fold(0.0f32, |loud, one| loud.max(one.abs()));
+    assert!(
+        opening > peak * 0.5,
+        "the written file opens at {opening} against a peak of {peak}: the encoder's delay is still in front of the sound"
+    );
+}
