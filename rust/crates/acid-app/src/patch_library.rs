@@ -247,6 +247,30 @@ pub fn load_patch(dir: &Path, name: &str, rate: f32) -> Result<LoadedPatch, Impo
     })
 }
 
+/// The patch `name`, whether it is one of the sixteen the binary carries or one the player brought in — **the one**
+/// answer to "which patch is this name", so a card row, a document and a pick cannot mean three patches.
+///
+/// Code is asked first, so a folder can never stand in for a factory patch; import refuses such a name for the same
+/// reason. `problems` collects what a load could not read, so a zone whose file has gone arrives silent and named rather
+/// than as a refusal — the book's rule for a missing kit.
+pub fn resolve(
+    name: &str,
+    rate: f32,
+    dir: &Path,
+    problems: &mut Vec<(String, ImportError)>,
+) -> Option<Arc<Patch>> {
+    if let Some(patch) = sampler_patches::named(name, rate) {
+        return Some(patch);
+    }
+    match load_patch(dir, name, rate) {
+        Ok(loaded) => {
+            problems.extend(loaded.problems);
+            Some(Arc::new(loaded.patch))
+        }
+        Err(_) => None,
+    }
+}
+
 /// Remove a patch's folder.
 pub fn delete_patch(dir: &Path, name: &str) -> Result<(), ImportError> {
     let folder = dir.join(name);

@@ -244,3 +244,73 @@ fn a_hand_edited_document_cannot_leave_a_gap() {
         "a range in the document would be a second answer: {json}"
     );
 }
+
+/// The one lookup: a factory name and a library folder resolve through the same function, and code is asked first.
+#[test]
+fn a_factory_name_wins_over_a_folder_of_the_same_name() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let source = a_wav_file(root.path(), "piano.wav", 220.0);
+    import_sample(&source, &patches, RATE, launch()).expect("an import");
+    // A folder wearing a factory patch's name, which only a hand could have made.
+    std::fs::rename(patches.join("PIANO"), patches.join("SAMPLER INIT")).expect("a rename");
+
+    let mut problems = Vec::new();
+    let factory = acid_app::patch_library::resolve("SAMPLER INIT", RATE, &patches, &mut problems)
+        .expect("a factory name always resolves");
+    let shipped = acid_app::sampler_patches::first_patch(RATE);
+    assert_eq!(
+        factory.zones.len(),
+        shipped.zones.len(),
+        "a folder may not stand in for a patch that is code"
+    );
+    assert!(problems.is_empty());
+}
+
+#[test]
+fn a_user_patch_resolves_from_its_folder() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let source = a_wav_file(root.path(), "piano.wav", 220.0);
+    import_sample(&source, &patches, RATE, launch()).expect("an import");
+
+    let mut problems = Vec::new();
+    let patch = acid_app::patch_library::resolve("PIANO", RATE, &patches, &mut problems)
+        .expect("a user patch");
+    assert_eq!(patch.name, "PIANO");
+    assert!(problems.is_empty(), "a whole patch has nothing to report");
+}
+
+#[test]
+fn a_patch_whose_file_went_still_resolves_and_says_which() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let source = a_wav_file(root.path(), "piano.wav", 220.0);
+    import_sample(&source, &patches, RATE, launch()).expect("an import");
+    let folder = patches.join("PIANO");
+    let wav_file = std::fs::read_dir(&folder)
+        .expect("the folder reads")
+        .filter_map(|entry| entry.ok())
+        .map(|entry| entry.path())
+        .find(|path| path.extension().is_some_and(|ext| ext == "wav"))
+        .expect("a wav");
+    std::fs::remove_file(wav_file).expect("the file goes");
+
+    let mut problems = Vec::new();
+    let patch = acid_app::patch_library::resolve("PIANO", RATE, &patches, &mut problems)
+        .expect("a patch with a hole still resolves");
+    assert_eq!(patch.zones.len(), 1, "the name and the map survive");
+    assert_eq!(problems.len(), 1, "and the hole is named");
+    assert_eq!(problems[0].1, ImportError::Missing);
+}
+
+#[test]
+fn a_name_nobody_has_resolves_to_nothing() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let mut problems = Vec::new();
+    assert!(
+        acid_app::patch_library::resolve("NOBODY'S PATCH", RATE, &patches, &mut problems).is_none(),
+        "a name with neither code nor folder behind it is not a patch"
+    );
+}

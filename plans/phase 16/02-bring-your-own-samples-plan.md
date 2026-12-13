@@ -450,4 +450,29 @@ fn the_card_fits_the_smallest_window_with_your_patches() {
 
 ## Progress
 
-_Nothing is built. Task 1 starts after the design in `01-bring-your-own-samples.md` is approved._
+- **Task 1 — the map and an owned name. Done.** `Patch.name` is `String`; `sampler::lay_out(&[f32])` answers one key
+  range per root, in the order given, with boundaries at the midpoint **in pitch** computed from the frequencies (not
+  from the notes they round to) and floored so the cut sits within half a semitone of it. Tests in
+  `acid-core/tests/sampler.rs`: the map covers 0..=127 with no gap for five root sets, every root falls inside its own
+  zone, the boundary is the geometric mean and not the arithmetic one, and two zones on one note share a range.
+  Rulings: the boundary **floors** (rounding put the split 66 cents sharp); the midpoint is taken from the frequencies
+  (rounding the roots first threw the measurement away); output is in input order, not sorted, so a caller zips.
+- **Task 2 — a measured root and a sounding tail. Done.** `acid-app/src/pitch.rs`: `root_of` and `tail_is_sounding`.
+  **No new detector was written** — `acid_core::analysis::dominant_hz` already answers a fundamental with a sub-octave
+  guard, so `pitch::note` was not built and `root_of` is the adapter that reads the loudest window *past the attack*.
+  Rulings that changed `acid-core`: `dominant_hz`'s search range widened `40..=2000` → `25..=5000 Hz`, because the pool
+  found both ends — its lowest recording is a 32.23 Hz FM bass and, near 2 kHz, the sub-octave guard answered an octave
+  low at 1760 Hz. `tests/pitch.rs` proves the octave on sines and the **pitch class on all 29 pool recordings** (a
+  single-lag check cannot settle an octave; `EAR_TESTING.md` carries it, Task 8). Known limit, documented in `root_of`:
+  above ~3 kHz the guard reports an octave low.
+- **Task 3 — the patch library on disk. Done.** `acid-app/src/patch_library.rs`: `SavedPatch`/`SavedPatchZone`,
+  `import_sample`, `add_zone`, `load_patch`, `delete_patch`, `list_patches`, `free_patch_name`, `name_from_stem`, and
+  `ImportError` on `KitError`'s eight-variant pattern. A zone stores its root as `root_hz: f32` and **no key range**;
+  the ranges are `lay_out`'s on every load, which `a_hand_edited_document_cannot_leave_a_gap` pins. The file's shaping
+  is `refresh.py`'s `pool_shape` ported call for call (attack trim, tail fade, the loop seam blend, peak 0.89).
+  `Tone` gained serde derives; `persist` gained `PATCHES_DIR`/`patches_dir()`. Ten tests, all on a `tempdir`. Rulings:
+  `problems` names the file (`Vec<(String, ImportError)>`); `load_all` and a duplicate `patches_dir` were deleted as dead
+  pub names; a file is capped at 10 s; a WAV's name goes through `persist::document_name`.
+- **A trap re-confirmed, at cost:** the language server reported `patch_library.rs` "not found", then a blocker in
+  `lib.rs`, both on files this round had just written; `cargo check -p acid-app --all-targets` finished clean at each
+  point and the full gate is green. `cargo` is the authority (`AGENTS.md`).
