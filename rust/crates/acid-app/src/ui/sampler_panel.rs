@@ -20,7 +20,7 @@ use crate::knobs::{Kind, Knob};
 use crate::sampler_patches;
 use crate::state::SharedState;
 
-use super::{PanelState, knob, layout, text, theme, tips, transport};
+use super::{PanelState, knob, layout, row_perform, text, theme, tips, transport};
 
 /// One control of one LFO, in the order the row draws them.
 ///
@@ -172,8 +172,10 @@ pub(super) fn draw(
     }
     draw_zone(state, shared, ui, l, s, p);
 
-    // The performance band: the heading, then `DEST`, `RATE`, `SHAPE`, `DEPTH` for each LFO.
-    let area = l.perform.area;
+    // The band's top row: the heading, then `DEST`, `RATE`, `SHAPE`, `DEPTH` for each LFO. The band's *bottom* row is the shared
+    // performance row — `row_perform::draw` paints it below, over the same rects the 303 draws it in, which is what makes a shared
+    // button sit in the same place on either machine.
+    let area = l.perform_top;
     let heading = heading_cell(area);
     draw_heading(state, shared, ui, heading, s, p);
 
@@ -228,6 +230,11 @@ pub(super) fn draw(
         shared.set_lfo(lfo, setting);
         state.dirty = true;
     }
+
+    // The shared performance row, in the band's bottom row: the acid's own row, drawn by the acid's own function, over the same rects.
+    // A sampler plays the same `Pattern` and takes notes from the same keyboard, so `OCT -`/`OCT +`, `CLEAR`, `RANDOM`, `SHUFFLE`,
+    // `DENSITY` and `SCALE` already mean something here; what it lacked was a row to draw them in.
+    row_perform::draw(state, shared, ui, l, s, p);
 }
 
 /// The cell after `now` in a catalogue, wrapping: the rule both cycled keys share, derived from the catalogue's length.
