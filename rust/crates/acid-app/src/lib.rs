@@ -8,6 +8,7 @@ pub mod kits;
 pub mod knobs;
 pub mod midi;
 pub mod notes;
+pub mod patch_library;
 pub mod persist;
 pub mod pitch;
 pub mod rack_recall;

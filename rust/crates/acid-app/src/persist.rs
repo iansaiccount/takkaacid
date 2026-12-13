@@ -1963,6 +1963,15 @@ pub fn kits_dir() -> PathBuf {
     data_dir().join(KITS_DIR)
 }
 
+/// Where the player's own sampler patches live: one folder each, beside the kits and for the same reason — a patch is
+/// something on disk with a name, not a field in a document.
+pub const PATCHES_DIR: &str = "patches";
+
+/// Where patches live for this run: `<data>/patches`.
+pub fn patches_dir() -> PathBuf {
+    data_dir().join(PATCHES_DIR)
+}
+
 /// A kit's name, by the rule a song's name uses.
 ///
 /// A name is typed into a panel and becomes a folder, so it has to be a name and never a path. This is deliberately the same

@@ -52,7 +52,7 @@ impl Zone {
 ///
 /// Named fields rather than an array because the sampler's face draws a seven-entry catalogue including `ZONE`, which is not
 /// a tone at all; a positional array here would be a second hand-kept list agreeing with that catalogue by luck.
-#[derive(Copy, Clone, Debug, PartialEq)]
+#[derive(Copy, Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Tone {
     pub tuning: f32,
     pub cutoff: f32,

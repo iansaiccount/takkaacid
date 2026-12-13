@@ -1,0 +1,246 @@
+//! A patch the player brought in: a folder, a document, and a map that lays itself out from the roots.
+
+use std::path::Path;
+
+use acid_app::patch_library::{
+    ImportError, SavedPatch, add_zone, delete_patch, free_patch_name, import_sample, list_patches,
+    load_patch, name_from_stem,
+};
+use acid_app::wav;
+use acid_core::sampler::Tone;
+
+const RATE: f32 = 48_000.0;
+
+/// A file the player might have brought: a sine at `hz`, written where `import_sample` can read it.
+fn a_wav_file(dir: &Path, name: &str, hz: f32) -> std::path::PathBuf {
+    let path = dir.join(name);
+    let seconds = 0.6;
+    let n = (RATE * seconds) as usize;
+    let samples: Vec<f32> = (0..n)
+        .map(|i| 0.5 * (core::f32::consts::TAU * hz * i as f32 / RATE).sin())
+        .collect();
+    std::fs::write(&path, wav::encode(&samples, RATE)).expect("a test writes its own wav");
+    path
+}
+
+fn launch() -> Tone {
+    Tone::LAUNCH
+}
+
+#[test]
+fn an_import_writes_a_document_and_its_wav() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let source = root.path().join("my piano.wav");
+    std::fs::copy(a_wav_file(root.path(), "seed.wav", 220.0), &source).expect("half of a test");
+    std::fs::rename(&source, root.path().join("my piano.wav")).expect("a name with a space in it");
+
+    let imported = import_sample(&root.path().join("my piano.wav"), &patches, RATE, launch())
+        .expect("an import");
+    assert_eq!(imported.name, "MY PIANO");
+    assert_eq!(imported.patch.zones.len(), 1, "one file, one zone");
+    assert_eq!(imported.patch.zones[0].key_low, 0);
+    assert_eq!(imported.patch.zones[0].key_high, 127);
+    let rooted = imported.root_hz.expect("a sine has a root");
+    assert!((rooted - 220.0).abs() < 2.2, "rooted at {rooted}, not 220");
+
+    let folder = patches.join("MY PIANO");
+    assert!(folder.join("patch.json").is_file(), "the document landed");
+    assert_eq!(
+        std::fs::read_dir(&folder)
+            .expect("the folder reads")
+            .count(),
+        2,
+        "a document and one wav, and nothing else"
+    );
+    assert_eq!(list_patches(&patches), vec!["MY PIANO".to_string()]);
+}
+
+#[test]
+fn a_second_import_appends_and_re_lays_the_map() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let low = a_wav_file(root.path(), "low.wav", 220.0);
+    let high = a_wav_file(root.path(), "high.wav", 880.0);
+
+    import_sample(&low, &patches, RATE, launch()).expect("a first import");
+    let added = add_zone(&high, &patches, "LOW", RATE).expect("a second file");
+
+    assert_eq!(added.patch.zones.len(), 2);
+    let mut zones = added.patch.zones.clone();
+    zones.sort_by_key(|zone| zone.key_low);
+    assert_eq!(zones[0].key_low, 0, "the lower zone starts at the bottom");
+    assert_eq!(zones[1].key_high, 127, "the upper ends at the top");
+    assert_eq!(
+        zones[1].key_low,
+        zones[0].key_high + 1,
+        "no gap between them"
+    );
+    // 220 and 880 split an octave apart, at the midpoint in pitch: 440 Hz, key 69.
+    assert!(
+        (i32::from(zones[0].key_high) - 69).abs() <= 1,
+        "the split should be near 440 Hz, got key {}",
+        zones[0].key_high
+    );
+}
+
+#[test]
+fn an_import_never_overwrites() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let first = a_wav_file(root.path(), "piano.wav", 220.0);
+    let second = root.path().join("other").join("piano.wav");
+    std::fs::create_dir_all(second.parent().expect("a parent")).expect("a folder");
+    std::fs::copy(&first, &second).expect("a second file of the same name");
+
+    import_sample(&first, &patches, RATE, launch()).expect("a first import");
+    let again = import_sample(&second, &patches, RATE, launch()).expect("a second import");
+    assert_eq!(
+        again.name, "PIANO 2",
+        "the name that was free, not the one that was taken"
+    );
+    assert_eq!(list_patches(&patches).len(), 2, "both patches are on disk");
+}
+
+#[test]
+fn an_import_refuses_a_factory_name() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let source = a_wav_file(root.path(), "sampler init.wav", 220.0);
+    assert_eq!(
+        import_sample(&source, &patches, RATE, launch()).unwrap_err(),
+        ImportError::BadName,
+        "a factory patch is code, and a folder may not stand in for it"
+    );
+}
+
+#[test]
+fn a_stem_that_is_not_ascii_is_folded() {
+    assert_eq!(name_from_stem("Café Piano").as_deref(), Some("CAF PIANO"));
+    assert_eq!(name_from_stem("piano-c3").as_deref(), Some("PIANO C3"));
+    assert_eq!(
+        name_from_stem("???"),
+        None,
+        "nothing printable names no patch"
+    );
+}
+
+#[test]
+fn a_missing_zone_file_still_loads_the_patch() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let low = a_wav_file(root.path(), "low.wav", 220.0);
+    let high = a_wav_file(root.path(), "high.wav", 880.0);
+    import_sample(&low, &patches, RATE, launch()).expect("a first import");
+    add_zone(&high, &patches, "LOW", RATE).expect("a second file");
+
+    // The player deleted one of the files in their file manager.
+    let folder = patches.join("LOW");
+    let gone = std::fs::read_dir(&folder)
+        .expect("the folder reads")
+        .filter_map(|entry| entry.ok())
+        .map(|entry| entry.path())
+        .find(|path| path.extension().is_some_and(|ext| ext == "wav"))
+        .expect("a wav to delete");
+    std::fs::remove_file(&gone).expect("the file goes");
+
+    let loaded = load_patch(&patches, "LOW", RATE).expect("the patch still loads");
+    assert_eq!(loaded.patch.zones.len(), 2, "the map is intact");
+    assert_eq!(
+        loaded.problems.len(),
+        1,
+        "one zone plays nothing and says so"
+    );
+    assert_eq!(loaded.problems[0].1, ImportError::Missing);
+    assert!(
+        loaded.patch.zones.iter().any(|zone| zone.sample.is_empty()),
+        "the zone whose file went is silent"
+    );
+    let mut zones = loaded.patch.zones.clone();
+    zones.sort_by_key(|zone| zone.key_low);
+    assert_eq!(
+        zones[1].key_low,
+        zones[0].key_high + 1,
+        "a missing file does not move its neighbour's range"
+    );
+}
+
+#[test]
+fn a_patch_round_trips_through_its_document() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let source = a_wav_file(root.path(), "piano.wav", 220.0);
+    let imported = import_sample(&source, &patches, RATE, launch()).expect("an import");
+
+    let loaded = load_patch(&patches, "PIANO", RATE).expect("a load");
+    assert_eq!(loaded.patch.name, imported.patch.name);
+    assert_eq!(loaded.patch.zones.len(), 1);
+    assert_eq!(
+        loaded.patch.launch, imported.patch.launch,
+        "the tone travels"
+    );
+    let before = imported.patch.zones[0].root_hz;
+    let after = loaded.patch.zones[0].root_hz;
+    assert!(
+        (before - after).abs() < f32::EPSILON,
+        "the root survives the round trip"
+    );
+    assert!(loaded.problems.is_empty());
+}
+
+#[test]
+fn a_document_nobody_can_read_is_refused_not_guessed() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let folder = patches.join("BROKEN");
+    std::fs::create_dir_all(&folder).expect("a folder");
+    std::fs::write(folder.join("patch.json"), b"{ not json at all").expect("a broken document");
+    assert_eq!(
+        load_patch(&patches, "BROKEN", RATE).unwrap_err(),
+        ImportError::UnreadableDocument
+    );
+
+    let absent = patches.join("NOWHERE");
+    std::fs::create_dir_all(&absent).expect("a folder with nothing in it");
+    assert_eq!(
+        load_patch(&patches, "NOWHERE", RATE).unwrap_err(),
+        ImportError::NoDocument
+    );
+}
+
+#[test]
+fn a_deleted_patch_leaves_the_library() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let source = a_wav_file(root.path(), "piano.wav", 220.0);
+    import_sample(&source, &patches, RATE, launch()).expect("an import");
+    delete_patch(&patches, "PIANO").expect("a delete");
+    assert!(list_patches(&patches).is_empty());
+    assert_eq!(
+        free_patch_name(&patches, "PIANO"),
+        "PIANO",
+        "the name is free again"
+    );
+}
+
+/// The document as a hand-editor would write it, so a test can prove the map is the roots' and not the file's.
+#[test]
+fn a_hand_edited_document_cannot_leave_a_gap() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let low = a_wav_file(root.path(), "low.wav", 220.0);
+    let high = a_wav_file(root.path(), "high.wav", 880.0);
+    import_sample(&low, &patches, RATE, launch()).expect("a first import");
+    add_zone(&high, &patches, "LOW", RATE).expect("a second file");
+
+    let folder = patches.join("LOW");
+    let document: SavedPatch =
+        serde_json::from_slice(&std::fs::read(folder.join("patch.json")).expect("the document"))
+            .expect("json");
+    // The document has no ranges at all: this is the whole point.
+    let json = serde_json::to_string(&document).expect("json");
+    assert!(
+        !json.contains("key_low") && !json.contains("\"low\""),
+        "a range in the document would be a second answer: {json}"
+    );
+}
