@@ -3330,6 +3330,64 @@ fn a_sampler_device_is_audible_the_block_it_is_added() {
     );
 }
 
+/// A patch the player brought in is audible the block it is picked — the same order `main` uses, with the folder a
+/// document's name resolves through. This is the failure mode Task 6 owns: a pick that publishes a name whose folder the
+/// loader cannot find is a patch that never sounds.
+#[test]
+fn a_user_patch_is_audible_the_block_it_is_picked() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let source = root.path().join("piano.wav");
+    let seconds = 0.6;
+    let n = (RATE * seconds) as usize;
+    let samples: Vec<f32> = (0..n)
+        .map(|i| 0.5 * (core::f32::consts::TAU * 220.0 * i as f32 / RATE).sin())
+        .collect();
+    std::fs::write(&source, acid_app::wav::encode(&samples, RATE)).expect("a wav the test wrote");
+    let imported = acid_app::patch_library::import_sample(
+        &source,
+        &patches,
+        RATE,
+        acid_core::sampler::Tone::LAUNCH,
+    )
+    .expect("an import");
+
+    let mut rack = Rack::from_saved(&persist::SavedState::default());
+    let index = rack.add(DeviceKind::Sampler).expect("a sampler fits");
+    let state = Arc::clone(&rack.devices()[index].state);
+    state.notes.press(60);
+    state.midi_velocity.store(100, Ordering::Relaxed);
+
+    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
+    let mut out = vec![0.0; 4_096];
+    monaural(&mut mixer, &mut out);
+    assert!(peak_of(&out) < 0.001, "a fresh sampler is silent");
+
+    // The pick: the card asks for the name, and the frame that knows the rate resolves it through the folder.
+    state.set_want_patch(Some(imported.name.clone()));
+    let mut problems = Vec::new();
+    assert!(
+        acid_app::sampler_patches::fill_if_silent(&state, RATE, &patches, &mut problems),
+        "a user patch is a name the loader has to resolve"
+    );
+    assert!(
+        problems.is_empty(),
+        "a whole patch has nothing to report: {problems:?}"
+    );
+    assert_eq!(
+        state.patch().map(|patch| patch.name.clone()),
+        Some(imported.name.clone()),
+        "the machine plays the patch the card picked"
+    );
+
+    monaural(&mut mixer, &mut out);
+    assert!(
+        peak_of(&out) > 0.001,
+        "a user patch must be audible the block it is picked: {}",
+        peak_of(&out)
+    );
+}
+
 /// The rate-change path `main` runs for kits, for a sampler: the file is decoded again at the device's new rate, so the
 /// sample is twice as long in samples and the same pitch in time.
 #[test]

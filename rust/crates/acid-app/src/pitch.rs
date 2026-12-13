@@ -80,6 +80,25 @@ fn loudest_window(samples: &[f32], size: usize, from: usize) -> usize {
     }
     best
 }
+
+/// The nearest note name to a frequency, as a player reads it: `A4`, `C#3`.
+///
+/// The notice an import prints names the note a file was measured at, so a player can see what the machine decided
+/// without a tuner in front of the speaker. A frequency with no honest answer names the note the import falls back to.
+pub fn note_name(hz: f32) -> String {
+    const NAMES: [&str; 12] = [
+        "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B",
+    ];
+    if !hz.is_finite() || hz <= 0.0 {
+        return "C3".to_string();
+    }
+    let note = (69.0_f32 + 12.0 * (hz / 440.0).log2()).round() as i32;
+    format!(
+        "{}{}",
+        NAMES[note.rem_euclid(12) as usize],
+        note.div_euclid(12) - 1
+    )
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -151,6 +170,23 @@ mod tests {
         assert!(
             !tail_is_sounding(&file, SR),
             "a decayed tail plays out instead of looping"
+        );
+    }
+
+    #[test]
+    fn a_note_name_is_the_note_a_player_would_say() {
+        assert_eq!(note_name(440.0), "A4", "the tuning reference");
+        assert_eq!(note_name(261.63), "C4", "middle C");
+        assert_eq!(
+            note_name(32.23),
+            "C1",
+            "a pool bass, cents flat and still C"
+        );
+        assert_eq!(note_name(2091.8), "C7", "a marimba bar");
+        assert_eq!(
+            note_name(0.0),
+            "C3",
+            "no frequency falls back to the note an import takes"
         );
     }
 }

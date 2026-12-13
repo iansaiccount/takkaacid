@@ -394,3 +394,40 @@ fn the_audio_path_never_allocates() {
         "a sampler in the rack allocated {sampled} times in the mix path"
     );
 }
+
+/// The one genuinely new audio-path state a player's patch brings: a zone whose file has gone is an **empty `Arc`** where
+/// a sample would be. The range is still there and the zone is still walked, so it must cost a block nothing to play.
+#[test]
+fn a_silent_zone_allocates_nothing() {
+    let mut rack = Rack::from_saved(&persist::SavedState::default());
+    let index = rack.add(DeviceKind::Sampler).expect("room for a sampler");
+    let sampler = Arc::clone(&rack.devices()[index].state);
+    // The patch a load publishes after the player deleted one of the files in their file manager.
+    sampler.set_patch(Arc::new(acid_core::sampler::Patch {
+        name: "HOLE".to_string(),
+        zones: vec![acid_core::sampler::Zone {
+            sample: Arc::from(Vec::new()),
+            root_hz: 261.63,
+            key_low: 0,
+            key_high: 127,
+            level: 1.0,
+            looped: false,
+        }],
+        launch: acid_core::sampler::Tone::LAUNCH,
+    }));
+    sampler.notes.press(60);
+
+    let mut mixer = Mixer::new(RATE, 2, rack.bus(), false);
+    let mut mix = vec![0.0f32; 2_048];
+    let mut mix_r = vec![0.0f32; 2_048];
+    mixer.render(&mut mix, &mut mix_r); // warm-up: builds the slot and swaps the patch in
+    reset();
+    for _ in 0..1_000 {
+        mixer.render(&mut mix, &mut mix_r);
+    }
+    let silent = count();
+    assert_eq!(
+        silent, 0,
+        "a silent zone allocated {silent} times in the mix path"
+    );
+}

@@ -314,3 +314,27 @@ fn a_name_nobody_has_resolves_to_nothing() {
         "a name with neither code nor folder behind it is not a patch"
     );
 }
+
+/// A rate change re-reads a player's patch from its folder: the same file at twice the rate is twice as many samples and
+/// the same pitch. The arm this guards is `main`'s rate change, which must go through the one lookup — asking only the
+/// factory table leaves a user patch decoded at the old rate, playing sharp or flat for ever.
+#[test]
+fn a_rate_change_re_reads_a_patch_at_the_new_rate() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let source = a_wav_file(root.path(), "piano.wav", 220.0);
+    import_sample(&source, &patches, RATE, launch()).expect("an import");
+
+    let at_48k = load_patch(&patches, "PIANO", RATE).expect("a load");
+    let at_96k = load_patch(&patches, "PIANO", RATE * 2.0).expect("a load at twice the rate");
+    let slow = at_48k.patch.zones[0].sample.len();
+    let fast = at_96k.patch.zones[0].sample.len();
+    assert!(
+        (fast as f32 - 2.0 * slow as f32).abs() <= 2.0,
+        "a file decoded at twice the rate is twice as long: {slow} then {fast}"
+    );
+    assert!(
+        (at_48k.patch.zones[0].root_hz - at_96k.patch.zones[0].root_hz).abs() < f32::EPSILON,
+        "and the root is the document's, not the decoder's"
+    );
+}

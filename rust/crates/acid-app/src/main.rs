@@ -678,6 +678,83 @@ impl TakkaApp {
     }
 
     /// The kits: decoded at the rate the device plays, re-decoded when that rate changes, and filled for a machine that has none.
+    /// The `rfd` dialog for a WAV, and then the import. `into` is the patch a file is added to; `None` starts a new one.
+    ///
+    /// The dialog blocks and belongs here; the work is `patch_library`'s, a plain path function a test can call without a
+    /// display. A file lands **and becomes what the machine plays** — the name goes into `want_patch`, which
+    /// `fill_if_silent` resolves on the next frame that knows the rate.
+    fn import_a_wav(&mut self, into: Option<&str>) {
+        let Some(rate) = self.sample_rate() else {
+            self.notice("the stream is not open yet".to_string());
+            return;
+        };
+        if let Some(name) = into
+            && acid_app::sampler_patches::ships(name)
+        {
+            self.notice(format!("{name} is not a patch you can add to"));
+            return;
+        }
+        let Some(path) = rfd::FileDialog::new()
+            .add_filter("WAV", &["wav", "WAV"])
+            .set_title("Bring a sample in")
+            .pick_file()
+        else {
+            return;
+        };
+        let dir = persist::patches_dir();
+        let done = match into {
+            None => acid_app::patch_library::import_sample(
+                &path,
+                &dir,
+                rate,
+                acid_core::sampler::Tone::LAUNCH,
+            ),
+            Some(name) => acid_app::patch_library::add_zone(&path, &dir, name, rate),
+        };
+        match done {
+            Ok(done) => {
+                let zones = done.patch.zones.len();
+                let root = done
+                    .root_hz
+                    .map(acid_app::pitch::note_name)
+                    .unwrap_or_else(|| "C3".to_string());
+                let tail = if done.looped { "LOOPED" } else { "ONE SHOT" };
+                let words = format!(
+                    "{} {} - {zones} ZONES, ROOTED {root}, {tail}",
+                    if into.is_some() {
+                        "ADDED TO"
+                    } else {
+                        "IMPORTED"
+                    },
+                    done.name
+                );
+                self.rack.device().state.set_want_patch(Some(done.name));
+                self.panel.dirty = true;
+                self.notice(words);
+            }
+            Err(error) => self.notice(format!("could not import: {error}")),
+        }
+    }
+
+    /// Remove one of the player's patches, and take it off any device that was playing it.
+    ///
+    /// A device left holding the name would keep the sound until its next pick while its document named a folder that is
+    /// gone — so the name is cleared, and `fill_if_silent` lands it on the first patch the way a fresh device arrives.
+    fn delete_a_patch(&mut self, name: &str) {
+        match acid_app::patch_library::delete_patch(&persist::patches_dir(), name) {
+            Ok(()) => {
+                for device in self.rack.devices() {
+                    if device.state.want_patch().as_deref() == Some(name) {
+                        device.state.set_want_patch(None);
+                    }
+                }
+                self.panel.dirty = true;
+                self.notice(format!("deleted {name}"));
+            }
+            Err(error) => self.notice(format!("could not delete {name}: {error}")),
+        }
+    }
+
     fn service_kits(&mut self) {
         // The kit's samples are resampled to the rate the running device plays at, and never to a default: a kit decoded at
         // the wrong rate plays every voice at the wrong pitch, and nothing in the face would say why. So the kit loads the
@@ -725,8 +802,14 @@ impl TakkaApp {
                                 .map(|patch| (index, patch.name.clone()))
                         })
                         .collect();
+                    // Through the one lookup, not the factory table: a player's patch has to be re-read from its folder at
+                    // the new rate too, or its files keep the old one and the machine plays them at the wrong pitch.
+                    let patch_dir = acid_app::persist::patches_dir();
                     for (index, name) in patches {
-                        if let Some(patch) = acid_app::sampler_patches::named(&name, rate) {
+                        let mut problems = Vec::new();
+                        if let Some(patch) =
+                            acid_app::patch_library::resolve(&name, rate, &patch_dir, &mut problems)
+                        {
                             self.rack.devices()[index].state.set_patch(patch);
                         }
                     }
@@ -1188,11 +1271,25 @@ impl TakkaApp {
                     self.rack.set_inputs(index, inputs);
                 }
             }
+
             // A colour is the panel's business alone: nothing on the bus carries it, so nothing is published.
             device::Request::SetScheme(index, scheme) => self.rack.set_scheme(index, scheme),
             // A pick is a sound, so its six launch positions land now — a launch needs no rate. The samples do, and the
             // frame that knows it resolves the name this leaves behind (`sampler_patches::fill_if_silent`), so a pick made
             // before the stream opens is not lost.
+            // An import is a dialog and then a file operation, and the delete is a folder: both are `main`'s, because a
+            // dialog blocks and the patch folder belongs to `persist`.
+            device::Request::NewPatchFromWav => self.import_a_wav(None),
+            device::Request::AddZoneToPatch => {
+                let playing = self
+                    .rack
+                    .device()
+                    .state
+                    .patch()
+                    .map(|patch| patch.name.clone());
+                self.import_a_wav(playing.as_deref());
+            }
+            device::Request::DeletePatch(name) => self.delete_a_patch(&name),
             device::Request::SetPatch(name) => {
                 let state = self.rack.device().state.clone();
                 state.set_want_patch(Some(name.clone()));
