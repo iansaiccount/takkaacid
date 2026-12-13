@@ -542,3 +542,58 @@ fn a_rate_change_re_reads_a_user_patch_through_the_one_lookup() {
         "a file decoded at twice the rate is twice as long: {slow} then {fast}"
     );
 }
+
+/// A zone added to the patch that is **already playing** reaches the machine on the same frame.
+///
+/// `ADD A ZONE` does not rename anything: the patch keeps its name, and `fill_if_silent` settles on the name — so a frame that
+/// only waits for one to resolve has nothing to do, and the player adds a zone, reads `ADDED TO PIANO - 2 ZONES, ROOTED A4,
+/// ONE SHOT` and hears the one-zone patch until the next load. The import hands back a compiled patch, and landing it is a
+/// publish rather than a wait.
+#[test]
+fn a_zone_added_to_the_playing_patch_reaches_the_machine() {
+    use acid_app::device::DeviceKind;
+    use acid_app::sampler_patches::{fill_if_silent, land_import};
+    use acid_app::state::SharedState;
+    use std::sync::Arc;
+
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let low = a_wav_file(root.path(), "piano.wav", 220.0);
+    let imported = import_sample(&low, &patches, RATE, launch()).expect("an import");
+
+    let state = SharedState::for_kind(DeviceKind::Sampler);
+    land_import(&state, &imported);
+    let first = state.patch().expect("the import is what plays");
+    assert_eq!(first.name, "PIANO");
+    assert_eq!(first.zones.len(), 1, "one file, one zone");
+
+    // The player chooses a second file for the patch they are hearing, with the same name on both sides of it.
+    let high = a_wav_file(root.path(), "high.wav", 880.0);
+    let added = add_zone(&high, &patches, "PIANO", RATE).expect("a second file");
+    land_import(&state, &added);
+
+    let patch = state.patch().expect("a patch");
+    assert_eq!(
+        patch.zones.len(),
+        2,
+        "the new zone is on the machine, not only on disk"
+    );
+    let mut zones = patch.zones.clone();
+    zones.sort_by_key(|zone| zone.key_low);
+    assert_eq!(
+        zones[1].key_low,
+        zones[0].key_high + 1,
+        "and the map was re-laid around both roots"
+    );
+    assert!(
+        Arc::ptr_eq(&patch, &state.patch().expect("a patch")),
+        "it is the published patch the engine reads"
+    );
+
+    // The frame after it has nothing to do, which is the whole reason a wait could not have published the zone.
+    let mut problems = Vec::new();
+    assert!(
+        !fill_if_silent(&state, RATE, &patches, &mut problems),
+        "the name did not change, so the frame's publisher is settled: the publish had to be the import's"
+    );
+}

@@ -876,6 +876,17 @@ pub fn republish_samplers(rack: &crate::device::Rack, rate: f32, dir: &Path) -> 
     republished
 }
 
+/// Land a patch an import produced: it is the sound this machine plays, from this frame.
+///
+/// **A publish and not a wait.** [`fill_if_silent`] settles on the patch's *name*, and `ADD A ZONE` adds to the patch that is
+/// already playing — the name on both sides of the import is the same — so a frame that waits for a name to resolve has nothing
+/// to do. Waiting was a player adding a zone, reading `ADDED TO PIANO - 2 ZONES, ROOTED A4, ONE SHOT` on the status line and
+/// hearing the one-zone patch until the next load. The name still goes into the wait, because a rate change re-reads through it.
+pub fn land_import(state: &SharedState, imported: &crate::patch_library::ImportedPatch) {
+    state.set_want_patch(Some(imported.name.clone()));
+    state.set_patch(Arc::new(imported.patch.clone()));
+}
+
 /// Give the first patch to a sampler that has none, resolving it at `rate`. Answers whether it filled it.
 ///
 /// The mirror of `kits::fill_if_silent`, and for the same reason: a `SharedState` cannot decode a WAV, and the rate is only

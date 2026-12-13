@@ -728,7 +728,9 @@ impl TakkaApp {
                     },
                     done.name
                 );
-                self.rack.device().state.set_want_patch(Some(done.name));
+                // The patch the import hands back is the one to play, from this frame: `ADD A ZONE` keeps the name, and the
+                // frame that resolves names would see the name it already has.
+                acid_app::sampler_patches::land_import(&self.rack.device().state, &done);
                 self.panel.dirty = true;
                 self.panel.sampler_refresh = true;
                 self.notice(words);
