@@ -632,3 +632,19 @@ fn the_card_fits_the_smallest_window_with_your_patches() {
   that class of change. It is a value table: the corpus's own answers, not a position.
 - **Final gates, after everything above:** `cargo test --workspace` **100 suites green**, `cargo clippy --workspace --all-targets
   -- -D warnings` clean, `cargo fmt --check` clean, `./docs/guide/check.sh` → `guide: ok`. The branch is ready to open its PR.
+
+- **Final: fixed `ADD A ZONE` doing nothing audible — `a_zone_added_to_the_playing_patch_reaches_the_machine` RED→GREEN,
+  suite 100/100.** The player reported it from the face, and the Review Focus did not cover it: `add_zone` wrote the zone to
+  the folder and compiled a two-zone patch, but `main` published nothing — it set `want_patch` and left the publish to
+  `fill_if_silent`, which settles on the patch's **name**, and a zone added to the patch that is playing does not change the
+  name. So the notice said `ADDED TO PIANO - 2 ZONES, ROOTED A4, ONE SHOT` and the machine went on playing one zone until a
+  restart or a device change. Measured through the seam first (a throwaway test, deleted): `published=false, zones on the
+  machine=1` after an import that produced two. `sampler_patches::land_import` publishes the compiled patch from the frame the
+  import returns and keeps the name in the wait (a rate change re-reads through it); `import_a_wav` calls it for both doors.
+  Ruling: an import **publishes**, it does not wait — a wait is right for a document's name (the rate is not known yet) and
+  wrong for a file that has just been compiled. Cost if wrong: `NEW PATCH FROM A WAV` also publishes immediately instead of a
+  frame later, which is the same patch either way.
+- **The new test's RED is a missing seam, not a wrong number**, and the ledger says so: the exploration above proved the
+  behaviour first (`published=false`, one zone), then the test was written against `land_import` and failed with
+  `no function named land_import` — the same RED shape plan Task 1 accepted for `lay_out`.
+- **Gates after this fix:** 100 suites, clippy `-D warnings`, `cargo fmt --check`, `guide: ok`.
