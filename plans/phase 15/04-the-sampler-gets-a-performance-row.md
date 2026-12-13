@@ -2,9 +2,11 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans (inline) or superpowers:subagent-driven-development.
 
-**Status: proposed — the geometry is the player's to choose (Design A or Design B, below). Nothing is built yet.**
-Open `mockup-a-and-b.html` beside this plan in a browser: one self-contained page with both designs and both faces, a toggle for each,
-the numbers side by side, and a linkable state (`#A/sampler`, `#B/acid`).
+**Status: chosen — Design A, with the shared row anchored to the band's bottom on both faces.** The 303 keeps the band's top row empty for
+now, as capacity for a later round. Nothing is built yet.
+
+Open `mockup-a-and-b.html` beside this plan in a browser: both designs, both faces, a toggle for each, the numbers side by side, and a
+linkable state (`#A/sampler`, `#B/acid`).
 
 ## What is wrong today
 
@@ -21,128 +23,140 @@ from the same keyboard, so every one of them already means something on it. What
 The row's drawing code is already device-agnostic: `ui::row_perform::draw` takes a `&PanelLayout` and asks the `perform::Perform`
 catalogue for each cell. A second caller is the whole of the wiring.
 
-## What the player asked for
+## The player's calls
 
-The pattern controls, `SHUFFLE`, and the density and scale dials it shares a cluster with, on the sampler as well — and the player's own
-guess at the cost: *"this change might need a slight redesign of the button rows of both devices (we will probably need to reduce the
-height a bit and make room for 2 rows so it works for the sampler)."*
+1. **The pattern controls, `SHUFFLE`, and the dials it shares a cluster with, on the sampler too** — and the player's own guess at the
+   cost: *"this change might need a slight redesign of the button rows of both devices (we will probably need to reduce the height a bit and
+   make room for 2 rows so it works for the sampler)."*
+2. **"A is good"** — the design that moves the bands and gives the performance band two rows.
+3. **"Have the existing row anchored to the bottom on both so we find the shared buttons in the same place on both the 303 and the
+   sampler."** So the seven shared controls are one row, on the band's bottom row, at the same rects on both faces — `SHUFFLE` is the same
+   place whichever machine is on the panel. This is what the first sketch got wrong: it split the acid's row into its two clusters, which
+   put `SHUFFLE` on the acid's second row and `OCT -` on its first, so a shared button moved between faces.
+4. **"We are effectively going to have space to add an extra row into the 303 should we choose."** With the shared row on the bottom, the
+   band's top row is the 303's, and nothing goes in it this round: it is **reserved capacity**, not a hole to fill with filler.
 
-That is **Design A** below. **Design B** reaches the same end without moving a single band, and is what this plan recommends.
+## Design A, bottom-anchored
 
-## Two designs
-
-### Design A — the bands move, and both faces get two rows
-
-![Design A: the performance band becomes two rows, on both faces](mockup-a-two-rows.png)
-
-| Band | Today | Design A |
+| Band | Today | Chosen |
 |---|---|---|
-| knob band | 216 | **176** (its dials stay 130: they are width-limited, and 176 × 0.78 = 137 > 130) |
-| performance | 62 | **130** — two rows of 62 with the 6 px gap |
-| steps | 104 | **80** (sixteen keys 53.6 × 80 instead of × 104, and the drum grid's sixteen rows thinner) |
-| switches | 58 | **54** |
-| transport | 44 | 44 |
+| strip, top strip | 16..46, 46..102 | unchanged |
+| knob band | 114..330, **216** | 114..290, **176** — the dials stay 130 (width-limited: 0.78 × 176 = 137 > 130) |
+| performance band | 342..404, **62** | 302..432, **130** — two rows of 62 with the 6 px gap |
+| steps | 416..520, **104** | 444..524, **80** |
+| switches | 532..590, **58** | 536..590, **54** |
+| transport | 600..644 | unchanged |
 
-- **The acid's row splits into its own two clusters**: `OCT -` `OCT +` `CLEAR` `RANDOM` above (the things played while the pattern runs),
-  `SHUFFLE` `DENSITY` `SCALE` below (the things that shape the next roll). The split is `perform::Perform::LEFT`/`RIGHT` made visible —
-  the catalogue has carried the grouping since phase 3, and `perform_cells` already draws the two clusters against the two walls.
-- **The sampler's two rows** are its LFO row (heading + four cells per LFO, unchanged at 62) and the whole performance row.
+- **The band's bottom row (370..432) is the shared performance row**, on both faces, from `layout::perform_cells` unchanged: the same seven
+  cells, 83.7 × 62, the left cluster of four and the right cluster of three. The *only* change to `row_perform::draw` is which rect it is
+  handed.
+- **The band's top row (302..364) is the sampler's LFO row** — the heading and the eight cells, at today's 100 × 62, so the LFO row does not
+  shrink at all.
+- **The band's top row on the 303 is empty and reserved.** A later round can put the acid's own second row there — the obvious candidate
+  being the same two-LFO row the sampler has, which would make the row's two halves mean the same thing on both machines. Nothing goes in
+  it now: a placeholder control would be a feature nobody asked for.
+- **The step keys lose 24 px** (53.6 × 80 instead of 53.6 × 104) and the **switch keys 4 px**; the **drum grid gains 44 px** (it takes the
+  bottom of the knob band and the whole of the performance and step bands).
 
-**Cost.** Every band constant and the tests that pin them move; the mixer's unit height is the knob band's (216) and derives its strips
-from it, so the mixer face's geometry, tests and screenshot move with it; the drum grid gains 44 px of height and the step keys lose 24;
-both faces get new screenshots and the 303 gains a face change the player will see. In exchange, nothing on either face shrinks: every
-cell keeps its 62 px height and its dial its 48–48.4 px.
+### What this costs, beyond the rows
 
-### Design B — the sampler's row is its own; no band moves (recommended)
+- **The mixer's unit height is the knob band's** (`MIXER_UNIT_HEIGHT`), so it becomes 176 and every strip and the band keep their design
+  pixels — the mixer face's tests and its screenshot move with the constant.
+- **Both faces' rows move down 28 px** and the step row down 28, so `tests/panel_layout.rs`, the performance-row and keyboard live tests, and
+  every picture of a face (the 303's, the sampler's, the mixer's) are retaken or re-pinned.
+- **Nothing on either face shrinks except the step and switch keys.** The 303's row keeps its 62 px cells and its 48 px dials; the sampler's
+  LFO row keeps its 62 px.
 
-![Design B: the sampler's knob band splits into dials and an LFO row](mockup-b-sampler-face.png)
+### Why not B (recorded, so it is not re-argued)
 
-The sampler's **knob band** (216) splits into its seven dials and its LFO row; the performance band is then free for the acid's row, which
-the sampler draws exactly as the 303 does.
+B put the sampler's LFO row in the air the 303's knob band already had under its dials (the knob band is 216 tall and the dials are 130 with
+a 26 px caption, so ~57 px of it is unused), leaving every band and the 303 untouched at the price of a 120 px sampler dial and a 56 px LFO
+row. It is cheaper and it also puts the shared row where the 303's is today; the player chose A because it shrinks nothing, accepts the band
+move, and wants the 303's spare row as capacity.
 
-| Region | Today | Design B |
-|---|---|---|
-| knob band | 216, one row of seven dials | **154 for the dials + 6 gap + 56 for the LFO row** |
-| sampler dials | 130 | **120** (the dial row's height caps it: 154 × 0.78 = 120.1) |
-| LFO row | 62 (in the performance band) | **56** — its dials 48.4 → 43.7, its key text 18.3 → 16.5 |
-| performance band | 62, the acid's | **unchanged**, and the sampler now draws the acid's row in it |
-| steps, switches, transport | — | **unchanged** |
-| the 303's face | — | **unchanged in every pixel** |
-
-**Cost.** The sampler's seven dials are 7.7 % smaller than the acid's, and its LFO row is 6 px shorter than it is today. Nothing else
-moves: no band constant, no mixer geometry, no drum grid, no step key, no 303 screenshot. Both faces read as one instrument with a
-slightly different row count, which is honest — the sampler has a row the 303 does not.
-
-**Why recommend it.** It buys every control the player asked for with one layout helper and one more caller of `row_perform::draw`,
-and the risk sits entirely inside the sampler's own face. Design A's price is paid by every face and by the mixer, for 6 px of LFO row.
-
-## The how (Design B)
+## The how
 
 ```rust
-// layout.rs — beside `perform_cells` and `mixer_areas`, because it is geometry and not a view.
-/// The LFO row's design height, taken from the knob band: the dials above it are width-limited at 130 down to 167 px, so the row can
-/// have 56 and cost the dials 10 px of diameter rather than 30.
-pub const LFO_ROW_HEIGHT: f32 = 56.0;
+// layout.rs
+const BANDS: [(f32, f32); 6] = [
+    (46.0 / 670.0, 102.0 / 670.0),   // top strip
+    (114.0 / 670.0, 290.0 / 670.0),  // knob band    216 -> 176
+    (302.0 / 670.0, 432.0 / 670.0),  // performance  62 -> 130
+    (444.0 / 670.0, 524.0 / 670.0),  // steps        104 -> 80
+    (536.0 / 670.0, 590.0 / 670.0),  // switches     58 -> 54
+    (600.0 / 670.0, 644.0 / 670.0),  // transport
+];
 
-/// The two rows the sampler's knob band holds: its seven dials, and the LFO row under them.
-pub struct SamplerRows { pub dials: Row, pub lfo: Rect }
+/// The performance band's two rows: the row the shared controls live in, and the row above it, which the sampler's LFOs use and the
+/// 303 keeps empty for a later round.
+pub struct PerformRows { pub top: Rect, pub shared: Rect }
 
-pub fn sampler_rows(knobs: Rect) -> SamplerRows { … }   // dials = knob_cells(area, KNOB_COUNT), lfo = the strip under it
+pub fn perform_rows(area: Rect) -> PerformRows { … }   // 62 / gap 6 / 62, snapped to the band's edges
+
+// `PanelLayout::perform` stays the *shared* row's `Row`, so `perform::cell(area, which)` and `row_perform::draw` are unchanged and the
+// same rects land on both faces. The top row is `PanelLayout::perform_top: Rect`.
 ```
 
-- `ui/sampler_panel.rs`: `draw` takes its dial cells from `sampler_rows(...).dials`, and the heading and LFO cells from `.lfo`
-  (`heading_cell`, `lfo_cell` and `zone_cell` all read the new rects). It then calls `row_perform::draw(state, shared, ui, l, s, p)` — the
-  acid's own row, in the acid's own band, from the acid's own function.
+- `ui/row_perform.rs`: unchanged but for the doc comment — it reads `l.perform`, which is now the bottom row.
+- `ui/sampler_panel.rs`: draws the seven dials into `l.knobs` (176 tall, so the same 130 px dials), the LFO row into `l.perform_top`
+  (a new `lfo_row_cells(l.perform_top)`), and calls `row_perform::draw(state, shared, ui, l, s, p)` for the shared row.
 - `ui/mod.rs`: unchanged (the sampler arm still calls `sampler_panel::draw`, and `face::step_row` still draws the step row after it).
-- Nothing in `acid-core`, `state`, `persist`, the mixer or the drum face moves.
+- `ui/layout.rs`: `MIXER_UNIT_HEIGHT` 216 → 176, and the mixer takes over 410 px of bands instead of 406 — the four extra pixels show as
+  face under its band, which is honest (the band keeps its design height).
+- `ui/drum_panel.rs`: nothing — the grid reads the bands it takes over, so it grows by itself.
+- Nothing in `acid-core`, `state` or `persist` moves. No new atoms, no save-file change.
 
 ## Tests
 
-1. **The split** (`layout.rs`'s tests, or `tests/panel_layout.rs`): the dial row and the LFO row are inside the knob band, the gap between
-   them is `theme::GAP`, they touch its top and bottom exactly, they do not overlap, and the dial row is tall enough for a dial of at least
-   `120.0` — a *relation* (`height * 0.78 >= 120.0`), not a pinned pixel count, so tuning `LFO_ROW_HEIGHT` cannot silently shrink the dials
-   past usability.
-2. **The sampler's face** (`tests/sampler_live.rs`): the seven dials, `ZONE`, the heading and the eight LFO cells are each inside their own
-   rect and none overlaps another; the heading still opens the patch card; the face fits 0.65× with every cell in-band.
-3. **The performance row on a sampler** (`tests/sampler_live.rs`, one test per control, all through `draw_panel`): `OCT -` and `OCT +`
-   move `shared.octave`; a click on `CLEAR` arms it and a second clears the pattern (the acid's two-click rule); `RANDOM` writes a
-   different pattern and honours density and scale; dragging `SHUFFLE` writes the device's swing. Each asserts the `SharedState`, not a
-   helper.
-4. **The drum face still has none of it** (`tests/drum_live.rs` or the nearest): its grid and its own `SHUFFLE` are unchanged, and the
-   performance row's cells are not drawn there.
-5. **The book** (`./docs/guide/check.sh`): page 26 gains the row and a section on what each control does on a sampler; page 10 says the
-   row is the machine's and that a sampler has it; `20-reference.md` gains the sampler's row gestures and words; `check.sh` pins the new
-   sentences; `img/sampler-face.png` is retaken and its row in `img/README.md` updated; `EAR_TESTING.md`'s sampler section gains a line
-   for `RANDOM`/`SHUFFLE` on the machine.
+1. **The two rows** (`tests/panel_layout.rs`): `perform_rows` fills the band exactly (top row, `theme::GAP`, shared row, snapped to the band's
+   top and bottom), the shared row is 62 tall, and every `perform::Perform` cell lands inside it.
+2. **The shared row is in the same place on both faces** — the test the player's correction asks for: `perform::cell(layout.perform.area,
+   Perform::Shuffle)` is equal, rect for rect, on a frame of an acid device and a frame of a sampler device, and so is every other shared
+   control. It is one assertion per control, driven through `draw_panel` with each kind selected.
+3. **The sampler's LFO row** is in `l.perform_top` and inside it, its nine cells do not overlap, and the heading still opens the patch card;
+   the acid's top row draws no control at all (a frame of an acid device paints no LFO caption inside `l.perform_top`).
+4. **The sampler's dials** stay 130 px: `dials()` draws into a 176-tall band and the relationship `dial >= 130.0` holds (a relation, not a
+   pinned call).
+5. **The performance row behaves on a sampler** (`tests/sampler_live.rs`, one test per control through `draw_panel`): `OCT -`/`OCT +` move
+   `shared.octave`; `CLEAR` arms and then clears the pattern; `RANDOM` writes a different pattern and honours density and scale; dragging
+   `SHUFFLE` writes the device's swing.
+6. **The drum face** still has its own grid and its own `SHUFFLE`, and its grid is 44 px taller than before; **the mixer's** unit height
+   follows the knob band, so its strips and band are the same design pixels on a face whose knob band is now 176.
+7. **The face at 0.65×**: every cell of the knobs, the performance band's two rows, the step row and the switches is inside its band, and no
+   two cells overlap — on both faces.
+8. **The book**: page 10 (`the performance row`) says the row is the machine's and that a sampler has it; page 26 gains the row and a
+   section on what each control does on a sampler; `20-reference.md` gains the sampler's row gestures and the words; `check.sh` pins the new
+   sentences; `img/sampler-face.png` is retaken, and so are the 303's and the mixer's pictures, with their `img/README.md` rows updated;
+   `EAR_TESTING.md`'s sampler section gains a line for `RANDOM`/`SHUFFLE` on the machine.
 
 ## Tasks
 
-1. **The split.** `layout::LFO_ROW_HEIGHT`, `SamplerRows`, `sampler_rows`, and its relation test. Watch the test fail (the helper does not
-   exist), then pass. Gates, commit.
-2. **The face draws the split.** `sampler_panel` reads the two rows; `heading_cell`/`lfo_cell`/`zone_cell` follow; the sampler-live tests
-   move to the new rects and the overlap/containment assertions are added. Gates, commit.
-3. **The performance row.** `sampler_panel::draw` calls `row_perform::draw`; the four live tests per control plus the drum-face negative.
-   Gates, commit.
-4. **The book.** Page 26, page 10, the reference, `check.sh`'s pins, the retaken picture, the ear-testing line, and a `## Progress` entry
-   that says what each design would have cost. Gates, commit.
+1. **The bands and the two rows.** `BANDS`, `PerformRows`, `perform_rows`, `PanelLayout::{perform, perform_top}`, `MIXER_UNIT_HEIGHT`, and
+   tests 1 and 6's mixer half. Watch `panel_layout`'s pins fail first, then pass. Gates, commit.
+2. **The 303's row moves down.** `row_perform::draw` keeps drawing `l.perform`; the acid's live tests and the 0.65× geometry test move to the
+   new rects, and the acid's top row is asserted empty. Gates, commit.
+3. **The sampler's two rows.** `sampler_panel` draws its dials, its LFO row into `l.perform_top`, and calls `row_perform::draw`; the four
+   per-control live tests. Gates, commit.
+4. **The book and the pictures.** Page 10, page 26, the reference, `check.sh`'s pins, `sampler-face.png`, the 303's face, `mixer.png`, the
+   ear-testing line. Gates, commit.
+5. **The review.** A fresh read-only reviewer over the whole branch diff against `main`, as the phase's earlier round had; findings fixed
+   with RED→GREEN tests, recorded in this plan's `## Progress`.
 
 ## Non-goals
 
-- **No change to the 303** under Design B: its performance row, its knob band and its step row stay as they are, and its page and
-  screenshots stay valid. (Under Design A they all move — that is the cost the player is choosing between.)
-- **No change to the drum machine.** It has its own `SHUFFLE` in its own row and no performance row, which stays true.
-- **No new controls**, no new atoms, no save-file change: the seven controls already exist and already carry learn targets and tips.
-- **No LFO page or second row of LFOs** — the row is nine cells, as it is today.
+- **Nothing in the 303's reserved top row this round.** It stays empty: a placeholder would be a feature nobody asked for, and the candidate
+  worth having there — the acid's own LFO row — is a later round's design.
+- **No change to the drum machine**, beyond its grid growing with the bands it already takes over.
+- **No new controls**, no new atoms, no save-file change.
+- **No second LFO row on the sampler** — nine cells, as they are today.
 - **No re-litigating the heading's place** in the LFO row's first cell (Task 7's ruling).
 
 ## Progress
 
-- **Design proposed, awaiting the player's call between A and B.** Three mockups are committed beside this plan, all drawn from the
-  layout's own arithmetic in design pixels (the rects are the numbers the code would use; the shapes are approximations, not screenshots):
-  `mockup-a-and-b.html` is the interactive one — both designs × both faces in a browser, with the numbers in a table, the cost of each in
-  prose, and a linkable state; `mockup-b-sampler-face.png` is the recommended design's whole face; `mockup-a-two-rows.png` is the
-  alternative's two bands, on both machines. Nothing is built: the plan's tasks start at the geometry, and every one of them is downstream
-  of which design wins.
-- The HTML page's four figures were rasterised and read one by one (rsvg) rather than through a browser: `chromium` is not on this
-  machine's shell allowlist, so the page itself was not screenshotted. Its markup, CSS and the hash routing are hand-checked; a reader who
-  opens it sees four panels, one at a time.
+- **Design chosen: A, bottom-anchored, with the 303's top row reserved.** The player's four calls are above. Two mockups are committed beside
+  this plan, drawn from the layout's own arithmetic in design pixels (rects are the numbers the code would use; shapes are approximations,
+  not screenshots): `mockup-a-and-b.html` is the interactive one — both designs × both faces, the numbers in a table, the cost of each in
+  prose, and a linkable state; `mockup-a-acid.png` is the chosen design on the 303, where the reserved row is visible; `mockup-a-sampler.png`
+  is the chosen design on the sampler with its LFO row above the shared one. Nothing is built: task 1 starts at the bands.
+- The HTML page's four figures were rasterised and read one by one with `rsvg` rather than through a browser: `chromium` is not on this
+  machine's shell allowlist, so the page itself was not screenshotted. Its markup, CSS and hash routing are hand-checked.
