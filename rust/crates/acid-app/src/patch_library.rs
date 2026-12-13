@@ -34,6 +34,13 @@ const FADE: f32 = 0.010;
 /// Where a loop starts: past the attack, because the loop is the steady part of a note and a bow's bite is not.
 const ATTACK: f32 = 0.12;
 
+/// How far under a take's own loudest moment its room tone sits, as a share of that moment: a twentieth, or -26 dB.
+///
+/// A recording's hiss is not silence. The player's own choir files open with 1.5 s of room tone 29 dB under the singing,
+/// which is well above the -60 dBFS a peak-relative threshold looks for, so a loop cut at a fixed offset begins inside it
+/// and wraps through it once a cycle.
+const ROOM: f32 = 0.05;
+
 /// One zone of a patch's document: a file in the patch's own folder, and the note it was measured at.
 ///
 /// There is **no key range here**. The ranges are [`lay_out`]'s, derived from these roots on load, because two facts that
@@ -407,7 +414,10 @@ fn compile(document: &SavedPatch, folder: &Path, rate: f32) -> Patch {
 fn shape(samples: &[f32], rate: f32, looped: bool, root_hz: f32) -> Option<Vec<f32>> {
     let cap = (MAX_SECONDS * rate) as usize;
     let mut region = if looped {
-        let start = rising(samples, (ATTACK * rate) as usize)?;
+        let start = rising(
+            samples,
+            sound_start(samples, rate) + (ATTACK * rate) as usize,
+        )?;
         let span = ((0.05 * rate) as usize).max((2.0 * rate / root_hz) as usize + 4);
         let target = (start + cap).min(trim_end(samples));
         let end = rising_before(samples, target, span)?;
@@ -494,4 +504,31 @@ fn trim_end(samples: &[f32]) -> usize {
         .iter()
         .rposition(|value| value.abs() >= floor)
         .map_or(0, |at| at + 1)
+}
+
+/// Where a recording's sound begins, past the room tone in front of it.
+///
+/// Measured in 10 ms blocks against the loudest one, so a single click in the room is not the take, and `ROOM` is the
+/// line between the two. A take that starts at its first sample answers 0, which leaves the caller's own offset alone.
+fn sound_start(samples: &[f32], rate: f32) -> usize {
+    let block = ((0.010 * rate) as usize).max(1);
+    let count = samples.len() / block;
+    if count == 0 {
+        return 0;
+    }
+    let level = |index: usize| -> f32 {
+        let from = index * block;
+        let energy: f32 = samples[from..from + block]
+            .iter()
+            .map(|value| value * value)
+            .sum();
+        (energy / block as f32).sqrt()
+    };
+    let loudest = (0..count).fold(0.0_f32, |worst, index| worst.max(level(index)));
+    if loudest <= 0.0 {
+        return 0;
+    }
+    (0..count)
+        .find(|index| level(*index) >= ROOM * loudest)
+        .map_or(0, |index| index * block)
 }

@@ -338,3 +338,57 @@ fn a_rate_change_re_reads_a_patch_at_the_new_rate() {
         "and the root is the document's, not the decoder's"
     );
 }
+
+/// Two seconds of room tone, then a tone: the loop has to begin inside the tone.
+///
+/// A loop cut from the room tone wraps through it once per cycle, so the patch plays as a mostly quiet file with a burst
+/// in the middle of it — which is what the player heard as an import that had come in "silent". The one-shot branch has
+/// always found where a recording's sound begins; the looped one started a fixed `ATTACK` into the file.
+#[test]
+fn a_loop_is_cut_from_the_sound_and_not_from_the_room_before_it() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let tone = 0.8;
+    let mut samples = room_tone(2.0);
+    samples.extend(
+        (0..(RATE * tone) as usize)
+            .map(|i| 0.5 * (core::f32::consts::TAU * 220.0 * i as f32 / RATE).sin()),
+    );
+    let source = root.path().join("roomy.wav");
+    std::fs::write(&source, wav::encode(&samples, RATE)).expect("a test writes its own wav");
+
+    let imported = import_sample(&source, &patches, RATE, launch()).expect("a tone imports");
+    assert!(imported.looped, "a held tone is looped, not played out");
+
+    let folder = patches.join(&imported.name);
+    let wav = std::fs::read_dir(&folder)
+        .expect("the folder reads")
+        .filter_map(|entry| entry.ok())
+        .map(|entry| entry.path())
+        .find(|path| path.extension().is_some_and(|ext| ext == "wav"))
+        .expect("the import landed a wav");
+    let shaped = wav::decode(&std::fs::read(&wav).expect("the file reads"), RATE)
+        .expect("the file the import wrote decodes");
+
+    let seconds = shaped.len() as f32 / RATE;
+    assert!(
+        seconds <= tone + 0.05,
+        "the loop begins inside the tone: {seconds:.2}s landed of a {tone}s tone, so most of it is the room before it"
+    );
+    let level = acid_core::analysis::rms(&shaped) / acid_core::analysis::peak(&shaped);
+    assert!(
+        level > 0.5,
+        "a tone is a wave: rms is {level:.2} of its peak, so the loop is mostly quiet"
+    );
+}
+
+/// Room tone: a recording's own hiss at about -55 dBFS, made deterministic so the test says the same thing twice.
+fn room_tone(seconds: f32) -> Vec<f32> {
+    let mut state = 0x2545_f491_u32;
+    (0..(RATE * seconds) as usize)
+        .map(|_| {
+            state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (state >> 8) as f32 / 16_777_216.0 * 0.006 - 0.003
+        })
+        .collect()
+}
