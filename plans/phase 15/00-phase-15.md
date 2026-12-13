@@ -10,6 +10,8 @@ somebody can play the moment it is added.
 - The plan is written after the design is approved, in this directory, in the shape phase 14's plan takes, and its `## Progress` is the
   ledger a later session resumes from.
 - [`03-handoff`](03-handoff.md) — where the phase stands now, and the prompt a fresh session starts from.
+- [`04-the-sampler-gets-a-performance-row`](04-the-sampler-gets-a-performance-row.md) — **open**: the 303's `OCT -` `OCT +` `CLEAR` `RANDOM`
+  `SHUFFLE` `DENSITY` `SCALE` on the sampler too, with two designs and their mockups. The geometry is the player's to pick; nothing is built.
 
 **The player's calls, in the conversation that produced it (2026-12-12):** the 303's envelope, cutoff and resonance shape the sample;
 "some LFOs with routing"; keyboard mapping of **multiple** samples; **a patch box first** — the sixteen patches ship with the app and are
