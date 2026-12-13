@@ -50,8 +50,9 @@ Three tables and the files: every gesture, the factory controller map, and the w
 | click `PING` | throw the repeats across the image |
 | drag `LOW`, `MID`, `HIGH` | the EQ's three bands, flat at the centre and 15 dB either side |
 
-The console is mouse-only this round: no control on it can be taught to a controller ([`14-midi`](14-midi.md)).
-
+The console is mouse-only this round: no control on it can be taught to a controller ([`14-midi`](14-midi.md)). The sampler's
+tone dials are the acid's six, so a controller taught to `CUT OFF` moves the sampler's too; its `ZONE` and its two LFOs take no
+controller this round.
 **On a strip cell**
 
 | Gesture | What it does |
@@ -59,6 +60,19 @@ The console is mouse-only this round: no control on it can be taught to a contro
 | click | put that device on the panel |
 | click `M` | mute that device |
 | drag | move the machine to another slot; the panel follows it |
+
+**On a sampler**
+
+| Gesture | What it does |
+|---|---|
+| drag a dial | that tone knob — `TUNING`, `CUT OFF`, `RESONANCE`, `ENV MOD`, `DECAY`, `ACCENT` |
+| drag `ZONE` | pick which of the patch's zones sounds for a key that reaches none of them; one stop per zone, and it does not turn on a one-zone patch |
+| click the patch name | open the patch card: sixteen rows, the playing one lit |
+| click a patch row | make that patch the machine's; the card closes, the six dials take its launch positions, and `VOLUME` and both LFOs stay |
+| click the destination key | cycle that LFO's destination: `PITCH`, `CUTOFF`, `AMP`, `PAN` — the key prints the one it is on |
+| drag `RATE` | that LFO's speed |
+| click the shape key | cycle that LFO's shape: `SINE`, `TRI`, `SQR`, `SAW` — the key prints the one it is on |
+| drag `DEPTH` | how far that LFO moves its destination |
 
 **On the computer keyboard**
 
@@ -147,7 +161,7 @@ and tempo wells at the right.
 machine's, and the name of the kit it plays), `MUTE OFF` / `MUTE ON`, `REMOVE`, `DUPLICATE`, `CLOSE`. Each of these keys except the `NAME` field explains itself on hover, and
 `REMOVE`'s hint names the machine it would take out.
 
-**The picker.** `ADD DEVICE`, a row per kind (`ACID`, `DRUMS`), and `CLOSE`; a row's hint names the kind it would add.
+**The picker.** `ADD DEVICE`, a row per kind (`ACID`, `DRUMS`, `SAMPLER`), and `CLOSE`; a row's hint names the kind it would add.
 
 **The drum machine's face.** `DRUMS` is the device; its seven dials are the selected voice's — `ATTACK`, `DECAY`, `SUSTAIN`,
 `RELEASE`, `CUT OFF`, `RESONANCE`, `TUNE` — with the three-way key `LP | BP | HP` beside them, `HIT` to audition that voice,
@@ -158,6 +172,15 @@ label selects the voice and `SHIFT`-click on the label mutes it. The letter that
 on `HIT`, `L`, `B` and `P` under the filter's sides — and each of those nine controls explains itself on hover. `OCT`, `CLEAR`,
 `RANDOM` and the density and scale dials are not on that face, `STEP` lights and writes nothing there, and the machine takes no
 notes this round.
+
+**The sampler's face.** `SAMPLER` is the device; its seven dials are `TUNING`, `CUT OFF`, `RESONANCE`, `ENV MOD`, `DECAY`, `ACCENT`
+and `ZONE`, with the patch's **name** — `SAMPLER INIT` on a fresh one — in the first of the eight cells above them and one LFO's
+four in each half of the rest: a destination key, a `RATE` dial, a shape key and a `DEPTH` dial. The destination key prints the one
+it is on — `PITCH`, `CUTOFF`, `AMP` or `PAN` — and the shape key prints `SINE`, `TRI`, `SQR` or `SAW`; either is lit when it is off its
+first entry.
+acid's, because a sampler plays the same `Pattern`, and the patch card is `SAMPLER`'s sixteen names with the playing one lit. The
+performance row's `OCT`, `RANDOM`, `SHUFFLE` and the density and scale dials are **not** on this face — the LFO row has that band —
+and a sampler's device card carries no `KIT` row.
 
 **The mixer**, which `MIX` or `Tab` swaps the knobs and the step keys for: a column per machine, then the master, then the effects
 band. A strip prints its machine's **name**, its **fader** and its **meter**, **`PAN`**, the four send knobs **`TRK1`**,

@@ -156,7 +156,13 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             '`GLOBAL` slot can be keyed too' 'the seven kinds one by one' \
             'Where the key is taken is yours to choose' 'before its fader' 'the pump stays with the source' \
             'A key is one audio buffer old' 'one switch drawn twice' 'leaves the card open' \
-            'send shut, every pan centred and the master at unity'; do
+            'send shut, every pan centred and the master at unity' \
+            'SAMPLER' 'SAMPLER INIT' 'ZONE' 'RATE' 'DEPTH' 'the destination key' 'the shape key' \
+            'PITCH' 'CUTOFF' 'AMP' 'PAN' 'SINE' 'TRI' 'SQR' 'SAW' \
+            'Ten voices' 'steal the note under a finger before it fades' \
+            'the tape bending between two notes' 'run free' \
+            'Eight instruments across twenty-nine recordings' \
+            'the sixteen' 'Where the sounds come from'; do
   grep -rqF -- "$word" src || { echo "the guide never says: $word"; exit 1; }
 done
 echo "guide: ok"

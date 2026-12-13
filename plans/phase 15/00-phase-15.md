@@ -26,3 +26,20 @@ the LFOs.
 **Gate.** Unchanged: `cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check`, and
 `./docs/guide/check.sh` whenever the book moves. A task ends with the gates green, its `## Progress` line current, and a commit; the
 branch is reviewed at the pull request by a subagent that wrote none of it (`AGENTS.md`).
+
+## What shipped
+
+The nine tasks of [`02-the-sampler-plan`](02-the-sampler-plan.md), each with its own tests and its rulings in that plan's `## Progress`:
+the `Source` seam inside `Voice` (the 303 bit-exact and pinned), a general LFO with four shapes and four destinations, a ten-voice
+`SamplerMachine` fed by the 303's `Sequencer`, an eight-slot note set so a device can hold a chord, the third `DeviceKind` with a patch
+published through an `ArcSwap` and `Dest::Pan` in the mixer's pan stage, `SAVE_VERSION` 21, the face with its patch heading and LFO row,
+and a factory pool of **eight instruments in twenty-nine CC0 recordings** with **sixteen patches** over them.
+
+Two things the design proposed did not survive contact with the recordings, and both are recorded with their costs in the plan's
+`## Progress`: Sonic Pi's only choir is a chord with no single fundamental, so `CHOIR AHH`/`CHOIR STAB` ship over VCSL's pipe organ as
+`ORGAN PAD`/`ORGAN STAB`; and `KOTO TREM` is the Dan Tranh's own recorded tremolo, because an LFO belongs to the machine and a patch
+cannot carry one.
+
+The player's page is [`26-the-sampler`](../../docs/guide/src/26-the-sampler.md) in the book, with three pictures and `check.sh`'s pins on
+the words it must keep saying. Phase two — the player's own WAVs — starts from `## The seam phase two uses` in
+[`01-the-sampler`](01-the-sampler.md).

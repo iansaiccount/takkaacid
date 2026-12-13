@@ -739,6 +739,43 @@ fn the_sixteen_are_named_and_distinct() { /* names are ASCII, distinct, and the 
 - **Resume at Task 9 — the book.** The sampler is now player-visible *and* its sounds are real, so every page of Task 9 may describe
   them: the sixteen names are in `sampler_patches::PATCHES`, their characters are the `launch` tones beside them, and `CREDITS.md`
   names what each recording actually is (which is where the book can point a reader who asks "is that really a koto?").
+- **Task 9 — the book. Done.** `docs/guide/src/26-the-sampler.md` is the player's page: what the machine is (a 303 under the keys and a
+  sampler over them, ten voices, the same `Pattern`), the patch box and what a pick does, the seven knobs with `ZONE`, the LFO row, the
+  sixteen patches by name with one line each, and where the sounds come from. It is in `SUMMARY.md` under *Part II*, reached from the
+  picker's page (`18`), the picker card's paragraph (`05`) and the drum machine's page (`22`); `20-reference.md` gains a gesture table
+  for the sampler, a paragraph on what its face prints, and the `SAMPLER` row in the picker; `check.sh` pins twenty-one of its words;
+  `EAR_TESTING.md` gains the nine things only ears settle; the wishlist says the sampler shipped, and `00-phase-15.md` gains
+  `## What shipped`. Three pictures through `img/README.md`: `sampler-face.png`, `sampler-lfo.png` (a `-crop` of the same state) and
+  `sampler-card.png`, taken on `Xvfb :95` at 2000×1400 with the window at 1960×1340 and a fresh `TAKKA_ACID_DATA_DIR`, the rects from a
+  throwaway `examples/print_rects.rs` that was deleted after use. `./docs/guide/check.sh` → `guide: ok`.
+- **The pictures found three defects, and each was fixed with a test before the page was written.** They are three commits ahead of this
+  one (`11f4afc`, `0bc4b4c`) and belong to the phase, not to the book:
+  - **`ZONE` named a zone the engine never read.** `SamplerMachine::note_on`'s doc has said since Task 3 that "a key the map does not
+    reach plays the `ZONE` knob's zone", and `strike` returned silence instead, so the face's seventh knob was a readout that could not
+    even answer a hole. It answers one now — the map wins where it covers a key, the knob answers a key it does not — and
+    `a_key_no_zone_reaches_plays_the_zone_the_knob_names` replaces the silence test, with two zones a fifth apart so the measured pitch
+    says which file played. Ruling: this is a behaviour change to a Task 3 test, taken because the engine's own contract and the design's
+    "ZONE chooses which sample of the map you hear" both said so and the code did not. Cost: a patch with a gap now plays the chosen
+    zone rather than nothing, which is the behaviour every reader of the code already believed it had.
+  - **The patch card was centred on the mixer's band**, the effect picker's shape, which is the wrong rect for sixteen rows: the last two
+    fell under the window and could not be clicked. It is centred on the panel now, and the fits test asserts every row and `CLOSE` are
+    inside the panel at 0.65×. The old test passed because it measured `card_rect(panel)` while the frame painted `card_rect(band)` — two
+    geometries, and the test checked the one nothing drew. Ruling: the card is the machine's, not the console's. Cost: it covers the top
+    strip while it is open, as the device picker does.
+  - **The patch heading was measured at one font and drawn at another**: fitted at the legend's 11 px, drawn by `transport_button` at
+    `key_font` (18 px here), so every factory name overran its ninth-of-the-band cell and ran into the first LFO key. The plate, the
+    interact and the hover ring are drawn at the heading's own font now. Cost: the heading is a plate that behaves like a key (a click,
+    a lit state, a hover ring) without being drawn by the key widget — the one place on the face where that is true.
+- **Three rulings on the words the face prints**, because a book may only name a control as the face spells it:
+  - **The LFO row prints the keys' *values*, not their names.** A player sees `AMP` and `SINE` beside `RATE` and `DEPTH`; `DEST` and
+    `SHAPE` are never painted (they exist in `LfoControl::label`, used for the dials' captions). The page and the reference call them
+    "the destination key" and "the shape key" and quote what they print. Cost: a reader looking for `DEST` engraved finds `AMP`; adding
+    the two captions under the keys is a face change for the player to ask for, and the hover help names them today.
+  - **`ZONE` is a readout on the factory sixteen.** Every factory map covers 0..=127, so no key ever needs the fallback; the page says so
+    plainly rather than promising an audition the machine does not perform. Cost: the seventh knob's story is "for a patch with a hole",
+    which is phase two's patches, and the design's "turn it to hear each sample" is not what ships.
+  - **The sampler's face has no `OCT`, `RANDOM`, `SHUFFLE`, density or scale** — the LFO row has that band — and its device card carries
+    no `KIT` row. The reference states all three, and `the_sampler_face_fits_the_smallest_window` is what holds the row's geometry.
 - **Tooling confirmed, so no round is spent re-discovering it:** `cargo`, `git`, `sed`, `pkill`, `curl`, `python3`, `graphify`,
   `mdbook`, `Xvfb`, `xdotool`, `import`, `identify`, `ffmpeg`, and the superpowers scripts run by path all pass the shell gate.
   `bash <script>` is refused, but running the script by its own path is not, which is how `task-start`, `task-done` and

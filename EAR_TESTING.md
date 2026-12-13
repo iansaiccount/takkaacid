@@ -387,6 +387,39 @@ ducker. The threshold curve, the one-block key delay and the fallback to `SELF` 
     time with a key you can no longer hear. Click `POST` again and the ducking must go with the fader, as it did in 4. Muting the key must
     still stop the duck either way — `PRE` is before the fader, never before the mute. Save and reopen on `PRE`: the key comes back
     pre-fader, and the row's tip says so.
+## The sampler: is a recording played, or just triggered?
+
+Phase 15 added the third kind, `SAMPLER`: sixteen factory patches over twenty-nine CC0 recordings, the 303's tone section in front of
+them, ten voices and two routable LFOs. The machine's own numbers are pinned by `acid-core/tests/sampler.rs` (a key plays the zone its
+range covers, ten voices steal the quietest, a release returns the pool, a slide glides the ratio, both LFOs reach their
+destinations), the data by `tests/sampler_patches.rs` (sixteen gapless maps, every root measured against its own file, the pool's
+budget, a loop's seam) and the face by `tests/sampler_live.rs`. What only ears settle:
+
+1. **Is it in tune across the keyboard?** Pick `MARIMBA SOFT` and play a chromatic run from the bottom of the range to the top. No step
+   should jump an octave or land a semitone out where the next zone takes over — a wrong root is exactly that, and it is the one
+   mistake this data could hide from every other test. The same run on `RHODES GLASS`, `STRING BED` and `FLUTE SOLO` covers two- and
+   three-zone maps.
+2. **Does a pad loop without a click?** `ORGAN PAD`, `STRING BED`, `FLUTE SOLO` and `GLASS WASH` are looped: hold a chord for thirty
+   seconds and listen at the wrap, twice a file. A tick or a dip once per loop is the seam; a slow beating is the recording's own pitch
+   drifting from its root, which is a different finding.
+3. **Is the tone section the 303's?** Play the same patch with `CUT OFF` at the bottom and at the top, then `RESONANCE` up and `ENV
+   MOD` up: the sound must close, ring and *bwaap* like a 303 with a recording in it — a closed filter must not merely quieten it.
+4. **Does a slide slide?** Write a two-step line with `SLIDE` on the second step on `KOTO PLUCK` or `BASS FINGER`. The pitch must bend
+   from one note to the next rather than jump — the tape, not a second sample.
+5. **Is it polyphonic, and does it steal where you cannot hear it?** Hold a ten-note chord from a controller, then an eleventh. The
+   eleventh must take the quietest voice: nothing you are still holding should vanish, and the oldest of ten sustained notes is the
+   first to go.
+6. **Do the LFOs go where they say?** `AMP` at full depth must tremble; `CUTOFF` must open and close the filter, not the level; `PITCH`
+   must bend ±12 semitones without a click at the turn; `PAN` must move the voice across the image and nothing else. `SINE`, `TRI`,
+   `SQR` and `SAW` must sound like four different motions at the same depth.
+7. **`ZONE` reads, and answers a hole.** On a factory patch turn `ZONE`: it steps between the patch's zones and nothing audible happens,
+   because every factory map covers the whole keyboard. A patch with a gap in its map is where it earns its keep — a key in the gap
+   plays the zone the knob names rather than nothing.
+8. **A patch is a sound.** Pick each of the sixteen in turn on one held chord: the six dials must move to that patch's launch, `VOLUME`
+   and both LFOs must stay where you left them, and no patch should be silent. `SAMPLER INIT` is what a fresh device arrives on.
+9. **Two machines, one bar.** A `SAMPLER` on `BASS FINGER` under a 303 line: the sampler must sit in the mix as a machine, at its own
+   fader and pan, and the line must keep its place.
+
 
 ## Adding or changing a take
 

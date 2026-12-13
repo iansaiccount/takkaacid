@@ -8,6 +8,9 @@ the 303 has one voice against the same bar's steps. Add one with `+` on the stri
 device's own transpose, the themes — it does to the drums the same way ([`05-the-three-cards`](05-the-three-cards.md) is the
 cards, [`04-the-face`](04-the-face.md) the face the two machines share).
 
+[`26-the-sampler`](26-the-sampler.md) is the third kind, and it is the other half of this one: pitched, polyphonic, with the 303's
+tone section in front of the recordings instead of an oscillator.
+
 ## The grid
 
 The grid is the editor. On a drum machine it takes the bottom of the knob band and the whole of the performance and step

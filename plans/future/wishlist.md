@@ -8,8 +8,8 @@ today's code would have to move for it.
 `plans/phase 13/` still says why an insert folds to mono, `plans/phase 14/03-the-keys-tap.md` still says why the key's tap belongs to the
 listener. What is below is what is left, in rough order of what a round would cost.
 
-**And one has left for a plan rather than for shipping** — the sampler is `plans/phase 15/` now, which is what "leaves" means for an entry
-that earned its round.
+**The sampler has left too, and shipped**: it earned `plans/phase 15/` — a design, a plan and sixteen factory patches — which is what
+"leaves" means for an entry that earned its round, and the guide's page 26 is what a player reads.
 
 ## The next round, most likely
 
@@ -221,5 +221,6 @@ offered.
 They left this file when they shipped, and each phase directory keeps the reasoning: the whole-rack save and the rack file
 (`plans/phase 5/`, `plans/phase 8/`), refusing a newer file (`plans/phase 7/`), the inserts and with them the answer to "a mix knob per
 slot" (`plans/phase 13/`), the picker (`plans/phase 12/`), the mixer and its console (`plans/phase 10/`), and the compressor with its
-key and its tap (`plans/phase 14/`). A device drag, a device duplicate and a new drum machine arriving on the 808 shipped in the rounds
+key and its tap (`plans/phase 14/`), and the sampler with its patch box and its two LFOs (`plans/phase 15/`). A device drag, a device
+duplicate and a new drum machine arriving on the 808 shipped in the rounds
 that named them, and `kits::DEFAULT_FACTORY_KIT` is the constant the last of those asked for.
