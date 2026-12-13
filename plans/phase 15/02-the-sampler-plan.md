@@ -776,6 +776,42 @@ fn the_sixteen_are_named_and_distinct() { /* names are ASCII, distinct, and the 
     which is phase two's patches, and the design's "turn it to hear each sample" is not what ships.
   - **The sampler's face has no `OCT`, `RANDOM`, `SHUFFLE`, density or scale** — the LFO row has that band — and its device card carries
     no `KIT` row. The reference states all three, and `the_sampler_face_fits_the_smallest_window` is what holds the row's geometry.
+- **Final review — one Critical and four Important, all fixed with RED→GREEN tests (`fb8f9ff`).** A fresh read-only reviewer was dispatched
+  on the whole branch diff against `main` (`3328a39..HEAD`), given the plans' Files/Interfaces blocks, the `## Review Focus` list and the
+  ledger's rulings — not this session's reasoning. Its verdict: the nine tasks land and the catalogue/audio-path/save-file conventions hold;
+  the findings were a behaviour break and three places the branch itself wrote what the code does not do. Re-graded by effect and acted on:
+  - **Critical — a MIDI note lasted one panel frame.** `play_computer_keys` swept the *whole* note set whenever no computer key was down, and
+    a controller's notes live in the same set, so a held MIDI note was released on the next frame the panel drew — on the panel's device only,
+    which is worse to diagnose. The book's "hold a chord from a controller" was therefore false. Swept to the keys this panel pressed
+    (`PanelState::placed`) and only those the input no longer reports down; `a_note_a_controller_is_holding_survives_a_panel_frame` is the
+    failing-first test. **A second failure the fix itself caused, caught by the gate:** popping every placed key broke step mode's walk on
+    `backspace` (`backspace_rests_the_selected_step_and_walks_in_step_mode`) — a key that is still down must keep its press. Both are the
+    reason the sweep is a filtered walk and not `retain`/`take`. The two doc comments promising "one voice, one gate" are rewritten.
+  - **Important — the destination key was lit on a machine nobody had touched.** The face lights a cycled key when it is off its catalogue's
+    first entry; the flat LFO's destination was `Amp` — third — so a fresh device showed `AMP` raised, and the book said the opposite. The flat
+    default is now each catalogue's first entry (`Setting::default`, `Lfo::new`), pinned by `a_flat_lfo_sits_at_its_catalogues_home`, so
+    "off its first entry" and "not flat" agree. Ruling: the *default is the home*, rather than making `lit` mean "depth > 0", because the drum
+    face's keys already read "lit = not the home value" and one meaning for a light is worth more than one extra reading. Cost: a flat LFO now
+    points at `PITCH` instead of `AMP`, which is inaudible at zero depth and changes nothing a file stores (v21 is new). Pictures retaken.
+  - **Important — two documents said what the code no longer does.** `Patch::zone_for`'s doc claimed a gap is silence (the `ZONE` knob answers
+    it since this branch's own fix) and `SamplerMachine::zone`'s claimed nothing in the engine read the knob at all; that accessor and
+    `Sampler::patch` had no caller anywhere (rule 9), so both are deleted with their delegation. Cost: a reader of Task 3's Interfaces block
+    looks for `zone()` and finds the knob read in `strike`.
+  - **Important — the pitch test cannot see an octave, and the doc claimed it could.** Normalised autocorrelation at one lag passes a root an
+    octave low, and the reviewer's own reproduction (`MARIMBA HARD`'s top zone rooted at 1045.90 instead of 2091.80) stays green. A spectral
+    guard is not available: a recording with a weak fundamental (the marimba's high bar) repeats an octave down just as well, so the honest fix
+    is the claim, not a flaky test — `POOL`'s doc now says what the test holds (the file repeats at its root, so a fifth or a third out fails)
+    and sends the octave to `EAR_TESTING.md`'s first sampler item. Cost: an octave error in the table would be found by ear, not by the suite.
+  - **Important — two prose defects in the reference**: the LFO row is nine cells (not eight) and a sentence about the step row had lost its
+    subject. Fixed. **Minors fixed in the same pass because the files were open** (AGENTS.md, *fix the instance you touched*): the patch card's
+    two stacked comments, `next`'s literal `[T; 4]` (rule 10), and a duplicate pool name — which `decoded`'s name-keyed cache would serve to
+    two zones — now fails `every_bundled_sample_decodes`.
+  - **Deferred minors, ledgered not fixed** (`Final: minor (deferred)`): `voice.rs`'s `(Some(low), None) => *low` arm returns the last sample
+    while its comment says it never holds one; `AGENTS.md`'s two traps and `Cargo.toml`'s `debug = 1`/`split-debuginfo` ride this branch
+    without a task's Files block; and the wishlist's 476→226-line rewrite came from an earlier plans commit (`33bb881`) rather than this
+    round's. None of the three changes behaviour.
+  - The reviewer declined to judge eight things (the block-rate `PAN` LFO, the bass patches' four-octave stretch, `PATCHES[0]`'s pinned
+    position, and others); each stands as it was written, and the two that are face decisions are already recorded above.
 - **Tooling confirmed, so no round is spent re-discovering it:** `cargo`, `git`, `sed`, `pkill`, `curl`, `python3`, `graphify`,
   `mdbook`, `Xvfb`, `xdotool`, `import`, `identify`, `ffmpeg`, and the superpowers scripts run by path all pass the shell gate.
   `bash <script>` is refused, but running the script by its own path is not, which is how `task-start`, `task-done` and
