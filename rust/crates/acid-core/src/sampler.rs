@@ -242,7 +242,21 @@ impl SamplerMachine {
 
     /// Strike `midi`, taking a voice for it, and return that voice's index.
     fn strike(&mut self, midi: u8, velocity: f32, accent: bool) -> Option<usize> {
-        let zone = self.patch.zone_for(midi)?;
+        // A key the map does not reach plays the `ZONE` knob's zone: a patch whose ranges leave a hole is not silent there, it
+        // plays the sample a hand chose. What the voice needs is copied out first, so the borrow of the patch ends before the
+        // pool does its own bookkeeping.
+        let (sample, root_hz, looped, level) = {
+            let zone = self
+                .patch
+                .zone_for(midi)
+                .or_else(|| self.patch.zones.get(usize::from(self.settings.zone)))?;
+            (
+                Arc::clone(&zone.sample),
+                zone.root_hz,
+                zone.looped,
+                zone.level,
+            )
+        };
         let index = self.take_voice(midi);
         self.next_age += 1;
         let age = self.next_age;
@@ -250,12 +264,12 @@ impl SamplerMachine {
         self.notes[index] = Some(midi);
 
         let hz = midi_to_hz(f32::from(midi));
-        let level = zone.level.clamp(0.0, 1.0);
+        let level = level.clamp(0.0, 1.0);
         // The zone's own level and the note's velocity are the same gain as far as the voice is concerned, and the voice
         // speaks velocity in whole MIDI steps — so they are multiplied here rather than kept as a second field.
         let velocity = (velocity.clamp(0.0, 1.0) * level * 127.0).round() as u8;
         let voice = &mut self.voices[index];
-        voice.set_sample(Arc::clone(&zone.sample), zone.root_hz, zone.looped);
+        voice.set_sample(sample, root_hz, looped);
         voice.note_at(hz, accent, velocity);
         Some(index)
     }

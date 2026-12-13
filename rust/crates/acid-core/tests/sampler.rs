@@ -132,27 +132,70 @@ fn a_note_plays_the_zone_its_key_falls_in() {
 }
 
 #[test]
-fn a_key_no_zone_reaches_is_silent() {
-    let mut sampler = Sampler::new(
+fn a_key_no_zone_reaches_plays_the_zone_the_knob_names() {
+    // Two zones that are *not* an octave apart, so the pitch says which file played: 440 Hz rooted at C3, 660 Hz rooted at C4.
+    let patch = || {
+        Arc::new(Patch {
+            name: "TWO ZONES",
+            zones: vec![
+                Zone {
+                    sample: sine(440.0, 2.0),
+                    root_hz: midi_to_hz(f32::from(C3)),
+                    key_low: C3,
+                    key_high: 59,
+                    level: 1.0,
+                    looped: false,
+                },
+                Zone {
+                    sample: sine(660.0, 2.0),
+                    root_hz: midi_to_hz(f32::from(C4)),
+                    key_low: C4,
+                    key_high: 71,
+                    level: 1.0,
+                    looped: false,
+                },
+            ],
+            launch: open_tone(),
+        })
+    };
+    let below_both = 20; // under both ranges, so only `ZONE` can answer it
+
+    let mut low = Sampler::new(SR, patch());
+    low.note_on(below_both, 1.0);
+    let mut buf = vec![0.0f32; 12_000];
+    low.render(&mut buf);
+    let low_hz = dominant_hz(&buf[6_000..], SR);
+    // Zone 0's file, an octave and a half below its root: 440 * 2^((20-48)/12).
+    assert!(
+        (low_hz - 440.0 * 2f32.powf((f32::from(below_both) - f32::from(C3)) / 12.0)).abs() < 8.0,
+        "ZONE at 0 should play the low file, got {low_hz}"
+    );
+
+    let mut high = Sampler::new(SR, patch());
+    high.set_params(open_tone(), [flat(), flat()], 1);
+    high.note_on(below_both, 1.0);
+    let mut buf = vec![0.0f32; 12_000];
+    high.render(&mut buf);
+    let high_hz = dominant_hz(&buf[6_000..], SR);
+    assert!(
+        (high_hz - 660.0 * 2f32.powf((f32::from(below_both) - f32::from(C4)) / 12.0)).abs() < 8.0,
+        "ZONE at 1 should play the high file, got {high_hz}"
+    );
+
+    // A patch with no zones at all — the machine before one is published — is the one key that is silent.
+    let mut none = Sampler::new(
         SR,
         Arc::new(Patch {
-            name: "ONE ZONE",
-            zones: vec![Zone {
-                sample: sine(440.0, 2.0),
-                root_hz: midi_to_hz(f32::from(C3)),
-                key_low: C3,
-                key_high: 59,
-                level: 1.0,
-                looped: false,
-            }],
+            name: "NONE",
+            zones: Vec::new(),
             launch: open_tone(),
         }),
     );
-    sampler.note_on(100, 1.0); // far above the one zone
+    none.note_on(C3, 1.0);
     let mut buf = vec![0.0f32; 4_800];
-    sampler.render(&mut buf);
-    assert!(rms(&buf) < 1e-6, "a key in no zone should be silent");
-    assert_eq!(sampler.sounding(), 0);
+    none.render(&mut buf);
+    assert!(rms(&buf) < 1e-6, "a patch with no zones should be silent");
+    assert_eq!(none.sounding(), 0);
 }
 
 #[test]
