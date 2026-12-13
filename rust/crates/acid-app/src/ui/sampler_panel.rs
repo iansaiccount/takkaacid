@@ -289,23 +289,39 @@ fn draw_heading(
 ) {
     // Fitted to its cell rather than cut by the clip rect, and measured by the painter: this is one of the two users of the
     // bundled font's ellipsis, and a name too long for its cell is exactly what that mark is for.
+    //
+    // The plate is a key's face and the name is **not** a key's legend: `transport_button` draws a legend at `key_font`, which
+    // is a word on a key and too large for a phrase on a ninth of the band. So the plate, the interact and the hover ring are
+    // drawn here at the font the name was measured in, which is what makes fitting worth doing at all.
     let font = theme::legend(11.0 * s);
     let name = text::fit(
         ui.painter(),
         patch_name(shared),
-        font,
+        font.clone(),
         cell.width() - 12.0 * s,
     );
-    let clicked = transport::transport_button(
-        ui,
-        "sampler-patch-heading",
+    let painter = ui.painter();
+    theme::key_face(
+        painter,
         cell,
-        &name,
+        transport::key_scale(cell),
         state.sampler_card,
         p,
-        None,
-    )
-    .clicked();
+    );
+    painter.text(
+        cell.center(),
+        egui::Align2::CENTER_CENTER,
+        &name,
+        font,
+        p.silkscreen,
+    );
+    let clicked = ui
+        .interact(
+            cell,
+            ui.scope_id().with("sampler-patch-heading"),
+            egui::Sense::click(),
+        )
+        .clicked();
     let response = ui.interact(
         cell,
         ui.scope_id().with("sampler-patch-tip"),

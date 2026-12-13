@@ -1156,10 +1156,11 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
         state.dirty = true;
     }
     // The sampler's patch card, over the same band: it opens from a machine's heading and answers with a patch's name, which
-    // `main` resolves — a patch is code, and compiling it needs the sample rate this panel never sees.
-    if let Some(name) =
-        sampler_panel::patch_card(ui, state, shared, layout::mixer_areas(l.knobs.area).band, s)
-    {
+    // The sampler's patch card, over the **panel** rather than the mixer's band: sixteen rows are taller than that band, and
+    // a card whose last row is below the window is a patch nobody can pick. It opens from a machine's heading and answers
+    // with a patch's name, which `main` resolves — a patch is code, and compiling it needs the sample rate this panel never
+    // sees.
+    if let Some(name) = sampler_panel::patch_card(ui, state, shared, l.panel, s) {
         state.device_request = Some(crate::device::Request::SetPatch(name.to_string()));
     }
     // The sidechain card stands over the same band and answers a row: like the picker, it is painted after everything else, and it is

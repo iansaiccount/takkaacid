@@ -141,10 +141,17 @@ fn the_patch_heading_opens_the_list_and_a_row_asks_for_it() {
     let text = painted_text(&painted);
     assert!(text.iter().any(|line| line.contains("PATCH")), "{text:?}");
     let s = scale(screen());
-    // The band the frame paints the card over — the same call `draw_panel` makes, so the rows a test clicks are the rows the
-    // player sees.
-    let band = acid_app::ui::layout::mixer_areas(layout(screen()).knobs.area).band;
-    let rows = sampler_panel::card_rows(sampler_panel::card_rect(band, s), s);
+    // The rect the frame paints the card over — the same call `draw_panel` makes, so the rows a test clicks are the rows the
+    // player sees. It is the **panel**: sixteen rows are taller than the mixer's band, and a card centred on the band puts its
+    // last rows under the window.
+    let panel_rect = acid_app::ui::layout::layout(screen()).panel;
+    let rows = sampler_panel::card_rows(sampler_panel::card_rect(panel_rect, s), s);
+    for row in &rows.patches {
+        assert!(
+            panel_rect.contains_rect(*row),
+            "every row of the card is on the panel, or it cannot be clicked: {row:?} in {panel_rect:?}"
+        );
+    }
     assert_eq!(
         rows.patches.len(),
         acid_app::sampler_patches::PATCHES.len(),
@@ -248,4 +255,18 @@ fn the_sampler_face_fits_the_smallest_window() {
         "the card must fit the panel at 0.65x: {card:?} in {:?}",
         l.panel
     );
+    // And every row with it: a card that fits while its sixteenth row hangs off the bottom is a patch nobody can pick.
+    let rows = sampler_panel::card_rows(card, s);
+    assert_eq!(rows.patches.len(), acid_app::sampler_patches::PATCHES.len());
+    for (index, row) in rows.patches.iter().enumerate() {
+        assert!(
+            l.panel.contains_rect(*row),
+            "patch row {index} escapes the panel at 0.65x: {row:?} in {:?}",
+            l.panel
+        );
+    }
+    assert!(
+        l.panel.contains_rect(rows.close),
+        "the card's CLOSE escapes the panel at 0.65x"
+    )
 }
