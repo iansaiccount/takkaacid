@@ -606,7 +606,10 @@ fn the_card_fits_the_smallest_window_with_your_patches() {
      `patch_folder(dir, name)` now goes through `persist::document_name`, and load, add and delete all use it —
      `a_name_that_is_not_a_name_cannot_reach_the_disk`.
   3. A user patch's six launch positions **never landed** and `adopt_patch` had no caller: the pick resolves through the one
-     lookup and adopts it; `fill_if_silent` keeps `set_patch` so a load cannot undo a hand's work.
+     lookup and adopts it; `fill_if_silent` keeps `set_patch` so a load cannot undo a hand's work. Untested deliberately:
+     the arm lives in `main`, which no test drives — the seam it calls (`resolve`, `adopt_patch`, `seed_tone`) is what is
+     tested, and `main`'s arms have never been unit-tested in this project. Cost if wrong: a pick before the rate is known
+     still moves only a factory patch's knobs, which is what it did before.
   4. Three promised tests were missing — the looped import's seam, and both missing-patch rules.
   5. The card's `(N MISSING)` never landed (page 26 and `img/README.md` described it, the code did not draw it). The heading
      counts the zones whose published sample is empty; the cell is a ninth of the band, so `text::fit` cuts the word to
