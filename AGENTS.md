@@ -16,6 +16,22 @@ Always use graphify query for questions about the codebase where possible. Updat
 
 We should be automatically using the git hook to update the graph.! 
 
+### Two traps that have already cost a session
+
+**A language-server finding goes stale, and `cargo` is the authority.** When a diagnostic names a file this round has already
+changed, it can outlive the fix by half an hour: the server's cache entry is checked and never retired, so it reports an error
+that a green build has already answered. Re-run `cargo check -p acid-app --all-targets` and believe that; do not re-read the file
+to look for what the server claims, and do not change code to satisfy it. A finding on a file this round has *not* touched is a
+real finding and is treated as one.
+
+**Line anchors do not survive a rewrite of the file.** An edit tool that addresses a line by the anchor it carried when it was
+last read — `read`/`replace`/`replace_match`/`insert`/`copy`/`move` in pi — refuses the edit the moment anything rewrites the file
+underneath it, and `cargo fmt` does exactly that, as does another session's write. After a `cargo fmt`, a formatter, or any write
+from outside, re-read the region and take the fresh anchors instead of retrying the old ones. Two consequences worth knowing: a
+range of whole lines is replaced with `replace` and its `remove_from`/`remove_to`/`text`, while `replace_match` is for a fragment
+inside one line; and a same-message batch replies only with its combined diff, so anchors for the edit *after* the batch are read
+from that diff, not reused from before it.
+
 ## Gates
 
 Every change ends here, all three green, and the book's own check with them when the change touches it:
