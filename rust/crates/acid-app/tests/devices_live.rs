@@ -662,3 +662,29 @@ fn a_cells_name_explains_the_cell() {
         "a cell's name says what a cell is: {tip:?}"
     );
 }
+
+/// The third kind is reachable from the strip: the `+` key's picker offers a row for the sampler, and that row asks the rack
+/// for one. The row's position is the catalogue's, never a literal — a kind added or moved must not need a test edited.
+#[test]
+fn the_picker_offers_the_sampler_and_its_row_asks_for_one() {
+    let state = SharedState::new();
+    let mut panel = panel_of(&[("ACID 1", true, false)]);
+    panel.strip.selected = 0;
+    panel.device_picker.open = true;
+    let ctx = Context::default();
+    run(&ctx, &mut panel, &state, vec![]);
+
+    let s = acid_app::ui::layout::scale(screen());
+    let area = acid_app::ui::device_card::picker_rect(layout(screen()).panel, s);
+    let rows = acid_app::ui::device_card::picker_rows(area, s);
+    let row = acid_app::device::DeviceKind::ALL
+        .iter()
+        .position(|kind| matches!(kind, acid_app::device::DeviceKind::Sampler))
+        .expect("the picker offers a sampler");
+    click(&ctx, &mut panel, &state, rows.kinds[row].center());
+    assert_eq!(
+        panel.device_request,
+        Some(Request::Add(acid_app::device::DeviceKind::Sampler)),
+        "the sampler's row asks the rack for a sampler"
+    );
+}

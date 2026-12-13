@@ -595,6 +595,8 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
         let writes_a_step = match kind {
             crate::device::DeviceKind::Acid => editing,
             crate::device::DeviceKind::Drums => false,
+            // A sampler's notes are pitches played by a voice, so a MIDI note lands in a step exactly as a 303's does.
+            crate::device::DeviceKind::Sampler => editing,
         };
         if !writes_a_step {
             continue;
@@ -778,7 +780,10 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
         mixer_panel::draw(ui, state, areas, s, *p);
     } else {
         match kind {
-            crate::device::DeviceKind::Acid => {
+            // Until its own face lands, the sampler draws the 303's rows over its own six atomics: the knobs are the same
+            // six, so what a hand turns is real, and `Task 7` replaces the captions and the performance band with `ZONE` and
+            // the two LFOs. The step row under them is already the right one.
+            crate::device::DeviceKind::Acid | crate::device::DeviceKind::Sampler => {
                 row_knobs::draw(state, shared, ui, &l, s, p);
                 row_perform::draw(state, shared, ui, &l, s, p);
             }

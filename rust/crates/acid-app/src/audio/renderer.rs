@@ -21,9 +21,10 @@ use std::sync::atomic::Ordering;
 use acid_core::drums::{Drums, Kit};
 use acid_core::engine::Engine;
 use acid_core::pattern::Pattern;
+use acid_core::sampler::{Patch, Sampler, Tone};
 
 use crate::device::DeviceKind;
-use crate::state::{Parameters, SharedState};
+use crate::state::{NOTE_SLOTS, Parameters, SharedState};
 
 /// Push a parameter snapshot into the engine's knobs and transport.
 pub fn apply(params: &Parameters, engine: &mut Engine) {
@@ -54,7 +55,14 @@ pub fn apply_drums(params: &Parameters, drums: &mut Drums) {
 /// The machine one device runs.
 ///
 /// A device is one machine for its lifetime — the kind is chosen when it is made and never changed — so this is decided once,
-/// at open, from the state's own `kind`. Every decision that differs between the two is written out below, twice, and a third
+/// A device is one machine for its lifetime — the kind is chosen when it is made and never changed — so this is decided once,
+/// at open, from the state's own `kind`. Every decision that differs between the three is written out below, once per kind,
+/// and a fourth kind would fail to compile at each of them rather than silently render the bass.
+///
+/// **Every arm is boxed** so a `Machine` is a pointer or two rather than a kilobyte and a half: the drum machine is sixteen
+/// voices and a kit, the sampler ten voices and a patch, and an enum is as large as its largest arm, so leaving one inline
+/// would put all of that inside every value of a type whose only job is to say which machine this is. Each is built once, at
+/// open, where the mixer already allocates the slot that holds it.
 /// kind would fail to compile at each of them rather than silently render the bass.
 ///
 /// **Both arms are boxed** so a `Machine` is a pointer or two rather than a kilobyte and a half: the drum machine is sixteen
@@ -71,6 +79,15 @@ enum Machine {
     Drums {
         drums: Box<Drums>,
         kit: Arc<Kit>,
+    },
+    /// The sampler and the patch last handed to it.
+    ///
+    /// `patch` is the last `Arc` given to `sampler`, for the same reason `Drums` keeps its kit: an unchanged patch costs one
+    /// refcount compare per block. `None` until the frame that knows the sample rate publishes one — a `SharedState` cannot
+    /// decode a WAV — so the machine is built on a patch with no zones and stays silent until it arrives.
+    Sampler {
+        sampler: Box<Sampler>,
+        patch: Option<Arc<Patch>>,
     },
 }
 
@@ -95,6 +112,17 @@ impl Machine {
                     kit,
                 }
             }
+            DeviceKind::Sampler => {
+                // The fallback is the machine's own, not the state's: a patch that has not been published is silence, and
+                // `service_sampler` swaps the real one in on the block it appears.
+                let patch = state.patch().unwrap_or_else(crate::sampler_patches::silent);
+                let mut sampler = Sampler::new(sample_rate, Arc::clone(&patch));
+                sampler.set_pattern(pattern);
+                Machine::Sampler {
+                    sampler: Box::new(sampler),
+                    patch: Some(patch),
+                }
+            }
         }
     }
 
@@ -102,6 +130,7 @@ impl Machine {
         match self {
             Machine::Acid(engine) => engine.set_pattern(pattern),
             Machine::Drums { drums, .. } => drums.set_pattern(pattern),
+            Machine::Sampler { sampler, .. } => sampler.set_pattern(pattern),
         }
     }
 
@@ -110,6 +139,7 @@ impl Machine {
         match self {
             Machine::Acid(engine) => engine.set_reverse(reversed),
             Machine::Drums { drums, .. } => drums.set_reverse(reversed),
+            Machine::Sampler { sampler, .. } => sampler.set_reverse(reversed),
         }
     }
 
@@ -118,6 +148,7 @@ impl Machine {
         match self {
             Machine::Acid(engine) => engine.set_transpose(semitones),
             Machine::Drums { drums, .. } => drums.set_transpose(semitones),
+            Machine::Sampler { sampler, .. } => sampler.set_transpose(semitones),
         }
     }
 
@@ -126,6 +157,7 @@ impl Machine {
         match self {
             Machine::Acid(engine) => engine.start(),
             Machine::Drums { drums, .. } => drums.start(),
+            Machine::Sampler { sampler, .. } => sampler.start(),
         }
     }
 
@@ -134,6 +166,7 @@ impl Machine {
         match self {
             Machine::Acid(engine) => engine.start_later(step, silence),
             Machine::Drums { drums, .. } => drums.start_later(step, silence),
+            Machine::Sampler { sampler, .. } => sampler.start_later(step, silence),
         }
     }
 
@@ -142,6 +175,7 @@ impl Machine {
         match self {
             Machine::Acid(engine) => engine.pause(),
             Machine::Drums { drums, .. } => drums.pause(),
+            Machine::Sampler { sampler, .. } => sampler.pause(),
         }
     }
 
@@ -150,6 +184,7 @@ impl Machine {
         match self {
             Machine::Acid(engine) => engine.resume(),
             Machine::Drums { drums, .. } => drums.resume(),
+            Machine::Sampler { sampler, .. } => sampler.resume(),
         }
     }
 
@@ -158,6 +193,7 @@ impl Machine {
         match self {
             Machine::Acid(engine) => engine.stop(),
             Machine::Drums { drums, .. } => drums.stop(),
+            Machine::Sampler { sampler, .. } => sampler.stop(),
         }
     }
 
@@ -165,6 +201,7 @@ impl Machine {
         match self {
             Machine::Acid(engine) => engine.position(),
             Machine::Drums { drums, .. } => drums.position(),
+            Machine::Sampler { sampler, .. } => sampler.position(),
         }
     }
 
@@ -172,6 +209,7 @@ impl Machine {
         match self {
             Machine::Acid(engine) => engine.bar_line(),
             Machine::Drums { drums, .. } => drums.bar_line(),
+            Machine::Sampler { sampler, .. } => sampler.bar_line(),
         }
     }
 
@@ -181,11 +219,12 @@ impl Machine {
         match self {
             Machine::Acid(engine) => engine.is_reverse(),
             Machine::Drums { drums, .. } => drums.is_reverse(),
+            Machine::Sampler { sampler, .. } => sampler.is_reverse(),
         }
     }
 
-    /// Whether nothing would sound if this machine rendered now: the 303's own answer, and `false` for a drum machine,
-    /// which has no such predicate yet.
+    /// Whether nothing would sound if this machine rendered now: the 303's own answer, `false` for a drum machine, which
+    /// has no such predicate yet, and "no voice is sounding" for the sampler, which knows exactly that.
     ///
     /// A drum device's gain therefore keeps today's ramp-only behaviour — a fader moved on a stopped drum machine ramps
     /// over its 10 ms, which a `HIT` pressed straight after hears as a fade-in. That is the wishlist line *The drum
@@ -195,6 +234,21 @@ impl Machine {
         match self {
             Machine::Acid(engine) => engine.is_quiet(),
             Machine::Drums { .. } => false,
+            // A sampler is quiet exactly when its pool is: a key held from the keyboard is sounding even with the transport
+            // stopped, which is what makes a fader moved under it ramp rather than snap.
+            Machine::Sampler { sampler, .. } => sampler.sounding() == 0,
+        }
+    }
+
+    /// The pan an `PAN`-routed LFO asks for, `-1.0..=1.0`.
+    ///
+    /// Only the sampler has one: its LFOs are the machine's, so the destination the machine cannot apply — pan is the
+    /// mixer's stage — is read here by the strip that owns it, once per block. Every other machine answers centre.
+    fn pan(&self) -> f32 {
+        match self {
+            Machine::Acid(_) => 0.0,
+            Machine::Drums { .. } => 0.0,
+            Machine::Sampler { sampler, .. } => sampler.pan(),
         }
     }
 }
@@ -220,6 +274,9 @@ pub struct AudioRenderer {
     /// made reaches the machine, so a held note is not retriggered every block.
     note_version: u32,
     note_playing: Option<u8>,
+    /// A key set worth reading again even though it has not changed: a sampler's patch arrived while keys were held, and a
+    /// key held across that had no zone to be struck into. Cleared by the block that re-reads the set.
+    notes_stale: bool,
     /// A start this device should make on the next block: `(step, samples of silence first)`. A device joining a running
     /// rack waits for the bar line, which can fall inside a block, and begins its first step on that sample.
     pending_start: Option<(usize, usize)>,
@@ -246,6 +303,7 @@ impl AudioRenderer {
             max_block: max_block.max(1),
             note_version: 0,
             note_playing: None,
+            notes_stale: false,
             pending_start: None,
         }
     }
@@ -300,6 +358,8 @@ impl AudioRenderer {
         }
         // The drum machine's own wiring, once a block: the kit the panel swapped in, the mask it holds, and a `HIT` waiting.
         self.service_drums();
+        // And the sampler's: the patch it plays and the six tone knobs, both LFOs and the `ZONE` knob over it.
+        self.service_sampler(&params);
 
         // A device that joined a running rack starts where it was told to. After the parameters, because those are what start
         // a machine whose transport has just begun.
@@ -335,6 +395,7 @@ impl AudioRenderer {
             match &mut self.machine {
                 Machine::Acid(engine) => engine.render(chunk),
                 Machine::Drums { drums, .. } => drums.render(chunk),
+                Machine::Sampler { sampler, .. } => sampler.render(chunk),
             }
             offset += take;
         }
@@ -400,6 +461,9 @@ impl AudioRenderer {
         match &mut self.machine {
             Machine::Acid(engine) => apply(params, engine),
             Machine::Drums { drums, .. } => apply_drums(params, drums),
+            // The sampler takes the six tone knobs, both LFOs and the `ZONE` knob in `service_sampler`, where the patch it
+            // plays is read as well: two functions would be two places the same block's settings arrive.
+            Machine::Sampler { .. } => {}
         }
     }
 
@@ -412,7 +476,7 @@ impl AudioRenderer {
         // Written as an exhaustive match rather than a `let … else`, like every other decision on a machine here: a third
         // kind has to say what its per-block wiring is instead of falling into nothing.
         let (drums, kit) = match &mut self.machine {
-            Machine::Acid(_) => return,
+            Machine::Acid(_) | Machine::Sampler { .. } => return,
             Machine::Drums { drums, kit, .. } => (drums, kit),
         };
         let latest = self.state.kit();
@@ -431,45 +495,141 @@ impl AudioRenderer {
     /// MIDI: a rising gate starts a note, a falling one releases it. Only edges act, so a held note is not retriggered every
     /// block. The sequencer keeps running underneath — this plays over the pattern.
     ///
-    /// A drum device's notes are a later round (the spec's non-goal: no MIDI pads this phase), and the gate is the 303's, so
-    /// a drum device takes no note at all — the early return here is where that decision is written.
+    /// A drum device's notes are a later round (the spec's non-goal: no MIDI pads this phase), so a drum device takes no note
+    /// at all — the arm below is where that decision is written. The 303 reads the newest note in the set and the sampler
+    /// reads all of them, which is the whole difference between one voice and ten.
     fn service_note(&mut self) {
-        // Exhaustive, as `service_drums` is: a third kind has to answer for the note gate too.
-        let engine = match &mut self.machine {
-            Machine::Acid(engine) => engine,
-            Machine::Drums { .. } => return,
-        };
-        // `Acquire` pairs with the `Release` in `Notes::press`, so the note and the velocity written before it are visible
+        // `Acquire` pairs with the `Release` in `Notes::press`, so the notes and the velocity written before it are visible
         // here. A `Relaxed` load could start the previous note's pitch for one block.
         let version = self.state.notes.version();
-        if version == self.note_version {
+        if version == self.note_version && !self.notes_stale {
             return;
         }
         self.note_version = version;
+        self.notes_stale = false;
 
-        // A machine that plays one note reads the newest held one out of the set; last-note priority is what the 303 has
-        // always had, now without a special case in the seam.
-        let wanted = self.state.notes.last();
-        if wanted == self.note_playing {
-            return;
-        }
-        match wanted {
-            Some(note) => {
-                // The audition plays at the velocity the key was struck, so what the player hears is what the step will
-                // carry — a soft touch used to sound at full level and then write itself 12 dB quieter.
-                let velocity = self
-                    .state
-                    .midi_velocity
-                    .load(Ordering::Relaxed)
-                    .clamp(0, 127) as u8;
-                engine.note_at(
-                    crate::midi::message::note_hz(note),
-                    self.state.midi_accent.load(Ordering::Relaxed),
-                    velocity,
-                );
+        // The audition plays at the velocity the key was struck, so what the player hears is what the step will carry — a
+        // soft touch used to sound at full level and then write itself 12 dB quieter. One velocity per device, not one per
+        // slot: a chord struck at one velocity is what a keyboard sends.
+        let velocity = self
+            .state
+            .midi_velocity
+            .load(Ordering::Relaxed)
+            .clamp(0, 127) as u8;
+
+        // Exhaustive, as `service_drums` is: a fourth kind has to answer for the note gate too.
+        match &mut self.machine {
+            Machine::Acid(engine) => {
+                // A machine that plays one note reads the newest held one out of the set; last-note priority is what the 303
+                // has always had, now without a special case in the seam.
+                let wanted = self.state.notes.last();
+                if wanted == self.note_playing {
+                    return;
+                }
+                match wanted {
+                    Some(note) => engine.note_at(
+                        crate::midi::message::note_hz(note),
+                        self.state.midi_accent.load(Ordering::Relaxed),
+                        velocity,
+                    ),
+                    None => engine.note_off(),
+                }
+                self.note_playing = wanted;
             }
-            None => engine.note_off(),
+            Machine::Drums { .. } => {}
+            Machine::Sampler { sampler, .. } => {
+                // Every held key is a voice — that is what polyphonic means here — so the set is copied out in full. A
+                // fixed-size scratch, because the audio path may not allocate one.
+                let mut wanted = [0u8; NOTE_SLOTS];
+                let mut count = 0;
+                for note in self.state.notes.iter() {
+                    if count == NOTE_SLOTS {
+                        break;
+                    }
+                    wanted[count] = note;
+                    count += 1;
+                }
+                follow_keys(sampler, &wanted[..count], f32::from(velocity) / 127.0);
+            }
         }
-        self.note_playing = wanted;
+    }
+
+    /// The sampler's own state, read once per block: the patch the panel published, and the six tone knobs, both LFOs and
+    /// the `ZONE` knob over it.
+    ///
+    /// One `Arc` compare for the patch, then five atomics and two LFO structs — nothing that allocates, and nothing held
+    /// across the block: `Sampler` keeps its own clone of the patch, which is what keeps a swapped-out patch alive for the
+    /// block still playing it. Every other kind pays nothing.
+    fn service_sampler(&mut self, params: &Parameters) {
+        // Exhaustive, like every other decision on a machine here.
+        let (sampler, patch) = match &mut self.machine {
+            Machine::Acid(_) | Machine::Drums { .. } => return,
+            Machine::Sampler { sampler, patch } => (sampler, patch),
+        };
+        if let Some(latest) = self.state.patch() {
+            let unchanged = patch
+                .as_ref()
+                .is_some_and(|held| Arc::ptr_eq(held, &latest));
+            if !unchanged {
+                sampler.set_patch(Arc::clone(&latest));
+                *patch = Some(latest);
+                // A key held across the swap had no zone to be struck into — a machine opened on silence has none — so the
+                // key set is worth reading again even though it has not moved.
+                self.notes_stale = true;
+            }
+        }
+        sampler.set_params(tone_of(params), params.lfos, params.zone);
+    }
+
+    /// The pan an `PAN`-routed LFO asks for, `-1.0..=1.0` — see [`Machine::pan`]. The strip adds it to the `PAN` control
+    /// it already applies, so a sampler panned by hand and swept by an LFO does both.
+    pub fn pan(&self) -> f32 {
+        self.machine.pan()
+    }
+}
+
+/// The sampler's six tone knobs, out of the same six atomics the 303's face draws.
+///
+/// A device is one machine, so the six knobs in its state are its own whichever kind it is — and the sampler's tone *is* the
+/// 303's tone, which is the whole point of `Voice`'s source. This is the one place those six numbers become a sampler's
+/// `Tone`, so the face, the file and the audio path cannot disagree about which knob is which.
+fn tone_of(params: &Parameters) -> Tone {
+    Tone {
+        tuning: params.tuning,
+        cutoff: params.cutoff,
+        resonance: params.resonance,
+        env_mod: params.env_mod,
+        decay: params.decay,
+        accent: params.accent,
+    }
+}
+
+/// Let the sampler follow a key set: strike every held note it is not playing, and release every note it holds that the set
+/// no longer has.
+///
+/// The set is a slice rather than the `Notes` it came from, so the audio path holds a fixed-size copy and this function
+/// needs no lock, no allocation and no knowledge of where a key came from.
+fn follow_keys(sampler: &mut Sampler, wanted: &[u8], velocity: f32) {
+    // A note the machine is not yet playing is a key just pressed. `is_held` is "holding", not "sounding", so a note whose
+    // release has begun is struck again rather than left with a release tail it cannot stop — the same retrigger the 303's
+    // gate makes.
+    let mut sounding = [0u8; acid_core::sampler::VOICES];
+    let mut holding = 0;
+    for note in sampler.held() {
+        if holding == sounding.len() {
+            break;
+        }
+        sounding[holding] = note;
+        holding += 1;
+    }
+    for &note in wanted {
+        if !sampler.is_held(note) {
+            sampler.note_on(note, velocity);
+        }
+    }
+    for &note in &sounding[..holding] {
+        if !wanted.contains(&note) {
+            sampler.note_off(note);
+        }
     }
 }

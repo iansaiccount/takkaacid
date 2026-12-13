@@ -32,7 +32,16 @@ fn a_new_device_is_numbered_named_and_has_something_to_play() {
     // Its own engine state, not a shared one: muting it cannot mute its neighbour.
     assert!(!device.state.is_muted());
     assert_eq!(MAX_DEVICES, 4);
-    assert_eq!(DeviceKind::ALL, [DeviceKind::Acid, DeviceKind::Drums]);
+    // Every kind the picker offers round-trips through the word a file stores — a relation, not a second copy of the
+    // catalogue: a kind added to `ALL` is checked here without this test being edited.
+    for kind in DeviceKind::ALL {
+        assert_eq!(
+            DeviceKind::from_name(kind.name()),
+            Some(kind),
+            "{} does not read back as itself",
+            kind.name()
+        );
+    }
 }
 
 /// A drum device is a machine of its own: its own kind, its own name and its own state, on the rack's tempo.

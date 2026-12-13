@@ -24,19 +24,21 @@ pub const MAX_DEVICES: usize = 4;
 
 /// What a device is, in the catalogue the picker reads.
 ///
-/// Two entries today — the bass and the drum machine — and `match`es over it are written out in full on purpose: a third kind
-/// has to fail to compile wherever a decision is owed.
+/// Three entries today — the bass, the drum machine and the sampler — and `match`es over it are written out in full on purpose:
+/// a fourth kind has to fail to compile wherever a decision is owed.
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub enum DeviceKind {
     /// The 303 clone: one voice, one bank, one shuffle.
     Acid,
     /// The drum machine: sixteen sample voices on the same bar, bank, transport and shuffle.
     Drums,
+    /// The sampler: ten pitched voices over a patch of sampled zones, with the 303's tone and two routable LFOs.
+    Sampler,
 }
 
 impl DeviceKind {
     /// Every kind the picker offers, in the order it offers them.
-    pub const ALL: [DeviceKind; 2] = [DeviceKind::Acid, DeviceKind::Drums];
+    pub const ALL: [DeviceKind; 3] = [DeviceKind::Acid, DeviceKind::Drums, DeviceKind::Sampler];
 
     /// The kind `name` names, by the caption `name()` spells — the one mapping between a catalogue entry and the word a file
     /// stores. Derived from `ALL`, so a variant added or renamed needs no second list here.
@@ -52,6 +54,7 @@ impl DeviceKind {
         match self {
             DeviceKind::Acid => "ACID",
             DeviceKind::Drums => "DRUMS",
+            DeviceKind::Sampler => "SAMPLER",
         }
     }
 
@@ -63,6 +66,19 @@ impl DeviceKind {
         match self {
             DeviceKind::Acid => false,
             DeviceKind::Drums => true,
+            DeviceKind::Sampler => false,
+        }
+    }
+
+    /// Whether this kind's sound is a *patch* of samples — the question the rate-change reload and the first-frame fill ask.
+    ///
+    /// Written out for the reason [`DeviceKind::has_kit`] is: a kind added here must say whether it has one, rather than take a
+    /// `false` arm that would leave it silent for ever with a green suite.
+    pub fn has_patch(self) -> bool {
+        match self {
+            DeviceKind::Acid => false,
+            DeviceKind::Drums => false,
+            DeviceKind::Sampler => true,
         }
     }
 
@@ -73,7 +89,7 @@ impl DeviceKind {
     pub fn enabled(self, count: usize) -> bool {
         // Every kind shares the rack's cap — the cap is the panel's width and the voice count, not the kind's.
         match self {
-            DeviceKind::Acid | DeviceKind::Drums => count < MAX_DEVICES,
+            DeviceKind::Acid | DeviceKind::Drums | DeviceKind::Sampler => count < MAX_DEVICES,
         }
     }
 }

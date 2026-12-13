@@ -556,20 +556,57 @@ fn the_sixteen_are_named_and_distinct() { /* names are ASCII, distinct, and the 
   where a machine exists that can accept them; `keys::key_hz` became `keys::key_midi` (the set holds notes, and one place converts);
   and the 303 gains last-note priority **across releases** — a single note is unchanged, but releasing the newer of two now sounds
   the older instead of going silent.
-- **Resume at Task 5.** Tasks 1-4 are committed and green; the tree is clean. The anchors a resuming session needs, so that nothing
-  depends on a local scratch file:
-  - `device.rs:30` — `DeviceKind` has `Acid`/`Drums` and `ALL: [DeviceKind; 2]`. The written-out matches to extend are `name()`,
-    `has_kit()` and `enabled()`; `from_name` derives from `ALL` and needs nothing.
-  - `audio/renderer.rs:64` — `Machine` is `Acid(Box<Engine>)` / `Drums { drums, kit, .. }`. `Machine::of` builds one;
-    `service_drums` and `service_note` are the two exhaustive matches over it.
-  - `device.rs:685` — `Rack::add(kind)`; `tests/mixer.rs`'s `rack_of(n)` and `rack_with_drums(kit, steps)` are the test shapes to copy,
-    driven through `Mixer::new(RATE, MAX_BLOCK, rack.bus(), false)`.
-  - Task 4's deferred half lands here: `Machine::accepts_chords` and the per-note dispatch (`notes.iter()` → `note_on` per note), which
-    need `Machine::note_on/note_off(midi)` arms now that a third kind exists.
-- **Task 5 carries one decision this plan does not settle, and it must be ruled on the spot.** `sampler_patches::first_patch(rate)`
-  needs bundled sample bytes, but the pool's recordings are Task 8's (`kits/refresh.py` fetches them; `kits/CREDITS.md` records them).
-  Either Task 5 ships a synthesised placeholder `SAMPLER INIT` sample that Task 8 deletes — cheaper, but Task 8 must remove it and the
-  guide must never name it — or the fetch moves into Task 5. Whichever is chosen, the cost goes in this section.
+- **Task 5 — the third kind, and a patch on the audio path. Done.** `DeviceKind::Sampler` (a third `ALL` entry, `name`, `has_kit`,
+  `enabled`, the new `has_patch`); `Machine::Sampler { sampler, patch }` with all eleven arms plus `pan`; `service_sampler`, which
+  swaps in a published patch on one refcount compare and re-states the six tone knobs, both LFOs and `ZONE`; Task 4's per-note
+  dispatch (`follow_keys`: every held note is a voice, every voice the set no longer holds is released); `state::adopt_patch` /
+  `set_patch` / `patch` over an `ArcSwapOption<Patch>`, `LfoParams` per LFO and a `ZONE` atomic; and `sampler_patches`, the pool,
+  `compile`/`named`/`first_patch`/`silent`/`fill_if_silent`. `Dest::Pan` is wired in `render_slot`'s pan stage, which is the one
+  destination the machine cannot apply. Tests: `a_sampler_device_is_audible_the_block_it_is_added` (the app's own order — the
+  mixer's slot is built before the patch exists, and the patch arriving through `service_sampler` is what makes it sound),
+  `a_rate_change_recompiles_the_patch` (twice the samples, the same pitch), `a_pan_routed_lfo_moves_the_sampler_across_the_bus`,
+  a sampler window inside `the_audio_path_never_allocates` (three keys held, both LFOs moving, one on cutoff and one on pan), and
+  `the_picker_offers_the_sampler_and_its_row_asks_for_one`. Rulings, in the ledger with their costs:
+  - **The open decision, ruled: Task 5 ships a synthesised placeholder.** `kits/samples/init.wav` is a generated 0.6 s 110 Hz tone
+    behind `POOL`/`SampleSource::Bundled`, exactly the shape Task 8's real pool takes, so Task 8 replaces one table and one file
+    instead of writing the seam from the other end. Cost if wrong: if Task 8 forgets, a synthetic tone ships as `SAMPLER INIT`'s
+    recording — so no page of the book may describe that patch's *sound* until Task 8 has replaced the file.
+  - `Machine::accepts_chords` was **not** added. Task 4 deferred it, but `service_note`'s exhaustive match already answers the
+    same question with a compile error where a kind is added; a predicate beside it would be a second answer to one question
+    (rule 9). Cost if wrong: a reader looking for the deferred name finds the match instead.
+  - **The sampler's six tone knobs are the six atomics the 303's face already draws.** The design's "the knobs are the machine's"
+    makes a device's six cells its own, and `Parameters` already carried exactly those six, so `tone_of` is the one place they
+    become a `Tone`. A second set of six would have been a second answer to "where is CUTOFF". Cost if wrong: a sampler and a 303
+    in one rack share the *names* of six cells, which is correct only because a device is one machine for its life.
+  - `adopt_patch` seeds the six knobs from the patch's launch (the load and pick path); `set_patch` publishes only (the rate
+    reload). Two methods because a rate change must not move a hand's tone, exactly as `adopt_kit`/`set_kit` are two. Cost if
+    wrong: one extra name where the plan's Interfaces block had one.
+  - The LFO and `ZONE` storage landed here rather than in Task 7, because this task's own no-alloc test needs a way to route an
+    LFO and `Parameters` is the seam the audio path reads. `set_lfo`'s production caller is Task 7's face (same push, one round);
+    `set_zone` was **not** added, because nothing writes it yet and a dead `pub fn` is a second answer waiting to drift.
+  - `Tone::LAUNCH` in `acid-core` gathers the launch patch from the six `DEFAULT_*_KNOB` constants that already exist, so the
+    sampler opens on the 303's tone by construction rather than by a second list of six numbers.
+  - Two tests moved because the catalogue grew, not because the behaviour did: `sanitize_repairs_a_devices_list`'s "a kind this
+    build does not have" was `SAMPLER`, which is now real, so it is `UKULELE`; and `tests/rack.rs`'s hand-kept
+    `ALL == [Acid, Drums]` became the relation `from_name(kind.name()) == kind` for every entry, which is rule 2's shape and
+    a test that a new kind does not have to edit.
+  - **The face is interim until Task 7.** A sampler draws the 303's knob and performance rows over its own six atomics and the
+    303's step row under them; the six are live, and the `WAVEFORM` cell does nothing on this machine. Cost if wrong: a build
+    between Tasks 5 and 7 shows one cell that lies, which is why Task 7 is in the same push and the book is not touched yet.
+  - **A bug the audible test caught:** a key held while the machine still had no patch (the frame the device is added, before the
+    frame that decodes one) had no zone to be struck into, and the version-gated `service_note` then never looked again. A
+    `notes_stale` flag set by the patch swap re-reads the key set once; removing it is the mutation that fails the test.
+- **Resume at Task 6.** Tasks 1-5 are committed and green; the tree is clean. `cargo test --workspace` 96 suites, clippy
+  `-D warnings` clean, `cargo fmt --check` clean, `./docs/guide/check.sh` → `guide: ok` (the book still has not moved: Tasks 1-5
+  are engine and seam, and the page that describes the sampler is Task 9's). Anchors a resuming session needs:
+  - `persist.rs:497` — `SAVE_VERSION: u32 = 20`; `SavedDevice` (its `kind` is `DeviceKind::name()`, so `SAMPLER` writes itself) and
+    `sanitize`, which already repairs an unknown kind to `Acid` and a duplicate/blank name from `Device::default_name`.
+  - `sampler_patches::named(name, rate)` and `first_patch(rate)` are the lookup a load resolves a saved name through;
+    `state.adopt_patch` seeds the six tone knobs and `state.set_patch` does not. `state.lfo(i)`/`set_lfo(i, Setting)` and
+    `state.zone()` are the four numbers a `SavedLfo`/`zone` need; `set_zone` still does not exist — Task 6's load path is its
+    first caller.
+  - `SavedDevice::from_mirror` infers `Drums` from a kit name and `Acid` otherwise; a version-11 file cannot name a sampler, so
+    nothing changes there.
 - **Tooling confirmed, so no round is spent re-discovering it:** `cargo`, `git`, `sed`, `pkill`, `curl`, `python3`, `graphify`,
   `mdbook`, `Xvfb`, `xdotool`, `import`, `identify`, `ffmpeg`, and the superpowers scripts run by path all pass the shell gate.
   `bash <script>` is refused, but running the script by its own path is not, which is how `task-start`, `task-done` and

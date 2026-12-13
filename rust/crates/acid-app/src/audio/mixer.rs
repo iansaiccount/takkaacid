@@ -422,7 +422,11 @@ fn render_slot(
     );
     slot.eq.process(frame);
     let gain = master_volume(slot.state.volume.get());
-    let (left_gain, right_gain) = pan_gains(slot.state.pan.get());
+    // The pan control the strip carries, plus whatever the machine's own `PAN`-routed LFO asks for this block: one hand's
+    // position and one sweep, summed and clamped, so a sampler panned left by hand still sweeps. Read **after** the render,
+    // because that is the block whose LFO value it is — reading before it would apply the previous block's.
+    let pan = (slot.state.pan.get() + slot.renderer.pan()).clamp(-1.0, 1.0);
+    let (left_gain, right_gain) = pan_gains(pan);
     // Both engines' five controls, read once per block, and `set` before they are fed so an effect switched off in this block
     // is already cleared rather than dumping the tail it was holding.
     let tempo = slot.state.tempo_bpm.get();

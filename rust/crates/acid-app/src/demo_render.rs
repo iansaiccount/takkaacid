@@ -143,7 +143,8 @@ fn render_rack(rack: &Rack, demo: &Demo) -> Rendered {
         let groove: Pattern = demo.drums[slot];
         for device in rack.devices() {
             match device.kind() {
-                DeviceKind::Acid => device.state.set_pattern(Arc::new(line)),
+                // A sampler plays a line, as the 303 does; only the drum machine reads the demo's groove.
+                DeviceKind::Acid | DeviceKind::Sampler => device.state.set_pattern(Arc::new(line)),
                 DeviceKind::Drums => device.state.set_pattern(Arc::new(groove)),
             }
         }

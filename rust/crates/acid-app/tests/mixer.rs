@@ -3276,3 +3276,135 @@ fn two_listener_peaks() -> (f32, f32) {
     }
     (pre_peak, post_peak)
 }
+
+/// The sampler, on the bus: a device nobody has pressed a note on yet is audible the block after its patch arrives, with the
+/// patch compiled by the app's own path and never by the test.
+/// nothing about the path a `+` click takes — which is where a silent third machine would come from.
+///
+/// The order is the app's, which is the whole point: the mixer builds its slot the frame the device is added, **before** the
+/// frame that knows the sample rate compiles a patch. So the machine opens on a patch with no zones and is silent until the
+/// published one reaches it — which is `service_sampler`'s swap, and what this test would catch going missing.
+#[test]
+fn a_sampler_device_is_audible_the_block_it_is_added() {
+    let mut rack = Rack::from_saved(&persist::SavedState::default());
+    let index = rack.add(DeviceKind::Sampler).expect("a sampler fits");
+    let state = Arc::clone(&rack.devices()[index].state);
+    assert!(
+        state.patch().is_none(),
+        "a device added from the picker arrives silent: a state cannot decode a WAV"
+    );
+    // The keyboard, not the sequencer: the note set is the door, and the sampler reads all of it.
+    state.notes.press(60);
+    state.midi_velocity.store(100, Ordering::Relaxed);
+
+    // The mixer, built while there is no patch — the order the app does it in.
+    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
+    let mut out = vec![0.0; 4_096];
+    monaural(&mut mixer, &mut out);
+    assert!(
+        peak_of(&out) < 0.001,
+        "nothing is published yet, so there is nothing to hear: {}",
+        peak_of(&out)
+    );
+
+    // The frame `main` runs: a sampler that has never had a patch is given the first factory one.
+    assert!(
+        acid_app::sampler_patches::fill_if_silent(&state, RATE),
+        "the first frame that knows the rate gives a sampler its patch"
+    );
+    assert!(
+        state.patch().is_some(),
+        "and the patch is published where the audio thread reads it"
+    );
+
+    monaural(&mut mixer, &mut out);
+    assert!(
+        peak_of(&out) > 0.001,
+        "a sampler must be audible on the block its patch arrives: {}",
+        peak_of(&out)
+    );
+}
+
+/// The rate-change path `main` runs for kits, for a sampler: the file is decoded again at the device's new rate, so the
+/// sample is twice as long in samples and the same pitch in time.
+#[test]
+fn a_rate_change_recompiles_the_patch() {
+    let at_48 = acid_app::sampler_patches::first_patch(48_000.0);
+    let at_96 = acid_app::sampler_patches::first_patch(96_000.0);
+    let (low, high) = (&at_48.zones[0].sample, &at_96.zones[0].sample);
+    let ratio = high.len() as f32 / low.len() as f32;
+    assert!(
+        (ratio - 2.0).abs() < 0.02,
+        "a double-rate decode is twice as many samples, not {ratio} times"
+    );
+    assert_eq!(
+        at_48.zones[0].root_hz, at_96.zones[0].root_hz,
+        "the root is the recording's, and a rate is not a pitch"
+    );
+    // A resampled file crosses zero the same number of times per second, so the pitch is the recording's at both rates.
+    let (crossings_48, crossings_96) = (upward_crossings(low), upward_crossings(high));
+    let drift = (crossings_96 as f32 - crossings_48 as f32).abs() / crossings_48 as f32;
+    assert!(
+        drift < 0.02,
+        "the pitch must not move with the rate: {crossings_48} crossings at 48 kHz, {crossings_96} at 96"
+    );
+}
+
+/// How many times a buffer rises through zero: a cheap pitch, enough to tell one note from another.
+fn upward_crossings(block: &[f32]) -> usize {
+    block
+        .windows(2)
+        .filter(|pair| pair[0] <= 0.0 && pair[1] > 0.0)
+        .count()
+}
+
+/// `PAN` is the one LFO destination the machine cannot apply — it is the mixer's stage — so the proof is the two channels
+/// rather than one machine's output: a sine routed at the pan swings the image both ways inside half a second.
+#[test]
+fn a_pan_routed_lfo_moves_the_sampler_across_the_bus() {
+    use acid_core::lfo::{Dest, Setting, Shape};
+
+    let mut rack = Rack::from_saved(&persist::SavedState::default());
+    let index = rack.add(DeviceKind::Sampler).expect("a sampler fits");
+    let state = Arc::clone(&rack.devices()[index].state);
+    assert!(
+        acid_app::sampler_patches::fill_if_silent(&state, RATE),
+        "the sampler needs its patch to have something to sweep"
+    );
+    // Panned by nobody by hand: the image is the LFO's alone, so what moves it is the wiring under test.
+    state.pan.set(0.0);
+    // A note low enough that its recording outlasts the window — at C3 the 110 Hz file plays at about 1.2x — and a long
+    // decay, so the voice is still sounding while the LFO swings.
+    state.decay.set(1.0);
+    state.notes.press(48);
+    state.set_lfo(
+        0,
+        Setting {
+            // The fast end of the `RATE` knob: a full swing inside the fraction of a second this window is, because the
+            // recording is 0.6 s long and a struck voice has run out by then.
+            rate: 1.0,
+            shape: Shape::Sine,
+            dest: Dest::Pan,
+            depth: 1.0,
+        },
+    );
+
+    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
+    let (mut left, mut right) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
+    let (mut leftmost, mut rightmost) = (0.0f32, 0.0f32);
+    for _ in 0..40 {
+        mixer.render(&mut left, &mut right);
+        let (l, r) = (peak_of(&left), peak_of(&right));
+        if l + r < 0.001 {
+            continue;
+        }
+        // −1 is hard left, +1 hard right: where the block sits in the image.
+        let position = (r - l) / (r + l);
+        leftmost = leftmost.min(position);
+        rightmost = rightmost.max(position);
+    }
+    assert!(
+        leftmost < -0.2 && rightmost > 0.2,
+        "a pan LFO must swing the image both ways: {leftmost} to {rightmost}"
+    );
+}

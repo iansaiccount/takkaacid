@@ -19,7 +19,9 @@ pub fn computer_keys(
     kind: DeviceKind,
 ) {
     match kind {
-        DeviceKind::Acid => super::play_computer_keys(shared, ui, state),
+        // The sampler plays from the same keys a 303 does: its notes are pitches on a keyboard, which is the difference
+        // between it and the drum machine, whose keys the grid already owns.
+        DeviceKind::Acid | DeviceKind::Sampler => super::play_computer_keys(shared, ui, state),
         DeviceKind::Drums => {}
     }
 }
@@ -30,7 +32,9 @@ pub fn computer_keys(
 /// there: it would overwrite them with the 303's atomics. Written out, so a third machine says where its seven slots come from.
 pub fn read_knobs(state: &mut PanelState, shared: &SharedState, kind: DeviceKind) {
     match kind {
-        DeviceKind::Acid => {
+        // A sampler's six tone knobs *are* these six atomics — the tone stage is the 303's — so its face reads the same
+        // mirror and draws its own captions over it. Only the drum machine keeps its seven in the kit instead.
+        DeviceKind::Acid | DeviceKind::Sampler => {
             for knob in Knob::ALL {
                 if knob.kind() == Kind::Dial {
                     state.knobs[knob.index()] = knob.read(shared);
@@ -55,7 +59,9 @@ pub fn step_row(
     kind: DeviceKind,
 ) {
     match kind {
-        crate::device::DeviceKind::Acid => {
+        // A sampler plays the same `Pattern` a 303 does, so its editor is this row — the same keys, the same border, the
+        // same clipboard and the same grid. Task 7 draws its own face above it; nothing about the row changes.
+        crate::device::DeviceKind::Acid | crate::device::DeviceKind::Sampler => {
             let keys = layout::step_cells(l.steps, state.pattern.len());
             // The LED is on the step that **sounds**, not the step the clock is on: under `REVERSE` the line reads the bar from
             // its other end, so the light walks back along the keys with the notes it is sounding. The direction is the one the

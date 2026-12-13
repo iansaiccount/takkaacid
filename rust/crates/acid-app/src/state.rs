@@ -12,13 +12,15 @@ use crate::notes::NoteQueue;
 
 use acid_core::drums::{Drum, Kit, default_kit};
 use acid_core::engine::DEFAULT_TUNING_KNOB;
+use acid_core::lfo::{Dest, Setting, Shape};
 use acid_core::oscillator::Waveform;
 use acid_core::pattern::{Grid, Pattern, Step};
+use acid_core::sampler::{LFOS, Patch, Tone};
 use acid_core::voice::{
     DEFAULT_ACCENT_KNOB, DEFAULT_CUTOFF_KNOB, DEFAULT_DECAY_KNOB, DEFAULT_ENV_MOD_KNOB,
     DEFAULT_RESONANCE_KNOB,
 };
-use arc_swap::ArcSwap;
+use arc_swap::{ArcSwap, ArcSwapOption};
 /// Tempo used until the sequencer owns one (Phase 05's `timing` module takes this over).
 pub const DEFAULT_BPM: f32 = 130.0;
 
@@ -249,7 +251,57 @@ pub struct Parameters {
     /// The direction this device's line runs in — asked for, and taken at the bar line.
     pub reversed: bool,
     /// This device's performance transpose, on top of the saved TUNING knob. Deliberately not part of the patch.
+    /// The sampler's two LFOs: rate, shape, one destination and depth each. Flat on every other kind, and a sampler's own
+    /// — they are the machine's, not the patch's.
+    pub lfos: [Setting; LFOS],
+    /// The sampler's `ZONE` knob: which zone a key outside the patch's map falls back to. Zero on every other kind.
+    pub zone: u8,
     pub transpose: i32,
+}
+
+/// One LFO's four controls, as atomics: the panel writes them and the audio thread reads them once per block.
+///
+/// A struct rather than four parallel arrays on [`SharedState`], so "which shape is LFO 1's" is one field of one value and
+/// a re-statement of the four cannot mix two LFOs' numbers. [`crate::state::SharedState::lfo`] is the only reader.
+#[derive(Debug)]
+pub struct LfoParams {
+    rate: AtomicF32,
+    /// `Shape::index()`.
+    shape: AtomicU8,
+    /// `Dest::index()`.
+    dest: AtomicU8,
+    depth: AtomicF32,
+}
+
+impl LfoParams {
+    fn new(setting: Setting) -> Self {
+        Self {
+            rate: AtomicF32::new(setting.rate),
+            shape: AtomicU8::new(setting.shape.index() as u8),
+            dest: AtomicU8::new(setting.dest.index() as u8),
+            depth: AtomicF32::new(setting.depth),
+        }
+    }
+
+    /// The four controls, as the machine takes them. The catalogue owns both byte fields, so a file from a newer build
+    /// naming a shape or a destination this one does not have reads as the catalogue's last entry rather than panicking.
+    fn get(&self) -> Setting {
+        Setting {
+            rate: self.rate.get(),
+            shape: Shape::from_index(usize::from(self.shape.load(Ordering::Relaxed))),
+            dest: Dest::from_index(usize::from(self.dest.load(Ordering::Relaxed))),
+            depth: self.depth.get(),
+        }
+    }
+
+    fn set(&self, setting: Setting) {
+        self.rate.set(setting.rate);
+        self.shape
+            .store(setting.shape.index() as u8, Ordering::Relaxed);
+        self.dest
+            .store(setting.dest.index() as u8, Ordering::Relaxed);
+        self.depth.set(setting.depth);
+    }
 }
 
 /// How many notes one device can hold at once: two hands, and a sequence's own note on top of them.
@@ -477,6 +529,13 @@ pub struct SharedState {
     /// The kit this device plays. A whole kit is swapped at once, so the audio thread reads one kit or the next and never a
     /// voice table with half of a load applied to it.
     pub kit: ArcSwap<Kit>,
+    /// The patch a sampler plays. A whole patch is swapped at once, as a kit is, so the audio thread reads one patch or the
+    /// next and never a half-resolved zone table. `None` until the frame that knows the sample rate compiles the first one.
+    pub patch: ArcSwapOption<Patch>,
+    /// The sampler's `ZONE` knob: which zone a key outside the patch's map falls back to. Read by no other kind.
+    pub zone: AtomicU8,
+    /// The sampler's two LFOs, in `RATE`/`SHAPE`/`DEST`/`DEPTH` order. Read by no other kind, and flat until a hand routes one.
+    pub lfos: [LfoParams; LFOS],
     /// Which voices start silent, in catalogue order: bit `Drum::index()` set means that voice is muted. `Kit::mute_mask` and
     /// `Kit::mute_mask` packs it, so the state and the kit cannot disagree about which voice a bit names; the mask is never
     /// unpacked back into a kit's flags — the kit's are the starting mask a load seeds, and an edit keeps them where they were
@@ -558,6 +617,12 @@ impl SharedState {
             // `persist::Mix::default`, which `the_files_defaults_are_the_launch_position` holds to this list.
             pattern: ArcSwap::from_pointee(Pattern::empty()),
             kit: ArcSwap::from(kit),
+            // A sampler's patch, empty until the frame that knows the rate compiles one: a state cannot decode a WAV, so a
+            // device added from the picker arrives silent and `sampler_patches::fill_if_silent` is the half that fills it.
+            patch: ArcSwapOption::empty(),
+            // Flat, sine-routed-to-amp and no depth: a machine nobody has routed anything on is not modulated.
+            lfos: std::array::from_fn(|_| LfoParams::new(Setting::default())),
+            zone: AtomicU8::new(0),
             drum_mute,
             audition: AtomicI32::new(-1),
             notes: Notes::new(),
@@ -657,6 +722,9 @@ impl SharedState {
             transport: self.transport(),
             reversed: self.is_reversed(),
             transpose: self.transpose(),
+            // The sampler's own: flat and zero on a machine of another kind, which is what its arms never read.
+            lfos: std::array::from_fn(|index| self.lfo(index)),
+            zone: self.zone(),
         }
     }
 
@@ -703,6 +771,58 @@ impl SharedState {
         self.drum_mute
             .store(u32::from(kit.mute_mask()), Ordering::Relaxed);
         self.kit.store(Arc::new(kit));
+    }
+
+    /// The patch this sampler plays, read like [`SharedState::kit`]: an owned `Arc` out of the swap, so the audio thread
+    /// holds one for a whole block while the panel publishes another. `None` until the frame that knows the rate compiles
+    /// the first one.
+    pub fn patch(&self) -> Option<Arc<Patch>> {
+        self.patch.load_full()
+    }
+
+    /// Publish a whole patch, and nothing else — the **reload** path, for the rate change that re-decodes every device's
+    /// samples. The player's six tone positions survive it, because a rate is not a sound.
+    pub fn set_patch(&self, patch: Arc<Patch>) {
+        self.patch.store(Some(patch));
+    }
+
+    /// Take `patch` as the patch this sampler plays, **and seed the six tone knobs from it** — the load and pick path, where
+    /// [`SharedState::set_patch`] is the reload.
+    ///
+    /// The two are different questions and must stay two methods, as `adopt_kit`/`set_kit` are. A patch is a sound, not only
+    /// a sample set: choosing one moves the six knobs to the positions it launches on, exactly where an effect's kind change
+    /// puts its five. A *reload* must not, or every device change would undo a hand's work on the tone.
+    pub fn adopt_patch(&self, patch: Arc<Patch>) {
+        let Tone {
+            tuning,
+            cutoff,
+            resonance,
+            env_mod,
+            decay,
+            accent,
+        } = patch.launch;
+        self.tuning.set(tuning);
+        self.cutoff.set(cutoff);
+        self.resonance.set(resonance);
+        self.env_mod.set(env_mod);
+        self.decay.set(decay);
+        self.accent.set(accent);
+        self.patch.store(Some(patch));
+    }
+
+    /// One of the sampler's two LFOs, as the machine takes it. An index past the end reads the last, as the catalogue does.
+    pub fn lfo(&self, index: usize) -> Setting {
+        self.lfos[index.min(LFOS - 1)].get()
+    }
+
+    /// Point one of the sampler's two LFOs. An index past the end writes the last.
+    pub fn set_lfo(&self, index: usize, setting: Setting) {
+        self.lfos[index.min(LFOS - 1)].set(setting);
+    }
+
+    /// The sampler's `ZONE` knob position.
+    pub fn zone(&self) -> u8 {
+        self.zone.load(Ordering::Relaxed)
     }
 
     /// Ask for a voice to be heard, stopped or running. The renderer drains it at the next block.

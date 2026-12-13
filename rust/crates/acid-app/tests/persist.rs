@@ -1391,8 +1391,9 @@ fn sanitize_repairs_a_devices_list() {
         devices: vec![
             a_saved_device(1, "BASS", "ACID"),
             a_saved_device(2, "BASS", "ACID"),
-            // A duplicate number, a blank name and a kind this build does not have, all on one machine.
-            a_saved_device(2, "", "SAMPLER"),
+            // A duplicate number, a blank name and a kind this build does not have, all on one machine. The word is one no
+            // catalogue entry spells: `SAMPLER` used to be the unknown one, and it is a kind this build knows now.
+            a_saved_device(2, "", "UKULELE"),
             a_saved_device(3, "LEAD", "DRUMS"),
             // One more than the strip can show.
             a_saved_device(4, "PAD", "ACID"),

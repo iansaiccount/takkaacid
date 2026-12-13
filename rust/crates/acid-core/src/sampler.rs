@@ -25,7 +25,7 @@ pub const VOICES: usize = 10;
 pub const LFOS: usize = 2;
 
 /// One key range of a patch: a recording, the note it was recorded at, and the keys that reach for it.
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct Zone {
     /// The file, mono, at the engine's rate — already decoded and resampled, because decoding on the audio path is the one
     /// thing this machine must never do.
@@ -62,8 +62,24 @@ pub struct Tone {
     pub accent: f32,
 }
 
+impl Tone {
+    /// The six knobs a sampler arrives on: the 303's own launch patch.
+    ///
+    /// The tone here *is* the 303's tone — one filter, one envelope, one accent — so a sampler that opened on a different
+    /// filter would be a second sound rather than the same one with a recording in it. The four numbers live in `voice` and
+    /// `engine` beside the knobs they are, and this is the one place they are gathered into a sampler's launch.
+    pub const LAUNCH: Tone = Tone {
+        tuning: crate::engine::DEFAULT_TUNING_KNOB,
+        cutoff: crate::voice::DEFAULT_CUTOFF_KNOB,
+        resonance: crate::voice::DEFAULT_RESONANCE_KNOB,
+        env_mod: crate::voice::DEFAULT_ENV_MOD_KNOB,
+        decay: crate::voice::DEFAULT_DECAY_KNOB,
+        accent: crate::voice::DEFAULT_ACCENT_KNOB,
+    };
+}
+
 /// A patch: a name, the zones of its map, and the tone it launches with.
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct Patch {
     pub name: &'static str,
     pub zones: Vec<Zone>,
@@ -83,7 +99,7 @@ impl Patch {
 }
 
 /// What the machine is told at every block, and re-states into its voices and LFOs.
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 struct Settings {
     tone: Tone,
     lfos: [Setting; LFOS],
@@ -311,6 +327,14 @@ impl SamplerMachine {
     pub fn patch(&self) -> &Arc<Patch> {
         &self.patch
     }
+
+    /// Every MIDI note a voice is still holding — the set a reader compares a keyboard against, so a key let go releases
+    /// exactly its own note and nothing else.
+    ///
+    /// A released note is not here: `note_off` clears the slot when the release starts, so this is "holding", not "sounding".
+    pub fn held(&self) -> impl Iterator<Item = u8> + '_ {
+        self.notes.iter().flatten().copied()
+    }
 }
 
 impl Performer for SamplerMachine {
@@ -430,6 +454,11 @@ impl Sampler {
 
     pub fn is_held(&self, midi: u8) -> bool {
         self.machine.is_held(midi)
+    }
+
+    /// Every note a voice is still holding — see [`SamplerMachine::held`].
+    pub fn held(&self) -> impl Iterator<Item = u8> + '_ {
+        self.machine.held()
     }
 
     /// The pan an `PAN`-routed LFO asks for, `-1.0..=1.0`, for the mixer's pan stage.
