@@ -3,7 +3,7 @@
 //! The mapping is the one most DAWs use, so muscle memory carries over: `A W S E D F T G Y H U J K` walks
 //! `Pitch::ALL` from C to the octave above.
 
-use acid_core::pitch::{Pitch, step_hz};
+use acid_core::pitch::{Pitch, step_midi};
 use eframe::egui::Key;
 
 /// The home-row mapping, in `Pitch::ALL` order.
@@ -40,12 +40,13 @@ pub fn octave_key(key: Key) -> Option<i8> {
     }
 }
 
-/// The frequency to play, at the computer keyboard's octave offset (clamped to `-2..=2`).
+/// The MIDI note to play, at the computer keyboard's octave offset (clamped to `-2..=2`).
 ///
-/// It is the frequency of the step the same key would write, so auditioning and placing cannot disagree about pitch.
-pub fn key_hz(pitch: Pitch, octave: i32) -> f32 {
+/// It is the note the step the same key would write carries, so auditioning and placing cannot disagree about pitch. A
+/// note rather than a frequency because the device's note set holds notes: one place converts, when the machine is told.
+pub fn key_midi(pitch: Pitch, octave: i32) -> u8 {
     let (placed_pitch, placed_octave) = super::edit::from_keyboard(pitch, octave);
-    step_hz(placed_pitch, placed_octave)
+    step_midi(placed_pitch, placed_octave).clamp(0, 127) as u8
 }
 
 /// What one key event asks of the panel.
@@ -191,9 +192,14 @@ mod tests {
         assert_eq!(octave_key(Key::Z), Some(-1));
         assert_eq!(octave_key(Key::X), Some(1));
         assert_eq!(octave_key(Key::A), None);
-        assert!((key_hz(Pitch::C, 0) - 55.0).abs() < 0.1);
-        assert!((key_hz(Pitch::C, 1) - 110.0).abs() < 0.2);
-        assert!((key_hz(Pitch::C, 9) - key_hz(Pitch::C, 2)).abs() < 1e-3);
+        // The panel's own register: a key at octave 0 is the 55 Hz the 303 calls C, and an octave up is twice it.
+        assert_eq!(key_midi(Pitch::C, 0), 33, "55 Hz");
+        assert_eq!(key_midi(Pitch::C, 1), 45, "110 Hz");
+        assert_eq!(
+            key_midi(Pitch::C, 9),
+            key_midi(Pitch::C, 2),
+            "the octave clamps"
+        );
     }
 
     #[test]

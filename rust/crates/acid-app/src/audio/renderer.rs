@@ -216,8 +216,10 @@ pub struct AudioRenderer {
     pattern: Arc<Pattern>,
     channels: usize,
     max_block: usize,
-    /// Whether a MIDI note was held at the last block, so only changes trigger a note.
-    midi_gate_on: bool,
+    /// The note set's version at the last block, and the note that block left sounding: only a change the set actually
+    /// made reaches the machine, so a held note is not retriggered every block.
+    note_version: u32,
+    note_playing: Option<u8>,
     /// A start this device should make on the next block: `(step, samples of silence first)`. A device joining a running
     /// rack waits for the bar line, which can fall inside a block, and begins its first step on that sample.
     pending_start: Option<(usize, usize)>,
@@ -242,7 +244,8 @@ impl AudioRenderer {
             pattern,
             channels: channels.max(1),
             max_block: max_block.max(1),
-            midi_gate_on: false,
+            note_version: 0,
+            note_playing: None,
             pending_start: None,
         }
     }
@@ -436,28 +439,37 @@ impl AudioRenderer {
             Machine::Acid(engine) => engine,
             Machine::Drums { .. } => return,
         };
-        // `Acquire` pairs with the `Release` store on the gate, so the frequency, accent and velocity written before it are
-        // visible here. A `Relaxed` load could start the previous note's pitch for one block.
-        let gate = self.state.midi_gate.load(Ordering::Acquire);
-        if gate == self.midi_gate_on {
+        // `Acquire` pairs with the `Release` in `Notes::press`, so the note and the velocity written before it are visible
+        // here. A `Relaxed` load could start the previous note's pitch for one block.
+        let version = self.state.notes.version();
+        if version == self.note_version {
             return;
         }
-        if gate {
-            // The audition plays at the velocity the key was struck, so what the player hears is what the step will carry —
-            // a soft touch used to sound at full level and then write itself 12 dB quieter.
-            let velocity = self
-                .state
-                .midi_velocity
-                .load(Ordering::Relaxed)
-                .clamp(0, 127) as u8;
-            engine.note_at(
-                self.state.midi_hz.get(),
-                self.state.midi_accent.load(Ordering::Relaxed),
-                velocity,
-            );
-        } else {
-            engine.note_off();
+        self.note_version = version;
+
+        // A machine that plays one note reads the newest held one out of the set; last-note priority is what the 303 has
+        // always had, now without a special case in the seam.
+        let wanted = self.state.notes.last();
+        if wanted == self.note_playing {
+            return;
         }
-        self.midi_gate_on = gate;
+        match wanted {
+            Some(note) => {
+                // The audition plays at the velocity the key was struck, so what the player hears is what the step will
+                // carry — a soft touch used to sound at full level and then write itself 12 dB quieter.
+                let velocity = self
+                    .state
+                    .midi_velocity
+                    .load(Ordering::Relaxed)
+                    .clamp(0, 127) as u8;
+                engine.note_at(
+                    crate::midi::message::note_hz(note),
+                    self.state.midi_accent.load(Ordering::Relaxed),
+                    velocity,
+                );
+            }
+            None => engine.note_off(),
+        }
+        self.note_playing = wanted;
     }
 }

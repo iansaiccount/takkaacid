@@ -589,7 +589,7 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
     // A card over the face is modal: a note that would land in a step nobody can see is drained and dropped, not placed.
     let editing =
         (state.step_mode || ui.input(|input| input.modifiers.shift)) && !state.a_card_is_up();
-    while let Some(waiting) = shared.notes.pop() {
+    while let Some(waiting) = shared.waiting.pop() {
         // The queue is drained for every kind — a note that arrived while a drum device was on the panel must not be placed
         // later — but only the 303 writes it into a step. A drum device's MIDI notes are a later round.
         let writes_a_step = match kind {
@@ -1205,9 +1205,8 @@ fn play_computer_keys(shared: &SharedState, ui: &egui::Ui, state: &mut PanelStat
                                 selection::place_note(state, shared, step_pitch, step_octave, None);
                             }
                         } else {
-                            shared.midi_hz.set(keys::key_hz(pitch, octave));
+                            shared.notes.press(keys::key_midi(pitch, octave));
                             shared.midi_accent.store(false, Ordering::Relaxed);
-                            shared.midi_gate.store(true, Ordering::Relaxed);
                         }
                     }
                     // Backspace empties the selected step to a rest while editing: the keyboard's counterpart to
@@ -1221,6 +1220,12 @@ fn play_computer_keys(shared: &SharedState, ui: &egui::Ui, state: &mut PanelStat
                     }
                 }
                 keys::KeyAction::Release { key } => {
+                    // A key that was playing lets its note go wherever the release lands, whether or not this frame is the
+                    // one that walks the border. A key that was writing a step played nothing, and a stray release frees
+                    // nothing.
+                    if let Some(pitch) = keys::pitch_for(key) {
+                        shared.notes.release(keys::key_midi(pitch, octave));
+                    }
                     // Only a key this panel wrote with walks on: an auditioned note is not an edit, and a release with
                     // no press behind it (a lost frame, a stuck key) moves nothing.
                     if keys::release(&mut state.placed, key) && state.step_mode && !state.a_card_is_up() {
@@ -1231,7 +1236,9 @@ fn play_computer_keys(shared: &SharedState, ui: &egui::Ui, state: &mut PanelStat
             }
         }
         if !keys::KEY_MAP.iter().any(|(key, _)| input.key_down(*key)) {
-            shared.midi_gate.store(false, Ordering::Relaxed);
+            // A release this frame never saw — a window that lost the focus, a key held across a mode change — still
+            // has to let go: the note set is the one truth about what is held, so an empty keyboard empties it.
+            shared.notes.release_all();
         }
     });
 }

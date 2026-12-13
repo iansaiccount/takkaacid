@@ -1040,19 +1040,19 @@ fn a_note_on_a_drum_device_is_silent_and_on_a_303_is_not() {
     // Both transports stopped, so the only sound either machine can make in this test is the key.
     drums.set_transport(Transport::Stopped);
     let drum = Arc::clone(&drums.devices()[0].state);
-    drum.midi_hz.set(220.0);
+    drum.notes.press(57); // A3
 
     let bass = rack_of(1);
     bass.set_transport(Transport::Stopped);
     let acid = Arc::clone(&bass.devices()[0].state);
-    acid.midi_hz.set(220.0);
+    acid.notes.press(57);
 
     let peak = |samples: &[f32]| samples.iter().fold(0.0f32, |most, s| most.max(s.abs()));
     let mut drum_mixer = Mixer::new(RATE, MAX_BLOCK, drums.bus(), false);
     let mut acid_mixer = Mixer::new(RATE, MAX_BLOCK, bass.bus(), false);
     let mut out = vec![0.0; 1_024];
 
-    drum.midi_gate.store(true, Ordering::Release);
+    drum.notes.press(57);
     let mut heard = 0.0f32;
     for _ in 0..4 {
         monaural(&mut drum_mixer, &mut out);
@@ -1063,7 +1063,7 @@ fn a_note_on_a_drum_device_is_silent_and_on_a_303_is_not() {
         "a key on a drum device sounds nothing this phase: {heard}"
     );
 
-    acid.midi_gate.store(true, Ordering::Release);
+    acid.notes.press(57);
     for _ in 0..4 {
         monaural(&mut acid_mixer, &mut out);
     }
@@ -1071,6 +1071,37 @@ fn a_note_on_a_drum_device_is_silent_and_on_a_303_is_not() {
     assert!(
         sounding > 0.01,
         "the same key on a 303 sounds — the machinery works: {sounding}"
+    );
+}
+
+/// The 303 is monophonic and always takes the newest note: press two in one block and the newer one sounds, which is what
+/// the single note pair it used to hold did too — through a different door now that the set holds both.
+#[test]
+fn the_303_plays_the_last_note_of_a_chord() {
+    let rack = rack_of(1);
+    rack.set_transport(Transport::Stopped);
+    let acid = Arc::clone(&rack.devices()[0].state);
+    acid.notes.press(57); // A3, 220 Hz
+    acid.notes.press(60); // C4, 261.6 Hz — pressed in the same block, so the newer one wins
+    assert_eq!(acid.notes.last(), Some(60));
+
+    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
+    let mut buf = vec![0.0f32; 16_384];
+    monaural(&mut mixer, &mut buf);
+    let hz = acid_core::analysis::dominant_hz(&buf[4_096..], RATE);
+    assert!(
+        (hz - 261.63).abs() < 6.0,
+        "the acid should sound the newer note, C4, measured {hz}"
+    );
+
+    // Releasing the newer note hands the voice back to the one still held: last-note priority, not silence.
+    acid.notes.release(60);
+    let mut buf = vec![0.0f32; 16_384];
+    monaural(&mut mixer, &mut buf);
+    let hz = acid_core::analysis::dominant_hz(&buf[4_096..], RATE);
+    assert!(
+        (hz - 220.0).abs() < 5.0,
+        "with C4 released the held A3 should sound, measured {hz}"
     );
 }
 

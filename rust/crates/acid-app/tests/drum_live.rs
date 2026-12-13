@@ -1191,7 +1191,7 @@ fn a_drum_device_ignores_the_keyboard_and_the_note_queue() {
         &shared,
         vec![key_press(Key::Enter, Modifiers::default())],
     );
-    assert!(shared.notes.push(60, 100), "the queue has room");
+    assert!(shared.waiting.push(60, 100), "the queue has room");
     run(&ctx, screen(), &mut panel, &shared, vec![]);
 
     assert_eq!(
@@ -1200,13 +1200,10 @@ fn a_drum_device_ignores_the_keyboard_and_the_note_queue() {
         "a drum face's keyboard and MIDI notes write nothing"
     );
     assert!(
-        shared.notes.is_empty(),
+        shared.waiting.is_empty(),
         "the note queue is still drained, so nothing lands later"
     );
-    assert!(
-        !shared.midi_gate.load(Ordering::Relaxed),
-        "and no audition was sounded"
-    );
+    assert!(shared.notes.is_empty(), "and no audition was sounded");
 
     // The dispatcher answers the drum face's own keys: `enter` writes the selected voice into the selected step, and it
     // writes no 303 note with it. (A step's `on` bit follows its drum mask, which is `Step::hit`'s own rule and the click's

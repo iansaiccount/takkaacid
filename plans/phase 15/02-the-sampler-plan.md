@@ -546,3 +546,13 @@ fn the_sixteen_are_named_and_distinct() { /* names are ASCII, distinct, and the 
   audition is Task 7's; `Dest::Pan` is the mixer's and `Sampler::pan()` exposes it for Task 5. **A bug the tests caught:** re-stating the
   tone every block used to restart the glide, so a slide jumped to its destination at the first block boundary — `Voice::set_tuning_semitones`
   now returns early on an unchanged value, and `a_slide_survives_the_settings_being_re_stated_every_block` is the test that failed first.
+- **Task 4 — the note set. Done.** `state::Notes`: eight atomic slots written round-robin, `press`/`release`/`release_all`/
+  `last`/`iter`, and a `version` that moves only on a real change so an unchanged block costs one load. `SharedState` holds one and
+  `midi_hz`/`midi_gate` are gone; the MIDI thread and the computer keyboard both press and release by note number, and
+  `AudioRenderer::service_note` acts only when the version moves. Tests: four in `state.rs` and
+  `the_303_plays_the_last_note_of_a_chord` in `tests/mixer.rs` — two notes in one block sound the newer, and releasing it hands the
+  voice back to the one still held. Rulings (in the ledger with their costs): the MIDI thread's hand-off queue was already called
+  `notes`, so it is now `waiting` and the held set has the plan's name; `accepts_chords` and the per-note dispatch move to Task 5,
+  where a machine exists that can accept them; `keys::key_hz` became `keys::key_midi` (the set holds notes, and one place converts);
+  and the 303 gains last-note priority **across releases** — a single note is unchanged, but releasing the newer of two now sounds
+  the older instead of going silent.
