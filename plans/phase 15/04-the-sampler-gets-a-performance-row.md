@@ -202,9 +202,12 @@ pub fn perform_rows(area: Rect) -> PerformRows { … }   // 62 / gap 6 / 62, sna
   176/176 — still 1 at the design size — and its region still runs from the knob band's top (114) to 114 + 262 + 8 + 136 = 520. So the
   console's face is pixel-identical; had `MIXER_UNIT_HEIGHT` been left at 216 the mixer would have shrunk by 18 % and every one of those
   pictures would have had to be retaken. `top-strip.png` and `strip.png` are crops of bands this round did not touch (46..102 and 16..46).
-- **Still pending, with the reason each waits:** `drum-playing.png` (the playing column, which needs its own click sequence over the
-  thinner rows), `kit-browser.png` and the cards photographed over a face — `picker.png`, `device-card.png`, `theme-list.png`,
-  `two-devices.png`, `banks-card.png`, `settings-card.png`, `help-card.png`, `clipboard-notice.png`. Their *subject* is the card, and no
-  card's own geometry changed; what is stale is the face behind them, which moved 28 px down and lost 24 px of step key. `two-devices.png`
-  also needs the theme round trip (a second device on `FESTIVAL CITRUS`) to be re-staged. None of these may be left for a later branch: the
-  review does not start until they are taken.
+- **All the pictures are now retaken.** The second pass, on `/tmp/takka-guide-15e` (a first run: `picker`, `help-card` via `F1`,
+  `settings-card` via `F2`, `banks-card`, `device-card`, `theme-list`, `clipboard-notice`, `two-devices` with the theme round trip and
+  `strip`) and `/tmp/takka-guide-15f` (a drum device: `kit-browser` and `drum-playing` with its sixteen hats and four kicks), took the
+  remaining nine. Two things the pass taught, both now in `img/README.md`: **a key needs the window focused** (`xdotool windowfocus --sync`
+  before any `key`, or `F1`/`F2`/`Escape` do nothing and three successive grabs come out identical), and **a card's rows are one lower than
+  `device_card::rows` prints with a default card**, because the real card shows its port — `COLOUR` is at 866,658, not 866,624, and `KIT`
+  one row under it.
+- **The book is whole**: every page says what the panel does, `check.sh` is green, and every picture of a face is a picture of this face.
+  The branch is ready for its review.
