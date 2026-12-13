@@ -366,7 +366,8 @@ fn the_dialog_offers_every_container() {
 
 ## Progress
 
-**Done, reviewed and fixed. Six commits on `phase-17-compressed-imports`; every gate green at every task.**
+**Done, reviewed and fixed. Six implementation commits and one plans commit on `phase-17-compressed-imports`; every gate
+green at every task, and again at the end of the fix pass.**
 
 - **Base, corrected:** this branch is cut from `de30b34` — the **unmerged phase-16 head** — not from `main`, which is at
   `34f6e00` (phase 15) and holds no `patch_library`, no `pitch` and no `sampler::lay_out`. It is a stacked branch until phase
