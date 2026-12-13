@@ -176,6 +176,7 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             'A file longer than ten seconds is cut at ten' 'measured an octave low' \
             'IMPORTED PIANO - 1 ZONES, ROOTED A3, LOOPED' \
             'your own first, under `NEW PATCH FROM A WAV`' 'rooted on that note' \
+            'MY PIANO (1 MISSING)' 'could not import PIANO.WAV' \
             'is not a WAV file this build can read'; do
   grep -rqF -- "$word" src || { echo "the guide never says: $word"; exit 1; }
 done

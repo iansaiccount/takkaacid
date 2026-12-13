@@ -592,3 +592,40 @@ fn the_card_fits_the_smallest_window_with_your_patches() {
 - **The book's other stale sentence, fixed with it:** `## The patch box` still said the card opens "a row for each of the
   sixteen", which the card has not done since Task 7. It now says your own first, under `NEW PATCH FROM A WAV`, then the
   sixteen, and `check.sh` pins that phrase so a rewrite cannot quietly drop the group again.
+
+- **Task 9 — the branch review. Done; verdict "not ready", and the findings are fixed.** A fresh read-only `reviewer` subagent
+  (it wrote none of this) was given `AGENTS.md`, the design `01`, this plan's Files/Interfaces blocks and `## Review Focus`, and
+  the diff `git merge-base main HEAD..HEAD`. Fifteen findings, two blockers:
+  1. **blocker — a saved session dropped the player's patch name.** `sanitize_sampler` cleared any name `ships()` did not know,
+     and `sanitize` runs on the **save** path too: the first autosave emptied a user patch out of the song, and the design's
+     "a folder that has gone keeps its name" rule could not happen from a file at all. It now repairs only a name whose zone
+     count the build holds (a factory name, or an absent one) and leaves every other name exactly as written — `01`'s
+     Constraint in the code. The phase-15 test that had frozen the wrong rule is now
+     `a_missing_patch_keeps_its_name_and_plays_nothing`.
+  2. **blocker — `delete_patch` joined an unvalidated name**, so a document saying `..` made `DELETE` remove `<data>`. One
+     `patch_folder(dir, name)` now goes through `persist::document_name`, and load, add and delete all use it —
+     `a_name_that_is_not_a_name_cannot_reach_the_disk`.
+  3. A user patch's six launch positions **never landed** and `adopt_patch` had no caller: the pick resolves through the one
+     lookup and adopts it; `fill_if_silent` keeps `set_patch` so a load cannot undo a hand's work.
+  4. Three promised tests were missing — the looped import's seam, and both missing-patch rules.
+  5. The card's `(N MISSING)` never landed (page 26 and `img/README.md` described it, the code did not draw it). The heading
+     counts the zones whose published sample is empty; the cell is a ninth of the band, so `text::fit` cuts the word to
+     `MY PIANO (1 M…`, which is the ellipsis's one job.
+  6. `ZONE` was a dead readout on every user patch and its saved position clamped to 0 — both asked the factory table instead of
+     the published patch's own zone count.
+  7. `free_patch_name` was a second implementation of `persist::free_name`, spelling the suffix `PIANO 2` where every other name
+     is `PIANO (2)`; the rate-change test guarded the decoder rather than the arm (the arm is `republish_samplers` now, and a
+     test drives it with a real rack); the PATCH tooltip described the old card; the frequency→note inverse lived in three places
+     (now `acid_core::pitch::hz_to_midi`); a refused import printed a sentence with no subject (`could not import: is not a WAV…`
+     — it names the file now, and page 26 quotes that shape); a refused import left a phantom patch row; a readable WAV too short
+     to hold a loop was called "not a WAV file"; `attack_end` hard-coded 48 kHz; `ImportedPatch.problems` was always empty; two
+     comments and one guide sentence were lies. Every one is fixed, and each got a test where a test was the proof.
+- **The review's sharpest finding was a missing test, not a bug:** `a_missing_patch_settles_instead_of_republishing` and
+  `a_missing_patch_keeps_its_name_and_plays_nothing` were the two tests Task 5 promised and did not write, and the first of them is
+  exactly what would have caught the save-path blocker. A "done" that skipped its own Review Focus entries is how it got through
+  eight green tasks.
+- **One new test is a pin, not a fix, and says so:** `every_pool_recording_keeps_the_root_it_was_measured_at` records all 29
+  measured roots unfolded, because the corpus test's pitch-class tolerance cannot see a fifth out and the partial guard is exactly
+  that class of change. It is a value table: the corpus's own answers, not a position.
+- **Final gates, after everything above:** `cargo test --workspace` **100 suites green**, `cargo clippy --workspace --all-targets
+  -- -D warnings` clean, `cargo fmt --check` clean, `./docs/guide/check.sh` → `guide: ok`. The branch is ready to open its PR.

@@ -165,7 +165,9 @@ names itself and says why: `could not import PIANO.WAV: is not a WAV file this b
 Your patches live in `<data>/patches/`, one folder each beside your kits: a small document and its WAVs. The session file
 holds the patch's **name** and nothing else, exactly as it holds a kit's — so a song and its patches travel together when
 you copy the folder. If a folder goes, the machine **keeps the silence rather than substituting a sound**, says so on the
-status line, and keeps the name, so putting the folder back brings the patch back.
+status line, and keeps the name, so putting the folder back brings the patch back. The heading keeps that count as well —
+`MY PIANO (1 MISSING)` — for as long as the hole is there, because the notice clears in three seconds and a patch with a
+missing file does not.
 
 `DELETE` on the card removes the patch you are hearing and takes it off the device that was playing it. It takes two
 clicks.
