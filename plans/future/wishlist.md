@@ -11,57 +11,18 @@ listener. What is below is what is left, in rough order of what a round would co
 **The sampler has left too, and shipped**: it earned `plans/phase 15/` — a design, a plan and sixteen factory patches — which is what
 "leaves" means for an entry that earned its round, and the guide's page 26 is what a player reads.
 
+**Two more have left, with designs and plans**: compressed imports earned `plans/phase 17/` and the trim earned
+`plans/phase 18/`, both designed in the conversation that decided them on 2026-12-13. What they no longer say here is what
+they still owed a round — the book's sentences, the seam's move from the import to playback — and their directories keep it.
+
 ## The next round, most likely
 
-### Compressed imports — `MP3` and `FLAC` (decided: phase 17)
+### More containers — OGG/Vorbis and M4A/AAC
 
-**Decided by the player on 2026-12-13**, while phase 16 was being executed: a WAV is what the sampler can bring in today,
-and a player's file is not always a WAV. The round is small **because the format is input-only**: `patch_library::land_one`
-decodes the chosen file, shapes it and writes a **WAV** into the patch's folder, so nothing downstream — the zones, the
-audio path, the save file — ever sees a compressed file. There is no new playback path and no new save-file field.
-
-**What would have to move.** `wav::decode` is a hand-written RIFF reader with `resample` inside it; compressed needs a real
-decoder, so `decode_any(bytes, rate)` sniffs the container and hands WAV to `wav::decode` (keeping the pool, the kits and
-the 29 measured roots on the decoder they are pinned against). The recommendation is **`symphonia`**, feature-gated to
-`mp3` + `flac` — pure Rust, no C toolchain, one path for both — and its cold-build cost measured before it is accepted,
-because `AGENTS.md` records what a careless dependency does to this tree. Three consequences that are decisions, not
-details: `ImportError::Undecodable` prints *"is not a WAV file this build can read"*, which phase 16 pinned in
-`check.sh`, so that sentence, the pin and the page move together; the `rfd` filter gains `mp3` and `flac`; and the design's
-non-goal line changes with a sentence saying why. Tests need small committed fixtures (CC0 or synthesised) — a test that
-shells out to `ffmpeg` would fail on a machine without it. MP3 carries ~50 ms of encoder delay at the head, which the
-import's attack trim already removes.
-
-### A sample's start, length and loop points — a real sampler's trim (asked for 2026-12-13)
-
-**The player's words:** "In a future phase I will have to be able to pick the start, length and loop sections like any
-other sampler." They are right, and phase 16 is where the gap became visible: it makes those three decisions **for** the
-player, once, at import.
-
-**What exists today, and why it cannot do this.** `Zone.looped` is a `bool` that wraps the *whole* file — phase 15's
-ruling, because a `bool` carries no region. So the import bakes its decisions into the bytes: `patch_library::shape` trims
-the attack, cuts a loop at a zero crossing, blends the seam, fades the tail and peak-normalises, then writes a new WAV into
-the patch's folder. The patch document records a file name and a root; the file is already what the import decided. Nothing
-downstream can move a loop point because there are none to move.
-
-**What would have to move — and the point of no return is where the trim lives.** Either the file stays as it was recorded
-and the *document* carries the region (`start`, `end`, `loop_start`, `loop_end` in samples, per zone), or the face writes a
-new shaped file on every edit, which is a save-shaped operation behind a drag. The first is the one every sampler has, and
-it is the one to take:
-
-- `sampler::Zone` gains a region; `voice.rs`'s sample `Source` stops wrapping the whole file and wraps `loop_start..
-  loop_end`, which is a change to the one seam phase 15 was built around (`Source::Sample` and its `position`/`ratio`).
-- `SavedPatchZone` gains the four numbers, so `patch.json` changes — a library-document change, and the document is a
-  contract (`AGENTS.md`), so it needs its own migration and a test.
-- The import stops doing the surgery and keeps the recording whole: `shape`'s trim, seam and fade move from *import* to
-  *playback* or are dropped. Peak normalisation has to stay somewhere, because it is the one thing that cannot be a field.
-- **The face is the expensive half and the player's to decide**: the sampler's band is the nine-cell LFO row with the
-  performance row under it, and the seven knobs are full. A trim editor wants a waveform and drag targets — a page, a card
-  with a zoomed picture, or a row of four dials in a card. The design's non-goal ("a face that needs a page") was written
-  before anybody had a file to trim; that non-goal is what this round would overrule, deliberately.
-- It follows that the "no zone editor" non-goal goes with it: a region per zone *is* a zone editor's first field.
-
-Cheap first slice if the whole thing is too big for one round: **loop points only** on a zone, set from the card, with the
-start and the length left as the import's. That is one seam, one document field, and a card that already exists.
+`plans/phase 17/` opens the sampler's door to MP3 and FLAC and stops there deliberately: four formats is four promises in the
+book, and `aac` is the least exercised decoder in `symphonia`. Either one is a `Container` arm, a `symphonia` feature and a
+committed fixture away — the question the round would have to answer is whether the guide should promise them, not whether
+the code can read them. Nothing else moves, because the format is input-only.
 
 ### The master's clip light, and a master volume that survives a load
 
