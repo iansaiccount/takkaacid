@@ -491,3 +491,22 @@ fn the_card_fits_the_smallest_window_with_your_patches() {
   and `device::Request` variants, `delete_patch` clearing `want_patch`, and the two Task 6 tests (`a_user_patch_is_audible_the_block_it_is_picked`,
   `a_silent_zone_allocates_nothing`). Task 6's notice for a refused import is partly in place already (the fill path's
   problems reach the status line).
+- **Task 6 — `main`: the dialog, the requests, the notices. Done.** `device::Request` gains `NewPatchFromWav`,
+  `AddZoneToPatch` and `DeletePatch(String)`; `import_a_wav` owns the `rfd` dialog and calls `patch_library`, and a file
+  that lands becomes what the machine plays (the name goes into `want_patch` and `fill_if_silent` resolves it).
+  `delete_a_patch` removes the folder and clears the name on every device that held it, so each lands on the first patch.
+  The notice prints the design's words through `pitch::note_name`: `IMPORTED PIANO - 1 ZONES, ROOTED A3, LOOPED`.
+  **A live defect the plan's Review Focus predicted and this task fixed:** the rate-change arm resolved through the factory
+  table only, so a player's patch kept files decoded at the old rate and played at the wrong pitch — it now goes through
+  `patch_library::resolve`, guarded by `a_rate_change_re_reads_a_patch_at_the_new_rate`. Rulings: an import's launch is
+  `Tone::LAUNCH` (the hand's six positions are not reachable from `main`; that is the later "save my tone as a patch"
+  round); `main` refuses `ADD A ZONE` on a factory name as well as the face hiding the row. Tests added:
+  `a_user_patch_is_audible_the_block_it_is_picked` (mixer) and `a_silent_zone_allocates_nothing` (no_alloc).
+- **Resume at Task 7 — the card.** The data it needs is all in place: `patch_library::list_patches(dir)` gives the
+  player's names, `SavedPatch`'s zones give a count without decoding (`load_patch` decodes — read the document instead if
+  the card gets slow), `sampler_patches::ships(name)` says whether a name is code, and `main` already refuses the two
+  mistakes a request can carry. **The geometry is the open work**, exactly as `## What is left to the builder` says: the
+  card is one column of rows centred on the panel, `card_rows` sizes it from `PATCHES.len()`, and a `YOURS` group whose
+  length is the player's means the list has to scroll or the card has to grow — pick one and say why in the ledger. Task 8
+  then owns page 26, `check.sh`'s pins, the retaken `sampler-card.png` and `EAR_TESTING.md`'s three sampler items (the
+  octave above ~3 kHz, a pad that must sustain, a loop's seam). Task 9 is the branch review, and it cannot be skipped.
