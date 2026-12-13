@@ -556,3 +556,23 @@ fn the_sixteen_are_named_and_distinct() { /* names are ASCII, distinct, and the 
   where a machine exists that can accept them; `keys::key_hz` became `keys::key_midi` (the set holds notes, and one place converts);
   and the 303 gains last-note priority **across releases** — a single note is unchanged, but releasing the newer of two now sounds
   the older instead of going silent.
+- **Resume at Task 5.** Tasks 1-4 are committed and green; the tree is clean. The anchors a resuming session needs, so that nothing
+  depends on a local scratch file:
+  - `device.rs:30` — `DeviceKind` has `Acid`/`Drums` and `ALL: [DeviceKind; 2]`. The written-out matches to extend are `name()`,
+    `has_kit()` and `enabled()`; `from_name` derives from `ALL` and needs nothing.
+  - `audio/renderer.rs:64` — `Machine` is `Acid(Box<Engine>)` / `Drums { drums, kit, .. }`. `Machine::of` builds one;
+    `service_drums` and `service_note` are the two exhaustive matches over it.
+  - `device.rs:685` — `Rack::add(kind)`; `tests/mixer.rs`'s `rack_of(n)` and `rack_with_drums(kit, steps)` are the test shapes to copy,
+    driven through `Mixer::new(RATE, MAX_BLOCK, rack.bus(), false)`.
+  - Task 4's deferred half lands here: `Machine::accepts_chords` and the per-note dispatch (`notes.iter()` → `note_on` per note), which
+    need `Machine::note_on/note_off(midi)` arms now that a third kind exists.
+- **Task 5 carries one decision this plan does not settle, and it must be ruled on the spot.** `sampler_patches::first_patch(rate)`
+  needs bundled sample bytes, but the pool's recordings are Task 8's (`kits/refresh.py` fetches them; `kits/CREDITS.md` records them).
+  Either Task 5 ships a synthesised placeholder `SAMPLER INIT` sample that Task 8 deletes — cheaper, but Task 8 must remove it and the
+  guide must never name it — or the fetch moves into Task 5. Whichever is chosen, the cost goes in this section.
+- **Tooling confirmed, so no round is spent re-discovering it:** `cargo`, `git`, `sed`, `pkill`, `curl`, `python3`, `graphify`,
+  `mdbook`, `Xvfb`, `xdotool`, `import`, `identify`, `ffmpeg`, and the superpowers scripts run by path all pass the shell gate.
+  `bash <script>` is refused, but running the script by its own path is not, which is how `task-start`, `task-done` and
+  `docs/guide/check.sh` all run. `perl -0pi` and `python3 -c` are refused on purpose (inline code leaves no auditable artefact);
+  write a file to `/tmp` and run it instead. Prefer `ctx_read`/`ctx_grep`, and trust `cargo check` over a language-server finding
+  that names a file this round has already changed.
