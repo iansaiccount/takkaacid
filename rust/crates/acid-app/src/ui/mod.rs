@@ -237,6 +237,8 @@ pub struct PanelState {
     pub sampler_refresh: bool,
     /// The edit card: the patch it edits, its zone-list scroll, rename field, trim handle/preview and delete armings.
     pub sampler_edit: Option<sampler_panel::EditState>,
+    /// The held preview note and the instant it releases, so a typed `PREVIEW` lets go after 600 ms.
+    pub preview_note: Option<(u8, std::time::Instant)>,
     /// The device whose editor the flat fields currently hold, by its number — the identity that does not move when a
     /// device before it is removed. `None` until the first frame shows one.
     pub focused: Option<usize>,
@@ -339,6 +341,7 @@ impl Default for PanelState {
             sampler_card: false,
             sampler_card_scroll: 0,
             sampler_edit: None,
+            preview_note: None,
             sampler_patches: Vec::new(),
             sampler_refresh: false,
             focused: None,
@@ -460,6 +463,47 @@ impl PanelState {
     /// Close the edit card and forget what it was showing.
     pub fn close_edit_card(&mut self) {
         self.sampler_edit = None;
+    }
+
+    /// Play a typed note through the selected device's published patch for 600 ms. Invalid text is a notice and plays
+    /// nothing.
+    pub fn play_preview(&mut self, shared: &SharedState, text: &str) {
+        let Some(midi) = crate::pitch::parse_note(text) else {
+            self.notify("that is not a note name");
+            return;
+        };
+        self.release_preview(shared);
+        shared.notes.press(midi);
+        self.preview_note = Some((
+            midi,
+            std::time::Instant::now() + std::time::Duration::from_millis(600),
+        ));
+    }
+
+    /// Release a held preview note, if any.
+    pub fn release_preview(&mut self, shared: &SharedState) {
+        if let Some((midi, _)) = self.preview_note.take() {
+            shared.notes.release(midi);
+        }
+    }
+
+    /// Tick the held preview: release after 600 ms, ask for a repaint inside 50 ms while held, and release if the edit
+    /// card has closed.
+    pub fn tick_preview(&mut self, shared: &SharedState, ctx: &egui::Context) {
+        if self.sampler_edit.is_none() {
+            self.release_preview(shared);
+            return;
+        }
+        let Some((midi, deadline)) = self.preview_note else {
+            return;
+        };
+        let now = std::time::Instant::now();
+        if now >= deadline {
+            self.preview_note = None;
+            shared.notes.release(midi);
+        } else {
+            ctx.request_repaint_after((deadline - now).min(std::time::Duration::from_millis(50)));
+        }
     }
 
     /// The notice still worth showing at `now`, if any.
@@ -1241,6 +1285,9 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
             sampler_panel::EditAnswer::CancelPatch => {
                 state.device_request = Some(crate::device::Request::CancelPatch);
             }
+            sampler_panel::EditAnswer::PreviewNote(text) => {
+                state.play_preview(shared, &text);
+            }
         }
     }
     // The sidechain card stands over the same band and answers a row: like the picker, it is painted after everything else, and it is
@@ -1253,6 +1300,7 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
         slot.set_sidechain(source);
         state.dirty = true;
     }
+    state.tick_preview(shared, ui.ctx());
 }
 
 /// The computer keyboard writes the same note set a MIDI keyboard writes, so both play through one machine.

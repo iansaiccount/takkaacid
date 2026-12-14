@@ -450,6 +450,16 @@ and `edit.save` and assert they do not overlap.
     closing discards, so the pending rename must not escape as a separate request. Cost if wrong: a player who types a
     name and clicks outside loses the rename, which is the approved discard-on-close rule.
 
+- **Task 5: complete.** `pitch::parse_note` accepts A–G with optional `#`/`b` and octave -1..=9 or decimal MIDI 0..=127;
+  the edit card has a NOTE row (`EditState.preview_note` default `C3`, `EditLayout.note_field`/`preview`, Enter in the field
+  previews) and a `PREVIEW` key with `Control::SamplerPreview`; `EditAnswer::PreviewNote` maps to
+  `PanelState::play_preview`/`release_preview`/`tick_preview` with a 600 ms hold, `request_repaint_after` <= 50 ms, a notice
+  `that is not a note name` on invalid text, and release on card close. Keyboard keys audition the draft while the card is
+  open and no field is focused. Tests: `parse_note_reads_names_and_midi_numbers`,
+  `previewing_a_typed_note_sounds_and_releases_once`, `keyboard_keys_preview_while_the_edit_card_is_open`, fit test leaves
+  include `note_field`/`preview`. Measured wave height at 0.65×: **102.7 px = 158.0 design px** (>= 120). sampler_live 48
+  passed, workspace gates green.
+
 - **Base:** `main` at `a731fb4` (phase 19 merged as PR #39); branch `phase-20-draft-editing`, plan commit `03e667b`.
 - **Rulings carried from the design:** whole-card draft with explicit `SAVE`/`CANCEL`; closing cancels; preview sounds
   the published draft and a typed `NOTE`/`PREVIEW`; a song saves every device’s mute, `SAVE_VERSION` 23, rack recall

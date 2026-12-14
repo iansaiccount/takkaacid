@@ -1258,6 +1258,8 @@ fn the_edit_card_fits_the_smallest_window() {
         edit.rename,
         edit.cancel,
         edit.save,
+        edit.note_field,
+        edit.preview,
         edit.add_zone,
         edit.delete_zone,
         edit.delete_patch,
@@ -2126,5 +2128,145 @@ fn the_edit_card_closes_if_another_device_is_selected() {
         panel.device_request.take(),
         Some(Request::CancelPatch),
         "a selected-device mismatch asks main to cancel the draft"
+    );
+}
+
+fn note_key(key: eframe::egui::Key, pressed: bool) -> Event {
+    Event::Key {
+        key,
+        physical_key: None,
+        pressed,
+        repeat: false,
+        modifiers: Modifiers::default(),
+    }
+}
+
+#[test]
+fn previewing_a_typed_note_sounds_and_releases_once() {
+    let (mut panel, shared) = a_edit_panel("MY PIANO", vec![a_tone_zone(220.0, 0, 127, 1.0)]);
+    let ctx = Context::default();
+    let layout = edit_layout();
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    assert_eq!(
+        panel.sampler_edit.as_ref().expect("open").preview_note,
+        "C3",
+        "the NOTE field opens on C3"
+    );
+    assert_eq!(shared.notes.last(), None, "nothing sounds before PREVIEW");
+
+    // PREVIEW plays C3 through the published draft.
+    click(&ctx, &mut panel, &shared, layout.preview.center());
+    assert_eq!(shared.notes.last(), Some(48), "C3 is MIDI 48");
+    assert!(panel.preview_note.is_some(), "the preview is held");
+
+    // Time passes the 600 ms hold: the note releases.
+    std::thread::sleep(std::time::Duration::from_millis(650));
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    assert_eq!(
+        shared.notes.last(),
+        None,
+        "a held preview releases after 600 ms"
+    );
+    assert!(panel.preview_note.is_none(), "the preview slot clears");
+
+    // Closing the card while a preview is held releases it immediately.
+    click(&ctx, &mut panel, &shared, layout.preview.center());
+    assert_eq!(shared.notes.last(), Some(48));
+    click(
+        &ctx,
+        &mut panel,
+        &shared,
+        layout.key(sampler_panel::TrimKey::Close).center(),
+    );
+    assert_eq!(
+        shared.notes.last(),
+        None,
+        "closing the card releases the held preview"
+    );
+    assert!(panel.sampler_edit.is_none());
+
+    // Invalid text is a notice and plays nothing.
+    let (mut panel, shared) = a_edit_panel("MY PIANO", vec![a_tone_zone(220.0, 0, 127, 1.0)]);
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    panel.sampler_edit.as_mut().expect("open").preview_note = "H9".to_string();
+    click(&ctx, &mut panel, &shared, layout.preview.center());
+    assert_eq!(shared.notes.last(), None, "an invalid note plays nothing");
+    let notice = panel.notice_now(std::time::Instant::now()).unwrap_or("");
+    assert!(
+        notice.contains("not a note name"),
+        "invalid text is a notice: {notice:?}"
+    );
+
+    // Enter in the note field previews once too.
+    let (mut panel, shared) = a_edit_panel("MY PIANO", vec![a_tone_zone(220.0, 0, 127, 1.0)]);
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    click(&ctx, &mut panel, &shared, layout.note_field.center());
+    run_on(
+        &ctx,
+        &mut panel,
+        &shared,
+        vec![note_key(eframe::egui::Key::Enter, true)],
+    );
+    assert_eq!(
+        shared.notes.last(),
+        Some(48),
+        "Enter in the NOTE field previews C3"
+    );
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    assert_eq!(
+        shared.notes.last(),
+        Some(48),
+        "the note stays held for its 600 ms"
+    );
+}
+
+#[test]
+fn keyboard_keys_preview_while_the_edit_card_is_open() {
+    let (mut panel, shared) = a_edit_panel("MY PIANO", vec![a_tone_zone(220.0, 0, 127, 1.0)]);
+    let ctx = Context::default();
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    assert!(panel.sampler_edit.is_some(), "the edit card is open");
+
+    run_on(
+        &ctx,
+        &mut panel,
+        &shared,
+        vec![note_key(eframe::egui::Key::A, true)],
+    );
+    assert!(
+        shared.notes.last().is_some(),
+        "a keyboard key sounds the published draft while the card is open"
+    );
+    run_on(
+        &ctx,
+        &mut panel,
+        &shared,
+        vec![note_key(eframe::egui::Key::A, false)],
+    );
+    assert_eq!(
+        shared.notes.last(),
+        None,
+        "the key release removes what the press added"
+    );
+
+    // With a text field focused, the same key types instead of sounding.
+    let layout = edit_layout();
+    click(&ctx, &mut panel, &shared, layout.note_field.center());
+    run_on(
+        &ctx,
+        &mut panel,
+        &shared,
+        vec![note_key(eframe::egui::Key::A, true)],
+    );
+    assert_eq!(
+        shared.notes.last(),
+        None,
+        "typing in the NOTE field does not play a note"
+    );
+    run_on(
+        &ctx,
+        &mut panel,
+        &shared,
+        vec![note_key(eframe::egui::Key::A, false)],
     );
 }

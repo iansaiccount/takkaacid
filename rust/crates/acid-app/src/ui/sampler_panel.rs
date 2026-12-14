@@ -264,6 +264,8 @@ pub struct EditState {
     pub delete_patch_armed: bool,
     /// Whether the draft has edits not yet written by `SAVE`.
     pub dirty: bool,
+    /// The NOTE field's text: a note name or MIDI number, parsed on `PREVIEW` or Enter.
+    pub preview_note: String,
 }
 
 impl EditState {
@@ -283,6 +285,7 @@ impl EditState {
             delete_zone_armed: false,
             delete_patch_armed: false,
             dirty: false,
+            preview_note: "C3".to_string(),
         }
     }
 }
@@ -301,6 +304,7 @@ const CAPTION: f32 = 14.0;
 const STEP_GAP: f32 = 2.0;
 const STEP_KEY: f32 = 26.0;
 const AUTO_KEY: f32 = 48.0;
+const NOTE_CAPTION: f32 = 44.0;
 
 /// The edit card's geometry: the card, title/rename row, zone window, zone/range/root/level keys, wave, readout and trim
 /// keys. One layout function, so the face and the fit tests read the same arithmetic.
@@ -335,6 +339,10 @@ pub struct EditLayout {
     pub level_value: Rect,
     pub level_minus: Rect,
     pub level_plus: Rect,
+    /// The NOTE field's text rect, between the zone controls and the wave.
+    pub note_field: Rect,
+    /// The `PREVIEW` key beside the NOTE field.
+    pub preview: Rect,
     pub wave: Rect,
     pub readout: Rect,
     zone_rows: [Rect; ZONE_ROWS],
@@ -502,6 +510,14 @@ pub fn edit_layout(panel: Rect, s: f32) -> EditLayout {
         egui::vec2(step_w, row),
     );
     y += row + gap;
+    let preview_w = (96.0 * s).min(width * 0.32).max(1.0);
+    let note_label_w = (NOTE_CAPTION * s).min(width * 0.2).max(1.0);
+    let preview = Rect::from_min_size(egui::pos2(right - preview_w, y), egui::vec2(preview_w, row));
+    let note_field = Rect::from_min_size(
+        egui::pos2(left + note_label_w, y),
+        egui::vec2((preview.left() - gap - left - note_label_w).max(1.0), row),
+    );
+    y += row + gap;
 
     let keys_y = area.bottom() - PADDING * s - row;
     let readout_y = keys_y - gap - row;
@@ -544,6 +560,8 @@ pub fn edit_layout(panel: Rect, s: f32) -> EditLayout {
         level_value,
         level_minus,
         level_plus,
+        note_field,
+        preview,
         wave,
         readout,
         zone_rows,
@@ -925,6 +943,8 @@ pub enum EditAnswer {
     SavePatch,
     /// CANCEL dismisses the card and asks main to discard the draft.
     CancelPatch,
+    /// Play the typed note through the published draft (or notice invalid text).
+    PreviewNote(String),
 }
 
 /// The visible rows and the card's `CLOSE` key.
@@ -1649,6 +1669,50 @@ pub fn edit_card(
                     });
                 }
             }
+        }
+
+        {
+            let painter = ui.painter();
+            painter.text(
+                egui::pos2(
+                    layout.note_field.left() - 6.0 * s,
+                    layout.note_field.center().y,
+                ),
+                egui::Align2::RIGHT_CENTER,
+                "NOTE",
+                theme::legend(10.0 * s),
+                p.silkscreen,
+            );
+            painter.rect_filled(layout.note_field, 3.0 * s, p.well);
+            painter.rect_stroke(
+                layout.note_field,
+                3.0 * s,
+                p.silkscreen_stroke(s),
+                egui::StrokeKind::Inside,
+            );
+        }
+        let note_id = ui.scope_id().with("sampler-edit-note-field");
+        let note_field = ui.put(
+            layout.note_field,
+            egui::TextEdit::singleline(&mut edit.preview_note)
+                .id(note_id)
+                .hint_text("C3")
+                .frame(egui::Frame::NONE)
+                .text_color(p.text)
+                .align(egui::Align2::LEFT_CENTER)
+                .font(theme::legend(12.0 * s))
+                .margin(egui::Margin::symmetric(6, 2))
+                .desired_width(layout.note_field.width()),
+        );
+        let note_enter = ui.input(|input| input.key_pressed(eframe::egui::Key::Enter));
+        if note_enter && (note_field.has_focus() || note_field.lost_focus()) {
+            answer = Some(EditAnswer::PreviewNote(edit.preview_note.clone()));
+        }
+        let preview =
+            transport::card_button(ui, "sampler-edit-preview", layout.preview, "PREVIEW", false);
+        tips::hover(&preview, tooltips, tips::Control::SamplerPreview);
+        if preview.clicked() {
+            answer = Some(EditAnswer::PreviewNote(edit.preview_note.clone()));
         }
 
         if let Some(selected) = selected {

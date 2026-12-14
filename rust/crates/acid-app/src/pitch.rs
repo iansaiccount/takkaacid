@@ -194,6 +194,48 @@ pub fn note_name(hz: f32) -> String {
         note.div_euclid(12) - 1
     )
 }
+
+/// Parse a typed note: a letter `A..=G` (case-insensitive), optional `#` or `b`, then an octave `-1..=9` — middle C
+/// is `C4`, MIDI 60 — or a decimal MIDI number `0..=127`. Whitespace is trimmed; anything else is `None`.
+pub fn parse_note(text: &str) -> Option<u8> {
+    let text = text.trim();
+    if text.is_empty() {
+        return None;
+    }
+    if text.chars().all(|character| character.is_ascii_digit()) {
+        return text.parse::<u8>().ok().filter(|midi| *midi <= 127);
+    }
+    let letter = text.chars().next()?.to_ascii_uppercase();
+    let semitone = match letter {
+        'C' => 0,
+        'D' => 2,
+        'E' => 4,
+        'F' => 5,
+        'G' => 7,
+        'A' => 9,
+        'B' => 11,
+        _ => return None,
+    };
+    let rest = &text[1..];
+    let (accidental, rest) = match rest.as_bytes().first() {
+        Some(b'#') => (1, &rest[1..]),
+        Some(b'b') | Some(b'B') => (-1, &rest[1..]),
+        _ => (0, rest),
+    };
+    if rest.is_empty() {
+        return None;
+    }
+    let digits = rest.strip_prefix('-').unwrap_or(rest);
+    if digits.is_empty() || !digits.chars().all(|character| character.is_ascii_digit()) {
+        return None;
+    }
+    let octave = rest.parse::<i32>().ok()?;
+    if !(-1..=9).contains(&octave) {
+        return None;
+    }
+    let midi = 12 * (octave + 1) + semitone + accidental;
+    (0..=127).contains(&midi).then_some(midi as u8)
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -283,5 +325,26 @@ mod tests {
             "C3",
             "no frequency falls back to the note an import takes"
         );
+    }
+
+    #[test]
+    fn parse_note_reads_names_and_midi_numbers() {
+        for (text, expected) in [
+            ("C3", 48),
+            ("C#4", 61),
+            ("Db4", 61),
+            ("c4", 60),
+            ("A4", 69),
+            ("C-1", 0),
+            ("G9", 127),
+            (" 60 ", 60),
+            ("0", 0),
+            ("127", 127),
+        ] {
+            assert_eq!(parse_note(text), Some(expected), "{text:?}");
+        }
+        for invalid in ["", "H3", "C10", "60x", "B9", "C#10", "Cb-2", "128", "-1"] {
+            assert_eq!(parse_note(invalid), None, "{invalid:?} is not a note");
+        }
     }
 }
