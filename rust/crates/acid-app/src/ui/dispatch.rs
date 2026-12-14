@@ -522,6 +522,15 @@ pub fn clipboard(
                 let slot = PatternBank::id_of(bank.current()).to_string();
                 match crate::clipboard::decode(text) {
                     Some(crate::clipboard::Clip::Pattern { pattern, from }) => {
+                        // A mono pattern pasted onto a note face arrives as notes: the player copied a line from a
+                        // machine that has only steps, and a PolySampler has no step row to play them from. A poly
+                        // pattern already carries its notes and is pasted verbatim, and a mono machine keeps steps.
+                        let pattern =
+                            if panel.showing_kind().has_roll() && pattern.note_count() == 0 {
+                                pattern.notes_from_steps()
+                            } else {
+                                pattern
+                            };
                         bank.replace(bank.current(), pattern);
                         shared.set_pattern(std::sync::Arc::new(pattern));
                         // The border is clamped into the bar that just arrived: a twelve-step pattern pasted while the

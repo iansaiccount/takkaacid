@@ -561,7 +561,7 @@ pub fn preview(state: &mut PanelState, shared: &SharedState, ui: &mut Ui, area: 
   card/edit card use `has_patch`; PolySampler gets its patch/rate reload and mixer strip behaviour.
 
 **Steps:**
-- [ ] **Step 1: Write the failing tests:**
+- [x] **Step 1: Write the failing tests:**
   - `randomise.rs` unit tests: `randomised_notes_is_deterministic_and_honours_density_and_scale`,
     `randomised_notes_always_has_at_least_one_length_one_note_and_touches_no_steps`.
   - `tests/poly_sampler_live.rs`: `random_on_a_poly_sampler_rolls_notes_not_steps`,
@@ -572,14 +572,14 @@ pub fn preview(state: &mut PanelState, shared: &SharedState, ui: &mut Ui, area: 
     `the_patch_card_and_edit_card_open_on_a_poly_sampler`, `a_poly_sampler_mutes_and_pans_in_the_mixer`.
   - `tests/grid_live.rs`/`tests/clipboard.rs`: step-device behaviour unchanged; v2 clipboard refused (already Task 5)
     and paste conversion covered.
-- [ ] **Step 2: Run and watch them fail** — `cd rust && cargo test -p acid-app --test poly_sampler_live --test grid_live
+- [x] **Step 2: Run and watch them fail** — `cd rust && cargo test -p acid-app --test poly_sampler_live --test grid_live
   --test clipboard`.
   Expected: RANDOM rolls steps / notes empty / held count wrong / pasted mono pattern has no notes.
-- [ ] **Step 3: Implement** `randomised_notes`, the kind-aware RANDOM/GRID choices, paste conversion, and fix any
+- [x] **Step 3: Implement** `randomised_notes`, the kind-aware RANDOM/GRID choices, paste conversion, and fix any
   `has_patch`/`has_roll` guard left in the face/cards.
-- [ ] **Step 4: Run and make green** — `cd rust && cargo test -p acid-app --test poly_sampler_live --test grid_live
+- [x] **Step 4: Run and make green** — `cd rust && cargo test -p acid-app --test poly_sampler_live --test grid_live
   --test clipboard` then workspace gates.
-- [ ] **Step 5: Commit** — `feat: shared controls and conversions for the PolySampler`.
+- [x] **Step 5: Commit** — `feat: shared controls and conversions for the PolySampler`.
 
 ---
 
@@ -705,3 +705,11 @@ pub fn preview(state: &mut PanelState, shared: &SharedState, ui: &mut Ui, area: 
   another key's idle response cannot reset the drag mid-gesture — cost if wrong: a drag could reset its start pitch/length.
   Ruling: a horizontal drag on a rest uses the Pitch axis with zero vertical travel, preserving the existing "dragging a rest
   brings it in" behaviour at its stored pitch — cost if wrong: sideways drag on a rest can enable a note.
+- **Task 9 complete** — `randomise::randomised_notes` (clears live notes, keeps held notes, deterministic, scale/in-range,
+  default velocity, no accent, at least one note, steps untouched); `RANDOM` chooses it on `has_roll()`, `GRID` counts
+  `held_notes_beyond`, and paste converts a zero-note pattern through `notes_from_steps` on a note face; `CLEAR`/`OCT` already
+  handled notes through `empty_in`/`transposed`, and the patch/edit cards and mixer strips work on PolySampler through the
+  shared `has_patch` and kind-aware paths. Tests: 2 `randomise` unit + 9 `poly_sampler_live`; `grid_live`/`clipboard` green;
+  workspace test/clippy/fmt green. Ruling: when the 128-slot table is full of held notes, the guaranteed note replaces the last
+  held slot — cost if wrong: a held note is displaced in that saturated edge. Ruling: paste converts only a pattern with zero
+  notes, so an existing poly pattern is pasted verbatim — cost if wrong: a hand-edited mixed pattern keeps its step half as is.

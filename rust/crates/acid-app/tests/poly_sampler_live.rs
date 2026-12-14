@@ -2,15 +2,16 @@
 
 use std::sync::Arc;
 
-use acid_app::device::{DeviceKind, Scheme, Transport};
+use acid_app::clipboard::{self, Clip};
+use acid_app::device::{DeviceKind, Request, Scheme, Transport};
 use acid_app::state::SharedState;
 use acid_app::ui::layout::{layout, roll_area, scale};
 use acid_app::ui::strip::StripCell;
 use acid_app::ui::switches::{self, Switch};
 use acid_app::ui::theme;
-use acid_app::ui::{PanelState, dispatch, drum_panel, edit, roll};
+use acid_app::ui::{PanelState, dispatch, drum_panel, edit, perform, roll, transport};
 use acid_core::bank::PatternBank;
-use acid_core::pattern::{DEFAULT_VELOCITY, Note, Pattern};
+use acid_core::pattern::{DEFAULT_VELOCITY, Grid, Note, PATTERN_SLOTS, Pattern, Step};
 use acid_core::pitch::{NOTE_HIGH, Pitch};
 use acid_core::sequencer::sounding_step;
 use eframe::egui::{Context, Event, FullOutput, Key, Modifiers, Pos2, Rect};
@@ -712,4 +713,415 @@ fn the_roll_keyboard_keys_are_claimed_only_while_the_roll_is_open() {
         false,
         false
     ));
+}
+
+#[test]
+fn random_on_a_poly_sampler_rolls_notes_not_steps() {
+    let ctx = Context::default();
+    let (mut panel, shared) = showing(DeviceKind::PolySampler);
+    let mut source = Pattern::empty();
+    source.steps[0] = Step::note(Pitch::C, 0);
+    source.steps[1] = Step::note(Pitch::E, 1);
+    source
+        .add_note(Note::new(Pitch::G, 0, 40, true, 0, 4))
+        .expect("room");
+    shared.set_pattern(Arc::new(source));
+    // The first frame focuses the device and loads its default editor, so the dials are set after that frame.
+    let _ = paint(&ctx, &mut panel, &shared);
+    panel.density = 1.0;
+    panel.scale = acid_app::ui::scale::Scale::Chromatic;
+    panel.clear_armed_at = Some(std::time::Instant::now());
+
+    let l = layout(screen());
+    let at = perform::cell(l.perform.area, perform::Perform::Randomise).center();
+    click(&ctx, &mut panel, &shared, at);
+
+    let after = *shared.pattern();
+    assert_eq!(
+        after.steps, source.steps,
+        "RANDOM on a PolySampler leaves the step half untouched"
+    );
+    assert_eq!(
+        after.note_count(),
+        after.len(),
+        "full density fills every cell of the bar with a note"
+    );
+    for note in after.notes() {
+        assert_eq!(note.length, 1, "a rolled note is one cell long");
+        assert_eq!(note.velocity, DEFAULT_VELOCITY);
+        assert!(!note.accent);
+        assert!(usize::from(note.start) < after.len());
+        assert!(note.audible());
+    }
+    assert!(panel.dirty, "rolling the notes dirties the session");
+    assert_eq!(
+        panel.clear_armed_at, None,
+        "and spends an armed CLEAR, as every pattern edit does"
+    );
+}
+
+#[test]
+fn oct_transposes_the_roll_notes() {
+    let ctx = Context::default();
+    let (mut panel, shared) = showing(DeviceKind::PolySampler);
+    let mut source = Pattern::empty();
+    source
+        .add_note(Note::new(Pitch::C, 2, 100, false, 0, 3))
+        .expect("room");
+    shared.set_pattern(Arc::new(source));
+    let before = *shared.pattern().notes().next().expect("a note");
+    let l = layout(screen());
+
+    let up = perform::cell(l.perform.area, perform::Perform::OctaveUp).center();
+    click(&ctx, &mut panel, &shared, up);
+    let lifted = *shared.pattern().notes().next().expect("a note");
+    assert_eq!(lifted.midi(), before.midi() + 12);
+    assert_eq!(
+        (lifted.start, lifted.length),
+        (before.start, before.length),
+        "transposing moves the pitch, not where or how long the note is"
+    );
+
+    let down = perform::cell(l.perform.area, perform::Perform::OctaveDown).center();
+    click(&ctx, &mut panel, &shared, down);
+    let back = *shared.pattern().notes().next().expect("a note");
+    assert_eq!(back, before, "OCT - brings it back");
+}
+
+#[test]
+fn clear_empties_poly_notes_on_the_second_click() {
+    let ctx = Context::default();
+    let (mut panel, shared) = showing(DeviceKind::PolySampler);
+    let mut source = Pattern::empty_in(Grid::ThirtySecond);
+    source.steps[0] = Step::note(Pitch::C, 0);
+    source
+        .add_note(Note::new(Pitch::G, 1, 90, true, 2, 4))
+        .expect("room");
+    shared.set_pattern(Arc::new(source));
+    let l = layout(screen());
+    let at = perform::cell(l.perform.area, perform::Perform::Clear).center();
+
+    click(&ctx, &mut panel, &shared, at);
+    assert_eq!(
+        shared.pattern().note_count(),
+        1,
+        "the first click only arms CLEAR"
+    );
+    assert!(panel.clear_armed_at.is_some());
+
+    click(&ctx, &mut panel, &shared, at);
+    let after = *shared.pattern();
+    assert_eq!(after.note_count(), 0, "the second click empties the notes");
+    assert!(after.steps.iter().all(|step| !step.on), "and the steps too");
+    assert_eq!(
+        after.grid,
+        Grid::ThirtySecond,
+        "CLEAR keeps the bar it was on"
+    );
+    assert_eq!(panel.clear_armed_at, None);
+    assert!(panel.dirty);
+}
+
+#[test]
+fn grid_narrowing_holds_poly_notes_and_reports_the_note_count() {
+    let ctx = Context::default();
+    let (mut panel, shared) = showing(DeviceKind::PolySampler);
+    let mut source = Pattern::empty_in(Grid::ThirtySecond);
+    source
+        .add_note(Note::new(Pitch::C, 2, 127, false, 2, 1))
+        .expect("room");
+    source
+        .add_note(Note::new(Pitch::E, 2, 127, false, 20, 1))
+        .expect("room");
+    source
+        .add_note(Note::new(Pitch::G, 2, 127, false, 21, 1))
+        .expect("room");
+    shared.set_pattern(Arc::new(source));
+    let l = layout(screen());
+    let at = transport::cell(l.transport, transport::Cell::Grid).center();
+
+    click(&ctx, &mut panel, &shared, at);
+
+    let after = *shared.pattern();
+    assert_eq!(after.grid, Grid::EighthTriplet);
+    assert_eq!(
+        after.note_count(),
+        3,
+        "a narrower grid holds the notes instead of deleting them"
+    );
+    assert_eq!(after.held_notes_beyond(Grid::EighthTriplet), 2);
+    let said = panel
+        .notice
+        .as_ref()
+        .map(|(said, _)| said.as_str())
+        .unwrap_or_default();
+    assert_eq!(
+        said, "32 TO 12 STEPS, 2 HELD",
+        "the status line counts the held notes, not the held steps"
+    );
+}
+
+#[test]
+fn widening_brings_held_poly_notes_back() {
+    let ctx = Context::default();
+    let (mut panel, shared) = showing(DeviceKind::PolySampler);
+    let mut source = Pattern::empty_in(Grid::EighthTriplet);
+    source
+        .add_note(Note::new(Pitch::F, 1, 110, false, 14, 2))
+        .expect("room for a note outside the triplet bar");
+    shared.set_pattern(Arc::new(source));
+    let l = layout(screen());
+    let at = transport::cell(l.transport, transport::Cell::Grid).center();
+
+    click(&ctx, &mut panel, &shared, at);
+
+    let after = *shared.pattern();
+    assert_eq!(after.grid, Grid::Sixteenth);
+    assert_eq!(
+        after.held_notes_beyond(Grid::Sixteenth),
+        0,
+        "the widening bar plays the note again"
+    );
+    let held = after
+        .notes()
+        .find(|note| note.start == 14)
+        .copied()
+        .expect("the held note was kept and now plays");
+    assert_eq!(held.length, 2);
+    let said = panel
+        .notice
+        .as_ref()
+        .map(|(said, _)| said.as_str())
+        .unwrap_or_default();
+    assert_eq!(said, "12 TO 16 STEPS");
+}
+
+#[test]
+fn pasting_a_mono_pattern_onto_a_poly_sampler_yields_notes() {
+    let mut steps = [Step::rest(); PATTERN_SLOTS];
+    steps[0] = Step {
+        accent: true,
+        velocity: 60,
+        ..Step::note(Pitch::C, 0)
+    };
+    steps[4] = Step {
+        length: 2,
+        ..Step::note(Pitch::G, 1)
+    };
+    let mono = Pattern::from_steps(steps);
+    assert_eq!(mono.note_count(), 0, "a mono pattern has no notes");
+
+    let (mut panel, shared) = showing(DeviceKind::PolySampler);
+    let mut bank = PatternBank::new_empty();
+    let clip = clipboard::encode(&Clip::Pattern {
+        pattern: mono,
+        from: Some("A1".to_string()),
+    });
+    let returned =
+        dispatch::clipboard(&[Event::Paste(clip)], false, &mut panel, &shared, &mut bank);
+    assert_eq!(returned, None);
+
+    let after = *shared.pattern();
+    assert_eq!(
+        after.steps, mono.steps,
+        "the conversion leaves the incoming step half alone"
+    );
+    assert_eq!(after.note_count(), 2);
+    let notes: Vec<Note> = after.notes().copied().collect();
+    assert_eq!(
+        (
+            notes[0].start,
+            notes[0].length,
+            notes[0].velocity,
+            notes[0].accent
+        ),
+        (0, 1, 60, true)
+    );
+    assert_eq!((notes[0].pitch, notes[0].octave_offset), (Pitch::C, 0));
+    assert_eq!(
+        (
+            notes[1].start,
+            notes[1].length,
+            notes[1].velocity,
+            notes[1].accent
+        ),
+        (4, 2, DEFAULT_VELOCITY, false)
+    );
+    assert_eq!((notes[1].pitch, notes[1].octave_offset), (Pitch::G, 1));
+    let said = panel
+        .notice
+        .as_ref()
+        .map(|(said, _)| said.as_str())
+        .unwrap_or_default();
+    assert!(
+        said.starts_with("pasted A1 into "),
+        "the paste still names its source and slot: {said:?}"
+    );
+}
+
+#[test]
+fn copying_and_pasting_a_poly_pattern_round_trips_notes_and_lengths() {
+    let (mut panel, shared) = showing(DeviceKind::PolySampler);
+    let mut pattern = Pattern::empty_in(Grid::ThirtySecond);
+    pattern
+        .add_note(Note::new(Pitch::C, 2, 127, false, 1, 4))
+        .expect("room");
+    pattern
+        .add_note(Note::new(Pitch::FSharp, 1, 80, true, 6, 2))
+        .expect("room");
+    shared.set_pattern(Arc::new(pattern));
+    let mut bank = PatternBank::new_empty();
+    let text = dispatch::clipboard(&[Event::Copy], false, &mut panel, &shared, &mut bank)
+        .expect("a copy hands back clipboard text");
+    match clipboard::decode(&text) {
+        Some(Clip::Pattern {
+            pattern: decoded, ..
+        }) => assert_eq!(decoded, pattern, "the clipboard carries the whole pattern"),
+        other => panic!("the copy decoded to {other:?}"),
+    }
+
+    let (mut panel2, shared2) = showing(DeviceKind::PolySampler);
+    let mut bank2 = PatternBank::new_empty();
+    let returned = dispatch::clipboard(
+        &[Event::Paste(text)],
+        false,
+        &mut panel2,
+        &shared2,
+        &mut bank2,
+    );
+    assert_eq!(returned, None);
+    assert_eq!(*shared2.pattern(), pattern);
+    assert_eq!(
+        shared2
+            .pattern()
+            .notes()
+            .map(|note| (note.start, note.length))
+            .collect::<Vec<_>>(),
+        vec![(1, 4), (6, 2)],
+        "the note lengths survive the round trip"
+    );
+    assert!(
+        bank2.current_pattern() == &pattern,
+        "the pasted slot holds the same whole pattern"
+    );
+}
+
+#[test]
+fn the_patch_card_and_edit_card_open_on_a_poly_sampler() {
+    let ctx = Context::default();
+    let (mut panel, shared) = showing(DeviceKind::PolySampler);
+    shared.set_patch(acid_app::sampler_patches::silent("MY POLY"));
+    let first = paint(&ctx, &mut panel, &shared);
+    let heading = painted_text_rects(&first)
+        .into_iter()
+        .find(|(_, text)| text == "MY POLY")
+        .map(|(rect, _)| rect)
+        .expect("the patch heading paints the patch's name");
+    click(&ctx, &mut panel, &shared, heading.center());
+    assert!(
+        panel.sampler_card,
+        "the patch heading opens the patch card on a PolySampler"
+    );
+    let card = paint(&ctx, &mut panel, &shared);
+    let words = painted_text(&card);
+    assert!(
+        words.iter().any(|word| word == "PATCH"),
+        "the patch card is drawn: {words:?}"
+    );
+
+    panel.sampler_card = false;
+    panel.open_edit_card("MY POLY");
+    let edit = paint(&ctx, &mut panel, &shared);
+    assert!(
+        panel.sampler_edit.is_some(),
+        "the edit card stays open on a PolySampler"
+    );
+    let words = painted_text(&edit);
+    assert!(
+        words
+            .iter()
+            .any(|word| word.contains("EDIT") && word.contains("MY POLY")),
+        "the edit card names the patch it edits: {words:?}"
+    );
+}
+
+#[test]
+fn a_poly_sampler_mutes_and_pans_in_the_mixer() {
+    use acid_app::ui::mixer_panel;
+
+    let ctx = Context::default();
+    let shared = SharedState::for_kind(DeviceKind::PolySampler);
+    let mut panel = PanelState {
+        mixer: true,
+        states: vec![Arc::clone(&shared)],
+        ..PanelState::default()
+    };
+    let screen = design_screen();
+    let l = layout(screen);
+    let strips =
+        mixer_panel::strip_rects(acid_app::ui::layout::mixer_areas(l.knobs.area).strips, 1);
+    let strip = &strips[0];
+
+    click_in(
+        &ctx,
+        screen,
+        &mut panel,
+        &shared,
+        strip.mute.center(),
+        Modifiers::NONE,
+    );
+    assert_eq!(
+        panel.device_request,
+        Some(Request::SetMute(0, true)),
+        "the strip's mute key addresses the PolySampler"
+    );
+    panel.device_request = None;
+    shared.set_mute(true);
+    click_in(
+        &ctx,
+        screen,
+        &mut panel,
+        &shared,
+        strip.mute.center(),
+        Modifiers::NONE,
+    );
+    assert_eq!(panel.device_request, Some(Request::SetMute(0, false)));
+
+    let pan = strip.pan.center();
+    run_in(
+        &ctx,
+        screen,
+        &mut panel,
+        &shared,
+        vec![Event::PointerMoved(pan)],
+    );
+    run_in(
+        &ctx,
+        screen,
+        &mut panel,
+        &shared,
+        vec![press(pan, Modifiers::NONE)],
+    );
+    for step in 1..=3 {
+        let moved = Pos2::new(pan.x, pan.y - 6.0 * step as f32);
+        run_in(
+            &ctx,
+            screen,
+            &mut panel,
+            &shared,
+            vec![Event::PointerMoved(moved)],
+        );
+    }
+    run_in(
+        &ctx,
+        screen,
+        &mut panel,
+        &shared,
+        vec![release(Pos2::new(pan.x, pan.y - 18.0))],
+    );
+    assert!(
+        shared.pan.get() > 0.0,
+        "dragging the strip's pan knob up moves the PolySampler's pan: {}",
+        shared.pan.get()
+    );
 }
