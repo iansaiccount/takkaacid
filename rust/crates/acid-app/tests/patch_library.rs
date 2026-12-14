@@ -5,7 +5,7 @@ use std::path::Path;
 use acid_app::patch_library::{
     ImportError, RangeEdge, SavedLoop, SavedPatch, SavedRegion, ToSavedRegion, add_zone,
     delete_patch, free_patch_name, import_sample, list_patches, load_patch, name_from_stem,
-    remove_zone, set_region, set_zone_level, set_zone_range, set_zone_root,
+    remove_zone, rename_patch, set_region, set_zone_level, set_zone_range, set_zone_root,
 };
 use acid_app::wav;
 use acid_core::sampler::{Loop, Region, Tone};
@@ -1536,4 +1536,117 @@ fn remove_zone_refuses_a_zone_that_is_not_there() {
         before,
         "a refused removal leaves the document untouched"
     );
+}
+
+fn wav_names(folder: &Path) -> Vec<String> {
+    wav_files(folder)
+        .iter()
+        .map(|path| path.file_name().unwrap().to_string_lossy().into_owned())
+        .collect()
+}
+
+#[test]
+fn rename_moves_the_folder_and_keeps_the_document_agreeing() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let source = a_wav_file(root.path(), "piano.wav", 220.0);
+    import_sample(&source, &patches, RATE, launch()).expect("an import");
+    let wavs = wav_names(&patches.join("PIANO"));
+    assert_eq!(wavs.len(), 1);
+
+    let renamed = rename_patch(&patches, "PIANO", "Electric Piano", RATE).expect("a rename lands");
+    assert_eq!(renamed.name, "ELECTRIC PIANO");
+    assert_eq!(renamed.patch.name, "ELECTRIC PIANO");
+    assert_eq!(renamed.patch.zones.len(), 1);
+    assert!(
+        !renamed.patch.zones[0].sample.is_empty(),
+        "the renamed patch still carries its sample"
+    );
+    assert!(!patches.join("PIANO").exists(), "the old folder moved away");
+    let folder = patches.join("ELECTRIC PIANO");
+    assert!(folder.join("patch.json").is_file());
+    assert_eq!(wav_names(&folder), wavs, "the WAV moved with the folder");
+    assert_eq!(list_patches(&patches), vec!["ELECTRIC PIANO".to_string()]);
+    let document: SavedPatch =
+        serde_json::from_slice(&std::fs::read(folder.join("patch.json")).expect("the document"))
+            .expect("json");
+    assert_eq!(document.name, "ELECTRIC PIANO");
+    let loaded = load_patch(&patches, "ELECTRIC PIANO", RATE).expect("the renamed patch loads");
+    assert_eq!(loaded.patch.name, "ELECTRIC PIANO");
+    assert!(!loaded.patch.zones[0].sample.is_empty());
+    assert!(loaded.problems.is_empty(), "{:?}", loaded.problems);
+}
+
+#[test]
+fn rename_a_taken_name_lands_beside_with_the_suffix() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let piano = a_wav_file(root.path(), "piano.wav", 220.0);
+    let other = a_wav_file(root.path(), "other.wav", 880.0);
+    import_sample(&piano, &patches, RATE, launch()).expect("an import");
+    import_sample(&other, &patches, RATE, launch()).expect("a second import");
+
+    let renamed = rename_patch(&patches, "PIANO", "other", RATE).expect("a taken name lands");
+    assert_eq!(renamed.name, "OTHER (2)");
+    assert_eq!(renamed.patch.name, "OTHER (2)");
+    assert!(!patches.join("PIANO").exists());
+    assert!(patches.join("OTHER").join("patch.json").is_file());
+    let folder = patches.join("OTHER (2)");
+    assert!(folder.join("patch.json").is_file());
+    let document: SavedPatch =
+        serde_json::from_slice(&std::fs::read(folder.join("patch.json")).expect("the document"))
+            .expect("json");
+    assert_eq!(document.name, "OTHER (2)");
+    assert_eq!(
+        list_patches(&patches),
+        vec!["OTHER".to_string(), "OTHER (2)".to_string()]
+    );
+}
+
+#[test]
+fn rename_refuses_a_factory_or_invalid_name() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let source = a_wav_file(root.path(), "piano.wav", 220.0);
+    import_sample(&source, &patches, RATE, launch()).expect("an import");
+    for typed in ["SAMPLER INIT", "sampler init", "???", "   ", "!!"] {
+        assert_eq!(
+            rename_patch(&patches, "PIANO", typed, RATE).unwrap_err(),
+            ImportError::BadName,
+            "rename to {typed:?} must be refused"
+        );
+        assert!(
+            patches.join("PIANO").join("patch.json").is_file(),
+            "a refused rename leaves the old folder untouched"
+        );
+    }
+    assert_eq!(list_patches(&patches), vec!["PIANO".to_string()]);
+    assert_eq!(
+        rename_patch(&patches, "SAMPLER INIT", "MY PATCH", RATE).unwrap_err(),
+        ImportError::BadName,
+        "a factory patch cannot be renamed"
+    );
+}
+
+#[test]
+fn renaming_to_the_same_folded_name_is_a_no_op() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let source = a_wav_file(root.path(), "piano.wav", 220.0);
+    import_sample(&source, &patches, RATE, launch()).expect("an import");
+
+    let renamed = rename_patch(&patches, "PIANO", "piano", RATE).expect("a case fold is a no-op");
+    assert_eq!(renamed.name, "PIANO");
+    assert_eq!(renamed.patch.name, "PIANO");
+    assert!(
+        !patches.join("PIANO (2)").exists(),
+        "a no-op never suffixes a second folder"
+    );
+    assert!(patches.join("PIANO").join("patch.json").is_file());
+    let document: SavedPatch = serde_json::from_slice(
+        &std::fs::read(patches.join("PIANO").join("patch.json")).expect("the document"),
+    )
+    .expect("json");
+    assert_eq!(document.name, "PIANO");
+    assert_eq!(list_patches(&patches), vec!["PIANO".to_string()]);
 }

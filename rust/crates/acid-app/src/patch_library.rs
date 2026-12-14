@@ -153,6 +153,14 @@ pub struct ImportedPatch {
     pub root_hz: Option<f32>,
 }
 
+/// What a rename gives back: the name that actually landed (which may carry `(2)` on a collision) and the compiled patch
+/// under the moved folder.
+#[derive(Clone, Debug)]
+pub struct RenamedPatch {
+    pub name: String,
+    pub patch: Arc<Patch>,
+}
+
 /// The words an import's notice carries: `IMPORTED`/`ADDED TO`, the zone count, the measured note, and `LOOPED`/`ONE SHOT`
 /// read from the last zone's region.
 pub fn import_notice(imported: &ImportedPatch, into: bool) -> String {
@@ -517,6 +525,49 @@ pub fn remove_zone(
     let patch = compile(&document, &folder, rate);
     write_document(&folder, &document)?;
     Ok(Arc::new(patch))
+}
+
+/// Rename the patch `old` in `dir` to what `typed` folds to, moving its folder and rewriting its document together.
+///
+/// The typed text goes through [`name_from_stem`]; blank, non-printable and factory names are refused, a fold equal to
+/// `old` is a no-op (never a suffixed second folder), and a different taken name lands beside with `free_patch_name`'s
+/// `(2)` suffix. The folder moves first and is restored if writing the document fails, so the two never disagree.
+pub fn rename_patch(
+    dir: &Path,
+    old: &str,
+    typed: &str,
+    rate: f32,
+) -> Result<RenamedPatch, ImportError> {
+    let folded = name_from_stem(typed).ok_or(ImportError::BadName)?;
+    if sampler_patches::ships(old) || sampler_patches::ships(&folded) {
+        return Err(ImportError::BadName);
+    }
+    let folder = patch_folder(dir, old)?;
+    let mut document = read_document(&folder)?;
+    if folded == old {
+        if document.name != old {
+            document.name = old.to_string();
+            write_document(&folder, &document)?;
+        }
+        let patch = compile(&document, &folder, rate);
+        return Ok(RenamedPatch {
+            name: old.to_string(),
+            patch: Arc::new(patch),
+        });
+    }
+    let name = free_patch_name(dir, &folded);
+    let new_folder = dir.join(&name);
+    std::fs::rename(&folder, &new_folder).map_err(|error| ImportError::Write(error.kind()))?;
+    document.name = name.clone();
+    let patch = compile(&document, &new_folder, rate);
+    if let Err(error) = write_document(&new_folder, &document) {
+        let _ = std::fs::rename(&new_folder, &folder);
+        return Err(error);
+    }
+    Ok(RenamedPatch {
+        name,
+        patch: Arc::new(patch),
+    })
 }
 
 /// The patch `name`, whether it is one of the sixteen the binary carries or one the player brought in — **the one**
