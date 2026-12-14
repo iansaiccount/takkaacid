@@ -12,6 +12,7 @@ use acid_core::pattern::{Pattern, Step};
 use acid_core::pitch::{Pitch, midi_to_hz};
 use acid_core::sampler::{
     Loop, Patch, Region, Sampler, SamplerMachine, Tone, VOICES, Zone, lay_out,
+    lay_out_with_overrides, pitch_slots,
 };
 use acid_core::sequencer::Performer;
 use acid_core::voice::DEFAULT_CUTOFF_KNOB;
@@ -789,4 +790,98 @@ fn a_zone_answers_whether_it_loops_from_its_region() {
         })
         .looped()
     );
+}
+
+#[test]
+fn every_existing_map_is_the_no_override_case() {
+    let sets: [&[f32]; 7] = [
+        &[220.0],
+        &[220.0, 880.0],
+        &[880.0, 220.0],
+        &[
+            32.23, 65.41, 130.81, 261.63, 523.25, 1046.50, 2093.00, 4186.01,
+        ],
+        &[32.23, 4186.01],
+        &[4186.01, 32.23],
+        &[440.0, 440.0],
+    ];
+    for roots in sets {
+        let auto = lay_out(roots);
+        let none: Vec<Option<u8>> = vec![None; roots.len()];
+        assert_eq!(
+            lay_out_with_overrides(roots, &none),
+            auto,
+            "an all-None map is today's lay_out for {roots:?}"
+        );
+        assert_eq!(pitch_slots(roots).len(), roots.len());
+    }
+    // Two takes of one note are one slot, in pitch order: 440 Hz is slot 1 above 220 Hz, and both 440s share it.
+    assert_eq!(pitch_slots(&[440.0, 220.0, 440.0]), vec![1, 0, 1]);
+    let shared = lay_out_with_overrides(&[440.0, 440.0], &[None, None]);
+    assert_eq!(shared[0], shared[1], "a repeated root cannot split the map");
+}
+
+#[test]
+fn an_override_moves_the_split_and_its_neighbour() {
+    let moved = lay_out_with_overrides(&[220.0, 880.0], &[Some(60), None]);
+    assert_eq!(moved[0], (0, 60));
+    assert_eq!(moved[1], (61, 127));
+
+    // Three roots, moving the lower split leaves the upper boundary auto.
+    let roots = [55.0, 220.0, 880.0];
+    let auto = lay_out(&roots);
+    let three = lay_out_with_overrides(&roots, &[Some(40), None, None]);
+    assert_eq!(three[0], (0, 40));
+    assert_eq!(three[1].0, 41);
+    assert_eq!(three[1].1, auto[1].1, "the upper boundary stays auto");
+    assert_eq!(three[2].0, auto[2].0);
+    assert_eq!(three[2].1, 127);
+}
+
+#[test]
+fn an_override_is_clamped_to_keep_every_zone_one_key() {
+    let roots = [55.0, 220.0, 880.0];
+    // Asking the first of three slots to end at the top leaves the other two one key each.
+    let top = lay_out_with_overrides(&roots, &[Some(127), None, None]);
+    assert_eq!(top[0], (0, 125));
+    assert_eq!(top[1], (126, 126));
+    assert_eq!(top[2], (127, 127));
+
+    // Asking the middle slot to end at the top leaves the last slot one key.
+    let middle = lay_out_with_overrides(&roots, &[None, Some(127), None]);
+    assert_eq!(middle[1].1, 126);
+    assert_eq!(middle[2], (127, 127));
+
+    // Asking the first slot to end at key 0 still leaves the later slots their own keys.
+    let bottom = lay_out_with_overrides(&roots, &[Some(0), None, None]);
+    assert_eq!(bottom[0], (0, 0));
+    assert_eq!(bottom[0].0, 0, "the first low is always key 0");
+    for pair in bottom.windows(2) {
+        assert_eq!(pair[1].0, pair[0].1 + 1, "no gap: {bottom:?}");
+    }
+    assert_eq!(bottom[2].1, 127, "the last high is always key 127");
+    for (low, high) in &bottom {
+        assert!(low <= high, "every slot keeps at least one key: {bottom:?}");
+    }
+}
+
+#[test]
+fn an_override_on_the_top_zone_is_ignored() {
+    let ranges = lay_out_with_overrides(&[220.0, 880.0], &[None, Some(60)]);
+    assert_eq!(ranges[1], (ranges[1].0, 127));
+    assert_eq!(ranges[1].1, 127);
+}
+
+#[test]
+fn a_duplicate_root_slot_takes_its_first_override() {
+    // The duplicate-root slot is below a higher root, so it is editable: the first Some in document order wins and both
+    // tied roots share the one range it moved to.
+    let roots = [440.0, 440.0, 880.0];
+    let first_wins = lay_out_with_overrides(&roots, &[Some(60), Some(80), None]);
+    assert_eq!(first_wins, vec![(0, 60), (0, 60), (61, 127)]);
+    let later_wins = lay_out_with_overrides(&roots, &[None, Some(80), None]);
+    assert_eq!(later_wins, vec![(0, 80), (0, 80), (81, 127)]);
+    // A patch with only a duplicate slot has one highest slot, and the top of the keyboard is fixed at 127.
+    let only = lay_out_with_overrides(&[440.0, 440.0], &[Some(60), Some(80)]);
+    assert_eq!(only, vec![(0, 127), (0, 127)]);
 }
