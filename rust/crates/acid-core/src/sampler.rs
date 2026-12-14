@@ -24,6 +24,81 @@ pub const VOICES: usize = 10;
 /// LFOs on the machine. Two: one is usually enough, and a third would be a second page on a face that has one row.
 pub const LFOS: usize = 2;
 
+/// A zone's sustain loop: the span a held note wraps inside, in sample indices into the zone's file.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Loop {
+    pub start: f32,
+    pub end: f32,
+}
+
+/// The part of a zone's file the voice plays: the start and end of the trimmed region, and an optional sustain loop
+/// inside it. Sample indices into the zone's file, resolved at compile time.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Region {
+    pub start: f32,
+    pub end: f32,
+    pub sustain: Option<Loop>,
+}
+
+impl Region {
+    /// The whole file, one-shot: what a factory zone and a v16 document both mean.
+    pub fn whole(len: usize) -> Self {
+        Self {
+            start: 0.0,
+            end: len as f32,
+            sustain: None,
+        }
+    }
+
+    /// The region's length in samples.
+    pub fn span(&self) -> f32 {
+        (self.end - self.start).max(0.0)
+    }
+
+    /// The one place every region invariant is decided: `0 <= start < end <= len` and
+    /// `start <= sustain.start < sustain.end <= end`. Load, import and the card all go through it, so a hand-edited
+    /// document or a drag can never hand the voice a region it would read backwards.
+    pub fn clamped(self, len: usize) -> Self {
+        let max = len as f32;
+        if len == 0 {
+            return Self::whole(0);
+        }
+        let mut start = if self.start.is_finite() {
+            self.start
+        } else {
+            0.0
+        };
+        let mut end = if self.end.is_finite() { self.end } else { max };
+        start = start.clamp(0.0, max);
+        end = end.clamp(0.0, max);
+        if start > end {
+            std::mem::swap(&mut start, &mut end);
+        }
+        if start == end {
+            return Self::whole(len);
+        }
+        let sustain = self.sustain.and_then(|sustain| {
+            if !sustain.start.is_finite() || !sustain.end.is_finite() {
+                return None;
+            }
+            let mut loop_start = sustain.start.clamp(start, end);
+            let mut loop_end = sustain.end.clamp(start, end);
+            if loop_start > loop_end {
+                std::mem::swap(&mut loop_start, &mut loop_end);
+            }
+            (loop_start < loop_end).then_some(Loop {
+                start: loop_start,
+                end: loop_end,
+            })
+        });
+        Self {
+            start,
+            end,
+            sustain,
+        }
+    }
+}
+
 /// One key range of a patch: a recording, the note it was recorded at, and the keys that reach for it.
 #[derive(Clone, Debug)]
 pub struct Zone {
@@ -37,14 +112,19 @@ pub struct Zone {
     pub key_high: u8,
     /// This zone's level in the patch, `0.0..=1.0`: the balance between a choir and a string bed under one hand.
     pub level: f32,
-    /// Wrap at the end of the file, for the sustained patches. A struck patch lets its recording run out.
-    pub looped: bool,
+    /// The part of the file this zone plays, and the loop it sustains into.
+    pub region: Region,
 }
 
 impl Zone {
     /// Whether a key reaches this zone.
     pub fn covers(&self, midi: u8) -> bool {
         midi >= self.key_low && midi <= self.key_high
+    }
+
+    /// Whether a held note wraps inside the region's sustain loop. Derived from the region, so the two cannot disagree.
+    pub fn looped(&self) -> bool {
+        self.region.sustain.is_some()
     }
 }
 
@@ -316,7 +396,7 @@ impl SamplerMachine {
             (
                 Arc::clone(&zone.sample),
                 zone.root_hz,
-                zone.looped,
+                zone.looped(),
                 zone.level,
             )
         };

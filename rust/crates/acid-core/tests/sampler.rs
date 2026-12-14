@@ -10,7 +10,9 @@ use acid_core::analysis::{brightness, dominant_hz, rms};
 use acid_core::lfo::{Dest, Setting, Shape};
 use acid_core::pattern::{Pattern, Step};
 use acid_core::pitch::{Pitch, midi_to_hz};
-use acid_core::sampler::{Patch, Sampler, SamplerMachine, Tone, VOICES, Zone, lay_out};
+use acid_core::sampler::{
+    Loop, Patch, Region, Sampler, SamplerMachine, Tone, VOICES, Zone, lay_out,
+};
 use acid_core::sequencer::Performer;
 use acid_core::voice::DEFAULT_CUTOFF_KNOB;
 
@@ -69,7 +71,7 @@ fn two_zones(sample: impl Fn(f32) -> Arc<[f32]>) -> Patch {
                 key_low: C3,
                 key_high: 59,
                 level: 1.0,
-                looped: false,
+                region: Region::whole((SR * 2.0) as usize),
             },
             Zone {
                 sample: sample(880.0),
@@ -77,7 +79,7 @@ fn two_zones(sample: impl Fn(f32) -> Arc<[f32]>) -> Patch {
                 key_low: C4,
                 key_high: 71,
                 level: 1.0,
-                looped: false,
+                region: Region::whole((SR * 2.0) as usize),
             },
         ],
         launch: open_tone(),
@@ -144,7 +146,7 @@ fn a_key_no_zone_reaches_plays_the_zone_the_knob_names() {
                     key_low: C3,
                     key_high: 59,
                     level: 1.0,
-                    looped: false,
+                    region: Region::whole((SR * 2.0) as usize),
                 },
                 Zone {
                     sample: sine(660.0, 2.0),
@@ -152,7 +154,7 @@ fn a_key_no_zone_reaches_plays_the_zone_the_knob_names() {
                     key_low: C4,
                     key_high: 71,
                     level: 1.0,
-                    looped: false,
+                    region: Region::whole((SR * 2.0) as usize),
                 },
             ],
             launch: open_tone(),
@@ -210,7 +212,14 @@ fn a_looped_zone_holds_a_note_past_the_end_of_its_file() {
             key_low: C3,
             key_high: 59,
             level: 1.0,
-            looped: true,
+            region: Region {
+                start: 0.0,
+                end: (SR * 0.1) as usize as f32,
+                sustain: Some(Loop {
+                    start: 0.0,
+                    end: (SR * 0.1) as usize as f32,
+                }),
+            },
         }],
         launch: open_tone(),
     });
@@ -642,4 +651,142 @@ fn two_zones_on_one_note_share_their_range() {
     // gives them all to the first. The second is still reachable with the `ZONE` knob.
     let ranges = lay_out(&[440.0, 440.0]);
     assert_eq!(ranges[0], ranges[1], "a repeated root cannot split the map");
+}
+
+#[test]
+fn a_whole_file_region_is_a_zone_with_no_trim() {
+    let region = Region::whole(48_000);
+    assert_eq!(region.start, 0.0);
+    assert_eq!(region.end, 48_000.0);
+    assert!(region.sustain.is_none());
+    assert_eq!(region.span(), 48_000.0);
+
+    let empty = Region::whole(0);
+    assert_eq!(empty.start, 0.0);
+    assert_eq!(empty.end, 0.0);
+    assert!(empty.sustain.is_none());
+}
+
+fn assert_region_invariants(region: &Region, len: usize) {
+    let max = len as f32;
+    assert!(region.start.is_finite() && region.end.is_finite());
+    assert!(region.start >= 0.0 && region.end <= max);
+    if len == 0 {
+        assert_eq!(region.start, 0.0);
+        assert_eq!(region.end, 0.0);
+        assert!(region.sustain.is_none());
+        return;
+    }
+    assert!(
+        region.start < region.end,
+        "a region has a positive span: {region:?}"
+    );
+    if let Some(sustain) = region.sustain {
+        assert!(sustain.start.is_finite() && sustain.end.is_finite());
+        assert!(
+            region.start <= sustain.start
+                && sustain.start < sustain.end
+                && sustain.end <= region.end,
+            "the sustain loop {sustain:?} must sit inside {region:?}"
+        );
+    }
+}
+
+#[test]
+fn a_region_that_is_clamped_cannot_read_backwards() {
+    let cases = [
+        Region {
+            start: 0.0,
+            end: 9_999.0,
+            sustain: None,
+        },
+        Region {
+            start: -5.0,
+            end: 50.0,
+            sustain: None,
+        },
+        Region {
+            start: 90.0,
+            end: 10.0,
+            sustain: None,
+        },
+        Region {
+            start: 10.0,
+            end: 90.0,
+            sustain: Some(Loop {
+                start: 60.0,
+                end: 20.0,
+            }),
+        },
+        Region {
+            start: 10.0,
+            end: 90.0,
+            sustain: Some(Loop {
+                start: 0.0,
+                end: 180.0,
+            }),
+        },
+        Region {
+            start: f32::NAN,
+            end: f32::NAN,
+            sustain: Some(Loop {
+                start: f32::NAN,
+                end: 20.0,
+            }),
+        },
+    ];
+    for case in cases {
+        let clamped = case.clamped(100);
+        assert_region_invariants(&clamped, 100);
+    }
+
+    // A sustain pair that is crossed keeps its two points, the right way round; a pair wholly outside the file is dropped
+    // rather than left with an empty span.
+    let crossed = Region {
+        start: 10.0,
+        end: 90.0,
+        sustain: Some(Loop {
+            start: 60.0,
+            end: 20.0,
+        }),
+    }
+    .clamped(100);
+    assert_eq!(
+        crossed.sustain,
+        Some(Loop {
+            start: 20.0,
+            end: 60.0
+        })
+    );
+
+    let empty = Region {
+        start: 0.0,
+        end: 0.0,
+        sustain: None,
+    };
+    assert_region_invariants(&empty.clamped(0), 0);
+}
+
+#[test]
+fn a_zone_answers_whether_it_loops_from_its_region() {
+    let zone = |region| Zone {
+        sample: sine(440.0, 0.1),
+        root_hz: 440.0,
+        key_low: 0,
+        key_high: 127,
+        level: 1.0,
+        region,
+    };
+    assert!(!zone(Region::whole(4_800)).looped());
+    assert!(
+        zone(Region {
+            start: 0.0,
+            end: 4_800.0,
+            sustain: Some(Loop {
+                start: 100.0,
+                end: 4_000.0,
+            }),
+        })
+        .looped()
+    );
 }

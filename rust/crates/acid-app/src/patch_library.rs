@@ -421,13 +421,21 @@ fn build_zones(
                     },
                 },
             };
+            let len = sample.len() as f32;
             Zone {
                 sample,
                 root_hz: zone.root_hz,
                 key_low,
                 key_high,
                 level: zone.level.clamp(0.0, 1.0),
-                looped: zone.looped,
+                region: acid_core::sampler::Region {
+                    start: 0.0,
+                    end: len,
+                    sustain: zone.looped.then_some(acid_core::sampler::Loop {
+                        start: 0.0,
+                        end: len,
+                    }),
+                },
             }
         })
         .collect()

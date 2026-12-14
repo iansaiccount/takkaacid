@@ -200,7 +200,7 @@ fn the_heading_counts_the_zones_with_no_sound() {
             key_low: 0,
             key_high: 127,
             level: 1.0,
-            looped: false,
+            region: acid_core::sampler::Region::whole(0),
         }],
         launch: acid_core::sampler::Tone::LAUNCH,
     }));

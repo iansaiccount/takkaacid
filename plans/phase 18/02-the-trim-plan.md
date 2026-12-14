@@ -454,9 +454,13 @@ fn the_trim_card_fits_the_smallest_window() {
 
 ## Progress
 
-**Not started.** Start at Task 1; each task ends with the gates green, this ledger current, and a commit.
-
-- **Base:** `main` with phase 17 merged. Branch `phase-18-the-trim`, not yet cut.
+- **Base:** `origin/main` at `ce62179` ("Phase 17 — compressed imports (#37)"). Branch `phase-18-the-trim`.
+- **Task 1 — `Region` in the core.** `Loop`, `Region` (`whole`, `span`, `clamped`), `Zone.region`, `Zone::looped()`; the
+  compiler walked every `looped` reader. Three new tests in `acid-core/tests/sampler.rs`, RED as the missing types, then
+  green; workspace tests, clippy and fmt green. Ruling: `Region::clamped` swaps a crossed start/end (and a crossed sustain
+  pair) and falls back to the whole file when a span collapses to zero, rather than refusing the region or producing an
+  empty one. Cost if wrong: a hand-edited nonsense region becomes the whole file instead of a refusal; the voice still
+  never reads backwards.
 - **Rulings carried in from the design:** all three sections on a card with a drawn wave (the player's call); your own
   patches only; the import keeps the whole recording and records the region it used to bake; the seam is a 10 ms crossfade at
   the wrap, which is also the end fade.

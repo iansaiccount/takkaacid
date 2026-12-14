@@ -770,15 +770,27 @@ pub fn compile(spec: &PatchSpec, rate: f32) -> Arc<Patch> {
     let zones = spec
         .zones
         .iter()
-        .map(|zone| Zone {
-            sample: match zone.sample {
+        .map(|zone| {
+            let sample = match zone.sample {
                 SampleSource::Bundled(name) => decoded(name, rate),
-            },
-            root_hz: zone.root_hz,
-            key_low: zone.key_low,
-            key_high: zone.key_high,
-            level: zone.level,
-            looped: zone.looped,
+            };
+            let len = sample.len() as f32;
+            let region = acid_core::sampler::Region {
+                start: 0.0,
+                end: len,
+                sustain: zone.looped.then_some(acid_core::sampler::Loop {
+                    start: 0.0,
+                    end: len,
+                }),
+            };
+            Zone {
+                sample,
+                root_hz: zone.root_hz,
+                key_low: zone.key_low,
+                key_high: zone.key_high,
+                level: zone.level,
+                region,
+            }
         })
         .collect();
     Arc::new(Patch {
