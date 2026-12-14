@@ -85,7 +85,7 @@ controller this round.
 | type in `TIME`, press Enter or click away | move the selected handle to that time in seconds; invalid text is a notice |
 | click `-` / `+` | move the selected handle one period of the file's measured root |
 | click `SNAP` | move the selected handle to the nearest rising zero crossing within a period |
-| click `LOOP` | turn the sustain loop on or off; turning it back on while the card is open restores the pair; the sustain handle keys work only while it is on |
+| click `LOOP` | turn the sustain loop on or off; turning it back on while the card is open restores the pair; the sustain handle keys work only while it is on, and the loop is independent of the playback start and end |
 | click `RESET` | restore the region the import recorded from the whole file |
 | click `SAVE` | write the whole draft once — a renamed folder moves with its document — and keep the card open clean; lit while there are unsaved edits |
 | click `CANCEL` | discard the whole draft, remove any WAV staged by `+ ADD A ZONE`, restore the saved patch, and close the card |

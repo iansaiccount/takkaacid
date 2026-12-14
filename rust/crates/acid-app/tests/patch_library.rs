@@ -1060,12 +1060,43 @@ fn a_hand_edited_region_is_clamped_on_load() {
     );
     assert!(zone.region.start < zone.region.end);
     if let Some(sustain) = zone.region.sustain {
-        assert!(zone.region.start <= sustain.start && sustain.start < sustain.end);
-        assert!(sustain.end <= zone.region.end);
+        assert!(sustain.start >= 0.0 && sustain.start < sustain.end);
+        assert!(sustain.end <= zone.sample.len() as f32);
     }
     let mut voice = Voice::sample(RATE, zone.sample.clone(), zone.root_hz, zone.region);
     voice.note_on(zone.root_hz, false);
     voice.render(&mut vec![0.0f32; 128]);
+}
+
+#[test]
+fn a_sustain_loop_can_run_past_the_playback_end_to_the_sample_end() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let source = a_wav_file(root.path(), "tone.wav", 220.0);
+    let imported = import_sample(&source, &patches, RATE, launch()).expect("an import");
+    let region = Region {
+        start: 0.1 * RATE,
+        end: 0.3 * RATE,
+        sustain: Some(Loop {
+            start: 0.3 * RATE,
+            end: 0.5 * RATE,
+        }),
+    };
+    let answered = set_region(&patches, &imported.name, 0, region, RATE).expect("the trim writes");
+    let sustain = answered.zones[0]
+        .region
+        .sustain
+        .expect("the sustain loop survives the compile");
+    assert!((sustain.start - 0.3 * RATE).abs() <= 1.0);
+    assert!((sustain.end - 0.5 * RATE).abs() <= 1.0);
+    let loaded = load_patch(&patches, &imported.name, RATE).expect("the patch reloads");
+    assert!((loaded.patch.zones[0].region.end - 0.3 * RATE).abs() <= 1.0);
+    let sustain = loaded.patch.zones[0]
+        .region
+        .sustain
+        .expect("the loop is in the document");
+    assert!((sustain.start - 0.3 * RATE).abs() <= 1.0);
+    assert!((sustain.end - 0.5 * RATE).abs() <= 1.0);
 }
 
 #[test]

@@ -473,7 +473,8 @@ ears settle:
 22. **Can you pick the sustain loop and type its time?** On a looped zone of yours, click `SUS START` or `SUS END`: that
     key must light and `TIME` must show its seconds. Type a new value and press Enter — the wave line and the sound must
     move that sustain edge only, leaving start and end where they were; a one-shot zone ignores the sustain keys until
-    `LOOP` is on, and non-numeric `TIME` text must show a notice without moving anything.
+    `LOOP` is on, and non-numeric `TIME` text must show a notice without moving anything. Move `SUS END` past the playback
+    end to the end of the sample: the loop must keep sounding to the file end rather than being clamped between start and end.
 
 
 ## Adding or changing a take

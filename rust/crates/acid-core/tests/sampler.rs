@@ -685,10 +685,8 @@ fn assert_region_invariants(region: &Region, len: usize) {
     if let Some(sustain) = region.sustain {
         assert!(sustain.start.is_finite() && sustain.end.is_finite());
         assert!(
-            region.start <= sustain.start
-                && sustain.start < sustain.end
-                && sustain.end <= region.end,
-            "the sustain loop {sustain:?} must sit inside {region:?}"
+            sustain.start >= 0.0 && sustain.start < sustain.end && sustain.end <= max,
+            "the sustain loop {sustain:?} must sit inside the file of {len} samples"
         );
     }
 }
@@ -766,6 +764,48 @@ fn a_region_that_is_clamped_cannot_read_backwards() {
         sustain: None,
     };
     assert_region_invariants(&empty.clamped(0), 0);
+}
+
+#[test]
+fn a_sustain_loop_can_start_at_the_playback_end_and_run_to_the_file_end() {
+    let region = Region {
+        start: 100.0,
+        end: 400.0,
+        sustain: Some(Loop {
+            start: 400.0,
+            end: 1_000.0,
+        }),
+    }
+    .clamped(1_000);
+    assert_eq!(region.start, 100.0);
+    assert_eq!(region.end, 400.0);
+    assert_eq!(
+        region.sustain,
+        Some(Loop {
+            start: 400.0,
+            end: 1_000.0
+        }),
+        "the sustain loop is independent of the playback start and end"
+    );
+
+    let clamped = Region {
+        start: 100.0,
+        end: 400.0,
+        sustain: Some(Loop {
+            start: 900.0,
+            end: 2_000.0,
+        }),
+    }
+    .clamped(1_000);
+    assert_eq!(
+        clamped.sustain,
+        Some(Loop {
+            start: 900.0,
+            end: 1_000.0
+        }),
+        "the loop clamps to the end of the file, not the playback end"
+    );
+    assert_region_invariants(&clamped, 1_000);
 }
 
 #[test]

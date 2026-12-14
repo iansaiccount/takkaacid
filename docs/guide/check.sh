@@ -180,7 +180,7 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             'your own first, under `NEW PATCH FROM A SAMPLE`' 'rooted on that note' \
             'EDIT' 'RENAME' 'AUTO' 'SNAP' 'RESET' 'a loop point you move is still a wave' \
             'CANCEL' 'SAVE' 'PREVIEW' 'a song remembers which devices were muted' \
-            'SUS START' 'SUS END' 'TIME' \
+            'SUS START' 'SUS END' 'TIME' 'independent of the playback start and end' \
             'DELETE ZONE' 'DELETE PATCH' 'The map stays a gapless partition of the keyboard, and duplicate roots share one slot and one range.' \
             'MY PIANO (1 MISSING)' 'could not import PIANO.WAV' \
             'is not a WAV, MP3 or FLAC file this build can read'; do

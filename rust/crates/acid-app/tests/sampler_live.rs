@@ -2755,3 +2755,80 @@ fn keyboard_card_doors_cancel_an_open_edit_draft() {
         );
     }
 }
+
+#[test]
+fn a_sustain_loop_can_start_at_the_end_point_and_run_to_the_sample_end() {
+    let (mut panel, shared) = a_trim_panel("MY PIANO");
+    let ctx = Context::default();
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    let layout = trim_layout();
+    let set_time = |panel: &mut PanelState, text: &str| {
+        click(&ctx, panel, &shared, layout.time_field.center());
+        panel.sampler_edit.as_mut().expect("open").trim_time.clear();
+        run_on(&ctx, panel, &shared, vec![Event::Text(text.to_string())]);
+        run_on(
+            &ctx,
+            panel,
+            &shared,
+            vec![note_key(eframe::egui::Key::Enter, true)],
+        );
+        let request = panel.device_request.take().expect("typed time commits");
+        run_on(
+            &ctx,
+            panel,
+            &shared,
+            vec![note_key(eframe::egui::Key::Enter, false)],
+        );
+        let Request::TrimZone { region, .. } = request else {
+            panic!("expected a trim request, got {request:?}");
+        };
+        region
+    };
+
+    // Playback ends at 1.000 s; the sustain starts at that end point and runs to the sample end.
+    click(
+        &ctx,
+        &mut panel,
+        &shared,
+        layout.handle_key(sampler_panel::Handle::End).center(),
+    );
+    let region = set_time(&mut panel, "1.000");
+    assert!((region.end - 1.000 * 48_000.0).abs() <= 1.0);
+    assert!((region.start - 0.400 * 48_000.0).abs() <= 1.0);
+    let sustain = region.sustain.expect("the existing loop survives");
+    assert!((sustain.start - 0.600 * 48_000.0).abs() <= 1.0);
+    assert!(
+        (sustain.end - 1.400 * 48_000.0).abs() <= 1.0,
+        "the loop end stays independent of the playback end: {}",
+        sustain.end
+    );
+
+    click(
+        &ctx,
+        &mut panel,
+        &shared,
+        layout
+            .handle_key(sampler_panel::Handle::SustainStart)
+            .center(),
+    );
+    let region = set_time(&mut panel, "1.000");
+    let sustain = region.sustain.expect("sustain start at the end point");
+    assert!((sustain.start - 1.000 * 48_000.0).abs() <= 1.0);
+    assert!((sustain.end - 1.400 * 48_000.0).abs() <= 1.0);
+    assert!((region.end - 1.000 * 48_000.0).abs() <= 1.0);
+
+    click(
+        &ctx,
+        &mut panel,
+        &shared,
+        layout
+            .handle_key(sampler_panel::Handle::SustainEnd)
+            .center(),
+    );
+    let region = set_time(&mut panel, "1.900");
+    let sustain = region.sustain.expect("sustain end at the sample end");
+    assert!((sustain.start - 1.000 * 48_000.0).abs() <= 1.0);
+    assert!((sustain.end - 1.900 * 48_000.0).abs() <= 1.0);
+    assert!((region.start - 0.400 * 48_000.0).abs() <= 1.0);
+    assert!((region.end - 1.000 * 48_000.0).abs() <= 1.0);
+}

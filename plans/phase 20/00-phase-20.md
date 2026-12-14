@@ -11,6 +11,8 @@ carry every device's mute state in a song.
   ledger a later session resumes from.
 - [`03-patch-editor-feedback`](03-patch-editor-feedback.md) — **the follow-up round** from using the card: click safety inside
   the card, explicit handle selection and typed trim times, and a held NOTE/PREVIEW row.
+- [`04-sustain-loop-bounds`](04-sustain-loop-bounds.md) — **the sustain-loop fix:** loop points are independent of the
+  playback region and may start at its end and run to the end of the sample.
 
 **Why now.** The edit card is one place for everything a patch owns; writing the document per gesture makes an accidental
 stepper or drag permanent and leaves no way to audition an edit before committing it. Previewing the draft closes that

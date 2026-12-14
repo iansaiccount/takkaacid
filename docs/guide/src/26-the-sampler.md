@@ -221,8 +221,9 @@ The edit card is the one place a patch of yours changes:
   the selected handle on the wave, or use `-` / `+`, which step by one period of the note the file was measured at, and
   `SNAP`, which moves the selected handle to the nearest rising zero crossing within a period. The `TIME` field beside
   them shows the selected handle's time in seconds: type a value and press Enter or click away to move that handle
-  exactly (invalid text is refused with a notice). `LOOP` turns the sustain loop on and off; turning it off and on again
-  while the card stays open keeps the pair, and the sustain keys work only while it is on. `RESET` restores the region
+  exactly (invalid text is refused with a notice). The sustain loop is independent of the playback start and end: it can
+  begin at the playback end and run to the end of the sample. `LOOP` turns the sustain loop on and off; turning it off and
+  on again while the card stays open keeps the pair, and the sustain keys work only while it is on. `RESET` restores the region
   the import recorded from the whole file, even after you closed the card. `CLOSE` puts the card away; `Escape` and a
   click outside do the same, while a click on a non-control part of the card does nothing.
 - Every edit in this card — `RENAME`, zone add/remove, range, root, level and trim — is held in a **draft**: the machine

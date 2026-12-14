@@ -2091,10 +2091,10 @@ pub fn edit_card(
                             Handle::End => Some((display.start.next_up(), len as f32)),
                             Handle::SustainStart => display
                                 .sustain
-                                .map(|sustain| (display.start, sustain.end.next_down())),
+                                .map(|sustain| (0.0, sustain.end.next_down())),
                             Handle::SustainEnd => display
                                 .sustain
-                                .map(|sustain| (sustain.start.next_up(), display.end)),
+                                .map(|sustain| (sustain.start.next_up(), len as f32)),
                         };
                         bounds.and_then(|(low, high)| {
                             nearest_rising(&zone.sample, handle.value(display), period, low, high)

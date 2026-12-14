@@ -24,15 +24,16 @@ pub const VOICES: usize = 10;
 /// LFOs on the machine. Two: one is usually enough, and a third would be a second page on a face that has one row.
 pub const LFOS: usize = 2;
 
-/// A zone's sustain loop: the span a held note wraps inside, in sample indices into the zone's file.
+/// A zone's sustain loop: the span a held note wraps inside, in sample indices into the zone's file. It is independent
+/// of the playback region and may lie anywhere in the file, including past the playback end.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Loop {
     pub start: f32,
     pub end: f32,
 }
 
-/// The part of a zone's file the voice plays: the start and end of the trimmed region, and an optional sustain loop
-/// inside it. Sample indices into the zone's file, resolved at compile time.
+/// The part of a zone's file the voice plays: the start and end of the trimmed playback region, and an optional sustain
+/// loop anywhere in the file. Sample indices into the zone's file, resolved at compile time.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Region {
     pub start: f32,
@@ -55,8 +56,9 @@ impl Region {
         (self.end - self.start).max(0.0)
     }
 
-    /// The one place every region invariant is decided: `0 <= start < end <= len` and
-    /// `start <= sustain.start < sustain.end <= end`. Load, import and the card all go through it, so a hand-edited
+    /// The one place every region invariant is decided: `0 <= start < end <= len`, and when a sustain loop is present
+    /// `0 <= sustain.start < sustain.end <= len` — the loop is independent of the playback start and end and may start at
+    /// the playback end and run to the end of the file. Load, import and the card all go through it, so a hand-edited
     /// document or a drag can never hand the voice a region it would read backwards.
     pub fn clamped(self, len: usize) -> Self {
         let max = len as f32;
@@ -81,8 +83,8 @@ impl Region {
             if !sustain.start.is_finite() || !sustain.end.is_finite() {
                 return None;
             }
-            let mut loop_start = sustain.start.clamp(start, end);
-            let mut loop_end = sustain.end.clamp(start, end);
+            let mut loop_start = sustain.start.clamp(0.0, max);
+            let mut loop_end = sustain.end.clamp(0.0, max);
             if loop_start > loop_end {
                 std::mem::swap(&mut loop_start, &mut loop_end);
             }
