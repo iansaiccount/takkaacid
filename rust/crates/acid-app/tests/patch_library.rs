@@ -5,7 +5,7 @@ use std::path::Path;
 use acid_app::patch_library::{
     ImportError, RangeEdge, SavedLoop, SavedPatch, SavedRegion, ToSavedRegion, add_zone,
     delete_patch, free_patch_name, import_sample, list_patches, load_patch, name_from_stem,
-    set_region, set_zone_range,
+    remove_zone, set_region, set_zone_level, set_zone_range, set_zone_root,
 };
 use acid_app::wav;
 use acid_core::sampler::{Loop, Region, Tone};
@@ -1405,4 +1405,135 @@ fn a_duplicate_root_slot_stores_one_override() {
     );
     assert!(document["zones"][1].get("key_high").is_none());
     assert!(document["zones"][2].get("key_high").is_none());
+}
+
+#[test]
+fn set_zone_root_and_level_round_trip_through_the_document() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let low = a_wav_file(root.path(), "low.wav", 220.0);
+    let high = a_wav_file(root.path(), "high.wav", 880.0);
+    import_sample(&low, &patches, RATE, launch()).expect("a first import");
+    add_zone(&high, &patches, "LOW", RATE).expect("a second file");
+    let before = load_patch(&patches, "LOW", RATE).expect("the auto map");
+    let auto_split = before.patch.zones[0].key_high;
+
+    let rooted = set_zone_root(&patches, "LOW", 0, 330.0, RATE).expect("a root edit");
+    assert!((rooted.zones[0].root_hz - 330.0).abs() < 0.01);
+    assert_ne!(
+        rooted.zones[0].key_high, auto_split,
+        "a root edit re-lays an auto map"
+    );
+    let document: serde_json::Value = serde_json::from_slice(
+        &std::fs::read(patches.join("LOW").join("patch.json")).expect("the document"),
+    )
+    .expect("json");
+    assert!(
+        (document["zones"][0]["root_hz"].as_f64().expect("a number") - 330.0).abs() < 0.01,
+        "the document holds the new root: {document}"
+    );
+
+    let levelled = set_zone_level(&patches, "LOW", 0, 0.6, RATE).expect("a level edit");
+    assert!((levelled.zones[0].level - 0.6).abs() < 1e-6);
+    let loaded = load_patch(&patches, "LOW", RATE).expect("reload");
+    assert!((loaded.patch.zones[0].level - 0.6).abs() < 1e-6);
+    assert!((loaded.patch.zones[0].root_hz - 330.0).abs() < 0.01);
+
+    let topped = set_zone_level(&patches, "LOW", 0, 5.0, RATE).expect("a level above unity clamps");
+    assert_eq!(topped.zones[0].level, 1.0);
+    let floored = set_zone_level(&patches, "LOW", 0, -2.0, RATE).expect("a negative level clamps");
+    assert_eq!(floored.zones[0].level, 0.0);
+
+    for bad in [f32::NAN, f32::INFINITY, 0.0, -5.0] {
+        assert_eq!(
+            set_zone_root(&patches, "LOW", 0, bad, RATE).unwrap_err(),
+            ImportError::BadName,
+            "a root must be finite and positive, got {bad}"
+        );
+    }
+
+    // A root edit keeps the override the slot carries.
+    set_zone_range(&patches, "LOW", 0, RangeEdge::High, Some(60), RATE).expect("an override");
+    let rooted_again =
+        set_zone_root(&patches, "LOW", 0, 440.0, RATE).expect("a root edit with an override");
+    assert_eq!(rooted_again.zones[0].key_high, 60, "the override stays");
+    assert_eq!(rooted_again.zones[1].key_low, 61);
+}
+
+fn wav_files(folder: &Path) -> Vec<std::path::PathBuf> {
+    let mut found: Vec<_> = std::fs::read_dir(folder)
+        .expect("the folder reads")
+        .filter_map(|entry| entry.ok())
+        .map(|entry| entry.path())
+        .filter(|path| path.extension().is_some_and(|ext| ext == "wav"))
+        .collect();
+    found.sort();
+    found
+}
+
+#[test]
+fn remove_zone_drops_the_entry_leaves_the_wav_and_compiles_the_rest() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let low = a_wav_file(root.path(), "low.wav", 220.0);
+    let high = a_wav_file(root.path(), "high.wav", 880.0);
+    import_sample(&low, &patches, RATE, launch()).expect("a first import");
+    add_zone(&high, &patches, "LOW", RATE).expect("a second file");
+    let folder = patches.join("LOW");
+    let wavs = wav_files(&folder);
+    assert_eq!(wavs.len(), 2);
+
+    let answered = remove_zone(&patches, "LOW", 0, RATE).expect("remove the first zone");
+    assert_eq!(answered.zones.len(), 1);
+    assert!(
+        !answered.zones[0].sample.is_empty(),
+        "the remaining zone still compiles with its sample"
+    );
+    assert!((answered.zones[0].root_hz - 880.0).abs() < 20.0);
+    assert_eq!(
+        (answered.zones[0].key_low, answered.zones[0].key_high),
+        (0, 127)
+    );
+    assert_eq!(
+        wav_files(&folder),
+        wavs,
+        "the document entry goes and every WAV stays"
+    );
+    let document: SavedPatch =
+        serde_json::from_slice(&std::fs::read(folder.join("patch.json")).expect("the document"))
+            .expect("json");
+    assert_eq!(document.zones.len(), 1);
+    assert_eq!(document.zones[0].source, "high.wav");
+
+    let empty = remove_zone(&patches, "LOW", 0, RATE).expect("the last zone can go");
+    assert!(empty.zones.is_empty(), "a zero-zone patch is silent");
+    assert_eq!(list_patches(&patches), vec!["LOW".to_string()]);
+    assert_eq!(
+        wav_files(&folder),
+        wavs,
+        "even the last removal keeps the WAV"
+    );
+    let document: SavedPatch =
+        serde_json::from_slice(&std::fs::read(folder.join("patch.json")).expect("the document"))
+            .expect("json");
+    assert!(document.zones.is_empty());
+}
+
+#[test]
+fn remove_zone_refuses_a_zone_that_is_not_there() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let source = a_wav_file(root.path(), "low.wav", 220.0);
+    import_sample(&source, &patches, RATE, launch()).expect("an import");
+    let document_path = patches.join("LOW").join("patch.json");
+    let before = std::fs::read(&document_path).expect("the document");
+    assert_eq!(
+        remove_zone(&patches, "LOW", 1, RATE).unwrap_err(),
+        ImportError::Missing
+    );
+    assert_eq!(
+        std::fs::read(&document_path).expect("the document"),
+        before,
+        "a refused removal leaves the document untouched"
+    );
 }

@@ -454,6 +454,71 @@ pub fn set_zone_range(
     Ok(Arc::new(patch))
 }
 
+/// Set one zone's root in the patch `name`'s document and answer the compiled patch.
+///
+/// The root is a frequency and must be finite and positive; the map re-lays from the new roots, keeping any slot
+/// overrides that are still valid.
+pub fn set_zone_root(
+    dir: &Path,
+    name: &str,
+    zone: usize,
+    root_hz: f32,
+    rate: f32,
+) -> Result<Arc<Patch>, ImportError> {
+    if !root_hz.is_finite() || root_hz <= 0.0 {
+        return Err(ImportError::BadName);
+    }
+    let folder = patch_folder(dir, name)?;
+    let mut document = read_document(&folder)?;
+    let Some(saved) = document.zones.get_mut(zone) else {
+        return Err(ImportError::Missing);
+    };
+    saved.root_hz = root_hz;
+    let patch = compile(&document, &folder, rate);
+    write_document(&folder, &document)?;
+    Ok(Arc::new(patch))
+}
+
+/// Set one zone's level in the patch `name`'s document, clamped to `0.0..=1.0`, and answer the compiled patch.
+pub fn set_zone_level(
+    dir: &Path,
+    name: &str,
+    zone: usize,
+    level: f32,
+    rate: f32,
+) -> Result<Arc<Patch>, ImportError> {
+    let folder = patch_folder(dir, name)?;
+    let mut document = read_document(&folder)?;
+    let Some(saved) = document.zones.get_mut(zone) else {
+        return Err(ImportError::Missing);
+    };
+    saved.level = level.clamp(0.0, 1.0);
+    let patch = compile(&document, &folder, rate);
+    write_document(&folder, &document)?;
+    Ok(Arc::new(patch))
+}
+
+/// Remove one zone's entry from the patch `name`'s document and answer the compiled patch.
+///
+/// Only the document entry goes: the WAV stays in the folder because another zone may share it, and `DELETE PATCH` is
+/// the door that removes a whole folder. Removing the last zone leaves a silent patch the add door can still fill.
+pub fn remove_zone(
+    dir: &Path,
+    name: &str,
+    zone: usize,
+    rate: f32,
+) -> Result<Arc<Patch>, ImportError> {
+    let folder = patch_folder(dir, name)?;
+    let mut document = read_document(&folder)?;
+    if zone >= document.zones.len() {
+        return Err(ImportError::Missing);
+    }
+    document.zones.remove(zone);
+    let patch = compile(&document, &folder, rate);
+    write_document(&folder, &document)?;
+    Ok(Arc::new(patch))
+}
+
 /// The patch `name`, whether it is one of the sixteen the binary carries or one the player brought in — **the one**
 /// answer to "which patch is this name", so a card row, a document and a pick cannot mean three patches.
 ///
