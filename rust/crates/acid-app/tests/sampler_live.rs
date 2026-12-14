@@ -2832,3 +2832,83 @@ fn a_sustain_loop_can_start_at_the_end_point_and_run_to_the_sample_end() {
     assert!((region.start - 0.400 * 48_000.0).abs() <= 1.0);
     assert!((region.end - 1.000 * 48_000.0).abs() <= 1.0);
 }
+
+#[test]
+fn mash_rolls_a_sound_region_within_the_sample() {
+    let len = 96_000usize;
+    let max = len as f32;
+    let quarter = (len / 4).max(1) as f32;
+    let eighth = (len / 8).max(1) as f32;
+    let half = (len / 2).max(1) as f32;
+    let mut saw_loop = false;
+    let mut saw_one_shot = false;
+    for seed in 1..=200u64 {
+        let region = sampler_panel::mashed_region(len, seed);
+        assert!(region.start >= 0.0 && region.end <= max);
+        assert!(region.start < region.end, "seed {seed}: {region:?}");
+        assert!(
+            region.start <= half + 1.0,
+            "seed {seed}: starts in the body, not the tail: {region:?}"
+        );
+        assert!(
+            region.end - region.start >= quarter - 1.0,
+            "seed {seed}: the region keeps at least a quarter of the file: {region:?}"
+        );
+        assert_eq!(
+            region,
+            region.clamped(len),
+            "seed {seed}: the rolled region holds every invariant"
+        );
+        if let Some(sustain) = region.sustain {
+            saw_loop = true;
+            assert!(sustain.start >= 0.0 && sustain.end <= max);
+            assert!(sustain.start <= half + 1.0);
+            assert!(
+                sustain.end - sustain.start >= eighth - 1.0,
+                "seed {seed}: the loop keeps an audible span: {sustain:?}"
+            );
+        } else {
+            saw_one_shot = true;
+        }
+        assert_eq!(
+            region,
+            sampler_panel::mashed_region(len, seed),
+            "seed {seed}: MASH is seeded and reproducible"
+        );
+    }
+    assert!(saw_loop, "some rolls loop");
+    assert!(saw_one_shot, "and some roll one-shot");
+}
+
+#[test]
+fn mash_button_rolls_a_trim_in_the_edit_card() {
+    let (mut panel, shared) = a_trim_panel("MY PIANO");
+    let ctx = Context::default();
+    let frame = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    let words = painted_text(&frame);
+    assert!(
+        words.iter().any(|line| line.trim() == "MASH"),
+        "MASH is painted in the trim row: {words:?}"
+    );
+    let layout = trim_layout();
+    let old = shared.patch().expect("a patch").zones[0].region;
+    click(
+        &ctx,
+        &mut panel,
+        &shared,
+        layout.key(sampler_panel::TrimKey::Mash).center(),
+    );
+    let request = panel.device_request.take().expect("MASH asks for a trim");
+    let Request::TrimZone { zone, region } = request else {
+        panic!("expected a trim request, got {request:?}");
+    };
+    assert_eq!(zone, 0);
+    assert_ne!(region, old, "MASH changes the region");
+    assert_eq!(
+        region,
+        region.clamped(96_000),
+        "the rolled region holds every invariant"
+    );
+    assert!(region.end - region.start >= 0.25 * 96_000.0 - 1.0);
+    assert!(region.start <= 0.5 * 96_000.0 + 1.0);
+}

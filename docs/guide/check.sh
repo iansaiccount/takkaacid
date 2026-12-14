@@ -178,7 +178,7 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             'A file longer than ten seconds is cut at ten' 'measured an octave low' \
             'IMPORTED PIANO - 1 ZONES, ROOTED A3, LOOPED' \
             'your own first, under `NEW PATCH FROM A SAMPLE`' 'rooted on that note' \
-            'EDIT' 'RENAME' 'AUTO' 'SNAP' 'RESET' 'a loop point you move is still a wave' \
+            'EDIT' 'RENAME' 'AUTO' 'SNAP' 'RESET' 'MASH' 'a loop point you move is still a wave' \
             'CANCEL' 'SAVE' 'PREVIEW' 'a song remembers which devices were muted' \
             'SUS START' 'SUS END' 'TIME' 'independent of the playback start and end' \
             'DELETE ZONE' 'DELETE PATCH' 'The map stays a gapless partition of the keyboard, and duplicate roots share one slot and one range.' \

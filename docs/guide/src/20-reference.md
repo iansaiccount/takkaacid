@@ -87,6 +87,7 @@ controller this round.
 | click `SNAP` | move the selected handle to the nearest rising zero crossing within a period |
 | click `LOOP` | turn the sustain loop on or off; turning it back on while the card is open restores the pair; the sustain handle keys work only while it is on, and the loop is independent of the playback start and end |
 | click `RESET` | restore the region the import recorded from the whole file |
+| click `MASH` | roll a random start, end and sustain loop across the recording, keeping a substantial span that begins in the body so the sample still sounds |
 | click `SAVE` | write the whole draft once — a renamed folder moves with its document — and keep the card open clean; lit while there are unsaved edits |
 | click `CANCEL` | discard the whole draft, remove any WAV staged by `+ ADD A ZONE`, restore the saved patch, and close the card |
 | type in `NOTE`, hold `PREVIEW` | play the typed note name or MIDI number through the published draft while held; releasing stops it. Enter in the field does the same while held and keeps focus |
@@ -211,7 +212,7 @@ changes), a wheel-scrollable `ZONES` list with a row per zone (range, root and l
 `low`/`high` `-`/`+` steppers and an `AUTO` per edge, `ROOT` and `LEVEL` with `-`/`+`, `NOTE` with a `PREVIEW` key (a note
 name or MIDI number played through the draft while `PREVIEW` or Enter is held), the selected zone's drawn wave with four
 handles, the handle keys `START` `END` `SUS START` `SUS END` and a `TIME` field in seconds, and `-` `+` `SNAP` `LOOP`
-`RESET` `CLOSE` (which discards the draft). Every edit is a draft until `SAVE`; `CANCEL`, `CLOSE`, `Escape` and a click
+`RESET` `MASH` `CLOSE` (which discards the draft). Every edit is a draft until `SAVE`; `CANCEL`, `CLOSE`, `Escape` and a click
 outside discard it, while a click inside the card does nothing. A factory patch has no pencil and no edit card. Edit card
 keys explain themselves on hover, and `EDIT`/`RENAME`/`CANCEL`/`SAVE`/`PREVIEW` name the card's own keys. A sampler's
 device card carries no `KIT` row.

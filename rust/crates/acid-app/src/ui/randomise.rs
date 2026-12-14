@@ -70,12 +70,12 @@ fn nearest_octave(pitch: Pitch, wanted: i8) -> i8 {
 }
 
 /// xorshift64: nothing to depend on, nothing to seed, and good enough to shuffle twelve pitch classes.
-struct Rng {
+pub(crate) struct Rng {
     state: u64,
 }
 
 impl Rng {
-    fn new(seed: u64) -> Self {
+    pub(crate) fn new(seed: u64) -> Self {
         // Zero is a fixed point of xorshift, so a zero seed would randomise nothing at all.
         Self {
             state: if seed == 0 {
@@ -93,7 +93,7 @@ impl Rng {
         self.state.wrapping_mul(0x2545_F491_4F6C_DD1D)
     }
 
-    fn below(&mut self, bound: u64) -> u64 {
+    pub(crate) fn below(&mut self, bound: u64) -> u64 {
         self.next() % bound.max(1)
     }
 }

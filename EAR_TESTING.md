@@ -475,6 +475,10 @@ ears settle:
     move that sustain edge only, leaving start and end where they were; a one-shot zone ignores the sustain keys until
     `LOOP` is on, and non-numeric `TIME` text must show a notice without moving anything. Move `SUS END` past the playback
     end to the end of the sample: the loop must keep sounding to the file end rather than being clamped between start and end.
+23. **Does MASH keep the sample sounding?** On a zone of yours, press `MASH` in the edit card a few times: each roll must set
+    a valid start, end and sustain loop inside the recording, with playback starting in the first half and at least a quarter
+    of the sample long, and the loop — when it is on — starting in the first half and at least an eighth long; play the note
+    each time and it must sound from the body rather than just the decay, and a click on `SAVE` keeps the rolled trim.
 
 
 ## Adding or changing a take

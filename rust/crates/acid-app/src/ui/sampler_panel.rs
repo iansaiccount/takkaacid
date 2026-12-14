@@ -23,6 +23,7 @@ use crate::state::{AudioStatus, SharedState};
 
 use super::{PanelState, knob, layout, row_perform, text, theme, tips, transport};
 
+use super::randomise::Rng;
 /// One control of one LFO, in the order the row draws them.
 ///
 /// A catalogue, with its order derived and every `match` over it written out: a fifth control would fail to compile in the two
@@ -207,17 +208,19 @@ pub enum TrimKey {
     Snap,
     Loop,
     Reset,
+    Mash,
     Close,
 }
 
 impl TrimKey {
     /// Every key, in the order the row draws them.
-    pub const ALL: [TrimKey; 6] = [
+    pub const ALL: [TrimKey; 7] = [
         TrimKey::Minus,
         TrimKey::Plus,
         TrimKey::Snap,
         TrimKey::Loop,
         TrimKey::Reset,
+        TrimKey::Mash,
         TrimKey::Close,
     ];
 
@@ -237,6 +240,7 @@ impl TrimKey {
             TrimKey::Snap => "SNAP",
             TrimKey::Loop => "LOOP",
             TrimKey::Reset => "RESET",
+            TrimKey::Mash => "MASH",
             TrimKey::Close => "CLOSE",
         }
     }
@@ -249,9 +253,49 @@ impl TrimKey {
             TrimKey::Snap => tips::Control::TrimSnap,
             TrimKey::Loop => tips::Control::TrimLoop,
             TrimKey::Reset => tips::Control::TrimReset,
+            TrimKey::Mash => tips::Control::TrimMash,
             TrimKey::Close => tips::Control::CardClose,
         }
     }
+}
+
+/// A random trim for the selected zone, seeded so tests can reproduce a roll.
+///
+/// The playback region always keeps at least a quarter of the file and begins in its first half, so a roll never lands
+/// on just the decaying tail; the sustain loop is rolled on or off, starts in the first half and keeps at least an eighth
+/// of the file when present.
+pub fn mashed_region(len: usize, seed: u64) -> Region {
+    if len == 0 {
+        return Region::whole(0);
+    }
+    let mut rng = Rng::new(seed);
+    let quarter = (len / 4).max(1);
+    let half = (len / 2).max(1);
+    let start_limit = half.min(len.saturating_sub(quarter));
+    let start = rng.below(start_limit as u64 + 1) as usize;
+    let end_min = (start + quarter).min(len);
+    let end_range = len.saturating_sub(end_min);
+    let end = (end_min + rng.below(end_range as u64 + 1) as usize).min(len);
+    let sustain = if rng.below(2) == 0 {
+        let min_loop = (len / 8).max(1);
+        let loop_start_limit = half.min(len.saturating_sub(min_loop));
+        let loop_start = rng.below(loop_start_limit as u64 + 1) as usize;
+        let loop_end_min = (loop_start + min_loop).min(len);
+        let loop_range = len.saturating_sub(loop_end_min);
+        let loop_end = (loop_end_min + rng.below(loop_range as u64 + 1) as usize).min(len);
+        (loop_start < loop_end).then_some(Loop {
+            start: loop_start as f32,
+            end: loop_end as f32,
+        })
+    } else {
+        None
+    };
+    Region {
+        start: start as f32,
+        end: end as f32,
+        sustain,
+    }
+    .clamped(len)
 }
 
 /// The patch edit card's own state: which patch it edits, the zone list scroll, the rename field, the selected trim
@@ -2056,6 +2100,7 @@ pub fn edit_card(
                     | TrimKey::Plus
                     | TrimKey::Snap
                     | TrimKey::Reset
+                    | TrimKey::Mash
                     | TrimKey::Close => false,
                 };
                 let response = transport::card_button(
@@ -2147,6 +2192,15 @@ pub fn edit_card(
                         };
                         edit.last_loop = reset.sustain;
                         Some(reset)
+                    }
+                    TrimKey::Mash => {
+                        let seed = std::time::SystemTime::now()
+                            .duration_since(std::time::UNIX_EPOCH)
+                            .map(|elapsed| elapsed.as_nanos() as u64)
+                            .unwrap_or(0);
+                        let next = mashed_region(len, seed);
+                        edit.last_loop = next.sustain;
+                        Some(next)
                     }
                     TrimKey::Close => {
                         close_requested = true;
