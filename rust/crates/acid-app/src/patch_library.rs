@@ -148,6 +148,31 @@ pub struct ImportedPatch {
     pub looped: bool,
 }
 
+/// The words an import's notice carries: `IMPORTED`/`ADDED TO`, the zone count, the measured note, and `LOOPED`/`ONE SHOT`
+/// read from the last zone's region.
+pub fn import_notice(imported: &ImportedPatch, into: bool) -> String {
+    let zones = imported.patch.zones.len();
+    let root = imported
+        .root_hz
+        .map(pitch::note_name)
+        .unwrap_or_else(|| "C3".to_string());
+    let tail = if imported
+        .patch
+        .zones
+        .last()
+        .is_some_and(|zone| zone.looped())
+    {
+        "LOOPED"
+    } else {
+        "ONE SHOT"
+    };
+    format!(
+        "{} {} - {zones} ZONES, ROOTED {root}, {tail}",
+        if into { "ADDED TO" } else { "IMPORTED" },
+        imported.name
+    )
+}
+
 /// The eight ways a patch's folder can be wrong — [`persist::KitError`]'s vocabulary, for the same reasons.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ImportError {

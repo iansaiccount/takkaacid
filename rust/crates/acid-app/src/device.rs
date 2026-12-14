@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 
+use acid_core::sampler::Region;
 use acid_core::timing::clamp_bpm;
 use arc_swap::ArcSwap;
 
@@ -406,7 +407,7 @@ pub enum RemoveError {
 ///
 /// The panel paints and asks; `main` owns the list and answers. A catalogue: `main`'s drain matches it in full, so a new
 /// request fails to compile where a decision is owed.
-#[derive(Clone, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Debug)]
 pub enum Request {
     /// Show this device on the panel.
     Select(usize),
@@ -455,6 +456,9 @@ pub enum Request {
     AddZoneToPatch,
     /// Delete a patch the player brought in, by name.
     DeletePatch(String),
+    /// Trim one zone of the playing patch: the start, end and sustain loop the card moved. `main` writes the document and
+    /// publishes the patch `set_region` answers.
+    TrimZone { zone: u8, region: Region },
 }
 
 /// A list of devices, the one the panel is showing, and what the other threads read.

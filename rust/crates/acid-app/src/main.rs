@@ -715,25 +715,7 @@ impl TakkaApp {
         };
         match done {
             Ok(done) => {
-                let zones = done.patch.zones.len();
-                let root = done
-                    .root_hz
-                    .map(acid_app::pitch::note_name)
-                    .unwrap_or_else(|| "C3".to_string());
-                let tail = if done.patch.zones.last().is_some_and(|zone| zone.looped()) {
-                    "LOOPED"
-                } else {
-                    "ONE SHOT"
-                };
-                let words = format!(
-                    "{} {} - {zones} ZONES, ROOTED {root}, {tail}",
-                    if into.is_some() {
-                        "ADDED TO"
-                    } else {
-                        "IMPORTED"
-                    },
-                    done.name
-                );
+                let words = acid_app::patch_library::import_notice(&done, into.is_some());
                 // The patch the import hands back is the one to play, from this frame: `ADD A ZONE` keeps the name, and the
                 // frame that resolves names would see the name it already has.
                 acid_app::sampler_patches::land_import(&self.rack.device().state, &done);
@@ -1299,6 +1281,29 @@ impl TakkaApp {
                 self.import_a_wav(playing.as_deref());
             }
             device::Request::DeletePatch(name) => self.delete_a_patch(&name),
+            device::Request::TrimZone { zone, region } => {
+                let state = self.rack.device().state.clone();
+                let Some(name) = state.patch().map(|patch| patch.name.clone()) else {
+                    return;
+                };
+                let Some(rate) = self.kit_rate else {
+                    return;
+                };
+                match acid_app::patch_library::set_region(
+                    &acid_app::persist::patches_dir(),
+                    &name,
+                    usize::from(zone),
+                    region,
+                    rate,
+                ) {
+                    Ok(patch) => {
+                        state.set_patch(patch);
+                        self.panel.dirty = true;
+                        self.notice(format!("trimmed {name}"));
+                    }
+                    Err(error) => self.notice(format!("{name} {error}")),
+                }
+            }
             device::Request::SetPatch(name) => {
                 let state = self.rack.device().state.clone();
                 state.set_want_patch(Some(name.clone()));

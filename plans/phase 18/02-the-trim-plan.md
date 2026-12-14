@@ -502,6 +502,16 @@ fn the_trim_card_fits_the_smallest_window() {
   `set_region` compiles the document once and swaps the clamped region into that compiled patch rather than calling a second
   compile after writing; cost if wrong a caller expecting `set_region` to avoid even the first WAV decode would need a
   published-patch parameter, which the plan's signature does not have.
+- **Task 5 — a trim reaches the machine.** `device::Request::TrimZone { zone: u8, region: Region }`; `main`'s arm
+  calls `set_region`, publishes the answered `Arc<Patch>` on the device's `SharedState`, marks the session dirty and says
+  `trimmed <NAME>` (an error says `<NAME> <error>`). `patch_library::import_notice` owns the import notice's words so `main`
+  and the test share them; `LOOPED`/`ONE SHOT` come from the last zone's `Zone::looped()`. New tests in `tests/mixer.rs`:
+  `a_trimmed_zone_reaches_the_machine` (set_region → publish, `Arc::ptr_eq`, request variant) and
+  `the_notice_still_says_looped_or_one_shot` (held tone → LOOPED, added → ADDED TO, pluck → ONE SHOT). Gates green.
+  Rulings: `Request` drops its `Eq` derive because `Region` carries `f32` and cannot be `Eq`; cost if wrong a caller using
+  `Request` as an `Eq` bound needs a custom comparison. `import_notice` moved the notice formatting from `main` into
+  `patch_library` so the test pins the words the player actually sees; cost if wrong a second place describes the import
+  notice.
 - **Rulings carried in from the design:** all three sections on a card with a drawn wave (the player's call); your own
   patches only; the import keeps the whole recording and records the region it used to bake; the seam is a 10 ms crossfade at
   the wrap, which is also the end fade.
