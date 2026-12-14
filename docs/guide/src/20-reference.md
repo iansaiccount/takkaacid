@@ -71,21 +71,27 @@ controller this round.
 | click a patch row | make that patch the machine's; the card closes, the six dials take its launch positions, and `VOLUME` and both LFOs stay |
 | click `NEW PATCH FROM A SAMPLE` | choose a file: it becomes a patch of your own, named after it, rooted at the note it is sounding |
 | click the pencil on a patch of yours | make it the playing patch and open its edit card, `EDIT <NAME>`; a factory patch is part of the app and has no pencil |
-| click `RENAME` | swap the title for the name field; Enter or clicking away commits, Escape cancels the field, a taken name lands beside as `(2)` |
+| click `RENAME` | swap the title for the name field; Enter or clicking elsewhere in the card folds the name into the draft, Escape cancels the field, a taken name lands beside as `(2)` |
 | click a row in `ZONES` | select that zone for the editor and write the same `ZONE` knob the face reads; the wheel scrolls the list |
-| click `+ ADD A ZONE` | choose a file to add to the patch playing, from the edit card — a WAV, an MP3 or a FLAC |
+| click `+ ADD A ZONE` | choose a file to add to the patch playing as a zone of the draft — a WAV, an MP3 or a FLAC; the WAV is staged in the folder until `SAVE` |
 | click `DELETE ZONE` twice | remove the selected zone from the patch document; its WAV stays in the folder |
-| click `DELETE PATCH` twice | delete the patch's folder and take it off the device that was playing it |
+| click `DELETE PATCH` twice | delete the patch's folder at once and take it off the device that was playing it; it does not wait for `SAVE` |
 | click `RANGE` low/high `-` / `+` | move that edge one key; `low` moves the previous zone's shared boundary, `high` this zone's |
 | click `AUTO` beside low or high | return that one edge to the geometric midpoint; the other edge's override stays |
 | click `ROOT` `-` / `+` | move the selected zone's root a semitone, keeping its measured cents |
 | click `LEVEL` `-` / `+` | move the selected zone's level five percent between 0 and 100% |
 | drag a handle | move the selected start, end, sustain start or sustain end; release commits one trim |
+| click `START` / `END` / `SUS START` / `SUS END` | select that trim handle (the selected one is lit; the sustain keys need `LOOP` on) |
+| type in `TIME`, press Enter or click away | move the selected handle to that time in seconds; invalid text is a notice |
 | click `-` / `+` | move the selected handle one period of the file's measured root |
 | click `SNAP` | move the selected handle to the nearest rising zero crossing within a period |
-| click `LOOP` | turn the sustain loop on or off; turning it back on while the card is open restores the pair |
+| click `LOOP` | turn the sustain loop on or off; turning it back on while the card is open restores the pair; the sustain handle keys work only while it is on, and the loop is independent of the playback start and end |
 | click `RESET` | restore the region the import recorded from the whole file |
-| click `CLOSE` | put the edit card away; `Escape` and a click outside do the same |
+| click `MASH` | roll a random start and end and may turn the sustain loop on or off, keeping a substantial span that begins in the body so the sample still sounds |
+| click `SAVE` | write the whole draft once — a renamed folder moves with its document — and keep the card open clean; lit while there are unsaved edits |
+| click `CANCEL` | discard the whole draft, remove any WAV staged by `+ ADD A ZONE`, restore the saved patch, and close the card |
+| type in `NOTE`, hold `PREVIEW` | play the typed note name or MIDI number through the published draft while held; releasing stops it. Enter in the field does the same while held and keeps focus |
+| click `CLOSE` | close the edit card and discard the draft; `Escape` and a click outside do the same, while a click on a non-control part of the card does nothing |
 | click the destination key | cycle that LFO's destination: `PITCH`, `CUTOFF`, `AMP`, `PAN` — the key prints the one it is on |
 | drag `RATE` | that LFO's speed |
 | click the shape key | cycle that LFO's shape: `SINE`, `TRI`, `SQR`, `SAW` — the key prints the one it is on |
@@ -95,7 +101,7 @@ controller this round.
 
 | Key | What it does |
 |---|---|
-| `A W S E D F T G Y H U J K` | play a chromatic scale; with `shift` or `STEP`, write the note to the selected step |
+| `A W S E D F T G Y H U J K` | play a chromatic scale, auditioning the published draft while an edit card is open and no field is focused; with `shift` or `STEP`, write the note to the selected step |
 | `h` | on a drum device, strike the selected voice — `HIT`'s key |
 | `l` / `b` / `p` | on a drum device, the low, band or high side of the selected voice's filter |
 | `Z` / `X` | octave down / up, two either way |
@@ -200,12 +206,16 @@ shared button is in the same place on either machine. A 303 leaves the band's to
 step row under them is the acid's, because a sampler plays the same `Pattern`, and the patch card is your own patches (each
 with a pencil at its right edge) above `NEW PATCH FROM A SAMPLE` and `SAMPLER`'s sixteen, the playing one lit, with `CLOSE`
 below; the card is as tall as the panel and shows a **window** of its list, which the wheel moves. Clicking a row picks the
-patch; clicking the pencil picks it and opens the edit card, `EDIT <NAME>`: `RENAME`, a wheel-scrollable `ZONES` list with a
-row per zone (range, root and level; clicking a row selects it and writes `ZONE`), `+ ADD A ZONE`, `DELETE ZONE` and
-`DELETE PATCH` (both deletes ask twice), `RANGE` with `low`/`high` `-`/`+` steppers and an `AUTO` per edge, `ROOT` and
-`LEVEL` with `-`/`+`, the selected zone's drawn wave with four handles, the readout, and `-` `+` `SNAP` `LOOP` `RESET`
-`CLOSE`. A factory patch has no pencil and no edit card. Edit card keys explain themselves on hover, and `EDIT`/`RENAME`
-name the card's own keys. A sampler's device card carries no `KIT` row.
+patch; clicking the pencil picks it and opens the edit card, `EDIT <NAME>`: `RENAME`, `CANCEL` and `SAVE` (lit while the draft has
+changes), a wheel-scrollable `ZONES` list with a row per zone (range, root and level; clicking a row selects it and writes `ZONE`),
+`+ ADD A ZONE`, `DELETE ZONE` and `DELETE PATCH` (both deletes ask twice; `DELETE PATCH` is immediate), `RANGE` with
+`low`/`high` `-`/`+` steppers and an `AUTO` per edge, `ROOT` and `LEVEL` with `-`/`+`, `NOTE` with a `PREVIEW` key (a note
+name or MIDI number played through the draft while `PREVIEW` or Enter is held), the selected zone's drawn wave with four
+handles, the handle keys `START` `END` `SUS START` `SUS END` and a `TIME` field in seconds, and `-` `+` `SNAP` `LOOP`
+`RESET` `MASH` `CLOSE` (which discards the draft). Every edit is a draft until `SAVE`; `CANCEL`, `CLOSE`, `Escape` and a click
+outside discard it, while a click inside the card does nothing. A factory patch has no pencil and no edit card. Edit card
+keys explain themselves on hover, and `EDIT`/`RENAME`/`CANCEL`/`SAVE`/`PREVIEW` name the card's own keys. A sampler's
+device card carries no `KIT` row.
 
 **The mixer**, which `MIX` or `Tab` swaps the knobs and the step keys for: a column per machine, then the master, then the effects
 band. A strip prints its machine's **name**, its **fader** and its **meter**, **`PAN`**, the four send knobs **`TRK1`**,

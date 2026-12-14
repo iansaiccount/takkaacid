@@ -221,7 +221,10 @@ catalogue! {
     SamplerLfoDepth => Tip { title: "LFO DEPTH", what: "How far this LFO moves its destination. Each destination has its own idea of all the way: an octave either side of the pitch, four octaves of cut-off, half the level or hard left to hard right.", shortcut: None },
     /// The edit card: the pencil on an owned patch row, its keys and the zone editor's doors.
     SamplerEdit => Tip { title: "EDIT", what: "Opens the edit card for this patch of yours: rename it, edit its zones' root, level and key range, and trim the selected zone on its wave.", shortcut: None },
-    SamplerRename => Tip { title: "RENAME", what: "Types a new name for this patch. Enter or clicking away lands it; a taken name gets a (2) beside it and the folder and document move together.", shortcut: None },
+    SamplerRename => Tip { title: "RENAME", what: "Types a new name for this patch. Enter or clicking elsewhere in the card folds it into the draft; a taken name lands beside it as (2). SAVE moves the folder and document together; clicking outside or closing throws a pending rename away.", shortcut: None },
+    SamplerSave => Tip { title: "SAVE PATCH", what: "Writes every edit in this card to the patch folder at once. SAVE is lit while the draft is dirty, and the card stays open clean.", shortcut: None },
+    SamplerCancel => Tip { title: "CANCEL EDIT", what: "Throws away every edit in this card, removes any sample added while drafting, and restores the patch as it was saved.", shortcut: None },
+    SamplerPreview => Tip { title: "PREVIEW", what: "Plays the note in the NOTE field through the published draft while held; Enter in the field does the same while held.", shortcut: None },
     SamplerAddZone => Tip { title: "ADD A ZONE", what: "Adds another recording to this patch as a new zone; the map re-lays from the roots and keeps any key split you set.", shortcut: None },
     SamplerDeleteZone => Tip { title: "DELETE ZONE", what: "Removes the selected zone from the patch document. Takes two clicks, because a delete has no undo; the WAV stays in the folder.", shortcut: None },
     SamplerDeletePatch => Tip { title: "DELETE PATCH", what: "Deletes this patch's folder and every file in it. Takes two clicks, because a delete has no undo.", shortcut: None },
@@ -241,6 +244,11 @@ catalogue! {
     TrimSnap => Tip { title: "SNAP", what: "Moves the selected handle to the nearest rising zero crossing within one period of the wave.", shortcut: None },
     TrimLoop => Tip { title: "LOOP", what: "Turns the sustain loop on or off. Turning it on again while the card is open restores the pair it had.", shortcut: None },
     TrimReset => Tip { title: "RESET", what: "Restores the region the import recorded for this whole file, discarding the trim.", shortcut: None },
+    TrimMash => Tip { title: "MASH", what: "Rolls a new random start, end and sustain loop across this recording, turning the loop on or off, and keeping a substantial span that begins in the body so the sample still sounds.", shortcut: None },
+    TrimStart => Tip { title: "TRIM START", what: "Selects the region's start handle; drag it on the wave, step it, or type its time in seconds.", shortcut: None },
+    TrimEnd => Tip { title: "TRIM END", what: "Selects the region's end handle; drag it on the wave, step it, or type its time in seconds.", shortcut: None },
+    TrimSustainStart => Tip { title: "SUSTAIN START", what: "Selects the sustain loop's start handle; drag it on the wave, step it, or type its time in seconds. Turn LOOP on first.", shortcut: None },
+    TrimSustainEnd => Tip { title: "SUSTAIN END", what: "Selects the sustain loop's end handle; drag it on the wave, step it, or type its time in seconds. Turn LOOP on first.", shortcut: None },
 }
 
 impl Control {
@@ -668,6 +676,27 @@ mod tests {
             cell.shortcut,
             Some("ctrl + 1..4: the same, from the keyboard"),
             "ctrl + 1..4 and the click are the same job; the drag has no key"
+        );
+    }
+    /// The RENAME tip follows the draft model: Enter/clicking away folds the name into the draft, and SAVE is what
+    /// moves the folder and document together.
+    #[test]
+    fn the_rename_tip_tells_the_draft_story() {
+        let rename = Control::SamplerRename.tip();
+        assert!(
+            rename.what.contains("draft"),
+            "the tip names the draft: {}",
+            rename.what
+        );
+        assert!(
+            rename.what.contains("SAVE"),
+            "the tip says SAVE moves the folder: {}",
+            rename.what
+        );
+        assert!(
+            !rename.what.contains("clicking away lands it"),
+            "clicking away no longer lands the rename: {}",
+            rename.what
         );
     }
 }

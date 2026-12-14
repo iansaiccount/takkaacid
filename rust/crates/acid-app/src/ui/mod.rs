@@ -237,6 +237,10 @@ pub struct PanelState {
     pub sampler_refresh: bool,
     /// The edit card: the patch it edits, its zone-list scroll, rename field, trim handle/preview and delete armings.
     pub sampler_edit: Option<sampler_panel::EditState>,
+    /// The held preview note's pitch and the device number whose card started it.
+    pub preview_note: Option<(u8, usize)>,
+    /// A preview release aimed at a device no longer on the panel, waiting for `main` to apply on the rack.
+    pub pending_preview_release: Option<(usize, u8)>,
     /// The device whose editor the flat fields currently hold, by its number — the identity that does not move when a
     /// device before it is removed. `None` until the first frame shows one.
     pub focused: Option<usize>,
@@ -339,6 +343,8 @@ impl Default for PanelState {
             sampler_card: false,
             sampler_card_scroll: 0,
             sampler_edit: None,
+            preview_note: None,
+            pending_preview_release: None,
             sampler_patches: Vec::new(),
             sampler_refresh: false,
             focused: None,
@@ -395,8 +401,16 @@ impl PanelState {
     ///
     /// Every path that *opens* a card calls this and then sets its own flag, so a card added later cannot be forgotten by
     /// four callers that each list the others by hand — which is what the kit browser was, and what made Escape give up a
-    /// card nobody could see.
+    /// card nobody could see. Closing an open edit card here also asks `main` to cancel the draft it belonged to;
+    /// [`PanelState::open_edit_card`] is the one opener that replaces it with a fresh draft instead.
     pub fn put_cards_away(&mut self) {
+        if self.dismiss_cards() {
+            self.device_request = Some(crate::device::Request::CancelPatch);
+        }
+    }
+
+    /// Close every card, answering whether an open edit card was among them.
+    fn dismiss_cards(&mut self) -> bool {
         self.device_card = device_card::Card::default();
         self.device_picker.open = false;
         self.effect_picker = None;
@@ -406,7 +420,9 @@ impl PanelState {
         self.songs.card = None;
         kits::close(self);
         self.sampler_card = false;
+        let had_edit_card = self.sampler_edit.is_some();
         self.close_edit_card();
+        had_edit_card
     }
 
     /// Put the device card away, mirror and all: its name, its route and its arming are readings of one device, and none of
@@ -444,13 +460,79 @@ impl PanelState {
 
     /// Open the edit card for `name`, putting every other card away and starting from a fresh edit state.
     pub fn open_edit_card(&mut self, name: &str) {
-        self.put_cards_away();
-        self.sampler_edit = Some(sampler_panel::EditState::open(name));
+        self.dismiss_cards();
+        let device = self
+            .strip
+            .cells
+            .get(
+                self.strip
+                    .selected
+                    .min(self.strip.cells.len().saturating_sub(1)),
+            )
+            .map_or(0, |cell| cell.number);
+        self.sampler_edit = Some(sampler_panel::EditState::open(name, device));
     }
 
     /// Close the edit card and forget what it was showing.
     pub fn close_edit_card(&mut self) {
         self.sampler_edit = None;
+    }
+    /// The stable number of the device currently on the panel, if the strip has been filled.
+    fn selected_device_number(&self) -> Option<usize> {
+        self.strip
+            .cells
+            .get(
+                self.strip
+                    .selected
+                    .min(self.strip.cells.len().saturating_sub(1)),
+            )
+            .map(|cell| cell.number)
+    }
+
+    /// Play a typed note through the selected device's published patch while the preview is held. Invalid text is a
+    /// notice and plays nothing.
+    pub fn play_preview(&mut self, shared: &SharedState, text: &str) {
+        let Some(midi) = crate::pitch::parse_note(text) else {
+            self.notify("that is not a note name");
+            return;
+        };
+        let device = self
+            .sampler_edit
+            .as_ref()
+            .map(|edit| edit.device)
+            .or_else(|| self.selected_device_number())
+            .unwrap_or(0);
+        if self.preview_note == Some((midi, device)) {
+            return;
+        }
+        self.release_preview(shared);
+        shared.notes.press(midi);
+        self.preview_note = Some((midi, device));
+    }
+
+    /// Release a held preview note on the device it started on; if another device is now on the panel, leave the
+    /// release for `main`, which owns the rack and can reach the old device's note set.
+    pub fn release_preview(&mut self, shared: &SharedState) {
+        let Some((midi, device)) = self.preview_note.take() else {
+            return;
+        };
+        if self.selected_device_number() == Some(device) {
+            shared.notes.release(midi);
+        } else {
+            self.pending_preview_release = Some((device, midi));
+        }
+    }
+
+    /// The release of a preview note whose device left the panel, for `main` to apply on the rack.
+    pub fn take_preview_release(&mut self) -> Option<(usize, u8)> {
+        self.pending_preview_release.take()
+    }
+
+    /// Release a held preview note when the edit card has closed.
+    pub fn tick_preview(&mut self, shared: &SharedState) {
+        if self.sampler_edit.is_none() {
+            self.release_preview(shared);
+        }
     }
 
     /// The notice still worth showing at `now`, if any.
@@ -1226,6 +1308,12 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
             sampler_panel::EditAnswer::Trim { zone, region } => {
                 state.device_request = Some(crate::device::Request::TrimZone { zone, region });
             }
+            sampler_panel::EditAnswer::SavePatch => {
+                state.device_request = Some(crate::device::Request::SavePatch);
+            }
+            sampler_panel::EditAnswer::CancelPatch => {
+                state.device_request = Some(crate::device::Request::CancelPatch);
+            }
         }
     }
     // The sidechain card stands over the same band and answers a row: like the picker, it is painted after everything else, and it is
@@ -1238,6 +1326,7 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
         slot.set_sidechain(source);
         state.dirty = true;
     }
+    state.tick_preview(shared);
 }
 
 /// The computer keyboard writes the same note set a MIDI keyboard writes, so both play through one machine.

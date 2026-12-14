@@ -140,6 +140,10 @@ pub struct SavedDevice {
     /// machine a version-20 build could not have had.
     #[serde(default)]
     pub sampler: SavedSampler,
+    /// Whether the player muted this machine. Appended after `sampler`, and absent in a version-22 file, which reads as
+    /// `false`: a song written before mute was saved opens with every machine audible.
+    #[serde(default)]
+    pub muted: bool,
 }
 
 /// A sampler's own half of a document.
@@ -564,10 +568,15 @@ impl SavedDevice {
             mix: Mix::default(),
             // A version-11 file predates the sampler too, so its half is the default: no patch named, `ZONE` at zero.
             sampler: SavedSampler::default(),
+            // A version-11 file predates the mute field too, and an absent bool is false.
+            muted: false,
         }
     }
 }
 
+/// **23** added `SavedDevice::muted` — each machine's mute. The field is appended and defaults to `false`, so a
+/// version-22 song opens with every device unmuted. Rack documents write and read it `false` (a recall still starts
+/// every machine unmuted), while songs and the session keep it.
 /// The save-file format this build writes. A file without the field is version 0 and is upgraded on load.
 ///
 /// **22** moved a player's zones out of the document and into the patch's own folder under `<data>/patches`: a session
@@ -578,7 +587,7 @@ impl SavedDevice {
 /// other device exactly as it was. **20** added a slot's key tap (`SavedSlot::key_pre`): a version-19 document has one tap,
 /// the post-fader one, and an absent field opens there. **19** added the sidechain's source; **18** the routing; **17**
 /// `sends_pre` (with `verb_pre` still read as its alias).
-pub const SAVE_VERSION: u32 = 22;
+pub const SAVE_VERSION: u32 = 23;
 
 /// Everything that survives a restart.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -881,6 +890,8 @@ fn apply_device(saved: &SavedDevice, shared: &SharedState) {
     // The sampler's half: the patch it is meant to play (a name, resolved where the rate is known), its `ZONE` and both LFOs.
     // A machine of another kind reads none of them, and the defaults are what it gets.
     apply_sampler(&saved.sampler, shared);
+    // A song and the session carry each machine's mute; a rack recall cleared it to false in `into_saved` before this pour.
+    shared.set_mute(saved.muted);
     // The console's positions last: one strip's pan, sends and reverb, written into the same atomics the mixer reads.
     apply_mix(&saved.mix, shared);
 }
@@ -1031,6 +1042,7 @@ pub fn saved_device_from(device: &Device) -> SavedDevice {
         mix: mix_from(&device.state),
         // A sampler's four facts. On a machine of another kind they are the defaults, which is what its kind never reads.
         sampler: saved_sampler(&device.state),
+        muted: device.state.is_muted(),
     }
 }
 
@@ -1866,7 +1878,15 @@ impl RackDocument {
         let saved = rack_to_saved(rack);
         Self {
             version: SAVE_VERSION,
-            devices: saved.devices,
+            // Rack recall's pinned rule is that nothing is muted: a rack document writes the field false.
+            devices: saved
+                .devices
+                .into_iter()
+                .map(|mut device| {
+                    device.muted = false;
+                    device
+                })
+                .collect(),
             global: saved.global,
         }
     }
@@ -1875,7 +1895,14 @@ impl RackDocument {
     /// left in it is nobody's — `Rack::replace_devices_from` does not read it.
     pub fn into_saved(&self) -> SavedState {
         let mut state = SavedState {
-            devices: self.devices.clone(),
+            // A rack recall starts every machine unmuted, so the field is cleared before `sanitize` and the pour.
+            devices: {
+                let mut devices = self.devices.clone();
+                for device in &mut devices {
+                    device.muted = false;
+                }
+                devices
+            },
             // The rack's mix travels with it: a load that forgot the master would reopen every rack at unity.
             global: self.global,
             ..SavedState::default()

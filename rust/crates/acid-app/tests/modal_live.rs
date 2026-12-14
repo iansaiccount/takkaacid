@@ -199,9 +199,15 @@ fn every_card_dismisses_on_a_click_outside_the_panel() {
             !still_up,
             "the {name} card must close from outside: {still_up:?}"
         );
+        let asked = match name {
+            "device" => panel.device_request == Some(acid_app::device::Request::Close),
+            "edit" => panel.device_request == Some(acid_app::device::Request::CancelPatch),
+            _ => panel.device_request.is_none(),
+        };
         assert!(
-            panel.device_request.is_none() || name == "device",
-            "a click meant for the {name} card must not also reach a device"
+            asked,
+            "a click meant for the {name} card must ask only its own dismissal: {:?}",
+            panel.device_request
         );
     }
 }

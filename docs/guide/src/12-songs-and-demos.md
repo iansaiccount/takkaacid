@@ -118,6 +118,9 @@ Two things each machine still forgets: its `REVERSE` direction and its own trans
 restart brings every device back running forwards and in tune. A kit's *folder* is written beside the file, so an edited kit
 comes back with the machine that plays it.
 
+In short, **a song remembers which devices were muted** — every device's mute state is saved with the song and restored on
+load, so it reopens with the same machines silent. A rack recall still starts every machine unmuted.
+
 ## What a save does to a name
 
 This is the part worth reading twice, because it is where work is kept or lost. **Saving is manual by default** — the

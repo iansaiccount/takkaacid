@@ -170,3 +170,46 @@ fn a_sustain_loop_stays_inside_its_own_span() {
         "the loop should follow its own span at 220 Hz, measured {hz}"
     );
 }
+
+#[test]
+fn a_loop_starting_at_the_playback_end_sustains_to_the_file_end() {
+    // The first fifth is 220 Hz and the rest 440 Hz: the loop from the playback end to the file end plays the 440 Hz tail.
+    let mut samples: Vec<f32> = (0..(SR * 0.2) as usize)
+        .map(|i| (core::f32::consts::TAU * 220.0 * i as f32 / SR).sin() * 0.5)
+        .collect();
+    samples.extend(
+        (0..(SR * 0.8) as usize)
+            .map(|i| (core::f32::consts::TAU * 440.0 * i as f32 / SR).sin() * 0.5),
+    );
+    let len = samples.len();
+    let raw = Region {
+        start: 0.0,
+        end: SR * 0.2,
+        sustain: Some(Loop {
+            start: SR * 0.2,
+            end: len as f32,
+        }),
+    };
+    let region = raw.clamped(len);
+    assert_eq!(
+        region.sustain, raw.sustain,
+        "the loop starting at the playback end survives clamping"
+    );
+    let mut voice = Voice::sample(SR, Arc::from(samples), 220.0, region);
+    open_the_filter(&mut voice);
+    voice.note_on(220.0, false);
+
+    let mut buf = vec![0.0f32; (SR * 2.0) as usize];
+    voice.render(&mut buf);
+    let late = &buf[(SR * 1.5) as usize..];
+    assert!(
+        rms(late) > 0.01,
+        "a loop to the file end keeps sounding past the playback end: rms {:.5}",
+        rms(late)
+    );
+    let hz = dominant_hz(late, SR);
+    assert!(
+        (hz - 440.0).abs() < 25.0,
+        "the loop plays the file tail at 440 Hz, measured {hz}"
+    );
+}

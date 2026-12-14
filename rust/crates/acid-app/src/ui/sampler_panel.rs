@@ -23,6 +23,7 @@ use crate::state::{AudioStatus, SharedState};
 
 use super::{PanelState, knob, layout, row_perform, text, theme, tips, transport};
 
+use super::randomise::Rng;
 /// One control of one LFO, in the order the row draws them.
 ///
 /// A catalogue, with its order derived and every `match` over it written out: a fifth control would fail to compile in the two
@@ -177,6 +178,26 @@ impl Handle {
         }
         region
     }
+
+    /// The word on this handle's selection key.
+    pub fn label(self) -> &'static str {
+        match self {
+            Handle::Start => "START",
+            Handle::End => "END",
+            Handle::SustainStart => "SUS START",
+            Handle::SustainEnd => "SUS END",
+        }
+    }
+
+    /// The selection key's hover help.
+    pub fn tip(self) -> tips::Control {
+        match self {
+            Handle::Start => tips::Control::TrimStart,
+            Handle::End => tips::Control::TrimEnd,
+            Handle::SustainStart => tips::Control::TrimSustainStart,
+            Handle::SustainEnd => tips::Control::TrimSustainEnd,
+        }
+    }
 }
 
 /// One of the edit card's keys.
@@ -187,17 +208,19 @@ pub enum TrimKey {
     Snap,
     Loop,
     Reset,
+    Mash,
     Close,
 }
 
 impl TrimKey {
     /// Every key, in the order the row draws them.
-    pub const ALL: [TrimKey; 6] = [
+    pub const ALL: [TrimKey; 7] = [
         TrimKey::Minus,
         TrimKey::Plus,
         TrimKey::Snap,
         TrimKey::Loop,
         TrimKey::Reset,
+        TrimKey::Mash,
         TrimKey::Close,
     ];
 
@@ -217,6 +240,7 @@ impl TrimKey {
             TrimKey::Snap => "SNAP",
             TrimKey::Loop => "LOOP",
             TrimKey::Reset => "RESET",
+            TrimKey::Mash => "MASH",
             TrimKey::Close => "CLOSE",
         }
     }
@@ -229,9 +253,49 @@ impl TrimKey {
             TrimKey::Snap => tips::Control::TrimSnap,
             TrimKey::Loop => tips::Control::TrimLoop,
             TrimKey::Reset => tips::Control::TrimReset,
+            TrimKey::Mash => tips::Control::TrimMash,
             TrimKey::Close => tips::Control::CardClose,
         }
     }
+}
+
+/// A random trim for the selected zone, seeded so tests can reproduce a roll.
+///
+/// The playback region always keeps at least a quarter of the file and begins in its first half, so a roll never lands
+/// on just the decaying tail; the sustain loop is rolled on or off, starts in the first half and keeps at least an eighth
+/// of the file when present.
+pub fn mashed_region(len: usize, seed: u64) -> Region {
+    if len == 0 {
+        return Region::whole(0);
+    }
+    let mut rng = Rng::new(seed);
+    let quarter = (len / 4).max(1);
+    let half = (len / 2).max(1);
+    let start_limit = half.saturating_sub(1).min(len.saturating_sub(quarter));
+    let start = rng.below(start_limit as u64 + 1) as usize;
+    let end_min = (start + quarter).min(len);
+    let end_range = len.saturating_sub(end_min);
+    let end = (end_min + rng.below(end_range as u64 + 1) as usize).min(len);
+    let sustain = if rng.below(2) == 0 {
+        let min_loop = (len / 8).max(1);
+        let loop_start_limit = half.saturating_sub(1).min(len.saturating_sub(min_loop));
+        let loop_start = rng.below(loop_start_limit as u64 + 1) as usize;
+        let loop_end_min = (loop_start + min_loop).min(len);
+        let loop_range = len.saturating_sub(loop_end_min);
+        let loop_end = (loop_end_min + rng.below(loop_range as u64 + 1) as usize).min(len);
+        (loop_start < loop_end).then_some(Loop {
+            start: loop_start as f32,
+            end: loop_end as f32,
+        })
+    } else {
+        None
+    };
+    Region {
+        start: start as f32,
+        end: end as f32,
+        sustain,
+    }
+    .clamped(len)
 }
 
 /// The patch edit card's own state: which patch it edits, the zone list scroll, the rename field, the selected trim
@@ -240,6 +304,8 @@ impl TrimKey {
 pub struct EditState {
     /// The patch name this card was opened for. The card closes itself when the published patch no longer matches.
     pub patch: String,
+    /// The stable number of the device this card was opened for; selecting another device closes the card.
+    pub device: usize,
     /// First visible row of the zone list window.
     pub scroll: usize,
     /// The rename field while it is being typed into; `None` shows the `EDIT <name>` title.
@@ -260,13 +326,34 @@ pub struct EditState {
     pub delete_zone_armed: bool,
     /// Whether `DELETE PATCH` has been pressed once.
     pub delete_patch_armed: bool,
+    /// Whether the draft has edits not yet written by `SAVE`.
+    pub dirty: bool,
+    /// The NOTE field's text: a note name or MIDI number, parsed on `PREVIEW` or Enter.
+    pub preview_note: String,
+    /// The selected handle's time in seconds while the TIME field is being typed into.
+    pub trim_time: String,
+    /// Whether the TIME field is owned by the player's typing rather than refreshed from the region.
+    pub trim_editing: bool,
+    /// The handle the TIME field edits while focused.
+    pub trim_handle: Handle,
+    /// Whether the NOTE field should re-take focus next frame after Enter previews in place.
+    pub note_focus: bool,
+    /// Whether Enter in the NOTE field is holding a preview.
+    pub enter_preview: bool,
+    /// Whether the PREVIEW key was held down last frame.
+    pub button_preview: bool,
+    /// The TIME field's text when it was focused, so leaving it untouched commits nothing.
+    pub trim_baseline: String,
+    /// A click the card could not answer in the frame a TIME edit committed; it goes out next frame.
+    pub deferred: Option<EditAnswer>,
 }
 
 impl EditState {
     /// A freshly opened edit card on `name`, with nothing armed and no preview.
-    pub fn open(name: &str) -> Self {
+    pub fn open(name: &str, device: usize) -> Self {
         Self {
             patch: name.to_string(),
+            device,
             scroll: 0,
             renaming: None,
             rename_focus: false,
@@ -277,6 +364,16 @@ impl EditState {
             rate: None,
             delete_zone_armed: false,
             delete_patch_armed: false,
+            dirty: false,
+            preview_note: "C3".to_string(),
+            trim_time: String::new(),
+            trim_editing: false,
+            trim_handle: Handle::Start,
+            note_focus: false,
+            enter_preview: false,
+            button_preview: false,
+            trim_baseline: String::new(),
+            deferred: None,
         }
     }
 }
@@ -295,6 +392,10 @@ const CAPTION: f32 = 14.0;
 const STEP_GAP: f32 = 2.0;
 const STEP_KEY: f32 = 26.0;
 const AUTO_KEY: f32 = 48.0;
+const NOTE_CAPTION: f32 = 44.0;
+const NOTE_FIELD: f32 = 140.0;
+const TIME_FIELD: f32 = 110.0;
+const TIME_CAPTION: f32 = 36.0;
 
 /// The edit card's geometry: the card, title/rename row, zone window, zone/range/root/level keys, wave, readout and trim
 /// keys. One layout function, so the face and the fit tests read the same arithmetic.
@@ -304,6 +405,10 @@ pub struct EditLayout {
     pub title: Rect,
     /// The `RENAME` key at the right of the title row.
     pub rename: Rect,
+    /// The `CANCEL` key beside `RENAME`.
+    pub cancel: Rect,
+    /// The `SAVE` key at the right of the title row; lit while the draft is dirty.
+    pub save: Rect,
     /// The rename text field that replaces the title row while typing.
     pub rename_field: Rect,
     pub zone_window: Rect,
@@ -325,8 +430,15 @@ pub struct EditLayout {
     pub level_value: Rect,
     pub level_minus: Rect,
     pub level_plus: Rect,
+    /// The NOTE field's text rect, between the zone controls and the wave.
+    pub note_field: Rect,
+    /// The `PREVIEW` key beside the NOTE field.
+    pub preview: Rect,
     pub wave: Rect,
-    pub readout: Rect,
+    /// The four handle-selection keys in `Handle::ALL` order, in the trim row below the wave.
+    handle_keys: [Rect; Handle::ALL.len()],
+    /// The editable seconds field for the selected handle.
+    pub time_field: Rect,
     zone_rows: [Rect; ZONE_ROWS],
     keys: [Rect; TrimKey::ALL.len()],
 }
@@ -340,6 +452,16 @@ impl EditLayout {
     /// Every trim key's rect, in `TrimKey::ALL` order.
     pub fn key_rects(&self) -> impl Iterator<Item = Rect> + '_ {
         self.keys.iter().copied()
+    }
+
+    /// One handle-selection key's rect.
+    pub fn handle_key(&self, handle: Handle) -> Rect {
+        self.handle_keys[handle.index()]
+    }
+
+    /// Every handle-selection key's rect, in `Handle::ALL` order.
+    pub fn handle_key_rects(&self) -> impl Iterator<Item = Rect> + '_ {
+        self.handle_keys.iter().copied()
     }
 
     /// One visible zone-list row slot, if it exists.
@@ -392,12 +514,17 @@ pub fn edit_layout(panel: Rect, s: f32) -> EditLayout {
     let row = ROW * s;
     let top = area.top() + PADDING * s;
     let title_h = TITLE * s;
-    let rename_w = (84.0 * s).min(width * 0.35).max(1.0);
-    let rename = Rect::from_min_size(
-        egui::pos2(right - rename_w, top),
-        egui::vec2(rename_w, title_h),
+    let key_w = (72.0 * s).min((width - gap * 2.0) / 4.0).max(1.0);
+    let save = Rect::from_min_size(egui::pos2(right - key_w, top), egui::vec2(key_w, title_h));
+    let cancel = Rect::from_min_size(
+        egui::pos2(save.left() - gap - key_w, top),
+        egui::vec2(key_w, title_h),
     );
-    let title_w = (right - rename_w - gap - left).max(1.0);
+    let rename = Rect::from_min_size(
+        egui::pos2(cancel.left() - gap - key_w, top),
+        egui::vec2(key_w, title_h),
+    );
+    let title_w = (rename.left() - gap - left).max(1.0);
     let title = Rect::from_min_size(egui::pos2(left, top), egui::vec2(title_w, title_h));
     let rename_field = Rect::from_min_size(egui::pos2(left, top), egui::vec2(width, title_h));
     let mut y = top + title_h + gap;
@@ -487,6 +614,20 @@ pub fn edit_layout(panel: Rect, s: f32) -> EditLayout {
         egui::vec2(step_w, row),
     );
     y += row + gap;
+    let preview_w = (96.0 * s).min(width * 0.32).max(1.0);
+    let note_label_w = (NOTE_CAPTION * s).min(width * 0.2).max(1.0);
+    let note_field = Rect::from_min_size(
+        egui::pos2(left + note_label_w, y),
+        egui::vec2(
+            (NOTE_FIELD * s).min((width - note_label_w - gap - preview_w).max(1.0)),
+            row,
+        ),
+    );
+    let preview = Rect::from_min_size(
+        egui::pos2(note_field.right() + gap, y),
+        egui::vec2(preview_w, row),
+    );
+    y += row + gap;
 
     let keys_y = area.bottom() - PADDING * s - row;
     let readout_y = keys_y - gap - row;
@@ -494,7 +635,26 @@ pub fn edit_layout(panel: Rect, s: f32) -> EditLayout {
         egui::pos2(left, y),
         egui::pos2(right, (readout_y - gap).max(y + 1.0)),
     );
-    let readout = Rect::from_min_size(egui::pos2(left, readout_y), egui::vec2(width, row));
+    let trim_row = Rect::from_min_size(egui::pos2(left, readout_y), egui::vec2(width, row));
+    let time_w = (TIME_FIELD * s).min(width * 0.28).max(1.0);
+    let time_caption_w = (TIME_CAPTION * s).min(width * 0.12).max(1.0);
+    let time_field = Rect::from_min_size(
+        egui::pos2(trim_row.right() - time_w, readout_y),
+        egui::vec2(time_w, row),
+    );
+    let keys_w = (time_field.left() - gap - time_caption_w - gap - trim_row.left()).max(1.0);
+    let handle_gap = STEP_GAP * s;
+    let handle_count = Handle::ALL.len() as f32;
+    let handle_w = ((keys_w - handle_gap * (handle_count - 1.0)) / handle_count).max(1.0);
+    let handle_keys = std::array::from_fn(|slot| {
+        Rect::from_min_size(
+            egui::pos2(
+                trim_row.left() + slot as f32 * (handle_w + handle_gap),
+                readout_y,
+            ),
+            egui::vec2(handle_w, row),
+        )
+    });
     let count = TrimKey::ALL.len() as f32;
     let key_width = ((width - gap * (count - 1.0)) / count).max(1.0);
     let keys = std::array::from_fn(|slot| {
@@ -507,6 +667,8 @@ pub fn edit_layout(panel: Rect, s: f32) -> EditLayout {
         area,
         title,
         rename,
+        cancel,
+        save,
         rename_field,
         zone_window,
         zone_caption,
@@ -527,8 +689,11 @@ pub fn edit_layout(panel: Rect, s: f32) -> EditLayout {
         level_value,
         level_minus,
         level_plus,
+        note_field,
+        preview,
         wave,
-        readout,
+        handle_keys,
+        time_field,
         zone_rows,
         keys,
     }
@@ -904,6 +1069,10 @@ pub enum EditAnswer {
         zone: u8,
         region: Region,
     },
+    /// SAVE writes the draft once and keeps the card open clean.
+    SavePatch,
+    /// CANCEL dismisses the card and asks main to discard the draft.
+    CancelPatch,
 }
 
 /// The visible rows and the card's `CLOSE` key.
@@ -1147,23 +1316,45 @@ pub fn edit_card(
     s: f32,
 ) -> Option<EditAnswer> {
     let open_name = state.sampler_edit.as_ref().map(|edit| edit.patch.clone())?;
+    let device = state.sampler_edit.as_ref().expect("checked above").device;
+    let selected_number = state
+        .strip
+        .cells
+        .get(
+            state
+                .strip
+                .selected
+                .min(state.strip.cells.len().saturating_sub(1)),
+        )
+        .map(|cell| cell.number);
     let Some(patch) = shared.patch() else {
         state.close_edit_card();
-        return None;
+        return Some(EditAnswer::CancelPatch);
     };
     if state.showing_kind() != crate::device::DeviceKind::Sampler
         || patch.name != open_name
         || sampler_patches::ships(&patch.name)
+        || selected_number != Some(device)
     {
         state.close_edit_card();
-        return None;
+        return Some(EditAnswer::CancelPatch);
     }
     let layout = edit_layout(panel, s);
     let p = &theme::BLACK;
     let shield = super::modal::shield(ui, ui.max_rect(), "sampler-edit-shield");
+    // A click on the card's non-control surface is the card's, not the shield's; later controls still win their own
+    // clicks because they are registered after this one.
+    let _card_surface = ui.interact(
+        layout.area,
+        ui.scope_id().with("sampler-edit-card-surface"),
+        egui::Sense::click(),
+    );
     let tooltips = state.tooltips;
     let mut answer = None;
     let mut close_requested = false;
+    let mut notice: Option<String> = None;
+    let mut preview_start: Option<String> = None;
+    let mut preview_release = false;
     let zone_count = patch.zones.len();
     let selected = if zone_count == 0 {
         None
@@ -1178,6 +1369,7 @@ pub fn edit_card(
                 edit.preview = None;
                 edit.last_loop = None;
                 edit.delete_zone_armed = false;
+                edit.trim_editing = false;
             }
         } else {
             edit.delete_zone_armed = false;
@@ -1255,6 +1447,19 @@ pub fn edit_card(
             if rename.clicked() {
                 edit.renaming = Some(edit.patch.clone());
                 edit.rename_focus = true;
+            }
+            let cancel =
+                transport::card_button(ui, "sampler-edit-cancel", layout.cancel, "CANCEL", false);
+            tips::hover(&cancel, tooltips, tips::Control::SamplerCancel);
+            if cancel.clicked() {
+                answer = Some(EditAnswer::CancelPatch);
+                close_requested = true;
+            }
+            let save =
+                transport::card_button(ui, "sampler-edit-save", layout.save, "SAVE", edit.dirty);
+            tips::hover(&save, tooltips, tips::Control::SamplerSave);
+            if save.clicked() {
+                answer = Some(EditAnswer::SavePatch);
             }
         }
 
@@ -1605,6 +1810,66 @@ pub fn edit_card(
             }
         }
 
+        {
+            let painter = ui.painter();
+            painter.text(
+                egui::pos2(
+                    layout.note_field.left() - 6.0 * s,
+                    layout.note_field.center().y,
+                ),
+                egui::Align2::RIGHT_CENTER,
+                "NOTE",
+                theme::legend(10.0 * s),
+                p.silkscreen,
+            );
+            painter.rect_filled(layout.note_field, 3.0 * s, p.well);
+            painter.rect_stroke(
+                layout.note_field,
+                3.0 * s,
+                p.silkscreen_stroke(s),
+                egui::StrokeKind::Inside,
+            );
+        }
+        let note_id = ui.scope_id().with("sampler-edit-note-field");
+        let note_field = ui.put(
+            layout.note_field,
+            egui::TextEdit::singleline(&mut edit.preview_note)
+                .id(note_id)
+                .hint_text("C3")
+                .frame(egui::Frame::NONE)
+                .text_color(p.text)
+                .align(egui::Align2::LEFT_CENTER)
+                .font(theme::legend(12.0 * s))
+                .margin(egui::Margin::symmetric(6, 2))
+                .desired_width(layout.note_field.width()),
+        );
+        if edit.note_focus && !note_field.has_focus() {
+            note_field.request_focus();
+            edit.note_focus = false;
+        }
+        let enter_pressed = ui.input(|input| input.key_pressed(eframe::egui::Key::Enter));
+        let enter_down = ui.input(|input| input.key_down(eframe::egui::Key::Enter));
+        if enter_pressed && (note_field.has_focus() || note_field.lost_focus()) {
+            edit.enter_preview = true;
+            edit.note_focus = true;
+            preview_start = Some(edit.preview_note.clone());
+        }
+        if edit.enter_preview && !enter_down {
+            edit.enter_preview = false;
+            preview_release = true;
+        }
+        let preview =
+            transport::card_button(ui, "sampler-edit-preview", layout.preview, "PREVIEW", false);
+        tips::hover(&preview, tooltips, tips::Control::SamplerPreview);
+        let preview_down = preview.is_pointer_button_down_on();
+        if preview_down && !edit.button_preview {
+            edit.button_preview = true;
+            preview_start = Some(edit.preview_note.clone());
+        } else if !preview_down && edit.button_preview {
+            edit.button_preview = false;
+            preview_release = true;
+        }
+
         if let Some(selected) = selected {
             let zone = &patch.zones[selected];
             let zone_u8 = selected as u8;
@@ -1683,7 +1948,7 @@ pub fn edit_card(
                 }
             }
 
-            let display = edit.preview.unwrap_or(zone.region);
+            let mut display = edit.preview.unwrap_or(zone.region);
             {
                 let painter = ui.painter();
                 painter.rect_filled(layout.wave, 2.0 * s, p.well);
@@ -1741,59 +2006,90 @@ pub fn edit_card(
                     ));
                 }
 
-                let font = theme::legend(10.0 * s);
-                let sustain_text = match display.sustain {
-                    Some(sustain) => format!(
-                        "sustain {:.3} - {:.3} s",
-                        sustain.start / rate,
-                        sustain.end / rate
-                    ),
-                    None => "sustain off".to_string(),
-                };
-                let selected = edit.handle.index();
-                let segments = [
-                    (
-                        format!("start {:.3} s", display.start / rate),
-                        selected == Handle::Start.index(),
-                    ),
-                    (
-                        format!("end {:.3} s", display.end / rate),
-                        selected == Handle::End.index(),
-                    ),
-                    (
-                        sustain_text,
-                        selected == Handle::SustainStart.index()
-                            || selected == Handle::SustainEnd.index(),
-                    ),
-                ];
-                let gap = 10.0 * s;
-                let mut x = layout.readout.left();
-                for (line, chosen) in segments {
-                    let available = (layout.readout.right() - x).max(0.0);
-                    if available <= 0.0 {
-                        break;
-                    }
-                    let colour = if chosen { p.lit_ink } else { p.silkscreen_dim };
-                    let galley = painter.layout_no_wrap(line.clone(), font.clone(), colour);
-                    let galley = if galley.size().x > available {
-                        let fitted = text::fit_with(&line, available, |candidate| {
-                            painter
-                                .layout_no_wrap(candidate.to_string(), font.clone(), colour)
-                                .rect
-                                .width()
-                        });
-                        painter.layout_no_wrap(fitted, font.clone(), colour)
-                    } else {
-                        galley
-                    };
-                    let width = galley.size().x;
-                    let height = galley.size().y;
-                    painter.galley(
-                        egui::pos2(x, layout.readout.center().y - height / 2.0),
-                        galley,
-                        colour,
+                for handle in Handle::ALL {
+                    let selected = edit.handle == handle
+                        && Handle::shown(display).any(|shown| shown == handle);
+                    let response = transport::card_button(
+                        ui,
+                        &format!("trim-handle-key-{}", handle.index()),
+                        layout.handle_key(handle),
+                        handle.label(),
+                        selected,
                     );
-                    x += width + gap;
+                    tips::hover(&response, tooltips, handle.tip());
+                    if response.clicked() && Handle::shown(display).any(|shown| shown == handle) {
+                        edit.handle = handle;
+                    }
+                }
+                let handle_seconds = edit.handle.value(display) / rate;
+                if !edit.trim_editing {
+                    edit.trim_time = format!("{handle_seconds:.3}");
+                }
+                {
+                    let painter = ui.painter();
+                    painter.text(
+                        egui::pos2(
+                            layout.time_field.left() - 6.0 * s,
+                            layout.time_field.center().y,
+                        ),
+                        egui::Align2::RIGHT_CENTER,
+                        "TIME",
+                        theme::legend(10.0 * s),
+                        p.silkscreen_dim,
+                    );
+                    painter.rect_filled(layout.time_field, 3.0 * s, p.well);
+                    painter.rect_stroke(
+                        layout.time_field,
+                        3.0 * s,
+                        p.silkscreen_stroke(s),
+                        egui::StrokeKind::Inside,
+                    );
+                }
+                let time_id = ui.scope_id().with("sampler-edit-time-field");
+                let time_field = ui.put(
+                    layout.time_field,
+                    egui::TextEdit::singleline(&mut edit.trim_time)
+                        .id(time_id)
+                        .hint_text("0.000")
+                        .frame(egui::Frame::NONE)
+                        .text_color(p.text)
+                        .align(egui::Align2::LEFT_CENTER)
+                        .font(theme::legend(11.0 * s))
+                        .margin(egui::Margin::symmetric(5, 2))
+                        .desired_width(layout.time_field.width()),
+                );
+                if time_field.has_focus() && !edit.trim_editing {
+                    edit.trim_editing = true;
+                    edit.trim_handle = edit.handle;
+                    edit.trim_baseline = edit.trim_time.clone();
+                }
+                let time_enter = ui.input(|input| input.key_pressed(eframe::egui::Key::Enter));
+                let commit_time = (time_field.has_focus() && time_enter) || time_field.lost_focus();
+                if commit_time && edit.trim_editing {
+                    let target = edit.trim_handle;
+                    edit.trim_editing = false;
+                    if edit.trim_time.trim() != edit.trim_baseline.trim() {
+                        match edit.trim_time.trim().parse::<f32>() {
+                            Ok(seconds) if seconds.is_finite() && seconds >= 0.0 => {
+                                let current = edit.preview.unwrap_or(zone.region);
+                                let next = target.set(current, seconds * rate).clamped(len);
+                                if next != display {
+                                    if let Some(previous) = answer.take() {
+                                        edit.deferred = Some(previous);
+                                    }
+                                    edit.preview = Some(next);
+                                    answer = Some(EditAnswer::Trim {
+                                        zone: zone_u8,
+                                        region: next,
+                                    });
+                                    display = next;
+                                }
+                            }
+                            _ => {
+                                notice = Some("that is not a time in seconds".to_string());
+                            }
+                        }
+                    }
                 }
             }
 
@@ -1804,6 +2100,7 @@ pub fn edit_card(
                     | TrimKey::Plus
                     | TrimKey::Snap
                     | TrimKey::Reset
+                    | TrimKey::Mash
                     | TrimKey::Close => false,
                 };
                 let response = transport::card_button(
@@ -1839,10 +2136,10 @@ pub fn edit_card(
                             Handle::End => Some((display.start.next_up(), len as f32)),
                             Handle::SustainStart => display
                                 .sustain
-                                .map(|sustain| (display.start, sustain.end.next_down())),
+                                .map(|sustain| (0.0, sustain.end.next_down())),
                             Handle::SustainEnd => display
                                 .sustain
-                                .map(|sustain| (sustain.start.next_up(), display.end)),
+                                .map(|sustain| (sustain.start.next_up(), len as f32)),
                         };
                         bounds.and_then(|(low, high)| {
                             nearest_rising(&zone.sample, handle.value(display), period, low, high)
@@ -1896,6 +2193,15 @@ pub fn edit_card(
                         edit.last_loop = reset.sustain;
                         Some(reset)
                     }
+                    TrimKey::Mash => {
+                        let seed = std::time::SystemTime::now()
+                            .duration_since(std::time::UNIX_EPOCH)
+                            .map(|elapsed| elapsed.as_nanos() as u64)
+                            .unwrap_or(0);
+                        let next = mashed_region(len, seed);
+                        edit.last_loop = next.sustain;
+                        Some(next)
+                    }
                     TrimKey::Close => {
                         close_requested = true;
                         None
@@ -1926,14 +2232,32 @@ pub fn edit_card(
             }
         }
     }
+    if let Some(words) = notice {
+        state.notify(words);
+    }
+    if preview_release {
+        state.release_preview(shared);
+    }
+    if let Some(text) = preview_start {
+        state.play_preview(shared, &text);
+    }
     if shield.clicked() {
         close_requested = true;
     }
     if close_requested {
         state.close_edit_card();
-        answer.as_ref()?;
+        if !matches!(answer, Some(EditAnswer::DeletePatch(_))) {
+            answer = Some(EditAnswer::CancelPatch);
+        }
+        return answer;
     }
-    answer
+    if let Some(current) = answer {
+        return Some(current);
+    }
+    state
+        .sampler_edit
+        .as_mut()
+        .and_then(|edit| edit.deferred.take())
 }
 
 /// The nearest note name for a compiled MIDI key, the way the range readout spells it.

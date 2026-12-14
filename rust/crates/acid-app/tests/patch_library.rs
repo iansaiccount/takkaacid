@@ -3,9 +3,12 @@
 use std::path::Path;
 
 use acid_app::patch_library::{
-    ImportError, RangeEdge, SavedLoop, SavedPatch, SavedRegion, ToSavedRegion, add_zone,
-    delete_patch, free_patch_name, import_sample, list_patches, load_patch, name_from_stem,
-    remove_zone, rename_patch, set_region, set_zone_level, set_zone_range, set_zone_root,
+    ImportError, RangeEdge, SavedDraft, SavedLoop, SavedPatch, SavedRegion, ToSavedRegion,
+    add_zone, delete_patch, draft_discard, draft_patch, draft_remove_zone, draft_rename,
+    draft_set_region, draft_set_zone_level, draft_set_zone_range, draft_set_zone_root,
+    draft_stage_zone, free_patch_name, import_sample, list_patches, load_patch, name_from_stem,
+    open_draft, remove_zone, rename_patch, save_draft, set_region, set_zone_level, set_zone_range,
+    set_zone_root,
 };
 use acid_app::wav;
 use acid_core::sampler::{Loop, Region, Tone};
@@ -1057,12 +1060,43 @@ fn a_hand_edited_region_is_clamped_on_load() {
     );
     assert!(zone.region.start < zone.region.end);
     if let Some(sustain) = zone.region.sustain {
-        assert!(zone.region.start <= sustain.start && sustain.start < sustain.end);
-        assert!(sustain.end <= zone.region.end);
+        assert!(sustain.start >= 0.0 && sustain.start < sustain.end);
+        assert!(sustain.end <= zone.sample.len() as f32);
     }
     let mut voice = Voice::sample(RATE, zone.sample.clone(), zone.root_hz, zone.region);
     voice.note_on(zone.root_hz, false);
     voice.render(&mut vec![0.0f32; 128]);
+}
+
+#[test]
+fn a_sustain_loop_can_run_past_the_playback_end_to_the_sample_end() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let source = a_wav_file(root.path(), "tone.wav", 220.0);
+    let imported = import_sample(&source, &patches, RATE, launch()).expect("an import");
+    let region = Region {
+        start: 0.1 * RATE,
+        end: 0.3 * RATE,
+        sustain: Some(Loop {
+            start: 0.3 * RATE,
+            end: 0.5 * RATE,
+        }),
+    };
+    let answered = set_region(&patches, &imported.name, 0, region, RATE).expect("the trim writes");
+    let sustain = answered.zones[0]
+        .region
+        .sustain
+        .expect("the sustain loop survives the compile");
+    assert!((sustain.start - 0.3 * RATE).abs() <= 1.0);
+    assert!((sustain.end - 0.5 * RATE).abs() <= 1.0);
+    let loaded = load_patch(&patches, &imported.name, RATE).expect("the patch reloads");
+    assert!((loaded.patch.zones[0].region.end - 0.3 * RATE).abs() <= 1.0);
+    let sustain = loaded.patch.zones[0]
+        .region
+        .sustain
+        .expect("the loop is in the document");
+    assert!((sustain.start - 0.3 * RATE).abs() <= 1.0);
+    assert!((sustain.end - 0.5 * RATE).abs() <= 1.0);
 }
 
 #[test]
@@ -1649,4 +1683,331 @@ fn renaming_to_the_same_folded_name_is_a_no_op() {
     .expect("json");
     assert_eq!(document.name, "PIANO");
     assert_eq!(list_patches(&patches), vec!["PIANO".to_string()]);
+}
+
+/// A draft holds every edit until it is saved: the compiled patch it answers reflects the edit, `draft_patch` agrees,
+/// `dirty` is set, and the document on disk is byte for byte what it was.
+#[test]
+fn a_draft_edit_changes_the_preview_and_not_the_document() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let low = a_wav_file(root.path(), "low.wav", 220.0);
+    let high = a_wav_file(root.path(), "high.wav", 880.0);
+    import_sample(&low, &patches, RATE, launch()).expect("a first import");
+    add_zone(&high, &patches, "LOW", RATE).expect("a second file");
+    let folder = patches.join("LOW");
+    let before = std::fs::read(folder.join("patch.json")).expect("the document");
+
+    let (mut draft, original) = open_draft(&patches, "LOW", RATE).expect("a draft opens");
+    assert!(!draft.dirty, "a fresh draft is clean");
+    assert_eq!(draft.name, "LOW");
+    assert_eq!(draft.document.zones.len(), 2);
+    assert_eq!(original.zones.len(), 2);
+
+    let rooted = draft_set_zone_root(&mut draft, 0, 440.0, RATE).expect("a root move");
+    assert!((rooted.zones[0].root_hz - 440.0).abs() < 1e-3);
+    assert!(draft.dirty, "a root edit marks the draft dirty");
+    assert!((draft_patch(&draft, RATE).zones[0].root_hz - 440.0).abs() < 1e-3);
+
+    let leveled = draft_set_zone_level(&mut draft, 0, 0.5, RATE).expect("a level move");
+    assert!((leveled.zones[0].level - 0.5).abs() < 1e-6);
+    assert!((draft_patch(&draft, RATE).zones[0].level - 0.5).abs() < 1e-6);
+
+    let ranged =
+        draft_set_zone_range(&mut draft, 0, RangeEdge::High, Some(60), RATE).expect("a range move");
+    assert_eq!(ranged.zones[0].key_high, 60);
+    assert_eq!(draft.document.zones[0].key_high, Some(60));
+    assert_eq!(draft_patch(&draft, RATE).zones[0].key_high, 60);
+
+    let region = Region {
+        start: 100.0,
+        end: 2_000.0,
+        sustain: Some(Loop {
+            start: 100.0,
+            end: 2_000.0,
+        }),
+    };
+    let trimmed = draft_set_region(&mut draft, 0, region, RATE).expect("a region move");
+    let expected = region.clamped(trimmed.zones[0].sample.len());
+    let got = trimmed.zones[0].region;
+    assert!(
+        (got.start - expected.start).abs() < 0.05,
+        "the draft region starts where the clamped region does"
+    );
+    assert!(
+        (got.end - expected.end).abs() < 0.05,
+        "and ends where it does"
+    );
+    assert!(got.sustain.is_some(), "the sustain loop is carried");
+    let preview = draft_patch(&draft, RATE);
+    assert!((preview.zones[0].region.start - got.start).abs() < 0.05);
+    assert!((preview.zones[0].region.end - got.end).abs() < 0.05);
+
+    let removed = draft_remove_zone(&mut draft, 1, RATE).expect("a zone removal");
+    assert_eq!(removed.zones.len(), 1);
+    assert_eq!(draft.document.zones.len(), 1);
+    assert_eq!(draft_patch(&draft, RATE).zones.len(), 1);
+
+    assert_eq!(
+        std::fs::read(folder.join("patch.json")).expect("the document"),
+        before,
+        "no draft edit writes patch.json"
+    );
+}
+
+/// A rename folds and resolves its collision provisionally, but the folder and the document on disk wait for SAVE.
+#[test]
+fn a_draft_rename_waits_for_save() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let piano = a_wav_file(root.path(), "piano.wav", 220.0);
+    let other = a_wav_file(root.path(), "other.wav", 880.0);
+    import_sample(&piano, &patches, RATE, launch()).expect("an import");
+    import_sample(&other, &patches, RATE, launch()).expect("a second import");
+    let folder = patches.join("PIANO");
+    let before = std::fs::read(folder.join("patch.json")).expect("the document");
+
+    let (mut draft, _) = open_draft(&patches, "PIANO", RATE).expect("a draft opens");
+    assert_eq!(
+        draft_rename(&mut draft, &patches, "Electric Piano").expect("a rename folds"),
+        "ELECTRIC PIANO"
+    );
+    assert_eq!(draft.document.name, "ELECTRIC PIANO");
+    assert_eq!(
+        draft.name, "PIANO",
+        "the folder identity is still the old name"
+    );
+    assert!(draft.dirty);
+    assert_eq!(
+        std::fs::read(folder.join("patch.json")).expect("the document"),
+        before,
+        "a draft rename leaves patch.json untouched"
+    );
+    assert!(
+        !patches.join("ELECTRIC PIANO").exists(),
+        "the folder has not moved yet"
+    );
+
+    assert_eq!(
+        draft_rename(&mut draft, &patches, "other").expect("a collision resolves"),
+        "OTHER (2)"
+    );
+    assert_eq!(draft.document.name, "OTHER (2)");
+    assert!(
+        !patches.join("OTHER (2)").exists(),
+        "the collision suffix is provisional too"
+    );
+    assert!(
+        patches.join("OTHER").join("patch.json").is_file(),
+        "the patch already called OTHER is untouched"
+    );
+
+    for bad in ["???", "   ", "SAMPLER INIT", "sampler init"] {
+        assert_eq!(
+            draft_rename(&mut draft, &patches, bad).unwrap_err(),
+            ImportError::BadName,
+            "rename to {bad:?} must be refused"
+        );
+        assert_eq!(
+            draft.document.name, "OTHER (2)",
+            "a refused rename leaves the draft's name alone"
+        );
+    }
+}
+
+/// ADD A ZONE stages its WAV in the folder and leaves the document alone; discarding removes only that staged file.
+#[test]
+fn a_staged_zone_writes_a_wav_and_cancel_removes_it() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let piano = a_wav_file(root.path(), "piano.wav", 220.0);
+    import_sample(&piano, &patches, RATE, launch()).expect("an import");
+    let folder = patches.join("PIANO");
+    let before = std::fs::read(folder.join("patch.json")).expect("the document");
+    let originals = wav_names(&folder);
+
+    let (mut draft, _) = open_draft(&patches, "PIANO", RATE).expect("a draft opens");
+    let extra = a_wav_file(root.path(), "extra.wav", 440.0);
+    let added = draft_stage_zone(&mut draft, &extra, RATE).expect("a staged zone lands");
+    assert_eq!(added.name, "PIANO");
+    assert_eq!(added.patch.zones.len(), 2);
+    assert!(added.root_hz.is_some());
+    assert_eq!(draft.document.zones.len(), 2);
+    assert_eq!(draft.staged, vec!["extra.wav".to_string()]);
+    assert!(draft.dirty);
+    assert!(
+        folder.join("extra.wav").is_file(),
+        "the WAV is written into the patch folder"
+    );
+    assert_eq!(
+        std::fs::read(folder.join("patch.json")).expect("the document"),
+        before,
+        "staging a zone writes no document"
+    );
+    assert_eq!(draft_patch(&draft, RATE).zones.len(), 2);
+
+    draft_discard(&draft);
+    assert!(
+        !folder.join("extra.wav").exists(),
+        "discard removes the staged WAV"
+    );
+    assert_eq!(
+        wav_names(&folder),
+        originals,
+        "the original WAVs are untouched"
+    );
+    assert_eq!(
+        std::fs::read(folder.join("patch.json")).expect("the document"),
+        before,
+        "discard leaves the document as it was opened"
+    );
+
+    // Even if a saved WAV's name somehow sat in the staged list, discard never deletes a file the saved patch uses.
+    let mut tampered = draft;
+    tampered.staged.push(originals[0].clone());
+    draft_discard(&tampered);
+    assert!(
+        folder.join(&originals[0]).is_file(),
+        "a WAV the saved patch references is never removed by discard"
+    );
+}
+
+/// SAVE is the one write: the document lands once, the draft turns clean, the staged WAV stays, and a second edit can be
+/// saved again.
+#[test]
+fn saving_a_draft_writes_once_and_stays_clean() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let piano = a_wav_file(root.path(), "piano.wav", 220.0);
+    import_sample(&piano, &patches, RATE, launch()).expect("an import");
+    let folder = patches.join("PIANO");
+
+    let (mut draft, _) = open_draft(&patches, "PIANO", RATE).expect("a draft opens");
+    draft_set_zone_level(&mut draft, 0, 0.25, RATE).expect("a level move");
+    let extra = a_wav_file(root.path(), "extra.wav", 440.0);
+    draft_stage_zone(&mut draft, &extra, RATE).expect("a staged zone lands");
+    assert!(draft.dirty);
+
+    let saved: SavedDraft = save_draft(&mut draft, &patches, RATE).expect("the draft saves");
+    assert_eq!(saved.old, "PIANO");
+    assert_eq!(saved.name, "PIANO");
+    assert_eq!(saved.patch.name, "PIANO");
+    assert_eq!(saved.patch.zones.len(), 2);
+    assert!(!draft.dirty, "a save leaves the card clean");
+    assert_eq!(
+        draft.saved, draft.document,
+        "the saved copy is the document"
+    );
+    assert!(
+        draft.staged.is_empty(),
+        "the staged list is cleared once the WAV is kept"
+    );
+    assert!(
+        folder.join("extra.wav").is_file(),
+        "a staged WAV survives the save that keeps it"
+    );
+    let document: SavedPatch =
+        serde_json::from_slice(&std::fs::read(folder.join("patch.json")).expect("the document"))
+            .expect("json");
+    assert_eq!(document.zones.len(), 2);
+    assert!((document.zones[0].level - 0.25).abs() < 1e-6);
+
+    draft_set_zone_level(&mut draft, 0, 0.75, RATE).expect("a second edit");
+    assert!(draft.dirty, "a second edit marks the draft dirty again");
+    let second = save_draft(&mut draft, &patches, RATE).expect("the second save");
+    assert_eq!(second.old, "PIANO");
+    assert_eq!(second.name, "PIANO");
+    assert!((second.patch.zones[0].level - 0.75).abs() < 1e-6);
+    assert!(!draft.dirty);
+    let document: SavedPatch =
+        serde_json::from_slice(&std::fs::read(folder.join("patch.json")).expect("the document"))
+            .expect("json");
+    assert!((document.zones[0].level - 0.75).abs() < 1e-6);
+}
+
+/// A renamed draft moves its folder on SAVE with its document and WAVs together, and a colliding name lands at `(2)`.
+#[test]
+fn saving_a_renamed_draft_moves_the_folder() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let piano = a_wav_file(root.path(), "piano.wav", 220.0);
+    let other = a_wav_file(root.path(), "other.wav", 880.0);
+    import_sample(&piano, &patches, RATE, launch()).expect("an import");
+    import_sample(&other, &patches, RATE, launch()).expect("a second import");
+
+    let (mut draft, _) = open_draft(&patches, "PIANO", RATE).expect("a draft opens");
+    draft_rename(&mut draft, &patches, "Electric Piano").expect("a rename folds");
+    let saved = save_draft(&mut draft, &patches, RATE).expect("the rename saves");
+    assert_eq!(saved.old, "PIANO");
+    assert_eq!(saved.name, "ELECTRIC PIANO");
+    assert_eq!(saved.patch.name, "ELECTRIC PIANO");
+    assert_eq!(draft.name, "ELECTRIC PIANO");
+    assert_eq!(draft.folder, patches.join("ELECTRIC PIANO"));
+    assert!(!draft.dirty);
+    assert!(!patches.join("PIANO").exists(), "the old folder moved away");
+    let folder = patches.join("ELECTRIC PIANO");
+    assert!(folder.join("patch.json").is_file());
+    assert!(folder.join("piano.wav").is_file(), "the WAV moved too");
+    let document: SavedPatch =
+        serde_json::from_slice(&std::fs::read(folder.join("patch.json")).expect("the document"))
+            .expect("json");
+    assert_eq!(document.name, "ELECTRIC PIANO");
+    let loaded = load_patch(&patches, "ELECTRIC PIANO", RATE).expect("the moved patch loads");
+    assert_eq!(loaded.patch.name, "ELECTRIC PIANO");
+    assert!(!loaded.patch.zones[0].sample.is_empty());
+    assert!(loaded.problems.is_empty(), "{:?}", loaded.problems);
+
+    // A second draft whose rename collides with the one that just landed gets the `(2)` suffix on save.
+    let (mut second, _) = open_draft(&patches, "OTHER", RATE).expect("a second draft opens");
+    assert_eq!(
+        draft_rename(&mut second, &patches, "Electric Piano").expect("a collision folds"),
+        "ELECTRIC PIANO (2)"
+    );
+    let collided = save_draft(&mut second, &patches, RATE).expect("the colliding rename saves");
+    assert_eq!(collided.old, "OTHER");
+    assert_eq!(collided.name, "ELECTRIC PIANO (2)");
+    assert_eq!(collided.patch.name, "ELECTRIC PIANO (2)");
+    assert!(!patches.join("OTHER").exists());
+    assert!(
+        patches
+            .join("ELECTRIC PIANO (2)")
+            .join("patch.json")
+            .is_file()
+    );
+    assert!(patches.join("ELECTRIC PIANO").join("patch.json").is_file());
+}
+
+/// A write that fails after the folder moved restores the folder and leaves the draft dirty and open for another SAVE.
+#[test]
+fn a_failed_save_restores_the_moved_folder_and_keeps_the_draft_dirty() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let piano = a_wav_file(root.path(), "piano.wav", 220.0);
+    import_sample(&piano, &patches, RATE, launch()).expect("an import");
+    let folder = patches.join("PIANO");
+
+    let (mut draft, _) = open_draft(&patches, "PIANO", RATE).expect("a draft opens");
+    draft_set_zone_level(&mut draft, 0, 0.5, RATE).expect("a level move");
+    draft_rename(&mut draft, &patches, "Electric Piano").expect("a rename folds");
+
+    // Make the document unwritable by putting a directory where the file must be written.
+    std::fs::remove_file(folder.join("patch.json")).expect("the document goes");
+    std::fs::create_dir(folder.join("patch.json")).expect("a directory blocks the write");
+
+    let error = save_draft(&mut draft, &patches, RATE).expect_err("the write fails");
+    assert!(
+        matches!(error, ImportError::Write(_)),
+        "a failed document write is a write error, got {error:?}"
+    );
+    assert!(
+        patches.join("PIANO").is_dir(),
+        "the folder is restored to the name it had"
+    );
+    assert!(
+        !patches.join("ELECTRIC PIANO").exists(),
+        "no half-renamed folder is left behind"
+    );
+    assert_eq!(draft.name, "PIANO", "the draft still names its old folder");
+    assert_eq!(draft.folder, folder);
+    assert!(draft.dirty, "a failed save stays dirty for another SAVE");
 }

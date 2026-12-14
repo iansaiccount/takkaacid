@@ -879,6 +879,11 @@ fn the_edit_card_closes_if_the_published_patch_changes() {
         panel.sampler_edit.is_none(),
         "a published patch that no longer matches the open name closes the card"
     );
+    assert_eq!(
+        panel.device_request.take(),
+        Some(Request::CancelPatch),
+        "a published-patch mismatch asks main to cancel the draft"
+    );
 
     shared.set_patch(Arc::new(acid_core::sampler::Patch {
         name: "MY PIANO".to_string(),
@@ -891,6 +896,11 @@ fn the_edit_card_closes_if_the_published_patch_changes() {
     assert!(
         panel.sampler_edit.is_none(),
         "a selected device that is not a sampler closes the card"
+    );
+    assert_eq!(
+        panel.device_request.take(),
+        Some(Request::CancelPatch),
+        "a non-sampler selected device asks main to cancel the draft"
     );
 }
 
@@ -989,10 +999,19 @@ fn escape_cancels_the_rename_field_before_closing_the_edit_card() {
             .is_none(),
         "Escape cancels the field first"
     );
+    assert_eq!(
+        panel.device_request, None,
+        "a field cancel asks main for nothing"
+    );
     assert!(acid_app::ui::dispatch::escape(&mut panel, &shared));
     assert!(
         panel.sampler_edit.is_none(),
         "the next Escape closes the card"
+    );
+    assert_eq!(
+        panel.device_request.take(),
+        Some(Request::CancelPatch),
+        "closing the card asks main to cancel the draft"
     );
 }
 
@@ -1237,6 +1256,10 @@ fn the_edit_card_fits_the_smallest_window() {
     let mut leaves = vec![
         edit.title,
         edit.rename,
+        edit.cancel,
+        edit.save,
+        edit.note_field,
+        edit.preview,
         edit.add_zone,
         edit.delete_zone,
         edit.delete_patch,
@@ -1255,10 +1278,11 @@ fn the_edit_card_fits_the_smallest_window() {
         edit.level_minus,
         edit.level_plus,
         edit.wave,
-        edit.readout,
+        edit.time_field,
     ];
     leaves.extend(edit.zone_rows());
     leaves.extend(edit.key_rects());
+    leaves.extend(edit.handle_key_rects());
     assert!(edit.zone_window.contains_rect(edit.zone_caption));
     for row in edit.zone_rows() {
         assert!(
@@ -1294,6 +1318,11 @@ fn the_edit_card_fits_the_smallest_window() {
         "the wave keeps a usable height at 0.65x: {} design px",
         edit.wave.height() / s
     );
+    assert!(
+        edit.note_field.width() / s <= 160.0,
+        "the NOTE field stays compact at 0.65x: {} design px",
+        edit.note_field.width() / s
+    );
 
     // Three zones under a long name: every painted text rect is inside the panel.
     let zones = vec![
@@ -1315,6 +1344,25 @@ fn the_edit_card_fits_the_smallest_window() {
     assert!(
         words.iter().any(|line| line.contains("RENAME")),
         "RENAME is painted: {words:?}"
+    );
+    assert!(
+        words.iter().any(|line| line.trim() == "CANCEL"),
+        "CANCEL is painted: {words:?}"
+    );
+    assert!(
+        words.iter().any(|line| line.trim() == "SAVE"),
+        "SAVE is painted: {words:?}"
+    );
+    for handle in sampler_panel::Handle::ALL {
+        assert!(
+            words.iter().any(|line| line == handle.label()),
+            "the {} handle key is painted: {words:?}",
+            handle.label()
+        );
+    }
+    assert!(
+        words.iter().any(|line| line.trim() == "TIME"),
+        "TIME is painted: {words:?}"
     );
     assert!(
         words.iter().filter(|line| line.trim() == "AUTO").count() >= 2,
@@ -1926,7 +1974,7 @@ fn the_edit_card_lists_a_zero_zone_patch_and_accepts_a_zone() {
 }
 
 #[test]
-fn renaming_commits_when_the_field_loses_focus() {
+fn leaving_the_card_while_renaming_discards_the_draft() {
     let shared = Arc::new(SharedState::for_kind(DeviceKind::Sampler));
     let mut panel = a_card_with(&shared, &["MY PIANO"]);
     panel.sampler_card = false;
@@ -1944,15 +1992,962 @@ fn renaming_commits_when_the_field_loses_focus() {
         &shared,
         vec![Event::Text(" 2".to_string())],
     );
-    // Clicking outside the card takes the field's focus and closes the card; the typed name commits once.
+    // Clicking outside takes the field's focus and closes the card: the whole-card draft is discarded, so the pending
+    // rename is not committed and main is asked to cancel the draft.
     click(&ctx, &mut panel, &shared, Pos2::new(4.0, 4.0));
     assert_eq!(
         panel.device_request.take(),
-        Some(Request::RenamePatch {
-            old: "MY PIANO".to_string(),
-            typed: "MY PIANO 2".to_string(),
-        }),
-        "losing focus commits the rename"
+        Some(Request::CancelPatch),
+        "closing from outside cancels the draft instead of committing the typed rename"
     );
     assert!(panel.sampler_edit.is_none(), "the card closes from outside");
+}
+
+#[test]
+fn save_and_cancel_ask_for_the_draft_actions() {
+    let (mut panel, shared) = a_edit_panel("MY PIANO", vec![a_tone_zone(220.0, 0, 127, 1.0)]);
+    let ctx = Context::default();
+    let layout = edit_layout();
+    let clean = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    let text = painted_text(&clean);
+    assert!(
+        text.iter().any(|line| line.trim() == "SAVE"),
+        "SAVE is painted: {text:?}"
+    );
+    assert!(
+        text.iter().any(|line| line.trim() == "CANCEL"),
+        "CANCEL is painted: {text:?}"
+    );
+    let clean_fill = painted_rects(&clean)
+        .into_iter()
+        .find(|(rect, _)| *rect == layout.save)
+        .map(|(_, fill)| fill)
+        .expect("the SAVE key has a face");
+    panel.sampler_edit.as_mut().expect("open").dirty = true;
+    let dirty = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    let dirty_fill = painted_rects(&dirty)
+        .into_iter()
+        .find(|(rect, _)| *rect == layout.save)
+        .map(|(_, fill)| fill)
+        .expect("the SAVE key has a face");
+    assert_ne!(
+        clean_fill, dirty_fill,
+        "SAVE is lit while the draft is dirty"
+    );
+
+    click(&ctx, &mut panel, &shared, layout.save.center());
+    assert_eq!(
+        panel.device_request.take(),
+        Some(Request::SavePatch),
+        "SAVE asks main to save the draft once"
+    );
+    assert!(panel.sampler_edit.is_some(), "SAVE keeps the card open");
+
+    click(&ctx, &mut panel, &shared, layout.cancel.center());
+    assert_eq!(
+        panel.device_request.take(),
+        Some(Request::CancelPatch),
+        "CANCEL asks main to cancel the draft"
+    );
+    assert!(panel.sampler_edit.is_none(), "CANCEL closes the card");
+}
+
+#[test]
+fn closing_the_edit_card_asks_main_to_cancel_the_draft() {
+    let ctx = Context::default();
+
+    // CLOSE key.
+    let (mut panel, shared) = a_edit_panel("MY PIANO", vec![a_tone_zone(220.0, 0, 127, 1.0)]);
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    let layout = edit_layout();
+    click(
+        &ctx,
+        &mut panel,
+        &shared,
+        layout.key(sampler_panel::TrimKey::Close).center(),
+    );
+    assert!(panel.sampler_edit.is_none(), "CLOSE closes the card");
+    assert_eq!(panel.device_request.take(), Some(Request::CancelPatch));
+
+    // Outside click.
+    let (mut panel, shared) = a_edit_panel("MY PIANO", vec![a_tone_zone(220.0, 0, 127, 1.0)]);
+    click(&ctx, &mut panel, &shared, Pos2::new(4.0, 4.0));
+    assert!(
+        panel.sampler_edit.is_none(),
+        "an outside click closes the card"
+    );
+    assert_eq!(
+        panel.device_request.take(),
+        Some(Request::CancelPatch),
+        "an outside click asks main to cancel the draft"
+    );
+
+    // Escape, not in a field.
+    let (mut panel, shared) = a_edit_panel("MY PIANO", vec![a_tone_zone(220.0, 0, 127, 1.0)]);
+    assert!(acid_app::ui::dispatch::escape(&mut panel, &shared));
+    assert!(panel.sampler_edit.is_none(), "Escape closes the card");
+    assert_eq!(
+        panel.device_request.take(),
+        Some(Request::CancelPatch),
+        "Escape asks main to cancel the draft"
+    );
+
+    // Published-patch mismatch.
+    let (mut panel, shared) = a_edit_panel("MY PIANO", vec![a_tone_zone(220.0, 0, 127, 1.0)]);
+    shared.set_patch(Arc::new(acid_core::sampler::Patch {
+        name: "OTHER".to_string(),
+        zones: Vec::new(),
+        launch: acid_core::sampler::Tone::LAUNCH,
+    }));
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    assert!(
+        panel.sampler_edit.is_none(),
+        "a changed published patch closes the card"
+    );
+    assert_eq!(
+        panel.device_request.take(),
+        Some(Request::CancelPatch),
+        "a mismatch asks main to cancel the draft"
+    );
+
+    // Escape in the rename field only cancels the field.
+    let (mut panel, shared) = a_edit_panel("MY PIANO", vec![a_tone_zone(220.0, 0, 127, 1.0)]);
+    panel.sampler_edit.as_mut().expect("open").renaming = Some("X".to_string());
+    assert!(acid_app::ui::dispatch::escape(&mut panel, &shared));
+    assert!(
+        panel.sampler_edit.is_some(),
+        "the field cancel keeps the card"
+    );
+    assert_eq!(
+        panel.device_request, None,
+        "a field cancel asks main for nothing"
+    );
+}
+
+#[test]
+fn the_edit_card_closes_if_another_device_is_selected() {
+    let (mut panel, shared) = a_edit_panel("MY PIANO", vec![a_tone_zone(220.0, 0, 127, 1.0)]);
+    assert_eq!(
+        panel.sampler_edit.as_ref().expect("open").device,
+        1,
+        "the card records the selected device's stable number"
+    );
+    let ctx = Context::default();
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    // Another sampler playing the same patch name: its stable number is what the guard reads.
+    panel.strip.cells[0].number = 2;
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    assert!(
+        panel.sampler_edit.is_none(),
+        "a different selected device closes the card"
+    );
+    assert_eq!(
+        panel.device_request.take(),
+        Some(Request::CancelPatch),
+        "a selected-device mismatch asks main to cancel the draft"
+    );
+}
+
+fn note_key(key: eframe::egui::Key, pressed: bool) -> Event {
+    Event::Key {
+        key,
+        physical_key: None,
+        pressed,
+        repeat: false,
+        modifiers: Modifiers::default(),
+    }
+}
+
+#[test]
+fn previewing_a_typed_note_holds_while_preview_or_enter_is_held() {
+    let (mut panel, shared) = a_edit_panel("MY PIANO", vec![a_tone_zone(220.0, 0, 127, 1.0)]);
+    let ctx = Context::default();
+    let layout = edit_layout();
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    assert_eq!(
+        panel.sampler_edit.as_ref().expect("open").preview_note,
+        "C3",
+        "the NOTE field opens on C3"
+    );
+    assert_eq!(shared.notes.last(), None, "nothing sounds before PREVIEW");
+
+    // Holding PREVIEW down holds the note; releasing it stops the note.
+    let at = layout.preview.center();
+    run_on(&ctx, &mut panel, &shared, vec![Event::PointerMoved(at)]);
+    drop(run_frame(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        vec![press(at, Modifiers::default())],
+    ));
+    assert_eq!(shared.notes.last(), Some(48), "C3 is MIDI 48 on press");
+    assert!(panel.preview_note.is_some(), "the preview is held");
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    assert_eq!(
+        shared.notes.last(),
+        Some(48),
+        "the note holds while PREVIEW is held"
+    );
+    drop(run_frame(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        vec![release(at)],
+    ));
+    assert_eq!(
+        shared.notes.last(),
+        None,
+        "releasing PREVIEW stops the note"
+    );
+    assert!(panel.preview_note.is_none(), "the preview slot clears");
+
+    // Enter in the NOTE field holds the note while Enter is down, and keeps the field focused.
+    click(&ctx, &mut panel, &shared, layout.note_field.center());
+    run_on(
+        &ctx,
+        &mut panel,
+        &shared,
+        vec![note_key(eframe::egui::Key::Enter, true)],
+    );
+    assert_eq!(
+        shared.notes.last(),
+        Some(48),
+        "Enter in the NOTE field starts the preview"
+    );
+    run_on(&ctx, &mut panel, &shared, vec![]);
+    assert_eq!(
+        shared.notes.last(),
+        Some(48),
+        "the note holds while Enter is held"
+    );
+    run_on(
+        &ctx,
+        &mut panel,
+        &shared,
+        vec![note_key(eframe::egui::Key::End, true)],
+    );
+    run_on(
+        &ctx,
+        &mut panel,
+        &shared,
+        vec![Event::Text("4".to_string())],
+    );
+    assert_eq!(
+        panel.sampler_edit.as_ref().expect("open").preview_note,
+        "C34",
+        "the NOTE field keeps focus after Enter"
+    );
+    run_on(
+        &ctx,
+        &mut panel,
+        &shared,
+        vec![note_key(eframe::egui::Key::Enter, false)],
+    );
+    assert_eq!(shared.notes.last(), None, "releasing Enter stops the note");
+    assert!(panel.preview_note.is_none());
+
+    // Closing the card while a preview is held releases it immediately.
+    let (mut panel, shared) = a_edit_panel("MY PIANO", vec![a_tone_zone(220.0, 0, 127, 1.0)]);
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    run_on(&ctx, &mut panel, &shared, vec![Event::PointerMoved(at)]);
+    drop(run_frame(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        vec![press(at, Modifiers::default())],
+    ));
+    assert_eq!(shared.notes.last(), Some(48));
+    panel.close_edit_card();
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    assert_eq!(
+        shared.notes.last(),
+        None,
+        "closing the card releases the held preview"
+    );
+    run_on(&ctx, &mut panel, &shared, vec![release(at)]);
+
+    // Invalid text is a notice and plays nothing.
+    let (mut panel, shared) = a_edit_panel("MY PIANO", vec![a_tone_zone(220.0, 0, 127, 1.0)]);
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    panel.sampler_edit.as_mut().expect("open").preview_note = "H9".to_string();
+    run_on(&ctx, &mut panel, &shared, vec![Event::PointerMoved(at)]);
+    drop(run_frame(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        vec![press(at, Modifiers::default())],
+    ));
+    assert_eq!(shared.notes.last(), None, "an invalid note plays nothing");
+    let notice = panel.notice_now(std::time::Instant::now()).unwrap_or("");
+    assert!(
+        notice.contains("not a note name"),
+        "invalid text is a notice: {notice:?}"
+    );
+    drop(run_frame(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        vec![release(at)],
+    ));
+}
+
+#[test]
+fn keyboard_keys_preview_while_the_edit_card_is_open() {
+    let (mut panel, shared) = a_edit_panel("MY PIANO", vec![a_tone_zone(220.0, 0, 127, 1.0)]);
+    let ctx = Context::default();
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    assert!(panel.sampler_edit.is_some(), "the edit card is open");
+
+    run_on(
+        &ctx,
+        &mut panel,
+        &shared,
+        vec![note_key(eframe::egui::Key::A, true)],
+    );
+    assert!(
+        shared.notes.last().is_some(),
+        "a keyboard key sounds the published draft while the card is open"
+    );
+    run_on(
+        &ctx,
+        &mut panel,
+        &shared,
+        vec![note_key(eframe::egui::Key::A, false)],
+    );
+    assert_eq!(
+        shared.notes.last(),
+        None,
+        "the key release removes what the press added"
+    );
+
+    // With a text field focused, the same key types instead of sounding.
+    let layout = edit_layout();
+    click(&ctx, &mut panel, &shared, layout.note_field.center());
+    run_on(
+        &ctx,
+        &mut panel,
+        &shared,
+        vec![note_key(eframe::egui::Key::A, true)],
+    );
+    assert_eq!(
+        shared.notes.last(),
+        None,
+        "typing in the NOTE field does not play a note"
+    );
+    run_on(
+        &ctx,
+        &mut panel,
+        &shared,
+        vec![note_key(eframe::egui::Key::A, false)],
+    );
+}
+
+#[test]
+fn a_preview_is_released_on_the_device_it_started_on_after_a_device_switch() {
+    let (mut panel, old_shared) = a_edit_panel("MY PIANO", vec![a_tone_zone(220.0, 0, 127, 1.0)]);
+    let ctx = Context::default();
+    drop(run_frame(&ctx, screen(), &mut panel, &old_shared, vec![]));
+    let layout = edit_layout();
+    let at = layout.preview.center();
+    run_on(&ctx, &mut panel, &old_shared, vec![Event::PointerMoved(at)]);
+    drop(run_frame(
+        &ctx,
+        screen(),
+        &mut panel,
+        &old_shared,
+        vec![press(at, Modifiers::default())],
+    ));
+    assert_eq!(old_shared.notes.last(), Some(48), "C3 is held on device 1");
+    let new_shared = Arc::new(SharedState::for_kind(DeviceKind::Sampler));
+    panel.strip.cells[0].number = 2;
+    drop(run_frame(&ctx, screen(), &mut panel, &new_shared, vec![]));
+    assert!(
+        panel.sampler_edit.is_none(),
+        "selecting another device closes the card"
+    );
+    assert_eq!(
+        panel.take_preview_release(),
+        Some((1, 48)),
+        "the release names the device the preview started on"
+    );
+}
+
+#[test]
+fn clicking_inside_the_edit_card_does_not_close_it() {
+    let (mut panel, shared) = a_trim_panel("MY PIANO");
+    let ctx = Context::default();
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    let layout = trim_layout();
+    click(&ctx, &mut panel, &shared, layout.title.center());
+    assert!(
+        panel.sampler_edit.is_some(),
+        "a click on the title text leaves the card up"
+    );
+    assert_eq!(panel.device_request, None, "and asks nothing of main");
+    click(&ctx, &mut panel, &shared, layout.wave.center());
+    assert!(
+        panel.sampler_edit.is_some(),
+        "a click on the wave background leaves the card up"
+    );
+    assert_eq!(
+        panel.device_request, None,
+        "and a non-editable section asks nothing"
+    );
+    click(&ctx, &mut panel, &shared, Pos2::new(4.0, 4.0));
+    assert!(
+        panel.sampler_edit.is_none(),
+        "an outside click still closes the card"
+    );
+    assert_eq!(panel.device_request.take(), Some(Request::CancelPatch));
+}
+
+#[test]
+fn handle_keys_select_the_sustain_loop_and_typed_time_moves_it() {
+    let (mut panel, shared) = a_trim_panel("MY PIANO");
+    let ctx = Context::default();
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    let layout = trim_layout();
+
+    click(
+        &ctx,
+        &mut panel,
+        &shared,
+        layout
+            .handle_key(sampler_panel::Handle::SustainStart)
+            .center(),
+    );
+    assert_eq!(
+        panel.sampler_edit.as_ref().expect("open").handle,
+        sampler_panel::Handle::SustainStart,
+        "the SUS START key selects the sustain start handle"
+    );
+    assert_eq!(
+        panel.device_request, None,
+        "selecting a handle asks for no trim"
+    );
+    click(
+        &ctx,
+        &mut panel,
+        &shared,
+        layout
+            .handle_key(sampler_panel::Handle::SustainEnd)
+            .center(),
+    );
+    assert_eq!(
+        panel.sampler_edit.as_ref().expect("open").handle,
+        sampler_panel::Handle::SustainEnd,
+        "the SUS END key selects the sustain end handle"
+    );
+    click(
+        &ctx,
+        &mut panel,
+        &shared,
+        layout
+            .handle_key(sampler_panel::Handle::SustainStart)
+            .center(),
+    );
+
+    click(&ctx, &mut panel, &shared, layout.time_field.center());
+    panel.sampler_edit.as_mut().expect("open").trim_time.clear();
+    run_on(
+        &ctx,
+        &mut panel,
+        &shared,
+        vec![Event::Text("0.700".to_string())],
+    );
+    run_on(
+        &ctx,
+        &mut panel,
+        &shared,
+        vec![note_key(eframe::egui::Key::Enter, true)],
+    );
+    let request = panel.device_request.take().expect("a trim request");
+    let Request::TrimZone { zone, region } = request else {
+        panic!("expected a trim request, got {request:?}");
+    };
+    assert_eq!(zone, 0);
+    let sustain = region.sustain.expect("the sustain loop stays on");
+    assert!(
+        (sustain.start - 0.700 * 48_000.0).abs() <= 1.0,
+        "typed sustain start: {}",
+        sustain.start
+    );
+    assert!(
+        (sustain.end - 1.400 * 48_000.0).abs() <= 1.0,
+        "the other sustain edge stays: {}",
+        sustain.end
+    );
+    assert_eq!(
+        panel.sampler_edit.as_ref().expect("open").handle,
+        sampler_panel::Handle::SustainStart
+    );
+
+    // Invalid text is a notice and asks for nothing.
+    click(&ctx, &mut panel, &shared, layout.time_field.center());
+    panel.sampler_edit.as_mut().expect("open").trim_time = "nope".to_string();
+    run_on(
+        &ctx,
+        &mut panel,
+        &shared,
+        vec![note_key(eframe::egui::Key::Enter, true)],
+    );
+    assert_eq!(
+        panel.device_request, None,
+        "an invalid time asks for no trim"
+    );
+    let notice = panel.notice_now(std::time::Instant::now()).unwrap_or("");
+    assert!(
+        notice.contains("not a time in seconds"),
+        "invalid time is a notice: {notice:?}"
+    );
+
+    // A one-shot region ignores the sustain handle keys until LOOP turns the loop on.
+    let (mut panel, shared) = a_edit_panel("MY PIANO", vec![a_tone_zone(220.0, 0, 127, 1.0)]);
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    click(
+        &ctx,
+        &mut panel,
+        &shared,
+        layout
+            .handle_key(sampler_panel::Handle::SustainStart)
+            .center(),
+    );
+    assert_eq!(
+        panel.sampler_edit.as_ref().expect("open").handle,
+        sampler_panel::Handle::Start,
+        "a one-shot region has no sustain handle to select"
+    );
+}
+
+#[test]
+fn typing_time_then_clicking_a_trim_key_applies_both() {
+    let (mut panel, shared) = a_trim_panel("MY PIANO");
+    let ctx = Context::default();
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    let layout = trim_layout();
+    click(&ctx, &mut panel, &shared, layout.time_field.center());
+    panel.sampler_edit.as_mut().expect("open").trim_time.clear();
+    run_on(
+        &ctx,
+        &mut panel,
+        &shared,
+        vec![Event::Text("0.600".to_string())],
+    );
+    click(
+        &ctx,
+        &mut panel,
+        &shared,
+        layout.key(sampler_panel::TrimKey::Minus).center(),
+    );
+    let request = panel.device_request.take().expect("a trim request");
+    let Request::TrimZone { region, .. } = request else {
+        panic!("expected a trim request, got {request:?}");
+    };
+    let expected = 0.600 * 48_000.0 - 48_000.0 / 220.0;
+    assert!(
+        (region.start - expected).abs() <= 2.0,
+        "typed time then '-' moves start to {expected} samples, got {}",
+        region.start
+    );
+}
+
+#[test]
+fn typing_time_then_clicking_save_commits_and_saves() {
+    let (mut panel, shared) = a_trim_panel("MY PIANO");
+    let ctx = Context::default();
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    let layout = trim_layout();
+    click(&ctx, &mut panel, &shared, layout.time_field.center());
+    panel.sampler_edit.as_mut().expect("open").trim_time.clear();
+    run_on(
+        &ctx,
+        &mut panel,
+        &shared,
+        vec![Event::Text("0.500".to_string())],
+    );
+    let at = layout.save.center();
+    run_on(&ctx, &mut panel, &shared, vec![Event::PointerMoved(at)]);
+    let mut asks = Vec::new();
+    drop(run_frame(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        vec![press(at, Modifiers::default())],
+    ));
+    if let Some(request) = panel.device_request.take() {
+        asks.push(request);
+    }
+    drop(run_frame(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        vec![release(at)],
+    ));
+    if let Some(request) = panel.device_request.take() {
+        asks.push(request);
+    }
+    run_on(&ctx, &mut panel, &shared, vec![]);
+    if let Some(request) = panel.device_request.take() {
+        asks.push(request);
+    }
+    assert_eq!(
+        asks.len(),
+        2,
+        "the commit and the SAVE both arrive: {asks:?}"
+    );
+    match &asks[0] {
+        Request::TrimZone { region, .. } => {
+            assert!((region.start - 0.500 * 48_000.0).abs() <= 1.0);
+        }
+        other => panic!("expected the TIME commit first, got {other:?}"),
+    }
+    assert_eq!(
+        asks[1],
+        Request::SavePatch,
+        "the SAVE click follows the committed trim"
+    );
+}
+
+#[test]
+fn typing_time_then_holding_preview_does_not_leave_the_note_stuck() {
+    let (mut panel, shared) = a_trim_panel("MY PIANO");
+    let ctx = Context::default();
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    let layout = trim_layout();
+    click(&ctx, &mut panel, &shared, layout.time_field.center());
+    panel.sampler_edit.as_mut().expect("open").trim_time.clear();
+    run_on(
+        &ctx,
+        &mut panel,
+        &shared,
+        vec![Event::Text("0.500".to_string())],
+    );
+    let at = layout.preview.center();
+    run_on(&ctx, &mut panel, &shared, vec![Event::PointerMoved(at)]);
+    drop(run_frame(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        vec![press(at, Modifiers::default())],
+    ));
+    assert_eq!(shared.notes.last(), Some(48), "PREVIEW starts while held");
+    drop(run_frame(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        vec![release(at)],
+    ));
+    assert_eq!(
+        shared.notes.last(),
+        None,
+        "releasing PREVIEW stops the note even when TIME commits in the same frame"
+    );
+}
+
+#[test]
+fn clicking_a_handle_key_keeps_the_typed_time() {
+    let (mut panel, shared) = a_trim_panel("MY PIANO");
+    let ctx = Context::default();
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    let layout = trim_layout();
+    click(
+        &ctx,
+        &mut panel,
+        &shared,
+        layout
+            .handle_key(sampler_panel::Handle::SustainStart)
+            .center(),
+    );
+    click(&ctx, &mut panel, &shared, layout.time_field.center());
+    panel.sampler_edit.as_mut().expect("open").trim_time.clear();
+    run_on(
+        &ctx,
+        &mut panel,
+        &shared,
+        vec![Event::Text("0.700".to_string())],
+    );
+    click(
+        &ctx,
+        &mut panel,
+        &shared,
+        layout
+            .handle_key(sampler_panel::Handle::SustainEnd)
+            .center(),
+    );
+    let request = panel
+        .device_request
+        .take()
+        .expect("the typed time commits before the selection moves");
+    let Request::TrimZone { region, .. } = request else {
+        panic!("expected a trim request, got {request:?}");
+    };
+    let sustain = region.sustain.expect("sustain stays on");
+    assert!(
+        (sustain.start - 0.700 * 48_000.0).abs() <= 1.0,
+        "the typed sustain start: {}",
+        sustain.start
+    );
+    assert_eq!(
+        panel.sampler_edit.as_ref().expect("open").handle,
+        sampler_panel::Handle::SustainEnd,
+        "and the clicked handle is selected"
+    );
+}
+
+#[test]
+fn visiting_time_without_editing_does_not_trim_or_dirty() {
+    let (mut panel, shared) = a_trim_panel("MY PIANO");
+    let ctx = Context::default();
+    let mut region = shared.patch().expect("a patch").zones[0].region;
+    // A sub-millisecond sample position: 12312 / 48000 = 0.2565 s, displayed as 0.257.
+    region.start = 12_312.0;
+    panel.sampler_edit.as_mut().expect("open").preview = Some(region);
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    let layout = trim_layout();
+    click(&ctx, &mut panel, &shared, layout.time_field.center());
+    click(&ctx, &mut panel, &shared, layout.title.center());
+    assert_eq!(
+        panel.device_request, None,
+        "visiting TIME and leaving without typing moves nothing"
+    );
+    let edit = panel.sampler_edit.as_ref().expect("open");
+    assert_eq!(edit.preview, Some(region), "the handle stays where it was");
+    assert!(!edit.dirty, "and no edit is marked");
+}
+
+#[test]
+fn keyboard_card_doors_cancel_an_open_edit_draft() {
+    let keys = [
+        eframe::egui::Key::F1,
+        eframe::egui::Key::F2,
+        eframe::egui::Key::F3,
+    ];
+    for key in keys {
+        let (mut panel, shared) = a_edit_panel("MY PIANO", vec![a_tone_zone(220.0, 0, 127, 1.0)]);
+        let mut bank = acid_core::bank::PatternBank::new_empty();
+        acid_app::ui::dispatch::handle(
+            acid_app::ui::dispatch::KeyPress {
+                key,
+                shift: false,
+                ctrl: false,
+            },
+            &mut panel,
+            &shared,
+            &mut bank,
+        );
+        assert!(
+            panel.sampler_edit.is_none(),
+            "{key:?} puts the edit card away"
+        );
+        assert_eq!(
+            panel.device_request,
+            Some(Request::CancelPatch),
+            "{key:?} asks main to cancel the draft it closed"
+        );
+    }
+}
+
+#[test]
+fn a_sustain_loop_can_start_at_the_end_point_and_run_to_the_sample_end() {
+    let (mut panel, shared) = a_trim_panel("MY PIANO");
+    let ctx = Context::default();
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    let layout = trim_layout();
+    let set_time = |panel: &mut PanelState, text: &str| {
+        click(&ctx, panel, &shared, layout.time_field.center());
+        panel.sampler_edit.as_mut().expect("open").trim_time.clear();
+        run_on(&ctx, panel, &shared, vec![Event::Text(text.to_string())]);
+        run_on(
+            &ctx,
+            panel,
+            &shared,
+            vec![note_key(eframe::egui::Key::Enter, true)],
+        );
+        let request = panel.device_request.take().expect("typed time commits");
+        run_on(
+            &ctx,
+            panel,
+            &shared,
+            vec![note_key(eframe::egui::Key::Enter, false)],
+        );
+        let Request::TrimZone { region, .. } = request else {
+            panic!("expected a trim request, got {request:?}");
+        };
+        region
+    };
+
+    // Playback ends at 1.000 s; the sustain starts at that end point and runs to the sample end.
+    click(
+        &ctx,
+        &mut panel,
+        &shared,
+        layout.handle_key(sampler_panel::Handle::End).center(),
+    );
+    let region = set_time(&mut panel, "1.000");
+    assert!((region.end - 1.000 * 48_000.0).abs() <= 1.0);
+    assert!((region.start - 0.400 * 48_000.0).abs() <= 1.0);
+    let sustain = region.sustain.expect("the existing loop survives");
+    assert!((sustain.start - 0.600 * 48_000.0).abs() <= 1.0);
+    assert!(
+        (sustain.end - 1.400 * 48_000.0).abs() <= 1.0,
+        "the loop end stays independent of the playback end: {}",
+        sustain.end
+    );
+
+    click(
+        &ctx,
+        &mut panel,
+        &shared,
+        layout
+            .handle_key(sampler_panel::Handle::SustainStart)
+            .center(),
+    );
+    let region = set_time(&mut panel, "1.000");
+    let sustain = region.sustain.expect("sustain start at the end point");
+    assert!((sustain.start - 1.000 * 48_000.0).abs() <= 1.0);
+    assert!((sustain.end - 1.400 * 48_000.0).abs() <= 1.0);
+    assert!((region.end - 1.000 * 48_000.0).abs() <= 1.0);
+
+    click(
+        &ctx,
+        &mut panel,
+        &shared,
+        layout
+            .handle_key(sampler_panel::Handle::SustainEnd)
+            .center(),
+    );
+    let region = set_time(&mut panel, "1.900");
+    let sustain = region.sustain.expect("sustain end at the sample end");
+    assert!((sustain.start - 1.000 * 48_000.0).abs() <= 1.0);
+    assert!((sustain.end - 1.900 * 48_000.0).abs() <= 1.0);
+    assert!((region.start - 0.400 * 48_000.0).abs() <= 1.0);
+    assert!((region.end - 1.000 * 48_000.0).abs() <= 1.0);
+}
+
+#[test]
+fn mash_rolls_a_sound_region_within_the_sample() {
+    let len = 96_000usize;
+    let max = len as f32;
+    let quarter = (len / 4).max(1) as f32;
+    let eighth = (len / 8).max(1) as f32;
+    let half = (len / 2).max(1) as f32;
+    let mut saw_loop = false;
+    let mut saw_one_shot = false;
+    for seed in 1..=200u64 {
+        let region = sampler_panel::mashed_region(len, seed);
+        assert!(region.start >= 0.0 && region.end <= max);
+        assert!(region.start < region.end, "seed {seed}: {region:?}");
+        assert!(
+            region.start < half,
+            "seed {seed}: starts in the body, not the tail: {region:?}"
+        );
+        assert!(
+            region.end - region.start >= quarter - 1.0,
+            "seed {seed}: the region keeps at least a quarter of the file: {region:?}"
+        );
+        assert_eq!(
+            region,
+            region.clamped(len),
+            "seed {seed}: the rolled region holds every invariant"
+        );
+        if let Some(sustain) = region.sustain {
+            saw_loop = true;
+            assert!(sustain.start >= 0.0 && sustain.end <= max);
+            assert!(sustain.start < half);
+            assert!(
+                sustain.end - sustain.start >= eighth - 1.0,
+                "seed {seed}: the loop keeps an audible span: {sustain:?}"
+            );
+        } else {
+            saw_one_shot = true;
+        }
+        assert_eq!(
+            region,
+            sampler_panel::mashed_region(len, seed),
+            "seed {seed}: MASH is seeded and reproducible"
+        );
+    }
+    assert!(saw_loop, "some rolls loop");
+    assert!(saw_one_shot, "and some roll one-shot");
+}
+
+#[test]
+fn mash_tiny_and_empty_samples_stay_valid() {
+    for len in [0usize, 1, 2, 3, 7] {
+        let half = (len / 2).max(1) as f32;
+        for seed in 1..=20u64 {
+            let region = sampler_panel::mashed_region(len, seed);
+            if len == 0 {
+                assert_eq!(region, Region::whole(0));
+                continue;
+            }
+            assert!(region.start >= 0.0 && region.end <= len as f32);
+            assert!(
+                region.start < region.end,
+                "len {len} seed {seed}: {region:?}"
+            );
+            assert!(region.start < half, "len {len} seed {seed}: {region:?}");
+            assert_eq!(region, region.clamped(len));
+            if let Some(sustain) = region.sustain {
+                assert!(sustain.start >= 0.0 && sustain.end <= len as f32);
+                assert!(sustain.start < sustain.end);
+                assert!(sustain.start < half);
+            }
+        }
+    }
+}
+
+#[test]
+fn mash_button_rolls_a_trim_in_the_edit_card() {
+    let (mut panel, shared) = a_trim_panel("MY PIANO");
+    let ctx = Context::default();
+    let frame = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    let words = painted_text(&frame);
+    assert!(
+        words.iter().any(|line| line.trim() == "MASH"),
+        "MASH is painted in the trim row: {words:?}"
+    );
+    let layout = trim_layout();
+    let old = shared.patch().expect("a patch").zones[0].region;
+    click(
+        &ctx,
+        &mut panel,
+        &shared,
+        layout.key(sampler_panel::TrimKey::Mash).center(),
+    );
+    let request = panel.device_request.take().expect("MASH asks for a trim");
+    let Request::TrimZone { zone, region } = request else {
+        panic!("expected a trim request, got {request:?}");
+    };
+    assert_eq!(zone, 0);
+    assert_ne!(region, old, "MASH changes the region");
+    assert_eq!(
+        region,
+        region.clamped(96_000),
+        "the rolled region holds every invariant"
+    );
+    assert!(region.end - region.start >= 0.25 * 96_000.0 - 1.0);
+    assert!(region.start < 0.5 * 96_000.0);
+    let edit = panel
+        .sampler_edit
+        .as_ref()
+        .expect("the edit card stays open");
+    assert_eq!(
+        edit.preview,
+        Some(region),
+        "MASH previews the rolled region"
+    );
+    assert_eq!(
+        edit.last_loop, region.sustain,
+        "MASH remembers the rolled sustain pair"
+    );
 }

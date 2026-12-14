@@ -459,9 +459,26 @@ ears settle:
     zone's `RANGE` high edge (or the upper zone's low edge) a few keys: keys on the moved boundary must change which zone
     plays, no key may go silent or play two zones, `AUTO` must put that one edge back to halfway in pitch while the other
     edge's override stays, and the first zone's low 0 and the last zone's high 127 must refuse to move.
-19. **Does a renamed patch still play under its new name?** Rename a patch of yours in the edit card and press Enter:
-    the card, the patch list and every device that was playing it must keep sounding without a re-pick, and a name already
-    taken must land as `(2)`. A song file that stored the old name needs the patch re-picked and the song saved again.
+19. **Does a renamed patch still play under its new name?** Rename a patch of yours in the edit card and press Enter, then
+    press `SAVE`: the card, the patch list and every device that was playing it must keep sounding without a re-pick, and a
+    name already taken must land as `(2)`. Before `SAVE` the folder stays at the old name; a song file that stored the old
+    name needs the patch re-picked and the song saved again.
+20. **Does an unsaved edit sound, and does CANCEL take it back?** Open a patch of yours in the edit card and move `ROOT` or
+    `LEVEL` — do not press `SAVE`. Play the computer keyboard and hold `PREVIEW` on a typed `NOTE` (or hold Enter): both
+    must sound the edited root or level while held and stop on release. Press `CANCEL`: the keyboard and `PREVIEW` must
+    sound the saved patch again, and a zone added with `+ ADD A ZONE` while drafting must be gone from the folder.
+21. **Does a song bring back which machines were muted?** With two machines, mute one and save the song; load it back (or
+    restart): the muted machine must be silent and the other audible. Load a rack instead and every machine must return
+    unmuted — rack recall deliberately forgets mutes.
+22. **Can you pick the sustain loop and type its time?** On a looped zone of yours, click `SUS START` or `SUS END`: that
+    key must light and `TIME` must show its seconds. Type a new value and press Enter — the wave line and the sound must
+    move that sustain edge only, leaving start and end where they were; a one-shot zone ignores the sustain keys until
+    `LOOP` is on, and non-numeric `TIME` text must show a notice without moving anything. Move `SUS END` past the playback
+    end to the end of the sample: the loop must keep sounding to the file end rather than being clamped between start and end.
+23. **Does MASH keep the sample sounding?** On a zone of yours, press `MASH` in the edit card a few times: each roll must set
+    a valid start, end and sustain loop inside the recording, with playback starting in the first half and at least a quarter
+    of the sample long, and the loop — when it is on — starting in the first half and at least an eighth long; play the note
+    each time and it must sound from the body rather than just the decay, and a click on `SAVE` keeps the rolled trim.
 
 
 ## Adding or changing a take
