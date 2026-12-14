@@ -486,6 +486,11 @@ impl SamplerMachine {
         }
     }
 
+    /// Whether sequence token `id` still sounds in a voice of its own.
+    fn token_active(&self, id: NoteId) -> bool {
+        self.token_voice(id).is_some()
+    }
+
     /// The voice holding sequence token `id`, if it is still active.
     fn token_voice(&self, id: NoteId) -> Option<usize> {
         (0..VOICES).find(|index| {
@@ -883,5 +888,275 @@ impl Sampler {
     /// The rack's performance transpose, in semitones: every note bends, and nothing is saved.
     pub fn set_transpose(&mut self, semitones: i32) {
         self.player.machine.set_transpose(semitones);
+    }
+}
+
+/// The polyphonic pattern player beneath [`PolySampler`]: a fixed table of active sequence notes, each counting down its
+/// whole-cell length over the shared ten-voice pool.
+struct PolyPlayer {
+    machine: SamplerMachine,
+    /// The live sequence notes and how many clock steps they still hold, compact in `0..count`.
+    active: [(NoteId, u8); VOICES],
+    count: usize,
+}
+
+impl PolyPlayer {
+    fn new(sample_rate: f32, patch: Arc<Patch>) -> Self {
+        Self {
+            machine: SamplerMachine::new(sample_rate, patch),
+            active: [(0, 0); VOICES],
+            count: 0,
+        }
+    }
+
+    /// Drop entries whose voice was stolen, keeping the live ones compact.
+    fn prune(&mut self) {
+        let mut kept = 0;
+        for index in 0..self.count {
+            let entry = self.active[index];
+            if self.machine.token_active(entry.0) {
+                self.active[kept] = entry;
+                kept += 1;
+            }
+        }
+        self.count = kept;
+    }
+
+    /// Release every sequence note still in the table.
+    fn release_all(&mut self) {
+        for index in 0..self.count {
+            self.machine.release_note(self.active[index].0);
+        }
+        self.count = 0;
+    }
+}
+
+impl Performer for PolyPlayer {
+    fn step(&mut self, at: usize, pattern: &Pattern) {
+        // Every held note counts down at this boundary; at zero it releases, and a voice stolen from under a token is
+        // dropped from the table rather than leaking a slot.
+        let mut kept = 0;
+        for index in 0..self.count {
+            let (id, remaining) = self.active[index];
+            let remaining = remaining.saturating_sub(1);
+            if remaining == 0 || !self.machine.token_active(id) {
+                self.machine.release_note(id);
+            } else {
+                self.active[kept] = (id, remaining);
+                kept += 1;
+            }
+        }
+        self.count = kept;
+
+        // Notes whose start is outside the bar never match `at`, so a narrower grid holds them.
+        let cells_left = pattern.len().saturating_sub(at).max(1) as u8;
+        for note in pattern.notes() {
+            if usize::from(note.start) != at || !note.audible() {
+                continue;
+            }
+            let midi = note.midi().clamp(0, 127) as u8;
+            let length = note.length.max(1).min(cells_left);
+            let velocity = velocity_to_gain(note.velocity);
+            if let Some(id) = self.machine.strike(midi, velocity, note.accent) {
+                // A strike may steal a voice that was already tracked; prune so the table never leaks a slot.
+                self.prune();
+                if self.count < VOICES {
+                    self.active[self.count] = (id, length);
+                    self.count += 1;
+                } else {
+                    self.machine.release_note(id);
+                }
+            }
+        }
+    }
+
+    fn release(&mut self) {
+        self.release_all();
+    }
+
+    fn render(&mut self, out: &mut [f32]) {
+        self.machine.render(out);
+    }
+
+    fn arm(&mut self) {
+        self.release_all();
+    }
+}
+
+/// The polyphonic sampler as the rack holds it: the 303's clock, the shared pool, and a fixed table of active notes.
+pub struct PolySampler {
+    sequencer: Sequencer,
+    player: PolyPlayer,
+}
+
+impl PolySampler {
+    pub fn new(sample_rate: f32, patch: Arc<Patch>) -> Self {
+        Self {
+            sequencer: Sequencer::new(sample_rate),
+            player: PolyPlayer::new(sample_rate, patch),
+        }
+    }
+
+    /// Swap the patch this machine plays: every note after this one uses it, and notes already sounding keep theirs.
+    pub fn set_patch(&mut self, patch: Arc<Patch>) {
+        self.player.machine.set_patch(patch);
+    }
+
+    pub fn set_params(&mut self, tone: Tone, lfos: [Setting; 2], zone: u8) {
+        self.player.machine.set_params(tone, lfos, zone);
+    }
+
+    pub fn note_on(&mut self, midi: u8, velocity: f32) {
+        self.player.machine.note_on(midi, velocity);
+    }
+
+    pub fn note_off(&mut self, midi: u8) {
+        self.player.machine.note_off(midi);
+    }
+
+    pub fn note_off_all(&mut self) {
+        self.player.machine.note_off_all();
+    }
+
+    pub fn sounding(&self) -> usize {
+        self.player.machine.sounding()
+    }
+
+    pub fn is_held(&self, midi: u8) -> bool {
+        self.player.machine.is_held(midi)
+    }
+
+    /// Every note a keyboard key is still holding — see [`SamplerMachine::held`].
+    pub fn held(&self) -> impl Iterator<Item = u8> + '_ {
+        self.player.machine.held()
+    }
+
+    /// The pan an `PAN`-routed LFO asks for, `-1.0..=1.0`, for the mixer's pan stage.
+    pub fn pan(&self) -> f32 {
+        self.player.machine.pan()
+    }
+
+    /// Fill `out` with the next block.
+    pub fn render(&mut self, out: &mut [f32]) {
+        // The clock and the player are two fields of one machine; `Sequencer::render` needs both at once.
+        let Self { sequencer, player } = self;
+        sequencer.render(player, out);
+    }
+
+    pub fn set_pattern(&mut self, pattern: Arc<Pattern>) {
+        self.sequencer.set_pattern(pattern);
+    }
+
+    /// TEMPO, in BPM; the clock clamps it to the panel's range.
+    pub fn set_bpm(&mut self, bpm: f32) {
+        self.sequencer.set_bpm(bpm);
+    }
+
+    /// SWING, `0.0` straight to `1.0` full shuffle — the same clock control the 303 and the drums have.
+    pub fn set_swing(&mut self, swing: f32) {
+        self.sequencer.set_swing(swing);
+    }
+
+    /// The step being played, `0..pattern.len()`.
+    pub fn position(&self) -> usize {
+        self.sequencer.position()
+    }
+
+    pub fn start(&mut self) {
+        self.sequencer.start();
+    }
+
+    pub fn start_at(&mut self, step: usize) {
+        self.sequencer.start_at(step);
+    }
+
+    pub fn start_later(&mut self, step: usize, silence: usize) {
+        self.sequencer.start_later(step, silence);
+    }
+
+    /// Stop the transport: every voice releases, so a long sample is cut where the stop says.
+    pub fn stop(&mut self) {
+        self.player.machine.note_off_all();
+        self.sequencer.stop();
+        self.sequencer.settle_direction();
+    }
+
+    /// Stop the clock and keep the step, so [`PolySampler::resume`] carries on from it.
+    pub fn pause(&mut self) {
+        self.player.machine.note_off_all();
+        self.sequencer.stop();
+    }
+
+    pub fn resume(&mut self) {
+        self.sequencer.resume();
+    }
+
+    pub fn set_reverse(&mut self, on: bool) {
+        self.sequencer.set_reverse(on);
+    }
+
+    /// The direction this machine is actually playing.
+    pub fn is_reverse(&self) -> bool {
+        self.sequencer.is_reverse()
+    }
+
+    pub fn bar_line(&self) -> Option<usize> {
+        self.sequencer.bar_line()
+    }
+
+    /// The rack's performance transpose, in semitones: every note bends, and nothing is saved.
+    pub fn set_transpose(&mut self, semitones: i32) {
+        self.player.machine.set_transpose(semitones);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::pattern::Note;
+    use crate::pitch::Pitch;
+
+    fn test_patch() -> Arc<Patch> {
+        let sample: Arc<[f32]> = Arc::from(vec![0.0f32; 4_800]);
+        Arc::new(Patch {
+            name: "TEST".to_string(),
+            zones: vec![Zone {
+                sample,
+                root_hz: 440.0,
+                key_low: 0,
+                key_high: 127,
+                level: 1.0,
+                region: Region::whole(4_800),
+            }],
+            launch: Tone::LAUNCH,
+        })
+    }
+
+    #[test]
+    fn poly_player_release_closes_only_sequence_tokens() {
+        let mut player = PolyPlayer::new(48_000.0, test_patch());
+        let mut pattern = Pattern::empty();
+        assert!(
+            pattern
+                .add_note(Note::new(Pitch::C, 4, 127, false, 0, 1))
+                .is_some()
+        );
+        player.machine.note_on(60, 1.0); // a keyboard note on the same pitch as the sequence note
+        player.step(0, &pattern);
+        assert_eq!(player.machine.sounding(), 2);
+
+        player.release();
+        assert!(
+            player.machine.is_held(60),
+            "the held key survives the sequence release"
+        );
+        assert_eq!(player.machine.held().count(), 1);
+        player.render(&mut vec![0.0f32; 4_800]);
+        assert_eq!(player.machine.sounding(), 1, "only the held key remains");
+
+        player.machine.note_off_all();
+        player.render(&mut vec![0.0f32; 4_800]);
+        assert_eq!(player.machine.sounding(), 0);
+        assert_eq!(player.machine.held().count(), 0);
     }
 }

@@ -289,7 +289,7 @@ Use a `render_blocks`/step-block helper (4800 samples) and the existing `rms`/`d
   `at` and counts length forward in clock steps.
 
 **Steps:**
-- [ ] **Step 1: Write the failing tests** in `tests/poly_sampler.rs` (local `SR=48_000`, two-zone patch, sine/open tone
+- [x] **Step 1: Write the failing tests** in `tests/poly_sampler.rs` (local `SR=48_000`, two-zone patch, sine/open tone
   helpers like `tests/sampler.rs`; 4800-sample steps at 150 BPM):
 ```rust
 #[test] fn a_chord_sounds_all_its_notes() { /* three notes at step 0: sounding()==3 and output energy */ }
@@ -314,12 +314,12 @@ Use a `render_blocks`/step-block helper (4800 samples) and the existing `rms`/`d
 ```
 Also add a unit test in `sampler.rs` that `PolyPlayer::release` releases only sequence tokens while a held keyboard
 note survives (and `note_off_all` releases both).
-- [ ] **Step 2: Run and watch them fail** — `cd rust && cargo test -p acid-core --test poly_sampler`.
+- [x] **Step 2: Run and watch them fail** — `cd rust && cargo test -p acid-core --test poly_sampler`.
   Expected: missing `PolySampler`/`PolyPlayer`.
-- [ ] **Step 3: Implement** `PolyPlayer` and `PolySampler` (the active table, countdown, bar clip, prune-after-strike,
+- [x] **Step 3: Implement** `PolyPlayer` and `PolySampler` (the active table, countdown, bar clip, prune-after-strike,
   and the same forwarding methods as `Sampler`).
-- [ ] **Step 4: Run and make green** — `cd rust && cargo test -p acid-core` then workspace gates.
-- [ ] **Step 5: Commit** — `feat(sampler): a polyphonic pattern player and PolySampler`.
+- [x] **Step 4: Run and make green** — `cd rust && cargo test -p acid-core` then workspace gates.
+- [x] **Step 5: Commit** — `feat(sampler): a polyphonic pattern player and PolySampler`.
 
 ---
 
@@ -671,3 +671,7 @@ pub fn preview(state: &mut PanelState, shared: &SharedState, ui: &mut Ui, area: 
   `cargo test -p acid-core --test sampler` 35 passed, workspace gates green. Ruling: `glide_note` returns bool so the player
   knows whether the token still holds the previous note — cost if wrong: a slide into a stolen voice is a retrigger instead
   of a glide.
+- **Task 4 complete** — `PolyPlayer` with fixed `[(NoteId, u8); VOICES]` countdown table, prune-after-strike, release/arm; new
+  `PolySampler` same public API; `tests/poly_sampler.rs` 12 tests + sampler unit test `poly_player_release_closes_only_sequence_tokens`;
+  workspace test/clippy/fmt green. Ruling: countdown/release decrements before matching `start == at` in `PolyPlayer::step`, same
+  whole-cell semantics as `MonoPlayer` — cost if wrong: a note one step shorter/longer at its end.
