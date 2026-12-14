@@ -20,7 +20,7 @@ steal the note under a finger before it fades. The MIDI thread and the bar both 
 ## The patch box
 
 Sixteen patches ship, and the name of the one playing is printed where the 303 keeps its `OCT -` cell. Click it and the patch card
-opens: your own first, under `NEW PATCH FROM A WAV`, then a row for each of the sixteen, with the playing one lit — exactly as an
+opens: your own first, under `NEW PATCH FROM A SAMPLE`, then a row for each of the sixteen, with the playing one lit — exactly as an
 effect's heading opens its picker ([`25-the-effects`](25-the-effects.md) is that card). Your own patches are the section below.
 
 A click on a row chooses that patch. Choosing one does two things — it maps the keyboard onto the new patch's zones, **and** it hands
@@ -138,10 +138,15 @@ tune in every key it answers, which is why the app's own tests re-measure every 
 
 ## Your own samples
 
-The sixteen are the box it arrives with. `NEW PATCH FROM A WAV` on the patch card puts your own recordings in it: each
+The sixteen are the box it arrives with. `NEW PATCH FROM A SAMPLE` on the patch card puts your own recordings in it: each
 import becomes a patch named after the file, and an import onto one of yours adds another note to the same patch — a
 multisample, so a piano you recorded at three octaves plays in tune across the keyboard instead of stretching one file.
 A factory patch cannot take a zone: the sixteen are part of the app.
+
+**The file can be a WAV, an MP3 or a FLAC.** A compressed one is decoded once at import and written into the patch's folder
+as a WAV, so a patch is a folder of WAVs whatever you handed it — and the machine itself has never seen the compressed file at
+all. An MP3's own encoder delay never reaches it either: the attack trim that cuts the room before the sound takes that with
+it.
 
 ![The patch card with one of your own patches in it](img/sampler-card.png)
 
@@ -160,7 +165,7 @@ a kick — plays out as recorded with a fade at the tail. The notice says which 
 
 The status line says what landed, in the same voice as the kit browser: `IMPORTED PIANO - 1 ZONES, ROOTED A3, LOOPED`, or
 `ADDED TO PIANO - 2 ZONES, ROOTED C4, ONE SHOT` when it joined a patch you already had. A file it could not read at all
-names itself and says why: `could not import PIANO.WAV: is not a WAV file this build can read`.
+names itself and says why: `could not import PIANO.WAV: is not a WAV, MP3 or FLAC file this build can read`.
 
 Your patches live in `<data>/patches/`, one folder each beside your kits: a small document and its WAVs. The session file
 holds the patch's **name** and nothing else, exactly as it holds a kit's — so a song and its patches travel together when

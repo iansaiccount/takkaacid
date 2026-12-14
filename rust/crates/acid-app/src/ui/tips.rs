@@ -214,7 +214,7 @@ catalogue! {
     /// The sampler's own controls: its seventh tone knob, the door to its patch card, and the row of two LFOs. The six tone
     /// dials beside them borrow the 303's entries, because they are the same knobs on the same atomics.
     SamplerZone => Tip { title: "ZONE", what: "Which sample of the patch a key outside its map plays. Turning it walks the patch's zones so you can hear each one; it shapes nothing.", shortcut: None },
-    SamplerPatch => Tip { title: "PATCH", what: "The patch this machine plays. A click opens the card: your own patches first, then the sixteen that ship, and picking one loads its samples and its six launch positions. NEW PATCH FROM A WAV adds a recording of yours, and a patch of your own can take another zone.", shortcut: None },
+    SamplerPatch => Tip { title: "PATCH", what: "The patch this machine plays. A click opens the card: your own patches first, then the sixteen that ship, and picking one loads its samples and its six launch positions. NEW PATCH FROM A SAMPLE adds a recording of yours, and a patch of your own can take another zone.", shortcut: None },
     SamplerLfoDest => Tip { title: "LFO DEST", what: "What this LFO moves: the pitch, the filter's cut-off, the level or the stereo position. A click takes the next one.", shortcut: None },
     SamplerLfoRate => Tip { title: "LFO RATE", what: "How fast this LFO moves: a slow drift at the bottom of the travel, a shimmer at the top. It runs free, so a note never restarts it.", shortcut: None },
     SamplerLfoShape => Tip { title: "LFO SHAPE", what: "The shape this LFO sweeps: sine, triangle, square or saw. A click takes the next one.", shortcut: None },

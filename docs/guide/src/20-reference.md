@@ -69,8 +69,8 @@ controller this round.
 | drag `ZONE` | pick which of the patch's zones sounds for a key that reaches none of them; one stop per zone, and it does not turn on a one-zone patch |
 | click the patch name | open the patch card: your own patches above the sixteen, the playing one lit, and a window that scrolls with the wheel |
 | click a patch row | make that patch the machine's; the card closes, the six dials take its launch positions, and `VOLUME` and both LFOs stay |
-| click `NEW PATCH FROM A WAV` | choose a WAV: it becomes a patch of your own, named after the file, rooted at the note it is sounding |
-| click `ADD A ZONE` | choose a WAV to add to the patch playing — the row is only there when that patch is one of yours, because a factory patch is part of the app |
+| click `NEW PATCH FROM A SAMPLE` | choose a file: it becomes a patch of your own, named after it, rooted at the note it is sounding |
+| click `ADD A ZONE` | choose a file to add to the patch playing — a WAV, an MP3 or a FLAC; the row is only there when that patch is one of yours, because a factory patch is part of the app |
 | click `DELETE` twice | remove the patch playing, and take it off the device that was on it |
 | click the destination key | cycle that LFO's destination: `PITCH`, `CUTOFF`, `AMP`, `PAN` — the key prints the one it is on |
 | drag `RATE` | that LFO's speed |
@@ -184,7 +184,7 @@ first entry. The band those cells sit in has **two rows**: the LFO row above, an
 `OCT -`, `OCT +`, `CLEAR`, `RANDOM`, `SHUFFLE`, the density and the scale — at the same cells the 303 draws them in, which is why a
 shared button is in the same place on either machine. A 303 leaves the band's top row empty; it is space kept for a later round. The
 step row under them is the acid's, because a sampler plays the same `Pattern`, and the patch card is your own patches above
-`SAMPLER`'s sixteen, the playing one lit, with `NEW PATCH FROM A WAV` and — for a patch of yours — `ADD A ZONE` drawn on
+`SAMPLER`'s sixteen, the playing one lit, with `NEW PATCH FROM A SAMPLE` and — for a patch of yours — `ADD A ZONE` drawn on
 it, and `DELETE` beside `CLOSE`. The card is as tall as the panel and shows a **window** of its list: the wheel moves which
 rows are in it. A sampler's device card carries no `KIT` row.
 

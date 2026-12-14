@@ -12,7 +12,7 @@ use acid_core::pitch::midi_to_hz;
 use acid_core::sampler::{Patch, Tone, Zone, lay_out};
 use serde::{Deserialize, Serialize};
 
-use crate::{persist, pitch, sampler_patches, wav};
+use crate::{decoder, persist, pitch, sampler_patches, wav};
 
 /// The document inside a patch's folder.
 const PATCH_FILE: &str = "patch.json";
@@ -111,7 +111,13 @@ impl std::fmt::Display for ImportError {
         match self {
             ImportError::Missing => write!(f, "is missing"),
             ImportError::Unreadable => write!(f, "cannot be read"),
-            ImportError::Undecodable => write!(f, "is not a WAV file this build can read"),
+            // Generated from the catalogue the decoder reads, so a fourth container is one arm there and this sentence
+            // follows: `check.sh` pins the words, and a test pins them here.
+            ImportError::Undecodable => write!(
+                f,
+                "is not a {} file this build can read",
+                decoder::Container::list_words()
+            ),
             ImportError::NotAName => write!(f, "is not a file name"),
             ImportError::NoDocument => write!(f, "has no {PATCH_FILE}"),
             ImportError::UnreadableDocument => {
@@ -327,7 +333,8 @@ fn land_one(from: &Path, folder: &Path, rate: f32) -> Result<SavedPatchZone, Imp
         std::io::ErrorKind::NotFound => ImportError::Missing,
         _ => ImportError::Unreadable,
     })?;
-    let samples = wav::decode(&bytes, rate).map_err(|_| ImportError::Undecodable)?;
+    // The one entry, so a file that a player dropped into a folder by hand reads exactly as one the import wrote.
+    let samples = decoder::decode_any(&bytes, rate).map_err(|_| ImportError::Undecodable)?;
     if samples.is_empty() {
         return Err(ImportError::Undecodable);
     }
@@ -335,7 +342,8 @@ fn land_one(from: &Path, folder: &Path, rate: f32) -> Result<SavedPatchZone, Imp
     let measured = pitch::root_of(&samples, rate);
     let root_hz = measured.unwrap_or_else(|| midi_to_hz(f32::from(FALLBACK_MIDI)));
     // A file whose tail is still sounding is cut into a loop — unless it is too short to hold one, which is a file that
-    // plays out rather than a file this build cannot read. Calling a readable WAV "not a WAV" is the lie to avoid here.
+    // plays out rather than a file this build cannot read. Calling a readable file one this build cannot read is the lie to
+    // avoid here.
     let (shaped, looped) = match pitch::tail_is_sounding(&samples, rate) {
         true => match shape(&samples, rate, true, root_hz) {
             Some(shaped) => (shaped, true),
@@ -404,7 +412,7 @@ fn build_zones(
                         problems.push((zone.source.clone(), kind));
                         Arc::from(Vec::new())
                     }
-                    Ok(bytes) => match wav::decode(&bytes, rate) {
+                    Ok(bytes) => match decoder::decode_any(&bytes, rate) {
                         Ok(samples) => samples,
                         Err(_) => {
                             problems.push((zone.source.clone(), ImportError::Undecodable));

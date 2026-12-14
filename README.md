@@ -230,6 +230,12 @@ docs/                  design notes and review material
 
 MIT.
 
+One dependency is licensed differently and is worth naming here: the sampler's compressed-file door is
+[`symphonia`](https://github.com/pdeljanov/Symphonia), which is **MPL-2.0**. This build turns on its `mp3`, `flac` and `id3v2`
+support and nothing else. The factory kits' recordings have their own page,
+[`rust/crates/acid-app/kits/CREDITS.md`](rust/crates/acid-app/kits/CREDITS.md), because a sample's provenance is a different
+question from a library's licence.
+
 ## Credits
 
 The twenty-one themes besides the instrument's own black are built from the palettes published on the music colour palette

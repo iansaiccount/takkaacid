@@ -1,5 +1,6 @@
 pub mod audio;
 pub mod clipboard;
+pub mod decoder;
 pub mod demo;
 pub mod demo_render;
 pub mod device;

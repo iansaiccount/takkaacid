@@ -171,13 +171,15 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             'transposes the sampler'"'"'s pattern' 'the sampler'"'"'s own swing' \
             'in the same place' 'space kept for a later round' \
             'has this row, in the same place' \
-            'Your own samples' 'NEW PATCH FROM A WAV' 'ADD A ZONE' 'DELETE' \
+            'Your own samples' 'NEW PATCH FROM A SAMPLE' 'ADD A ZONE' 'DELETE' \
+            'The file can be a WAV, an MP3 or a FLAC' 'a patch is a folder of WAVs' \
+            'choose a file to add to the patch playing' \
             'halfway between them in pitch' 'keeps the silence rather than substituting a sound' \
             'A file longer than ten seconds is cut at ten' 'measured an octave low' \
             'IMPORTED PIANO - 1 ZONES, ROOTED A3, LOOPED' \
-            'your own first, under `NEW PATCH FROM A WAV`' 'rooted on that note' \
+            'your own first, under `NEW PATCH FROM A SAMPLE`' 'rooted on that note' \
             'MY PIANO (1 MISSING)' 'could not import PIANO.WAV' \
-            'is not a WAV file this build can read'; do
+            'is not a WAV, MP3 or FLAC file this build can read'; do
   grep -rqF -- "$word" src || { echo "the guide never says: $word"; exit 1; }
 done
 echo "guide: ok"
