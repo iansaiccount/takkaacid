@@ -177,6 +177,26 @@ impl Handle {
         }
         region
     }
+
+    /// The word on this handle's selection key.
+    pub fn label(self) -> &'static str {
+        match self {
+            Handle::Start => "START",
+            Handle::End => "END",
+            Handle::SustainStart => "SUS START",
+            Handle::SustainEnd => "SUS END",
+        }
+    }
+
+    /// The selection key's hover help.
+    pub fn tip(self) -> tips::Control {
+        match self {
+            Handle::Start => tips::Control::TrimStart,
+            Handle::End => tips::Control::TrimEnd,
+            Handle::SustainStart => tips::Control::TrimSustainStart,
+            Handle::SustainEnd => tips::Control::TrimSustainEnd,
+        }
+    }
 }
 
 /// One of the edit card's keys.
@@ -266,6 +286,18 @@ pub struct EditState {
     pub dirty: bool,
     /// The NOTE field's text: a note name or MIDI number, parsed on `PREVIEW` or Enter.
     pub preview_note: String,
+    /// The selected handle's time in seconds while the TIME field is being typed into.
+    pub trim_time: String,
+    /// Whether the TIME field is owned by the player's typing rather than refreshed from the region.
+    pub trim_editing: bool,
+    /// The handle the TIME field edits while focused.
+    pub trim_handle: Handle,
+    /// Whether the NOTE field should re-take focus next frame after Enter previews in place.
+    pub note_focus: bool,
+    /// Whether Enter in the NOTE field is holding a preview.
+    pub enter_preview: bool,
+    /// Whether the PREVIEW key was held down last frame.
+    pub button_preview: bool,
 }
 
 impl EditState {
@@ -286,6 +318,12 @@ impl EditState {
             delete_patch_armed: false,
             dirty: false,
             preview_note: "C3".to_string(),
+            trim_time: String::new(),
+            trim_editing: false,
+            trim_handle: Handle::Start,
+            note_focus: false,
+            enter_preview: false,
+            button_preview: false,
         }
     }
 }
@@ -305,6 +343,9 @@ const STEP_GAP: f32 = 2.0;
 const STEP_KEY: f32 = 26.0;
 const AUTO_KEY: f32 = 48.0;
 const NOTE_CAPTION: f32 = 44.0;
+const NOTE_FIELD: f32 = 140.0;
+const TIME_FIELD: f32 = 110.0;
+const TIME_CAPTION: f32 = 36.0;
 
 /// The edit card's geometry: the card, title/rename row, zone window, zone/range/root/level keys, wave, readout and trim
 /// keys. One layout function, so the face and the fit tests read the same arithmetic.
@@ -344,7 +385,10 @@ pub struct EditLayout {
     /// The `PREVIEW` key beside the NOTE field.
     pub preview: Rect,
     pub wave: Rect,
-    pub readout: Rect,
+    /// The four handle-selection keys in `Handle::ALL` order, in the trim row below the wave.
+    handle_keys: [Rect; Handle::ALL.len()],
+    /// The editable seconds field for the selected handle.
+    pub time_field: Rect,
     zone_rows: [Rect; ZONE_ROWS],
     keys: [Rect; TrimKey::ALL.len()],
 }
@@ -358,6 +402,16 @@ impl EditLayout {
     /// Every trim key's rect, in `TrimKey::ALL` order.
     pub fn key_rects(&self) -> impl Iterator<Item = Rect> + '_ {
         self.keys.iter().copied()
+    }
+
+    /// One handle-selection key's rect.
+    pub fn handle_key(&self, handle: Handle) -> Rect {
+        self.handle_keys[handle.index()]
+    }
+
+    /// Every handle-selection key's rect, in `Handle::ALL` order.
+    pub fn handle_key_rects(&self) -> impl Iterator<Item = Rect> + '_ {
+        self.handle_keys.iter().copied()
     }
 
     /// One visible zone-list row slot, if it exists.
@@ -512,10 +566,16 @@ pub fn edit_layout(panel: Rect, s: f32) -> EditLayout {
     y += row + gap;
     let preview_w = (96.0 * s).min(width * 0.32).max(1.0);
     let note_label_w = (NOTE_CAPTION * s).min(width * 0.2).max(1.0);
-    let preview = Rect::from_min_size(egui::pos2(right - preview_w, y), egui::vec2(preview_w, row));
     let note_field = Rect::from_min_size(
         egui::pos2(left + note_label_w, y),
-        egui::vec2((preview.left() - gap - left - note_label_w).max(1.0), row),
+        egui::vec2(
+            (NOTE_FIELD * s).min((width - note_label_w - gap - preview_w).max(1.0)),
+            row,
+        ),
+    );
+    let preview = Rect::from_min_size(
+        egui::pos2(note_field.right() + gap, y),
+        egui::vec2(preview_w, row),
     );
     y += row + gap;
 
@@ -525,7 +585,26 @@ pub fn edit_layout(panel: Rect, s: f32) -> EditLayout {
         egui::pos2(left, y),
         egui::pos2(right, (readout_y - gap).max(y + 1.0)),
     );
-    let readout = Rect::from_min_size(egui::pos2(left, readout_y), egui::vec2(width, row));
+    let trim_row = Rect::from_min_size(egui::pos2(left, readout_y), egui::vec2(width, row));
+    let time_w = (TIME_FIELD * s).min(width * 0.28).max(1.0);
+    let time_caption_w = (TIME_CAPTION * s).min(width * 0.12).max(1.0);
+    let time_field = Rect::from_min_size(
+        egui::pos2(trim_row.right() - time_w, readout_y),
+        egui::vec2(time_w, row),
+    );
+    let keys_w = (time_field.left() - gap - time_caption_w - gap - trim_row.left()).max(1.0);
+    let handle_gap = STEP_GAP * s;
+    let handle_count = Handle::ALL.len() as f32;
+    let handle_w = ((keys_w - handle_gap * (handle_count - 1.0)) / handle_count).max(1.0);
+    let handle_keys = std::array::from_fn(|slot| {
+        Rect::from_min_size(
+            egui::pos2(
+                trim_row.left() + slot as f32 * (handle_w + handle_gap),
+                readout_y,
+            ),
+            egui::vec2(handle_w, row),
+        )
+    });
     let count = TrimKey::ALL.len() as f32;
     let key_width = ((width - gap * (count - 1.0)) / count).max(1.0);
     let keys = std::array::from_fn(|slot| {
@@ -563,7 +642,8 @@ pub fn edit_layout(panel: Rect, s: f32) -> EditLayout {
         note_field,
         preview,
         wave,
-        readout,
+        handle_keys,
+        time_field,
         zone_rows,
         keys,
     }
@@ -945,6 +1025,8 @@ pub enum EditAnswer {
     CancelPatch,
     /// Play the typed note through the published draft (or notice invalid text).
     PreviewNote(String),
+    /// Stop the held preview note.
+    PreviewRelease,
 }
 
 /// The visible rows and the card's `CLOSE` key.
@@ -1214,9 +1296,17 @@ pub fn edit_card(
     let layout = edit_layout(panel, s);
     let p = &theme::BLACK;
     let shield = super::modal::shield(ui, ui.max_rect(), "sampler-edit-shield");
+    // A click on the card's non-control surface is the card's, not the shield's; later controls still win their own
+    // clicks because they are registered after this one.
+    let _card_surface = ui.interact(
+        layout.area,
+        ui.scope_id().with("sampler-edit-card-surface"),
+        egui::Sense::click(),
+    );
     let tooltips = state.tooltips;
     let mut answer = None;
     let mut close_requested = false;
+    let mut notice: Option<String> = None;
     let zone_count = patch.zones.len();
     let selected = if zone_count == 0 {
         None
@@ -1231,6 +1321,7 @@ pub fn edit_card(
                 edit.preview = None;
                 edit.last_loop = None;
                 edit.delete_zone_armed = false;
+                edit.trim_editing = false;
             }
         } else {
             edit.delete_zone_armed = false;
@@ -1704,15 +1795,31 @@ pub fn edit_card(
                 .margin(egui::Margin::symmetric(6, 2))
                 .desired_width(layout.note_field.width()),
         );
-        let note_enter = ui.input(|input| input.key_pressed(eframe::egui::Key::Enter));
-        if note_enter && (note_field.has_focus() || note_field.lost_focus()) {
+        if edit.note_focus && !note_field.has_focus() {
+            note_field.request_focus();
+            edit.note_focus = false;
+        }
+        let enter_pressed = ui.input(|input| input.key_pressed(eframe::egui::Key::Enter));
+        let enter_down = ui.input(|input| input.key_down(eframe::egui::Key::Enter));
+        if enter_pressed && (note_field.has_focus() || note_field.lost_focus()) {
+            edit.enter_preview = true;
+            edit.note_focus = true;
             answer = Some(EditAnswer::PreviewNote(edit.preview_note.clone()));
+        }
+        if edit.enter_preview && !enter_down {
+            edit.enter_preview = false;
+            answer = Some(EditAnswer::PreviewRelease);
         }
         let preview =
             transport::card_button(ui, "sampler-edit-preview", layout.preview, "PREVIEW", false);
         tips::hover(&preview, tooltips, tips::Control::SamplerPreview);
-        if preview.clicked() {
+        let preview_down = preview.is_pointer_button_down_on();
+        if preview_down && !edit.button_preview {
+            edit.button_preview = true;
             answer = Some(EditAnswer::PreviewNote(edit.preview_note.clone()));
+        } else if !preview_down && edit.button_preview {
+            edit.button_preview = false;
+            answer = Some(EditAnswer::PreviewRelease);
         }
 
         if let Some(selected) = selected {
@@ -1851,59 +1958,84 @@ pub fn edit_card(
                     ));
                 }
 
-                let font = theme::legend(10.0 * s);
-                let sustain_text = match display.sustain {
-                    Some(sustain) => format!(
-                        "sustain {:.3} - {:.3} s",
-                        sustain.start / rate,
-                        sustain.end / rate
-                    ),
-                    None => "sustain off".to_string(),
-                };
-                let selected = edit.handle.index();
-                let segments = [
-                    (
-                        format!("start {:.3} s", display.start / rate),
-                        selected == Handle::Start.index(),
-                    ),
-                    (
-                        format!("end {:.3} s", display.end / rate),
-                        selected == Handle::End.index(),
-                    ),
-                    (
-                        sustain_text,
-                        selected == Handle::SustainStart.index()
-                            || selected == Handle::SustainEnd.index(),
-                    ),
-                ];
-                let gap = 10.0 * s;
-                let mut x = layout.readout.left();
-                for (line, chosen) in segments {
-                    let available = (layout.readout.right() - x).max(0.0);
-                    if available <= 0.0 {
-                        break;
-                    }
-                    let colour = if chosen { p.lit_ink } else { p.silkscreen_dim };
-                    let galley = painter.layout_no_wrap(line.clone(), font.clone(), colour);
-                    let galley = if galley.size().x > available {
-                        let fitted = text::fit_with(&line, available, |candidate| {
-                            painter
-                                .layout_no_wrap(candidate.to_string(), font.clone(), colour)
-                                .rect
-                                .width()
-                        });
-                        painter.layout_no_wrap(fitted, font.clone(), colour)
-                    } else {
-                        galley
-                    };
-                    let width = galley.size().x;
-                    let height = galley.size().y;
-                    painter.galley(
-                        egui::pos2(x, layout.readout.center().y - height / 2.0),
-                        galley,
-                        colour,
+                for handle in Handle::ALL {
+                    let selected = edit.handle == handle
+                        && Handle::shown(display).any(|shown| shown == handle);
+                    let response = transport::card_button(
+                        ui,
+                        &format!("trim-handle-key-{}", handle.index()),
+                        layout.handle_key(handle),
+                        handle.label(),
+                        selected,
                     );
-                    x += width + gap;
+                    tips::hover(&response, tooltips, handle.tip());
+                    if response.clicked() && Handle::shown(display).any(|shown| shown == handle) {
+                        edit.handle = handle;
+                        edit.trim_editing = false;
+                    }
+                }
+                let handle_seconds = edit.handle.value(display) / rate;
+                if !edit.trim_editing {
+                    edit.trim_time = format!("{handle_seconds:.3}");
+                }
+                {
+                    let painter = ui.painter();
+                    painter.text(
+                        egui::pos2(
+                            layout.time_field.left() - 6.0 * s,
+                            layout.time_field.center().y,
+                        ),
+                        egui::Align2::RIGHT_CENTER,
+                        "TIME",
+                        theme::legend(10.0 * s),
+                        p.silkscreen_dim,
+                    );
+                    painter.rect_filled(layout.time_field, 3.0 * s, p.well);
+                    painter.rect_stroke(
+                        layout.time_field,
+                        3.0 * s,
+                        p.silkscreen_stroke(s),
+                        egui::StrokeKind::Inside,
+                    );
+                }
+                let time_id = ui.scope_id().with("sampler-edit-time-field");
+                let time_field = ui.put(
+                    layout.time_field,
+                    egui::TextEdit::singleline(&mut edit.trim_time)
+                        .id(time_id)
+                        .hint_text("0.000")
+                        .frame(egui::Frame::NONE)
+                        .text_color(p.text)
+                        .align(egui::Align2::LEFT_CENTER)
+                        .font(theme::legend(11.0 * s))
+                        .margin(egui::Margin::symmetric(5, 2))
+                        .desired_width(layout.time_field.width()),
+                );
+                if time_field.has_focus() && !edit.trim_editing {
+                    edit.trim_editing = true;
+                    edit.trim_handle = edit.handle;
+                }
+                let time_enter = ui.input(|input| input.key_pressed(eframe::egui::Key::Enter));
+                let commit_time = (time_field.has_focus() && time_enter) || time_field.lost_focus();
+                if commit_time && edit.trim_editing {
+                    let target = edit.trim_handle;
+                    edit.trim_editing = false;
+                    match edit.trim_time.trim().parse::<f32>() {
+                        Ok(seconds) if seconds.is_finite() && seconds >= 0.0 => {
+                            let current = edit.preview.unwrap_or(zone.region);
+                            let next = target.set(current, seconds * rate).clamped(len);
+                            if next != display {
+                                edit.preview = Some(next);
+                                answer = Some(EditAnswer::Trim {
+                                    zone: zone_u8,
+                                    region: next,
+                                });
+                            }
+                        }
+                        _ => {
+                            notice = Some("that is not a time in seconds".to_string());
+                        }
+                    }
                 }
             }
 
@@ -2035,6 +2167,9 @@ pub fn edit_card(
                 close_requested = true;
             }
         }
+    }
+    if let Some(words) = notice {
+        state.notify(words);
     }
     if shield.clicked() {
         close_requested = true;

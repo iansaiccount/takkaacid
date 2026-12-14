@@ -9,6 +9,8 @@ carry every device's mute state in a song.
   save/cancel lifecycle, the preview note path, the mute field and its version bump.
 - [`02-draft-editing-preview-and-mute-plan`](02-draft-editing-preview-and-mute-plan.md) — the plan, with a `## Progress`
   ledger a later session resumes from.
+- [`03-patch-editor-feedback`](03-patch-editor-feedback.md) — **the follow-up round** from using the card: click safety inside
+  the card, explicit handle selection and typed trim times, and a held NOTE/PREVIEW row.
 
 **Why now.** The edit card is one place for everything a patch owns; writing the document per gesture makes an accidental
 stepper or drag permanent and leaves no way to audition an edit before committing it. Previewing the draft closes that

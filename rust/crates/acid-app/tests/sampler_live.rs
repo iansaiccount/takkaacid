@@ -1278,10 +1278,11 @@ fn the_edit_card_fits_the_smallest_window() {
         edit.level_minus,
         edit.level_plus,
         edit.wave,
-        edit.readout,
+        edit.time_field,
     ];
     leaves.extend(edit.zone_rows());
     leaves.extend(edit.key_rects());
+    leaves.extend(edit.handle_key_rects());
     assert!(edit.zone_window.contains_rect(edit.zone_caption));
     for row in edit.zone_rows() {
         assert!(
@@ -1317,6 +1318,11 @@ fn the_edit_card_fits_the_smallest_window() {
         "the wave keeps a usable height at 0.65x: {} design px",
         edit.wave.height() / s
     );
+    assert!(
+        edit.note_field.width() / s <= 160.0,
+        "the NOTE field stays compact at 0.65x: {} design px",
+        edit.note_field.width() / s
+    );
 
     // Three zones under a long name: every painted text rect is inside the panel.
     let zones = vec![
@@ -1346,6 +1352,17 @@ fn the_edit_card_fits_the_smallest_window() {
     assert!(
         words.iter().any(|line| line.trim() == "SAVE"),
         "SAVE is painted: {words:?}"
+    );
+    for handle in sampler_panel::Handle::ALL {
+        assert!(
+            words.iter().any(|line| line == handle.label()),
+            "the {} handle key is painted: {words:?}",
+            handle.label()
+        );
+    }
+    assert!(
+        words.iter().any(|line| line.trim() == "TIME"),
+        "TIME is painted: {words:?}"
     );
     assert!(
         words.iter().filter(|line| line.trim() == "AUTO").count() >= 2,
@@ -2142,7 +2159,7 @@ fn note_key(key: eframe::egui::Key, pressed: bool) -> Event {
 }
 
 #[test]
-fn previewing_a_typed_note_sounds_and_releases_once() {
+fn previewing_a_typed_note_holds_while_preview_or_enter_is_held() {
     let (mut panel, shared) = a_edit_panel("MY PIANO", vec![a_tone_zone(220.0, 0, 127, 1.0)]);
     let ctx = Context::default();
     let layout = edit_layout();
@@ -2154,52 +2171,39 @@ fn previewing_a_typed_note_sounds_and_releases_once() {
     );
     assert_eq!(shared.notes.last(), None, "nothing sounds before PREVIEW");
 
-    // PREVIEW plays C3 through the published draft.
-    click(&ctx, &mut panel, &shared, layout.preview.center());
-    assert_eq!(shared.notes.last(), Some(48), "C3 is MIDI 48");
+    // Holding PREVIEW down holds the note; releasing it stops the note.
+    let at = layout.preview.center();
+    run_on(&ctx, &mut panel, &shared, vec![Event::PointerMoved(at)]);
+    drop(run_frame(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        vec![press(at, Modifiers::default())],
+    ));
+    assert_eq!(shared.notes.last(), Some(48), "C3 is MIDI 48 on press");
     assert!(panel.preview_note.is_some(), "the preview is held");
-
-    // Time passes the 600 ms hold: the note releases.
-    std::thread::sleep(std::time::Duration::from_millis(650));
     drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
     assert_eq!(
         shared.notes.last(),
+        Some(48),
+        "the note holds while PREVIEW is held"
+    );
+    drop(run_frame(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        vec![release(at)],
+    ));
+    assert_eq!(
+        shared.notes.last(),
         None,
-        "a held preview releases after 600 ms"
+        "releasing PREVIEW stops the note"
     );
     assert!(panel.preview_note.is_none(), "the preview slot clears");
 
-    // Closing the card while a preview is held releases it immediately.
-    click(&ctx, &mut panel, &shared, layout.preview.center());
-    assert_eq!(shared.notes.last(), Some(48));
-    click(
-        &ctx,
-        &mut panel,
-        &shared,
-        layout.key(sampler_panel::TrimKey::Close).center(),
-    );
-    assert_eq!(
-        shared.notes.last(),
-        None,
-        "closing the card releases the held preview"
-    );
-    assert!(panel.sampler_edit.is_none());
-
-    // Invalid text is a notice and plays nothing.
-    let (mut panel, shared) = a_edit_panel("MY PIANO", vec![a_tone_zone(220.0, 0, 127, 1.0)]);
-    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
-    panel.sampler_edit.as_mut().expect("open").preview_note = "H9".to_string();
-    click(&ctx, &mut panel, &shared, layout.preview.center());
-    assert_eq!(shared.notes.last(), None, "an invalid note plays nothing");
-    let notice = panel.notice_now(std::time::Instant::now()).unwrap_or("");
-    assert!(
-        notice.contains("not a note name"),
-        "invalid text is a notice: {notice:?}"
-    );
-
-    // Enter in the note field previews once too.
-    let (mut panel, shared) = a_edit_panel("MY PIANO", vec![a_tone_zone(220.0, 0, 127, 1.0)]);
-    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    // Enter in the NOTE field holds the note while Enter is down, and keeps the field focused.
     click(&ctx, &mut panel, &shared, layout.note_field.center());
     run_on(
         &ctx,
@@ -2210,14 +2214,86 @@ fn previewing_a_typed_note_sounds_and_releases_once() {
     assert_eq!(
         shared.notes.last(),
         Some(48),
-        "Enter in the NOTE field previews C3"
+        "Enter in the NOTE field starts the preview"
     );
-    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    run_on(&ctx, &mut panel, &shared, vec![]);
     assert_eq!(
         shared.notes.last(),
         Some(48),
-        "the note stays held for its 600 ms"
+        "the note holds while Enter is held"
     );
+    run_on(
+        &ctx,
+        &mut panel,
+        &shared,
+        vec![note_key(eframe::egui::Key::End, true)],
+    );
+    run_on(
+        &ctx,
+        &mut panel,
+        &shared,
+        vec![Event::Text("4".to_string())],
+    );
+    assert_eq!(
+        panel.sampler_edit.as_ref().expect("open").preview_note,
+        "C34",
+        "the NOTE field keeps focus after Enter"
+    );
+    run_on(
+        &ctx,
+        &mut panel,
+        &shared,
+        vec![note_key(eframe::egui::Key::Enter, false)],
+    );
+    assert_eq!(shared.notes.last(), None, "releasing Enter stops the note");
+    assert!(panel.preview_note.is_none());
+
+    // Closing the card while a preview is held releases it immediately.
+    let (mut panel, shared) = a_edit_panel("MY PIANO", vec![a_tone_zone(220.0, 0, 127, 1.0)]);
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    run_on(&ctx, &mut panel, &shared, vec![Event::PointerMoved(at)]);
+    drop(run_frame(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        vec![press(at, Modifiers::default())],
+    ));
+    assert_eq!(shared.notes.last(), Some(48));
+    panel.close_edit_card();
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    assert_eq!(
+        shared.notes.last(),
+        None,
+        "closing the card releases the held preview"
+    );
+    run_on(&ctx, &mut panel, &shared, vec![release(at)]);
+
+    // Invalid text is a notice and plays nothing.
+    let (mut panel, shared) = a_edit_panel("MY PIANO", vec![a_tone_zone(220.0, 0, 127, 1.0)]);
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    panel.sampler_edit.as_mut().expect("open").preview_note = "H9".to_string();
+    run_on(&ctx, &mut panel, &shared, vec![Event::PointerMoved(at)]);
+    drop(run_frame(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        vec![press(at, Modifiers::default())],
+    ));
+    assert_eq!(shared.notes.last(), None, "an invalid note plays nothing");
+    let notice = panel.notice_now(std::time::Instant::now()).unwrap_or("");
+    assert!(
+        notice.contains("not a note name"),
+        "invalid text is a notice: {notice:?}"
+    );
+    drop(run_frame(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        vec![release(at)],
+    ));
 }
 
 #[test]
@@ -2277,7 +2353,15 @@ fn a_preview_is_released_on_the_device_it_started_on_after_a_device_switch() {
     let ctx = Context::default();
     drop(run_frame(&ctx, screen(), &mut panel, &old_shared, vec![]));
     let layout = edit_layout();
-    click(&ctx, &mut panel, &old_shared, layout.preview.center());
+    let at = layout.preview.center();
+    run_on(&ctx, &mut panel, &old_shared, vec![Event::PointerMoved(at)]);
+    drop(run_frame(
+        &ctx,
+        screen(),
+        &mut panel,
+        &old_shared,
+        vec![press(at, Modifiers::default())],
+    ));
     assert_eq!(old_shared.notes.last(), Some(48), "C3 is held on device 1");
     let new_shared = Arc::new(SharedState::for_kind(DeviceKind::Sampler));
     panel.strip.cells[0].number = 2;
@@ -2290,5 +2374,152 @@ fn a_preview_is_released_on_the_device_it_started_on_after_a_device_switch() {
         panel.take_preview_release(),
         Some((1, 48)),
         "the release names the device the preview started on"
+    );
+}
+
+#[test]
+fn clicking_inside_the_edit_card_does_not_close_it() {
+    let (mut panel, shared) = a_trim_panel("MY PIANO");
+    let ctx = Context::default();
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    let layout = trim_layout();
+    click(&ctx, &mut panel, &shared, layout.title.center());
+    assert!(
+        panel.sampler_edit.is_some(),
+        "a click on the title text leaves the card up"
+    );
+    assert_eq!(panel.device_request, None, "and asks nothing of main");
+    click(&ctx, &mut panel, &shared, layout.wave.center());
+    assert!(
+        panel.sampler_edit.is_some(),
+        "a click on the wave background leaves the card up"
+    );
+    assert_eq!(
+        panel.device_request, None,
+        "and a non-editable section asks nothing"
+    );
+    click(&ctx, &mut panel, &shared, Pos2::new(4.0, 4.0));
+    assert!(
+        panel.sampler_edit.is_none(),
+        "an outside click still closes the card"
+    );
+    assert_eq!(panel.device_request.take(), Some(Request::CancelPatch));
+}
+
+#[test]
+fn handle_keys_select_the_sustain_loop_and_typed_time_moves_it() {
+    let (mut panel, shared) = a_trim_panel("MY PIANO");
+    let ctx = Context::default();
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    let layout = trim_layout();
+
+    click(
+        &ctx,
+        &mut panel,
+        &shared,
+        layout
+            .handle_key(sampler_panel::Handle::SustainStart)
+            .center(),
+    );
+    assert_eq!(
+        panel.sampler_edit.as_ref().expect("open").handle,
+        sampler_panel::Handle::SustainStart,
+        "the SUS START key selects the sustain start handle"
+    );
+    assert_eq!(
+        panel.device_request, None,
+        "selecting a handle asks for no trim"
+    );
+    click(
+        &ctx,
+        &mut panel,
+        &shared,
+        layout
+            .handle_key(sampler_panel::Handle::SustainEnd)
+            .center(),
+    );
+    assert_eq!(
+        panel.sampler_edit.as_ref().expect("open").handle,
+        sampler_panel::Handle::SustainEnd,
+        "the SUS END key selects the sustain end handle"
+    );
+    click(
+        &ctx,
+        &mut panel,
+        &shared,
+        layout
+            .handle_key(sampler_panel::Handle::SustainStart)
+            .center(),
+    );
+
+    click(&ctx, &mut panel, &shared, layout.time_field.center());
+    panel.sampler_edit.as_mut().expect("open").trim_time.clear();
+    run_on(
+        &ctx,
+        &mut panel,
+        &shared,
+        vec![Event::Text("0.700".to_string())],
+    );
+    run_on(
+        &ctx,
+        &mut panel,
+        &shared,
+        vec![note_key(eframe::egui::Key::Enter, true)],
+    );
+    let request = panel.device_request.take().expect("a trim request");
+    let Request::TrimZone { zone, region } = request else {
+        panic!("expected a trim request, got {request:?}");
+    };
+    assert_eq!(zone, 0);
+    let sustain = region.sustain.expect("the sustain loop stays on");
+    assert!(
+        (sustain.start - 0.700 * 48_000.0).abs() <= 1.0,
+        "typed sustain start: {}",
+        sustain.start
+    );
+    assert!(
+        (sustain.end - 1.400 * 48_000.0).abs() <= 1.0,
+        "the other sustain edge stays: {}",
+        sustain.end
+    );
+    assert_eq!(
+        panel.sampler_edit.as_ref().expect("open").handle,
+        sampler_panel::Handle::SustainStart
+    );
+
+    // Invalid text is a notice and asks for nothing.
+    click(&ctx, &mut panel, &shared, layout.time_field.center());
+    panel.sampler_edit.as_mut().expect("open").trim_time = "nope".to_string();
+    run_on(
+        &ctx,
+        &mut panel,
+        &shared,
+        vec![note_key(eframe::egui::Key::Enter, true)],
+    );
+    assert_eq!(
+        panel.device_request, None,
+        "an invalid time asks for no trim"
+    );
+    let notice = panel.notice_now(std::time::Instant::now()).unwrap_or("");
+    assert!(
+        notice.contains("not a time in seconds"),
+        "invalid time is a notice: {notice:?}"
+    );
+
+    // A one-shot region ignores the sustain handle keys until LOOP turns the loop on.
+    let (mut panel, shared) = a_edit_panel("MY PIANO", vec![a_tone_zone(220.0, 0, 127, 1.0)]);
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    click(
+        &ctx,
+        &mut panel,
+        &shared,
+        layout
+            .handle_key(sampler_panel::Handle::SustainStart)
+            .center(),
+    );
+    assert_eq!(
+        panel.sampler_edit.as_ref().expect("open").handle,
+        sampler_panel::Handle::Start,
+        "a one-shot region has no sustain handle to select"
     );
 }

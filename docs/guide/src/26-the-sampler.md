@@ -215,20 +215,25 @@ The edit card is the one place a patch of yours changes:
 - `ROOT` `-`/`+` moves the selected zone's root a semitone (keeping the measured cents) and re-lays the auto map from the
   roots while keeping the split overrides; `LEVEL` `-`/`+` steps its level by five percent between 0 and 100%.
 - The drawn wave below is the selected zone's **whole recording**, drawn as a shape, not a picture. Four handles mark the
-  region's **start**, **end**, **sustain start** and **sustain end**; drag one, or select it and use `-` / `+`, which step
-  by one period of the note the file was measured at, and `SNAP`, which moves the selected handle to the nearest rising
-  zero crossing within a period. `LOOP` turns the sustain loop on and off; turning it off and on again while the card
-  stays open keeps the pair. `RESET` restores the region the import recorded from the whole file, even after you closed
-  the card. `CLOSE` puts the card away; `Escape` and a click outside do the same.
+  region's **start**, **end**, **sustain start** and **sustain end**; the keys below it — `START`, `END`, `SUS START`,
+  `SUS END` — select one (the selected key is lit), so an overlapping sustain handle can be picked without guessing. Drag
+  the selected handle on the wave, or use `-` / `+`, which step by one period of the note the file was measured at, and
+  `SNAP`, which moves the selected handle to the nearest rising zero crossing within a period. The `TIME` field beside
+  them shows the selected handle's time in seconds: type a value and press Enter or click away to move that handle
+  exactly (invalid text is refused with a notice). `LOOP` turns the sustain loop on and off; turning it off and on again
+  while the card stays open keeps the pair, and the sustain keys work only while it is on. `RESET` restores the region
+  the import recorded from the whole file, even after you closed the card. `CLOSE` puts the card away; `Escape` and a
+  click outside do the same, while a click on a non-control part of the card does nothing.
 - Every edit in this card — `RENAME`, zone add/remove, range, root, level and trim — is held in a **draft**: the machine
   plays the draft so you hear it, and nothing is written until `SAVE`. `SAVE` is lit while the draft has changes; pressing
   it writes `patch.json` once (moving a renamed folder with it), keeps the card open and turns clean. `CANCEL`, `CLOSE`,
-  `Escape` and a click outside throw the whole draft away, removing any staged WAV and restoring the saved patch; closing
-  the card discards without asking. `DELETE PATCH` is the one immediate action.
+  `Escape` and a click outside throw the whole draft away, removing any staged WAV and restoring the saved patch; a click
+  on a non-control part of the card does nothing, and closing the card discards without asking. `DELETE PATCH` is the one
+  immediate action.
 - The `NOTE` field takes a note name (`C3`, `A#2`, `Db4`) or a MIDI number (`0`…`127`), and `PREVIEW` — or Enter in the
-  field — plays that note for 600 ms through the published draft. The computer keyboard also auditions the draft while the
-  card is open and neither the `NOTE` nor the `RENAME` field has focus. Text that is not a note is refused with a notice
-  and plays nothing.
+  field — plays that note through the published draft for as long as it is held; releasing stops it. Enter keeps focus in
+  the field so you can preview and keep typing. The computer keyboard also auditions the draft while the card is open and
+  neither the `NOTE` nor the `RENAME` field has focus. Text that is not a note is refused with a notice and plays nothing.
 - It is not a change to the WAV: re-importing the same recording starts from the import's own region and does not inherit a
   trim.
 

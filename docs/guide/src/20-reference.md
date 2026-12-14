@@ -81,14 +81,16 @@ controller this round.
 | click `ROOT` `-` / `+` | move the selected zone's root a semitone, keeping its measured cents |
 | click `LEVEL` `-` / `+` | move the selected zone's level five percent between 0 and 100% |
 | drag a handle | move the selected start, end, sustain start or sustain end; release commits one trim |
+| click `START` / `END` / `SUS START` / `SUS END` | select that trim handle (the selected one is lit; the sustain keys need `LOOP` on) |
+| type in `TIME`, press Enter or click away | move the selected handle to that time in seconds; invalid text is a notice |
 | click `-` / `+` | move the selected handle one period of the file's measured root |
 | click `SNAP` | move the selected handle to the nearest rising zero crossing within a period |
-| click `LOOP` | turn the sustain loop on or off; turning it back on while the card is open restores the pair |
+| click `LOOP` | turn the sustain loop on or off; turning it back on while the card is open restores the pair; the sustain handle keys work only while it is on |
 | click `RESET` | restore the region the import recorded from the whole file |
 | click `SAVE` | write the whole draft once — a renamed folder moves with its document — and keep the card open clean; lit while there are unsaved edits |
 | click `CANCEL` | discard the whole draft, remove any WAV staged by `+ ADD A ZONE`, restore the saved patch, and close the card |
-| type in `NOTE`, click `PREVIEW` | play the typed note name or MIDI number through the published draft for 600 ms; Enter in the field does the same, and invalid text is a notice |
-| click `CLOSE` | close the edit card and discard the draft; `Escape` and a click outside do the same |
+| type in `NOTE`, hold `PREVIEW` | play the typed note name or MIDI number through the published draft while held; releasing stops it. Enter in the field does the same while held and keeps focus |
+| click `CLOSE` | close the edit card and discard the draft; `Escape` and a click outside do the same, while a click on a non-control part of the card does nothing |
 | click the destination key | cycle that LFO's destination: `PITCH`, `CUTOFF`, `AMP`, `PAN` — the key prints the one it is on |
 | drag `RATE` | that LFO's speed |
 | click the shape key | cycle that LFO's shape: `SINE`, `TRI`, `SQR`, `SAW` — the key prints the one it is on |
@@ -207,10 +209,12 @@ patch; clicking the pencil picks it and opens the edit card, `EDIT <NAME>`: `REN
 changes), a wheel-scrollable `ZONES` list with a row per zone (range, root and level; clicking a row selects it and writes `ZONE`),
 `+ ADD A ZONE`, `DELETE ZONE` and `DELETE PATCH` (both deletes ask twice; `DELETE PATCH` is immediate), `RANGE` with
 `low`/`high` `-`/`+` steppers and an `AUTO` per edge, `ROOT` and `LEVEL` with `-`/`+`, `NOTE` with a `PREVIEW` key (a note
-name or MIDI number played through the draft for 600 ms), the selected zone's drawn wave with four handles, the readout, and
-`-` `+` `SNAP` `LOOP` `RESET` `CLOSE` (which discards the draft). Every edit is a draft until `SAVE`; `CANCEL`, `CLOSE`,
-`Escape` and a click outside discard it. A factory patch has no pencil and no edit card. Edit card keys explain themselves on
-hover, and `EDIT`/`RENAME`/`CANCEL`/`SAVE`/`PREVIEW` name the card's own keys. A sampler's device card carries no `KIT` row.
+name or MIDI number played through the draft while `PREVIEW` or Enter is held), the selected zone's drawn wave with four
+handles, the handle keys `START` `END` `SUS START` `SUS END` and a `TIME` field in seconds, and `-` `+` `SNAP` `LOOP`
+`RESET` `CLOSE` (which discards the draft). Every edit is a draft until `SAVE`; `CANCEL`, `CLOSE`, `Escape` and a click
+outside discard it, while a click inside the card does nothing. A factory patch has no pencil and no edit card. Edit card
+keys explain themselves on hover, and `EDIT`/`RENAME`/`CANCEL`/`SAVE`/`PREVIEW` name the card's own keys. A sampler's
+device card carries no `KIT` row.
 
 **The mixer**, which `MIX` or `Tab` swaps the knobs and the step keys for: a column per machine, then the master, then the effects
 band. A strip prints its machine's **name**, its **fader** and its **meter**, **`PAN`**, the four send knobs **`TRK1`**,

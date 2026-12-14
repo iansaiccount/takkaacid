@@ -224,7 +224,7 @@ catalogue! {
     SamplerRename => Tip { title: "RENAME", what: "Types a new name for this patch. Enter or clicking away folds it into the draft; a taken name lands beside it as (2). SAVE moves the folder and document together; closing throws a pending rename away.", shortcut: None },
     SamplerSave => Tip { title: "SAVE PATCH", what: "Writes every edit in this card to the patch folder at once. SAVE is lit while the draft is dirty, and the card stays open clean.", shortcut: None },
     SamplerCancel => Tip { title: "CANCEL EDIT", what: "Throws away every edit in this card, removes any sample added while drafting, and restores the patch as it was saved.", shortcut: None },
-    SamplerPreview => Tip { title: "PREVIEW", what: "Plays the note in the NOTE field through the published draft for a short hold; Enter in the field does the same.", shortcut: None },
+    SamplerPreview => Tip { title: "PREVIEW", what: "Plays the note in the NOTE field through the published draft while held; Enter in the field does the same while held.", shortcut: None },
     SamplerAddZone => Tip { title: "ADD A ZONE", what: "Adds another recording to this patch as a new zone; the map re-lays from the roots and keeps any key split you set.", shortcut: None },
     SamplerDeleteZone => Tip { title: "DELETE ZONE", what: "Removes the selected zone from the patch document. Takes two clicks, because a delete has no undo; the WAV stays in the folder.", shortcut: None },
     SamplerDeletePatch => Tip { title: "DELETE PATCH", what: "Deletes this patch's folder and every file in it. Takes two clicks, because a delete has no undo.", shortcut: None },
@@ -244,6 +244,10 @@ catalogue! {
     TrimSnap => Tip { title: "SNAP", what: "Moves the selected handle to the nearest rising zero crossing within one period of the wave.", shortcut: None },
     TrimLoop => Tip { title: "LOOP", what: "Turns the sustain loop on or off. Turning it on again while the card is open restores the pair it had.", shortcut: None },
     TrimReset => Tip { title: "RESET", what: "Restores the region the import recorded for this whole file, discarding the trim.", shortcut: None },
+    TrimStart => Tip { title: "TRIM START", what: "Selects the region's start handle; drag it on the wave, step it, or type its time in seconds.", shortcut: None },
+    TrimEnd => Tip { title: "TRIM END", what: "Selects the region's end handle; drag it on the wave, step it, or type its time in seconds.", shortcut: None },
+    TrimSustainStart => Tip { title: "SUSTAIN START", what: "Selects the sustain loop's start handle; drag it on the wave, step it, or type its time in seconds. Turn LOOP on first.", shortcut: None },
+    TrimSustainEnd => Tip { title: "SUSTAIN END", what: "Selects the sustain loop's end handle; drag it on the wave, step it, or type its time in seconds. Turn LOOP on first.", shortcut: None },
 }
 
 impl Control {
