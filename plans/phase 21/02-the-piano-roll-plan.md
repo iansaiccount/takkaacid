@@ -124,7 +124,7 @@ gets a sideways-drag length.
   live notes regardless of current grid (playback filters `start >= len()`).
 
 **Steps:**
-- [ ] **Step 1: Write the failing tests** in `tests/pattern.rs`:
+- [x] **Step 1: Write the failing tests** in `tests/pattern.rs`:
 ```rust
 #[test]
 fn a_step_length_round_trips_and_defaults_to_one() {
@@ -164,14 +164,14 @@ fn notes_from_steps_keeps_pitch_velocity_accent_and_length() {
 ```
 Update full `Step { … }` literals the compiler reports (add `length: DEFAULT_STEP_LENGTH`); existing mono/303/drum
 pattern tests stay green.
-- [ ] **Step 2: Run and watch them fail** — `cd rust && cargo test -p acid-core --test pattern`.
+- [x] **Step 2: Run and watch them fail** — `cd rust && cargo test -p acid-core --test pattern`.
   Expected: missing types/fields and assertion failures.
-- [ ] **Step 3: Implement** `Note`, `MAX_NOTES`, `DEFAULT_STEP_LENGTH`, `Step.length`, `Pattern.notes`, the helpers,
+- [x] **Step 3: Implement** `Note`, `MAX_NOTES`, `DEFAULT_STEP_LENGTH`, `Step.length`, `Pattern.notes`, the helpers,
   the normaliser and the serde `PatternFile` extension. Keep `Pattern` `Copy` (use `[None; MAX_NOTES]`/`from_fn` for the
   default if needed). `Step::transposed`/toggle edits use `..self`; `Step::rest()`/Clear resets length to 1.
-- [ ] **Step 4: Run and make green** — `cd rust && cargo test -p acid-core --test pattern && cargo test -p acid-core`
+- [x] **Step 4: Run and make green** — `cd rust && cargo test -p acid-core --test pattern && cargo test -p acid-core`
   then workspace gates.
-- [ ] **Step 5: Commit** — `feat(pattern): a note table and step lengths on the shared pattern`.
+- [x] **Step 5: Commit** — `feat(pattern): a note table and step lengths on the shared pattern`.
 
 ---
 
@@ -658,3 +658,7 @@ pub fn preview(state: &mut PanelState, shared: &SharedState, ui: &mut Ui, area: 
   open.
 - **Plan written**; no task started yet. Update this ledger after each task with the task, the tests/mutation check
   that proves it, any review finding/ruling, and keep it current for the next session.
+- **Task 1 complete** — `Note`/`MAX_NOTES`/`DEFAULT_STEP_LENGTH`, `Step.length`, `Pattern.notes` + note helpers, serde and
+  normaliser; `cargo test -p acid-core --test pattern` 24 passed, full workspace test/clippy/fmt green. Ruling: canonical
+  `(Pitch, i8)` spelling centralised in `canonical_pair`/`transposed_pair` shared by `Step` and `Note` — one mapping, cost if
+  wrong is a pitch spelling on a note that round-trips through transpose.

@@ -111,6 +111,24 @@ impl<'de> Deserialize<'de> for Grid {
 /// loud as it did before velocity existed.
 pub const DEFAULT_VELOCITY: u8 = 127;
 
+/// Notes one bar can hold. 32 cells × four voices at the widest grid; a full slot table keeps `Pattern` `Copy`.
+pub const MAX_NOTES: usize = 128;
+
+/// The length of a step that has not asked for one, and the length of a rest.
+pub const DEFAULT_STEP_LENGTH: u8 = 1;
+
+/// Serde's stand-in for a file written before steps carried a length.
+#[cfg(feature = "serde")]
+fn default_step_length() -> u8 {
+    DEFAULT_STEP_LENGTH
+}
+
+/// Serde's skip for a length that is the default, so a pre-24 pattern writes the same bytes.
+#[cfg(feature = "serde")]
+fn is_default_step_length(length: &u8) -> bool {
+    *length == DEFAULT_STEP_LENGTH
+}
+
 /// Serde's stand-in for a file written before steps carried a velocity.
 #[cfg(feature = "serde")]
 fn default_velocity() -> u8 {
@@ -143,6 +161,16 @@ pub struct Step {
     /// Which of those strikes are accented. A bit without its `hits` bit means nothing, so the two are written together.
     #[cfg_attr(feature = "serde", serde(default))]
     pub accents: u16,
+    /// How many whole grid cells this step holds, `1..=cells left in the bar`. A length of one is today's single-cell note
+    /// and is omitted from the file; a longer step holds through following rests.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default = "default_step_length",
+            skip_serializing_if = "is_default_step_length"
+        )
+    )]
+    pub length: u8,
 }
 
 impl Default for Step {
@@ -158,6 +186,7 @@ impl Default for Step {
             velocity: DEFAULT_VELOCITY,
             hits: 0,
             accents: 0,
+            length: DEFAULT_STEP_LENGTH,
         }
     }
 }
@@ -174,6 +203,7 @@ impl Step {
             velocity: DEFAULT_VELOCITY,
             hits: 0,
             accents: 0,
+            length: DEFAULT_STEP_LENGTH,
         }
     }
 
@@ -240,14 +270,111 @@ impl Step {
 
     /// This step moved by whole semitones, rolling into the octave: the same sound on a shifted lattice.
     pub fn transposed(self, semitones: i8) -> Self {
-        let absolute = i32::from(self.pitch.semitones())
-            + 12 * i32::from(self.octave_offset)
-            + i32::from(semitones);
+        let (pitch, octave_offset) = transposed_pair(self.pitch, self.octave_offset, semitones);
         Self {
-            pitch: Pitch::ALL[absolute.rem_euclid(12) as usize],
-            octave_offset: absolute
-                .div_euclid(12)
-                .clamp(i32::from(i8::MIN), i32::from(i8::MAX)) as i8,
+            pitch,
+            octave_offset,
+            ..self
+        }
+    }
+}
+
+/// The canonical `(Pitch, octave_offset)` spelling of a total semitone count from C0, clamped to the octave range.
+///
+/// A `CHigh` folds into `C` with one more octave, so there is one spelling of every note on the lattice. Both [`Step`] and
+/// [`Note`] transpose through this, and the file normaliser canonicalises saved notes through it.
+fn canonical_pair(semitones: i32) -> (Pitch, i8) {
+    (
+        Pitch::ALL[semitones.rem_euclid(12) as usize],
+        semitones
+            .div_euclid(12)
+            .clamp(i32::from(i8::MIN), i32::from(i8::MAX)) as i8,
+    )
+}
+
+/// `(pitch, octave_offset)` moved by `semitones`, canonically spelled.
+fn transposed_pair(pitch: Pitch, octave_offset: i8, semitones: i8) -> (Pitch, i8) {
+    canonical_pair(
+        i32::from(pitch.semitones()) + 12 * i32::from(octave_offset) + i32::from(semitones),
+    )
+}
+
+/// One note in a bar's note table: a pitch, the cell it starts at, how many cells it holds, and how it is played.
+///
+/// A whole-cell note for a polyphonic face. Pitch is **not** required to be inside the playable range: like a [`Step`], an
+/// out-of-range note stays stored and [`Note::audible`] answers false, so octave transposition round-trips.
+#[derive(Copy, Clone, PartialEq, Eq, Debug)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+pub struct Note {
+    /// Grid cell it starts at, `0..PATTERN_SLOTS`.
+    pub start: u8,
+    /// Whole cells it holds, `1..=PATTERN_SLOTS - start`.
+    pub length: u8,
+    pub pitch: Pitch,
+    pub octave_offset: i8,
+    /// MIDI velocity, `0..=127`, default [`DEFAULT_VELOCITY`].
+    #[cfg_attr(feature = "serde", serde(default = "default_velocity"))]
+    pub velocity: u8,
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub accent: bool,
+}
+
+impl Default for Note {
+    fn default() -> Self {
+        Self {
+            start: 0,
+            length: DEFAULT_STEP_LENGTH,
+            pitch: Pitch::default(),
+            octave_offset: 0,
+            velocity: DEFAULT_VELOCITY,
+            accent: false,
+        }
+    }
+}
+
+impl Note {
+    /// A note at `(pitch, octave_offset)`, canonically spelled, starting at `start` and lasting `length` cells.
+    pub fn new(
+        pitch: Pitch,
+        octave_offset: i8,
+        velocity: u8,
+        accent: bool,
+        start: u8,
+        length: u8,
+    ) -> Self {
+        let (pitch, octave_offset) =
+            canonical_pair(i32::from(pitch.semitones()) + 12 * i32::from(octave_offset));
+        Self {
+            start,
+            length: length.max(1),
+            pitch,
+            octave_offset,
+            velocity: velocity.min(127),
+            accent,
+        }
+    }
+
+    /// The MIDI note this note names, with nothing clamped.
+    pub fn midi(&self) -> i32 {
+        crate::pitch::step_midi(self.pitch, self.octave_offset)
+    }
+
+    /// Whether this note is inside the instrument's range. An inaudible note plays as a rest.
+    pub fn audible(&self) -> bool {
+        (crate::pitch::NOTE_LOW..=crate::pitch::NOTE_HIGH).contains(&self.midi())
+    }
+
+    /// The cell this note stops at, exclusive: `start + length`.
+    pub fn end(&self) -> u8 {
+        self.start.saturating_add(self.length)
+    }
+
+    /// This note moved by whole semitones, canonically spelled.
+    pub fn transposed(self, semitones: i8) -> Self {
+        let (pitch, octave_offset) = transposed_pair(self.pitch, self.octave_offset, semitones);
+        Self {
+            pitch,
+            octave_offset,
             ..self
         }
     }
@@ -258,13 +385,26 @@ impl Step {
 /// A pattern is always **exactly one 4/4 bar**, so `len()` is the grid's own count. The slots above it are **not played**:
 /// a constructor rests what it is not given, a grid change *holds* what a narrower bar cannot play (so widening plays it
 /// again), and the file writes the steps that play plus whatever is held.
-#[derive(Copy, Clone, PartialEq, Eq, Debug, Default)]
+#[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub struct Pattern {
     /// How this bar is divided. A pattern is the grid's, not the device's, so a bank can hold all three.
     pub grid: Grid,
     /// The bar's slots. **Every slot at or above `len()` is not played** — it is a rest from a constructor, or a note a
     /// narrower grid is holding; either way `iter()` never yields it.
     pub steps: [Step; PATTERN_SLOTS],
+    /// The bar's polyphonic notes, in a fixed slot table so `Pattern` stays `Copy` and the audio path allocates nothing.
+    /// Every machine but a note face ignores this half; a note starting outside the current grid is held, not played.
+    pub notes: [Option<Note>; MAX_NOTES],
+}
+
+impl Default for Pattern {
+    fn default() -> Self {
+        Self {
+            grid: Grid::default(),
+            steps: [Step::default(); PATTERN_SLOTS],
+            notes: [None; MAX_NOTES],
+        }
+    }
 }
 
 impl Pattern {
@@ -342,9 +482,116 @@ impl Pattern {
     pub fn transposed(self, semitones: i8) -> Self {
         Self {
             steps: self.steps.map(|step| step.transposed(semitones)),
+            notes: self
+                .notes
+                .map(|slot| slot.map(|note| note.transposed(semitones))),
             ..self
         }
     }
+
+    // --- the note table ---
+
+    /// Every live note, in slot order, regardless of the current grid. Playback filters `start >= len()`.
+    pub fn notes(&self) -> impl Iterator<Item = &Note> {
+        self.notes.iter().flatten()
+    }
+
+    /// How many live notes the bar holds.
+    pub fn note_count(&self) -> usize {
+        self.notes.iter().flatten().count()
+    }
+
+    /// Append a note into the first free slot, normalising it to the bar invariant. `None` when the table is full or the
+    /// note cannot be made valid.
+    pub fn add_note(&mut self, note: Note) -> Option<usize> {
+        let note = normalised_note(note)?;
+        let slot = self.notes.iter().position(Option::is_none)?;
+        self.notes[slot] = Some(note);
+        Some(slot)
+    }
+
+    /// Write or clear one slot, normalising a note written to it and ignoring a slot past the table.
+    pub fn set_note(&mut self, slot: usize, note: Option<Note>) {
+        if let Some(cell) = self.notes.get_mut(slot) {
+            *cell = note.and_then(normalised_note);
+        }
+    }
+
+    /// Clear one slot; a slot past the table is a no-op.
+    pub fn remove_note(&mut self, slot: usize) {
+        if let Some(cell) = self.notes.get_mut(slot) {
+            *cell = None;
+        }
+    }
+
+    /// How many live notes sit outside `grid`'s bar: the note face's counterpart of [`Pattern::held_steps_beyond`].
+    pub fn held_notes_beyond(&self, grid: Grid) -> usize {
+        let len = grid.steps_per_bar();
+        self.notes()
+            .filter(|note| usize::from(note.start) >= len)
+            .count()
+    }
+
+    /// Convert this bar's steps into notes: each sounding, audible step in the current bar becomes a note at its step,
+    /// carrying the step's pitch, velocity, accent and length clipped to the bar; slide is dropped. The steps are left
+    /// alone. This is the one conversion from a step pattern to a note pattern.
+    pub fn notes_from_steps(self) -> Self {
+        let mut notes = [None; MAX_NOTES];
+        let mut slot = 0;
+        let len = self.len();
+        for at in 0..len {
+            let step = self.steps[at];
+            if !step.on || !step.audible() || slot >= MAX_NOTES {
+                continue;
+            }
+            let length = step.length.max(1).min((len - at) as u8);
+            notes[slot] = Some(Note::new(
+                step.pitch,
+                step.octave_offset,
+                step.velocity,
+                step.accent,
+                at as u8,
+                length,
+            ));
+            slot += 1;
+        }
+        Self { notes, ..self }
+    }
+}
+
+/// One note inside the bar invariant: a note starting outside the table, or with length zero, cannot exist; a length past
+/// the bar clamps, velocity clamps to MIDI's full scale, and the pitch spelling is made canonical. `None` when invalid.
+fn normalised_note(note: Note) -> Option<Note> {
+    let start = usize::from(note.start);
+    if start >= PATTERN_SLOTS || note.length == 0 {
+        return None;
+    }
+    let (pitch, octave_offset) =
+        canonical_pair(i32::from(note.pitch.semitones()) + 12 * i32::from(note.octave_offset));
+    Some(Note {
+        start: note.start,
+        length: note.length.min((PATTERN_SLOTS - start) as u8),
+        pitch,
+        octave_offset,
+        velocity: note.velocity.min(127),
+        accent: note.accent,
+    })
+}
+
+/// A compact live table from a saved list: invalid notes drop, excess notes truncate at [`MAX_NOTES`].
+fn normalised_notes(notes: impl IntoIterator<Item = Note>) -> [Option<Note>; MAX_NOTES] {
+    let mut table = [None; MAX_NOTES];
+    let mut slot = 0;
+    for note in notes {
+        if slot >= MAX_NOTES {
+            break;
+        }
+        if let Some(note) = normalised_note(note) {
+            table[slot] = Some(note);
+            slot += 1;
+        }
+    }
+    table
 }
 
 /// `{ "grid": "1/32", "steps": [ … the steps that play … ] }`.
@@ -363,6 +610,10 @@ struct PatternFile {
     /// the bytes it wrote before this field existed.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     held: Vec<Step>,
+    /// The polyphonic notes, in document order. Absent when the table is empty, so a mono pattern writes the bytes it
+    /// wrote before notes existed.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    notes: Vec<Note>,
 }
 
 #[cfg(feature = "serde")]
@@ -382,6 +633,7 @@ impl Serialize for Pattern {
             grid: self.grid,
             steps: self.iter().copied().collect(),
             held,
+            notes: self.notes().copied().collect(),
         }
         .serialize(serializer)
     }
@@ -399,6 +651,7 @@ impl<'de> Deserialize<'de> for Pattern {
         let len = pattern.len();
         let room = pattern.steps.len().saturating_sub(len).min(held.len());
         pattern.steps[len..len + room].copy_from_slice(&held[..room]);
+        pattern.notes = normalised_notes(file.notes);
         Ok(pattern)
     }
 }

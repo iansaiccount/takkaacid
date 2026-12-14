@@ -1,4 +1,7 @@
-use acid_core::pattern::{Grid, PATTERN_SLOTS, Pattern, PatternId, Step};
+use acid_core::pattern::{
+    DEFAULT_STEP_LENGTH, DEFAULT_VELOCITY, Grid, MAX_NOTES, Note, PATTERN_SLOTS, Pattern,
+    PatternId, Step,
+};
 use acid_core::pitch::Pitch;
 
 #[test]
@@ -279,4 +282,227 @@ fn a_held_note_travels_through_the_file_and_plays_again() {
         !plain.contains("held"),
         "an untouched pattern keeps its bytes: {plain}"
     );
+}
+
+#[test]
+fn a_step_length_round_trips_and_defaults_to_one() {
+    let mut p = Pattern::empty();
+    p.steps[0] = Step {
+        length: 2,
+        ..Step::note(Pitch::C, 3)
+    };
+    let json = serde_json::to_value(p).unwrap();
+    assert_eq!(json["steps"][0]["length"], 2, "a length is written");
+    let back: Pattern = serde_json::from_value(json).unwrap();
+    assert_eq!(back.steps[0].length, 2, "and reads back");
+
+    let one = Pattern::from_steps([Step::note(Pitch::A, 1)]);
+    let value = serde_json::to_value(one).unwrap();
+    assert!(
+        value["steps"][0].get("length").is_none(),
+        "a length of one is the default and is not written"
+    );
+
+    let raw = serde_json::json!({
+        "grid": "1/16",
+        "steps": [{"on": true, "pitch": "A", "octave_offset": 1, "accent": false,
+                   "slide": false, "velocity": 127, "hits": 0, "accents": 0}]
+    });
+    let p: Pattern = serde_json::from_value(raw).unwrap();
+    assert_eq!(p.steps[0].length, 1, "a missing length is one");
+    assert_eq!(p.steps[0].length, DEFAULT_STEP_LENGTH);
+}
+
+#[test]
+fn a_pre_24_pattern_reads_without_notes_or_length() {
+    let step = r#"{"on":false,"pitch":"C","octave_offset":0,"accent":false,"slide":false,"velocity":127,"hits":0,"accents":0}"#;
+    let steps = vec![step; 16].join(",");
+    let raw = format!(r#"{{"grid":"1/16","steps":[{steps}]}}"#);
+    let p: Pattern = serde_json::from_str(&raw).unwrap();
+    assert!(p.notes.iter().all(Option::is_none), "no notes in the file");
+    assert!(
+        p.steps.iter().all(|s| s.length == 1),
+        "every length defaults to one"
+    );
+    let again = serde_json::to_string(&p).unwrap();
+    assert_eq!(again, raw, "the old bytes come back unchanged");
+}
+
+#[test]
+fn a_note_table_round_trips_and_skips_when_empty() {
+    let mut p = Pattern::empty();
+    let a = Note::new(Pitch::C, 3, 100, true, 2, 3);
+    let b = Note::new(Pitch::G, 4, 80, false, 5, 1);
+    assert_eq!(p.add_note(a), Some(0));
+    assert_eq!(p.add_note(b), Some(1));
+
+    let json = serde_json::to_value(p).unwrap();
+    assert_eq!(json["notes"].as_array().unwrap().len(), 2);
+    let back: Pattern = serde_json::from_value(json).unwrap();
+    assert_eq!(back, p);
+    assert_eq!(back.notes().count(), 2);
+
+    let empty = serde_json::to_value(Pattern::empty()).unwrap();
+    assert!(
+        empty.get("notes").is_none(),
+        "an empty note table writes no notes key"
+    );
+}
+
+#[test]
+fn malformed_notes_are_normalised_to_the_bar() {
+    let mut notes = vec![
+        serde_json::json!({"start": 40, "length": 1, "pitch": "C", "octave_offset": 3,
+                           "velocity": 127, "accent": false}),
+        serde_json::json!({"start": 0, "length": 0, "pitch": "C", "octave_offset": 3,
+                           "velocity": 127, "accent": false}),
+        serde_json::json!({"start": 30, "length": 8, "pitch": "C", "octave_offset": 3,
+                           "velocity": 127, "accent": false}),
+        serde_json::json!({"start": 1, "length": 1, "pitch": "C", "octave_offset": 3,
+                           "velocity": 200, "accent": false}),
+        serde_json::json!({"start": 2, "length": 1, "pitch": "CHigh", "octave_offset": 0,
+                           "velocity": 127, "accent": false}),
+    ];
+    for _ in 0..129 {
+        notes.push(serde_json::json!({"start": 3, "length": 1, "pitch": "C",
+            "octave_offset": 3, "velocity": 127, "accent": false}));
+    }
+    let raw = serde_json::json!({"grid": "1/16", "steps": [], "notes": notes});
+    let p: Pattern = serde_json::from_value(raw).unwrap();
+
+    assert_eq!(p.note_count(), MAX_NOTES, "excess notes truncate");
+    let live: Vec<Note> = p.notes().copied().collect();
+    assert!(
+        live.iter().all(|n| {
+            (n.start as usize) < PATTERN_SLOTS
+                && n.length >= 1
+                && usize::from(n.length) <= PATTERN_SLOTS - usize::from(n.start)
+                && n.velocity <= 127
+        }),
+        "every stored note is inside the bar invariant"
+    );
+    assert_eq!(
+        (live[0].start, live[0].length),
+        (30, 2),
+        "clamped to the bar"
+    );
+    assert_eq!(live[1].velocity, 127, "velocity clamps to MIDI full scale");
+    assert_eq!(
+        (live[2].pitch, live[2].octave_offset),
+        (Pitch::C, 1),
+        "CHigh folds into C an octave up"
+    );
+    assert!(
+        live.iter().all(|n| n.pitch != Pitch::CHigh),
+        "no note keeps the uncanonical spelling"
+    );
+    assert!(
+        live.iter().all(|n| n.start != 40),
+        "a note starting outside the bar is dropped"
+    );
+}
+
+#[test]
+fn notes_are_held_by_a_narrower_grid_and_return_when_widened() {
+    let mut wide = Pattern::empty_in(Grid::ThirtySecond);
+    wide.add_note(Note::new(Pitch::C, 3, DEFAULT_VELOCITY, false, 20, 1));
+    let narrow = wide.with_grid(Grid::Sixteenth);
+
+    assert_eq!(narrow.notes().count(), 1, "the note survives narrowing");
+    assert_eq!(
+        narrow.held_notes_beyond(Grid::Sixteenth),
+        1,
+        "one note is past the shorter bar"
+    );
+    assert_eq!(
+        narrow.held_notes_beyond(Grid::ThirtySecond),
+        0,
+        "nothing is held by the bar it fits in"
+    );
+    assert_eq!(narrow.with_grid(Grid::ThirtySecond), wide);
+}
+
+#[test]
+fn transposing_a_pattern_moves_its_notes() {
+    let mut p = Pattern::empty();
+    p.add_note(Note::new(Pitch::C, 2, 100, true, 4, 3));
+    let moved = p.transposed(1);
+    let note = *moved.notes().next().unwrap();
+    assert_eq!(note.pitch, Pitch::CSharp);
+    assert_eq!(note.octave_offset, 2);
+    assert_eq!(
+        (note.start, note.length, note.velocity, note.accent),
+        (4, 3, 100, true),
+        "everything but the pitch stays put"
+    );
+}
+
+#[test]
+fn an_out_of_range_note_is_kept_silent_and_transposes_back() {
+    let mut p = Pattern::empty();
+    p.add_note(Note::new(Pitch::B, 5, DEFAULT_VELOCITY, false, 0, 1));
+    assert!(p.notes().next().unwrap().audible());
+
+    let up = p.transposed(1);
+    assert_eq!(up.note_count(), 1, "an out-of-range note is kept");
+    let note = *up.notes().next().unwrap();
+    assert!(!note.audible(), "and answers silent");
+    assert!(
+        up.notes().all(|n| !n.audible()),
+        "playback's audible filter skips it"
+    );
+
+    let back = up.transposed(-1);
+    assert!(back.notes().next().unwrap().audible());
+    assert_eq!(back, p, "transposing out and back is the identity");
+}
+
+#[test]
+fn notes_from_steps_keeps_pitch_velocity_accent_and_length() {
+    let mut p = Pattern::empty();
+    p.steps[0] = Step {
+        velocity: 90,
+        accent: true,
+        length: 3,
+        slide: true,
+        ..Step::note(Pitch::A, 1)
+    };
+    p.steps[2] = Step {
+        length: 20,
+        ..Step::note(Pitch::C, 3)
+    };
+    p.steps[4] = Step::rest();
+    p.steps[5] = Step::note(Pitch::B, 6); // outside the playable range
+    p.steps[15] = Step {
+        length: 4,
+        ..Step::note(Pitch::E, 2)
+    };
+    p.steps[20] = Step::note(Pitch::G, 2); // outside this bar
+
+    let converted = p.notes_from_steps();
+    let notes: Vec<Note> = converted.notes().copied().collect();
+    assert_eq!(notes.len(), 3, "only sounding audible in-bar steps");
+    assert_eq!(
+        (
+            notes[0].start,
+            notes[0].length,
+            notes[0].pitch,
+            notes[0].octave_offset,
+            notes[0].velocity,
+            notes[0].accent
+        ),
+        (0, 3, Pitch::A, 1, 90, true),
+        "pitch, octave, velocity, accent and length come through"
+    );
+    assert_eq!(
+        (notes[1].start, notes[1].length),
+        (2, 14),
+        "clipped to the bar"
+    );
+    assert_eq!(
+        (notes[2].start, notes[2].length),
+        (15, 1),
+        "clipped at the end"
+    );
+    assert_eq!(converted.steps, p.steps, "the steps are left alone");
 }

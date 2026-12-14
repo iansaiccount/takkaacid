@@ -74,6 +74,7 @@ mod tests {
             // The drum masks are part of the step a clipboard carries; a 303 fixture strikes no voice.
             hits: 0,
             accents: 0,
+            length: 1,
         };
         Pattern::from_steps(steps)
     }
