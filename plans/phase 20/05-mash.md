@@ -41,4 +41,8 @@ Book 26/20, `EAR_TESTING.md` check 23, `check.sh` pin and `sampler-edit.png` (fr
 **Tests:** `mash_rolls_a_sound_region_within_the_sample` and `mash_button_rolls_a_trim_in_the_edit_card` are green; the edit-card
 fit test covers the seventh key. Gates all green: workspace test, clippy `-D warnings`, `fmt --check`, guide check, and
 `cargo check -p acid-app --all-targets`.
-**Review:** fresh reviewer pending before the branch is offered to the player.
+**Review:** fresh read-only reviewer found no P0/P1 and four P2 notes; all acted on. (1) `start`/`loop_start` could land on
+`len / 2`, now `half.saturating_sub(1)` makes "first half" strict and the test asserts `< half`. (2) The tip and guide pages 20/26
+now say MASH turns the sustain loop on or off. (3) Added `mash_tiny_and_empty_samples_stay_valid` over lengths 0, 1, 2, 3, 7
+and the card test now also pins `edit.preview` and `edit.last_loop`. (4) This Progress line updated. The `.unwrap_or(0)` wall-clock
+fallback nit is left standing: `Rng::new` remaps zero and the outcome is identical, so no behaviour changes.

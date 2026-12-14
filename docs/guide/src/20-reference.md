@@ -87,7 +87,7 @@ controller this round.
 | click `SNAP` | move the selected handle to the nearest rising zero crossing within a period |
 | click `LOOP` | turn the sustain loop on or off; turning it back on while the card is open restores the pair; the sustain handle keys work only while it is on, and the loop is independent of the playback start and end |
 | click `RESET` | restore the region the import recorded from the whole file |
-| click `MASH` | roll a random start, end and sustain loop across the recording, keeping a substantial span that begins in the body so the sample still sounds |
+| click `MASH` | roll a random start and end and may turn the sustain loop on or off, keeping a substantial span that begins in the body so the sample still sounds |
 | click `SAVE` | write the whole draft once — a renamed folder moves with its document — and keep the card open clean; lit while there are unsaved edits |
 | click `CANCEL` | discard the whole draft, remove any WAV staged by `+ ADD A ZONE`, restore the saved patch, and close the card |
 | type in `NOTE`, hold `PREVIEW` | play the typed note name or MIDI number through the published draft while held; releasing stops it. Enter in the field does the same while held and keeps focus |

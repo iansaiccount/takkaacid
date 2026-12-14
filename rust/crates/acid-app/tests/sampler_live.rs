@@ -2847,7 +2847,7 @@ fn mash_rolls_a_sound_region_within_the_sample() {
         assert!(region.start >= 0.0 && region.end <= max);
         assert!(region.start < region.end, "seed {seed}: {region:?}");
         assert!(
-            region.start <= half + 1.0,
+            region.start < half,
             "seed {seed}: starts in the body, not the tail: {region:?}"
         );
         assert!(
@@ -2862,7 +2862,7 @@ fn mash_rolls_a_sound_region_within_the_sample() {
         if let Some(sustain) = region.sustain {
             saw_loop = true;
             assert!(sustain.start >= 0.0 && sustain.end <= max);
-            assert!(sustain.start <= half + 1.0);
+            assert!(sustain.start < half);
             assert!(
                 sustain.end - sustain.start >= eighth - 1.0,
                 "seed {seed}: the loop keeps an audible span: {sustain:?}"
@@ -2878,6 +2878,32 @@ fn mash_rolls_a_sound_region_within_the_sample() {
     }
     assert!(saw_loop, "some rolls loop");
     assert!(saw_one_shot, "and some roll one-shot");
+}
+
+#[test]
+fn mash_tiny_and_empty_samples_stay_valid() {
+    for len in [0usize, 1, 2, 3, 7] {
+        let half = (len / 2).max(1) as f32;
+        for seed in 1..=20u64 {
+            let region = sampler_panel::mashed_region(len, seed);
+            if len == 0 {
+                assert_eq!(region, Region::whole(0));
+                continue;
+            }
+            assert!(region.start >= 0.0 && region.end <= len as f32);
+            assert!(
+                region.start < region.end,
+                "len {len} seed {seed}: {region:?}"
+            );
+            assert!(region.start < half, "len {len} seed {seed}: {region:?}");
+            assert_eq!(region, region.clamped(len));
+            if let Some(sustain) = region.sustain {
+                assert!(sustain.start >= 0.0 && sustain.end <= len as f32);
+                assert!(sustain.start < sustain.end);
+                assert!(sustain.start < half);
+            }
+        }
+    }
 }
 
 #[test]
@@ -2910,5 +2936,18 @@ fn mash_button_rolls_a_trim_in_the_edit_card() {
         "the rolled region holds every invariant"
     );
     assert!(region.end - region.start >= 0.25 * 96_000.0 - 1.0);
-    assert!(region.start <= 0.5 * 96_000.0 + 1.0);
+    assert!(region.start < 0.5 * 96_000.0);
+    let edit = panel
+        .sampler_edit
+        .as_ref()
+        .expect("the edit card stays open");
+    assert_eq!(
+        edit.preview,
+        Some(region),
+        "MASH previews the rolled region"
+    );
+    assert_eq!(
+        edit.last_loop, region.sustain,
+        "MASH remembers the rolled sustain pair"
+    );
 }

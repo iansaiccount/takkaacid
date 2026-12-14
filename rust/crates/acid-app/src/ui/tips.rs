@@ -244,7 +244,7 @@ catalogue! {
     TrimSnap => Tip { title: "SNAP", what: "Moves the selected handle to the nearest rising zero crossing within one period of the wave.", shortcut: None },
     TrimLoop => Tip { title: "LOOP", what: "Turns the sustain loop on or off. Turning it on again while the card is open restores the pair it had.", shortcut: None },
     TrimReset => Tip { title: "RESET", what: "Restores the region the import recorded for this whole file, discarding the trim.", shortcut: None },
-    TrimMash => Tip { title: "MASH", what: "Rolls a new random start, end and sustain loop across this recording, keeping a substantial span that begins in the body so the sample still sounds.", shortcut: None },
+    TrimMash => Tip { title: "MASH", what: "Rolls a new random start, end and sustain loop across this recording, turning the loop on or off, and keeping a substantial span that begins in the body so the sample still sounds.", shortcut: None },
     TrimStart => Tip { title: "TRIM START", what: "Selects the region's start handle; drag it on the wave, step it, or type its time in seconds.", shortcut: None },
     TrimEnd => Tip { title: "TRIM END", what: "Selects the region's end handle; drag it on the wave, step it, or type its time in seconds.", shortcut: None },
     TrimSustainStart => Tip { title: "SUSTAIN START", what: "Selects the sustain loop's start handle; drag it on the wave, step it, or type its time in seconds. Turn LOOP on first.", shortcut: None },

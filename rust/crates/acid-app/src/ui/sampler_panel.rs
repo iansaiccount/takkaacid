@@ -271,14 +271,14 @@ pub fn mashed_region(len: usize, seed: u64) -> Region {
     let mut rng = Rng::new(seed);
     let quarter = (len / 4).max(1);
     let half = (len / 2).max(1);
-    let start_limit = half.min(len.saturating_sub(quarter));
+    let start_limit = half.saturating_sub(1).min(len.saturating_sub(quarter));
     let start = rng.below(start_limit as u64 + 1) as usize;
     let end_min = (start + quarter).min(len);
     let end_range = len.saturating_sub(end_min);
     let end = (end_min + rng.below(end_range as u64 + 1) as usize).min(len);
     let sustain = if rng.below(2) == 0 {
         let min_loop = (len / 8).max(1);
-        let loop_start_limit = half.min(len.saturating_sub(min_loop));
+        let loop_start_limit = half.saturating_sub(1).min(len.saturating_sub(min_loop));
         let loop_start = rng.below(loop_start_limit as u64 + 1) as usize;
         let loop_end_min = (loop_start + min_loop).min(len);
         let loop_range = len.saturating_sub(loop_end_min);

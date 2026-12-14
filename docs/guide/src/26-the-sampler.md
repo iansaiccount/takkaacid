@@ -224,8 +224,8 @@ The edit card is the one place a patch of yours changes:
   exactly (invalid text is refused with a notice). The sustain loop is independent of the playback start and end: it can
   begin at the playback end and run to the end of the sample. `LOOP` turns the sustain loop on and off; turning it off and
   on again while the card stays open keeps the pair, and the sustain keys work only while it is on. `MASH` rolls a new
-  random start, end and sustain loop across the recording, keeping a substantial span that begins in the body so the sample
-  still sounds rather than landing on just the tail. `RESET` restores the region the import recorded from the whole file,
+  random start and end and may turn the sustain loop on or off, keeping a substantial span that begins in the body so the
+  sample still sounds rather than landing on just the tail. `RESET` restores the region the import recorded from the whole file,
   even after you closed the card. `CLOSE` puts the card away; `Escape` and a
   click outside do the same, while a click on a non-control part of the card does nothing.
 - Every edit in this card — `RENAME`, zone add/remove, range, root, level and trim — is held in a **draft**: the machine
