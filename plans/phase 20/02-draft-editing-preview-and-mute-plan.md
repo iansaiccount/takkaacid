@@ -411,6 +411,15 @@ and `edit.save` and assert they do not overlap.
   `the_save_version_is_pinned_at_twenty_three`; persist 99 passed, rack_recall 2 passed, workspace gates green.
   `console_default.bin` carries raw mixer samples, not a `SavedDevice`, so it was unchanged.
 
+- **Task 2: complete.** `patch_library` gains `PatchDraft`/`SavedDraft`, `open_draft`, `draft_patch`, the draft edit
+  functions, `draft_rename` (provisional collision via `free_patch_name`), `draft_stage_zone`, `draft_discard`, and
+  `save_draft` (deferred folder move via shared `land_document` with write rollback). Existing path functions share the
+  extracted `apply_zone_range`/`root`/`level`/`remove`/`region` and `fold_rename`/`land_into` helpers. Tests:
+  `a_draft_edit_changes_the_preview_and_not_the_document`, `a_draft_rename_waits_for_save`,
+  `a_staged_zone_writes_a_wav_and_cancel_removes_it`, `saving_a_draft_writes_once_and_stays_clean`,
+  `saving_a_renamed_draft_moves_the_folder`,
+  `a_failed_save_restores_the_moved_folder_and_keeps_the_draft_dirty`; patch_library 58 passed, workspace gates green.
+
 - **Base:** `main` at `a731fb4` (phase 19 merged as PR #39); branch `phase-20-draft-editing`, plan commit `03e667b`.
 - **Rulings carried from the design:** whole-card draft with explicit `SAVE`/`CANCEL`; closing cancels; preview sounds
   the published draft and a typed `NOTE`/`PREVIEW`; a song saves every device’s mute, `SAVE_VERSION` 23, rack recall

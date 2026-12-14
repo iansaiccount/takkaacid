@@ -5,7 +5,7 @@
 //! in one place: its key ranges are **derived** from its roots every time it is loaded, so a hand-edited document cannot
 //! leave a hole in the map, and a file that has gone leaves its range standing without moving its neighbour's.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use acid_core::pitch::midi_to_hz;
@@ -44,7 +44,7 @@ const ROOM: f32 = 0.05;
 /// There is **no free key range here**. The ranges are [`lay_out_with_overrides`]'s, derived from these roots on load,
 /// because two facts that can disagree will; `key_high` is the one optional override on the boundary above the zone's
 /// pitch slot.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SavedPatchZone {
     /// A file name inside the patch's folder — never a path, by the same rule a kit's document keeps.
     pub source: String,
@@ -126,7 +126,7 @@ fn unity() -> f32 {
 }
 
 /// One patch, as its document holds it.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SavedPatch {
     pub name: String,
     pub zones: Vec<SavedPatchZone>,
@@ -156,6 +156,29 @@ pub struct ImportedPatch {
 /// under the moved folder.
 #[derive(Clone, Debug)]
 pub struct RenamedPatch {
+    pub name: String,
+    pub patch: Arc<Patch>,
+}
+
+/// A patch edit held in memory: the document as opened, the working copy, the folder it will write to, and the WAVs
+/// `ADD A ZONE` staged there. Nothing here touches disk until [`save_draft`]; [`draft_discard`] removes staged files.
+#[derive(Clone, Debug)]
+pub struct PatchDraft {
+    /// The folder's name on disk when the draft opened — the identity the card was opened for.
+    pub name: String,
+    pub folder: PathBuf,
+    /// The document as it was when the draft opened, and the working copy.
+    pub saved: SavedPatch,
+    pub document: SavedPatch,
+    /// WAV names written into `folder` by `draft_stage_zone`; removed on discard, kept on save.
+    pub staged: Vec<String>,
+    pub dirty: bool,
+}
+
+/// What a save lands: the name the draft opened with, the name that actually landed, and the compiled patch written.
+#[derive(Clone, Debug)]
+pub struct SavedDraft {
+    pub old: String,
     pub name: String,
     pub patch: Arc<Patch>,
 }
@@ -324,9 +347,8 @@ pub fn add_zone(
 ) -> Result<ImportedPatch, ImportError> {
     let folder = patch_folder(dir, name)?;
     let mut document = read_document(&folder)?;
-    let zone = land_one(from, &folder, rate)?;
+    let zone = land_into(&mut document, &folder, from, rate)?;
     let root_hz = Some(zone.root_hz);
-    document.zones.push(zone);
     let patch = compile(&document, &folder, rate);
     write_document(&folder, &document)?;
     Ok(ImportedPatch {
@@ -372,12 +394,9 @@ pub fn set_region(
     let Some(compiled_zone) = patch.zones.get_mut(zone) else {
         return Err(ImportError::Missing);
     };
-    let clamped = region.clamped(compiled_zone.sample.len());
+    let len = compiled_zone.sample.len();
+    let clamped = apply_zone_region(&mut document, zone, region, len, rate)?;
     compiled_zone.region = clamped;
-    if let Some(saved_zone) = document.zones.get_mut(zone) {
-        saved_zone.region = Some(clamped.to_saved(rate));
-        saved_zone.looped = clamped.sustain.is_some();
-    }
     write_document(&folder, &document)?;
     Ok(Arc::new(patch))
 }
@@ -418,46 +437,10 @@ pub fn set_zone_range(
 ) -> Result<Arc<Patch>, ImportError> {
     let folder = patch_folder(dir, name)?;
     let mut document = read_document(&folder)?;
-    if zone >= document.zones.len() {
-        return Err(ImportError::Missing);
-    }
-    let roots: Vec<f32> = document.zones.iter().map(|zone| zone.root_hz).collect();
-    let slots = pitch_slots(&roots);
-    let slot_count = slots.iter().copied().max().map_or(0, |slot| slot + 1);
-    let selected = slots[zone];
-    let target = match edge {
-        RangeEdge::Low => {
-            if selected == 0 {
-                return Ok(Arc::new(compile(&document, &folder, rate)));
-            }
-            selected - 1
-        }
-        RangeEdge::High => {
-            if selected + 1 == slot_count {
-                return Ok(Arc::new(compile(&document, &folder, rate)));
-            }
-            selected
-        }
-    };
-    let stored = match edge {
-        RangeEdge::High => key,
-        RangeEdge::Low => key.map(|low| low.saturating_sub(1)),
-    };
-    let representative = slots
-        .iter()
-        .position(|slot| *slot == target)
-        .expect("every target slot has at least one zone");
-    for (index, slot) in slots.iter().enumerate() {
-        if *slot == target {
-            document.zones[index].key_high = if index == representative {
-                stored
-            } else {
-                None
-            };
-        }
+    if apply_zone_range(&mut document, zone, edge, key)? {
+        write_document(&folder, &document)?;
     }
     let patch = compile(&document, &folder, rate);
-    write_document(&folder, &document)?;
     Ok(Arc::new(patch))
 }
 
@@ -472,15 +455,9 @@ pub fn set_zone_root(
     root_hz: f32,
     rate: f32,
 ) -> Result<Arc<Patch>, ImportError> {
-    if !root_hz.is_finite() || root_hz <= 0.0 {
-        return Err(ImportError::BadName);
-    }
     let folder = patch_folder(dir, name)?;
     let mut document = read_document(&folder)?;
-    let Some(saved) = document.zones.get_mut(zone) else {
-        return Err(ImportError::Missing);
-    };
-    saved.root_hz = root_hz;
+    apply_zone_root(&mut document, zone, root_hz)?;
     let patch = compile(&document, &folder, rate);
     write_document(&folder, &document)?;
     Ok(Arc::new(patch))
@@ -496,10 +473,7 @@ pub fn set_zone_level(
 ) -> Result<Arc<Patch>, ImportError> {
     let folder = patch_folder(dir, name)?;
     let mut document = read_document(&folder)?;
-    let Some(saved) = document.zones.get_mut(zone) else {
-        return Err(ImportError::Missing);
-    };
-    saved.level = level.clamp(0.0, 1.0);
+    apply_zone_level(&mut document, zone, level)?;
     let patch = compile(&document, &folder, rate);
     write_document(&folder, &document)?;
     Ok(Arc::new(patch))
@@ -517,10 +491,7 @@ pub fn remove_zone(
 ) -> Result<Arc<Patch>, ImportError> {
     let folder = patch_folder(dir, name)?;
     let mut document = read_document(&folder)?;
-    if zone >= document.zones.len() {
-        return Err(ImportError::Missing);
-    }
-    document.zones.remove(zone);
+    apply_remove_zone(&mut document, zone)?;
     let patch = compile(&document, &folder, rate);
     write_document(&folder, &document)?;
     Ok(Arc::new(patch))
@@ -537,10 +508,7 @@ pub fn rename_patch(
     typed: &str,
     rate: f32,
 ) -> Result<RenamedPatch, ImportError> {
-    let folded = name_from_stem(typed).ok_or(ImportError::BadName)?;
-    if sampler_patches::ships(old) || sampler_patches::ships(&folded) {
-        return Err(ImportError::BadName);
-    }
+    let folded = fold_rename(old, typed)?;
     let folder = patch_folder(dir, old)?;
     let mut document = read_document(&folder)?;
     if folded == old {
@@ -555,18 +523,188 @@ pub fn rename_patch(
         });
     }
     let name = free_patch_name(dir, &folded);
-    let new_folder = dir.join(&name);
-    std::fs::rename(&folder, &new_folder).map_err(|error| ImportError::Write(error.kind()))?;
-    document.name = name.clone();
+    let new_folder = land_document(dir, &folder, &mut document, &name)?;
     let patch = compile(&document, &new_folder, rate);
-    if let Err(error) = write_document(&new_folder, &document) {
-        let _ = std::fs::rename(&new_folder, &folder);
-        return Err(error);
-    }
     Ok(RenamedPatch {
         name,
         patch: Arc::new(patch),
     })
+}
+
+/// Open a draft on the patch `name` in `dir`: read its document, compile the saved patch once, and return both the draft
+/// and the compiled original so cancelling can restore it.
+pub fn open_draft(
+    dir: &Path,
+    name: &str,
+    rate: f32,
+) -> Result<(PatchDraft, Arc<Patch>), ImportError> {
+    let folder = patch_folder(dir, name)?;
+    let document = read_document(&folder)?;
+    let original = Arc::new(compile(&document, &folder, rate));
+    Ok((
+        PatchDraft {
+            name: name.to_string(),
+            folder,
+            saved: document.clone(),
+            document,
+            staged: Vec::new(),
+            dirty: false,
+        },
+        original,
+    ))
+}
+
+/// Compile the draft's working document with the folder's WAVs, reading no document and writing nothing.
+pub fn draft_patch(draft: &PatchDraft, rate: f32) -> Arc<Patch> {
+    Arc::new(compile(&draft.document, &draft.folder, rate))
+}
+
+/// Set, move or clear one edge of a zone's range in the draft and answer the compiled preview.
+pub fn draft_set_zone_range(
+    draft: &mut PatchDraft,
+    zone: usize,
+    edge: RangeEdge,
+    key: Option<u8>,
+    rate: f32,
+) -> Result<Arc<Patch>, ImportError> {
+    if apply_zone_range(&mut draft.document, zone, edge, key)? {
+        draft.dirty = true;
+    }
+    Ok(Arc::new(compile(&draft.document, &draft.folder, rate)))
+}
+
+/// Set one zone's root in the draft and answer the compiled preview.
+pub fn draft_set_zone_root(
+    draft: &mut PatchDraft,
+    zone: usize,
+    root_hz: f32,
+    rate: f32,
+) -> Result<Arc<Patch>, ImportError> {
+    apply_zone_root(&mut draft.document, zone, root_hz)?;
+    draft.dirty = true;
+    Ok(Arc::new(compile(&draft.document, &draft.folder, rate)))
+}
+
+/// Set one zone's level in the draft and answer the compiled preview.
+pub fn draft_set_zone_level(
+    draft: &mut PatchDraft,
+    zone: usize,
+    level: f32,
+    rate: f32,
+) -> Result<Arc<Patch>, ImportError> {
+    apply_zone_level(&mut draft.document, zone, level)?;
+    draft.dirty = true;
+    Ok(Arc::new(compile(&draft.document, &draft.folder, rate)))
+}
+
+/// Remove one zone's entry from the draft and answer the compiled preview; the WAV stays in the folder.
+pub fn draft_remove_zone(
+    draft: &mut PatchDraft,
+    zone: usize,
+    rate: f32,
+) -> Result<Arc<Patch>, ImportError> {
+    apply_remove_zone(&mut draft.document, zone)?;
+    draft.dirty = true;
+    Ok(Arc::new(compile(&draft.document, &draft.folder, rate)))
+}
+
+/// Write a zone's region into the draft and answer the compiled preview, clamping against the compiled file's length.
+pub fn draft_set_region(
+    draft: &mut PatchDraft,
+    zone: usize,
+    region: Region,
+    rate: f32,
+) -> Result<Arc<Patch>, ImportError> {
+    if zone >= draft.document.zones.len() {
+        return Err(ImportError::Missing);
+    }
+    let mut patch = compile(&draft.document, &draft.folder, rate);
+    let Some(compiled_zone) = patch.zones.get_mut(zone) else {
+        return Err(ImportError::Missing);
+    };
+    let len = compiled_zone.sample.len();
+    let clamped = apply_zone_region(&mut draft.document, zone, region, len, rate)?;
+    compiled_zone.region = clamped;
+    draft.dirty = true;
+    Ok(Arc::new(patch))
+}
+
+/// Fold a typed rename into the draft, resolving a collision with `free_patch_name` provisionally; the folder waits for
+/// [`save_draft`]. Returns the draft's provisional name.
+pub fn draft_rename(
+    draft: &mut PatchDraft,
+    dir: &Path,
+    typed: &str,
+) -> Result<String, ImportError> {
+    let folded = fold_rename(&draft.name, typed)?;
+    if folded == draft.name {
+        if draft.document.name != draft.name {
+            draft.document.name = draft.name.clone();
+            draft.dirty = true;
+        }
+        return Ok(draft.name.clone());
+    }
+    let name = free_patch_name(dir, &folded);
+    if draft.document.name != name {
+        draft.document.name = name.clone();
+        draft.dirty = true;
+    }
+    Ok(name)
+}
+
+/// Land one WAV into the draft's folder, append its zone to the working document and record the file as staged.
+pub fn draft_stage_zone(
+    draft: &mut PatchDraft,
+    from: &Path,
+    rate: f32,
+) -> Result<ImportedPatch, ImportError> {
+    let zone = land_into(&mut draft.document, &draft.folder, from, rate)?;
+    let root_hz = Some(zone.root_hz);
+    draft.staged.push(zone.source);
+    draft.dirty = true;
+    let patch = compile(&draft.document, &draft.folder, rate);
+    Ok(ImportedPatch {
+        name: draft.document.name.clone(),
+        patch,
+        root_hz,
+    })
+}
+
+/// Remove the WAVs this draft staged, ignoring files already gone. Never removes a file the saved document references.
+pub fn draft_discard(draft: &PatchDraft) {
+    for name in &draft.staged {
+        if draft.saved.zones.iter().any(|zone| &zone.source == name) {
+            continue;
+        }
+        let Some(file) = persist::document_name(name) else {
+            continue;
+        };
+        let _ = std::fs::remove_file(draft.folder.join(file));
+    }
+}
+
+/// The one write: move a renamed folder and write its document together (restoring the folder on a write error), compile
+/// the saved patch, and leave the draft clean with its staged list emptied.
+pub fn save_draft(
+    draft: &mut PatchDraft,
+    dir: &Path,
+    rate: f32,
+) -> Result<SavedDraft, ImportError> {
+    let old = draft.name.clone();
+    let name = draft.document.name.clone();
+    let folder = if name != old {
+        land_document(dir, &draft.folder, &mut draft.document, &name)?
+    } else {
+        write_document(&draft.folder, &draft.document)?;
+        draft.folder.clone()
+    };
+    let patch = Arc::new(compile(&draft.document, &folder, rate));
+    draft.name = name.clone();
+    draft.folder = folder;
+    draft.saved = draft.document.clone();
+    draft.staged.clear();
+    draft.dirty = false;
+    Ok(SavedDraft { old, name, patch })
 }
 
 /// The patch `name`, whether it is one of the sixteen the binary carries or one the player brought in — **the one**
@@ -741,6 +879,143 @@ fn build_zones(
             }
         })
         .collect()
+}
+
+/// Whether a slot edge edit changed the document; a fixed end of the map is a no-op.
+fn apply_zone_range(
+    document: &mut SavedPatch,
+    zone: usize,
+    edge: RangeEdge,
+    key: Option<u8>,
+) -> Result<bool, ImportError> {
+    if zone >= document.zones.len() {
+        return Err(ImportError::Missing);
+    }
+    let roots: Vec<f32> = document.zones.iter().map(|zone| zone.root_hz).collect();
+    let slots = pitch_slots(&roots);
+    let slot_count = slots.iter().copied().max().map_or(0, |slot| slot + 1);
+    let selected = slots[zone];
+    let target = match edge {
+        RangeEdge::Low => {
+            if selected == 0 {
+                return Ok(false);
+            }
+            selected - 1
+        }
+        RangeEdge::High => {
+            if selected + 1 == slot_count {
+                return Ok(false);
+            }
+            selected
+        }
+    };
+    let stored = match edge {
+        RangeEdge::High => key,
+        RangeEdge::Low => key.map(|low| low.saturating_sub(1)),
+    };
+    let representative = slots
+        .iter()
+        .position(|slot| *slot == target)
+        .expect("every target slot has at least one zone");
+    for (index, slot) in slots.iter().enumerate() {
+        if *slot == target {
+            document.zones[index].key_high = if index == representative {
+                stored
+            } else {
+                None
+            };
+        }
+    }
+    Ok(true)
+}
+
+/// Set a zone's root, refusing a frequency no pitch can have.
+fn apply_zone_root(
+    document: &mut SavedPatch,
+    zone: usize,
+    root_hz: f32,
+) -> Result<(), ImportError> {
+    if !root_hz.is_finite() || root_hz <= 0.0 {
+        return Err(ImportError::BadName);
+    }
+    let Some(saved) = document.zones.get_mut(zone) else {
+        return Err(ImportError::Missing);
+    };
+    saved.root_hz = root_hz;
+    Ok(())
+}
+
+/// Set a zone's level, clamped to `0.0..=1.0`.
+fn apply_zone_level(document: &mut SavedPatch, zone: usize, level: f32) -> Result<(), ImportError> {
+    let Some(saved) = document.zones.get_mut(zone) else {
+        return Err(ImportError::Missing);
+    };
+    saved.level = level.clamp(0.0, 1.0);
+    Ok(())
+}
+
+/// Drop one zone's document entry, leaving its WAV in the folder.
+fn apply_remove_zone(document: &mut SavedPatch, zone: usize) -> Result<(), ImportError> {
+    if zone >= document.zones.len() {
+        return Err(ImportError::Missing);
+    }
+    document.zones.remove(zone);
+    Ok(())
+}
+
+/// Clamp a region against the compiled file's length and write its seconds into the document's zone.
+fn apply_zone_region(
+    document: &mut SavedPatch,
+    zone: usize,
+    region: Region,
+    len: usize,
+    rate: f32,
+) -> Result<Region, ImportError> {
+    let Some(saved_zone) = document.zones.get_mut(zone) else {
+        return Err(ImportError::Missing);
+    };
+    let clamped = region.clamped(len);
+    saved_zone.region = Some(clamped.to_saved(rate));
+    saved_zone.looped = clamped.sustain.is_some();
+    Ok(clamped)
+}
+
+/// The one rename-fold rule: a printable name via [`name_from_stem`], refusing blank and factory names.
+fn fold_rename(old: &str, typed: &str) -> Result<String, ImportError> {
+    let folded = name_from_stem(typed).ok_or(ImportError::BadName)?;
+    if sampler_patches::ships(old) || sampler_patches::ships(&folded) {
+        return Err(ImportError::BadName);
+    }
+    Ok(folded)
+}
+
+/// Move `folder` to `dir/name`, write the document whose name is `name`, and restore the folder if the write fails.
+fn land_document(
+    dir: &Path,
+    folder: &Path,
+    document: &mut SavedPatch,
+    name: &str,
+) -> Result<PathBuf, ImportError> {
+    let new_folder = dir.join(name);
+    std::fs::rename(folder, &new_folder).map_err(|error| ImportError::Write(error.kind()))?;
+    document.name = name.to_string();
+    if let Err(error) = write_document(&new_folder, document) {
+        let _ = std::fs::rename(&new_folder, folder);
+        return Err(error);
+    }
+    Ok(new_folder)
+}
+
+/// Land a WAV into the folder and append its zone to the document — the shared half of import and staging.
+fn land_into(
+    document: &mut SavedPatch,
+    folder: &Path,
+    from: &Path,
+    rate: f32,
+) -> Result<SavedPatchZone, ImportError> {
+    let zone = land_one(from, folder, rate)?;
+    document.zones.push(zone.clone());
+    Ok(zone)
 }
 
 /// A document compiled at `rate`: the patch an import or a pick publishes, with no file reads left to do.
