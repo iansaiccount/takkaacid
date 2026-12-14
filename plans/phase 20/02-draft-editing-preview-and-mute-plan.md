@@ -403,9 +403,15 @@ and `edit.save` and assert they do not overlap.
 
 ## Progress
 
-**Not started.** Start at Task 1; each task ends with the gates green, this ledger current, and a commit.
+- **Task 1: complete.** `SavedDevice.muted` appended after `sampler` with `#[serde(default)]`, `SAVE_VERSION` 22 → 23,
+  `apply_device` sets mute, `saved_device_from` reads it, `from_mirror` writes `false`, `RackDocument::of`/`into_saved`
+  force/clear `false`. Tests: `every_devices_mute_round_trips_through_a_song`,
+  `a_v22_song_without_muted_opens_every_device_unmuted`,
+  `a_rack_recall_leaves_every_machine_unmuted_even_when_the_document_was_muted`,
+  `the_save_version_is_pinned_at_twenty_three`; persist 99 passed, rack_recall 2 passed, workspace gates green.
+  `console_default.bin` carries raw mixer samples, not a `SavedDevice`, so it was unchanged.
 
-- **Base:** `phase-19-the-patch-editor` at `df84534`; branch `phase-20-draft-editing`.
+- **Base:** `main` at `a731fb4` (phase 19 merged as PR #39); branch `phase-20-draft-editing`, plan commit `03e667b`.
 - **Rulings carried from the design:** whole-card draft with explicit `SAVE`/`CANCEL`; closing cancels; preview sounds
   the published draft and a typed `NOTE`/`PREVIEW`; a song saves every device’s mute, `SAVE_VERSION` 23, rack recall
   stays unmuted.

@@ -96,6 +96,7 @@ fn a_saved_device(
                 SavedLfo::default(),
             ],
         },
+        muted: false,
     }
 }
 
@@ -210,5 +211,35 @@ fn a_recall_replaces_the_machines_and_answers_what_is_left_to_do() {
         recalled.unopened_ports,
         vec!["Port B".to_string()],
         "the port this machine has not got, named once"
+    );
+}
+
+/// Rack recall's pinned rule is "what a restart forgets, a recall forgets: nothing is muted". A rack document writes the
+/// mute field false, and a document whose devices say muted still recalls them audible.
+#[test]
+fn a_rack_recall_leaves_every_machine_unmuted_even_when_the_document_was_muted() {
+    let mut rack = Rack::from_saved(&persist::SavedState::default());
+    rack.devices()[0].state.set_mute(true);
+    let written = RackDocument::of(&rack);
+    assert!(
+        written.devices.iter().all(|device| !device.muted),
+        "a rack document writes every machine unmuted"
+    );
+    let saved = written.into_saved();
+    assert!(
+        !saved.devices[0].muted,
+        "and clears the field on the way to a load"
+    );
+
+    // A rack file whose device says muted: the recall still starts it audible.
+    let mut document = RackDocument::of(&rack);
+    for device in &mut document.devices {
+        device.muted = true;
+    }
+    let mut panel = PanelState::default();
+    rack_recall::recall(&mut rack, &mut panel, &document, &[]);
+    assert!(
+        rack.devices().iter().all(|device| !device.state.is_muted()),
+        "a recall leaves every machine on"
     );
 }

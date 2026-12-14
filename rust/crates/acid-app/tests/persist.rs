@@ -515,14 +515,14 @@ fn a_saved_file_names_its_version_and_an_old_one_upgrades_to_it() {
 /// an accidental bump fail the suite instead of passing every test that compares a file against `SAVE_VERSION` itself.
 /// (Nothing in this build yet refuses a *newer* version — see the wishlist — so the number is a promise, not a guard.)
 #[test]
-fn the_save_version_is_pinned_at_twenty_two() {
-    assert_eq!(SAVE_VERSION, 22, "a bump is a migration, not an edit");
+fn the_save_version_is_pinned_at_twenty_three() {
+    assert_eq!(SAVE_VERSION, 23, "a bump is a migration, not an edit");
 
     let dir = tempfile::tempdir().unwrap();
     save(dir.path(), &SavedState::default()).unwrap();
     let text = std::fs::read_to_string(dir.path().join("state.json")).unwrap();
     assert!(
-        text.contains("\"version\": 22"),
+        text.contains("\"version\": 23"),
         "the document names the version it was written in"
     );
     // `devices` is appended after every field a version-11 build knows, so its prefix — `kit` included — still reads.
@@ -540,6 +540,80 @@ fn the_save_version_is_pinned_at_twenty_two() {
         text.contains("\"devices\": []"),
         "one device is the empty list: the mirror above is the machine, and `sanitize` builds it back from there"
     );
+}
+
+/// A song remembers which machines were muted: the state is per device, survives save/load, and a second save after a
+/// toggle writes the new state rather than the old.
+#[test]
+fn every_devices_mute_round_trips_through_a_song() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut rack = Rack::from_saved(&SavedState::default());
+    let second = rack
+        .add(DeviceKind::Sampler)
+        .expect("a second machine fits");
+    rack.devices()[second].state.set_mute(true);
+    assert!(!rack.devices()[0].state.is_muted());
+    assert!(rack.devices()[second].state.is_muted());
+
+    save_song(dir.path(), "Muted", &rack_to_saved(&rack)).unwrap();
+    let rebuilt = Rack::from_saved(&load_song(dir.path(), "Muted").unwrap());
+    assert!(
+        !rebuilt.devices()[0].state.is_muted(),
+        "the audible machine stays audible"
+    );
+    assert!(
+        rebuilt.devices()[second].state.is_muted(),
+        "the muted machine loads muted"
+    );
+
+    // Toggle both and save the same song again: the file follows the new state.
+    rack.devices()[0].state.set_mute(true);
+    rack.devices()[second].state.set_mute(false);
+    save_song(dir.path(), "Muted", &rack_to_saved(&rack)).unwrap();
+    let again = Rack::from_saved(&load_song(dir.path(), "Muted").unwrap());
+    assert!(again.devices()[0].state.is_muted());
+    assert!(!again.devices()[second].state.is_muted());
+}
+
+/// A version-22 song has no `muted` on any device. It opens at version 23 with every machine audible, because an absent
+/// bool is false.
+#[test]
+fn a_v22_song_without_muted_opens_every_device_unmuted() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = SavedState {
+        devices: vec![
+            a_saved_device(1, "BASS", "ACID"),
+            a_saved_device(2, "DRUMS", "DRUMS"),
+        ],
+        ..SavedState::default()
+    };
+    let mut value = serde_json::to_value(&state).unwrap();
+    value["version"] = serde_json::json!(22);
+    for device in value["devices"].as_array_mut().unwrap() {
+        let removed = device.as_object_mut().unwrap().remove("muted");
+        assert!(
+            removed.is_some(),
+            "the device writes the field this test removes"
+        );
+    }
+    std::fs::write(
+        dir.path().join("state.json"),
+        serde_json::to_vec(&value).unwrap(),
+    )
+    .unwrap();
+    let opened = open(dir.path());
+    assert!(!opened.first_run, "a v22 song is readable");
+    assert_eq!(
+        opened.state.version, SAVE_VERSION,
+        "loading upgrades it to 23"
+    );
+    assert_eq!(opened.state.devices.len(), 2);
+    for device in &opened.state.devices {
+        assert!(
+            !device.muted,
+            "an absent muted field is false: a v22 song opens unmuted"
+        );
+    }
 }
 
 /// A version-20 document has no `sampler` on any device. It must open exactly as it was — every field it does carry, and a
@@ -1538,6 +1612,8 @@ fn a_saved_device(number: usize, name: &str, kind: &str) -> SavedDevice {
         } else {
             SavedSampler::default()
         },
+        // A machine's mute travels with the song and the session; a v22 file has no field and reads as false.
+        muted: number.is_multiple_of(2),
     }
 }
 
