@@ -1502,3 +1502,357 @@ fn turning_the_loop_off_keeps_a_visible_selection() {
         "turning LOOP off moves the selection off a handle that is no longer shown"
     );
 }
+
+fn a_tone_zone(root_hz: f32, key_low: u8, key_high: u8, level: f32) -> acid_core::sampler::Zone {
+    let len = (48_000.0 * 0.25) as usize;
+    let sample: Arc<[f32]> = (0..len)
+        .map(|i| 0.5 * (core::f32::consts::TAU * root_hz * i as f32 / 48_000.0).sin())
+        .collect::<Vec<_>>()
+        .into();
+    acid_core::sampler::Zone {
+        sample,
+        root_hz,
+        key_low,
+        key_high,
+        level,
+        region: Region::whole(len),
+    }
+}
+
+/// A sampler playing one of the player's patches with the edit card open, at 48 kHz.
+fn a_edit_panel(
+    name: &str,
+    zones: Vec<acid_core::sampler::Zone>,
+) -> (PanelState, Arc<SharedState>) {
+    let (mut panel, shared) = a_sampler();
+    shared.set_status(AudioStatus::Running {
+        device: "test".to_string(),
+        sample_rate: 48_000,
+    });
+    shared.set_patch(Arc::new(acid_core::sampler::Patch {
+        name: name.to_string(),
+        zones,
+        launch: acid_core::sampler::Tone::LAUNCH,
+    }));
+    panel.sampler_patches = vec![name.to_string()];
+    panel.open_edit_card(name);
+    (panel, shared)
+}
+
+fn edit_layout() -> sampler_panel::EditLayout {
+    let l = layout(screen());
+    sampler_panel::edit_layout(l.panel, scale(screen()))
+}
+
+#[test]
+fn the_edit_card_lists_zones_and_selects_the_shared_zone() {
+    let zones = vec![
+        a_tone_zone(220.0, 0, 60, 1.0),
+        a_tone_zone(440.0, 61, 100, 0.8),
+        a_tone_zone(880.0, 101, 127, 0.5),
+    ];
+    let (mut panel, shared) = a_edit_panel("MY PIANO", zones);
+    let ctx = Context::default();
+    let frame = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    let text = painted_text(&frame);
+    let at = |needle: &str| {
+        text.iter()
+            .position(|line| line.contains(needle))
+            .unwrap_or_else(|| panic!("{needle:?} was not painted: {text:?}"))
+    };
+    let (one, two, three) = (at("ZONE 1"), at("ZONE 2"), at("ZONE 3"));
+    assert!(
+        one < two && two < three,
+        "the zone rows paint in document order: {one}, {two}, {three}"
+    );
+
+    let layout = edit_layout();
+    click(
+        &ctx,
+        &mut panel,
+        &shared,
+        layout.zone_row(1).expect("the second row fits").center(),
+    );
+    assert_eq!(
+        shared.zone(),
+        1,
+        "clicking the second zone row writes the shared ZONE atomic"
+    );
+    run_on(&ctx, &mut panel, &shared, vec![]);
+    assert_eq!(
+        panel.sampler_edit.as_ref().expect("open").zone,
+        1,
+        "the card follows the shared zone"
+    );
+}
+
+#[test]
+fn the_zone_list_scrolls_with_the_wheel() {
+    let zones: Vec<_> = (0..5)
+        .map(|index| {
+            let root = 220.0 * 2f32.powf((index * 5) as f32 / 12.0);
+            let low = index as u8 * 25;
+            a_tone_zone(root, low, (low + 24).min(127), 1.0)
+        })
+        .collect();
+    let (mut panel, shared) = a_edit_panel("MY PIANO", zones);
+    let ctx = Context::default();
+    let layout = edit_layout();
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    assert_eq!(panel.sampler_edit.as_ref().expect("open").scroll, 0);
+    wheel_at(&ctx, &mut panel, &shared, layout.zone_window.center(), -6.0);
+    assert_eq!(
+        panel.sampler_edit.as_ref().expect("open").scroll,
+        1,
+        "a wheel over the zone window scrolls the list one row"
+    );
+    let frame = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    let text = painted_text(&frame);
+    assert!(
+        text.iter().any(|line| line.contains("ZONE 4")),
+        "the scrolled window shows the fourth zone: {text:?}"
+    );
+    assert!(
+        !text.iter().any(|line| line.contains("ZONE 1")),
+        "the first row scrolled out of the window: {text:?}"
+    );
+    click(
+        &ctx,
+        &mut panel,
+        &shared,
+        layout.zone_row(0).expect("a row fits").center(),
+    );
+    assert_eq!(
+        shared.zone(),
+        1,
+        "the first visible row after one scroll is document zone 2"
+    );
+}
+
+#[test]
+fn editing_a_key_edge_asks_for_one_boundary_change() {
+    let zones = vec![
+        a_tone_zone(220.0, 0, 60, 1.0),
+        a_tone_zone(880.0, 61, 127, 1.0),
+    ];
+    let (mut panel, shared) = a_edit_panel("MY PIANO", zones);
+    let ctx = Context::default();
+    let layout = edit_layout();
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+
+    click(&ctx, &mut panel, &shared, layout.high_minus.center());
+    assert_eq!(
+        panel.device_request.take(),
+        Some(Request::SetZoneRange {
+            zone: 0,
+            edge: acid_app::patch_library::RangeEdge::High,
+            key: Some(59),
+        }),
+        "HIGH - lowers the slot's high boundary by one key"
+    );
+    run_on(&ctx, &mut panel, &shared, vec![]);
+    assert_eq!(
+        panel.device_request, None,
+        "one click asks for one boundary change, not one a frame"
+    );
+
+    click(&ctx, &mut panel, &shared, layout.high_auto.center());
+    assert_eq!(
+        panel.device_request.take(),
+        Some(Request::SetZoneRange {
+            zone: 0,
+            edge: acid_app::patch_library::RangeEdge::High,
+            key: None,
+        }),
+        "HIGH AUTO clears that edge's override"
+    );
+
+    // The first slot's low edge sits at the keyboard's fixed end.
+    click(&ctx, &mut panel, &shared, layout.low_plus.center());
+    assert_eq!(
+        panel.device_request, None,
+        "the first slot's low 0 cannot move"
+    );
+
+    // LOW on the second zone edits the previous pitch slot's high.
+    shared.set_zone(1);
+    run_on(&ctx, &mut panel, &shared, vec![]);
+    click(&ctx, &mut panel, &shared, layout.low_plus.center());
+    assert_eq!(
+        panel.device_request.take(),
+        Some(Request::SetZoneRange {
+            zone: 1,
+            edge: acid_app::patch_library::RangeEdge::Low,
+            key: Some(62),
+        }),
+        "LOW + asks for the new low edge, which moves the previous slot's high"
+    );
+    click(&ctx, &mut panel, &shared, layout.high_plus.center());
+    assert_eq!(
+        panel.device_request, None,
+        "the last slot's high 127 is fixed"
+    );
+}
+
+#[test]
+fn root_and_level_steppers_ask_for_one_edit_per_press() {
+    let zones = vec![a_tone_zone(220.0, 0, 127, 1.0)];
+    let (mut panel, shared) = a_edit_panel("MY PIANO", zones);
+    let ctx = Context::default();
+    let layout = edit_layout();
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+
+    click(&ctx, &mut panel, &shared, layout.root_plus.center());
+    let Some(Request::SetZoneRoot { zone, root_hz }) = panel.device_request.take() else {
+        panic!("ROOT + asks for a root edit");
+    };
+    assert_eq!(zone, 0);
+    let expected_up = 220.0 * 2f32.powf(1.0 / 12.0);
+    assert!(
+        (root_hz - expected_up).abs() < 0.01,
+        "ROOT + moves a semitone up: {root_hz} vs {expected_up}"
+    );
+    run_on(&ctx, &mut panel, &shared, vec![]);
+    assert_eq!(
+        panel.device_request, None,
+        "one press is one request, not one a frame"
+    );
+
+    click(&ctx, &mut panel, &shared, layout.root_minus.center());
+    let Some(Request::SetZoneRoot { root_hz, .. }) = panel.device_request.take() else {
+        panic!("ROOT - asks for a root edit");
+    };
+    let expected_down = 220.0 * 2f32.powf(-1.0 / 12.0);
+    assert!(
+        (root_hz - expected_down).abs() < 0.01,
+        "ROOT - moves a semitone down: {root_hz} vs {expected_down}"
+    );
+
+    click(&ctx, &mut panel, &shared, layout.level_minus.center());
+    let Some(Request::SetZoneLevel { zone, level }) = panel.device_request.take() else {
+        panic!("LEVEL - asks for a level edit");
+    };
+    assert_eq!(zone, 0);
+    assert!(
+        (level - 0.95).abs() < 1e-5,
+        "LEVEL - steps by 5% from 100%: {level}"
+    );
+}
+
+#[test]
+fn deleting_a_zone_takes_two_clicks_and_leaves_the_wav() {
+    let first = a_tone_zone(220.0, 0, 60, 1.0);
+    let second = a_tone_zone(880.0, 61, 127, 1.0);
+    let (mut panel, shared) = a_edit_panel("MY PIANO", vec![first.clone(), second.clone()]);
+    let ctx = Context::default();
+    let layout = edit_layout();
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+
+    click(&ctx, &mut panel, &shared, layout.delete_zone.center());
+    assert_eq!(
+        panel.device_request, None,
+        "the first click only arms DELETE ZONE"
+    );
+    assert!(
+        panel.sampler_edit.as_ref().expect("open").delete_zone_armed,
+        "the key says it is armed"
+    );
+    assert!(panel.sampler_edit.is_some(), "the card stays up");
+
+    click(&ctx, &mut panel, &shared, layout.delete_zone.center());
+    assert_eq!(
+        panel.device_request.take(),
+        Some(Request::RemoveZone { zone: 0 }),
+        "the second click removes the selected zone"
+    );
+    assert!(
+        panel.sampler_edit.is_some(),
+        "the card stays open on removal"
+    );
+
+    // The answer publishes the remaining zone; the card still offers the last removal.
+    shared.set_patch(Arc::new(acid_core::sampler::Patch {
+        name: "MY PIANO".to_string(),
+        zones: vec![second],
+        launch: acid_core::sampler::Tone::LAUNCH,
+    }));
+    run_on(&ctx, &mut panel, &shared, vec![]);
+    let frame = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    let text = painted_text(&frame);
+    assert!(text.iter().any(|line| line.contains("ZONE 1")), "{text:?}");
+    assert!(!text.iter().any(|line| line.contains("ZONE 2")), "{text:?}");
+
+    click(&ctx, &mut panel, &shared, layout.delete_zone.center());
+    assert_eq!(panel.device_request, None, "the last zone arms first");
+    click(&ctx, &mut panel, &shared, layout.delete_zone.center());
+    assert_eq!(
+        panel.device_request.take(),
+        Some(Request::RemoveZone { zone: 0 }),
+        "the last removal is not refused"
+    );
+
+    shared.set_patch(Arc::new(acid_core::sampler::Patch {
+        name: "MY PIANO".to_string(),
+        zones: Vec::new(),
+        launch: acid_core::sampler::Tone::LAUNCH,
+    }));
+    run_on(&ctx, &mut panel, &shared, vec![]);
+    assert!(
+        panel.sampler_edit.is_some(),
+        "a zero-zone patch keeps the card"
+    );
+    let frame = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    assert!(
+        painted_text(&frame)
+            .iter()
+            .any(|line| line.contains("ADD A ZONE")),
+        "a silent patch still has the add door"
+    );
+}
+
+#[test]
+fn the_edit_card_lists_a_zero_zone_patch_and_accepts_a_zone() {
+    let (mut panel, shared) = a_edit_panel("MY PIANO", Vec::new());
+    let ctx = Context::default();
+    let layout = edit_layout();
+    let frame = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    let text = painted_text(&frame);
+    assert!(
+        text.iter().any(|line| line.contains("ADD A ZONE")),
+        "a zero-zone patch still offers ADD A ZONE: {text:?}"
+    );
+    assert!(
+        !text.iter().any(|line| line.contains("ZONE 1")),
+        "there are no zone rows: {text:?}"
+    );
+    assert!(
+        !text.iter().any(|line| line.trim() == "RANGE"),
+        "RANGE is absent with no zone to edit: {text:?}"
+    );
+    assert!(
+        !text.iter().any(|line| line.contains("ROOT")),
+        "ROOT is absent with no zone to edit: {text:?}"
+    );
+    assert!(
+        !text.iter().any(|line| line.contains("LEVEL")),
+        "LEVEL is absent with no zone to edit: {text:?}"
+    );
+    assert!(
+        !text
+            .iter()
+            .any(|line| line == "SNAP" || line == "LOOP" || line == "RESET"),
+        "the trim keys are absent with no zone to edit: {text:?}"
+    );
+    click(&ctx, &mut panel, &shared, layout.add_zone.center());
+    assert_eq!(
+        panel.device_request.take(),
+        Some(Request::AddZoneToPatch),
+        "ADD A ZONE asks for the file door"
+    );
+    assert!(panel.sampler_edit.is_some(), "the edit card stays up");
+    click(&ctx, &mut panel, &shared, layout.delete_zone.center());
+    assert_eq!(
+        panel.device_request, None,
+        "DELETE ZONE does nothing with no zone to remove"
+    );
+}

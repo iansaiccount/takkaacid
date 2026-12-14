@@ -1613,8 +1613,24 @@ pub fn edit_card(
     let tooltips = state.tooltips;
     let mut answer = None;
     let mut close_requested = false;
+    let zone_count = patch.zones.len();
+    let selected = if zone_count == 0 {
+        None
+    } else {
+        Some(usize::from(shared.zone()).min(zone_count - 1))
+    };
     {
         let edit = state.sampler_edit.as_mut().expect("checked above");
+        if let Some(selected) = selected {
+            if usize::from(edit.zone) != selected {
+                edit.zone = selected as u8;
+                edit.preview = None;
+                edit.last_loop = None;
+                edit.delete_zone_armed = false;
+            }
+        } else {
+            edit.delete_zone_armed = false;
+        }
         {
             let painter = ui.painter();
             theme::raised_face(painter, layout.area, theme::CARD_CORNER, s);
@@ -1691,6 +1707,15 @@ pub fn edit_card(
             }
         }
 
+        let max_scroll = zone_count.saturating_sub(ZONE_ROWS);
+        edit.scroll = edit.scroll.min(max_scroll);
+        if ui.rect_contains_pointer(layout.zone_window) {
+            let wheel = ui.input(|input| input.smooth_scroll_delta.y);
+            if wheel != 0.0 && max_scroll > 0 {
+                let step: isize = if wheel > 0.0 { -1 } else { 1 };
+                edit.scroll = (edit.scroll as isize + step).clamp(0, max_scroll as isize) as usize;
+            }
+        }
         {
             let painter = ui.painter();
             painter.rect_filled(layout.zone_window, 2.0 * s, p.well);
@@ -1708,6 +1733,109 @@ pub fn edit_card(
                 p.silkscreen_dim,
             );
         }
+        if zone_count == 0 {
+            let painter = ui.painter();
+            painter.text(
+                egui::pos2(
+                    layout.zone_window.center().x,
+                    layout.zone_window.center().y + layout.zone_caption.height() * 0.5,
+                ),
+                egui::Align2::CENTER_CENTER,
+                "NO ZONES",
+                theme::legend(10.0 * s),
+                p.silkscreen_dim,
+            );
+        }
+        let first = edit.scroll;
+        for slot in 0..ZONE_ROWS {
+            let Some(rect) = layout.zone_row(slot) else {
+                break;
+            };
+            let Some((index, zone)) = patch.zones.iter().enumerate().skip(first).nth(slot) else {
+                break;
+            };
+            let is_selected = selected == Some(index);
+            {
+                let painter = ui.painter();
+                painter.rect_filled(
+                    rect,
+                    2.0 * s,
+                    if is_selected {
+                        p.panel_raised
+                    } else {
+                        p.key_face
+                    },
+                );
+                painter.rect_stroke(
+                    rect,
+                    2.0 * s,
+                    p.silkscreen_stroke(s),
+                    egui::StrokeKind::Inside,
+                );
+                let label = format!(
+                    "ZONE {}  {} - {}  {} {:.0} Hz  {:.0}%",
+                    index + 1,
+                    key_name(zone.key_low),
+                    key_name(zone.key_high),
+                    crate::pitch::note_name(zone.root_hz),
+                    zone.root_hz,
+                    zone.level * 100.0
+                );
+                let font = theme::legend(10.0 * s);
+                let fitted = text::fit(
+                    painter,
+                    &label,
+                    font.clone(),
+                    (rect.width() - 8.0 * s).max(0.0),
+                );
+                painter.text(
+                    egui::pos2(rect.left() + 4.0 * s, rect.center().y),
+                    egui::Align2::LEFT_CENTER,
+                    fitted,
+                    font,
+                    if is_selected { p.lit_ink } else { p.silkscreen },
+                );
+            }
+            let response = ui.interact(
+                rect,
+                ui.scope_id().with(format!("sampler-edit-zone-{index}")),
+                egui::Sense::click(),
+            );
+            if response.clicked() {
+                shared.set_zone(index as u8);
+                edit.delete_zone_armed = false;
+            }
+        }
+
+        let add_zone = transport::card_button(
+            ui,
+            "sampler-edit-add-zone",
+            layout.add_zone,
+            "+ ADD A ZONE",
+            false,
+        );
+        tips::hover(&add_zone, tooltips, tips::Control::SamplerAddZone);
+        if add_zone.clicked() {
+            answer = Some(EditAnswer::AddZone);
+        }
+        let delete_zone = transport::card_button(
+            ui,
+            "sampler-edit-delete-zone",
+            layout.delete_zone,
+            "DELETE ZONE",
+            edit.delete_zone_armed,
+        );
+        tips::hover(&delete_zone, tooltips, tips::Control::SamplerDeleteZone);
+        if delete_zone.clicked()
+            && let Some(selected) = selected
+        {
+            if edit.delete_zone_armed {
+                edit.delete_zone_armed = false;
+                answer = Some(EditAnswer::RemoveZone(selected as u8));
+            } else {
+                edit.delete_zone_armed = true;
+            }
+        }
 
         let delete_patch = transport::card_button(
             ui,
@@ -1724,6 +1852,205 @@ pub fn edit_card(
                 close_requested = true;
             } else {
                 edit.delete_patch_armed = true;
+            }
+        }
+
+        if let Some(selected) = selected {
+            let zone = &patch.zones[selected];
+            let zone_u8 = selected as u8;
+            paint_edit_value(
+                ui,
+                layout.low_value,
+                &format!("RANGE low {}", key_name(zone.key_low)),
+                s,
+                p,
+            );
+            paint_edit_value(
+                ui,
+                layout.high_value,
+                &format!("high {}", key_name(zone.key_high)),
+                s,
+                p,
+            );
+            let low_fixed = zone.key_low == 0;
+            let high_fixed = zone.key_high == 127;
+            if edit_key(
+                ui,
+                "sampler-edit-low-minus",
+                layout.low_minus,
+                "-",
+                false,
+                tooltips,
+                tips::Control::RangeLowMinus,
+            ) && !low_fixed
+            {
+                answer = Some(EditAnswer::SetZoneRange {
+                    zone: zone_u8,
+                    edge: patch_library::RangeEdge::Low,
+                    key: Some(zone.key_low.saturating_sub(1)),
+                });
+            }
+            if edit_key(
+                ui,
+                "sampler-edit-low-plus",
+                layout.low_plus,
+                "+",
+                false,
+                tooltips,
+                tips::Control::RangeLowPlus,
+            ) && !low_fixed
+            {
+                answer = Some(EditAnswer::SetZoneRange {
+                    zone: zone_u8,
+                    edge: patch_library::RangeEdge::Low,
+                    key: Some(zone.key_low.saturating_add(1).min(127)),
+                });
+            }
+            if edit_key(
+                ui,
+                "sampler-edit-low-auto",
+                layout.low_auto,
+                "AUTO",
+                false,
+                tooltips,
+                tips::Control::RangeLowAuto,
+            ) && !low_fixed
+            {
+                answer = Some(EditAnswer::SetZoneRange {
+                    zone: zone_u8,
+                    edge: patch_library::RangeEdge::Low,
+                    key: None,
+                });
+            }
+            if edit_key(
+                ui,
+                "sampler-edit-high-minus",
+                layout.high_minus,
+                "-",
+                false,
+                tooltips,
+                tips::Control::RangeHighMinus,
+            ) && !high_fixed
+            {
+                answer = Some(EditAnswer::SetZoneRange {
+                    zone: zone_u8,
+                    edge: patch_library::RangeEdge::High,
+                    key: Some(zone.key_high.saturating_sub(1)),
+                });
+            }
+            if edit_key(
+                ui,
+                "sampler-edit-high-plus",
+                layout.high_plus,
+                "+",
+                false,
+                tooltips,
+                tips::Control::RangeHighPlus,
+            ) && !high_fixed
+            {
+                answer = Some(EditAnswer::SetZoneRange {
+                    zone: zone_u8,
+                    edge: patch_library::RangeEdge::High,
+                    key: Some(zone.key_high.saturating_add(1).min(127)),
+                });
+            }
+            if edit_key(
+                ui,
+                "sampler-edit-high-auto",
+                layout.high_auto,
+                "AUTO",
+                false,
+                tooltips,
+                tips::Control::RangeHighAuto,
+            ) && !high_fixed
+            {
+                answer = Some(EditAnswer::SetZoneRange {
+                    zone: zone_u8,
+                    edge: patch_library::RangeEdge::High,
+                    key: None,
+                });
+            }
+
+            paint_edit_value(
+                ui,
+                layout.root_value,
+                &format!(
+                    "ROOT {} {:.0} Hz",
+                    crate::pitch::note_name(zone.root_hz),
+                    zone.root_hz
+                ),
+                s,
+                p,
+            );
+            if edit_key(
+                ui,
+                "sampler-edit-root-minus",
+                layout.root_minus,
+                "-",
+                false,
+                tooltips,
+                tips::Control::RootMinus,
+            ) {
+                answer = Some(EditAnswer::SetZoneRoot {
+                    zone: zone_u8,
+                    root_hz: zone.root_hz * 2f32.powf(-1.0 / 12.0),
+                });
+            }
+            if edit_key(
+                ui,
+                "sampler-edit-root-plus",
+                layout.root_plus,
+                "+",
+                false,
+                tooltips,
+                tips::Control::RootPlus,
+            ) {
+                answer = Some(EditAnswer::SetZoneRoot {
+                    zone: zone_u8,
+                    root_hz: zone.root_hz * 2f32.powf(1.0 / 12.0),
+                });
+            }
+
+            paint_edit_value(
+                ui,
+                layout.level_value,
+                &format!("LEVEL {:.0}%", zone.level * 100.0),
+                s,
+                p,
+            );
+            if edit_key(
+                ui,
+                "sampler-edit-level-minus",
+                layout.level_minus,
+                "-",
+                false,
+                tooltips,
+                tips::Control::LevelMinus,
+            ) {
+                let next = (zone.level - 0.05).clamp(0.0, 1.0);
+                if (next - zone.level).abs() > 1e-6 {
+                    answer = Some(EditAnswer::SetZoneLevel {
+                        zone: zone_u8,
+                        level: next,
+                    });
+                }
+            }
+            if edit_key(
+                ui,
+                "sampler-edit-level-plus",
+                layout.level_plus,
+                "+",
+                false,
+                tooltips,
+                tips::Control::LevelPlus,
+            ) {
+                let next = (zone.level + 0.05).clamp(0.0, 1.0);
+                if (next - zone.level).abs() > 1e-6 {
+                    answer = Some(EditAnswer::SetZoneLevel {
+                        zone: zone_u8,
+                        level: next,
+                    });
+                }
             }
         }
 
@@ -1747,4 +2074,38 @@ pub fn edit_card(
         answer.as_ref()?;
     }
     answer
+}
+
+/// The nearest note name for a compiled MIDI key, the way the range readout spells it.
+fn key_name(midi: u8) -> String {
+    crate::pitch::note_name(acid_core::pitch::midi_to_hz(f32::from(midi)))
+}
+
+/// Paint one readout (range, root, level) left-aligned inside its cell, fitted to the cell.
+fn paint_edit_value(ui: &Ui, rect: Rect, text: &str, s: f32, p: &theme::Palette) {
+    let painter = ui.painter();
+    let font = theme::legend(9.5 * s);
+    let fitted = text::fit(painter, text, font.clone(), rect.width().max(0.0));
+    painter.text(
+        egui::pos2(rect.left(), rect.center().y),
+        egui::Align2::LEFT_CENTER,
+        fitted,
+        font,
+        p.silkscreen,
+    );
+}
+
+/// Draw one edit-card key with its hover help and answer whether it was clicked.
+fn edit_key(
+    ui: &mut Ui,
+    id: &str,
+    rect: Rect,
+    label: &str,
+    lit: bool,
+    tooltips: bool,
+    tip: tips::Control,
+) -> bool {
+    let response = transport::card_button(ui, id, rect, label, lit);
+    tips::hover(&response, tooltips, tip);
+    response.clicked()
 }
