@@ -39,14 +39,6 @@ impl Switch {
         Switch::Mix,
     ];
 
-    /// Where the key sits in the row.
-    pub fn index(self) -> usize {
-        Self::ALL
-            .iter()
-            .position(|key| *key == self)
-            .expect("every key is in ALL")
-    }
-
     /// What the key prints.
     pub fn label(self) -> &'static str {
         match self {
@@ -151,7 +143,18 @@ mod tests {
             );
             assert_eq!(Switch::Roll.applies_to(kind), has_roll);
             for switch in Switch::ALL {
-                if switch != Switch::Roll {
+                let shared = match switch {
+                    Switch::Roll => false,
+                    Switch::Bank
+                    | Switch::Pattern
+                    | Switch::Copy
+                    | Switch::Paste
+                    | Switch::Save
+                    | Switch::Banks
+                    | Switch::Step
+                    | Switch::Mix => true,
+                };
+                if shared {
                     assert!(switch.applies_to(kind), "{switch:?} applies to every face");
                 }
             }
@@ -184,7 +187,17 @@ mod tests {
         let without_roll: Vec<Switch> = poly
             .iter()
             .copied()
-            .filter(|switch| *switch != Switch::Roll)
+            .filter(|switch| match switch {
+                Switch::Roll => false,
+                Switch::Bank
+                | Switch::Pattern
+                | Switch::Copy
+                | Switch::Paste
+                | Switch::Save
+                | Switch::Banks
+                | Switch::Step
+                | Switch::Mix => true,
+            })
             .collect();
         assert_eq!(
             without_roll, acid,

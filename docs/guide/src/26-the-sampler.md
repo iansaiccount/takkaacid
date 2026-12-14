@@ -13,9 +13,11 @@ recording here does not sound sampled, it sounds *played* ([`06-the-knobs`](06-t
 that a key picks a *recording* as well as a pitch: each patch maps the keyboard onto two or three notes of one instrument, and a note
 whose key falls in a zone plays that recording at the right speed.
 
-**Ten voices.** Hold a chord from a controller and every note sounds, up to ten of them together; a pattern written on the step row
-holds more than one voice too. The eleventh note takes the voice that is quietest, and the oldest if they tie — so a held pad cannot
-steal the note under a finger before it fades. The MIDI thread and the bar both feed the same pool.
+**Ten voices.** Hold a chord from a controller and every note sounds, up to ten of them together. A `SAMPLER`'s step-row line
+sounds one note at a time — a new sounding step cuts the note still held — while a `POLYSAMPLER`'s roll holds many notes at
+once ([`27-the-poly-sampler`](27-the-poly-sampler.md)). The eleventh note takes the voice that is quietest, and the oldest if
+they tie — so a held pad cannot steal the note under a finger before it fades. The MIDI thread and the bar both feed the
+same pool.
 
 
 ## The patch box

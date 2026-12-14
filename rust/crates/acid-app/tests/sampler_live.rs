@@ -3155,6 +3155,15 @@ fn a_rested_step_is_not_lengthened_by_a_sideways_drag() {
         step.length, 1,
         "a rest uses the pitch axis, so a sideways drag never lengthens it"
     );
+    assert_eq!(
+        (step.pitch, step.octave_offset),
+        (Pitch::C, 0),
+        "the sideways drag did not repitch it either"
+    );
+    assert!(
+        step.on,
+        "a sideways drag on a rest is a pitch drag, which brings it in at its stored pitch"
+    );
 }
 
 #[test]

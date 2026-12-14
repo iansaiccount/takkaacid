@@ -483,8 +483,9 @@ fn a_looped_region_allocates_nothing() {
     );
 }
 
-/// A poly sampler playing a chord across the whole bar, then a patch swapped under it: the pattern table, the countdown
-/// table and the shared voice pool are all fixed arrays, so neither the steady state nor the swap allocates.
+/// A poly sampler playing a chord across the whole bar with a same-pitch overlap and a keyboard note, then a patch
+/// swapped under it: the pattern table, the countdown table and the shared voice pool are all fixed arrays, so neither
+/// the steady state nor the swap allocates.
 #[test]
 fn the_audio_path_never_allocates_a_poly_sampler_chord() {
     let mut rack = Rack::from_saved(&persist::SavedState::default());
@@ -509,7 +510,18 @@ fn the_audio_path_never_allocates_a_poly_sampler_chord() {
             ))
             .expect("room in the note table");
     }
+    pattern
+        .add_note(acid_core::pattern::Note::new(
+            Pitch::C,
+            3,
+            127,
+            false,
+            4,
+            16,
+        ))
+        .expect("room for an overlapping same-pitch note");
     state.set_pattern(Arc::new(pattern));
+    state.notes.press(60);
     rack.set_transport(acid_app::device::Transport::Playing);
     let mut mixer = Mixer::new(RATE, 2, rack.bus(), false);
     let mut mix = vec![0.0f32; 2_048];

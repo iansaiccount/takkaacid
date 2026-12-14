@@ -136,6 +136,9 @@ fn looking_at_the_other_device_and_back_keeps_the_step_you_were_on() {
     panel.selected = 4;
     panel.step_mode = true;
     panel.density = 0.75;
+    panel.roll = true;
+    panel.roll_low = 36;
+    panel.roll_selected = Some(2);
 
     // The rack has moved the selection; the panel has not caught up yet.
     panel.strip.selected = 1;
@@ -147,6 +150,13 @@ fn looking_at_the_other_device_and_back_keeps_the_step_you_were_on() {
     );
     assert!(!panel.step_mode);
     assert!((panel.density - acid_app::ui::randomise::DEFAULT_DENSITY).abs() < 1e-6);
+    assert!(!panel.roll, "the arriving device's roll starts closed");
+    assert_eq!(
+        panel.roll_low,
+        acid_app::ui::roll::DEFAULT_ROLL_LOW,
+        "and on the default pitch window"
+    );
+    assert_eq!(panel.roll_selected, None);
 
     panel.strip.selected = 0;
     run(&ctx, &mut panel, &state, vec![]);
@@ -154,6 +164,9 @@ fn looking_at_the_other_device_and_back_keeps_the_step_you_were_on() {
     assert_eq!(panel.selected, 4, "the step the hand was on came back");
     assert!(panel.step_mode);
     assert!((panel.density - 0.75).abs() < 1e-6);
+    assert!(panel.roll);
+    assert_eq!(panel.roll_low, 36);
+    assert_eq!(panel.roll_selected, Some(2));
 }
 
 /// Every filled rectangle and every stroked one egui drew: a cell's face, its lamp, its border. A circle counts as filled,

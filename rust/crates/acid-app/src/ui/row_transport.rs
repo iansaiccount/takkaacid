@@ -160,7 +160,10 @@ pub(super) fn draw(
             egui::Align2::CENTER_CENTER,
             grid.name(),
             theme::legend(14.0 * scale),
-            if grid == Grid::Sixteenth {
+            if match grid {
+                Grid::Sixteenth => true,
+                Grid::ThirtySecond | Grid::EighthTriplet => false,
+            } {
                 p.silkscreen_dim
             } else {
                 p.led_accent

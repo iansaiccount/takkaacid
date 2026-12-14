@@ -5,7 +5,6 @@
 //! every frame (`Card::route_from`, which costs nothing), and every row answers through `PanelState::device_request`, because
 //! what a card shows is a reading of the machine and the panel does not own the rack.
 //!
-//! One card at a time: opening this one puts help, songs and settings away (`PanelState::open_device_card`), and it is
 //! One card at a time: opening this one puts help, songs, settings and the picker away (`PanelState::open_device_card`), and
 //! it is painted over everything but the picker.
 

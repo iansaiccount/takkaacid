@@ -626,16 +626,16 @@ pub fn preview(state: &mut PanelState, shared: &SharedState, ui: &mut Ui, area: 
 - Record findings/rulings in this plan's `## Progress`.
 
 **Steps:**
-- [ ] **Step 1:** Run all gates once with one writer:
+- [x] **Step 1:** Run all gates once with one writer:
   `cd rust && cargo test --workspace && cargo clippy --workspace --all-targets -- -D warnings && cargo fmt --check`;
   and `./docs/guide/check.sh`.
-- [ ] **Step 2:** Dispatch a fresh subagent that did not write the code with the plan's Files and Interfaces blocks, the
+- [x] **Step 2:** Dispatch a fresh subagent that did not write the code with the plan's Files and Interfaces blocks, the
   approved design (`plans/phase 21/01-the-piano-roll.md`) and the branch diff against `main`; ask it to report what
   differs from the plans, convention violations (second lists, `_` arms, `==` on catalogues, font glyphs, audio-path
   alloc/lock, save-file changes, renamed ids), and untested claims.
-- [ ] **Step 3:** Apply the findings yourself, add/adjust tests for each, record each finding and ruling (including any
+- [x] **Step 3:** Apply the findings yourself, add/adjust tests for each, record each finding and ruling (including any
   declined with reason) in `## Progress`; re-run all gates; commit.
-- [ ] **Step 4:** Confirm the plan's `## Progress` is current and the branch is ready for PR.
+- [x] **Step 4:** Confirm the plan's `## Progress` is current and the branch is ready for PR.
 
 ---
 
@@ -721,3 +721,39 @@ pub fn preview(state: &mut PanelState, shared: &SharedState, ui: &mut Ui, area: 
   recorded in `img/README.md`. `./docs/guide/check.sh` and workspace test/clippy/fmt green. Extra book corrections beyond the
   listed pages: page 1 no longer claims there is no piano roll, and pages 5/18/20 picker lists name all four kinds — cost if
   wrong: none, the old sentences contradicted the fourth kind.
+- **Task 11 complete (branch review)** — all gates re-run green before and after the review: `cargo test --workspace`,
+  `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check`, `./docs/guide/check.sh`. The first reviewer
+  had no shell and reviewed files rather than the diff; re-dispatched a fresh read-only reviewer against the full 9,390-line
+  `git diff main...HEAD` written to `/tmp/phase21-review.diff`, the plan's Files/Interfaces blocks and the approved design.
+  **No blockers.** Findings applied on the branch, each with a test where testable:
+  1. `roll::place_step_note` flattened velocity/accent on computer-key entry when `velocity` was `None`; it now keeps the
+     replaced note's velocity, accent and length (MIDI velocity still overrides both) — `typing_the_same_pitch_keeps_the_notes_velocity_accent_and_length`.
+  2. page 8 said a sideways drag on a rest "stays a rest"; corrected to "never gains a length" and the rest-drag test now
+     pins `on`, pitch and octave, matching the Task 8 ruling.
+  3. pages 8/27 said `STEP` or `shift` walks the column; only `STEP` walks and `shift` leaves the selection, corrected in both.
+  4. Dead `Switch::index` removed; `!= Switch::Roll` in switch tests and `Grid == Grid::Sixteenth` in `row_transport`
+     replaced with written-out `match`es; `Switch::Cell`'s `position(|key| *key == switch)` left as the existing positional
+     lookup idiom.
+  5. `roll::add_note` now has a production caller (the roll empty-cell click); `Note::end` is used by `note_rect` and
+     `preview`; `Hit::Note` kept as the tested pure contract with a doc note (ruling: `draw` routes note interactions by
+     per-note id, so the edge answer is pure-contract only — cost if wrong: one duplicate pure hit path to keep in step).
+  6. Resize-handle width unified in `resize_edge` for hit-test, drag start and paint.
+  7. Tests added for both retired-token cases (`a_retired_key_token_cannot_cut_the_sequence_note_that_stole_it`,
+     `a_retired_sequence_token_cannot_cut_the_note_that_stole_its_voice`) and the `no_alloc` PolySampler window now includes
+     a keyboard note and a same-pitch overlap.
+  8. `devices_live` now pins the `PanelEdit` roll fields (`roll`, `roll_low`, `roll_selected`) across a device switch.
+  9. Added `an_out_of_range_note_round_trips_through_json` in `acid-core/tests/pattern.rs`.
+  10. Out-of-range arrow-key transpose fixed to use `Note::transposed` (no panel clamp snapping it back) with a live test.
+  11. Rest-drag ruling pinned in the test (see 2).
+  12. `Pattern::PartialEq` now compares live notes in table order so a removed slot does not make a pattern unequal to its
+     own serialised form; test `a_removed_slot_does_not_change_the_saved_or_compared_pattern`.
+  13. Duplicated/stale doc comments cleaned in `audio/renderer.rs` and `ui/device_card.rs`.
+  **Rulings / declined:** Reverse bar clipping — the planned `Performer::step(at, &Pattern)` carries no direction, so clip
+  length is computed in pattern order (`len - at`): a reversed note starting near the end can be capped early and one at a
+  low start can hold across the bar line. Left the interface as designed and page 27 now says the length clips to cells left
+  from the start column and plays forward in playback steps; cost if wrong: reversed notes at the edge of a bar are shorter or
+  longer than forward playback would cut them. `Escape` does not close `ROLL` (not required by the design; the `ROLL` key
+  closes it; cost if wrong: one extra keypress). Negative guard narrowed after review: it now guards against calling the
+  sampler's step-row pattern polyphonic or the roll monophonic, instead of forbidding the true statement that a sampler's
+  step-row line is monophonic — cost if wrong: a future true sentence naming the sampler's step-row pattern monophonic is
+  allowed.

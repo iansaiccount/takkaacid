@@ -403,6 +403,33 @@ fn malformed_notes_are_normalised_to_the_bar() {
 }
 
 #[test]
+fn a_removed_slot_does_not_change_the_saved_or_compared_pattern() {
+    let mut p = Pattern::empty();
+    p.add_note(Note::new(Pitch::C, 3, 100, false, 1, 2));
+    p.add_note(Note::new(Pitch::E, 3, 110, true, 4, 1));
+    p.remove_note(0);
+    let json = serde_json::to_string(&p).unwrap();
+    let back: Pattern = serde_json::from_str(&json).unwrap();
+    assert_eq!(p, back, "the gap is not part of what the pattern is");
+    assert_eq!(back.note_count(), 1);
+}
+
+#[test]
+fn an_out_of_range_note_round_trips_through_json() {
+    let mut p = Pattern::empty();
+    p.add_note(Note::new(Pitch::B, 5, DEFAULT_VELOCITY, false, 0, 1));
+    assert!(p.notes().next().unwrap().audible());
+
+    let up = p.transposed(1);
+    assert!(!up.notes().next().unwrap().audible());
+    let json = serde_json::to_string(&up).unwrap();
+    let back: Pattern = serde_json::from_str(&json).unwrap();
+    assert_eq!(back, up, "the out-of-range note survives the file");
+    assert!(!back.notes().next().unwrap().audible());
+    assert_eq!(back.transposed(-1), p, "and transposes back audible");
+}
+
+#[test]
 fn notes_are_held_by_a_narrower_grid_and_return_when_widened() {
     let mut wide = Pattern::empty_in(Grid::ThirtySecond);
     wide.add_note(Note::new(Pitch::C, 3, DEFAULT_VELOCITY, false, 20, 1));

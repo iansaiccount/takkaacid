@@ -45,14 +45,15 @@ selected note (or the last pitch when no note is selected), `enter` toggles a le
 `delete` / `backspace` removes the selected note. The computer keyboard still plays the machine as an instrument; it only
 writes into the roll when `STEP` is on or `shift` is held, the same rule as the mono step editor. **Step entry requires
 `ROLL` to be open**: a note arriving from a MIDI keyboard or the computer keyboard then lands at the selected column and
-the played pitch, carrying its velocity and accent, and the selection walks on to the next column. Outside the roll the
-mini preview is read-only and incoming notes are not written into a hidden pattern.
+the played pitch, carrying a MIDI note's velocity and accent (the computer keyboard keeps the note's existing shaping when
+it replaces one), and `STEP` walks the selection on to the next column while `shift` leaves it where it is. Outside the roll
+the mini preview is read-only and incoming notes are not written into a hidden pattern.
 
 ## Playing a chord
 
 A `POLYSAMPLER` plays **every note that starts on a step** through the sampler's ten-voice pool, up to ten together. A longer
-note holds through the rests and other notes that follow it, and ends after its own length in playback steps; a note is
-clipped to the bar if its length reaches past the end. Two overlapping notes on the same pitch take two voices, so each
+note holds through the rests and other notes that follow it, and ends after its own length in playback steps; its length
+is clipped to the cells left from its start column. Two overlapping notes on the same pitch take two voices, so each
 ends on its own schedule; a new note does not cut a held note of another pitch. The eleventh simultaneous voice steals the
 quietest, and the oldest if they tie. Under `REVERSE` a note starts when its own start column reaches the sounding step and
 lasts its length in playback steps from there. Roll notes do not carry `SLIDE`; the roll's notes are whole cells and chords,

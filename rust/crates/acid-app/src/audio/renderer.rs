@@ -56,20 +56,13 @@ pub fn apply_drums(params: &Parameters, drums: &mut Drums) {
 /// The machine one device runs.
 ///
 /// A device is one machine for its lifetime — the kind is chosen when it is made and never changed — so this is decided once,
-/// A device is one machine for its lifetime — the kind is chosen when it is made and never changed — so this is decided once,
-/// at open, from the state's own `kind`. Every decision that differs between the three is written out below, once per kind,
-/// and a fourth kind would fail to compile at each of them rather than silently render the bass.
+/// at open, from the state's own `kind`. Every decision that differs between the four is written out below, once per kind,
+/// and a fifth kind would fail to compile at each of them rather than silently render the bass.
 ///
 /// **Every arm is boxed** so a `Machine` is a pointer or two rather than a kilobyte and a half: the drum machine is sixteen
-/// voices and a kit, the sampler ten voices and a patch, and an enum is as large as its largest arm, so leaving one inline
+/// voices and a kit, the samplers ten voices and a patch, and an enum is as large as its largest arm, so leaving one inline
 /// would put all of that inside every value of a type whose only job is to say which machine this is. Each is built once, at
 /// open, where the mixer already allocates the slot that holds it.
-/// kind would fail to compile at each of them rather than silently render the bass.
-///
-/// **Both arms are boxed** so a `Machine` is a pointer or two rather than a kilobyte and a half: the drum machine is sixteen
-/// voices and a kit, and an enum is as large as its largest arm, so leaving it inline would put all of that inside every value
-/// of a type whose only job is to say which machine this is. Each is built once, at open, where the mixer already allocates the
-/// slot that holds it.
 enum Machine {
     Acid(Box<Engine>),
     /// The drum machine and the kit last handed to it.

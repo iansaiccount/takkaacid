@@ -634,6 +634,74 @@ fn step_entry_writes_a_note_only_while_the_roll_is_open_and_walks() {
 }
 
 #[test]
+fn typing_the_same_pitch_keeps_the_notes_velocity_accent_and_length() {
+    let ctx = Context::default();
+    let (mut panel, shared) = showing(DeviceKind::PolySampler);
+    shared.set_pattern(Arc::new(Pattern::empty()));
+    let _ = paint(&ctx, &mut panel, &shared);
+    panel.step_mode = true;
+    panel.roll = true;
+    panel.selected = 1;
+    let key_a = |pressed: bool| Event::Key {
+        key: Key::A,
+        physical_key: None,
+        pressed,
+        repeat: false,
+        modifiers: Modifiers::default(),
+    };
+    run_on(&ctx, &mut panel, &shared, vec![key_a(true), key_a(false)]);
+    let typed = *shared
+        .pattern()
+        .notes()
+        .next()
+        .expect("the computer key wrote a note");
+    let shaped = Note::new(typed.pitch, typed.octave_offset, 50, true, typed.start, 3);
+    shared.set_note(0, Some(shaped));
+    panel.selected = 1;
+
+    run_on(&ctx, &mut panel, &shared, vec![key_a(true), key_a(false)]);
+    let after = *shared
+        .pattern()
+        .notes()
+        .next()
+        .expect("the note is still there");
+    assert_eq!(after.velocity, 50, "typing keeps the velocity it had");
+    assert!(after.accent, "and keeps the accent");
+    assert_eq!(after.length, 3, "and keeps its length");
+}
+
+#[test]
+fn arrow_keys_transpose_an_out_of_range_note_without_clamping_it_back() {
+    let ctx = Context::default();
+    let (mut panel, shared) = showing(DeviceKind::PolySampler);
+    let mut pattern = Pattern::empty();
+    pattern
+        .add_note(Note::new(Pitch::C, 6, DEFAULT_VELOCITY, false, 1, 1))
+        .unwrap();
+    shared.set_pattern(Arc::new(pattern));
+    open_roll(&ctx, &mut panel, &shared);
+    panel.roll_selected = Some(0);
+    let mut bank = PatternBank::new_empty();
+    let _ = dispatch::handle(
+        dispatch::KeyPress {
+            key: Key::ArrowUp,
+            shift: false,
+            ctrl: false,
+        },
+        &mut panel,
+        &shared,
+        &mut bank,
+    );
+    let after = *shared.pattern().notes().next().unwrap();
+    assert_eq!(
+        after.midi(),
+        85,
+        "the up arrow moves the out-of-range note up, not back down"
+    );
+    assert_eq!((after.pitch, after.octave_offset), (Pitch::CSharp, 6));
+}
+
+#[test]
 fn a_selection_cannot_survive_a_removed_note() {
     let ctx = Context::default();
     let (mut panel, shared) = showing(DeviceKind::PolySampler);

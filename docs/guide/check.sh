@@ -61,8 +61,8 @@ gone_re 'hears it|walked by ear|identify by ear' "the guide sells a selection by
 # The sampler has the performance row now; the sentence that said it did not outlived the band it described, and a green gate did not
 # see it. Narrowed to the clause, because the *rest* of that sentence (`KIT` row) is still true.
 gone 'are **not** on this face — the LFO row has that band' "the guide says the sampler has no performance row"
-gone_re 'pattern is (monophonic|mono)' "the guide calls the sampler's pattern monophonic"
-gone 'a sampler plays one note at a time' "the guide calls the sampler's pattern monophonic"
+gone 'a pattern written on the step row holds more than one voice' "the guide calls the sampler's step-row pattern polyphonic"
+gone_re '([Pp]oly ?[Ss]ampler|[Rr]oll)[^.]{0,60}(is|plays|holds) (monophonic|one note at a time)' "the guide calls the roll monophonic"
 # The drum machine's nine controls did print their captions and nothing more, and this round gave every one of them a tip: the
 # bullet that said so is deleted from page 22, and this guard is why a rewrite cannot put the claim back.
 gone 'No per-voice hover help yet' "the guide says the drum controls have no hover help"

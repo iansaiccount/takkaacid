@@ -212,6 +212,70 @@ fn more_notes_than_voices_steal_by_the_existing_rule() {
 }
 
 #[test]
+fn a_retired_key_token_cannot_cut_the_sequence_note_that_stole_it() {
+    let mut sampler = at_150();
+    sampler.set_pattern(pattern_with(&[Note::new(Pitch::C, 3, 127, false, 0, 4)]));
+    for midi in C3..C3 + VOICES as u8 {
+        sampler.note_on(midi, 1.0);
+    }
+    assert_eq!(sampler.sounding(), VOICES, "the keyboard fills the pool");
+    sampler.start();
+    let mut early = vec![0.0f32; STEP / 2];
+    sampler.render(&mut early);
+    assert_eq!(
+        sampler.sounding(),
+        VOICES,
+        "the sequence note stole a voice"
+    );
+    assert!(
+        !sampler.is_held(C3),
+        "the oldest held key was the voice stolen"
+    );
+    assert!(rms(&early[1_000..]) > 0.01, "the sequence note sounds");
+
+    sampler.note_off(C3);
+    assert_eq!(
+        sampler.sounding(),
+        VOICES,
+        "releasing the stolen key must not cut the sequence note"
+    );
+    let mut rest = vec![0.0f32; STEP / 2];
+    sampler.render(&mut rest);
+    assert_eq!(sampler.sounding(), VOICES);
+    assert!(rms(&rest[1_000..]) > 0.01);
+}
+
+#[test]
+fn a_retired_sequence_token_cannot_cut_the_note_that_stole_its_voice() {
+    let mut sampler = at_150();
+    let mut notes: Vec<Note> = Pitch::ALL
+        .iter()
+        .take(VOICES)
+        .map(|pitch| Note::new(*pitch, 3, 127, false, 0, 2))
+        .collect();
+    notes.push(Note::new(Pitch::C, 4, 127, false, 1, 4));
+    sampler.set_pattern(pattern_with(&notes));
+    sampler.start();
+
+    let step0 = render_step(&mut sampler);
+    assert_eq!(sampler.sounding(), VOICES, "ten notes at step 0");
+    assert!(rms(&step0[2_000..]) > 0.01);
+    let step1 = render_step(&mut sampler);
+    assert_eq!(sampler.sounding(), VOICES, "the step-1 note stole a voice");
+    assert!(rms(&step1[2_000..]) > 0.01);
+    let step2 = render_step(&mut sampler);
+    assert!(
+        rms(&step2[2_000..]) > 0.01,
+        "the long note survived the retired tokens"
+    );
+    assert_eq!(
+        sampler.sounding(),
+        1,
+        "only the length-4 note remains; no retired token cut it"
+    );
+}
+
+#[test]
 fn a_note_outside_the_bar_is_held_not_played() {
     let mut sampler = at_150();
     let mut narrow = Pattern::empty();

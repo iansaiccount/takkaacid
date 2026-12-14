@@ -385,7 +385,7 @@ impl Note {
 /// A pattern is always **exactly one 4/4 bar**, so `len()` is the grid's own count. The slots above it are **not played**:
 /// a constructor rests what it is not given, a grid change *holds* what a narrower bar cannot play (so widening plays it
 /// again), and the file writes the steps that play plus whatever is held.
-#[derive(Copy, Clone, PartialEq, Eq, Debug)]
+#[derive(Copy, Clone, Eq, Debug)]
 pub struct Pattern {
     /// How this bar is divided. A pattern is the grid's, not the device's, so a bank can hold all three.
     pub grid: Grid,
@@ -395,6 +395,15 @@ pub struct Pattern {
     /// The bar's polyphonic notes, in a fixed slot table so `Pattern` stays `Copy` and the audio path allocates nothing.
     /// Every machine but a note face ignores this half; a note starting outside the current grid is held, not played.
     pub notes: [Option<Note>; MAX_NOTES],
+}
+
+/// Two patterns are the same music when their grid, steps and live notes in table order match. The slot a live note
+/// occupies is an in-memory detail: serde compacts the table, so a gap left by a removed note must not make a pattern
+/// compare unequal to its own saved form.
+impl PartialEq for Pattern {
+    fn eq(&self, other: &Self) -> bool {
+        self.grid == other.grid && self.steps == other.steps && self.notes().eq(other.notes())
+    }
 }
 
 impl Default for Pattern {

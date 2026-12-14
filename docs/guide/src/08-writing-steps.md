@@ -33,9 +33,9 @@ Two rules ride along with those: a step you click becomes the selected step, and
 edits.
 
 On a **sampler**, **drag a lit step sideways** to set how many whole grid cells its note holds; the tail bar across the keys
-shows the length, and a rest stays a rest. Vertical drag is still pitch, and an acid's step row ignores sideways drags. On a
+shows the length, and a rest never gains a length. Vertical drag is still pitch, and an acid's step row ignores sideways drags. On a
 **PolySampler** the pattern is the piano roll instead: with `ROLL` open, `STEP` or `shift` writes a note at the selected
-column and walks, while outside the roll incoming notes are not written into the hidden pattern
+column (`STEP` walks on; with `shift` the selection stays), while outside the roll incoming notes are not written into the hidden pattern
 ([`27-the-poly-sampler`](27-the-poly-sampler.md)).
 
 ## Typing a line on the computer keyboard
