@@ -1360,7 +1360,6 @@ impl TakkaApp {
                         self.notice(format!("trimmed {name}"));
                     }
                     Err(error) => {
-                        self.panel.sampler_trim_preview = None;
                         if let Some(edit) = self.panel.sampler_edit.as_mut() {
                             edit.preview = None;
                         }

@@ -43,7 +43,7 @@ fn face_is_dimmed(output: &FullOutput) -> bool {
     })
 }
 
-/// A sampler with one zone playing, so the trim card has a patch and a wave to draw.
+/// A sampler with one zone playing, so the edit card has a patch and a wave to draw.
 fn sampler_shared() -> Arc<SharedState> {
     let shared = SharedState::for_kind(acid_app::device::DeviceKind::Sampler);
     let len = 4_800;
@@ -70,7 +70,7 @@ fn sampler_shared() -> Arc<SharedState> {
 ///
 /// Every card, not the three there used to be: the kit browser is panel-sized and opaque, so a missing entry here is a card a
 /// player can be stuck behind.
-fn every_open_card() -> [(&'static str, PanelState); 10] {
+fn every_open_card() -> [(&'static str, PanelState); 9] {
     let with_cell = || {
         let mut panel = PanelState::default();
         panel.strip.cells = vec![acid_app::ui::strip::StripCell {
@@ -89,10 +89,6 @@ fn every_open_card() -> [(&'static str, PanelState); 10] {
     device.device_card.open = Some(0);
     let mut kits = with_cell();
     kits.kits.open = true;
-    let trim = PanelState {
-        sampler_trim: true,
-        ..PanelState::default()
-    };
     let mut edit = with_cell();
     edit.strip.cells[0].kind = acid_app::device::DeviceKind::Sampler;
     edit.open_edit_card("MY PIANO");
@@ -141,7 +137,6 @@ fn every_open_card() -> [(&'static str, PanelState); 10] {
                 ..PanelState::default()
             },
         ),
-        ("trim", trim),
         ("edit", edit),
     ]
 }
@@ -197,7 +192,6 @@ fn every_card_dismisses_on_a_click_outside_the_panel() {
             "picker" => panel.device_picker.open,
             "effect picker" => panel.effect_picker.is_some(),
             "sidechain" => panel.sidechain_picker.is_some(),
-            "trim" => panel.sampler_trim,
             "edit" => panel.sampler_edit.is_some(),
             other => panic!("{other} is not a card this test knows"),
         };

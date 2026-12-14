@@ -783,7 +783,7 @@ fn shape(samples: &[f32], rate: f32, root_hz: f32) -> Option<(Vec<f32>, Region)>
 
 /// The region an import records for this recording: the old loop cut for a held recording, or the one-shot attack trim.
 ///
-/// Public so the trim card's `RESET` can restore the region the import would have recorded from the whole file.
+/// Public so the edit card's `RESET` can restore the region the import would have recorded from the whole file.
 pub fn imported_region(samples: &[f32], rate: f32, root_hz: f32) -> Region {
     let whole_len = samples.len().min((MAX_SECONDS * rate) as usize);
     imported_region_of(samples, rate, root_hz).unwrap_or_else(|| Region::whole(whole_len))

@@ -237,17 +237,6 @@ pub struct PanelState {
     pub sampler_refresh: bool,
     /// The edit card: the patch it edits, its zone-list scroll, rename field, trim handle/preview and delete armings.
     pub sampler_edit: Option<sampler_panel::EditState>,
-    /// The trim card: open or closed, which handle a drag or key moves, and the zone it belongs to.
-    pub sampler_trim: bool,
-    pub sampler_trim_handle: sampler_panel::Handle,
-    /// The zone the trim card's preview belongs to; a change of zone discards the preview and the remembered loop pair.
-    pub sampler_trim_zone: u8,
-    /// The region being shown while a trim gesture is in flight or before the published patch catches up.
-    pub sampler_trim_preview: Option<acid_core::sampler::Region>,
-    /// The sustain pair remembered across a `LOOP` off/on while the card is open.
-    pub sampler_trim_last_loop: Option<acid_core::sampler::Loop>,
-    /// The last sample rate the stream ran at: the trim card's readout and period step when the stream is not running.
-    pub sampler_trim_rate: Option<f32>,
     /// The device whose editor the flat fields currently hold, by its number — the identity that does not move when a
     /// device before it is removed. `None` until the first frame shows one.
     pub focused: Option<usize>,
@@ -352,12 +341,6 @@ impl Default for PanelState {
             sampler_edit: None,
             sampler_patches: Vec::new(),
             sampler_refresh: false,
-            sampler_trim: false,
-            sampler_trim_handle: sampler_panel::Handle::Start,
-            sampler_trim_zone: 0,
-            sampler_trim_preview: None,
-            sampler_trim_last_loop: None,
-            sampler_trim_rate: None,
             focused: None,
             edit_slots: BTreeMap::new(),
         }
@@ -423,7 +406,6 @@ impl PanelState {
         self.songs.card = None;
         kits::close(self);
         self.sampler_card = false;
-        self.close_trim_card();
         self.close_edit_card();
     }
 
@@ -451,7 +433,6 @@ impl PanelState {
             || self.effect_picker.is_some()
             || self.sidechain_picker.is_some()
             || self.sampler_card
-            || self.sampler_trim
             || self.sampler_edit.is_some()
     }
 
@@ -459,23 +440,6 @@ impl PanelState {
     pub fn open_device_picker(&mut self) {
         self.put_cards_away();
         self.device_picker.open = true;
-    }
-
-    /// Open the trim card on `zone`, putting every other card away and forgetting any earlier preview or loop pair.
-    pub fn open_trim_card(&mut self, zone: u8) {
-        self.put_cards_away();
-        self.sampler_trim = true;
-        self.sampler_trim_handle = sampler_panel::Handle::Start;
-        self.sampler_trim_zone = zone;
-        self.sampler_trim_preview = None;
-        self.sampler_trim_last_loop = None;
-    }
-
-    /// Close the trim card and forget what it was showing before it was answered.
-    pub fn close_trim_card(&mut self) {
-        self.sampler_trim = false;
-        self.sampler_trim_preview = None;
-        self.sampler_trim_last_loop = None;
     }
 
     /// Open the edit card for `name`, putting every other card away and starting from a fresh edit state.
@@ -1233,9 +1197,6 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
             sampler_panel::CardAnswer::Edit(name) => {
                 state.device_request = Some(crate::device::Request::EditPatch(name));
             }
-            sampler_panel::CardAnswer::Trim { zone, region } => {
-                state.device_request = Some(crate::device::Request::TrimZone { zone, region });
-            }
         }
     }
     if let Some(answer) = sampler_panel::edit_card(ui, state, shared, l.panel, s) {
@@ -1265,16 +1226,6 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
             sampler_panel::EditAnswer::Trim { zone, region } => {
                 state.device_request = Some(crate::device::Request::TrimZone { zone, region });
             }
-        }
-    }
-    if let Some(answer) = sampler_panel::trim_card(ui, state, shared, l.panel, s) {
-        match answer {
-            sampler_panel::CardAnswer::Trim { zone, region } => {
-                state.device_request = Some(crate::device::Request::TrimZone { zone, region });
-            }
-            sampler_panel::CardAnswer::Play(_)
-            | sampler_panel::CardAnswer::NewFromWav
-            | sampler_panel::CardAnswer::Edit(_) => {}
         }
     }
     // The sidechain card stands over the same band and answers a row: like the picker, it is painted after everything else, and it is

@@ -717,7 +717,7 @@ fn the_card_fits_the_smallest_window_with_your_patches() {
     }
 }
 
-/// One sampler playing a patch of the player's with one 2 s 220 Hz zone, its trim card open and the stream at 48 kHz.
+/// One sampler playing a patch of the player's with one 2 s 220 Hz zone, its edit card open and the stream at 48 kHz.
 fn a_trim_panel(name: &str) -> (PanelState, Arc<SharedState>) {
     let (mut panel, shared) = a_sampler();
     shared.set_status(AudioStatus::Running {
@@ -749,15 +749,13 @@ fn a_trim_panel(name: &str) -> (PanelState, Arc<SharedState>) {
         }],
         launch: acid_core::sampler::Tone::LAUNCH,
     }));
-    panel.sampler_trim = true;
-    panel.sampler_trim_handle = sampler_panel::Handle::Start;
-    panel.sampler_trim_zone = 0;
+    panel.open_edit_card(name);
     (panel, shared)
 }
 
-fn trim_layout() -> sampler_panel::TrimLayout {
+fn trim_layout() -> sampler_panel::EditLayout {
     let l = layout(screen());
-    sampler_panel::trim_layout(l.panel, scale(screen()))
+    sampler_panel::edit_layout(l.panel, scale(screen()))
 }
 
 #[test]
@@ -1063,7 +1061,10 @@ fn the_period_keys_move_by_one_period() {
     drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
     let layout = trim_layout();
     let old = panel
-        .sampler_trim_preview
+        .sampler_edit
+        .as_ref()
+        .expect("open")
+        .preview
         .unwrap_or(shared.patch().expect("a patch").zones[0].region);
     click(
         &ctx,
@@ -1120,7 +1121,7 @@ fn snap_moves_a_loop_handle_to_a_rising_crossing() {
     let handle_pos = Pos2::new(layout.x_of(parked, 96_000), layout.wave.center().y);
     click(&ctx, &mut panel, &shared, handle_pos);
     assert_eq!(
-        panel.sampler_trim_handle,
+        panel.sampler_edit.as_ref().expect("open").handle,
         sampler_panel::Handle::SustainStart,
         "a click selected the loop handle"
     );
@@ -1219,58 +1220,105 @@ fn dragging_commits_once_and_not_once_a_frame() {
 }
 
 #[test]
-fn the_trim_card_fits_the_smallest_window() {
+fn the_edit_card_fits_the_smallest_window() {
     let window = eframe::egui::Rect::from_min_size(
         eframe::egui::Pos2::ZERO,
         acid_app::ui::theme::DESIGN_SIZE * 0.65,
     );
     let l = layout(window);
     let s = scale(window);
-    let trim = sampler_panel::trim_layout(l.panel, s);
+    let edit = sampler_panel::edit_layout(l.panel, s);
     assert!(
-        l.panel.contains_rect(trim.area),
-        "the trim card fits the panel at 0.65x: {:?} in {:?}",
-        trim.area,
+        l.panel.contains_rect(edit.area),
+        "the edit card fits the panel at 0.65x: {:?} in {:?}",
+        edit.area,
         l.panel
     );
-    let mut seen = vec![trim.title, trim.wave, trim.readout];
-    for rect in trim.key_rects() {
-        seen.push(rect);
-    }
-    for rect in &seen {
+    let mut leaves = vec![
+        edit.title,
+        edit.rename,
+        edit.add_zone,
+        edit.delete_zone,
+        edit.delete_patch,
+        edit.low_value,
+        edit.low_minus,
+        edit.low_plus,
+        edit.low_auto,
+        edit.high_value,
+        edit.high_minus,
+        edit.high_plus,
+        edit.high_auto,
+        edit.root_value,
+        edit.root_minus,
+        edit.root_plus,
+        edit.level_value,
+        edit.level_minus,
+        edit.level_plus,
+        edit.wave,
+        edit.readout,
+    ];
+    leaves.extend(edit.zone_rows());
+    leaves.extend(edit.key_rects());
+    assert!(edit.zone_window.contains_rect(edit.zone_caption));
+    for row in edit.zone_rows() {
         assert!(
-            trim.area.contains_rect(*rect),
-            "a trim rect escapes the card: {rect:?}"
+            edit.zone_window.contains_rect(row),
+            "a zone row escapes the zone window: {row:?} in {:?}",
+            edit.zone_window
+        );
+    }
+    assert_eq!(edit.zone_rows().count(), sampler_panel::ZONE_ROWS);
+    for rect in &leaves {
+        assert!(
+            edit.area.contains_rect(*rect),
+            "an edit rect escapes the card at 0.65x: {rect:?} in {:?}",
+            edit.area
         );
         assert!(
             l.panel.contains_rect(*rect),
-            "a trim rect escapes the panel: {rect:?}"
+            "an edit rect escapes the panel at 0.65x: {rect:?}"
         );
     }
-    for a in 0..seen.len() {
-        for b in a + 1..seen.len() {
+    for a in 0..leaves.len() {
+        for b in a + 1..leaves.len() {
             assert!(
-                !seen[a].intersects(seen[b]),
-                "two trim rects overlap at 0.65x: {:?} over {:?}",
-                seen[a],
-                seen[b]
+                !leaves[a].intersects(leaves[b]),
+                "two edit rects overlap at 0.65x: {:?} over {:?}",
+                leaves[a],
+                leaves[b]
             );
         }
     }
+    assert!(
+        edit.wave.height() / s >= 120.0,
+        "the wave keeps a usable height at 0.65x: {} design px",
+        edit.wave.height() / s
+    );
 
-    let (mut panel, shared) = a_trim_panel("A REALLY LONG PATCH NAME THAT MUST BE CUT");
+    // Three zones under a long name: every painted text rect is inside the panel.
+    let zones = vec![
+        a_tone_zone(220.0, 0, 60, 1.0),
+        a_tone_zone(440.0, 61, 100, 0.8),
+        a_tone_zone(880.0, 101, 127, 0.5),
+    ];
+    let long_name = "A REALLY LONG PATCH NAME THAT MUST BE CUT";
+    let (mut panel, shared) = a_edit_panel(long_name, zones);
     let ctx = Context::default();
     let frame = run_frame(&ctx, window, &mut panel, &shared, vec![]);
     for (rect, text) in painted_text_rects(&frame) {
         assert!(
             l.panel.contains_rect(rect),
-            "the trim card paints {text:?} outside the panel at 0.65x: {rect:?}"
+            "the edit card paints {text:?} outside the panel at 0.65x: {rect:?}"
         );
     }
     let words = painted_text(&frame);
     assert!(
-        words.iter().any(|line| line.contains("TRIM")),
-        "the title is painted: {words:?}"
+        words.iter().any(|line| line.contains("RENAME")),
+        "RENAME is painted: {words:?}"
+    );
+    assert!(
+        words.iter().filter(|line| line.trim() == "AUTO").count() >= 2,
+        "both AUTO keys are painted: {words:?}"
     );
     for key in sampler_panel::TrimKey::ALL {
         assert!(
@@ -1279,6 +1327,26 @@ fn the_trim_card_fits_the_smallest_window() {
             key.label()
         );
     }
+    for caption in ["RANGE", "ROOT", "LEVEL"] {
+        assert!(
+            words.iter().any(|line| line.contains(caption)),
+            "{caption} is painted: {words:?}"
+        );
+    }
+
+    // Zero zones: the same card fits and still offers the add door.
+    let (mut panel, shared) = a_edit_panel(long_name, Vec::new());
+    let frame = run_frame(&ctx, window, &mut panel, &shared, vec![]);
+    for (rect, text) in painted_text_rects(&frame) {
+        assert!(
+            l.panel.contains_rect(rect),
+            "a zero-zone edit card paints {text:?} outside the panel at 0.65x: {rect:?}"
+        );
+    }
+    let words = painted_text(&frame);
+    assert!(words.iter().any(|line| line.contains("ADD A ZONE")));
+    assert!(words.iter().any(|line| line.contains("RENAME")));
+    assert!(words.iter().any(|line| line == "CLOSE"));
 }
 
 #[test]
@@ -1409,7 +1477,7 @@ fn snap_cannot_collapse_a_region_or_drop_its_loop() {
     drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
     let layout = trim_layout();
 
-    panel.sampler_trim_handle = sampler_panel::Handle::Start;
+    panel.sampler_edit.as_mut().expect("open").handle = sampler_panel::Handle::Start;
     click(
         &ctx,
         &mut panel,
@@ -1421,7 +1489,7 @@ fn snap_cannot_collapse_a_region_or_drop_its_loop() {
         "SNAP with only the opposite boundary crossing cannot collapse the region"
     );
 
-    panel.sampler_trim_handle = sampler_panel::Handle::SustainStart;
+    panel.sampler_edit.as_mut().expect("open").handle = sampler_panel::Handle::SustainStart;
     click(
         &ctx,
         &mut panel,
@@ -1489,7 +1557,7 @@ fn turning_the_loop_off_keeps_a_visible_selection() {
     let ctx = Context::default();
     drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
     let layout = trim_layout();
-    panel.sampler_trim_handle = sampler_panel::Handle::SustainStart;
+    panel.sampler_edit.as_mut().expect("open").handle = sampler_panel::Handle::SustainStart;
     click(
         &ctx,
         &mut panel,
@@ -1497,7 +1565,7 @@ fn turning_the_loop_off_keeps_a_visible_selection() {
         layout.key(sampler_panel::TrimKey::Loop).center(),
     );
     assert_eq!(
-        panel.sampler_trim_handle,
+        panel.sampler_edit.as_ref().expect("open").handle,
         sampler_panel::Handle::Start,
         "turning LOOP off moves the selection off a handle that is no longer shown"
     );
