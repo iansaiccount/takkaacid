@@ -302,9 +302,9 @@ pub fn handle(
 }
 
 /// Escape gives up on one thing at a time: the sidechain card (painted last, and opened from a band row rather than the face), then the
-/// effect picker (over the band), then the device picker, then the device card (and its theme list above it), then the kit browser, then
-/// the settings card, then help, then the songs card, then a learn in progress, and last the mixing console. Returns whether there was
-/// anything to close.
+/// effect picker (over the band), then the trim card, then the patch card, then the device picker, then the device card (and its
+/// theme list above it), then the kit browser, then the settings card, then help, then the songs card, then a learn in progress,
+/// and last the mixing console. Returns whether there was anything to close.
 ///
 /// The topmost card first is the rule, and the songs card is the exception already — it is painted over help but closed after
 /// it. The console is last because it is a face rather than a card: everything laid over it, and every gesture half-done in
@@ -321,12 +321,14 @@ pub fn escape(panel: &mut PanelState, shared: &SharedState) -> bool {
     if panel.effect_picker.take().is_some() {
         return true;
     }
-    // The patch card stands over the same band and was opened from a machine's heading: like the other two, one Escape puts it
-    // away before the console it covers.
+    // The trim card is painted after the patch card and stands over the panel: one Escape puts it away before the
+    // patch card under it.
     if panel.sampler_trim {
         panel.close_trim_card();
         return true;
     }
+    // The patch card stands over the same band and was opened from a machine's heading: like the other two, one Escape puts
+    // it away before the console it covers.
     if panel.sampler_card {
         panel.sampler_card = false;
         return true;

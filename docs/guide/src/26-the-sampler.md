@@ -165,6 +165,8 @@ a pluck, a stab, a kick — plays out. The **whole recording** is kept in the pa
 and loop it chose as numbers in the document, so the trim can be moved later (`### Trimming a zone`). A loop's seam is a
 10 ms crossfade at the wrap, applied where the playback wraps rather than baked into the file — so
 a loop point you move is still a wave. The notice says which it decided when the file lands.
+A loop that starts at the very first sample of the file has no material before it to blend into, so its start is the
+wave's own.
 
 The status line says what landed, in the same voice as the kit browser: `IMPORTED PIANO - 1 ZONES, ROOTED A3, LOOPED`, or
 `ADDED TO PIANO - 2 ZONES, ROOTED C4, ONE SHOT` when it joined a patch you already had. A file it could not read at all

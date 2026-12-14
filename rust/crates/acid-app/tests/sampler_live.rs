@@ -1162,3 +1162,129 @@ fn every_handle_in_the_catalogue_is_shown_when_it_applies() {
         ));
     }
 }
+
+#[test]
+fn snap_cannot_collapse_a_region_or_drop_its_loop() {
+    let (mut panel, shared) = a_trim_panel("MY PIANO");
+    // One isolated rising crossing at exactly sample 5000; nothing else rises in a period of it.
+    let sample: Arc<[f32]> = (0..10_000)
+        .map(|i| if i == 5_000 { 0.5 } else { -0.5 })
+        .collect::<Vec<_>>()
+        .into();
+    let region = Region {
+        start: 4_990.0,
+        end: 5_000.0,
+        sustain: Some(Loop {
+            start: 4_995.0,
+            end: 5_000.0,
+        }),
+    };
+    shared.set_patch(Arc::new(acid_core::sampler::Patch {
+        name: "MY PIANO".to_string(),
+        zones: vec![acid_core::sampler::Zone {
+            sample,
+            root_hz: 220.0,
+            key_low: 0,
+            key_high: 127,
+            level: 1.0,
+            region,
+        }],
+        launch: acid_core::sampler::Tone::LAUNCH,
+    }));
+    let ctx = Context::default();
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    let layout = trim_layout();
+
+    panel.sampler_trim_handle = sampler_panel::Handle::Start;
+    click(
+        &ctx,
+        &mut panel,
+        &shared,
+        layout.key(sampler_panel::TrimKey::Snap).center(),
+    );
+    assert_eq!(
+        panel.device_request, None,
+        "SNAP with only the opposite boundary crossing cannot collapse the region"
+    );
+
+    panel.sampler_trim_handle = sampler_panel::Handle::SustainStart;
+    click(
+        &ctx,
+        &mut panel,
+        &shared,
+        layout.key(sampler_panel::TrimKey::Snap).center(),
+    );
+    assert_eq!(
+        panel.device_request, None,
+        "SNAP with only the loop end crossing cannot drop the sustain pair"
+    );
+}
+
+#[test]
+fn dragging_commits_at_the_release_position() {
+    let (mut panel, shared) = a_trim_panel("MY PIANO");
+    let ctx = Context::default();
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    let layout = trim_layout();
+    let from = Pos2::new(layout.x_of(0.4 * 48_000.0, 96_000), layout.wave.center().y);
+    let middle = Pos2::new(layout.x_of(0.6 * 48_000.0, 96_000), layout.wave.center().y);
+    let target = 0.8 * 48_000.0;
+    let to = Pos2::new(layout.x_of(target, 96_000), layout.wave.center().y);
+    drop(run_frame(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        vec![Event::PointerMoved(from)],
+    ));
+    drop(run_frame(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        vec![press(from, Modifiers::default())],
+    ));
+    drop(run_frame(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        vec![Event::PointerMoved(middle)],
+    ));
+    drop(run_frame(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        vec![Event::PointerMoved(to), release(to)],
+    ));
+    let request = panel.device_request.take().expect("the release commits");
+    let Request::TrimZone { region, .. } = request else {
+        panic!("the drag asked for a trim: {request:?}");
+    };
+    assert!(
+        (region.start - target).abs() < 10.0,
+        "the commit uses the pointer position on the release frame: {} vs {target}",
+        region.start
+    );
+}
+
+#[test]
+fn turning_the_loop_off_keeps_a_visible_selection() {
+    let (mut panel, shared) = a_trim_panel("MY PIANO");
+    let ctx = Context::default();
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    let layout = trim_layout();
+    panel.sampler_trim_handle = sampler_panel::Handle::SustainStart;
+    click(
+        &ctx,
+        &mut panel,
+        &shared,
+        layout.key(sampler_panel::TrimKey::Loop).center(),
+    );
+    assert_eq!(
+        panel.sampler_trim_handle,
+        sampler_panel::Handle::Start,
+        "turning LOOP off moves the selection off a handle that is no longer shown"
+    );
+}

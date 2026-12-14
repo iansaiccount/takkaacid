@@ -579,6 +579,35 @@ fn the_trim_card_fits_the_smallest_window() {
     `> loop start`), so `SNAP` never swaps or drops the region. Cost if wrong: no crossing in bounds leaves the handle alone.
   The reviewer could not run the gates; the executor ran all four green before committing these fixes. Because that review
   could not inspect the committed diff, a second fresh reviewer was dispatched over the final branch diff before the PR.
+
+- **Second fresh reviewer over the committed diff (`main..f735ad0`, supplied as a patch file because the reviewer has no
+  shell).** It read the whole 3,789-line diff, the plan, the tree and the retaken picture, and checked all ten Review Focus
+  items clean. It reported two Important and five Minor findings; all were fixed with RED→GREEN where testable:
+  - **Important — `SNAP`'s bounds were a no-op at sample-index magnitudes (`f32::EPSILON` is below the ULP above 2.0), so
+    `SNAP` could still snap a handle onto its opposite boundary and collapse the region or drop the loop.** Fixed with
+    `next_down()`/`next_up()` on the open boundaries (strict at every magnitude); new
+    `snap_cannot_collapse_a_region_or_drop_its_loop` was RED (region became whole, sustain dropped) and is GREEN.
+  - **Important — a loop at start 0 has no material before it, so the 10 ms crossfade is zero there, while the guide and
+    EAR item 15 said "wherever the loop now is".** Ruling: there is nothing before sample 0 to blend into; the guide's
+    paragraph, EAR item 15 and `voice.rs`'s comment were narrowed to say so (the pinned sentence "a loop point you move is
+    still a wave" remains true where material precedes the start; a loop dragged to the first sample keeps its own start).
+    Cost if wrong: an unshaped recording looped from its first sample can click at the wrap — factory and phase-16 files
+    have a baked seam, and the player can move the loop start right.
+  - **Minor — a drag release dropped the last frame's pointer movement.** `drag_stopped()` now applies the release frame's
+    pointer position before committing; new `dragging_commits_at_the_release_position` was RED (committed the previous
+    frame) and is GREEN.
+  - **Minor — vacuous `matches!` assertion in `a_trimmed_zone_reaches_the_machine`.** Removed; the publish/region assertions
+    remain.
+  - **Minor — `dispatch::escape` comments did not name the trim card.** Updated both the rung list and the branch comment.
+  - **Minor — turning `LOOP` off left a hidden sustain handle selected.** Selection falls back to `Start` (on the toggle
+    and on any frame the selected handle is not shown); new `turning_the_loop_off_keeps_a_visible_selection` was RED and is
+    GREEN.
+  - **Minor — exact float equality on the short-file round trip.** Loosened to one sample, matching the other round-trip
+    tests.
+  - **Deferred untested low-risk arms (deliberate):** the card's `ships` guard (no face can open it), `set_region`'s
+    out-of-range zone arm, and `main`'s `kit_rate == None` silent return (unreachable once a user patch is published).
+  The executor ran all four gates green after this second pass; the second review's merge verdict was "OK with notes" on
+  the two Important items, both now addressed and tested.
 - **Rulings carried in from the design:** all three sections on a card with a drawn wave (the player's call); your own
   patches only; the import keeps the whole recording and records the region it used to bake; the seam is a 10 ms crossfade at
   the wrap, which is also the end fade.

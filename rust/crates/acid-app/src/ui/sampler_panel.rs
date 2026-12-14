@@ -929,6 +929,9 @@ pub fn trim_card(
     }
     let len = zone.sample.len();
     let base = state.sampler_trim_preview.unwrap_or(zone.region);
+    if !Handle::shown(base).any(|handle| handle.index() == state.sampler_trim_handle.index()) {
+        state.sampler_trim_handle = Handle::Start;
+    }
     let rate = match shared.status() {
         AudioStatus::Running { sample_rate, .. } => {
             let rate = sample_rate as f32;
@@ -985,11 +988,12 @@ pub fn trim_card(
         if response.drag_started() {
             state.sampler_trim_handle = handle;
         }
-        if response.dragged()
+        if (response.dragged() || response.drag_stopped())
             && let Some(pointer) = response.interact_pointer_pos()
         {
             let value = layout.position_at(pointer.x, len);
-            let next = handle.set(base, value).clamped(len);
+            let current = state.sampler_trim_preview.unwrap_or(base);
+            let next = handle.set(current, value).clamped(len);
             state.sampler_trim_preview = Some(next);
             state.sampler_trim_handle = handle;
         }
@@ -1173,17 +1177,14 @@ pub fn trim_card(
             TrimKey::Snap => {
                 let handle = state.sampler_trim_handle;
                 let bounds = match handle {
-                    Handle::Start => Some((0.0, (display.end - f32::EPSILON).max(0.0))),
-                    Handle::End => Some((display.start + f32::EPSILON, len as f32)),
-                    Handle::SustainStart => display.sustain.map(|sustain| {
-                        (
-                            display.start,
-                            (sustain.end - f32::EPSILON).max(display.start),
-                        )
-                    }),
+                    Handle::Start => Some((0.0, display.end.next_down())),
+                    Handle::End => Some((display.start.next_up(), len as f32)),
+                    Handle::SustainStart => display
+                        .sustain
+                        .map(|sustain| (display.start, sustain.end.next_down())),
                     Handle::SustainEnd => display
                         .sustain
-                        .map(|sustain| (sustain.start + f32::EPSILON, display.end)),
+                        .map(|sustain| (sustain.start.next_up(), display.end)),
                 };
                 bounds.and_then(|(low, high)| {
                     nearest_rising(&zone.sample, handle.value(display), period, low, high)
@@ -1193,6 +1194,11 @@ pub fn trim_card(
             TrimKey::Loop => {
                 let next = if let Some(sustain) = display.sustain {
                     state.sampler_trim_last_loop = Some(sustain);
+                    if state.sampler_trim_handle.index() == Handle::SustainStart.index()
+                        || state.sampler_trim_handle.index() == Handle::SustainEnd.index()
+                    {
+                        state.sampler_trim_handle = Handle::Start;
+                    }
                     Region {
                         sustain: None,
                         ..display

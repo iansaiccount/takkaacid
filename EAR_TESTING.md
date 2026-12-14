@@ -448,7 +448,8 @@ ears settle:
     the machine sees it the file *is* a WAV.
 15. **Does a loop point you moved still not click?** Import a held note, open `TRIM` on your patch, and move the loop start
     or loop end with a drag, `-`/`+` or `SNAP` to a point the import did not choose. Hold a chord across the wrap twice:
-    the seam is a 10 ms crossfade at the wrap wherever the loop now is, so a tick once per cycle is the failure.
+    the seam is a 10 ms crossfade at the wrap wherever the loop now is — unless its start is the file's very first sample,
+    which has nothing before it to blend into — so a tick once per cycle is the failure.
 16. **Can the attack and room tone come back?** Import a recording with a slow attack or some room tone in front of it,
     then drag `start` back to the left of where the import put it. The whole recording is kept in the file, so the attack
     and the room tone are still there to recover; silence or a click at the new start is the failure.

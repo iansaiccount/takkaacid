@@ -3432,11 +3432,6 @@ fn a_trimmed_zone_reaches_the_machine() {
         Arc::ptr_eq(&published, &answered),
         "the answered patch is what was published, not a second compile"
     );
-    let request = acid_app::device::Request::TrimZone { zone: 0, region };
-    assert!(matches!(
-        request,
-        acid_app::device::Request::TrimZone { zone: 0, .. }
-    ));
 }
 
 /// The import notice's words are unchanged — `LOOPED` and `ONE SHOT` — and read from the zone's region, not a bool that

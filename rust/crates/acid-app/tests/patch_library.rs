@@ -567,10 +567,11 @@ fn a_file_too_short_to_hold_a_loop_plays_out() {
         zone.region.sustain, None,
         "there is no sustain loop in a tenth of a second"
     );
-    assert_eq!(
-        zone.region,
-        Region::whole(zone.sample.len()),
-        "a readable WAV is still the whole file, not refused"
+    let whole = Region::whole(zone.sample.len());
+    assert!(
+        (zone.region.start - whole.start).abs() < 1.0 && (zone.region.end - whole.end).abs() < 1.0,
+        "a readable WAV is still the whole file, not refused: {:?}",
+        zone.region
     );
 }
 

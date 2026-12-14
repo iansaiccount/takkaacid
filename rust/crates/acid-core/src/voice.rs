@@ -155,7 +155,8 @@ impl Source {
                     }
                     let value = read_sample(sample, *position, region);
                     // The last 10 ms of the loop blends into the material that precedes the loop start, so the wrap
-                    // continues the wave whatever point the player chose.
+                    // continues the wave wherever there is material before the loop start; a start at the file's
+                    // very first sample has none, so its start is the wave's own.
                     let fade_len = (*fade).min(sustain.start).min(loop_len / 4.0);
                     if fade_len > 0.0 && *position >= sustain.end - fade_len {
                         let weight =
