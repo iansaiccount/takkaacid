@@ -7,7 +7,7 @@
 use std::sync::Arc;
 
 use acid_app::device::{DeviceKind, Request, Scheme};
-use acid_app::state::SharedState;
+use acid_app::state::{AudioStatus, SharedState};
 use acid_app::ui::PanelState;
 use acid_app::ui::layout::{layout, scale};
 use acid_app::ui::perform::{self, Perform};
@@ -16,6 +16,7 @@ use acid_app::ui::strip::StripCell;
 use acid_core::lfo::{Dest, Setting, Shape};
 use acid_core::pattern::Step;
 use acid_core::pitch::Pitch;
+use acid_core::sampler::{Loop, Region};
 use eframe::egui::{Context, Event, Modifiers, Pos2, vec2};
 
 mod common;
@@ -200,7 +201,7 @@ fn the_heading_counts_the_zones_with_no_sound() {
             key_low: 0,
             key_high: 127,
             level: 1.0,
-            looped: false,
+            region: acid_core::sampler::Region::whole(0),
         }],
         launch: acid_core::sampler::Tone::LAUNCH,
     }));
@@ -702,4 +703,588 @@ fn the_card_fits_the_smallest_window_with_your_patches() {
             "the card paints {text:?} outside the panel at 0.65x: {rect:?}"
         );
     }
+}
+
+/// One sampler playing a patch of the player's with one 2 s 220 Hz zone, its trim card open and the stream at 48 kHz.
+fn a_trim_panel(name: &str) -> (PanelState, Arc<SharedState>) {
+    let (mut panel, shared) = a_sampler();
+    shared.set_status(AudioStatus::Running {
+        device: "test".to_string(),
+        sample_rate: 48_000,
+    });
+    let len = (48_000.0 * 2.0) as usize;
+    let sample: Arc<[f32]> = (0..len)
+        .map(|i| 0.5 * (core::f32::consts::TAU * 220.0 * i as f32 / 48_000.0).sin())
+        .collect::<Vec<_>>()
+        .into();
+    let region = Region {
+        start: 0.4 * 48_000.0,
+        end: 1.6 * 48_000.0,
+        sustain: Some(Loop {
+            start: 0.6 * 48_000.0,
+            end: 1.4 * 48_000.0,
+        }),
+    };
+    shared.set_patch(Arc::new(acid_core::sampler::Patch {
+        name: name.to_string(),
+        zones: vec![acid_core::sampler::Zone {
+            sample,
+            root_hz: 220.0,
+            key_low: 0,
+            key_high: 127,
+            level: 1.0,
+            region,
+        }],
+        launch: acid_core::sampler::Tone::LAUNCH,
+    }));
+    panel.sampler_trim = true;
+    panel.sampler_trim_handle = sampler_panel::Handle::Start;
+    panel.sampler_trim_zone = 0;
+    (panel, shared)
+}
+
+fn trim_layout() -> sampler_panel::TrimLayout {
+    let l = layout(screen());
+    sampler_panel::trim_layout(l.panel, scale(screen()))
+}
+
+#[test]
+fn the_patch_card_offers_trim_for_your_own_patch() {
+    let (mut panel, shared) = a_trim_panel("MY PIANO");
+    panel.sampler_trim = false;
+    panel.sampler_card = true;
+    let ctx = Context::default();
+    let frame = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    let text = painted_text(&frame);
+    assert!(
+        text.iter().any(|line| line.trim() == "TRIM"),
+        "a patch of the player's offers TRIM: {text:?}"
+    );
+    let (rect, _) = painted_text_rects(&frame)
+        .into_iter()
+        .find(|(_, line)| line.trim() == "TRIM")
+        .expect("the TRIM row was painted");
+    click(&ctx, &mut panel, &shared, rect.center());
+    assert!(!panel.sampler_card, "the patch card closes on its answer");
+    assert!(panel.sampler_trim, "the TRIM row opens the trim card");
+}
+
+#[test]
+fn a_factory_patch_has_no_trim_row() {
+    let (mut panel, shared) = a_sampler();
+    shared.set_patch(acid_app::sampler_patches::first_patch(48_000.0));
+    panel.sampler_card = true;
+    panel.sampler_patches = vec!["MY PIANO".to_string()];
+    let ctx = Context::default();
+    let frame = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    let text = painted_text(&frame);
+    assert!(
+        !text.iter().any(|line| line.trim() == "TRIM"),
+        "a factory patch is code and has no trim door: {text:?}"
+    );
+}
+
+#[test]
+fn dragging_the_start_handle_moves_the_start() {
+    let (mut panel, shared) = a_trim_panel("MY PIANO");
+    let ctx = Context::default();
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    let layout = trim_layout();
+    let len = 96_000;
+    let from = Pos2::new(layout.x_of(0.4 * 48_000.0, len), layout.wave.center().y);
+    let target = 0.9 * 48_000.0;
+    let to = Pos2::new(layout.x_of(target, len), layout.wave.center().y);
+    drop(run_frame(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        vec![Event::PointerMoved(from)],
+    ));
+    drop(run_frame(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        vec![press(from, Modifiers::default())],
+    ));
+    drop(run_frame(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        vec![Event::PointerMoved(to)],
+    ));
+    drop(run_frame(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        vec![release(to)],
+    ));
+    let request = panel
+        .device_request
+        .take()
+        .expect("the drag commits on release");
+    let Request::TrimZone { zone, region } = request else {
+        panic!("the drag asked for a trim, not {request:?}");
+    };
+    assert_eq!(zone, 0);
+    assert!(
+        (region.start - target).abs() < 10.0,
+        "the start handle followed the pointer: {} vs {target}",
+        region.start
+    );
+    assert_eq!(
+        region.clamped(len),
+        region,
+        "the committed region is clamped"
+    );
+}
+
+#[test]
+fn the_period_keys_move_by_one_period() {
+    let (mut panel, shared) = a_trim_panel("MY PIANO");
+    let ctx = Context::default();
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    let layout = trim_layout();
+    let old = panel
+        .sampler_trim_preview
+        .unwrap_or(shared.patch().expect("a patch").zones[0].region);
+    click(
+        &ctx,
+        &mut panel,
+        &shared,
+        layout.key(sampler_panel::TrimKey::Plus).center(),
+    );
+    let request = panel.device_request.take().expect("+ asks for one trim");
+    let Request::TrimZone { region, .. } = request else {
+        panic!("+ asked for a trim: {request:?}");
+    };
+    let moved = (region.start - old.start).abs();
+    assert!(
+        (moved - 48_000.0 / 220.0).abs() < 1.0,
+        "the handle moved one period of the 220 Hz root: {moved} samples"
+    );
+    click(
+        &ctx,
+        &mut panel,
+        &shared,
+        layout.key(sampler_panel::TrimKey::Minus).center(),
+    );
+    let request = panel.device_request.take().expect("- asks for one trim");
+    let Request::TrimZone { region, .. } = request else {
+        panic!("- asked for a trim: {request:?}");
+    };
+    assert!(
+        (region.start - old.start).abs() < 1.0,
+        "- moved the handle back one period: {} vs {}",
+        region.start,
+        old.start
+    );
+}
+
+#[test]
+fn snap_moves_a_loop_handle_to_a_rising_crossing() {
+    let (mut panel, shared) = a_trim_panel("MY PIANO");
+    // Park the loop start mid-slope, clear of the region's own handles.
+    let mut zone_region = shared.patch().expect("a patch").zones[0].region;
+    let parked = 0.6 * 48_000.0 + 50.0;
+    zone_region.sustain = Some(Loop {
+        start: parked,
+        end: zone_region.sustain.expect("sustain").end,
+    });
+    let patch = Arc::new({
+        let mut patch = (*shared.patch().expect("a patch")).clone();
+        patch.zones[0].region = zone_region;
+        patch
+    });
+    shared.set_patch(patch);
+    let ctx = Context::default();
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    let layout = trim_layout();
+    let handle_pos = Pos2::new(layout.x_of(parked, 96_000), layout.wave.center().y);
+    click(&ctx, &mut panel, &shared, handle_pos);
+    assert_eq!(
+        panel.sampler_trim_handle,
+        sampler_panel::Handle::SustainStart,
+        "a click selected the loop handle"
+    );
+    click(
+        &ctx,
+        &mut panel,
+        &shared,
+        layout.key(sampler_panel::TrimKey::Snap).center(),
+    );
+    let request = panel.device_request.take().expect("SNAP asks for one trim");
+    let Request::TrimZone { region, .. } = request else {
+        panic!("SNAP asked for a trim: {request:?}");
+    };
+    let sustain = region.sustain.expect("the loop survives SNAP");
+    let at = sustain.start.round() as usize;
+    let sample = &shared.patch().expect("a patch").zones[0].sample;
+    assert!(
+        sample[at - 1] <= 0.0 && sample[at] > 0.0,
+        "SNAP landed on a rising crossing at sample {at}: {} then {}",
+        sample[at - 1],
+        sample[at]
+    );
+    assert!(
+        (sustain.start - parked).abs() <= 48_000.0 / 220.0,
+        "SNAP stays within one period"
+    );
+}
+
+#[test]
+fn loop_toggles_without_losing_the_pair() {
+    let (mut panel, shared) = a_trim_panel("MY PIANO");
+    let ctx = Context::default();
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    let layout = trim_layout();
+    let pair = Loop {
+        start: 0.6 * 48_000.0,
+        end: 1.4 * 48_000.0,
+    };
+    click(
+        &ctx,
+        &mut panel,
+        &shared,
+        layout.key(sampler_panel::TrimKey::Loop).center(),
+    );
+    let request = panel.device_request.take().expect("LOOP asks for one trim");
+    let Request::TrimZone { region, .. } = request else {
+        panic!("LOOP asked for a trim: {request:?}");
+    };
+    assert_eq!(region.sustain, None, "the first LOOP makes it one-shot");
+    click(
+        &ctx,
+        &mut panel,
+        &shared,
+        layout.key(sampler_panel::TrimKey::Loop).center(),
+    );
+    let request = panel.device_request.take().expect("LOOP asks again");
+    let Request::TrimZone { region, .. } = request else {
+        panic!("LOOP asked for a trim: {request:?}");
+    };
+    assert_eq!(
+        region.sustain,
+        Some(pair),
+        "the second LOOP restores the same pair"
+    );
+}
+
+#[test]
+fn dragging_commits_once_and_not_once_a_frame() {
+    let (mut panel, shared) = a_trim_panel("MY PIANO");
+    let ctx = Context::default();
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    let layout = trim_layout();
+    let from = Pos2::new(layout.x_of(0.4 * 48_000.0, 96_000), layout.wave.center().y);
+    let to = Pos2::new(layout.x_of(0.9 * 48_000.0, 96_000), layout.wave.center().y);
+    let mut asks = Vec::new();
+    let mut step = |panel: &mut PanelState, events: Vec<Event>| {
+        drop(run_frame(&ctx, screen(), panel, &shared, events));
+        if let Some(request) = panel.device_request.take() {
+            asks.push(request);
+        }
+    };
+    step(&mut panel, vec![Event::PointerMoved(from)]);
+    step(&mut panel, vec![press(from, Modifiers::default())]);
+    for frame in 1..=10 {
+        let t = frame as f32 / 10.0;
+        let at = Pos2::new(from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t);
+        step(&mut panel, vec![Event::PointerMoved(at)]);
+    }
+    step(&mut panel, vec![release(to)]);
+    assert_eq!(
+        asks.len(),
+        1,
+        "ten frames of a held drag and one release ask for exactly one trim: {asks:?}"
+    );
+    assert!(matches!(asks[0], Request::TrimZone { .. }));
+}
+
+#[test]
+fn the_trim_card_fits_the_smallest_window() {
+    let window = eframe::egui::Rect::from_min_size(
+        eframe::egui::Pos2::ZERO,
+        acid_app::ui::theme::DESIGN_SIZE * 0.65,
+    );
+    let l = layout(window);
+    let s = scale(window);
+    let trim = sampler_panel::trim_layout(l.panel, s);
+    assert!(
+        l.panel.contains_rect(trim.area),
+        "the trim card fits the panel at 0.65x: {:?} in {:?}",
+        trim.area,
+        l.panel
+    );
+    let mut seen = vec![trim.title, trim.wave, trim.readout];
+    for rect in trim.key_rects() {
+        seen.push(rect);
+    }
+    for rect in &seen {
+        assert!(
+            trim.area.contains_rect(*rect),
+            "a trim rect escapes the card: {rect:?}"
+        );
+        assert!(
+            l.panel.contains_rect(*rect),
+            "a trim rect escapes the panel: {rect:?}"
+        );
+    }
+    for a in 0..seen.len() {
+        for b in a + 1..seen.len() {
+            assert!(
+                !seen[a].intersects(seen[b]),
+                "two trim rects overlap at 0.65x: {:?} over {:?}",
+                seen[a],
+                seen[b]
+            );
+        }
+    }
+
+    let (mut panel, shared) = a_trim_panel("A REALLY LONG PATCH NAME THAT MUST BE CUT");
+    let ctx = Context::default();
+    let frame = run_frame(&ctx, window, &mut panel, &shared, vec![]);
+    for (rect, text) in painted_text_rects(&frame) {
+        assert!(
+            l.panel.contains_rect(rect),
+            "the trim card paints {text:?} outside the panel at 0.65x: {rect:?}"
+        );
+    }
+    let words = painted_text(&frame);
+    assert!(
+        words.iter().any(|line| line.contains("TRIM")),
+        "the title is painted: {words:?}"
+    );
+    for key in sampler_panel::TrimKey::ALL {
+        assert!(
+            words.iter().any(|line| line == key.label()),
+            "the {} key is painted: {words:?}",
+            key.label()
+        );
+    }
+}
+
+#[test]
+fn reset_restores_the_region_the_import_recorded() {
+    let (mut panel, shared) = a_trim_panel("MY PIANO");
+    let ctx = Context::default();
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    let layout = trim_layout();
+    let zone = &shared.patch().expect("a patch").zones[0];
+    let expected = acid_app::patch_library::imported_region(&zone.sample, 48_000.0, zone.root_hz);
+    assert_ne!(expected, zone.region, "the fixture is already trimmed");
+    click(
+        &ctx,
+        &mut panel,
+        &shared,
+        layout.key(sampler_panel::TrimKey::Reset).center(),
+    );
+    let request = panel
+        .device_request
+        .take()
+        .expect("RESET asks for one trim");
+    let Request::TrimZone { region, .. } = request else {
+        panic!("RESET asked for a trim: {request:?}");
+    };
+    assert_eq!(
+        region, expected,
+        "RESET restores the region the import would record from the whole file"
+    );
+}
+
+#[test]
+fn the_trim_card_keeps_the_running_rate_when_the_stream_fails() {
+    let (mut panel, shared) = a_trim_panel("MY PIANO");
+    shared.set_status(AudioStatus::Running {
+        device: "test".to_string(),
+        sample_rate: 44_100,
+    });
+    let ctx = Context::default();
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    shared.set_status(AudioStatus::Failed {
+        reason: "device gone".to_string(),
+    });
+    let layout = trim_layout();
+    let old = shared.patch().expect("a patch").zones[0].region;
+    click(
+        &ctx,
+        &mut panel,
+        &shared,
+        layout.key(sampler_panel::TrimKey::Plus).center(),
+    );
+    let request = panel.device_request.take().expect("+ asks for one trim");
+    let Request::TrimZone { region, .. } = request else {
+        panic!("+ asked for a trim: {request:?}");
+    };
+    let moved = (region.start - old.start).abs();
+    assert!(
+        (moved - 44_100.0 / 220.0).abs() < 1.0,
+        "the period follows the rate the samples were compiled at, not 48 kHz: {moved} samples"
+    );
+}
+
+#[test]
+fn every_handle_in_the_catalogue_is_shown_when_it_applies() {
+    let looped = Region {
+        start: 0.0,
+        end: 100.0,
+        sustain: Some(Loop {
+            start: 10.0,
+            end: 80.0,
+        }),
+    };
+    let shown: Vec<_> = sampler_panel::Handle::shown(looped).collect();
+    assert_eq!(
+        shown.len(),
+        sampler_panel::Handle::ALL.len(),
+        "a looped region shows every handle in the catalogue"
+    );
+    for handle in sampler_panel::Handle::ALL {
+        assert!(shown.contains(&handle), "{handle:?} is not shown");
+    }
+    let one_shot = Region {
+        sustain: None,
+        ..looped
+    };
+    let shown: Vec<_> = sampler_panel::Handle::shown(one_shot).collect();
+    assert_eq!(
+        shown.len(),
+        sampler_panel::Handle::ALL.len() - 2,
+        "a one-shot region hides its two sustain handles"
+    );
+    for handle in shown {
+        assert!(matches!(
+            handle,
+            sampler_panel::Handle::Start | sampler_panel::Handle::End
+        ));
+    }
+}
+
+#[test]
+fn snap_cannot_collapse_a_region_or_drop_its_loop() {
+    let (mut panel, shared) = a_trim_panel("MY PIANO");
+    // One isolated rising crossing at exactly sample 5000; nothing else rises in a period of it.
+    let sample: Arc<[f32]> = (0..10_000)
+        .map(|i| if i == 5_000 { 0.5 } else { -0.5 })
+        .collect::<Vec<_>>()
+        .into();
+    let region = Region {
+        start: 4_990.0,
+        end: 5_000.0,
+        sustain: Some(Loop {
+            start: 4_995.0,
+            end: 5_000.0,
+        }),
+    };
+    shared.set_patch(Arc::new(acid_core::sampler::Patch {
+        name: "MY PIANO".to_string(),
+        zones: vec![acid_core::sampler::Zone {
+            sample,
+            root_hz: 220.0,
+            key_low: 0,
+            key_high: 127,
+            level: 1.0,
+            region,
+        }],
+        launch: acid_core::sampler::Tone::LAUNCH,
+    }));
+    let ctx = Context::default();
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    let layout = trim_layout();
+
+    panel.sampler_trim_handle = sampler_panel::Handle::Start;
+    click(
+        &ctx,
+        &mut panel,
+        &shared,
+        layout.key(sampler_panel::TrimKey::Snap).center(),
+    );
+    assert_eq!(
+        panel.device_request, None,
+        "SNAP with only the opposite boundary crossing cannot collapse the region"
+    );
+
+    panel.sampler_trim_handle = sampler_panel::Handle::SustainStart;
+    click(
+        &ctx,
+        &mut panel,
+        &shared,
+        layout.key(sampler_panel::TrimKey::Snap).center(),
+    );
+    assert_eq!(
+        panel.device_request, None,
+        "SNAP with only the loop end crossing cannot drop the sustain pair"
+    );
+}
+
+#[test]
+fn dragging_commits_at_the_release_position() {
+    let (mut panel, shared) = a_trim_panel("MY PIANO");
+    let ctx = Context::default();
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    let layout = trim_layout();
+    let from = Pos2::new(layout.x_of(0.4 * 48_000.0, 96_000), layout.wave.center().y);
+    let middle = Pos2::new(layout.x_of(0.6 * 48_000.0, 96_000), layout.wave.center().y);
+    let target = 0.8 * 48_000.0;
+    let to = Pos2::new(layout.x_of(target, 96_000), layout.wave.center().y);
+    drop(run_frame(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        vec![Event::PointerMoved(from)],
+    ));
+    drop(run_frame(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        vec![press(from, Modifiers::default())],
+    ));
+    drop(run_frame(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        vec![Event::PointerMoved(middle)],
+    ));
+    drop(run_frame(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        vec![Event::PointerMoved(to), release(to)],
+    ));
+    let request = panel.device_request.take().expect("the release commits");
+    let Request::TrimZone { region, .. } = request else {
+        panic!("the drag asked for a trim: {request:?}");
+    };
+    assert!(
+        (region.start - target).abs() < 10.0,
+        "the commit uses the pointer position on the release frame: {} vs {target}",
+        region.start
+    );
+}
+
+#[test]
+fn turning_the_loop_off_keeps_a_visible_selection() {
+    let (mut panel, shared) = a_trim_panel("MY PIANO");
+    let ctx = Context::default();
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    let layout = trim_layout();
+    panel.sampler_trim_handle = sampler_panel::Handle::SustainStart;
+    click(
+        &ctx,
+        &mut panel,
+        &shared,
+        layout.key(sampler_panel::TrimKey::Loop).center(),
+    );
+    assert_eq!(
+        panel.sampler_trim_handle,
+        sampler_panel::Handle::Start,
+        "turning LOOP off moves the selection off a handle that is no longer shown"
+    );
 }

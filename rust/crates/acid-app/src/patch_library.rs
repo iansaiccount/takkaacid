@@ -9,7 +9,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use acid_core::pitch::midi_to_hz;
-use acid_core::sampler::{Patch, Tone, Zone, lay_out};
+use acid_core::sampler::{Loop, Patch, Region, Tone, Zone, lay_out};
 use serde::{Deserialize, Serialize};
 
 use crate::{decoder, persist, pitch, sampler_patches, wav};
@@ -27,9 +27,6 @@ const MAX_SECONDS: f32 = 10.0;
 
 /// The peak an imported file is normalised to — the pool's own number, so a player's patch sits beside the sixteen.
 const PEAK: f32 = 0.89;
-
-/// The tail fade on a one-shot, and the blend across a loop's seam. `refresh.py`'s two numbers, for its two reasons.
-const FADE: f32 = 0.010;
 
 /// Where a loop starts: past the attack, because the loop is the steady part of a note and a bow's bite is not.
 const ATTACK: f32 = 0.12;
@@ -58,6 +55,64 @@ pub struct SavedPatchZone {
     /// Whether the file was cut into a loop when it was imported.
     #[serde(default)]
     pub looped: bool,
+    /// The part of the file this zone plays, in seconds; absent means the whole file, which is what a v16 document says.
+    #[serde(default)]
+    pub region: Option<SavedRegion>,
+}
+
+/// A sustain loop in the document, in seconds.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SavedLoop {
+    pub start: f32,
+    pub end: f32,
+}
+
+/// A zone's region in the document, in seconds. The document holds seconds because a file's duration does not change
+/// when the engine's rate does; [`SavedRegion::to_region`] converts at the current rate and clamps in one place.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SavedRegion {
+    pub start: f32,
+    pub end: f32,
+    #[serde(default)]
+    pub sustain: Option<SavedLoop>,
+}
+
+impl SavedRegion {
+    /// The region in samples at `rate`, clamped to the file's `len` samples.
+    pub fn to_region(&self, rate: f32, len: usize) -> Region {
+        let rate = rate.max(1.0);
+        Region {
+            start: self.start * rate,
+            end: self.end * rate,
+            sustain: self.sustain.map(|sustain| Loop {
+                start: sustain.start * rate,
+                end: sustain.end * rate,
+            }),
+        }
+        .clamped(len)
+    }
+}
+
+/// The other half of the region's seconds/samples conversion: a sample-indexed [`Region`] into the document's seconds.
+///
+/// A trait rather than an inherent method on `Region`, because `Region` lives in `acid-core` and this type is the
+/// document's. The call spelling stays `region.to_saved(rate)`.
+pub trait ToSavedRegion {
+    fn to_saved(&self, rate: f32) -> SavedRegion;
+}
+
+impl ToSavedRegion for Region {
+    fn to_saved(&self, rate: f32) -> SavedRegion {
+        let rate = rate.max(1.0);
+        SavedRegion {
+            start: self.start / rate,
+            end: self.end / rate,
+            sustain: self.sustain.map(|sustain| SavedLoop {
+                start: sustain.start / rate,
+                end: sustain.end / rate,
+            }),
+        }
+    }
 }
 
 fn unity() -> f32 {
@@ -89,8 +144,31 @@ pub struct ImportedPatch {
     pub patch: Patch,
     /// The frequency the file was measured at, or `None` when there was no honest answer and it landed at C3.
     pub root_hz: Option<f32>,
-    /// Whether the file was cut into a loop.
-    pub looped: bool,
+}
+
+/// The words an import's notice carries: `IMPORTED`/`ADDED TO`, the zone count, the measured note, and `LOOPED`/`ONE SHOT`
+/// read from the last zone's region.
+pub fn import_notice(imported: &ImportedPatch, into: bool) -> String {
+    let zones = imported.patch.zones.len();
+    let root = imported
+        .root_hz
+        .map(pitch::note_name)
+        .unwrap_or_else(|| "C3".to_string());
+    let tail = if imported
+        .patch
+        .zones
+        .last()
+        .is_some_and(|zone| zone.looped())
+    {
+        "LOOPED"
+    } else {
+        "ONE SHOT"
+    };
+    format!(
+        "{} {} - {zones} ZONES, ROOTED {root}, {tail}",
+        if into { "ADDED TO" } else { "IMPORTED" },
+        imported.name
+    )
 }
 
 /// The eight ways a patch's folder can be wrong — [`persist::KitError`]'s vocabulary, for the same reasons.
@@ -209,7 +287,6 @@ pub fn import_sample(
     };
 
     let root_hz = Some(zone.root_hz);
-    let looped = zone.looped;
     let document = SavedPatch {
         name: name.clone(),
         zones: vec![zone],
@@ -221,7 +298,6 @@ pub fn import_sample(
         name,
         patch,
         root_hz,
-        looped,
     })
 }
 
@@ -236,7 +312,6 @@ pub fn add_zone(
     let mut document = read_document(&folder)?;
     let zone = land_one(from, &folder, rate)?;
     let root_hz = Some(zone.root_hz);
-    let looped = zone.looped;
     document.zones.push(zone);
     let patch = compile(&document, &folder, rate);
     write_document(&folder, &document)?;
@@ -244,7 +319,6 @@ pub fn add_zone(
         name: document.name,
         patch,
         root_hz,
-        looped,
     })
 }
 
@@ -262,6 +336,36 @@ pub fn load_patch(dir: &Path, name: &str, rate: f32) -> Result<LoadedPatch, Impo
         },
         problems,
     })
+}
+
+/// Write a zone's region into the patch `name`'s document and answer the patch the engine should play.
+///
+/// The document is compiled once and the region is clamped against that compiled file's length; the same compiled patch
+/// gets the new region swapped in, so the WAV is decoded once, not twice.
+pub fn set_region(
+    dir: &Path,
+    name: &str,
+    zone: usize,
+    region: Region,
+    rate: f32,
+) -> Result<Arc<Patch>, ImportError> {
+    let folder = patch_folder(dir, name)?;
+    let mut document = read_document(&folder)?;
+    if zone >= document.zones.len() {
+        return Err(ImportError::Missing);
+    }
+    let mut patch = compile(&document, &folder, rate);
+    let Some(compiled_zone) = patch.zones.get_mut(zone) else {
+        return Err(ImportError::Missing);
+    };
+    let clamped = region.clamped(compiled_zone.sample.len());
+    compiled_zone.region = clamped;
+    if let Some(saved_zone) = document.zones.get_mut(zone) {
+        saved_zone.region = Some(clamped.to_saved(rate));
+        saved_zone.looped = clamped.sustain.is_some();
+    }
+    write_document(&folder, &document)?;
+    Ok(Arc::new(patch))
 }
 
 /// The patch `name`, whether it is one of the sixteen the binary carries or one the player brought in — **the one**
@@ -344,27 +448,16 @@ fn land_one(from: &Path, folder: &Path, rate: f32) -> Result<SavedPatchZone, Imp
     // A file whose tail is still sounding is cut into a loop — unless it is too short to hold one, which is a file that
     // plays out rather than a file this build cannot read. Calling a readable file one this build cannot read is the lie to
     // avoid here.
-    let (shaped, looped) = match pitch::tail_is_sounding(&samples, rate) {
-        true => match shape(&samples, rate, true, root_hz) {
-            Some(shaped) => (shaped, true),
-            None => (
-                shape(&samples, rate, false, root_hz).ok_or(ImportError::Undecodable)?,
-                false,
-            ),
-        },
-        false => (
-            shape(&samples, rate, false, root_hz).ok_or(ImportError::Undecodable)?,
-            false,
-        ),
-    };
+    let (written, region) = shape(&samples, rate, root_hz).ok_or(ImportError::Undecodable)?;
     let source = free_file_name(from, folder)?;
-    std::fs::write(folder.join(&source), wav::encode(&shaped, rate))
+    std::fs::write(folder.join(&source), wav::encode(&written, rate))
         .map_err(|error| ImportError::Write(error.kind()))?;
     Ok(SavedPatchZone {
         source,
         root_hz,
         level: 1.0,
-        looped,
+        looped: region.sustain.is_some(),
+        region: Some(region.to_saved(rate)),
     })
 }
 
@@ -421,13 +514,27 @@ fn build_zones(
                     },
                 },
             };
+            let whole = Region::whole(sample.len());
+            let region = match &zone.region {
+                Some(saved) => saved.to_region(rate, sample.len()),
+                None if zone.looped && !sample.is_empty() => Region {
+                    start: 0.0,
+                    end: sample.len() as f32,
+                    sustain: Some(Loop {
+                        start: 0.0,
+                        end: sample.len() as f32,
+                    }),
+                }
+                .clamped(sample.len()),
+                None => whole,
+            };
             Zone {
                 sample,
                 root_hz: zone.root_hz,
                 key_low,
                 key_high,
                 level: zone.level.clamp(0.0, 1.0),
-                looped: zone.looped,
+                region,
             }
         })
         .collect()
@@ -444,59 +551,88 @@ fn compile(document: &SavedPatch, folder: &Path, rate: f32) -> Patch {
     }
 }
 
-/// What a file becomes on disk: mono, at the engine's rate, peak-normalised, with a loop's seam made a wave.
+/// What a file becomes on disk and the region it plays: mono, at the engine's rate, the whole recording peak-normalised
+/// and capped at ten seconds, with the region the old shaping baked recorded as numbers.
 ///
-/// `refresh.py`'s `pool_shape`, ported call for call, because the pool proved it: a looped file is cut from one rising
-/// zero crossing to another an integer number of its own periods later, and its last 10 ms are blended with the material
-/// that *precedes* the cut — the material that leads into the first sample — so the wrap continues the wave instead of
-/// stepping off it. A file that has decayed to silence by its end keeps its attack, is trimmed and fades at the tail,
-/// because that fade is never heard in a loop: it is not in one.
-fn shape(samples: &[f32], rate: f32, looped: bool, root_hz: f32) -> Option<Vec<f32>> {
+/// A loop is still cut by `refresh.py`'s arithmetic — one rising zero crossing to another, starting `ATTACK` past where
+/// the sound does — and a one-shot from `attack_end`; the seam blend and the tail fade are now the voice's (one 10 ms
+/// fade at playback), so no fade is written into the bytes.
+fn shape(samples: &[f32], rate: f32, root_hz: f32) -> Option<(Vec<f32>, Region)> {
     let cap = (MAX_SECONDS * rate) as usize;
-    let mut region = if looped {
-        let start = rising(
-            samples,
-            sound_start(samples, rate) + (ATTACK * rate) as usize,
-        )?;
-        let span = ((0.05 * rate) as usize).max((2.0 * rate / root_hz) as usize + 4);
-        let target = (start + cap).min(trim_end(samples));
-        let end = rising_before(samples, target, span)?;
-        if end <= start {
-            return None;
-        }
-        let mut region: Vec<f32> = samples[start..end].to_vec();
-        let fade = ((FADE * rate) as usize).min(start).min(region.len() / 4);
-        for index in 0..fade {
-            let weight = (index + 1) as f32 / fade as f32;
-            let tail = region.len() - fade + index;
-            let before = region[tail];
-            region[tail] = before * (1.0 - weight) + samples[start - fade + index] * weight;
-        }
-        region
-    } else {
-        let start = attack_end(samples, rate);
-        let end = (start + cap).min(samples.len());
-        if end <= start {
-            return None;
-        }
-        let mut region: Vec<f32> = samples[start..end].to_vec();
-        let fade = ((FADE * rate) as usize).min(region.len());
-        let len = region.len();
-        for index in 0..fade {
-            region[len - 1 - index] *= index as f32 / fade as f32;
-        }
-        region
-    };
-    let peak = region
+    let whole_len = samples.len().min(cap);
+    if whole_len == 0 {
+        return None;
+    }
+    let region = imported_region_of(&samples[..whole_len], rate, root_hz)?;
+    let mut whole: Vec<f32> = samples[..whole_len].to_vec();
+    let peak = whole
         .iter()
         .fold(0.0_f32, |worst, value| worst.max(value.abs()));
     if peak <= 0.0 {
         return None;
     }
-    for value in &mut region {
+    for value in &mut whole {
         *value *= PEAK / peak;
     }
-    Some(region)
+    Some((whole, region))
+}
+
+/// The region an import records for this recording: the old loop cut for a held recording, or the one-shot attack trim.
+///
+/// Public so the trim card's `RESET` can restore the region the import would have recorded from the whole file.
+pub fn imported_region(samples: &[f32], rate: f32, root_hz: f32) -> Region {
+    let whole_len = samples.len().min((MAX_SECONDS * rate) as usize);
+    imported_region_of(samples, rate, root_hz).unwrap_or_else(|| Region::whole(whole_len))
+}
+
+fn imported_region_of(samples: &[f32], rate: f32, root_hz: f32) -> Option<Region> {
+    let whole_len = samples.len().min((MAX_SECONDS * rate) as usize);
+    if whole_len == 0 {
+        return None;
+    }
+    loop_region(samples, rate, root_hz)
+        .or_else(|| one_shot_region(samples, rate))
+        .map(|region| region.clamped(whole_len))
+}
+
+/// The region a held recording loops: past the room tone and the attack, to a rising crossing within the cap.
+fn loop_region(samples: &[f32], rate: f32, root_hz: f32) -> Option<Region> {
+    if !pitch::tail_is_sounding(samples, rate) {
+        return None;
+    }
+    let cap = (MAX_SECONDS * rate) as usize;
+    let start = rising(
+        samples,
+        sound_start(samples, rate) + (ATTACK * rate) as usize,
+    )?;
+    let span = ((0.05 * rate) as usize).max((2.0 * rate / root_hz) as usize + 4);
+    let target = (start + cap).min(trim_end(samples));
+    let end = rising_before(samples, target, span)?;
+    if end <= start {
+        return None;
+    }
+    let start = start as f32;
+    let end = end as f32;
+    Some(Region {
+        start,
+        end,
+        sustain: Some(Loop { start, end }),
+    })
+}
+
+/// The region a one-shot plays: from the attack to the cap.
+fn one_shot_region(samples: &[f32], rate: f32) -> Option<Region> {
+    let cap = (MAX_SECONDS * rate) as usize;
+    let start = attack_end(samples, rate);
+    let end = (start + cap).min(samples.len());
+    if end <= start {
+        return None;
+    }
+    Some(Region {
+        start: start as f32,
+        end: end as f32,
+        sustain: None,
+    })
 }
 
 /// The index at or after `index` where the signal crosses zero going up, or `None`.

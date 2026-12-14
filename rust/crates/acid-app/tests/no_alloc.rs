@@ -411,7 +411,7 @@ fn a_silent_zone_allocates_nothing() {
             key_low: 0,
             key_high: 127,
             level: 1.0,
-            looped: false,
+            region: acid_core::sampler::Region::whole(0),
         }],
         launch: acid_core::sampler::Tone::LAUNCH,
     }));
@@ -429,5 +429,56 @@ fn a_silent_zone_allocates_nothing() {
     assert_eq!(
         silent, 0,
         "a silent zone allocated {silent} times in the mix path"
+    );
+}
+
+/// A looped zone with the wrap crossfade running: the one genuinely new audio-path state this phase adds reads the same
+/// `Arc` the voice already holds, so 1,000 blocks spent across wraps and fades allocate nothing.
+#[test]
+fn a_looped_region_allocates_nothing() {
+    let mut rack = Rack::from_saved(&persist::SavedState::default());
+    let index = rack.add(DeviceKind::Sampler).expect("room for a sampler");
+    let sampler = Arc::clone(&rack.devices()[index].state);
+    let len = (RATE * 0.05) as usize;
+    let sample: Arc<[f32]> = (0..len)
+        .map(|i| (std::f32::consts::TAU * 220.0 * i as f32 / RATE).sin() * 0.5)
+        .collect::<Vec<_>>()
+        .into();
+    // A 480-sample loop with its start clear of zero so the fade is non-empty: its last quarter runs the crossfade, and
+    // every 2048-sample block crosses several wraps and fades.
+    let region = acid_core::sampler::Region {
+        start: 0.0,
+        end: len as f32,
+        sustain: Some(acid_core::sampler::Loop {
+            start: RATE * 0.01,
+            end: RATE * 0.02,
+        }),
+    };
+    sampler.set_patch(Arc::new(acid_core::sampler::Patch {
+        name: "LOOPED".to_string(),
+        zones: vec![acid_core::sampler::Zone {
+            sample,
+            root_hz: 220.0,
+            key_low: 0,
+            key_high: 127,
+            level: 1.0,
+            region,
+        }],
+        launch: acid_core::sampler::Tone::LAUNCH,
+    }));
+    sampler.notes.press(60);
+
+    let mut mixer = Mixer::new(RATE, 2, rack.bus(), false);
+    let mut mix = vec![0.0f32; 2_048];
+    let mut mix_r = vec![0.0f32; 2_048];
+    mixer.render(&mut mix, &mut mix_r); // warm-up: builds the slot and swaps the patch in
+    reset();
+    for _ in 0..1_000 {
+        mixer.render(&mut mix, &mut mix_r);
+    }
+    let looped = count();
+    assert_eq!(
+        looped, 0,
+        "a looped, crossfading voice allocated {looped} times in the mix path"
     );
 }

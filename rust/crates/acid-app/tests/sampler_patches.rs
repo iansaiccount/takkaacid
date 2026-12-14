@@ -239,13 +239,14 @@ fn every_zone_root_is_the_recordings_own_pitch() {
 
 #[test]
 fn a_looped_recording_can_wrap_without_a_click() {
-    // A bool carries no loop region, so a looped zone wraps the whole file: the seam is the last sample back to the
-    // first. "Both ends near zero" is too strict to be the test — at a kilohertz a wave moves a tenth of its own peak
-    // from one sample to the next — so the measure is the wave's own: each end must sit within one sample of where the
-    // other one leads, or every wrap of a held pad is a click.
+    // A factory zone's sustain loop covers the whole file, so the seam is the last sample back to the first. "Both ends
+    // near zero" is too strict to be the test — at a kilohertz a wave moves a tenth of its own peak from one sample to
+    // the next — so the measure is the wave's own: each end must sit within one sample of where the other one leads, or
+    // every wrap of a held pad is a click.
     for patch in &PATCHES {
-        for zone in patch.zones {
-            if !zone.looped {
+        let compiled = acid_app::sampler_patches::compile(patch, 48_000.0);
+        for (zone, compiled_zone) in patch.zones.iter().zip(&compiled.zones) {
+            if compiled_zone.region.sustain.is_none() {
                 continue;
             }
             let acid_app::sampler_patches::SampleSource::Bundled(name) = zone.sample;

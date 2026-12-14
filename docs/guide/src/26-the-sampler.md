@@ -159,9 +159,14 @@ so, and you can import it again if you wanted it elsewhere. A chord that *does* 
 rooted on that note: the root is the key that plays the file at the speed it was recorded at, and a patch rooted two
 octaves above its bass would drag every key below it down with it.
 
-**Some files loop and some play out.** A recording still sounding when it ends — a held pad, a bowed string — is cut at a
-zero crossing and blended into a loop, so a chord outlasts the file. One that has died away by its end — a pluck, a stab,
-a kick — plays out as recorded with a fade at the tail. The notice says which it decided when the file lands.
+**Some files loop and some play out.** A recording still sounding when it ends — a held pad, a bowed string — is given a
+sustain loop cut from one rising zero crossing to another, so a chord outlasts the file; one that has died away by its end —
+a pluck, a stab, a kick — plays out. The **whole recording** is kept in the patch's WAV, and the import records the region
+and loop it chose as numbers in the document, so the trim can be moved later (`### Trimming a zone`). A loop's seam is a
+10 ms crossfade at the wrap, applied where the playback wraps rather than baked into the file — so
+a loop point you move is still a wave. The notice says which it decided when the file lands.
+A loop that starts at the very first sample of the file has no material before it to blend into, so its start is the
+wave's own.
 
 The status line says what landed, in the same voice as the kit browser: `IMPORTED PIANO - 1 ZONES, ROOTED A3, LOOPED`, or
 `ADDED TO PIANO - 2 ZONES, ROOTED C4, ONE SHOT` when it joined a patch you already had. A file it could not read at all
@@ -176,6 +181,23 @@ missing file does not.
 
 `DELETE` on the card removes the patch you are hearing and takes it off the device that was playing it. It takes two
 clicks.
+
+### Trimming a zone
+
+A patch of your own has a `TRIM` row on its patch card, because its document is yours to change; a factory patch has none —
+it is code. `TRIM` opens the trim card for the zone `ZONE` names:
+
+- The wave is the **whole recording** in the file, drawn as a shape, not a picture.
+- Four handles mark the region's **start**, **end**, **sustain start** and **sustain end**; drag one, or select it and use
+  `-` / `+`, which step by one period of the note the file was measured at, and `SNAP`, which moves the selected handle to
+  the nearest rising zero crossing within a period.
+- `LOOP` turns the sustain loop on and off; turning it off and on again while the card stays open keeps the pair.
+- `RESET` restores the region the import recorded from the whole file, even after you closed the card.
+- `CLOSE` puts the card away; `Escape` and a click outside do the same.
+
+The change is the patch's: it is written into the document when a handle is released or a key is pressed, and the machine
+plays the new region on that gesture. It is not a change to the file: re-importing the same recording starts from the
+import's own region again and does not inherit a trim.
 
 Two limits worth knowing. A file longer than ten seconds is cut at ten when it is imported, and a recording whose
 fundamental is above about three kilohertz is measured an octave low — the notice names the note it heard, so a patch

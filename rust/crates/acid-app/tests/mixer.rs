@@ -3388,6 +3388,103 @@ fn a_user_patch_is_audible_the_block_it_is_picked() {
     );
 }
 
+/// A trim reaches the machine through the seam `main` calls: `patch_library::set_region` writes the document and answers
+/// the compiled patch, then that patch is published on the device's `SharedState` — the same order the import's
+/// `land_import` pins, so the machine plays the new region on the gesture that asked for it.
+#[test]
+fn a_trimmed_zone_reaches_the_machine() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let source = root.path().join("piano.wav");
+    let samples: Vec<f32> = (0..(RATE * 0.6) as usize)
+        .map(|i| 0.5 * (core::f32::consts::TAU * 220.0 * i as f32 / RATE).sin())
+        .collect();
+    std::fs::write(&source, acid_app::wav::encode(&samples, RATE)).expect("a wav the test wrote");
+    let imported = acid_app::patch_library::import_sample(
+        &source,
+        &patches,
+        RATE,
+        acid_core::sampler::Tone::LAUNCH,
+    )
+    .expect("an import");
+
+    let mut rack = Rack::from_saved(&persist::SavedState::default());
+    let index = rack.add(DeviceKind::Sampler).expect("a sampler fits");
+    let state = Arc::clone(&rack.devices()[index].state);
+    acid_app::sampler_patches::land_import(&state, &imported);
+    assert!(state.patch().is_some(), "the imported patch is playing");
+
+    let region = acid_core::sampler::Region {
+        start: 0.05 * RATE,
+        end: 0.4 * RATE,
+        sustain: None,
+    };
+    let answered = acid_app::patch_library::set_region(&patches, &imported.name, 0, region, RATE)
+        .expect("the trim writes");
+    state.set_patch(Arc::clone(&answered));
+
+    let published = state.patch().expect("the trimmed patch is published");
+    assert_eq!(
+        published.zones[0].region, region,
+        "the machine plays the new region on the trim's own frame"
+    );
+    assert!(
+        Arc::ptr_eq(&published, &answered),
+        "the answered patch is what was published, not a second compile"
+    );
+}
+
+/// The import notice's words are unchanged — `LOOPED` and `ONE SHOT` — and read from the zone's region, not a bool that
+/// could disagree with it.
+#[test]
+fn the_notice_still_says_looped_or_one_shot() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let held = root.path().join("held.wav");
+    let tone: Vec<f32> = (0..(RATE * 0.6) as usize)
+        .map(|i| 0.5 * (core::f32::consts::TAU * 220.0 * i as f32 / RATE).sin())
+        .collect();
+    std::fs::write(&held, acid_app::wav::encode(&tone, RATE)).expect("a wav the test wrote");
+    let imported = acid_app::patch_library::import_sample(
+        &held,
+        &patches,
+        RATE,
+        acid_core::sampler::Tone::LAUNCH,
+    )
+    .expect("a held tone imports");
+    let words = acid_app::patch_library::import_notice(&imported, false);
+    assert!(
+        words.contains("LOOPED"),
+        "a held tone's notice says LOOPED: {words}"
+    );
+    let added = acid_app::patch_library::import_notice(&imported, true);
+    assert!(
+        added.starts_with("ADDED TO"),
+        "into an existing patch: {added}"
+    );
+
+    let pluck: Vec<f32> = (0..(RATE * 0.4) as usize)
+        .map(|i| {
+            let t = i as f32 / RATE;
+            0.5 * (-8.0 * t).exp() * (core::f32::consts::TAU * 220.0 * t).sin()
+        })
+        .collect();
+    let pluck_path = root.path().join("pluck.wav");
+    std::fs::write(&pluck_path, acid_app::wav::encode(&pluck, RATE)).expect("a wav the test wrote");
+    let plucked = acid_app::patch_library::import_sample(
+        &pluck_path,
+        &patches,
+        RATE,
+        acid_core::sampler::Tone::LAUNCH,
+    )
+    .expect("a pluck imports");
+    let words = acid_app::patch_library::import_notice(&plucked, false);
+    assert!(
+        words.contains("ONE SHOT"),
+        "a decaying pluck's notice says ONE SHOT: {words}"
+    );
+}
+
 /// The rate-change path `main` runs for kits, for a sampler: the file is decoded again at the device's new rate, so the
 /// sample is twice as long in samples and the same pitch in time.
 #[test]

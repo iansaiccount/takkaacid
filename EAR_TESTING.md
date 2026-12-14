@@ -446,6 +446,15 @@ ears settle:
     import's attack trim is what removes it, so a file that opens on a click of silence is that trim failing rather than the
     encoder. Then hold a chord past the file's end: a compressed pad must loop exactly as its WAV does, because by the time
     the machine sees it the file *is* a WAV.
+15. **Does a loop point you moved still not click?** Import a held note, open `TRIM` on your patch, and move the loop start
+    or loop end with a drag, `-`/`+` or `SNAP` to a point the import did not choose. Hold a chord across the wrap twice:
+    the seam is a 10 ms crossfade at the wrap wherever the loop now is — unless its start is the file's very first sample,
+    which has nothing before it to blend into — so a tick once per cycle is the failure.
+16. **Can the attack and room tone come back?** Import a recording with a slow attack or some room tone in front of it,
+    then drag `start` back to the left of where the import put it. The whole recording is kept in the file, so the attack
+    and the room tone are still there to recover; silence or a click at the new start is the failure.
+17. **Does a shortened end or a toggled loop tick?** Drag `end` in to cut a held or plucked file early, and toggle `LOOP`
+    off on a held pad: the last 10 ms fades to zero at playback, so the note must stop cleanly rather than step.
 
 
 ## Adding or changing a take

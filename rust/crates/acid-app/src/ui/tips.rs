@@ -219,6 +219,13 @@ catalogue! {
     SamplerLfoRate => Tip { title: "LFO RATE", what: "How fast this LFO moves: a slow drift at the bottom of the travel, a shimmer at the top. It runs free, so a note never restarts it.", shortcut: None },
     SamplerLfoShape => Tip { title: "LFO SHAPE", what: "The shape this LFO sweeps: sine, triangle, square or saw. A click takes the next one.", shortcut: None },
     SamplerLfoDepth => Tip { title: "LFO DEPTH", what: "How far this LFO moves its destination. Each destination has its own idea of all the way: an octave either side of the pitch, four octaves of cut-off, half the level or hard left to hard right.", shortcut: None },
+    /// The trim card: its row on the patch card and every key on it.
+    SamplerTrim => Tip { title: "TRIM", what: "Opens the trim card for the zone the ZONE knob names: move where the sound starts and ends and where a held note loops, on a drawn wave.", shortcut: None },
+    TrimMinus => Tip { title: "TRIM -", what: "Moves the selected handle one period of the zone's own root backwards.", shortcut: None },
+    TrimPlus => Tip { title: "TRIM +", what: "Moves the selected handle one period of the zone's own root forwards.", shortcut: None },
+    TrimSnap => Tip { title: "SNAP", what: "Moves the selected handle to the nearest rising zero crossing within one period of the wave.", shortcut: None },
+    TrimLoop => Tip { title: "LOOP", what: "Turns the sustain loop on or off. Turning it on again while the card is open restores the pair it had.", shortcut: None },
+    TrimReset => Tip { title: "RESET", what: "Restores the region the import recorded for this whole file, discarding the trim.", shortcut: None },
 }
 
 impl Control {
