@@ -323,6 +323,10 @@ pub fn escape(panel: &mut PanelState, shared: &SharedState) -> bool {
     }
     // The patch card stands over the same band and was opened from a machine's heading: like the other two, one Escape puts it
     // away before the console it covers.
+    if panel.sampler_trim {
+        panel.close_trim_card();
+        return true;
+    }
     if panel.sampler_card {
         panel.sampler_card = false;
         return true;

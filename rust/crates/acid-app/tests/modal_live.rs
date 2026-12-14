@@ -7,6 +7,8 @@
 //! that walk it are what say a new card dims the face and closes from outside. A card added to the panel and not to that list is a
 //! card a player can be stuck behind.
 
+use std::sync::Arc;
+
 use acid_app::state::SharedState;
 use acid_app::ui::banks::Banks;
 use acid_app::ui::{PanelState, theme};
@@ -41,11 +43,34 @@ fn face_is_dimmed(output: &FullOutput) -> bool {
     })
 }
 
+/// A sampler with one zone playing, so the trim card has a patch and a wave to draw.
+fn sampler_shared() -> Arc<SharedState> {
+    let shared = SharedState::for_kind(acid_app::device::DeviceKind::Sampler);
+    let len = 4_800;
+    let sample: Arc<[f32]> = (0..len)
+        .map(|i| 0.5 * (core::f32::consts::TAU * 220.0 * i as f32 / 48_000.0).sin())
+        .collect::<Vec<_>>()
+        .into();
+    shared.set_patch(Arc::new(acid_core::sampler::Patch {
+        name: "MY PIANO".to_string(),
+        zones: vec![acid_core::sampler::Zone {
+            sample,
+            root_hz: 220.0,
+            key_low: 0,
+            key_high: 127,
+            level: 1.0,
+            region: acid_core::sampler::Region::whole(len),
+        }],
+        launch: acid_core::sampler::Tone::LAUNCH,
+    }));
+    shared
+}
+
 /// One panel per card, each open, each built from `PanelState` alone so the test needs no window.
 ///
 /// Every card, not the three there used to be: the kit browser is panel-sized and opaque, so a missing entry here is a card a
 /// player can be stuck behind.
-fn every_open_card() -> [(&'static str, PanelState); 8] {
+fn every_open_card() -> [(&'static str, PanelState); 9] {
     let with_cell = || {
         let mut panel = PanelState::default();
         panel.strip.cells = vec![acid_app::ui::strip::StripCell {
@@ -64,6 +89,10 @@ fn every_open_card() -> [(&'static str, PanelState); 8] {
     device.device_card.open = Some(0);
     let mut kits = with_cell();
     kits.kits.open = true;
+    let trim = PanelState {
+        sampler_trim: true,
+        ..PanelState::default()
+    };
     [
         (
             "help",
@@ -109,13 +138,14 @@ fn every_open_card() -> [(&'static str, PanelState); 8] {
                 ..PanelState::default()
             },
         ),
+        ("trim", trim),
     ]
 }
 
 #[test]
 fn every_card_dims_the_face_behind_it() {
     let ctx = Context::default();
-    let shared = SharedState::new();
+    let shared = sampler_shared();
     for (name, mut panel) in every_open_card() {
         // Every panel in this sweep must also answer "a card is up", because that is what the three step writers ask before
         // they change something a card hides: a card added to this list alone would re-open the class that gate closes.
@@ -149,7 +179,7 @@ fn every_card_dismisses_on_a_click_outside_the_panel() {
     let at = Pos2::new(4.0, 4.0);
     for (name, mut panel) in every_open_card() {
         let ctx = Context::default();
-        let shared = SharedState::new();
+        let shared = sampler_shared();
         click(&ctx, &mut panel, &shared, at);
         // Every card asks for its own dismissal in its own way: three are panel state and close here, the kit browser goes
         // through `kits::close`, and the device card asks `main` — the card is a reading of the rack, so the rack is what
@@ -163,6 +193,7 @@ fn every_card_dismisses_on_a_click_outside_the_panel() {
             "picker" => panel.device_picker.open,
             "effect picker" => panel.effect_picker.is_some(),
             "sidechain" => panel.sidechain_picker.is_some(),
+            "trim" => panel.sampler_trim,
             other => panic!("{other} is not a card this test knows"),
         };
         assert!(

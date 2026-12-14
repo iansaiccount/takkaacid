@@ -569,9 +569,7 @@ fn shape(samples: &[f32], rate: f32, root_hz: f32) -> Option<(Vec<f32>, Region)>
     if whole_len == 0 {
         return None;
     }
-    let region = loop_region(samples, rate, root_hz)
-        .or_else(|| one_shot_region(samples, rate))?
-        .clamped(whole_len);
+    let region = imported_region_of(samples, rate, root_hz)?;
     let mut whole: Vec<f32> = samples[..whole_len].to_vec();
     let peak = whole
         .iter()
@@ -583,6 +581,24 @@ fn shape(samples: &[f32], rate: f32, root_hz: f32) -> Option<(Vec<f32>, Region)>
         *value *= PEAK / peak;
     }
     Some((whole, region))
+}
+
+/// The region an import records for this recording: the old loop cut for a held recording, or the one-shot attack trim.
+///
+/// Public so the trim card's `RESET` can restore the region the import would have recorded from the whole file.
+pub fn imported_region(samples: &[f32], rate: f32, root_hz: f32) -> Region {
+    let whole_len = samples.len().min((MAX_SECONDS * rate) as usize);
+    imported_region_of(samples, rate, root_hz).unwrap_or_else(|| Region::whole(whole_len))
+}
+
+fn imported_region_of(samples: &[f32], rate: f32, root_hz: f32) -> Option<Region> {
+    let whole_len = samples.len().min((MAX_SECONDS * rate) as usize);
+    if whole_len == 0 {
+        return None;
+    }
+    loop_region(samples, rate, root_hz)
+        .or_else(|| one_shot_region(samples, rate))
+        .map(|region| region.clamped(whole_len))
 }
 
 /// The region a held recording loops: past the room tone and the attack, to a rising crossing within the cap.

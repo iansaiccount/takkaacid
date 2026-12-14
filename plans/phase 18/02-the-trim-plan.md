@@ -512,6 +512,27 @@ fn the_trim_card_fits_the_smallest_window() {
   `Request` as an `Eq` bound needs a custom comparison. `import_notice` moved the notice formatting from `main` into
   `patch_library` so the test pins the words the player actually sees; cost if wrong a second place describes the import
   notice.
+- **Task 6 — the trim card.** `Handle { Start, End, SustainStart, SustainEnd }` and `TrimKey` are catalogues with derived
+  `index()`, full matches and tips; every handle interaction uses `Id::unique(("trim-handle", Handle::index()))`. `TRIM` is
+  a patch-card row only for the player's own patch and opens the trim card; the card is a shielded modal in the modal sweep.
+  It draws the wave as one min/max `Shape::line_segment` per design-pixel column, four vertical handles with an 8 design-px
+  grab zone (floored at 6 screen px), the three-part readout with the selected handle lit, and the six keys
+  `-`/`+`/`SNAP`/`LOOP`/`RESET`/`CLOSE` with hover tips. Drags preview and commit once on `drag_stopped()`; keys commit on
+  the press; the preview is kept until the published patch matches it. `-`/`+` step by `rate / root_hz`, `SNAP` takes the
+  nearest rising crossing within one period, `LOOP` remembers its pair in `PanelState` across an off/on, `RESET`
+  recomputes `patch_library::imported_region` from the whole file. New tests in `tests/sampler_live.rs`:
+  `the_patch_card_offers_trim_for_your_own_patch`, `a_factory_patch_has_no_trim_row`,
+  `dragging_the_start_handle_moves_the_start`, `the_period_keys_move_by_one_period`,
+  `snap_moves_a_loop_handle_to_a_rising_crossing`, `loop_toggles_without_losing_the_pair`,
+  `dragging_commits_once_and_not_once_a_frame`, `the_trim_card_fits_the_smallest_window`, and
+  `reset_restores_the_region_the_import_recorded`; `tests/modal_live.rs`'s sweep now has nine cards including trim. Gates
+  green. **Measured at the smallest window (`DESIGN_SIZE * 0.65`):** panel 637 × 435.5, card 293 × 338, wave 277.4 wide,
+  **427 design-pixel columns**, **6.0 screen-px grab width** (8 × 0.65 = 5.2 floored at 6). Rulings: `RESET` recomputes the
+  import region from the whole recording through the same arithmetic the import uses, so it survives `CLOSE` (and a
+  relaunch) without a second document field; cost if wrong a phase-16 file whose bytes were already shaped resets to the
+  region a phase-18 import would cut from it. `CardAnswer` drops `Eq` for `Region`'s `f32`. `trim_card` also refuses a
+  factory patch if it is somehow open; the player has no door to one. `LOOP`'s remembered pair lives only in `PanelState`
+  while the card is open, so the guide must not promise it across a close.
 - **Rulings carried in from the design:** all three sections on a card with a drawn wave (the player's call); your own
   patches only; the import keeps the whole recording and records the region it used to bake; the seam is a 10 ms crossfade at
   the wrap, which is also the end fade.
