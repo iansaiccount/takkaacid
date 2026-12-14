@@ -678,6 +678,95 @@ impl TakkaApp {
     }
 
     /// The kits: decoded at the rate the device plays, re-decoded when that rate changes, and filled for a machine that has none.
+    /// The `rfd` dialog for a WAV, and then the import. `into` is the patch a file is added to; `None` starts a new one.
+    ///
+    /// The dialog blocks and belongs here; the work is `patch_library`'s, a plain path function a test can call without a
+    /// display. A file lands **and becomes what the machine plays** — the name goes into `want_patch`, which
+    /// `fill_if_silent` resolves on the next frame that knows the rate.
+    fn import_a_wav(&mut self, into: Option<&str>) {
+        let Some(rate) = self.sample_rate() else {
+            self.notice("the stream is not open yet".to_string());
+            return;
+        };
+        if let Some(name) = into
+            && acid_app::sampler_patches::ships(name)
+        {
+            self.notice(format!("{name} is not a patch you can add to"));
+            return;
+        }
+        let Some(path) = rfd::FileDialog::new()
+            .add_filter("WAV", &["wav", "WAV"])
+            .set_title("Bring a sample in")
+            .pick_file()
+        else {
+            return;
+        };
+        let dir = persist::patches_dir();
+        let done = match into {
+            None => acid_app::patch_library::import_sample(
+                &path,
+                &dir,
+                rate,
+                acid_core::sampler::Tone::LAUNCH,
+            ),
+            Some(name) => acid_app::patch_library::add_zone(&path, &dir, name, rate),
+        };
+        match done {
+            Ok(done) => {
+                let zones = done.patch.zones.len();
+                let root = done
+                    .root_hz
+                    .map(acid_app::pitch::note_name)
+                    .unwrap_or_else(|| "C3".to_string());
+                let tail = if done.looped { "LOOPED" } else { "ONE SHOT" };
+                let words = format!(
+                    "{} {} - {zones} ZONES, ROOTED {root}, {tail}",
+                    if into.is_some() {
+                        "ADDED TO"
+                    } else {
+                        "IMPORTED"
+                    },
+                    done.name
+                );
+                // The patch the import hands back is the one to play, from this frame: `ADD A ZONE` keeps the name, and the
+                // frame that resolves names would see the name it already has.
+                acid_app::sampler_patches::land_import(&self.rack.device().state, &done);
+                self.panel.dirty = true;
+                self.panel.sampler_refresh = true;
+                self.notice(words);
+            }
+            // The file's own name, in the kit browser's voice: the reason alone ("is not a WAV file this build can read") is a
+            // sentence with no subject, and a player who dropped two files needs to know which one was refused.
+            Err(error) => {
+                let file = path
+                    .file_name()
+                    .map(|name| name.to_string_lossy().into_owned())
+                    .unwrap_or_else(|| path.display().to_string());
+                self.notice(format!("could not import {file}: {error}"))
+            }
+        }
+    }
+
+    /// Remove one of the player's patches, and take it off any device that was playing it.
+    ///
+    /// A device left holding the name would keep the sound until its next pick while its document named a folder that is
+    /// gone — so the name is cleared, and `fill_if_silent` lands it on the first patch the way a fresh device arrives.
+    fn delete_a_patch(&mut self, name: &str) {
+        match acid_app::patch_library::delete_patch(&persist::patches_dir(), name) {
+            Ok(()) => {
+                for device in self.rack.devices() {
+                    if device.state.want_patch().as_deref() == Some(name) {
+                        device.state.set_want_patch(None);
+                    }
+                }
+                self.panel.dirty = true;
+                self.panel.sampler_refresh = true;
+                self.notice(format!("deleted {name}"));
+            }
+            Err(error) => self.notice(format!("could not delete {name}: {error}")),
+        }
+    }
+
     fn service_kits(&mut self) {
         // The kit's samples are resampled to the rate the running device plays at, and never to a default: a kit decoded at
         // the wrong rate plays every voice at the wrong pitch, and nothing in the face would say why. So the kit loads the
@@ -712,21 +801,14 @@ impl TakkaApp {
                     // And a rate change re-decodes every sampler's patch for the same reason: a sample at the old rate plays
                     // at the wrong pitch. The **reload** seam, not the load one: the six tone knobs are the player's, and a
                     // device change must not move them.
-                    let patches: Vec<(usize, &'static str)> = self
-                        .rack
-                        .devices()
-                        .iter()
-                        .enumerate()
-                        .filter(|(_, device)| device.kind().has_patch())
-                        .filter_map(|(index, device)| {
-                            device.state.patch().map(|patch| (index, patch.name))
-                        })
-                        .collect();
-                    for (index, name) in patches {
-                        if let Some(patch) = acid_app::sampler_patches::named(name, rate) {
-                            self.rack.devices()[index].state.set_patch(patch);
-                        }
-                    }
+                    // And a rate change re-decodes every sampler's patch for the same reason, through the one lookup so a
+                    // player's folder is re-read too. The **reload** seam, not the load one: the six tone knobs are the
+                    // player's, and a device change must not move them.
+                    acid_app::sampler_patches::republish_samplers(
+                        &self.rack,
+                        rate,
+                        &acid_app::persist::patches_dir(),
+                    );
                 }
                 Some(_) => {}
             }
@@ -735,9 +817,23 @@ impl TakkaApp {
             // frame this runs: a device the player has just added is device 2 or later, and nothing else ever loads its kit.
             // A sampler is the same shape with a patch in place of a kit: it opens on silence because a state cannot decode
             // one either, and this is the half that makes it audible.
+            let patch_dir = acid_app::persist::patches_dir();
+            let mut said: Option<String> = None;
             for device in self.rack.devices() {
                 acid_app::kits::fill_if_silent(&device.state, rate);
-                acid_app::sampler_patches::fill_if_silent(&device.state, rate);
+                let mut problems = Vec::new();
+                acid_app::sampler_patches::fill_if_silent(
+                    &device.state,
+                    rate,
+                    &patch_dir,
+                    &mut problems,
+                );
+                if let Some((source, error)) = problems.first() {
+                    said = Some(format!("{source} {error}"));
+                }
+            }
+            if let Some(words) = said {
+                self.panel.notice = Some((words, std::time::Instant::now()));
             }
         }
         // The kits on offer, read when they are needed: on the first frame — the copy a factory edit makes has to know which
@@ -745,6 +841,13 @@ impl TakkaApp {
         if self.panel.kits.refresh {
             self.panel.kits.refresh = false;
             self.panel.kits.names = persist::kit_names(&persist::kits_dir());
+        }
+        // The patch card's own names, read for the same reason and at the same moments: when the card opens, and after
+        // anything that changes the folder.
+        if self.panel.sampler_refresh {
+            self.panel.sampler_refresh = false;
+            self.panel.sampler_patches =
+                acid_app::patch_library::list_patches(&persist::patches_dir());
         }
     }
 
@@ -1171,16 +1274,50 @@ impl TakkaApp {
                     self.rack.set_inputs(index, inputs);
                 }
             }
+
             // A colour is the panel's business alone: nothing on the bus carries it, so nothing is published.
             device::Request::SetScheme(index, scheme) => self.rack.set_scheme(index, scheme),
-            // A pick is a sound, so its six launch positions land now — a launch needs no rate. The samples do, and the
-            // frame that knows it resolves the name this leaves behind (`sampler_patches::fill_if_silent`), so a pick made
-            // before the stream opens is not lost.
+            // A pick is a sound: its six launch positions land now, and its samples land with them when the rate is known.
+            // A **user** patch's positions live in its document, so the one lookup answers a factory name and a folder alike
+            // — and `adopt_patch` seeds the tone *and* publishes, which leaves the frame after it nothing to resolve.
+            // An import is a dialog and then a file operation, and the delete is a folder: both are `main`'s, because a
+            // dialog blocks and the patch folder belongs to `persist`.
+            device::Request::NewPatchFromWav => self.import_a_wav(None),
+            device::Request::AddZoneToPatch => {
+                let playing = self
+                    .rack
+                    .device()
+                    .state
+                    .patch()
+                    .map(|patch| patch.name.clone());
+                self.import_a_wav(playing.as_deref());
+            }
+            device::Request::DeletePatch(name) => self.delete_a_patch(&name),
             device::Request::SetPatch(name) => {
                 let state = self.rack.device().state.clone();
                 state.set_want_patch(Some(name.clone()));
-                if let Some(launch) = acid_app::sampler_patches::launch(&name) {
-                    state.seed_tone(launch);
+                match self.kit_rate {
+                    Some(rate) => {
+                        let mut problems = Vec::new();
+                        if let Some(patch) = acid_app::patch_library::resolve(
+                            &name,
+                            rate,
+                            &acid_app::persist::patches_dir(),
+                            &mut problems,
+                        ) {
+                            state.adopt_patch(patch);
+                        }
+                        if let Some((source, error)) = problems.first() {
+                            self.notice(format!("{source} {error}"));
+                        }
+                    }
+                    // A factory launch needs no rate, so a pick made before the stream opens still moves the knobs; its
+                    // samples follow through `fill_if_silent`, which is where a name no rate has reached lands.
+                    None => {
+                        if let Some(launch) = acid_app::sampler_patches::launch(&name) {
+                            state.seed_tone(launch);
+                        }
+                    }
                 }
                 self.panel.dirty = true;
             }

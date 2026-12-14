@@ -149,20 +149,23 @@ fn the_patch_heading_opens_the_list_and_a_row_asks_for_it() {
     // last rows under the window.
     let panel_rect = acid_app::ui::layout::layout(screen()).panel;
     let rows = sampler_panel::card_rows(sampler_panel::card_rect(panel_rect, s), s);
-    for row in &rows.patches {
+    for row in &rows.rows {
         assert!(
             panel_rect.contains_rect(*row),
             "every row of the card is on the panel, or it cannot be clicked: {row:?} in {panel_rect:?}"
         );
     }
-    assert_eq!(
-        rows.patches.len(),
-        acid_app::sampler_patches::PATCHES.len(),
-        "a row per patch in the table"
+    // The card shows a **window** of the list, so what a test can hold is the window's size: a card that fits fewer than
+    // ten rows cannot reach the sixteen a player picks between without a scroll they cannot see.
+    assert!(
+        rows.visible() >= 10,
+        "the card shows only {} rows",
+        rows.visible()
     );
 
     // A row is the answer, and it is a request: compiling a patch needs the sample rate, which this panel never sees.
-    click(&ctx, &mut panel, &shared, rows.patches[0].center());
+    // Row 0 is the import door — the player has no patches of their own — so row 1 is the first of the sixteen.
+    click(&ctx, &mut panel, &shared, rows.rows[1].center());
     assert_eq!(
         panel.device_request,
         Some(Request::SetPatch(
@@ -171,6 +174,44 @@ fn the_patch_heading_opens_the_list_and_a_row_asks_for_it() {
         "a row asks the rack for that patch"
     );
     assert!(!panel.sampler_card, "and the card goes with its answer");
+}
+
+/// A zone whose file has gone is silence in the mix and one notice on the status line — so the heading keeps the count, because
+/// a notice clears in three seconds and a hole in a patch does not.
+#[test]
+fn the_heading_counts_the_zones_with_no_sound() {
+    let (mut panel, shared) = a_sampler();
+    let ctx = Context::default();
+    run(&ctx, &mut panel, &shared);
+    let painted = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    assert!(
+        !painted_text(&painted)
+            .iter()
+            .any(|text| text.contains("MISSING")),
+        "a patch whose files are all there says nothing about missing ones"
+    );
+
+    // An empty sample *is* the missing zone: `patch_library::build_zones` publishes one for a file it could not read.
+    shared.set_patch(Arc::new(acid_core::sampler::Patch {
+        name: "MY PIANO".to_string(),
+        zones: vec![acid_core::sampler::Zone {
+            sample: Arc::from(Vec::new()),
+            root_hz: 220.0,
+            key_low: 0,
+            key_high: 127,
+            level: 1.0,
+            looped: false,
+        }],
+        launch: acid_core::sampler::Tone::LAUNCH,
+    }));
+    let painted = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    let text = painted_text(&painted);
+    assert!(
+        // The cell is a ninth of the band, so `text::fit` cuts the word: what has to be there is the count, and the ellipsis
+        // says the rest was cut, which is the one place this book allows that mark.
+        text.iter().any(|line| line.starts_with("MY PIANO (1")),
+        "the heading counts the hole: {text:?}"
+    );
 }
 
 /// The pick's own half, tested where it lives: `main` is what turns a `SetPatch` into these two calls, and neither needs a
@@ -278,10 +319,14 @@ fn the_sampler_face_fits_the_smallest_window() {
     );
     // And every row with it: a card that fits while its sixteenth row hangs off the bottom is a patch nobody can pick.
     let rows = sampler_panel::card_rows(card, s);
-    assert_eq!(rows.patches.len(), acid_app::sampler_patches::PATCHES.len());
-    for (index, row) in rows.patches.iter().enumerate() {
+    assert!(
+        rows.visible() >= 10,
+        "the smallest card shows {} rows",
+        rows.visible()
+    );
+    for (index, row) in rows.all().enumerate() {
         assert!(
-            l.panel.contains_rect(*row),
+            l.panel.contains_rect(row),
             "patch row {index} escapes the panel at 0.65x: {row:?} in {:?}",
             l.panel
         );
@@ -475,6 +520,166 @@ fn a_303s_reserved_row_paints_nothing() {
         assert!(
             !rect.intersects(band),
             "the 303's reserved row paints {text:?} at {rect:?} — it is not empty"
+        );
+    }
+}
+
+/// A sampler playing one of the player's own patches, with the card open and `names` in the library — the state every
+/// test below starts from.
+fn a_card_with(shared: &Arc<SharedState>, names: &[&str]) -> PanelState {
+    let (mut panel, _) = a_sampler();
+    panel.sampler_patches = names.iter().map(|name| (*name).to_string()).collect();
+    panel.sampler_card = true;
+    let patch = Arc::new(acid_core::sampler::Patch {
+        name: "MY PIANO".to_string(),
+        zones: Vec::new(),
+        launch: acid_core::sampler::Tone::LAUNCH,
+    });
+    shared.set_patch(patch);
+    panel
+}
+
+/// The player's own patches sit **above** the sixteen, and the card says so: row 0 is theirs, and clicking it asks for it.
+#[test]
+fn the_card_lists_your_patches_above_the_factory_ones() {
+    let shared = SharedState::for_kind(DeviceKind::Sampler);
+    let shared = Arc::new(shared);
+    let mut panel = a_card_with(&shared, &["MY PIANO"]);
+    let ctx = Context::default();
+    let frame = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    let text = painted_text(&frame);
+    assert!(
+        text.iter().any(|line| line.contains("MY PIANO")),
+        "{text:?}"
+    );
+    assert!(
+        text.iter().any(|line| line.contains("SAMPLER INIT")),
+        "the sixteen are still there, under the player's: {text:?}"
+    );
+
+    let s = scale(screen());
+    let rows = sampler_panel::card_rows(sampler_panel::card_rect(layout(screen()).panel, s), s);
+    click(&ctx, &mut panel, &shared, rows.rows[0].center());
+    assert_eq!(
+        panel.device_request,
+        Some(Request::SetPatch("MY PIANO".to_string())),
+        "the first row is the player's own patch"
+    );
+}
+
+/// The import door is a row, and clicking it asks `main` for a dialog — nothing is imported by the face.
+#[test]
+fn the_new_patch_row_asks_for_a_dialog() {
+    let shared = SharedState::for_kind(DeviceKind::Sampler);
+    let shared = Arc::new(shared);
+    let mut panel = a_card_with(&shared, &[]);
+    let ctx = Context::default();
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    let s = scale(screen());
+    let rows = sampler_panel::card_rows(sampler_panel::card_rect(layout(screen()).panel, s), s);
+    click(&ctx, &mut panel, &shared, rows.rows[0].center());
+    assert_eq!(panel.device_request, Some(Request::NewPatchFromWav));
+}
+
+/// `ADD A ZONE` is only drawn for a patch the player brought in: a factory patch is code, and nothing can be added to it.
+#[test]
+fn the_add_zone_row_appears_only_for_a_user_patch() {
+    let ctx = Context::default();
+    // A user patch: the row is there.
+    let shared = Arc::new(SharedState::for_kind(DeviceKind::Sampler));
+    let mut panel = a_card_with(&shared, &["MY PIANO"]);
+    let frame = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    let text = painted_text(&frame);
+    assert!(
+        text.iter().any(|line| line.contains("ADD A ZONE")),
+        "a patch of the player's can take another file: {text:?}"
+    );
+
+    // A factory patch: it is not.
+    let shared = Arc::new(SharedState::for_kind(DeviceKind::Sampler));
+    let mut panel = a_card_with(&shared, &["MY PIANO"]);
+    shared.set_patch(acid_app::sampler_patches::first_patch(48_000.0));
+    let frame = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    let text = painted_text(&frame);
+    assert!(
+        !text.iter().any(|line| line.contains("ADD A ZONE")),
+        "a factory patch is code and takes no zone: {text:?}"
+    );
+}
+
+/// `DELETE` takes two clicks, and the second one asks the rack to remove the patch that is playing.
+#[test]
+fn deleting_a_patch_takes_two_clicks() {
+    let shared = Arc::new(SharedState::for_kind(DeviceKind::Sampler));
+    let mut panel = a_card_with(&shared, &["MY PIANO"]);
+    let ctx = Context::default();
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    let s = scale(screen());
+    let rows = sampler_panel::card_rows(sampler_panel::card_rect(layout(screen()).panel, s), s);
+
+    click(&ctx, &mut panel, &shared, rows.delete.center());
+    assert_eq!(
+        panel.device_request, None,
+        "the first click only arms the key"
+    );
+    assert!(panel.sampler_delete_armed, "and the key says it is armed");
+    assert!(panel.sampler_card, "the card is still up to be answered");
+
+    click(&ctx, &mut panel, &shared, rows.delete.center());
+    assert_eq!(
+        panel.device_request,
+        Some(Request::DeletePatch("MY PIANO".to_string())),
+        "the second click asks for the delete"
+    );
+    assert!(!panel.sampler_card, "and the card goes with its answer");
+}
+
+/// Eight patches of the player's at the smallest window: the card is inside the panel and its rows do not overlap.
+#[test]
+fn the_card_fits_the_smallest_window_with_your_patches() {
+    let window = eframe::egui::Rect::from_min_size(
+        eframe::egui::Pos2::ZERO,
+        acid_app::ui::theme::DESIGN_SIZE * 0.65,
+    );
+    let l = layout(window);
+    let s = scale(window);
+    let card = sampler_panel::card_rect(l.panel, s);
+    assert!(
+        l.panel.contains_rect(card),
+        "the card fits the panel at 0.65x: {card:?} in {:?}",
+        l.panel
+    );
+    let rows = sampler_panel::card_rows(card, s);
+    let mut seen: Vec<eframe::egui::Rect> = Vec::new();
+    for rect in rows.all() {
+        assert!(
+            l.panel.contains_rect(rect),
+            "a card rect escapes the panel at 0.65x: {rect:?}"
+        );
+        for other in &seen {
+            assert!(
+                !other.intersects(rect),
+                "two card rects overlap at 0.65x: {rect:?} over {other:?}"
+            );
+        }
+        seen.push(rect);
+    }
+
+    // And with eight of the player's patches the card is still a card: the window is bounded and the list scrolls.
+    let shared = Arc::new(SharedState::for_kind(DeviceKind::Sampler));
+    let mut panel = a_card_with(
+        &shared,
+        &[
+            "ONE TWO", "THREE", "FOUR", "FIVE", "SIX", "SEVEN", "EIGHT", "NINE",
+        ],
+    );
+    let ctx = Context::default();
+    let frame = run_frame(&ctx, window, &mut panel, &shared, vec![]);
+    let painted = painted_text_rects(&frame);
+    for (rect, text) in painted {
+        assert!(
+            l.panel.contains_rect(rect),
+            "the card paints {text:?} outside the panel at 0.65x: {rect:?}"
         );
     }
 }

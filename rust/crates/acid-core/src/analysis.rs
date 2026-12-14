@@ -20,7 +20,11 @@ pub fn rms(buf: &[f32]) -> f32 {
 /// Fundamental frequency by normalised autocorrelation.
 ///
 /// Waveform-agnostic on purpose: a zero-crossing counter reports half the true pitch for a sawtooth.
-/// Searches lags for `40..=2000 Hz`, picks the strongest correlation, then refines it parabolically.
+/// Searches lags for `25..=5000 Hz`, picks the strongest correlation, then refines it parabolically. Both ends were
+/// widened by the sampler's own pool, which is the corpus that found them: its lowest recording is a 32.23 Hz FM piano
+/// bass and its highest a marimba bar at 2091.80 Hz, and at `40..=2000 Hz` neither could be measured — the low one sat
+/// outside the search, and near 2 kHz the sub-octave guard's "search only after the correlation first goes negative"
+/// began too late for a note whose period is under two of those lags, answering an octave low at 1760 Hz.
 /// Returns `0.0` for silence, DC, or a buffer shorter than 1024 samples.
 pub fn dominant_hz(buf: &[f32], sample_rate: f32) -> f32 {
     if buf.len() < 1024 || sample_rate <= 0.0 {
@@ -32,8 +36,8 @@ pub fn dominant_hz(buf: &[f32], sample_rate: f32) -> f32 {
     let mean = window.iter().sum::<f32>() / n as f32;
     let ac: Vec<f32> = window.iter().map(|s| s - mean).collect();
 
-    let min_lag = (sample_rate / 2000.0).max(1.0) as usize;
-    let max_lag = ((sample_rate / 40.0) as usize).min(n / 2);
+    let min_lag = (sample_rate / 5000.0).max(1.0) as usize;
+    let max_lag = ((sample_rate / 25.0) as usize).min(n / 2);
     if max_lag <= min_lag + 2 {
         return 0.0;
     }
@@ -171,6 +175,17 @@ mod tests {
     fn dominant_hz_finds_a_sine() {
         let sr = 48_000.0;
         for hz in [55.0, 110.0, 440.0, 880.0] {
+            let got = dominant_hz(&sine(hz, sr, 16_384), sr);
+            assert!((got - hz).abs() < hz * 0.01, "expected {hz}, got {got}");
+        }
+    }
+
+    #[test]
+    fn dominant_hz_finds_a_note_above_two_kilohertz() {
+        // A pool recording sits at 2091.80 Hz, and a sampler that cannot measure its own top register cannot root it.
+        let sr = 48_000.0;
+        // The pool's own top register is 2091.80 Hz; 4186 Hz is deliberately not here — see `dominant_hz`'s ceiling.
+        for hz in [1046.5, 2091.8] {
             let got = dominant_hz(&sine(hz, sr, 16_384), sr);
             assert!((got - hz).abs() < hz * 0.01, "expected {hz}, got {got}");
         }

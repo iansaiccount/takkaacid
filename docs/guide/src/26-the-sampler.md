@@ -16,11 +16,12 @@ whose key falls in a zone plays that recording at the right speed.
 holds more than one voice too. The eleventh note takes the voice that is quietest, and the oldest if they tie — so a held pad cannot
 steal the note under a finger before it fades. The MIDI thread and the bar both feed the same pool.
 
+
 ## The patch box
 
 Sixteen patches ship, and the name of the one playing is printed where the 303 keeps its `OCT -` cell. Click it and the patch card
-opens: a row for each of the sixteen, with the playing one lit, exactly as an effect's heading opens its picker
-([`25-the-effects`](25-the-effects.md) is that card).
+opens: your own first, under `NEW PATCH FROM A WAV`, then a row for each of the sixteen, with the playing one lit — exactly as an
+effect's heading opens its picker ([`25-the-effects`](25-the-effects.md) is that card). Your own patches are the section below.
 
 A click on a row chooses that patch. Choosing one does two things — it maps the keyboard onto the new patch's zones, **and** it hands
 the six tone dials the positions the patch launches with, because a patch is a sound and not only a set of recordings. It leaves
@@ -134,3 +135,43 @@ tune in every key it answers, which is why the app's own tests re-measure every 
 `rust/crates/acid-app/kits/CREDITS.md` in the repository names every file, the recording it is, its source page and the licence, and
 `refresh.py` beside it is the script that fetched and shaped them — so a credit and the bytes cannot disagree. Nothing here is merely
 "royalty-free": a bundled sample is redistributed inside the app, which is a different right.
+
+## Your own samples
+
+The sixteen are the box it arrives with. `NEW PATCH FROM A WAV` on the patch card puts your own recordings in it: each
+import becomes a patch named after the file, and an import onto one of yours adds another note to the same patch — a
+multisample, so a piano you recorded at three octaves plays in tune across the keyboard instead of stretching one file.
+A factory patch cannot take a zone: the sixteen are part of the app.
+
+![The patch card with one of your own patches in it](img/sampler-card.png)
+
+**You do not set the key ranges.** You give it files, and it puts each one on the note it is actually sounding — it
+measures the recording rather than reading the file's name — and then splits the keyboard between neighbouring notes at
+the point halfway between them in pitch. Import a note at A2, another at A3 and another at A4, and you have a three-note
+map with no gaps: every key plays something, and the boundaries sit where the two nearest roots are equally far apart. A
+file it cannot hear a pitch in — a drum, a noise sweep, a chord with no one note under it — lands on middle C and says
+so, and you can import it again if you wanted it elsewhere. A chord that *does* have a bass note under its louder ones is
+rooted on that note: the root is the key that plays the file at the speed it was recorded at, and a patch rooted two
+octaves above its bass would drag every key below it down with it.
+
+**Some files loop and some play out.** A recording still sounding when it ends — a held pad, a bowed string — is cut at a
+zero crossing and blended into a loop, so a chord outlasts the file. One that has died away by its end — a pluck, a stab,
+a kick — plays out as recorded with a fade at the tail. The notice says which it decided when the file lands.
+
+The status line says what landed, in the same voice as the kit browser: `IMPORTED PIANO - 1 ZONES, ROOTED A3, LOOPED`, or
+`ADDED TO PIANO - 2 ZONES, ROOTED C4, ONE SHOT` when it joined a patch you already had. A file it could not read at all
+names itself and says why: `could not import PIANO.WAV: is not a WAV file this build can read`.
+
+Your patches live in `<data>/patches/`, one folder each beside your kits: a small document and its WAVs. The session file
+holds the patch's **name** and nothing else, exactly as it holds a kit's — so a song and its patches travel together when
+you copy the folder. If a folder goes, the machine **keeps the silence rather than substituting a sound**, says so on the
+status line, and keeps the name, so putting the folder back brings the patch back. The heading keeps that count as well —
+`MY PIANO (1 MISSING)` — for as long as the hole is there, because the notice clears in three seconds and a patch with a
+missing file does not.
+
+`DELETE` on the card removes the patch you are hearing and takes it off the device that was playing it. It takes two
+clicks.
+
+Two limits worth knowing. A file longer than ten seconds is cut at ten when it is imported, and a recording whose
+fundamental is above about three kilohertz is measured an octave low — the notice names the note it heard, so a patch
+that plays a twelfth out is one that was measured above the app's reach.

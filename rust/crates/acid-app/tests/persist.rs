@@ -515,14 +515,14 @@ fn a_saved_file_names_its_version_and_an_old_one_upgrades_to_it() {
 /// an accidental bump fail the suite instead of passing every test that compares a file against `SAVE_VERSION` itself.
 /// (Nothing in this build yet refuses a *newer* version — see the wishlist — so the number is a promise, not a guard.)
 #[test]
-fn the_save_version_is_pinned_at_twenty_one() {
-    assert_eq!(SAVE_VERSION, 21, "a bump is a migration, not an edit");
+fn the_save_version_is_pinned_at_twenty_two() {
+    assert_eq!(SAVE_VERSION, 22, "a bump is a migration, not an edit");
 
     let dir = tempfile::tempdir().unwrap();
     save(dir.path(), &SavedState::default()).unwrap();
     let text = std::fs::read_to_string(dir.path().join("state.json")).unwrap();
     assert!(
-        text.contains("\"version\": 21"),
+        text.contains("\"version\": 22"),
         "the document names the version it was written in"
     );
     // `devices` is appended after every field a version-11 build knows, so its prefix — `kit` included — still reads.
@@ -567,10 +567,37 @@ fn a_v20_document_opens_with_no_samplers() {
     assert_eq!(
         back.sampler,
         SavedSampler::default(),
-        "an absent sampler half is the default: no patch, zone 0, both LFOs flat, no player samples"
+        "an absent sampler half is the default: no patch, zone 0 and both LFOs flat"
     );
-    assert!(back.sampler.patch.is_none());
-    assert!(back.sampler.zones.is_empty(), "and no zone data at all");
+    assert!(back.sampler.patch.is_none(), "and no patch named");
+}
+
+#[test]
+fn a_v21_document_opens_as_it_was() {
+    // A version-21 sampler carried a `zones` array — always empty, since the field shipped before there was anything to
+    // put in it. Version 22 moved a player's zones into the patch's own folder, so the key is simply gone; a file that
+    // still writes it must open with its patch, its `ZONE` and its LFOs exactly as it left them.
+    let mut device = a_saved_device(1, "KEYS", "SAMPLER");
+    device.sampler.patch = Some("SAMPLER INIT".to_string());
+    device.sampler.zone = 1;
+    let mut value = serde_json::to_value(&device).expect("a device serializes");
+    let sampler = value
+        .as_object_mut()
+        .expect("a device is an object")
+        .get_mut("sampler")
+        .expect("a sampler device writes its half")
+        .as_object_mut()
+        .expect("the half is an object");
+    assert!(
+        !sampler.contains_key("zones"),
+        "22 does not write the field it dropped"
+    );
+    sampler.insert("zones".to_string(), serde_json::json!([]));
+
+    let back: SavedDevice = serde_json::from_value(value).expect("a v21 device must still read");
+    assert_eq!(back.sampler.patch.as_deref(), Some("SAMPLER INIT"));
+    assert_eq!(back.sampler.zone, 1, "the ZONE knob survives");
+    assert_eq!(back.sampler, device.sampler, "nothing else moved");
 }
 
 /// A sampler's four facts — the patch by name, the zone, both LFOs and the tone the hand left — come back from a file.
@@ -632,32 +659,90 @@ fn a_sampler_survives_a_round_trip() {
     );
 
     // And the frame that knows the rate turns that name into the patch the audio thread reads.
-    assert!(acid_app::sampler_patches::fill_if_silent(&loaded, RATE));
+    assert!(acid_app::sampler_patches::fill_if_silent(
+        &loaded,
+        RATE,
+        std::path::Path::new(""),
+        &mut Vec::new()
+    ));
     assert_eq!(
-        loaded.patch().map(|patch| patch.name),
-        Some("SAMPLER INIT"),
+        loaded.patch().map(|patch| patch.name.clone()),
+        Some("SAMPLER INIT".to_string()),
         "the name the file carried is the patch that is published"
     );
 }
 
-/// A name nobody ships is repaired to "the first patch", which is what an absent name means — the same rule a missing kit
-/// follows. The repair is silent because it is a file from another build, not a mistake the player made.
+/// A name this build does not ship is a player's patch, or one whose folder has gone — and neither is the first patch.
+///
+/// `sanitize` runs on the **save** path as well as on every load, so a name it does not recognise has to be left alone: clearing
+/// it there empties the player's patch out of their song at the first autosave. What the load path in `main` does with the name
+/// is the design's rule, and this test is that rule: the folder is gone, the machine keeps the name, and it plays silence
+/// rather than substituting a factory sound.
 #[test]
-fn a_patch_name_nobody_ships_opens_the_first() {
+fn a_missing_patch_keeps_its_name_and_plays_nothing() {
     let mut state = SavedState {
         devices: vec![a_saved_device(1, "CHOIR", "SAMPLER")],
         ..SavedState::default()
     };
-    state.devices[0].sampler.patch = Some("A PATCH FROM THE FUTURE".to_string());
+    state.devices[0].sampler.patch = Some("MY PIANO".to_string());
     sanitize(&mut state);
     assert_eq!(
-        state.devices[0].sampler.patch, None,
-        "an absent name is \"the first patch\", so that is what an unknown one becomes"
+        state.devices[0].sampler.patch.as_deref(),
+        Some("MY PIANO"),
+        "a name the build does not ship is the player's, and a save may not drop it"
     );
 
     let shared = saved_device_to_shared(&state.devices[0], Arc::new(AtomicF32::new(DEFAULT_BPM)));
-    assert!(acid_app::sampler_patches::fill_if_silent(&shared, RATE));
-    assert_eq!(shared.patch().map(|patch| patch.name), Some("SAMPLER INIT"));
+    let mut problems = Vec::new();
+    assert!(acid_app::sampler_patches::fill_if_silent(
+        &shared,
+        RATE,
+        std::path::Path::new(""),
+        &mut problems
+    ));
+    let patch = shared.patch().expect("a patch is published");
+    assert_eq!(patch.name, "MY PIANO", "the name survives the silence");
+    assert_eq!(
+        patch.zones.len(),
+        0,
+        "and a folder that has gone is silence, not `SAMPLER INIT` standing in for it"
+    );
+}
+
+/// A missing patch settles: the first frame publishes silence carrying the name, and every frame after it does nothing.
+///
+/// The silent patch's name is what makes that true. A nameless one never matches the name it was asked for, so it would
+/// republish an `Arc` every frame for ever — on the UI thread, silently, which is the kind of leak no notice reports.
+#[test]
+fn a_missing_patch_settles_instead_of_republishing() {
+    let mut saved = a_saved_device(1, "CHOIR", "SAMPLER");
+    saved.sampler.patch = Some("GONE".to_string());
+    let shared = saved_device_to_shared(&saved, Arc::new(AtomicF32::new(DEFAULT_BPM)));
+
+    let mut problems = Vec::new();
+    assert!(
+        acid_app::sampler_patches::fill_if_silent(
+            &shared,
+            RATE,
+            std::path::Path::new(""),
+            &mut problems
+        ),
+        "the first frame has work to do"
+    );
+    assert_eq!(
+        shared.patch().map(|patch| patch.name.clone()),
+        Some("GONE".to_string()),
+        "and what it published is silence carrying the name"
+    );
+    assert!(
+        !acid_app::sampler_patches::fill_if_silent(
+            &shared,
+            RATE,
+            std::path::Path::new(""),
+            &mut problems
+        ),
+        "the second frame has nothing to do: the name it was asked for is the name playing"
+    );
 }
 
 /// The `ZONE` knob cannot name a zone the patch does not have: a file that says 7 opens on the last one, which is what the
@@ -1449,7 +1534,6 @@ fn a_saved_device(number: usize, name: &str, kind: &str) -> SavedDevice {
                     },
                     SavedLfo::default(),
                 ],
-                zones: Vec::new(),
             }
         } else {
             SavedSampler::default()

@@ -227,6 +227,15 @@ pub struct PanelState {
     /// patch (`device::Request::SetPatch`) and it closes itself — like the effect picker, nothing on it is a reading of the
     /// machine, because which patch a sampler plays is a name the loader resolves and this card only offers the names.
     pub sampler_card: bool,
+    /// The card's window: which row the visible part of the list starts at, and whether `DELETE` has been pressed once.
+    /// Both are the card's own, and both reset when it closes.
+    pub sampler_card_scroll: usize,
+    pub sampler_delete_armed: bool,
+    /// The player's own patch names, as `main` last read them. The face never touches the disk: a card whose rows came
+    /// from its own `read_dir` would be a second reader of one folder, free to disagree with the loader.
+    pub sampler_patches: Vec<String>,
+    /// Whether `main` should re-read them — set when the card opens, and again after an import or a delete.
+    pub sampler_refresh: bool,
     /// The device whose editor the flat fields currently hold, by its number — the identity that does not move when a
     /// device before it is removed. `None` until the first frame shows one.
     pub focused: Option<usize>,
@@ -327,6 +336,10 @@ impl Default for PanelState {
             effect_picker: None,
             sidechain_picker: None,
             sampler_card: false,
+            sampler_card_scroll: 0,
+            sampler_delete_armed: false,
+            sampler_patches: Vec::new(),
+            sampler_refresh: false,
             focused: None,
             edit_slots: BTreeMap::new(),
         }
@@ -1159,8 +1172,13 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
     // a card whose last row is below the window is a patch nobody can pick. It opens from a machine's heading and answers
     // with a patch's name, which `main` resolves — a patch is code, and compiling it needs the sample rate this panel never
     // sees.
-    if let Some(name) = sampler_panel::patch_card(ui, state, shared, l.panel, s) {
-        state.device_request = Some(crate::device::Request::SetPatch(name.to_string()));
+    if let Some(answer) = sampler_panel::patch_card(ui, state, shared, l.panel, s) {
+        state.device_request = Some(match answer {
+            sampler_panel::CardAnswer::Play(name) => crate::device::Request::SetPatch(name),
+            sampler_panel::CardAnswer::NewFromWav => crate::device::Request::NewPatchFromWav,
+            sampler_panel::CardAnswer::AddZone => crate::device::Request::AddZoneToPatch,
+            sampler_panel::CardAnswer::Delete(name) => crate::device::Request::DeletePatch(name),
+        });
     }
     // The sidechain card stands over the same band and answers a row: like the picker, it is painted after everything else, and it is
     // the card Escape gives up before the picker under it.

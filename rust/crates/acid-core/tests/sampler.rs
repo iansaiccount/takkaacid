@@ -10,7 +10,7 @@ use acid_core::analysis::{brightness, dominant_hz, rms};
 use acid_core::lfo::{Dest, Setting, Shape};
 use acid_core::pattern::{Pattern, Step};
 use acid_core::pitch::{Pitch, midi_to_hz};
-use acid_core::sampler::{Patch, Sampler, SamplerMachine, Tone, VOICES, Zone};
+use acid_core::sampler::{Patch, Sampler, SamplerMachine, Tone, VOICES, Zone, lay_out};
 use acid_core::sequencer::Performer;
 use acid_core::voice::DEFAULT_CUTOFF_KNOB;
 
@@ -61,7 +61,7 @@ fn flat() -> Setting {
 
 fn two_zones(sample: impl Fn(f32) -> Arc<[f32]>) -> Patch {
     Patch {
-        name: "TEST TWO ZONES",
+        name: "TEST TWO ZONES".to_string(),
         zones: vec![
             Zone {
                 sample: sample(440.0),
@@ -136,7 +136,7 @@ fn a_key_no_zone_reaches_plays_the_zone_the_knob_names() {
     // Two zones that are *not* an octave apart, so the pitch says which file played: 440 Hz rooted at C3, 660 Hz rooted at C4.
     let patch = || {
         Arc::new(Patch {
-            name: "TWO ZONES",
+            name: "TWO ZONES".to_string(),
             zones: vec![
                 Zone {
                     sample: sine(440.0, 2.0),
@@ -186,7 +186,7 @@ fn a_key_no_zone_reaches_plays_the_zone_the_knob_names() {
     let mut none = Sampler::new(
         SR,
         Arc::new(Patch {
-            name: "NONE",
+            name: "NONE".to_string(),
             zones: Vec::new(),
             launch: open_tone(),
         }),
@@ -203,7 +203,7 @@ fn a_looped_zone_holds_a_note_past_the_end_of_its_file() {
     // A tenth of a second of file, looped, held for half a second: the note is still there at the end, and it is still in
     // tune — a loop that drifted would show up as a pitch that moved.
     let tenth = Arc::new(Patch {
-        name: "LOOPED",
+        name: "LOOPED".to_string(),
         zones: vec![Zone {
             sample: sine(440.0, 0.1),
             root_hz: midi_to_hz(f32::from(C3)),
@@ -557,4 +557,89 @@ fn a_slide_survives_the_settings_being_re_stated_every_block() {
         (arrived - 880.0).abs() < 20.0,
         "the slide should still arrive an octave up, got {arrived} from {windows:?}"
     );
+}
+
+// The map a player's own patch is laid out by: the roots are the only input, and the ranges are arithmetic over them.
+
+#[test]
+fn every_root_set_covers_the_keyboard() {
+    // One root, two, eight across the keyboard, and a low-and-high pair, each with its ranges sorted by key.
+    let sets: [&[f32]; 5] = [
+        &[220.0],
+        &[220.0, 880.0],
+        &[
+            32.23, 65.41, 130.81, 261.63, 523.25, 1046.50, 2093.00, 4186.01,
+        ],
+        &[32.23, 4186.01],
+        &[4186.01, 32.23],
+    ];
+    for roots in sets {
+        let mut ranges = lay_out(roots);
+        assert_eq!(ranges.len(), roots.len(), "one range per root: {roots:?}");
+        ranges.sort_by_key(|range| range.0);
+        assert_eq!(
+            ranges[0].0, 0,
+            "the lowest zone starts at the bottom: {roots:?}"
+        );
+        assert_eq!(
+            ranges[ranges.len() - 1].1,
+            127,
+            "the highest ends at the top: {roots:?}"
+        );
+        for pair in ranges.windows(2) {
+            assert_eq!(
+                pair[1].0,
+                pair[0].1 + 1,
+                "no gap and no overlap: {roots:?} -> {ranges:?}"
+            );
+        }
+        for (low, high) in &ranges {
+            assert!(
+                low <= high,
+                "a range runs forwards: {roots:?} -> {ranges:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn every_root_falls_inside_its_own_zone() {
+    // The clause `every_patch_covers_the_keyboard_without_a_gap` asserts for the factory sixteen, for a patch the player
+    // brought in: a root outside its own range would make the zone's unity ratio unreachable.
+    let roots = [32.23, 261.63, 1046.50];
+    let ranges = lay_out(&roots);
+    for (root, (low, high)) in roots.iter().zip(&ranges) {
+        let note = (69.0_f32 + 12.0 * (root / 440.0).log2()).round() as u8;
+        assert!(
+            *low <= note && note <= *high,
+            "{root} Hz is note {note}, outside its own zone {low}..={high}"
+        );
+    }
+}
+
+#[test]
+fn the_boundary_is_the_midpoint_in_pitch() {
+    // 32.23 Hz and 260.74 Hz: the midpoint in pitch is 91.7 Hz, the arithmetic mean 146.5 Hz — four semitones apart, so
+    // this test says which one the map used.
+    let ranges = lay_out(&[32.23, 260.74]);
+    let lower = if ranges[0].0 == 0 {
+        ranges[0]
+    } else {
+        ranges[1]
+    };
+    let boundary = midi_to_hz(f32::from(lower.1) + 0.5);
+    let middle = (32.23_f32 * 260.74).sqrt();
+    let cents = 1200.0 * (boundary / middle).log2();
+    assert!(
+        cents.abs() < 50.0,
+        "the split should be the midpoint in pitch ({middle:.1} Hz), got {boundary:.1} Hz ({cents:.0} cents)"
+    );
+}
+
+#[test]
+fn two_zones_on_one_note_share_their_range() {
+    // Two takes of the same note: the map has one boundary for them, so both zones answer the same keys and `zone_for`
+    // gives them all to the first. The second is still reachable with the `ZONE` knob.
+    let ranges = lay_out(&[440.0, 440.0]);
+    assert_eq!(ranges[0], ranges[1], "a repeated root cannot split the map");
 }

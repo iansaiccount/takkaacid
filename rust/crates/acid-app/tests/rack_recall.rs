@@ -95,7 +95,6 @@ fn a_saved_device(
                 },
                 SavedLfo::default(),
             ],
-            zones: Vec::new(),
         },
     }
 }

@@ -424,6 +424,24 @@ budget, a loop's seam) and the face by `tests/sampler_live.rs`. What only ears s
     the sampler, `OCT +` must transpose the sampler's line an octave (audibly, on the next step), `RANDOM` must roll it, and turning
     `SHUFFLE` must swing it — the same behaviour, from the same cell, as the acid's.
 
+## Your own samples: does a file you brought in sound like itself?
+
+Phase 16 lets a WAV of yours become a patch. The machine's numbers are pinned — `tests/pitch.rs` measures every pool
+recording to its pitch class, `tests/patch_library.rs` imports, appends, re-lays the map and survives a missing file,
+`tests/mixer.rs` makes a picked patch audible on its block — and `tests/sampler.rs` proves the map has no gaps. What only
+ears settle:
+
+11. **Is your file in tune with itself across the keyboard?** Import one held note, play it at its own pitch and an octave
+    up. If the octave is right and the original is right, the root is right. The one failure the suite cannot see is an
+    **octave**: a file whose fundamental is above about 3 kHz is measured a twelfth low, and the notice will name the note
+    it took. If that note is not the one you played, that is the reason, not a bug in the map.
+12. **Does a pad of yours sustain, and a pluck die?** Import a held note: hold a chord for thirty seconds and listen at the
+    loop's wrap twice — a tick once per loop is the seam, and the same test as the factory pads. Import a pluck or a kick:
+    it must play out and fade, never loop, and never click at the trim.
+13. **Does the map split where you would put the split?** Import the same instrument at two notes an octave apart and play
+    up through the boundary. It must change files where the two notes are equally far away — halfway in **pitch**, not
+    halfway in hertz — and no key between them may be silent or play the wrong file twice.
+
 
 ## Adding or changing a take
 

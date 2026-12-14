@@ -447,6 +447,14 @@ pub enum Request {
     /// A drag on the strip, released: move the device `number` to the slot `to`. The **number** rather than an index, because
     /// the cell the drag started on may name a slot that has moved by the time the hand lets go.
     MoveDevice { number: usize, to: usize },
+
+    /// Bring a WAV in as a **new** patch of the player's own — the card's `NEW PATCH FROM A WAV`.
+    NewPatchFromWav,
+    /// Add a WAV to the patch the selected device is playing — the card's `ADD A ZONE`. `main` still refuses a factory
+    /// name, because a factory patch is code and the face's rule is a courtesy, not a guard.
+    AddZoneToPatch,
+    /// Delete a patch the player brought in, by name.
+    DeletePatch(String),
 }
 
 /// A list of devices, the one the panel is showing, and what the other threads read.

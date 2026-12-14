@@ -115,7 +115,12 @@ impl Machine {
             DeviceKind::Sampler => {
                 // The fallback is the machine's own, not the state's: a patch that has not been published is silence, and
                 // `service_sampler` swaps the real one in on the block it appears.
-                let patch = state.patch().unwrap_or_else(crate::sampler_patches::silent);
+                // An empty name costs no heap: `String::new` has no buffer, so this fallback still allocates nothing but the
+                // `Arc` a slot is built with once. It is the pre-publish placeholder, not the missing-patch state —
+                // `fill_if_silent` is what publishes silence *carrying the name* the machine was asked for.
+                let patch = state
+                    .patch()
+                    .unwrap_or_else(|| crate::sampler_patches::silent(""));
                 let mut sampler = Sampler::new(sample_rate, Arc::clone(&patch));
                 sampler.set_pattern(pattern);
                 Machine::Sampler {
