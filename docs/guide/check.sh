@@ -61,6 +61,8 @@ gone_re 'hears it|walked by ear|identify by ear' "the guide sells a selection by
 # The sampler has the performance row now; the sentence that said it did not outlived the band it described, and a green gate did not
 # see it. Narrowed to the clause, because the *rest* of that sentence (`KIT` row) is still true.
 gone 'are **not** on this face — the LFO row has that band' "the guide says the sampler has no performance row"
+gone_re 'pattern is (monophonic|mono)' "the guide calls the sampler's pattern monophonic"
+gone 'a sampler plays one note at a time' "the guide calls the sampler's pattern monophonic"
 # The drum machine's nine controls did print their captions and nothing more, and this round gave every one of them a tip: the
 # bullet that said so is deleted from page 22, and this guard is why a rewrite cannot put the claim back.
 gone 'No per-voice hover help yet' "the guide says the drum controls have no hover help"
@@ -168,7 +170,11 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             'Eight instruments across twenty-nine recordings' \
             'the sixteen' 'Where the sounds come from' \
             'same row the 303 has' 'the band'"'"'s bottom row' 'the band'"'"'s top row' \
-            'transposes the sampler'"'"'s pattern' 'the sampler'"'"'s own swing' \
+            'transposes the sampler'"'"'s pattern' \
+            '`POLYSAMPLER`' 'the `ROLL` key' '`ROLL`' \
+            'click an empty cell' 'drag a note' 'drag its right edge' 'double-click a note' \
+            'Shift+click a note' 'wheel over the roll' 'whole grid cells' \
+            'notes held past a narrower grid' 'drag a lit step sideways' 'the sampler'"'"'s own swing' \
             'in the same place' 'space kept for a later round' \
             'has this row, in the same place' \
             'Your own samples' 'NEW PATCH FROM A SAMPLE' 'ADD A ZONE' 'DELETE' \

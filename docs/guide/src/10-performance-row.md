@@ -3,11 +3,13 @@
 The row between the knobs and the step keys is what you reach for **while the line is running**. Everything on it is safe
 to touch mid-bar, and all of it can be heard without stopping.
 
-**Every machine that plays a pattern has this row, in the same place.** The 303 and the sampler draw it on their bands' bottom row, at
-the same cells, so it is the acid's row twice over. A drum machine is the exception and has no performance row at all: it has no pattern of
-pitches to transpose or roll, so its `SHUFFLE` sits in its own row above the grid. A sampler has the whole row, and it is in the row's own place on the panel, at the
-same cells — so `OCT -`, `CLEAR`, `SHUFFLE` and the rest are where your hand left them whichever machine you are looking at
-([`26-the-sampler`](26-the-sampler.md)). A 303's row sits under the empty half of the band it shares with a sampler's LFO row.
+**Every machine that plays a pattern has this row, in the same place.** The 303, the sampler and the PolySampler draw it on
+their bands' bottom row, at the same cells, so it is the acid's row wherever a hand reaches for it. A drum machine is the
+exception and has no performance row at all: it has no pattern of pitches to transpose or roll, so its `SHUFFLE` sits in its
+own row above the grid. A sampler and a PolySampler have the whole row, and it is in the row's own place on the panel, at
+the same cells — so `OCT -`, `CLEAR`, `SHUFFLE` and the rest are where your hand left them whichever machine you are looking
+at ([`26-the-sampler`](26-the-sampler.md), [`27-the-poly-sampler`](27-the-poly-sampler.md)). A 303's row sits under the empty
+half of the band it shares with a sampler's LFO row.
 
 ## `OCT -` and `OCT +`
 
@@ -39,6 +41,10 @@ What it keeps is the point: a reroll throws away the gates and the notes and **k
 velocity**, so the phrasing you put in survives while the tune changes underneath it. It also guarantees at least one step
 sounds, even at zero density — a jump start that lands on silence is not a jump start.
 
+On a **PolySampler**, `RANDOM` rolls notes instead: a fresh set of length-1 notes from the density and scale dials, one per
+rolled cell, at least one always landing, leaving the step half of the pattern untouched. `OCT -` and `OCT +` transpose
+the notes too, and `CLEAR` empties them with the steps ([`27-the-poly-sampler`](27-the-poly-sampler.md)).
+
 Every roll is a brand-new line, so there is no undo. Save first if what you have is worth keeping.
 
 ## The row while the line runs
@@ -48,7 +54,8 @@ a new line for the break, nudge the shuffle until the steps sit where you want t
 ## `CLEAR`
 
 The row's only destructive key, and it asks twice: the first click arms it and the key itself says `CLEAR?`, the second
-empties the bar's steps. An arm goes stale after a couple of seconds, and anything that changes the pattern — a step, an
+empties the bar's steps — and on a PolySampler its notes with them. An arm goes stale after a couple of seconds, and anything
+that changes the pattern — a step, an
 octave move, a `RANDOM`, a pattern switch — disarms it, so the second click always means the empty you were just asked about.
 [`08-writing-steps`](08-writing-steps.md) covers it beside the step keys, which is where it began.
 

@@ -26,10 +26,17 @@ Straight from the help card, which is the list the panel itself keeps:
 | shift+click | accent — louder, brighter |
 | alt+click | slide — dim means the next step rests, so it cannot glide |
 | drag up or down | change the pitch |
+| drag a lit step sideways | set its note length on a sampler, in **whole grid cells** up to the end of the bar |
 | double-click | clear the step, back to a rest |
 
 Two rules ride along with those: a step you click becomes the selected step, and the selection is the one the keyboard
 edits.
+
+On a **sampler**, **drag a lit step sideways** to set how many whole grid cells its note holds; the tail bar across the keys
+shows the length, and a rest stays a rest. Vertical drag is still pitch, and an acid's step row ignores sideways drags. On a
+**PolySampler** the pattern is the piano roll instead: with `ROLL` open, `STEP` or `shift` writes a note at the selected
+column and walks, while outside the roll incoming notes are not written into the hidden pattern
+([`27-the-poly-sampler`](27-the-poly-sampler.md)).
 
 ## Typing a line on the computer keyboard
 

@@ -599,23 +599,23 @@ pub fn preview(state: &mut PanelState, shared: &SharedState, ui: &mut Ui, area: 
   pattern is not described as monophonic.
 
 **Steps:**
-- [ ] **Step 1: Add the book's pins and write/update the pages.** First add the positive/negative pins to
+- [x] **Step 1: Add the book's pins and write/update the pages.** First add the positive/negative pins to
   `docs/guide/check.sh` and run `./docs/guide/check.sh` to see them fail against the old book; then write
   `27-the-poly-sampler.md`, add it to `SUMMARY.md` under Part II after the sampler, cross-link from page 26 and page 19,
   and edit the changed pages (page 8's sideways step length + roll step entry; page 10's PolySampler/RANDOM notes;
   page 20 reference for `POLYSAMPLER`, `ROLL`, roll gestures, note length rule; page 21 clipboard notes + paste
   conversion; page 23 held notes; page 26 note length + link to 27).
-- [ ] **Step 2: Take the pictures** — build `cargo build -p acid-app --bin takka-acid`; pick a display whose
+- [x] **Step 2: Take the pictures** — build `cargo build -p acid-app --bin takka-acid`; pick a display whose
   `xdotool getdisplaygeometry` is `2000 1400`, verify `xdotool getwindowgeometry` is `1960x1340`, use a fresh
   `TAKKA_ACID_DATA_DIR`; drive clicks from `device_card::picker_rows`, `switches::cell`/`roll` layout rects (doubled
   for 2×), park the pointer, `import -window` uncropped; add the PolySampler with `ROLL` open on a chord/overlapping
   note pattern for `poly-roll.png` and the control face with its mini preview + `ROLL` key for `poly-face.png`; retake
   `picker.png` with the fourth row; update `docs/guide/src/img/README.md` rows with state and commands.
-- [ ] **Step 3: Ear testing** — add the PolySampler section to `EAR_TESTING.md` (chord, long note over rests, short
+- [x] **Step 3: Ear testing** — add the PolySampler section to `EAR_TESTING.md` (chord, long note over rests, short
   note cut by the next, same-pitch overlap, mono length holding through a rest).
-- [ ] **Step 4: Run the guide check and gates** — `./docs/guide/check.sh`, then `cd rust && cargo test --workspace &&
+- [x] **Step 4: Run the guide check and gates** — `./docs/guide/check.sh`, then `cd rust && cargo test --workspace &&
   cargo clippy --workspace --all-targets -- -D warnings && cargo fmt --check`.
-- [ ] **Step 5: Commit** — `docs: the PolySampler, the piano roll and the ear checks`.
+- [x] **Step 5: Commit** — `docs: the PolySampler, the piano roll and the ear checks`.
 
 ---
 
@@ -713,3 +713,11 @@ pub fn preview(state: &mut PanelState, shared: &SharedState, ui: &mut Ui, area: 
   workspace test/clippy/fmt green. Ruling: when the 128-slot table is full of held notes, the guaranteed note replaces the last
   held slot — cost if wrong: a held note is displaced in that saturated edge. Ruling: paste converts only a pattern with zero
   notes, so an existing poly pattern is pasted verbatim — cost if wrong: a hand-edited mixed pattern keeps its step half as is.
+- **Task 10 complete** — `docs/guide/src/27-the-poly-sampler.md` added under Part II and linked from pages 1, 8, 10, 12, 18, 19,
+  20, 21, 23 and 26; `check.sh` now pins `POLYSAMPLER`, `ROLL`, all roll gestures, whole grid cells, held notes and the sampler's
+  sideways length drag, with a negative guard against calling the pattern monophonic; `EAR_TESTING.md` gained the PolySampler and
+  note-length ear checks; `picker.png` retaken with the fourth row and `poly-face.png`/`poly-roll.png` taken on `Xvfb :97` at
+  `2000 1400`, window `1960x1340`, fresh `/tmp/takka-guide-21` with the roll open on a chord and an overlapping long note, and
+  recorded in `img/README.md`. `./docs/guide/check.sh` and workspace test/clippy/fmt green. Extra book corrections beyond the
+  listed pages: page 1 no longer claims there is no piano roll, and pages 5/18/20 picker lists name all four kinds — cost if
+  wrong: none, the old sentences contradicted the fourth kind.

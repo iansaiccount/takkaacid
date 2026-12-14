@@ -6,12 +6,17 @@
 
 ## What a copy takes
 
-The bar's steps as they are on screen — edits, grid and all — and the name of the slot they came from, so the session says
-`copied A1` and nothing else changes.
+The whole bar as it is on screen — its steps, its notes, step lengths, grid and all — and the name of the slot they came from,
+so the session says `copied A1` and nothing else changes. A pattern with notes carries them on the clipboard, and a pattern
+without notes writes no note list at all.
 
 ## What a paste does
 
 It replaces the pattern in the slot on the panel, in the device on the panel, and says what it replaced: `pasted A1 into A2`.
+Pasting a pattern with no notes onto a `POLYSAMPLER` converts its sounding steps into notes at their columns, carrying
+pitch, velocity, accent and length clipped to the bar, and dropping slides, so a line copied from a 303 plays in the roll;
+a pattern that already has notes is pasted verbatim, and a mono machine keeps the step pattern as it was
+([`27-the-poly-sampler`](27-the-poly-sampler.md)).
 
 There is **no undo**, and that is on purpose: the pattern a paste replaces is the one you can see, and the notice names both
 halves so you know what just went. A paste also makes an armed `CLEAR` stale, so the next click on `CLEAR` asks again rather

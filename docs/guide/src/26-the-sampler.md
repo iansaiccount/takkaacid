@@ -4,7 +4,8 @@
 
 A third kind of device: a **pitched, polyphonic machine that plays recordings** through the 303's tone section. Add one with `+` on
 the strip and pick `SAMPLER` ([`18-a-rack-of-devices`](18-a-rack-of-devices.md)); what comes up is an electric piano called
-`SAMPLER INIT`, playable at once.
+`SAMPLER INIT`, playable at once. Its polyphonic sibling, **`POLYSAMPLER`**, has the same sound and a piano roll instead of the
+single-note step row — [`27-the-poly-sampler`](27-the-poly-sampler.md).
 
 It is a 303 under the keys and a sampler over them. `CUT OFF`, `RESONANCE`, `ENV MOD`, `DECAY`, `ACCENT` and `TUNING` shape a piano or
 a string bed exactly as they shape the acid's own oscillator — the same filter, the same envelope, the same accent pulse — so a
@@ -97,6 +98,11 @@ A sampler plays the **same `Pattern`** the 303 does, so the step row under the L
 ([`08-writing-steps`](08-writing-steps.md), [`10-performance-row`](10-performance-row.md)). What a slide does is different, and it is
 the whole reason this machine is built on the 303: **a `SLIDE` step glides the recording's speed**, the tape bending between two notes,
 instead of jumping to the next pitch.
+
+On a sampler, **drag a lit step sideways** to set its note length in whole grid cells — one cell at the shortest, up to the
+end of the bar — and a thin tail bar runs across the keys it holds; an acid's step row ignores sideways drags and a rest
+keeps length one. The PolySampler puts those same whole-cell lengths and chords in its roll instead
+([`27-the-poly-sampler`](27-the-poly-sampler.md)).
 
 The computer keyboard plays it like the 303 ([`15-keyboard`](15-keyboard.md)), one note at a time; a MIDI controller plays the
 chords ([`14-midi`](14-midi.md)). Velocity and the step's accent reach the level and the filter, as they do on the acid.

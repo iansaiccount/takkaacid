@@ -30,8 +30,9 @@ retriggering, which is where the 303's liquid phrasing comes from.
 
 ## What it is not
 
-It is not a sampler, not a workstation, and not a plugin. There is no piano roll, no layers and no chords — the 303 clone is
-one line at a time, on purpose. If you want a polysynth, this is the wrong door.
+The 303 clone is not a sampler, not a workstation, and not a plugin: one line at a time, on purpose. The app also carries the
+sampler's polyphonic sibling, **`POLYSAMPLER`**, with a piano roll and chords ([`27-the-poly-sampler`](27-the-poly-sampler.md)); if you
+want a 303, this is the right door.
 
 The drum machine plays samples, but it is not a sampler either: each of its sixteen voices is one sample with an envelope, a
 filter and a tuning, in a kit, and nothing on the face slices, maps or layers one. What it adds is rhythm, not sampling —

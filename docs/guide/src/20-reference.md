@@ -13,6 +13,7 @@ Three tables and the files: every gesture, the factory controller map, and the w
 | shift+click | accent |
 | alt+click | slide |
 | drag up or down | change the pitch |
+| drag a lit step sideways | on a sampler, set its note length in whole grid cells, up to the bar's end |
 | double-click | clear the step to a rest |
 
 **On a knob**
@@ -97,6 +98,22 @@ controller this round.
 | click the shape key | cycle that LFO's shape: `SINE`, `TRI`, `SQR`, `SAW` — the key prints the one it is on |
 | drag `DEPTH` | how far that LFO moves its destination |
 
+**On the roll (a `POLYSAMPLER`)**
+
+| Gesture | What it does |
+|---|---|
+| click an empty cell | add a length-1 note at that pitch row and column, select it and make the column the selection |
+| click a note | select it and make its column the selection |
+| drag a note | move it by whole cells and semitones, keeping its length, inside the bar and the playable range |
+| drag its right edge | resize it in whole grid cells, from one cell to the end of the bar |
+| double-click a note | delete it and clear the selection |
+| Shift+click a note | toggle its accent |
+| wheel over the roll | scroll the two-octave pitch window |
+| `left` / `right` | walk the selected column |
+| `up` / `down` | transpose the selected note, or the last pitch when none is selected |
+| `enter` | toggle a length-1 note at the selected column and last pitch |
+| `delete` / `backspace` | remove the selected note |
+
 **On the computer keyboard**
 
 | Key | What it does |
@@ -125,7 +142,8 @@ controller this round.
 
 **The panel's own keys:** `REVERSE`, `TRANS -`, the transpose's readout, `TRANS +`, `GRID` and the grid's readout, then `LEARN`, in the
 bottom row; `OCT -` `OCT +` `CLEAR` `RANDOM` in the performance row's left cluster, with `SHUFFLE`, density and scale at its
-right; `SAVE` `BANKS` `STEP` `COPY` `PASTE` `MIX` in the switch row (`BANK` and `PATTERN` are engraved and do nothing yet).
+right; `SAVE` `BANKS` `STEP` `COPY` `PASTE` `ROLL` `MIX` in the switch row (`BANK` and `PATTERN` are engraved and do nothing yet;
+`ROLL` appears only on a `POLYSAMPLER`).
 **The strip above the panel:** a click on a cell selects that device, its `M` mutes it, dragging a cell moves it in the rack,
 and `+` at the right end adds one.
 
@@ -184,7 +202,7 @@ and tempo wells at the right.
 machine's, and the name of the kit it plays), `MUTE OFF` / `MUTE ON`, `REMOVE`, `DUPLICATE`, `CLOSE`. Each of these keys except the `NAME` field explains itself on hover, and
 `REMOVE`'s hint names the machine it would take out.
 
-**The picker.** `ADD DEVICE`, a row per kind (`ACID`, `DRUMS`, `SAMPLER`), and `CLOSE`; a row's hint names the kind it would add.
+**The picker.** `ADD DEVICE`, a row per kind (`ACID`, `DRUMS`, `SAMPLER`, `POLYSAMPLER`), and `CLOSE`; a row's hint names the kind it would add.
 
 **The drum machine's face.** `DRUMS` is the device; its seven dials are the selected voice's — `ATTACK`, `DECAY`, `SUSTAIN`,
 `RELEASE`, `CUT OFF`, `RESONANCE`, `TUNE` — with the three-way key `LP | BP | HP` beside them, `HIT` to audition that voice,
@@ -216,6 +234,14 @@ handles, the handle keys `START` `END` `SUS START` `SUS END` and a `TIME` field 
 outside discard it, while a click inside the card does nothing. A factory patch has no pencil and no edit card. Edit card
 keys explain themselves on hover, and `EDIT`/`RENAME`/`CANCEL`/`SAVE`/`PREVIEW` name the card's own keys. A sampler's
 device card carries no `KIT` row.
+
+**The PolySampler's face.** `POLYSAMPLER` is the fourth kind: the sampler's dials, patch box, LFOs, performance row and
+mixer strip, with a mini preview of the bar's notes in place of the step row and a **`ROLL`** key in the switch row. `ROLL`
+swaps the five middle bands for the roll — a 24-row, two-octave pitch view of the whole bar, with a gutter of note names,
+whole-cell note blocks, a right-edge resize handle, a playhead wash and the gestures listed above. `ROLL` and `MIX` are
+mutually exclusive faces; clicking the mini preview also opens the roll. A note lasts its length in whole grid cells; notes
+are held past a narrower grid and counted on the `GRID` status line; `RANDOM` rolls length-1 notes and leaves the step half
+alone. Step entry needs `ROLL` open.
 
 **The mixer**, which `MIX` or `Tab` swaps the knobs and the step keys for: a column per machine, then the master, then the effects
 band. A strip prints its machine's **name**, its **fader** and its **meter**, **`PAN`**, the four send knobs **`TRK1`**,

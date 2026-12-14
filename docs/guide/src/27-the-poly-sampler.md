@@ -1,0 +1,75 @@
+# The polyphonic sampler
+
+![The PolySampler's face with its mini preview](img/poly-face.png)
+
+A fourth kind of device: **`POLYSAMPLER`** is the sampler's sound with a piano roll in place of the single-note step row. Add
+one with `+` on the strip and pick `POLYSAMPLER` ([`18-a-rack-of-devices`](18-a-rack-of-devices.md)); it arrives on the same
+patches and controls as [`26-the-sampler`](26-the-sampler.md), with the starter phrase already written into its roll rather
+than into steps, so there is something to hear and edit at once.
+
+Everything about the sound is the sampler's: the six tone dials, `ZONE`, the two free-running LFOs, the patch box and edit
+card, the performance row, the mixer strip, the effects and the device card all work identically. What differs is the
+pattern: a `POLYSAMPLER` plays **notes** with a start, a duration in whole grid cells, a pitch, a velocity and an accent, and
+its middle band shows a mini preview of those notes instead of the step row. The `ROLL` key switches the middle bands to the
+full roll; click the mini preview and it opens the roll too. `ROLL` and `MIX` are alternative faces over the same bands:
+opening one closes the other, and the `ROLL` key is lit while the roll is up. Only a `POLYSAMPLER` has the `ROLL` key.
+
+## The roll
+
+![The roll open on a chord with overlapping notes](img/poly-roll.png)
+
+The roll keeps the top strip, switches and transport row, and takes the five middle bands. It is a **two-octave pitch
+view** of the whole bar: the gutter names each visible pitch row, the bar runs across the full width with one column per
+grid cell, and the mouse wheel over the roll scrolls the pitch window up and down. The playhead wash follows the sounding
+column while the transport runs, in the same direction `REVERSE` sets.
+
+Each note is a block starting at its column and stretching across its length, on its pitch row; an accented note is filled
+in the accent colour, and the selected note has an outline and a brighter handle at its right edge. A note lasts **whole grid
+cells**: one cell is the shortest note and the bar's end is the longest. Notes outside the machine's playable range are kept
+in the pattern but hidden in the two-octave view, so `OCT -` and `OCT +` can take a line out of range and bring it back.
+
+### Gestures on the roll
+
+| Gesture | What it does |
+|---|---|
+| click an empty cell | add a length-1 note on that pitch row at that column, select it, and make the column the selection |
+| click a note | select it and make its column the selection |
+| drag a note | move it by whole cells and semitones; it keeps its length and stays inside the bar and the playable range |
+| drag its right edge | resize it in whole grid cells, from one cell to the end of the bar |
+| double-click a note | remove it; the selection is cleared with it |
+| Shift+click a note | toggle its accent |
+| wheel over the roll | scroll the two-octave pitch window |
+
+The arrow keys work on the roll while it is open: `left` / `right` walk the selected column, `up` / `down` transpose the
+selected note (or the last pitch when no note is selected), `enter` toggles a length-1 note at the selected column, and
+`delete` / `backspace` removes the selected note. The computer keyboard still plays the machine as an instrument; it only
+writes into the roll when `STEP` is on or `shift` is held, the same rule as the mono step editor. **Step entry requires
+`ROLL` to be open**: a note arriving from a MIDI keyboard or the computer keyboard then lands at the selected column and
+the played pitch, carrying its velocity and accent, and the selection walks on to the next column. Outside the roll the
+mini preview is read-only and incoming notes are not written into a hidden pattern.
+
+## Playing a chord
+
+A `POLYSAMPLER` plays **every note that starts on a step** through the sampler's ten-voice pool, up to ten together. A longer
+note holds through the rests and other notes that follow it, and ends after its own length in playback steps; a note is
+clipped to the bar if its length reaches past the end. Two overlapping notes on the same pitch take two voices, so each
+ends on its own schedule; a new note does not cut a held note of another pitch. The eleventh simultaneous voice steals the
+quietest, and the oldest if they tie. Under `REVERSE` a note starts when its own start column reaches the sounding step and
+lasts its length in playback steps from there. Roll notes do not carry `SLIDE`; the roll's notes are whole cells and chords,
+not the 303's monophonic glide.
+
+## The roll and the rest of the panel
+
+- **`GRID`** cycles the same three grids. A narrower grid **holds** the notes whose start column falls outside the new bar:
+  they stay in the pattern and silent, and widening the grid plays them again. The status line counts those notes held for
+  a note face, exactly as it counts held steps for a step face ([`23-pattern-grids`](23-pattern-grids.md)).
+- **`RANDOM`** rolls a fresh set of length-1 notes from the density and scale dials, one per rolled cell, at least one
+  always landing, and leaves the step half of the pattern untouched. `CLEAR` empties the notes as well as the steps and
+  still asks twice; `OCT -` / `OCT +` transpose the notes with the rest of the pattern
+  ([`10-performance-row`](10-performance-row.md)).
+- **Copy and paste** carry the whole pattern — notes, note lengths, steps and grid. Pasting a pattern with no notes onto a
+  `POLYSAMPLER` converts its sounding steps into notes at their columns, carrying pitch, velocity, accent and length
+  clipped to the bar, and drops slides; a pattern that already has notes is pasted verbatim
+  ([`21-copy-and-paste`](21-copy-and-paste.md)).
+- The **bank, song and rack** files keep notes and step lengths with the pattern; a pattern written before notes existed
+  opens with none and every step length at one.
