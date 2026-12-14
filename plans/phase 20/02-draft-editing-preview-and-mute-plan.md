@@ -460,6 +460,16 @@ and `edit.save` and assert they do not overlap.
   include `note_field`/`preview`. Measured wave height at 0.65×: **102.7 px = 158.0 design px** (>= 120). sampler_live 48
   passed, workspace gates green.
 
+- **Task 6: complete.** Page 26's edit-card section now describes the whole-card draft (`SAVE`/`CANCEL`/close discards,
+  `DELETE PATCH` immediate, staged add-zone WAV removed on cancel, one write on save), the `NOTE` field and `PREVIEW` key,
+  keyboard audition through the draft, and the invalid-note notice; page 20's sampler gestures gain `SAVE`/`CANCEL`/`PREVIEW`
+  and the discard-on-close rows (and the keyboard/word sections); page 12 carries `a song remembers which devices were muted`
+  with rack recall still unmuted; `EAR_TESTING.md` gains checks 20 (unsaved edit heard on keyboard/PREVIEW, discarded by
+  CANCEL) and 21 (song restores mutes; rack recall does not) and updates 19 for `SAVE`; `check.sh` pins `CANCEL`, `SAVE`,
+  `PREVIEW`, the mute sentence and removes the old per-gesture claim; `sampler-edit.png` retaken (fresh
+  `/tmp/takka-guide-20`, `Xvfb :105` verified `2000 1400` / `1960x1340`, pointer parked, grab read back) and its
+  `img/README.md` row updated; `sampler-card.png` unchanged. `./docs/guide/check.sh` → `guide: ok`; workspace gates green.
+
 - **Base:** `main` at `a731fb4` (phase 19 merged as PR #39); branch `phase-20-draft-editing`, plan commit `03e667b`.
 - **Rulings carried from the design:** whole-card draft with explicit `SAVE`/`CANCEL`; closing cancels; preview sounds
   the published draft and a typed `NOTE`/`PREVIEW`; a song saves every device’s mute, `SAVE_VERSION` 23, rack recall

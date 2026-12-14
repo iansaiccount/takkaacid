@@ -179,6 +179,7 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             'IMPORTED PIANO - 1 ZONES, ROOTED A3, LOOPED' \
             'your own first, under `NEW PATCH FROM A SAMPLE`' 'rooted on that note' \
             'EDIT' 'RENAME' 'AUTO' 'SNAP' 'RESET' 'a loop point you move is still a wave' \
+            'CANCEL' 'SAVE' 'PREVIEW' 'a song remembers which devices were muted' \
             'DELETE ZONE' 'DELETE PATCH' 'The map stays a gapless partition of the keyboard, and duplicate roots share one slot and one range.' \
             'MY PIANO (1 MISSING)' 'could not import PIANO.WAV' \
             'is not a WAV, MP3 or FLAC file this build can read'; do
@@ -186,6 +187,7 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
 done
 gone '`TRIM`' "the guide names the retired TRIM row"
 gone 'trim card' "the guide names the retired trim card"
+gone 'Every change commits on the gesture that made it' "the guide says each edit writes the document on the gesture"
 grep -qF 'The map stays a gapless partition of the keyboard, and duplicate roots share one slot and one range.' src/26-the-sampler.md || {
   echo "page 26 lost the range sentence"; exit 1;
 }

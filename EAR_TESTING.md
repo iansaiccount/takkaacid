@@ -459,9 +459,17 @@ ears settle:
     zone's `RANGE` high edge (or the upper zone's low edge) a few keys: keys on the moved boundary must change which zone
     plays, no key may go silent or play two zones, `AUTO` must put that one edge back to halfway in pitch while the other
     edge's override stays, and the first zone's low 0 and the last zone's high 127 must refuse to move.
-19. **Does a renamed patch still play under its new name?** Rename a patch of yours in the edit card and press Enter:
-    the card, the patch list and every device that was playing it must keep sounding without a re-pick, and a name already
-    taken must land as `(2)`. A song file that stored the old name needs the patch re-picked and the song saved again.
+19. **Does a renamed patch still play under its new name?** Rename a patch of yours in the edit card and press Enter, then
+    press `SAVE`: the card, the patch list and every device that was playing it must keep sounding without a re-pick, and a
+    name already taken must land as `(2)`. Before `SAVE` the folder stays at the old name; a song file that stored the old
+    name needs the patch re-picked and the song saved again.
+20. **Does an unsaved edit sound, and does CANCEL take it back?** Open a patch of yours in the edit card and move `ROOT` or
+    `LEVEL` — do not press `SAVE`. Play the computer keyboard and press `PREVIEW` on a typed `NOTE`: both must sound the
+    edited root or level. Press `CANCEL`: the keyboard and `PREVIEW` must sound the saved patch again, and a zone added with
+    `+ ADD A ZONE` while drafting must be gone from the folder.
+21. **Does a song bring back which machines were muted?** With two machines, mute one and save the song; load it back (or
+    restart): the muted machine must be silent and the other audible. Load a rack instead and every machine must return
+    unmuted — rack recall deliberately forgets mutes.
 
 
 ## Adding or changing a take

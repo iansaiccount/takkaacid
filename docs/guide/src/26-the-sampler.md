@@ -190,19 +190,21 @@ The edit card is the one place a patch of yours changes:
 
 ![The edit card on a patch with two zones](img/sampler-edit.png)
 
-- `RENAME` swaps the title for a text field holding the patch's name. Enter, or clicking away, commits it; the name folds
-  through the same upper-case ASCII rule the import uses, so a case-only change is a no-op, a blank, unprintable or
-  factory name is refused with a notice and the old name stays, and a name already taken lands beside it as `MY PIANO (2)`.
-  The folder and its `patch.json` move together, and every device that named the old patch follows it. A song file that
-  stores the old name is your document and is not rewritten: re-pick the patch and save the song.
+- `RENAME` swaps the title for a text field holding the patch's name. Enter, or clicking away, folds it into the draft; the
+  name folds through the same upper-case ASCII rule the import uses, so a case-only change is a no-op, a blank, unprintable
+  or factory name is refused with a notice and the old name stays, and a name already taken lands beside it as `MY PIANO (2)`.
+  The folder and its `patch.json` move together on `SAVE`, and every device that named the old patch follows it. A song file
+  that stores the old name is your document and is not rewritten: re-pick the patch and save the song.
 - `ZONES` lists the patch's zones in document order — each row shows its number, its effective key range, its root and its
   level — in a wheel-scrollable window; clicking a row selects that zone for the controls below and writes the same `ZONE`
   knob the face's seventh dial reads, so the knob and the card cannot name different zones.
-- `+ ADD A ZONE` opens the same file door as an import, adding another recording as a new zone and re-laying the map from
-  the roots. `DELETE ZONE` takes two clicks and removes the selected zone from the document only: the WAV stays in the
-  folder, because another zone may share it (and re-adding that file later lands beside it as `name-2.wav`). A patch may
-  drop to zero zones — it is silent, and `+ ADD A ZONE` is still there.
-- `DELETE PATCH` takes two clicks and deletes the patch's whole folder, taking it off the device that was playing it.
+- `+ ADD A ZONE` opens the same file door as an import, adding another recording as a new zone in the draft and re-laying
+  the map from the roots; its WAV is staged in the folder until `SAVE`, and `CANCEL` removes only that staged file.
+  `DELETE ZONE` takes two clicks and removes the selected zone from the draft only: the WAV stays in the folder, because
+  another zone may share it (and re-adding that file later lands beside it as `name-2.wav`). A patch may drop to zero zones
+  — it is silent, and `+ ADD A ZONE` is still there.
+- `DELETE PATCH` takes two clicks and deletes the patch's whole folder at once, taking it off the device that was playing
+  it; it is the one action that does not wait for `SAVE`.
 - `RANGE` shows the effective `low` and `high` keys of the selected zone, read from the compiled patch. Each edge has its
   own `-` and `+` one-key steppers and its own `AUTO`. The map stays a gapless partition of the keyboard, and duplicate roots share one slot and one range.
   Editing `high` moves that pitch slot's upper boundary; editing `low` moves the previous pitch slot's upper boundary, so
@@ -218,9 +220,17 @@ The edit card is the one place a patch of yours changes:
   zero crossing within a period. `LOOP` turns the sustain loop on and off; turning it off and on again while the card
   stays open keeps the pair. `RESET` restores the region the import recorded from the whole file, even after you closed
   the card. `CLOSE` puts the card away; `Escape` and a click outside do the same.
-- Every change commits on the gesture that made it — a trim on the drag release, a key or stepper on the press, a rename on
-  Enter or losing focus — writes the patch document once, and the machine plays the answered patch on that frame. It is
-  not a change to the WAV: re-importing the same recording starts from the import's own region and does not inherit a trim.
+- Every edit in this card — `RENAME`, zone add/remove, range, root, level and trim — is held in a **draft**: the machine
+  plays the draft so you hear it, and nothing is written until `SAVE`. `SAVE` is lit while the draft has changes; pressing
+  it writes `patch.json` once (moving a renamed folder with it), keeps the card open and turns clean. `CANCEL`, `CLOSE`,
+  `Escape` and a click outside throw the whole draft away, removing any staged WAV and restoring the saved patch; closing
+  the card discards without asking. `DELETE PATCH` is the one immediate action.
+- The `NOTE` field takes a note name (`C3`, `A#2`, `Db4`) or a MIDI number (`0`…`127`), and `PREVIEW` — or Enter in the
+  field — plays that note for 600 ms through the published draft. The computer keyboard also auditions the draft while the
+  card is open and neither the `NOTE` nor the `RENAME` field has focus. Text that is not a note is refused with a notice
+  and plays nothing.
+- It is not a change to the WAV: re-importing the same recording starts from the import's own region and does not inherit a
+  trim.
 
 Two limits worth knowing. A file longer than ten seconds is cut at ten when it is imported, and a recording whose
 fundamental is above about three kilohertz is measured an octave low — the notice names the note it heard, so a patch
