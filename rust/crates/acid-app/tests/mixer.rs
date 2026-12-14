@@ -3691,3 +3691,154 @@ fn a_zone_edit_reaches_the_selected_machine() {
         typed: "ELECTRIC PIANO".to_string(),
     };
 }
+
+/// A draft edit reaches the machine without writing: the answered compiled patch is published on the device's
+/// `SharedState` (same `Arc`), the voice sounds it, and `patch.json` on disk is byte-identical.
+#[test]
+fn a_draft_edit_reaches_the_machine_without_writing() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let source = root.path().join("piano.wav");
+    let samples: Vec<f32> = (0..(RATE * 0.6) as usize)
+        .map(|i| 0.5 * (core::f32::consts::TAU * 220.0 * i as f32 / RATE).sin())
+        .collect();
+    std::fs::write(&source, acid_app::wav::encode(&samples, RATE)).expect("a wav the test wrote");
+    let imported = acid_app::patch_library::import_sample(
+        &source,
+        &patches,
+        RATE,
+        acid_core::sampler::Tone::LAUNCH,
+    )
+    .expect("an import");
+    let folder = patches.join(&imported.name);
+    let before = std::fs::read(folder.join("patch.json")).expect("the document");
+
+    let mut rack = Rack::from_saved(&persist::SavedState::default());
+    let index = rack.add(DeviceKind::Sampler).expect("a sampler fits");
+    let state = Arc::clone(&rack.devices()[index].state);
+    acid_app::sampler_patches::land_import(&state, &imported);
+
+    let (mut draft, original) =
+        acid_app::patch_library::open_draft(&patches, &imported.name, RATE).expect("a draft opens");
+    assert!((original.zones[0].root_hz - imported.patch.zones[0].root_hz).abs() < 0.01);
+
+    let answered = acid_app::patch_library::draft_set_zone_root(&mut draft, 0, 330.0, RATE)
+        .expect("a draft root move");
+    state.set_patch(Arc::clone(&answered));
+    let published = state.patch().expect("a patch is published");
+    assert!(
+        (published.zones[0].root_hz - 330.0).abs() < 0.01,
+        "the machine plays the edited root: {}",
+        published.zones[0].root_hz
+    );
+    assert!(
+        Arc::ptr_eq(&published, &answered),
+        "the answered draft patch is what was published, not a second compile"
+    );
+    assert_eq!(
+        std::fs::read(folder.join("patch.json")).expect("the document"),
+        before,
+        "a draft edit writes no document"
+    );
+
+    // The existing keyboard/MIDI note path sounds the published draft with no audio-path change.
+    state.notes.press(60);
+    state.midi_velocity.store(100, Ordering::Relaxed);
+    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
+    let mut out = vec![0.0; 4_096];
+    monaural(&mut mixer, &mut out);
+    assert!(
+        peak_of(&out) > 0.001,
+        "the published draft is what the voice sounds: {}",
+        peak_of(&out)
+    );
+
+    let _ = acid_app::device::Request::SavePatch;
+    let _ = acid_app::device::Request::CancelPatch;
+}
+
+/// A draft rename waits for save, then the saved patch lands with its folder and `land_rename` follows every device
+/// that named the old patch.
+#[test]
+fn a_saved_draft_rename_follows_every_device_that_named_the_patch() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let source = root.path().join("piano.wav");
+    let samples: Vec<f32> = (0..(RATE * 0.6) as usize)
+        .map(|i| 0.5 * (core::f32::consts::TAU * 220.0 * i as f32 / RATE).sin())
+        .collect();
+    std::fs::write(&source, acid_app::wav::encode(&samples, RATE)).expect("a wav the test wrote");
+    let imported = acid_app::patch_library::import_sample(
+        &source,
+        &patches,
+        RATE,
+        acid_core::sampler::Tone::LAUNCH,
+    )
+    .expect("an import");
+
+    let mut rack = Rack::from_saved(&persist::SavedState::default());
+    let first = rack.add(DeviceKind::Sampler).expect("a sampler fits");
+    let second = rack
+        .add(DeviceKind::Sampler)
+        .expect("a second sampler fits");
+    let (a, b) = (
+        Arc::clone(&rack.devices()[first].state),
+        Arc::clone(&rack.devices()[second].state),
+    );
+    acid_app::sampler_patches::land_import(&a, &imported);
+    acid_app::sampler_patches::land_import(&b, &imported);
+
+    let (mut draft, _) =
+        acid_app::patch_library::open_draft(&patches, &imported.name, RATE).expect("a draft opens");
+    let provisional = acid_app::patch_library::draft_rename(&mut draft, &patches, "Electric Piano")
+        .expect("the draft rename folds");
+    assert_eq!(provisional, "ELECTRIC PIANO");
+    assert!(
+        patches.join(&imported.name).join("patch.json").is_file(),
+        "the folder still has its old name before save"
+    );
+    assert!(
+        !patches.join("ELECTRIC PIANO").exists(),
+        "the folder has not moved before save"
+    );
+
+    let saved =
+        acid_app::patch_library::save_draft(&mut draft, &patches, RATE).expect("the draft saves");
+    assert_eq!(saved.old, imported.name);
+    assert_eq!(saved.name, "ELECTRIC PIANO");
+    let renamed = acid_app::patch_library::RenamedPatch {
+        name: saved.name.clone(),
+        patch: Arc::clone(&saved.patch),
+    };
+    let touched = acid_app::sampler_patches::land_rename(&rack, &saved.old, &renamed);
+    assert_eq!(
+        touched, 2,
+        "both devices naming the old patch follow the saved rename"
+    );
+    for (label, state) in [("first", &a), ("second", &b)] {
+        assert_eq!(
+            state.want_patch(),
+            Some("ELECTRIC PIANO".to_string()),
+            "{label} keeps naming the renamed patch"
+        );
+        let published = state.patch().expect("a patch is published");
+        assert_eq!(published.name, "ELECTRIC PIANO");
+        assert!(
+            Arc::ptr_eq(&published, &saved.patch),
+            "{label} plays the saved patch, not a second compile"
+        );
+    }
+    assert!(
+        !patches.join(&imported.name).exists(),
+        "the old folder is gone"
+    );
+    let folder = patches.join("ELECTRIC PIANO");
+    let document: acid_app::patch_library::SavedPatch =
+        serde_json::from_slice(&std::fs::read(folder.join("patch.json")).expect("the document"))
+            .expect("json");
+    assert_eq!(document.name, "ELECTRIC PIANO");
+    let loaded = acid_app::patch_library::load_patch(&patches, "ELECTRIC PIANO", RATE)
+        .expect("the moved patch loads");
+    assert_eq!(loaded.patch.name, "ELECTRIC PIANO");
+    assert!(!loaded.patch.zones[0].sample.is_empty());
+}

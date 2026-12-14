@@ -420,6 +420,22 @@ and `edit.save` and assert they do not overlap.
   `saving_a_renamed_draft_moves_the_folder`,
   `a_failed_save_restores_the_moved_folder_and_keeps_the_draft_dirty`; patch_library 58 passed, workspace gates green.
 
+- **Task 3: complete.** `device::Request` gains `SavePatch`/`CancelPatch`; `TakkaApp` holds `patch_draft: Option<DraftSlot>`
+  tied to the device's stable number; `EditState.dirty` added. Main helpers `open_patch_draft`, `draft_edit`,
+  `draft_rename_patch`, `stage_draft_zone`, `save_patch_draft`, `cancel_patch_draft` implement the draft lifecycle:
+  edit requests publish with `set_patch` and write no document; `SAVE` calls `save_draft`, `land_rename` fan-out, publishes
+  the saved patch and keeps the card open clean; `CANCEL`/close/device switch/patch pick/song/rack/demo/new/remove discards,
+  restores the original and removes staged WAVs; `DELETE PATCH` cancels a matching draft first and deletes the opened
+  folder; `service_kits` skips `fill_if_silent` for the draft's device so a provisional rename preview is not overwritten.
+  Tests: `a_draft_edit_reaches_the_machine_without_writing`,
+  `a_saved_draft_rename_follows_every_device_that_named_the_patch`; mixer 94 passed, workspace gates green.
+  - Ruling: `EditState` lives in `ui/sampler_panel.rs` (not `ui/mod.rs`), so its `dirty` field was added there; Task 4
+    draws it. Cost if wrong: none — the field is in the one struct the plan names.
+  - Ruling: `want_patch` stays at the opened name until SAVE, and `service_kits` skips `fill_if_silent` for the draft's
+    device while a draft is open. This keeps a provisional rename sounding as the draft and lets `land_rename` on SAVE
+    count the draft's own device (`touched > 0`) to mark the session dirty. Cost if wrong: a rate change while a draft is
+    open republishes from disk in `republish_samplers` (outside this path).
+
 - **Base:** `main` at `a731fb4` (phase 19 merged as PR #39); branch `phase-20-draft-editing`, plan commit `03e667b`.
 - **Rulings carried from the design:** whole-card draft with explicit `SAVE`/`CANCEL`; closing cancels; preview sounds
   the published draft and a typed `NOTE`/`PREVIEW`; a song saves every device’s mute, `SAVE_VERSION` 23, rack recall

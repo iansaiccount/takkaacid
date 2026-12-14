@@ -447,6 +447,11 @@ pub enum Request {
     /// Adopt this patch on the selected device and open its edit card. `main` resolves and publishes the patch first, then
     /// calls `PanelState::open_edit_card`, so the card never paints a patch the player did not ask for.
     EditPatch(String),
+    /// Save the open patch draft once: write the document (moving a renamed folder together) and keep the card open
+    /// clean. Does nothing when the draft has no edits.
+    SavePatch,
+    /// Discard the open patch draft, removing its staged WAVs and restoring the patch the card opened on.
+    CancelPatch,
 
     /// A drag on the strip, released: move the device `number` to the slot `to`. The **number** rather than an index, because
     /// the cell the drag started on may name a slot that has moved by the time the hand lets go.

@@ -119,6 +119,7 @@ fn main() -> eframe::Result {
                 last_position: 0,
                 kit_rate: None,
                 kit_wanted: saved_kits,
+                patch_draft: None,
             }))
         }),
     )
@@ -137,6 +138,14 @@ fn store_eco(panel: &mut panel_ui::PanelState, flag: &AtomicBool, on: bool) -> b
     panel.eco = on;
     flag.store(on, Ordering::Relaxed);
     true
+}
+
+/// One open patch draft in `main`: the draft itself, the compiled patch the card opened on so CANCEL can restore it,
+/// and the stable number of the device its edit card belongs to.
+struct DraftSlot {
+    draft: acid_app::patch_library::PatchDraft,
+    original: Arc<acid_core::sampler::Patch>,
+    device: usize,
 }
 
 struct TakkaApp {
@@ -169,6 +178,8 @@ struct TakkaApp {
     /// rate is only known once the stream is open, so a load records what each machine wants and the first frame that knows
     /// the rate decodes it; the browser sets one device's entry when the player picks a kit.
     kit_wanted: Vec<(usize, String)>,
+    /// The open patch draft tied to its device, if the edit card is editing one.
+    patch_draft: Option<DraftSlot>,
 }
 
 impl eframe::App for TakkaApp {
@@ -463,6 +474,7 @@ impl TakkaApp {
                     }
                 }
                 panel_ui::banks::Request::New => {
+                    self.cancel_patch_draft();
                     self.save();
                     let saved = persist::new_song();
                     let device = self.rack.device_mut();
@@ -575,6 +587,7 @@ impl TakkaApp {
                         // of what a demo is.
                         device::DeviceKind::Acid | device::DeviceKind::Sampler => {
                             if let Some(demo) = demo::songs().into_iter().nth(index) {
+                                self.cancel_patch_draft();
                                 self.save();
                                 let device = self.rack.device_mut();
                                 persist::apply_saved(&demo.state, &device.state, &mut device.bank);
@@ -607,6 +620,7 @@ impl TakkaApp {
                         device::DeviceKind::Drums => {
                             // The whole of what a demo on a drum machine is lives in `demo::load_drum_bank`: its patterns,
                             // its tempo and its shuffle, and nothing else — not the kit, not the session's name.
+                            self.cancel_patch_draft();
                             self.save();
                             if let Some(name) = demo::load_drum_bank(&mut self.rack, index) {
                                 panel_ui::pattern_swap::adopt(
@@ -809,6 +823,15 @@ impl TakkaApp {
             let mut said: Option<String> = None;
             for device in self.rack.devices() {
                 acid_app::kits::fill_if_silent(&device.state, rate);
+                // The open draft is what this machine plays: `fill_if_silent` would resolve the saved name and
+                // overwrite the draft's published preview, especially after a provisional rename.
+                if self
+                    .patch_draft
+                    .as_ref()
+                    .is_some_and(|slot| slot.device == device.number)
+                {
+                    continue;
+                }
                 let mut problems = Vec::new();
                 acid_app::sampler_patches::fill_if_silent(
                     &device.state,
@@ -1191,43 +1214,290 @@ impl TakkaApp {
     /// device's own bank but not its pattern's first step: the step the hand was on comes back from the panel's edit slots in
     /// `draw_panel` on the next frame, so resetting it here would save the *leaving* device at step 1.
     fn switched_device(&mut self) {
+        self.cancel_patch_draft();
         panel_ui::pattern_swap::switched(&mut self.panel, self.rack.state(), self.rack.bank());
         self.pending_pattern = None;
     }
 
-    /// Run one zone edit against the selected device's playing patch: a document write through `patch_library`, a
-    /// `set_patch` of the answered `Arc<Patch>` (no second compile, no `adopt_patch`), and a notice on the status line.
-    fn edit_playing_zone(
+    /// Throw away the open patch draft: remove its staged WAVs, restore the compiled original on its device when that
+    /// machine is still in the rack, and close the edit card. Answers whether a draft was open.
+    fn cancel_patch_draft(&mut self) -> bool {
+        let Some(slot) = self.patch_draft.take() else {
+            return false;
+        };
+        acid_app::patch_library::draft_discard(&slot.draft);
+        let dirty = slot.draft.dirty;
+        if let Some(device) = self
+            .rack
+            .devices()
+            .iter()
+            .find(|device| device.number == slot.device)
+        {
+            device.state.set_patch(slot.original);
+        }
+        if let Some(card) = self.panel.sampler_edit.as_mut() {
+            card.preview = None;
+        }
+        self.panel.close_edit_card();
+        if dirty {
+            self.notice("discarded patch changes".to_string());
+        }
+        true
+    }
+
+    /// Open a draft edit card on the selected device's patch `name`: read and compile it, adopt the original, store the
+    /// draft tied to the selected device's stable number, and open the card clean. Any previous draft is cancelled.
+    fn open_patch_draft(&mut self, name: &str) -> bool {
+        self.cancel_patch_draft();
+        let Some(rate) = self.kit_rate else {
+            self.notice("the stream is not open yet".to_string());
+            return false;
+        };
+        let dir = acid_app::persist::patches_dir();
+        match acid_app::patch_library::open_draft(&dir, name, rate) {
+            Ok((draft, original)) => {
+                let state = self.rack.device().state.clone();
+                let device = self.rack.device().number;
+                state.set_want_patch(Some(name.to_string()));
+                state.adopt_patch(Arc::clone(&original));
+                self.patch_draft = Some(DraftSlot {
+                    draft,
+                    original,
+                    device,
+                });
+                self.panel.open_edit_card(name);
+                if let Some(edit) = self.panel.sampler_edit.as_mut() {
+                    edit.dirty = false;
+                }
+                self.panel.dirty = true;
+                true
+            }
+            Err(error) => {
+                self.notice(format!("{name} {error}"));
+                false
+            }
+        }
+    }
+
+    /// Run one draft edit on the selected device's open draft: mutate the draft, publish the answered compiled patch
+    /// with `set_patch` (never `adopt_patch`), mark the card dirty, and notice the verb. No document is written.
+    fn draft_edit(
         &mut self,
         zone: u8,
         verb: &str,
         edit: impl FnOnce(
-            &std::path::Path,
-            &str,
+            &mut acid_app::patch_library::PatchDraft,
             f32,
         ) -> Result<
             Arc<acid_core::sampler::Patch>,
             acid_app::patch_library::ImportError,
         >,
     ) {
-        let state = self.rack.device().state.clone();
-        let Some(name) = state.patch().map(|patch| patch.name.clone()) else {
-            return;
-        };
         let Some(rate) = self.kit_rate else {
+            self.notice("the stream is not open yet".to_string());
             return;
         };
-        let dir = acid_app::persist::patches_dir();
-        match edit(&dir, &name, rate) {
+        let selected = self.rack.device().number;
+        let Some(mut slot) = self.patch_draft.take() else {
+            self.notice("no patch draft is open".to_string());
+            return;
+        };
+        if slot.device != selected {
+            self.patch_draft = Some(slot);
+            self.notice("no patch draft is open".to_string());
+            return;
+        }
+        match edit(&mut slot.draft, rate) {
             Ok(patch) => {
-                state.set_patch(patch);
+                if let Some(device) = self
+                    .rack
+                    .devices()
+                    .iter()
+                    .find(|device| device.number == slot.device)
+                {
+                    device.state.set_patch(patch);
+                }
+                if let Some(card) = self.panel.sampler_edit.as_mut() {
+                    card.dirty = true;
+                }
                 self.notice(format!("{verb} ZONE {}", usize::from(zone) + 1));
             }
             Err(error) => {
-                if let Some(edit) = self.panel.sampler_edit.as_mut() {
-                    edit.preview = None;
+                if let Some(card) = self.panel.sampler_edit.as_mut() {
+                    card.preview = None;
                 }
-                self.notice(format!("{name} {error}"))
+                let name = slot.draft.document.name.clone();
+                self.notice(format!("{name} {error}"));
+            }
+        }
+        self.patch_draft = Some(slot);
+    }
+
+    /// Rename the open draft provisionally: publish the compiled draft and follow the title, writing no folder.
+    fn draft_rename_patch(&mut self, old: &str, typed: &str) {
+        let Some(rate) = self.kit_rate else {
+            self.notice("the stream is not open yet".to_string());
+            return;
+        };
+        let selected = self.rack.device().number;
+        let Some(mut slot) = self.patch_draft.take() else {
+            self.notice("no patch draft is open".to_string());
+            return;
+        };
+        if slot.device != selected {
+            self.patch_draft = Some(slot);
+            self.notice("no patch draft is open".to_string());
+            return;
+        }
+        let dir = acid_app::persist::patches_dir();
+        match acid_app::patch_library::draft_rename(&mut slot.draft, &dir, typed) {
+            Ok(name) => {
+                let patch = acid_app::patch_library::draft_patch(&slot.draft, rate);
+                if let Some(device) = self
+                    .rack
+                    .devices()
+                    .iter()
+                    .find(|device| device.number == slot.device)
+                {
+                    device.state.set_patch(patch);
+                }
+                if let Some(card) = self.panel.sampler_edit.as_mut() {
+                    card.patch = name;
+                    card.dirty = true;
+                }
+            }
+            Err(error) => {
+                if let Some(card) = self.panel.sampler_edit.as_mut() {
+                    card.preview = None;
+                }
+                self.notice(format!("{old} {error}"));
+            }
+        }
+        self.patch_draft = Some(slot);
+    }
+
+    /// Stage a file into the open draft's folder: the card's `ADD A ZONE` under the draft model. No document is
+    /// written; the compiled draft is published and the card marked dirty.
+    fn stage_draft_zone(&mut self) {
+        let Some(rate) = self.kit_rate else {
+            self.notice("the stream is not open yet".to_string());
+            return;
+        };
+        let selected = self.rack.device().number;
+        let matching = self
+            .patch_draft
+            .as_ref()
+            .is_some_and(|slot| slot.device == selected);
+        if !matching {
+            self.notice("no patch draft is open".to_string());
+            return;
+        }
+        let (filter, extensions) = acid_app::decoder::Container::dialog_filter();
+        let Some(path) = rfd::FileDialog::new()
+            .add_filter(filter, &extensions)
+            .set_title("Bring a sample in")
+            .pick_file()
+        else {
+            return;
+        };
+        let Some(mut slot) = self.patch_draft.take() else {
+            return;
+        };
+        match acid_app::patch_library::draft_stage_zone(&mut slot.draft, &path, rate) {
+            Ok(done) => {
+                let words = acid_app::patch_library::import_notice(&done, true);
+                if let Some(device) = self
+                    .rack
+                    .devices()
+                    .iter()
+                    .find(|device| device.number == slot.device)
+                {
+                    device.state.set_patch(Arc::new(done.patch));
+                }
+                if let Some(card) = self.panel.sampler_edit.as_mut() {
+                    card.dirty = true;
+                }
+                self.notice(words);
+            }
+            Err(error) => {
+                if let Some(card) = self.panel.sampler_edit.as_mut() {
+                    card.preview = None;
+                }
+                let file = path
+                    .file_name()
+                    .map(|name| name.to_string_lossy().into_owned())
+                    .unwrap_or_else(|| path.display().to_string());
+                self.notice(format!("could not import {file}: {error}"));
+            }
+        }
+        self.patch_draft = Some(slot);
+    }
+
+    /// Save the open draft: one write of the document (and folder move when renamed), fan the new name out to every
+    /// device that named the old patch, publish the saved patch, and leave the card open clean.
+    fn save_patch_draft(&mut self) {
+        let Some(rate) = self.kit_rate else {
+            self.notice("the stream is not open yet".to_string());
+            return;
+        };
+        let selected = self.rack.device().number;
+        let Some(mut slot) = self.patch_draft.take() else {
+            self.notice("no patch draft is open".to_string());
+            return;
+        };
+        if slot.device != selected {
+            self.patch_draft = Some(slot);
+            self.notice("no patch draft is open".to_string());
+            return;
+        }
+        if !slot.draft.dirty {
+            self.patch_draft = Some(slot);
+            return;
+        }
+        let dir = acid_app::persist::patches_dir();
+        match acid_app::patch_library::save_draft(&mut slot.draft, &dir, rate) {
+            Ok(saved) => {
+                let renamed = saved.old != saved.name;
+                if renamed {
+                    let renamed_patch = acid_app::patch_library::RenamedPatch {
+                        name: saved.name.clone(),
+                        patch: Arc::clone(&saved.patch),
+                    };
+                    let touched = acid_app::sampler_patches::land_rename(
+                        &self.rack,
+                        &saved.old,
+                        &renamed_patch,
+                    );
+                    self.panel.sampler_refresh = true;
+                    if touched > 0 {
+                        self.panel.dirty = true;
+                    }
+                }
+                if let Some(device) = self
+                    .rack
+                    .devices()
+                    .iter()
+                    .find(|device| device.number == slot.device)
+                {
+                    device.state.set_patch(Arc::clone(&saved.patch));
+                    device.state.set_want_patch(Some(saved.name.clone()));
+                }
+                if let Some(card) = self.panel.sampler_edit.as_mut() {
+                    card.patch = saved.name.clone();
+                    card.dirty = false;
+                }
+                slot.original = Arc::clone(&saved.patch);
+                if renamed {
+                    self.notice(format!("renamed {} to {}", saved.old, saved.name));
+                } else {
+                    self.notice(format!("saved {}", saved.name));
+                }
+                self.patch_draft = Some(slot);
+            }
+            Err(error) => {
+                let name = slot.draft.document.name.clone();
+                self.notice(format!("could not save {name}: {error}"));
+                self.patch_draft = Some(slot);
             }
         }
     }
@@ -1307,99 +1577,43 @@ impl TakkaApp {
             // — and `adopt_patch` seeds the tone *and* publishes, which leaves the frame after it nothing to resolve.
             // An import is a dialog and then a file operation, and the delete is a folder: both are `main`'s, because a
             // dialog blocks and the patch folder belongs to `persist`.
-            device::Request::NewPatchFromWav => self.import_a_wav(None),
-            device::Request::AddZoneToPatch => {
-                let playing = self
-                    .rack
-                    .device()
-                    .state
-                    .patch()
-                    .map(|patch| patch.name.clone());
-                self.import_a_wav(playing.as_deref());
+            device::Request::NewPatchFromWav => {
+                self.cancel_patch_draft();
+                self.import_a_wav(None);
             }
+            device::Request::AddZoneToPatch => self.stage_draft_zone(),
             device::Request::EditPatch(name) => {
-                let state = self.rack.device().state.clone();
-                let Some(rate) = self.kit_rate else {
-                    self.notice("the stream is not open yet".to_string());
-                    return;
-                };
-                state.set_want_patch(Some(name.clone()));
-                self.panel.dirty = true;
-                let mut problems = Vec::new();
-                if let Some(patch) = acid_app::patch_library::resolve(
-                    &name,
-                    rate,
-                    &acid_app::persist::patches_dir(),
-                    &mut problems,
-                ) {
-                    state.adopt_patch(patch);
-                    self.panel.open_edit_card(&name);
-                }
-                if let Some((source, error)) = problems.first() {
-                    self.notice(format!("{source} {error}"));
+                self.open_patch_draft(&name);
+            }
+            device::Request::DeletePatch(name) => {
+                let draft_folder = self.patch_draft.as_ref().and_then(|slot| {
+                    (slot.draft.name == name || slot.draft.document.name == name)
+                        .then(|| slot.draft.name.clone())
+                });
+                if let Some(folder) = draft_folder {
+                    self.cancel_patch_draft();
+                    self.delete_a_patch(&folder);
+                } else {
+                    self.delete_a_patch(&name);
                 }
             }
-            device::Request::DeletePatch(name) => self.delete_a_patch(&name),
             device::Request::TrimZone { zone, region } => {
-                let state = self.rack.device().state.clone();
-                let Some(name) = state.patch().map(|patch| patch.name.clone()) else {
-                    return;
-                };
-                let Some(rate) = self.kit_rate else {
-                    return;
-                };
-                match acid_app::patch_library::set_region(
-                    &acid_app::persist::patches_dir(),
-                    &name,
-                    usize::from(zone),
-                    region,
-                    rate,
-                ) {
-                    Ok(patch) => {
-                        state.set_patch(patch);
-                        self.notice(format!("trimmed {name}"));
-                    }
-                    Err(error) => {
-                        if let Some(edit) = self.panel.sampler_edit.as_mut() {
-                            edit.preview = None;
-                        }
-                        self.notice(format!("{name} {error}"));
-                    }
-                }
+                self.draft_edit(zone, "trimmed", |draft, rate| {
+                    acid_app::patch_library::draft_set_region(
+                        draft,
+                        usize::from(zone),
+                        region,
+                        rate,
+                    )
+                });
             }
             device::Request::RenamePatch { old, typed } => {
-                let Some(rate) = self.kit_rate else {
-                    self.notice("the stream is not open yet".to_string());
-                    return;
-                };
-                match acid_app::patch_library::rename_patch(
-                    &acid_app::persist::patches_dir(),
-                    &old,
-                    &typed,
-                    rate,
-                ) {
-                    Ok(renamed) => {
-                        if let Some(edit) = self.panel.sampler_edit.as_mut()
-                            && edit.patch == old
-                        {
-                            edit.patch = renamed.name.clone();
-                        }
-                        let touched =
-                            acid_app::sampler_patches::land_rename(&self.rack, &old, &renamed);
-                        self.panel.sampler_refresh = true;
-                        if touched > 0 && renamed.name != old {
-                            self.panel.dirty = true;
-                        }
-                        self.notice(format!("renamed {old} to {}", renamed.name));
-                    }
-                    Err(error) => self.notice(format!("could not rename {old}: {error}")),
-                }
+                self.draft_rename_patch(&old, &typed);
             }
             device::Request::SetZoneRange { zone, edge, key } => {
-                self.edit_playing_zone(zone, "edited", |dir, name, rate| {
-                    acid_app::patch_library::set_zone_range(
-                        dir,
-                        name,
+                self.draft_edit(zone, "edited", |draft, rate| {
+                    acid_app::patch_library::draft_set_zone_range(
+                        draft,
                         usize::from(zone),
                         edge,
                         key,
@@ -1408,10 +1622,9 @@ impl TakkaApp {
                 });
             }
             device::Request::SetZoneRoot { zone, root_hz } => {
-                self.edit_playing_zone(zone, "edited", |dir, name, rate| {
-                    acid_app::patch_library::set_zone_root(
-                        dir,
-                        name,
+                self.draft_edit(zone, "edited", |draft, rate| {
+                    acid_app::patch_library::draft_set_zone_root(
+                        draft,
                         usize::from(zone),
                         root_hz,
                         rate,
@@ -1419,10 +1632,9 @@ impl TakkaApp {
                 });
             }
             device::Request::SetZoneLevel { zone, level } => {
-                self.edit_playing_zone(zone, "edited", |dir, name, rate| {
-                    acid_app::patch_library::set_zone_level(
-                        dir,
-                        name,
+                self.draft_edit(zone, "edited", |draft, rate| {
+                    acid_app::patch_library::draft_set_zone_level(
+                        draft,
                         usize::from(zone),
                         level,
                         rate,
@@ -1430,11 +1642,16 @@ impl TakkaApp {
                 });
             }
             device::Request::RemoveZone { zone } => {
-                self.edit_playing_zone(zone, "removed", |dir, name, rate| {
-                    acid_app::patch_library::remove_zone(dir, name, usize::from(zone), rate)
+                self.draft_edit(zone, "removed", |draft, rate| {
+                    acid_app::patch_library::draft_remove_zone(draft, usize::from(zone), rate)
                 });
             }
+            device::Request::SavePatch => self.save_patch_draft(),
+            device::Request::CancelPatch => {
+                self.cancel_patch_draft();
+            }
             device::Request::SetPatch(name) => {
+                self.cancel_patch_draft();
                 let state = self.rack.device().state.clone();
                 state.set_want_patch(Some(name.clone()));
                 match self.kit_rate {
@@ -1463,24 +1680,27 @@ impl TakkaApp {
                 self.panel.dirty = true;
             }
             // The last device cannot go, and the panel cannot see the rack, so the refusal is said here.
-            device::Request::ConfirmRemove(index) => match self.rack.remove(index) {
-                Ok(()) => {
-                    // The session file holds every device, so losing any of them changes what a save would write: the
-                    // survivors keep their numbers and their names, and the one that went is the whole difference.
-                    self.panel.dirty = true;
-                    // The card was about a device that is gone — and so is its mirror, which has to go with it or the next
-                    // frame paints a name, a route and a removal for an index that is not there.
-                    self.panel.close_device_card();
-                    // Removing a device at or before the selection silently puts another machine on the panel, and that is a
-                    // change of selection that never goes through `Request::Select` — so `bank_file`, which is about one
-                    // device's bank, is cleared here too.
-                    self.panel.songs.bank_file = None;
+            device::Request::ConfirmRemove(index) => {
+                self.cancel_patch_draft();
+                match self.rack.remove(index) {
+                    Ok(()) => {
+                        // The session file holds every device, so losing any of them changes what a save would write: the
+                        // survivors keep their numbers and their names, and the one that went is the whole difference.
+                        self.panel.dirty = true;
+                        // The card was about a device that is gone — and so is its mirror, which has to go with it or the next
+                        // frame paints a name, a route and a removal for an index that is not there.
+                        self.panel.close_device_card();
+                        // Removing a device at or before the selection silently puts another machine on the panel, and that is a
+                        // change of selection that never goes through `Request::Select` — so `bank_file`, which is about one
+                        // device's bank, is cleared here too.
+                        self.panel.songs.bank_file = None;
+                    }
+                    Err(device::RemoveError::LastDevice) => {
+                        self.notice("the last device cannot go".to_string())
+                    }
+                    Err(device::RemoveError::OutOfRange) => {}
                 }
-                Err(device::RemoveError::LastDevice) => {
-                    self.notice("the last device cannot go".to_string())
-                }
-                Err(device::RemoveError::OutOfRange) => {}
-            },
+            }
 
             // A copy of the machine the card is about. The rack places it last under a distinct name; `main` does the one
             // thing a rack cannot — reads which kit the source names before the copy exists, and decodes it on the copy,
@@ -1518,6 +1738,9 @@ impl TakkaApp {
                     // the one showing, nothing about the panel changed and nothing in it is spent: dragging the cell you are
                     // on is not a device switch.
                     let was_on_the_panel = self.rack.selected() == from;
+                    if from != to {
+                        self.cancel_patch_draft();
+                    }
                     if from != to && self.rack.move_device(from, to) {
                         self.rack.select(to);
                         if !was_on_the_panel {
@@ -1579,6 +1802,7 @@ impl TakkaApp {
                 return;
             }
         };
+        self.cancel_patch_draft();
         self.save();
         self.rack.replace_from_saved(&saved);
         // The panel pointed into a rack that is gone: an open device card, a held swap and the selection itself all reset
@@ -1689,6 +1913,7 @@ impl TakkaApp {
                 return;
             }
         };
+        self.cancel_patch_draft();
         self.save();
         let open_ports = self.midi.enabled();
         let recalled = rack_recall::recall(&mut self.rack, &mut self.panel, &document, open_ports);

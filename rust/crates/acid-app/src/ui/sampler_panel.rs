@@ -260,6 +260,8 @@ pub struct EditState {
     pub delete_zone_armed: bool,
     /// Whether `DELETE PATCH` has been pressed once.
     pub delete_patch_armed: bool,
+    /// Whether the draft has edits not yet written by `SAVE`.
+    pub dirty: bool,
 }
 
 impl EditState {
@@ -277,6 +279,7 @@ impl EditState {
             rate: None,
             delete_zone_armed: false,
             delete_patch_armed: false,
+            dirty: false,
         }
     }
 }
