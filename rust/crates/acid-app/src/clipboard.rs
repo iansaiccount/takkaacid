@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 pub const MAGIC: &str = "takka-acid";
 
 /// The payload format this build writes, and the only one it reads.
-pub const VERSION: u32 = 2;
+pub const VERSION: u32 = 3;
 
 /// One thing on the clipboard.
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
@@ -116,7 +116,7 @@ mod tests {
             from: None,
         });
         let header = encoded.lines().next().unwrap_or_default();
-        assert_eq!(header, "takka-acid 2");
+        assert_eq!(header, "takka-acid 3");
         assert!(
             encoded.contains(&format!("{MAGIC} {VERSION}")),
             "a reader must be able to tell what wrote it: {encoded}"
@@ -138,14 +138,15 @@ mod tests {
             "{\"steps\":[]}",
             // Our payload with no magic line: a bare payload is not ours, even when it parses.
             &payload,
-            // A version this build does not know, in both directions.
+            // A version this build does not know, in both directions — and the version-2 clipboard this one replaces.
             &format!("takka-acid 1\n{payload}"),
-            &format!("takka-acid 3\n{payload}"),
+            &format!("takka-acid 2\n{payload}"),
+            &format!("takka-acid 4\n{payload}"),
             &format!("takka-acid 0\n{payload}"),
             // And a payload that does not parse, under the right header.
-            &format!("takka-acid 2\n{{{payload}"),
+            &format!("takka-acid 3\n{{{payload}"),
             // A kind a newer build might write.
-            "takka-acid 2\n{\"kind\":\"device\",\"name\":\"BASS\"}",
+            "takka-acid 3\n{\"kind\":\"device\",\"name\":\"BASS\"}",
         ] {
             assert_eq!(decode(text), None, "should have been refused: {text:?}");
         }
@@ -192,11 +193,35 @@ mod tests {
         assert_eq!(pattern.grid, Grid::EighthTriplet);
         assert_eq!(pattern.len(), 12);
 
-        assert_eq!(VERSION, 2);
+        assert_eq!(VERSION, 3);
         assert_eq!(
-            decode(&encoded.replacen("takka-acid 2", "takka-acid 1", 1)),
+            decode(&encoded.replacen("takka-acid 3", "takka-acid 2", 1)),
             None,
-            "a version-1 header is refused, not misread into a twelve-step bar"
+            "a version-2 header is refused, not misread"
+        );
+    }
+
+    #[test]
+    fn a_pattern_with_notes_and_step_lengths_round_trips() {
+        use acid_core::pattern::Note;
+
+        let mut pattern = varied();
+        pattern.steps[0].length = 3;
+        let note = Note::new(Pitch::C, 3, 100, true, 4, 2);
+        pattern.add_note(note).expect("room for a note");
+        let clip = Clip::Pattern {
+            pattern,
+            from: Some("A1".to_string()),
+        };
+        let encoded = encode(&clip);
+        let Some(Clip::Pattern { pattern: back, .. }) = decode(&encoded) else {
+            panic!("a pattern clip must decode as one");
+        };
+        assert_eq!(back.steps[0].length, 3, "a step length travels");
+        assert_eq!(
+            back.notes().collect::<Vec<_>>(),
+            vec![&note],
+            "notes travel"
         );
     }
 }

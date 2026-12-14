@@ -931,6 +931,42 @@ impl SharedState {
         });
     }
 
+    /// Clone-on-write one note append into the first free slot. Returns the slot the note landed in, or `None` when
+    /// the note is invalid or the table is full. Stray edits still publish only through the `ArcSwap`.
+    pub fn add_note(&self, note: acid_core::pattern::Note) -> Option<usize> {
+        let mut slot = None;
+        self.pattern.rcu(|current| {
+            let mut next = **current;
+            slot = next.add_note(note);
+            Arc::new(next)
+        });
+        slot
+    }
+
+    /// Clone-on-write one note slot, or clear it with `None`. A slot past the table is ignored.
+    pub fn set_note(&self, slot: usize, note: Option<acid_core::pattern::Note>) {
+        if slot >= acid_core::pattern::MAX_NOTES {
+            return;
+        }
+        self.pattern.rcu(|current| {
+            let mut next = **current;
+            next.set_note(slot, note);
+            Arc::new(next)
+        });
+    }
+
+    /// Clone-on-write clearing one note slot. A slot past the table is ignored.
+    pub fn remove_note(&self, slot: usize) {
+        if slot >= acid_core::pattern::MAX_NOTES {
+            return;
+        }
+        self.pattern.rcu(|current| {
+            let mut next = **current;
+            next.remove_note(slot);
+            Arc::new(next)
+        });
+    }
+
     /// Change the pattern's grid, as the `GRID` key does: one copy-on-write of the whole pattern, the same seam
     /// `set_step` uses, so the audio thread hears it on its next block.
     ///
@@ -1181,5 +1217,55 @@ mod tests {
         );
         slot.set_key_pre(true);
         assert!(slot.key_pre(), "and the byte is the only truth");
+    }
+
+    #[test]
+    fn note_edits_are_clone_on_write_and_ignore_bad_slots() {
+        use acid_core::pattern::Note;
+        use acid_core::pitch::Pitch;
+
+        let s = SharedState::for_kind(DeviceKind::PolySampler);
+        let before = s.pattern();
+        let note = Note::new(Pitch::C, 3, 100, false, 2, 3);
+        let slot = s.add_note(note).expect("a free slot");
+        let added = s.pattern();
+        assert!(!Arc::ptr_eq(&before, &added), "an add publishes a new Arc");
+        assert_eq!(slot, 0);
+        assert_eq!(added.notes().collect::<Vec<_>>(), vec![&note]);
+
+        let moved = Note::new(Pitch::C, 3, 90, true, 4, 1);
+        s.set_note(slot, Some(moved));
+        let edited = s.pattern();
+        assert!(!Arc::ptr_eq(&added, &edited), "an edit publishes a new Arc");
+        assert_eq!(edited.notes().collect::<Vec<_>>(), vec![&moved]);
+
+        s.set_note(usize::MAX, Some(moved));
+        s.remove_note(usize::MAX);
+        assert!(
+            Arc::ptr_eq(&edited, &s.pattern()),
+            "a bad slot changes nothing"
+        );
+
+        s.remove_note(slot);
+        let removed = s.pattern();
+        assert!(
+            !Arc::ptr_eq(&edited, &removed),
+            "a remove publishes a new Arc"
+        );
+        assert_eq!(removed.note_count(), 0);
+
+        let full = SharedState::for_kind(DeviceKind::PolySampler);
+        for index in 0..acid_core::pattern::MAX_NOTES {
+            let at = (index % acid_core::pattern::PATTERN_SLOTS) as u8;
+            assert!(
+                full.add_note(Note::new(Pitch::C, 3, 127, false, at, 1))
+                    .is_some()
+            );
+        }
+        assert!(
+            full.add_note(Note::new(Pitch::C, 3, 127, false, 0, 1))
+                .is_none(),
+            "the table refuses when full"
+        );
     }
 }

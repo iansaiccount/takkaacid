@@ -78,6 +78,8 @@ pub fn is_panel_key(key: Key, kind: DeviceKind, shift: bool, ctrl: bool) -> bool
         // The sampler's editor is the 303's step row, so it claims the 303's keys: the same step, the same border, the same
         // clipboard. What it does not claim is the drum face's, which belongs to a grid it does not have.
         DeviceKind::Sampler => selection::edit_key(key, shift).is_some(),
+        // The poly sampler's roll claims its own keys when the roll lands; until then the face has no step keys.
+        DeviceKind::PolySampler => false,
     }
 }
 
@@ -183,6 +185,7 @@ pub fn handle(
                 selection::Press::NotOurs => {}
             }
         }
+        DeviceKind::PolySampler => {}
         DeviceKind::Drums => {
             if let Some(face) = drum_panel::face_key(press.key, press.shift) {
                 // A card is modal for everything that moves a selection or writes a step; a hit is a sound, and the 303's

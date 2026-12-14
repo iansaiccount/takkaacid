@@ -20,8 +20,9 @@ use std::sync::atomic::Ordering;
 
 use acid_core::drums::{Drums, Kit};
 use acid_core::engine::Engine;
+use acid_core::lfo::Setting;
 use acid_core::pattern::Pattern;
-use acid_core::sampler::{Patch, Sampler, Tone};
+use acid_core::sampler::{Patch, PolySampler, Sampler, Tone};
 
 use crate::device::DeviceKind;
 use crate::state::{NOTE_SLOTS, Parameters, SharedState};
@@ -89,6 +90,11 @@ enum Machine {
         sampler: Box<Sampler>,
         patch: Option<Arc<Patch>>,
     },
+    /// The polyphonic sampler and the patch last handed to it.
+    PolySampler {
+        sampler: Box<PolySampler>,
+        patch: Option<Arc<Patch>>,
+    },
 }
 
 impl Machine {
@@ -113,17 +119,19 @@ impl Machine {
                 }
             }
             DeviceKind::Sampler => {
-                // The fallback is the machine's own, not the state's: a patch that has not been published is silence, and
-                // `service_sampler` swaps the real one in on the block it appears.
-                // An empty name costs no heap: `String::new` has no buffer, so this fallback still allocates nothing but the
-                // `Arc` a slot is built with once. It is the pre-publish placeholder, not the missing-patch state —
-                // `fill_if_silent` is what publishes silence *carrying the name* the machine was asked for.
-                let patch = state
-                    .patch()
-                    .unwrap_or_else(|| crate::sampler_patches::silent(""));
+                let patch = initial_patch(state);
                 let mut sampler = Sampler::new(sample_rate, Arc::clone(&patch));
                 sampler.set_pattern(pattern);
                 Machine::Sampler {
+                    sampler: Box::new(sampler),
+                    patch: Some(patch),
+                }
+            }
+            DeviceKind::PolySampler => {
+                let patch = initial_patch(state);
+                let mut sampler = PolySampler::new(sample_rate, Arc::clone(&patch));
+                sampler.set_pattern(pattern);
+                Machine::PolySampler {
                     sampler: Box::new(sampler),
                     patch: Some(patch),
                 }
@@ -136,6 +144,7 @@ impl Machine {
             Machine::Acid(engine) => engine.set_pattern(pattern),
             Machine::Drums { drums, .. } => drums.set_pattern(pattern),
             Machine::Sampler { sampler, .. } => sampler.set_pattern(pattern),
+            Machine::PolySampler { sampler, .. } => sampler.set_pattern(pattern),
         }
     }
 
@@ -145,6 +154,7 @@ impl Machine {
             Machine::Acid(engine) => engine.set_reverse(reversed),
             Machine::Drums { drums, .. } => drums.set_reverse(reversed),
             Machine::Sampler { sampler, .. } => sampler.set_reverse(reversed),
+            Machine::PolySampler { sampler, .. } => sampler.set_reverse(reversed),
         }
     }
 
@@ -154,6 +164,7 @@ impl Machine {
             Machine::Acid(engine) => engine.set_transpose(semitones),
             Machine::Drums { drums, .. } => drums.set_transpose(semitones),
             Machine::Sampler { sampler, .. } => sampler.set_transpose(semitones),
+            Machine::PolySampler { sampler, .. } => sampler.set_transpose(semitones),
         }
     }
 
@@ -163,6 +174,7 @@ impl Machine {
             Machine::Acid(engine) => engine.start(),
             Machine::Drums { drums, .. } => drums.start(),
             Machine::Sampler { sampler, .. } => sampler.start(),
+            Machine::PolySampler { sampler, .. } => sampler.start(),
         }
     }
 
@@ -172,6 +184,7 @@ impl Machine {
             Machine::Acid(engine) => engine.start_later(step, silence),
             Machine::Drums { drums, .. } => drums.start_later(step, silence),
             Machine::Sampler { sampler, .. } => sampler.start_later(step, silence),
+            Machine::PolySampler { sampler, .. } => sampler.start_later(step, silence),
         }
     }
 
@@ -181,6 +194,7 @@ impl Machine {
             Machine::Acid(engine) => engine.pause(),
             Machine::Drums { drums, .. } => drums.pause(),
             Machine::Sampler { sampler, .. } => sampler.pause(),
+            Machine::PolySampler { sampler, .. } => sampler.pause(),
         }
     }
 
@@ -190,6 +204,7 @@ impl Machine {
             Machine::Acid(engine) => engine.resume(),
             Machine::Drums { drums, .. } => drums.resume(),
             Machine::Sampler { sampler, .. } => sampler.resume(),
+            Machine::PolySampler { sampler, .. } => sampler.resume(),
         }
     }
 
@@ -199,6 +214,7 @@ impl Machine {
             Machine::Acid(engine) => engine.stop(),
             Machine::Drums { drums, .. } => drums.stop(),
             Machine::Sampler { sampler, .. } => sampler.stop(),
+            Machine::PolySampler { sampler, .. } => sampler.stop(),
         }
     }
 
@@ -207,6 +223,7 @@ impl Machine {
             Machine::Acid(engine) => engine.position(),
             Machine::Drums { drums, .. } => drums.position(),
             Machine::Sampler { sampler, .. } => sampler.position(),
+            Machine::PolySampler { sampler, .. } => sampler.position(),
         }
     }
 
@@ -215,6 +232,7 @@ impl Machine {
             Machine::Acid(engine) => engine.bar_line(),
             Machine::Drums { drums, .. } => drums.bar_line(),
             Machine::Sampler { sampler, .. } => sampler.bar_line(),
+            Machine::PolySampler { sampler, .. } => sampler.bar_line(),
         }
     }
 
@@ -225,6 +243,16 @@ impl Machine {
             Machine::Acid(engine) => engine.is_reverse(),
             Machine::Drums { drums, .. } => drums.is_reverse(),
             Machine::Sampler { sampler, .. } => sampler.is_reverse(),
+            Machine::PolySampler { sampler, .. } => sampler.is_reverse(),
+        }
+    }
+
+    /// The shared sampler surface of either sampler kind, for the two predicates below that ask it without caring which.
+    fn surface(&self) -> Option<&dyn SamplerSurface> {
+        match self {
+            Machine::Acid(_) | Machine::Drums { .. } => None,
+            Machine::Sampler { sampler, .. } => Some(sampler.as_ref()),
+            Machine::PolySampler { sampler, .. } => Some(sampler.as_ref()),
         }
     }
 
@@ -241,7 +269,9 @@ impl Machine {
             Machine::Drums { .. } => false,
             // A sampler is quiet exactly when its pool is: a key held from the keyboard is sounding even with the transport
             // stopped, which is what makes a fader moved under it ramp rather than snap.
-            Machine::Sampler { sampler, .. } => sampler.sounding() == 0,
+            Machine::Sampler { .. } | Machine::PolySampler { .. } => self
+                .surface()
+                .is_some_and(|surface| surface.sounding() == 0),
         }
     }
 
@@ -251,9 +281,10 @@ impl Machine {
     /// mixer's stage — is read here by the strip that owns it, once per block. Every other machine answers centre.
     fn pan(&self) -> f32 {
         match self {
-            Machine::Acid(_) => 0.0,
-            Machine::Drums { .. } => 0.0,
-            Machine::Sampler { sampler, .. } => sampler.pan(),
+            Machine::Acid(_) | Machine::Drums { .. } => 0.0,
+            Machine::Sampler { .. } | Machine::PolySampler { .. } => {
+                self.surface().map_or(0.0, |surface| surface.pan())
+            }
         }
     }
 }
@@ -401,6 +432,7 @@ impl AudioRenderer {
                 Machine::Acid(engine) => engine.render(chunk),
                 Machine::Drums { drums, .. } => drums.render(chunk),
                 Machine::Sampler { sampler, .. } => sampler.render(chunk),
+                Machine::PolySampler { sampler, .. } => sampler.render(chunk),
             }
             offset += take;
         }
@@ -468,7 +500,7 @@ impl AudioRenderer {
             Machine::Drums { drums, .. } => apply_drums(params, drums),
             // The sampler takes the six tone knobs, both LFOs and the `ZONE` knob in `service_sampler`, where the patch it
             // plays is read as well: two functions would be two places the same block's settings arrive.
-            Machine::Sampler { .. } => {}
+            Machine::Sampler { .. } | Machine::PolySampler { .. } => {}
         }
     }
 
@@ -481,7 +513,7 @@ impl AudioRenderer {
         // Written as an exhaustive match rather than a `let … else`, like every other decision on a machine here: a third
         // kind has to say what its per-block wiring is instead of falling into nothing.
         let (drums, kit) = match &mut self.machine {
-            Machine::Acid(_) | Machine::Sampler { .. } => return,
+            Machine::Acid(_) | Machine::Sampler { .. } | Machine::PolySampler { .. } => return,
             Machine::Drums { drums, kit, .. } => (drums, kit),
         };
         let latest = self.state.kit();
@@ -542,19 +574,13 @@ impl AudioRenderer {
                 self.note_playing = wanted;
             }
             Machine::Drums { .. } => {}
+            // Every held key is a voice — that is what polyphonic means here — so the same fixed-size key set and the
+            // same wiring serve both sampler kinds.
             Machine::Sampler { sampler, .. } => {
-                // Every held key is a voice — that is what polyphonic means here — so the set is copied out in full. A
-                // fixed-size scratch, because the audio path may not allocate one.
-                let mut wanted = [0u8; NOTE_SLOTS];
-                let mut count = 0;
-                for note in self.state.notes.iter() {
-                    if count == NOTE_SLOTS {
-                        break;
-                    }
-                    wanted[count] = note;
-                    count += 1;
-                }
-                follow_keys(sampler, &wanted[..count], f32::from(velocity) / 127.0);
+                follow_state_keys(sampler.as_mut(), &self.state, f32::from(velocity) / 127.0);
+            }
+            Machine::PolySampler { sampler, .. } => {
+                follow_state_keys(sampler.as_mut(), &self.state, f32::from(velocity) / 127.0);
             }
         }
     }
@@ -566,11 +592,14 @@ impl AudioRenderer {
     /// across the block: `Sampler` keeps its own clone of the patch, which is what keeps a swapped-out patch alive for the
     /// block still playing it. Every other kind pays nothing.
     fn service_sampler(&mut self, params: &Parameters) {
-        // Exhaustive, like every other decision on a machine here.
-        let (sampler, patch) = match &mut self.machine {
-            Machine::Acid(_) | Machine::Drums { .. } => return,
-            Machine::Sampler { sampler, patch } => (sampler, patch),
-        };
+        // Exhaustive, like every other decision on a machine here. Both sampler kinds share the same surface, so the
+        // wiring below is one path rather than one per kind.
+        let (sampler, patch): (&mut dyn SamplerSurface, &mut Option<Arc<Patch>>) =
+            match &mut self.machine {
+                Machine::Acid(_) | Machine::Drums { .. } => return,
+                Machine::Sampler { sampler, patch } => (sampler.as_mut(), patch),
+                Machine::PolySampler { sampler, patch } => (sampler.as_mut(), patch),
+            };
         if let Some(latest) = self.state.patch() {
             let unchanged = patch
                 .as_ref()
@@ -591,6 +620,110 @@ impl AudioRenderer {
     pub fn pan(&self) -> f32 {
         self.machine.pan()
     }
+}
+
+/// The patch a sampler opens on: the published one, or the silent placeholder until `fill_if_silent` publishes the real
+/// one. The fallback is the machine's own, not the state's — a patch that has not been published is silence, and
+/// `service_sampler` swaps the real one in on the block it appears. An empty name costs no heap: `String::new` has no
+/// buffer, so this fallback still allocates nothing but the `Arc` a slot is built with once.
+fn initial_patch(state: &SharedState) -> Arc<Patch> {
+    state
+        .patch()
+        .unwrap_or_else(|| crate::sampler_patches::silent(""))
+}
+
+/// What the two sampler kinds share on the audio path: patch, params, keyboard notes and the pan LFO. One trait so the
+/// fourth kind adds an arm and an implementation, not a second copy of the per-block wiring.
+trait SamplerSurface {
+    fn set_patch(&mut self, patch: Arc<Patch>);
+    fn set_params(&mut self, tone: Tone, lfos: [Setting; 2], zone: u8);
+    fn note_on(&mut self, midi: u8, velocity: f32);
+    fn note_off(&mut self, midi: u8);
+    fn is_held(&self, midi: u8) -> bool;
+    fn held_into(&self, out: &mut [u8]) -> usize;
+    fn sounding(&self) -> usize;
+    fn pan(&self) -> f32;
+}
+
+impl SamplerSurface for Sampler {
+    fn set_patch(&mut self, patch: Arc<Patch>) {
+        Sampler::set_patch(self, patch);
+    }
+
+    fn set_params(&mut self, tone: Tone, lfos: [Setting; 2], zone: u8) {
+        Sampler::set_params(self, tone, lfos, zone);
+    }
+
+    fn note_on(&mut self, midi: u8, velocity: f32) {
+        Sampler::note_on(self, midi, velocity);
+    }
+
+    fn note_off(&mut self, midi: u8) {
+        Sampler::note_off(self, midi);
+    }
+
+    fn is_held(&self, midi: u8) -> bool {
+        Sampler::is_held(self, midi)
+    }
+
+    fn held_into(&self, out: &mut [u8]) -> usize {
+        fill_held(self.held(), out)
+    }
+
+    fn sounding(&self) -> usize {
+        Sampler::sounding(self)
+    }
+
+    fn pan(&self) -> f32 {
+        Sampler::pan(self)
+    }
+}
+
+impl SamplerSurface for PolySampler {
+    fn set_patch(&mut self, patch: Arc<Patch>) {
+        PolySampler::set_patch(self, patch);
+    }
+
+    fn set_params(&mut self, tone: Tone, lfos: [Setting; 2], zone: u8) {
+        PolySampler::set_params(self, tone, lfos, zone);
+    }
+
+    fn note_on(&mut self, midi: u8, velocity: f32) {
+        PolySampler::note_on(self, midi, velocity);
+    }
+
+    fn note_off(&mut self, midi: u8) {
+        PolySampler::note_off(self, midi);
+    }
+
+    fn is_held(&self, midi: u8) -> bool {
+        PolySampler::is_held(self, midi)
+    }
+
+    fn held_into(&self, out: &mut [u8]) -> usize {
+        fill_held(self.held(), out)
+    }
+
+    fn sounding(&self) -> usize {
+        PolySampler::sounding(self)
+    }
+
+    fn pan(&self) -> f32 {
+        PolySampler::pan(self)
+    }
+}
+
+/// Copy the keyboard-held notes into a fixed scratch, there being no allocation on this path.
+fn fill_held(held: impl Iterator<Item = u8>, out: &mut [u8]) -> usize {
+    let mut count = 0;
+    for note in held {
+        if count == out.len() {
+            break;
+        }
+        out[count] = note;
+        count += 1;
+    }
+    count
 }
 
 /// The sampler's six tone knobs, out of the same six atomics the 303's face draws.
@@ -614,19 +747,12 @@ fn tone_of(params: &Parameters) -> Tone {
 ///
 /// The set is a slice rather than the `Notes` it came from, so the audio path holds a fixed-size copy and this function
 /// needs no lock, no allocation and no knowledge of where a key came from.
-fn follow_keys(sampler: &mut Sampler, wanted: &[u8], velocity: f32) {
+fn follow_keys<S: SamplerSurface>(sampler: &mut S, wanted: &[u8], velocity: f32) {
     // A note the machine is not yet playing is a key just pressed. `is_held` is "holding", not "sounding", so a note whose
     // release has begun is struck again rather than left with a release tail it cannot stop — the same retrigger the 303's
     // gate makes.
     let mut sounding = [0u8; acid_core::sampler::VOICES];
-    let mut holding = 0;
-    for note in sampler.held() {
-        if holding == sounding.len() {
-            break;
-        }
-        sounding[holding] = note;
-        holding += 1;
-    }
+    let holding = sampler.held_into(&mut sounding);
     for &note in wanted {
         if !sampler.is_held(note) {
             sampler.note_on(note, velocity);
@@ -637,4 +763,19 @@ fn follow_keys(sampler: &mut Sampler, wanted: &[u8], velocity: f32) {
             sampler.note_off(note);
         }
     }
+}
+
+/// Read the shared key set once per block into a fixed scratch and hand it to `follow_keys`, the wiring both sampler
+/// kinds share.
+fn follow_state_keys<S: SamplerSurface>(sampler: &mut S, state: &SharedState, velocity: f32) {
+    let mut wanted = [0u8; NOTE_SLOTS];
+    let mut count = 0;
+    for note in state.notes.iter() {
+        if count == NOTE_SLOTS {
+            break;
+        }
+        wanted[count] = note;
+        count += 1;
+    }
+    follow_keys(sampler, &wanted[..count], velocity);
 }

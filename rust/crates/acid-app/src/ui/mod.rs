@@ -714,6 +714,8 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
             crate::device::DeviceKind::Drums => false,
             // A sampler's notes are pitches played by a voice, so a MIDI note lands in a step exactly as a 303's does.
             crate::device::DeviceKind::Sampler => editing,
+            // The poly sampler's step entry arrives with the roll; until then the queue is drained silently.
+            crate::device::DeviceKind::PolySampler => false,
         };
         if !writes_a_step {
             continue;
@@ -901,10 +903,10 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
                 row_knobs::draw(state, shared, ui, &l, s, p);
                 row_perform::draw(state, shared, ui, &l, s, p);
             }
-            crate::device::DeviceKind::Sampler => {
+            crate::device::DeviceKind::Sampler | crate::device::DeviceKind::PolySampler => {
                 // Its own face: the six tone dials and `ZONE` above, the patch heading and the two LFOs in the band the acid
-                // spends on its pattern, and the acid's step row under both (drawn by `face::step_row`, which a sampler
-                // shares because it plays the same `Pattern`).
+                // spends on its pattern. The poly sampler shares the sampler's control face; the roll takes over the
+                // middle bands in its own mode.
                 sampler_panel::draw(state, shared, ui, &l, s, p);
             }
             crate::device::DeviceKind::Drums => {

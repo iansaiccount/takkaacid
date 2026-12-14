@@ -876,6 +876,9 @@ pub fn silent(name: &str) -> Arc<Patch> {
 pub fn republish_samplers(rack: &crate::device::Rack, rate: f32, dir: &Path) -> usize {
     let mut republished = 0;
     for device in rack.devices() {
+        if !device.state.kind.has_patch() {
+            continue;
+        }
         let Some(name) = device.state.patch().map(|patch| patch.name.clone()) else {
             continue;
         };

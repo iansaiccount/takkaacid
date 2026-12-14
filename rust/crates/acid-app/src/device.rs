@@ -25,8 +25,8 @@ pub const MAX_DEVICES: usize = 4;
 
 /// What a device is, in the catalogue the picker reads.
 ///
-/// Three entries today — the bass, the drum machine and the sampler — and `match`es over it are written out in full on purpose:
-/// a fourth kind has to fail to compile wherever a decision is owed.
+/// Four entries today — the bass, the drum machine, the sampler and the polyphonic sampler — and `match`es over it are
+/// written out in full on purpose: a fifth kind has to fail to compile wherever a decision is owed.
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub enum DeviceKind {
     /// The 303 clone: one voice, one bank, one shuffle.
@@ -35,11 +35,18 @@ pub enum DeviceKind {
     Drums,
     /// The sampler: ten pitched voices over a patch of sampled zones, with the 303's tone and two routable LFOs.
     Sampler,
+    /// The polyphonic sampler: the sampler's sound and controls, with a piano roll instead of a single-note step row.
+    PolySampler,
 }
 
 impl DeviceKind {
     /// Every kind the picker offers, in the order it offers them.
-    pub const ALL: [DeviceKind; 3] = [DeviceKind::Acid, DeviceKind::Drums, DeviceKind::Sampler];
+    pub const ALL: [DeviceKind; 4] = [
+        DeviceKind::Acid,
+        DeviceKind::Drums,
+        DeviceKind::Sampler,
+        DeviceKind::PolySampler,
+    ];
 
     /// The kind `name` names, by the caption `name()` spells — the one mapping between a catalogue entry and the word a file
     /// stores. Derived from `ALL`, so a variant added or renamed needs no second list here.
@@ -56,6 +63,7 @@ impl DeviceKind {
             DeviceKind::Acid => "ACID",
             DeviceKind::Drums => "DRUMS",
             DeviceKind::Sampler => "SAMPLER",
+            DeviceKind::PolySampler => "POLYSAMPLER",
         }
     }
 
@@ -68,6 +76,7 @@ impl DeviceKind {
             DeviceKind::Acid => false,
             DeviceKind::Drums => true,
             DeviceKind::Sampler => false,
+            DeviceKind::PolySampler => false,
         }
     }
 
@@ -80,6 +89,18 @@ impl DeviceKind {
             DeviceKind::Acid => false,
             DeviceKind::Drums => false,
             DeviceKind::Sampler => true,
+            DeviceKind::PolySampler => true,
+        }
+    }
+
+    /// Whether this kind's face owns a piano roll — the question the `ROLL` switch and the mini preview ask. Written out
+    /// for the reason [`DeviceKind::has_kit`] is.
+    pub fn has_roll(self) -> bool {
+        match self {
+            DeviceKind::Acid => false,
+            DeviceKind::Drums => false,
+            DeviceKind::Sampler => false,
+            DeviceKind::PolySampler => true,
         }
     }
 
@@ -90,7 +111,10 @@ impl DeviceKind {
     pub fn enabled(self, count: usize) -> bool {
         // Every kind shares the rack's cap — the cap is the panel's width and the voice count, not the kind's.
         match self {
-            DeviceKind::Acid | DeviceKind::Drums | DeviceKind::Sampler => count < MAX_DEVICES,
+            DeviceKind::Acid
+            | DeviceKind::Drums
+            | DeviceKind::Sampler
+            | DeviceKind::PolySampler => count < MAX_DEVICES,
         }
     }
 }
@@ -269,8 +293,13 @@ impl Device {
         // A drum device opens on this same pattern with both masks zero, which is an empty grid: the 303's notes are not
         // drum hits, and a starter phrase for the drums is the factory banks' work (plan 01, task 9). What it *sounds* is the
         // drum machine reading those masks, so the grid and the sound agree: nothing on the grid, nothing heard.
+        let mut starter = acid_core::factory::starter();
+        if state.kind.has_roll() {
+            // A face with a roll reads notes, not steps: open the roll on the starter phrase rather than silence.
+            starter = starter.notes_from_steps();
+        }
         let mut bank = PatternBank::new_empty();
-        bank.replace(0, acid_core::factory::starter());
+        bank.replace(0, starter);
         let mut device = Self::adopted(number, state, bank);
         // A device that arrives hearing nothing cannot be layered under a keyboard that is already playing.
         device.inputs = crate::midi::route::InputFilter::silent();

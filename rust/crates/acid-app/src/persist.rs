@@ -574,6 +574,8 @@ impl SavedDevice {
     }
 }
 
+/// **24** added `Pattern.notes`, `Step.length` and the `POLYSAMPLER` kind: a note table beside the steps, a whole-cell
+/// note length that defaults to 1 and is omitted when 1, and a fourth machine reusing the saved `sampler` half.
 /// **23** added `SavedDevice::muted` — each machine's mute. The field is appended and defaults to `false`, so a
 /// version-22 song opens with every device unmuted. Rack documents write and read it `false` (a recall still starts
 /// every machine unmuted), while songs and the session keep it.
@@ -587,7 +589,7 @@ impl SavedDevice {
 /// other device exactly as it was. **20** added a slot's key tap (`SavedSlot::key_pre`): a version-19 document has one tap,
 /// the post-fader one, and an absent field opens there. **19** added the sidechain's source; **18** the routing; **17**
 /// `sends_pre` (with `verb_pre` still read as its alias).
-pub const SAVE_VERSION: u32 = 23;
+pub const SAVE_VERSION: u32 = 24;
 
 /// Everything that survives a restart.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

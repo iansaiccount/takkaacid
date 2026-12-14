@@ -231,3 +231,84 @@ fn the_published_direction_waits_for_the_bar_line() {
         );
     }
 }
+
+#[test]
+fn a_poly_sampler_gets_its_patch_plays_a_chord_and_reports_its_mix_state() {
+    use acid_app::device::{DeviceKind, Rack, Transport};
+    use acid_app::persist::SavedState;
+    use acid_app::sampler_patches;
+    use acid_core::lfo::{Dest, Setting, Shape};
+    use acid_core::pattern::{Note, Pattern};
+    use acid_core::pitch::Pitch;
+
+    let s = SharedState::for_kind(DeviceKind::PolySampler);
+    assert!(
+        sampler_patches::fill_if_silent(&s, 48_000.0, std::path::Path::new(""), &mut Vec::new()),
+        "the app's own path gives a poly sampler its patch"
+    );
+    assert!(s.patch().is_some());
+
+    let mut pattern = Pattern::empty();
+    for (pitch, octave) in [(Pitch::C, 3), (Pitch::E, 3), (Pitch::G, 3)] {
+        pattern
+            .add_note(Note::new(pitch, octave, 127, false, 0, 4))
+            .expect("room in the note table");
+    }
+    s.set_pattern(std::sync::Arc::new(pattern));
+    s.set_transport(Transport::Playing);
+    let mut r = AudioRenderer::new(48_000.0, 1, s.clone(), 2_048);
+    let mut buf = vec![0.0f32; 4_096];
+    r.render_into(&mut buf);
+    assert!(peak(&buf) > 0.001, "the poly sampler plays the chord");
+    assert!(!r.is_quiet(), "a sounding chord is not quiet");
+    assert_eq!(r.pan(), 0.0, "a pan LFO is the only thing that moves pan");
+
+    s.set_lfo(
+        0,
+        Setting {
+            rate: 0.85,
+            shape: Shape::Sine,
+            dest: Dest::Pan,
+            depth: 1.0,
+        },
+    );
+    let mut sweep = vec![0.0f32; 24_000];
+    r.render_into(&mut sweep);
+    assert!(
+        r.pan().abs() > 1e-4,
+        "a routed pan LFO is read from the poly sampler"
+    );
+
+    // Keyboard notes reach a poly sampler through the same `follow_keys` path.
+    let keyboard = SharedState::for_kind(DeviceKind::PolySampler);
+    assert!(sampler_patches::fill_if_silent(
+        &keyboard,
+        48_000.0,
+        std::path::Path::new(""),
+        &mut Vec::new()
+    ));
+    keyboard.notes.press(60);
+    keyboard.notes.press(64);
+    let mut keys = AudioRenderer::new(48_000.0, 1, keyboard, 2_048);
+    let mut keys_buf = vec![0.0f32; 24_000];
+    keys.render_into(&mut keys_buf);
+    assert!(
+        peak(&keys_buf) > 0.001,
+        "keyboard notes reach the poly sampler through follow_keys"
+    );
+
+    // A rate change re-resolves the patch the poly sampler is playing.
+    let mut rack = Rack::from_saved(&SavedState::default());
+    let index = rack.add(DeviceKind::PolySampler).expect("room");
+    let state = std::sync::Arc::clone(&rack.devices()[index].state);
+    assert!(sampler_patches::fill_if_silent(
+        &state,
+        48_000.0,
+        std::path::Path::new(""),
+        &mut Vec::new()
+    ));
+    assert!(
+        sampler_patches::republish_samplers(&rack, 44_100.0, std::path::Path::new("")) >= 1,
+        "a rate change reloads the poly sampler's patch"
+    );
+}

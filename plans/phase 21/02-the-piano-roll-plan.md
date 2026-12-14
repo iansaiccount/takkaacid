@@ -354,7 +354,7 @@ note survives (and `note_off_all` releases both).
   Task 6/7; `edit_card`/patch card guard on `has_patch`; `banks` hints for Poly match Sampler.
 
 **Steps:**
-- [ ] **Step 1: Write the failing tests:**
+- [x] **Step 1: Write the failing tests:**
   - `tests/persist.rs`: update the version pin to 24; `a_v23_document_opens_with_no_notes_and_length_one` (hand-written
     v23 JSON without notes/length); `a_poly_sampler_song_rack_and_bank_round_trip` (kind string, bank notes/lengths,
     `SavedSampler` half; both sampler kinds in one rack; `BankDocument::of` names `POLYSAMPLER`); regenerate the pinned
@@ -367,14 +367,14 @@ note survives (and `note_off_all` releases both).
     notes), default name `POLYSAMPLER N`, duplicate/rename/remove/colour/MIDI, picker fits at 0.65×.
   - `src/state.rs` unit tests: `add_note`/`set_note`/`remove_note` publish a new `Arc` and ignore bad slots.
   - `main.rs` unit test: `a_demo_on_a_poly_sampler_converts_its_bank_to_notes`.
-- [ ] **Step 2: Run and watch them fail** — `cd rust && cargo test -p acid-app --test persist --test clipboard --test
+- [x] **Step 2: Run and watch them fail** — `cd rust && cargo test -p acid-app --test persist --test clipboard --test
   renderer --test devices_live`.
   Expected: missing variant/methods/version failures.
-- [ ] **Step 3: Implement** the kind, `has_roll`, starter conversion, state mutators, `SAVE_VERSION` 24 + fixture
+- [x] **Step 3: Implement** the kind, `has_roll`, starter conversion, state mutators, `SAVE_VERSION` 24 + fixture
   regeneration, clipboard version 3, `SamplerSurface` + `Machine::PolySampler`, demo/patch/rate paths, and the
   exhaustive match arms in the app/UI (interim Poly face as above). Update test call sites and `device_card` tests.
-- [ ] **Step 4: Run and make green** — `cd rust && cargo test -p acid-app` then workspace gates.
-- [ ] **Step 5: Commit** — `feat: PolySampler kind, version 24 save and clipboard 3`.
+- [x] **Step 4: Run and make green** — `cd rust && cargo test -p acid-app` then workspace gates.
+- [x] **Step 5: Commit** — `feat: PolySampler kind, version 24 save and clipboard 3`.
 
 ---
 
@@ -675,3 +675,9 @@ pub fn preview(state: &mut PanelState, shared: &SharedState, ui: &mut Ui, area: 
   `PolySampler` same public API; `tests/poly_sampler.rs` 12 tests + sampler unit test `poly_player_release_closes_only_sequence_tokens`;
   workspace test/clippy/fmt green. Ruling: countdown/release decrements before matching `start == at` in `PolyPlayer::step`, same
   whole-cell semantics as `MonoPlayer` — cost if wrong: a note one step shorter/longer at its end.
+- **Task 5 complete** — `DeviceKind::PolySampler` (ALL 4, `POLYSAMPLER`, `has_patch`/`has_roll`, starter converted), `SharedState`
+  note mutators, `SAVE_VERSION` 24, `clipboard::VERSION` 3, `Machine::PolySampler` + `SamplerSurface`/`follow_keys`,
+  `convert_demo_bank` + demo arm, interim Poly face; tests added in persist/clipboard/state/main/renderer/no_alloc/devices/device_card.
+  Ruling: `console_default.bin` carries raw mixer samples, not a `SavedState`, so it is unchanged and `the_console_still_writes_these_bytes`
+  passed untouched — cost if wrong: none, the fixture has no version field. Ruling: interim PolySampler step-row/panel keys are
+  no-ops until Tasks 6–7 — cost if wrong: a temporary missing editor, replaced in the next two tasks.

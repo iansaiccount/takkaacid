@@ -21,7 +21,9 @@ pub fn computer_keys(
     match kind {
         // The sampler plays from the same keys a 303 does: its notes are pitches on a keyboard, which is the difference
         // between it and the drum machine, whose keys the grid already owns.
-        DeviceKind::Acid | DeviceKind::Sampler => super::play_computer_keys(shared, ui, state),
+        DeviceKind::Acid | DeviceKind::Sampler | DeviceKind::PolySampler => {
+            super::play_computer_keys(shared, ui, state);
+        }
         DeviceKind::Drums => {}
     }
 }
@@ -34,7 +36,7 @@ pub fn read_knobs(state: &mut PanelState, shared: &SharedState, kind: DeviceKind
     match kind {
         // A sampler's six tone knobs *are* these six atomics — the tone stage is the 303's — so its face reads the same
         // mirror and draws its own captions over it. Only the drum machine keeps its seven in the kit instead.
-        DeviceKind::Acid | DeviceKind::Sampler => {
+        DeviceKind::Acid | DeviceKind::Sampler | DeviceKind::PolySampler => {
             for knob in Knob::ALL {
                 if knob.kind() == Kind::Dial {
                     state.knobs[knob.index()] = knob.read(shared);
@@ -158,6 +160,8 @@ pub fn step_row(
                 }
             }
         }
+        // Interim until the roll's face lands: the poly sampler draws no step-band editor yet.
+        crate::device::DeviceKind::PolySampler => {}
         crate::device::DeviceKind::Drums => {}
     }
 }

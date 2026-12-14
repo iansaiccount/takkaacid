@@ -688,3 +688,86 @@ fn the_picker_offers_the_sampler_and_its_row_asks_for_one() {
         "the sampler's row asks the rack for a sampler"
     );
 }
+
+#[test]
+fn the_picker_offers_four_kinds_and_the_poly_sampler_row_asks_for_one() {
+    let state = SharedState::new();
+    let mut panel = panel_of(&[("ACID 1", true, false)]);
+    panel.strip.selected = 0;
+    panel.device_picker.open = true;
+    let ctx = Context::default();
+    run(&ctx, &mut panel, &state, vec![]);
+
+    let s = acid_app::ui::layout::scale(screen());
+    let area = acid_app::ui::device_card::picker_rect(layout(screen()).panel, s);
+    let rows = acid_app::ui::device_card::picker_rows(area, s);
+    assert_eq!(rows.kinds.len(), 4, "the picker offers four kinds");
+    assert_eq!(
+        acid_app::device::DeviceKind::ALL.len(),
+        4,
+        "one row per kind, derived from the catalogue"
+    );
+    let row = acid_app::device::DeviceKind::ALL
+        .iter()
+        .position(|kind| matches!(kind, acid_app::device::DeviceKind::PolySampler))
+        .expect("the picker offers a poly sampler");
+    click(&ctx, &mut panel, &state, rows.kinds[row].center());
+    assert_eq!(
+        panel.device_request,
+        Some(Request::Add(acid_app::device::DeviceKind::PolySampler)),
+        "the poly sampler's row asks the rack for one"
+    );
+}
+
+#[test]
+fn a_new_poly_sampler_is_named_and_its_roll_opens_on_the_starter_phrase() {
+    use acid_app::device::{Device, DeviceKind};
+
+    let device = Device::new(DeviceKind::PolySampler, 3);
+    assert_eq!(device.name, "POLYSAMPLER 3");
+    assert_eq!(device.kind(), DeviceKind::PolySampler);
+    let pattern = device.bank.current_pattern();
+    let sounding = pattern
+        .iter()
+        .filter(|step| step.on && step.audible())
+        .count();
+    assert!(sounding > 0, "the starter phrase has notes");
+    assert_eq!(
+        pattern.notes().count(),
+        sounding,
+        "the roll opens on the starter phrase converted to notes"
+    );
+}
+
+#[test]
+fn a_poly_sampler_is_renamed_duplicated_coloured_routed_and_removed() {
+    use acid_app::device::{DeviceKind, Rack, Scheme};
+    use acid_app::midi::route::{Channel, InputFilter, Ports, Role};
+    use acid_app::persist::SavedState;
+
+    let mut rack = Rack::from_saved(&SavedState::default());
+    let index = rack.add(DeviceKind::PolySampler).expect("room");
+    assert_eq!(rack.devices()[index].name, "POLYSAMPLER 2");
+    assert_eq!(rack.rename(index, "PADS"), "PADS");
+    rack.set_scheme(index, Scheme::AmbientMoss);
+    assert_eq!(rack.devices()[index].scheme, Scheme::AmbientMoss);
+    rack.set_inputs(
+        index,
+        InputFilter {
+            ports: Ports::Named(vec!["Keystation".into()]),
+            channel: Channel::One(2),
+            role: Role::PlayAndControl,
+        },
+    );
+    let inputs = rack.inputs(index).expect("the poly sampler's route");
+    assert_eq!(inputs.channel, Channel::One(2));
+    assert_eq!(inputs.role, Role::PlayAndControl);
+
+    let copy = rack.duplicate(index).expect("room for a copy");
+    assert_eq!(rack.devices()[copy].kind(), DeviceKind::PolySampler);
+    assert_eq!(rack.devices()[copy].name, "PADS (2)");
+    assert_eq!(rack.devices()[copy].scheme, Scheme::AmbientMoss);
+
+    rack.remove(copy).expect("the copy may go");
+    assert_eq!(rack.devices().len(), 2);
+}
