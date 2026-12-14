@@ -178,7 +178,8 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             'A file longer than ten seconds is cut at ten' 'measured an octave low' \
             'IMPORTED PIANO - 1 ZONES, ROOTED A3, LOOPED' \
             'your own first, under `NEW PATCH FROM A SAMPLE`' 'rooted on that note' \
-            'TRIM' 'SNAP' 'RESET' 'a loop point you move is still a wave' \
+            'EDIT' 'RENAME' 'AUTO' 'SNAP' 'RESET' 'a loop point you move is still a wave' \
+            'DELETE ZONE' 'DELETE PATCH' 'The map stays a gapless partition of the keyboard, and duplicate roots share one slot and one range.' \
             'MY PIANO (1 MISSING)' 'could not import PIANO.WAV' \
             'is not a WAV, MP3 or FLAC file this build can read'; do
   grep -rqF -- "$word" src || { echo "the guide never says: $word"; exit 1; }

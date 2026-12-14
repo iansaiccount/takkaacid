@@ -446,15 +446,22 @@ ears settle:
     import's attack trim is what removes it, so a file that opens on a click of silence is that trim failing rather than the
     encoder. Then hold a chord past the file's end: a compressed pad must loop exactly as its WAV does, because by the time
     the machine sees it the file *is* a WAV.
-15. **Does a loop point you moved still not click?** Import a held note, open `TRIM` on your patch, and move the loop start
+15. **Does a loop point you moved still not click?** Import a held note, open your patch's edit card with the pencil on its row, select the zone, and move the loop start
     or loop end with a drag, `-`/`+` or `SNAP` to a point the import did not choose. Hold a chord across the wrap twice:
     the seam is a 10 ms crossfade at the wrap wherever the loop now is — unless its start is the file's very first sample,
     which has nothing before it to blend into — so a tick once per cycle is the failure.
 16. **Can the attack and room tone come back?** Import a recording with a slow attack or some room tone in front of it,
-    then drag `start` back to the left of where the import put it. The whole recording is kept in the file, so the attack
+    then in the edit card drag `start` back to the left of where the import put it. The whole recording is kept in the file, so the attack
     and the room tone are still there to recover; silence or a click at the new start is the failure.
-17. **Does a shortened end or a toggled loop tick?** Drag `end` in to cut a held or plucked file early, and toggle `LOOP`
+17. **Does a shortened end or a toggled loop tick?** In the edit card drag `end` in to cut a held or plucked file early, and toggle `LOOP`
     off on a held pad: the last 10 ms fades to zero at playback, so the note must stop cleanly rather than step.
+18. **Does a range override really move the split?** On a two-zone patch of yours, open the edit card and move the lower
+    zone's `RANGE` high edge (or the upper zone's low edge) a few keys: keys on the moved boundary must change which zone
+    plays, no key may go silent or play two zones, `AUTO` must put that one edge back to halfway in pitch while the other
+    edge's override stays, and the first zone's low 0 and the last zone's high 127 must refuse to move.
+19. **Does a renamed patch still play under its new name?** Rename a patch of yours in the edit card and press Enter:
+    the card, the patch list and every device that was playing it must keep sounding without a re-pick, and a name already
+    taken must land as `(2)`. A song file that stored the old name needs the patch re-picked and the song saved again.
 
 
 ## Adding or changing a take

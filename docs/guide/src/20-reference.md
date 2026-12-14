@@ -190,10 +190,15 @@ it is on — `PITCH`, `CUTOFF`, `AMP` or `PAN` — and the shape key prints `SIN
 first entry. The band those cells sit in has **two rows**: the LFO row above, and under it the 303's own performance row —
 `OCT -`, `OCT +`, `CLEAR`, `RANDOM`, `SHUFFLE`, the density and the scale — at the same cells the 303 draws them in, which is why a
 shared button is in the same place on either machine. A 303 leaves the band's top row empty; it is space kept for a later round. The
-step row under them is the acid's, because a sampler plays the same `Pattern`, and the patch card is your own patches above
-`SAMPLER`'s sixteen, the playing one lit, with `NEW PATCH FROM A SAMPLE` and — for a patch of yours — `ADD A ZONE` drawn on
-it, and `DELETE` beside `CLOSE`. The card is as tall as the panel and shows a **window** of its list: the wheel moves which
-rows are in it. A sampler's device card carries no `KIT` row.
+step row under them is the acid's, because a sampler plays the same `Pattern`, and the patch card is your own patches (each
+with a pencil at its right edge) above `NEW PATCH FROM A SAMPLE` and `SAMPLER`'s sixteen, the playing one lit, with `CLOSE`
+below; the card is as tall as the panel and shows a **window** of its list, which the wheel moves. Clicking a row picks the
+patch; clicking the pencil picks it and opens the edit card, `EDIT <NAME>`: `RENAME`, a wheel-scrollable `ZONES` list with a
+row per zone (range, root and level; clicking a row selects it and writes `ZONE`), `+ ADD A ZONE`, `DELETE ZONE` and
+`DELETE PATCH` (both deletes ask twice), `RANGE` with `low`/`high` `-`/`+` steppers and an `AUTO` per edge, `ROOT` and
+`LEVEL` with `-`/`+`, the selected zone's drawn wave with four handles, the readout, and `-` `+` `SNAP` `LOOP` `RESET`
+`CLOSE`. A factory patch has no pencil and no edit card. Edit card keys explain themselves on hover, and `EDIT`/`RENAME`
+name the card's own keys. A sampler's device card carries no `KIT` row.
 
 **The mixer**, which `MIX` or `Tab` swaps the knobs and the step keys for: a column per machine, then the master, then the effects
 band. A strip prints its machine's **name**, its **fader** and its **meter**, **`PAN`**, the four send knobs **`TRK1`**,

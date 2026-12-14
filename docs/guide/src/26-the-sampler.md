@@ -162,7 +162,7 @@ octaves above its bass would drag every key below it down with it.
 **Some files loop and some play out.** A recording still sounding when it ends — a held pad, a bowed string — is given a
 sustain loop cut from one rising zero crossing to another, so a chord outlasts the file; one that has died away by its end —
 a pluck, a stab, a kick — plays out. The **whole recording** is kept in the patch's WAV, and the import records the region
-and loop it chose as numbers in the document, so the trim can be moved later (`### Trimming a zone`). A loop's seam is a
+and loop it chose as numbers in the document, so the trim can be moved later (`### Editing a patch of your own`). A loop's seam is a
 10 ms crossfade at the wrap, applied where the playback wraps rather than baked into the file — so
 a loop point you move is still a wave. The notice says which it decided when the file lands.
 A loop that starts at the very first sample of the file has no material before it to blend into, so its start is the
@@ -179,25 +179,48 @@ status line, and keeps the name, so putting the folder back brings the patch bac
 `MY PIANO (1 MISSING)` — for as long as the hole is there, because the notice clears in three seconds and a patch with a
 missing file does not.
 
-`DELETE` on the card removes the patch you are hearing and takes it off the device that was playing it. It takes two
-clicks.
+**The pencil edits a patch of your own.** The patch card is for picking: your patches sit above `NEW PATCH FROM A SAMPLE`
+and the sixteen, and every one of yours carries a small pencil at the right edge of its row. Clicking the row still picks
+the patch; clicking the pencil makes it the playing patch and opens one edit card, `EDIT <NAME>`, with everything the
+patch owns in one place. A factory patch has no pencil: the sixteen are code, and copying one remains later work.
 
-### Trimming a zone
+### Editing a patch of your own
 
-A patch of your own has a `TRIM` row on its patch card, because its document is yours to change; a factory patch has none —
-it is code. `TRIM` opens the trim card for the zone `ZONE` names:
+The edit card is the one place a patch of yours changes:
 
-- The wave is the **whole recording** in the file, drawn as a shape, not a picture.
-- Four handles mark the region's **start**, **end**, **sustain start** and **sustain end**; drag one, or select it and use
-  `-` / `+`, which step by one period of the note the file was measured at, and `SNAP`, which moves the selected handle to
-  the nearest rising zero crossing within a period.
-- `LOOP` turns the sustain loop on and off; turning it off and on again while the card stays open keeps the pair.
-- `RESET` restores the region the import recorded from the whole file, even after you closed the card.
-- `CLOSE` puts the card away; `Escape` and a click outside do the same.
+![The edit card on a patch with two zones](img/sampler-edit.png)
 
-The change is the patch's: it is written into the document when a handle is released or a key is pressed, and the machine
-plays the new region on that gesture. It is not a change to the file: re-importing the same recording starts from the
-import's own region again and does not inherit a trim.
+- `RENAME` swaps the title for a text field holding the patch's name. Enter, or clicking away, commits it; the name folds
+  through the same upper-case ASCII rule the import uses, so a case-only change is a no-op, a blank, unprintable or
+  factory name is refused with a notice and the old name stays, and a name already taken lands beside it as `MY PIANO (2)`.
+  The folder and its `patch.json` move together, and every device that named the old patch follows it. A song file that
+  stores the old name is your document and is not rewritten: re-pick the patch and save the song.
+- `ZONES` lists the patch's zones in document order — each row shows its number, its effective key range, its root and its
+  level — in a wheel-scrollable window; clicking a row selects that zone for the controls below and writes the same `ZONE`
+  knob the face's seventh dial reads, so the knob and the card cannot name different zones.
+- `+ ADD A ZONE` opens the same file door as an import, adding another recording as a new zone and re-laying the map from
+  the roots. `DELETE ZONE` takes two clicks and removes the selected zone from the document only: the WAV stays in the
+  folder, because another zone may share it (and re-adding that file later lands beside it as `name-2.wav`). A patch may
+  drop to zero zones — it is silent, and `+ ADD A ZONE` is still there.
+- `DELETE PATCH` takes two clicks and deletes the patch's whole folder, taking it off the device that was playing it.
+- `RANGE` shows the effective `low` and `high` keys of the selected zone, read from the compiled patch. Each edge has its
+  own `-` and `+` one-key steppers and its own `AUTO`. The map stays a gapless partition of the keyboard, and duplicate roots share one slot and one range.
+  Editing `high` moves that pitch slot's upper boundary; editing `low` moves the previous pitch slot's upper boundary, so
+  the two zones keep sharing one edge. An override is clamped so every zone keeps at least one key; the first zone's low is
+  fixed at 0, the last zone's high at 127, and `AUTO` returns that one edge to the geometric midpoint without disturbing the
+  other edge's override. A hand-edited document with crossing overrides is clamped the same way on load, never a backwards
+  range.
+- `ROOT` `-`/`+` moves the selected zone's root a semitone (keeping the measured cents) and re-lays the auto map from the
+  roots while keeping the split overrides; `LEVEL` `-`/`+` steps its level by five percent between 0 and 100%.
+- The drawn wave below is the selected zone's **whole recording**, drawn as a shape, not a picture. Four handles mark the
+  region's **start**, **end**, **sustain start** and **sustain end**; drag one, or select it and use `-` / `+`, which step
+  by one period of the note the file was measured at, and `SNAP`, which moves the selected handle to the nearest rising
+  zero crossing within a period. `LOOP` turns the sustain loop on and off; turning it off and on again while the card
+  stays open keeps the pair. `RESET` restores the region the import recorded from the whole file, even after you closed
+  the card. `CLOSE` puts the card away; `Escape` and a click outside do the same.
+- Every change commits on the gesture that made it — a trim on the drag release, a key or stepper on the press, a rename on
+  Enter or losing focus — writes the patch document once, and the machine plays the answered patch on that frame. It is
+  not a change to the WAV: re-importing the same recording starts from the import's own region and does not inherit a trim.
 
 Two limits worth knowing. A file longer than ten seconds is cut at ten when it is imported, and a recording whose
 fundamental is above about three kilohertz is measured an octave low — the notice names the note it heard, so a patch

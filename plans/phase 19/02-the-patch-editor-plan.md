@@ -561,13 +561,53 @@ fn the_edit_card_fits_the_smallest_window() {
 
 ## Progress
 
-**Not started.** Start at Task 1; each task ends with the gates green, this ledger current, and a commit.
-
-- **Base:** `main` once phase 18 (PR #38) is merged; planning branch `phase-19-the-patch-editor` was cut from
-  `phase-18-the-trim` at `d7609b3` while #38 was open and rebases onto `main` before implementation.
+- **Base:** `main` at `bb58033` ("Phase 18 — the trim (#38)"); planning commit `6983f88` cherry-picked onto branch `phase-19-the-patch-editor`.
 - **Rulings carried in from the design:** pencil per owned patch row, edit card, boundary overrides on the auto map with
   `AUTO` per edge, rename in the edit card with free-name `(2)` suffix, zone edits publish on the selected device, remove
   zone changes the document only (WAV stays), hand-edited overrides clamp, duplicate roots keep one shared slot.
 - **Builder-check questions settled in the design:** duplicate roots share one pitch slot and its override; each range
   edge has its own `AUTO`; the card opens from `main` after `EditPatch` adopts the patch and closes on mismatch; rename
   folds through `name_from_stem` with a same-name no-op; `DELETE ZONE` leaves the WAV; zone edits are selected-device-only.
+- **Task 1 — the range calculation with overrides.** `lay_out_with_overrides` + `pitch_slots` in `acid-core::sampler`;
+  `lay_out` delegates to the all-`None` case; tests for auto parity, moved boundary, clamping, top-zone ignore and duplicate
+  slots. Gates green. Ruling: the plan's duplicate-root test used a lone `[440,440]` slot expecting `(0,60)`, which
+  contradicts "last slot is 127"; it now puts the duplicate slot below `880 Hz` and asserts a lone top slot stays `(0,127)`.
+- **Task 2 — the document's `key_high` and `set_zone_range`.** `SavedPatchZone.key_high: Option<u8>` omitted when `None`,
+  `RangeEdge { Low, High }` with `ALL`/`index()`, `build_zones` through `lay_out_with_overrides`, `set_zone_range` for
+  High/Low/AUTO with shared-slot representative and fixed ends. Tests round-trip, hand-edited clamp, duplicate slot, AUTO
+  clears one edge. Ruling: duplicate-root slot test also uses `[440,440,880]` for the same fixed-top reason.
+- **Task 3 — root, level, remove zone.** `set_zone_root` (finite/positive → `BadName`), `set_zone_level` (clamped), `remove_zone`
+  (document entry only, WAV stays, zero-zone patch allowed, `Missing` past the end). Gates green.
+- **Task 4 — rename a patch.** `RenamedPatch` + `rename_patch` folding through `name_from_stem`, refusing factory/blank,
+  same-fold no-op, collision via `free_patch_name`. Rulings: folder moves first then document write, restoring the folder on a
+  write error; the plan's same-fold test types `"piano"` (a true case-only fold) because `"my piano"` folds to `MY PIANO`.
+- **Task 5 — requests, main arms and rename fan-out.** `EditPatch` arrives Task 6; `RenamePatch`, `SetZoneRange/Root/Level`,
+  `RemoveZone`; `land_rename` follows every device naming the old patch; `main` edits publish `set_patch` and notice
+  `edited ZONE N` / `removed ZONE N` (1-based), rename refreshes the list and marks dirty only when a device's stored name
+  changed. Ruling: missing `kit_rate` on rename says `the stream is not open yet`; a no-op rename marks clean.
+- **Task 6 — pencil, picker card and edit-card shell.** `Request::EditPatch` resolves/adopts then opens; pencil drawn with
+  egui shapes at `pencil_rect`, EDIT tip, pencil on owned rows only; patch card rows are Factory/Yours/NewFromWav with no
+  TRIM/ADD A ZONE/DELETE; edit card shell with `EDIT <name>`, RENAME field (Enter/blur commits once, Escape cancels),
+  DELETE PATCH two-click, CLOSE; modal sweep gained edit and kept trim until Task 8. Rulings: EditPatch marks session dirty
+  like SetPatch; rename updates the open edit card name so it follows and stays open; edit_card also guards factory names;
+  geometry chosen (`EDIT_WIDTH` 0.62/min 420, 3 zone rows, wave 208 design before measurement) then measured in Task 8.
+- **Task 7 — the zone editor.** Fixed 3-row wheel-scrolled list with shared `ZONE` selection and per-zone preview reset;
+  `+ ADD A ZONE`, two-click `DELETE ZONE` (removal leaves card open, zero zones keeps add door), four range steppers + two
+  `AUTO` keys with fixed-end guards from compiled keys, ROOT ±semitone, LEVEL ±5% clamped, readouts from compiled zones,
+  10 new tip controls. Rulings: root readout `note + rounded Hz`, level integer percent; fixed ends read from compiled range;
+  zone change resets preview/loop/delete-zone arming.
+- **Task 8 — trim folded into the edit card.** Wave/four handles/readout/six keys moved into `edit_card` using `EditState`
+  preview/last_loop/rate; `trim_card`, `TrimLayout`, `CardAnswer::Trim`, `sampler_trim*` and the trim modal rung removed;
+  `main.rs` TrimZone error clears edit preview; all phase-18 trim tests moved onto the edit card and `the_trim_card_fits_the_smallest_window`
+  became `the_edit_card_fits_the_smallest_window`; modal sweep has nine cards (edit, no trim). **Measured at 0.65×:**
+  panel 637×435.5, edit card 394.9×338 screen px (607.6×520 design), 3 visible zone rows, wave 190.0 design / 123.5 screen px
+  high; every leaf rect inside the card with no overlaps, three-zone/long-name and zero-zone painted inside panel. Ruling:
+  Task 8's Files block omitted `main.rs`, whose one removed `sampler_trim_preview` reference had to go.
+- **Task 9 — the book and the pictures.** Page 26's `### Trimming a zone` became `### Editing a patch of your own` with the
+  pencil, `EDIT`, `RENAME`, zone list/add/remove/delete, `ROOT`/`LEVEL`, `RANGE`/`AUTO` and the range sentence, trim, WAV/limits;
+  page 20 reference updated; `check.sh` pins `EDIT`, `RENAME`, `AUTO`, `DELETE ZONE`, `DELETE PATCH` and the range sentence
+  (old `TRIM` pin removed), `./docs/guide/check.sh` → `guide: ok`; `EAR_TESTING.md` items 15-17 now name the edit card and
+  added 18 (override split) and 19 (renamed patch plays under its new name). Screenshots retaken/added on `Xvfb :86`
+  2000×1400 / window 1960×1340 with fresh `TAKKA_ACID_DATA_DIR=/tmp/takka-guide-19` holding a hand-written two-zone
+  `GUIDE PAD`: `sampler-card.png` (pencil on the owned row, no TRIM/ADD A ZONE/DELETE) and new `sampler-edit.png` (edit
+  card with zones, range/root/level, wave and keys); both read back before installing and `img/README.md` rows updated.
