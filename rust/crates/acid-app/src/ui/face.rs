@@ -160,8 +160,10 @@ pub fn step_row(
                 }
             }
         }
-        // Interim until the roll's face lands: the poly sampler draws no step-band editor yet.
-        crate::device::DeviceKind::PolySampler => {}
+        // The poly sampler's step band is the roll's read-only mini preview; clicking it opens the roll.
+        crate::device::DeviceKind::PolySampler => {
+            super::roll::preview(state, shared, ui, l.steps, s, p);
+        }
         crate::device::DeviceKind::Drums => {}
     }
 }

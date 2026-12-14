@@ -166,6 +166,15 @@ pub fn strip_cells(area: Rect, count: usize) -> Vec<Rect> {
     knob_cells(room, count)
 }
 
+/// The five middle bands the roll and the console both take over: from the top of the knob band to the bottom of the
+/// step band, at the panel's inset width. No band moves; the top strip, switches and transport stay where they are.
+pub fn roll_area(l: &PanelLayout) -> Rect {
+    Rect::from_min_max(
+        l.knobs.area.min,
+        Pos2::new(l.knobs.area.right(), l.steps.bottom()),
+    )
+}
+
 /// The mixer, in design pixels: four strips and a master across the face, and two rows of reverb controls under them. It keeps its
 /// 406 px of design height; the three bands it replaces — knobs, performance, steps — are 410 px tall together now, so four pixels of
 /// face show under its band rather than the band stretching to fill them.

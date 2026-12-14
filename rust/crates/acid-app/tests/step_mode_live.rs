@@ -40,7 +40,12 @@ fn key_release(key: Key) -> Event {
 
 /// STEP is the eighth switches cell.
 fn step_centre() -> Pos2 {
-    switches::cell(layout(screen()).switches, Switch::Step).center()
+    switches::cell(
+        acid_app::device::DeviceKind::Acid,
+        layout(screen()).switches,
+        Switch::Step,
+    )
+    .center()
 }
 
 fn lit_shared() -> std::sync::Arc<SharedState> {

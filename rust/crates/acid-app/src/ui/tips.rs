@@ -91,6 +91,7 @@ catalogue! {
     Save => Tip { title: "SAVE", what: "Writes the session now: patterns, knobs and the MIDI rig.", shortcut: None },
     Banks => Tip { title: "BANKS", what: "Browse, load, save, copy, import, export or delete a bank. A bank is one device's patterns and knobs.", shortcut: None },
     Step => Tip { title: "STEP", what: "Key down writes the selected step, key up walks to the next one.", shortcut: None },
+    Roll => Tip { title: "ROLL", what: "Opens the piano roll: click an empty cell to add a note, drag a note to move it, drag its right edge to resize it, double-click to delete it, Shift+click to accent it, and the wheel scrolls the pitches.", shortcut: None },
     Mix => Tip { title: "MIX", what: "Swaps the knobs, the performance row and the step keys for the console: four strips and a master.", shortcut: None },
     MixFader => Tip { title: "MIX FADER", what: "The machine's own VOLUME, seen from the console: drag up for louder, down for quieter.", shortcut: None },
     MixMute => Tip { title: "MIX MUTE", what: "Silences this strip. A muted strip stops feeding its slots; the tail already in the room keeps ringing.", shortcut: None },

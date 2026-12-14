@@ -426,7 +426,7 @@ pub fn preview(state: &mut PanelState, shared: &SharedState, ui: &mut Ui, area: 
   Task 7).
 
 **Steps:**
-- [ ] **Step 1: Write the failing tests:**
+- [x] **Step 1: Write the failing tests:**
   - `roll.rs` unit tests: `roll_layout_fills_the_area_at_one_and_sixty_five_percent` (rows 24, row_height > 10 screen px
     at 0.65×, gutter/grid inside area), `cells_and_notes_sit_inside_the_grid_without_overlap`, `higher_midi_is_higher_on_screen`,
     `a_note_outside_the_visible_window_has_no_rect`, `hit_finds_a_note_and_its_right_edge_before_an_empty_cell`,
@@ -438,15 +438,15 @@ pub fn preview(state: &mut PanelState, shared: &SharedState, ui: &mut Ui, area: 
     `roll_mode_swaps_the_middle_bands_and_alternates_with_mix`, `the_face_without_roll_draws_the_preview_and_no_step_keys`,
     `clicking_the_preview_opens_the_roll`, `the_roll_playhead_follows_position_and_reverse`,
     `the_wheel_scrolls_the_pitch_window_and_clamps`.
-- [ ] **Step 2: Run and watch them fail** — `cd rust && cargo test -p acid-app --test poly_sampler_live --test
+- [x] **Step 2: Run and watch them fail** — `cd rust && cargo test -p acid-app --test poly_sampler_live --test
   panel_layout; cargo test -p acid-app --lib ui::switches`.
   Expected: missing `Roll`, `roll` module and layout helpers.
-- [ ] **Step 3: Implement** `Switch::Roll`/`shown`/`cell(kind, …)`, `tips::Control::Roll`, `layout::roll_area`,
+- [x] **Step 3: Implement** `Switch::Roll`/`shown`/`cell(kind, …)`, `tips::Control::Roll`, `layout::roll_area`,
   `ui/roll.rs` geometry/hit/draw/preview/scroll, `PanelState`/`PanelEdit` roll fields, and the face/mode dispatch in
   `ui/mod.rs` and `ui/face.rs`. Update all `switches::cell` call sites to pass the panel's kind.
-- [ ] **Step 4: Run and make green** — `cd rust && cargo test -p acid-app --test poly_sampler_live --test panel_layout`
+- [x] **Step 4: Run and make green** — `cd rust && cargo test -p acid-app --test poly_sampler_live --test panel_layout`
   then workspace gates.
-- [ ] **Step 5: Commit** — `feat(ui): the ROLL face mode and the piano roll`.
+- [x] **Step 5: Commit** — `feat(ui): the ROLL face mode and the piano roll`.
 
 ---
 
@@ -681,3 +681,14 @@ pub fn preview(state: &mut PanelState, shared: &SharedState, ui: &mut Ui, area: 
   Ruling: `console_default.bin` carries raw mixer samples, not a `SavedState`, so it is unchanged and `the_console_still_writes_these_bytes`
   passed untouched — cost if wrong: none, the fixture has no version field. Ruling: interim PolySampler step-row/panel keys are
   no-ops until Tasks 6–7 — cost if wrong: a temporary missing editor, replaced in the next two tasks.
+- **Task 6 complete** — `layout::roll_area`, `Switch::Roll` (`applies_to`/`shown`/`cell(kind, …)`) with ROLL between STEP and MIX,
+  `tips::Control::Roll`, `ui/roll.rs` layout/clamp/rows/note_rect/hit/draw/preview/scroll, `PanelState`/`PanelEdit` roll fields,
+  ROLL/MIX face swap and preview; unit tests in roll.rs/switches.rs + `roll_area_is_the_five_middle_bands` + 6 `poly_sampler_live`
+  tests; all switch cell call sites updated; workspace test/clippy/fmt green. Ruling: playhead wash reuses
+  `drum_panel::playhead_fill` — one colour definition, cost if wrong: roll playhead matches the drum face's wash; Ruling: resize
+  edge is 6/17 of a row height (6 design px on a 17 px row) since `RollLayout` has only the four interface fields — cost if wrong:
+  handle width tracks any non-standard area height. Ruling: preview compresses audible in-bar notes only — cost if wrong: an
+  out-of-range held note is not drawn in the mini preview.
+  Ruling: clicking `ROLL` toggles the roll (opening from closed and bringing the control face back from open) while the
+  interface shorthand says sets true — the design's "same key brings the control face back" is binding; cost if wrong:
+  `ROLL` cannot close itself.

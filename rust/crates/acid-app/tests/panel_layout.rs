@@ -6,7 +6,7 @@
 //! against the step row.
 
 use acid_app::ui::layout::{
-    KNOB_BAND_HEIGHT, MIXER_STRIP_HEIGHT, layout, mixer_areas, perform_rows, step_cells,
+    KNOB_BAND_HEIGHT, MIXER_STRIP_HEIGHT, layout, mixer_areas, perform_rows, roll_area, step_cells,
 };
 use acid_app::ui::theme;
 use egui::{Pos2, Rect};
@@ -142,6 +142,30 @@ fn the_knob_band_is_short_enough_that_width_still_sets_a_dial() {
                 cell.width()
             );
         }
+    }
+}
+
+/// The roll takes over the same five middle bands `MIX` does, at both ends of the scale clamp.
+#[test]
+fn roll_area_is_the_five_middle_bands() {
+    for window in [
+        acid_app::ui::theme::DESIGN_SIZE,
+        acid_app::ui::theme::DESIGN_SIZE * 0.65,
+    ] {
+        let l = layout(Rect::from_min_size(Pos2::ZERO, window));
+        let roll = roll_area(&l);
+        assert!((roll.left() - l.knobs.area.left()).abs() < 0.01);
+        assert!((roll.right() - l.knobs.area.right()).abs() < 0.01);
+        assert!((roll.top() - l.knobs.area.top()).abs() < 0.01);
+        assert!((roll.bottom() - l.steps.bottom()).abs() < 0.01);
+        assert!(roll.contains_rect(l.knobs.area));
+        assert!(roll.contains_rect(l.perform_top));
+        assert!(roll.contains_rect(l.perform.area));
+        assert!(roll.contains_rect(l.steps));
+        assert!(!roll.intersects(l.top));
+        assert!(!roll.intersects(l.switches));
+        assert!(!roll.intersects(l.transport));
+        assert!(roll.width() > 0.0 && roll.height() > 0.0);
     }
 }
 

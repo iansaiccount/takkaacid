@@ -389,7 +389,12 @@ pub fn footer_close_centre() -> Pos2 {
 
 /// The `BANKS` key on the panel, which opens the card.
 pub fn banks_key() -> Pos2 {
-    switches::cell(layout(screen()).switches, Switch::Banks).center()
+    switches::cell(
+        acid_app::device::DeviceKind::Acid,
+        layout(screen()).switches,
+        Switch::Banks,
+    )
+    .center()
 }
 
 /// The one way these tests build a panel: the library the card lists, and whether the session it is over is unsaved.

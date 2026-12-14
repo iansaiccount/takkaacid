@@ -22,6 +22,7 @@ pub mod panel;
 pub mod pattern_swap;
 pub mod perform;
 pub mod randomise;
+pub mod roll;
 pub mod row_knobs;
 pub mod row_perform;
 pub mod row_transport;
@@ -156,6 +157,12 @@ pub struct PanelState {
     pub learn: learn::Step,
     /// Step mode: a note typed on a keyboard writes the selected step and walks to the next one.
     pub step_mode: bool,
+    /// Whether the PolySampler's `ROLL` face is up over the middle bands.
+    pub roll: bool,
+    /// The lowest visible pitch of the roll's 24-row window.
+    pub roll_low: i32,
+    /// The roll's selected note slot, or `None`. Validated against the live pattern every frame.
+    pub roll_selected: Option<usize>,
     /// The keys that have written a step and not been released yet. A press for a key that is already here is a repeat
     /// however egui labelled it, so it writes nothing; the release is what walks the border on.
     pub placed: Vec<egui::Key>,
@@ -316,6 +323,9 @@ impl Default for PanelState {
             songs: SongState::default(),
             learn: learn::Step::Idle,
             step_mode: false,
+            roll: false,
+            roll_low: roll::DEFAULT_ROLL_LOW,
+            roll_selected: None,
             placed: Vec::new(),
             tooltips: true,
             autosave: false,
@@ -579,12 +589,15 @@ impl PanelState {
 ///
 /// Exactly the fields that are *not* re-read from `SharedState` every frame: `knobs`, `volume`, `pattern`, `tempo`,
 /// `playing` and `position` are mirrors and need no slot. A field added later that is neither a mirror nor here will reset
-/// on every device switch, which is why the test names all nine.
+/// on every device switch, which is why every one of them lives here.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PanelEdit {
     pub pattern_id: PatternId,
     pub selected: usize,
     pub step_mode: bool,
+    pub roll: bool,
+    pub roll_low: i32,
+    pub roll_selected: Option<usize>,
     pub placed: Vec<egui::Key>,
     pub last_pitch: Pitch,
     pub last_octave: i8,
@@ -609,6 +622,9 @@ impl PanelState {
             pattern_id: self.pattern_id,
             selected: self.selected,
             step_mode: self.step_mode,
+            roll: self.roll,
+            roll_low: self.roll_low,
+            roll_selected: self.roll_selected,
             placed: self.placed.clone(),
             last_pitch: self.last_pitch,
             last_octave: self.last_octave,
@@ -623,6 +639,9 @@ impl PanelState {
         self.pattern_id = edit.pattern_id;
         self.selected = edit.selected;
         self.step_mode = edit.step_mode;
+        self.roll = edit.roll;
+        self.roll_low = edit.roll_low;
+        self.roll_selected = edit.roll_selected;
         self.placed = edit.placed;
         self.last_pitch = edit.last_pitch;
         self.last_octave = edit.last_octave;
@@ -894,9 +913,12 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
     // The mixer takes over the three bands the knob, performance and step rows share — 406 px from the top of the knob band —
     // and everything above and below it stays where it is. `kind` does not matter while it is up: the strips are the rack's,
     // not the selected device's, so a drum device and a 303 show the same console.
+    let roll_open = kind.has_roll() && state.roll && !state.mixer;
     if state.mixer {
         let areas = layout::mixer_areas(l.knobs.area);
         mixer_panel::draw(ui, state, areas, s, *p);
+    } else if roll_open {
+        roll::draw(state, shared, ui, layout::roll_area(&l), s, p);
     } else {
         match kind {
             crate::device::DeviceKind::Acid => {
@@ -976,17 +998,17 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
     // The face's editor is the machine's: the 303 has a step row, a drum machine its grid. Which is which is `ui::face`'s to
     // decide, so this line asks for the row rather than choosing one.
 
-    if !state.mixer {
+    if !state.mixer && !roll_open {
         face::step_row(ui, state, shared, &l, s, p, kind);
     }
 
     // BANK, PATTERN and MODE are engraving for now; CLEAR empties the pattern on screen (the one action here with no
     // undo, so it takes two clicks — see `ui::clear`), SAVE writes the session, and the rest are their own modules.
     // Every key comes from `ui::switches`, so adding one does not mean renumbering anything.
-    for switch in switches::Switch::ALL.iter().filter(|s| !s.is_live()) {
+    for switch in switches::shown(kind).into_iter().filter(|s| !s.is_live()) {
         paint_switch(
             ui.painter(),
-            switches::cell(l.switches, *switch),
+            switches::cell(kind, l.switches, switch),
             s,
             switch.label(),
             p,
@@ -995,7 +1017,7 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
     {
         // COPY writes the same text `Ctrl+C` writes — the gesture and the key are one format, and `main` puts it on the OS
         // clipboard from the same function — so the two cannot drift.
-        let copy_cell = switches::cell(l.switches, switches::Switch::Copy);
+        let copy_cell = switches::cell(kind, l.switches, switches::Switch::Copy);
         let slot = display::format_pattern(state.pattern_id);
         // Encoded once per pattern rather than once per frame: the key only asks whether the clipboard still holds what is on
         // screen, and the encoding is a `String` of sixteen steps.
@@ -1048,7 +1070,7 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
     {
         // PASTE asks egui for a paste, so the event path that `Ctrl+V` uses does the work — including refusing when a text
         // field has focus. A key with its own paste would be a second behaviour to keep in step.
-        let paste_cell = switches::cell(l.switches, switches::Switch::Paste);
+        let paste_cell = switches::cell(kind, l.switches, switches::Switch::Paste);
         if switch_key(
             ui,
             state,
@@ -1067,7 +1089,7 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
     }
     {
         // SAVE writes the session; whether it worked is `main`'s to know, so it asks and leaves `dirty` alone.
-        let save_cell = switches::cell(l.switches, switches::Switch::Save);
+        let save_cell = switches::cell(kind, l.switches, switches::Switch::Save);
         if switch_key(
             ui,
             state,
@@ -1084,7 +1106,7 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
         }
     }
     {
-        let songs_cell = switches::cell(l.switches, switches::Switch::Banks);
+        let songs_cell = switches::cell(kind, l.switches, switches::Switch::Banks);
         // The card lists what is on disk, so opening it reads the songs directory once — in `open_banks`, because the
         // session name is the second way in and the two must not drift.
         if switch_key(
@@ -1103,7 +1125,7 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
         }
     }
     {
-        let step_cell = switches::cell(l.switches, switches::Switch::Step);
+        let step_cell = switches::cell(kind, l.switches, switches::Switch::Step);
         // STEP mode: a note typed on a keyboard writes the selected step, then walks to the next one.
         if switch_key(
             ui,
@@ -1120,8 +1142,30 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
             state.step_mode = !state.step_mode;
         }
     }
+    if kind.has_roll() {
+        let roll_cell = switches::cell(kind, l.switches, switches::Switch::Roll);
+        // ROLL is a face like MIX: it swaps the five middle bands for the roll, and the same key brings the control face back.
+        if switch_key(
+            ui,
+            state,
+            Key {
+                id: "roll",
+                rect: roll_cell,
+                label: "ROLL",
+                lit: state.roll,
+                control: tips::Control::Roll,
+            },
+            p,
+        ) {
+            let opening = !state.roll;
+            state.roll = opening;
+            if opening {
+                state.mixer = false;
+            }
+        }
+    }
     {
-        let mix_cell = switches::cell(l.switches, switches::Switch::Mix);
+        let mix_cell = switches::cell(kind, l.switches, switches::Switch::Mix);
         // The mixer is a face, not a card: MIX swaps the three middle bands for the console and leaves everything above and
         // below it where it is. Lit while it is up, so the way back is the key that opened it.
         if switch_key(
@@ -1136,7 +1180,11 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
             },
             p,
         ) {
-            state.mixer = !state.mixer;
+            let opening = !state.mixer;
+            state.mixer = opening;
+            if opening {
+                state.roll = false;
+            }
         }
     }
     // The transport row: the seven keys under the switches, drawn after everything above them, so a later widget wins a

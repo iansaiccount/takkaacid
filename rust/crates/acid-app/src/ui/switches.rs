@@ -5,6 +5,8 @@
 
 use eframe::egui::Rect;
 
+use crate::device::DeviceKind;
+
 use super::layout;
 
 /// One key of the switches row, left to right.
@@ -17,13 +19,15 @@ pub enum Switch {
     Save,
     Banks,
     Step,
+    /// The piano roll: a face over the middle bands, shown only on a machine that has one.
+    Roll,
     /// The mixer: one face over the four the row already has, which is why it is here and not a band of its own.
     Mix,
 }
 
 impl Switch {
     /// Every key, in drawing order.
-    pub const ALL: [Switch; 8] = [
+    pub const ALL: [Switch; 9] = [
         Switch::Bank,
         Switch::Pattern,
         Switch::Copy,
@@ -31,6 +35,7 @@ impl Switch {
         Switch::Save,
         Switch::Banks,
         Switch::Step,
+        Switch::Roll,
         Switch::Mix,
     ];
 
@@ -52,6 +57,7 @@ impl Switch {
             Switch::Save => "SAVE",
             Switch::Banks => "BANKS",
             Switch::Step => "STEP",
+            Switch::Roll => "ROLL",
             Switch::Mix => "MIX",
         }
     }
@@ -60,16 +66,47 @@ impl Switch {
     pub fn is_live(self) -> bool {
         !matches!(self, Switch::Bank | Switch::Pattern)
     }
+
+    /// Whether this key is on the face of `kind`. `ROLL` belongs only to a machine that has a roll; every other key is
+    /// shared by every face. Written out, so a key added here has to say which faces show it.
+    pub fn applies_to(self, kind: DeviceKind) -> bool {
+        match self {
+            Switch::Roll => kind.has_roll(),
+            Switch::Bank
+            | Switch::Pattern
+            | Switch::Copy
+            | Switch::Paste
+            | Switch::Save
+            | Switch::Banks
+            | Switch::Step
+            | Switch::Mix => true,
+        }
+    }
 }
 
-/// The rect of one key in the switches row.
-pub fn cell(area: Rect, switch: Switch) -> Rect {
-    layout::knob_cells(area, Switch::ALL.len())[switch.index()]
+/// The keys a face actually shows, in `ALL`'s order: the eight shared keys, or nine on a face with a roll.
+pub fn shown(kind: DeviceKind) -> Vec<Switch> {
+    Switch::ALL
+        .iter()
+        .copied()
+        .filter(|switch| switch.applies_to(kind))
+        .collect()
+}
+
+/// The rect of one key in the switches row, in the cells the face shows.
+pub fn cell(kind: DeviceKind, area: Rect, switch: Switch) -> Rect {
+    let shown = shown(kind);
+    let index = shown
+        .iter()
+        .position(|key| *key == switch)
+        .expect("the switch is shown on this face");
+    layout::knob_cells(area, shown.len())[index]
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::device::DeviceKind;
     use eframe::egui::{Pos2, Rect, vec2};
 
     fn area() -> Rect {
@@ -86,16 +123,73 @@ mod tests {
 
     #[test]
     fn a_cell_is_inside_the_row_and_clear_of_its_neighbours() {
-        let cells: Vec<Rect> = Switch::ALL.iter().map(|s| cell(area(), *s)).collect();
-        for (index, rect) in cells.iter().enumerate() {
-            assert!(area().contains_rect(*rect), "{index} escapes the row");
-            if index > 0 {
+        for kind in DeviceKind::ALL {
+            let cells: Vec<Rect> = shown(kind).iter().map(|s| cell(kind, area(), *s)).collect();
+            for (index, rect) in cells.iter().enumerate() {
                 assert!(
-                    cells[index - 1].right() <= rect.left() + 0.01,
-                    "{index} overlaps"
+                    area().contains_rect(*rect),
+                    "{index} escapes the {kind:?} row"
                 );
+                if index > 0 {
+                    assert!(
+                        cells[index - 1].right() <= rect.left() + 0.01,
+                        "{index} overlaps on {kind:?}"
+                    );
+                }
             }
         }
+    }
+
+    #[test]
+    fn roll_is_shown_only_on_a_poly_sampler() {
+        for kind in DeviceKind::ALL {
+            let has_roll = shown(kind).contains(&Switch::Roll);
+            assert_eq!(
+                has_roll,
+                matches!(kind, DeviceKind::PolySampler),
+                "{kind:?} shows ROLL: {has_roll}"
+            );
+            assert_eq!(Switch::Roll.applies_to(kind), has_roll);
+            for switch in Switch::ALL {
+                if switch != Switch::Roll {
+                    assert!(switch.applies_to(kind), "{switch:?} applies to every face");
+                }
+            }
+        }
+        assert_eq!(shown(DeviceKind::PolySampler).len(), Switch::ALL.len());
+        assert_eq!(
+            shown(DeviceKind::Acid).len(),
+            Switch::ALL.len() - 1,
+            "the other faces keep their eight keys"
+        );
+    }
+
+    #[test]
+    fn the_other_eight_switches_keep_their_order() {
+        let acid = shown(DeviceKind::Acid);
+        assert_eq!(
+            acid,
+            vec![
+                Switch::Bank,
+                Switch::Pattern,
+                Switch::Copy,
+                Switch::Paste,
+                Switch::Save,
+                Switch::Banks,
+                Switch::Step,
+                Switch::Mix,
+            ]
+        );
+        let poly = shown(DeviceKind::PolySampler);
+        let without_roll: Vec<Switch> = poly
+            .iter()
+            .copied()
+            .filter(|switch| *switch != Switch::Roll)
+            .collect();
+        assert_eq!(
+            without_roll, acid,
+            "adding ROLL must not reorder any of the eight"
+        );
     }
 
     #[test]
@@ -112,5 +206,14 @@ mod tests {
                 "{switch:?} is live: {live}"
             );
         }
+    }
+
+    #[test]
+    fn a_ninth_key_is_a_decision_not_a_surprise() {
+        assert_eq!(
+            Switch::ALL.len(),
+            9,
+            "ROLL joined the eight shared keys in phase 21 and is shown only on a poly sampler"
+        );
     }
 }
