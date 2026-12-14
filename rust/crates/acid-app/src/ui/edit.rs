@@ -159,6 +159,52 @@ pub fn drag_pitch(start: (Pitch, i8), dy_pixels: f32, fine: bool) -> (Pitch, i8)
     from_absolute(absolute + i32::from(semitones_from_drag(dy_pixels, fine)))
 }
 
+/// Which axis a step-row drag locked to.
+#[derive(Copy, Clone, PartialEq, Eq, Debug)]
+pub enum StepDragAxis {
+    Pitch,
+    Length,
+}
+
+/// A step-row drag in progress: the step, where its pitch and length started, how far the pointer has moved along
+/// the locked axis, and which axis it locked to (if it has yet crossed the threshold).
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub struct StepDrag {
+    pub index: usize,
+    pub pitch: Pitch,
+    pub octave: i8,
+    pub start_length: u8,
+    pub moved: f32,
+    pub axis: Option<StepDragAxis>,
+}
+
+/// Lock a step drag to the axis it moved along most: only a lit sampler step may take a horizontal length drag;
+/// every other step (and every acid step) is a pitch drag once it passes the threshold.
+pub fn drag_axis(dx: f32, dy: f32, length_allowed: bool, threshold: f32) -> Option<StepDragAxis> {
+    if dx.abs() < threshold && dy.abs() < threshold {
+        return None;
+    }
+    if !length_allowed {
+        return Some(StepDragAxis::Pitch);
+    }
+    if dx.abs() >= dy.abs() {
+        Some(StepDragAxis::Length)
+    } else {
+        Some(StepDragAxis::Pitch)
+    }
+}
+
+/// The length a sideways drag asks for: `start` plus whole key widths moved, clamped to `1..=max_length`.
+pub fn step_length_from_drag(start: u8, dx: f32, key_width: f32, max_length: usize) -> u8 {
+    let cells = if key_width > 0.0 {
+        (dx / key_width).round() as i32
+    } else {
+        0
+    };
+    let max = max_length.max(1).min(usize::from(u8::MAX)) as i32;
+    (i32::from(start) + cells).clamp(1, max) as u8
+}
+
 /// The panel's spelling of a pitch: the note it plays, always canonical.
 ///
 /// The lattice root is MIDI 12 (C0), so this is the plain concert name of the pair — `(C, 3)` is `C3`, exactly what a

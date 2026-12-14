@@ -522,7 +522,7 @@ pub fn preview(state: &mut PanelState, shared: &SharedState, ui: &mut Ui, area: 
   the slide strip.
 
 **Steps:**
-- [ ] **Step 1: Write the failing tests** in `tests/sampler_live.rs`:
+- [x] **Step 1: Write the failing tests** in `tests/sampler_live.rs`:
   `dragging_a_lit_sampler_step_sideways_sets_its_length_and_clamps_at_the_bar`,
   `a_sideways_drag_does_not_repitch_and_a_vertical_drag_does`,
   `shift_drag_is_still_fine_pitch_on_a_sampler`,
@@ -530,12 +530,12 @@ pub fn preview(state: &mut PanelState, shared: &SharedState, ui: &mut Ui, area: 
   `a_rested_step_is_not_lengthened_by_a_sideways_drag`,
   `the_step_length_tail_paints_across_the_keys_it_covers` (paint a step length 3 and assert a rect spans the three
   key rects inside the step band).
-- [ ] **Step 2: Run and watch them fail** — `cd rust && cargo test -p acid-app --test sampler_live`.
+- [x] **Step 2: Run and watch them fail** — `cd rust && cargo test -p acid-app --test sampler_live`.
   Expected: horizontal drag still pitches / length stays 1 / tail missing.
-- [ ] **Step 3: Implement** the `StepDrag` state, axis lock, length drag, tail strip and the Acid/rest gates.
-- [ ] **Step 4: Run and make green** — `cd rust && cargo test -p acid-app --test sampler_live` then workspace gates
+- [x] **Step 3: Implement** the `StepDrag` state, axis lock, length drag, tail strip and the Acid/rest gates.
+- [x] **Step 4: Run and make green** — `cd rust && cargo test -p acid-app --test sampler_live` then workspace gates
   (existing acid/sampler live step tests stay green).
-- [ ] **Step 5: Commit** — `feat(ui): drag a sampler step's length sideways`.
+- [x] **Step 5: Commit** — `feat(ui): drag a sampler step's length sideways`.
 
 ---
 
@@ -699,3 +699,9 @@ pub fn preview(state: &mut PanelState, shared: &SharedState, ui: &mut Ui, area: 
   `place_step_note` keeps an existing same-column/same-pitch note's length while updating velocity/accent — cost if wrong: a
   step-entered duplicate keeps a longer length instead of resetting to one cell. Ruling: `is_panel_key`/`presses`/`take_presses`
   gained a `roll` flag so roll keys are claimed only while the roll is open — cost if wrong: all call sites must pass it.
+- **Task 8 complete** — `edit::{StepDragAxis, StepDrag, drag_axis, step_length_from_drag}`, `PanelState.drag: Option<edit::StepDrag>`,
+  axis-locked pitch/length drag on lit sampler steps (Acid and rests always pitch), top-of-row tail strip across covered keys;
+  6 new `sampler_live` tests; workspace test/clippy/fmt green. Ruling: drag clearing is gated on the dragged key's own index so
+  another key's idle response cannot reset the drag mid-gesture — cost if wrong: a drag could reset its start pitch/length.
+  Ruling: a horizontal drag on a rest uses the Pitch axis with zero vertical travel, preserving the existing "dragging a rest
+  brings it in" behaviour at its stored pitch — cost if wrong: sideways drag on a rest can enable a note.

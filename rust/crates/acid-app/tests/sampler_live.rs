@@ -14,7 +14,7 @@ use acid_app::ui::perform::{self, Perform};
 use acid_app::ui::sampler_panel::{self, LfoControl, dials};
 use acid_app::ui::strip::StripCell;
 use acid_core::lfo::{Dest, Setting, Shape};
-use acid_core::pattern::Step;
+use acid_core::pattern::{Pattern, Step};
 use acid_core::pitch::Pitch;
 use acid_core::sampler::{Loop, Region};
 use eframe::egui::{Context, Event, Modifiers, Pos2, vec2};
@@ -2949,5 +2949,242 @@ fn mash_button_rolls_a_trim_in_the_edit_card() {
     assert_eq!(
         edit.last_loop, region.sustain,
         "MASH remembers the rolled sustain pair"
+    );
+}
+
+/// An acid panel, beside the sampler helper above, for the "Acid ignores length" case.
+fn an_acid() -> (PanelState, Arc<SharedState>) {
+    let shared = SharedState::new();
+    let mut panel = PanelState::default();
+    panel.strip.cells = vec![StripCell {
+        name: "ACID 1".to_string(),
+        kind: DeviceKind::Acid,
+        number: 1,
+        scheme: Scheme::Black,
+        running: false,
+        muted: false,
+    }];
+    panel.strip.selected = 0;
+    (panel, shared)
+}
+
+fn step_with(index: usize, step: Step) -> Arc<Pattern> {
+    let mut pattern = Pattern::empty();
+    pattern.steps[index] = step;
+    Arc::new(pattern)
+}
+
+/// Drag step key `index` from its centre by `(dx, dy)` pixels through `draw_panel`.
+fn drag_step_by(
+    ctx: &Context,
+    panel: &mut PanelState,
+    shared: &SharedState,
+    index: usize,
+    dx: f32,
+    dy: f32,
+    mods: Modifiers,
+) {
+    let cells = acid_app::ui::layout::step_cells(layout(screen()).steps, panel.pattern.len());
+    let from = cells[index].center();
+    let to = Pos2::new(from.x + dx, from.y + dy);
+    if mods != Modifiers::default() {
+        run_on(ctx, panel, shared, vec![Event::ModifiersChanged(mods)]);
+    }
+    run_on(ctx, panel, shared, vec![Event::PointerMoved(from)]);
+    run_on(ctx, panel, shared, vec![press(from, mods)]);
+    for step in 1..=3 {
+        let at = Pos2::new(
+            from.x + dx * step as f32 / 3.0,
+            from.y + dy * step as f32 / 3.0,
+        );
+        run_on(ctx, panel, shared, vec![Event::PointerMoved(at)]);
+    }
+    run_on(ctx, panel, shared, vec![release(to)]);
+}
+
+#[test]
+fn dragging_a_lit_sampler_step_sideways_sets_its_length_and_clamps_at_the_bar() {
+    let ctx = Context::default();
+    let (mut panel, shared) = a_sampler();
+    shared.set_pattern(step_with(2, Step::note(Pitch::C, 2)));
+    let _ = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    let cells = acid_app::ui::layout::step_cells(layout(screen()).steps, 16);
+    let key_width = cells[2].width();
+
+    drag_step_by(
+        &ctx,
+        &mut panel,
+        &shared,
+        2,
+        3.0 * key_width,
+        0.0,
+        Modifiers::default(),
+    );
+    let step = shared.pattern().steps[2];
+    assert_eq!(step.length, 4, "three cells right of length one is four");
+    assert_eq!(
+        (step.pitch, step.octave_offset),
+        (Pitch::C, 2),
+        "the sideways drag did not repitch it"
+    );
+
+    // A step near the right wall clamps to the cells left in the bar.
+    shared.set_step(14, Step::note(Pitch::E, 2));
+    let _ = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    drag_step_by(
+        &ctx,
+        &mut panel,
+        &shared,
+        14,
+        10.0 * key_width,
+        0.0,
+        Modifiers::default(),
+    );
+    assert_eq!(
+        shared.pattern().steps[14].length,
+        2,
+        "two cells left in a sixteen-step bar"
+    );
+}
+
+#[test]
+fn a_sideways_drag_does_not_repitch_and_a_vertical_drag_does() {
+    let ctx = Context::default();
+    let (mut panel, shared) = a_sampler();
+    shared.set_pattern(step_with(2, Step::note(Pitch::C, 2)));
+    let _ = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    let cells = acid_app::ui::layout::step_cells(layout(screen()).steps, 16);
+    let key_width = cells[2].width();
+
+    drag_step_by(
+        &ctx,
+        &mut panel,
+        &shared,
+        2,
+        2.0 * key_width,
+        0.0,
+        Modifiers::default(),
+    );
+    let sideways = shared.pattern().steps[2];
+    assert_eq!((sideways.pitch, sideways.octave_offset), (Pitch::C, 2));
+    assert_eq!(sideways.length, 3);
+
+    shared.set_step(2, Step::note(Pitch::C, 2));
+    let _ = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    drag_step_by(
+        &ctx,
+        &mut panel,
+        &shared,
+        2,
+        0.0,
+        -24.0,
+        Modifiers::default(),
+    );
+    let vertical = shared.pattern().steps[2];
+    assert_eq!(
+        (vertical.pitch, vertical.octave_offset),
+        (Pitch::D, 2),
+        "two semitones up from C2"
+    );
+    assert_eq!(vertical.length, 1, "a pitch drag leaves the length alone");
+}
+
+#[test]
+fn shift_drag_is_still_fine_pitch_on_a_sampler() {
+    let ctx = Context::default();
+    let (mut panel, shared) = a_sampler();
+    shared.set_pattern(step_with(2, Step::note(Pitch::C, 2)));
+    let _ = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    let shift = Modifiers {
+        shift: true,
+        ..Modifiers::default()
+    };
+    drag_step_by(&ctx, &mut panel, &shared, 2, 0.0, -48.0, shift);
+    let step = shared.pattern().steps[2];
+    assert_eq!(
+        (step.pitch, step.octave_offset),
+        (Pitch::CSharp, 2),
+        "forty-eight pixels with shift is one semitone"
+    );
+    assert_eq!(step.length, 1, "and the length is untouched");
+}
+
+#[test]
+fn an_acid_step_row_does_not_change_length_sideways() {
+    let ctx = Context::default();
+    let (mut panel, shared) = an_acid();
+    shared.set_pattern(step_with(2, Step::note(Pitch::C, 2)));
+    let _ = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    let cells = acid_app::ui::layout::step_cells(layout(screen()).steps, 16);
+    drag_step_by(
+        &ctx,
+        &mut panel,
+        &shared,
+        2,
+        4.0 * cells[2].width(),
+        0.0,
+        Modifiers::default(),
+    );
+    let step = shared.pattern().steps[2];
+    assert_eq!(step.length, 1, "the 303 ignores lengths");
+    assert_eq!(
+        (step.pitch, step.octave_offset),
+        (Pitch::C, 2),
+        "and a sideways drag did not repitch it either"
+    );
+}
+
+#[test]
+fn a_rested_step_is_not_lengthened_by_a_sideways_drag() {
+    let ctx = Context::default();
+    let (mut panel, shared) = a_sampler();
+    shared.set_pattern(Arc::new(Pattern::empty()));
+    let _ = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    let cells = acid_app::ui::layout::step_cells(layout(screen()).steps, 16);
+    drag_step_by(
+        &ctx,
+        &mut panel,
+        &shared,
+        2,
+        3.0 * cells[2].width(),
+        0.0,
+        Modifiers::default(),
+    );
+    let step = shared.pattern().steps[2];
+    assert_eq!(
+        step.length, 1,
+        "a rest uses the pitch axis, so a sideways drag never lengthens it"
+    );
+}
+
+#[test]
+fn the_step_length_tail_paints_across_the_keys_it_covers() {
+    let ctx = Context::default();
+    let (mut panel, shared) = a_sampler();
+    shared.set_pattern(step_with(
+        2,
+        Step {
+            length: 3,
+            ..Step::note(Pitch::C, 2)
+        },
+    ));
+    let output = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    let l = layout(screen());
+    let cells = acid_app::ui::layout::step_cells(l.steps, 16);
+    let s = scale(screen());
+    let tail = painted_rects(&output).into_iter().find(|(rect, colour)| {
+        *colour == acid_app::ui::theme::BLACK.led_on
+            && l.steps.contains_rect(*rect)
+            && rect.height() <= 8.0 * s
+            && rect.left() <= cells[2].left() + 1.0
+            && rect.right() >= cells[4].right() - 1.0
+    });
+    assert!(
+        tail.is_some(),
+        "a thin bar spans steps 3–5 over the three keys: {:?}",
+        painted_rects(&output)
+            .into_iter()
+            .filter(|(rect, _)| l.steps.contains_rect(*rect))
+            .collect::<Vec<_>>()
     );
 }

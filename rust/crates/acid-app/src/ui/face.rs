@@ -86,7 +86,7 @@ pub fn step_row(
                     sounding,
                     state.playing,
                     i == state.selected,
-                    state.drag.is_some_and(|(dragged, ..)| dragged == i),
+                    state.drag.is_some_and(|drag| drag.index == i),
                     // A slide only glides into a step that sounds, so the keycap needs to know about the next one.
                     state.pattern.steps[(i + 1) % len].on,
                 );
@@ -121,42 +121,112 @@ pub fn step_row(
                     clear::disarm(state);
                 }
 
-                // Drag changes the pitch. The movement is accumulated from where the press started, so reversing
-                // the drag returns to the original note instead of walking further away. Dragging a rest brings it in
-                // at the dragged pitch: with ctrl+click being the only other way to make a note, this is how a fresh
-                // note gets its pitch from the mouse.
+                // Drag changes pitch, or — on a lit sampler step — length when the drag locks horizontally. The
+                // displacement is measured from where the press started, so reversing the drag returns to the original
+                // note instead of walking further away. Dragging a rest brings it in at the dragged pitch: with
+                // ctrl+click being the only other way to make a note, this is how a fresh note gets its pitch from the
+                // mouse.
                 if response.dragged() {
-                    let (index, start_pitch, start_octave, moved) = match state.drag {
-                        Some((dragged, pitch, octave, moved)) if dragged == i => {
-                            (dragged, pitch, octave, moved)
+                    let mut drag = match state.drag {
+                        Some(drag) if drag.index == i => drag,
+                        _ => edit::StepDrag {
+                            index: i,
+                            pitch: step.pitch,
+                            octave: step.octave_offset,
+                            start_length: step.length,
+                            moved: 0.0,
+                            axis: None,
+                        },
+                    };
+                    let (total_dx, total_dy) = ui.input(|input| {
+                        match (
+                            input.pointer.press_origin(),
+                            input
+                                .pointer
+                                .interact_pos()
+                                .or_else(|| input.pointer.hover_pos()),
+                        ) {
+                            (Some(origin), Some(pos)) => (pos.x - origin.x, pos.y - origin.y),
+                            _ => (0.0, drag.moved + response.drag_delta().y),
                         }
-                        _ => (i, step.pitch, step.octave_offset, 0.0),
+                    });
+                    let length_allowed = match kind {
+                        DeviceKind::Sampler => step.on,
+                        DeviceKind::Acid | DeviceKind::Drums | DeviceKind::PolySampler => false,
                     };
-                    let moved = moved + response.drag_delta().y;
-                    state.drag = Some((index, start_pitch, start_octave, moved));
-                    let (pitch, octave) =
-                        edit::drag_pitch((start_pitch, start_octave), moved, shift);
-                    let dragged = Step {
-                        on: true,
-                        pitch,
-                        octave_offset: octave,
-                        ..step
-                    };
-                    state.last_pitch = pitch;
-                    state.last_octave = octave;
-                    shared.set_step(index, dragged);
-                    state.pattern = shared.pattern();
-                    state.dirty = true;
-                    clear::disarm(state);
-                    ui.painter().text(
-                        cell.center(),
-                        egui::Align2::CENTER_CENTER,
-                        edit::pitch_name(pitch, octave),
-                        theme::legend(10.0 * s),
-                        p.silkscreen,
-                    );
-                } else {
+                    if drag.axis.is_none() {
+                        drag.axis = edit::drag_axis(total_dx, total_dy, length_allowed, 4.0 * s);
+                    }
+                    if let Some(axis) = drag.axis {
+                        match axis {
+                            edit::StepDragAxis::Pitch => {
+                                drag.moved = total_dy;
+                                let (pitch, octave) =
+                                    edit::drag_pitch((drag.pitch, drag.octave), drag.moved, shift);
+                                let dragged = Step {
+                                    on: true,
+                                    pitch,
+                                    octave_offset: octave,
+                                    ..step
+                                };
+                                state.last_pitch = pitch;
+                                state.last_octave = octave;
+                                shared.set_step(drag.index, dragged);
+                                state.pattern = shared.pattern();
+                                state.dirty = true;
+                                clear::disarm(state);
+                                ui.painter().text(
+                                    cell.center(),
+                                    egui::Align2::CENTER_CENTER,
+                                    edit::pitch_name(pitch, octave),
+                                    theme::legend(10.0 * s),
+                                    p.silkscreen,
+                                );
+                            }
+                            edit::StepDragAxis::Length => {
+                                drag.moved = total_dx;
+                                let length = edit::step_length_from_drag(
+                                    drag.start_length,
+                                    drag.moved,
+                                    cell.width(),
+                                    len - i,
+                                );
+                                let dragged = Step { length, ..step };
+                                if dragged != step {
+                                    shared.set_step(drag.index, dragged);
+                                    state.pattern = shared.pattern();
+                                    state.dirty = true;
+                                    clear::disarm(state);
+                                }
+                            }
+                        }
+                    }
+                    state.drag = Some(drag);
+                } else if state.drag.is_some_and(|drag| drag.index == i) {
                     state.drag = None;
+                }
+            }
+            // A lit sampler step longer than one cell wears a thin tail bar across the keys it covers, at the top of
+            // the row so it cannot be mistaken for the slide strip under the keycap.
+            let length_editable = match kind {
+                DeviceKind::Sampler => true,
+                DeviceKind::Acid | DeviceKind::Drums | DeviceKind::PolySampler => false,
+            };
+            if length_editable {
+                for (i, cell) in keys.iter().enumerate() {
+                    let step = state.pattern.steps[i];
+                    if !step.on || step.length <= 1 {
+                        continue;
+                    }
+                    let end = (i + usize::from(step.length)).min(len);
+                    if end <= i + 1 {
+                        continue;
+                    }
+                    let tail = egui::Rect::from_min_max(
+                        egui::Pos2::new(cell.left(), cell.top() + 1.0 * s),
+                        egui::Pos2::new(keys[end - 1].right(), cell.top() + 4.0 * s),
+                    );
+                    ui.painter().rect_filled(tail, 1.5 * s, p.led_on);
                 }
             }
         }

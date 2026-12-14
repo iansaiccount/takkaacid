@@ -107,8 +107,8 @@ pub struct PanelState {
     pub last_pitch: Pitch,
     /// Octave that goes with `last_pitch`.
     pub last_octave: i8,
-    /// A pitch drag in progress: the step, the pitch it started on, and pixels moved so far.
-    pub drag: Option<(usize, Pitch, i8, f32)>,
+    /// A step drag in progress: the step, the pitch/length it started on, and how far it has moved.
+    pub drag: Option<edit::StepDrag>,
     /// True when something has changed since the last save.
     pub dirty: bool,
     /// True when the supervisor has given up, which is what makes the settings card show its RETRY row.
