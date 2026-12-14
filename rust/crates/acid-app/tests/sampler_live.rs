@@ -2270,3 +2270,25 @@ fn keyboard_keys_preview_while_the_edit_card_is_open() {
         vec![note_key(eframe::egui::Key::A, false)],
     );
 }
+
+#[test]
+fn a_preview_is_released_on_the_device_it_started_on_after_a_device_switch() {
+    let (mut panel, old_shared) = a_edit_panel("MY PIANO", vec![a_tone_zone(220.0, 0, 127, 1.0)]);
+    let ctx = Context::default();
+    drop(run_frame(&ctx, screen(), &mut panel, &old_shared, vec![]));
+    let layout = edit_layout();
+    click(&ctx, &mut panel, &old_shared, layout.preview.center());
+    assert_eq!(old_shared.notes.last(), Some(48), "C3 is held on device 1");
+    let new_shared = Arc::new(SharedState::for_kind(DeviceKind::Sampler));
+    panel.strip.cells[0].number = 2;
+    drop(run_frame(&ctx, screen(), &mut panel, &new_shared, vec![]));
+    assert!(
+        panel.sampler_edit.is_none(),
+        "selecting another device closes the card"
+    );
+    assert_eq!(
+        panel.take_preview_release(),
+        Some((1, 48)),
+        "the release names the device the preview started on"
+    );
+}

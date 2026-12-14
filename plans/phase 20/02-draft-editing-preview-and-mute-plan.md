@@ -470,6 +470,44 @@ and `edit.save` and assert they do not overlap.
   `/tmp/takka-guide-20`, `Xvfb :105` verified `2000 1400` / `1960x1340`, pointer parked, grab read back) and its
   `img/README.md` row updated; `sampler-card.png` unchanged. `./docs/guide/check.sh` → `guide: ok`; workspace gates green.
 
+- **Task 7 (review): complete.** A fresh read-only reviewer subagent reviewed the branch-head files against AGENTS.md, the
+  spec, the plan's Files/Interfaces and Review Focus (it reported no shell/diff access, so it reviewed the branch-head file
+  inventory plus the plan's claims; base `main` `a731fb4` → head `e440948`). It found no Critical, 4 Important and 5 Minor.
+  - **Important #1 fixed:** a preview note now records the device number its card started on; a release after switching
+    devices is queued (`PanelState::take_preview_release`) and drained by `main` onto the old machine's note set
+    (`release_preview_on`). Tests: `a_preview_release_lands_on_the_device_it_started_on` (main unit) and
+    `a_preview_is_released_on_the_device_it_started_on_after_a_device_switch` (sampler_live), RED→GREEN.
+  - **Important #2 fixed:** `on_exit` cancels an open draft before saving (discards staged WAVs, restores the on-disk
+    patch), and `session_for_disk` names the draft's folder on disk via `name_saved_draft`, so a mid-session save or exit
+    cannot record a provisional rename. Test: `a_session_written_while_a_draft_is_renamed_names_the_folder_on_disk`,
+    RED→GREEN.
+  - **Important #3 fixed:** the edit card's title and SAVE lamp now mirror `slot.draft.dirty` through `mirror_draft_card`
+    in the edit/rename/stage/save arms, so a no-op rename cannot light SAVE with nothing to write. Test:
+    `a_no_op_rename_does_not_light_the_save_lamp`, RED→GREEN.
+  - **Important #4 resolved:** `main`'s frame-loop arms cannot be constructed in tests (the binary needs an audio device);
+    the pure decisions they use are extracted as free functions and tested in `main.rs`'s unit tests, and the remaining
+    frame-ordering gap is recorded here rather than hidden. Cost if wrong: an ordering bug inside a frame arm is caught by
+    review, not by the suite.
+  - **Minor #5 regraded and fixed:** `Control::SamplerRename`'s tip still described phase 19's immediate rename and
+    contradicted the draft model; the tip now says Enter/clicking away folds into the draft, SAVE moves the folder and
+    document, and closing throws a pending rename away, pinned by `the_rename_tip_tells_the_draft_story`.
+  - **Final: minor (deferred):** dead filler assertion lines in `tests/mixer.rs` (`let _ = Request::SavePatch;` etc.);
+    `EditState`'s doc comment does not list `device`/`dirty`/`preview_note`; preview test gaps (a second PREVIEW inside the
+    hold releasing the first, the RENAME field's focus gate, an assertion on `request_repaint_after` ≤ 50 ms).
+  - **Final: Ruling:** PREVIEW releases and re-presses the shared note set before its 600 ms hold, so a controller-held note
+    of the same pitch can be cut — accepted as the existing shared note-set behavior — cost if wrong: a held controller
+    note of that pitch is released by a preview.
+  - **Review Declined-to-judge lines, each ruled to stand:** (1) opening the edit card re-seeds the six tone knobs via
+    `adopt_patch` and marks the session dirty — approved in the design; (2) `service_kits` skipping `fill_if_silent` for
+    the draft's device — recorded ruling; (3) a rate change republishing from disk while a draft is open
+    (`republish_samplers`) — recorded ruling's cost; (4) staging a zone, deleting it, then SAVE leaves the unreferenced WAV
+    — pinned "DELETE ZONE leaves WAVs"; (5) `Rack::duplicate` inheriting the source mute through `saved_device_from` —
+    consistent with a copy being the file's description of the machine; (6) rename back to the opened name handled by the
+    no-op branch — folder and document agree; (7) a `(2)` collision appearing between rename and save fails safe as a
+    write error with the folder restored — only reachable externally; (8) `sleep(650 ms)` in one preview test — acceptable
+    cost, no clock injection; (9) computer-keyboard notes across a device switch — pre-existing behavior, not introduced
+    here; (10) Escape needing two presses when a field is focused — pre-existing documented rule.
+
 - **Base:** `main` at `a731fb4` (phase 19 merged as PR #39); branch `phase-20-draft-editing`, plan commit `03e667b`.
 - **Rulings carried from the design:** whole-card draft with explicit `SAVE`/`CANCEL`; closing cancels; preview sounds
   the published draft and a typed `NOTE`/`PREVIEW`; a song saves every device’s mute, `SAVE_VERSION` 23, rack recall

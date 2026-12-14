@@ -238,7 +238,10 @@ pub struct PanelState {
     /// The edit card: the patch it edits, its zone-list scroll, rename field, trim handle/preview and delete armings.
     pub sampler_edit: Option<sampler_panel::EditState>,
     /// The held preview note and the instant it releases, so a typed `PREVIEW` lets go after 600 ms.
-    pub preview_note: Option<(u8, std::time::Instant)>,
+    /// The held preview note's pitch, the device number whose card started it, and the instant it releases.
+    pub preview_note: Option<(u8, usize, std::time::Instant)>,
+    /// A preview release aimed at a device no longer on the panel, waiting for `main` to apply on the rack.
+    pub pending_preview_release: Option<(usize, u8)>,
     /// The device whose editor the flat fields currently hold, by its number — the identity that does not move when a
     /// device before it is removed. `None` until the first frame shows one.
     pub focused: Option<usize>,
@@ -342,6 +345,7 @@ impl Default for PanelState {
             sampler_card_scroll: 0,
             sampler_edit: None,
             preview_note: None,
+            pending_preview_release: None,
             sampler_patches: Vec::new(),
             sampler_refresh: false,
             focused: None,
@@ -464,6 +468,17 @@ impl PanelState {
     pub fn close_edit_card(&mut self) {
         self.sampler_edit = None;
     }
+    /// The stable number of the device currently on the panel, if the strip has been filled.
+    fn selected_device_number(&self) -> Option<usize> {
+        self.strip
+            .cells
+            .get(
+                self.strip
+                    .selected
+                    .min(self.strip.cells.len().saturating_sub(1)),
+            )
+            .map(|cell| cell.number)
+    }
 
     /// Play a typed note through the selected device's published patch for 600 ms. Invalid text is a notice and plays
     /// nothing.
@@ -473,18 +488,36 @@ impl PanelState {
             return;
         };
         self.release_preview(shared);
+        let device = self
+            .sampler_edit
+            .as_ref()
+            .map(|edit| edit.device)
+            .or_else(|| self.selected_device_number())
+            .unwrap_or(0);
         shared.notes.press(midi);
         self.preview_note = Some((
             midi,
+            device,
             std::time::Instant::now() + std::time::Duration::from_millis(600),
         ));
     }
 
-    /// Release a held preview note, if any.
+    /// Release a held preview note on the device it started on; if another device is now on the panel, leave the
+    /// release for `main`, which owns the rack and can reach the old device's note set.
     pub fn release_preview(&mut self, shared: &SharedState) {
-        if let Some((midi, _)) = self.preview_note.take() {
+        let Some((midi, device, _)) = self.preview_note.take() else {
+            return;
+        };
+        if self.selected_device_number() == Some(device) {
             shared.notes.release(midi);
+        } else {
+            self.pending_preview_release = Some((device, midi));
         }
+    }
+
+    /// The release of a preview note whose device left the panel, for `main` to apply on the rack.
+    pub fn take_preview_release(&mut self) -> Option<(usize, u8)> {
+        self.pending_preview_release.take()
     }
 
     /// Tick the held preview: release after 600 ms, ask for a repaint inside 50 ms while held, and release if the edit
@@ -494,13 +527,17 @@ impl PanelState {
             self.release_preview(shared);
             return;
         }
-        let Some((midi, deadline)) = self.preview_note else {
+        let Some((midi, device, deadline)) = self.preview_note else {
             return;
         };
         let now = std::time::Instant::now();
         if now >= deadline {
             self.preview_note = None;
-            shared.notes.release(midi);
+            if self.selected_device_number() == Some(device) {
+                shared.notes.release(midi);
+            } else {
+                self.pending_preview_release = Some((device, midi));
+            }
         } else {
             ctx.request_repaint_after((deadline - now).min(std::time::Duration::from_millis(50)));
         }

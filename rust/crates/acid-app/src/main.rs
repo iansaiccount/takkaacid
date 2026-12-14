@@ -140,6 +140,36 @@ fn store_eco(panel: &mut panel_ui::PanelState, flag: &AtomicBool, on: bool) -> b
     true
 }
 
+/// Apply a preview note's release on the device that started it, if the machine is still in the rack.
+fn release_preview_on(rack: &device::Rack, number: usize, midi: u8) {
+    if let Some(device) = rack.devices().iter().find(|device| device.number == number) {
+        device.state.notes.release(midi);
+    }
+}
+
+/// A session written while a patch draft is open must name the folder that exists on disk rather than a provisional
+/// rename, so the file it writes is one the next launch can load.
+fn name_saved_draft(saved: &mut persist::SavedState, number: usize, folder: &str) {
+    for device in &mut saved.devices {
+        if device.number == number {
+            device.sampler.patch = Some(folder.to_string());
+        }
+    }
+}
+
+/// Keep the edit card's title and SAVE lamp tied to the draft itself: a provisional rename follows the draft's
+/// `document.name`, and the lamp mirrors `draft.dirty` so a no-op cannot light SAVE with nothing to write.
+fn mirror_draft_card(
+    card: &mut Option<panel_ui::sampler_panel::EditState>,
+    name: &str,
+    draft_dirty: bool,
+) {
+    if let Some(card) = card.as_mut() {
+        card.patch = name.to_string();
+        card.dirty = draft_dirty;
+    }
+}
+
 /// One open patch draft in `main`: the draft itself, the compiled patch the card opened on so CANCEL can restore it,
 /// and the stable number of the device its edit card belongs to.
 struct DraftSlot {
@@ -206,6 +236,9 @@ impl eframe::App for TakkaApp {
 
     /// Closing the window is one last chance to keep whatever the user just did.
     fn on_exit(&mut self) {
+        // A draft lives only in memory: discarding it on exit removes staged WAVs and restores the patch the session
+        // will name, so the file can never point at a provisional rename.
+        self.cancel_patch_draft();
         // A session that refused a newer document must not write on the way out either: closing the window is the most
         // likely thing a player does after reading the notice, and one write here would destroy what it could not read.
         if self.refused_version.is_none() {
@@ -217,6 +250,9 @@ impl eframe::App for TakkaApp {
         // The panel is the whole surface. Device names used to be written at the bottom of the window and doubled as the
         // output picker; both live in the settings card now, so nothing is painted outside the panel.
         panel_ui::draw_panel(&mut self.panel, self.rack.state(), ui);
+        while let Some((number, midi)) = self.panel.take_preview_release() {
+            release_preview_on(&self.rack, number, midi);
+        }
         self.apply_device_request();
         self.apply_kits_request();
         if let Some(name) = self.panel.picker.output_choice.take() {
@@ -1317,9 +1353,8 @@ impl TakkaApp {
                 {
                     device.state.set_patch(patch);
                 }
-                if let Some(card) = self.panel.sampler_edit.as_mut() {
-                    card.dirty = true;
-                }
+                let name = slot.draft.document.name.clone();
+                mirror_draft_card(&mut self.panel.sampler_edit, &name, slot.draft.dirty);
                 self.notice(format!("{verb} ZONE {}", usize::from(zone) + 1));
             }
             Err(error) => {
@@ -1361,10 +1396,7 @@ impl TakkaApp {
                 {
                     device.state.set_patch(patch);
                 }
-                if let Some(card) = self.panel.sampler_edit.as_mut() {
-                    card.patch = name;
-                    card.dirty = true;
-                }
+                mirror_draft_card(&mut self.panel.sampler_edit, &name, slot.draft.dirty);
             }
             Err(error) => {
                 if let Some(card) = self.panel.sampler_edit.as_mut() {
@@ -1406,6 +1438,7 @@ impl TakkaApp {
         match acid_app::patch_library::draft_stage_zone(&mut slot.draft, &path, rate) {
             Ok(done) => {
                 let words = acid_app::patch_library::import_notice(&done, true);
+                let name = done.name.clone();
                 if let Some(device) = self
                     .rack
                     .devices()
@@ -1414,9 +1447,7 @@ impl TakkaApp {
                 {
                     device.state.set_patch(Arc::new(done.patch));
                 }
-                if let Some(card) = self.panel.sampler_edit.as_mut() {
-                    card.dirty = true;
-                }
+                mirror_draft_card(&mut self.panel.sampler_edit, &name, slot.draft.dirty);
                 self.notice(words);
             }
             Err(error) => {
@@ -1482,10 +1513,7 @@ impl TakkaApp {
                     device.state.set_patch(Arc::clone(&saved.patch));
                     device.state.set_want_patch(Some(saved.name.clone()));
                 }
-                if let Some(card) = self.panel.sampler_edit.as_mut() {
-                    card.patch = saved.name.clone();
-                    card.dirty = false;
-                }
+                mirror_draft_card(&mut self.panel.sampler_edit, &saved.name, slot.draft.dirty);
                 slot.original = Arc::clone(&saved.patch);
                 if renamed {
                     self.notice(format!("renamed {} to {}", saved.old, saved.name));
@@ -2052,6 +2080,9 @@ impl TakkaApp {
     fn session_for_disk(&self) -> persist::SavedState {
         // One builder for the rack's bytes: every machine, with device 1 mirrored in the flat fields an older build reads.
         let mut saved = persist::rack_to_saved(&self.rack);
+        if let Some(slot) = self.patch_draft.as_ref() {
+            name_saved_draft(&mut saved, slot.device, &slot.draft.name);
+        }
         // One name is all the save file holds: the first port the player turned on.
         saved.midi_input = self.midi.enabled().first().cloned();
         saved.song = self.panel.songs.name.clone();
@@ -2419,6 +2450,68 @@ mod tests {
                 .iter()
                 .any(|s| s.abs() > 0.01),
             "the loop wrap should be in the middle of a phrase, not in silence"
+        );
+    }
+    /// The preview note belongs to the device whose card started it; switching devices must not leave the old machine
+    /// holding it for ever.
+    #[test]
+    fn a_preview_release_lands_on_the_device_it_started_on() {
+        let mut rack =
+            acid_app::device::Rack::from_saved(&acid_app::persist::SavedState::default());
+        let second = rack
+            .add(acid_app::device::DeviceKind::Sampler)
+            .expect("a second machine fits");
+        let first_number = rack.devices()[0].number;
+        let other_number = rack.devices()[second].number;
+        let (first, other) = (
+            Arc::clone(&rack.devices()[0].state),
+            Arc::clone(&rack.devices()[second].state),
+        );
+        first.notes.press(48);
+        other.notes.press(60);
+        super::release_preview_on(&rack, first_number, 48);
+        assert_eq!(
+            first.notes.last(),
+            None,
+            "the preview device lets the note go"
+        );
+        assert_eq!(
+            other.notes.last(),
+            Some(60),
+            "the other machine is untouched"
+        );
+        assert_ne!(first_number, other_number);
+    }
+
+    /// A session written while a draft is open must name the folder that exists on disk, not a provisional rename.
+    #[test]
+    fn a_session_written_while_a_draft_is_renamed_names_the_folder_on_disk() {
+        let rack = acid_app::device::Rack::from_saved(&acid_app::persist::SavedState::default());
+        let number = rack.devices()[0].number;
+        let mut saved = acid_app::persist::rack_to_saved(&rack);
+        saved.devices[0].sampler.patch = Some("NEW NAME".to_string());
+        super::name_saved_draft(&mut saved, number, "MY PIANO");
+        assert_eq!(
+            saved.devices[0].sampler.patch.as_deref(),
+            Some("MY PIANO"),
+            "the folder on disk is the one the session names"
+        );
+    }
+
+    /// The edit card mirrors the draft's own dirty flag: a no-op rename cannot light SAVE with nothing to write.
+    #[test]
+    fn a_no_op_rename_does_not_light_the_save_lamp() {
+        let mut card = Some(acid_app::ui::sampler_panel::EditState::open("MY PIANO", 1));
+        super::mirror_draft_card(&mut card, "MY PIANO", false);
+        assert!(
+            !card.as_ref().expect("open").dirty,
+            "a no-op rename leaves SAVE dark"
+        );
+        super::mirror_draft_card(&mut card, "ELECTRIC PIANO", true);
+        assert_eq!(card.as_ref().expect("open").patch, "ELECTRIC PIANO");
+        assert!(
+            card.as_ref().expect("open").dirty,
+            "a real draft edit lights SAVE"
         );
     }
 }
