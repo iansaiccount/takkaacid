@@ -141,10 +141,13 @@ pub struct Note {
 - `Pattern` gains `pub notes: [Option<Note>; MAX_NOTES]`. `Pattern::default/empty/empty_in/from_steps*` start it empty;
   `Copy`, `PartialEq`, `Eq` unchanged in shape; `Pattern` equality now includes notes and step lengths.
 - One note table invariant, applied on deserialisation and in one `Pattern` normaliser: `start < PATTERN_SLOTS`,
-  `length >= 1`, `length <= PATTERN_SLOTS - start`, `velocity <= 127`, `pitch`/`octave` inside the playable range
-  (`NOTE_LOW..=NOTE_HIGH`, canonical spelling), at most `MAX_NOTES` live notes; invalid slots are dropped (with a note
-  slot's `length == 0` or `start` out of range) and excess notes truncated. A note at `start >= grid.len()` is **held**:
-  it stays in the table and plays nothing, exactly like a step a narrower grid stopped playing; widening brings it back.
+  `length >= 1`, `length <= PATTERN_SLOTS - start`, `velocity <= 127`, canonical `(Pitch, octave_offset)` spelling
+  (a `CHigh` folds into `C` + one octave), at most `MAX_NOTES` live notes; invalid slots are dropped (with a note slot's
+  `length == 0` or `start` out of range) and excess notes truncated. Pitch is **not** required to be inside the playable
+  range: like `Step`, an out-of-range note stays stored and `audible()` answers false, so the octave/transpose buttons
+  round-trip (transpose out, transpose back) and playback skips it; the roll's click/move clamps new edits to the range
+  and hides out-of-range notes in the two-octave view. A note at `start >= grid.len()` is **held**: it stays in the table
+  and plays nothing, exactly like a step a narrower grid stopped playing; widening brings it back.
 - `Pattern` note helpers (one place for the arithmetic): `notes()` iterator over live slots, `notes_mut`/`add_note`,
   `remove_note(slot)`, `set_note(slot, Option<Note>)`, `note_count()`, `held_notes_beyond(grid)`, and
   `notes_from_steps(self) -> Self`: for each sounding, audible step in the current bar, append a `Note` at that step with
@@ -187,26 +190,35 @@ LFOS]`, transpose, settings (tone/LFO/zone), `apply_settings`, `note_on`/`note_o
 
 - **Tokens and ownership.** A voice remembers why it sounds: `Key` (the keyboard/MIDI set) or `Seq(NoteId)` where
   `NoteId` is a monotonically issued `u64`. `SamplerMachine::note_on` (keyboard) marks `Key`; `note_off(midi)` releases
-  only the newest `Key` voice playing that midi; `held()` yields **keyboard-held** notes only (the set
-  `renderer::follow_keys` compares against), so a sequence note can never be released by letting go of a key and a held
-  key cannot be cut by a sequence release. `SamplerMachine::strike(midi, velocity, accent) -> Option<NoteId>` is the
-  sequence entry point; `release_note(id)` releases the voice only if its token still holds; `glide_note(id, midi)`
-  retunes that voice without retriggering (the mono slide path); `note_off_all()` releases everything. A stolen voice's
-  token is retired, so a later `release_note` is a harmless no-op. One token/track array per voice, fixed size, no
-  allocation.
+  only the newest `Key` voice playing that midi; `held()` and `is_held(midi)` report **keyboard-held** voices only (the
+  set `renderer::follow_keys` compares against), so a sequence note can never be released by letting go of a key, a held
+  key cannot be cut by a sequence release, and pressing a key of a pitch a sequence note is sounding gets its own voice.
+  `SamplerMachine::strike(midi, velocity, accent) -> Option<NoteId>` is the sequence entry point; `release_note(id)`
+  releases the voice only if its token still holds; `glide_note(id, midi)` retunes that voice without retriggering (the
+  mono slide path); `note_off_all()` releases everything. A stolen voice's token is retired, so a later `release_note` is
+  a harmless no-op. One token/track array per voice, fixed size, no allocation.
+  **Voice taking** keeps the existing precedence for a keyboard note (`free` → newest `Key` voice already playing that
+  midi → quietest → oldest) and uses `free` → quietest → oldest for a sequence strike, so a sequence note never reuses a
+  sounding same-pitch voice: two overlapping poly notes on one pitch get two voices and each token releases only its own.
+  Any strike may steal the quietest/oldest voice in the ten-voice pool, including a held `Key` voice when the pool is
+  full; ownership protects release matching, not a voice against stealing.
 - **`MonoPlayer`** (private to `sampler.rs`, implements `Performer`) keeps `machine: SamplerMachine`, `note: Option<NoteId>`,
   `midi: Option<u8>`, `prev_slide: bool`, `remaining: u8`. On `step(at, pattern)`:
-  1. If a sequence note is held, decrement `remaining`; at zero `release_note` and clear it.
-  2. If the step is off or inaudible: clear `prev_slide` and return — a note still inside its own length keeps holding
-     through the rest.
-  3. If `prev_slide` and the previous note is still held: `glide_note` to the new midi, update `midi`, set
-     `remaining = length.clamp to cells left in the bar`, `prev_slide = step.slide`, return.
-  4. Otherwise release any held sequence note, `strike` the step's note with `velocity_to_gain(step.velocity)` and
-     `step.accent`, record its token, set `remaining` to the step's length clipped to the bar, and `prev_slide =
-     step.slide`.
-  `length` is `Step.length.max(1).min(pattern.len() - at)`; with the default length 1 this is exactly today's
-  release-at-next-step, note-cut and slide behaviour (the existing sampler tests stay green unchanged). `release()`
-  releases only the sequence token; `arm()` clears `prev_slide` (and any stale token after a stop).
+  1. Read `step = pattern.steps[at]`; `sounding = step.on && step.audible()`; `length = step.length.max(1).min(cells
+     left in the bar)`.
+  2. **Slide first.** If `sounding` and `prev_slide` and the previous note is still held: `glide_note` to the new midi,
+     update `midi`, set `remaining = length` (the slide step's own length replaces the old note's), `prev_slide =
+     step.slide`, return. Doing this before the expiry decrement is what keeps a length-1 slide gliding: the old note's
+     step boundary is the slide's trigger, not its expiry.
+  3. Otherwise decrement `remaining` if a sequence note is held; at zero `release_note` and clear it.
+  4. If `!sounding`: clear `prev_slide` and return — a note still inside its own `remaining` keeps holding through the
+     rest.
+  5. Otherwise (sounding, no slide): release the held sequence note if it is still sounding (a new note cuts the held
+     one), `strike` with `velocity_to_gain(step.velocity)` and `step.accent`, record its token, set `remaining = length`,
+     and `prev_slide = step.slide`.
+  With the default length 1 and no slide: step 3 releases the previous note at every next boundary before step 5 strikes
+  or step 4 rests, exactly today's behaviour and the existing sampler tests. `release()` releases only the sequence
+  token; `arm()` clears `prev_slide` (and any stale token after a stop).
 - **`PolyPlayer`** keeps `machine: SamplerMachine` and a fixed active table of `(NoteId, remaining: u8)` sized
   `VOICES` plus a count. On `step(at, pattern)`: first decrement every active `remaining`, release and prune those at
   zero and any whose token is no longer active in the base (a stolen voice); then for each live note in `pattern.notes()`
@@ -221,7 +233,9 @@ LFOS]`, transpose, settings (tone/LFO/zone), `apply_settings`, `note_on`/`note_o
   `is_held`, `held`, `pan`, `render`, `set_pattern`, `set_bpm`, `set_swing`, `position`, `start`, `start_at`,
   `start_later`, `stop`, `pause`, `resume`, `set_reverse`, `is_reverse`, `bar_line`, `set_transpose`). Every method
   forwards to the base or the sequencer; `render` does `let Self { sequencer, player } = self;
-  sequencer.render(player, out)`. `stop`/`pause` release all voices as `Sampler` does today; `resume` resumes the clock.
+  sequencer.render(player, out)`. `stop`/`pause` call the base's `note_off_all()` (releasing keyboard and sequence
+  voices alike, exactly as `Sampler` does today) and then stop/pause the clock; the clock's own `Performer::release`
+  closes only sequence tokens (what a gate close means). `resume` resumes the clock.
 
 Future features on the machine (a new LFO, another tone knob, a patch/zone change) are added to `SamplerMachine` and
 both kinds inherit them through the same forwarding methods; a new pattern-playback behaviour is a change to the
@@ -325,11 +339,14 @@ top strip, switches and transport still draw; `MIX` remains available and closes
   the step editor), `left`/`right` move it, `up`/`down` transpose the selected note (or `last_pitch` when none is
   selected), `Enter` toggles a length-1 note at the selected column and `last_pitch/last_octave`, `Delete`/`Backspace`
   removes the selected note. `is_panel_key` claims these only on a PolySampler in `ROLL` mode; other faces keep their
-  keys. In `STEP` mode, a note arriving from the MIDI queue (or the computer keyboard's step entry through the existing
-  `waiting` path) is written as a note at `state.selected` and the played pitch (replacing an existing note at that
-  column and pitch, keeping other notes in the column), with the incoming velocity and `is_accent`, then the column
-  walks right as the mono step editor does. The computer keyboard still plays notes on a PolySampler outside and inside
-  the roll (`face::computer_keys`).
+  keys. **Step entry requires `ROLL` to be open**: with the roll open, the existing rule (`STEP` mode or Shift held,
+  and no card) makes a note arriving from the MIDI queue or the computer keyboard's step entry write a note at
+  `state.selected` and the played pitch (replacing an existing note at that column and pitch, keeping other notes in the
+  column), with the incoming velocity and `is_accent`, then walk the column right as the mono step editor does. Outside
+  `ROLL` mode the mini preview is read-only and the waiting queue is drained without writing, so `STEP` left armed on
+  the control face cannot write invisible notes; it takes effect when the roll opens. Shift+click on a note in the roll
+  still toggles accent while Shift+note is step entry, as on the mono sampler. The computer keyboard still plays notes
+  on a PolySampler outside and inside the roll (`face::computer_keys`).
 - **The mono sampler's step length**: `face::step_row` is shared by Acid and Sampler. Add `Step.length` editing only on
   `Sampler` (Acid ignores lengths): a drag that starts on a lit step key tracks the pointer; the first movement past a
   small threshold locks the drag to the dominant axis. Vertical continues today's pitch drag (Shift = fine, unchanged);
@@ -429,18 +446,21 @@ Every existing control works on a PolySampler with the same meaning, through the
 ## The tests that make it safe
 
 - **Pattern (`acid-core` `pattern.rs` tests):** `a_step_length_round_trips_and_defaults_to_one`; `a_pre_24_pattern_reads_without_notes_or_length`;
-  `a_note_table_round_trips_and_skips_when_empty`; `malformed_notes_are_normalised_to_the_bar_and_range`;
+  `a_note_table_round_trips_and_skips_when_empty`; `malformed_notes_are_normalised_to_the_bar`;
   `notes_are_held_by_a_narrower_grid_and_return_when_widened`; `transposing_a_pattern_moves_its_notes`;
-  `notes_from_steps_keeps_pitch_velocity_accent_and_length`.
+  `an_out_of_range_note_is_kept_silent_and_transposes_back`; `notes_from_steps_keeps_pitch_velocity_accent_and_length`.
 - **Mono playback (`acid-core/tests/sampler.rs` + new cases):** existing sampler tests stay green unchanged; `length_one_is_exactly_todays_note`;
-  `a_longer_note_holds_through_rests_and_ends_at_its_length`; `a_new_note_still_cuts_the_held_one`; `slide_still_glides_with_lengths`;
-  `a_rest_clears_slide_even_when_the_note_holds`; `length_clips_at_the_bar_end`; a keyboard note and a sequence note of
-  the same pitch do not release each other (token ownership); `held()` reports only keyboard notes.
+  `a_longer_note_holds_through_rests_and_ends_at_its_length`; `a_new_note_still_cuts_the_held_one`;
+  `a_length_one_slide_still_glides_and_takes_the_slide_steps_length`; `a_rest_clears_slide_even_when_the_note_holds`;
+  `length_clips_at_the_bar_end`; a keyboard note and a sequence note of the same pitch do not release each other
+  (token ownership); `held()`/`is_held()` report keyboard notes only.
 - **Poly playback (`acid-core/tests/poly_sampler.rs`, new):** `a_chord_sounds_all_its_notes` (sounding count, output
   energy); `notes_release_at_their_own_lengths`; `overlapping_notes_keep_their_own_voices`; `same_pitch_overlap_retriggers_a_second_voice_and_releases_the_right_one`;
-  `more_notes_than_voices_steal_by_the_existing_rule`; `a_note_outside_the_bar_is_held_not_played`;
-  `reverse_starts_notes_in_reverse_and_plays_their_length_forward`; `stopping_releases_sequence_notes_but_not_a_held_key`
-  (and `note_off_all` releases both); `arm_clears_a_started_bar`; `bar_clipping_keeps_a_note_inside_the_bar`;
+  `more_notes_than_voices_steal_by_the_existing_rule` (a full pool may steal a held key voice, but its release token
+  cannot cut another); `a_note_outside_the_bar_is_held_not_played`;
+  `reverse_starts_notes_in_reverse_and_plays_their_length_forward`; `stop_and_pause_release_all_voices_as_the_sampler_does`
+  and the clock's `Performer::release` closes only sequence tokens (a held key survives a bare release, not a stop);
+  `arm_clears_a_started_bar`; `bar_clipping_keeps_a_note_inside_the_bar`;
   `velocity_and_accent_reach_the_voice_as_on_a_step`.
 - **Sequencer:** existing sequencer/timing/Feel tests pass with the new `Performer::step` signature; a test that `deliver`
   passes the sounding index under `REVERSE`.
@@ -450,10 +470,10 @@ Every existing control works on a PolySampler with the same meaning, through the
   a length-1 note at that row/column and publishes it; click selects, drag moves in cells/semitones (clamped), right
   edge resizes (clamped to the bar), double-click deletes, Shift+click toggles accent; wheel scrolls pitch and clamps;
   playhead follows `position`/`is_reverse_active`; mini preview click opens the roll; Step mode writes a note at the
-  selected column and walks; all shared controls (`OCT`, `CLEAR`, `RANDOM`, `SHUFFLE`, grid, copy/paste, transport,
-  patch card/edit card, mixer strip) behave on a PolySampler; a pattern with held notes past a narrow grid reports the
-  note count on `GRID`; `RANDOM` on a PolySampler rolls notes in the scale/density and at least one; step entry and
-  note-entry velocity/accent.
+  selected column and walks only while the roll is open (outside the roll the queue writes nothing); all shared controls
+  (`OCT`, `CLEAR`, `RANDOM`, `SHUFFLE`, grid, copy/paste, transport, patch card/edit card, mixer strip) behave on a
+  PolySampler; a pattern with held notes past a narrow grid reports the note count on `GRID`; `RANDOM` on a PolySampler
+  rolls notes in the scale/density and at least one; step entry and note-entry velocity/accent.
 - **Mono sampler length (`tests/sampler_live.rs`):** `dragging_a_step_sideways_sets_its_length` (horizontal drag changes
   length, vertical drag still changes pitch, Shift+drag still sets fine pitch, click gestures unchanged, tail strip
   paints across the covered keys, clamped to the bar); a step length saved in a pattern and played back holds through a
