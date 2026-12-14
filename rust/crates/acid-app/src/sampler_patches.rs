@@ -899,6 +899,31 @@ pub fn land_import(state: &SharedState, imported: &crate::patch_library::Importe
     state.set_patch(Arc::new(imported.patch.clone()));
 }
 
+/// Follow a renamed patch across the rack: every device whose wanted patch is `old` keeps wanting the renamed name, and
+/// every device still publishing a patch called `old` gets `renamed.patch`. Answers how many devices it touched.
+pub fn land_rename(
+    rack: &crate::device::Rack,
+    old: &str,
+    renamed: &crate::patch_library::RenamedPatch,
+) -> usize {
+    let mut touched = 0;
+    for device in rack.devices() {
+        let mut changed = false;
+        if device.state.want_patch().as_deref() == Some(old) {
+            device.state.set_want_patch(Some(renamed.name.clone()));
+            changed = true;
+        }
+        if device.state.patch().is_some_and(|patch| patch.name == old) {
+            device.state.set_patch(Arc::clone(&renamed.patch));
+            changed = true;
+        }
+        if changed {
+            touched += 1;
+        }
+    }
+    touched
+}
+
 /// Give the first patch to a sampler that has none, resolving it at `rate`. Answers whether it filled it.
 ///
 /// The mirror of `kits::fill_if_silent`, and for the same reason: a `SharedState` cannot decode a WAV, and the rate is only

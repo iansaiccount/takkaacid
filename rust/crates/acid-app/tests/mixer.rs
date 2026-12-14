@@ -3573,3 +3573,121 @@ fn a_pan_routed_lfo_moves_the_sampler_across_the_bus() {
         "a pan LFO must swing the image both ways: {leftmost} to {rightmost}"
     );
 }
+
+#[test]
+fn a_renamed_patch_follows_every_device_that_named_it() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let source = root.path().join("piano.wav");
+    let samples: Vec<f32> = (0..(RATE * 0.6) as usize)
+        .map(|i| 0.5 * (core::f32::consts::TAU * 220.0 * i as f32 / RATE).sin())
+        .collect();
+    std::fs::write(&source, acid_app::wav::encode(&samples, RATE)).expect("a wav the test wrote");
+    let imported = acid_app::patch_library::import_sample(
+        &source,
+        &patches,
+        RATE,
+        acid_core::sampler::Tone::LAUNCH,
+    )
+    .expect("an import");
+
+    let mut rack = Rack::from_saved(&persist::SavedState::default());
+    let first = rack.add(DeviceKind::Sampler).expect("a sampler fits");
+    let second = rack
+        .add(DeviceKind::Sampler)
+        .expect("a second sampler fits");
+    let unrelated = rack.add(DeviceKind::Sampler).expect("a third sampler fits");
+    let (a, b, c) = (
+        Arc::clone(&rack.devices()[first].state),
+        Arc::clone(&rack.devices()[second].state),
+        Arc::clone(&rack.devices()[unrelated].state),
+    );
+    acid_app::sampler_patches::land_import(&a, &imported);
+    acid_app::sampler_patches::land_import(&b, &imported);
+    c.set_want_patch(Some("OTHER".to_string()));
+    c.set_patch(Arc::new(acid_core::sampler::Patch {
+        name: "OTHER".to_string(),
+        zones: Vec::new(),
+        launch: acid_core::sampler::Tone::LAUNCH,
+    }));
+
+    let renamed =
+        acid_app::patch_library::rename_patch(&patches, &imported.name, "Electric Piano", RATE)
+            .expect("the rename lands");
+    let touched = acid_app::sampler_patches::land_rename(&rack, &imported.name, &renamed);
+    assert_eq!(touched, 2, "both devices naming the old patch follow it");
+    for (device, state) in [("first", &a), ("second", &b)] {
+        assert_eq!(
+            state.want_patch(),
+            Some("ELECTRIC PIANO".to_string()),
+            "{device} keeps naming the renamed patch"
+        );
+        let published = state.patch().expect("a patch is published");
+        assert_eq!(published.name, "ELECTRIC PIANO");
+        assert!(
+            Arc::ptr_eq(&published, &renamed.patch),
+            "{device} plays the answered patch, not a second compile"
+        );
+    }
+    assert_eq!(c.want_patch(), Some("OTHER".to_string()));
+    assert_eq!(
+        c.patch().map(|patch| patch.name.clone()),
+        Some("OTHER".to_string())
+    );
+}
+
+#[test]
+fn a_zone_edit_reaches_the_selected_machine() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let source = root.path().join("piano.wav");
+    let samples: Vec<f32> = (0..(RATE * 0.6) as usize)
+        .map(|i| 0.5 * (core::f32::consts::TAU * 220.0 * i as f32 / RATE).sin())
+        .collect();
+    std::fs::write(&source, acid_app::wav::encode(&samples, RATE)).expect("a wav the test wrote");
+    let imported = acid_app::patch_library::import_sample(
+        &source,
+        &patches,
+        RATE,
+        acid_core::sampler::Tone::LAUNCH,
+    )
+    .expect("an import");
+
+    let mut rack = Rack::from_saved(&persist::SavedState::default());
+    let index = rack.add(DeviceKind::Sampler).expect("a sampler fits");
+    let state = Arc::clone(&rack.devices()[index].state);
+    acid_app::sampler_patches::land_import(&state, &imported);
+
+    let answered = acid_app::patch_library::set_zone_root(&patches, &imported.name, 0, 330.0, RATE)
+        .expect("a root edit writes");
+    state.set_patch(Arc::clone(&answered));
+    let published = state.patch().expect("the edited patch is published");
+    assert!(
+        (published.zones[0].root_hz - 330.0).abs() < 0.01,
+        "the machine plays the edited root: {}",
+        published.zones[0].root_hz
+    );
+    assert!(
+        Arc::ptr_eq(&published, &answered),
+        "the answered patch is what was published, not a second compile"
+    );
+    // The request catalogue carries the edit's shape for the panel's own mapping.
+    let _ = acid_app::device::Request::SetZoneRange {
+        zone: 0,
+        edge: acid_app::patch_library::RangeEdge::High,
+        key: Some(60),
+    };
+    let _ = acid_app::device::Request::SetZoneRoot {
+        zone: 0,
+        root_hz: 330.0,
+    };
+    let _ = acid_app::device::Request::SetZoneLevel {
+        zone: 0,
+        level: 0.5,
+    };
+    let _ = acid_app::device::Request::RemoveZone { zone: 0 };
+    let _ = acid_app::device::Request::RenamePatch {
+        old: "PIANO".to_string(),
+        typed: "ELECTRIC PIANO".to_string(),
+    };
+}

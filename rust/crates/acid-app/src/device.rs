@@ -459,6 +459,21 @@ pub enum Request {
     /// Trim one zone of the playing patch: the start, end and sustain loop the card moved. `main` writes the document and
     /// publishes the patch `set_region` answers.
     TrimZone { zone: u8, region: Region },
+    /// Rename a patch of the player's: the old folder name and what was typed. `main` moves the folder and document
+    /// together, then follows every device that named the old patch.
+    RenamePatch { old: String, typed: String },
+    /// Set one edge (`Low`/`High`) of a zone's key range to `key`, or clear that edge's override with `None` (AUTO).
+    SetZoneRange {
+        zone: u8,
+        edge: crate::patch_library::RangeEdge,
+        key: Option<u8>,
+    },
+    /// Set one zone's root frequency; `main` refuses a non-finite or non-positive root.
+    SetZoneRoot { zone: u8, root_hz: f32 },
+    /// Set one zone's level, clamped to `0.0..=1.0`.
+    SetZoneLevel { zone: u8, level: f32 },
+    /// Remove one zone's document entry from the playing patch; the WAV stays in the folder.
+    RemoveZone { zone: u8 },
 }
 
 /// A list of devices, the one the panel is showing, and what the other threads read.
