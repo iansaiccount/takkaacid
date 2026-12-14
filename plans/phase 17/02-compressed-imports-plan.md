@@ -366,12 +366,15 @@ fn the_dialog_offers_every_container() {
 
 ## Progress
 
-**Done, reviewed and fixed. Six implementation commits and one plans commit on `phase-17-compressed-imports`; every gate
-green at every task, and again at the end of the fix pass.**
+**Done, reviewed and fixed.** Six implementation commits and the plans commits on `phase-17-compressed-imports`, rebased onto
+`main` once phase 16 merged as #36. Every gate green at every task, again at the end of the review's fix pass, and again after
+the rebase. (No total is written down: a count in a document that grows a commit is a line that goes wrong, which this
+section's own review found once already.)
 
-- **Base, corrected:** this branch is cut from `de30b34` — the **unmerged phase-16 head** — not from `main`, which is at
-  `34f6e00` (phase 15) and holds no `patch_library`, no `pitch` and no `sampler::lay_out`. It is a stacked branch until phase
-  16 merges. The ledger's first ruling has the reasoning and the cost. The diff this round is `git diff de30b34..HEAD`.
+- **Base:** `main` at `5e7ceb5` ("Phase 16 — bring your own samples (#36)"). The round was developed **stacked** on phase
+  16's unmerged head (`de30b34`) because phase 17's whole subject — `patch_library::land_one` — did not exist on `main` until
+  phase 16 merged; it was rebased onto `main` afterwards, and the replay was clean because the squashed tree and the branch's
+  tree were identical (`git diff de30b34 origin/main` was empty). The diff this round is `git diff origin/main..HEAD`.
 - **Task 1 — the WAV half.** `wav::MAX_SAMPLES` public; `decode` splits into `decode_with(bytes, rate, None)` and
   `decode_upto(bytes, rate, limit)`; `wav::out_len` replaces `output_length` (refusing vs cutting); `wav::to_engine_rate` is
   the one fold-and-resample; `decoder::{Container, DecodeError, decode_any}` with the WAV arm. Five tests in
