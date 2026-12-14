@@ -97,6 +97,7 @@ fn voice_press(
             },
         )],
         kind,
+        false,
     ) {
         handled = dispatch::handle(press, panel, shared, bank);
     }
@@ -1317,6 +1318,7 @@ fn plain_up_and_down_walk_the_selected_voice() {
     for press in dispatch::presses(
         &[key_repeat(Key::ArrowDown, Modifiers::default())],
         panel.showing_kind(),
+        false,
     ) {
         repeated = dispatch::handle(press, &mut panel, &shared, &mut bank);
     }

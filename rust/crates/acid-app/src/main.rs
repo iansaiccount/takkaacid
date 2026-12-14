@@ -353,8 +353,10 @@ impl TakkaApp {
         // The face is part of the question: `h` is a note on the 303 and `HIT` on a drum machine, so what the panel takes
         // from the frame depends on which face is showing.
         let kind = self.panel.showing_kind();
-        let presses = ctx
-            .input_mut(|input| panel_ui::dispatch::take_presses(&mut input.events, kind, typing));
+        let roll = self.panel.roll && kind.has_roll();
+        let presses = ctx.input_mut(|input| {
+            panel_ui::dispatch::take_presses(&mut input.events, kind, roll, typing)
+        });
         let pattern_before = self.rack.bank().current();
         for press in presses {
             let device = self.rack.device_mut();

@@ -60,7 +60,7 @@ fn repeats_allowed(key: Key) -> bool {
 /// The face is asked because one key is two things: `h` is a note on the 303 and `HIT` on a drum machine, so a filter that
 /// did not ask would either steal the note or leave the hit unrouted. What both faces share — a `Ctrl` digit, the transport
 /// and the pattern keys — is answered first.
-pub fn is_panel_key(key: Key, kind: DeviceKind, shift: bool, ctrl: bool) -> bool {
+pub fn is_panel_key(key: Key, kind: DeviceKind, roll: bool, shift: bool, ctrl: bool) -> bool {
     // `Tab` is the console's own key and belongs to no face, so it is asked before either machine's list. It is claimed here —
     // out of the frame's events, by `take_presses` — so egui's focus traversal never sees it; there is no focusable widget on the
     // face outside the cards, and a card refuses the key, so a press can only swap the console.
@@ -78,8 +78,8 @@ pub fn is_panel_key(key: Key, kind: DeviceKind, shift: bool, ctrl: bool) -> bool
         // The sampler's editor is the 303's step row, so it claims the 303's keys: the same step, the same border, the same
         // clipboard. What it does not claim is the drum face's, which belongs to a grid it does not have.
         DeviceKind::Sampler => selection::edit_key(key, shift).is_some(),
-        // The poly sampler's roll claims its own keys when the roll lands; until then the face has no step keys.
-        DeviceKind::PolySampler => false,
+        // The poly sampler's roll claims its own keys only while the roll is open; the control face has no step keys.
+        DeviceKind::PolySampler => roll && super::roll::edit_key(key, shift).is_some(),
     }
 }
 
@@ -103,16 +103,16 @@ pub fn device_key(key: Key) -> Option<usize> {
 /// the moment of the press, so a key pressed in the same frame its modifier went down is still that key with that modifier;
 /// filtering on `input.modifiers` dropped a ctrl+digit that arrived inside one frame, which made `Ctrl+1..4` dead for
 /// anything faster than a hand (`ui::keys` documents the same rule for the audition keys). A headless run found it.
-pub fn presses(events: &[Event], kind: DeviceKind) -> Vec<KeyPress> {
+pub fn presses(events: &[Event], kind: DeviceKind, roll: bool) -> Vec<KeyPress> {
     events
         .iter()
-        .filter_map(|event| as_press(event, kind))
+        .filter_map(|event| as_press(event, kind, roll))
         .collect()
 }
 
 /// The press one event carries, if it is one the panel acts on: a key going down, that the panel has a use for, and
 /// either the real press or a repeat the key is allowed.
-fn as_press(event: &Event, kind: DeviceKind) -> Option<KeyPress> {
+fn as_press(event: &Event, kind: DeviceKind, roll: bool) -> Option<KeyPress> {
     match event {
         Event::Key {
             key,
@@ -123,7 +123,7 @@ fn as_press(event: &Event, kind: DeviceKind) -> Option<KeyPress> {
         } => {
             // A key repeats only if it is one of the arrows; everything else acts once per real press.
             let allowed = !*repeat || repeats_allowed(*key);
-            (allowed && is_panel_key(*key, kind, modifiers.shift, modifiers.ctrl)).then_some(
+            (allowed && is_panel_key(*key, kind, roll, modifiers.shift, modifiers.ctrl)).then_some(
                 KeyPress {
                     key: *key,
                     shift: modifiers.shift,
@@ -185,7 +185,17 @@ pub fn handle(
                 selection::Press::NotOurs => {}
             }
         }
-        DeviceKind::PolySampler => {}
+        DeviceKind::PolySampler => {
+            if panel.roll
+                && let Some(action) = super::roll::edit_key(press.key, press.shift)
+            {
+                if panel.a_card_is_up() {
+                    return Handled::Refused;
+                }
+                super::roll::apply_key(action, panel, shared);
+                return Handled::Selection;
+            }
+        }
         DeviceKind::Drums => {
             if let Some(face) = drum_panel::face_key(press.key, press.shift) {
                 // A card is modal for everything that moves a selection or writes a step; a hit is a sound, and the 303's
@@ -395,13 +405,18 @@ pub fn escape(panel: &mut PanelState, shared: &SharedState) -> bool {
 /// Take this frame's key events out of the frame and turn them into presses, leaving every other event for the widgets
 /// that follow. Taking rather than reading is what makes a press happen once: egui leaves the last pass's events in place
 /// for a logic-only tick, so a reader would replay a Space or an Enter every 200 ms while the window is hidden.
-pub fn take_presses(events: &mut Vec<Event>, kind: DeviceKind, typing: bool) -> Vec<KeyPress> {
+pub fn take_presses(
+    events: &mut Vec<Event>,
+    kind: DeviceKind,
+    roll: bool,
+    typing: bool,
+) -> Vec<KeyPress> {
     // A focused text field's keys are the field's: its space bar is a space, not the transport.
     if typing {
         return Vec::new();
     }
     let mut taken = Vec::new();
-    events.retain(|event| match as_press(event, kind) {
+    events.retain(|event| match as_press(event, kind, roll) {
         Some(press) => {
             taken.push(press);
             false
@@ -752,7 +767,13 @@ mod tests {
     #[test]
     fn tab_is_a_panel_key_and_a_held_one_does_not_repeat() {
         // It is in `is_panel_key`, or the event never becomes a press; and it must not repeat, or a held Tab would strobe the face.
-        assert!(is_panel_key(Key::Tab, DeviceKind::Acid, false, false));
+        assert!(is_panel_key(
+            Key::Tab,
+            DeviceKind::Acid,
+            false,
+            false,
+            false
+        ));
         let held = Event::Key {
             key: Key::Tab,
             physical_key: None,
@@ -760,7 +781,7 @@ mod tests {
             repeat: true,
             modifiers: Modifiers::NONE,
         };
-        assert!(presses(&[held], DeviceKind::Acid).is_empty());
+        assert!(presses(&[held], DeviceKind::Acid, false).is_empty());
     }
 
     #[test]
@@ -822,7 +843,7 @@ mod tests {
             key_event(Key::ArrowRight, false, true),
             key_event(Key::ArrowRight, true, true),
         ];
-        let pressed: Vec<(Key, bool)> = presses(&events, DeviceKind::Acid)
+        let pressed: Vec<(Key, bool)> = presses(&events, DeviceKind::Acid, false)
             .iter()
             .map(|p| (p.key, p.shift))
             .collect();
@@ -840,7 +861,7 @@ mod tests {
             key_event(Key::Enter, false, false),
             key_event(Key::F1, false, false),
         ];
-        let pressed: Vec<Key> = presses(&events, DeviceKind::Acid)
+        let pressed: Vec<Key> = presses(&events, DeviceKind::Acid, false)
             .iter()
             .map(|p| p.key)
             .collect();
@@ -851,7 +872,7 @@ mod tests {
     fn shift_travels_with_the_press_it_arrived_on() {
         let events = vec![key_event(Key::ArrowUp, true, false)];
         assert_eq!(
-            presses(&events, DeviceKind::Acid),
+            presses(&events, DeviceKind::Acid, false),
             vec![KeyPress {
                 key: Key::ArrowUp,
                 shift: true,
@@ -860,7 +881,7 @@ mod tests {
         );
         // `?` is only the help key with shift, so an unshifted one is not the panel's.
         let events = vec![key_event(Key::Questionmark, false, false)];
-        assert!(presses(&events, DeviceKind::Acid).is_empty());
+        assert!(presses(&events, DeviceKind::Acid, false).is_empty());
     }
 
     #[test]
@@ -944,10 +965,22 @@ mod tests {
 
     #[test]
     fn a_ctrl_digit_is_a_panel_key_and_a_bare_digit_is_not() {
-        assert!(is_panel_key(Key::Num2, DeviceKind::Acid, false, true));
-        assert!(!is_panel_key(Key::Num2, DeviceKind::Acid, false, false));
+        assert!(is_panel_key(
+            Key::Num2,
+            DeviceKind::Acid,
+            false,
+            false,
+            true
+        ));
+        assert!(!is_panel_key(
+            Key::Num2,
+            DeviceKind::Acid,
+            false,
+            false,
+            false
+        ));
         assert!(
-            !is_panel_key(Key::Num5, DeviceKind::Acid, false, true),
+            !is_panel_key(Key::Num5, DeviceKind::Acid, false, false, true),
             "a digit past the last device is not the panel's"
         );
     }
@@ -955,15 +988,27 @@ mod tests {
     #[test]
     fn the_face_decides_whether_a_letter_is_the_panels() {
         // `h` is the 303's note and a drum machine's hit: one key, two faces, so the filter has to be told which is showing.
-        assert!(is_panel_key(Key::H, DeviceKind::Drums, false, false));
-        assert!(!is_panel_key(Key::H, DeviceKind::Acid, false, false));
+        assert!(is_panel_key(Key::H, DeviceKind::Drums, false, false, false));
+        assert!(!is_panel_key(Key::H, DeviceKind::Acid, false, false, false));
         assert!(
-            !is_panel_key(Key::H, DeviceKind::Drums, true, false),
+            !is_panel_key(Key::H, DeviceKind::Drums, false, true, false),
             "shift+h is not the hit"
         );
         // A key every face shares needs no face to answer.
-        assert!(is_panel_key(Key::Space, DeviceKind::Drums, false, false));
-        assert!(is_panel_key(Key::Space, DeviceKind::Acid, false, false));
+        assert!(is_panel_key(
+            Key::Space,
+            DeviceKind::Drums,
+            false,
+            false,
+            false
+        ));
+        assert!(is_panel_key(
+            Key::Space,
+            DeviceKind::Acid,
+            false,
+            false,
+            false
+        ));
     }
 
     #[test]
@@ -980,7 +1025,7 @@ mod tests {
                 ..Modifiers::NONE
             },
         }];
-        let pressed = presses(&events, DeviceKind::Acid);
+        let pressed = presses(&events, DeviceKind::Acid, false);
         assert_eq!(pressed.len(), 1, "a ctrl digit is the panel's");
         assert!(pressed[0].ctrl, "and the ctrl travels with the press");
 

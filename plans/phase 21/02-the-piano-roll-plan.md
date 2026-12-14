@@ -483,7 +483,7 @@ pub fn preview(state: &mut PanelState, shared: &SharedState, ui: &mut Ui, area: 
   `roll::edit_key` only on a `PolySampler` with `state.roll`; other faces keep their keys.
 
 **Steps:**
-- [ ] **Step 1: Write the failing tests:**
+- [x] **Step 1: Write the failing tests:**
   - `roll.rs` unit tests: `settled_move_clamps_start_length_and_pitch`,
     `settled_resize_clamps_length_to_the_cells_left`, `add_note_uses_the_first_free_slot_and_refuses_at_the_cap`.
   - `tests/poly_sampler_live.rs`: `clicking_an_empty_cell_adds_a_length_one_note_at_that_row_and_column`,
@@ -493,12 +493,12 @@ pub fn preview(state: &mut PanelState, shared: &SharedState, ui: &mut Ui, area: 
     `arrow_keys_walk_the_column_nudge_and_toggle_or_delete_the_selected_note`,
     `step_entry_writes_a_note_only_while_the_roll_is_open_and_walks`,
     `a_selection_cannot_survive_a_removed_note`, and `roll_edits_disarm_clear_and_dirty_the_session`.
-- [ ] **Step 2: Run and watch them fail** — `cd rust && cargo test -p acid-app --test poly_sampler_live`.
+- [x] **Step 2: Run and watch them fail** — `cd rust && cargo test -p acid-app --test poly_sampler_live`.
   Expected: missing gesture/key/edit APIs and no note changes from clicks.
-- [ ] **Step 3: Implement** the gesture state machine in `roll::draw`, the pure helpers, roll key dispatch, and the
+- [x] **Step 3: Implement** the gesture state machine in `roll::draw`, the pure helpers, roll key dispatch, and the
   `waiting`-queue step entry gate in `ui/mod.rs`/`dispatch.rs`. Publish every live edit as a new `Arc<Pattern>`.
-- [ ] **Step 4: Run and make green** — `cd rust && cargo test -p acid-app --test poly_sampler_live` then workspace gates.
-- [ ] **Step 5: Commit** — `feat(ui): edit notes in the roll and step-enter them`.
+- [x] **Step 4: Run and make green** — `cd rust && cargo test -p acid-app --test poly_sampler_live` then workspace gates.
+- [x] **Step 5: Commit** — `feat(ui): edit notes in the roll and step-enter them`.
 
 ---
 
@@ -692,3 +692,10 @@ pub fn preview(state: &mut PanelState, shared: &SharedState, ui: &mut Ui, area: 
   Ruling: clicking `ROLL` toggles the roll (opening from closed and bringing the control face back from open) while the
   interface shorthand says sets true — the design's "same key brings the control face back" is binding; cost if wrong:
   `ROLL` cannot close itself.
+- **Task 7 complete** — `roll::{DragMode, Drag, KeyAction, settled_move, settled_resize, add_note, place_step_note, edit_key, apply_key}`,
+  pointer gestures in `roll::draw` (click add, select, drag move/resize with press-origin id routing, double-click delete,
+  Shift+click accent), `PanelState.roll_drag`, roll key claim in `dispatch` (gated by roll open), waiting-queue and computer-key
+  step entry gated on `ROLL`; 3 roll unit tests + 9 `poly_sampler_live` tests; workspace test/clippy/fmt green. Ruling:
+  `place_step_note` keeps an existing same-column/same-pitch note's length while updating velocity/accent — cost if wrong: a
+  step-entered duplicate keeps a longer length instead of resetting to one cell. Ruling: `is_panel_key`/`presses`/`take_presses`
+  gained a `roll` flag so roll keys are claimed only while the roll is open — cost if wrong: all call sites must pass it.

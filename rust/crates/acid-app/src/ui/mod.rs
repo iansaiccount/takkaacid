@@ -163,6 +163,8 @@ pub struct PanelState {
     pub roll_low: i32,
     /// The roll's selected note slot, or `None`. Validated against the live pattern every frame.
     pub roll_selected: Option<usize>,
+    /// The note drag in progress in the roll, if any.
+    pub roll_drag: Option<roll::Drag>,
     /// The keys that have written a step and not been released yet. A press for a key that is already here is a repeat
     /// however egui labelled it, so it writes nothing; the release is what walks the border on.
     pub placed: Vec<egui::Key>,
@@ -326,6 +328,7 @@ impl Default for PanelState {
             roll: false,
             roll_low: roll::DEFAULT_ROLL_LOW,
             roll_selected: None,
+            roll_drag: None,
             placed: Vec::new(),
             tooltips: true,
             autosave: false,
@@ -727,14 +730,15 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
         (state.step_mode || ui.input(|input| input.modifiers.shift)) && !state.a_card_is_up();
     while let Some(waiting) = shared.waiting.pop() {
         // The queue is drained for every kind — a note that arrived while a drum device was on the panel must not be placed
-        // later — but only the 303 writes it into a step. A drum device's MIDI notes are a later round.
+        // later — but only the 303 and samplers write it into a step. A drum device's MIDI notes are a later round.
         let writes_a_step = match kind {
             crate::device::DeviceKind::Acid => editing,
             crate::device::DeviceKind::Drums => false,
             // A sampler's notes are pitches played by a voice, so a MIDI note lands in a step exactly as a 303's does.
             crate::device::DeviceKind::Sampler => editing,
-            // The poly sampler's step entry arrives with the roll; until then the queue is drained silently.
-            crate::device::DeviceKind::PolySampler => false,
+            // The poly sampler writes notes only while its roll is open, so STEP armed on the control face cannot write
+            // invisible notes.
+            crate::device::DeviceKind::PolySampler => editing && state.roll,
         };
         if !writes_a_step {
             continue;
@@ -748,9 +752,20 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
                 state.selected + 1
             )
         });
-        selection::place_note(state, shared, pitch, octave, Some(waiting.velocity));
+        let placed = match kind {
+            crate::device::DeviceKind::PolySampler => {
+                roll::place_step_note(state, shared, pitch, octave, Some(waiting.velocity))
+                    .is_some()
+            }
+            crate::device::DeviceKind::Acid
+            | crate::device::DeviceKind::Sampler
+            | crate::device::DeviceKind::Drums => {
+                selection::place_note(state, shared, pitch, octave, Some(waiting.velocity));
+                true
+            }
+        };
         // A MIDI keyboard's release never reaches this queue, so its note walks here, on arrival: one note, one step.
-        if state.step_mode {
+        if placed && state.step_mode {
             let count = state.pattern.len();
             selection::walk(state, count);
         }
@@ -1400,6 +1415,12 @@ fn play_computer_keys(shared: &SharedState, ui: &egui::Ui, state: &mut PanelStat
     }
     use std::sync::atomic::Ordering;
     let octave = shared.octave.load(Ordering::Relaxed);
+    let kind = state.showing_kind();
+    let step_editing = match kind {
+        crate::device::DeviceKind::PolySampler => state.roll,
+        crate::device::DeviceKind::Acid | crate::device::DeviceKind::Sampler => true,
+        crate::device::DeviceKind::Drums => false,
+    };
     ui.input(|input| {
         // A window that lost the focus will never deliver the releases for what was held, so forget them rather than
         // leave a key wedged down forever.
@@ -1411,7 +1432,8 @@ fn play_computer_keys(shared: &SharedState, ui: &egui::Ui, state: &mut PanelStat
                 keys::KeyAction::Press { key, shift } => {
                     // A card over the face is modal, the same rule the step editor's arrows and `Enter` keep: behind a card a
                     // note key is an audition, not a step write. The key is still remembered (`fresh`) so it walks nothing.
-                    let editing = (state.step_mode || shift) && !state.a_card_is_up();
+                    let editing =
+                        (state.step_mode || shift) && !state.a_card_is_up() && step_editing;
                     // Only a key that *writes a step* is remembered. Every other key (arrows, Z/X, anything else) must be
                     // left alone: its press is replied to elsewhere, and its release would otherwise walk the border —
                     // pressing left walked back one step and the release immediately walked forward again.
@@ -1432,7 +1454,28 @@ fn play_computer_keys(shared: &SharedState, ui: &egui::Ui, state: &mut PanelStat
                                         input.time
                                     )
                                 });
-                                selection::place_note(state, shared, step_pitch, step_octave, None);
+                                match kind {
+                                    crate::device::DeviceKind::PolySampler => {
+                                        roll::place_step_note(
+                                            state,
+                                            shared,
+                                            step_pitch,
+                                            step_octave,
+                                            None,
+                                        );
+                                    }
+                                    crate::device::DeviceKind::Acid
+                                    | crate::device::DeviceKind::Sampler
+                                    | crate::device::DeviceKind::Drums => {
+                                        selection::place_note(
+                                            state,
+                                            shared,
+                                            step_pitch,
+                                            step_octave,
+                                            None,
+                                        );
+                                    }
+                                }
                             }
                         } else {
                             shared.notes.press(keys::key_midi(pitch, octave));
@@ -1442,7 +1485,16 @@ fn play_computer_keys(shared: &SharedState, ui: &egui::Ui, state: &mut PanelStat
                     // Backspace empties the selected step to a rest while editing: the keyboard's counterpart to
                     // clicking a step with the modifier that clears it. Plain Backspace is not ours.
                     if editing && key == eframe::egui::Key::Backspace && fresh {
-                        selection::rest_step(state, shared);
+                        match kind {
+                            crate::device::DeviceKind::PolySampler => {
+                                roll::apply_key(roll::KeyAction::Delete, state, shared);
+                            }
+                            crate::device::DeviceKind::Acid
+                            | crate::device::DeviceKind::Sampler
+                            | crate::device::DeviceKind::Drums => {
+                                selection::rest_step(state, shared);
+                            }
+                        }
                     }
                     if let Some(delta) = keys::octave_key(key) {
                         let next = (octave + i32::from(delta)).clamp(-2, 2);

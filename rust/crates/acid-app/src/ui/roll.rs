@@ -1,14 +1,15 @@
 //! The piano roll: whole-bar pitch grid for a `PolySampler`, its preview, and pure geometry/hit helpers.
 
-use eframe::egui::{Align2, Pos2, Rect, Stroke, StrokeKind, Ui};
+use eframe::egui::{Align2, Key, Pos2, Rect, Stroke, StrokeKind, Ui};
 
-use acid_core::pattern::{Note, Pattern};
-use acid_core::pitch::{NOTE_HIGH, NOTE_LOW};
+use acid_core::pattern::{DEFAULT_VELOCITY, MAX_NOTES, Note, Pattern};
+use acid_core::pitch::{NOTE_HIGH, NOTE_LOW, step_midi};
 use acid_core::sequencer::sounding_step;
 
+use crate::midi::message::is_accent;
 use crate::state::SharedState;
 
-use super::{PanelState, drum_panel, edit, theme, tips};
+use super::{PanelState, clear, drum_panel, edit, theme, tips};
 
 /// The pitch rows the roll shows at once: two octaves, enough at 0.65x that a row is still > 10 screen px.
 pub const VISIBLE_ROWS: usize = 24;
@@ -168,6 +169,265 @@ pub fn hit(r: &RollLayout, pattern: &Pattern, low: i32, pos: Pos2) -> Option<Hit
     })
 }
 
+/// Which gesture a note drag is doing: moving the body or resizing its right edge.
+#[derive(Copy, Clone, PartialEq, Eq, Debug)]
+pub enum DragMode {
+    Move,
+    Resize,
+}
+
+/// A note drag in progress: the slot it owns, the original note, and where the press landed.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub struct Drag {
+    pub slot: usize,
+    pub mode: DragMode,
+    pub orig: Note,
+    pub from: Pos2,
+}
+
+/// What a key does to the roll.
+#[derive(Copy, Clone, PartialEq, Eq, Debug)]
+pub enum KeyAction {
+    SelectPrev,
+    SelectNext,
+    NoteUp,
+    NoteDown,
+    Toggle,
+    Delete,
+}
+
+/// The roll's keyboard map: plain arrows walk/nudge, Enter toggles, Delete/Backspace removes. Shifted arrows are the
+/// rack's (pattern/tempo shortcuts), so they are not claimed here.
+pub fn edit_key(key: Key, shift: bool) -> Option<KeyAction> {
+    match (key, shift) {
+        (Key::ArrowLeft, false) => Some(KeyAction::SelectPrev),
+        (Key::ArrowRight, false) => Some(KeyAction::SelectNext),
+        (Key::ArrowUp, false) => Some(KeyAction::NoteUp),
+        (Key::ArrowDown, false) => Some(KeyAction::NoteDown),
+        (Key::Enter, _) => Some(KeyAction::Toggle),
+        (Key::Delete | Key::Backspace, _) => Some(KeyAction::Delete),
+        _ => None,
+    }
+}
+
+/// A note moved by whole cells and semitones, clamped inside the bar and the playable pitch range.
+pub fn settled_move(orig: Note, dx_cells: i32, dy_semitones: i32, columns: usize) -> Note {
+    let columns = columns.max(1);
+    let length = orig.length.max(1).min(columns as u8);
+    let max_start = columns - usize::from(length);
+    let start = (i32::from(orig.start) + dx_cells).clamp(0, max_start as i32) as u8;
+    let midi = (orig.midi() + dy_semitones).clamp(NOTE_LOW, NOTE_HIGH);
+    let (pitch, octave_offset) = edit::from_midi_note(midi as u8);
+    Note::new(
+        pitch,
+        octave_offset,
+        orig.velocity,
+        orig.accent,
+        start,
+        length,
+    )
+}
+
+/// A note resized from its right edge, `1..=columns - start` cells long.
+pub fn settled_resize(orig: Note, dx_cells: i32, columns: usize) -> Note {
+    let columns = columns.max(1);
+    let start = usize::from(orig.start).min(columns - 1);
+    let max_length = (columns - start).max(1) as i32;
+    let length = (i32::from(orig.length.max(1)) + dx_cells).clamp(1, max_length) as u8;
+    Note {
+        start: start as u8,
+        length,
+        ..orig
+    }
+}
+
+/// The note a click on an empty cell makes: length 1, full velocity, unaccented, at `at`/`midi`.
+fn note_for_cell(at: usize, midi: i32) -> Note {
+    let (pitch, octave) = edit::from_midi_note(midi.clamp(NOTE_LOW, NOTE_HIGH) as u8);
+    Note::new(
+        pitch,
+        octave,
+        DEFAULT_VELOCITY,
+        false,
+        at.min(usize::from(u8::MAX)) as u8,
+        1,
+    )
+}
+
+/// Append a length-1 note at `at`/`midi` into the pattern's first free slot. `None` when the bar cannot hold it.
+pub fn add_note(pattern: &mut Pattern, at: usize, midi: i32) -> Option<usize> {
+    if at >= pattern.len() {
+        return None;
+    }
+    pattern.add_note(note_for_cell(at, midi))
+}
+
+/// Write a played note into the roll at the selected column, replacing a note at that column and pitch (keeping its
+/// length) or adding one, with the incoming velocity and accent. Other notes in the column stay.
+pub fn place_step_note(
+    panel: &mut PanelState,
+    shared: &SharedState,
+    pitch: acid_core::pitch::Pitch,
+    octave: i8,
+    velocity: Option<u8>,
+) -> Option<usize> {
+    let pattern = shared.pattern();
+    let columns = pattern.len().max(1);
+    let at = panel.selected.min(columns - 1);
+    let accent = velocity.is_some_and(is_accent);
+    let velocity = velocity.unwrap_or(DEFAULT_VELOCITY);
+    let midi = step_midi(pitch, octave).clamp(NOTE_LOW, NOTE_HIGH);
+    let (pitch, octave) = edit::from_midi_note(midi as u8);
+    let existing = pattern
+        .notes
+        .iter()
+        .enumerate()
+        .find_map(|(slot, slot_note)| {
+            let note = (*slot_note)?;
+            (usize::from(note.start) == at && note.midi() == midi).then_some((slot, note))
+        });
+    let slot = match existing {
+        Some((slot, old)) => {
+            let updated = Note::new(pitch, octave, velocity, accent, at as u8, old.length);
+            shared.set_note(slot, Some(updated));
+            slot
+        }
+        None => shared.add_note(Note::new(pitch, octave, velocity, accent, at as u8, 1))?,
+    };
+    panel.pattern = shared.pattern();
+    panel.roll_selected = Some(slot);
+    panel.last_pitch = pitch;
+    panel.last_octave = octave;
+    panel.dirty = true;
+    clear::disarm(panel);
+    Some(slot)
+}
+
+/// Apply one roll key action to the panel and pattern.
+pub fn apply_key(action: KeyAction, panel: &mut PanelState, shared: &SharedState) {
+    let pattern = shared.pattern();
+    let columns = pattern.len().max(1);
+    let index = panel.selected.min(columns - 1);
+    let selected = panel
+        .roll_selected
+        .filter(|slot| pattern.notes.get(*slot).and_then(|note| *note).is_some());
+    match action {
+        KeyAction::SelectPrev => {
+            panel.selected = super::selection::move_selection(index, -1, columns);
+        }
+        KeyAction::SelectNext => {
+            panel.selected = super::selection::move_selection(index, 1, columns);
+        }
+        KeyAction::NoteUp | KeyAction::NoteDown => {
+            let semitones: i8 = if matches!(action, KeyAction::NoteUp) {
+                1
+            } else {
+                -1
+            };
+            if let Some(slot) = selected {
+                let note = pattern.notes[slot].expect("filtered to a live note");
+                let (pitch, octave) = edit::transpose(note.pitch, note.octave_offset, semitones);
+                let updated = Note::new(
+                    pitch,
+                    octave,
+                    note.velocity,
+                    note.accent,
+                    note.start,
+                    note.length,
+                );
+                shared.set_note(slot, Some(updated));
+                panel.pattern = shared.pattern();
+                panel.last_pitch = pitch;
+                panel.last_octave = octave;
+                panel.dirty = true;
+                clear::disarm(panel);
+            } else {
+                let (pitch, octave) =
+                    edit::transpose(panel.last_pitch, panel.last_octave, semitones);
+                panel.last_pitch = pitch;
+                panel.last_octave = octave;
+            }
+        }
+        KeyAction::Toggle => {
+            let midi = step_midi(panel.last_pitch, panel.last_octave);
+            let existing = pattern.notes.iter().position(|slot| {
+                slot.is_some_and(|note| usize::from(note.start) == index && note.midi() == midi)
+            });
+            if let Some(slot) = existing {
+                shared.remove_note(slot);
+                if panel.roll_selected == Some(slot) {
+                    panel.roll_selected = None;
+                }
+            } else {
+                let note = Note::new(
+                    panel.last_pitch,
+                    panel.last_octave,
+                    DEFAULT_VELOCITY,
+                    false,
+                    index as u8,
+                    1,
+                );
+                if let Some(slot) = shared.add_note(note) {
+                    panel.roll_selected = Some(slot);
+                }
+            }
+            panel.pattern = shared.pattern();
+            panel.dirty = true;
+            clear::disarm(panel);
+        }
+        KeyAction::Delete => {
+            if let Some(slot) = selected {
+                shared.remove_note(slot);
+                if panel.roll_selected == Some(slot) {
+                    panel.roll_selected = None;
+                }
+                panel.pattern = shared.pattern();
+                panel.dirty = true;
+                clear::disarm(panel);
+            }
+        }
+    }
+}
+
+fn pointer_position(ui: &Ui) -> Option<Pos2> {
+    ui.input(|input| {
+        input
+            .pointer
+            .interact_pos()
+            .or_else(|| input.pointer.hover_pos())
+    })
+}
+
+fn apply_drag(
+    drag: Drag,
+    r: &RollLayout,
+    columns: usize,
+    panel: &mut PanelState,
+    shared: &SharedState,
+    pos: Pos2,
+) {
+    let Some(current) = shared.pattern().notes.get(drag.slot).and_then(|note| *note) else {
+        return;
+    };
+    let column_width = (r.grid.width() / columns.max(1) as f32).max(1.0);
+    let dx_cells = ((pos.x - drag.from.x) / column_width).round() as i32;
+    let dy_semitones = (-(pos.y - drag.from.y) / r.row_height.max(1.0)).round() as i32;
+    let updated = match drag.mode {
+        DragMode::Move => settled_move(drag.orig, dx_cells, dy_semitones, columns),
+        DragMode::Resize => settled_resize(drag.orig, dx_cells, columns),
+    };
+    if updated != current {
+        shared.set_note(drag.slot, Some(updated));
+        panel.pattern = shared.pattern();
+        panel.roll_selected = Some(drag.slot);
+        if matches!(drag.mode, DragMode::Move) {
+            panel.selected = usize::from(updated.start);
+        }
+        panel.dirty = true;
+        clear::disarm(panel);
+    }
+}
+
 fn is_black_key(midi: i32) -> bool {
     matches!(midi.rem_euclid(12), 1 | 3 | 6 | 8 | 10)
 }
@@ -212,6 +472,106 @@ pub fn draw(
                 rows
             };
             state.roll_low = clamp_low(state.roll_low + rows);
+        }
+    }
+
+    // An in-progress drag is applied from the pointer before the frame's hit-testing, so a note that moves out of its
+    // original rect keeps its gesture until the button comes up.
+    if let Some(drag) = state.roll_drag.take() {
+        let pos = pointer_position(ui).unwrap_or(drag.from);
+        apply_drag(drag, &r, columns, state, shared, pos);
+        if ui.input(|input| input.pointer.primary_down()) {
+            state.roll_drag = Some(drag);
+        }
+    }
+
+    let snapshot = *state.pattern;
+    let mut handled_note = false;
+    let edge_of_row = (r.row_height * RESIZE_EDGE_OF_ROW).max(1.0);
+    for slot in 0..MAX_NOTES {
+        let Some(note) = snapshot.notes[slot] else {
+            continue;
+        };
+        let Some(rect) = note_rect(&r, &note, columns, state.roll_low) else {
+            continue;
+        };
+        let response = ui.interact(
+            rect,
+            ui.scope_id().with(("roll-note", slot)),
+            eframe::egui::Sense::click_and_drag(),
+        );
+        if response.drag_started() {
+            handled_note = true;
+            let origin = ui
+                .input(|input| input.pointer.press_origin())
+                .or_else(|| response.interact_pointer_pos())
+                .unwrap_or(rect.center());
+            let mode = if rect.right() - origin.x <= edge_of_row {
+                DragMode::Resize
+            } else {
+                DragMode::Move
+            };
+            let drag = Drag {
+                slot,
+                mode,
+                orig: note,
+                from: origin,
+            };
+            state.roll_drag = Some(drag);
+            state.roll_selected = Some(slot);
+            state.selected = usize::from(note.start);
+            if let Some(pos) = pointer_position(ui) {
+                apply_drag(drag, &r, columns, state, shared, pos);
+            }
+            continue;
+        }
+        if response.double_clicked() {
+            handled_note = true;
+            shared.remove_note(slot);
+            if state.roll_selected == Some(slot) {
+                state.roll_selected = None;
+            }
+            state.roll_drag = None;
+            state.pattern = shared.pattern();
+            state.dirty = true;
+            clear::disarm(state);
+            continue;
+        }
+        if response.clicked() {
+            handled_note = true;
+            let shift = ui.input(|input| input.modifiers.shift);
+            if shift {
+                let toggled = Note {
+                    accent: !note.accent,
+                    ..note
+                };
+                shared.set_note(slot, Some(toggled));
+                state.pattern = shared.pattern();
+                state.dirty = true;
+                clear::disarm(state);
+            }
+            state.roll_selected = Some(slot);
+            state.selected = usize::from(note.start);
+        }
+    }
+    if state.roll_drag.is_some() && !ui.input(|input| input.pointer.primary_down()) {
+        state.roll_drag = None;
+    }
+    if !handled_note
+        && grid_response.clicked()
+        && let Some(pos) = grid_response.interact_pointer_pos()
+        && let Some(Hit::Empty { at, midi }) = hit(&r, &state.pattern, state.roll_low, pos)
+    {
+        let note = note_for_cell(at, midi);
+        if let Some(slot) = shared.add_note(note) {
+            let (pitch, octave) = edit::from_midi_note(midi.clamp(NOTE_LOW, NOTE_HIGH) as u8);
+            state.pattern = shared.pattern();
+            state.roll_selected = Some(slot);
+            state.selected = at;
+            state.last_pitch = pitch;
+            state.last_octave = octave;
+            state.dirty = true;
+            clear::disarm(state);
         }
     }
 
@@ -546,5 +906,86 @@ mod tests {
             assert!(midi_of_row(clamped, 0) >= NOTE_LOW);
             assert!(midi_of_row(clamped, VISIBLE_ROWS - 1) <= NOTE_HIGH);
         }
+    }
+
+    #[test]
+    fn settled_move_clamps_start_length_and_pitch() {
+        let orig = Note::new(Pitch::C, 2, 100, true, 14, 2);
+        let moved = settled_move(orig, 10, 0, 16);
+        assert_eq!(
+            (moved.start, moved.length),
+            (14, 2),
+            "start stays in the bar"
+        );
+        assert_eq!(moved.midi(), orig.midi());
+        assert_eq!((moved.velocity, moved.accent), (100, true));
+
+        let left = settled_move(orig, -100, 0, 16);
+        assert_eq!(left.start, 0);
+
+        let up = settled_move(orig, 0, 100, 16);
+        assert_eq!(up.midi(), NOTE_HIGH, "pitch clamps to the top of the range");
+        assert!(up.audible());
+        let down = settled_move(orig, 0, -100, 16);
+        assert_eq!(down.midi(), NOTE_LOW, "pitch clamps to the bottom");
+        assert!(down.audible());
+
+        let long = Note::new(Pitch::C, 2, 127, false, 0, 32);
+        let on_narrow = settled_move(long, 0, 0, 12);
+        assert!(
+            usize::from(on_narrow.start) + usize::from(on_narrow.length) <= 12,
+            "a note moved onto a narrower bar stays inside it"
+        );
+    }
+
+    #[test]
+    fn settled_resize_clamps_length_to_the_cells_left() {
+        let orig = Note::new(Pitch::C, 2, 127, false, 10, 2);
+        let longer = settled_resize(orig, 3, 16);
+        assert_eq!((longer.start, longer.length), (10, 5));
+        let capped = settled_resize(orig, 100, 16);
+        assert_eq!(capped.length, 6, "the bar leaves six cells from step 11");
+        let shortest = settled_resize(orig, -100, 16);
+        assert_eq!(shortest.length, 1, "a note is never shorter than one cell");
+    }
+
+    #[test]
+    fn add_note_uses_the_first_free_slot_and_refuses_at_the_cap() {
+        let mut pattern = Pattern::empty();
+        let slot = add_note(&mut pattern, 3, 60).expect("room for a note");
+        assert_eq!(slot, 0);
+        let note = *pattern.notes().next().unwrap();
+        assert_eq!(
+            (
+                note.start,
+                note.length,
+                note.midi(),
+                note.velocity,
+                note.accent
+            ),
+            (3, 1, 60, 127, false)
+        );
+
+        pattern
+            .add_note(Note::new(Pitch::C, 2, 127, false, 1, 1))
+            .unwrap();
+        pattern.remove_note(0);
+        assert_eq!(
+            add_note(&mut pattern, 2, 67),
+            Some(0),
+            "the first free slot is reused"
+        );
+
+        let mut full = Pattern::empty();
+        while full
+            .add_note(Note::new(Pitch::C, 2, 127, false, 0, 1))
+            .is_some()
+        {}
+        assert_eq!(full.note_count(), acid_core::pattern::MAX_NOTES);
+        assert_eq!(
+            add_note(&mut full, 3, 60),
+            None,
+            "a full table refuses another note"
+        );
     }
 }

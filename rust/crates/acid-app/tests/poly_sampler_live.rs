@@ -8,11 +8,12 @@ use acid_app::ui::layout::{layout, roll_area, scale};
 use acid_app::ui::strip::StripCell;
 use acid_app::ui::switches::{self, Switch};
 use acid_app::ui::theme;
-use acid_app::ui::{PanelState, drum_panel, edit, roll};
-use acid_core::pattern::{Note, Pattern};
-use acid_core::pitch::Pitch;
+use acid_app::ui::{PanelState, dispatch, drum_panel, edit, roll};
+use acid_core::bank::PatternBank;
+use acid_core::pattern::{DEFAULT_VELOCITY, Note, Pattern};
+use acid_core::pitch::{NOTE_HIGH, Pitch};
 use acid_core::sequencer::sounding_step;
-use eframe::egui::{Context, FullOutput, Rect};
+use eframe::egui::{Context, Event, FullOutput, Key, Modifiers, Pos2, Rect};
 
 mod common;
 use common::*;
@@ -42,6 +43,66 @@ fn note_pattern() -> Arc<Pattern> {
         .add_note(Note::new(Pitch::C, 2, 127, false, 0, 4))
         .expect("room for a note");
     Arc::new(pattern)
+}
+
+/// The first frame lays the device's editor down; then open the roll, so the next frames draw it.
+fn open_roll(ctx: &Context, panel: &mut PanelState, shared: &SharedState) {
+    let _ = paint(ctx, panel, shared);
+    panel.roll = true;
+    let _ = paint(ctx, panel, shared);
+}
+
+/// A drag through `draw_panel` over the design window: pointer there, press, two moves, release.
+fn drag_at(
+    ctx: &Context,
+    panel: &mut PanelState,
+    shared: &SharedState,
+    from: Pos2,
+    to: Pos2,
+    mods: Modifiers,
+) {
+    run_on(ctx, panel, shared, vec![Event::PointerMoved(from)]);
+    run_on(ctx, panel, shared, vec![press(from, mods)]);
+    let mid = from + (to - from) * 0.5;
+    run_on(ctx, panel, shared, vec![Event::PointerMoved(mid)]);
+    run_on(ctx, panel, shared, vec![Event::PointerMoved(to)]);
+    run_on(ctx, panel, shared, vec![release(to)]);
+}
+
+/// Two quick clicks on one point: egui calls the pair a double-click.
+fn double_click_at(
+    ctx: &Context,
+    panel: &mut PanelState,
+    shared: &SharedState,
+    at: Pos2,
+    mods: Modifiers,
+) {
+    run_on(ctx, panel, shared, vec![]);
+    for _ in 0..2 {
+        run_on(
+            ctx,
+            panel,
+            shared,
+            vec![Event::PointerMoved(at), press(at, mods)],
+        );
+        run_on(ctx, panel, shared, vec![release(at)]);
+    }
+}
+
+fn midi_note(shared: &SharedState, note: u8, velocity: u8) {
+    shared.midi_accent.store(
+        acid_app::midi::message::is_accent(velocity),
+        std::sync::atomic::Ordering::Relaxed,
+    );
+    shared.notes.press(note);
+    assert!(shared.waiting.push(note, velocity), "the queue has room");
+}
+
+fn roll_geometry(panel: &PanelState) -> (roll::RollLayout, usize) {
+    let l = layout(screen());
+    let s = scale(screen());
+    let columns = panel.pattern.len();
+    (roll::layout(roll_area(&l), columns, s), columns)
 }
 
 #[test]
@@ -238,4 +299,417 @@ fn the_wheel_scrolls_the_pitch_window_and_clamps() {
         acid_core::pitch::NOTE_HIGH + 1 - roll::VISIBLE_ROWS as i32,
         "the window stops at the highest pitch"
     );
+}
+
+#[test]
+fn clicking_an_empty_cell_adds_a_length_one_note_at_that_row_and_column() {
+    let ctx = Context::default();
+    let (mut panel, shared) = showing(DeviceKind::PolySampler);
+    shared.set_pattern(Arc::new(Pattern::empty()));
+    open_roll(&ctx, &mut panel, &shared);
+    let (r, columns) = roll_geometry(&panel);
+    let row = 12;
+    let at = roll::cell_rect(&r, 2, columns, row).center();
+    let midi = roll::midi_of_row(panel.roll_low, row);
+    panel.clear_armed_at = Some(std::time::Instant::now());
+    let before = shared.pattern();
+
+    click(&ctx, &mut panel, &shared, at);
+
+    let pattern = shared.pattern();
+    assert!(
+        !Arc::ptr_eq(&before, &pattern),
+        "the edit publishes a new Arc"
+    );
+    assert_eq!(pattern.note_count(), 1);
+    let note = *pattern.notes().next().unwrap();
+    assert_eq!((note.start, note.length), (2, 1));
+    assert_eq!(note.midi(), midi);
+    assert_eq!(note.velocity, DEFAULT_VELOCITY);
+    assert!(!note.accent);
+    assert_eq!(panel.roll_selected, Some(0));
+    assert_eq!(panel.selected, 2);
+    let (pitch, octave) = edit::from_midi_note(midi as u8);
+    assert_eq!((panel.last_pitch, panel.last_octave), (pitch, octave));
+    assert!(panel.dirty);
+    assert_eq!(panel.clear_armed_at, None, "an edit disarms CLEAR");
+}
+
+#[test]
+fn dragging_a_note_moves_it_in_cells_and_semitones_and_clamps() {
+    let ctx = Context::default();
+    let (mut panel, shared) = showing(DeviceKind::PolySampler);
+    let mut pattern = Pattern::empty();
+    pattern
+        .add_note(Note::new(Pitch::C, 2, 127, false, 2, 2))
+        .unwrap();
+    shared.set_pattern(Arc::new(pattern));
+    open_roll(&ctx, &mut panel, &shared);
+    let (r, columns) = roll_geometry(&panel);
+    let note = *shared.pattern().notes().next().unwrap();
+    let rect = roll::note_rect(&r, &note, columns, panel.roll_low).unwrap();
+    let cell_width = r.grid.width() / columns as f32;
+    let from = rect.center();
+    let to = Pos2::new(from.x + 2.0 * cell_width, from.y - r.row_height);
+
+    drag_at(&ctx, &mut panel, &shared, from, to, Modifiers::default());
+
+    let moved = *shared.pattern().notes().next().unwrap();
+    assert_eq!(
+        (moved.start, moved.length),
+        (4, 2),
+        "two cells right, length kept"
+    );
+    assert_eq!((moved.pitch, moved.octave_offset), (Pitch::CSharp, 2));
+    assert_eq!(panel.roll_selected, Some(0));
+
+    // Drag it far past the right wall and above the playable top: both clamp.
+    let (r, columns) = {
+        let _ = paint(&ctx, &mut panel, &shared);
+        roll_geometry(&panel)
+    };
+    let rect = roll::note_rect(&r, &moved, columns, panel.roll_low).unwrap();
+    let from = rect.center();
+    let to = Pos2::new(from.x + 10_000.0, from.y - 10_000.0);
+    drag_at(&ctx, &mut panel, &shared, from, to, Modifiers::default());
+    let clamped = *shared.pattern().notes().next().unwrap();
+    assert_eq!(
+        clamped.start,
+        (columns - usize::from(clamped.length)) as u8,
+        "the start clamps so the note stays in the bar"
+    );
+    assert_eq!(clamped.midi(), NOTE_HIGH, "the pitch clamps to the range");
+    assert!((clamped.pitch, clamped.octave_offset) != (Pitch::CHigh, 0));
+}
+
+#[test]
+fn dragging_the_right_edge_resizes_and_clamps_to_the_bar() {
+    let ctx = Context::default();
+    let (mut panel, shared) = showing(DeviceKind::PolySampler);
+    let mut pattern = Pattern::empty();
+    pattern
+        .add_note(Note::new(Pitch::C, 2, 127, false, 2, 2))
+        .unwrap();
+    shared.set_pattern(Arc::new(pattern));
+    open_roll(&ctx, &mut panel, &shared);
+    let (r, columns) = roll_geometry(&panel);
+    let note = *shared.pattern().notes().next().unwrap();
+    let rect = roll::note_rect(&r, &note, columns, panel.roll_low).unwrap();
+    let cell_width = r.grid.width() / columns as f32;
+    let from = Pos2::new(rect.right() - 1.0, rect.center().y);
+    let to = Pos2::new(from.x + 3.0 * cell_width, from.y);
+
+    drag_at(&ctx, &mut panel, &shared, from, to, Modifiers::default());
+
+    let resized = *shared.pattern().notes().next().unwrap();
+    assert_eq!(
+        (resized.start, resized.length),
+        (2, 5),
+        "the body does not move; the right edge adds three cells"
+    );
+
+    let (r, columns) = {
+        let _ = paint(&ctx, &mut panel, &shared);
+        roll_geometry(&panel)
+    };
+    let rect = roll::note_rect(&r, &resized, columns, panel.roll_low).unwrap();
+    let from = Pos2::new(rect.right() - 1.0, rect.center().y);
+    let to = Pos2::new(from.x + 10_000.0, from.y);
+    drag_at(&ctx, &mut panel, &shared, from, to, Modifiers::default());
+    assert_eq!(
+        shared.pattern().notes().next().unwrap().length,
+        (columns - 2) as u8,
+        "the length clamps to the cells left in the bar"
+    );
+}
+
+#[test]
+fn double_click_deletes_and_clears_selection() {
+    let ctx = Context::default();
+    let (mut panel, shared) = showing(DeviceKind::PolySampler);
+    let mut pattern = Pattern::empty();
+    pattern
+        .add_note(Note::new(Pitch::C, 2, 127, false, 2, 2))
+        .unwrap();
+    shared.set_pattern(Arc::new(pattern));
+    open_roll(&ctx, &mut panel, &shared);
+    let (r, columns) = roll_geometry(&panel);
+    let note = *shared.pattern().notes().next().unwrap();
+    let at = roll::note_rect(&r, &note, columns, panel.roll_low)
+        .unwrap()
+        .center();
+    click(&ctx, &mut panel, &shared, at);
+    assert_eq!(panel.roll_selected, Some(0));
+    panel.clear_armed_at = Some(std::time::Instant::now());
+
+    double_click_at(&ctx, &mut panel, &shared, at, Modifiers::default());
+
+    assert_eq!(shared.pattern().note_count(), 0, "the note is gone");
+    assert_eq!(panel.roll_selected, None, "and its selection too");
+    assert_eq!(panel.clear_armed_at, None);
+    assert!(panel.dirty);
+}
+
+#[test]
+fn shift_clicking_a_note_toggles_accent() {
+    let shift = Modifiers {
+        shift: true,
+        ..Modifiers::default()
+    };
+    for accent in [false, true] {
+        let ctx = Context::default();
+        let (mut panel, shared) = showing(DeviceKind::PolySampler);
+        let mut pattern = Pattern::empty();
+        pattern
+            .add_note(Note::new(Pitch::C, 2, 127, accent, 2, 2))
+            .unwrap();
+        shared.set_pattern(Arc::new(pattern));
+        open_roll(&ctx, &mut panel, &shared);
+        let (r, columns) = roll_geometry(&panel);
+        let note = *shared.pattern().notes().next().unwrap();
+        let at = roll::note_rect(&r, &note, columns, panel.roll_low)
+            .unwrap()
+            .center();
+
+        click_with(&ctx, &mut panel, &shared, at, shift);
+        assert_eq!(
+            shared.pattern().notes().next().unwrap().accent,
+            !accent,
+            "shift+click toggles the note's accent"
+        );
+        assert_eq!(panel.roll_selected, Some(0));
+        assert_eq!(shared.pattern().note_count(), 1, "and does not add a note");
+    }
+}
+
+#[test]
+fn arrow_keys_walk_the_column_nudge_and_toggle_or_delete_the_selected_note() {
+    let ctx = Context::default();
+    let (mut panel, shared) = showing(DeviceKind::PolySampler);
+    let mut pattern = Pattern::empty();
+    pattern
+        .add_note(Note::new(Pitch::C, 2, 100, false, 2, 2))
+        .unwrap();
+    shared.set_pattern(Arc::new(pattern));
+    open_roll(&ctx, &mut panel, &shared);
+    panel.selected = 2;
+    panel.roll_selected = Some(0);
+    let mut bank = PatternBank::new_empty();
+    let mut press = |key: Key, shift: bool, panel: &mut PanelState| {
+        dispatch::handle(
+            dispatch::KeyPress {
+                key,
+                shift,
+                ctrl: false,
+            },
+            panel,
+            &shared,
+            &mut bank,
+        )
+    };
+
+    assert!(matches!(
+        press(Key::ArrowRight, false, &mut panel),
+        dispatch::Handled::Selection
+    ));
+    assert_eq!(panel.selected, 3, "right walks the selected column");
+    press(Key::ArrowLeft, false, &mut panel);
+    press(Key::ArrowLeft, false, &mut panel);
+    assert_eq!(panel.selected, 1, "left walks back");
+    press(Key::ArrowRight, false, &mut panel);
+    assert_eq!(panel.selected, 2);
+
+    press(Key::ArrowUp, false, &mut panel);
+    let raised = *shared.pattern().notes().next().unwrap();
+    assert_eq!((raised.pitch, raised.octave_offset), (Pitch::CSharp, 2));
+    assert_eq!((raised.start, raised.length), (2, 2));
+    assert!(panel.dirty);
+    press(Key::ArrowDown, false, &mut panel);
+    let back = *shared.pattern().notes().next().unwrap();
+    assert_eq!((back.pitch, back.octave_offset), (Pitch::C, 2));
+
+    // With no note selected, up/down nudges the pitch a new note would take.
+    panel.roll_selected = None;
+    panel.last_pitch = Pitch::C;
+    panel.last_octave = 0;
+    press(Key::ArrowUp, false, &mut panel);
+    assert_eq!((panel.last_pitch, panel.last_octave), (Pitch::CSharp, 0));
+    assert_eq!(shared.pattern().note_count(), 1);
+
+    // Enter toggles a length-1 note at the selected column and last pitch.
+    panel.selected = 4;
+    panel.last_pitch = Pitch::C;
+    panel.last_octave = 2;
+    press(Key::Enter, false, &mut panel);
+    assert_eq!(shared.pattern().note_count(), 2);
+    let added = shared
+        .pattern()
+        .notes()
+        .find(|note| note.start == 4)
+        .copied()
+        .expect("the toggled note landed at the selected column");
+    assert_eq!((added.length, added.midi()), (1, 36));
+    assert_eq!(panel.roll_selected, Some(1));
+    press(Key::Enter, false, &mut panel);
+    assert_eq!(
+        shared.pattern().note_count(),
+        1,
+        "Enter again removes the note"
+    );
+
+    // Delete removes the selected note.
+    panel.roll_selected = Some(0);
+    press(Key::Delete, false, &mut panel);
+    assert_eq!(shared.pattern().note_count(), 0);
+    assert_eq!(panel.roll_selected, None);
+}
+
+#[test]
+fn step_entry_writes_a_note_only_while_the_roll_is_open_and_walks() {
+    let ctx = Context::default();
+    let (mut panel, shared) = showing(DeviceKind::PolySampler);
+    shared.set_pattern(Arc::new(Pattern::empty()));
+    let _ = paint(&ctx, &mut panel, &shared);
+    panel.step_mode = true;
+    panel.selected = 1;
+
+    // ROLL closed: the queue is drained and nothing invisible is written.
+    midi_note(&shared, 36, 110);
+    run_on(&ctx, &mut panel, &shared, vec![]);
+    assert_eq!(shared.pattern().note_count(), 0);
+    assert_eq!(panel.selected, 1, "nothing was written and nothing walked");
+
+    panel.roll = true;
+    midi_note(&shared, 36, 110);
+    run_on(&ctx, &mut panel, &shared, vec![]);
+    let pattern = shared.pattern();
+    assert_eq!(pattern.note_count(), 1);
+    let note = *pattern.notes().next().unwrap();
+    assert_eq!((note.start, note.length), (1, 1));
+    assert_eq!(note.midi(), 36);
+    assert_eq!(note.velocity, 110);
+    assert!(note.accent, "a hard hit accents the note");
+    assert_eq!(panel.roll_selected, Some(0));
+    assert_eq!(panel.selected, 2, "step mode walks the column right");
+
+    midi_note(&shared, 40, 30);
+    run_on(&ctx, &mut panel, &shared, vec![]);
+    let soft = shared
+        .pattern()
+        .notes()
+        .find(|note| note.start == 2)
+        .copied()
+        .expect("the soft note landed at the walked column");
+    assert_eq!(soft.velocity, 30);
+    assert!(!soft.accent, "a soft hit does not accent");
+    assert_eq!(panel.selected, 3);
+
+    // The computer keyboard's step entry uses the same column, length and pitch.
+    panel.step_mode = true;
+    panel.selected = 4;
+    let press_a = Event::Key {
+        key: Key::A,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: Modifiers::default(),
+    };
+    let release_a = Event::Key {
+        key: Key::A,
+        physical_key: None,
+        pressed: false,
+        repeat: false,
+        modifiers: Modifiers::default(),
+    };
+    run_on(&ctx, &mut panel, &shared, vec![press_a, release_a]);
+    let typed = shared
+        .pattern()
+        .notes()
+        .find(|note| note.start == 4)
+        .copied()
+        .expect("the computer key wrote a note at the selected column");
+    assert_eq!((typed.length, typed.velocity), (1, DEFAULT_VELOCITY));
+    assert_eq!(panel.selected, 5, "the release walked the column");
+}
+
+#[test]
+fn a_selection_cannot_survive_a_removed_note() {
+    let ctx = Context::default();
+    let (mut panel, shared) = showing(DeviceKind::PolySampler);
+    shared.set_pattern(note_pattern());
+    open_roll(&ctx, &mut panel, &shared);
+    panel.roll_selected = Some(0);
+    shared.remove_note(0);
+    let _ = paint(&ctx, &mut panel, &shared);
+    assert_eq!(
+        panel.roll_selected, None,
+        "a selection whose note is gone is dropped"
+    );
+}
+
+#[test]
+fn roll_edits_disarm_clear_and_dirty_the_session() {
+    let ctx = Context::default();
+    let (mut panel, shared) = showing(DeviceKind::PolySampler);
+    shared.set_pattern(Arc::new(Pattern::empty()));
+    open_roll(&ctx, &mut panel, &shared);
+    let (r, columns) = roll_geometry(&panel);
+    panel.dirty = false;
+    panel.clear_armed_at = Some(std::time::Instant::now());
+    let at = roll::cell_rect(&r, 1, columns, 5).center();
+
+    click(&ctx, &mut panel, &shared, at);
+    assert!(panel.dirty, "adding a note dirties the session");
+    assert_eq!(panel.clear_armed_at, None, "and disarms CLEAR");
+
+    panel.dirty = false;
+    panel.clear_armed_at = Some(std::time::Instant::now());
+    let note = *shared.pattern().notes().next().unwrap();
+    let rect = roll::note_rect(&r, &note, columns, panel.roll_low).unwrap();
+    drag_at(
+        &ctx,
+        &mut panel,
+        &shared,
+        rect.center(),
+        Pos2::new(
+            rect.center().x + r.grid.width() / columns as f32,
+            rect.center().y,
+        ),
+        Modifiers::default(),
+    );
+    assert!(panel.dirty, "dragging a note dirties the session");
+    assert_eq!(panel.clear_armed_at, None, "and disarms CLEAR");
+    assert_eq!(shared.pattern().note_count(), 1);
+}
+
+#[test]
+fn the_roll_keyboard_keys_are_claimed_only_while_the_roll_is_open() {
+    assert!(dispatch::is_panel_key(
+        Key::ArrowLeft,
+        DeviceKind::PolySampler,
+        true,
+        false,
+        false
+    ));
+    assert!(!dispatch::is_panel_key(
+        Key::ArrowLeft,
+        DeviceKind::PolySampler,
+        false,
+        false,
+        false
+    ));
+    assert!(!dispatch::is_panel_key(
+        Key::Delete,
+        DeviceKind::PolySampler,
+        false,
+        false,
+        false
+    ));
+    assert!(!dispatch::is_panel_key(
+        Key::Delete,
+        DeviceKind::Sampler,
+        true,
+        false,
+        false
+    ));
 }
