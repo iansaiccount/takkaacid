@@ -281,7 +281,9 @@ impl SamplerMachine {
         let empty: Arc<[f32]> = Arc::from(Vec::new());
         let mut machine = Self {
             patch,
-            voices: std::array::from_fn(|_| Voice::sample(sample_rate, Arc::clone(&empty), 440.0)),
+            voices: std::array::from_fn(|_| {
+                Voice::sample(sample_rate, Arc::clone(&empty), 440.0, Region::whole(0))
+            }),
             notes: [None; VOICES],
             ages: [0; VOICES],
             next_age: 0,
@@ -388,7 +390,7 @@ impl SamplerMachine {
         // A key the map does not reach plays the `ZONE` knob's zone: a patch whose ranges leave a hole is not silent there, it
         // plays the sample a hand chose. What the voice needs is copied out first, so the borrow of the patch ends before the
         // pool does its own bookkeeping.
-        let (sample, root_hz, looped, level) = {
+        let (sample, root_hz, region, level) = {
             let zone = self
                 .patch
                 .zone_for(midi)
@@ -396,7 +398,7 @@ impl SamplerMachine {
             (
                 Arc::clone(&zone.sample),
                 zone.root_hz,
-                zone.looped(),
+                zone.region,
                 zone.level,
             )
         };
@@ -412,7 +414,7 @@ impl SamplerMachine {
         // speaks velocity in whole MIDI steps — so they are multiplied here rather than kept as a second field.
         let velocity = (velocity.clamp(0.0, 1.0) * level * 127.0).round() as u8;
         let voice = &mut self.voices[index];
-        voice.set_sample(sample, root_hz, looped);
+        voice.set_sample(sample, root_hz, region);
         voice.note_at(hz, accent, velocity);
         Some(index)
     }

@@ -12,7 +12,11 @@ use crate::filter::LadderFilter;
 use crate::oscillator::{Oscillator, Waveform};
 use crate::param;
 use crate::pattern::Step;
+use crate::sampler::Region;
 use crate::sequencer::Performer;
+
+/// The 10 ms fade shared by a loop's wrap crossfade and a one-shot region's end.
+const FADE_SECONDS: f32 = 0.010;
 
 /// Gate and accent as plain floats, so the sequencer and the UI can carry them without enums.
 #[derive(Copy, Clone, Debug, Default)]
@@ -80,9 +84,43 @@ enum Source {
         ratio: f32,
         /// The frequency the file was recorded at, so a note at the root plays it at its own speed.
         root_hz: f32,
-        /// Wrap at the end of the file instead of running out: a sustained pad's note is longer than its recording.
-        looped: bool,
+        /// The part of the file this voice plays, and the sustain loop it wraps inside.
+        region: Region,
+        /// The crossfade and end-fade length, in samples: 10 ms at this voice's rate.
+        fade: f32,
     },
+}
+
+/// One sample of the file at a logical position inside `region`, linearly interpolated.
+///
+/// A sustained zone wraps a position at or past the loop's end back into the loop, and the interpolation's upper sample
+/// wraps with it, so the seam is one sample wide and never a step.
+fn read_sample(sample: &[f32], mut position: f32, region: Region) -> f32 {
+    if position < 0.0 {
+        return 0.0;
+    }
+    if let Some(sustain) = region.sustain {
+        let len = sustain.end - sustain.start;
+        if len > 0.0 && position >= sustain.end {
+            position = sustain.start + (position - sustain.end).rem_euclid(len);
+        }
+    } else if position >= region.end {
+        return 0.0;
+    }
+    let index = position as usize;
+    let fraction = position - index as f32;
+    let low = sample.get(index).copied().unwrap_or(0.0);
+    let mut next = position + 1.0;
+    if let Some(sustain) = region.sustain {
+        let len = sustain.end - sustain.start;
+        if len > 0.0 && next >= sustain.end {
+            next = sustain.start + (next - sustain.end).rem_euclid(len);
+        }
+    } else if next >= region.end {
+        return low;
+    }
+    let high = sample.get(next as usize).copied().unwrap_or(0.0);
+    low + (high - low) * fraction
 }
 
 impl Source {
@@ -98,34 +136,50 @@ impl Source {
                 position,
                 ratio,
                 root_hz,
-                looped,
+                region,
+                fade,
             } => {
                 *ratio = hz / *root_hz;
-                let len = sample.len();
-                if len == 0 {
+                if sample.is_empty() {
                     return 0.0;
                 }
-                let length = len as f32;
-                // A loop wraps before it reads, so a run of any length — and any ratio — stays inside the file.
-                if *looped && (*position >= length || *position < 0.0) {
-                    *position = position.rem_euclid(length);
-                }
-                let index = *position as usize;
-                let value = match (sample.get(index), sample.get(index + 1)) {
-                    (Some(low), Some(high)) => {
-                        let fraction = *position - index as f32;
-                        low + (high - low) * fraction
+                let region = *region;
+                let value = if let Some(sustain) = region.sustain {
+                    let loop_len = sustain.end - sustain.start;
+                    if loop_len <= 0.0 {
+                        return 0.0;
                     }
-                    // The last sample of a loop interpolates back into the first, so the seam is one sample wide rather
-                    // than one sample silent.
-                    (Some(low), None) if *looped => {
-                        let fraction = *position - index as f32;
-                        low + (sample[0] - low) * fraction
+                    // Wrap before reading, so a run of any length — and any ratio — stays inside the loop.
+                    if *position >= sustain.end {
+                        *position = sustain.start + (*position - sustain.end).rem_euclid(loop_len);
                     }
-                    // Past the end of a file that does not loop there is nothing to read: the voice contributes silence
-                    // while its envelope finishes, never the last sample held — a held sample is a click.
-                    (Some(low), None) => *low,
-                    (None, _) => 0.0,
+                    let value = read_sample(sample, *position, region);
+                    // The last 10 ms of the loop blends into the material that precedes the loop start, so the wrap
+                    // continues the wave whatever point the player chose.
+                    let fade_len = (*fade).min(sustain.start).min(loop_len / 4.0);
+                    if fade_len > 0.0 && *position >= sustain.end - fade_len {
+                        let weight =
+                            ((*position - (sustain.end - fade_len)) / fade_len).clamp(0.0, 1.0);
+                        let behind = read_sample(sample, *position - loop_len, region);
+                        value * (1.0 - weight) + behind * weight
+                    } else {
+                        value
+                    }
+                } else {
+                    // Past the end of a one-shot region there is nothing to read: the voice contributes silence while
+                    // its envelope finishes, never the last sample held — a held sample is a click.
+                    if *position >= region.end {
+                        return 0.0;
+                    }
+                    let value = read_sample(sample, *position, region);
+                    let span = region.end - region.start;
+                    let fade_len = (*fade).min(span);
+                    if fade_len > 0.0 && *position >= region.end - fade_len {
+                        let weight = ((region.end - *position) / fade_len).clamp(0.0, 1.0);
+                        value * weight
+                    } else {
+                        value
+                    }
                 };
                 *position += *ratio;
                 value
@@ -137,7 +191,9 @@ impl Source {
     fn retrigger(&mut self) {
         match self {
             Source::Oscillator(_) => {}
-            Source::Sample { position, .. } => *position = 0.0,
+            Source::Sample {
+                position, region, ..
+            } => *position = region.start,
         }
     }
 }
@@ -191,28 +247,33 @@ impl Voice {
     /// `root_hz` is the frequency the file was recorded at. A note at the root reads it at its own speed, an octave up
     /// reads it twice as fast, and `SLIDE` between two notes bends the tape between their ratios — so a sampler's slide is
     /// the 303's slide, heard on a recording.
-    pub fn sample(sample_rate: f32, sample: Arc<[f32]>, root_hz: f32) -> Self {
+    pub fn sample(sample_rate: f32, sample: Arc<[f32]>, root_hz: f32, region: Region) -> Self {
+        let region = region.clamped(sample.len());
         Self::launch(
             sample_rate,
             Source::Sample {
                 sample,
-                position: 0.0,
+                position: region.start,
                 ratio: 1.0,
                 root_hz: root_hz.max(1.0),
-                looped: false,
+                region,
+                fade: FADE_SECONDS * sample_rate,
             },
         )
     }
 
-    /// Point the voice at another file — a zone's sample and the note it was recorded at — without a new voice, so a pool
-    /// reuses its ten and a stolen voice keeps its filter state rather than being rebuilt under the finger.
-    pub fn set_sample(&mut self, sample: Arc<[f32]>, root_hz: f32, looped: bool) {
+    /// Point the voice at another file — a zone's sample, the note it was recorded at, and the region it plays —
+    /// without a new voice, so a pool reuses its ten and a stolen voice keeps its filter state rather than being rebuilt
+    /// under the finger.
+    pub fn set_sample(&mut self, sample: Arc<[f32]>, root_hz: f32, region: Region) {
+        let region = region.clamped(sample.len());
         self.source = Source::Sample {
             sample,
-            position: 0.0,
+            position: region.start,
             ratio: 1.0,
             root_hz: root_hz.max(1.0),
-            looped,
+            region,
+            fade: FADE_SECONDS * self.sample_rate,
         };
         self.apply_pitch();
     }

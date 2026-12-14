@@ -461,6 +461,14 @@ fn the_trim_card_fits_the_smallest_window() {
   pair) and falls back to the whole file when a span collapses to zero, rather than refusing the region or producing an
   empty one. Cost if wrong: a hand-edited nonsense region becomes the whole file instead of a refusal; the voice still
   never reads backwards.
+- **Task 2 — the voice reads the region.** `Voice::sample`/`set_sample` take `Region`; `Source::Sample` wraps
+  `position` around the sustain span, crossfades the last 10 ms into the span behind the loop start, fades a one-shot's
+  last 10 ms, and interpolates across the loop boundary. `FADE_SECONDS = 0.010` is one constant for both fades. Four new
+  tests in `acid-core/tests/voice_trim.rs` and `a_looped_region_allocates_nothing` in `tests/no_alloc.rs`; mutation check
+  with `FADE_SECONDS = 0.0` fails both `a_loop_point_the_player_moved_is_still_a_wave` and
+  `a_shortened_end_fades_instead_of_stepping` (without the crossfade the moved loop's step is ~10x the wave's RMS step).
+  Gates green. Ruling: the wrap fade is capped at `min(loop.start, loop_len / 4)` so a loop shorter than the fade does not
+  blend its whole span; cost if wrong a sub-40 ms loop gets a shorter crossfade than 10 ms.
 - **Rulings carried in from the design:** all three sections on a card with a drawn wave (the player's call); your own
   patches only; the import keeps the whole recording and records the region it used to bake; the seam is a 10 ms crossfade at
   the wrap, which is also the end fade.
