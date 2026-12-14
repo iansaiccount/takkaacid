@@ -2523,3 +2523,235 @@ fn handle_keys_select_the_sustain_loop_and_typed_time_moves_it() {
         "a one-shot region has no sustain handle to select"
     );
 }
+
+#[test]
+fn typing_time_then_clicking_a_trim_key_applies_both() {
+    let (mut panel, shared) = a_trim_panel("MY PIANO");
+    let ctx = Context::default();
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    let layout = trim_layout();
+    click(&ctx, &mut panel, &shared, layout.time_field.center());
+    panel.sampler_edit.as_mut().expect("open").trim_time.clear();
+    run_on(
+        &ctx,
+        &mut panel,
+        &shared,
+        vec![Event::Text("0.600".to_string())],
+    );
+    click(
+        &ctx,
+        &mut panel,
+        &shared,
+        layout.key(sampler_panel::TrimKey::Minus).center(),
+    );
+    let request = panel.device_request.take().expect("a trim request");
+    let Request::TrimZone { region, .. } = request else {
+        panic!("expected a trim request, got {request:?}");
+    };
+    let expected = 0.600 * 48_000.0 - 48_000.0 / 220.0;
+    assert!(
+        (region.start - expected).abs() <= 2.0,
+        "typed time then '-' moves start to {expected} samples, got {}",
+        region.start
+    );
+}
+
+#[test]
+fn typing_time_then_clicking_save_commits_and_saves() {
+    let (mut panel, shared) = a_trim_panel("MY PIANO");
+    let ctx = Context::default();
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    let layout = trim_layout();
+    click(&ctx, &mut panel, &shared, layout.time_field.center());
+    panel.sampler_edit.as_mut().expect("open").trim_time.clear();
+    run_on(
+        &ctx,
+        &mut panel,
+        &shared,
+        vec![Event::Text("0.500".to_string())],
+    );
+    let at = layout.save.center();
+    run_on(&ctx, &mut panel, &shared, vec![Event::PointerMoved(at)]);
+    let mut asks = Vec::new();
+    drop(run_frame(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        vec![press(at, Modifiers::default())],
+    ));
+    if let Some(request) = panel.device_request.take() {
+        asks.push(request);
+    }
+    drop(run_frame(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        vec![release(at)],
+    ));
+    if let Some(request) = panel.device_request.take() {
+        asks.push(request);
+    }
+    run_on(&ctx, &mut panel, &shared, vec![]);
+    if let Some(request) = panel.device_request.take() {
+        asks.push(request);
+    }
+    assert_eq!(
+        asks.len(),
+        2,
+        "the commit and the SAVE both arrive: {asks:?}"
+    );
+    match &asks[0] {
+        Request::TrimZone { region, .. } => {
+            assert!((region.start - 0.500 * 48_000.0).abs() <= 1.0);
+        }
+        other => panic!("expected the TIME commit first, got {other:?}"),
+    }
+    assert_eq!(
+        asks[1],
+        Request::SavePatch,
+        "the SAVE click follows the committed trim"
+    );
+}
+
+#[test]
+fn typing_time_then_holding_preview_does_not_leave_the_note_stuck() {
+    let (mut panel, shared) = a_trim_panel("MY PIANO");
+    let ctx = Context::default();
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    let layout = trim_layout();
+    click(&ctx, &mut panel, &shared, layout.time_field.center());
+    panel.sampler_edit.as_mut().expect("open").trim_time.clear();
+    run_on(
+        &ctx,
+        &mut panel,
+        &shared,
+        vec![Event::Text("0.500".to_string())],
+    );
+    let at = layout.preview.center();
+    run_on(&ctx, &mut panel, &shared, vec![Event::PointerMoved(at)]);
+    drop(run_frame(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        vec![press(at, Modifiers::default())],
+    ));
+    assert_eq!(shared.notes.last(), Some(48), "PREVIEW starts while held");
+    drop(run_frame(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        vec![release(at)],
+    ));
+    assert_eq!(
+        shared.notes.last(),
+        None,
+        "releasing PREVIEW stops the note even when TIME commits in the same frame"
+    );
+}
+
+#[test]
+fn clicking_a_handle_key_keeps_the_typed_time() {
+    let (mut panel, shared) = a_trim_panel("MY PIANO");
+    let ctx = Context::default();
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    let layout = trim_layout();
+    click(
+        &ctx,
+        &mut panel,
+        &shared,
+        layout
+            .handle_key(sampler_panel::Handle::SustainStart)
+            .center(),
+    );
+    click(&ctx, &mut panel, &shared, layout.time_field.center());
+    panel.sampler_edit.as_mut().expect("open").trim_time.clear();
+    run_on(
+        &ctx,
+        &mut panel,
+        &shared,
+        vec![Event::Text("0.700".to_string())],
+    );
+    click(
+        &ctx,
+        &mut panel,
+        &shared,
+        layout
+            .handle_key(sampler_panel::Handle::SustainEnd)
+            .center(),
+    );
+    let request = panel
+        .device_request
+        .take()
+        .expect("the typed time commits before the selection moves");
+    let Request::TrimZone { region, .. } = request else {
+        panic!("expected a trim request, got {request:?}");
+    };
+    let sustain = region.sustain.expect("sustain stays on");
+    assert!(
+        (sustain.start - 0.700 * 48_000.0).abs() <= 1.0,
+        "the typed sustain start: {}",
+        sustain.start
+    );
+    assert_eq!(
+        panel.sampler_edit.as_ref().expect("open").handle,
+        sampler_panel::Handle::SustainEnd,
+        "and the clicked handle is selected"
+    );
+}
+
+#[test]
+fn visiting_time_without_editing_does_not_trim_or_dirty() {
+    let (mut panel, shared) = a_trim_panel("MY PIANO");
+    let ctx = Context::default();
+    let mut region = shared.patch().expect("a patch").zones[0].region;
+    // A sub-millisecond sample position: 12312 / 48000 = 0.2565 s, displayed as 0.257.
+    region.start = 12_312.0;
+    panel.sampler_edit.as_mut().expect("open").preview = Some(region);
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    let layout = trim_layout();
+    click(&ctx, &mut panel, &shared, layout.time_field.center());
+    click(&ctx, &mut panel, &shared, layout.title.center());
+    assert_eq!(
+        panel.device_request, None,
+        "visiting TIME and leaving without typing moves nothing"
+    );
+    let edit = panel.sampler_edit.as_ref().expect("open");
+    assert_eq!(edit.preview, Some(region), "the handle stays where it was");
+    assert!(!edit.dirty, "and no edit is marked");
+}
+
+#[test]
+fn keyboard_card_doors_cancel_an_open_edit_draft() {
+    let keys = [
+        eframe::egui::Key::F1,
+        eframe::egui::Key::F2,
+        eframe::egui::Key::F3,
+    ];
+    for key in keys {
+        let (mut panel, shared) = a_edit_panel("MY PIANO", vec![a_tone_zone(220.0, 0, 127, 1.0)]);
+        let mut bank = acid_core::bank::PatternBank::new_empty();
+        acid_app::ui::dispatch::handle(
+            acid_app::ui::dispatch::KeyPress {
+                key,
+                shift: false,
+                ctrl: false,
+            },
+            &mut panel,
+            &shared,
+            &mut bank,
+        );
+        assert!(
+            panel.sampler_edit.is_none(),
+            "{key:?} puts the edit card away"
+        );
+        assert_eq!(
+            panel.device_request,
+            Some(Request::CancelPatch),
+            "{key:?} asks main to cancel the draft it closed"
+        );
+    }
+}

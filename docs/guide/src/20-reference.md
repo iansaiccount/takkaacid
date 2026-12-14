@@ -71,7 +71,7 @@ controller this round.
 | click a patch row | make that patch the machine's; the card closes, the six dials take its launch positions, and `VOLUME` and both LFOs stay |
 | click `NEW PATCH FROM A SAMPLE` | choose a file: it becomes a patch of your own, named after it, rooted at the note it is sounding |
 | click the pencil on a patch of yours | make it the playing patch and open its edit card, `EDIT <NAME>`; a factory patch is part of the app and has no pencil |
-| click `RENAME` | swap the title for the name field; Enter or clicking away folds the name into the draft, Escape cancels the field, a taken name lands beside as `(2)` |
+| click `RENAME` | swap the title for the name field; Enter or clicking elsewhere in the card folds the name into the draft, Escape cancels the field, a taken name lands beside as `(2)` |
 | click a row in `ZONES` | select that zone for the editor and write the same `ZONE` knob the face reads; the wheel scrolls the list |
 | click `+ ADD A ZONE` | choose a file to add to the patch playing as a zone of the draft — a WAV, an MP3 or a FLAC; the WAV is staged in the folder until `SAVE` |
 | click `DELETE ZONE` twice | remove the selected zone from the patch document; its WAV stays in the folder |

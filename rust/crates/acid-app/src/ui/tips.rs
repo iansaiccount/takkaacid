@@ -221,7 +221,7 @@ catalogue! {
     SamplerLfoDepth => Tip { title: "LFO DEPTH", what: "How far this LFO moves its destination. Each destination has its own idea of all the way: an octave either side of the pitch, four octaves of cut-off, half the level or hard left to hard right.", shortcut: None },
     /// The edit card: the pencil on an owned patch row, its keys and the zone editor's doors.
     SamplerEdit => Tip { title: "EDIT", what: "Opens the edit card for this patch of yours: rename it, edit its zones' root, level and key range, and trim the selected zone on its wave.", shortcut: None },
-    SamplerRename => Tip { title: "RENAME", what: "Types a new name for this patch. Enter or clicking away folds it into the draft; a taken name lands beside it as (2). SAVE moves the folder and document together; closing throws a pending rename away.", shortcut: None },
+    SamplerRename => Tip { title: "RENAME", what: "Types a new name for this patch. Enter or clicking elsewhere in the card folds it into the draft; a taken name lands beside it as (2). SAVE moves the folder and document together; clicking outside or closing throws a pending rename away.", shortcut: None },
     SamplerSave => Tip { title: "SAVE PATCH", what: "Writes every edit in this card to the patch folder at once. SAVE is lit while the draft is dirty, and the card stays open clean.", shortcut: None },
     SamplerCancel => Tip { title: "CANCEL EDIT", what: "Throws away every edit in this card, removes any sample added while drafting, and restores the patch as it was saved.", shortcut: None },
     SamplerPreview => Tip { title: "PREVIEW", what: "Plays the note in the NOTE field through the published draft while held; Enter in the field does the same while held.", shortcut: None },

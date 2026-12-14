@@ -298,6 +298,10 @@ pub struct EditState {
     pub enter_preview: bool,
     /// Whether the PREVIEW key was held down last frame.
     pub button_preview: bool,
+    /// The TIME field's text when it was focused, so leaving it untouched commits nothing.
+    pub trim_baseline: String,
+    /// A click the card could not answer in the frame a TIME edit committed; it goes out next frame.
+    pub deferred: Option<EditAnswer>,
 }
 
 impl EditState {
@@ -324,6 +328,8 @@ impl EditState {
             note_focus: false,
             enter_preview: false,
             button_preview: false,
+            trim_baseline: String::new(),
+            deferred: None,
         }
     }
 }
@@ -1023,10 +1029,6 @@ pub enum EditAnswer {
     SavePatch,
     /// CANCEL dismisses the card and asks main to discard the draft.
     CancelPatch,
-    /// Play the typed note through the published draft (or notice invalid text).
-    PreviewNote(String),
-    /// Stop the held preview note.
-    PreviewRelease,
 }
 
 /// The visible rows and the card's `CLOSE` key.
@@ -1307,6 +1309,8 @@ pub fn edit_card(
     let mut answer = None;
     let mut close_requested = false;
     let mut notice: Option<String> = None;
+    let mut preview_start: Option<String> = None;
+    let mut preview_release = false;
     let zone_count = patch.zones.len();
     let selected = if zone_count == 0 {
         None
@@ -1804,11 +1808,11 @@ pub fn edit_card(
         if enter_pressed && (note_field.has_focus() || note_field.lost_focus()) {
             edit.enter_preview = true;
             edit.note_focus = true;
-            answer = Some(EditAnswer::PreviewNote(edit.preview_note.clone()));
+            preview_start = Some(edit.preview_note.clone());
         }
         if edit.enter_preview && !enter_down {
             edit.enter_preview = false;
-            answer = Some(EditAnswer::PreviewRelease);
+            preview_release = true;
         }
         let preview =
             transport::card_button(ui, "sampler-edit-preview", layout.preview, "PREVIEW", false);
@@ -1816,10 +1820,10 @@ pub fn edit_card(
         let preview_down = preview.is_pointer_button_down_on();
         if preview_down && !edit.button_preview {
             edit.button_preview = true;
-            answer = Some(EditAnswer::PreviewNote(edit.preview_note.clone()));
+            preview_start = Some(edit.preview_note.clone());
         } else if !preview_down && edit.button_preview {
             edit.button_preview = false;
-            answer = Some(EditAnswer::PreviewRelease);
+            preview_release = true;
         }
 
         if let Some(selected) = selected {
@@ -1900,7 +1904,7 @@ pub fn edit_card(
                 }
             }
 
-            let display = edit.preview.unwrap_or(zone.region);
+            let mut display = edit.preview.unwrap_or(zone.region);
             {
                 let painter = ui.painter();
                 painter.rect_filled(layout.wave, 2.0 * s, p.well);
@@ -1971,7 +1975,6 @@ pub fn edit_card(
                     tips::hover(&response, tooltips, handle.tip());
                     if response.clicked() && Handle::shown(display).any(|shown| shown == handle) {
                         edit.handle = handle;
-                        edit.trim_editing = false;
                     }
                 }
                 let handle_seconds = edit.handle.value(display) / rate;
@@ -2014,26 +2017,33 @@ pub fn edit_card(
                 if time_field.has_focus() && !edit.trim_editing {
                     edit.trim_editing = true;
                     edit.trim_handle = edit.handle;
+                    edit.trim_baseline = edit.trim_time.clone();
                 }
                 let time_enter = ui.input(|input| input.key_pressed(eframe::egui::Key::Enter));
                 let commit_time = (time_field.has_focus() && time_enter) || time_field.lost_focus();
                 if commit_time && edit.trim_editing {
                     let target = edit.trim_handle;
                     edit.trim_editing = false;
-                    match edit.trim_time.trim().parse::<f32>() {
-                        Ok(seconds) if seconds.is_finite() && seconds >= 0.0 => {
-                            let current = edit.preview.unwrap_or(zone.region);
-                            let next = target.set(current, seconds * rate).clamped(len);
-                            if next != display {
-                                edit.preview = Some(next);
-                                answer = Some(EditAnswer::Trim {
-                                    zone: zone_u8,
-                                    region: next,
-                                });
+                    if edit.trim_time.trim() != edit.trim_baseline.trim() {
+                        match edit.trim_time.trim().parse::<f32>() {
+                            Ok(seconds) if seconds.is_finite() && seconds >= 0.0 => {
+                                let current = edit.preview.unwrap_or(zone.region);
+                                let next = target.set(current, seconds * rate).clamped(len);
+                                if next != display {
+                                    if let Some(previous) = answer.take() {
+                                        edit.deferred = Some(previous);
+                                    }
+                                    edit.preview = Some(next);
+                                    answer = Some(EditAnswer::Trim {
+                                        zone: zone_u8,
+                                        region: next,
+                                    });
+                                    display = next;
+                                }
                             }
-                        }
-                        _ => {
-                            notice = Some("that is not a time in seconds".to_string());
+                            _ => {
+                                notice = Some("that is not a time in seconds".to_string());
+                            }
                         }
                     }
                 }
@@ -2171,6 +2181,12 @@ pub fn edit_card(
     if let Some(words) = notice {
         state.notify(words);
     }
+    if preview_release {
+        state.release_preview(shared);
+    }
+    if let Some(text) = preview_start {
+        state.play_preview(shared, &text);
+    }
     if shield.clicked() {
         close_requested = true;
     }
@@ -2179,8 +2195,15 @@ pub fn edit_card(
         if !matches!(answer, Some(EditAnswer::DeletePatch(_))) {
             answer = Some(EditAnswer::CancelPatch);
         }
+        return answer;
     }
-    answer
+    if let Some(current) = answer {
+        return Some(current);
+    }
+    state
+        .sampler_edit
+        .as_mut()
+        .and_then(|edit| edit.deferred.take())
 }
 
 /// The nearest note name for a compiled MIDI key, the way the range readout spells it.

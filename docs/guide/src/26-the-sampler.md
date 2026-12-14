@@ -190,7 +190,8 @@ The edit card is the one place a patch of yours changes:
 
 ![The edit card on a patch with two zones](img/sampler-edit.png)
 
-- `RENAME` swaps the title for a text field holding the patch's name. Enter, or clicking away, folds it into the draft; the
+- `RENAME` swaps the title for a text field holding the patch's name. Enter, or clicking elsewhere in the card, folds it
+  into the draft (clicking outside discards the whole draft); the
   name folds through the same upper-case ASCII rule the import uses, so a case-only change is a no-op, a blank, unprintable
   or factory name is refused with a notice and the old name stays, and a name already taken lands beside it as `MY PIANO (2)`.
   The folder and its `patch.json` move together on `SAVE`, and every device that named the old patch follows it. A song file
@@ -233,7 +234,7 @@ The edit card is the one place a patch of yours changes:
 - The `NOTE` field takes a note name (`C3`, `A#2`, `Db4`) or a MIDI number (`0`…`127`), and `PREVIEW` — or Enter in the
   field — plays that note through the published draft for as long as it is held; releasing stops it. Enter keeps focus in
   the field so you can preview and keep typing. The computer keyboard also auditions the draft while the card is open and
-  neither the `NOTE` nor the `RENAME` field has focus. Text that is not a note is refused with a notice and plays nothing.
+  no text field has focus. Text that is not a note is refused with a notice and plays nothing.
 - It is not a change to the WAV: re-importing the same recording starts from the import's own region and does not inherit a
   trim.
 

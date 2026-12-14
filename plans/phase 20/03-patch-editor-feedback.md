@@ -106,4 +106,40 @@
   retaken (fresh `/tmp/takka-guide-20c`, `Xvfb :106` verified `2000 1400` / `1960x1340`, pointer parked, grab read back)
   and its `img/README.md` row updated; `sampler-card.png` unchanged. `./docs/guide/check.sh` → `guide: ok`; workspace gates
   green.
-- **Task 5: pending** — fresh read-only review of the branch diff against `main`, then rulings/fixes and ask the player.
+- **Task 5 (review): complete.** Fresh read-only reviewer subagent over the branch diff against `main` (no shell/diff
+  access; reviewed head files vs plans and AGENTS.md): no Critical, 3 Important, 5 Minor.
+  - **Important #1 fixed:** preview start/release moved out of the shared `EditAnswer` slot: `edit_card` calls
+    `state.play_preview` / `state.release_preview` directly after the card borrow, so a same-frame TIME commit cannot
+    drop a release or leave a note stuck. `EditAnswer::PreviewNote`/`PreviewRelease` removed. TIME handling now commits
+    before later controls read `display`, no longer clears `trim_editing` on handle selection, updates `display` so a
+    trim-key click chains after the commit, and stores any earlier clicked card answer in `EditState.deferred` for the
+    next frame (Trim then Save/etc). Tests: `typing_time_then_clicking_a_trim_key_applies_both`,
+    `typing_time_then_clicking_save_commits_and_saves`, `typing_time_then_holding_preview_does_not_leave_the_note_stuck`,
+    `clicking_a_handle_key_keeps_the_typed_time` RED→GREEN.
+  - **Important #2 fixed:** `PanelState::put_cards_away` now closes cards through `dismiss_cards()` and sets
+    `Request::CancelPatch` when an open edit card was closed; `open_edit_card` calls `dismiss_cards()` directly so it
+    does not cancel the new draft. Test `keyboard_card_doors_cancel_an_open_edit_draft` (F1/F2/F3) RED→GREEN.
+  - **Important #3 fixed:** `EditState.trim_baseline` records the displayed TIME text on focus; leaving it unchanged
+    commits nothing, so visiting TIME after a drag/SNAP does not move the handle or dirty the draft. Test
+    `visiting_time_without_editing_does_not_trim_or_dirty` RED→GREEN.
+  - **Minor #5/#6 (player-facing) fixed:** page 26 now says no text field (including TIME) blocks the keyboard audition,
+    and page 26/20 plus the `SamplerRename` tip say clicking elsewhere in the card folds the rename (outside click discards).
+  - **Final: minor (deferred):** stale layout/state comments in `sampler_panel.rs` (readout wording, measured wave height,
+    EditState summary, preview/time state); two near-duplicate `main.rs` comments and the draft-skip comment placement;
+    missing pins for `Handle::tip()` and TIME clamp/restore, plus earlier preview gaps (second PREVIEW inside hold,
+    RENAME-field focus gate).
+  - **Final review rulings (Declined-to-judge lines, each ruled to stand):** typed TIME past a sibling edge keeps
+    `Region::clamped`'s swap/collapse rule used by drag and steppers — cost: a cross-over edit moves the sibling edge;
+    `TIME` display precision stays 3 decimals, with the baseline skip so an untouched visit commits nothing and more
+    digits may be typed for exact samples — cost: the 3-decimal readout cannot itself address sub-ms samples; opening the
+    card re-seeds the six launch tone knobs and marks the session dirty — approved in the design; `service_kits` skipping
+    `fill_if_silent` for the draft device and rate-change `republish_samplers` losing the draft preview — recorded
+    rulings; holding Enter and PREVIEW together shares one preview state, so releasing either stops the note — cost: the
+    other still-held source does not resume; the one-frame gap after Enter before `note_focus` re-requests focus —
+    cost: a character typed in that exact frame can be dropped; a window losing focus while Enter is held releases via
+    egui's clearing of `key_down` — cost if wrong: note holds until card close; inert sustain keys on a one-shot region
+    look like active keys — tooltip says turn `LOOP` on first; Ctrl+1..4 cancels via `switched_device` — no action;
+    TIME commit on an outside click is discarded with the draft — harmless; duplicate test helpers and one-shot
+    click-cycling remains — no churn.
+  - New full-branch gates after fixes: `cargo test --workspace` exit 0, `cargo clippy --workspace --all-targets -- -D
+    warnings` exit 0, `cargo fmt --check` exit 0, `./docs/guide/check.sh` → `guide: ok`.

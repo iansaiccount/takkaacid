@@ -401,8 +401,16 @@ impl PanelState {
     ///
     /// Every path that *opens* a card calls this and then sets its own flag, so a card added later cannot be forgotten by
     /// four callers that each list the others by hand — which is what the kit browser was, and what made Escape give up a
-    /// card nobody could see.
+    /// card nobody could see. Closing an open edit card here also asks `main` to cancel the draft it belonged to;
+    /// [`PanelState::open_edit_card`] is the one opener that replaces it with a fresh draft instead.
     pub fn put_cards_away(&mut self) {
+        if self.dismiss_cards() {
+            self.device_request = Some(crate::device::Request::CancelPatch);
+        }
+    }
+
+    /// Close every card, answering whether an open edit card was among them.
+    fn dismiss_cards(&mut self) -> bool {
         self.device_card = device_card::Card::default();
         self.device_picker.open = false;
         self.effect_picker = None;
@@ -412,7 +420,9 @@ impl PanelState {
         self.songs.card = None;
         kits::close(self);
         self.sampler_card = false;
+        let had_edit_card = self.sampler_edit.is_some();
         self.close_edit_card();
+        had_edit_card
     }
 
     /// Put the device card away, mirror and all: its name, its route and its arming are readings of one device, and none of
@@ -450,7 +460,7 @@ impl PanelState {
 
     /// Open the edit card for `name`, putting every other card away and starting from a fresh edit state.
     pub fn open_edit_card(&mut self, name: &str) {
-        self.put_cards_away();
+        self.dismiss_cards();
         let device = self
             .strip
             .cells
@@ -1303,12 +1313,6 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
             }
             sampler_panel::EditAnswer::CancelPatch => {
                 state.device_request = Some(crate::device::Request::CancelPatch);
-            }
-            sampler_panel::EditAnswer::PreviewNote(text) => {
-                state.play_preview(shared, &text);
-            }
-            sampler_panel::EditAnswer::PreviewRelease => {
-                state.release_preview(shared);
             }
         }
     }
