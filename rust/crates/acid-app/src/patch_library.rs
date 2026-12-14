@@ -319,6 +319,36 @@ pub fn load_patch(dir: &Path, name: &str, rate: f32) -> Result<LoadedPatch, Impo
     })
 }
 
+/// Write a zone's region into the patch `name`'s document and answer the patch the engine should play.
+///
+/// The document is compiled once and the region is clamped against that compiled file's length; the same compiled patch
+/// gets the new region swapped in, so the WAV is decoded once, not twice.
+pub fn set_region(
+    dir: &Path,
+    name: &str,
+    zone: usize,
+    region: Region,
+    rate: f32,
+) -> Result<Arc<Patch>, ImportError> {
+    let folder = patch_folder(dir, name)?;
+    let mut document = read_document(&folder)?;
+    if zone >= document.zones.len() {
+        return Err(ImportError::Missing);
+    }
+    let mut patch = compile(&document, &folder, rate);
+    let Some(compiled_zone) = patch.zones.get_mut(zone) else {
+        return Err(ImportError::Missing);
+    };
+    let clamped = region.clamped(compiled_zone.sample.len());
+    compiled_zone.region = clamped;
+    if let Some(saved_zone) = document.zones.get_mut(zone) {
+        saved_zone.region = Some(clamped.to_saved(rate));
+        saved_zone.looped = clamped.sustain.is_some();
+    }
+    write_document(&folder, &document)?;
+    Ok(Arc::new(patch))
+}
+
 /// The patch `name`, whether it is one of the sixteen the binary carries or one the player brought in — **the one**
 /// answer to "which patch is this name", so a card row, a document and a pick cannot mean three patches.
 ///

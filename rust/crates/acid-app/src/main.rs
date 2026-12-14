@@ -720,7 +720,11 @@ impl TakkaApp {
                     .root_hz
                     .map(acid_app::pitch::note_name)
                     .unwrap_or_else(|| "C3".to_string());
-                let tail = if done.looped { "LOOPED" } else { "ONE SHOT" };
+                let tail = if done.patch.zones.last().is_some_and(|zone| zone.looped()) {
+                    "LOOPED"
+                } else {
+                    "ONE SHOT"
+                };
                 let words = format!(
                     "{} {} - {zones} ZONES, ROOTED {root}, {tail}",
                     if into.is_some() {

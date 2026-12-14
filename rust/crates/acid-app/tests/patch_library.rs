@@ -3,11 +3,11 @@
 use std::path::Path;
 
 use acid_app::patch_library::{
-    ImportError, SavedPatch, add_zone, delete_patch, free_patch_name, import_sample, list_patches,
-    load_patch, name_from_stem,
+    ImportError, SavedLoop, SavedPatch, SavedRegion, ToSavedRegion, add_zone, delete_patch,
+    free_patch_name, import_sample, list_patches, load_patch, name_from_stem, set_region,
 };
 use acid_app::wav;
-use acid_core::sampler::{Region, Tone};
+use acid_core::sampler::{Loop, Region, Tone};
 use acid_core::sequencer::Performer;
 use acid_core::voice::Voice;
 
@@ -950,5 +950,229 @@ fn a_stem_with_a_dot_and_a_tag_still_folds_to_a_name() {
         name_from_stem("???"),
         None,
         "nothing printable names no patch"
+    );
+}
+
+const PATCH_V16: &str = include_str!("fixtures/patch_v16.json");
+
+#[test]
+fn a_v16_patch_document_opens_as_the_whole_file() {
+    assert!(
+        PATCH_V16.contains("\"looped\": true") && !PATCH_V16.contains("\"region\""),
+        "the fixture is a phase-16 document with no region field"
+    );
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let folder = patches.join("V16 PATCH");
+    std::fs::create_dir_all(&folder).expect("a patch folder");
+    std::fs::write(folder.join("patch.json"), PATCH_V16).expect("the fixture document");
+    a_wav_file(&folder, "tone.wav", 220.0);
+
+    let loaded = load_patch(&patches, "V16 PATCH", RATE).expect("a v16 document loads");
+    assert!(loaded.problems.is_empty(), "{:?}", loaded.problems);
+    assert_eq!(loaded.patch.zones.len(), 1);
+    let zone = &loaded.patch.zones[0];
+    let len = zone.sample.len() as f32;
+    assert_eq!(
+        zone.region,
+        Region {
+            start: 0.0,
+            end: len,
+            sustain: Some(Loop {
+                start: 0.0,
+                end: len,
+            }),
+        },
+        "an absent region means the whole file, looped over the whole file"
+    );
+    assert!(zone.looped());
+}
+
+#[test]
+fn a_region_round_trips_through_its_document() {
+    let region = Region {
+        start: 1_234.0,
+        end: 48_000.0,
+        sustain: Some(Loop {
+            start: 4_800.0,
+            end: 40_000.0,
+        }),
+    };
+    let saved = region.to_saved(RATE);
+    let json = serde_json::to_string(&saved).expect("a saved region serializes");
+    assert!(
+        json.contains("\"sustain\""),
+        "the document spells the loop `sustain`: {json}"
+    );
+    let read: SavedRegion = serde_json::from_str(&json).expect("a saved region reads");
+    let back = read.to_region(RATE, 48_000);
+    assert!((back.start - region.start).abs() < 1.0);
+    assert!((back.end - region.end).abs() < 1.0);
+    let (original, round) = (
+        region.sustain.expect("the original has a sustain"),
+        back.sustain.expect("the round trip has a sustain"),
+    );
+    assert!((round.start - original.start).abs() < 1.0);
+    assert!((round.end - original.end).abs() < 1.0);
+}
+
+#[test]
+fn a_hand_edited_region_is_clamped_on_load() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let folder = patches.join("BROKEN REGION");
+    std::fs::create_dir_all(&folder).expect("a patch folder");
+    a_wav_file(&folder, "tone.wav", 220.0);
+    let document = serde_json::json!({
+        "name": "BROKEN REGION",
+        "zones": [{
+            "source": "tone.wav",
+            "root_hz": 220.0,
+            "level": 1.0,
+            "looped": true,
+            "region": {
+                "start": 9.0,
+                "end": 2.0,
+                "sustain": { "start": 40.0, "end": 10.0 }
+            }
+        }],
+        "launch": Tone::LAUNCH
+    });
+    std::fs::write(
+        folder.join("patch.json"),
+        serde_json::to_vec(&document).expect("json"),
+    )
+    .expect("a hand-edited document");
+
+    let loaded = load_patch(&patches, "BROKEN REGION", RATE).expect("a bad region still loads");
+    let zone = &loaded.patch.zones[0];
+    assert_eq!(
+        zone.region.clamped(zone.sample.len()),
+        zone.region,
+        "the loaded region holds every invariant"
+    );
+    assert!(zone.region.start < zone.region.end);
+    if let Some(sustain) = zone.region.sustain {
+        assert!(zone.region.start <= sustain.start && sustain.start < sustain.end);
+        assert!(sustain.end <= zone.region.end);
+    }
+    let mut voice = Voice::sample(RATE, zone.sample.clone(), zone.root_hz, zone.region);
+    voice.note_on(zone.root_hz, false);
+    voice.render(&mut vec![0.0f32; 128]);
+}
+
+#[test]
+fn a_region_in_seconds_lands_on_the_same_samples() {
+    let region = SavedRegion {
+        start: 0.5,
+        end: 2.0,
+        sustain: Some(SavedLoop {
+            start: 0.75,
+            end: 1.5,
+        }),
+    };
+    let at_48k = region.to_region(48_000.0, 200_000);
+    let at_44k = region.to_region(44_100.0, 200_000);
+    assert_eq!(at_48k.start, 24_000.0);
+    assert_eq!(at_48k.end, 96_000.0);
+    assert_eq!(at_44k.start, 22_050.0);
+    assert_eq!(at_44k.end, 88_200.0);
+    let (s48, s44) = (
+        at_48k.sustain.expect("sustain"),
+        at_44k.sustain.expect("sustain"),
+    );
+    assert_eq!(s48.start, 36_000.0);
+    assert_eq!(s44.start, 33_075.0);
+    assert_eq!(s48.end, 72_000.0);
+    assert_eq!(s44.end, 66_150.0);
+}
+
+#[test]
+fn set_region_writes_the_document_and_answers_the_patch() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let source = a_wav_file(root.path(), "piano.wav", 220.0);
+    import_sample(&source, &patches, RATE, launch()).expect("an import");
+
+    let region = Region {
+        start: 0.1 * RATE,
+        end: 0.5 * RATE,
+        sustain: Some(Loop {
+            start: 0.2 * RATE,
+            end: 0.4 * RATE,
+        }),
+    };
+    let answered = set_region(&patches, "PIANO", 0, region, RATE).expect("a trim is written");
+    assert_eq!(answered.zones.len(), 1);
+    assert_eq!(answered.zones[0].region, region);
+
+    let folder = patches.join("PIANO");
+    let document: SavedPatch =
+        serde_json::from_slice(&std::fs::read(folder.join("patch.json")).expect("the document"))
+            .expect("json");
+    let saved = document.zones[0]
+        .region
+        .expect("the document carries the new region");
+    assert!(
+        (saved.start * RATE - region.start).abs() < 1.0
+            && (saved.end * RATE - region.end).abs() < 1.0,
+        "the document changed to the new region: {saved:?}"
+    );
+    let loaded = load_patch(&patches, "PIANO", RATE).expect("the document loads");
+    assert_eq!(loaded.patch.zones[0].region, region);
+    assert_eq!(
+        answered.zones[0].sample.len(),
+        loaded.patch.zones[0].sample.len(),
+        "the answered patch carries the same sample"
+    );
+}
+
+#[test]
+fn a_rate_change_keeps_the_region_and_the_pitch() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let source = a_wav_file(root.path(), "piano.wav", 220.0);
+    import_sample(&source, &patches, RATE, launch()).expect("an import");
+
+    let at_48k = load_patch(&patches, "PIANO", RATE).expect("a load");
+    let at_96k = load_patch(&patches, "PIANO", RATE * 2.0).expect("a load at twice the rate");
+    let zone_48 = &at_48k.patch.zones[0];
+    let zone_96 = &at_96k.patch.zones[0];
+    assert!(
+        (zone_48.root_hz - zone_96.root_hz).abs() < f32::EPSILON,
+        "the root is the document's at both rates"
+    );
+    let (r48, r96) = (zone_48.region, zone_96.region);
+    assert!(
+        (r48.start / RATE - r96.start / (RATE * 2.0)).abs() < 1.0 / RATE
+            && (r48.end / RATE - r96.end / (RATE * 2.0)).abs() < 1.0 / RATE,
+        "the region's seconds are the same at both rates: {r48:?} and {r96:?}"
+    );
+    if let (Some(s48), Some(s96)) = (r48.sustain, r96.sustain) {
+        assert!((s48.start / RATE - s96.start / (RATE * 2.0)).abs() < 1.0 / RATE);
+        assert!((s48.end / RATE - s96.end / (RATE * 2.0)).abs() < 1.0 / RATE);
+    } else {
+        panic!("a held tone keeps its sustain at both rates");
+    }
+    assert_seam_is_wave(zone_48, RATE);
+    assert_seam_is_wave(zone_96, RATE * 2.0);
+}
+
+fn assert_seam_is_wave(zone: &acid_core::sampler::Zone, rate: f32) {
+    let mut voice = Voice::sample(rate, zone.sample.clone(), zone.root_hz, zone.region);
+    voice.set_cutoff_knob(1.0);
+    voice.set_env_mod_knob(0.0);
+    voice.set_resonance_knob(0.0);
+    voice.set_decay_knob(1.0);
+    voice.note_on(zone.root_hz, false);
+    let mut buf = vec![0.0f32; (rate * 2.0) as usize];
+    voice.render(&mut buf);
+    let sustain = zone.region.sustain.expect("a looped zone");
+    let wrap = (sustain.end - zone.region.start) as usize;
+    let steady = rms_step(&buf[4_000..wrap - 2_000]);
+    let around = max_step(&buf[4_000..]);
+    assert!(
+        around <= steady * 3.0,
+        "the seam at {rate} Hz stepped: {around:.5} against a wave that moves {steady:.5} a sample"
     );
 }

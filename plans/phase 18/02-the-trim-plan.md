@@ -490,6 +490,18 @@ fn the_trim_card_fits_the_smallest_window() {
   (4) The plan's test comment "`region.start == sound_start`" contradicts its own Step 3 ("old arithmetic — `sound_start`,
   `ATTACK`, `rising_before`") and the design's "sounds like a phase-16 import"; `region.start` is the old looped cut's
   start (rising crossing at or after `sound_start + ATTACK`), and the test pins that window.
+- **Task 4 — the document's one optional field.** `tests/fixtures/patch_v16.json` and its README note pin a v16 document
+  with `looped: true` and no `region`; `build_zones` resolves absent `region` to the whole file (looped over the whole file
+  when `looped`), `Some` through `SavedRegion::to_region`/`clamped`. `set_region` reads the document, compiles once, clamps
+  against the compiled sample, swaps the region into that zone, writes the document and answers the compiled `Arc<Patch>`
+  without a second decode. `main`'s import notice reads `LOOPED`/`ONE SHOT` from the last zone's `region.sustain` rather
+  than the `ImportedPatch` bool. New tests: `a_v16_patch_document_opens_as_the_whole_file`,
+  `a_region_round_trips_through_its_document` (pins the `sustain` spelling), `a_hand_edited_region_is_clamped_on_load`,
+  `a_region_in_seconds_lands_on_the_same_samples`, `set_region_writes_the_document_and_answers_the_patch`, and
+  `a_rate_change_keeps_the_region_and_the_pitch` (seconds, root and seam at 48 k and 96 k). Gates green. Ruling:
+  `set_region` compiles the document once and swaps the clamped region into that compiled patch rather than calling a second
+  compile after writing; cost if wrong a caller expecting `set_region` to avoid even the first WAV decode would need a
+  published-patch parameter, which the plan's signature does not have.
 - **Rulings carried in from the design:** all three sections on a card with a drawn wave (the player's call); your own
   patches only; the import keeps the whole recording and records the region it used to bake; the seam is a 10 ms crossfade at
   the wrap, which is also the end fade.
