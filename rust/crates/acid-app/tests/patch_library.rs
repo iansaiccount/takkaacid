@@ -7,7 +7,9 @@ use acid_app::patch_library::{
     load_patch, name_from_stem,
 };
 use acid_app::wav;
-use acid_core::sampler::Tone;
+use acid_core::sampler::{Region, Tone};
+use acid_core::sequencer::Performer;
+use acid_core::voice::Voice;
 
 const RATE: f32 = 48_000.0;
 
@@ -54,6 +56,91 @@ fn an_import_writes_a_document_and_its_wav() {
         "a document and one wav, and nothing else"
     );
     assert_eq!(list_patches(&patches), vec!["MY PIANO".to_string()]);
+    let region = imported.patch.zones[0].region;
+    assert_eq!(
+        region.sustain.is_some(),
+        imported.looped,
+        "the zone carries the region the import recorded"
+    );
+    let document: SavedPatch =
+        serde_json::from_slice(&std::fs::read(folder.join("patch.json")).expect("the document"))
+            .expect("json");
+    assert!(
+        document.zones[0].region.is_some(),
+        "the region travels in the document"
+    );
+}
+
+#[test]
+fn an_import_keeps_the_recording_whole() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let source = a_wav_file(root.path(), "whole.wav", 220.0);
+    let imported = import_sample(&source, &patches, RATE, launch()).expect("a tone imports");
+
+    let folder = patches.join(&imported.name);
+    let wav = std::fs::read_dir(&folder)
+        .expect("the folder reads")
+        .filter_map(|entry| entry.ok())
+        .map(|entry| entry.path())
+        .find(|path| path.extension().is_some_and(|ext| ext == "wav"))
+        .expect("the import landed a wav");
+    let written = wav::decode(&std::fs::read(&wav).expect("the file reads"), RATE)
+        .expect("the file the import wrote decodes");
+    assert_eq!(
+        written.len(),
+        (RATE * 0.6) as usize,
+        "the written file is the whole decoded recording, not the trimmed loop"
+    );
+    let peak = acid_core::analysis::peak(&written);
+    assert!(
+        (peak - 0.89).abs() < 0.002,
+        "the whole recording is peak-normalised to the pool's peak, got {peak}"
+    );
+}
+
+#[test]
+fn an_import_records_the_region_it_used_to_bake() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let held = a_wav_file(root.path(), "held.wav", 220.0);
+    let imported = import_sample(&held, &patches, RATE, launch()).expect("a held tone imports");
+    let zone = &imported.patch.zones[0];
+    let region = zone.region;
+    assert!(
+        region.start >= 0.119 * RATE && region.start <= 0.13 * RATE,
+        "the loop starts past the attack: {:.4}s",
+        region.start / RATE
+    );
+    assert!(
+        region.end <= region.start + 10.0 * RATE,
+        "the region is capped at ten seconds"
+    );
+    assert_eq!(
+        region.sustain,
+        Some(acid_core::sampler::Loop {
+            start: region.start,
+            end: region.end,
+        }),
+        "a held tone's whole region is its loop"
+    );
+    assert_eq!(region.clamped(zone.sample.len()), region);
+
+    // A decaying pluck is not looped: its region is a one-shot over the attack.
+    let pluck: Vec<f32> = (0..(RATE * 0.4) as usize)
+        .map(|i| {
+            let t = i as f32 / RATE;
+            0.5 * (-8.0 * t).exp() * (core::f32::consts::TAU * 220.0 * t).sin()
+        })
+        .collect();
+    let pluck_path = root.path().join("pluck.wav");
+    std::fs::write(&pluck_path, wav::encode(&pluck, RATE)).expect("a test writes its own wav");
+    let plucked =
+        import_sample(&pluck_path, &patches, RATE, launch()).expect("a pluck still imports");
+    assert_eq!(
+        plucked.patch.zones[0].region.sustain, None,
+        "a decaying pluck plays out, with no sustain loop"
+    );
 }
 
 #[test]
@@ -348,8 +435,9 @@ fn a_rate_change_re_reads_a_patch_at_the_new_rate() {
 fn a_loop_is_cut_from_the_sound_and_not_from_the_room_before_it() {
     let root = tempfile::tempdir().expect("a scratch directory");
     let patches = root.path().join("patches");
+    let room = 2.0;
     let tone = 0.8;
-    let mut samples = room_tone(2.0);
+    let mut samples = room_tone(room);
     samples.extend(
         (0..(RATE * tone) as usize)
             .map(|i| 0.5 * (core::f32::consts::TAU * 220.0 * i as f32 / RATE).sin()),
@@ -360,26 +448,29 @@ fn a_loop_is_cut_from_the_sound_and_not_from_the_room_before_it() {
     let imported = import_sample(&source, &patches, RATE, launch()).expect("a tone imports");
     assert!(imported.looped, "a held tone is looped, not played out");
 
-    let folder = patches.join(&imported.name);
-    let wav = std::fs::read_dir(&folder)
-        .expect("the folder reads")
-        .filter_map(|entry| entry.ok())
-        .map(|entry| entry.path())
-        .find(|path| path.extension().is_some_and(|ext| ext == "wav"))
-        .expect("the import landed a wav");
-    let shaped = wav::decode(&std::fs::read(&wav).expect("the file reads"), RATE)
-        .expect("the file the import wrote decodes");
-
-    let seconds = shaped.len() as f32 / RATE;
+    let zone = &imported.patch.zones[0];
+    let region = zone.region;
+    assert!(
+        region.start / RATE >= room,
+        "the loop begins inside the tone, not in the {room}s room before it: starts at {:.2}s",
+        region.start / RATE
+    );
+    let seconds = region.span() / RATE;
     assert!(
         seconds <= tone + 0.05,
         "the loop begins inside the tone: {seconds:.2}s landed of a {tone}s tone, so most of it is the room before it"
     );
-    let level = acid_core::analysis::rms(&shaped) / acid_core::analysis::peak(&shaped);
+    let slice = &zone.sample[region.start as usize..region.end as usize];
+    let level = acid_core::analysis::rms(slice) / acid_core::analysis::peak(slice);
     assert!(
         level > 0.5,
         "a tone is a wave: rms is {level:.2} of its peak, so the loop is mostly quiet"
     );
+    assert_eq!(
+        region.sustain.map(|sustain| sustain.start),
+        Some(region.start)
+    );
+    assert_eq!(region.sustain.map(|sustain| sustain.end), Some(region.end));
 }
 
 /// Room tone: a recording's own hiss at about -55 dBFS, made deterministic so the test says the same thing twice.
@@ -469,7 +560,16 @@ fn a_file_too_short_to_hold_a_loop_plays_out() {
         !imported.looped,
         "there is no loop point in a tenth of a second, so it plays out"
     );
-    assert_eq!(imported.patch.zones.len(), 1, "and it landed as a zone");
+    let zone = &imported.patch.zones[0];
+    assert_eq!(
+        zone.region.sustain, None,
+        "there is no sustain loop in a tenth of a second"
+    );
+    assert_eq!(
+        zone.region,
+        Region::whole(zone.sample.len()),
+        "a readable WAV is still the whole file, not refused"
+    );
 }
 
 /// A looped import wraps the whole file, so the seam is the last sample back to the first — and the cut has to be a zero
@@ -486,27 +586,88 @@ fn a_looped_import_is_a_wave_at_its_seam() {
     let imported = import_sample(&source, &patches, RATE, launch()).expect("a tone imports");
     assert!(imported.looped, "a held tone is looped");
 
-    let folder = patches.join(&imported.name);
-    let wav = std::fs::read_dir(&folder)
-        .expect("the folder reads")
-        .filter_map(|entry| entry.ok())
-        .map(|entry| entry.path())
-        .find(|path| path.extension().is_some_and(|ext| ext == "wav"))
-        .expect("the import landed a wav");
-    let shaped = wav::decode(&std::fs::read(&wav).expect("the file reads"), RATE)
-        .expect("the file the import wrote decodes");
+    let loaded = load_patch(&patches, &imported.name, RATE).expect("the document loads");
+    let zone = &loaded.patch.zones[0];
+    let mut voice = Voice::sample(RATE, zone.sample.clone(), zone.root_hz, zone.region);
+    voice.set_cutoff_knob(1.0);
+    voice.set_env_mod_knob(0.0);
+    voice.set_resonance_knob(0.0);
+    voice.set_decay_knob(1.0);
+    voice.note_on(zone.root_hz, false);
 
-    let steps: Vec<f32> = shaped
+    let mut buf = vec![0.0f32; (RATE * 2.0) as usize];
+    voice.render(&mut buf);
+
+    let sustain = zone.region.sustain.expect("a looped import has a sustain");
+    let wrap = (sustain.end - zone.region.start) as usize;
+    let steady = rms_step(&buf[4_000..wrap - 2_000]);
+    let around = max_step(&buf[4_000..]);
+    assert!(
+        around <= steady * 3.0,
+        "the looped import stepped at its wrap: {around:.5} against a wave that moves {steady:.5} a sample"
+    );
+}
+
+fn rms_step(samples: &[f32]) -> f32 {
+    let energy: f32 = samples
+        .windows(2)
+        .map(|pair| (pair[1] - pair[0]).powi(2))
+        .sum();
+    (energy / samples.len().saturating_sub(1).max(1) as f32).sqrt()
+}
+
+fn max_step(samples: &[f32]) -> f32 {
+    samples
         .windows(2)
         .map(|pair| (pair[1] - pair[0]).abs())
-        .collect();
-    let step = (steps.iter().sum::<f32>() / steps.len() as f32).sqrt() * 4.0;
-    let head = shaped[0].abs();
-    let tail = shaped[shaped.len() - 1].abs();
+        .fold(0.0, f32::max)
+}
+
+#[test]
+fn a_re_import_sounds_like_a_phase_16_import() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let room = 2.0;
+    let tone = 0.8;
+    let mut samples = room_tone(room);
+    samples.extend(
+        (0..(RATE * tone) as usize)
+            .map(|i| 0.5 * (core::f32::consts::TAU * 220.0 * i as f32 / RATE).sin()),
+    );
+    let source = root.path().join("roomy.wav");
+    std::fs::write(&source, wav::encode(&samples, RATE)).expect("a test writes its own wav");
+
+    let imported = import_sample(&source, &patches, RATE, launch()).expect("a tone imports");
+    let zone = &imported.patch.zones[0];
+    let rooted = imported.root_hz.expect("a held tone has a root");
     assert!(
-        head <= step.max(0.01) * 1.5 && tail <= step.max(0.01) * 1.5,
-        "the ends sit at {head:.3} and {tail:.3} of a wave that moves {step:.3} a sample: \
-         that is a cut through the slope, not at a crossing"
+        (rooted - 220.0).abs() < 2.2,
+        "the root is still the tone's 220 Hz, got {rooted}"
+    );
+    assert_eq!(zone.root_hz, rooted);
+    assert_eq!(zone.level, 1.0);
+
+    let [start, end] = zone
+        .region
+        .sustain
+        .map(|s| [s.start, s.end])
+        .unwrap_or_default();
+    assert!(
+        start >= (room + 0.12) * RATE && start <= (room + 0.12) * RATE + RATE / 220.0 + 2.0,
+        "the loop starts at the old cut past the attack and the room: {:.4}s",
+        start / RATE
+    );
+    let span = (end - start) / RATE;
+    assert!(
+        span > 0.5 && span <= tone + 0.02,
+        "the sustain span is the old loop's, about {tone}s: {span:.3}s"
+    );
+    assert_eq!(zone.region.start, start);
+    assert_eq!(zone.region.end, end);
+    assert_eq!(
+        zone.region.clamped(zone.sample.len()),
+        zone.region,
+        "the recorded region is valid against the whole recording"
     );
 }
 

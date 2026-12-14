@@ -469,6 +469,27 @@ fn the_trim_card_fits_the_smallest_window() {
   `a_shortened_end_fades_instead_of_stepping` (without the crossfade the moved loop's step is ~10x the wave's RMS step).
   Gates green. Ruling: the wrap fade is capped at `min(loop.start, loop_len / 4)` so a loop shorter than the fade does not
   blend its whole span; cost if wrong a sub-40 ms loop gets a shorter crossfade than 10 ms.
+- **Task 3 — the import keeps the recording and records its region.** `shape` returns `(Vec<f32>, Region)`: the whole
+  recording peak-normalised and capped, plus the region the old arithmetic baked (`loop_region` or `one_shot_region`).
+  `land_one` writes that file and stores `looped: region.sustain.is_some()`, `region: Some(region.to_saved(rate))`.
+  Moved tests: `a_loop_is_cut_from_the_sound_and_not_from_the_room_before_it` (now reads `region.start`/`region.span()`
+  and the region slice), `a_looped_import_is_a_wave_at_its_seam` (now renders the loaded zone through `Voice` and
+  measures the wrap), `a_file_too_short_to_hold_a_loop_plays_out` (`region.sustain == None`, region is whole),
+  `an_import_writes_a_document_and_its_wav` (asserts the document carries a region), and
+  `tests/sampler_patches.rs`'s looped-zone check (compiles the factory patch and inspects `compiled_zone.region.sustain`).
+  New: `an_import_keeps_the_recording_whole`, `an_import_records_the_region_it_used_to_bake`,
+  `a_re_import_sounds_like_a_phase_16_import`. All patch_library tests green, workspace gates green.
+  Rulings: (1) Task 3 had to pull `SavedRegion`/`SavedLoop`, their two conversions, `SavedPatchZone.region` and
+  `build_zones`' region resolution forward from Task 4, because `land_one` cannot store a region and `import_sample` cannot
+  compile a zone with one without them; Task 4 adds the v16 pin, clamping/round-trip/rate tests, `set_region` and the
+  notice. Cost if wrong: Task 4 is a smaller commit, no behaviour difference. (2) `Region::to_saved` cannot be an inherent
+  method in `acid-app` (orphan rule: `Region` is in `acid-core`), so it is a public `ToSavedRegion` trait implemented for
+  `Region`, keeping the call spelling `region.to_saved(rate)`; cost if wrong a caller outside `patch_library` imports the
+  trait. (3) `patch_library::FADE` is deleted rather than left unused: the fade is now playback's `FADE_SECONDS` in
+  `voice.rs`, one fact in one place; cost if wrong an import-side fade would be added as one shared constant again.
+  (4) The plan's test comment "`region.start == sound_start`" contradicts its own Step 3 ("old arithmetic — `sound_start`,
+  `ATTACK`, `rising_before`") and the design's "sounds like a phase-16 import"; `region.start` is the old looped cut's
+  start (rising crossing at or after `sound_start + ATTACK`), and the test pins that window.
 - **Rulings carried in from the design:** all three sections on a card with a drawn wave (the player's call); your own
   patches only; the import keeps the whole recording and records the region it used to bake; the seam is a 10 ms crossfade at
   the wrap, which is also the end fade.
