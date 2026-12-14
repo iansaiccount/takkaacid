@@ -1223,7 +1223,12 @@ impl TakkaApp {
                 state.set_patch(patch);
                 self.notice(format!("{verb} ZONE {}", usize::from(zone) + 1));
             }
-            Err(error) => self.notice(format!("{name} {error}")),
+            Err(error) => {
+                if let Some(edit) = self.panel.sampler_edit.as_mut() {
+                    edit.preview = None;
+                }
+                self.notice(format!("{name} {error}"))
+            }
         }
     }
 
@@ -1312,6 +1317,28 @@ impl TakkaApp {
                     .map(|patch| patch.name.clone());
                 self.import_a_wav(playing.as_deref());
             }
+            device::Request::EditPatch(name) => {
+                let state = self.rack.device().state.clone();
+                let Some(rate) = self.kit_rate else {
+                    self.notice("the stream is not open yet".to_string());
+                    return;
+                };
+                state.set_want_patch(Some(name.clone()));
+                let mut problems = Vec::new();
+                if let Some(patch) = acid_app::patch_library::resolve(
+                    &name,
+                    rate,
+                    &acid_app::persist::patches_dir(),
+                    &mut problems,
+                ) {
+                    state.adopt_patch(patch);
+                    self.panel.open_edit_card(&name);
+                    self.panel.dirty = true;
+                }
+                if let Some((source, error)) = problems.first() {
+                    self.notice(format!("{source} {error}"));
+                }
+            }
             device::Request::DeletePatch(name) => self.delete_a_patch(&name),
             device::Request::TrimZone { zone, region } => {
                 let state = self.rack.device().state.clone();
@@ -1334,6 +1361,9 @@ impl TakkaApp {
                     }
                     Err(error) => {
                         self.panel.sampler_trim_preview = None;
+                        if let Some(edit) = self.panel.sampler_edit.as_mut() {
+                            edit.preview = None;
+                        }
                         self.notice(format!("{name} {error}"));
                     }
                 }
@@ -1350,6 +1380,11 @@ impl TakkaApp {
                     rate,
                 ) {
                     Ok(renamed) => {
+                        if let Some(edit) = self.panel.sampler_edit.as_mut()
+                            && edit.patch == old
+                        {
+                            edit.patch = renamed.name.clone();
+                        }
                         let touched =
                             acid_app::sampler_patches::land_rename(&self.rack, &old, &renamed);
                         self.panel.sampler_refresh = true;

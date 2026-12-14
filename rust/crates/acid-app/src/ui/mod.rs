@@ -230,12 +230,13 @@ pub struct PanelState {
     /// The card's window: which row the visible part of the list starts at, and whether `DELETE` has been pressed once.
     /// Both are the card's own, and both reset when it closes.
     pub sampler_card_scroll: usize,
-    pub sampler_delete_armed: bool,
     /// The player's own patch names, as `main` last read them. The face never touches the disk: a card whose rows came
     /// from its own `read_dir` would be a second reader of one folder, free to disagree with the loader.
     pub sampler_patches: Vec<String>,
     /// Whether `main` should re-read them — set when the card opens, and again after an import or a delete.
     pub sampler_refresh: bool,
+    /// The edit card: the patch it edits, its zone-list scroll, rename field, trim handle/preview and delete armings.
+    pub sampler_edit: Option<sampler_panel::EditState>,
     /// The trim card: open or closed, which handle a drag or key moves, and the zone it belongs to.
     pub sampler_trim: bool,
     pub sampler_trim_handle: sampler_panel::Handle,
@@ -348,7 +349,7 @@ impl Default for PanelState {
             sidechain_picker: None,
             sampler_card: false,
             sampler_card_scroll: 0,
-            sampler_delete_armed: false,
+            sampler_edit: None,
             sampler_patches: Vec::new(),
             sampler_refresh: false,
             sampler_trim: false,
@@ -423,6 +424,7 @@ impl PanelState {
         kits::close(self);
         self.sampler_card = false;
         self.close_trim_card();
+        self.close_edit_card();
     }
 
     /// Put the device card away, mirror and all: its name, its route and its arming are readings of one device, and none of
@@ -450,6 +452,7 @@ impl PanelState {
             || self.sidechain_picker.is_some()
             || self.sampler_card
             || self.sampler_trim
+            || self.sampler_edit.is_some()
     }
 
     /// Show the picker, and put every other card away: there is room for one, and this is the one that adds a device.
@@ -473,6 +476,17 @@ impl PanelState {
         self.sampler_trim = false;
         self.sampler_trim_preview = None;
         self.sampler_trim_last_loop = None;
+    }
+
+    /// Open the edit card for `name`, putting every other card away and starting from a fresh edit state.
+    pub fn open_edit_card(&mut self, name: &str) {
+        self.put_cards_away();
+        self.sampler_edit = Some(sampler_panel::EditState::open(name));
+    }
+
+    /// Close the edit card and forget what it was showing.
+    pub fn close_edit_card(&mut self) {
+        self.sampler_edit = None;
     }
 
     /// The notice still worth showing at `now`, if any.
@@ -1216,14 +1230,39 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
             sampler_panel::CardAnswer::NewFromWav => {
                 state.device_request = Some(crate::device::Request::NewPatchFromWav);
             }
-            sampler_panel::CardAnswer::AddZone => {
+            sampler_panel::CardAnswer::Edit(name) => {
+                state.device_request = Some(crate::device::Request::EditPatch(name));
+            }
+            sampler_panel::CardAnswer::Trim { zone, region } => {
+                state.device_request = Some(crate::device::Request::TrimZone { zone, region });
+            }
+        }
+    }
+    if let Some(answer) = sampler_panel::edit_card(ui, state, shared, l.panel, s) {
+        match answer {
+            sampler_panel::EditAnswer::RenamePatch { old, typed } => {
+                state.device_request = Some(crate::device::Request::RenamePatch { old, typed });
+            }
+            sampler_panel::EditAnswer::AddZone => {
                 state.device_request = Some(crate::device::Request::AddZoneToPatch);
             }
-            sampler_panel::CardAnswer::Delete(name) => {
+            sampler_panel::EditAnswer::RemoveZone(zone) => {
+                state.device_request = Some(crate::device::Request::RemoveZone { zone });
+            }
+            sampler_panel::EditAnswer::DeletePatch(name) => {
                 state.device_request = Some(crate::device::Request::DeletePatch(name));
             }
-            sampler_panel::CardAnswer::OpenTrim => state.open_trim_card(shared.zone()),
-            sampler_panel::CardAnswer::Trim { zone, region } => {
+            sampler_panel::EditAnswer::SetZoneRange { zone, edge, key } => {
+                state.device_request =
+                    Some(crate::device::Request::SetZoneRange { zone, edge, key });
+            }
+            sampler_panel::EditAnswer::SetZoneRoot { zone, root_hz } => {
+                state.device_request = Some(crate::device::Request::SetZoneRoot { zone, root_hz });
+            }
+            sampler_panel::EditAnswer::SetZoneLevel { zone, level } => {
+                state.device_request = Some(crate::device::Request::SetZoneLevel { zone, level });
+            }
+            sampler_panel::EditAnswer::Trim { zone, region } => {
                 state.device_request = Some(crate::device::Request::TrimZone { zone, region });
             }
         }
@@ -1235,9 +1274,7 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
             }
             sampler_panel::CardAnswer::Play(_)
             | sampler_panel::CardAnswer::NewFromWav
-            | sampler_panel::CardAnswer::AddZone
-            | sampler_panel::CardAnswer::Delete(_)
-            | sampler_panel::CardAnswer::OpenTrim => {}
+            | sampler_panel::CardAnswer::Edit(_) => {}
         }
     }
     // The sidechain card stands over the same band and answers a row: like the picker, it is painted after everything else, and it is

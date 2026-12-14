@@ -444,6 +444,9 @@ pub enum Request {
     /// Play this patch on the **selected** device — the sampler's card. A name, because a patch is code: resolving it needs
     /// the sample rate, which is `main`'s and not the panel's.
     SetPatch(String),
+    /// Adopt this patch on the selected device and open its edit card. `main` resolves and publishes the patch first, then
+    /// calls `PanelState::open_edit_card`, so the card never paints a patch the player did not ask for.
+    EditPatch(String),
 
     /// A drag on the strip, released: move the device `number` to the slot `to`. The **number** rather than an index, because
     /// the cell the drag started on may name a slot that has moved by the time the hand lets go.

@@ -70,7 +70,7 @@ fn sampler_shared() -> Arc<SharedState> {
 ///
 /// Every card, not the three there used to be: the kit browser is panel-sized and opaque, so a missing entry here is a card a
 /// player can be stuck behind.
-fn every_open_card() -> [(&'static str, PanelState); 9] {
+fn every_open_card() -> [(&'static str, PanelState); 10] {
     let with_cell = || {
         let mut panel = PanelState::default();
         panel.strip.cells = vec![acid_app::ui::strip::StripCell {
@@ -93,6 +93,9 @@ fn every_open_card() -> [(&'static str, PanelState); 9] {
         sampler_trim: true,
         ..PanelState::default()
     };
+    let mut edit = with_cell();
+    edit.strip.cells[0].kind = acid_app::device::DeviceKind::Sampler;
+    edit.open_edit_card("MY PIANO");
     [
         (
             "help",
@@ -139,6 +142,7 @@ fn every_open_card() -> [(&'static str, PanelState); 9] {
             },
         ),
         ("trim", trim),
+        ("edit", edit),
     ]
 }
 
@@ -194,6 +198,7 @@ fn every_card_dismisses_on_a_click_outside_the_panel() {
             "effect picker" => panel.effect_picker.is_some(),
             "sidechain" => panel.sidechain_picker.is_some(),
             "trim" => panel.sampler_trim,
+            "edit" => panel.sampler_edit.is_some(),
             other => panic!("{other} is not a card this test knows"),
         };
         assert!(

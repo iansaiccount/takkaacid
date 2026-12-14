@@ -302,7 +302,7 @@ pub fn handle(
 }
 
 /// Escape gives up on one thing at a time: the sidechain card (painted last, and opened from a band row rather than the face), then the
-/// effect picker (over the band), then the trim card, then the patch card, then the device picker, then the device card (and its
+/// effect picker (over the band), then the trim card, then the edit card (a rename field first), then the patch card, then the device picker, then the device card (and its
 /// theme list above it), then the kit browser, then the settings card, then help, then the songs card, then a learn in progress,
 /// and last the mixing console. Returns whether there was anything to close.
 ///
@@ -325,6 +325,19 @@ pub fn escape(panel: &mut PanelState, shared: &SharedState) -> bool {
     // patch card under it.
     if panel.sampler_trim {
         panel.close_trim_card();
+        return true;
+    }
+    // The edit card's rename field is cancelled by the first Escape before the card itself goes; where the card is open,
+    // the patch card under it is already closed (the pencil was its answer).
+    if panel
+        .sampler_edit
+        .as_mut()
+        .is_some_and(|edit| edit.renaming.take().is_some())
+    {
+        return true;
+    }
+    if panel.sampler_edit.is_some() {
+        panel.close_edit_card();
         return true;
     }
     // The patch card stands over the same band and was opened from a machine's heading: like the other two, one Escape puts
