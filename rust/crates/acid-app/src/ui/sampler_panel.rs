@@ -240,6 +240,8 @@ impl TrimKey {
 pub struct EditState {
     /// The patch name this card was opened for. The card closes itself when the published patch no longer matches.
     pub patch: String,
+    /// The stable number of the device this card was opened for; selecting another device closes the card.
+    pub device: usize,
     /// First visible row of the zone list window.
     pub scroll: usize,
     /// The rename field while it is being typed into; `None` shows the `EDIT <name>` title.
@@ -266,9 +268,10 @@ pub struct EditState {
 
 impl EditState {
     /// A freshly opened edit card on `name`, with nothing armed and no preview.
-    pub fn open(name: &str) -> Self {
+    pub fn open(name: &str, device: usize) -> Self {
         Self {
             patch: name.to_string(),
+            device,
             scroll: 0,
             renaming: None,
             rename_focus: false,
@@ -307,6 +310,10 @@ pub struct EditLayout {
     pub title: Rect,
     /// The `RENAME` key at the right of the title row.
     pub rename: Rect,
+    /// The `CANCEL` key beside `RENAME`.
+    pub cancel: Rect,
+    /// The `SAVE` key at the right of the title row; lit while the draft is dirty.
+    pub save: Rect,
     /// The rename text field that replaces the title row while typing.
     pub rename_field: Rect,
     pub zone_window: Rect,
@@ -395,12 +402,17 @@ pub fn edit_layout(panel: Rect, s: f32) -> EditLayout {
     let row = ROW * s;
     let top = area.top() + PADDING * s;
     let title_h = TITLE * s;
-    let rename_w = (84.0 * s).min(width * 0.35).max(1.0);
-    let rename = Rect::from_min_size(
-        egui::pos2(right - rename_w, top),
-        egui::vec2(rename_w, title_h),
+    let key_w = (72.0 * s).min((width - gap * 2.0) / 4.0).max(1.0);
+    let save = Rect::from_min_size(egui::pos2(right - key_w, top), egui::vec2(key_w, title_h));
+    let cancel = Rect::from_min_size(
+        egui::pos2(save.left() - gap - key_w, top),
+        egui::vec2(key_w, title_h),
     );
-    let title_w = (right - rename_w - gap - left).max(1.0);
+    let rename = Rect::from_min_size(
+        egui::pos2(cancel.left() - gap - key_w, top),
+        egui::vec2(key_w, title_h),
+    );
+    let title_w = (rename.left() - gap - left).max(1.0);
     let title = Rect::from_min_size(egui::pos2(left, top), egui::vec2(title_w, title_h));
     let rename_field = Rect::from_min_size(egui::pos2(left, top), egui::vec2(width, title_h));
     let mut y = top + title_h + gap;
@@ -510,6 +522,8 @@ pub fn edit_layout(panel: Rect, s: f32) -> EditLayout {
         area,
         title,
         rename,
+        cancel,
+        save,
         rename_field,
         zone_window,
         zone_caption,
@@ -907,6 +921,10 @@ pub enum EditAnswer {
         zone: u8,
         region: Region,
     },
+    /// SAVE writes the draft once and keeps the card open clean.
+    SavePatch,
+    /// CANCEL dismisses the card and asks main to discard the draft.
+    CancelPatch,
 }
 
 /// The visible rows and the card's `CLOSE` key.
@@ -1150,16 +1168,28 @@ pub fn edit_card(
     s: f32,
 ) -> Option<EditAnswer> {
     let open_name = state.sampler_edit.as_ref().map(|edit| edit.patch.clone())?;
+    let device = state.sampler_edit.as_ref().expect("checked above").device;
+    let selected_number = state
+        .strip
+        .cells
+        .get(
+            state
+                .strip
+                .selected
+                .min(state.strip.cells.len().saturating_sub(1)),
+        )
+        .map(|cell| cell.number);
     let Some(patch) = shared.patch() else {
         state.close_edit_card();
-        return None;
+        return Some(EditAnswer::CancelPatch);
     };
     if state.showing_kind() != crate::device::DeviceKind::Sampler
         || patch.name != open_name
         || sampler_patches::ships(&patch.name)
+        || selected_number != Some(device)
     {
         state.close_edit_card();
-        return None;
+        return Some(EditAnswer::CancelPatch);
     }
     let layout = edit_layout(panel, s);
     let p = &theme::BLACK;
@@ -1258,6 +1288,19 @@ pub fn edit_card(
             if rename.clicked() {
                 edit.renaming = Some(edit.patch.clone());
                 edit.rename_focus = true;
+            }
+            let cancel =
+                transport::card_button(ui, "sampler-edit-cancel", layout.cancel, "CANCEL", false);
+            tips::hover(&cancel, tooltips, tips::Control::SamplerCancel);
+            if cancel.clicked() {
+                answer = Some(EditAnswer::CancelPatch);
+                close_requested = true;
+            }
+            let save =
+                transport::card_button(ui, "sampler-edit-save", layout.save, "SAVE", edit.dirty);
+            tips::hover(&save, tooltips, tips::Control::SamplerSave);
+            if save.clicked() {
+                answer = Some(EditAnswer::SavePatch);
             }
         }
 
@@ -1934,7 +1977,9 @@ pub fn edit_card(
     }
     if close_requested {
         state.close_edit_card();
-        answer.as_ref()?;
+        if !matches!(answer, Some(EditAnswer::DeletePatch(_))) {
+            answer = Some(EditAnswer::CancelPatch);
+        }
     }
     answer
 }

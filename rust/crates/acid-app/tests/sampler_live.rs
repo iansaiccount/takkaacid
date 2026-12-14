@@ -879,6 +879,11 @@ fn the_edit_card_closes_if_the_published_patch_changes() {
         panel.sampler_edit.is_none(),
         "a published patch that no longer matches the open name closes the card"
     );
+    assert_eq!(
+        panel.device_request.take(),
+        Some(Request::CancelPatch),
+        "a published-patch mismatch asks main to cancel the draft"
+    );
 
     shared.set_patch(Arc::new(acid_core::sampler::Patch {
         name: "MY PIANO".to_string(),
@@ -891,6 +896,11 @@ fn the_edit_card_closes_if_the_published_patch_changes() {
     assert!(
         panel.sampler_edit.is_none(),
         "a selected device that is not a sampler closes the card"
+    );
+    assert_eq!(
+        panel.device_request.take(),
+        Some(Request::CancelPatch),
+        "a non-sampler selected device asks main to cancel the draft"
     );
 }
 
@@ -989,10 +999,19 @@ fn escape_cancels_the_rename_field_before_closing_the_edit_card() {
             .is_none(),
         "Escape cancels the field first"
     );
+    assert_eq!(
+        panel.device_request, None,
+        "a field cancel asks main for nothing"
+    );
     assert!(acid_app::ui::dispatch::escape(&mut panel, &shared));
     assert!(
         panel.sampler_edit.is_none(),
         "the next Escape closes the card"
+    );
+    assert_eq!(
+        panel.device_request.take(),
+        Some(Request::CancelPatch),
+        "closing the card asks main to cancel the draft"
     );
 }
 
@@ -1237,6 +1256,8 @@ fn the_edit_card_fits_the_smallest_window() {
     let mut leaves = vec![
         edit.title,
         edit.rename,
+        edit.cancel,
+        edit.save,
         edit.add_zone,
         edit.delete_zone,
         edit.delete_patch,
@@ -1315,6 +1336,14 @@ fn the_edit_card_fits_the_smallest_window() {
     assert!(
         words.iter().any(|line| line.contains("RENAME")),
         "RENAME is painted: {words:?}"
+    );
+    assert!(
+        words.iter().any(|line| line.trim() == "CANCEL"),
+        "CANCEL is painted: {words:?}"
+    );
+    assert!(
+        words.iter().any(|line| line.trim() == "SAVE"),
+        "SAVE is painted: {words:?}"
     );
     assert!(
         words.iter().filter(|line| line.trim() == "AUTO").count() >= 2,
@@ -1926,7 +1955,7 @@ fn the_edit_card_lists_a_zero_zone_patch_and_accepts_a_zone() {
 }
 
 #[test]
-fn renaming_commits_when_the_field_loses_focus() {
+fn leaving_the_card_while_renaming_discards_the_draft() {
     let shared = Arc::new(SharedState::for_kind(DeviceKind::Sampler));
     let mut panel = a_card_with(&shared, &["MY PIANO"]);
     panel.sampler_card = false;
@@ -1944,15 +1973,158 @@ fn renaming_commits_when_the_field_loses_focus() {
         &shared,
         vec![Event::Text(" 2".to_string())],
     );
-    // Clicking outside the card takes the field's focus and closes the card; the typed name commits once.
+    // Clicking outside takes the field's focus and closes the card: the whole-card draft is discarded, so the pending
+    // rename is not committed and main is asked to cancel the draft.
     click(&ctx, &mut panel, &shared, Pos2::new(4.0, 4.0));
     assert_eq!(
         panel.device_request.take(),
-        Some(Request::RenamePatch {
-            old: "MY PIANO".to_string(),
-            typed: "MY PIANO 2".to_string(),
-        }),
-        "losing focus commits the rename"
+        Some(Request::CancelPatch),
+        "closing from outside cancels the draft instead of committing the typed rename"
     );
     assert!(panel.sampler_edit.is_none(), "the card closes from outside");
+}
+
+#[test]
+fn save_and_cancel_ask_for_the_draft_actions() {
+    let (mut panel, shared) = a_edit_panel("MY PIANO", vec![a_tone_zone(220.0, 0, 127, 1.0)]);
+    let ctx = Context::default();
+    let layout = edit_layout();
+    let clean = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    let text = painted_text(&clean);
+    assert!(
+        text.iter().any(|line| line.trim() == "SAVE"),
+        "SAVE is painted: {text:?}"
+    );
+    assert!(
+        text.iter().any(|line| line.trim() == "CANCEL"),
+        "CANCEL is painted: {text:?}"
+    );
+    let clean_fill = painted_rects(&clean)
+        .into_iter()
+        .find(|(rect, _)| *rect == layout.save)
+        .map(|(_, fill)| fill)
+        .expect("the SAVE key has a face");
+    panel.sampler_edit.as_mut().expect("open").dirty = true;
+    let dirty = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    let dirty_fill = painted_rects(&dirty)
+        .into_iter()
+        .find(|(rect, _)| *rect == layout.save)
+        .map(|(_, fill)| fill)
+        .expect("the SAVE key has a face");
+    assert_ne!(
+        clean_fill, dirty_fill,
+        "SAVE is lit while the draft is dirty"
+    );
+
+    click(&ctx, &mut panel, &shared, layout.save.center());
+    assert_eq!(
+        panel.device_request.take(),
+        Some(Request::SavePatch),
+        "SAVE asks main to save the draft once"
+    );
+    assert!(panel.sampler_edit.is_some(), "SAVE keeps the card open");
+
+    click(&ctx, &mut panel, &shared, layout.cancel.center());
+    assert_eq!(
+        panel.device_request.take(),
+        Some(Request::CancelPatch),
+        "CANCEL asks main to cancel the draft"
+    );
+    assert!(panel.sampler_edit.is_none(), "CANCEL closes the card");
+}
+
+#[test]
+fn closing_the_edit_card_asks_main_to_cancel_the_draft() {
+    let ctx = Context::default();
+
+    // CLOSE key.
+    let (mut panel, shared) = a_edit_panel("MY PIANO", vec![a_tone_zone(220.0, 0, 127, 1.0)]);
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    let layout = edit_layout();
+    click(
+        &ctx,
+        &mut panel,
+        &shared,
+        layout.key(sampler_panel::TrimKey::Close).center(),
+    );
+    assert!(panel.sampler_edit.is_none(), "CLOSE closes the card");
+    assert_eq!(panel.device_request.take(), Some(Request::CancelPatch));
+
+    // Outside click.
+    let (mut panel, shared) = a_edit_panel("MY PIANO", vec![a_tone_zone(220.0, 0, 127, 1.0)]);
+    click(&ctx, &mut panel, &shared, Pos2::new(4.0, 4.0));
+    assert!(
+        panel.sampler_edit.is_none(),
+        "an outside click closes the card"
+    );
+    assert_eq!(
+        panel.device_request.take(),
+        Some(Request::CancelPatch),
+        "an outside click asks main to cancel the draft"
+    );
+
+    // Escape, not in a field.
+    let (mut panel, shared) = a_edit_panel("MY PIANO", vec![a_tone_zone(220.0, 0, 127, 1.0)]);
+    assert!(acid_app::ui::dispatch::escape(&mut panel, &shared));
+    assert!(panel.sampler_edit.is_none(), "Escape closes the card");
+    assert_eq!(
+        panel.device_request.take(),
+        Some(Request::CancelPatch),
+        "Escape asks main to cancel the draft"
+    );
+
+    // Published-patch mismatch.
+    let (mut panel, shared) = a_edit_panel("MY PIANO", vec![a_tone_zone(220.0, 0, 127, 1.0)]);
+    shared.set_patch(Arc::new(acid_core::sampler::Patch {
+        name: "OTHER".to_string(),
+        zones: Vec::new(),
+        launch: acid_core::sampler::Tone::LAUNCH,
+    }));
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    assert!(
+        panel.sampler_edit.is_none(),
+        "a changed published patch closes the card"
+    );
+    assert_eq!(
+        panel.device_request.take(),
+        Some(Request::CancelPatch),
+        "a mismatch asks main to cancel the draft"
+    );
+
+    // Escape in the rename field only cancels the field.
+    let (mut panel, shared) = a_edit_panel("MY PIANO", vec![a_tone_zone(220.0, 0, 127, 1.0)]);
+    panel.sampler_edit.as_mut().expect("open").renaming = Some("X".to_string());
+    assert!(acid_app::ui::dispatch::escape(&mut panel, &shared));
+    assert!(
+        panel.sampler_edit.is_some(),
+        "the field cancel keeps the card"
+    );
+    assert_eq!(
+        panel.device_request, None,
+        "a field cancel asks main for nothing"
+    );
+}
+
+#[test]
+fn the_edit_card_closes_if_another_device_is_selected() {
+    let (mut panel, shared) = a_edit_panel("MY PIANO", vec![a_tone_zone(220.0, 0, 127, 1.0)]);
+    assert_eq!(
+        panel.sampler_edit.as_ref().expect("open").device,
+        1,
+        "the card records the selected device's stable number"
+    );
+    let ctx = Context::default();
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    // Another sampler playing the same patch name: its stable number is what the guard reads.
+    panel.strip.cells[0].number = 2;
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    assert!(
+        panel.sampler_edit.is_none(),
+        "a different selected device closes the card"
+    );
+    assert_eq!(
+        panel.device_request.take(),
+        Some(Request::CancelPatch),
+        "a selected-device mismatch asks main to cancel the draft"
+    );
 }

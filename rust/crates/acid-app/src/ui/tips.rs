@@ -222,6 +222,8 @@ catalogue! {
     /// The edit card: the pencil on an owned patch row, its keys and the zone editor's doors.
     SamplerEdit => Tip { title: "EDIT", what: "Opens the edit card for this patch of yours: rename it, edit its zones' root, level and key range, and trim the selected zone on its wave.", shortcut: None },
     SamplerRename => Tip { title: "RENAME", what: "Types a new name for this patch. Enter or clicking away lands it; a taken name gets a (2) beside it and the folder and document move together.", shortcut: None },
+    SamplerSave => Tip { title: "SAVE PATCH", what: "Writes every edit in this card to the patch folder at once. SAVE is lit while the draft is dirty, and the card stays open clean.", shortcut: None },
+    SamplerCancel => Tip { title: "CANCEL EDIT", what: "Throws away every edit in this card, removes any sample added while drafting, and restores the patch as it was saved.", shortcut: None },
     SamplerAddZone => Tip { title: "ADD A ZONE", what: "Adds another recording to this patch as a new zone; the map re-lays from the roots and keeps any key split you set.", shortcut: None },
     SamplerDeleteZone => Tip { title: "DELETE ZONE", what: "Removes the selected zone from the patch document. Takes two clicks, because a delete has no undo; the WAV stays in the folder.", shortcut: None },
     SamplerDeletePatch => Tip { title: "DELETE PATCH", what: "Deletes this patch's folder and every file in it. Takes two clicks, because a delete has no undo.", shortcut: None },

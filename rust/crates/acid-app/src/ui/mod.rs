@@ -445,7 +445,16 @@ impl PanelState {
     /// Open the edit card for `name`, putting every other card away and starting from a fresh edit state.
     pub fn open_edit_card(&mut self, name: &str) {
         self.put_cards_away();
-        self.sampler_edit = Some(sampler_panel::EditState::open(name));
+        let device = self
+            .strip
+            .cells
+            .get(
+                self.strip
+                    .selected
+                    .min(self.strip.cells.len().saturating_sub(1)),
+            )
+            .map_or(0, |cell| cell.number);
+        self.sampler_edit = Some(sampler_panel::EditState::open(name, device));
     }
 
     /// Close the edit card and forget what it was showing.
@@ -1225,6 +1234,12 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
             }
             sampler_panel::EditAnswer::Trim { zone, region } => {
                 state.device_request = Some(crate::device::Request::TrimZone { zone, region });
+            }
+            sampler_panel::EditAnswer::SavePatch => {
+                state.device_request = Some(crate::device::Request::SavePatch);
+            }
+            sampler_panel::EditAnswer::CancelPatch => {
+                state.device_request = Some(crate::device::Request::CancelPatch);
             }
         }
     }

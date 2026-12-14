@@ -332,6 +332,7 @@ pub fn escape(panel: &mut PanelState, shared: &SharedState) -> bool {
     }
     if panel.sampler_edit.is_some() {
         panel.close_edit_card();
+        panel.device_request = Some(crate::device::Request::CancelPatch);
         return true;
     }
     // The patch card stands over the same band and was opened from a machine's heading: like the other two, one Escape puts

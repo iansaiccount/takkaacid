@@ -436,6 +436,20 @@ and `edit.save` and assert they do not overlap.
     count the draft's own device (`touched > 0`) to mark the session dirty. Cost if wrong: a rate change while a draft is
     open republishes from disk in `republish_samplers` (outside this path).
 
+- **Task 4: complete.** `EditState` gains `device`; `EditLayout` has `rename`/`cancel`/`save` rects and the title row paints
+  `RENAME`, `CANCEL`, `SAVE` (`SAVE` lit on `edit.dirty`; the rename field spans the row while typing); `EditAnswer` gains
+  `SavePatch`/`CancelPatch` mapped to `device::Request`; the edit-card guard closes on selected-device number mismatch,
+  non-sampler or published-patch mismatch and returns `CancelPatch`; `CANCEL`/`CLOSE`/outside/shield/Escape close locally
+  and set `Request::CancelPatch` (Escape in the rename field only cancels the field); `Control::SamplerSave` (`SAVE PATCH`)
+  and `Control::SamplerCancel` (`CANCEL EDIT`) tips added. Tests: `save_and_cancel_ask_for_the_draft_actions`,
+  `closing_the_edit_card_asks_main_to_cancel_the_draft`,
+  `the_edit_card_closes_if_another_device_is_selected`, fit test leaves include `cancel`/`save`, modal sweep allows
+  `CancelPatch`, updated close/mismatch/rename tests; sampler_live 46 passed, modal_live green, workspace gates green.
+  - Ruling: clicking outside while the rename field is focused closes the card and asks `CancelPatch` instead of committing
+    the typed rename (the phase-19 `renaming_commits_when_the_field_loses_focus` test was updated): whole-card draft means
+    closing discards, so the pending rename must not escape as a separate request. Cost if wrong: a player who types a
+    name and clicks outside loses the rename, which is the approved discard-on-close rule.
+
 - **Base:** `main` at `a731fb4` (phase 19 merged as PR #39); branch `phase-20-draft-editing`, plan commit `03e667b`.
 - **Rulings carried from the design:** whole-card draft with explicit `SAVE`/`CANCEL`; closing cancels; preview sounds
   the published draft and a typed `NOTE`/`PREVIEW`; a song saves every device’s mute, `SAVE_VERSION` 23, rack recall
