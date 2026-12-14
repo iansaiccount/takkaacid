@@ -1195,6 +1195,43 @@ impl TakkaApp {
         self.pending_pattern = None;
     }
 
+    /// Run one zone edit against the selected device's playing patch: a document write through `patch_library`, a
+    /// `set_patch` of the answered `Arc<Patch>` (no second compile, no `adopt_patch`), and a notice on the status line.
+    fn edit_playing_zone(
+        &mut self,
+        zone: u8,
+        verb: &str,
+        edit: impl FnOnce(
+            &std::path::Path,
+            &str,
+            f32,
+        ) -> Result<
+            Arc<acid_core::sampler::Patch>,
+            acid_app::patch_library::ImportError,
+        >,
+    ) {
+        let state = self.rack.device().state.clone();
+        let Some(name) = state.patch().map(|patch| patch.name.clone()) else {
+            return;
+        };
+        let Some(rate) = self.kit_rate else {
+            return;
+        };
+        let dir = acid_app::persist::patches_dir();
+        match edit(&dir, &name, rate) {
+            Ok(patch) => {
+                state.set_patch(patch);
+                self.notice(format!("{verb} ZONE {}", usize::from(zone) + 1));
+            }
+            Err(error) => {
+                if let Some(edit) = self.panel.sampler_edit.as_mut() {
+                    edit.preview = None;
+                }
+                self.notice(format!("{name} {error}"))
+            }
+        }
+    }
+
     fn apply_device_request(&mut self) {
         let Some(request) = self.panel.device_request.take() else {
             return;
@@ -1280,6 +1317,28 @@ impl TakkaApp {
                     .map(|patch| patch.name.clone());
                 self.import_a_wav(playing.as_deref());
             }
+            device::Request::EditPatch(name) => {
+                let state = self.rack.device().state.clone();
+                let Some(rate) = self.kit_rate else {
+                    self.notice("the stream is not open yet".to_string());
+                    return;
+                };
+                state.set_want_patch(Some(name.clone()));
+                self.panel.dirty = true;
+                let mut problems = Vec::new();
+                if let Some(patch) = acid_app::patch_library::resolve(
+                    &name,
+                    rate,
+                    &acid_app::persist::patches_dir(),
+                    &mut problems,
+                ) {
+                    state.adopt_patch(patch);
+                    self.panel.open_edit_card(&name);
+                }
+                if let Some((source, error)) = problems.first() {
+                    self.notice(format!("{source} {error}"));
+                }
+            }
             device::Request::DeletePatch(name) => self.delete_a_patch(&name),
             device::Request::TrimZone { zone, region } => {
                 let state = self.rack.device().state.clone();
@@ -1301,10 +1360,79 @@ impl TakkaApp {
                         self.notice(format!("trimmed {name}"));
                     }
                     Err(error) => {
-                        self.panel.sampler_trim_preview = None;
+                        if let Some(edit) = self.panel.sampler_edit.as_mut() {
+                            edit.preview = None;
+                        }
                         self.notice(format!("{name} {error}"));
                     }
                 }
+            }
+            device::Request::RenamePatch { old, typed } => {
+                let Some(rate) = self.kit_rate else {
+                    self.notice("the stream is not open yet".to_string());
+                    return;
+                };
+                match acid_app::patch_library::rename_patch(
+                    &acid_app::persist::patches_dir(),
+                    &old,
+                    &typed,
+                    rate,
+                ) {
+                    Ok(renamed) => {
+                        if let Some(edit) = self.panel.sampler_edit.as_mut()
+                            && edit.patch == old
+                        {
+                            edit.patch = renamed.name.clone();
+                        }
+                        let touched =
+                            acid_app::sampler_patches::land_rename(&self.rack, &old, &renamed);
+                        self.panel.sampler_refresh = true;
+                        if touched > 0 && renamed.name != old {
+                            self.panel.dirty = true;
+                        }
+                        self.notice(format!("renamed {old} to {}", renamed.name));
+                    }
+                    Err(error) => self.notice(format!("could not rename {old}: {error}")),
+                }
+            }
+            device::Request::SetZoneRange { zone, edge, key } => {
+                self.edit_playing_zone(zone, "edited", |dir, name, rate| {
+                    acid_app::patch_library::set_zone_range(
+                        dir,
+                        name,
+                        usize::from(zone),
+                        edge,
+                        key,
+                        rate,
+                    )
+                });
+            }
+            device::Request::SetZoneRoot { zone, root_hz } => {
+                self.edit_playing_zone(zone, "edited", |dir, name, rate| {
+                    acid_app::patch_library::set_zone_root(
+                        dir,
+                        name,
+                        usize::from(zone),
+                        root_hz,
+                        rate,
+                    )
+                });
+            }
+            device::Request::SetZoneLevel { zone, level } => {
+                self.edit_playing_zone(zone, "edited", |dir, name, rate| {
+                    acid_app::patch_library::set_zone_level(
+                        dir,
+                        name,
+                        usize::from(zone),
+                        level,
+                        rate,
+                    )
+                });
+            }
+            device::Request::RemoveZone { zone } => {
+                self.edit_playing_zone(zone, "removed", |dir, name, rate| {
+                    acid_app::patch_library::remove_zone(dir, name, usize::from(zone), rate)
+                });
             }
             device::Request::SetPatch(name) => {
                 let state = self.rack.device().state.clone();

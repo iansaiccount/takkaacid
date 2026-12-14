@@ -3,8 +3,9 @@
 use std::path::Path;
 
 use acid_app::patch_library::{
-    ImportError, SavedLoop, SavedPatch, SavedRegion, ToSavedRegion, add_zone, delete_patch,
-    free_patch_name, import_sample, list_patches, load_patch, name_from_stem, set_region,
+    ImportError, RangeEdge, SavedLoop, SavedPatch, SavedRegion, ToSavedRegion, add_zone,
+    delete_patch, free_patch_name, import_sample, list_patches, load_patch, name_from_stem,
+    remove_zone, rename_patch, set_region, set_zone_level, set_zone_range, set_zone_root,
 };
 use acid_app::wav;
 use acid_core::sampler::{Loop, Region, Tone};
@@ -1205,4 +1206,447 @@ fn reset_region_matches_the_import_for_a_capped_long_recording() {
         recomputed, zone.region,
         "RESET recomputes the region the import recorded, even past the ten-second cap"
     );
+}
+
+#[test]
+fn an_override_round_trips_through_the_document() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let low = a_wav_file(root.path(), "low.wav", 220.0);
+    let high = a_wav_file(root.path(), "high.wav", 880.0);
+    import_sample(&low, &patches, RATE, launch()).expect("a first import");
+    add_zone(&high, &patches, "LOW", RATE).expect("a second file");
+
+    let answered = set_zone_range(&patches, "LOW", 0, RangeEdge::High, Some(60), RATE)
+        .expect("an override writes");
+    assert_eq!(answered.zones[0].key_high, 60);
+    assert_eq!(answered.zones[1].key_low, 61);
+    assert_eq!(answered.zones[1].key_high, 127);
+
+    let folder = patches.join("LOW");
+    let document: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(folder.join("patch.json")).expect("the document"))
+            .expect("json");
+    assert_eq!(
+        document["zones"][0]
+            .get("key_high")
+            .and_then(|key| key.as_u64()),
+        Some(60),
+        "zone 0 carries the override: {document}"
+    );
+    assert!(
+        document["zones"][1].get("key_high").is_none(),
+        "an auto zone omits the field: {document}"
+    );
+    let loaded = load_patch(&patches, "LOW", RATE).expect("the document loads");
+    assert_eq!(loaded.patch.zones[0].key_high, 60);
+    assert_eq!(loaded.patch.zones[1].key_low, 61);
+}
+
+#[test]
+fn a_hand_edited_override_is_clamped_on_load() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let folder = patches.join("CROSSED");
+    std::fs::create_dir_all(&folder).expect("a patch folder");
+    a_wav_file(&folder, "low.wav", 220.0);
+    a_wav_file(&folder, "high.wav", 880.0);
+    let document = serde_json::json!({
+        "name": "CROSSED",
+        "zones": [
+            { "source": "low.wav", "root_hz": 220.0, "level": 1.0, "looped": false, "key_high": 127 },
+            { "source": "high.wav", "root_hz": 880.0, "level": 1.0, "looped": false, "key_high": 0 }
+        ],
+        "launch": Tone::LAUNCH
+    });
+    std::fs::write(
+        folder.join("patch.json"),
+        serde_json::to_vec(&document).expect("json"),
+    )
+    .expect("a hand-edited document");
+
+    let loaded = load_patch(&patches, "CROSSED", RATE).expect("a crossing override still loads");
+    let zones = &loaded.patch.zones;
+    assert_eq!(zones.len(), 2);
+    assert_eq!(zones[0].key_low, 0);
+    assert_eq!(zones[1].key_high, 127);
+    assert_eq!(
+        zones[1].key_low,
+        zones[0].key_high + 1,
+        "no gap and no overlap: {:?}",
+        zones
+            .iter()
+            .map(|zone| (zone.key_low, zone.key_high))
+            .collect::<Vec<_>>()
+    );
+    for zone in zones {
+        assert!(zone.key_low <= zone.key_high, "every zone keeps one key");
+    }
+    let mut voice = Voice::sample(
+        RATE,
+        zones[0].sample.clone(),
+        zones[0].root_hz,
+        zones[0].region,
+    );
+    voice.note_on(zones[0].root_hz, false);
+    voice.render(&mut vec![0.0f32; 128]);
+}
+
+#[test]
+fn set_zone_range_writes_the_document_and_answers_the_patch() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let low = a_wav_file(root.path(), "low.wav", 220.0);
+    let high = a_wav_file(root.path(), "high.wav", 880.0);
+    import_sample(&low, &patches, RATE, launch()).expect("a first import");
+    add_zone(&high, &patches, "LOW", RATE).expect("a second file");
+    let auto = load_patch(&patches, "LOW", RATE).expect("the auto map");
+    let auto_split = auto.patch.zones[0].key_high;
+    assert_eq!(auto.patch.zones[1].key_low, auto_split + 1);
+
+    let moved =
+        set_zone_range(&patches, "LOW", 0, RangeEdge::High, Some(60), RATE).expect("high override");
+    assert_eq!((moved.zones[0].key_low, moved.zones[0].key_high), (0, 60));
+    assert_eq!((moved.zones[1].key_low, moved.zones[1].key_high), (61, 127));
+
+    // Low on the second zone writes the previous pitch slot's high.
+    let low_moved =
+        set_zone_range(&patches, "LOW", 1, RangeEdge::Low, Some(50), RATE).expect("low override");
+    assert_eq!(low_moved.zones[0].key_high, 49);
+    assert_eq!(low_moved.zones[1].key_low, 50);
+
+    // AUTO on the high edge clears that edge back to the geometric split.
+    let high_auto =
+        set_zone_range(&patches, "LOW", 0, RangeEdge::High, None, RATE).expect("high auto");
+    assert_eq!(high_auto.zones[0].key_high, auto_split);
+    assert_eq!(high_auto.zones[1].key_low, auto_split + 1);
+
+    // AUTO on the low edge clears the previous slot's override.
+    set_zone_range(&patches, "LOW", 0, RangeEdge::High, Some(60), RATE).expect("high override");
+    let low_auto = set_zone_range(&patches, "LOW", 0, RangeEdge::Low, None, RATE)
+        .expect("low auto does nothing on the first slot");
+    assert_eq!(low_auto.zones[0].key_high, 60, "first low is fixed");
+    let cleared = set_zone_range(&patches, "LOW", 1, RangeEdge::Low, None, RATE)
+        .expect("low auto on the second slot");
+    assert_eq!(
+        cleared.zones[0].key_high, auto_split,
+        "AUTO Low on zone 1 clears the previous slot's override"
+    );
+}
+
+#[test]
+fn auto_clears_only_the_selected_edge() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let low = a_wav_file(root.path(), "tone.wav", 55.0);
+    let mid = a_wav_file(root.path(), "mid.wav", 220.0);
+    let high = a_wav_file(root.path(), "high.wav", 880.0);
+    import_sample(&low, &patches, RATE, launch()).expect("a first import");
+    add_zone(&mid, &patches, "TONE", RATE).expect("a second file");
+    add_zone(&high, &patches, "TONE", RATE).expect("a third file");
+    let auto = load_patch(&patches, "TONE", RATE).expect("the auto map");
+    assert_eq!(auto.patch.zones.len(), 3);
+
+    set_zone_range(&patches, "TONE", 0, RangeEdge::High, Some(40), RATE).expect("slot 0 high");
+    set_zone_range(&patches, "TONE", 1, RangeEdge::High, Some(60), RATE).expect("slot 1 high");
+    let both = load_patch(&patches, "TONE", RATE).expect("both overrides load");
+    assert_eq!(both.patch.zones[0].key_high, 40);
+    assert_eq!(both.patch.zones[1].key_high, 60);
+    assert_eq!(both.patch.zones[2].key_low, 61);
+
+    // AUTO Low on zone 1 clears slot 0's override only; slot 1's stays.
+    let cleared =
+        set_zone_range(&patches, "TONE", 1, RangeEdge::Low, None, RATE).expect("auto low");
+    assert_eq!(
+        cleared.zones[0].key_high, auto.patch.zones[0].key_high,
+        "slot 0 is back on the geometric split"
+    );
+    assert_eq!(cleared.zones[1].key_high, 60, "slot 1 keeps its override");
+    assert_eq!(cleared.zones[2].key_low, 61);
+}
+
+#[test]
+fn a_duplicate_root_slot_stores_one_override() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let first = a_wav_file(root.path(), "dup.wav", 440.0);
+    let second = a_wav_file(root.path(), "dup2.wav", 440.0);
+    let high = a_wav_file(root.path(), "high.wav", 880.0);
+    import_sample(&first, &patches, RATE, launch()).expect("a first import");
+    add_zone(&second, &patches, "DUP", RATE).expect("the same root again");
+    add_zone(&high, &patches, "DUP", RATE).expect("a higher root");
+
+    let answered = set_zone_range(&patches, "DUP", 1, RangeEdge::High, Some(60), RATE)
+        .expect("editing the second duplicate moves the slot");
+    assert_eq!(
+        (answered.zones[0].key_low, answered.zones[0].key_high),
+        (0, 60)
+    );
+    assert_eq!(
+        (answered.zones[1].key_low, answered.zones[1].key_high),
+        (0, 60),
+        "a duplicate root shares the one range"
+    );
+    assert_eq!(
+        (answered.zones[2].key_low, answered.zones[2].key_high),
+        (61, 127)
+    );
+
+    let document: serde_json::Value = serde_json::from_slice(
+        &std::fs::read(patches.join("DUP").join("patch.json")).expect("doc"),
+    )
+    .expect("json");
+    assert_eq!(
+        document["zones"][0]
+            .get("key_high")
+            .and_then(|key| key.as_u64()),
+        Some(60),
+        "the slot's first zone carries the one override: {document}"
+    );
+    assert!(document["zones"][1].get("key_high").is_none());
+    assert!(document["zones"][2].get("key_high").is_none());
+}
+
+#[test]
+fn set_zone_root_and_level_round_trip_through_the_document() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let low = a_wav_file(root.path(), "low.wav", 220.0);
+    let high = a_wav_file(root.path(), "high.wav", 880.0);
+    import_sample(&low, &patches, RATE, launch()).expect("a first import");
+    add_zone(&high, &patches, "LOW", RATE).expect("a second file");
+    let before = load_patch(&patches, "LOW", RATE).expect("the auto map");
+    let auto_split = before.patch.zones[0].key_high;
+
+    let rooted = set_zone_root(&patches, "LOW", 0, 330.0, RATE).expect("a root edit");
+    assert!((rooted.zones[0].root_hz - 330.0).abs() < 0.01);
+    assert_ne!(
+        rooted.zones[0].key_high, auto_split,
+        "a root edit re-lays an auto map"
+    );
+    let document: serde_json::Value = serde_json::from_slice(
+        &std::fs::read(patches.join("LOW").join("patch.json")).expect("the document"),
+    )
+    .expect("json");
+    assert!(
+        (document["zones"][0]["root_hz"].as_f64().expect("a number") - 330.0).abs() < 0.01,
+        "the document holds the new root: {document}"
+    );
+
+    let levelled = set_zone_level(&patches, "LOW", 0, 0.6, RATE).expect("a level edit");
+    assert!((levelled.zones[0].level - 0.6).abs() < 1e-6);
+    let loaded = load_patch(&patches, "LOW", RATE).expect("reload");
+    assert!((loaded.patch.zones[0].level - 0.6).abs() < 1e-6);
+    assert!((loaded.patch.zones[0].root_hz - 330.0).abs() < 0.01);
+
+    let topped = set_zone_level(&patches, "LOW", 0, 5.0, RATE).expect("a level above unity clamps");
+    assert_eq!(topped.zones[0].level, 1.0);
+    let floored = set_zone_level(&patches, "LOW", 0, -2.0, RATE).expect("a negative level clamps");
+    assert_eq!(floored.zones[0].level, 0.0);
+
+    for bad in [f32::NAN, f32::INFINITY, 0.0, -5.0] {
+        assert_eq!(
+            set_zone_root(&patches, "LOW", 0, bad, RATE).unwrap_err(),
+            ImportError::BadName,
+            "a root must be finite and positive, got {bad}"
+        );
+    }
+
+    // A root edit keeps the override the slot carries.
+    set_zone_range(&patches, "LOW", 0, RangeEdge::High, Some(60), RATE).expect("an override");
+    let rooted_again =
+        set_zone_root(&patches, "LOW", 0, 440.0, RATE).expect("a root edit with an override");
+    assert_eq!(rooted_again.zones[0].key_high, 60, "the override stays");
+    assert_eq!(rooted_again.zones[1].key_low, 61);
+}
+
+fn wav_files(folder: &Path) -> Vec<std::path::PathBuf> {
+    let mut found: Vec<_> = std::fs::read_dir(folder)
+        .expect("the folder reads")
+        .filter_map(|entry| entry.ok())
+        .map(|entry| entry.path())
+        .filter(|path| path.extension().is_some_and(|ext| ext == "wav"))
+        .collect();
+    found.sort();
+    found
+}
+
+#[test]
+fn remove_zone_drops_the_entry_leaves_the_wav_and_compiles_the_rest() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let low = a_wav_file(root.path(), "low.wav", 220.0);
+    let high = a_wav_file(root.path(), "high.wav", 880.0);
+    import_sample(&low, &patches, RATE, launch()).expect("a first import");
+    add_zone(&high, &patches, "LOW", RATE).expect("a second file");
+    let folder = patches.join("LOW");
+    let wavs = wav_files(&folder);
+    assert_eq!(wavs.len(), 2);
+
+    let answered = remove_zone(&patches, "LOW", 0, RATE).expect("remove the first zone");
+    assert_eq!(answered.zones.len(), 1);
+    assert!(
+        !answered.zones[0].sample.is_empty(),
+        "the remaining zone still compiles with its sample"
+    );
+    assert!((answered.zones[0].root_hz - 880.0).abs() < 20.0);
+    assert_eq!(
+        (answered.zones[0].key_low, answered.zones[0].key_high),
+        (0, 127)
+    );
+    assert_eq!(
+        wav_files(&folder),
+        wavs,
+        "the document entry goes and every WAV stays"
+    );
+    let document: SavedPatch =
+        serde_json::from_slice(&std::fs::read(folder.join("patch.json")).expect("the document"))
+            .expect("json");
+    assert_eq!(document.zones.len(), 1);
+    assert_eq!(document.zones[0].source, "high.wav");
+
+    let empty = remove_zone(&patches, "LOW", 0, RATE).expect("the last zone can go");
+    assert!(empty.zones.is_empty(), "a zero-zone patch is silent");
+    assert_eq!(list_patches(&patches), vec!["LOW".to_string()]);
+    assert_eq!(
+        wav_files(&folder),
+        wavs,
+        "even the last removal keeps the WAV"
+    );
+    let document: SavedPatch =
+        serde_json::from_slice(&std::fs::read(folder.join("patch.json")).expect("the document"))
+            .expect("json");
+    assert!(document.zones.is_empty());
+}
+
+#[test]
+fn remove_zone_refuses_a_zone_that_is_not_there() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let source = a_wav_file(root.path(), "low.wav", 220.0);
+    import_sample(&source, &patches, RATE, launch()).expect("an import");
+    let document_path = patches.join("LOW").join("patch.json");
+    let before = std::fs::read(&document_path).expect("the document");
+    assert_eq!(
+        remove_zone(&patches, "LOW", 1, RATE).unwrap_err(),
+        ImportError::Missing
+    );
+    assert_eq!(
+        std::fs::read(&document_path).expect("the document"),
+        before,
+        "a refused removal leaves the document untouched"
+    );
+}
+
+fn wav_names(folder: &Path) -> Vec<String> {
+    wav_files(folder)
+        .iter()
+        .map(|path| path.file_name().unwrap().to_string_lossy().into_owned())
+        .collect()
+}
+
+#[test]
+fn rename_moves_the_folder_and_keeps_the_document_agreeing() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let source = a_wav_file(root.path(), "piano.wav", 220.0);
+    import_sample(&source, &patches, RATE, launch()).expect("an import");
+    let wavs = wav_names(&patches.join("PIANO"));
+    assert_eq!(wavs.len(), 1);
+
+    let renamed = rename_patch(&patches, "PIANO", "Electric Piano", RATE).expect("a rename lands");
+    assert_eq!(renamed.name, "ELECTRIC PIANO");
+    assert_eq!(renamed.patch.name, "ELECTRIC PIANO");
+    assert_eq!(renamed.patch.zones.len(), 1);
+    assert!(
+        !renamed.patch.zones[0].sample.is_empty(),
+        "the renamed patch still carries its sample"
+    );
+    assert!(!patches.join("PIANO").exists(), "the old folder moved away");
+    let folder = patches.join("ELECTRIC PIANO");
+    assert!(folder.join("patch.json").is_file());
+    assert_eq!(wav_names(&folder), wavs, "the WAV moved with the folder");
+    assert_eq!(list_patches(&patches), vec!["ELECTRIC PIANO".to_string()]);
+    let document: SavedPatch =
+        serde_json::from_slice(&std::fs::read(folder.join("patch.json")).expect("the document"))
+            .expect("json");
+    assert_eq!(document.name, "ELECTRIC PIANO");
+    let loaded = load_patch(&patches, "ELECTRIC PIANO", RATE).expect("the renamed patch loads");
+    assert_eq!(loaded.patch.name, "ELECTRIC PIANO");
+    assert!(!loaded.patch.zones[0].sample.is_empty());
+    assert!(loaded.problems.is_empty(), "{:?}", loaded.problems);
+}
+
+#[test]
+fn rename_a_taken_name_lands_beside_with_the_suffix() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let piano = a_wav_file(root.path(), "piano.wav", 220.0);
+    let other = a_wav_file(root.path(), "other.wav", 880.0);
+    import_sample(&piano, &patches, RATE, launch()).expect("an import");
+    import_sample(&other, &patches, RATE, launch()).expect("a second import");
+
+    let renamed = rename_patch(&patches, "PIANO", "other", RATE).expect("a taken name lands");
+    assert_eq!(renamed.name, "OTHER (2)");
+    assert_eq!(renamed.patch.name, "OTHER (2)");
+    assert!(!patches.join("PIANO").exists());
+    assert!(patches.join("OTHER").join("patch.json").is_file());
+    let folder = patches.join("OTHER (2)");
+    assert!(folder.join("patch.json").is_file());
+    let document: SavedPatch =
+        serde_json::from_slice(&std::fs::read(folder.join("patch.json")).expect("the document"))
+            .expect("json");
+    assert_eq!(document.name, "OTHER (2)");
+    assert_eq!(
+        list_patches(&patches),
+        vec!["OTHER".to_string(), "OTHER (2)".to_string()]
+    );
+}
+
+#[test]
+fn rename_refuses_a_factory_or_invalid_name() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let source = a_wav_file(root.path(), "piano.wav", 220.0);
+    import_sample(&source, &patches, RATE, launch()).expect("an import");
+    for typed in ["SAMPLER INIT", "sampler init", "???", "   ", "!!"] {
+        assert_eq!(
+            rename_patch(&patches, "PIANO", typed, RATE).unwrap_err(),
+            ImportError::BadName,
+            "rename to {typed:?} must be refused"
+        );
+        assert!(
+            patches.join("PIANO").join("patch.json").is_file(),
+            "a refused rename leaves the old folder untouched"
+        );
+    }
+    assert_eq!(list_patches(&patches), vec!["PIANO".to_string()]);
+    assert_eq!(
+        rename_patch(&patches, "SAMPLER INIT", "MY PATCH", RATE).unwrap_err(),
+        ImportError::BadName,
+        "a factory patch cannot be renamed"
+    );
+}
+
+#[test]
+fn renaming_to_the_same_folded_name_is_a_no_op() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let source = a_wav_file(root.path(), "piano.wav", 220.0);
+    import_sample(&source, &patches, RATE, launch()).expect("an import");
+
+    let renamed = rename_patch(&patches, "PIANO", "piano", RATE).expect("a case fold is a no-op");
+    assert_eq!(renamed.name, "PIANO");
+    assert_eq!(renamed.patch.name, "PIANO");
+    assert!(
+        !patches.join("PIANO (2)").exists(),
+        "a no-op never suffixes a second folder"
+    );
+    assert!(patches.join("PIANO").join("patch.json").is_file());
+    let document: SavedPatch = serde_json::from_slice(
+        &std::fs::read(patches.join("PIANO").join("patch.json")).expect("the document"),
+    )
+    .expect("json");
+    assert_eq!(document.name, "PIANO");
+    assert_eq!(list_patches(&patches), vec!["PIANO".to_string()]);
 }

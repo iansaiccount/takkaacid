@@ -191,54 +191,97 @@ impl Patch {
 /// Two zones rooted on the same note share one range: a repeated root cannot split the map, so [`Patch::zone_for`] gives
 /// those keys to the first and the later duplicate is reachable only with the `ZONE` knob.
 pub fn lay_out(roots_hz: &[f32]) -> Vec<(u8, u8)> {
+    let none = vec![None; roots_hz.len()];
+    lay_out_with_overrides(roots_hz, &none)
+}
+
+/// The pitch slot of each root in `roots_hz`, in document order: roots that round to the same note share one slot, and
+/// the slots themselves are numbered in increasing pitch.
+///
+/// The same grouping [`lay_out`] uses, exposed so a range edit can find the slot a zone belongs to and its neighbour's
+/// slot without a second copy of the arithmetic.
+pub fn pitch_slots(roots_hz: &[f32]) -> Vec<usize> {
+    let distinct = distinct_pitches(roots_hz);
+    roots_hz
+        .iter()
+        .map(|root| {
+            distinct
+                .iter()
+                .position(|other| note_of(*other) == note_of(*root))
+                .expect("every root is one of the distinct pitches")
+        })
+        .collect()
+}
+
+/// The key ranges a set of roots lays out, one per root, with an optional `key_high` split override per zone (`None` is
+/// the auto map).
+///
+/// [`lay_out`] is the all-`None` case: a boundary between two pitch slots sits at the midpoint in pitch, the lowest slot
+/// starts at key 0 and the highest ends at key 127. An override moves one slot's upper boundary, clamped so every slot
+/// keeps at least one key and the map remains a partition of `0..=127`. Zones sharing a root share one slot and one
+/// range; the first `Some` override among that slot's zones in document order wins, and an override on the highest slot is
+/// ignored because the top of the keyboard is fixed.
+pub fn lay_out_with_overrides(roots_hz: &[f32], key_high: &[Option<u8>]) -> Vec<(u8, u8)> {
     const LOW: u8 = 0;
     const HIGH: u8 = 127;
     if roots_hz.is_empty() {
         return Vec::new();
     }
-    // The note a frequency sits nearest, which is also the clamping the map needs at both ends of the keyboard.
-    fn note_of(hz: f32) -> u8 {
-        crate::pitch::hz_to_midi(hz).round().clamp(0.0, 127.0) as u8
+    let distinct = distinct_pitches(roots_hz);
+    let slots = pitch_slots(roots_hz);
+    let count = distinct.len();
+    // The first Some in document order within each pitch slot; the slot owns the override, not the zone.
+    let mut overrides: Vec<Option<u8>> = vec![None; count];
+    for (index, slot) in slots.iter().enumerate() {
+        if overrides[*slot].is_none()
+            && let Some(Some(key)) = key_high.get(index)
+        {
+            overrides[*slot] = Some(*key);
+        }
     }
-    // The last key of the lower of two zones: the midpoint in pitch, floored, so the cut between two keys sits within
-    // half a semitone of it. Clamped below 127 because a boundary at the top would leave the upper zone no keys.
-    fn boundary_of(low_hz: f32, high_hz: f32) -> u8 {
-        let middle = (low_hz * high_hz).sqrt();
-        (crate::pitch::hz_to_midi(middle).floor() as i32).clamp(0, 126) as u8
+    let mut slot_ranges: Vec<(u8, u8)> = Vec::with_capacity(count);
+    let mut previous_high: i32 = -1;
+    for slot in 0..count {
+        let remaining = (count - 1 - slot) as i32;
+        let low = if slot == 0 {
+            LOW
+        } else {
+            (previous_high + 1) as u8
+        };
+        let high = if slot + 1 == count {
+            HIGH
+        } else {
+            let auto = boundary_of(distinct[slot], distinct[slot + 1]);
+            let wanted = i32::from(overrides[slot].unwrap_or(auto));
+            let minimum = previous_high + 1;
+            let maximum = i32::from(HIGH) - remaining;
+            wanted.clamp(minimum, maximum) as u8
+        };
+        slot_ranges.push((low, high));
+        previous_high = i32::from(high);
     }
+    slots.iter().map(|slot| slot_ranges[*slot]).collect()
+}
 
-    // Every distinct pitch in order, by frequency rather than by the note it rounds to: the boundary is a midpoint in
-    // pitch, so rounding the roots first would move it. Two roots that round to the same note are one pitch here.
+/// The note a frequency sits nearest, which is also the clamping the map needs at both ends of the keyboard.
+fn note_of(hz: f32) -> u8 {
+    crate::pitch::hz_to_midi(hz).round().clamp(0.0, 127.0) as u8
+}
+
+/// The last key of the lower of two zones: the midpoint in pitch, floored, so the cut between two keys sits within half a
+/// semitone of it. Clamped below 127 because a boundary at the top would leave the upper zone no keys.
+fn boundary_of(low_hz: f32, high_hz: f32) -> u8 {
+    let middle = (low_hz * high_hz).sqrt();
+    (crate::pitch::hz_to_midi(middle).floor() as i32).clamp(0, 126) as u8
+}
+
+/// Every distinct pitch in order, by frequency rather than by the note it rounds to: the boundary is a midpoint in pitch,
+/// so rounding the roots first would move it. Two roots that round to the same note are one pitch here.
+fn distinct_pitches(roots_hz: &[f32]) -> Vec<f32> {
     let mut distinct: Vec<f32> = roots_hz.to_vec();
     distinct.sort_by(f32::total_cmp);
     distinct.dedup_by(|a, b| note_of(*a) == note_of(*b));
-
-    // One boundary per pair of neighbours, at the midpoint in pitch.
-    let boundaries: Vec<u8> = distinct
-        .windows(2)
-        .map(|pair| boundary_of(pair[0], pair[1]))
-        .collect();
-
-    roots_hz
-        .iter()
-        .map(|root| {
-            let slot = distinct
-                .iter()
-                .position(|other| note_of(*other) == note_of(*root))
-                .expect("every root is one of the distinct pitches");
-            let low = if slot == 0 {
-                LOW
-            } else {
-                boundaries[slot - 1] + 1
-            };
-            let high = if slot + 1 == distinct.len() {
-                HIGH
-            } else {
-                boundaries[slot]
-            };
-            (low, high)
-        })
-        .collect()
+    distinct
 }
 
 /// What the machine is told at every block, and re-states into its voices and LFOs.

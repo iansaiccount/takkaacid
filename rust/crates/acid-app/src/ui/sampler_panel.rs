@@ -106,7 +106,7 @@ pub fn lfo_cell(area: Rect, lfo: usize, which: LfoControl) -> Rect {
     lfo_row_cells(area)[1 + lfo * LfoControl::ALL.len() + which.index()]
 }
 
-/// One of the trim card's four draggable handles.
+/// One of the edit card's four draggable handles.
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub enum Handle {
     Start,
@@ -179,7 +179,7 @@ impl Handle {
     }
 }
 
-/// One of the trim card's keys.
+/// One of the edit card's keys.
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub enum TrimKey {
     Minus,
@@ -234,27 +234,122 @@ impl TrimKey {
     }
 }
 
+/// The patch edit card's own state: which patch it edits, the zone list scroll, the rename field, the selected trim
+/// handle and preview, and the two delete armings.
+#[derive(Clone, Debug)]
+pub struct EditState {
+    /// The patch name this card was opened for. The card closes itself when the published patch no longer matches.
+    pub patch: String,
+    /// First visible row of the zone list window.
+    pub scroll: usize,
+    /// The rename field while it is being typed into; `None` shows the `EDIT <name>` title.
+    pub renaming: Option<String>,
+    /// Whether the rename field still needs the keyboard focus (requested on the frame it appears).
+    pub rename_focus: bool,
+    /// Which trim handle is selected.
+    pub handle: Handle,
+    /// The zone the trim preview belongs to.
+    pub zone: u8,
+    /// The region being shown while a trim gesture is in flight or before the published patch catches up.
+    pub preview: Option<Region>,
+    /// The sustain pair remembered across a `LOOP` off/on while the card is open.
+    pub last_loop: Option<Loop>,
+    /// The last sample rate the stream ran at, for the readout and period step.
+    pub rate: Option<f32>,
+    /// Whether `DELETE ZONE` has been pressed once.
+    pub delete_zone_armed: bool,
+    /// Whether `DELETE PATCH` has been pressed once.
+    pub delete_patch_armed: bool,
+}
+
+impl EditState {
+    /// A freshly opened edit card on `name`, with nothing armed and no preview.
+    pub fn open(name: &str) -> Self {
+        Self {
+            patch: name.to_string(),
+            scroll: 0,
+            renaming: None,
+            rename_focus: false,
+            handle: Handle::Start,
+            zone: 0,
+            preview: None,
+            last_loop: None,
+            rate: None,
+            delete_zone_armed: false,
+            delete_patch_armed: false,
+        }
+    }
+}
+
 /// How wide a handle's grab zone is, in design pixels, with a small floor at the smallest window.
 const HANDLE_GRAB: f32 = 8.0;
 
-/// The trim card's geometry: the card, its title, the wave, the readout line and the six keys.
-pub struct TrimLayout {
+/// Visible zone rows in the edit card's scroll window, at every window size the card fits.
+pub const ZONE_ROWS: usize = 3;
+
+/// How wide the edit card is, as a fraction of the panel's width, and its narrowest: wider than the patch card so a zone's
+/// range, readouts and steppers fit in one row at 0.65x.
+const EDIT_WIDTH: f32 = 0.62;
+const EDIT_MIN_WIDTH: f32 = 420.0;
+const CAPTION: f32 = 14.0;
+const STEP_GAP: f32 = 2.0;
+const STEP_KEY: f32 = 26.0;
+const AUTO_KEY: f32 = 48.0;
+
+/// The edit card's geometry: the card, title/rename row, zone window, zone/range/root/level keys, wave, readout and trim
+/// keys. One layout function, so the face and the fit tests read the same arithmetic.
+pub struct EditLayout {
     pub area: Rect,
+    /// The `EDIT  <name>` text rect, left of `RENAME`.
     pub title: Rect,
+    /// The `RENAME` key at the right of the title row.
+    pub rename: Rect,
+    /// The rename text field that replaces the title row while typing.
+    pub rename_field: Rect,
+    pub zone_window: Rect,
+    pub zone_caption: Rect,
+    pub add_zone: Rect,
+    pub delete_zone: Rect,
+    pub delete_patch: Rect,
+    pub low_value: Rect,
+    pub low_minus: Rect,
+    pub low_plus: Rect,
+    pub low_auto: Rect,
+    pub high_value: Rect,
+    pub high_minus: Rect,
+    pub high_plus: Rect,
+    pub high_auto: Rect,
+    pub root_value: Rect,
+    pub root_minus: Rect,
+    pub root_plus: Rect,
+    pub level_value: Rect,
+    pub level_minus: Rect,
+    pub level_plus: Rect,
     pub wave: Rect,
     pub readout: Rect,
+    zone_rows: [Rect; ZONE_ROWS],
     keys: [Rect; TrimKey::ALL.len()],
 }
 
-impl TrimLayout {
-    /// One key's rect.
+impl EditLayout {
+    /// One trim key's rect.
     pub fn key(&self, key: TrimKey) -> Rect {
         self.keys[key.index()]
     }
 
-    /// Every key's rect, in `TrimKey::ALL` order.
+    /// Every trim key's rect, in `TrimKey::ALL` order.
     pub fn key_rects(&self) -> impl Iterator<Item = Rect> + '_ {
         self.keys.iter().copied()
+    }
+
+    /// One visible zone-list row slot, if it exists.
+    pub fn zone_row(&self, slot: usize) -> Option<Rect> {
+        self.zone_rows.get(slot).copied()
+    }
+
+    /// Every visible zone-list row slot, in order.
+    pub fn zone_rows(&self) -> impl Iterator<Item = Rect> + '_ {
+        self.zone_rows.iter().copied()
     }
 
     /// The x coordinate in the wave for a sample position.
@@ -276,37 +371,165 @@ impl TrimLayout {
     }
 }
 
-/// Lay the trim card out inside `panel`: the sibling geometry of the patch card, with the wave between its title and its
-/// readout and six equal keys along the foot.
-pub fn trim_layout(panel: Rect, s: f32) -> TrimLayout {
-    let area = card_rect(panel, s);
+/// The edit card's rect inside `panel`: wider than the patch card so a zone's whole row fits at 0.65x.
+pub fn edit_rect(panel: Rect, s: f32) -> Rect {
+    let width = panel
+        .width()
+        .mul_add(EDIT_WIDTH, 0.0)
+        .max(EDIT_MIN_WIDTH * s);
+    let height = (panel.height() - 2.0 * MARGIN * s).min(MAX_HEIGHT * s);
+    Rect::from_center_size(panel.center(), egui::vec2(width, height))
+}
+
+/// Lay the edit card out inside `panel`: title row, fixed-height zone window, add/delete row, range row, root/level row,
+/// the remaining height for the wave (at least 190 design px at the card's tallest), readout and six trim keys.
+pub fn edit_layout(panel: Rect, s: f32) -> EditLayout {
+    let area = edit_rect(panel, s);
     let left = area.left() + PADDING * s;
     let right = area.right() - PADDING * s;
     let width = (right - left).max(1.0);
-    let top = area.top() + PADDING * s;
-    let title = Rect::from_min_size(egui::pos2(left, top), egui::vec2(width, TITLE * s));
-    let foot = area.bottom() - PADDING * s - ROW * s;
     let gap = GAP * s;
+    let row = ROW * s;
+    let top = area.top() + PADDING * s;
+    let title_h = TITLE * s;
+    let rename_w = (84.0 * s).min(width * 0.35).max(1.0);
+    let rename = Rect::from_min_size(
+        egui::pos2(right - rename_w, top),
+        egui::vec2(rename_w, title_h),
+    );
+    let title_w = (right - rename_w - gap - left).max(1.0);
+    let title = Rect::from_min_size(egui::pos2(left, top), egui::vec2(title_w, title_h));
+    let rename_field = Rect::from_min_size(egui::pos2(left, top), egui::vec2(width, title_h));
+    let mut y = top + title_h + gap;
+
+    let caption_h = CAPTION * s;
+    let caption_gap = 4.0 * s;
+    let rows_h = (ZONE_ROWS as f32) * row + ((ZONE_ROWS.saturating_sub(1)) as f32) * gap;
+    let zone_h = caption_h + caption_gap + rows_h;
+    let zone_window = Rect::from_min_size(egui::pos2(left, y), egui::vec2(width, zone_h));
+    let zone_caption = Rect::from_min_size(
+        egui::pos2(left + 4.0 * s, y + 2.0 * s),
+        egui::vec2((width - 8.0 * s).max(1.0), caption_h),
+    );
+    let rows_top = y + caption_h + caption_gap;
+    let zone_row_w = (width - 6.0 * s).max(1.0);
+    let zone_rows = std::array::from_fn(|slot| {
+        Rect::from_min_size(
+            egui::pos2(left + 3.0 * s, rows_top + slot as f32 * (ROW + GAP) * s),
+            egui::vec2(zone_row_w, row),
+        )
+    });
+    y += zone_h + gap;
+
+    let action_w = ((width - gap * 2.0) / 3.0).max(1.0);
+    let add_zone = Rect::from_min_size(egui::pos2(left, y), egui::vec2(action_w, row));
+    let delete_zone = Rect::from_min_size(
+        egui::pos2(left + action_w + gap, y),
+        egui::vec2(action_w, row),
+    );
+    let delete_patch = Rect::from_min_size(
+        egui::pos2(left + 2.0 * (action_w + gap), y),
+        egui::vec2(action_w, row),
+    );
+    y += row + gap;
+
+    let half_w = ((width - gap) / 2.0).max(1.0);
+    let step_w = STEP_KEY * s;
+    let auto_w = AUTO_KEY * s;
+    let inner = STEP_GAP * s;
+    let range_value_w = (half_w - (step_w * 2.0 + auto_w + inner * 3.0)).max(1.0);
+    let low_value = Rect::from_min_size(egui::pos2(left, y), egui::vec2(range_value_w, row));
+    let low_minus = Rect::from_min_size(
+        egui::pos2(low_value.right() + inner, y),
+        egui::vec2(step_w, row),
+    );
+    let low_plus = Rect::from_min_size(
+        egui::pos2(low_minus.right() + inner, y),
+        egui::vec2(step_w, row),
+    );
+    let low_auto = Rect::from_min_size(
+        egui::pos2(low_plus.right() + inner, y),
+        egui::vec2(auto_w, row),
+    );
+    let high_x = left + half_w + gap;
+    let high_value = Rect::from_min_size(egui::pos2(high_x, y), egui::vec2(range_value_w, row));
+    let high_minus = Rect::from_min_size(
+        egui::pos2(high_value.right() + inner, y),
+        egui::vec2(step_w, row),
+    );
+    let high_plus = Rect::from_min_size(
+        egui::pos2(high_minus.right() + inner, y),
+        egui::vec2(step_w, row),
+    );
+    let high_auto = Rect::from_min_size(
+        egui::pos2(high_plus.right() + inner, y),
+        egui::vec2(auto_w, row),
+    );
+    y += row + gap;
+
+    let level_value_w = (half_w - (step_w * 2.0 + inner * 2.0)).max(1.0);
+    let root_value = Rect::from_min_size(egui::pos2(left, y), egui::vec2(level_value_w, row));
+    let root_minus = Rect::from_min_size(
+        egui::pos2(root_value.right() + inner, y),
+        egui::vec2(step_w, row),
+    );
+    let root_plus = Rect::from_min_size(
+        egui::pos2(root_minus.right() + inner, y),
+        egui::vec2(step_w, row),
+    );
+    let level_value = Rect::from_min_size(egui::pos2(high_x, y), egui::vec2(level_value_w, row));
+    let level_minus = Rect::from_min_size(
+        egui::pos2(level_value.right() + inner, y),
+        egui::vec2(step_w, row),
+    );
+    let level_plus = Rect::from_min_size(
+        egui::pos2(level_minus.right() + inner, y),
+        egui::vec2(step_w, row),
+    );
+    y += row + gap;
+
+    let keys_y = area.bottom() - PADDING * s - row;
+    let readout_y = keys_y - gap - row;
+    let wave = Rect::from_min_max(
+        egui::pos2(left, y),
+        egui::pos2(right, (readout_y - gap).max(y + 1.0)),
+    );
+    let readout = Rect::from_min_size(egui::pos2(left, readout_y), egui::vec2(width, row));
     let count = TrimKey::ALL.len() as f32;
     let key_width = ((width - gap * (count - 1.0)) / count).max(1.0);
     let keys = std::array::from_fn(|slot| {
         Rect::from_min_size(
-            egui::pos2(left + slot as f32 * (key_width + gap), foot),
-            egui::vec2(key_width, ROW * s),
+            egui::pos2(left + slot as f32 * (key_width + gap), keys_y),
+            egui::vec2(key_width, row),
         )
     });
-    let readout = Rect::from_min_size(
-        egui::pos2(left, foot - gap - ROW * s),
-        egui::vec2(width, ROW * s),
-    );
-    let wave_top = top + TITLE * s + gap;
-    let wave_bottom = (readout.top() - gap).max(wave_top + 1.0);
-    let wave = Rect::from_min_max(egui::pos2(left, wave_top), egui::pos2(right, wave_bottom));
-    TrimLayout {
+    EditLayout {
         area,
         title,
+        rename,
+        rename_field,
+        zone_window,
+        zone_caption,
+        add_zone,
+        delete_zone,
+        delete_patch,
+        low_value,
+        low_minus,
+        low_plus,
+        low_auto,
+        high_value,
+        high_minus,
+        high_plus,
+        high_auto,
+        root_value,
+        root_minus,
+        root_plus,
+        level_value,
+        level_minus,
+        level_plus,
         wave,
         readout,
+        zone_rows,
         keys,
     }
 }
@@ -639,33 +862,54 @@ pub fn card_rect(panel: Rect, s: f32) -> Rect {
 pub enum Row {
     /// One of the sixteen the binary carries.
     Factory(&'static str),
-    /// One of the player's own, by name.
+    /// One of the player's own, by name, with a pencil at its right edge.
     Yours(String),
     /// Start a patch from a sample — the card's `NEW PATCH FROM A SAMPLE`.
     NewFromWav,
-    /// Add a file to the patch playing now — offered only when that patch is one of the player's.
-    AddZone,
-    /// Open the trim card for the patch playing now — likewise only for the player's own.
-    Trim,
 }
 
-/// What a click on the card asked for. The caller turns it into a `device::Request`: a patch needs a sample rate to
-/// compile and a folder to write, and the face has neither.
+/// What a click on the patch card asked for. The caller turns it into a `device::Request`.
 #[derive(Clone, Debug, PartialEq)]
 pub enum CardAnswer {
     Play(String),
     NewFromWav,
-    AddZone,
-    Delete(String),
-    OpenTrim,
-    Trim { zone: u8, region: Region },
+    /// The pencil on an owned row: adopt the patch and open its edit card.
+    Edit(String),
 }
 
-/// The visible rows, and the card's two foot keys.
+/// What a click on the edit card asked for. The caller maps each onto one `device::Request`.
+#[derive(Clone, Debug, PartialEq)]
+pub enum EditAnswer {
+    RenamePatch {
+        old: String,
+        typed: String,
+    },
+    AddZone,
+    RemoveZone(u8),
+    DeletePatch(String),
+    SetZoneRange {
+        zone: u8,
+        edge: patch_library::RangeEdge,
+        key: Option<u8>,
+    },
+    SetZoneRoot {
+        zone: u8,
+        root_hz: f32,
+    },
+    SetZoneLevel {
+        zone: u8,
+        level: f32,
+    },
+    Trim {
+        zone: u8,
+        region: Region,
+    },
+}
+
+/// The visible rows and the card's `CLOSE` key.
 pub struct CardRows {
     pub rows: Vec<Rect>,
     pub close: Rect,
-    pub delete: Rect,
 }
 
 impl CardRows {
@@ -674,13 +918,13 @@ impl CardRows {
         self.rows.len()
     }
 
-    /// Every rect the card draws, for a test that asks whether it fits: the rows and the two foot keys.
+    /// Every rect the card draws, for a test that asks whether it fits: the rows and the foot key.
     pub fn all(&self) -> impl Iterator<Item = Rect> + '_ {
-        self.rows.iter().copied().chain([self.delete, self.close])
+        self.rows.iter().copied().chain([self.close])
     }
 }
 
-/// Lay the card out: a window of rows, and `DELETE` and `CLOSE` under them.
+/// Lay the card out: a window of rows, and `CLOSE` under them.
 ///
 /// The count is the **window's** and not the list's: the list is the player's, the card is the panel's, and which rows are
 /// drawn is the card's scroll offset, which the caller owns.
@@ -698,27 +942,54 @@ pub fn card_rows(area: Rect, s: f32) -> CardRows {
             )
         })
         .collect();
-    let delete = Rect::from_min_size(egui::Pos2::new(left, foot), egui::vec2(90.0 * s, ROW * s));
     let close = Rect::from_min_size(
         egui::Pos2::new(area.right() - PADDING * s - 80.0 * s, foot),
         egui::vec2(80.0 * s, ROW * s),
     );
-    CardRows {
-        rows,
-        close,
-        delete,
-    }
+    CardRows { rows, close }
 }
 
-/// Paint the card and answer whatever a click meant. The caller turns an answer into a `device::Request`: a patch needs
-/// the sample rate to compile and a folder to write, and the face has neither.
+/// The pencil's hit rect at the right edge of an owned patch row.
+pub fn pencil_rect(row: Rect, s: f32) -> Rect {
+    let size = (row.height() * 0.62).max(6.0);
+    let inset = (6.0 * s).min(row.width() * 0.2);
+    Rect::from_center_size(
+        egui::pos2(row.right() - inset - size / 2.0, row.center().y),
+        egui::vec2(size, size),
+    )
+}
+
+/// A small pencil, drawn with egui shapes and never a glyph: a diagonal body, a triangular tip and an eraser cap.
+fn paint_pencil(painter: &egui::Painter, rect: Rect, s: f32, p: &theme::Palette) {
+    let a = egui::pos2(
+        rect.left() + rect.width() * 0.18,
+        rect.bottom() - rect.height() * 0.18,
+    );
+    let b = egui::pos2(
+        rect.right() - rect.width() * 0.28,
+        rect.top() + rect.height() * 0.28,
+    );
+    let direction = (b - a).normalized();
+    let side = egui::vec2(-direction.y, direction.x) * (rect.width() * 0.14);
+    let stroke = egui::Stroke::new((1.5 * s).max(1.0), p.silkscreen);
+    painter.add(eframe::egui::Shape::line_segment([a, b], stroke));
+    let tip = b + direction * (rect.width() * 0.22);
+    painter.add(eframe::egui::Shape::convex_polygon(
+        vec![b - side, b + side, tip],
+        p.silkscreen,
+        egui::Stroke::NONE,
+    ));
+    painter.add(eframe::egui::Shape::line_segment(
+        [a - side, a + side],
+        stroke,
+    ));
+}
+
+/// Paint the patch picker and answer whatever a click meant. The caller turns an answer into a `device::Request`.
 ///
-/// The list is built from `state.sampler_patches` — the names `main` read — plus the two doors and the sixteen the binary
-/// carries. Its length is the player's, so the card shows a **window** of it and the wheel moves that window.
-///
-/// The card closes on every answer — a row, `DELETE`, `CLOSE`, Escape (`dispatch` handles it) or a click outside — so
-/// nothing here has to be dismissed. The patch playing is lit, which is the whole of "this is the one": there is no tick,
-/// because a tick is a character from a font this panel does not ship.
+/// The list is your patches (each with a pencil), `NEW PATCH FROM A SAMPLE`, then the sixteen that ship. Its length is the
+/// player's, so the card shows a **window** of it and the wheel moves that window. A row click picks the patch; a pencil
+/// click asks `main` to adopt it and open the edit card.
 #[must_use]
 pub fn patch_card(
     ui: &mut Ui,
@@ -732,6 +1003,7 @@ pub fn patch_card(
     }
     let area = card_rect(panel, s);
     let rows = card_rows(area, s);
+    let p = &theme::BLACK;
     let shield = super::modal::shield(ui, ui.max_rect(), "sampler-patch-shield");
     {
         let painter = ui.painter();
@@ -741,7 +1013,7 @@ pub fn patch_card(
             egui::Align2::LEFT_TOP,
             "PATCH",
             theme::legend(13.0 * s),
-            theme::BLACK.silkscreen,
+            p.silkscreen,
         );
     }
     let current = patch_name(shared);
@@ -752,12 +1024,6 @@ pub fn patch_card(
         .map(Row::Yours)
         .collect();
     list.push(Row::NewFromWav);
-    // A factory patch is code, so there is nothing an import could add to it; the row only exists for the player's own.
-    let yours_playing = !current.is_empty() && !sampler_patches::ships(&current);
-    if yours_playing {
-        list.push(Row::AddZone);
-        list.push(Row::Trim);
-    }
     list.extend(
         sampler_patches::PATCHES
             .iter()
@@ -798,50 +1064,30 @@ pub fn patch_card(
                 "sampler-patch-new".to_string(),
                 false,
             ),
-            Row::AddZone => (
-                "ADD A ZONE".to_string(),
-                "sampler-patch-add".to_string(),
-                false,
-            ),
-            Row::Trim => ("TRIM".to_string(), "sampler-patch-trim".to_string(), false),
         };
         let key = transport::card_button(ui, &id, *rect, &label, lit);
-        let help = match row {
-            Row::Trim => tips::Control::SamplerTrim,
-            Row::Factory(_) | Row::Yours(_) | Row::NewFromWav | Row::AddZone => {
-                tips::Control::SamplerPatch
+        tips::hover_with(&key, state.tooltips, tips::Control::SamplerPatch, None);
+        let mut pencil_clicked = false;
+        if let Row::Yours(name) = row {
+            let pencil = pencil_rect(*rect, s);
+            paint_pencil(ui.painter(), pencil, s, p);
+            let response = ui.interact(
+                pencil,
+                ui.scope_id().with(format!("sampler-patch-edit-{name}")),
+                egui::Sense::click(),
+            );
+            tips::hover(&response, state.tooltips, tips::Control::SamplerEdit);
+            if response.clicked() {
+                pencil_clicked = true;
+                answer = Some(CardAnswer::Edit(name.clone()));
             }
-        };
-        tips::hover_with(&key, state.tooltips, help, None);
-        if key.clicked() {
+        }
+        if key.clicked() && !pencil_clicked {
             answer = Some(match row {
                 Row::Factory(name) => CardAnswer::Play((*name).to_string()),
                 Row::Yours(name) => CardAnswer::Play(name.clone()),
                 Row::NewFromWav => CardAnswer::NewFromWav,
-                Row::AddZone => CardAnswer::AddZone,
-                Row::Trim => CardAnswer::OpenTrim,
             });
-        }
-    }
-
-    // `DELETE` is the patch **playing**, and only when it is the player's own. A key per row would need a second column of
-    // geometry for a gesture nobody means to make twice; "delete the one I am hearing" is the question a player asks, and
-    // it takes two clicks, like `CLEAR`.
-    if yours_playing {
-        let key = transport::card_button(
-            ui,
-            "sampler-patch-delete",
-            rows.delete,
-            "DELETE",
-            state.sampler_delete_armed,
-        );
-        tips::hover_with(&key, state.tooltips, tips::Control::SamplerPatch, None);
-        if key.clicked() {
-            if state.sampler_delete_armed {
-                answer = Some(CardAnswer::Delete(current.clone()));
-            } else {
-                state.sampler_delete_armed = true;
-            }
         }
     }
 
@@ -849,12 +1095,10 @@ pub fn patch_card(
     tips::hover(&close, state.tooltips, tips::Control::CardClose);
     if close.clicked() || shield.clicked() {
         state.sampler_card = false;
-        state.sampler_delete_armed = false;
         return None;
     }
     if answer.is_some() {
         state.sampler_card = false;
-        state.sampler_delete_armed = false;
     }
     answer
 }
@@ -892,371 +1136,836 @@ fn nearest_rising(
     best
 }
 
-/// The trim card: the drawn wave, its four handles, the readout and the six keys. Answers a commit on a drag release or
-/// a key press, never per frame.
+/// The patch edit card: title/`RENAME`, the zone list window, the add/delete row, the zone controls, the wave/readout and
+/// the trim keys — one card and one layout for everything a patch of the player's owns.
 #[must_use]
-pub fn trim_card(
+pub fn edit_card(
     ui: &mut Ui,
     state: &mut PanelState,
     shared: &SharedState,
     panel: Rect,
     s: f32,
-) -> Option<CardAnswer> {
-    if !state.sampler_trim {
-        return None;
-    }
+) -> Option<EditAnswer> {
+    let open_name = state.sampler_edit.as_ref().map(|edit| edit.patch.clone())?;
     let Some(patch) = shared.patch() else {
-        state.close_trim_card();
+        state.close_edit_card();
         return None;
     };
-    if sampler_patches::ships(&patch.name) {
-        state.close_trim_card();
-        return None;
-    }
-    let count = patch.zones.len().max(1);
-    let zone_index = usize::from(shared.zone()).min(count.saturating_sub(1));
-    let Some(zone) = patch.zones.get(zone_index) else {
-        state.close_trim_card();
-        return None;
-    };
-    if usize::from(state.sampler_trim_zone) != zone_index {
-        state.sampler_trim_zone = zone_index as u8;
-        state.sampler_trim_preview = None;
-        state.sampler_trim_last_loop = None;
-    }
-    if state.sampler_trim_preview == Some(zone.region) {
-        state.sampler_trim_preview = None;
-    }
-    let len = zone.sample.len();
-    let base = state.sampler_trim_preview.unwrap_or(zone.region);
-    if !Handle::shown(base).any(|handle| handle.index() == state.sampler_trim_handle.index()) {
-        state.sampler_trim_handle = Handle::Start;
-    }
-    let rate = match shared.status() {
-        AudioStatus::Running { sample_rate, .. } => {
-            let rate = sample_rate as f32;
-            state.sampler_trim_rate = Some(rate);
-            rate
-        }
-        AudioStatus::Starting | AudioStatus::Failed { .. } => {
-            state.sampler_trim_rate.unwrap_or(48_000.0)
-        }
-    };
-    let layout = trim_layout(panel, s);
-    let p = &theme::BLACK;
-    let shield = super::modal::shield(ui, ui.max_rect(), "sampler-trim-shield");
-
+    if state.showing_kind() != crate::device::DeviceKind::Sampler
+        || patch.name != open_name
+        || sampler_patches::ships(&patch.name)
     {
-        let painter = ui.painter();
-        theme::raised_face(painter, layout.area, theme::CARD_CORNER, s);
-        let font = theme::legend(13.0 * s);
-        let prefix = "TRIM  ";
-        let suffix = format!("  ZONE {}/{}", zone_index + 1, count);
-        let measure = |line: &str| {
-            painter
-                .layout_no_wrap(line.to_string(), font.clone(), p.silkscreen)
-                .rect
-                .width()
-        };
-        let remaining = (layout.title.width() - measure(prefix) - measure(&suffix)).max(0.0);
-        let fitted = text::fit(painter, &patch.name, font.clone(), remaining);
-        painter.text(
-            egui::pos2(layout.title.left(), layout.title.center().y),
-            egui::Align2::LEFT_CENTER,
-            format!("{prefix}{fitted}{suffix}"),
-            font,
-            p.silkscreen,
-        );
+        state.close_edit_card();
+        return None;
     }
+    let layout = edit_layout(panel, s);
+    let p = &theme::BLACK;
+    let shield = super::modal::shield(ui, ui.max_rect(), "sampler-edit-shield");
+    let tooltips = state.tooltips;
+    let mut answer = None;
+    let mut close_requested = false;
+    let zone_count = patch.zones.len();
+    let selected = if zone_count == 0 {
+        None
+    } else {
+        Some(usize::from(shared.zone()).min(zone_count - 1))
+    };
+    {
+        let edit = state.sampler_edit.as_mut().expect("checked above");
+        if let Some(selected) = selected {
+            if usize::from(edit.zone) != selected {
+                edit.zone = selected as u8;
+                edit.preview = None;
+                edit.last_loop = None;
+                edit.delete_zone_armed = false;
+            }
+        } else {
+            edit.delete_zone_armed = false;
+        }
+        {
+            let painter = ui.painter();
+            theme::raised_face(painter, layout.area, theme::CARD_CORNER, s);
+        }
 
-    let visible: Vec<Handle> = Handle::shown(base).collect();
-    let grab_width = (HANDLE_GRAB * s).max(6.0);
-    let mut order = visible.clone();
-    order.sort_by_key(|handle| handle.index() == state.sampler_trim_handle.index());
-    let mut drag_answer = None;
-    for handle in order {
-        let x = layout.x_of(handle.value(base), len);
-        let grab = Rect::from_center_size(
-            egui::pos2(x, layout.wave.center().y),
-            egui::vec2(grab_width, layout.wave.height()),
-        );
-        let response = ui.interact(
-            grab,
-            egui::Id::unique(("trim-handle", handle.index())),
-            egui::Sense::click_and_drag(),
-        );
-        if response.drag_started() {
-            state.sampler_trim_handle = handle;
-        }
-        if (response.dragged() || response.drag_stopped())
-            && let Some(pointer) = response.interact_pointer_pos()
-        {
-            let value = layout.position_at(pointer.x, len);
-            let current = state.sampler_trim_preview.unwrap_or(base);
-            let next = handle.set(current, value).clamped(len);
-            state.sampler_trim_preview = Some(next);
-            state.sampler_trim_handle = handle;
-        }
-        if response.drag_stopped()
-            && let Some(region) = state.sampler_trim_preview
-        {
-            let region = region.clamped(len);
-            if region != zone.region {
-                drag_answer = Some(CardAnswer::Trim {
-                    zone: zone_index as u8,
-                    region,
+        if edit.renaming.is_some() {
+            {
+                let painter = ui.painter();
+                painter.rect_filled(layout.rename_field, 3.0 * s, p.well);
+                painter.rect_stroke(
+                    layout.rename_field,
+                    3.0 * s,
+                    p.silkscreen_stroke(s),
+                    egui::StrokeKind::Inside,
+                );
+            }
+            let field_id = ui.scope_id().with("sampler-edit-rename-field");
+            let field = ui.put(
+                layout.rename_field,
+                egui::TextEdit::singleline(edit.renaming.as_mut().expect("checked above"))
+                    .id(field_id)
+                    .hint_text("patch name")
+                    .frame(egui::Frame::NONE)
+                    .text_color(p.text)
+                    .align(egui::Align2::LEFT_CENTER)
+                    .font(theme::legend(12.0 * s))
+                    .margin(egui::Margin::symmetric(6, 2))
+                    .desired_width(layout.rename_field.width()),
+            );
+            if edit.rename_focus && !field.has_focus() {
+                field.request_focus();
+                edit.rename_focus = false;
+            }
+            let enter = ui.input(|input| input.key_pressed(eframe::egui::Key::Enter));
+            let escape = ui.input(|input| input.key_pressed(eframe::egui::Key::Escape));
+            if escape && (field.has_focus() || field.lost_focus()) {
+                edit.renaming = None;
+                edit.rename_focus = false;
+            } else if field.lost_focus() || (field.has_focus() && enter) {
+                let typed = edit.renaming.take().unwrap_or_default();
+                edit.rename_focus = false;
+                answer = Some(EditAnswer::RenamePatch {
+                    old: edit.patch.clone(),
+                    typed,
                 });
             }
-        }
-        if response.clicked() {
-            let mut candidates: Vec<Handle> = visible
-                .iter()
-                .copied()
-                .filter(|other| (layout.x_of(other.value(base), len) - x).abs() <= grab_width * 0.5)
-                .collect();
-            candidates.sort_by_key(|other| other.index());
-            if candidates.len() > 1 {
-                let at = candidates
-                    .iter()
-                    .position(|other| other.index() == state.sampler_trim_handle.index())
-                    .unwrap_or(0);
-                state.sampler_trim_handle = candidates[(at + 1) % candidates.len()];
-            } else {
-                state.sampler_trim_handle = handle;
-            }
-        }
-    }
-
-    let display = state.sampler_trim_preview.unwrap_or(zone.region);
-    {
-        let painter = ui.painter();
-        painter.rect_filled(layout.wave, 2.0 * s, p.well);
-        painter.rect_stroke(
-            layout.wave,
-            2.0 * s,
-            p.silkscreen_stroke(s),
-            egui::StrokeKind::Inside,
-        );
-        if len > 0 {
-            let columns = ((layout.wave.width() / s).round() as usize).max(1);
-            let half = (layout.wave.height() / 2.0 - 2.0 * s).max(0.0);
-            let middle = layout.wave.center().y;
-            let stroke = eframe::egui::Stroke::new(
-                (layout.wave.width() / columns as f32).max(1.0),
-                p.silkscreen,
-            );
-            for column in 0..columns {
-                let from = column * len / columns;
-                let to = ((column + 1) * len / columns).max(from + 1).min(len);
-                if from >= to {
-                    continue;
-                }
-                let mut low = f32::INFINITY;
-                let mut high = f32::NEG_INFINITY;
-                for value in &zone.sample[from..to] {
-                    low = low.min(*value);
-                    high = high.max(*value);
-                }
-                let x = layout.wave.left()
-                    + (column as f32 + 0.5) / columns as f32 * layout.wave.width();
-                let top = middle - high.clamp(-1.0, 1.0) * half;
-                let bottom = middle - low.clamp(-1.0, 1.0) * half;
-                painter.add(eframe::egui::Shape::line_segment(
-                    [egui::pos2(x, top), egui::pos2(x, bottom)],
-                    stroke,
-                ));
-            }
-        }
-        for handle in Handle::shown(display) {
-            let x = layout.x_of(handle.value(display), len);
-            let selected = handle.index() == state.sampler_trim_handle.index();
-            let colour = if selected {
-                p.led_accent
-            } else {
-                p.silkscreen_dim
-            };
-            let width = if selected { (2.0 * s).max(1.5) } else { 1.0 };
-            painter.add(eframe::egui::Shape::line_segment(
-                [
-                    egui::pos2(x, layout.wave.top()),
-                    egui::pos2(x, layout.wave.bottom()),
-                ],
-                eframe::egui::Stroke::new(width, colour),
-            ));
-        }
-
-        let font = theme::legend(10.0 * s);
-        let sustain_text = match display.sustain {
-            Some(sustain) => format!(
-                "sustain {:.3} - {:.3} s",
-                sustain.start / rate,
-                sustain.end / rate
-            ),
-            None => "sustain off".to_string(),
-        };
-        let selected = state.sampler_trim_handle.index();
-        let segments = [
-            (
-                format!("start {:.3} s", display.start / rate),
-                selected == Handle::Start.index(),
-            ),
-            (
-                format!("end {:.3} s", display.end / rate),
-                selected == Handle::End.index(),
-            ),
-            (
-                sustain_text,
-                selected == Handle::SustainStart.index() || selected == Handle::SustainEnd.index(),
-            ),
-        ];
-        let gap = 10.0 * s;
-        let mut x = layout.readout.left();
-        for (line, chosen) in segments {
-            let available = (layout.readout.right() - x).max(0.0);
-            if available <= 0.0 {
-                break;
-            }
-            let colour = if chosen { p.lit_ink } else { p.silkscreen_dim };
-            let galley = painter.layout_no_wrap(line.clone(), font.clone(), colour);
-            let galley = if galley.size().x > available {
-                let fitted = text::fit_with(&line, available, |candidate| {
+        } else {
+            {
+                let painter = ui.painter();
+                let font = theme::legend(13.0 * s);
+                let prefix = "EDIT  ";
+                let measure = |line: &str| {
                     painter
-                        .layout_no_wrap(candidate.to_string(), font.clone(), colour)
+                        .layout_no_wrap(line.to_string(), font.clone(), p.silkscreen)
                         .rect
                         .width()
-                });
-                painter.layout_no_wrap(fitted, font.clone(), colour)
-            } else {
-                galley
-            };
-            let width = galley.size().x;
-            let height = galley.size().y;
-            painter.galley(
-                egui::pos2(x, layout.readout.center().y - height / 2.0),
-                galley,
-                colour,
+                };
+                let remaining = (layout.title.width() - measure(prefix)).max(0.0);
+                let fitted = text::fit(painter, &edit.patch, font.clone(), remaining);
+                painter.text(
+                    egui::pos2(layout.title.left(), layout.title.center().y),
+                    egui::Align2::LEFT_CENTER,
+                    format!("{prefix}{fitted}"),
+                    font,
+                    p.silkscreen,
+                );
+            }
+            let rename =
+                transport::card_button(ui, "sampler-edit-rename", layout.rename, "RENAME", false);
+            tips::hover(&rename, tooltips, tips::Control::SamplerRename);
+            if rename.clicked() {
+                edit.renaming = Some(edit.patch.clone());
+                edit.rename_focus = true;
+            }
+        }
+
+        let max_scroll = zone_count.saturating_sub(ZONE_ROWS);
+        edit.scroll = edit.scroll.min(max_scroll);
+        if ui.rect_contains_pointer(layout.zone_window) {
+            let wheel = ui.input(|input| input.smooth_scroll_delta.y);
+            if wheel != 0.0 && max_scroll > 0 {
+                let step: isize = if wheel > 0.0 { -1 } else { 1 };
+                edit.scroll = (edit.scroll as isize + step).clamp(0, max_scroll as isize) as usize;
+            }
+        }
+        {
+            let painter = ui.painter();
+            painter.rect_filled(layout.zone_window, 2.0 * s, p.well);
+            painter.rect_stroke(
+                layout.zone_window,
+                2.0 * s,
+                p.silkscreen_stroke(s),
+                egui::StrokeKind::Inside,
             );
-            x += width + gap;
+            painter.text(
+                egui::pos2(layout.zone_caption.left(), layout.zone_caption.center().y),
+                egui::Align2::LEFT_CENTER,
+                "ZONES",
+                theme::legend(10.0 * s),
+                p.silkscreen_dim,
+            );
         }
-    }
-
-    let mut key_answer = None;
-    for key in TrimKey::ALL {
-        let lit = match key {
-            TrimKey::Loop => display.sustain.is_some(),
-            TrimKey::Minus | TrimKey::Plus | TrimKey::Snap | TrimKey::Reset | TrimKey::Close => {
-                false
-            }
-        };
-        let response = transport::card_button(
-            ui,
-            &format!("trim-key-{}", key.index()),
-            layout.key(key),
-            key.label(),
-            lit,
-        );
-        tips::hover(&response, state.tooltips, key.tip());
-        if !response.clicked() {
-            continue;
+        if zone_count == 0 {
+            let painter = ui.painter();
+            painter.text(
+                egui::pos2(
+                    layout.zone_window.center().x,
+                    layout.zone_window.center().y + layout.zone_caption.height() * 0.5,
+                ),
+                egui::Align2::CENTER_CENTER,
+                "NO ZONES",
+                theme::legend(10.0 * s),
+                p.silkscreen_dim,
+            );
         }
-        let period = rate / zone.root_hz.max(1.0);
-        let next = match key {
-            TrimKey::Minus | TrimKey::Plus => {
-                let delta = if key.index() == TrimKey::Minus.index() {
-                    -period
-                } else {
-                    period
-                };
-                let handle = state.sampler_trim_handle;
-                Some(
-                    handle
-                        .set(display, handle.value(display) + delta)
-                        .clamped(len),
-                )
-            }
-            TrimKey::Snap => {
-                let handle = state.sampler_trim_handle;
-                let bounds = match handle {
-                    Handle::Start => Some((0.0, display.end.next_down())),
-                    Handle::End => Some((display.start.next_up(), len as f32)),
-                    Handle::SustainStart => display
-                        .sustain
-                        .map(|sustain| (display.start, sustain.end.next_down())),
-                    Handle::SustainEnd => display
-                        .sustain
-                        .map(|sustain| (sustain.start.next_up(), display.end)),
-                };
-                bounds.and_then(|(low, high)| {
-                    nearest_rising(&zone.sample, handle.value(display), period, low, high)
-                        .map(|at| handle.set(display, at).clamped(len))
-                })
-            }
-            TrimKey::Loop => {
-                let next = if let Some(sustain) = display.sustain {
-                    state.sampler_trim_last_loop = Some(sustain);
-                    if state.sampler_trim_handle.index() == Handle::SustainStart.index()
-                        || state.sampler_trim_handle.index() == Handle::SustainEnd.index()
-                    {
-                        state.sampler_trim_handle = Handle::Start;
-                    }
-                    Region {
-                        sustain: None,
-                        ..display
-                    }
-                } else {
-                    let whole = Loop {
-                        start: display.start,
-                        end: display.end,
-                    };
-                    let pair = state
-                        .sampler_trim_last_loop
-                        .filter(|pair| {
-                            pair.start >= display.start
-                                && pair.end <= display.end
-                                && pair.start < pair.end
-                        })
-                        .unwrap_or(whole);
-                    if pair.start < pair.end {
-                        state.sampler_trim_last_loop = None;
-                        Region {
-                            sustain: Some(pair),
-                            ..display
-                        }
+        let first = edit.scroll;
+        for slot in 0..ZONE_ROWS {
+            let Some(rect) = layout.zone_row(slot) else {
+                break;
+            };
+            let Some((index, zone)) = patch.zones.iter().enumerate().skip(first).nth(slot) else {
+                break;
+            };
+            let is_selected = selected == Some(index);
+            {
+                let painter = ui.painter();
+                painter.rect_filled(
+                    rect,
+                    2.0 * s,
+                    if is_selected {
+                        p.panel_raised
                     } else {
-                        display
-                    }
-                };
-                Some(next.clamped(len))
+                        p.key_face
+                    },
+                );
+                painter.rect_stroke(
+                    rect,
+                    2.0 * s,
+                    p.silkscreen_stroke(s),
+                    egui::StrokeKind::Inside,
+                );
+                let label = format!(
+                    "ZONE {}  {} - {}  {} {:.0} Hz  {:.0}%",
+                    index + 1,
+                    key_name(zone.key_low),
+                    key_name(zone.key_high),
+                    crate::pitch::note_name(zone.root_hz),
+                    zone.root_hz,
+                    zone.level * 100.0
+                );
+                let font = theme::legend(10.0 * s);
+                let fitted = text::fit(
+                    painter,
+                    &label,
+                    font.clone(),
+                    (rect.width() - 8.0 * s).max(0.0),
+                );
+                painter.text(
+                    egui::pos2(rect.left() + 4.0 * s, rect.center().y),
+                    egui::Align2::LEFT_CENTER,
+                    fitted,
+                    font,
+                    if is_selected { p.lit_ink } else { p.silkscreen },
+                );
             }
-            TrimKey::Reset => {
-                let reset = if zone.sample.is_empty() {
-                    Region::whole(0)
-                } else {
-                    patch_library::imported_region(&zone.sample, rate, zone.root_hz).clamped(len)
-                };
-                state.sampler_trim_last_loop = reset.sustain;
-                Some(reset)
+            let response = ui.interact(
+                rect,
+                ui.scope_id().with(format!("sampler-edit-zone-{index}")),
+                egui::Sense::click(),
+            );
+            if response.clicked() {
+                shared.set_zone(index as u8);
+                edit.delete_zone_armed = false;
             }
-            TrimKey::Close => {
-                state.close_trim_card();
-                return None;
+        }
+
+        let add_zone = transport::card_button(
+            ui,
+            "sampler-edit-add-zone",
+            layout.add_zone,
+            "+ ADD A ZONE",
+            false,
+        );
+        tips::hover(&add_zone, tooltips, tips::Control::SamplerAddZone);
+        if add_zone.clicked() {
+            answer = Some(EditAnswer::AddZone);
+        }
+        let delete_zone = transport::card_button(
+            ui,
+            "sampler-edit-delete-zone",
+            layout.delete_zone,
+            "DELETE ZONE",
+            edit.delete_zone_armed,
+        );
+        tips::hover(&delete_zone, tooltips, tips::Control::SamplerDeleteZone);
+        if delete_zone.clicked()
+            && let Some(selected) = selected
+        {
+            if edit.delete_zone_armed {
+                edit.delete_zone_armed = false;
+                answer = Some(EditAnswer::RemoveZone(selected as u8));
+            } else {
+                edit.delete_zone_armed = true;
             }
-        };
-        if let Some(next) = next {
-            let next = next.clamped(len);
-            if next != display {
-                state.sampler_trim_preview = Some(next);
-                key_answer = Some(CardAnswer::Trim {
-                    zone: zone_index as u8,
-                    region: next,
+        }
+
+        let delete_patch = transport::card_button(
+            ui,
+            "sampler-edit-delete-patch",
+            layout.delete_patch,
+            "DELETE PATCH",
+            edit.delete_patch_armed,
+        );
+        tips::hover(&delete_patch, tooltips, tips::Control::SamplerDeletePatch);
+        if delete_patch.clicked() {
+            if edit.delete_patch_armed {
+                edit.delete_patch_armed = false;
+                answer = Some(EditAnswer::DeletePatch(open_name.clone()));
+                close_requested = true;
+            } else {
+                edit.delete_patch_armed = true;
+            }
+        }
+
+        if let Some(selected) = selected {
+            let zone = &patch.zones[selected];
+            let zone_u8 = selected as u8;
+            paint_edit_value(
+                ui,
+                layout.low_value,
+                &format!("RANGE low {}", key_name(zone.key_low)),
+                s,
+                p,
+            );
+            paint_edit_value(
+                ui,
+                layout.high_value,
+                &format!("high {}", key_name(zone.key_high)),
+                s,
+                p,
+            );
+            let low_fixed = zone.key_low == 0;
+            let high_fixed = zone.key_high == 127;
+            if edit_key(
+                ui,
+                "sampler-edit-low-minus",
+                layout.low_minus,
+                "-",
+                false,
+                tooltips,
+                tips::Control::RangeLowMinus,
+            ) && !low_fixed
+            {
+                answer = Some(EditAnswer::SetZoneRange {
+                    zone: zone_u8,
+                    edge: patch_library::RangeEdge::Low,
+                    key: Some(zone.key_low.saturating_sub(1)),
                 });
             }
+            if edit_key(
+                ui,
+                "sampler-edit-low-plus",
+                layout.low_plus,
+                "+",
+                false,
+                tooltips,
+                tips::Control::RangeLowPlus,
+            ) && !low_fixed
+            {
+                answer = Some(EditAnswer::SetZoneRange {
+                    zone: zone_u8,
+                    edge: patch_library::RangeEdge::Low,
+                    key: Some(zone.key_low.saturating_add(1).min(127)),
+                });
+            }
+            if edit_key(
+                ui,
+                "sampler-edit-low-auto",
+                layout.low_auto,
+                "AUTO",
+                false,
+                tooltips,
+                tips::Control::RangeLowAuto,
+            ) && !low_fixed
+            {
+                answer = Some(EditAnswer::SetZoneRange {
+                    zone: zone_u8,
+                    edge: patch_library::RangeEdge::Low,
+                    key: None,
+                });
+            }
+            if edit_key(
+                ui,
+                "sampler-edit-high-minus",
+                layout.high_minus,
+                "-",
+                false,
+                tooltips,
+                tips::Control::RangeHighMinus,
+            ) && !high_fixed
+            {
+                answer = Some(EditAnswer::SetZoneRange {
+                    zone: zone_u8,
+                    edge: patch_library::RangeEdge::High,
+                    key: Some(zone.key_high.saturating_sub(1)),
+                });
+            }
+            if edit_key(
+                ui,
+                "sampler-edit-high-plus",
+                layout.high_plus,
+                "+",
+                false,
+                tooltips,
+                tips::Control::RangeHighPlus,
+            ) && !high_fixed
+            {
+                answer = Some(EditAnswer::SetZoneRange {
+                    zone: zone_u8,
+                    edge: patch_library::RangeEdge::High,
+                    key: Some(zone.key_high.saturating_add(1).min(127)),
+                });
+            }
+            if edit_key(
+                ui,
+                "sampler-edit-high-auto",
+                layout.high_auto,
+                "AUTO",
+                false,
+                tooltips,
+                tips::Control::RangeHighAuto,
+            ) && !high_fixed
+            {
+                answer = Some(EditAnswer::SetZoneRange {
+                    zone: zone_u8,
+                    edge: patch_library::RangeEdge::High,
+                    key: None,
+                });
+            }
+
+            paint_edit_value(
+                ui,
+                layout.root_value,
+                &format!(
+                    "ROOT {} {:.0} Hz",
+                    crate::pitch::note_name(zone.root_hz),
+                    zone.root_hz
+                ),
+                s,
+                p,
+            );
+            if edit_key(
+                ui,
+                "sampler-edit-root-minus",
+                layout.root_minus,
+                "-",
+                false,
+                tooltips,
+                tips::Control::RootMinus,
+            ) {
+                answer = Some(EditAnswer::SetZoneRoot {
+                    zone: zone_u8,
+                    root_hz: zone.root_hz * 2f32.powf(-1.0 / 12.0),
+                });
+            }
+            if edit_key(
+                ui,
+                "sampler-edit-root-plus",
+                layout.root_plus,
+                "+",
+                false,
+                tooltips,
+                tips::Control::RootPlus,
+            ) {
+                answer = Some(EditAnswer::SetZoneRoot {
+                    zone: zone_u8,
+                    root_hz: zone.root_hz * 2f32.powf(1.0 / 12.0),
+                });
+            }
+
+            paint_edit_value(
+                ui,
+                layout.level_value,
+                &format!("LEVEL {:.0}%", zone.level * 100.0),
+                s,
+                p,
+            );
+            if edit_key(
+                ui,
+                "sampler-edit-level-minus",
+                layout.level_minus,
+                "-",
+                false,
+                tooltips,
+                tips::Control::LevelMinus,
+            ) {
+                let next = (zone.level - 0.05).clamp(0.0, 1.0);
+                if (next - zone.level).abs() > 1e-6 {
+                    answer = Some(EditAnswer::SetZoneLevel {
+                        zone: zone_u8,
+                        level: next,
+                    });
+                }
+            }
+            if edit_key(
+                ui,
+                "sampler-edit-level-plus",
+                layout.level_plus,
+                "+",
+                false,
+                tooltips,
+                tips::Control::LevelPlus,
+            ) {
+                let next = (zone.level + 0.05).clamp(0.0, 1.0);
+                if (next - zone.level).abs() > 1e-6 {
+                    answer = Some(EditAnswer::SetZoneLevel {
+                        zone: zone_u8,
+                        level: next,
+                    });
+                }
+            }
+        }
+
+        if let Some(selected) = selected {
+            let zone = &patch.zones[selected];
+            let zone_u8 = selected as u8;
+            if edit.preview == Some(zone.region) {
+                edit.preview = None;
+            }
+            let rate = match shared.status() {
+                AudioStatus::Running { sample_rate, .. } => {
+                    let rate = sample_rate as f32;
+                    edit.rate = Some(rate);
+                    rate
+                }
+                AudioStatus::Starting | AudioStatus::Failed { .. } => edit.rate.unwrap_or(48_000.0),
+            };
+            let len = zone.sample.len();
+            let base = edit.preview.unwrap_or(zone.region);
+            if !Handle::shown(base).any(|handle| handle.index() == edit.handle.index()) {
+                edit.handle = Handle::Start;
+            }
+            let visible: Vec<Handle> = Handle::shown(base).collect();
+            let grab_width = (HANDLE_GRAB * s).max(6.0);
+            let mut order = visible.clone();
+            order.sort_by_key(|handle| handle.index() == edit.handle.index());
+            for handle in order {
+                let x = layout.x_of(handle.value(base), len);
+                let grab = Rect::from_center_size(
+                    egui::pos2(x, layout.wave.center().y),
+                    egui::vec2(grab_width, layout.wave.height()),
+                );
+                let response = ui.interact(
+                    grab,
+                    egui::Id::unique(("trim-handle", handle.index())),
+                    egui::Sense::click_and_drag(),
+                );
+                if response.drag_started() {
+                    edit.handle = handle;
+                }
+                if (response.dragged() || response.drag_stopped())
+                    && let Some(pointer) = response.interact_pointer_pos()
+                {
+                    let value = layout.position_at(pointer.x, len);
+                    let current = edit.preview.unwrap_or(base);
+                    let next = handle.set(current, value).clamped(len);
+                    edit.preview = Some(next);
+                    edit.handle = handle;
+                }
+                if response.drag_stopped()
+                    && let Some(region) = edit.preview
+                {
+                    let region = region.clamped(len);
+                    if region != zone.region {
+                        answer = Some(EditAnswer::Trim {
+                            zone: zone_u8,
+                            region,
+                        });
+                    }
+                }
+                if response.clicked() {
+                    let mut candidates: Vec<Handle> = visible
+                        .iter()
+                        .copied()
+                        .filter(|other| {
+                            (layout.x_of(other.value(base), len) - x).abs() <= grab_width * 0.5
+                        })
+                        .collect();
+                    candidates.sort_by_key(|other| other.index());
+                    if candidates.len() > 1 {
+                        let at = candidates
+                            .iter()
+                            .position(|other| other.index() == edit.handle.index())
+                            .unwrap_or(0);
+                        edit.handle = candidates[(at + 1) % candidates.len()];
+                    } else {
+                        edit.handle = handle;
+                    }
+                }
+            }
+
+            let display = edit.preview.unwrap_or(zone.region);
+            {
+                let painter = ui.painter();
+                painter.rect_filled(layout.wave, 2.0 * s, p.well);
+                painter.rect_stroke(
+                    layout.wave,
+                    2.0 * s,
+                    p.silkscreen_stroke(s),
+                    egui::StrokeKind::Inside,
+                );
+                if len > 0 {
+                    let columns = ((layout.wave.width() / s).round() as usize).max(1);
+                    let half = (layout.wave.height() / 2.0 - 2.0 * s).max(0.0);
+                    let middle = layout.wave.center().y;
+                    let stroke = egui::Stroke::new(
+                        (layout.wave.width() / columns as f32).max(1.0),
+                        p.silkscreen,
+                    );
+                    for column in 0..columns {
+                        let from = column * len / columns;
+                        let to = ((column + 1) * len / columns).max(from + 1).min(len);
+                        if from >= to {
+                            continue;
+                        }
+                        let mut low = f32::INFINITY;
+                        let mut high = f32::NEG_INFINITY;
+                        for value in &zone.sample[from..to] {
+                            low = low.min(*value);
+                            high = high.max(*value);
+                        }
+                        let x = layout.wave.left()
+                            + (column as f32 + 0.5) / columns as f32 * layout.wave.width();
+                        let top = middle - high.clamp(-1.0, 1.0) * half;
+                        let bottom = middle - low.clamp(-1.0, 1.0) * half;
+                        painter.add(egui::Shape::line_segment(
+                            [egui::pos2(x, top), egui::pos2(x, bottom)],
+                            stroke,
+                        ));
+                    }
+                }
+                for handle in Handle::shown(display) {
+                    let x = layout.x_of(handle.value(display), len);
+                    let selected = handle.index() == edit.handle.index();
+                    let colour = if selected {
+                        p.led_accent
+                    } else {
+                        p.silkscreen_dim
+                    };
+                    let width = if selected { (2.0 * s).max(1.5) } else { 1.0 };
+                    painter.add(egui::Shape::line_segment(
+                        [
+                            egui::pos2(x, layout.wave.top()),
+                            egui::pos2(x, layout.wave.bottom()),
+                        ],
+                        egui::Stroke::new(width, colour),
+                    ));
+                }
+
+                let font = theme::legend(10.0 * s);
+                let sustain_text = match display.sustain {
+                    Some(sustain) => format!(
+                        "sustain {:.3} - {:.3} s",
+                        sustain.start / rate,
+                        sustain.end / rate
+                    ),
+                    None => "sustain off".to_string(),
+                };
+                let selected = edit.handle.index();
+                let segments = [
+                    (
+                        format!("start {:.3} s", display.start / rate),
+                        selected == Handle::Start.index(),
+                    ),
+                    (
+                        format!("end {:.3} s", display.end / rate),
+                        selected == Handle::End.index(),
+                    ),
+                    (
+                        sustain_text,
+                        selected == Handle::SustainStart.index()
+                            || selected == Handle::SustainEnd.index(),
+                    ),
+                ];
+                let gap = 10.0 * s;
+                let mut x = layout.readout.left();
+                for (line, chosen) in segments {
+                    let available = (layout.readout.right() - x).max(0.0);
+                    if available <= 0.0 {
+                        break;
+                    }
+                    let colour = if chosen { p.lit_ink } else { p.silkscreen_dim };
+                    let galley = painter.layout_no_wrap(line.clone(), font.clone(), colour);
+                    let galley = if galley.size().x > available {
+                        let fitted = text::fit_with(&line, available, |candidate| {
+                            painter
+                                .layout_no_wrap(candidate.to_string(), font.clone(), colour)
+                                .rect
+                                .width()
+                        });
+                        painter.layout_no_wrap(fitted, font.clone(), colour)
+                    } else {
+                        galley
+                    };
+                    let width = galley.size().x;
+                    let height = galley.size().y;
+                    painter.galley(
+                        egui::pos2(x, layout.readout.center().y - height / 2.0),
+                        galley,
+                        colour,
+                    );
+                    x += width + gap;
+                }
+            }
+
+            for key in TrimKey::ALL {
+                let lit = match key {
+                    TrimKey::Loop => display.sustain.is_some(),
+                    TrimKey::Minus
+                    | TrimKey::Plus
+                    | TrimKey::Snap
+                    | TrimKey::Reset
+                    | TrimKey::Close => false,
+                };
+                let response = transport::card_button(
+                    ui,
+                    &format!("trim-key-{}", key.index()),
+                    layout.key(key),
+                    key.label(),
+                    lit,
+                );
+                tips::hover(&response, tooltips, key.tip());
+                if !response.clicked() {
+                    continue;
+                }
+                let period = rate / zone.root_hz.max(1.0);
+                let next = match key {
+                    TrimKey::Minus | TrimKey::Plus => {
+                        let delta = if key.index() == TrimKey::Minus.index() {
+                            -period
+                        } else {
+                            period
+                        };
+                        let handle = edit.handle;
+                        Some(
+                            handle
+                                .set(display, handle.value(display) + delta)
+                                .clamped(len),
+                        )
+                    }
+                    TrimKey::Snap => {
+                        let handle = edit.handle;
+                        let bounds = match handle {
+                            Handle::Start => Some((0.0, display.end.next_down())),
+                            Handle::End => Some((display.start.next_up(), len as f32)),
+                            Handle::SustainStart => display
+                                .sustain
+                                .map(|sustain| (display.start, sustain.end.next_down())),
+                            Handle::SustainEnd => display
+                                .sustain
+                                .map(|sustain| (sustain.start.next_up(), display.end)),
+                        };
+                        bounds.and_then(|(low, high)| {
+                            nearest_rising(&zone.sample, handle.value(display), period, low, high)
+                                .map(|at| handle.set(display, at).clamped(len))
+                        })
+                    }
+                    TrimKey::Loop => {
+                        let next = if let Some(sustain) = display.sustain {
+                            edit.last_loop = Some(sustain);
+                            if edit.handle.index() == Handle::SustainStart.index()
+                                || edit.handle.index() == Handle::SustainEnd.index()
+                            {
+                                edit.handle = Handle::Start;
+                            }
+                            Region {
+                                sustain: None,
+                                ..display
+                            }
+                        } else {
+                            let whole = Loop {
+                                start: display.start,
+                                end: display.end,
+                            };
+                            let pair = edit
+                                .last_loop
+                                .filter(|pair| {
+                                    pair.start >= display.start
+                                        && pair.end <= display.end
+                                        && pair.start < pair.end
+                                })
+                                .unwrap_or(whole);
+                            if pair.start < pair.end {
+                                edit.last_loop = None;
+                                Region {
+                                    sustain: Some(pair),
+                                    ..display
+                                }
+                            } else {
+                                display
+                            }
+                        };
+                        Some(next.clamped(len))
+                    }
+                    TrimKey::Reset => {
+                        let reset = if zone.sample.is_empty() {
+                            Region::whole(0)
+                        } else {
+                            patch_library::imported_region(&zone.sample, rate, zone.root_hz)
+                                .clamped(len)
+                        };
+                        edit.last_loop = reset.sustain;
+                        Some(reset)
+                    }
+                    TrimKey::Close => {
+                        close_requested = true;
+                        None
+                    }
+                };
+                if let Some(next) = next {
+                    let next = next.clamped(len);
+                    if next != display {
+                        edit.preview = Some(next);
+                        answer = Some(EditAnswer::Trim {
+                            zone: zone_u8,
+                            region: next,
+                        });
+                    }
+                }
+            }
+        } else {
+            let close = transport::card_button(
+                ui,
+                "sampler-edit-close",
+                layout.key(TrimKey::Close),
+                "CLOSE",
+                false,
+            );
+            tips::hover(&close, tooltips, tips::Control::CardClose);
+            if close.clicked() {
+                close_requested = true;
+            }
         }
     }
-
     if shield.clicked() {
-        state.close_trim_card();
-        return None;
+        close_requested = true;
     }
-    drag_answer.or(key_answer)
+    if close_requested {
+        state.close_edit_card();
+        answer.as_ref()?;
+    }
+    answer
+}
+
+/// The nearest note name for a compiled MIDI key, the way the range readout spells it.
+fn key_name(midi: u8) -> String {
+    crate::pitch::note_name(acid_core::pitch::midi_to_hz(f32::from(midi)))
+}
+
+/// Paint one readout (range, root, level) left-aligned inside its cell, fitted to the cell.
+fn paint_edit_value(ui: &Ui, rect: Rect, text: &str, s: f32, p: &theme::Palette) {
+    let painter = ui.painter();
+    let font = theme::legend(9.5 * s);
+    let fitted = text::fit(painter, text, font.clone(), rect.width().max(0.0));
+    painter.text(
+        egui::pos2(rect.left(), rect.center().y),
+        egui::Align2::LEFT_CENTER,
+        fitted,
+        font,
+        p.silkscreen,
+    );
+}
+
+/// Draw one edit-card key with its hover help and answer whether it was clicked.
+fn edit_key(
+    ui: &mut Ui,
+    id: &str,
+    rect: Rect,
+    label: &str,
+    lit: bool,
+    tooltips: bool,
+    tip: tips::Control,
+) -> bool {
+    let response = transport::card_button(ui, id, rect, label, lit);
+    tips::hover(&response, tooltips, tip);
+    response.clicked()
 }

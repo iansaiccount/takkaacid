@@ -214,13 +214,28 @@ catalogue! {
     /// The sampler's own controls: its seventh tone knob, the door to its patch card, and the row of two LFOs. The six tone
     /// dials beside them borrow the 303's entries, because they are the same knobs on the same atomics.
     SamplerZone => Tip { title: "ZONE", what: "Which sample of the patch a key outside its map plays. Turning it walks the patch's zones so you can hear each one; it shapes nothing.", shortcut: None },
-    SamplerPatch => Tip { title: "PATCH", what: "The patch this machine plays. A click opens the card: your own patches first, then the sixteen that ship, and picking one loads its samples and its six launch positions. NEW PATCH FROM A SAMPLE adds a recording of yours, and a patch of your own can take another zone.", shortcut: None },
+    SamplerPatch => Tip { title: "PATCH", what: "The patch this machine plays. A click opens the card: your own patches first, then the sixteen that ship, and picking one loads its samples and its six launch positions. NEW PATCH FROM A SAMPLE adds a recording of yours; the pencil on a patch of your own opens its editor.", shortcut: None },
     SamplerLfoDest => Tip { title: "LFO DEST", what: "What this LFO moves: the pitch, the filter's cut-off, the level or the stereo position. A click takes the next one.", shortcut: None },
     SamplerLfoRate => Tip { title: "LFO RATE", what: "How fast this LFO moves: a slow drift at the bottom of the travel, a shimmer at the top. It runs free, so a note never restarts it.", shortcut: None },
     SamplerLfoShape => Tip { title: "LFO SHAPE", what: "The shape this LFO sweeps: sine, triangle, square or saw. A click takes the next one.", shortcut: None },
     SamplerLfoDepth => Tip { title: "LFO DEPTH", what: "How far this LFO moves its destination. Each destination has its own idea of all the way: an octave either side of the pitch, four octaves of cut-off, half the level or hard left to hard right.", shortcut: None },
-    /// The trim card: its row on the patch card and every key on it.
-    SamplerTrim => Tip { title: "TRIM", what: "Opens the trim card for the zone the ZONE knob names: move where the sound starts and ends and where a held note loops, on a drawn wave.", shortcut: None },
+    /// The edit card: the pencil on an owned patch row, its keys and the zone editor's doors.
+    SamplerEdit => Tip { title: "EDIT", what: "Opens the edit card for this patch of yours: rename it, edit its zones' root, level and key range, and trim the selected zone on its wave.", shortcut: None },
+    SamplerRename => Tip { title: "RENAME", what: "Types a new name for this patch. Enter or clicking away lands it; a taken name gets a (2) beside it and the folder and document move together.", shortcut: None },
+    SamplerAddZone => Tip { title: "ADD A ZONE", what: "Adds another recording to this patch as a new zone; the map re-lays from the roots and keeps any key split you set.", shortcut: None },
+    SamplerDeleteZone => Tip { title: "DELETE ZONE", what: "Removes the selected zone from the patch document. Takes two clicks, because a delete has no undo; the WAV stays in the folder.", shortcut: None },
+    SamplerDeletePatch => Tip { title: "DELETE PATCH", what: "Deletes this patch's folder and every file in it. Takes two clicks, because a delete has no undo.", shortcut: None },
+    /// The zone editor's range, root and level steppers and its two AUTO keys.
+    RangeLowMinus => Tip { title: "RANGE LOW -", what: "Moves the low edge of this zone's key range one key down; the previous zone shares the boundary. The first zone's low is fixed at key 0.", shortcut: None },
+    RangeLowPlus => Tip { title: "RANGE LOW +", what: "Moves the low edge of this zone's key range one key up; the previous zone shares the boundary. The first zone's low is fixed at key 0.", shortcut: None },
+    RangeLowAuto => Tip { title: "RANGE LOW AUTO", what: "Returns the low edge to the auto map's geometric split. The high edge's override stays where it is.", shortcut: None },
+    RangeHighMinus => Tip { title: "RANGE HIGH -", what: "Moves the high edge of this zone's key range one key down; the next zone shares the boundary. The last zone's high is fixed at key 127.", shortcut: None },
+    RangeHighPlus => Tip { title: "RANGE HIGH +", what: "Moves the high edge of this zone's key range one key up; the next zone shares the boundary. The last zone's high is fixed at key 127.", shortcut: None },
+    RangeHighAuto => Tip { title: "RANGE HIGH AUTO", what: "Returns the high edge to the auto map's geometric split. The low edge's override stays where it is.", shortcut: None },
+    RootMinus => Tip { title: "ROOT -", what: "Moves this zone's root down a semitone, keeping its measured cents; the map re-lays from the roots.", shortcut: None },
+    RootPlus => Tip { title: "ROOT +", what: "Moves this zone's root up a semitone, keeping its measured cents; the map re-lays from the roots.", shortcut: None },
+    LevelMinus => Tip { title: "LEVEL -", what: "Lowers this zone's level by five percent.", shortcut: None },
+    LevelPlus => Tip { title: "LEVEL +", what: "Raises this zone's level by five percent.", shortcut: None },
     TrimMinus => Tip { title: "TRIM -", what: "Moves the selected handle one period of the zone's own root backwards.", shortcut: None },
     TrimPlus => Tip { title: "TRIM +", what: "Moves the selected handle one period of the zone's own root forwards.", shortcut: None },
     TrimSnap => Tip { title: "SNAP", what: "Moves the selected handle to the nearest rising zero crossing within one period of the wave.", shortcut: None },

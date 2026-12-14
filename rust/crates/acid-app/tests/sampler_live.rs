@@ -604,55 +604,67 @@ fn the_new_patch_row_reads_from_a_sample() {
 
 /// `ADD A ZONE` is only drawn for a patch the player brought in: a factory patch is code, and nothing can be added to it.
 #[test]
-fn the_add_zone_row_appears_only_for_a_user_patch() {
+fn the_patch_card_has_no_trim_add_zone_or_delete_rows() {
     let ctx = Context::default();
-    // A user patch: the row is there.
     let shared = Arc::new(SharedState::for_kind(DeviceKind::Sampler));
     let mut panel = a_card_with(&shared, &["MY PIANO"]);
     let frame = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
     let text = painted_text(&frame);
     assert!(
-        text.iter().any(|line| line.contains("ADD A ZONE")),
-        "a patch of the player's can take another file: {text:?}"
+        text.iter()
+            .any(|line| line.contains("NEW PATCH FROM A SAMPLE")),
+        "the picker keeps its new-patch door: {text:?}"
     );
-
-    // A factory patch: it is not.
-    let shared = Arc::new(SharedState::for_kind(DeviceKind::Sampler));
-    let mut panel = a_card_with(&shared, &["MY PIANO"]);
-    shared.set_patch(acid_app::sampler_patches::first_patch(48_000.0));
-    let frame = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
-    let text = painted_text(&frame);
+    assert!(
+        !text.iter().any(|line| line.trim() == "TRIM"),
+        "the flat TRIM row is gone: {text:?}"
+    );
     assert!(
         !text.iter().any(|line| line.contains("ADD A ZONE")),
-        "a factory patch is code and takes no zone: {text:?}"
+        "ADD A ZONE moved into the edit card: {text:?}"
+    );
+    assert!(
+        !text.iter().any(|line| line.contains("DELETE")),
+        "DELETE moved into the edit card: {text:?}"
     );
 }
 
-/// `DELETE` takes two clicks, and the second one asks the rack to remove the patch that is playing.
+/// `DELETE PATCH` takes two clicks inside the edit card, and the second one asks the rack to remove the patch.
 #[test]
 fn deleting_a_patch_takes_two_clicks() {
     let shared = Arc::new(SharedState::for_kind(DeviceKind::Sampler));
     let mut panel = a_card_with(&shared, &["MY PIANO"]);
+    panel.sampler_card = false;
+    panel.open_edit_card("MY PIANO");
     let ctx = Context::default();
     drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
     let s = scale(screen());
-    let rows = sampler_panel::card_rows(sampler_panel::card_rect(layout(screen()).panel, s), s);
+    let edit = sampler_panel::edit_layout(layout(screen()).panel, s);
 
-    click(&ctx, &mut panel, &shared, rows.delete.center());
+    click(&ctx, &mut panel, &shared, edit.delete_patch.center());
     assert_eq!(
         panel.device_request, None,
         "the first click only arms the key"
     );
-    assert!(panel.sampler_delete_armed, "and the key says it is armed");
-    assert!(panel.sampler_card, "the card is still up to be answered");
+    assert!(
+        panel
+            .sampler_edit
+            .as_ref()
+            .is_some_and(|edit| edit.delete_patch_armed),
+        "and the key says it is armed"
+    );
+    assert!(panel.sampler_edit.is_some(), "the card is still up");
 
-    click(&ctx, &mut panel, &shared, rows.delete.center());
+    click(&ctx, &mut panel, &shared, edit.delete_patch.center());
     assert_eq!(
         panel.device_request,
         Some(Request::DeletePatch("MY PIANO".to_string())),
         "the second click asks for the delete"
     );
-    assert!(!panel.sampler_card, "and the card goes with its answer");
+    assert!(
+        panel.sampler_edit.is_none(),
+        "and the card goes with its answer"
+    );
 }
 
 /// Eight patches of the player's at the smallest window: the card is inside the panel and its rows do not overlap.
@@ -705,7 +717,7 @@ fn the_card_fits_the_smallest_window_with_your_patches() {
     }
 }
 
-/// One sampler playing a patch of the player's with one 2 s 220 Hz zone, its trim card open and the stream at 48 kHz.
+/// One sampler playing a patch of the player's with one 2 s 220 Hz zone, its edit card open and the stream at 48 kHz.
 fn a_trim_panel(name: &str) -> (PanelState, Arc<SharedState>) {
     let (mut panel, shared) = a_sampler();
     shared.set_status(AudioStatus::Running {
@@ -737,50 +749,250 @@ fn a_trim_panel(name: &str) -> (PanelState, Arc<SharedState>) {
         }],
         launch: acid_core::sampler::Tone::LAUNCH,
     }));
-    panel.sampler_trim = true;
-    panel.sampler_trim_handle = sampler_panel::Handle::Start;
-    panel.sampler_trim_zone = 0;
+    panel.open_edit_card(name);
     (panel, shared)
 }
 
-fn trim_layout() -> sampler_panel::TrimLayout {
+fn trim_layout() -> sampler_panel::EditLayout {
     let l = layout(screen());
-    sampler_panel::trim_layout(l.panel, scale(screen()))
+    sampler_panel::edit_layout(l.panel, scale(screen()))
 }
 
 #[test]
-fn the_patch_card_offers_trim_for_your_own_patch() {
-    let (mut panel, shared) = a_trim_panel("MY PIANO");
-    panel.sampler_trim = false;
-    panel.sampler_card = true;
+fn the_patch_card_offers_a_pencil_on_your_patches_and_not_factory_ones() {
     let ctx = Context::default();
-    let frame = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
-    let text = painted_text(&frame);
+    let shared = Arc::new(SharedState::for_kind(DeviceKind::Sampler));
+    let mut panel = a_card_with(&shared, &["MY PIANO"]);
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    let s = scale(screen());
+    let rows = sampler_panel::card_rows(sampler_panel::card_rect(layout(screen()).panel, s), s);
+    let yours = sampler_panel::pencil_rect(rows.rows[0], s);
+    let factory = sampler_panel::pencil_rect(rows.rows[2], s);
+
+    let words = hover(&ctx, &mut panel, &shared, screen(), yours.center());
+    let edit_help = acid_app::ui::tips::Control::SamplerEdit.tip();
     assert!(
-        text.iter().any(|line| line.trim() == "TRIM"),
-        "a patch of the player's offers TRIM: {text:?}"
+        words
+            .iter()
+            .any(|line| line.contains(edit_help.title) || line.contains(edit_help.what)),
+        "a patch of the player's has a pencil with EDIT help: {words:?}"
     );
-    let (rect, _) = painted_text_rects(&frame)
-        .into_iter()
-        .find(|(_, line)| line.trim() == "TRIM")
-        .expect("the TRIM row was painted");
-    click(&ctx, &mut panel, &shared, rect.center());
-    assert!(!panel.sampler_card, "the patch card closes on its answer");
-    assert!(panel.sampler_trim, "the TRIM row opens the trim card");
+    let factory_ctx = Context::default();
+    let words = hover(
+        &factory_ctx,
+        &mut panel,
+        &shared,
+        screen(),
+        factory.center(),
+    );
+    assert!(
+        !words
+            .iter()
+            .any(|line| line.contains(edit_help.title) || line.contains(edit_help.what)),
+        "a factory patch is code and has no pencil: {words:?}"
+    );
 }
 
 #[test]
-fn a_factory_patch_has_no_trim_row() {
-    let (mut panel, shared) = a_sampler();
-    shared.set_patch(acid_app::sampler_patches::first_patch(48_000.0));
-    panel.sampler_card = true;
-    panel.sampler_patches = vec!["MY PIANO".to_string()];
+fn clicking_the_pencil_picks_the_patch_and_opens_the_edit_card() {
     let ctx = Context::default();
+    let shared = Arc::new(SharedState::for_kind(DeviceKind::Sampler));
+    let mut panel = a_card_with(&shared, &["MY PIANO"]);
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    let s = scale(screen());
+    let rows = sampler_panel::card_rows(sampler_panel::card_rect(layout(screen()).panel, s), s);
+
+    // Row click is still a pick.
+    click(&ctx, &mut panel, &shared, rows.rows[0].center());
+    assert_eq!(
+        panel.device_request,
+        Some(Request::SetPatch("MY PIANO".to_string()))
+    );
+    assert!(!panel.sampler_card);
+
+    // Pencil click asks main to adopt the patch and open its edit card.
+    panel.device_request = None;
+    panel.sampler_card = true;
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    click(
+        &ctx,
+        &mut panel,
+        &shared,
+        sampler_panel::pencil_rect(rows.rows[0], s).center(),
+    );
+    assert_eq!(
+        panel.device_request,
+        Some(Request::EditPatch("MY PIANO".to_string()))
+    );
+    assert!(!panel.sampler_card, "the patch card goes with its answer");
+
+    // A factory row has no pencil: clicking its right edge is the row's own pick.
+    panel.device_request = None;
+    panel.sampler_card = true;
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    click(
+        &ctx,
+        &mut panel,
+        &shared,
+        sampler_panel::pencil_rect(rows.rows[2], s).center(),
+    );
+    assert_eq!(
+        panel.device_request,
+        Some(Request::SetPatch(
+            acid_app::sampler_patches::first_name().to_string()
+        ))
+    );
+
+    // The flow main runs after EditPatch: adopt already happened, and the card opens on that name.
+    panel.device_request = None;
+    panel.open_edit_card("MY PIANO");
     let frame = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
     let text = painted_text(&frame);
     assert!(
-        !text.iter().any(|line| line.trim() == "TRIM"),
-        "a factory patch is code and has no trim door: {text:?}"
+        text.iter()
+            .any(|line| line.contains("EDIT") && line.contains("MY PIANO")),
+        "the edit card names what it edits: {text:?}"
+    );
+    assert!(
+        text.iter().any(|line| line.trim() == "RENAME"),
+        "the title row offers RENAME: {text:?}"
+    );
+}
+
+#[test]
+fn the_edit_card_closes_if_the_published_patch_changes() {
+    let shared = Arc::new(SharedState::for_kind(DeviceKind::Sampler));
+    let mut panel = a_card_with(&shared, &["MY PIANO"]);
+    panel.sampler_card = false;
+    let ctx = Context::default();
+    panel.open_edit_card("MY PIANO");
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    assert!(panel.sampler_edit.is_some());
+
+    shared.set_patch(Arc::new(acid_core::sampler::Patch {
+        name: "OTHER".to_string(),
+        zones: Vec::new(),
+        launch: acid_core::sampler::Tone::LAUNCH,
+    }));
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    assert!(
+        panel.sampler_edit.is_none(),
+        "a published patch that no longer matches the open name closes the card"
+    );
+
+    shared.set_patch(Arc::new(acid_core::sampler::Patch {
+        name: "MY PIANO".to_string(),
+        zones: Vec::new(),
+        launch: acid_core::sampler::Tone::LAUNCH,
+    }));
+    panel.open_edit_card("MY PIANO");
+    panel.strip.cells[0].kind = DeviceKind::Acid;
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    assert!(
+        panel.sampler_edit.is_none(),
+        "a selected device that is not a sampler closes the card"
+    );
+}
+
+#[test]
+fn renaming_in_the_card_asks_for_the_new_name_once() {
+    let shared = Arc::new(SharedState::for_kind(DeviceKind::Sampler));
+    let mut panel = a_card_with(&shared, &["MY PIANO"]);
+    panel.sampler_card = false;
+    panel.open_edit_card("MY PIANO");
+    let ctx = Context::default();
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    let s = scale(screen());
+    let l = sampler_panel::edit_layout(layout(screen()).panel, s);
+    click(&ctx, &mut panel, &shared, l.rename.center());
+    assert_eq!(
+        panel
+            .sampler_edit
+            .as_ref()
+            .expect("the card stays up")
+            .renaming
+            .as_deref(),
+        Some("MY PIANO"),
+        "RENAME swaps the title row for the prefilled field"
+    );
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    click(&ctx, &mut panel, &shared, l.rename_field.center());
+    run_on(
+        &ctx,
+        &mut panel,
+        &shared,
+        vec![Event::Key {
+            key: eframe::egui::Key::End,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::default(),
+        }],
+    );
+    run_on(
+        &ctx,
+        &mut panel,
+        &shared,
+        vec![Event::Text(" 2".to_string())],
+    );
+    run_on(
+        &ctx,
+        &mut panel,
+        &shared,
+        vec![Event::Key {
+            key: eframe::egui::Key::Enter,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::default(),
+        }],
+    );
+    assert_eq!(
+        panel.device_request.take(),
+        Some(Request::RenamePatch {
+            old: "MY PIANO".to_string(),
+            typed: "MY PIANO 2".to_string(),
+        }),
+        "Enter asks once for the typed name"
+    );
+    assert!(
+        panel
+            .sampler_edit
+            .as_ref()
+            .expect("the card stays up")
+            .renaming
+            .is_none(),
+        "the field drops back to the title"
+    );
+    run_on(&ctx, &mut panel, &shared, vec![]);
+    assert_eq!(
+        panel.device_request, None,
+        "a committed rename is not asked again a frame later"
+    );
+}
+
+#[test]
+fn escape_cancels_the_rename_field_before_closing_the_edit_card() {
+    let shared = Arc::new(SharedState::for_kind(DeviceKind::Sampler));
+    let mut panel = a_card_with(&shared, &["MY PIANO"]);
+    panel.sampler_card = false;
+    panel.open_edit_card("MY PIANO");
+    panel.sampler_edit.as_mut().expect("open").renaming = Some("X".to_string());
+    assert!(acid_app::ui::dispatch::escape(&mut panel, &shared));
+    assert!(panel.sampler_edit.is_some(), "the card stays up");
+    assert!(
+        panel
+            .sampler_edit
+            .as_ref()
+            .expect("open")
+            .renaming
+            .is_none(),
+        "Escape cancels the field first"
+    );
+    assert!(acid_app::ui::dispatch::escape(&mut panel, &shared));
+    assert!(
+        panel.sampler_edit.is_none(),
+        "the next Escape closes the card"
     );
 }
 
@@ -849,7 +1061,10 @@ fn the_period_keys_move_by_one_period() {
     drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
     let layout = trim_layout();
     let old = panel
-        .sampler_trim_preview
+        .sampler_edit
+        .as_ref()
+        .expect("open")
+        .preview
         .unwrap_or(shared.patch().expect("a patch").zones[0].region);
     click(
         &ctx,
@@ -906,7 +1121,7 @@ fn snap_moves_a_loop_handle_to_a_rising_crossing() {
     let handle_pos = Pos2::new(layout.x_of(parked, 96_000), layout.wave.center().y);
     click(&ctx, &mut panel, &shared, handle_pos);
     assert_eq!(
-        panel.sampler_trim_handle,
+        panel.sampler_edit.as_ref().expect("open").handle,
         sampler_panel::Handle::SustainStart,
         "a click selected the loop handle"
     );
@@ -1005,58 +1220,105 @@ fn dragging_commits_once_and_not_once_a_frame() {
 }
 
 #[test]
-fn the_trim_card_fits_the_smallest_window() {
+fn the_edit_card_fits_the_smallest_window() {
     let window = eframe::egui::Rect::from_min_size(
         eframe::egui::Pos2::ZERO,
         acid_app::ui::theme::DESIGN_SIZE * 0.65,
     );
     let l = layout(window);
     let s = scale(window);
-    let trim = sampler_panel::trim_layout(l.panel, s);
+    let edit = sampler_panel::edit_layout(l.panel, s);
     assert!(
-        l.panel.contains_rect(trim.area),
-        "the trim card fits the panel at 0.65x: {:?} in {:?}",
-        trim.area,
+        l.panel.contains_rect(edit.area),
+        "the edit card fits the panel at 0.65x: {:?} in {:?}",
+        edit.area,
         l.panel
     );
-    let mut seen = vec![trim.title, trim.wave, trim.readout];
-    for rect in trim.key_rects() {
-        seen.push(rect);
-    }
-    for rect in &seen {
+    let mut leaves = vec![
+        edit.title,
+        edit.rename,
+        edit.add_zone,
+        edit.delete_zone,
+        edit.delete_patch,
+        edit.low_value,
+        edit.low_minus,
+        edit.low_plus,
+        edit.low_auto,
+        edit.high_value,
+        edit.high_minus,
+        edit.high_plus,
+        edit.high_auto,
+        edit.root_value,
+        edit.root_minus,
+        edit.root_plus,
+        edit.level_value,
+        edit.level_minus,
+        edit.level_plus,
+        edit.wave,
+        edit.readout,
+    ];
+    leaves.extend(edit.zone_rows());
+    leaves.extend(edit.key_rects());
+    assert!(edit.zone_window.contains_rect(edit.zone_caption));
+    for row in edit.zone_rows() {
         assert!(
-            trim.area.contains_rect(*rect),
-            "a trim rect escapes the card: {rect:?}"
+            edit.zone_window.contains_rect(row),
+            "a zone row escapes the zone window: {row:?} in {:?}",
+            edit.zone_window
+        );
+    }
+    assert_eq!(edit.zone_rows().count(), sampler_panel::ZONE_ROWS);
+    for rect in &leaves {
+        assert!(
+            edit.area.contains_rect(*rect),
+            "an edit rect escapes the card at 0.65x: {rect:?} in {:?}",
+            edit.area
         );
         assert!(
             l.panel.contains_rect(*rect),
-            "a trim rect escapes the panel: {rect:?}"
+            "an edit rect escapes the panel at 0.65x: {rect:?}"
         );
     }
-    for a in 0..seen.len() {
-        for b in a + 1..seen.len() {
+    for a in 0..leaves.len() {
+        for b in a + 1..leaves.len() {
             assert!(
-                !seen[a].intersects(seen[b]),
-                "two trim rects overlap at 0.65x: {:?} over {:?}",
-                seen[a],
-                seen[b]
+                !leaves[a].intersects(leaves[b]),
+                "two edit rects overlap at 0.65x: {:?} over {:?}",
+                leaves[a],
+                leaves[b]
             );
         }
     }
+    assert!(
+        edit.wave.height() / s >= 120.0,
+        "the wave keeps a usable height at 0.65x: {} design px",
+        edit.wave.height() / s
+    );
 
-    let (mut panel, shared) = a_trim_panel("A REALLY LONG PATCH NAME THAT MUST BE CUT");
+    // Three zones under a long name: every painted text rect is inside the panel.
+    let zones = vec![
+        a_tone_zone(220.0, 0, 60, 1.0),
+        a_tone_zone(440.0, 61, 100, 0.8),
+        a_tone_zone(880.0, 101, 127, 0.5),
+    ];
+    let long_name = "A REALLY LONG PATCH NAME THAT MUST BE CUT";
+    let (mut panel, shared) = a_edit_panel(long_name, zones);
     let ctx = Context::default();
     let frame = run_frame(&ctx, window, &mut panel, &shared, vec![]);
     for (rect, text) in painted_text_rects(&frame) {
         assert!(
             l.panel.contains_rect(rect),
-            "the trim card paints {text:?} outside the panel at 0.65x: {rect:?}"
+            "the edit card paints {text:?} outside the panel at 0.65x: {rect:?}"
         );
     }
     let words = painted_text(&frame);
     assert!(
-        words.iter().any(|line| line.contains("TRIM")),
-        "the title is painted: {words:?}"
+        words.iter().any(|line| line.contains("RENAME")),
+        "RENAME is painted: {words:?}"
+    );
+    assert!(
+        words.iter().filter(|line| line.trim() == "AUTO").count() >= 2,
+        "both AUTO keys are painted: {words:?}"
     );
     for key in sampler_panel::TrimKey::ALL {
         assert!(
@@ -1065,6 +1327,26 @@ fn the_trim_card_fits_the_smallest_window() {
             key.label()
         );
     }
+    for caption in ["RANGE", "ROOT", "LEVEL"] {
+        assert!(
+            words.iter().any(|line| line.contains(caption)),
+            "{caption} is painted: {words:?}"
+        );
+    }
+
+    // Zero zones: the same card fits and still offers the add door.
+    let (mut panel, shared) = a_edit_panel(long_name, Vec::new());
+    let frame = run_frame(&ctx, window, &mut panel, &shared, vec![]);
+    for (rect, text) in painted_text_rects(&frame) {
+        assert!(
+            l.panel.contains_rect(rect),
+            "a zero-zone edit card paints {text:?} outside the panel at 0.65x: {rect:?}"
+        );
+    }
+    let words = painted_text(&frame);
+    assert!(words.iter().any(|line| line.contains("ADD A ZONE")));
+    assert!(words.iter().any(|line| line.contains("RENAME")));
+    assert!(words.iter().any(|line| line == "CLOSE"));
 }
 
 #[test]
@@ -1195,7 +1477,7 @@ fn snap_cannot_collapse_a_region_or_drop_its_loop() {
     drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
     let layout = trim_layout();
 
-    panel.sampler_trim_handle = sampler_panel::Handle::Start;
+    panel.sampler_edit.as_mut().expect("open").handle = sampler_panel::Handle::Start;
     click(
         &ctx,
         &mut panel,
@@ -1207,7 +1489,7 @@ fn snap_cannot_collapse_a_region_or_drop_its_loop() {
         "SNAP with only the opposite boundary crossing cannot collapse the region"
     );
 
-    panel.sampler_trim_handle = sampler_panel::Handle::SustainStart;
+    panel.sampler_edit.as_mut().expect("open").handle = sampler_panel::Handle::SustainStart;
     click(
         &ctx,
         &mut panel,
@@ -1275,7 +1557,7 @@ fn turning_the_loop_off_keeps_a_visible_selection() {
     let ctx = Context::default();
     drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
     let layout = trim_layout();
-    panel.sampler_trim_handle = sampler_panel::Handle::SustainStart;
+    panel.sampler_edit.as_mut().expect("open").handle = sampler_panel::Handle::SustainStart;
     click(
         &ctx,
         &mut panel,
@@ -1283,8 +1565,394 @@ fn turning_the_loop_off_keeps_a_visible_selection() {
         layout.key(sampler_panel::TrimKey::Loop).center(),
     );
     assert_eq!(
-        panel.sampler_trim_handle,
+        panel.sampler_edit.as_ref().expect("open").handle,
         sampler_panel::Handle::Start,
         "turning LOOP off moves the selection off a handle that is no longer shown"
     );
+}
+
+fn a_tone_zone(root_hz: f32, key_low: u8, key_high: u8, level: f32) -> acid_core::sampler::Zone {
+    let len = (48_000.0 * 0.25) as usize;
+    let sample: Arc<[f32]> = (0..len)
+        .map(|i| 0.5 * (core::f32::consts::TAU * root_hz * i as f32 / 48_000.0).sin())
+        .collect::<Vec<_>>()
+        .into();
+    acid_core::sampler::Zone {
+        sample,
+        root_hz,
+        key_low,
+        key_high,
+        level,
+        region: Region::whole(len),
+    }
+}
+
+/// A sampler playing one of the player's patches with the edit card open, at 48 kHz.
+fn a_edit_panel(
+    name: &str,
+    zones: Vec<acid_core::sampler::Zone>,
+) -> (PanelState, Arc<SharedState>) {
+    let (mut panel, shared) = a_sampler();
+    shared.set_status(AudioStatus::Running {
+        device: "test".to_string(),
+        sample_rate: 48_000,
+    });
+    shared.set_patch(Arc::new(acid_core::sampler::Patch {
+        name: name.to_string(),
+        zones,
+        launch: acid_core::sampler::Tone::LAUNCH,
+    }));
+    panel.sampler_patches = vec![name.to_string()];
+    panel.open_edit_card(name);
+    (panel, shared)
+}
+
+fn edit_layout() -> sampler_panel::EditLayout {
+    let l = layout(screen());
+    sampler_panel::edit_layout(l.panel, scale(screen()))
+}
+
+#[test]
+fn the_edit_card_lists_zones_and_selects_the_shared_zone() {
+    let zones = vec![
+        a_tone_zone(220.0, 0, 60, 1.0),
+        a_tone_zone(440.0, 61, 100, 0.8),
+        a_tone_zone(880.0, 101, 127, 0.5),
+    ];
+    let (mut panel, shared) = a_edit_panel("MY PIANO", zones);
+    let ctx = Context::default();
+    let frame = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    let text = painted_text(&frame);
+    let at = |needle: &str| {
+        text.iter()
+            .position(|line| line.contains(needle))
+            .unwrap_or_else(|| panic!("{needle:?} was not painted: {text:?}"))
+    };
+    let (one, two, three) = (at("ZONE 1"), at("ZONE 2"), at("ZONE 3"));
+    assert!(
+        one < two && two < three,
+        "the zone rows paint in document order: {one}, {two}, {three}"
+    );
+
+    let layout = edit_layout();
+    click(
+        &ctx,
+        &mut panel,
+        &shared,
+        layout.zone_row(1).expect("the second row fits").center(),
+    );
+    assert_eq!(
+        shared.zone(),
+        1,
+        "clicking the second zone row writes the shared ZONE atomic"
+    );
+    run_on(&ctx, &mut panel, &shared, vec![]);
+    assert_eq!(
+        panel.sampler_edit.as_ref().expect("open").zone,
+        1,
+        "the card follows the shared zone"
+    );
+}
+
+#[test]
+fn the_zone_list_scrolls_with_the_wheel() {
+    let zones: Vec<_> = (0..5)
+        .map(|index| {
+            let root = 220.0 * 2f32.powf((index * 5) as f32 / 12.0);
+            let low = index as u8 * 25;
+            a_tone_zone(root, low, (low + 24).min(127), 1.0)
+        })
+        .collect();
+    let (mut panel, shared) = a_edit_panel("MY PIANO", zones);
+    let ctx = Context::default();
+    let layout = edit_layout();
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    assert_eq!(panel.sampler_edit.as_ref().expect("open").scroll, 0);
+    wheel_at(&ctx, &mut panel, &shared, layout.zone_window.center(), -6.0);
+    assert_eq!(
+        panel.sampler_edit.as_ref().expect("open").scroll,
+        1,
+        "a wheel over the zone window scrolls the list one row"
+    );
+    let frame = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    let text = painted_text(&frame);
+    assert!(
+        text.iter().any(|line| line.contains("ZONE 4")),
+        "the scrolled window shows the fourth zone: {text:?}"
+    );
+    assert!(
+        !text.iter().any(|line| line.contains("ZONE 1")),
+        "the first row scrolled out of the window: {text:?}"
+    );
+    click(
+        &ctx,
+        &mut panel,
+        &shared,
+        layout.zone_row(0).expect("a row fits").center(),
+    );
+    assert_eq!(
+        shared.zone(),
+        1,
+        "the first visible row after one scroll is document zone 2"
+    );
+}
+
+#[test]
+fn editing_a_key_edge_asks_for_one_boundary_change() {
+    let zones = vec![
+        a_tone_zone(220.0, 0, 60, 1.0),
+        a_tone_zone(880.0, 61, 127, 1.0),
+    ];
+    let (mut panel, shared) = a_edit_panel("MY PIANO", zones);
+    let ctx = Context::default();
+    let layout = edit_layout();
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+
+    click(&ctx, &mut panel, &shared, layout.high_minus.center());
+    assert_eq!(
+        panel.device_request.take(),
+        Some(Request::SetZoneRange {
+            zone: 0,
+            edge: acid_app::patch_library::RangeEdge::High,
+            key: Some(59),
+        }),
+        "HIGH - lowers the slot's high boundary by one key"
+    );
+    run_on(&ctx, &mut panel, &shared, vec![]);
+    assert_eq!(
+        panel.device_request, None,
+        "one click asks for one boundary change, not one a frame"
+    );
+
+    click(&ctx, &mut panel, &shared, layout.high_auto.center());
+    assert_eq!(
+        panel.device_request.take(),
+        Some(Request::SetZoneRange {
+            zone: 0,
+            edge: acid_app::patch_library::RangeEdge::High,
+            key: None,
+        }),
+        "HIGH AUTO clears that edge's override"
+    );
+
+    // The first slot's low edge sits at the keyboard's fixed end.
+    click(&ctx, &mut panel, &shared, layout.low_plus.center());
+    assert_eq!(
+        panel.device_request, None,
+        "the first slot's low 0 cannot move"
+    );
+
+    // LOW on the second zone edits the previous pitch slot's high.
+    shared.set_zone(1);
+    run_on(&ctx, &mut panel, &shared, vec![]);
+    click(&ctx, &mut panel, &shared, layout.low_plus.center());
+    assert_eq!(
+        panel.device_request.take(),
+        Some(Request::SetZoneRange {
+            zone: 1,
+            edge: acid_app::patch_library::RangeEdge::Low,
+            key: Some(62),
+        }),
+        "LOW + asks for the new low edge, which moves the previous slot's high"
+    );
+    click(&ctx, &mut panel, &shared, layout.high_plus.center());
+    assert_eq!(
+        panel.device_request, None,
+        "the last slot's high 127 is fixed"
+    );
+}
+
+#[test]
+fn root_and_level_steppers_ask_for_one_edit_per_press() {
+    let zones = vec![a_tone_zone(220.0, 0, 127, 1.0)];
+    let (mut panel, shared) = a_edit_panel("MY PIANO", zones);
+    let ctx = Context::default();
+    let layout = edit_layout();
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+
+    click(&ctx, &mut panel, &shared, layout.root_plus.center());
+    let Some(Request::SetZoneRoot { zone, root_hz }) = panel.device_request.take() else {
+        panic!("ROOT + asks for a root edit");
+    };
+    assert_eq!(zone, 0);
+    let expected_up = 220.0 * 2f32.powf(1.0 / 12.0);
+    assert!(
+        (root_hz - expected_up).abs() < 0.01,
+        "ROOT + moves a semitone up: {root_hz} vs {expected_up}"
+    );
+    run_on(&ctx, &mut panel, &shared, vec![]);
+    assert_eq!(
+        panel.device_request, None,
+        "one press is one request, not one a frame"
+    );
+
+    click(&ctx, &mut panel, &shared, layout.root_minus.center());
+    let Some(Request::SetZoneRoot { root_hz, .. }) = panel.device_request.take() else {
+        panic!("ROOT - asks for a root edit");
+    };
+    let expected_down = 220.0 * 2f32.powf(-1.0 / 12.0);
+    assert!(
+        (root_hz - expected_down).abs() < 0.01,
+        "ROOT - moves a semitone down: {root_hz} vs {expected_down}"
+    );
+
+    click(&ctx, &mut panel, &shared, layout.level_minus.center());
+    let Some(Request::SetZoneLevel { zone, level }) = panel.device_request.take() else {
+        panic!("LEVEL - asks for a level edit");
+    };
+    assert_eq!(zone, 0);
+    assert!(
+        (level - 0.95).abs() < 1e-5,
+        "LEVEL - steps by 5% from 100%: {level}"
+    );
+}
+
+#[test]
+fn deleting_a_zone_takes_two_clicks_and_leaves_the_wav() {
+    let first = a_tone_zone(220.0, 0, 60, 1.0);
+    let second = a_tone_zone(880.0, 61, 127, 1.0);
+    let (mut panel, shared) = a_edit_panel("MY PIANO", vec![first.clone(), second.clone()]);
+    let ctx = Context::default();
+    let layout = edit_layout();
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+
+    click(&ctx, &mut panel, &shared, layout.delete_zone.center());
+    assert_eq!(
+        panel.device_request, None,
+        "the first click only arms DELETE ZONE"
+    );
+    assert!(
+        panel.sampler_edit.as_ref().expect("open").delete_zone_armed,
+        "the key says it is armed"
+    );
+    assert!(panel.sampler_edit.is_some(), "the card stays up");
+
+    click(&ctx, &mut panel, &shared, layout.delete_zone.center());
+    assert_eq!(
+        panel.device_request.take(),
+        Some(Request::RemoveZone { zone: 0 }),
+        "the second click removes the selected zone"
+    );
+    assert!(
+        panel.sampler_edit.is_some(),
+        "the card stays open on removal"
+    );
+
+    // The answer publishes the remaining zone; the card still offers the last removal.
+    shared.set_patch(Arc::new(acid_core::sampler::Patch {
+        name: "MY PIANO".to_string(),
+        zones: vec![second],
+        launch: acid_core::sampler::Tone::LAUNCH,
+    }));
+    run_on(&ctx, &mut panel, &shared, vec![]);
+    let frame = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    let text = painted_text(&frame);
+    assert!(text.iter().any(|line| line.contains("ZONE 1")), "{text:?}");
+    assert!(!text.iter().any(|line| line.contains("ZONE 2")), "{text:?}");
+
+    click(&ctx, &mut panel, &shared, layout.delete_zone.center());
+    assert_eq!(panel.device_request, None, "the last zone arms first");
+    click(&ctx, &mut panel, &shared, layout.delete_zone.center());
+    assert_eq!(
+        panel.device_request.take(),
+        Some(Request::RemoveZone { zone: 0 }),
+        "the last removal is not refused"
+    );
+
+    shared.set_patch(Arc::new(acid_core::sampler::Patch {
+        name: "MY PIANO".to_string(),
+        zones: Vec::new(),
+        launch: acid_core::sampler::Tone::LAUNCH,
+    }));
+    run_on(&ctx, &mut panel, &shared, vec![]);
+    assert!(
+        panel.sampler_edit.is_some(),
+        "a zero-zone patch keeps the card"
+    );
+    let frame = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    assert!(
+        painted_text(&frame)
+            .iter()
+            .any(|line| line.contains("ADD A ZONE")),
+        "a silent patch still has the add door"
+    );
+}
+
+#[test]
+fn the_edit_card_lists_a_zero_zone_patch_and_accepts_a_zone() {
+    let (mut panel, shared) = a_edit_panel("MY PIANO", Vec::new());
+    let ctx = Context::default();
+    let layout = edit_layout();
+    let frame = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    let text = painted_text(&frame);
+    assert!(
+        text.iter().any(|line| line.contains("ADD A ZONE")),
+        "a zero-zone patch still offers ADD A ZONE: {text:?}"
+    );
+    assert!(
+        !text.iter().any(|line| line.contains("ZONE 1")),
+        "there are no zone rows: {text:?}"
+    );
+    assert!(
+        !text.iter().any(|line| line.trim() == "RANGE"),
+        "RANGE is absent with no zone to edit: {text:?}"
+    );
+    assert!(
+        !text.iter().any(|line| line.contains("ROOT")),
+        "ROOT is absent with no zone to edit: {text:?}"
+    );
+    assert!(
+        !text.iter().any(|line| line.contains("LEVEL")),
+        "LEVEL is absent with no zone to edit: {text:?}"
+    );
+    assert!(
+        !text
+            .iter()
+            .any(|line| line == "SNAP" || line == "LOOP" || line == "RESET"),
+        "the trim keys are absent with no zone to edit: {text:?}"
+    );
+    click(&ctx, &mut panel, &shared, layout.add_zone.center());
+    assert_eq!(
+        panel.device_request.take(),
+        Some(Request::AddZoneToPatch),
+        "ADD A ZONE asks for the file door"
+    );
+    assert!(panel.sampler_edit.is_some(), "the edit card stays up");
+    click(&ctx, &mut panel, &shared, layout.delete_zone.center());
+    assert_eq!(
+        panel.device_request, None,
+        "DELETE ZONE does nothing with no zone to remove"
+    );
+}
+
+#[test]
+fn renaming_commits_when_the_field_loses_focus() {
+    let shared = Arc::new(SharedState::for_kind(DeviceKind::Sampler));
+    let mut panel = a_card_with(&shared, &["MY PIANO"]);
+    panel.sampler_card = false;
+    panel.open_edit_card("MY PIANO");
+    let ctx = Context::default();
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    let s = scale(screen());
+    let l = sampler_panel::edit_layout(layout(screen()).panel, s);
+    click(&ctx, &mut panel, &shared, l.rename.center());
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    click(&ctx, &mut panel, &shared, l.rename_field.center());
+    run_on(
+        &ctx,
+        &mut panel,
+        &shared,
+        vec![Event::Text(" 2".to_string())],
+    );
+    // Clicking outside the card takes the field's focus and closes the card; the typed name commits once.
+    click(&ctx, &mut panel, &shared, Pos2::new(4.0, 4.0));
+    assert_eq!(
+        panel.device_request.take(),
+        Some(Request::RenamePatch {
+            old: "MY PIANO".to_string(),
+            typed: "MY PIANO 2".to_string(),
+        }),
+        "losing focus commits the rename"
+    );
+    assert!(panel.sampler_edit.is_none(), "the card closes from outside");
 }
