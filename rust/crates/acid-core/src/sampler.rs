@@ -295,12 +295,27 @@ struct Settings {
     zone: u8,
 }
 
-/// Ten voices, the patch they play, and the two LFOs over them. The pool and the sound, without a clock.
+/// The token a sequence note carries: a monotonically issued number so a release can match only its own voice.
+pub type NoteId = u64;
+
+/// Why a voice sounds: the keyboard/MIDI key set, or a sequence note's token. Ownership decides what a release may
+/// close; it does not protect a voice from being stolen when the pool is full.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+enum Owner {
+    Key,
+    Seq(NoteId),
+}
+
+/// Ten voices, the patch they play, and the two LFOs over them. The pool and the sound, without a clock or a pattern
+/// player: [`Sampler`] and [`PolySampler`] both drive this same base.
 pub struct SamplerMachine {
     patch: Arc<Patch>,
     voices: [Voice; VOICES],
     /// The MIDI note each voice is playing, so a `note_off` finds its voice and a repeat takes it back.
     notes: [Option<u8>; VOICES],
+    /// Why each voice sounds: a keyboard key, or a sequence note's token.
+    owners: [Option<Owner>; VOICES],
+    next_note_id: NoteId,
     /// When each voice was struck: a full pool takes the lowest level, and the oldest when the levels tie.
     ages: [u64; VOICES],
     next_age: u64,
@@ -308,10 +323,6 @@ pub struct SamplerMachine {
     /// The rack's performance transpose, in semitones, on top of the TUNING knob. Not part of the patch, never saved.
     transpose: i32,
     settings: Settings,
-    /// The note the sequence struck, if any — the one `Performer::release` closes, so a stop does not cut the player's keys.
-    sequence_note: Option<u8>,
-    /// Whether the step just played asked to slide into the next, exactly as the 303's voice remembers it.
-    prev_slide: bool,
 }
 
 impl SamplerMachine {
@@ -330,13 +341,13 @@ impl SamplerMachine {
                 Voice::sample(sample_rate, Arc::clone(&empty), 440.0, Region::whole(0))
             }),
             notes: [None; VOICES],
+            owners: [None; VOICES],
+            next_note_id: 0,
             ages: [0; VOICES],
             next_age: 0,
             lfos: std::array::from_fn(|_| Lfo::new(sample_rate)),
             transpose: 0,
             settings,
-            sequence_note: None,
-            prev_slide: false,
         };
         machine.apply_settings();
         machine
@@ -394,27 +405,40 @@ impl SamplerMachine {
         zone.min(last)
     }
 
-    /// Play `midi` at `velocity` in `0.0..=1.0`. A key the map does not reach plays the `ZONE` knob's zone.
-    pub fn note_on(&mut self, midi: u8, velocity: f32) {
-        self.strike(midi, velocity, false);
+    /// The rack's performance transpose, in semitones: every note bends, and nothing is saved.
+    pub fn set_transpose(&mut self, semitones: i32) {
+        self.transpose = semitones.clamp(-12, 12);
+        self.apply_settings();
     }
 
-    /// Release `midi`: its voice starts its release and leaves the pool when the tail has run out.
+    /// Play `midi` at `velocity` in `0.0..=1.0` from the keyboard/MIDI key set. A key the map does not reach plays the
+    /// `ZONE` knob's zone.
+    pub fn note_on(&mut self, midi: u8, velocity: f32) {
+        self.start_voice(midi, velocity, false, Owner::Key);
+    }
+
+    /// Release `midi`: the newest keyboard voice holding it starts its release. A sequence voice on the same pitch is
+    /// untouched — only its own token can close it.
     pub fn note_off(&mut self, midi: u8) {
-        // The newest voice playing that note is the one a key was holding; an older one was stolen from the same key.
-        if let Some(index) = self.newest_playing(midi) {
+        if let Some(index) = self.newest_key_playing(midi) {
             self.voices[index].note_off();
             self.notes[index] = None;
+            self.owners[index] = None;
         }
     }
 
     /// Silence everything, releasing each voice rather than cutting it: a stop fades the tails out.
     pub fn note_off_all(&mut self) {
-        for (voice, note) in self.voices.iter_mut().zip(self.notes.iter_mut()) {
+        for ((voice, note), owner) in self
+            .voices
+            .iter_mut()
+            .zip(self.notes.iter_mut())
+            .zip(self.owners.iter_mut())
+        {
             voice.note_off();
             *note = None;
+            *owner = None;
         }
-        self.sequence_note = None;
     }
 
     /// How many voices are still sounding — what a face shows and what a test can see the pool by.
@@ -422,16 +446,61 @@ impl SamplerMachine {
         self.voices.iter().filter(|voice| voice.is_active()).count()
     }
 
-    /// Whether `midi` is sounding: a voice holds it, and has not yet run its release out.
+    /// Whether a keyboard key holds `midi`: a sequence note is not a keyboard key.
     pub fn is_held(&self, midi: u8) -> bool {
         self.voices
             .iter()
             .zip(self.notes.iter())
-            .any(|(voice, note)| *note == Some(midi) && voice.is_active())
+            .zip(self.owners.iter())
+            .any(|((voice, note), owner)| {
+                *note == Some(midi) && matches!(owner, Some(Owner::Key)) && voice.is_active()
+            })
     }
 
-    /// Strike `midi`, taking a voice for it, and return that voice's index.
-    fn strike(&mut self, midi: u8, velocity: f32, accent: bool) -> Option<usize> {
+    /// Strike `midi` for the sequence, taking a voice and returning its token. `None` when the patch has no zone to play.
+    pub fn strike(&mut self, midi: u8, velocity: f32, accent: bool) -> Option<NoteId> {
+        self.next_note_id = self.next_note_id.wrapping_add(1);
+        let id = self.next_note_id;
+        self.start_voice(midi, velocity, accent, Owner::Seq(id))?;
+        Some(id)
+    }
+
+    /// Release the sequence note `id`: its voice starts its release only if that token still holds it.
+    pub fn release_note(&mut self, id: NoteId) {
+        if let Some(index) = self.token_voice(id) {
+            self.voices[index].note_off();
+            self.notes[index] = None;
+            self.owners[index] = None;
+        }
+    }
+
+    /// Retune the voice of `id` without retriggering (the mono sampler's slide). False when the token no longer holds
+    /// a voice — the voice was stolen or already released.
+    pub fn glide_note(&mut self, id: NoteId, midi: u8) -> bool {
+        if let Some(index) = self.token_voice(id) {
+            self.notes[index] = Some(midi);
+            self.voices[index].glide_to(midi_to_hz(f32::from(midi)));
+            true
+        } else {
+            false
+        }
+    }
+
+    /// The voice holding sequence token `id`, if it is still active.
+    fn token_voice(&self, id: NoteId) -> Option<usize> {
+        (0..VOICES).find(|index| {
+            self.owners[*index] == Some(Owner::Seq(id)) && self.voices[*index].is_active()
+        })
+    }
+
+    /// Strike `midi`, taking a voice for it according to `owner`, and return that voice's index.
+    fn start_voice(
+        &mut self,
+        midi: u8,
+        velocity: f32,
+        accent: bool,
+        owner: Owner,
+    ) -> Option<usize> {
         // A key the map does not reach plays the `ZONE` knob's zone: a patch whose ranges leave a hole is not silent there, it
         // plays the sample a hand chose. What the voice needs is copied out first, so the borrow of the patch ends before the
         // pool does its own bookkeeping.
@@ -447,11 +516,15 @@ impl SamplerMachine {
                 zone.level,
             )
         };
-        let index = self.take_voice(midi);
+        let index = match owner {
+            Owner::Key => self.take_key_voice(midi),
+            Owner::Seq(_) => self.take_sequence_voice(),
+        };
         self.next_age += 1;
         let age = self.next_age;
         self.ages[index] = age;
         self.notes[index] = Some(midi);
+        self.owners[index] = Some(owner);
 
         let hz = midi_to_hz(f32::from(midi));
         let level = level.clamp(0.0, 1.0);
@@ -464,14 +537,34 @@ impl SamplerMachine {
         Some(index)
     }
 
-    /// Choose the voice a note takes: a free one, the one already playing that note, the quietest, then the oldest.
-    fn take_voice(&self, midi: u8) -> usize {
-        if let Some(index) = self.voices.iter().position(|voice| !voice.is_active()) {
+    /// Choose the voice a keyboard note takes: a free one, the newest keyboard voice already playing that note, the
+    /// quietest, then the oldest.
+    fn take_key_voice(&self, midi: u8) -> usize {
+        if let Some(index) = self.free_voice() {
             return index;
         }
-        if let Some(index) = self.newest_playing(midi) {
+        if let Some(index) = self.newest_key_playing(midi) {
             return index;
         }
+        self.quietest_or_oldest()
+    }
+
+    /// Choose the voice a sequence strike takes: a free one, the quietest, then the oldest. A sequence strike never
+    /// reuses a sounding same-pitch voice, so two overlapping notes on one pitch each get their own token.
+    fn take_sequence_voice(&self) -> usize {
+        if let Some(index) = self.free_voice() {
+            return index;
+        }
+        self.quietest_or_oldest()
+    }
+
+    /// The first idle voice in the pool.
+    fn free_voice(&self) -> Option<usize> {
+        self.voices.iter().position(|voice| !voice.is_active())
+    }
+
+    /// The quietest voice, the oldest when levels tie.
+    fn quietest_or_oldest(&self) -> usize {
         let mut chosen = 0;
         for index in 1..VOICES {
             let quieter = self.voices[index].level() < self.voices[chosen].level();
@@ -484,10 +577,14 @@ impl SamplerMachine {
         chosen
     }
 
-    /// The newest voice playing `midi`.
-    fn newest_playing(&self, midi: u8) -> Option<usize> {
+    /// The newest keyboard voice holding `midi`.
+    fn newest_key_playing(&self, midi: u8) -> Option<usize> {
         (0..VOICES)
-            .filter(|index| self.notes[*index] == Some(midi))
+            .filter(|index| {
+                self.notes[*index] == Some(midi)
+                    && matches!(self.owners[*index], Some(Owner::Key))
+                    && self.voices[*index].is_active()
+            })
             .max_by_key(|index| self.ages[*index])
     }
 
@@ -521,62 +618,20 @@ impl SamplerMachine {
         pan.clamp(-1.0, 1.0)
     }
 
-    /// Every MIDI note a voice is still holding — the set a reader compares a keyboard against, so a key let go releases
-    /// exactly its own note and nothing else.
-    ///
-    /// A released note is not here: `note_off` clears the slot when the release starts, so this is "holding", not "sounding".
+    /// Every MIDI note a keyboard key is still holding — the set a reader compares a keyboard against, so a key let go
+    /// releases exactly its own note and nothing else. A sequence note is not here.
     pub fn held(&self) -> impl Iterator<Item = u8> + '_ {
-        self.notes.iter().flatten().copied()
-    }
-}
-
-impl Performer for SamplerMachine {
-    /// A step is a note on this machine: a rest closes the sequence's note, a slide glides the one already sounding, and
-    /// anything else strikes a fresh voice. The player's own keys are untouched — the machine is polyphonic, and a step is
-    /// only one of the things playing it.
-    fn step(&mut self, at: usize, pattern: &Pattern) {
-        let step = &pattern.steps[at];
-        if !step.on || !step.audible() {
-            if let Some(note) = self.sequence_note.take() {
-                self.note_off(note);
-            }
-            // A rest cannot glide out of anything, and a rest keeps its flags, so a slide on one is not passed on.
-            self.prev_slide = false;
-            return;
-        }
-        let midi = step_midi(step.pitch, step.octave_offset).clamp(0, 127) as u8;
-
-        if self.prev_slide
-            && let Some(note) = self.sequence_note
-        {
-            // SLIDE: the same voice, retuned without retriggering — the tape bends rather than restarts.
-            if let Some(index) = self.newest_playing(note) {
-                self.notes[index] = Some(midi);
-                self.voices[index].glide_to(midi_to_hz(f32::from(midi)));
-                self.sequence_note = Some(midi);
-                self.prev_slide = step.slide;
-                return;
-            }
-        }
-
-        // A new note: the sequence's own previous note ends first, so a line is monophonic even on a polyphonic machine.
-        if let Some(note) = self.sequence_note.take() {
-            self.note_off(note);
-        }
-        let velocity = velocity_to_gain(step.velocity);
-        self.strike(midi, velocity, step.accent);
-        self.sequence_note = Some(midi);
-        self.prev_slide = step.slide;
+        self.owners
+            .iter()
+            .zip(self.notes.iter())
+            .filter_map(|(owner, note)| match (owner, note) {
+                (Some(Owner::Key), Some(midi)) => Some(*midi),
+                _ => None,
+            })
     }
 
-    /// The sequence's note ends. The player's held keys are not the clock's to close.
-    fn release(&mut self) {
-        if let Some(note) = self.sequence_note.take() {
-            self.note_off(note);
-        }
-    }
-
-    fn render(&mut self, out: &mut [f32]) {
+    /// Render the next `out.len()` samples from the pool and both LFOs, allocating nothing.
+    pub fn render(&mut self, out: &mut [f32]) {
         out.fill(0.0);
         for slot in out.iter_mut() {
             let mut values = [0.0f32; LFOS];
@@ -599,72 +654,169 @@ impl Performer for SamplerMachine {
             *slot = sum * (1.0 + amp);
         }
     }
+}
+
+/// The monophonic pattern player beneath [`Sampler`]: a step sounds one note, a slide retunes the one already sounding,
+/// and a whole-cell length holds the note through following rests until its countdown reaches zero.
+struct MonoPlayer {
+    machine: SamplerMachine,
+    /// The sequence note currently sounding, if any.
+    note: Option<NoteId>,
+    /// Its MIDI note.
+    midi: Option<u8>,
+    /// Whether the step just played asked to slide into the next.
+    prev_slide: bool,
+    /// Whole clock steps left before the note releases; counts down at each step boundary.
+    remaining: u8,
+}
+
+impl MonoPlayer {
+    fn new(sample_rate: f32, patch: Arc<Patch>) -> Self {
+        Self {
+            machine: SamplerMachine::new(sample_rate, patch),
+            note: None,
+            midi: None,
+            prev_slide: false,
+            remaining: 0,
+        }
+    }
+}
+
+impl Performer for MonoPlayer {
+    /// One step of the mono line. Slide is checked before the previous note's countdown, so a length-1 slide glides and
+    /// takes the slide step's own length; a rest clears slide while a note inside its length keeps holding.
+    fn step(&mut self, at: usize, pattern: &Pattern) {
+        let step = &pattern.steps[at];
+        let sounding = step.on && step.audible();
+        let cells_left = pattern.len().saturating_sub(at).max(1) as u8;
+        let length = step.length.max(1).min(cells_left);
+
+        if sounding && self.prev_slide && self.midi.is_some() {
+            let midi = step_midi(step.pitch, step.octave_offset).clamp(0, 127) as u8;
+            if let Some(id) = self.note
+                && self.machine.glide_note(id, midi)
+            {
+                self.midi = Some(midi);
+                self.remaining = length;
+                self.prev_slide = step.slide;
+                return;
+            }
+        }
+
+        if let Some(id) = self.note {
+            if self.remaining > 0 {
+                self.remaining -= 1;
+            }
+            if self.remaining == 0 {
+                self.machine.release_note(id);
+                self.note = None;
+                self.midi = None;
+            }
+        }
+
+        if !sounding {
+            // A rest cannot glide out of anything, and a rest keeps its flags, so a slide on one is not passed on.
+            self.prev_slide = false;
+            return;
+        }
+
+        // A new note cuts whatever the sequence was holding, so a line is monophonic even on a polyphonic machine.
+        if let Some(id) = self.note.take() {
+            self.machine.release_note(id);
+        }
+        let midi = step_midi(step.pitch, step.octave_offset).clamp(0, 127) as u8;
+        let velocity = velocity_to_gain(step.velocity);
+        if let Some(id) = self.machine.strike(midi, velocity, step.accent) {
+            self.note = Some(id);
+            self.midi = Some(midi);
+            self.remaining = length;
+        }
+        self.prev_slide = step.slide;
+    }
+
+    /// The sequence's note ends. The player's held keys are not the clock's to close.
+    fn release(&mut self) {
+        if let Some(id) = self.note.take() {
+            self.machine.release_note(id);
+        }
+        self.midi = None;
+        self.remaining = 0;
+    }
+
+    fn render(&mut self, out: &mut [f32]) {
+        self.machine.render(out);
+    }
 
     /// A start strikes its first note: the slide history belongs to the run, so the last step of the run before cannot
     /// retune it with the gate still shut.
     fn arm(&mut self) {
+        if let Some(id) = self.note.take() {
+            self.machine.release_note(id);
+        }
+        self.midi = None;
+        self.remaining = 0;
         self.prev_slide = false;
     }
 }
 
-/// The sampler as the rack holds it: the 303's clock, and the pool under it.
+/// The monophonic sampler as the rack holds it: the 303's clock, and the shared pool under a [`MonoPlayer`].
 pub struct Sampler {
     sequencer: Sequencer,
-    machine: SamplerMachine,
+    player: MonoPlayer,
 }
 
 impl Sampler {
     pub fn new(sample_rate: f32, patch: Arc<Patch>) -> Self {
         Self {
             sequencer: Sequencer::new(sample_rate),
-            machine: SamplerMachine::new(sample_rate, patch),
+            player: MonoPlayer::new(sample_rate, patch),
         }
     }
 
     /// Swap the patch this machine plays: every note after this one uses it, and notes already sounding keep theirs.
     pub fn set_patch(&mut self, patch: Arc<Patch>) {
-        self.machine.set_patch(patch);
+        self.player.machine.set_patch(patch);
     }
 
     pub fn set_params(&mut self, tone: Tone, lfos: [Setting; 2], zone: u8) {
-        self.machine.set_params(tone, lfos, zone);
+        self.player.machine.set_params(tone, lfos, zone);
     }
 
     pub fn note_on(&mut self, midi: u8, velocity: f32) {
-        self.machine.note_on(midi, velocity);
+        self.player.machine.note_on(midi, velocity);
     }
 
     pub fn note_off(&mut self, midi: u8) {
-        self.machine.note_off(midi);
+        self.player.machine.note_off(midi);
     }
 
     pub fn note_off_all(&mut self) {
-        self.machine.note_off_all();
+        self.player.machine.note_off_all();
     }
 
     pub fn sounding(&self) -> usize {
-        self.machine.sounding()
+        self.player.machine.sounding()
     }
 
     pub fn is_held(&self, midi: u8) -> bool {
-        self.machine.is_held(midi)
+        self.player.machine.is_held(midi)
     }
 
-    /// Every note a voice is still holding — see [`SamplerMachine::held`].
+    /// Every note a keyboard key is still holding — see [`SamplerMachine::held`].
     pub fn held(&self) -> impl Iterator<Item = u8> + '_ {
-        self.machine.held()
+        self.player.machine.held()
     }
 
     /// The pan an `PAN`-routed LFO asks for, `-1.0..=1.0`, for the mixer's pan stage.
     pub fn pan(&self) -> f32 {
-        self.machine.pan()
+        self.player.machine.pan()
     }
 
     /// Fill `out` with the next block.
     pub fn render(&mut self, out: &mut [f32]) {
-        // The clock and the voices are two fields of one machine; `Sequencer::render` needs both at once.
-        let Self { sequencer, machine } = self;
-        sequencer.render(machine, out);
+        // The clock and the player are two fields of one machine; `Sequencer::render` needs both at once.
+        let Self { sequencer, player } = self;
+        sequencer.render(player, out);
     }
 
     pub fn set_pattern(&mut self, pattern: Arc<Pattern>) {
@@ -700,14 +852,14 @@ impl Sampler {
 
     /// Stop the transport: every voice releases, so a long sample is cut where the stop says.
     pub fn stop(&mut self) {
-        self.machine.note_off_all();
+        self.player.machine.note_off_all();
         self.sequencer.stop();
         self.sequencer.settle_direction();
     }
 
     /// Stop the clock and keep the step, so [`Sampler::resume`] carries on from it.
     pub fn pause(&mut self) {
-        self.machine.note_off_all();
+        self.player.machine.note_off_all();
         self.sequencer.stop();
     }
 
@@ -730,7 +882,6 @@ impl Sampler {
 
     /// The rack's performance transpose, in semitones: every note bends, and nothing is saved.
     pub fn set_transpose(&mut self, semitones: i32) {
-        self.machine.transpose = semitones.clamp(-12, 12);
-        self.machine.apply_settings();
+        self.player.machine.set_transpose(semitones);
     }
 }

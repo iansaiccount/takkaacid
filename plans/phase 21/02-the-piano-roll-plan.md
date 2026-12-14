@@ -236,7 +236,7 @@ fn a_performer_is_told_the_sounding_step_and_pattern() {
   sequence token; `arm` clears `prev_slide`/stale token.
 
 **Steps:**
-- [ ] **Step 1: Write/rewrite the failing tests** in `tests/sampler.rs`:
+- [x] **Step 1: Write/rewrite the failing tests** in `tests/sampler.rs`:
   - Rewrite `a_slide_step_glides_the_ratio` and `a_slide_survives_the_settings_being_re_stated_every_block` to drive a
     two-step pattern through `Sampler` at 150 BPM (4800-sample steps at `SR = 48_000`); keep the same ascending-window
     and 880 Hz arrival assertions.
@@ -261,13 +261,13 @@ fn a_performer_is_told_the_sounding_step_and_pattern() {
 #[test] fn held_and_is_held_report_keyboard_notes_only() { /* sequence note is not in held()/is_held() */ }
 ```
 Use a `render_blocks`/step-block helper (4800 samples) and the existing `rms`/`dominant_hz` assertions.
-- [ ] **Step 2: Run and watch them fail** — `cd rust && cargo test -p acid-core --test sampler`.
+- [x] **Step 2: Run and watch them fail** — `cd rust && cargo test -p acid-core --test sampler`.
   Expected: missing `MonoPlayer`/`strike`/`NoteId` API, old `SamplerMachine::step` call sites failing to compile.
-- [ ] **Step 3: Implement** the base split, token ownership and `MonoPlayer`; keep `SamplerMachine::new`,
+- [x] **Step 3: Implement** the base split, token ownership and `MonoPlayer`; keep `SamplerMachine::new`,
   `note_on`/`note_off`/`render`/etc. tests working through `Sampler`; update imports/exports.
-- [ ] **Step 4: Run and make green** — `cd rust && cargo test -p acid-core --test sampler && cargo test -p acid-core`
+- [x] **Step 4: Run and make green** — `cd rust && cargo test -p acid-core --test sampler && cargo test -p acid-core`
   then workspace gates.
-- [ ] **Step 5: Commit** — `refactor(sampler): one sound base, a mono player, and step lengths`.
+- [x] **Step 5: Commit** — `refactor(sampler): one sound base, a mono player, and step lengths`.
 
 ---
 
@@ -666,3 +666,8 @@ pub fn preview(state: &mut PanelState, shared: &SharedState, ui: &mut Ui, area: 
   `pattern.steps[at]`; temporary `SamplerMachine` adapter plus direct-step test helper; `sequencer` 7 tests (forward/reverse
   positions) pass, workspace gates green. Ruling: existing sampler direct-step tests adapt via a local `deliver` helper until
   Task 3 replaces the machine with `MonoPlayer` — cost if wrong: a test helper that Task 3 removes.
+- **Task 3 complete** — `SamplerMachine` base with `NoteId`/Key-vs-Seq token ownership, `MonoPlayer` (slide-before-expiry,
+  countdown, bar clipping), `Sampler { sequencer, player }`; two slide tests rewritten through the clock, 8 new mono tests;
+  `cargo test -p acid-core --test sampler` 35 passed, workspace gates green. Ruling: `glide_note` returns bool so the player
+  knows whether the token still holds the previous note — cost if wrong: a slide into a stolen voice is a retrigger instead
+  of a glide.

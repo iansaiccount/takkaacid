@@ -11,10 +11,8 @@ use acid_core::lfo::{Dest, Setting, Shape};
 use acid_core::pattern::{Pattern, Step};
 use acid_core::pitch::{Pitch, midi_to_hz};
 use acid_core::sampler::{
-    Loop, Patch, Region, Sampler, SamplerMachine, Tone, VOICES, Zone, lay_out,
-    lay_out_with_overrides, pitch_slots,
+    Loop, Patch, Region, Sampler, Tone, VOICES, Zone, lay_out, lay_out_with_overrides, pitch_slots,
 };
-use acid_core::sequencer::Performer;
 use acid_core::voice::DEFAULT_CUTOFF_KNOB;
 
 const SR: f32 = 48_000.0;
@@ -90,11 +88,27 @@ fn two_zones(sample: impl Fn(f32) -> Arc<[f32]>) -> Patch {
 fn sampler() -> Sampler {
     Sampler::new(SR, Arc::new(two_zones(|hz| sine(hz, 2.0))))
 }
+// A sixteenth at 150 BPM and SR 48 000.
+const STEP: usize = 4_800;
 
-/// Deliver one step directly to the base machine (temporary until the player split).
-fn deliver(machine: &mut SamplerMachine, step: Step) {
-    let pattern = Pattern::from_steps([step]);
-    machine.step(0, &pattern);
+fn at_150() -> Sampler {
+    let mut sampler = sampler();
+    sampler.set_bpm(150.0);
+    sampler
+}
+
+fn pattern_with(steps: &[(usize, Step)]) -> Arc<Pattern> {
+    let mut pattern = Pattern::empty();
+    for (index, step) in steps {
+        pattern.steps[*index] = *step;
+    }
+    Arc::new(pattern)
+}
+
+fn render_step(sampler: &mut Sampler) -> Vec<f32> {
+    let mut buf = vec![0.0f32; STEP];
+    sampler.render(&mut buf);
+    buf
 }
 
 fn play(midi: u8) -> f32 {
@@ -306,18 +320,19 @@ fn a_release_does_not_eat_the_pool() {
 
 #[test]
 fn a_slide_step_glides_the_ratio() {
-    // Driven a step at a time, so how many samples sit under each note is the test's choice rather than the clock's.
-    let mut machine = SamplerMachine::new(SR, Arc::new(two_zones(|hz| sine(hz, 2.0))));
-    machine.set_params(open_tone(), [flat(), flat()], 0);
-
+    let mut sampler = at_150();
     let mut first = Step::note(Pitch::C, 3); // C3: the low file at its own speed, 440 Hz
     first.slide = true; // …and it slides into the step after it
-    deliver(&mut machine, first);
-    machine.render(&mut vec![0.0f32; 4_800]);
+    let second = Step {
+        length: 5,
+        ..Step::note(Pitch::C, 4) // C4: twice the file's speed, 880 Hz
+    };
+    sampler.set_pattern(pattern_with(&[(0, first), (1, second)]));
+    sampler.start();
+    render_step(&mut sampler); // step 0, 100 ms
 
-    deliver(&mut machine, Step::note(Pitch::C, 4)); // C4: twice the file's speed, 880 Hz
-    let mut buf = vec![0.0f32; 24_000];
-    machine.render(&mut buf);
+    let mut buf = vec![0.0f32; STEP * 5];
+    sampler.render(&mut buf);
 
     let windows: Vec<f32> = buf.chunks(6_000).map(|w| dominant_hz(w, SR)).collect();
     for pair in windows.windows(2) {
@@ -543,22 +558,24 @@ fn the_tone_knobs_are_the_machines_and_land_on_every_voice() {
 
 #[test]
 fn a_slide_survives_the_settings_being_re_stated_every_block() {
-    // The rack re-states the tone every block, and a slide outlasts a block. Re-stating must not retune a voice that is
-    // mid-glide: a knob that has not moved has nothing to say to a note that is already bending.
-    let mut machine = SamplerMachine::new(SR, Arc::new(two_zones(|hz| sine(hz, 2.0))));
+    let mut sampler = at_150();
     let tone = open_tone();
-    machine.set_params(tone, [flat(), flat()], 0);
+    sampler.set_params(tone, [flat(), flat()], 0);
 
     let mut first = Step::note(Pitch::C, 3);
     first.slide = true;
-    deliver(&mut machine, first);
-    machine.render(&mut vec![0.0f32; 4_800]);
+    let second = Step {
+        length: 5,
+        ..Step::note(Pitch::C, 4)
+    };
+    sampler.set_pattern(pattern_with(&[(0, first), (1, second)]));
+    sampler.start();
+    render_step(&mut sampler);
 
-    deliver(&mut machine, Step::note(Pitch::C, 4));
-    let mut buf = vec![0.0f32; 24_000];
+    let mut buf = vec![0.0f32; STEP * 5];
     for block in buf.chunks_mut(64) {
-        machine.set_params(tone, [flat(), flat()], 0);
-        machine.render(block);
+        sampler.set_params(tone, [flat(), flat()], 0);
+        sampler.render(block);
     }
 
     let windows: Vec<f32> = buf.chunks(6_000).map(|w| dominant_hz(w, SR)).collect();
@@ -930,4 +947,217 @@ fn a_duplicate_root_slot_takes_its_first_override() {
     // A patch with only a duplicate slot has one highest slot, and the top of the keyboard is fixed at 127.
     let only = lay_out_with_overrides(&[440.0, 440.0], &[Some(60), Some(80)]);
     assert_eq!(only, vec![(0, 127), (0, 127)]);
+}
+
+#[test]
+fn length_one_is_exactly_todays_note() {
+    let mut sampler = at_150();
+    sampler.set_pattern(pattern_with(&[
+        (0, Step::note(Pitch::C, 3)),
+        (1, Step::note(Pitch::C, 4)),
+    ]));
+    sampler.start();
+
+    let first = render_step(&mut sampler);
+    assert!(rms(&first[2_000..]) > 0.01, "step 0 sounds");
+    let second = render_step(&mut sampler);
+    assert!(rms(&second[2_000..]) > 0.01, "step 1 sounds");
+    assert!(
+        (dominant_hz(&second[2_000..], SR) - 880.0).abs() < 20.0,
+        "step 1 is its own note, not the first held over"
+    );
+    let third = render_step(&mut sampler);
+    assert!(rms(&third[2_000..]) < 0.001, "step 2 is silent");
+    assert_eq!(
+        sampler.sounding(),
+        0,
+        "the one-cell note ended at its length"
+    );
+}
+
+#[test]
+fn a_longer_note_holds_through_rests_and_ends_at_its_length() {
+    let mut sampler = at_150();
+    let held = Step {
+        length: 3,
+        ..Step::note(Pitch::C, 3)
+    };
+    sampler.set_pattern(pattern_with(&[(0, held)]));
+    sampler.start();
+
+    let step0 = render_step(&mut sampler);
+    assert!(rms(&step0[2_000..]) > 0.01, "step 0 sounds");
+    let step1 = render_step(&mut sampler);
+    let step2 = render_step(&mut sampler);
+    assert!(rms(&step1[2_000..]) > 0.01, "holds through the first rest");
+    assert!(rms(&step2[2_000..]) > 0.01, "holds through the second rest");
+    let step3 = render_step(&mut sampler);
+    assert!(rms(&step3[2_000..]) < 0.001, "releases at its length");
+    assert_eq!(sampler.sounding(), 0);
+}
+
+#[test]
+fn a_new_note_still_cuts_the_held_one() {
+    let mut sampler = at_150();
+    let held = Step {
+        length: 4,
+        ..Step::note(Pitch::C, 3)
+    };
+    sampler.set_pattern(pattern_with(&[(0, held), (1, Step::note(Pitch::C, 4))]));
+    sampler.start();
+
+    let step0 = render_step(&mut sampler);
+    assert!(
+        (dominant_hz(&step0[2_000..], SR) - 440.0).abs() < 15.0,
+        "step 0 is C3"
+    );
+    let step1 = render_step(&mut sampler);
+    assert!(rms(&step1[2_000..]) > 0.01);
+    assert!(
+        (dominant_hz(&step1[2_000..], SR) - 880.0).abs() < 20.0,
+        "the new note cut the held one and took over the pitch"
+    );
+}
+
+#[test]
+fn a_length_one_slide_still_glides_and_takes_the_slide_steps_length() {
+    let mut sampler = at_150();
+    let first = Step {
+        slide: true,
+        ..Step::note(Pitch::C, 3)
+    };
+    let second = Step {
+        length: 2,
+        ..Step::note(Pitch::C, 4)
+    };
+    sampler.set_pattern(pattern_with(&[(0, first), (1, second)]));
+    sampler.start();
+
+    render_step(&mut sampler); // step 0, C3
+    let step1 = render_step(&mut sampler); // step 1, glided to C4 with length 2
+    assert!(rms(&step1[2_000..]) > 0.01, "the slide sounds");
+    let step2 = render_step(&mut sampler); // step 2 is a rest, still inside the slide step's length
+    assert!(
+        rms(&step2[2_000..]) > 0.01,
+        "the slide step's length holds through the next rest"
+    );
+    assert!(
+        dominant_hz(&step2[2_000..], SR) > 800.0,
+        "still the glided note's raised pitch"
+    );
+    let step3 = render_step(&mut sampler);
+    assert!(rms(&step3[2_000..]) < 0.001, "released at its length");
+    assert_eq!(sampler.sounding(), 0);
+}
+
+#[test]
+fn a_rest_clears_slide_even_when_the_note_holds() {
+    let mut sampler = at_150();
+    let first = Step {
+        slide: true,
+        length: 3,
+        ..Step::note(Pitch::C, 3)
+    };
+    sampler.set_pattern(pattern_with(&[(0, first), (3, Step::note(Pitch::C, 4))]));
+    sampler.start();
+
+    render_step(&mut sampler); // step 0, C3 with slide
+    render_step(&mut sampler); // step 1, rest: clears slide while the note holds
+    render_step(&mut sampler); // step 2, rest
+    let step3 = render_step(&mut sampler);
+    // A fresh strike arrives at C4 at once; a surviving slide would still be climbing from C3 sixty milliseconds later.
+    let late = dominant_hz(&step3[2_400..4_800], SR);
+    assert!(
+        (late - 880.0).abs() < 30.0,
+        "the rest cleared slide, so step 3 is struck fresh at its own pitch, got {late}"
+    );
+}
+
+#[test]
+fn length_clips_at_the_bar_end() {
+    let mut sampler = at_150();
+    let long = Step {
+        length: 8,
+        ..Step::note(Pitch::C, 3)
+    };
+    sampler.set_pattern(pattern_with(&[(15, long)]));
+    sampler.start_at(15);
+
+    let step15 = render_step(&mut sampler);
+    assert!(rms(&step15[2_000..]) > 0.01, "step 15 sounds");
+    let wrapped = render_step(&mut sampler);
+    assert!(
+        rms(&wrapped[2_000..]) < 0.001,
+        "the clipped note released at the wrap"
+    );
+    assert_eq!(sampler.sounding(), 0);
+}
+
+#[test]
+fn a_keyboard_note_and_a_sequence_note_of_the_same_pitch_do_not_release_each_other() {
+    // Hold C3 from the keyboard while the pattern plays C3, then let go of the key: the sequence voice keeps sounding.
+    let mut sampler = at_150();
+    let held = Step {
+        length: 2,
+        ..Step::note(Pitch::C, 3)
+    };
+    sampler.set_pattern(pattern_with(&[(0, held)]));
+    sampler.note_on(C3, 1.0);
+    sampler.start();
+    let step0 = render_step(&mut sampler);
+    assert!(rms(&step0[2_000..]) > 0.01);
+    assert_eq!(
+        sampler.sounding(),
+        2,
+        "keyboard and sequence each get a voice"
+    );
+
+    sampler.note_off(C3);
+    assert!(!sampler.is_held(C3), "the key is up");
+    let step1 = render_step(&mut sampler);
+    assert!(
+        rms(&step1[2_000..]) > 0.01,
+        "the sequence voice kept playing"
+    );
+    let step2 = render_step(&mut sampler);
+    assert!(rms(&step2[2_000..]) < 0.001, "the sequence note ended");
+    assert_eq!(sampler.sounding(), 0);
+
+    // A held key survives the sequence note's release; a stop releases it too.
+    let mut sampler = at_150();
+    sampler.set_pattern(pattern_with(&[(0, Step::note(Pitch::C, 3))]));
+    sampler.note_on(C3, 1.0);
+    sampler.start();
+    render_step(&mut sampler); // step 0: the sequence strikes C3 too
+    let step1 = render_step(&mut sampler); // step 1 is a rest: the sequence note releases
+    assert!(rms(&step1[2_000..]) > 0.01, "the held key keeps sounding");
+    assert!(sampler.is_held(C3));
+    assert_eq!(sampler.held().collect::<Vec<_>>(), vec![C3]);
+    assert_eq!(sampler.sounding(), 1);
+    sampler.stop();
+    render_step(&mut sampler);
+    render_step(&mut sampler);
+    assert_eq!(sampler.sounding(), 0, "stop releases the held key");
+}
+
+#[test]
+fn held_and_is_held_report_keyboard_notes_only() {
+    let mut sampler = at_150();
+    let held = Step {
+        length: 4,
+        ..Step::note(Pitch::C, 3)
+    };
+    sampler.set_pattern(pattern_with(&[(0, held)]));
+    sampler.start();
+    render_step(&mut sampler);
+    assert!(sampler.sounding() >= 1, "the sequence note is sounding");
+    assert!(!sampler.is_held(C3), "a sequence note is not a held key");
+    assert_eq!(sampler.held().count(), 0);
+
+    sampler.note_on(C4, 1.0);
+    assert!(sampler.is_held(C4), "the keyboard note is");
+    assert_eq!(sampler.held().collect::<Vec<_>>(), vec![C4]);
+    sampler.note_off(C4);
+    assert!(!sampler.is_held(C4));
+    assert_eq!(sampler.held().count(), 0);
 }
