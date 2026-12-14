@@ -1298,10 +1298,12 @@ impl TakkaApp {
                 ) {
                     Ok(patch) => {
                         state.set_patch(patch);
-                        self.panel.dirty = true;
                         self.notice(format!("trimmed {name}"));
                     }
-                    Err(error) => self.notice(format!("{name} {error}")),
+                    Err(error) => {
+                        self.panel.sampler_trim_preview = None;
+                        self.notice(format!("{name} {error}"));
+                    }
                 }
             }
             device::Request::SetPatch(name) => {

@@ -433,7 +433,7 @@ fn a_silent_zone_allocates_nothing() {
 }
 
 /// A looped zone with the wrap crossfade running: the one genuinely new audio-path state this phase adds reads the same
-/// `Arc` the voice already holds, so 1,000 blocks spent inside the fade allocate and free nothing.
+/// `Arc` the voice already holds, so 1,000 blocks spent across wraps and fades allocate nothing.
 #[test]
 fn a_looped_region_allocates_nothing() {
     let mut rack = Rack::from_saved(&persist::SavedState::default());
@@ -444,12 +444,13 @@ fn a_looped_region_allocates_nothing() {
         .map(|i| (std::f32::consts::TAU * 220.0 * i as f32 / RATE).sin() * 0.5)
         .collect::<Vec<_>>()
         .into();
-    // A loop short enough that the fade is entered every few blocks, so the window exercises the crossfade throughout.
+    // A 480-sample loop with its start clear of zero so the fade is non-empty: its last quarter runs the crossfade, and
+    // every 2048-sample block crosses several wraps and fades.
     let region = acid_core::sampler::Region {
         start: 0.0,
         end: len as f32,
         sustain: Some(acid_core::sampler::Loop {
-            start: 0.0,
+            start: RATE * 0.01,
             end: RATE * 0.02,
         }),
     };

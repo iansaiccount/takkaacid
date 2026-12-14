@@ -57,9 +57,8 @@ fn an_import_writes_a_document_and_its_wav() {
     );
     assert_eq!(list_patches(&patches), vec!["MY PIANO".to_string()]);
     let region = imported.patch.zones[0].region;
-    assert_eq!(
+    assert!(
         region.sustain.is_some(),
-        imported.looped,
         "the zone carries the region the import recorded"
     );
     let document: SavedPatch =
@@ -446,7 +445,10 @@ fn a_loop_is_cut_from_the_sound_and_not_from_the_room_before_it() {
     std::fs::write(&source, wav::encode(&samples, RATE)).expect("a test writes its own wav");
 
     let imported = import_sample(&source, &patches, RATE, launch()).expect("a tone imports");
-    assert!(imported.looped, "a held tone is looped, not played out");
+    assert!(
+        imported.patch.zones[0].looped(),
+        "a held tone is looped, not played out"
+    );
 
     let zone = &imported.patch.zones[0];
     let region = zone.region;
@@ -557,7 +559,7 @@ fn a_file_too_short_to_hold_a_loop_plays_out() {
     let imported =
         import_sample(&source, &patches, RATE, launch()).expect("a short file still imports");
     assert!(
-        !imported.looped,
+        !imported.patch.zones[0].looped(),
         "there is no loop point in a tenth of a second, so it plays out"
     );
     let zone = &imported.patch.zones[0];
@@ -572,19 +574,16 @@ fn a_file_too_short_to_hold_a_loop_plays_out() {
     );
 }
 
-/// A looped import wraps the whole file, so the seam is the last sample back to the first — and the cut has to be a zero
-/// crossing, which is what `shape` blends. Measured the way the pool's own recordings are measured
-/// (`tests/sampler_patches.rs`): against the wave's own step, because "both ends near zero" cannot hold at a kilohertz.
-///
-/// It passed the first time it was run: a pin on a property the port already had, written because `## Review Focus` owed it and
-/// because the room-tone fix moved where the cut starts.
+/// A looped import's region loops inside its sustain span and the voice blends the wrap: this renders the loaded zone
+/// through `Voice` and measures the wrap against the wave's own RMS sample step, because "both ends near zero" cannot
+/// hold at a kilohertz. The seam now lives where the player can move it, so the test reads the voice rather than bytes.
 #[test]
 fn a_looped_import_is_a_wave_at_its_seam() {
     let root = tempfile::tempdir().expect("a scratch directory");
     let patches = root.path().join("patches");
     let source = a_wav_file(root.path(), "wave.wav", 220.0);
     let imported = import_sample(&source, &patches, RATE, launch()).expect("a tone imports");
-    assert!(imported.looped, "a held tone is looped");
+    assert!(imported.patch.zones[0].looped(), "a held tone is looped");
 
     let loaded = load_patch(&patches, &imported.name, RATE).expect("the document loads");
     let zone = &loaded.patch.zones[0];
@@ -625,6 +624,9 @@ fn max_step(samples: &[f32]) -> f32 {
 
 #[test]
 fn a_re_import_sounds_like_a_phase_16_import() {
+    // Pins the numbers the phase-16 cut produced — root, the zone's level field, region start and sustain span. It does
+    // not pin the loop's gain: phase 18 peak-normalises the whole recording, so a loud moment outside the region changes
+    // the loop's level against what phase 16's region-only normalisation gave.
     let root = tempfile::tempdir().expect("a scratch directory");
     let patches = root.path().join("patches");
     let room = 2.0;
@@ -1174,5 +1176,32 @@ fn assert_seam_is_wave(zone: &acid_core::sampler::Zone, rate: f32) {
     assert!(
         around <= steady * 3.0,
         "the seam at {rate} Hz stepped: {around:.5} against a wave that moves {steady:.5} a sample"
+    );
+}
+
+#[test]
+fn reset_region_matches_the_import_for_a_capped_long_recording() {
+    // A recording longer than ten seconds that is loud at the cap and silent by its real end: the stored WAV is the capped
+    // file, and RESET recomputes from it, so the import must have cut its region from that same capped recording.
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let source = root.path().join("long-take.wav");
+    let samples: Vec<f32> = (0..(RATE * 15.0) as usize)
+        .map(|i| {
+            if (i as f32) < RATE * 10.2 {
+                0.5 * (core::f32::consts::TAU * 220.0 * i as f32 / RATE).sin()
+            } else {
+                0.0
+            }
+        })
+        .collect();
+    std::fs::write(&source, wav::encode(&samples, RATE)).expect("a test writes its own wav");
+    let imported = import_sample(&source, &patches, RATE, launch()).expect("a long file imports");
+    let zone = &imported.patch.zones[0];
+    assert_eq!(zone.sample.len(), (RATE * 10.0) as usize);
+    let recomputed = acid_app::patch_library::imported_region(&zone.sample, RATE, zone.root_hz);
+    assert_eq!(
+        recomputed, zone.region,
+        "RESET recomputes the region the import recorded, even past the ten-second cap"
     );
 }

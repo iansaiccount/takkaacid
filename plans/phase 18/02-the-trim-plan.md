@@ -503,7 +503,7 @@ fn the_trim_card_fits_the_smallest_window() {
   compile after writing; cost if wrong a caller expecting `set_region` to avoid even the first WAV decode would need a
   published-patch parameter, which the plan's signature does not have.
 - **Task 5 — a trim reaches the machine.** `device::Request::TrimZone { zone: u8, region: Region }`; `main`'s arm
-  calls `set_region`, publishes the answered `Arc<Patch>` on the device's `SharedState`, marks the session dirty and says
+  calls `set_region`, publishes the answered `Arc<Patch>` on the device's `SharedState` and says
   `trimmed <NAME>` (an error says `<NAME> <error>`). `patch_library::import_notice` owns the import notice's words so `main`
   and the test share them; `LOOPED`/`ONE SHOT` come from the last zone's `Zone::looped()`. New tests in `tests/mixer.rs`:
   `a_trimmed_zone_reaches_the_machine` (set_region → publish, `Arc::ptr_eq`, request variant) and
@@ -543,6 +543,42 @@ fn the_trim_card_fits_the_smallest_window() {
   retaken through `img/README.md`'s procedure: display `:86` at 2000 × 1400, window 1960 × 1340, fresh
   `TAKKA_ACID_DATA_DIR=/tmp/takka-guide-18` with a hand-written `GUIDE PAD` patch and a 2 s 220 Hz WAV, the grab checked
   before install, `img/README.md`'s row updated. `./docs/guide/check.sh` → `guide: ok`.
+- **Task 8 — the review.** A fresh read-only reviewer (no shell, so it reviewed the checked-out tree at `330eaff` against
+  every Task's Files/Interfaces and the ten Review Focus items rather than running `git diff`, and said so) reported one
+  Important and twelve Minor findings. All were acted on, each fix with a test where the behaviour is testable:
+  - **P1 — `a_looped_region_allocates_nothing` never entered the crossfade.** The fixture had `sustain.start == 0`, so
+    `min(fade, sustain.start, loop_len / 4)` was 0 and the new crossfade arm was never reached; the comment claimed
+    otherwise. Fixed: loop `0.01 s .. 0.02 s`, fade length 120 samples across wraps in every block; comment now says
+    "allocate nothing" (the harness counts allocations, not frees). Mutation check: inserting `vec![0.0; 1]` in the
+    crossfade branch fails the test with 512,007 allocations; removing it passes.
+  - **P2 — `TrimLoop` tip overpromised across a close.** Narrowed to "while the card is open".
+  - **P2 — `trim_rate` lost the compiled rate when the stream was not `Running`, and used a `_` arm on `AudioStatus`.**
+    Added `PanelState::sampler_trim_rate`, updated on `Running`, with an explicit three-variant match; new
+    `the_trim_card_keeps_the_running_rate_when_the_stream_fails` was RED at 48 kHz and is GREEN at 44.1 kHz.
+  - **P2 — two hand-built handle subsets bypassed `Handle::ALL`.** Added `Handle::shown(region)` filtering `ALL`; both
+    interaction and drawing use it; new `every_handle_in_the_catalogue_is_shown_when_it_applies` (compile RED → GREEN).
+  - **P2 — `ImportedPatch.looped` was a dead second copy of `region.sustain.is_some()`.** Deleted; the four tests now read
+    `zone.looped()`.
+  - **P2 — `Region::span` is `pub` with test-only callers.** Plan-mandated in Task 1 Interfaces; stands so the tests can
+    assert a region's length; cost if wrong: one accessor without a production caller.
+  - **P2 — stale doc on `a_looped_import_is_a_wave_at_its_seam`.** Rewritten to describe the region/voice measurement.
+  - **P2 — design's "PREV/NEXT step keys" never landed.** Ruling: follow the plan's authoritative Task 6 face
+    (`- + SNAP LOOP RESET CLOSE`), with the zone chosen by `ZONE` before opening; switching zones while the card is open
+    needs close → turn `ZONE` → reopen `TRIM`. Cost if wrong: one extra gesture per zone.
+  - **P2 — whole-recording peak normalisation can change the loop's level vs phase 16.** Design B1's consequence; the
+    re-import test comment now says it pins root, the zone's level field, start and span, not gain. Cost if wrong: a loud
+    moment outside the region changes the loop's level relative to a phase-16 import.
+  - **P2 — `main`'s trim marked the session dirty although `SavedState` holds no trim.** Dropped `dirty = true`; the patch
+    document is already durable. On a `set_region` error `main` now clears `sampler_trim_preview` so the card does not keep
+    showing an unpersisted region. Cost if wrong: the unsaved lamp does not light for a patch-document edit.
+  - **P2 — `RESET` differed from the import for a recording past the ten-second cap.** `shape` now computes the recorded
+    region from the capped recording (`&samples[..whole_len]`), so `RESET`'s recomputation from the written file is the same
+    region; new `reset_region_matches_the_import_for_a_capped_long_recording` was RED and is GREEN.
+  - **P2 — `SNAP` could land outside the region and swap/drop a pair.** `nearest_rising` now takes inclusive bounds; each
+    handle searches only within its valid span (Start `< end`, End `> start`, sustain start `< loop end`, sustain end
+    `> loop start`), so `SNAP` never swaps or drops the region. Cost if wrong: no crossing in bounds leaves the handle alone.
+  The reviewer could not run the gates; the executor ran all four green before committing these fixes. Because that review
+  could not inspect the committed diff, a second fresh reviewer was dispatched over the final branch diff before the PR.
 - **Rulings carried in from the design:** all three sections on a card with a drawn wave (the player's call); your own
   patches only; the import keeps the whole recording and records the region it used to bake; the seam is a 10 ms crossfade at
   the wrap, which is also the end fade.

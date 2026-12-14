@@ -245,6 +245,8 @@ pub struct PanelState {
     pub sampler_trim_preview: Option<acid_core::sampler::Region>,
     /// The sustain pair remembered across a `LOOP` off/on while the card is open.
     pub sampler_trim_last_loop: Option<acid_core::sampler::Loop>,
+    /// The last sample rate the stream ran at: the trim card's readout and period step when the stream is not running.
+    pub sampler_trim_rate: Option<f32>,
     /// The device whose editor the flat fields currently hold, by its number — the identity that does not move when a
     /// device before it is removed. `None` until the first frame shows one.
     pub focused: Option<usize>,
@@ -354,6 +356,7 @@ impl Default for PanelState {
             sampler_trim_zone: 0,
             sampler_trim_preview: None,
             sampler_trim_last_loop: None,
+            sampler_trim_rate: None,
             focused: None,
             edit_slots: BTreeMap::new(),
         }

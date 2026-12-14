@@ -224,7 +224,7 @@ catalogue! {
     TrimMinus => Tip { title: "TRIM -", what: "Moves the selected handle one period of the zone's own root backwards.", shortcut: None },
     TrimPlus => Tip { title: "TRIM +", what: "Moves the selected handle one period of the zone's own root forwards.", shortcut: None },
     TrimSnap => Tip { title: "SNAP", what: "Moves the selected handle to the nearest rising zero crossing within one period of the wave.", shortcut: None },
-    TrimLoop => Tip { title: "LOOP", what: "Turns the sustain loop on or off. Turning it on again restores the pair it had.", shortcut: None },
+    TrimLoop => Tip { title: "LOOP", what: "Turns the sustain loop on or off. Turning it on again while the card is open restores the pair it had.", shortcut: None },
     TrimReset => Tip { title: "RESET", what: "Restores the region the import recorded for this whole file, discarding the trim.", shortcut: None },
 }
 

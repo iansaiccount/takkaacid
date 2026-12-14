@@ -144,8 +144,6 @@ pub struct ImportedPatch {
     pub patch: Patch,
     /// The frequency the file was measured at, or `None` when there was no honest answer and it landed at C3.
     pub root_hz: Option<f32>,
-    /// Whether the file was cut into a loop.
-    pub looped: bool,
 }
 
 /// The words an import's notice carries: `IMPORTED`/`ADDED TO`, the zone count, the measured note, and `LOOPED`/`ONE SHOT`
@@ -289,7 +287,6 @@ pub fn import_sample(
     };
 
     let root_hz = Some(zone.root_hz);
-    let looped = zone.looped;
     let document = SavedPatch {
         name: name.clone(),
         zones: vec![zone],
@@ -301,7 +298,6 @@ pub fn import_sample(
         name,
         patch,
         root_hz,
-        looped,
     })
 }
 
@@ -316,7 +312,6 @@ pub fn add_zone(
     let mut document = read_document(&folder)?;
     let zone = land_one(from, &folder, rate)?;
     let root_hz = Some(zone.root_hz);
-    let looped = zone.looped;
     document.zones.push(zone);
     let patch = compile(&document, &folder, rate);
     write_document(&folder, &document)?;
@@ -324,7 +319,6 @@ pub fn add_zone(
         name: document.name,
         patch,
         root_hz,
-        looped,
     })
 }
 
@@ -569,7 +563,7 @@ fn shape(samples: &[f32], rate: f32, root_hz: f32) -> Option<(Vec<f32>, Region)>
     if whole_len == 0 {
         return None;
     }
-    let region = imported_region_of(samples, rate, root_hz)?;
+    let region = imported_region_of(&samples[..whole_len], rate, root_hz)?;
     let mut whole: Vec<f32> = samples[..whole_len].to_vec();
     let peak = whole
         .iter()

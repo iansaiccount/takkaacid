@@ -1094,3 +1094,71 @@ fn reset_restores_the_region_the_import_recorded() {
         "RESET restores the region the import would record from the whole file"
     );
 }
+
+#[test]
+fn the_trim_card_keeps_the_running_rate_when_the_stream_fails() {
+    let (mut panel, shared) = a_trim_panel("MY PIANO");
+    shared.set_status(AudioStatus::Running {
+        device: "test".to_string(),
+        sample_rate: 44_100,
+    });
+    let ctx = Context::default();
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    shared.set_status(AudioStatus::Failed {
+        reason: "device gone".to_string(),
+    });
+    let layout = trim_layout();
+    let old = shared.patch().expect("a patch").zones[0].region;
+    click(
+        &ctx,
+        &mut panel,
+        &shared,
+        layout.key(sampler_panel::TrimKey::Plus).center(),
+    );
+    let request = panel.device_request.take().expect("+ asks for one trim");
+    let Request::TrimZone { region, .. } = request else {
+        panic!("+ asked for a trim: {request:?}");
+    };
+    let moved = (region.start - old.start).abs();
+    assert!(
+        (moved - 44_100.0 / 220.0).abs() < 1.0,
+        "the period follows the rate the samples were compiled at, not 48 kHz: {moved} samples"
+    );
+}
+
+#[test]
+fn every_handle_in_the_catalogue_is_shown_when_it_applies() {
+    let looped = Region {
+        start: 0.0,
+        end: 100.0,
+        sustain: Some(Loop {
+            start: 10.0,
+            end: 80.0,
+        }),
+    };
+    let shown: Vec<_> = sampler_panel::Handle::shown(looped).collect();
+    assert_eq!(
+        shown.len(),
+        sampler_panel::Handle::ALL.len(),
+        "a looped region shows every handle in the catalogue"
+    );
+    for handle in sampler_panel::Handle::ALL {
+        assert!(shown.contains(&handle), "{handle:?} is not shown");
+    }
+    let one_shot = Region {
+        sustain: None,
+        ..looped
+    };
+    let shown: Vec<_> = sampler_panel::Handle::shown(one_shot).collect();
+    assert_eq!(
+        shown.len(),
+        sampler_panel::Handle::ALL.len() - 2,
+        "a one-shot region hides its two sustain handles"
+    );
+    for handle in shown {
+        assert!(matches!(
+            handle,
+            sampler_panel::Handle::Start | sampler_panel::Handle::End
+        ));
+    }
+}
