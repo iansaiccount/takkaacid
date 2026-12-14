@@ -184,4 +184,9 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             'is not a WAV, MP3 or FLAC file this build can read'; do
   grep -rqF -- "$word" src || { echo "the guide never says: $word"; exit 1; }
 done
+gone '`TRIM`' "the guide names the retired TRIM row"
+gone 'trim card' "the guide names the retired trim card"
+grep -qF 'The map stays a gapless partition of the keyboard, and duplicate roots share one slot and one range.' src/26-the-sampler.md || {
+  echo "page 26 lost the range sentence"; exit 1;
+}
 echo "guide: ok"

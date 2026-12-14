@@ -1924,3 +1924,35 @@ fn the_edit_card_lists_a_zero_zone_patch_and_accepts_a_zone() {
         "DELETE ZONE does nothing with no zone to remove"
     );
 }
+
+#[test]
+fn renaming_commits_when_the_field_loses_focus() {
+    let shared = Arc::new(SharedState::for_kind(DeviceKind::Sampler));
+    let mut panel = a_card_with(&shared, &["MY PIANO"]);
+    panel.sampler_card = false;
+    panel.open_edit_card("MY PIANO");
+    let ctx = Context::default();
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    let s = scale(screen());
+    let l = sampler_panel::edit_layout(layout(screen()).panel, s);
+    click(&ctx, &mut panel, &shared, l.rename.center());
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    click(&ctx, &mut panel, &shared, l.rename_field.center());
+    run_on(
+        &ctx,
+        &mut panel,
+        &shared,
+        vec![Event::Text(" 2".to_string())],
+    );
+    // Clicking outside the card takes the field's focus and closes the card; the typed name commits once.
+    click(&ctx, &mut panel, &shared, Pos2::new(4.0, 4.0));
+    assert_eq!(
+        panel.device_request.take(),
+        Some(Request::RenamePatch {
+            old: "MY PIANO".to_string(),
+            typed: "MY PIANO 2".to_string(),
+        }),
+        "losing focus commits the rename"
+    );
+    assert!(panel.sampler_edit.is_none(), "the card closes from outside");
+}

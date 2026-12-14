@@ -67,18 +67,25 @@ controller this round.
 |---|---|
 | drag a dial | that tone knob — `TUNING`, `CUT OFF`, `RESONANCE`, `ENV MOD`, `DECAY`, `ACCENT` |
 | drag `ZONE` | pick which of the patch's zones sounds for a key that reaches none of them; one stop per zone, and it does not turn on a one-zone patch |
-| click the patch name | open the patch card: your own patches above the sixteen, the playing one lit, and a window that scrolls with the wheel |
+| click the patch name | open the patch card: your own patches (each with a pencil at its right edge) above `NEW PATCH FROM A SAMPLE` and the sixteen, the playing one lit, and a window that scrolls with the wheel |
 | click a patch row | make that patch the machine's; the card closes, the six dials take its launch positions, and `VOLUME` and both LFOs stay |
 | click `NEW PATCH FROM A SAMPLE` | choose a file: it becomes a patch of your own, named after it, rooted at the note it is sounding |
-| click `ADD A ZONE` | choose a file to add to the patch playing — a WAV, an MP3 or a FLAC; the row is only there when that patch is one of yours, because a factory patch is part of the app |
-| click `TRIM` | open the trim card for the zone `ZONE` names: only on a patch of your own, because a factory patch is code |
+| click the pencil on a patch of yours | make it the playing patch and open its edit card, `EDIT <NAME>`; a factory patch is part of the app and has no pencil |
+| click `RENAME` | swap the title for the name field; Enter or clicking away commits, Escape cancels the field, a taken name lands beside as `(2)` |
+| click a row in `ZONES` | select that zone for the editor and write the same `ZONE` knob the face reads; the wheel scrolls the list |
+| click `+ ADD A ZONE` | choose a file to add to the patch playing, from the edit card — a WAV, an MP3 or a FLAC |
+| click `DELETE ZONE` twice | remove the selected zone from the patch document; its WAV stays in the folder |
+| click `DELETE PATCH` twice | delete the patch's folder and take it off the device that was playing it |
+| click `RANGE` low/high `-` / `+` | move that edge one key; `low` moves the previous zone's shared boundary, `high` this zone's |
+| click `AUTO` beside low or high | return that one edge to the geometric midpoint; the other edge's override stays |
+| click `ROOT` `-` / `+` | move the selected zone's root a semitone, keeping its measured cents |
+| click `LEVEL` `-` / `+` | move the selected zone's level five percent between 0 and 100% |
 | drag a handle | move the selected start, end, sustain start or sustain end; release commits one trim |
 | click `-` / `+` | move the selected handle one period of the file's measured root |
 | click `SNAP` | move the selected handle to the nearest rising zero crossing within a period |
 | click `LOOP` | turn the sustain loop on or off; turning it back on while the card is open restores the pair |
 | click `RESET` | restore the region the import recorded from the whole file |
-| click `CLOSE` | put the trim card away; `Escape` and a click outside do the same |
-| click `DELETE` twice | remove the patch playing, and take it off the device that was on it |
+| click `CLOSE` | put the edit card away; `Escape` and a click outside do the same |
 | click the destination key | cycle that LFO's destination: `PITCH`, `CUTOFF`, `AMP`, `PAN` — the key prints the one it is on |
 | drag `RATE` | that LFO's speed |
 | click the shape key | cycle that LFO's shape: `SINE`, `TRI`, `SQR`, `SAW` — the key prints the one it is on |

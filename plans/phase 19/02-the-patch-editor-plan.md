@@ -611,3 +611,23 @@ fn the_edit_card_fits_the_smallest_window() {
   2000×1400 / window 1960×1340 with fresh `TAKKA_ACID_DATA_DIR=/tmp/takka-guide-19` holding a hand-written two-zone
   `GUIDE PAD`: `sampler-card.png` (pencil on the owned row, no TRIM/ADD A ZONE/DELETE) and new `sampler-edit.png` (edit
   card with zones, range/root/level, wave and keys); both read back before installing and `img/README.md` rows updated.
+- **Builder-check answers:** `DELETE PATCH` sits in the actions row beside `+ ADD A ZONE` and `DELETE ZONE`; the request
+  grouping is one `Request` per edit arm (`RenamePatch`, `SetZoneRange/Root/Level`, `RemoveZone`) plus `EditPatch`, with
+  `EditAnswer` mapping; the zone list shows index/range/root/level and no sample stem (`Patch` carries no source, so adding
+  it did not earn its place); root reads nearest note + rounded Hz and level integer percent; rename moves folder then
+  document with rollback on write error; readouts and fit geometry measured in Task 8.
+- **Task 10 — the branch review.** A fresh read-only subagent reviewed `git diff main..HEAD` against AGENTS.md, the plan's
+  Files/Interfaces blocks and all ten Review Focus items (model `deepseek/deepseek-v4-pro`). No Critical. Findings and
+  resolutions: **Important** — the page-20 sampler gesture table still described the removed `ADD A ZONE`/`TRIM`/`DELETE`
+  rows and trim card; rewritten to the pencil, `EDIT`/`RENAME`, `ZONE` rows, `ADD A ZONE`/`DELETE ZONE`/`DELETE PATCH`,
+  `RANGE`/`AUTO`, `ROOT`/`LEVEL` and edit-card `CLOSE`, and `check.sh` gained negative guards for `` `TRIM` `` and
+  `trim card` plus a direct range-sentence check (`./docs/guide/check.sh` → `guide: ok`). **Minor** — a duplicated
+  `SavedPatchZone` doc-comment line removed. **Minor** — `EditPatch` marked the session dirty only on a successful resolve
+  while `SetPatch` marks unconditionally; hoisted `self.panel.dirty = true` beside `set_want_patch` for parity (main is a
+  binary with no unit seam, so covered by the same convention as SetPatch rather than a new test). **Minor** — rename on
+  blur was untested; added `renaming_commits_when_the_field_loses_focus` (clicks outside after typing) — it passed against
+  the existing `lost_focus` handling, confirming the hazard was untested rather than present. The reviewer declined to
+  judge the PNG contents (the executor read both grabs back before installing and verified each against its img/README
+  row), the exact egui focus timing (now pinned by the new blur test), and the gates (the executor ran `cargo test
+  --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check` and `./docs/guide/check.sh`
+  all green after the fixes). No extra work found; the branch is ready for the player's push/PR decision.

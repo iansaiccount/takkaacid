@@ -1324,6 +1324,7 @@ impl TakkaApp {
                     return;
                 };
                 state.set_want_patch(Some(name.clone()));
+                self.panel.dirty = true;
                 let mut problems = Vec::new();
                 if let Some(patch) = acid_app::patch_library::resolve(
                     &name,
@@ -1333,7 +1334,6 @@ impl TakkaApp {
                 ) {
                     state.adopt_patch(patch);
                     self.panel.open_edit_card(&name);
-                    self.panel.dirty = true;
                 }
                 if let Some((source, error)) = problems.first() {
                     self.notice(format!("{source} {error}"));

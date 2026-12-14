@@ -38,7 +38,6 @@ const ATTACK: f32 = 0.12;
 /// and wraps through it once a cycle.
 const ROOM: f32 = 0.05;
 
-/// One zone of a patch's document: a file in the patch's own folder, and the note it was measured at.
 /// One zone of a patch's document: a file in the patch's own folder, the note it was measured at, and an optional split
 /// override.
 ///
