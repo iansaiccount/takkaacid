@@ -9,7 +9,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use acid_core::pitch::midi_to_hz;
-use acid_core::sampler::{Loop, Patch, Region, Tone, Zone, lay_out};
+use acid_core::sampler::{Loop, Patch, Region, Tone, Zone, lay_out_with_overrides, pitch_slots};
 use serde::{Deserialize, Serialize};
 
 use crate::{decoder, persist, pitch, sampler_patches, wav};
@@ -39,9 +39,12 @@ const ATTACK: f32 = 0.12;
 const ROOM: f32 = 0.05;
 
 /// One zone of a patch's document: a file in the patch's own folder, and the note it was measured at.
+/// One zone of a patch's document: a file in the patch's own folder, the note it was measured at, and an optional split
+/// override.
 ///
-/// There is **no key range here**. The ranges are [`lay_out`]'s, derived from these roots on load, because two facts that
-/// can disagree will.
+/// There is **no free key range here**. The ranges are [`lay_out_with_overrides`]'s, derived from these roots on load,
+/// because two facts that can disagree will; `key_high` is the one optional override on the boundary above the zone's
+/// pitch slot.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct SavedPatchZone {
     /// A file name inside the patch's folder — never a path, by the same rule a kit's document keeps.
@@ -58,6 +61,10 @@ pub struct SavedPatchZone {
     /// The part of the file this zone plays, in seconds; absent means the whole file, which is what a v16 document says.
     #[serde(default)]
     pub region: Option<SavedRegion>,
+    /// The last key of the zone's pitch slot, or absent for the geometric split. Stored on the slot's first zone in
+    /// document order; an override on the highest slot is ignored at compile because the top always ends at 127.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key_high: Option<u8>,
 }
 
 /// A sustain loop in the document, in seconds.
@@ -368,6 +375,85 @@ pub fn set_region(
     Ok(Arc::new(patch))
 }
 
+/// One edge of a zone's key range: the low split shared with the previous pitch slot, or the high split shared with the
+/// next one. A catalogue, so a third edge fails to compile where the decision is owed.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum RangeEdge {
+    Low,
+    High,
+}
+
+impl RangeEdge {
+    /// Every edge, in the order the editor draws them.
+    pub const ALL: [RangeEdge; 2] = [RangeEdge::Low, RangeEdge::High];
+
+    /// Where this edge sits in `ALL`, derived so a new variant cannot leave a gap.
+    pub fn index(self) -> usize {
+        Self::ALL
+            .iter()
+            .position(|edge| *edge == self)
+            .expect("every edge is in ALL")
+    }
+}
+
+/// Set, move or clear one edge of `zone`'s key range in the patch `name`'s document and answer the compiled patch.
+///
+/// `key` is the new edge for `Low`/`High`, or `None` for `AUTO`. The override belongs to the pitch slot, so a range edit
+/// writes the slot's first zone in document order and clears any other member of that slot. `Low` edits the previous
+/// pitch slot's upper boundary (`key - 1`); the fixed ends — the first slot's low and the last slot's high — do nothing.
+pub fn set_zone_range(
+    dir: &Path,
+    name: &str,
+    zone: usize,
+    edge: RangeEdge,
+    key: Option<u8>,
+    rate: f32,
+) -> Result<Arc<Patch>, ImportError> {
+    let folder = patch_folder(dir, name)?;
+    let mut document = read_document(&folder)?;
+    if zone >= document.zones.len() {
+        return Err(ImportError::Missing);
+    }
+    let roots: Vec<f32> = document.zones.iter().map(|zone| zone.root_hz).collect();
+    let slots = pitch_slots(&roots);
+    let slot_count = slots.iter().copied().max().map_or(0, |slot| slot + 1);
+    let selected = slots[zone];
+    let target = match edge {
+        RangeEdge::Low => {
+            if selected == 0 {
+                return Ok(Arc::new(compile(&document, &folder, rate)));
+            }
+            selected - 1
+        }
+        RangeEdge::High => {
+            if selected + 1 == slot_count {
+                return Ok(Arc::new(compile(&document, &folder, rate)));
+            }
+            selected
+        }
+    };
+    let stored = match edge {
+        RangeEdge::High => key,
+        RangeEdge::Low => key.map(|low| low.saturating_sub(1)),
+    };
+    let representative = slots
+        .iter()
+        .position(|slot| *slot == target)
+        .expect("every target slot has at least one zone");
+    for (index, slot) in slots.iter().enumerate() {
+        if *slot == target {
+            document.zones[index].key_high = if index == representative {
+                stored
+            } else {
+                None
+            };
+        }
+    }
+    let patch = compile(&document, &folder, rate);
+    write_document(&folder, &document)?;
+    Ok(Arc::new(patch))
+}
+
 /// The patch `name`, whether it is one of the sixteen the binary carries or one the player brought in — **the one**
 /// answer to "which patch is this name", so a card row, a document and a pick cannot mean three patches.
 ///
@@ -458,6 +544,7 @@ fn land_one(from: &Path, folder: &Path, rate: f32) -> Result<SavedPatchZone, Imp
         level: 1.0,
         looped: region.sustain.is_some(),
         region: Some(region.to_saved(rate)),
+        key_high: None,
     })
 }
 
@@ -485,7 +572,8 @@ fn build_zones(
     problems: &mut Vec<(String, ImportError)>,
 ) -> Vec<Zone> {
     let roots: Vec<f32> = document.zones.iter().map(|zone| zone.root_hz).collect();
-    let ranges = lay_out(&roots);
+    let overrides: Vec<Option<u8>> = document.zones.iter().map(|zone| zone.key_high).collect();
+    let ranges = lay_out_with_overrides(&roots, &overrides);
     document
         .zones
         .iter()
