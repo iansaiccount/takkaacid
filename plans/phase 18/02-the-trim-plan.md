@@ -533,6 +533,16 @@ fn the_trim_card_fits_the_smallest_window() {
   region a phase-18 import would cut from it. `CardAnswer` drops `Eq` for `Region`'s `f32`. `trim_card` also refuses a
   factory patch if it is somehow open; the player has no door to one. `LOOP`'s remembered pair lives only in `PanelState`
   while the card is open, so the guide must not promise it across a close.
+- **Task 7 — the book.** `docs/guide/src/26-the-sampler.md`'s `## Your own samples` now says the whole recording is kept and
+  the import records the region, with `### Trimming a zone` covering `TRIM`, the drawn wave, the four handles, `-`/`+`,
+  `SNAP`, `LOOP` (pair kept while the card is open), `RESET`, `CLOSE`, why a moved loop is still a wave, and the two limits
+  (a trim belongs to the patch, re-importing starts again; factory patches have no `TRIM`). `20-reference.md` gained the
+  trim-card gestures, `check.sh` pins `TRIM`, `SNAP`, `RESET`, and "a loop point you move is still a wave" (rewrapped so the
+  phrase is on one line for the per-file pin), and `EAR_TESTING.md` gained items 15–17 (a moved loop must not click, the
+  attack/room tone recovered by dragging `start` back, a shortened end or toggled loop must not tick). `sampler-card.png`
+  retaken through `img/README.md`'s procedure: display `:86` at 2000 × 1400, window 1960 × 1340, fresh
+  `TAKKA_ACID_DATA_DIR=/tmp/takka-guide-18` with a hand-written `GUIDE PAD` patch and a 2 s 220 Hz WAV, the grab checked
+  before install, `img/README.md`'s row updated. `./docs/guide/check.sh` → `guide: ok`.
 - **Rulings carried in from the design:** all three sections on a card with a drawn wave (the player's call); your own
   patches only; the import keeps the whole recording and records the region it used to bake; the seam is a 10 ms crossfade at
   the wrap, which is also the end fade.
@@ -546,5 +556,6 @@ fn the_trim_card_fits_the_smallest_window() {
     things, which the doc comment has to say.
 - **The seven moved tests are the round's real risk.** Each appears in Task 3's list with what it now measures; if one is
   quietly deleted instead, that is the finding this plan exists to prevent.
-- **`RESET` after `CLOSE`** is left open by the design (`## What is left to the builder`): if it becomes a `PanelState`
-  field, it is not saved, and the guide must not promise it.
+- **`RESET` after `CLOSE`** (`## What is left to the builder`): resolved by recomputing the import's region from the whole
+  file in `patch_library::imported_region`, so it survives `CLOSE` and the guide promises it; the remembered `LOOP` pair is
+  only kept while the card stays open, and the guide says so.

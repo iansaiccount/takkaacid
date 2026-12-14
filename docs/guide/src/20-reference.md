@@ -71,6 +71,13 @@ controller this round.
 | click a patch row | make that patch the machine's; the card closes, the six dials take its launch positions, and `VOLUME` and both LFOs stay |
 | click `NEW PATCH FROM A SAMPLE` | choose a file: it becomes a patch of your own, named after it, rooted at the note it is sounding |
 | click `ADD A ZONE` | choose a file to add to the patch playing — a WAV, an MP3 or a FLAC; the row is only there when that patch is one of yours, because a factory patch is part of the app |
+| click `TRIM` | open the trim card for the zone `ZONE` names: only on a patch of your own, because a factory patch is code |
+| drag a handle | move the selected start, end, sustain start or sustain end; release commits one trim |
+| click `-` / `+` | move the selected handle one period of the file's measured root |
+| click `SNAP` | move the selected handle to the nearest rising zero crossing within a period |
+| click `LOOP` | turn the sustain loop on or off; turning it back on while the card is open restores the pair |
+| click `RESET` | restore the region the import recorded from the whole file |
+| click `CLOSE` | put the trim card away; `Escape` and a click outside do the same |
 | click `DELETE` twice | remove the patch playing, and take it off the device that was on it |
 | click the destination key | cycle that LFO's destination: `PITCH`, `CUTOFF`, `AMP`, `PAN` — the key prints the one it is on |
 | drag `RATE` | that LFO's speed |
