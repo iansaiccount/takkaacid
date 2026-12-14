@@ -11,7 +11,7 @@ use crate::envelope::Envelope;
 use crate::filter::LadderFilter;
 use crate::oscillator::{Oscillator, Waveform};
 use crate::param;
-use crate::pattern::Step;
+use crate::pattern::Pattern;
 use crate::sampler::Region;
 use crate::sequencer::Performer;
 
@@ -520,7 +520,8 @@ impl Voice {
 impl Performer for Voice {
     /// The 303's reading of a step: a rest closes the gate, a slide glides into the next note without retriggering the
     /// envelopes, and anything else is struck at its own velocity and accent.
-    fn step(&mut self, step: &Step) {
+    fn step(&mut self, at: usize, pattern: &Pattern) {
+        let step = &pattern.steps[at];
         // A rest, and a note transposed outside the instrument's range, are the same thing to the voice: silence. The
         // step keeps its flags and its note, so transposing back brings it in again.
         if !step.on || !step.audible() {

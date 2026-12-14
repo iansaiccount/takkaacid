@@ -13,7 +13,7 @@
 use std::sync::Arc;
 
 use crate::clock::Clock;
-use crate::pattern::{Pattern, Step};
+use crate::pattern::Pattern;
 
 /// What a machine does when the clock hands it a step.
 ///
@@ -21,9 +21,9 @@ use crate::pattern::{Pattern, Step};
 /// after a stop, the block loop — goes through these four methods, which is why `render` is one of them. A machine cannot
 /// keep a second clock and drift, because it is never asked for samples the clock did not place.
 pub trait Performer: Sized {
-    /// Make `step` sound. A step is both worlds' type, so each machine reads its own half: the 303 reads the note, the
-    /// drums read the masks.
-    fn step(&mut self, step: &Step);
+    /// Make the step at pattern index `at` sound; `pattern` is the whole bar for a player that reads notes. The index is
+    /// the sounding step, mirrored under `REVERSE` exactly as [`sounding_step`] publishes the playhead.
+    fn step(&mut self, at: usize, pattern: &Pattern);
 
     /// Close the gate. A stop, or the end of a note: the tail folds away through the release rather than being cut.
     fn release(&mut self);
@@ -280,8 +280,8 @@ impl Sequencer {
     /// step count all still mean what they meant, and only the step that sounds is mirrored. What makes a step sound is the
     /// performer's: a rest, and a drum step striking no voice, are both silence there — the clock does not decide it.
     fn deliver<P: Performer>(&mut self, performer: &mut P, position: usize) {
-        let step = self.pattern.steps[sounding_step(position, self.reverse, self.pattern.len())];
-        performer.step(&step);
+        let at = sounding_step(position, self.reverse, self.pattern.len());
+        performer.step(at, self.pattern.as_ref());
     }
 
     /// Render the next `out.len()` samples, starting whatever step is due inside that block.

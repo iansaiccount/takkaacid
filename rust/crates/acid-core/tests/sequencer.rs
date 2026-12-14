@@ -121,3 +121,59 @@ fn sounding_step_mirrors_within_the_count() {
     assert_eq!(sounding_step(0, true, 32), 31);
     assert_eq!(sounding_step(31, true, 32), 0);
 }
+
+#[test]
+fn a_performer_is_told_the_sounding_step_and_pattern() {
+    use acid_core::sequencer::Performer;
+
+    struct Recorder {
+        seen: Vec<(usize, Grid)>,
+    }
+    impl Performer for Recorder {
+        fn step(&mut self, at: usize, pattern: &Pattern) {
+            self.seen.push((at, pattern.grid));
+        }
+        fn release(&mut self) {}
+        fn render(&mut self, out: &mut [f32]) {
+            out.fill(0.0);
+        }
+        fn arm(&mut self) {}
+    }
+
+    let sr = 48_000.0;
+    let step = 4_800usize; // a sixteenth at 150 BPM
+    let mut seq = Sequencer::new(sr);
+    seq.set_pattern(Arc::new(Pattern::empty_in(Grid::Sixteenth)));
+    seq.set_bpm(150.0);
+
+    seq.start();
+    let mut forward = Recorder { seen: Vec::new() };
+    seq.render(&mut forward, &mut vec![0.0; 16 * step - 1]);
+    let positions: Vec<usize> = forward.seen.iter().map(|(at, _)| *at).collect();
+    assert_eq!(positions, (0..16).collect::<Vec<_>>());
+    assert!(
+        forward
+            .seen
+            .iter()
+            .all(|(_, grid)| *grid == Grid::Sixteenth),
+        "the bar's grid comes with the position"
+    );
+
+    seq.stop();
+    seq.set_reverse(true);
+    seq.start();
+    let mut backward = Recorder { seen: Vec::new() };
+    seq.render(&mut backward, &mut vec![0.0; 16 * step - 1]);
+    let positions: Vec<usize> = backward.seen.iter().map(|(at, _)| *at).collect();
+    assert_eq!(
+        positions,
+        (0..16).rev().collect::<Vec<_>>(),
+        "reverse hands over the sounding step, mirrored"
+    );
+    assert!(
+        backward
+            .seen
+            .iter()
+            .all(|(_, grid)| *grid == Grid::Sixteenth)
+    );
+}

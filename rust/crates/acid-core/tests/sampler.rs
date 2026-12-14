@@ -91,6 +91,12 @@ fn sampler() -> Sampler {
     Sampler::new(SR, Arc::new(two_zones(|hz| sine(hz, 2.0))))
 }
 
+/// Deliver one step directly to the base machine (temporary until the player split).
+fn deliver(machine: &mut SamplerMachine, step: Step) {
+    let pattern = Pattern::from_steps([step]);
+    machine.step(0, &pattern);
+}
+
 fn play(midi: u8) -> f32 {
     let mut sampler = sampler();
     sampler.note_on(midi, 1.0);
@@ -306,10 +312,10 @@ fn a_slide_step_glides_the_ratio() {
 
     let mut first = Step::note(Pitch::C, 3); // C3: the low file at its own speed, 440 Hz
     first.slide = true; // …and it slides into the step after it
-    machine.step(&first);
+    deliver(&mut machine, first);
     machine.render(&mut vec![0.0f32; 4_800]);
 
-    machine.step(&Step::note(Pitch::C, 4)); // C4: twice the file's speed, 880 Hz
+    deliver(&mut machine, Step::note(Pitch::C, 4)); // C4: twice the file's speed, 880 Hz
     let mut buf = vec![0.0f32; 24_000];
     machine.render(&mut buf);
 
@@ -545,10 +551,10 @@ fn a_slide_survives_the_settings_being_re_stated_every_block() {
 
     let mut first = Step::note(Pitch::C, 3);
     first.slide = true;
-    machine.step(&first);
+    deliver(&mut machine, first);
     machine.render(&mut vec![0.0f32; 4_800]);
 
-    machine.step(&Step::note(Pitch::C, 4));
+    deliver(&mut machine, Step::note(Pitch::C, 4));
     let mut buf = vec![0.0f32; 24_000];
     for block in buf.chunks_mut(64) {
         machine.set_params(tone, [flat(), flat()], 0);

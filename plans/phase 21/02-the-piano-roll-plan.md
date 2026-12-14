@@ -190,7 +190,7 @@ pattern tests stay green.
 - Existing `Voice`, `DrumMachine` and (for this task) `SamplerMachine` impls read `pattern.steps[at]`.
 
 **Steps:**
-- [ ] **Step 1: Write the failing test** in `tests/sequencer.rs`:
+- [x] **Step 1: Write the failing test** in `tests/sequencer.rs`:
 ```rust
 #[test]
 fn a_performer_is_told_the_sounding_step_and_pattern() {
@@ -198,12 +198,12 @@ fn a_performer_is_told_the_sounding_step_and_pattern() {
     // positions are 0..16 forwards and 15..=0 reversed, and the pattern's grid is the bar's.
 }
 ```
-- [ ] **Step 2: Run and watch it fail** — `cd rust && cargo test -p acid-core --test sequencer`.
+- [x] **Step 2: Run and watch it fail** — `cd rust && cargo test -p acid-core --test sequencer`.
   Expected: compile failure on the `Performer` method signature.
-- [ ] **Step 3: Change** the trait and `deliver`; update `Voice`, `DrumMachine` and the temporary `SamplerMachine`
+- [x] **Step 3: Change** the trait and `deliver`; update `Voice`, `DrumMachine` and the temporary `SamplerMachine`
   implementation to read `pattern.steps[at]`; no behaviour change.
-- [ ] **Step 4: Run and make green** — `cd rust && cargo test -p acid-core` (303, drum, sampler, sequencer tests green).
-- [ ] **Step 5: Commit** — `refactor(sequencer): hand a performer the step position and the bar`.
+- [x] **Step 4: Run and make green** — `cd rust && cargo test -p acid-core` (303, drum, sampler, sequencer tests green).
+- [x] **Step 5: Commit** — `refactor(sequencer): hand a performer the step position and the bar`.
 
 ---
 
@@ -662,3 +662,7 @@ pub fn preview(state: &mut PanelState, shared: &SharedState, ui: &mut Ui, area: 
   normaliser; `cargo test -p acid-core --test pattern` 24 passed, full workspace test/clippy/fmt green. Ruling: canonical
   `(Pitch, i8)` spelling centralised in `canonical_pair`/`transposed_pair` shared by `Step` and `Note` — one mapping, cost if
   wrong is a pitch spelling on a note that round-trips through transpose.
+- **Task 2 complete** — `Performer::step(at, &Pattern)`; `deliver` passes `sounding_step` and the bar; Voice/DrumMachine read
+  `pattern.steps[at]`; temporary `SamplerMachine` adapter plus direct-step test helper; `sequencer` 7 tests (forward/reverse
+  positions) pass, workspace gates green. Ruling: existing sampler direct-step tests adapt via a local `deliver` helper until
+  Task 3 replaces the machine with `MonoPlayer` — cost if wrong: a test helper that Task 3 removes.

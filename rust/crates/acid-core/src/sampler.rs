@@ -12,7 +12,7 @@
 use std::sync::Arc;
 
 use crate::lfo::{Dest, Lfo, Setting};
-use crate::pattern::{Pattern, Step};
+use crate::pattern::Pattern;
 use crate::pitch::{midi_to_hz, step_midi};
 use crate::sequencer::{Performer, Sequencer};
 use crate::voice::{Voice, velocity_to_gain};
@@ -534,7 +534,8 @@ impl Performer for SamplerMachine {
     /// A step is a note on this machine: a rest closes the sequence's note, a slide glides the one already sounding, and
     /// anything else strikes a fresh voice. The player's own keys are untouched — the machine is polyphonic, and a step is
     /// only one of the things playing it.
-    fn step(&mut self, step: &Step) {
+    fn step(&mut self, at: usize, pattern: &Pattern) {
+        let step = &pattern.steps[at];
         if !step.on || !step.audible() {
             if let Some(note) = self.sequence_note.take() {
                 self.note_off(note);
