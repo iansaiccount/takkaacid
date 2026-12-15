@@ -4,7 +4,9 @@
 use std::sync::Arc;
 
 use acid_core::analysis::{brightness, dominant_hz, rms};
+use acid_core::delay::Division;
 use acid_core::lfo::{Dest, Setting, Shape};
+use acid_core::midi_fx;
 use acid_core::pattern::{Grid, Note, Pattern};
 use acid_core::pitch::{Pitch, midi_to_hz};
 use acid_core::sampler::{Patch, PolySampler, Region, Tone, VOICES, Zone};
@@ -612,5 +614,67 @@ fn new_destinations_and_lfo_two_rate_are_audible_on_a_chord() {
     assert!(
         diff > 1e-3,
         "LFO 1's LFO 2 rate route should move the chord, max diff {diff}"
+    );
+}
+
+#[test]
+fn a_poly_sampler_arp_plays_held_notes_in_order() {
+    let mut sampler = at_150();
+    sampler.set_midi_fx([
+        Some(midi_fx::Setting::arpeggiator(
+            Division::Sixteenth,
+            0.5,
+            1,
+            false,
+            false,
+        )),
+        None,
+    ]);
+    sampler.midi_note_on(C3, 127, false);
+    sampler.midi_note_on(C3 + 4, 127, false);
+    let first = render_step(&mut sampler);
+    let second = render_step(&mut sampler);
+    let hz0 = dominant_hz(&first[500..2_000], SR);
+    let hz1 = dominant_hz(&second[500..2_000], SR);
+    assert!((hz0 - 440.0).abs() < 20.0, "first tick C3: {hz0}");
+    let e_hz = 440.0 * 2f32.powf(4.0 / 12.0);
+    assert!(
+        (hz1 - e_hz).abs() / e_hz < 0.05,
+        "second tick E3: expected {e_hz:.1}, got {hz1:.1}"
+    );
+    sampler.midi_note_off(C3);
+    sampler.midi_note_off(C3 + 4);
+    let third = render_step(&mut sampler);
+    assert!(
+        rms(&third[1_000..3_000]) < 0.001,
+        "released held notes stop the arp: {}",
+        rms(&third[1_000..3_000])
+    );
+}
+
+#[test]
+fn a_poly_sampler_note_length_through_an_arp_holds_for_its_cells() {
+    let mut sampler = at_150();
+    sampler.set_midi_fx([
+        Some(midi_fx::Setting::arpeggiator(
+            Division::Sixteenth,
+            0.5,
+            1,
+            false,
+            false,
+        )),
+        None,
+    ]);
+    sampler.set_pattern(pattern_with(&[Note::new(Pitch::C, 3, 127, false, 0, 3)]));
+    sampler.start();
+    for cell in 0..3 {
+        let buf = render_step(&mut sampler);
+        assert!(rms(&buf[1_000..2_000]) > 0.01, "arp tick in cell {cell}");
+    }
+    let after = render_step(&mut sampler);
+    assert!(
+        rms(&after[1_000..3_000]) < 0.001,
+        "note length released the arp: {}",
+        rms(&after[1_000..3_000])
     );
 }

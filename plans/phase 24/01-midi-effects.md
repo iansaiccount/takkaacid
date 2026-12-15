@@ -257,17 +257,17 @@ the design decisions are binding.
   generated notes with existing keyboard ownership; pattern input durations use mono step lengths and poly note lengths;
   existing no-effect `MonoPlayer`/`PolyPlayer` path stays unchanged.
 
-- [ ] **Step 1: Write failing integration tests**:
+- [x] **Step 1: Write failing integration tests**:
   - `a_sampler_with_no_midi_effect_keeps_its_slide_and_length_behaviour` (existing behavior plus `set_midi_fx([None,None])`).
   - `a_sampler_chord_plays_all_generated_voices_from_one_step`.
   - `a_sampler_midi_delay_echoes_pattern_notes_and_live_keys`.
   - `a_poly_sampler_arp_plays_held_notes_in_order`.
   - `a_poly_sampler_note_length_through_an_arp_holds_for_its_cells`.
   - `stopping_a_sampler_flushes_scheduled_midi_effect_notes`.
-- [ ] **Step 2: Run** targeted tests → FAIL (methods missing).
-- [ ] **Step 3: Implement** the shared sampler note adapter and both wrappers, with fixed-capacity token/voice tables.
-- [ ] **Step 4: Re-run** sampler, poly sampler and existing LFO/note-length tests → PASS.
-- [ ] **Step 5: Commit** — `feat(core): route sampler patterns and keys through MIDI effects`.
+- [x] **Step 2: Run** targeted tests → FAIL (methods missing).
+- [x] **Step 3: Implement** the shared sampler note adapter and both wrappers, with fixed-capacity token/voice tables.
+- [x] **Step 4: Re-run** sampler, poly sampler and existing LFO/note-length tests → PASS.
+- [x] **Step 5: Commit** — `feat(core): route sampler patterns and keys through MIDI effects`.
 
 ### Task 6: Slot catalogue, picker and MIDI-effect face row
 
@@ -452,3 +452,18 @@ the design decisions are binding.
   - Ruling: `Engine` tracks a `paused` flag and suppresses `midi_note_on/off` while paused (stop keeps live audition);
     the app must re-seed physically held keys on resume. Cost if wrong: a direct core caller holding keys across pause
     needs to re-send `midi_note_on` after `resume`.
+
+- **Task 5: complete** — added `FxBridge`/`FxVoiceMap` and fixed-capacity `MonoPatternFx`/`PolyPatternFx` adapters in
+  `sampler.rs`; both samplers gained `set_midi_fx`, `midi_note_on/off`, active-aware `note_on/off`, tempo propagation and
+  stop/pause/bridge flush. Output notes map through `SamplerMachine::strike`/`release_note` (token-owned `Owner::Seq`
+  voices), never touching keyboard-owned voices. Added the six named tests to `tests/sampler.rs` and
+  `tests/poly_sampler.rs`: RED observed (missing methods), then sampler 49/49 and poly_sampler 19/19; full workspace,
+  clippy and fmt gates green. Commit: `feat(core): route sampler patterns and keys through MIDI effects`.
+  - Ruling: active pattern durations are enforced by source_off at the cell countdown boundary (mono step length / poly
+    note length) rather than precomputing a sample length, so swing boundaries and holds through rests stay exact; live
+    keys use their MIDI number as the source token and pattern notes use a separate counter. Cost if wrong: an effect
+    sees a pattern note's off only at its cell boundary, and two simultaneous live events with the same MIDI note share a
+    token (last press wins).
+  - Ruling: existing `note_on`/`note_off` route through the active chain as well as new `midi_note_on/off`; `pause`
+    suppresses `midi_note_on/off` while `stop` keeps stopped audition. Cost if wrong: app rendering of live keyboard
+    velocity/accent must prefer `midi_note_on` when it has velocity/accent to pass.
