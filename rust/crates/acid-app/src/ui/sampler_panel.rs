@@ -8,15 +8,17 @@
 //!
 //! **The heading lives in the LFO row's first cell.** The knob band has exactly seven cells and the sampler exactly seven knobs
 //! (six dials and `ZONE`), the top band is the instrument's (volume, wordmark, the session, the deck), and the step and switch
-//! bands are the pattern's. So the row of controls becomes nine cells — the heading, then four per LFO — which moves nothing that
+//! bands are the pattern's. So the row of controls becomes eleven cells — the heading, then five per LFO — which moves nothing that
 //! already exists and reads the way the drum face's key row does.
 
-use eframe::egui::{Rect, Ui};
+use eframe::egui::{Pos2, Rect, Ui};
 
-use acid_core::lfo::{Dest, Setting, Shape};
+use acid_core::lfo::{
+    Dest, RETRIGGER_OFF, Setting, Shape, retrigger_from_position, retrigger_position,
+};
 use acid_core::sampler::{LFOS, Loop, Region};
 
-use crate::knobs::{Kind, Knob};
+use crate::knobs::{Kind, Knob, snap_to_detent};
 use crate::patch_library;
 use crate::sampler_patches;
 use crate::state::{AudioStatus, SharedState};
@@ -26,30 +28,34 @@ use super::{PanelState, knob, layout, row_perform, text, theme, tips, transport}
 use super::randomise::Rng;
 /// One control of one LFO, in the order the row draws them.
 ///
-/// A catalogue, with its order derived and every `match` over it written out: a fifth control would fail to compile in the two
-/// places that decide what it is — whether it is a dial and what its help says.
+/// A catalogue, with its order derived and every `match` over it written out: a sixth control would fail to compile in the two
+/// places that decide what it is — whether it is a dial and what its help says. Each variant's discriminant is its stable
+/// egui id suffix, kept from the row's first order so moving cells does not rename a drag's id; `ALL` is the visual order.
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub enum LfoControl {
-    /// The destination key: a click cycles `lfo::Dest::ALL`.
-    Dest,
-    /// The rate dial, the `RATE` knob position.
-    Rate,
     /// The shape key: a click cycles `lfo::Shape::ALL`.
-    Shape,
+    Shape = 2,
+    /// The destination key: a click cycles `lfo::Dest::ALL`.
+    Dest = 0,
+    /// The rate dial, the `RATE` knob position.
+    Rate = 1,
     /// The depth dial, the `DEPTH` knob position.
-    Depth,
+    Depth = 3,
+    /// The retrigger detent dial: `OFF` or `1..=RETRIGGER_MAX` clock steps.
+    Retrig = 4,
 }
 
 impl LfoControl {
     /// Every control of one LFO, in the order the row draws them.
-    pub const ALL: [LfoControl; 4] = [
+    pub const ALL: [LfoControl; 5] = [
+        LfoControl::Shape,
         LfoControl::Dest,
         LfoControl::Rate,
-        LfoControl::Shape,
         LfoControl::Depth,
+        LfoControl::Retrig,
     ];
 
-    /// Where this control sits inside an LFO's four cells.
+    /// Where this control sits inside an LFO's five cells.
     pub fn index(self) -> usize {
         Self::ALL
             .iter()
@@ -57,13 +63,14 @@ impl LfoControl {
             .expect("every control is in ALL")
     }
 
-    /// The caption printed under the cell: the row's four words, the same for both LFOs.
+    /// The caption printed under the cell: the row's five words, the same for both LFOs.
     pub fn label(self) -> &'static str {
         match self {
+            LfoControl::Shape => "SHAPE",
             LfoControl::Dest => "DEST",
             LfoControl::Rate => "RATE",
-            LfoControl::Shape => "SHAPE",
             LfoControl::Depth => "DEPTH",
+            LfoControl::Retrig => "RETRIG",
         }
     }
 
@@ -71,29 +78,56 @@ impl LfoControl {
     pub fn is_dial(self) -> bool {
         match self {
             LfoControl::Dest | LfoControl::Shape => false,
-            LfoControl::Rate | LfoControl::Depth => true,
+            LfoControl::Rate | LfoControl::Depth | LfoControl::Retrig => true,
         }
     }
 
     /// Its hover help.
     pub fn tip(self) -> tips::Control {
         match self {
+            LfoControl::Shape => tips::Control::SamplerLfoShape,
             LfoControl::Dest => tips::Control::SamplerLfoDest,
             LfoControl::Rate => tips::Control::SamplerLfoRate,
-            LfoControl::Shape => tips::Control::SamplerLfoShape,
             LfoControl::Depth => tips::Control::SamplerLfoDepth,
+            LfoControl::Retrig => tips::Control::SamplerLfoRetrig,
         }
     }
 }
 
-/// How many cells the LFO row has: the patch heading, then one LFO's four controls for each of them.
+/// How many cells the LFO row has: the patch heading, then one LFO's five controls for each of them.
 pub fn lfo_row_len() -> usize {
     1 + LFOS * LfoControl::ALL.len()
 }
 
-/// The LFO row's cells, as equal cells across the band the acid gives its performance row.
+/// How wide the patch heading is relative to one control cell: enough for a patch name with the five controls per LFO,
+/// while the ten control cells share the rest of the band.
+const LFO_HEADING_WEIGHT: f32 = 1.25;
+
+/// The LFO row's cells across the band the acid gives its performance row: a wider heading, then equal control cells.
 pub fn lfo_row_cells(area: Rect) -> Vec<Rect> {
-    layout::knob_cells(area, lfo_row_len())
+    let count = lfo_row_len();
+    let gap = theme::GAP;
+    let total_weight = LFO_HEADING_WEIGHT + (count - 1) as f32;
+    let unit = (area.width() - gap * (count as f32 - 1.0)) / total_weight;
+    let mut left = area.left();
+    (0..count)
+        .map(|index| {
+            let width = if index == 0 {
+                LFO_HEADING_WEIGHT * unit
+            } else {
+                unit
+            };
+            let right = if index + 1 == count {
+                area.right()
+            } else {
+                left + width
+            };
+            let rect =
+                Rect::from_min_max(Pos2::new(left, area.top()), Pos2::new(right, area.bottom()));
+            left = right + gap;
+            rect
+        })
+        .collect()
 }
 
 /// The patch heading's cell — the row's first.
@@ -101,7 +135,7 @@ pub fn heading_cell(area: Rect) -> Rect {
     lfo_row_cells(area)[0]
 }
 
-/// The cell of one control of one LFO. Derived from the catalogue and `LFOS`, so a second LFO or a fifth control moves the row
+/// The cell of one control of one LFO. Derived from the catalogue and `LFOS`, so a second LFO or a sixth control moves the row
 /// rather than needing this arithmetic edited.
 pub fn lfo_cell(area: Rect, lfo: usize, which: LfoControl) -> Rect {
     lfo_row_cells(area)[1 + lfo * LfoControl::ALL.len() + which.index()]
@@ -788,9 +822,9 @@ pub(super) fn draw(
     }
     draw_zone(state, shared, ui, l, s, p);
 
-    // The band's top row: the heading, then `DEST`, `RATE`, `SHAPE`, `DEPTH` for each LFO. The band's *bottom* row is the shared
-    // performance row — `row_perform::draw` paints it below, over the same rects the 303 draws it in, which is what makes a shared
-    // button sit in the same place on either machine.
+    // The band's top row: the heading, then `SHAPE`, `DEST`, `RATE`, `DEPTH` and `RETRIG` for each LFO. The band's *bottom*
+    // row is the shared performance row — `row_perform::draw` paints it below, over the same rects the 303 draws it in, which
+    // is what makes a shared button sit in the same place on either machine.
     let area = l.perform_top;
     let heading = heading_cell(area);
     draw_heading(state, shared, ui, heading, s, p);
@@ -800,29 +834,97 @@ pub(super) fn draw(
         let mut setting = shared.lfo(lfo);
         for which in LfoControl::ALL {
             let cell = lfo_cell(area, lfo, which);
-            let id = format!("sampler-lfo-{lfo}-{}", which.index());
+            // The discriminant is the stable id suffix: a visual reorder must not rename the control's egui id.
+            let id = format!("sampler-lfo-{lfo}-{}", which as usize);
             if which.is_dial() {
-                let value = match which {
-                    LfoControl::Rate => &mut setting.rate,
-                    LfoControl::Depth => &mut setting.depth,
-                    // A key's two arms are above; this is unreachable by construction, and written out because a new dial
-                    // must not silently take a key's cell.
+                match which {
+                    LfoControl::Rate => {
+                        let before = setting.rate;
+                        let mut value = setting.rate;
+                        let response = row_knob(ui, cell, &id, which.label(), &mut value, p);
+                        tips::hover(&response, state.help(), which.tip());
+                        setting.rate = value.clamp(0.0, 1.0);
+                        if setting.rate != before {
+                            chosen = Some((lfo, setting));
+                        }
+                    }
+                    LfoControl::Depth => {
+                        let before = setting.depth;
+                        let mut value = setting.depth;
+                        let response = row_knob(ui, cell, &id, which.label(), &mut value, p);
+                        tips::hover(&response, state.help(), which.tip());
+                        setting.depth = value.clamp(0.0, 1.0);
+                        if setting.depth != before {
+                            chosen = Some((lfo, setting));
+                        }
+                    }
+                    LfoControl::Retrig => {
+                        let current = retrigger_position(setting.retrigger);
+                        if state.lfo_retrig_dragging != Some(lfo) {
+                            state.lfo_retrig_knob[lfo] = current;
+                        }
+                        let mut position = state.lfo_retrig_knob[lfo];
+                        let shown = retrigger_from_position(position);
+                        let caption = if shown == RETRIGGER_OFF {
+                            "RETRIG OFF".to_string()
+                        } else {
+                            format!("RETRIG {shown}")
+                        };
+                        let response = row_knob(ui, cell, &id, &caption, &mut position, p);
+                        tips::hover(&response, state.help(), which.tip());
+                        state.lfo_retrig_knob[lfo] = position;
+                        if response.dragged() {
+                            state.lfo_retrig_dragging = Some(lfo);
+                            let next = retrigger_from_position(position);
+                            if next != setting.retrigger {
+                                setting.retrigger = next;
+                                chosen = Some((lfo, setting));
+                            }
+                        } else if state.lfo_retrig_dragging == Some(lfo) {
+                            state.lfo_retrig_dragging = None;
+                            let snapped = snap_to_detent(
+                                position,
+                                retrigger_from_position,
+                                retrigger_position,
+                            );
+                            let next = retrigger_from_position(snapped);
+                            state.lfo_retrig_knob[lfo] = snapped;
+                            if next != setting.retrigger {
+                                setting.retrigger = next;
+                                chosen = Some((lfo, setting));
+                            }
+                        } else if (position - current).abs() > 1e-6 {
+                            // The wheel or double-click moved the dial without a drag: snap to its detent.
+                            let snapped = snap_to_detent(
+                                position,
+                                retrigger_from_position,
+                                retrigger_position,
+                            );
+                            let next = retrigger_from_position(snapped);
+                            state.lfo_retrig_knob[lfo] = snapped;
+                            if next != setting.retrigger {
+                                setting.retrigger = next;
+                                chosen = Some((lfo, setting));
+                            }
+                        } else {
+                            state.lfo_retrig_knob[lfo] = current;
+                        }
+                    }
                     LfoControl::Dest | LfoControl::Shape => continue,
-                };
-                let before = *value;
-                let response = row_knob(ui, cell, &id, which.label(), value, p);
-                tips::hover(&response, state.help(), which.tip());
-                *value = value.clamp(0.0, 1.0);
-                if *value != before {
-                    chosen = Some((lfo, setting));
                 }
                 continue;
             }
             // A key: what it is set to, and a click takes the next one in its catalogue.
             let (caption, lit) = match which {
-                LfoControl::Dest => (setting.dest.name(), setting.dest != Dest::ALL[0]),
-                LfoControl::Shape => (setting.shape.name(), setting.shape != Shape::ALL[0]),
-                LfoControl::Rate | LfoControl::Depth => continue,
+                LfoControl::Dest => (
+                    setting.dest.name(),
+                    setting.dest.index() != Dest::ALL[0].index(),
+                ),
+                LfoControl::Shape => (
+                    setting.shape.name(),
+                    setting.shape.index() != Shape::ALL[0].index(),
+                ),
+                LfoControl::Rate | LfoControl::Depth | LfoControl::Retrig => continue,
             };
             if transport::transport_button(ui, &id, cell, caption, lit, p, None).clicked() {
                 match which {
@@ -834,7 +936,7 @@ pub(super) fn draw(
                         setting.shape = next(&Shape::ALL, setting.shape.index());
                         chosen = Some((lfo, setting));
                     }
-                    LfoControl::Rate | LfoControl::Depth => {}
+                    LfoControl::Rate | LfoControl::Depth | LfoControl::Retrig => {}
                 }
             }
             let response =

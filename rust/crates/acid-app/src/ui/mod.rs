@@ -170,6 +170,10 @@ pub struct PanelState {
     pub roll_undo: Vec<Pattern>,
     /// The pattern as it was before an in-progress roll drag, committed to `roll_undo` on release if the drag changed it.
     pub roll_drag_before: Option<Pattern>,
+    /// Continuous positions of the two LFO retrigger detent dials while a drag is in flight. Not saved.
+    pub lfo_retrig_knob: [f32; acid_core::sampler::LFOS],
+    /// Which LFO's retrigger dial is being dragged, if any.
+    pub lfo_retrig_dragging: Option<usize>,
     /// The keys that have written a step and not been released yet. A press for a key that is already here is a repeat
     /// however egui labelled it, so it writes nothing; the release is what walks the border on.
     pub placed: Vec<egui::Key>,
@@ -336,6 +340,8 @@ impl Default for PanelState {
             roll_drag: None,
             roll_undo: Vec::new(),
             roll_drag_before: None,
+            lfo_retrig_knob: [0.0; acid_core::sampler::LFOS],
+            lfo_retrig_dragging: None,
             placed: Vec::new(),
             tooltips: true,
             autosave: false,
@@ -667,6 +673,7 @@ impl PanelState {
         self.scale = edit.scale;
         self.scale_knob = edit.scale_knob;
         self.end_roll_session();
+        self.lfo_retrig_dragging = None;
     }
 }
 /// How long until the next frame: the mixer's meters want 16 ms, everything else 200 ms.
@@ -1412,6 +1419,10 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
     state.tick_preview(shared);
     // A roll session lives only while the roll face shows: closing it, opening MIX or a face swap spends its history, so
     // reopening starts clean. Saving while the roll is open does not pass through here.
+    let lfo_row_shown = kind.has_patch() && !state.mixer && !(kind.has_roll() && state.roll);
+    if !lfo_row_shown {
+        state.lfo_retrig_dragging = None;
+    }
     if !(kind.has_roll() && state.roll && !state.mixer) {
         state.end_roll_session();
     }

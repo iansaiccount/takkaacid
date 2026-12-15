@@ -176,6 +176,8 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             'Shift+click a note' 'wheel over the roll' 'whole grid cells' \
             'notes held past a narrower grid' 'drag a lit step sideways' 'the sampler'"'"'s own swing' \
             'Ctrl+Z' 'Closing the roll accepts the edits and clears the undo history.' \
+            'RETRIG' 'RETRIG OFF' 'RETRIG 4' \
+            'A retrigger count longer than the pattern keeps going across a pattern change and can restart partway into the next pattern.' \
             'in the same place' 'space kept for a later round' \
             'has this row, in the same place' \
             'Your own samples' 'NEW PATCH FROM A SAMPLE' 'ADD A ZONE' 'DELETE' \

@@ -424,6 +424,22 @@ budget, a loop's seam) and the face by `tests/sampler_live.rs`. What only ears s
     the sampler, `OCT +` must transpose the sampler's line an octave (audibly, on the next step), `RANDOM` must roll it, and turning
     `SHUFFLE` must swing it — the same behaviour, from the same cell, as the acid's.
 
+## The LFO retrigger: does the sweep restart on the step you asked for?
+
+The LFO row has a fifth control per LFO: a detent `RETRIG` dial, `OFF` at the bottom and 1 to 64 clock steps above it. Free-running
+LFOs are checked by the sampler's own tests and the sweep in the section above. What only ears and a transport settle:
+
+1. **Four steps, heard as four.** Choose `AMP` or `PAN` at full depth on a slow, obvious shape, write a held note, and set `RETRIG`
+   to 4. The LFO must reset on step 1 and again on steps 5, 9 and 13 — the same point in the sweep on every fourth step, not a
+   slowly drifting phase. `RETRIG 1` resets every step, while `RETRIG OFF` lets the sweep drift across the bar.
+2. **A count longer than the pattern survives the bar line.** Keep `RETRIG` at 20 on a 16-step pattern and switch patterns at the
+   bar line. The sweep must not restart at the switch; it must reset five steps into the second pattern. A second pattern switch
+   before the count completes still leaves the original countdown alone.
+3. **Reverse counts clock steps.** With `REVERSE` on, `RETRIG 4` must still reset every four playback steps, so the reset lands on
+   the fourth step of the sweep through the pattern rather than shifting with the pattern's reading direction.
+4. **Pause and resume.** Pausing delivers no clock steps; a start or resume arms the first reset again, so a retriggered LFO
+   restarts on the first resumed step rather than continuing the phase it held. `RETRIG OFF` simply keeps running.
+
 ## The PolySampler and note lengths: does a roll play what it draws?
 
 Phase 21 added the piano roll and `POLYSAMPLER`, plus whole-cell step lengths on the mono sampler. The player is pinned by

@@ -49,6 +49,7 @@ fn flat() -> Setting {
         shape: Shape::Sine,
         dest: Dest::Amp,
         depth: 0.0,
+        retrigger: 0,
     }
 }
 
@@ -95,6 +96,13 @@ fn render_step(sampler: &mut PolySampler) -> Vec<f32> {
     let mut buf = vec![0.0f32; STEP];
     sampler.render(&mut buf);
     buf
+}
+
+fn render_pan_steps(sampler: &mut PolySampler, steps: usize) -> f32 {
+    for _ in 0..steps {
+        let _ = render_step(sampler);
+    }
+    sampler.pan()
 }
 
 #[test]
@@ -468,5 +476,58 @@ fn velocity_and_accent_reach_the_voice_as_on_a_step() {
         "an accent kicks the filter brighter at the attack: {:.4} vs {:.4}",
         brightness(&accented[0..2_400]),
         brightness(&plain[0..2_400])
+    );
+}
+
+#[test]
+fn a_poly_sampler_lfo_resets_on_the_retrigger_steps() {
+    let mut sampler = at_150();
+    let pan_lfo = Setting {
+        rate: 0.5,
+        shape: Shape::Saw,
+        dest: Dest::Pan,
+        depth: 1.0,
+        retrigger: 4,
+    };
+    sampler.set_params(open_tone(), [pan_lfo, flat()], 0);
+    sampler.start();
+    let step1 = render_pan_steps(&mut sampler, 1);
+    let _ = render_pan_steps(&mut sampler, 3);
+    let step5 = render_pan_steps(&mut sampler, 1);
+    assert!(
+        (step5 - step1).abs() < 1e-4,
+        "the shared machine resets the PolySampler LFO too: {step1} -> {step5}"
+    );
+}
+
+#[test]
+fn a_poly_sampler_resume_re_arms_the_retrigger() {
+    let pan_lfo = Setting {
+        rate: 0.5,
+        shape: Shape::Saw,
+        dest: Dest::Pan,
+        depth: 1.0,
+        retrigger: 4,
+    };
+    let mut sampler = at_150();
+    sampler.set_params(open_tone(), [pan_lfo, flat()], 0);
+    sampler.start();
+    let _ = render_pan_steps(&mut sampler, 3);
+    let paused_at = sampler.pan();
+    sampler.pause();
+    sampler.resume();
+    let resumed = render_pan_steps(&mut sampler, 1);
+
+    let mut fresh = at_150();
+    fresh.set_params(open_tone(), [pan_lfo, flat()], 0);
+    fresh.start();
+    let step1 = render_pan_steps(&mut fresh, 1);
+    assert!(
+        (resumed - step1).abs() < 1e-4,
+        "PolySampler resume re-arms the LFO reset too: {resumed} vs {step1}"
+    );
+    assert!(
+        (resumed - paused_at).abs() > 0.01,
+        "the resumed PolySampler phase is not where the pause left it: {paused_at} -> {resumed}"
     );
 }

@@ -57,6 +57,7 @@ fn flat() -> Setting {
         shape: Shape::Sine,
         dest: Dest::Amp,
         depth: 0.0,
+        retrigger: 0,
     }
 }
 
@@ -109,6 +110,23 @@ fn render_step(sampler: &mut Sampler) -> Vec<f32> {
     let mut buf = vec![0.0f32; STEP];
     sampler.render(&mut buf);
     buf
+}
+
+fn pan_lfo(retrigger: u8) -> Setting {
+    Setting {
+        rate: 0.5,
+        shape: Shape::Saw,
+        dest: Dest::Pan,
+        depth: 1.0,
+        retrigger,
+    }
+}
+
+fn render_steps(sampler: &mut Sampler, steps: usize) -> f32 {
+    for _ in 0..steps {
+        let _ = render_step(sampler);
+    }
+    sampler.pan()
 }
 
 fn play(midi: u8) -> f32 {
@@ -391,6 +409,7 @@ fn an_lfo_on_the_pitch_bends_the_note() {
                     shape: Shape::Sine,
                     dest: Dest::Pitch,
                     depth,
+                    retrigger: 0,
                 },
                 flat(),
             ],
@@ -437,6 +456,7 @@ fn an_lfo_on_the_amp_swings_the_level() {
             shape: Shape::Sine,
             dest: Dest::Amp,
             depth: 1.0,
+            retrigger: 0,
         },
         flat(),
     ]);
@@ -474,6 +494,7 @@ fn an_lfo_on_the_cutoff_swings_the_brightness() {
             shape: Shape::Sine,
             dest: Dest::Cutoff,
             depth: 1.0,
+            retrigger: 0,
         },
         flat(),
     ]);
@@ -503,6 +524,7 @@ fn an_lfo_on_the_pan_is_the_mixers_and_changes_nothing_here() {
                     shape: Shape::Sine,
                     dest,
                     depth,
+                    retrigger: 0,
                 },
                 flat(),
             ],
@@ -1160,4 +1182,124 @@ fn held_and_is_held_report_keyboard_notes_only() {
     sampler.note_off(C4);
     assert!(!sampler.is_held(C4));
     assert_eq!(sampler.held().count(), 0);
+}
+
+#[test]
+fn retrigger_off_keeps_the_lfo_free_running() {
+    let mut sampler = at_150();
+    sampler.set_params(open_tone(), [pan_lfo(0), flat()], 0);
+    sampler.start();
+    let step1 = render_steps(&mut sampler, 1);
+    let step5 = render_steps(&mut sampler, 4);
+    assert!(
+        (step5 - step1).abs() > 0.01,
+        "OFF leaves the saw moving: {step1} -> {step5}"
+    );
+}
+
+#[test]
+fn a_four_step_retrigger_restarts_on_steps_one_five_and_nine() {
+    let mut sampler = at_150();
+    sampler.set_params(open_tone(), [pan_lfo(4), flat()], 0);
+    sampler.start();
+    let step1 = render_steps(&mut sampler, 1);
+    let step4 = render_steps(&mut sampler, 3);
+    assert!(
+        (step4 - step1).abs() > 0.01,
+        "the phase moves between resets: {step1} -> {step4}"
+    );
+    let step5 = render_steps(&mut sampler, 1);
+    assert!(
+        (step5 - step1).abs() < 1e-4,
+        "step 5 resets to step 1's phase: {step1} -> {step5}"
+    );
+    let _ = render_steps(&mut sampler, 3);
+    let step9 = render_steps(&mut sampler, 1);
+    assert!(
+        (step9 - step1).abs() < 1e-4,
+        "step 9 resets again: {step1} -> {step9}"
+    );
+}
+
+#[test]
+fn a_retrigger_longer_than_the_pattern_keeps_counting_across_a_pattern_switch() {
+    let mut sampler = at_150();
+    sampler.set_pattern(pattern_with(&[(0, Step::note(Pitch::C, 3))]));
+    sampler.set_params(open_tone(), [pan_lfo(20), flat()], 0);
+    sampler.start();
+    let step1 = render_steps(&mut sampler, 1);
+    let _ = render_steps(&mut sampler, 15);
+    sampler.set_pattern(Arc::new(Pattern::empty()));
+    let step20 = render_steps(&mut sampler, 4);
+    assert!(
+        (step20 - step1).abs() > 0.01,
+        "the count carries across the pattern switch: {step1} -> {step20}"
+    );
+    let step21 = render_steps(&mut sampler, 1);
+    assert!(
+        (step21 - step1).abs() < 1e-4,
+        "step 21, the fifth step of the next pattern, resets: {step1} -> {step21}"
+    );
+}
+
+#[test]
+fn reverse_still_retriggers_on_clock_steps() {
+    let mut sampler = at_150();
+    sampler.set_reverse(true);
+    sampler.set_params(open_tone(), [pan_lfo(4), flat()], 0);
+    sampler.start();
+    let step1 = render_steps(&mut sampler, 1);
+    let _ = render_steps(&mut sampler, 3);
+    let step5 = render_steps(&mut sampler, 1);
+    assert!(
+        (step5 - step1).abs() < 1e-4,
+        "REVERSE counts clock steps, not sounding indices: {step1} -> {step5}"
+    );
+}
+
+#[test]
+fn changing_the_retrigger_mid_run_takes_effect_at_the_next_step() {
+    let tone = open_tone();
+    let mut sampler = at_150();
+    sampler.set_params(tone, [pan_lfo(0), flat()], 0);
+    sampler.start();
+    let _ = render_steps(&mut sampler, 3);
+    sampler.set_params(tone, [pan_lfo(4), flat()], 0);
+    let step5 = render_steps(&mut sampler, 2);
+
+    let mut fresh = at_150();
+    fresh.set_params(tone, [pan_lfo(4), flat()], 0);
+    fresh.start();
+    let step1 = render_steps(&mut fresh, 1);
+    assert!(
+        (step5 - step1).abs() < 1e-4,
+        "the new interval resets on the next delivered step: {step5} vs {step1}"
+    );
+}
+
+#[test]
+fn resuming_re_arms_the_retrigger() {
+    let tone = open_tone();
+    let lfos = [pan_lfo(4), flat()];
+    let mut sampler = at_150();
+    sampler.set_params(tone, lfos, 0);
+    sampler.start();
+    let _ = render_steps(&mut sampler, 3);
+    let paused_at = sampler.pan();
+    sampler.pause();
+    sampler.resume();
+    let resumed = render_steps(&mut sampler, 1);
+
+    let mut fresh = at_150();
+    fresh.set_params(tone, lfos, 0);
+    fresh.start();
+    let step1 = render_steps(&mut fresh, 1);
+    assert!(
+        (resumed - step1).abs() < 1e-4,
+        "resume re-arms the LFO reset on its first step: {resumed} vs {step1}"
+    );
+    assert!(
+        (resumed - paused_at).abs() > 0.01,
+        "the resumed phase is not where the pause left it: {paused_at} -> {resumed}"
+    );
 }

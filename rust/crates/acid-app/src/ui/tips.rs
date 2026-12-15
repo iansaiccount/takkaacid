@@ -216,10 +216,11 @@ catalogue! {
     /// dials beside them borrow the 303's entries, because they are the same knobs on the same atomics.
     SamplerZone => Tip { title: "ZONE", what: "Which sample of the patch a key outside its map plays. Turning it walks the patch's zones so you can hear each one; it shapes nothing.", shortcut: None },
     SamplerPatch => Tip { title: "PATCH", what: "The patch this machine plays. A click opens the card: your own patches first, then the sixteen that ship, and picking one loads its samples and its six launch positions. NEW PATCH FROM A SAMPLE adds a recording of yours; the pencil on a patch of your own opens its editor.", shortcut: None },
-    SamplerLfoDest => Tip { title: "LFO DEST", what: "What this LFO moves: the pitch, the filter's cut-off, the level or the stereo position. A click takes the next one.", shortcut: None },
-    SamplerLfoRate => Tip { title: "LFO RATE", what: "How fast this LFO moves: a slow drift at the bottom of the travel, a shimmer at the top. It runs free, so a note never restarts it.", shortcut: None },
+    SamplerLfoDest => Tip { title: "LFO DEST", what: "What this LFO moves: PITCH bends the note, CUTOFF sweeps the filter, AMP swings the level like a tremolo, PAN moves the stereo position. A click takes the next one.", shortcut: None },
+    SamplerLfoRate => Tip { title: "LFO RATE", what: "How fast this LFO moves: a slow drift at the bottom of the travel, a shimmer at the top. It runs free unless RETRIG is set, so a note never restarts it.", shortcut: None },
     SamplerLfoShape => Tip { title: "LFO SHAPE", what: "The shape this LFO sweeps: sine, triangle, square or saw. A click takes the next one.", shortcut: None },
     SamplerLfoDepth => Tip { title: "LFO DEPTH", what: "How far this LFO moves its destination. Each destination has its own idea of all the way: an octave either side of the pitch, four octaves of cut-off, half the level or hard left to hard right.", shortcut: None },
+    SamplerLfoRetrig => Tip { title: "RETRIG", what: "Restarts this LFO every N clock steps: at step 1 and again on steps N+1, 2N+1 and so on. OFF lets it run free; the count keeps going across pattern changes.", shortcut: None },
     /// The edit card: the pencil on an owned patch row, its keys and the zone editor's doors.
     SamplerEdit => Tip { title: "EDIT", what: "Opens the edit card for this patch of yours: rename it, edit its zones' root, level and key range, and trim the selected zone on its wave.", shortcut: None },
     SamplerRename => Tip { title: "RENAME", what: "Types a new name for this patch. Enter or clicking elsewhere in the card folds it into the draft; a taken name lands beside it as (2). SAVE moves the folder and document together; clicking outside or closing throws a pending rename away.", shortcut: None },
@@ -698,6 +699,23 @@ mod tests {
             !rename.what.contains("clicking away lands it"),
             "clicking away no longer lands the rename: {}",
             rename.what
+        );
+    }
+
+    #[test]
+    fn the_lfo_dest_tip_explains_amp_modulation() {
+        let dest = Control::SamplerLfoDest.tip();
+        for name in ["PITCH", "CUTOFF", "AMP", "PAN"] {
+            assert!(
+                dest.what.contains(name),
+                "the destination tip omits {name}: {}",
+                dest.what
+            );
+        }
+        assert!(
+            dest.what.contains("tremolo") && dest.what.contains("level"),
+            "the AMP modulation has to be described, not just named: {}",
+            dest.what
         );
     }
 }

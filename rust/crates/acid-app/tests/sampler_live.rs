@@ -123,6 +123,199 @@ fn the_lfo_row_writes_shape_and_destination() {
 }
 
 #[test]
+fn the_lfo_row_runs_shape_dest_then_the_three_dials() {
+    let band = layout(screen()).perform_top;
+    for lfo in 0..acid_core::sampler::LFOS {
+        let x = |which| sampler_panel::lfo_cell(band, lfo, which).center().x;
+        let shape = x(LfoControl::Shape);
+        let dest = x(LfoControl::Dest);
+        let rate = x(LfoControl::Rate);
+        let depth = x(LfoControl::Depth);
+        let retrig = x(LfoControl::Retrig);
+        assert!(shape < dest, "LFO {lfo}: shape left of dest");
+        assert!(dest < rate, "LFO {lfo}: dest left of rate");
+        assert!(rate < depth, "LFO {lfo}: rate left of depth");
+        assert!(depth < retrig, "LFO {lfo}: depth left of retrig");
+    }
+}
+
+#[test]
+fn the_lfo_row_writes_retrigger_detent_and_off() {
+    let (mut panel, shared) = a_sampler();
+    let ctx = Context::default();
+    let painted = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    assert!(
+        painted_text(&painted)
+            .iter()
+            .any(|text| text == "RETRIG OFF"),
+        "the fresh dial reads OFF: {:?}",
+        painted_text(&painted)
+    );
+    assert!(LfoControl::Retrig.is_dial());
+    assert_eq!(LfoControl::Retrig.label(), "RETRIG");
+    assert_eq!(LfoControl::Retrig.tip().tip().title, "RETRIG");
+
+    let band = layout(screen()).perform_top;
+    let retrig0 = sampler_panel::lfo_cell(band, 0, LfoControl::Retrig);
+    let retrig1 = sampler_panel::lfo_cell(band, 1, LfoControl::Retrig);
+    assert_eq!(shared.lfo(0).retrigger, 0);
+    assert_eq!(shared.lfo(1).retrigger, 0);
+
+    let from = retrig0.center();
+    drop(run_frame(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        vec![Event::PointerMoved(from)],
+    ));
+    drop(run_frame(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        vec![press(from, Modifiers::default())],
+    ));
+    for step in 1..=3 {
+        drop(run_frame(
+            &ctx,
+            screen(),
+            &mut panel,
+            &shared,
+            vec![Event::PointerMoved(Pos2::new(
+                from.x,
+                from.y - 30.0 * step as f32,
+            ))],
+        ));
+    }
+    let end = Pos2::new(from.x, from.y - 90.0);
+    drop(run_frame(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        vec![release(end)],
+    ));
+    let frame = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    let lifted = shared.lfo(0).retrigger;
+    assert_eq!(lifted, 32, "half the travel snaps to detent 32");
+    assert_eq!(shared.lfo(1).retrigger, 0, "the second LFO is unchanged");
+    assert_eq!(
+        panel.lfo_retrig_knob[0],
+        acid_core::lfo::retrigger_position(lifted),
+        "release snaps the dial's scratch position to the lifted detent"
+    );
+    assert!(
+        painted_text(&frame)
+            .iter()
+            .any(|text| text == &format!("RETRIG {lifted}")),
+        "the caption prints the step count: {:?}",
+        painted_text(&frame)
+    );
+
+    wheel_at(&ctx, &mut panel, &shared, retrig1.center(), 100.0);
+    let second = shared.lfo(1).retrigger;
+    assert!(
+        (1..=acid_core::lfo::RETRIGGER_MAX).contains(&second),
+        "the second LFO's dial moves to a whole step count: {second}"
+    );
+    assert_eq!(
+        shared.lfo(0).retrigger,
+        lifted,
+        "and leaves the first LFO alone"
+    );
+
+    wheel_at(&ctx, &mut panel, &shared, retrig0.center(), -10_000.0);
+    let frame = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    assert_eq!(shared.lfo(0).retrigger, 0, "the wheel to the bottom is OFF");
+    assert!(
+        painted_text(&frame).iter().any(|text| text == "RETRIG OFF"),
+        "and the caption says OFF again: {:?}",
+        painted_text(&frame)
+    );
+}
+
+#[test]
+fn hiding_the_lfo_row_spends_an_ongoing_retrigger_drag() {
+    let (mut panel, shared) = a_sampler();
+    let ctx = Context::default();
+    run(&ctx, &mut panel, &shared);
+    let retrig0 =
+        sampler_panel::lfo_cell(layout(screen()).perform_top, 0, LfoControl::Retrig).center();
+    run_on(
+        &ctx,
+        &mut panel,
+        &shared,
+        vec![Event::PointerMoved(retrig0)],
+    );
+    run_on(
+        &ctx,
+        &mut panel,
+        &shared,
+        vec![press(retrig0, Modifiers::default())],
+    );
+    run_on(
+        &ctx,
+        &mut panel,
+        &shared,
+        vec![Event::PointerMoved(Pos2::new(retrig0.x, retrig0.y - 60.0))],
+    );
+    assert_eq!(panel.lfo_retrig_dragging, Some(0), "the drag is in flight");
+    panel.mixer = true;
+    run(&ctx, &mut panel, &shared);
+    assert_eq!(
+        panel.lfo_retrig_dragging, None,
+        "hiding the LFO row forgets the drag in progress"
+    );
+}
+
+#[test]
+fn double_click_centres_the_retrigger_dial() {
+    let (mut panel, shared) = a_sampler();
+    let ctx = Context::default();
+    run(&ctx, &mut panel, &shared);
+    let retrig0 =
+        sampler_panel::lfo_cell(layout(screen()).perform_top, 0, LfoControl::Retrig).center();
+    run_on(
+        &ctx,
+        &mut panel,
+        &shared,
+        vec![Event::PointerMoved(retrig0)],
+    );
+    double_click_at(&ctx, &mut panel, &shared, retrig0, Modifiers::default());
+    let frame = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    assert_eq!(
+        shared.lfo(0).retrigger,
+        acid_core::lfo::RETRIGGER_MAX / 2,
+        "double-click puts the detent dial at half travel, step 32"
+    );
+    assert!(
+        painted_text(&frame).iter().any(|text| text == "RETRIG 32"),
+        "and the caption prints it: {:?}",
+        painted_text(&frame)
+    );
+}
+
+#[test]
+fn the_retrigger_caption_fits_its_cell_at_the_smallest_window() {
+    let window =
+        eframe::egui::Rect::from_min_size(Pos2::ZERO, acid_app::ui::theme::DESIGN_SIZE * 0.65);
+    let l = layout(window);
+    let retrig = sampler_panel::lfo_cell(l.perform_top, 0, LfoControl::Retrig);
+    let (mut panel, shared) = a_sampler();
+    let ctx = Context::default();
+    let frame = run_frame(&ctx, window, &mut panel, &shared, vec![]);
+    let (rect, text) = painted_text_rects(&frame)
+        .into_iter()
+        .find(|(_, text)| text.contains("RETRIG"))
+        .expect("the retrigger caption is painted at 0.65x");
+    assert!(
+        retrig.expand(1.0).contains_rect(rect),
+        "the caption {text:?} at {rect:?} fits its cell {retrig:?}"
+    );
+}
+
+#[test]
 fn the_patch_heading_opens_the_list_and_a_row_asks_for_it() {
     let (mut panel, shared) = a_sampler();
     let ctx = Context::default();
@@ -225,6 +418,7 @@ fn a_patch_hands_over_its_launch_and_leaves_the_lfos_alone() {
         shape: Shape::Square,
         dest: Dest::Cutoff,
         depth: 0.6,
+        retrigger: 0,
     };
     shared.set_lfo(1, routed);
     shared.volume.set(0.42);

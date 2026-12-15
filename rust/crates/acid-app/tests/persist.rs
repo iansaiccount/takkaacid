@@ -513,16 +513,17 @@ fn a_saved_file_names_its_version_and_an_old_one_upgrades_to_it() {
 /// The version number is part of the file's contract, not housekeeping: it is what a later build reads to know a document
 /// it cannot handle, and what a reader of a diff sees to know a migration was meant. Pinning the number here is what makes
 /// an accidental bump fail the suite instead of passing every test that compares a file against `SAVE_VERSION` itself.
-/// (Nothing in this build yet refuses a *newer* version — see the wishlist — so the number is a promise, not a guard.)
+/// A newer version is refused by [`acid_app::persist::checked_version`] with its version number; this pin still moves with
+/// every migration.
 #[test]
-fn the_save_version_is_pinned_at_twenty_four() {
-    assert_eq!(SAVE_VERSION, 24, "a bump is a migration, not an edit");
+fn the_save_version_is_pinned_at_twenty_five() {
+    assert_eq!(SAVE_VERSION, 25, "a bump is a migration, not an edit");
 
     let dir = tempfile::tempdir().unwrap();
     save(dir.path(), &SavedState::default()).unwrap();
     let text = std::fs::read_to_string(dir.path().join("state.json")).unwrap();
     assert!(
-        text.contains("\"version\": 24"),
+        text.contains("\"version\": 25"),
         "the document names the version it was written in"
     );
     // `devices` is appended after every field a version-11 build knows, so its prefix — `kit` included — still reads.
@@ -542,7 +543,88 @@ fn the_save_version_is_pinned_at_twenty_four() {
     );
 }
 
-/// A version-23 document has neither `Pattern.notes` nor `Step.length`. It opens at version 24 with no notes and every
+/// A version-24 document has no `retrigger` field on either LFO. It opens at version 25 with every retrigger `OFF`.
+#[test]
+fn a_v24_document_opens_with_lfo_retrigger_off() {
+    use acid_app::device::DeviceKind;
+    use acid_core::lfo::{Dest, Setting, Shape};
+
+    let dir = tempfile::tempdir().unwrap();
+    let mut rack = Rack::from_saved(&SavedState::default());
+    let index = rack.add(DeviceKind::Sampler).expect("a sampler fits");
+    rack.devices()[index].state.set_lfo(
+        0,
+        Setting {
+            rate: 0.7,
+            shape: Shape::Square,
+            dest: Dest::Amp,
+            depth: 0.65,
+            retrigger: 4,
+        },
+    );
+    let mut saved = rack_to_saved(&rack);
+    saved.version = 24;
+    let mut value = serde_json::to_value(&saved).unwrap();
+    fn strip_retrigger(value: &mut serde_json::Value, removed: &mut usize) {
+        match value {
+            serde_json::Value::Object(map) => {
+                if map.remove("retrigger").is_some() {
+                    *removed += 1;
+                }
+                for child in map.values_mut() {
+                    strip_retrigger(child, removed);
+                }
+            }
+            serde_json::Value::Array(items) => {
+                for item in items {
+                    strip_retrigger(item, removed);
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut removed = 0;
+    strip_retrigger(&mut value, &mut removed);
+    assert!(
+        removed > 0,
+        "the fixture removes the retrigger field from saved LFOs"
+    );
+    value["version"] = serde_json::json!(24);
+    std::fs::write(
+        dir.path().join("state.json"),
+        serde_json::to_vec(&value).unwrap(),
+    )
+    .unwrap();
+
+    let opened = load_or_default(dir.path());
+    assert_eq!(opened.version, SAVE_VERSION, "loading upgrades it to 25");
+    assert!(
+        opened
+            .devices
+            .iter()
+            .flat_map(|device| device.sampler.lfos.iter())
+            .all(|lfo| lfo.retrigger == 0),
+        "a v24 file opens with every LFO retrigger off"
+    );
+}
+
+#[test]
+fn an_over_large_saved_retrigger_clamps_to_sixty_four() {
+    use acid_app::persist::SavedLfo;
+    use acid_core::lfo::{RETRIGGER_MAX, Setting};
+
+    let saved = SavedLfo {
+        retrigger: 200,
+        ..SavedLfo::default()
+    };
+    let setting: Setting = (&saved).into();
+    assert_eq!(
+        setting.retrigger, RETRIGGER_MAX,
+        "a saved count past the catalogue clamps to its top"
+    );
+}
+
+/// A version-23 document has neither `Pattern.notes` nor `Step.length`. It opens at version 25 with no notes and every
 /// step length one.
 #[test]
 fn a_v23_document_opens_with_no_notes_and_length_one() {
@@ -604,7 +686,7 @@ fn a_v23_document_opens_with_no_notes_and_length_one() {
     .unwrap();
 
     let opened = load_or_default(dir.path());
-    assert_eq!(opened.version, SAVE_VERSION, "loading upgrades it to 24");
+    assert_eq!(opened.version, SAVE_VERSION, "loading upgrades it to 25");
     let first = opened.bank.get(0);
     assert_eq!(first.notes().count(), 0, "a v23 file opens with no notes");
     assert!(
@@ -642,6 +724,7 @@ fn a_poly_sampler_song_rack_and_bank_round_trip() {
             shape: Shape::Square,
             dest: Dest::Amp,
             depth: 0.65,
+            retrigger: 0,
         },
     );
     state.set_lfo(
@@ -651,6 +734,7 @@ fn a_poly_sampler_song_rack_and_bank_round_trip() {
             shape: Shape::Saw,
             dest: Dest::Pitch,
             depth: 0.4,
+            retrigger: 0,
         },
     );
     let mut pattern = Pattern::empty();
@@ -670,6 +754,7 @@ fn a_poly_sampler_song_rack_and_bank_round_trip() {
             shape: Shape::Triangle,
             dest: Dest::Cutoff,
             depth: 0.3,
+            retrigger: 0,
         },
     );
 
@@ -888,6 +973,7 @@ fn a_sampler_survives_a_round_trip() {
             shape: Shape::Square,
             dest: Dest::Amp,
             depth: 0.65,
+            retrigger: 4,
         },
     );
     state.set_lfo(
@@ -897,6 +983,7 @@ fn a_sampler_survives_a_round_trip() {
             shape: Shape::Saw,
             dest: Dest::Pitch,
             depth: 0.4,
+            retrigger: 20,
         },
     );
 
@@ -917,8 +1004,10 @@ fn a_sampler_survives_a_round_trip() {
         Some("SAMPLER INIT"),
         "the name is what a load carries until the rate is known"
     );
-    assert_eq!(loaded.lfo(0), state.lfo(0), "the first LFO's four numbers");
+    assert_eq!(loaded.lfo(0), state.lfo(0), "the first LFO's five numbers");
     assert_eq!(loaded.lfo(1), state.lfo(1), "and the second's");
+    assert_eq!(loaded.lfo(0).retrigger, 4);
+    assert_eq!(loaded.lfo(1).retrigger, 20);
     assert!(
         (loaded.cutoff.get() - 0.9).abs() < 1e-6 && (loaded.resonance.get() - 0.15).abs() < 1e-6,
         "the tone a hand moved rides in the device's own knobs"
@@ -1797,6 +1886,7 @@ fn a_saved_device(number: usize, name: &str, kind: &str) -> SavedDevice {
                         shape: Shape::Square.index() as u8,
                         dest: Dest::Pan.index() as u8,
                         depth: 0.75,
+                        retrigger: 12,
                     },
                     SavedLfo::default(),
                 ],
