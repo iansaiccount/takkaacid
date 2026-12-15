@@ -516,14 +516,14 @@ fn a_saved_file_names_its_version_and_an_old_one_upgrades_to_it() {
 /// A newer version is refused by [`acid_app::persist::checked_version`] with its version number; this pin still moves with
 /// every migration.
 #[test]
-fn the_save_version_is_pinned_at_twenty_five() {
-    assert_eq!(SAVE_VERSION, 25, "a bump is a migration, not an edit");
+fn the_save_version_is_pinned_at_twenty_six() {
+    assert_eq!(SAVE_VERSION, 26, "a bump is a migration, not an edit");
 
     let dir = tempfile::tempdir().unwrap();
     save(dir.path(), &SavedState::default()).unwrap();
     let text = std::fs::read_to_string(dir.path().join("state.json")).unwrap();
     assert!(
-        text.contains("\"version\": 25"),
+        text.contains("\"version\": 26"),
         "the document names the version it was written in"
     );
     // `devices` is appended after every field a version-11 build knows, so its prefix — `kit` included — still reads.
@@ -543,7 +543,7 @@ fn the_save_version_is_pinned_at_twenty_five() {
     );
 }
 
-/// A version-24 document has no `retrigger` field on either LFO. It opens at version 25 with every retrigger `OFF`.
+/// A version-24 document has no `retrigger` field on either LFO. It opens at version 26 with every retrigger `OFF`.
 #[test]
 fn a_v24_document_opens_with_lfo_retrigger_off() {
     use acid_app::device::DeviceKind;
@@ -597,7 +597,7 @@ fn a_v24_document_opens_with_lfo_retrigger_off() {
     .unwrap();
 
     let opened = load_or_default(dir.path());
-    assert_eq!(opened.version, SAVE_VERSION, "loading upgrades it to 25");
+    assert_eq!(opened.version, SAVE_VERSION, "loading upgrades it to 26");
     assert!(
         opened
             .devices
@@ -624,7 +624,194 @@ fn an_over_large_saved_retrigger_clamps_to_sixty_four() {
     );
 }
 
-/// A version-23 document has neither `Pattern.notes` nor `Step.length`. It opens at version 25 with no notes and every
+/// A version-25 document saved the four original destination indices. Opening it at version 26 keeps each byte's meaning.
+#[test]
+fn a_v25_document_opens_with_its_lfo_destinations_unchanged() {
+    use acid_app::device::DeviceKind;
+    use acid_core::lfo::{Dest, Setting, Shape};
+
+    let dir = tempfile::tempdir().unwrap();
+    let mut rack = Rack::from_saved(&SavedState::default());
+    let index = rack.add(DeviceKind::Sampler).expect("a sampler fits");
+    rack.devices()[index].state.set_lfo(
+        0,
+        Setting {
+            rate: 0.6,
+            shape: Shape::Triangle,
+            dest: Dest::Cutoff,
+            depth: 0.8,
+            retrigger: 2,
+        },
+    );
+    rack.devices()[index].state.set_lfo(
+        1,
+        Setting {
+            rate: 0.3,
+            shape: Shape::Saw,
+            dest: Dest::Pan,
+            depth: 0.9,
+            retrigger: 0,
+        },
+    );
+    let mut value = serde_json::to_value(rack_to_saved(&rack)).unwrap();
+    value["version"] = serde_json::json!(25);
+    std::fs::write(
+        dir.path().join("state.json"),
+        serde_json::to_vec(&value).unwrap(),
+    )
+    .unwrap();
+
+    let opened = load_or_default(dir.path());
+    assert_eq!(opened.version, 26, "loading a v25 file upgrades it to 26");
+    let lfos = &opened.devices[index].sampler.lfos;
+    assert_eq!(lfos[0].dest, Dest::Cutoff.index() as u8);
+    assert_eq!(lfos[1].dest, Dest::Pan.index() as u8);
+    assert!((lfos[0].depth - 0.8).abs() < 1e-6);
+    assert!((lfos[1].depth - 0.9).abs() < 1e-6);
+    let rebuilt = Rack::from_saved(&opened);
+    assert_eq!(
+        rebuilt.devices()[index].state.lfo(0).dest.index(),
+        Dest::Cutoff.index()
+    );
+    assert_eq!(
+        rebuilt.devices()[index].state.lfo(1).dest.index(),
+        Dest::Pan.index()
+    );
+}
+
+/// The four appended destinations survive a save and a rebuild as bytes 4..7.
+#[test]
+fn new_lfo_destinations_round_trip_through_a_document() {
+    use acid_app::device::DeviceKind;
+    use acid_core::lfo::{Dest, Setting, Shape};
+
+    let mut rack = Rack::from_saved(&SavedState::default());
+    let index = rack.add(DeviceKind::Sampler).expect("a sampler fits");
+    let state = Arc::clone(&rack.devices()[index].state);
+    for dest in [Dest::Resonance, Dest::EnvMod, Dest::Decay, Dest::Lfo2Rate] {
+        state.set_lfo(
+            0,
+            Setting {
+                rate: 0.75,
+                shape: Shape::Sine,
+                dest,
+                depth: 0.8,
+                retrigger: 0,
+            },
+        );
+        let json = serde_json::to_string(&rack_to_saved(&rack)).expect("saves");
+        let document: SavedState = serde_json::from_str(&json).expect("reads");
+        assert_eq!(
+            document.devices[index].sampler.lfos[0].dest,
+            dest.index() as u8,
+            "{dest:?} is written at its appended index"
+        );
+        let rebuilt = Rack::from_saved(&document);
+        assert_eq!(
+            rebuilt.devices()[index].state.lfo(0).dest.index(),
+            dest.index(),
+            "{dest:?} survives a rebuild"
+        );
+    }
+    for dest in [Dest::Resonance, Dest::EnvMod, Dest::Decay] {
+        state.set_lfo(
+            1,
+            Setting {
+                rate: 0.4,
+                shape: Shape::Triangle,
+                dest,
+                depth: 0.7,
+                retrigger: 0,
+            },
+        );
+        let json = serde_json::to_string(&rack_to_saved(&rack)).expect("saves");
+        let document: SavedState = serde_json::from_str(&json).expect("reads");
+        assert_eq!(
+            document.devices[index].sampler.lfos[1].dest,
+            dest.index() as u8
+        );
+        let rebuilt = Rack::from_saved(&document);
+        assert_eq!(
+            rebuilt.devices()[index].state.lfo(1).dest.index(),
+            dest.index(),
+            "LFO 2's {dest:?} survives a rebuild"
+        );
+    }
+}
+
+#[test]
+fn an_over_large_saved_destination_clamps_to_the_catalogue() {
+    let saved = SavedLfo {
+        dest: 200,
+        ..SavedLfo::default()
+    };
+    let setting: acid_core::lfo::Setting = (&saved).into();
+    assert_eq!(
+        setting.dest.index(),
+        Dest::Lfo2Rate.index(),
+        "a saved destination past the catalogue clamps to its appended end"
+    );
+}
+
+/// A hand-edited second LFO naming `LFO 2` opens as `PITCH`, while the first LFO keeps the route.
+#[test]
+fn a_saved_second_lfo_on_lfo_two_falls_back_to_pitch() {
+    use acid_app::device::DeviceKind;
+    use acid_core::lfo::{Dest, Setting, Shape};
+
+    let dir = tempfile::tempdir().unwrap();
+    let mut rack = Rack::from_saved(&SavedState::default());
+    let index = rack.add(DeviceKind::Sampler).expect("a sampler fits");
+    rack.devices()[index].state.set_lfo(
+        0,
+        Setting {
+            rate: 0.5,
+            shape: Shape::Sine,
+            dest: Dest::Amp,
+            depth: 0.5,
+            retrigger: 0,
+        },
+    );
+    rack.devices()[index].state.set_lfo(
+        1,
+        Setting {
+            rate: 0.5,
+            shape: Shape::Sine,
+            dest: Dest::Amp,
+            depth: 0.5,
+            retrigger: 0,
+        },
+    );
+    let mut value = serde_json::to_value(rack_to_saved(&rack)).unwrap();
+    value["devices"][index]["sampler"]["lfos"][1]["dest"] =
+        serde_json::json!(Dest::Lfo2Rate.index() as u8);
+    value["version"] = serde_json::json!(25);
+    std::fs::write(
+        dir.path().join("state.json"),
+        serde_json::to_vec(&value).unwrap(),
+    )
+    .unwrap();
+
+    let opened = load_or_default(dir.path());
+    assert_eq!(
+        opened.devices[index].sampler.lfos[1].dest,
+        Dest::Lfo2Rate.index() as u8,
+        "the file still records the byte that was typed"
+    );
+    let rebuilt = Rack::from_saved(&opened);
+    assert_eq!(
+        rebuilt.devices()[index].state.lfo(1).dest.index(),
+        Dest::Pitch.index(),
+        "LFO 2's self-route falls back to PITCH on load"
+    );
+    assert_eq!(
+        rebuilt.devices()[index].state.lfo(0).dest.index(),
+        Dest::Amp.index(),
+        "LFO 1 is untouched"
+    );
+}
+
+/// A version-23 document has neither `Pattern.notes` nor `Step.length`. It opens at version 26 with no notes and every
 /// step length one.
 #[test]
 fn a_v23_document_opens_with_no_notes_and_length_one() {
@@ -686,7 +873,7 @@ fn a_v23_document_opens_with_no_notes_and_length_one() {
     .unwrap();
 
     let opened = load_or_default(dir.path());
-    assert_eq!(opened.version, SAVE_VERSION, "loading upgrades it to 25");
+    assert_eq!(opened.version, SAVE_VERSION, "loading upgrades it to 26");
     let first = opened.bank.get(0);
     assert_eq!(first.notes().count(), 0, "a v23 file opens with no notes");
     assert!(

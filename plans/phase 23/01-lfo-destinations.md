@@ -203,3 +203,8 @@ clock steps and are unaffected by rate modulation. `RATE` at either end clamps t
   `ENV MOD` intact rather than ellipsizing; labels that already fit keep the base font (duplicate_live still pins DUPLICATE's
   width). Cost if wrong: a long existing key legend would draw slightly smaller instead of overflowing. Phase-22 row order,
   stable ids and shared knob double-click tests remain green. Workspace test/clippy/fmt green.
+- **Task 5 complete** — `SAVE_VERSION` moved 25 → 26 with the **26** version note in `persist.rs`; `SavedLfo` fields and order
+  unchanged. Persistence tests: version pin renamed/updated to 26; v24 migration message and v23 message moved to 26; added
+  `a_v25_document_opens_with_its_lfo_destinations_unchanged`, `new_lfo_destinations_round_trip_through_a_document` (all four new
+  destinations on LFO 1, the three voice destinations on LFO 2), `an_over_large_saved_destination_clamps_to_the_catalogue`, and
+  `a_saved_second_lfo_on_lfo_two_falls_back_to_pitch`. All targeted tests green; workspace test/clippy/fmt green.
