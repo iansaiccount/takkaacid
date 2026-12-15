@@ -290,18 +290,18 @@ the design decisions are binding.
   no audio send; picker rows filtered and `picker_rows`/`picker_rect` adapt to the allowed rows; routing key hidden when
   the current kind is MIDI; MIDI row paints knobs/switches/`ON` with no routing/sidechain controls.
 
-- [ ] **Step 1: Update/add failing catalogue and live tests**:
+- [x] **Step 1: Update/add failing catalogue and live tests**:
   - `effects::the_finished_catalogue_is_pinned_in_order` grows to 10 with new kinds at 7–9 and old captions/launch/defaults
     unchanged; `effect_kinds_map_to_midi_settings` checks knob/switch mapping and off/disabled `None`.
   - `mixer_live` picker tests: `TRACK` on Acid/Sampler/Poly lists 10, `GLOBAL` and `DRUMS` list 7; card fits at 0.65×;
     selecting a MIDI kind hides routing; MIDI row paints three captions, switches and `ON`; clicking `ON` bypasses; `TRK`
     send tip explains inert send.
   - `tips::the_midi_effect_kinds_explain_themselves` checks each `says` sentence and new captions.
-- [ ] **Step 2: Run** targeted tests → FAIL.
-- [ ] **Step 3: Implement** the catalogue additions, `midi_setting`, picker filtering/layout, MIDI row painter and tips.
-- [ ] **Step 4: Re-run** `mixer_live`, `tips_live`, `panel_layout`, `effects` tests → PASS; existing audio effect picker
+- [x] **Step 2: Run** targeted tests → FAIL.
+- [x] **Step 3: Implement** the catalogue additions, `midi_setting`, picker filtering/layout, MIDI row painter and tips.
+- [x] **Step 4: Re-run** `mixer_live`, `tips_live`, `panel_layout`, `effects` tests → PASS; existing audio effect picker
   tests updated only where the track list grew.
-- [ ] **Step 5: Commit** — `feat(app): offer MIDI effects in track slots`.
+- [x] **Step 5: Commit** — `feat(app): offer MIDI effects in track slots`.
 
 ### Task 7: State, renderer and mixer wiring
 
@@ -467,3 +467,20 @@ the design decisions are binding.
   - Ruling: existing `note_on`/`note_off` route through the active chain as well as new `midi_note_on/off`; `pause`
     suppresses `midi_note_on/off` while `stop` keeps stopped audition. Cost if wrong: app rendering of live keyboard
     velocity/accent must prefer `midi_note_on` when it has velocity/accent to pass.
+
+- **Task 6: complete** — appended `MidiDelay`/`Chord`/`Arpeggiator` at indices 7–9 with labels, knob/switch captions, launch
+  positions, `is_midi`, `midi_setting`, `snap_knob` and `offered_for`; added `DeviceKind::accepts_midi_fx`; picker filters
+  by device/global, hides routing on MIDI slots and lays out the filtered rows; MIDI row painter shows three knobs, defined
+  switches and `ON`; send tips explain the inert MIDI slot and `MixTrackSlots`/send wording updated. Tests: effects catalogue
+  + mapping + offering, `tips::the_midi_effect_kinds_explain_themselves`, `tips_live` MIDI row hover, `mixer_live` picker
+  filtering, MIDI row captions/ON bypass, routing-key hiding and inert-send tip. Full workspace/clippy/fmt gates green.
+  Deviation: implementation and tests were batch-landed (new exhaustive catalogue matches broke `mixer.rs`/`persist.rs`
+  compile immediately), so no isolated RED run; the `tips_live` hover assertion did fail first and was corrected to hover
+  the heading where the computed kind sentence lives. Commit: `feat(app): offer MIDI effects in track slots`.
+  - Ruling: `picker_rect`/`picker_rows` take `device: DeviceKind` and `current: Option<EffectKind>` so offered rows and
+    the routing key derive from one predicate; existing picker test calls pass `DeviceKind::Acid, None`. Cost if wrong: any
+    other caller of those helpers must supply the device/current kind explicitly.
+  - Ruling: `UP`/`DOWN` switches use `KindSwitch { on: "DOWN", off: "UP" }` so the default false state displays `UP`; `HOLD`
+    is `on/off: "HOLD"`. Cost if wrong: the lit word for down/up is the opposite of what a reader might expect.
+  - Ruling: `audio/mixer.rs` `build_engine` and `persist.rs` `sanitize_slot` gained minimal compile arms for MIDI kinds in
+    this task (no audio engine / no field narrowing); Task 7 wires mixer transparency and Task 8 wires global/drum repair.

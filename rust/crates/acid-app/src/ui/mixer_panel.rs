@@ -29,7 +29,7 @@ use std::sync::atomic::Ordering;
 use eframe::egui::Painter;
 use eframe::egui::{self, Align2, FontId, Pos2, Rect, Sense, Stroke, Vec2};
 
-use crate::effects::Routing;
+use crate::effects::{EffectKind, Routing};
 use crate::state::SharedState;
 
 use super::layout::{self, MixerAreas};
@@ -341,7 +341,11 @@ fn draw_band(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, scale: f32, 
                 let rack_kind = rack_slot.kind();
                 // The track row names its strip, and says when the slot it heads sits in the channel. Only a slot column asks:
                 // the EQ's heading is handed the plain name and is not routed, so it never prints a marker.
-                let track_named = headed_name(&name, track_slot.routing());
+                let track_named = if track_kind.is_midi() {
+                    name.clone()
+                } else {
+                    headed_name(&name, track_slot.routing())
+                };
                 draw_row_heading(
                     ui,
                     Row::Track,
@@ -454,6 +458,20 @@ fn draw_slot_row(
         }
         crate::effects::EffectKind::Compressor => {
             draw_compressor_row(ui, state, rects, effect, slot, row, control, scale, palette);
+        }
+        EffectKind::MidiDelay | EffectKind::Chord | EffectKind::Arpeggiator => {
+            draw_midi_row(
+                ui,
+                state,
+                rects,
+                effect,
+                effect.kind(),
+                slot,
+                row,
+                control,
+                scale,
+                palette,
+            );
         }
     }
 }
@@ -889,6 +907,99 @@ fn draw_plain_row(
         state.dirty = true;
     }
 }
+
+/// One row of a MIDI effect: three knobs from the catalogue, its spare switches where it has them, and `ON`.
+#[allow(clippy::too_many_arguments)]
+fn draw_midi_row(
+    ui: &mut egui::Ui,
+    state: &mut PanelState,
+    rects: &ColumnRects,
+    effect: &crate::state::EffectSlot,
+    kind: EffectKind,
+    slot: usize,
+    row: Row,
+    control: tips::Control,
+    scale: f32,
+    palette: Palette,
+) {
+    let global = row == Row::Global;
+    let captions = kind.knobs();
+    for (index, caption) in captions.iter().enumerate() {
+        knob_cell(
+            ui,
+            state,
+            rects.knobs[index],
+            egui::Id::unique(("mix-midi-knob", kind.label(), slot, index, global)),
+            caption,
+            &mut MidiCell {
+                effect,
+                kind,
+                index,
+            },
+            control,
+            None,
+            scale,
+            palette,
+        );
+    }
+    for (index, words) in kind.switches().into_iter().enumerate() {
+        let Some(words) = words else {
+            continue;
+        };
+        let lit = effect.switch(index);
+        if bool_key(
+            ui,
+            state,
+            rects.extras[index],
+            egui::Id::unique(("mix-midi-switch", kind.label(), slot, index, global)),
+            if lit { words.on } else { words.off },
+            lit,
+            control,
+            scale,
+            palette,
+        ) {
+            effect.set_switch(index, !lit);
+            state.dirty = true;
+        }
+    }
+    let on = effect.is_on();
+    if bool_key(
+        ui,
+        state,
+        rects.on,
+        egui::Id::unique(("mix-midi-on", kind.label(), slot, global)),
+        if on { "ON" } else { "OFF" },
+        on,
+        control,
+        scale,
+        palette,
+    ) {
+        effect.set_on(!on);
+        state.dirty = true;
+    }
+}
+
+/// A MIDI-effect knob: a slot position that snaps its discrete controls to whole catalogue entries.
+struct MidiCell<'a> {
+    effect: &'a crate::state::EffectSlot,
+    kind: EffectKind,
+    index: usize,
+}
+
+impl KnobSource for MidiCell<'_> {
+    fn get(&self) -> f32 {
+        self.effect.knob(self.index)
+    }
+    fn set(&self, value: f32) {
+        self.effect.set_knob(self.index, value);
+    }
+    fn range(&self) -> (f32, f32) {
+        (0.0, 1.0)
+    }
+    fn snap(&self, value: f32) -> f32 {
+        self.kind.snap_knob(self.index, value)
+    }
+}
 /// One row of the compressor's column: `THRESH`, `RATIO`, `RELEASE`, then the attack's mode key, the sidechain's key and `ON`.
 ///
 /// The `SC` key is a **door and a light**: it is lit while a track keys this slot, and its click opens the sidechain card. It is not a
@@ -1274,6 +1385,15 @@ fn draw_strip(
             )),
         }
     };
+    let track_send_line = |slot_index: usize, routing: Routing, which: &str| -> Option<String> {
+        if shared.slots[slot_index].kind().is_midi() {
+            return Some(
+                "MIDI effect slot: this send has no audio path while the slot is a MIDI effect."
+                    .to_string(),
+            );
+        }
+        inserted_line(routing, which)
+    };
     let mut send_knob = |caption: &str,
                          id: &'static str,
                          cell: &crate::state::AtomicF32,
@@ -1299,7 +1419,7 @@ fn draw_strip(
         "mix-verb",
         &shared.sends[0],
         tips::Control::MixVerbSend,
-        inserted_line(shared.slots[0].routing(), "first").as_deref(),
+        track_send_line(0, shared.slots[0].routing(), "first").as_deref(),
         rects.verb,
     );
     send_knob(
@@ -1315,7 +1435,7 @@ fn draw_strip(
         "mix-delay",
         &shared.sends[1],
         tips::Control::MixSendDelay,
-        inserted_line(shared.slots[1].routing(), "second").as_deref(),
+        track_send_line(1, shared.slots[1].routing(), "second").as_deref(),
         rects.delay,
     );
     send_knob(

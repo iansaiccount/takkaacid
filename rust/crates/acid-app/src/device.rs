@@ -104,6 +104,16 @@ impl DeviceKind {
         }
     }
 
+    /// Whether a track of this kind has pitched notes a MIDI effect can transform.
+    pub fn accepts_midi_fx(self) -> bool {
+        match self {
+            DeviceKind::Acid => true,
+            DeviceKind::Drums => false,
+            DeviceKind::Sampler => true,
+            DeviceKind::PolySampler => true,
+        }
+    }
+
     /// Whether another device of this kind fits in a rack of `count` devices.
     ///
     /// The strip's `+` and the picker's rows both grey out from this, so the two cannot disagree about when the rack is

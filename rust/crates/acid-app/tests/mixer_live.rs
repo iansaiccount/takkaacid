@@ -5,7 +5,7 @@ mod common;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
-use acid_app::device::GlobalMix;
+use acid_app::device::{DeviceKind, GlobalMix};
 use acid_app::effects::{EffectKind, Routing};
 use acid_app::state::SharedState;
 use acid_app::ui::{self, PanelState, dispatch, layout, switches};
@@ -1185,9 +1185,11 @@ fn the_heading_opens_the_picker_and_a_row_sets_that_rows_kind() {
     // clicks is the layout the face drew — target and all.
     let target = panel.effect_picker.expect("the card is open");
     let rows = ui::effect_picker::picker_rows(
-        ui::effect_picker::picker_rect(upper_band(), 1.0, target),
+        ui::effect_picker::picker_rect(upper_band(), 1.0, target, DeviceKind::Acid, None),
         1.0,
         target,
+        DeviceKind::Acid,
+        None,
     );
     common::click_in(
         &ctx,
@@ -1268,9 +1270,11 @@ fn the_effect_pickers_close_key_puts_it_away() {
     };
     let target = panel.effect_picker.expect("the card is open");
     let rows = ui::effect_picker::picker_rows(
-        ui::effect_picker::picker_rect(upper_band(), 1.0, target),
+        ui::effect_picker::picker_rect(upper_band(), 1.0, target, DeviceKind::Acid, None),
         1.0,
         target,
+        DeviceKind::Acid,
+        None,
     );
     common::click_in(
         &ctx,
@@ -1409,9 +1413,11 @@ fn the_effect_pickers_rows_say_what_each_kind_is() {
     };
     let target = panel.effect_picker.expect("the card is open");
     let rows = ui::effect_picker::picker_rows(
-        ui::effect_picker::picker_rect(upper_band(), 1.0, target),
+        ui::effect_picker::picker_rect(upper_band(), 1.0, target, DeviceKind::Acid, None),
         1.0,
         target,
+        DeviceKind::Acid,
+        None,
     );
     let tip = tip_at(&ctx, &mut panel, &shared, rows.kinds[1].center());
     assert!(
@@ -1607,12 +1613,12 @@ fn the_effect_picker_lands_inside_the_smallest_window() {
         slot: 0,
         global: false,
     };
-    let card = ui::effect_picker::picker_rect(areas.band, s, target);
+    let card = ui::effect_picker::picker_rect(areas.band, s, target, DeviceKind::Acid, None);
     assert!(
         small.contains_rect(card),
         "the card must fit the window it draws in: {card:?} in {small:?}"
     );
-    let rows = ui::effect_picker::picker_rows(card, s, target);
+    let rows = ui::effect_picker::picker_rows(card, s, target, DeviceKind::Acid, None);
     assert_eq!(rows.kinds.len(), EffectKind::ALL.len());
     for row in &rows.kinds {
         assert!(
@@ -1632,14 +1638,14 @@ fn the_effect_picker_lands_inside_the_smallest_window() {
         slot: 1,
         global: true,
     };
-    let rack_card = ui::effect_picker::picker_rect(areas.band, s, rack);
+    let rack_card = ui::effect_picker::picker_rect(areas.band, s, rack, DeviceKind::Acid, None);
     assert!(small.contains_rect(rack_card), "{rack_card:?}");
     assert!(
         rack_card.height() < card.height(),
         "a card with no routing key is one row shorter: {rack_card:?} against {card:?}"
     );
     assert!(
-        ui::effect_picker::picker_rows(rack_card, s, rack)
+        ui::effect_picker::picker_rows(rack_card, s, rack, DeviceKind::Acid, None)
             .routing
             .is_none(),
         "and offers no key to click"
@@ -1663,9 +1669,11 @@ fn the_pickers_routing_key_toggles_and_keeps_the_card_up() {
         ..PanelState::default()
     };
     let rows = ui::effect_picker::picker_rows(
-        ui::effect_picker::picker_rect(upper_band(), 1.0, target),
+        ui::effect_picker::picker_rect(upper_band(), 1.0, target, DeviceKind::Acid, None),
         1.0,
         target,
+        DeviceKind::Acid,
+        None,
     );
     let key = rows.routing.expect("a track row's card has one");
     assert_eq!(
@@ -1723,9 +1731,11 @@ fn the_global_rows_card_offers_no_routing() {
         ..PanelState::default()
     };
     let rows = ui::effect_picker::picker_rows(
-        ui::effect_picker::picker_rect(upper_band(), 1.0, target),
+        ui::effect_picker::picker_rect(upper_band(), 1.0, target, DeviceKind::Acid, None),
         1.0,
         target,
+        DeviceKind::Acid,
+        None,
     );
     assert!(rows.routing.is_none(), "the rack cannot insert");
     // A click where a track's card would have its key writes nothing: the key is not there to be hit.
@@ -1733,12 +1743,15 @@ fn the_global_rows_card_offers_no_routing() {
         slot: 1,
         global: false,
     };
-    let rack_card = ui::effect_picker::picker_rect(upper_band(), 1.0, target);
+    let rack_card =
+        ui::effect_picker::picker_rect(upper_band(), 1.0, target, DeviceKind::Acid, None);
     let at = |target: ui::SlotTarget| {
         ui::effect_picker::picker_rows(
-            ui::effect_picker::picker_rect(upper_band(), 1.0, target),
+            ui::effect_picker::picker_rect(upper_band(), 1.0, target, DeviceKind::Acid, None),
             1.0,
             target,
+            DeviceKind::Acid,
+            None,
         )
     };
     let _ = rack_card;
@@ -1924,20 +1937,25 @@ fn the_compressor_keys_write_their_own_slot() {
 }
 
 #[test]
-fn the_picker_offers_the_seventh_kind() {
+fn the_picker_offers_every_kind_on_a_pitched_track() {
     // The card's rows are the catalogue, so a new kind is a row without a second list to edit; and the order is the file's.
     let target = ui::SlotTarget {
         slot: 0,
         global: false,
     };
     let rows = ui::effect_picker::picker_rows(
-        ui::effect_picker::picker_rect(upper_band(), 1.0, target),
+        ui::effect_picker::picker_rect(upper_band(), 1.0, target, DeviceKind::Acid, None),
         1.0,
         target,
+        DeviceKind::Acid,
+        None,
     );
     assert_eq!(rows.kinds.len(), EffectKind::ALL.len());
-    assert_eq!(rows.kinds.len(), 7);
-    assert_eq!(EffectKind::ALL.last(), Some(&EffectKind::Compressor));
+    assert_eq!(rows.kinds.len(), 10);
+    assert_eq!(EffectKind::ALL[7], EffectKind::MidiDelay);
+    assert_eq!(EffectKind::ALL[8], EffectKind::Chord);
+    assert_eq!(EffectKind::ALL[9], EffectKind::Arpeggiator);
+    assert_eq!(EffectKind::ALL.last(), Some(&EffectKind::Arpeggiator));
 }
 
 /// A panel with the console up and three tracks on the strip — the shape the sidechain-card tests share.
@@ -2322,5 +2340,209 @@ fn the_pre_key_is_lit_from_the_byte() {
     assert!(
         tip.contains("pre-fader"),
         "the row's tip names the tap it listens at: {tip:?}"
+    );
+}
+
+#[test]
+fn the_picker_lists_midi_kinds_on_pitched_tracks_only() {
+    use acid_app::ui::effect_picker::{offered, picker_rect, picker_rows};
+    let band = upper_band();
+    let track = ui::SlotTarget {
+        slot: 0,
+        global: false,
+    };
+    let global = ui::SlotTarget {
+        slot: 0,
+        global: true,
+    };
+    for device in [
+        DeviceKind::Acid,
+        DeviceKind::Sampler,
+        DeviceKind::PolySampler,
+    ] {
+        let kinds = offered(false, device);
+        assert_eq!(kinds.len(), 10, "{device:?}");
+        for midi in [
+            EffectKind::MidiDelay,
+            EffectKind::Chord,
+            EffectKind::Arpeggiator,
+        ] {
+            assert!(
+                kinds.iter().any(|kind| kind.index() == midi.index()),
+                "{device:?} should offer {midi:?}"
+            );
+        }
+        let current = Some(EffectKind::Reverb);
+        let rows = picker_rows(
+            picker_rect(band, 1.0, track, device, current),
+            1.0,
+            track,
+            device,
+            current,
+        );
+        assert_eq!(rows.kinds.len(), 10);
+    }
+    for (device, target) in [(DeviceKind::Drums, track), (DeviceKind::Acid, global)] {
+        let kinds = offered(target.global, device);
+        assert_eq!(kinds.len(), 7);
+        assert!(kinds.iter().all(|kind| !kind.is_midi()));
+        let current = Some(EffectKind::Reverb);
+        let rows = picker_rows(
+            picker_rect(band, 1.0, target, device, current),
+            1.0,
+            target,
+            device,
+            current,
+        );
+        assert_eq!(rows.kinds.len(), 7);
+    }
+
+    // And through the face: a DRUMS track's open picker paints no MIDI row.
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = PanelState {
+        mixer: true,
+        states: vec![Arc::clone(&shared)],
+        effect_picker: Some(track),
+        ..PanelState::default()
+    };
+    panel.strip.cells = vec![ui::strip::StripCell {
+        name: "DRUMS 1".to_string(),
+        kind: DeviceKind::Drums,
+        number: 1,
+        scheme: acid_app::device::Scheme::Black,
+        running: false,
+        muted: false,
+    }];
+    let words = painted_text(&run_frame(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        vec![],
+    ));
+    assert!(!words.iter().any(|word| word == "MIDI DELAY"));
+    assert!(!words.iter().any(|word| word == "ARPEGGIATOR"));
+}
+
+#[test]
+fn a_midi_row_draws_its_own_captions_switches_and_on() {
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    shared.slots[0].set_kind(EffectKind::Arpeggiator);
+    let mut panel = PanelState {
+        mixer: true,
+        states: vec![Arc::clone(&shared)],
+        ..PanelState::default()
+    };
+    let words = painted_text(&run_frame(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        vec![],
+    ));
+    for caption in ["RATE", "GATE", "OCTAVES", "UP", "HOLD"] {
+        assert!(
+            words.iter().any(|word| word == caption),
+            "missing {caption}: {words:?}"
+        );
+    }
+    let band = ui::mixer_panel::band_rects(upper_band());
+    let column = ui::mixer_panel::Column::Slot(0).index();
+    let on = band.columns[column][0].on.center();
+    common::click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        on,
+        Modifiers::NONE,
+    );
+    assert!(shared.slots[0].is_on(), "ON switches the slot on");
+    common::click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        on,
+        Modifiers::NONE,
+    );
+    assert!(!shared.slots[0].is_on(), "a second click bypasses it");
+
+    shared.slots[0].set_kind(EffectKind::MidiDelay);
+    let words = painted_text(&run_frame(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        vec![],
+    ));
+    for caption in ["TIME", "FDBK", "GATE"] {
+        assert!(
+            words.iter().any(|word| word == caption),
+            "missing MIDI DELAY caption {caption}: {words:?}"
+        );
+    }
+}
+
+#[test]
+fn selecting_a_midi_kind_hides_the_routing_key() {
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    shared.slots[0].set_kind(EffectKind::MidiDelay);
+    let mut panel = PanelState {
+        mixer: true,
+        states: vec![Arc::clone(&shared)],
+        effect_picker: Some(ui::SlotTarget {
+            slot: 0,
+            global: false,
+        }),
+        ..PanelState::default()
+    };
+    let target = panel.effect_picker.expect("the card is open");
+    let current = Some(EffectKind::MidiDelay);
+    let rows = ui::effect_picker::picker_rows(
+        ui::effect_picker::picker_rect(upper_band(), 1.0, target, DeviceKind::Acid, current),
+        1.0,
+        target,
+        DeviceKind::Acid,
+        current,
+    );
+    assert!(rows.routing.is_none(), "a MIDI slot has no routing key");
+    let words = painted_text(&run_frame(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        vec![],
+    ));
+    assert!(words.iter().any(|word| word == "MIDI DELAY"));
+    assert!(!words.iter().any(|word| word == "SEND"));
+    assert!(!words.iter().any(|word| word == "INSERT"));
+}
+
+#[test]
+fn the_trk_send_tip_explains_a_midi_slot_has_no_audio_send() {
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    shared.slots[0].set_kind(EffectKind::MidiDelay);
+    let mut panel = PanelState {
+        mixer: true,
+        states: vec![Arc::clone(&shared)],
+        ..PanelState::default()
+    };
+    let rects = &ui::mixer_panel::strip_rects(strips_area(), 1)[0];
+    let inert = tip_at(&ctx, &mut panel, &shared, rects.verb.center());
+    assert!(inert.contains("TRK1"), "{inert:?}");
+    assert!(
+        inert.contains("no audio path"),
+        "the inert send explains itself: {inert:?}"
+    );
+    let audio = tip_at(&ctx, &mut panel, &shared, rects.delay.center());
+    assert!(audio.contains("TRK2"), "{audio:?}");
+    assert!(
+        !audio.contains("no audio path"),
+        "the other slot's audio send still works: {audio:?}"
     );
 }

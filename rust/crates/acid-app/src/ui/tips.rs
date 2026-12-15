@@ -99,17 +99,17 @@ catalogue! {
     /// that opens the picker, the delay's two keys, the two EQs and the master — because a row of three knobs and its `ON` key are
     /// one section with one explanation.
     MixPan => Tip { title: "MIX PAN", what: "Where this strip sits in the image: left, centre or right. Centre is unity in both channels, so a song that never moved it sounds as it did.", shortcut: None },
-    MixVerbSend => Tip { title: "TRK1 SEND", what: "How much of this strip goes into its own first slot. Whatever is there is fully wet, so this knob is the mix.", shortcut: None },
+    MixVerbSend => Tip { title: "TRK1 SEND", what: "How much of this strip goes into its own first slot. Whatever is there is fully wet, so this knob is the mix. A MIDI effect slot has no audio send.", shortcut: None },
     MixGlobalSend => Tip { title: "GLB1 SEND", what: "How much of this strip goes into the rack's shared first slot, taken where the strip's PRE/POST says.", shortcut: None },
-    MixSendDelay => Tip { title: "TRK2 SEND", what: "How much of this strip goes into its own second slot, taken where the strip's PRE/POST says. Whatever is there is fully wet, so this knob is the mix.", shortcut: None },
+    MixSendDelay => Tip { title: "TRK2 SEND", what: "How much of this strip goes into its own second slot, taken where the strip's PRE/POST says. Whatever is there is fully wet, so this knob is the mix. A MIDI effect slot has no audio send.", shortcut: None },
     MixSendDelayGlobal => Tip { title: "GLB2 SEND", what: "How much of this strip goes into the rack's shared second slot, taken where the strip's PRE/POST says.", shortcut: None },
     MixSendsPre => Tip { title: "MIX PRE/POST", what: "Where every send from this strip is taken. PRE is before the fader and after the mute, so a fader move leaves the sends where they are; POST follows the fader and the mute. Either way a muted strip feeds nothing.", shortcut: None },
     Eco => Tip { title: "ECO", what: "Runs the console on shorter delay lines: two seconds instead of three and a fifth, about four megabytes less, and the longest synced divisions are not offered because the line cannot hold them.", shortcut: None },
-    MixTrackSlots => Tip { title: "TRACK EFFECTS", what: "The selected strip's two effects. Each heading chooses what its slot is, and the row's three knobs and two keys are that effect's; a knob keeps its position when the kind changes, and the old tail is cut.", shortcut: None },
+    MixTrackSlots => Tip { title: "TRACK EFFECTS", what: "The selected strip's two effects. Each heading chooses what its slot is, and the row's three knobs and two keys are that effect's; a knob keeps its position when the kind changes, and the old tail is cut. A MIDI effect in a track slot runs before the voices and has no audio send; GLOBAL rows and DRUMS offer audio kinds only.", shortcut: None },
     MixGlobalSlots => Tip { title: "GLOBAL EFFECTS", what: "The rack's two effects, one for every strip: each one is fed by that slot's GLOBAL send at the strip's own PRE/POST. Each heading chooses what its slot is; a knob keeps its position and the old tail is cut.", shortcut: None },
     /// The heading over a slot's row: the door to the picker, not the section's explanation — that belongs to the knobs
     /// beside it, and stays there.
-    MixSlotPicker => Tip { title: "EFFECT", what: "The heading over a slot: a click opens the list of effects, and the row's three knobs and key are whatever this slot is. A knob keeps its position when the kind changes, and the effect it was holding is cut.", shortcut: None },
+    MixSlotPicker => Tip { title: "EFFECT", what: "The heading over a slot: a click opens the list of effects, and the row's three knobs and key are whatever this slot is. A knob keeps its position when the kind changes, and the effect it was holding is cut. A pitched track slot also offers the MIDI effects.", shortcut: None },
     MixDelayFree => Tip { title: "MIX DELAY TIME MODE", what: "Switches TIME between the tempo's divisions and a free time in milliseconds. The knob keeps its position either way.", shortcut: None },
     MixDelayPing => Tip { title: "MIX DELAY PING", what: "Throws the repeats across the image: the first comes back on one side and the next on the other.", shortcut: None },
     /// The compressor's two keys: the attack's mode, and the sidechain's door.
@@ -740,5 +740,36 @@ mod tests {
             "the rate tip mentions LFO 1's LFO 2 route: {}",
             rate.what
         );
+    }
+
+    #[test]
+    fn the_midi_effect_kinds_explain_themselves() {
+        use crate::effects::EffectKind;
+        for kind in [
+            EffectKind::MidiDelay,
+            EffectKind::Chord,
+            EffectKind::Arpeggiator,
+        ] {
+            assert!(kind.says().len() > 20 && kind.says().is_ascii());
+            assert!(kind.label().is_ascii());
+        }
+        for word in ["TIME", "FDBK", "GATE"] {
+            assert!(EffectKind::MidiDelay.says().contains(word));
+        }
+        for word in ["TYPE", "SPREAD", "STRUM"] {
+            assert!(EffectKind::Chord.says().contains(word));
+        }
+        for word in ["RATE", "GATE", "OCTAVES", "HOLD"] {
+            assert!(EffectKind::Arpeggiator.says().contains(word));
+        }
+        assert!(Control::MixTrackSlots.tip().what.contains("MIDI"));
+        for control in [Control::MixVerbSend, Control::MixSendDelay] {
+            assert!(
+                control.tip().what.contains("no audio send"),
+                "{:?}: {}",
+                control,
+                control.tip().what
+            );
+        }
     }
 }

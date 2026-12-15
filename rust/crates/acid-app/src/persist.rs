@@ -1382,6 +1382,7 @@ fn sanitize_slot(slot: &mut SavedSlot, fallback: EffectKind) {
         // A compressor narrows nothing either: its three knobs are positions, and its switches are the attack's mode and the
         // sidechain's door, which the mixer and the card own rather than the file.
         EffectKind::Compressor => {}
+        EffectKind::MidiDelay | EffectKind::Chord | EffectKind::Arpeggiator => {}
     }
 }
 

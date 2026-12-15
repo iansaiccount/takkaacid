@@ -234,6 +234,8 @@ fn build_engine(
         EffectKind::Crush => Some(Engine::Crush(Crush::new(sample_rate))),
         // A compressor holds no buffers at all: a detector's level and a gain, so building one is a few dozen bytes.
         EffectKind::Compressor => Some(Engine::Compressor(Compressor::new(sample_rate))),
+        // A MIDI effect lives in the note path, not in an audio engine: the mixer builds nothing for it.
+        EffectKind::MidiDelay | EffectKind::Chord | EffectKind::Arpeggiator => None,
     }
 }
 

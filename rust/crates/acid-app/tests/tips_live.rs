@@ -4,6 +4,8 @@
 //! card, and `settings_live` clicks them there; what stays here is that the help is on to begin with and the readouts
 //! still answer the pointer.
 
+use std::sync::Arc;
+
 use acid_app::state::SharedState;
 use acid_app::ui::PanelState;
 use eframe::egui::Context;
@@ -110,4 +112,32 @@ fn the_strip_cell_says_it_drags_as_well_as_clicks() {
         .unwrap_or_else(|| panic!("the strip cell showed no help; painted: {seen:?}"));
     assert!(help.contains("Click"), "the click is not named: {help:?}");
     assert!(help.contains("Drag"), "the drag is not named: {help:?}");
+}
+
+#[test]
+fn the_midi_effect_row_answers_the_pointer() {
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    shared.slots[0].set_kind(acid_app::effects::EffectKind::MidiDelay);
+    let mut panel = PanelState {
+        mixer: true,
+        states: vec![Arc::clone(&shared)],
+        ..PanelState::default()
+    };
+    let band = acid_app::ui::mixer_panel::band_rects(
+        acid_app::ui::layout::mixer_areas(acid_app::ui::layout::layout(design_screen()).knobs.area)
+            .band,
+    );
+    let column = acid_app::ui::mixer_panel::Column::Slot(0).index();
+    let at = band.columns[column][0].heading.center();
+    let seen = hover(&ctx, &mut panel, &shared, design_screen(), at);
+    assert!(
+        seen.iter().any(|text| text.contains("EFFECT")),
+        "the heading explains the picker door: {seen:?}"
+    );
+    assert!(
+        seen.iter()
+            .any(|text| text.contains(acid_app::effects::EffectKind::MidiDelay.says())),
+        "and the kind's own sentence: {seen:?}"
+    );
 }
