@@ -1,7 +1,8 @@
 # takka-acid
 
-A TB-303-style acid bass synth, written in Rust: a real-time audio engine and an egui panel that looks like the machine
-it is named after.
+A groove box with four kinds of machine, written in Rust: a TB-303-style acid bass synth, a sampler controlled by
+303-style step patterns, a polyphonic sampler with a piano roll editor, and a drum machine with several classic factory kits
+(808, 909 and Acoustic) — a real-time audio engine and an egui panel that looks like the machine it is named after.
 
 ## How it was built
 
