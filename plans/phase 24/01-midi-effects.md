@@ -352,17 +352,17 @@ the design decisions are binding.
   device's track slot to that slot's default audio kind (`DEFAULT_SLOTS[slot]`), writing the repair back; pitched track
   slots retain MIDI kinds. `SavedSlot` round-trips new kinds, knobs, switches and `on` state.
 
-- [ ] **Step 1: Write failing persistence tests**:
+- [x] **Step 1: Write failing persistence tests**:
   - version pin renamed to `the_save_version_is_pinned_at_twenty_seven`; update v24/v25/v26 migration messages to 27.
   - `a_v26_document_opens_with_its_audio_slots_unchanged` (old kinds/indices/defaults).
   - `midi_slot_kinds_round_trip_through_track_slots` (all three kinds; knobs/switches/on preserved).
   - `a_saved_global_or_drum_midi_kind_is_repaired_to_audio` (hand-edited `SavedSlot.kind` 7..9 on global and drum; load and
     rebuild; repaired to default audio kind).
   - `the_old_effect_kind_indices_are_pinned` (0..6 values unchanged).
-- [ ] **Step 2: Run** `cargo test -p acid-app --test persist` → FAIL.
-- [ ] **Step 3: Implement** the version bump, version note, slot/device sanitize for MIDI kinds and any fixture updates.
-- [ ] **Step 4: Re-run** persistence and full workspace tests → PASS.
-- [ ] **Step 5: Commit** — `feat(persist): save version 27 with MIDI effect slots`.
+- [x] **Step 2: Run** `cargo test -p acid-app --test persist` → FAIL.
+- [x] **Step 3: Implement** the version bump, version note, slot/device sanitize for MIDI kinds and any fixture updates.
+- [x] **Step 4: Re-run** persistence and full workspace tests → PASS.
+- [x] **Step 5: Commit** — `feat(persist): save version 27 with MIDI effect slots`.
 
 ### Task 9: Book, ear checks, README and pictures
 
@@ -505,3 +505,15 @@ the design decisions are binding.
   - Ruling: core `set_midi_fx` releases the legacy voice/keyboard notes on inactive→active so the renderer's seed does not
     double-layer direct voices under the effect chain. Cost if wrong: a direct core caller activating MIDI effects while a
     non-effect note is held loses that note until the next trigger.
+
+- **Task 8: complete** — bumped `SAVE_VERSION` to 27 with the version note; `sanitize_slot` takes `allow_midi` and repairs a
+  midi kind to the slot default on `GLOBAL` rows and `DRUMS` track rows while pitched track slots keep MIDI kinds;
+  `SavedSlot` layout/indices 0..6 unchanged. Tests: version pin renamed and updated to 27, migration messages,
+  `a_v26_document_opens_with_its_audio_slots_unchanged`,
+  `midi_slot_kinds_round_trip_through_track_slots`,
+  `a_saved_global_or_drum_midi_kind_is_repaired_to_audio`, `the_old_effect_kind_indices_are_pinned`; persist 111/111 and
+  full workspace/clippy/fmt gates green.
+  Commit: `feat(persist): save version 27 with MIDI effect slots`.
+  - Ruling: the slot sanitizer takes an explicit `allow_midi` flag (false for global slots, `DeviceKind::accepts_midi_fx()`
+    for device mixes) rather than inferring from the fallback kind, because the fallback would not name a MIDI kind.
+    Cost if wrong: any future slot context must state whether MIDI kinds are legal there.

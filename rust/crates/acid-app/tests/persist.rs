@@ -516,14 +516,14 @@ fn a_saved_file_names_its_version_and_an_old_one_upgrades_to_it() {
 /// A newer version is refused by [`acid_app::persist::checked_version`] with its version number; this pin still moves with
 /// every migration.
 #[test]
-fn the_save_version_is_pinned_at_twenty_six() {
-    assert_eq!(SAVE_VERSION, 26, "a bump is a migration, not an edit");
+fn the_save_version_is_pinned_at_twenty_seven() {
+    assert_eq!(SAVE_VERSION, 27, "a bump is a migration, not an edit");
 
     let dir = tempfile::tempdir().unwrap();
     save(dir.path(), &SavedState::default()).unwrap();
     let text = std::fs::read_to_string(dir.path().join("state.json")).unwrap();
     assert!(
-        text.contains("\"version\": 26"),
+        text.contains("\"version\": 27"),
         "the document names the version it was written in"
     );
     // `devices` is appended after every field a version-11 build knows, so its prefix — `kit` included — still reads.
@@ -543,7 +543,7 @@ fn the_save_version_is_pinned_at_twenty_six() {
     );
 }
 
-/// A version-24 document has no `retrigger` field on either LFO. It opens at version 26 with every retrigger `OFF`.
+/// A version-24 document has no `retrigger` field on either LFO. It opens at version 27 with every retrigger `OFF`.
 #[test]
 fn a_v24_document_opens_with_lfo_retrigger_off() {
     use acid_app::device::DeviceKind;
@@ -597,7 +597,7 @@ fn a_v24_document_opens_with_lfo_retrigger_off() {
     .unwrap();
 
     let opened = load_or_default(dir.path());
-    assert_eq!(opened.version, SAVE_VERSION, "loading upgrades it to 26");
+    assert_eq!(opened.version, SAVE_VERSION, "loading upgrades it to 27");
     assert!(
         opened
             .devices
@@ -624,7 +624,7 @@ fn an_over_large_saved_retrigger_clamps_to_sixty_four() {
     );
 }
 
-/// A version-25 document saved the four original destination indices. Opening it at version 26 keeps each byte's meaning.
+/// A version-25 document saved the four original destination indices. Opening it at version 27 keeps each byte's meaning.
 #[test]
 fn a_v25_document_opens_with_its_lfo_destinations_unchanged() {
     use acid_app::device::DeviceKind;
@@ -662,7 +662,7 @@ fn a_v25_document_opens_with_its_lfo_destinations_unchanged() {
     .unwrap();
 
     let opened = load_or_default(dir.path());
-    assert_eq!(opened.version, 26, "loading a v25 file upgrades it to 26");
+    assert_eq!(opened.version, 27, "loading a v25 file upgrades it to 27");
     let lfos = &opened.devices[index].sampler.lfos;
     assert_eq!(lfos[0].dest, Dest::Cutoff.index() as u8);
     assert_eq!(lfos[1].dest, Dest::Pan.index() as u8);
@@ -816,7 +816,7 @@ fn a_saved_second_lfo_on_lfo_two_falls_back_to_pitch() {
     );
 }
 
-/// A version-23 document has neither `Pattern.notes` nor `Step.length`. It opens at version 26 with no notes and every
+/// A version-23 document has neither `Pattern.notes` nor `Step.length`. It opens at version 27 with no notes and every
 /// step length one.
 #[test]
 fn a_v23_document_opens_with_no_notes_and_length_one() {
@@ -878,7 +878,7 @@ fn a_v23_document_opens_with_no_notes_and_length_one() {
     .unwrap();
 
     let opened = load_or_default(dir.path());
-    assert_eq!(opened.version, SAVE_VERSION, "loading upgrades it to 26");
+    assert_eq!(opened.version, SAVE_VERSION, "loading upgrades it to 27");
     let first = opened.bank.get(0);
     assert_eq!(first.notes().count(), 0, "a v23 file opens with no notes");
     assert!(
@@ -3654,4 +3654,186 @@ fn a_device_numbered_zero_is_repaired_so_zero_is_only_self() {
         opened.devices[0].mix.slots[0].sidechain, 0,
         "and `0` still means SELF"
     );
+}
+
+#[test]
+fn a_v26_document_opens_with_its_audio_slots_unchanged() {
+    let dir = tempfile::tempdir().unwrap();
+    let rack = Rack::from_saved(&SavedState::default());
+    let state = Arc::clone(&rack.device().state);
+    state.slots[0].set_kind(EffectKind::Drive);
+    state.slots[0].set_on(true);
+    state.slots[0].set_knob(0, 0.7);
+    state.slots[1].set_kind(EffectKind::Chorus);
+    state.slots[1].set_on(true);
+    state.slots[1].set_knob(1, 0.4);
+    let global = rack.global_arc();
+    global.slots[0].set_kind(EffectKind::Phaser);
+    global.slots[0].set_on(true);
+    global.slots[1].set_kind(EffectKind::Crush);
+    global.slots[1].set_on(true);
+
+    let mut saved = rack_to_saved(&rack);
+    saved.version = 26;
+    save(dir.path(), &saved).unwrap();
+    let opened = load_or_default(dir.path());
+    assert_eq!(opened.version, SAVE_VERSION, "a v26 file opens at 27");
+    assert_eq!(
+        opened.devices[0].mix.slots[0].kind,
+        EffectKind::Drive.index() as u8
+    );
+    assert_eq!(
+        opened.devices[0].mix.slots[1].kind,
+        EffectKind::Chorus.index() as u8
+    );
+    assert!(opened.devices[0].mix.slots[0].on);
+    assert!((opened.devices[0].mix.slots[0].knobs[0] - 0.7).abs() < 1e-6);
+    assert_eq!(
+        opened.global.slots[0].kind,
+        EffectKind::Phaser.index() as u8
+    );
+    assert_eq!(opened.global.slots[1].kind, EffectKind::Crush.index() as u8);
+    assert_eq!(
+        EffectKind::DEFAULT_SLOTS,
+        [EffectKind::Reverb, EffectKind::Delay]
+    );
+    let rebuilt = Rack::from_saved(&opened);
+    assert_eq!(
+        rebuilt.devices()[0].state.slots[0].kind(),
+        EffectKind::Drive
+    );
+    assert_eq!(
+        rebuilt.devices()[0].state.slots[1].kind(),
+        EffectKind::Chorus
+    );
+}
+
+#[test]
+fn midi_slot_kinds_round_trip_through_track_slots() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut rack = Rack::from_saved(&SavedState::default());
+    let acid = Arc::clone(&rack.device().state);
+    acid.slots[0].set_kind(EffectKind::MidiDelay);
+    acid.slots[0].set_on(true);
+    acid.slots[0].set_knob(0, 0.5);
+    acid.slots[0].set_knob(1, 0.75);
+    acid.slots[0].set_knob(2, 0.25);
+    acid.slots[1].set_kind(EffectKind::Chord);
+    acid.slots[1].set_on(true);
+    acid.slots[1].set_switch(0, true);
+    let sampler_index = rack.add(DeviceKind::Sampler).expect("a sampler fits");
+    let sampler = Arc::clone(&rack.devices()[sampler_index].state);
+    sampler.slots[0].set_kind(EffectKind::Arpeggiator);
+    sampler.slots[0].set_on(true);
+    sampler.slots[0].set_knob(2, 1.0);
+    sampler.slots[0].set_switch(1, true);
+
+    let saved = rack_to_saved(&rack);
+    save(dir.path(), &saved).unwrap();
+    let opened = load_or_default(dir.path());
+    assert_eq!(opened.version, SAVE_VERSION);
+    assert_eq!(
+        opened.devices[0].mix.slots[0].kind,
+        EffectKind::MidiDelay.index() as u8
+    );
+    assert_eq!(
+        opened.devices[0].mix.slots[1].kind,
+        EffectKind::Chord.index() as u8
+    );
+    assert_eq!(
+        opened.devices[sampler_index].mix.slots[0].kind,
+        EffectKind::Arpeggiator.index() as u8
+    );
+    assert!(opened.devices[0].mix.slots[0].on);
+    assert!(opened.devices[0].mix.slots[1].switches[0]);
+    assert!(opened.devices[sampler_index].mix.slots[0].switches[1]);
+
+    let rebuilt = Rack::from_saved(&opened);
+    let acid = &rebuilt.devices()[0].state;
+    assert_eq!(acid.slots[0].kind(), EffectKind::MidiDelay);
+    assert_eq!(acid.slots[1].kind(), EffectKind::Chord);
+    assert!(acid.slots[0].is_on());
+    assert!((acid.slots[0].knob(1) - 0.75).abs() < 1e-6);
+    assert!(acid.slots[1].switch(0));
+    let sampler = &rebuilt.devices()[sampler_index].state;
+    assert_eq!(sampler.slots[0].kind(), EffectKind::Arpeggiator);
+    assert!(sampler.slots[0].is_on());
+    assert!((sampler.slots[0].knob(2) - 1.0).abs() < 1e-6);
+    assert!(sampler.slots[0].switch(1));
+}
+
+#[test]
+fn a_saved_global_or_drum_midi_kind_is_repaired_to_audio() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut rack = Rack::from_saved(&SavedState::default());
+    let acid = Arc::clone(&rack.device().state);
+    acid.slots[0].set_kind(EffectKind::MidiDelay);
+    acid.slots[1].set_kind(EffectKind::Chord);
+    let drums_index = rack.add(DeviceKind::Drums).expect("drums fits");
+    let mut saved = rack_to_saved(&rack);
+    saved.global.slots[0].kind = EffectKind::MidiDelay.index() as u8;
+    saved.global.slots[1].kind = EffectKind::Chord.index() as u8;
+    saved.devices[drums_index].mix.slots[0].kind = EffectKind::Arpeggiator.index() as u8;
+    saved.devices[drums_index].mix.slots[1].kind = EffectKind::MidiDelay.index() as u8;
+    save(dir.path(), &saved).unwrap();
+
+    let opened = load_or_default(dir.path());
+    assert_eq!(
+        opened.global.slots[0].kind,
+        EffectKind::Reverb.index() as u8,
+        "a global MIDI kind is repaired to the slot's default audio kind"
+    );
+    assert_eq!(opened.global.slots[1].kind, EffectKind::Delay.index() as u8);
+    assert_eq!(
+        opened.devices[drums_index].mix.slots[0].kind,
+        EffectKind::Reverb.index() as u8
+    );
+    assert_eq!(
+        opened.devices[drums_index].mix.slots[1].kind,
+        EffectKind::Delay.index() as u8
+    );
+    assert_eq!(
+        opened.devices[0].mix.slots[0].kind,
+        EffectKind::MidiDelay.index() as u8,
+        "a pitched track keeps its MIDI kinds"
+    );
+    assert_eq!(
+        opened.devices[0].mix.slots[1].kind,
+        EffectKind::Chord.index() as u8
+    );
+
+    let rebuilt = Rack::from_saved(&opened);
+    assert_eq!(rebuilt.global_arc().slots[0].kind(), EffectKind::Reverb);
+    assert_eq!(
+        rebuilt.devices()[drums_index].state.slots[0].kind(),
+        EffectKind::Reverb
+    );
+    assert_eq!(
+        rebuilt.devices()[drums_index].state.slots[1].kind(),
+        EffectKind::Delay
+    );
+    assert_eq!(
+        rebuilt.devices()[0].state.slots[0].kind(),
+        EffectKind::MidiDelay
+    );
+}
+
+#[test]
+fn the_old_effect_kind_indices_are_pinned() {
+    let old = [
+        EffectKind::Reverb,
+        EffectKind::Delay,
+        EffectKind::Chorus,
+        EffectKind::Drive,
+        EffectKind::Phaser,
+        EffectKind::Crush,
+        EffectKind::Compressor,
+    ];
+    for (byte, kind) in old.into_iter().enumerate() {
+        assert_eq!(kind.index(), byte, "{kind:?}");
+        assert_eq!(EffectKind::from_index(byte as u8), kind);
+    }
+    assert_eq!(EffectKind::MidiDelay.index(), 7);
+    assert_eq!(EffectKind::Chord.index(), 8);
+    assert_eq!(EffectKind::Arpeggiator.index(), 9);
 }
