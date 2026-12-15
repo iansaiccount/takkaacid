@@ -39,6 +39,7 @@ in the pattern but hidden in the two-octave view, so `OCT -` and `OCT +` can tak
 | double-click a note | remove it; the selection is cleared with it |
 | Shift+click a note | toggle its accent |
 | wheel over the roll | scroll the two-octave pitch window |
+| Ctrl+Z | undo the last edit made while the roll is open |
 
 The arrow keys work on the roll while it is open: `left` / `right` walk the selected column, `up` / `down` transpose the
 selected note (or the last pitch when no note is selected), `enter` toggles a length-1 note at the selected column, and
@@ -48,6 +49,10 @@ writes into the roll when `STEP` is on or `shift` is held, the same rule as the 
 the played pitch, carrying a MIDI note's velocity and accent (the computer keyboard keeps the note's existing shaping when
 it replaces one), and `STEP` walks the selection on to the next column while `shift` leaves it where it is. Outside the roll
 the mini preview is read-only and incoming notes are not written into a hidden pattern.
+
+`Ctrl+Z` undoes the last edit made while the roll has been open: every click, key, step entry and whole drag is one undo
+step, with no limit while the roll stays open. Saving with the roll still open keeps the history.
+Closing the roll accepts the edits and clears the undo history.
 
 ## Playing a chord
 

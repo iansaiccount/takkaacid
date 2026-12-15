@@ -175,6 +175,7 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             'click an empty cell' 'drag a note' 'drag its right edge' 'double-click a note' \
             'Shift+click a note' 'wheel over the roll' 'whole grid cells' \
             'notes held past a narrower grid' 'drag a lit step sideways' 'the sampler'"'"'s own swing' \
+            'Ctrl+Z' 'Closing the roll accepts the edits and clears the undo history.' \
             'in the same place' 'space kept for a later round' \
             'has this row, in the same place' \
             'Your own samples' 'NEW PATCH FROM A SAMPLE' 'ADD A ZONE' 'DELETE' \

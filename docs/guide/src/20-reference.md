@@ -113,6 +113,7 @@ controller this round.
 | `up` / `down` | transpose the selected note, or the last pitch when none is selected |
 | `enter` | toggle a length-1 note at the selected column and last pitch |
 | `delete` / `backspace` | remove the selected note |
+| `Ctrl+Z` | undo the last edit made while the roll is open; closing the roll clears the history |
 
 **On the computer keyboard**
 
@@ -138,6 +139,7 @@ controller this round.
 | `Tab` | the console up or down — the same as `MIX`, and it does nothing while a card is up |
 | `Ctrl+1` … `Ctrl+4` | put that device on the panel |
 | `Ctrl+C` / `Ctrl+V` | copy the pattern on the panel / paste one into it |
+| `Ctrl+Z` | undo the last edit made while the roll is open (cleared when the roll closes) |
 | `escape` | close the topmost card — the sidechain card, the effect picker, the device picker, the device card, the kit browser, settings, help, the bank browser — then give up on a `LEARN` |
 
 **The panel's own keys:** `REVERSE`, `TRANS -`, the transpose's readout, `TRANS +`, `GRID` and the grid's readout, then `LEARN`, in the
@@ -241,7 +243,8 @@ swaps the five middle bands for the roll — a 24-row, two-octave pitch view of 
 whole-cell note blocks, a right-edge resize handle, a playhead wash and the gestures listed above. `ROLL` and `MIX` are
 mutually exclusive faces; clicking the mini preview also opens the roll. A note lasts its length in whole grid cells; notes
 are held past a narrower grid and counted on the `GRID` status line; `RANDOM` rolls length-1 notes and leaves the step half
-alone. Step entry needs `ROLL` open.
+alone. Step entry needs `ROLL` open. `Ctrl+Z` undoes the last edit in the current roll session; closing the roll clears that
+history.
 
 **The mixer**, which `MIX` or `Tab` swaps the knobs and the step keys for: a column per machine, then the master, then the effects
 band. A strip prints its machine's **name**, its **fader** and its **meter**, **`PAN`**, the four send knobs **`TRK1`**,

@@ -146,6 +146,12 @@ the build: the pictures are committed PNGs, and this note is what makes them rep
   the starter notes after it. Every rect came from a throwaway `examples/print_rects.rs` over `strip_add_rect`, `picker_rows`,
   `switches::cell`, `roll::layout` and `roll::cell_rect`, doubled for the 2× window and deleted afterwards; the grabs are
   whole-window and uncropped, with no tip and no notice in either.
+- **The roll-undo round's picture** was taken on 2026-12-15 on `Xvfb :97 -screen 0 2000x1400x24` — `DISPLAY=:97 xdotool
+  getdisplaygeometry` said `2000 1400` before launch and `getwindowgeometry` then said `1960x1340` — with
+  `TAKKA_ACID_DATA_DIR=/tmp/takka-guide-21-undo`, emptied first. On the first run the window was focused
+  (`xdotool windowfocus --sync <id>`), `F1` opened the card (`xdotool key --clearmodifiers F1`), the pointer was parked at
+  1990,1390 and `import -window` grabbed uncropped. `help-card.png` is a retake: it gains `Ctrl+Z: undo the last roll edit
+  while ROLL is open`, and the top-strip/settings line in `NOTES` was merged to keep the card inside its 0.65× height.
 - **Text fields cannot be typed into under Xvfb**, which is why no picture in this book shows a name typed into one: `xdotool
   type` and `xdotool key --window <id>` both printed `XGetInputFocus returned the focused window of 1` and delivered nothing,
   though the click that focused the field did take — the cursor and the brighter border are visible in the grab that proved it.
@@ -160,7 +166,7 @@ the build: the pictures are committed PNGs, and this note is what makes them rep
 |---|---|---|
 | `img/first-sound.png` | a first run: one device in the strip, `SONG New song` with the name in amber (the session is unsaved), pattern `A1`, the Slow Acid demo, stopped; under the knobs the performance band's two rows, with the 303's reserved top row empty and its row on the bottom row | launch, wait for the window; `TAKKA_ACID_DATA_DIR=/tmp/takka-guide-15d` emptied first, `Xvfb :95` at 2000x1400, window `1960x1340`, pointer parked at 20,1340, `import -window` uncropped. **Retaken for the two-row performance band** |
 | `img/running.png` | the transport running: `PLAY` lit in the tape deck, `PAUSE` dark | `space` from the first-sound state, same session |
-| `img/help-card.png` | the whole card, `F1`: the nine `STEPS` gestures, the `KEYBOARD` list, the `MIDI` map and the `NOTES` | `xdotool windowfocus --sync <id>` then `key --clearmodifiers F1` on `/tmp/takka-guide-15g` (keys need the window focused; without it the card never opens), pointer parked, `import -window` uncropped. **Retaken** for the face behind it |
+| `img/help-card.png` | the whole card, `F1`: the nine `STEPS` gestures, the `KEYBOARD` list (including `Ctrl+Z: undo the last roll edit while ROLL is open`), the `MIDI` map and the merged top-strip/settings `NOTES` line | `xdotool windowfocus --sync <id>` then `key --clearmodifiers F1` on `/tmp/takka-guide-21-undo` (`Xvfb :97`, `getdisplaygeometry` `2000 1400`, window `1960x1340`), pointer parked at 1990,1390, `import -window` uncropped. **Retaken for the roll-undo line and the 0.65× fit** |
 | `img/settings-card.png` | the settings card: `TOOLTIPS`, `AUTOSAVE`, `ECO`, `MIDI IN` and `SOUND OUT` | `F2` on the same session, pointer parked, `import -window` uncropped. **Retaken** for the face behind it |
 | `img/banks-card.png` | the bank browser on a first run: the search field, the five chips with `ALL` lit, the seven demo rows under their `DEMO` tags, and the song's strip with `SAVE`, `SAVE A COPY`, `NEW`, `IMPORT`, `EXPORT`, `CLOSE` | click `BANKS` at 1338,1126 (the `switches::cell` centre doubled) on `/tmp/takka-guide-15g`, pointer parked, `import -window` uncropped. **Retaken** for the face behind it |
 | `img/device-card.png` | the device card for `ACID 1`: `PLAY + CTRL`, `ALL PORTS`, the one port (`Midi Through`), `CH ANY`, `COLOUR BLACK`, `MUTE OFF`, `REMOVE`, `DUPLICATE`, `CLOSE` | `F3` on `/tmp/takka-guide-15g`, pointer parked, `import -window` uncropped. **Retaken** for the face behind it |

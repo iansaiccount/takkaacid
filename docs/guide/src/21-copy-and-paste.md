@@ -18,9 +18,11 @@ pitch, velocity, accent and length clipped to the bar, and dropping slides, so a
 a pattern that already has notes is pasted verbatim, and a mono machine keeps the step pattern as it was
 ([`27-the-poly-sampler`](27-the-poly-sampler.md)).
 
-There is **no undo**, and that is on purpose: the pattern a paste replaces is the one you can see, and the notice names both
-halves so you know what just went. A paste also makes an armed `CLEAR` stale, so the next click on `CLEAR` asks again rather
-than emptying a pattern you have just filled.
+There is **no undo** outside the roll, and that is on purpose: the pattern a paste replaces is the one you can see, and the
+notice names both halves so you know what just went. A paste made while a `POLYSAMPLER`'s roll is open joins that roll
+session's undo history, so `Ctrl+Z` brings back the pattern it replaced until the roll closes
+([`27-the-poly-sampler`](27-the-poly-sampler.md)). A paste also makes an armed `CLEAR` stale, so the next click on `CLEAR`
+asks again rather than emptying a pattern you have just filled.
 
 The engine picks the new pattern up at its next block, so a paste lands while the line is running — no stop, no restart of the
 bar.

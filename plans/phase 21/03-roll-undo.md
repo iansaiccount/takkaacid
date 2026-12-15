@@ -92,3 +92,12 @@ when the roll closes.
   undo restores the pattern and the bank); workspace test/clippy/fmt green. Ruling: the bank is synced on every Ctrl+Z
   (not only after a paste) because the bank's current slot is the saved copy of the panel pattern — cost if wrong: none,
   the bank copy matches what the panel shows.
+- **Task 3 complete** — page 27 has the undo gestures/rule and the exact close-clears sentence; page 20 adds `Ctrl+Z` to the
+  roll and computer-keyboard tables and the PolySampler face; page 21 scopes "no undo" to outside the roll and documents
+  paste-undo until close; `check.sh` pins `Ctrl+Z` and the close-clears sentence; help card gains
+  `Ctrl+Z: undo the last roll edit while ROLL is open` and the top-strip/settings `NOTES` line is merged to keep the card
+  inside its 0.65× height. `help-card.png` retaken on `Xvfb :97` (`2000 1400`, window `1960x1340`, fresh
+  `/tmp/takka-guide-21-undo`, focused F1, pointer parked, uncropped), `img/README.md` session and row updated. `help_live`/
+  `ui::help` tests, `./docs/guide/check.sh`, workspace test/clippy/fmt green. Ruling: the help card's two NOTES lines about
+  the top strip and settings became one 62-character line so the new `Ctrl+Z` line fits at 0.65× — cost if wrong: the card
+  says `F2: tooltips, autosave, eco, MIDI in/out` rather than spelling out the settings card / sound out wording separately.
