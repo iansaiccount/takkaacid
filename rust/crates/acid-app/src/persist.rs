@@ -11,7 +11,7 @@ use std::sync::Arc;
 use acid_core::bank::PatternBank;
 use acid_core::drums::{Drum, FilterKind, Kit, default_kit};
 use acid_core::engine::{DEFAULT_TUNING_KNOB, DEFAULT_VOLUME_KNOB};
-use acid_core::lfo::{Dest, Setting, Shape};
+use acid_core::lfo::{Dest, Setting, Shape, clamp_retrigger};
 use acid_core::oscillator::Waveform;
 use acid_core::sampler::LFOS;
 use acid_core::timing::DEFAULT_BPM;
@@ -165,7 +165,7 @@ pub struct SavedSampler {
     pub lfos: [SavedLfo; LFOS],
 }
 
-/// One LFO's four numbers, in the shape the face and the machine both use.
+/// One LFO's five numbers, in the shape the face and the machine both use.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SavedLfo {
     /// The `RATE` knob, `0.0..=1.0`.
@@ -180,12 +180,15 @@ pub struct SavedLfo {
     /// The `DEPTH` knob, `0.0..=1.0`.
     #[serde(default)]
     pub depth: f32,
+    /// Clock steps between LFO phase resets; `0` is `OFF` (free-running), the rest clamp to `RETRIGGER_MAX`.
+    #[serde(default)]
+    pub retrigger: u8,
 }
 
 impl Default for SavedLfo {
-    /// Flat, and the same four numbers [`Setting::default`] gives a machine nobody has routed: the sine, to `PITCH`, at no depth.
-    /// Written *from* that default rather than derived beside it, so "no LFOs in the document" and "the machine's own default" cannot
-    /// drift into two answers.
+    /// Flat, and the same five numbers [`Setting::default`] gives a machine nobody has routed: the sine, to `PITCH`, at no
+    /// depth and no retrigger. Written *from* that default rather than derived beside it, so "no LFOs in the document" and
+    /// "the machine's own default" cannot drift into two answers.
     fn default() -> Self {
         Setting::default().into()
     }
@@ -198,6 +201,7 @@ impl From<Setting> for SavedLfo {
             shape: setting.shape.index() as u8,
             dest: setting.dest.index() as u8,
             depth: setting.depth,
+            retrigger: clamp_retrigger(setting.retrigger),
         }
     }
 }
@@ -209,6 +213,7 @@ impl From<&SavedLfo> for Setting {
             shape: Shape::from_index(usize::from(saved.shape)),
             dest: Dest::from_index(usize::from(saved.dest)),
             depth: saved.depth.clamp(0.0, 1.0),
+            retrigger: clamp_retrigger(saved.retrigger),
         }
     }
 }
@@ -581,6 +586,9 @@ impl SavedDevice {
 /// every machine unmuted), while songs and the session keep it.
 /// The save-file format this build writes. A file without the field is version 0 and is upgraded on load.
 ///
+/// **25** added each LFO's `retrigger` step count: a version-24 document opens with every LFO retrigger `OFF`, which is
+/// the free-running behaviour it had.
+/// **24** added `Pattern.notes` and `Step.length`: a version-23 document opens with no notes and every step length one.
 /// **22** moved a player's zones out of the document and into the patch's own folder under `<data>/patches`: a session
 /// stores the **name** of the patch it plays, and `SavedSampler::zones` — which shipped empty at 21 — is gone. A version-21
 /// document opens with every sampler on the patch it named, which is the state 22 can express.
@@ -589,7 +597,7 @@ impl SavedDevice {
 /// other device exactly as it was. **20** added a slot's key tap (`SavedSlot::key_pre`): a version-19 document has one tap,
 /// the post-fader one, and an absent field opens there. **19** added the sidechain's source; **18** the routing; **17**
 /// `sends_pre` (with `verb_pre` still read as its alias).
-pub const SAVE_VERSION: u32 = 24;
+pub const SAVE_VERSION: u32 = 25;
 
 /// Everything that survives a restart.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

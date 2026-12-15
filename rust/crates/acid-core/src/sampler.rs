@@ -11,7 +11,7 @@
 
 use std::sync::Arc;
 
-use crate::lfo::{Dest, Lfo, Setting};
+use crate::lfo::{Dest, Lfo, RETRIGGER_OFF, Setting, clamp_retrigger};
 use crate::pattern::Pattern;
 use crate::pitch::{midi_to_hz, step_midi};
 use crate::sequencer::{Performer, Sequencer};
@@ -320,6 +320,8 @@ pub struct SamplerMachine {
     ages: [u64; VOICES],
     next_age: u64,
     lfos: [Lfo; LFOS],
+    /// Steps left until each LFO's next phase reset; zero means reset at the next step (or the LFO is off).
+    retrigger_countdown: [u8; LFOS],
     /// The rack's performance transpose, in semitones, on top of the TUNING knob. Not part of the patch, never saved.
     transpose: i32,
     settings: Settings,
@@ -346,6 +348,7 @@ impl SamplerMachine {
             ages: [0; VOICES],
             next_age: 0,
             lfos: std::array::from_fn(|_| Lfo::new(sample_rate)),
+            retrigger_countdown: [0; LFOS],
             transpose: 0,
             settings,
         };
@@ -364,11 +367,41 @@ impl SamplerMachine {
     /// What every voice and both LFOs are told: the six tone knobs, the two LFOs' routing, and the `ZONE` knob.
     ///
     /// Re-stated every block, like the drum machine's kit, so a dial turn is heard at once and nothing is retriggered.
-    pub fn set_params(&mut self, tone: Tone, lfos: [Setting; 2], zone: u8) {
+    pub fn set_params(&mut self, tone: Tone, mut lfos: [Setting; 2], zone: u8) {
+        for setting in &mut lfos {
+            setting.retrigger = clamp_retrigger(setting.retrigger);
+        }
+        for (index, setting) in lfos.iter().enumerate() {
+            if self.settings.lfos[index].retrigger != setting.retrigger {
+                self.retrigger_countdown[index] = 0;
+            }
+        }
         self.settings.tone = tone;
         self.settings.lfos = lfos;
         self.settings.zone = self.clamp_zone(zone);
         self.apply_settings();
+    }
+
+    /// A fresh start or resume re-arms both LFO retriggers for the first delivered step.
+    fn arm_lfos(&mut self) {
+        self.retrigger_countdown = [RETRIGGER_OFF; LFOS];
+    }
+
+    /// Advance the LFO retrigger schedule by one clock step. Called once per delivered step, independent of the pattern's
+    /// length, so an interval longer than the bar carries into the next pattern.
+    fn step_lfos(&mut self) {
+        for index in 0..LFOS {
+            let steps = self.settings.lfos[index].retrigger;
+            if steps == RETRIGGER_OFF {
+                self.retrigger_countdown[index] = 0;
+                continue;
+            }
+            if self.retrigger_countdown[index] == 0 {
+                self.lfos[index].retrigger();
+                self.retrigger_countdown[index] = steps;
+            }
+            self.retrigger_countdown[index] = self.retrigger_countdown[index].saturating_sub(1);
+        }
     }
 
     fn apply_settings(&mut self) {
@@ -691,6 +724,7 @@ impl Performer for MonoPlayer {
     /// One step of the mono line. Slide is checked before the previous note's countdown, so a length-1 slide glides and
     /// takes the slide step's own length; a rest clears slide while a note inside its length keeps holding.
     fn step(&mut self, at: usize, pattern: &Pattern) {
+        self.machine.step_lfos();
         let step = &pattern.steps[at];
         let sounding = step.on && step.audible();
         let cells_left = pattern.len().saturating_sub(at).max(1) as u8;
@@ -761,6 +795,7 @@ impl Performer for MonoPlayer {
         self.midi = None;
         self.remaining = 0;
         self.prev_slide = false;
+        self.machine.arm_lfos();
     }
 }
 
@@ -933,6 +968,7 @@ impl PolyPlayer {
 
 impl Performer for PolyPlayer {
     fn step(&mut self, at: usize, pattern: &Pattern) {
+        self.machine.step_lfos();
         // Every held note counts down at this boundary; at zero it releases, and a voice stolen from under a token is
         // dropped from the table rather than leaking a slot.
         let mut kept = 0;
@@ -980,6 +1016,7 @@ impl Performer for PolyPlayer {
 
     fn arm(&mut self) {
         self.release_all();
+        self.machine.arm_lfos();
     }
 }
 
@@ -1130,6 +1167,76 @@ mod tests {
             }],
             launch: Tone::LAUNCH,
         })
+    }
+
+    fn retriggering(steps: u8) -> Setting {
+        Setting {
+            rate: 0.5,
+            shape: crate::lfo::Shape::Saw,
+            dest: Dest::Pan,
+            depth: 1.0,
+            retrigger: steps,
+        }
+    }
+
+    #[test]
+    fn retrigger_counts_are_per_lfo() {
+        let mut player = PolyPlayer::new(48_000.0, test_patch());
+        let pattern = Pattern::empty();
+        player
+            .machine
+            .set_params(Tone::LAUNCH, [retriggering(4), retriggering(2)], 0);
+        player.arm();
+        player.step(0, &pattern);
+        assert_eq!(player.machine.retrigger_countdown, [3, 1]);
+        player.step(1, &pattern);
+        assert_eq!(player.machine.retrigger_countdown, [2, 0]);
+        player.step(2, &pattern);
+        assert_eq!(player.machine.retrigger_countdown, [1, 1]);
+        player.step(3, &pattern);
+        assert_eq!(player.machine.retrigger_countdown, [0, 0]);
+        player.step(4, &pattern);
+        assert_eq!(
+            player.machine.retrigger_countdown,
+            [3, 1],
+            "LFO 1 resets every four steps and LFO 2 every two"
+        );
+    }
+
+    #[test]
+    fn changing_the_retrigger_setting_resets_its_countdown() {
+        let mut player = PolyPlayer::new(48_000.0, test_patch());
+        let pattern = Pattern::empty();
+        player
+            .machine
+            .set_params(Tone::LAUNCH, [retriggering(4), retriggering(8)], 0);
+        player.arm();
+        player.step(0, &pattern);
+        assert_eq!(player.machine.retrigger_countdown, [3, 7]);
+        player
+            .machine
+            .set_params(Tone::LAUNCH, [retriggering(8), retriggering(8)], 0);
+        assert_eq!(
+            player.machine.retrigger_countdown,
+            [0, 7],
+            "only the changed LFO's countdown is reset"
+        );
+    }
+
+    #[test]
+    fn arm_lfos_zeros_the_countdowns() {
+        let mut player = PolyPlayer::new(48_000.0, test_patch());
+        let pattern = Pattern::empty();
+        player
+            .machine
+            .set_params(Tone::LAUNCH, [retriggering(4), retriggering(2)], 0);
+        player.step(0, &pattern);
+        player.arm();
+        assert_eq!(
+            player.machine.retrigger_countdown,
+            [0, 0],
+            "a fresh start re-arms both LFOs"
+        );
     }
 
     #[test]

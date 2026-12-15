@@ -121,10 +121,30 @@ impl Dest {
     }
 }
 
-/// One LFO's four knobs, as a machine re-states them.
+/// The step count that switches an LFO's step retrigger off.
+pub const RETRIGGER_OFF: u8 = 0;
+/// The largest retrigger interval, in clock steps: twice the longest 1/32 bar, or four 1/16 bars.
+pub const RETRIGGER_MAX: u8 = 64;
+
+/// Keep a retrigger step count inside the catalogue.
+pub fn clamp_retrigger(steps: u8) -> u8 {
+    steps.min(RETRIGGER_MAX)
+}
+
+/// The dial position of a retrigger step count: `OFF` at 0.0, [`RETRIGGER_MAX`] at 1.0.
+pub fn retrigger_position(steps: u8) -> f32 {
+    f32::from(clamp_retrigger(steps)) / f32::from(RETRIGGER_MAX)
+}
+
+/// The whole-step detent nearest a dial position, clamped to `OFF..=RETRIGGER_MAX`.
+pub fn retrigger_from_position(position: f32) -> u8 {
+    (position.clamp(0.0, 1.0) * f32::from(RETRIGGER_MAX)).round() as u8
+}
+
+/// One LFO's settings, as a machine re-states them.
 ///
-/// A machine holds two of these and pushes them into its [`Lfo`]s; the face and the save file carry the same four numbers.
-/// It is a struct rather than four arguments so a re-statement at every block cannot swap two of them.
+/// A machine holds two of these and pushes them into its [`Lfo`]s; the face and the save file carry the same five numbers.
+/// It is a struct rather than five arguments so a re-statement at every block cannot swap two of them.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct Setting {
     /// The `RATE` knob, `0.0..=1.0`, mapped by [`crate::param::lfo_rate_hz`].
@@ -133,18 +153,21 @@ pub struct Setting {
     pub dest: Dest,
     /// The `DEPTH` knob, `0.0..=1.0`, mapped by [`Dest::amount`].
     pub depth: f32,
+    /// Restart this LFO every this many clock steps; [`RETRIGGER_OFF`] keeps it free-running.
+    pub retrigger: u8,
 }
 
 impl Default for Setting {
-    /// Flat: each catalogue's **first entry** at no depth — so a machine that has never been given settings is not modulated,
-    /// and the face's rule ("a cycled key is lit when it is off its first entry") paints a fresh machine's row dark. A
-    /// destination anywhere else would light a key on an LFO that moves nothing.
+    /// Flat: each catalogue's **first entry** at no depth and no retrigger — so a machine that has never been given
+    /// settings is not modulated, and the face's rule ("a cycled key is lit when it is off its first entry") paints a
+    /// fresh machine's row dark. A destination anywhere else would light a key on an LFO that moves nothing.
     fn default() -> Self {
         Self {
             rate: 0.0,
             shape: Shape::ALL[0],
             dest: Dest::ALL[0],
             depth: 0.0,
+            retrigger: RETRIGGER_OFF,
         }
     }
 }
@@ -222,8 +245,62 @@ impl Lfo {
         value
     }
 
+    /// Restart at phase zero: the shape's own phase-0 value is shown until the next tick. Rate, shape, destination and
+    /// depth are unchanged.
+    pub fn retrigger(&mut self) {
+        self.phase = 0.0;
+        self.value = self.shape.at(0.0);
+    }
+
     /// The value at the current phase, `-1.0..=1.0`.
     pub fn value(&self) -> f32 {
         self.value
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn retrigger_resets_phase_and_value() {
+        let mut lfo = Lfo::new(48_000.0);
+        lfo.set(0.5, Shape::Saw, Dest::Pan, 1.0);
+        lfo.advance(&mut vec![0.0f32; 1_000]);
+        assert!(lfo.phase > 0.0, "phase moved before the reset");
+        assert!(
+            (lfo.value() - Shape::Saw.at(0.0)).abs() > 0.01,
+            "the saw moved before the reset"
+        );
+        lfo.retrigger();
+        assert_eq!(lfo.phase, 0.0);
+        assert!((lfo.value() - Shape::Saw.at(0.0)).abs() < 1e-6);
+        assert!((lfo.tick() - Shape::Saw.at(0.0)).abs() < 1e-6);
+    }
+
+    #[test]
+    fn retrigger_position_maps_off_and_whole_steps() {
+        assert_eq!(retrigger_position(RETRIGGER_OFF), 0.0);
+        assert_eq!(retrigger_position(RETRIGGER_MAX), 1.0);
+        assert_eq!(retrigger_from_position(0.0), RETRIGGER_OFF);
+        assert_eq!(retrigger_from_position(1.0), RETRIGGER_MAX);
+        for steps in RETRIGGER_OFF..=RETRIGGER_MAX {
+            assert_eq!(
+                retrigger_from_position(retrigger_position(steps)),
+                steps,
+                "every whole step has a round-trip detent"
+            );
+        }
+        assert_eq!(retrigger_from_position(0.5), 32);
+        assert_eq!(retrigger_from_position(-1.0), RETRIGGER_OFF);
+        assert_eq!(retrigger_from_position(2.0), RETRIGGER_MAX);
+    }
+
+    #[test]
+    fn retrigger_values_clamp_to_the_catalogue() {
+        assert_eq!(clamp_retrigger(0), RETRIGGER_OFF);
+        assert_eq!(clamp_retrigger(RETRIGGER_MAX), RETRIGGER_MAX);
+        assert_eq!(clamp_retrigger(200), RETRIGGER_MAX);
+        assert_eq!(retrigger_position(200), 1.0);
     }
 }

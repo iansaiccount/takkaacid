@@ -12,7 +12,7 @@ use crate::notes::NoteQueue;
 
 use acid_core::drums::{Drum, Kit, default_kit};
 use acid_core::engine::DEFAULT_TUNING_KNOB;
-use acid_core::lfo::{Dest, Setting, Shape};
+use acid_core::lfo::{Dest, Setting, Shape, clamp_retrigger};
 use acid_core::oscillator::Waveform;
 use acid_core::pattern::{Grid, Pattern, Step};
 use acid_core::sampler::{LFOS, Patch, Tone};
@@ -259,10 +259,10 @@ pub struct Parameters {
     pub transpose: i32,
 }
 
-/// One LFO's four controls, as atomics: the panel writes them and the audio thread reads them once per block.
+/// One LFO's five controls, as atomics: the panel writes them and the audio thread reads them once per block.
 ///
-/// A struct rather than four parallel arrays on [`SharedState`], so "which shape is LFO 1's" is one field of one value and
-/// a re-statement of the four cannot mix two LFOs' numbers. [`crate::state::SharedState::lfo`] is the only reader.
+/// A struct rather than five parallel arrays on [`SharedState`], so "which shape is LFO 1's" is one field of one value
+/// and a re-statement of the five cannot mix two LFOs' numbers. [`crate::state::SharedState::lfo`] is the only reader.
 #[derive(Debug)]
 pub struct LfoParams {
     rate: AtomicF32,
@@ -271,6 +271,8 @@ pub struct LfoParams {
     /// `Dest::index()`.
     dest: AtomicU8,
     depth: AtomicF32,
+    /// Whole clock steps between phase resets; `RETRIGGER_OFF` is free-running.
+    retrigger: AtomicU8,
 }
 
 impl LfoParams {
@@ -280,10 +282,11 @@ impl LfoParams {
             shape: AtomicU8::new(setting.shape.index() as u8),
             dest: AtomicU8::new(setting.dest.index() as u8),
             depth: AtomicF32::new(setting.depth),
+            retrigger: AtomicU8::new(clamp_retrigger(setting.retrigger)),
         }
     }
 
-    /// The four controls, as the machine takes them. The catalogue owns both byte fields, so a file from a newer build
+    /// The five controls, as the machine takes them. The catalogue owns both byte fields, so a file from a newer build
     /// naming a shape or a destination this one does not have reads as the catalogue's last entry rather than panicking.
     fn get(&self) -> Setting {
         Setting {
@@ -291,6 +294,7 @@ impl LfoParams {
             shape: Shape::from_index(usize::from(self.shape.load(Ordering::Relaxed))),
             dest: Dest::from_index(usize::from(self.dest.load(Ordering::Relaxed))),
             depth: self.depth.get(),
+            retrigger: clamp_retrigger(self.retrigger.load(Ordering::Relaxed)),
         }
     }
 
@@ -301,6 +305,8 @@ impl LfoParams {
         self.dest
             .store(setting.dest.index() as u8, Ordering::Relaxed);
         self.depth.set(setting.depth);
+        self.retrigger
+            .store(clamp_retrigger(setting.retrigger), Ordering::Relaxed);
     }
 }
 

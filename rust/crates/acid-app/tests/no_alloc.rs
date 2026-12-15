@@ -372,6 +372,7 @@ fn the_audio_path_never_allocates() {
             shape: Shape::Sine,
             dest: Dest::Cutoff,
             depth: 1.0,
+            retrigger: 0,
         },
     );
     sampler.set_lfo(
@@ -381,6 +382,7 @@ fn the_audio_path_never_allocates() {
             shape: Shape::Triangle,
             dest: Dest::Pan,
             depth: 1.0,
+            retrigger: 0,
         },
     );
     mixer.render(&mut mix, &mut mix_r); // warm-up: builds the slot and swaps the patch in
