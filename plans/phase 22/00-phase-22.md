@@ -6,6 +6,8 @@ pattern and carries over into the next pattern.
 
 - [`01-lfo-retrigger`](01-lfo-retrigger.md) — the design, tests, tasks and `## Progress` ledger.
 
+Next: [phase 23 — LFO destinations](../phase%2023/00-phase-23.md).
+
 **Gate.** `cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check`, and
 `./docs/guide/check.sh` when the book moves. Each task ends green, its Progress line current, and a commit; the branch
 gets a fresh read-only review at the end.
