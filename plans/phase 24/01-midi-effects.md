@@ -227,7 +227,7 @@ the design decisions are binding.
 - `Engine::midi_note_off(&mut self, note: u8)`
 - `Engine::stop`/`pause` flush MIDI-effect state; no active MIDI settings runs the existing `Voice::step` path unchanged.
 
-- [ ] **Step 1: Write failing engine tests** in `tests/engine_midi_fx.rs`:
+- [x] **Step 1: Write failing engine tests** in `tests/engine_midi_fx.rs`:
   - `a_303_with_no_midi_effect_is_unchanged` (existing pattern output bits equal with `set_midi_fx([None, None])` and
     calls with all-off/audio settings).
   - `a_303_midi_delay_echoes_a_pattern_step` (a single step produces later echo energy at the division; zero feedback does
@@ -237,12 +237,12 @@ the design decisions are binding.
   - `a_303_slide_is_ignored_while_a_midi_effect_is_active_and_restored_when_bypassed`.
   - `stopping_or_pausing_the_303_flushes_delay_and_arp_notes`.
   - `bypassing_or_changing_a_midi_slot_releases_its_scheduled_notes`.
-- [ ] **Step 2: Run** `cargo test -p acid-core --test engine_midi_fx` → FAIL (methods missing).
-- [ ] **Step 3: Implement** the 303 performer wrapper: pattern steps become one-grid-cell timed source notes; live calls
+- [x] **Step 2: Run** `cargo test -p acid-core --test engine_midi_fx` → FAIL (methods missing).
+- [x] **Step 3: Implement** the 303 performer wrapper: pattern steps become one-grid-cell timed source notes; live calls
   become `source_on/off` tokens; `render` splits at `TrackFx` output offsets and triggers `Voice`; no-effect delegate stays
   bit-identical.
-- [ ] **Step 4: Re-run** `cargo test -p acid-core --test engine_midi_fx` and existing engine/voice tests → PASS.
-- [ ] **Step 5: Commit** — `feat(core): route 303 notes through MIDI effects`.
+- [x] **Step 4: Re-run** `cargo test -p acid-core --test engine_midi_fx` and existing engine/voice tests → PASS.
+- [x] **Step 5: Commit** — `feat(core): route 303 notes through MIDI effects`.
 
 ### Task 5: Sampler and PolySampler note pipeline
 
@@ -439,3 +439,16 @@ the design decisions are binding.
     pitches above MIDI 127 rather than clamping them — the spec's "preserving each note's own duration" and "note-off
     covers all generated notes" left the pattern-vs-live split to the builder. Cost if wrong: strummed pattern chords
     hold per-note durations rather than all ending at the cell boundary, and extreme arp octaves can drop notes.
+
+- **Task 4: complete** — `Engine` gained `set_midi_fx`, `midi_note_on/off`, an allocation-free `AcidPerformer` bridge
+  (no-effect delegates to `Voice` unchanged; active routes pattern steps/live notes through `TrackFx` and splits render
+  at output offsets), stop/pause flush, and active-chain tempo updates. Created `acid-core/tests/engine_midi_fx.rs` with
+  the six named tests: RED observed (missing methods), GREEN 6/6; full workspace/clippy/fmt gates green.
+  Commit: `feat(core): route 303 notes through MIDI effects`.
+  - Ruling: under an active MIDI effect each sounding pattern step is closed by `source_off` at the next step boundary
+    (including swing boundaries) rather than precomputing a cell length; `SLIDE` flags are ignored while active and the
+    no-effect path still calls `Voice::step` bit-for-bit. Cost if wrong: a step's held length is exactly the grid cell
+    at the current tempo/swing, so an effect cannot know a rest's length ahead of time.
+  - Ruling: `Engine` tracks a `paused` flag and suppresses `midi_note_on/off` while paused (stop keeps live audition);
+    the app must re-seed physically held keys on resume. Cost if wrong: a direct core caller holding keys across pause
+    needs to re-send `midi_note_on` after `resume`.
