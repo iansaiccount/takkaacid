@@ -1,4 +1,4 @@
-//! A low-frequency oscillator: one phase, four shapes, four destinations.
+//! A low-frequency oscillator: one phase, four shapes, eight destinations.
 //!
 //! The sampler's two LFOs are this, twice. It is deliberately general — a phase accumulator writing `-1.0..=1.0` — because the
 //! destination is what turns that number into semitones, octaves, gain or pan, and keeping the two apart is what makes
@@ -75,11 +75,28 @@ pub enum Dest {
     Cutoff,
     Amp,
     Pan,
+    /// The filter's resonance knob travel, `0.0..=1.0`.
+    Resonance,
+    /// The filter envelope's amount knob travel, `0.0..=1.0`.
+    EnvMod,
+    /// The decay knob travel, in its logarithmic `0.0..=1.0` position.
+    Decay,
+    /// LFO 2's rate knob travel, `0.0..=1.0`. Offered on LFO 1 only.
+    Lfo2Rate,
 }
 
 impl Dest {
     /// Every destination the key offers, in the order the control shows them.
-    pub const ALL: [Dest; 4] = [Dest::Pitch, Dest::Cutoff, Dest::Amp, Dest::Pan];
+    pub const ALL: [Dest; 8] = [
+        Dest::Pitch,
+        Dest::Cutoff,
+        Dest::Amp,
+        Dest::Pan,
+        Dest::Resonance,
+        Dest::EnvMod,
+        Dest::Decay,
+        Dest::Lfo2Rate,
+    ];
 
     /// Where this destination sits in [`Self::ALL`].
     pub fn index(self) -> usize {
@@ -101,14 +118,43 @@ impl Dest {
             Dest::Cutoff => "CUTOFF",
             Dest::Amp => "AMP",
             Dest::Pan => "PAN",
+            Dest::Resonance => "RESO",
+            Dest::EnvMod => "ENV MOD",
+            Dest::Decay => "DECAY",
+            Dest::Lfo2Rate => "LFO 2",
         }
     }
 
-    /// How far full depth reaches, in the destination's own unit: semitones, octaves, gain, pan.
+    /// Whether this LFO index (`0` for LFO 1, `1` for LFO 2) can choose this destination.
+    ///
+    /// Everything is offered on both LFOs except `Lfo2Rate`, which is LFO 1's route into LFO 2's rate; letting LFO 2 pick it
+    /// would be a self-modulation loop with no meaning.
+    pub fn allowed_on(self, lfo_index: usize) -> bool {
+        match self {
+            Dest::Pitch | Dest::Cutoff | Dest::Amp | Dest::Pan => true,
+            Dest::Resonance | Dest::EnvMod | Dest::Decay => true,
+            Dest::Lfo2Rate => lfo_index == 0,
+        }
+    }
+
+    /// The next destination in [`Self::ALL`] order that the LFO at `lfo_index` is allowed to choose, wrapping.
+    pub fn next_on(lfo_index: usize, current: Dest) -> Dest {
+        let start = current.index();
+        for step in 1..=Self::ALL.len() {
+            let candidate = Self::ALL[(start + step) % Self::ALL.len()];
+            if candidate.allowed_on(lfo_index) {
+                return candidate;
+            }
+        }
+        current
+    }
+
+    /// How far full depth reaches, in the destination's own unit.
     ///
     /// The depth is a knob in `0.0..=1.0` and each destination has its own idea of "all the way", so this is the one place
-    /// those four numbers live: ±12 semitones is an octave either way, ±4 octaves is the filter's whole travel, ±0.5 is a
-    /// tremolo that never quite cuts, and ±1 is hard left to hard right. A knob outside its travel clamps.
+    /// those numbers live: ±12 semitones is an octave either way, ±4 octaves is the filter's whole travel, ±0.5 is a
+    /// tremolo that never quite cuts, ±1 is hard left to hard right, and each of the four added destinations moves ±0.5 of
+    /// its knob's travel. A knob outside its travel clamps.
     pub fn amount(self, knob: f32) -> f32 {
         let knob = knob.clamp(0.0, 1.0);
         let full = match self {
@@ -116,6 +162,10 @@ impl Dest {
             Dest::Cutoff => 4.0,
             Dest::Amp => 0.5,
             Dest::Pan => 1.0,
+            Dest::Resonance => 0.5,
+            Dest::EnvMod => 0.5,
+            Dest::Decay => 0.5,
+            Dest::Lfo2Rate => 0.5,
         };
         full * knob
     }

@@ -644,6 +644,10 @@ impl SamplerMachine {
                 Dest::Amp => amp += depth,
                 // The mixer's, not the machine's: `render_slot`'s pan stage is where this lands.
                 Dest::Pan => {}
+                Dest::Resonance => {}
+                Dest::EnvMod => {}
+                Dest::Decay => {}
+                Dest::Lfo2Rate => {}
             }
         }
         (2f32.powf(pitch_semitones / 12.0), cutoff_octaves, amp)

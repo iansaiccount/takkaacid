@@ -87,7 +87,7 @@ fn the_rate_is_the_one_the_chorus_uses() {
 
 #[test]
 fn the_destination_sets_the_depth_law() {
-    // The four numbers the design names, at full depth: semitones, octaves, gain, pan.
+    // The four original numbers the design names, at full depth: semitones, octaves, gain, pan.
     assert_eq!(Dest::Pitch.amount(1.0), 12.0);
     assert_eq!(Dest::Cutoff.amount(1.0), 4.0);
     assert_eq!(Dest::Amp.amount(1.0), 0.5);
@@ -121,7 +121,8 @@ fn both_catalogues_round_trip_and_are_named() {
     let shapes: Vec<&str> = Shape::ALL.iter().map(|s| s.name()).collect();
     let dests: Vec<&str> = Dest::ALL.iter().map(|d| d.name()).collect();
     assert_eq!(shapes.len(), 4);
-    assert_eq!(dests.len(), 4);
+    assert_eq!(dests.len(), Dest::ALL.len());
+    assert_eq!(Dest::ALL.len(), 8);
     for (i, a) in shapes.iter().enumerate() {
         for b in &shapes[i + 1..] {
             assert_ne!(a, b);
@@ -154,4 +155,71 @@ fn a_flat_lfo_sits_at_its_catalogues_home() {
         "a flat LFO's shape is the row's first entry"
     );
     assert_eq!(flat.depth, 0.0, "a flat LFO moves nothing");
+}
+
+#[test]
+fn the_four_original_destinations_keep_their_saved_indices() {
+    // A saved document stores `Dest::index()` as a byte, so the first four positions are a save-file contract.
+    assert_eq!(Dest::Pitch.index(), 0);
+    assert_eq!(Dest::Cutoff.index(), 1);
+    assert_eq!(Dest::Amp.index(), 2);
+    assert_eq!(Dest::Pan.index(), 3);
+    assert_eq!(Dest::Resonance.index(), 4);
+    assert_eq!(Dest::EnvMod.index(), 5);
+    assert_eq!(Dest::Decay.index(), 6);
+    assert_eq!(Dest::Lfo2Rate.index(), 7);
+    for dest in Dest::ALL {
+        assert_eq!(Dest::from_index(dest.index()), dest);
+    }
+    assert_eq!(Dest::Pitch.name(), "PITCH");
+    assert_eq!(Dest::Cutoff.name(), "CUTOFF");
+    assert_eq!(Dest::Amp.name(), "AMP");
+    assert_eq!(Dest::Pan.name(), "PAN");
+    assert_eq!(Dest::Resonance.name(), "RESO");
+    assert_eq!(Dest::EnvMod.name(), "ENV MOD");
+    assert_eq!(Dest::Decay.name(), "DECAY");
+    assert_eq!(Dest::Lfo2Rate.name(), "LFO 2");
+    // A byte past the catalogue clamps to the appended end.
+    assert_eq!(Dest::from_index(99), Dest::Lfo2Rate);
+}
+
+#[test]
+fn full_depth_has_a_known_amount_for_every_destination() {
+    // Catalogue order, full depth: the four original laws unchanged, the four new ones half a knob's travel.
+    let amounts: Vec<f32> = Dest::ALL.iter().map(|dest| dest.amount(1.0)).collect();
+    assert_eq!(amounts, vec![12.0, 4.0, 0.5, 1.0, 0.5, 0.5, 0.5, 0.5]);
+    assert_eq!(Dest::Resonance.amount(1.0), 0.5);
+    assert_eq!(Dest::EnvMod.amount(1.0), 0.5);
+    assert_eq!(Dest::Decay.amount(1.0), 0.5);
+    assert_eq!(Dest::Lfo2Rate.amount(1.0), 0.5);
+}
+
+#[test]
+fn lfo_two_cannot_choose_lfo_two_rate() {
+    let on_lfo_one: Vec<Dest> = Dest::ALL
+        .into_iter()
+        .filter(|dest| dest.allowed_on(0))
+        .collect();
+    assert_eq!(on_lfo_one, Dest::ALL.to_vec());
+    let on_lfo_two: Vec<Dest> = Dest::ALL
+        .into_iter()
+        .filter(|dest| dest.allowed_on(1))
+        .collect();
+    assert_eq!(on_lfo_two.len(), 7);
+    assert!(!on_lfo_two.contains(&Dest::Lfo2Rate));
+
+    // `next_on` walks the catalogue in ALL order and skips the destination LFO 2 cannot pick.
+    assert_eq!(Dest::next_on(0, Dest::Pan), Dest::Resonance);
+    assert_eq!(Dest::next_on(0, Dest::Decay), Dest::Lfo2Rate);
+    assert_eq!(Dest::next_on(0, Dest::Lfo2Rate), Dest::Pitch);
+    assert_eq!(Dest::next_on(1, Dest::Pan), Dest::Resonance);
+    assert_eq!(Dest::next_on(1, Dest::Decay), Dest::Pitch);
+    assert_eq!(Dest::next_on(1, Dest::Lfo2Rate), Dest::Pitch);
+
+    let mut dest = Dest::Pitch;
+    for _ in 0..7 {
+        dest = Dest::next_on(1, dest);
+        assert_ne!(dest, Dest::Lfo2Rate, "LFO 2 never cycles onto LFO 2");
+    }
+    assert_eq!(dest, Dest::Pitch, "seven steps close the cycle");
 }

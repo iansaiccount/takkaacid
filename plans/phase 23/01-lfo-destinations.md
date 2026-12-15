@@ -170,3 +170,8 @@ clock steps and are unaffected by rate modulation. `RATE` at either end clamps t
 
 - **Plan written** 2026-12-15. No code yet. Phase 22's retrigger, row order and corrected `LFO DEST` tip are prerequisites
   already on `phase-22-lfo-retrigger`; implementation starts from the updated main/phase-23 branch.
+- **Task 1 complete** — `Dest` appends `Resonance`, `EnvMod`, `Decay`, `Lfo2Rate` (indices 4..7, captions `RESO`, `ENV MOD`,
+  `DECAY`, `LFO 2`); `amount` gives the new four ±0.5; `allowed_on`/`next_on` offer `Lfo2Rate` on LFO 1 only. Tests:
+  `the_four_original_destinations_keep_their_saved_indices`, `full_depth_has_a_known_amount_for_every_destination`,
+  `lfo_two_cannot_choose_lfo_two_rate` in `acid-core/tests/lfo.rs` RED→GREEN; workspace test/clippy/fmt green.
+  Note: sampler `modulation` has temporary no-op arms for the new variants until Task 3 replaces it with `Modulation`.
