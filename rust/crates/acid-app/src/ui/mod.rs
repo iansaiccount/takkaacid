@@ -165,6 +165,11 @@ pub struct PanelState {
     pub roll_selected: Option<usize>,
     /// The note drag in progress in the roll, if any.
     pub roll_drag: Option<roll::Drag>,
+    /// Whole-pattern snapshots for the current roll session, oldest first (`Ctrl+Z`). Unbounded while the roll stays
+    /// open; cleared when the roll closes or the pattern/device/song changes. Never saved.
+    pub roll_undo: Vec<Pattern>,
+    /// The pattern as it was before an in-progress roll drag, committed to `roll_undo` on release if the drag changed it.
+    pub roll_drag_before: Option<Pattern>,
     /// The keys that have written a step and not been released yet. A press for a key that is already here is a repeat
     /// however egui labelled it, so it writes nothing; the release is what walks the border on.
     pub placed: Vec<egui::Key>,
@@ -329,6 +334,8 @@ impl Default for PanelState {
             roll_low: roll::DEFAULT_ROLL_LOW,
             roll_selected: None,
             roll_drag: None,
+            roll_undo: Vec::new(),
+            roll_drag_before: None,
             placed: Vec::new(),
             tooltips: true,
             autosave: false,
@@ -489,6 +496,13 @@ impl PanelState {
     /// Close the edit card and forget what it was showing.
     pub fn close_edit_card(&mut self) {
         self.sampler_edit = None;
+    }
+
+    /// End the current roll editing session: its undo history and any pending drag snapshot are spent. The roll face
+    /// calls this when it closes, and a pattern, device or song change does too.
+    pub fn end_roll_session(&mut self) {
+        self.roll_undo.clear();
+        self.roll_drag_before = None;
     }
     /// The stable number of the device currently on the panel, if the strip has been filled.
     fn selected_device_number(&self) -> Option<usize> {
@@ -651,6 +665,7 @@ impl PanelState {
         self.density = edit.density;
         self.scale = edit.scale;
         self.scale_knob = edit.scale_knob;
+        self.end_roll_session();
     }
 }
 /// How long until the next frame: the mixer's meters want 16 ms, everything else 200 ms.
@@ -1177,6 +1192,7 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
             if opening {
                 state.mixer = false;
             }
+            state.end_roll_session();
         }
     }
     {
@@ -1199,6 +1215,7 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
             state.mixer = opening;
             if opening {
                 state.roll = false;
+                state.end_roll_session();
             }
         }
     }
@@ -1392,6 +1409,11 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
         state.dirty = true;
     }
     state.tick_preview(shared);
+    // A roll session lives only while the roll face shows: closing it, opening MIX or a face swap spends its history, so
+    // reopening starts clean. Saving while the roll is open does not pass through here.
+    if !(kind.has_roll() && state.roll && !state.mixer) {
+        state.end_roll_session();
+    }
 }
 
 /// The computer keyboard writes the same note set a MIDI keyboard writes, so both play through one machine.

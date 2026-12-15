@@ -106,6 +106,20 @@ fn roll_geometry(panel: &PanelState) -> (roll::RollLayout, usize) {
     (roll::layout(roll_area(&l), columns, s), columns)
 }
 
+fn press_ctrl_z(panel: &mut PanelState, shared: &SharedState) -> dispatch::Handled {
+    let mut bank = PatternBank::new_empty();
+    dispatch::handle(
+        dispatch::KeyPress {
+            key: Key::Z,
+            shift: false,
+            ctrl: true,
+        },
+        panel,
+        shared,
+        &mut bank,
+    )
+}
+
 #[test]
 fn roll_switch_appears_only_on_a_poly_sampler() {
     let ctx = Context::default();
@@ -1191,5 +1205,479 @@ fn a_poly_sampler_mutes_and_pans_in_the_mixer() {
         shared.pan.get() > 0.0,
         "dragging the strip's pan knob up moves the PolySampler's pan: {}",
         shared.pan.get()
+    );
+}
+
+#[test]
+fn ctrl_z_undoes_roll_edits_in_order_and_stops_at_the_start() {
+    let ctx = Context::default();
+    let (mut panel, shared) = showing(DeviceKind::PolySampler);
+    let mut pattern = Pattern::empty();
+    pattern
+        .add_note(Note::new(Pitch::C, 2, 127, false, 1, 1))
+        .unwrap();
+    pattern
+        .add_note(Note::new(Pitch::E, 2, 127, false, 3, 2))
+        .unwrap();
+    pattern
+        .add_note(Note::new(Pitch::G, 2, 127, false, 5, 1))
+        .unwrap();
+    let original = pattern;
+    shared.set_pattern(Arc::new(pattern));
+    open_roll(&ctx, &mut panel, &shared);
+    let (r, columns) = roll_geometry(&panel);
+    let low = panel.roll_low;
+    let row = |midi| roll::row_of_midi(low, midi).unwrap();
+
+    let note3 = *shared
+        .pattern()
+        .notes()
+        .find(|note| note.start == 3)
+        .unwrap();
+    let rect3 = roll::note_rect(&r, &note3, columns, panel.roll_low).unwrap();
+    click(&ctx, &mut panel, &shared, rect3.center());
+    double_click_at(
+        &ctx,
+        &mut panel,
+        &shared,
+        rect3.center(),
+        Modifiers::default(),
+    );
+    assert_eq!(shared.pattern().note_count(), 2, "double-click deletes");
+
+    click(
+        &ctx,
+        &mut panel,
+        &shared,
+        roll::cell_rect(&r, 7, columns, row(43)).center(),
+    );
+    assert_eq!(shared.pattern().note_count(), 3, "click adds a note");
+
+    let note1 = *shared
+        .pattern()
+        .notes()
+        .find(|note| note.start == 1)
+        .unwrap();
+    let rect1 = roll::note_rect(&r, &note1, columns, panel.roll_low).unwrap();
+    click_with(
+        &ctx,
+        &mut panel,
+        &shared,
+        rect1.center(),
+        Modifiers {
+            shift: true,
+            ..Default::default()
+        },
+    );
+    assert!(
+        shared
+            .pattern()
+            .notes()
+            .find(|note| note.start == 1)
+            .unwrap()
+            .accent
+    );
+
+    assert!(matches!(
+        press_ctrl_z(&mut panel, &shared),
+        dispatch::Handled::Selection
+    ));
+    assert!(
+        !shared
+            .pattern()
+            .notes()
+            .find(|note| note.start == 1)
+            .unwrap()
+            .accent,
+        "the first undo restores the accent"
+    );
+    press_ctrl_z(&mut panel, &shared);
+    assert!(
+        !shared.pattern().notes().any(|note| note.start == 7),
+        "the second undo removes the added note"
+    );
+    press_ctrl_z(&mut panel, &shared);
+    assert_eq!(
+        shared.pattern().note_count(),
+        3,
+        "the third undo restores the double-clicked note"
+    );
+    assert!(
+        shared.pattern().notes().any(|note| note.start == 3),
+        "and it is the same note"
+    );
+    assert_eq!(*shared.pattern(), original);
+    assert_eq!(*panel.pattern, *shared.pattern());
+    press_ctrl_z(&mut panel, &shared);
+    assert_eq!(
+        *shared.pattern(),
+        original,
+        "the session starts at the pattern the roll opened on; an empty stack is a no-op"
+    );
+}
+
+#[test]
+fn a_roll_drag_is_one_undo_entry() {
+    let ctx = Context::default();
+    let (mut panel, shared) = showing(DeviceKind::PolySampler);
+    let original = *note_pattern();
+    shared.set_pattern(Arc::new(original));
+    open_roll(&ctx, &mut panel, &shared);
+    let (r, columns) = roll_geometry(&panel);
+    let col_width = r.grid.width() / columns as f32;
+    let note = *shared.pattern().notes().next().unwrap();
+    let rect = roll::note_rect(&r, &note, columns, panel.roll_low).unwrap();
+
+    drag_at(
+        &ctx,
+        &mut panel,
+        &shared,
+        rect.center(),
+        Pos2::new(rect.center().x + 2.0 * col_width, rect.center().y),
+        Modifiers::default(),
+    );
+    let moved = *shared.pattern().notes().next().unwrap();
+    assert_eq!(moved.start, note.start + 2, "the drag moved the note");
+    press_ctrl_z(&mut panel, &shared);
+    assert_eq!(
+        *shared.pattern(),
+        original,
+        "one undo restores the pre-move note"
+    );
+
+    let note = *shared.pattern().notes().next().unwrap();
+    let rect = roll::note_rect(&r, &note, columns, panel.roll_low).unwrap();
+    let edge = Pos2::new(rect.right() - 1.0, rect.center().y);
+    drag_at(
+        &ctx,
+        &mut panel,
+        &shared,
+        edge,
+        Pos2::new(edge.x + 2.0 * col_width, edge.y),
+        Modifiers::default(),
+    );
+    let resized = *shared.pattern().notes().next().unwrap();
+    assert_eq!(resized.length, note.length + 2, "the drag resized the note");
+    press_ctrl_z(&mut panel, &shared);
+    assert_eq!(
+        *shared.pattern(),
+        original,
+        "one undo restores the pre-resize note"
+    );
+}
+
+#[test]
+fn step_entry_is_one_undo_entry() {
+    let ctx = Context::default();
+    let (mut panel, shared) = showing(DeviceKind::PolySampler);
+    shared.set_pattern(Arc::new(Pattern::empty()));
+    open_roll(&ctx, &mut panel, &shared);
+    panel.step_mode = true;
+    panel.selected = 1;
+    midi_note(&shared, 36, 110);
+    run_on(&ctx, &mut panel, &shared, vec![]);
+    assert_eq!(shared.pattern().note_count(), 1);
+    press_ctrl_z(&mut panel, &shared);
+    assert_eq!(
+        shared.pattern().note_count(),
+        0,
+        "one undo removes the MIDI-entered note"
+    );
+
+    panel.step_mode = true;
+    panel.selected = 2;
+    let key_a = |pressed: bool| Event::Key {
+        key: Key::A,
+        physical_key: None,
+        pressed,
+        repeat: false,
+        modifiers: Modifiers::default(),
+    };
+    run_on(&ctx, &mut panel, &shared, vec![key_a(true), key_a(false)]);
+    assert_eq!(shared.pattern().note_count(), 1);
+    press_ctrl_z(&mut panel, &shared);
+    assert_eq!(
+        shared.pattern().note_count(),
+        0,
+        "one undo removes the computer-key note"
+    );
+}
+
+#[test]
+fn arrow_keys_toggle_and_delete_are_undoable() {
+    let ctx = Context::default();
+    let (mut panel, shared) = showing(DeviceKind::PolySampler);
+    let mut pattern = Pattern::empty();
+    pattern
+        .add_note(Note::new(Pitch::C, 2, 100, false, 2, 2))
+        .unwrap();
+    let original = pattern;
+    shared.set_pattern(Arc::new(pattern));
+    open_roll(&ctx, &mut panel, &shared);
+    panel.selected = 2;
+    panel.roll_selected = Some(0);
+    let mut bank = PatternBank::new_empty();
+    let mut press = |key: Key, panel: &mut PanelState| {
+        dispatch::handle(
+            dispatch::KeyPress {
+                key,
+                shift: false,
+                ctrl: false,
+            },
+            panel,
+            &shared,
+            &mut bank,
+        )
+    };
+
+    press(Key::ArrowUp, &mut panel);
+    assert_eq!(
+        shared.pattern().notes().next().unwrap().pitch,
+        Pitch::CSharp
+    );
+    press_ctrl_z(&mut panel, &shared);
+    assert_eq!(*shared.pattern(), original, "arrow transpose undoes");
+
+    panel.roll_selected = None;
+    panel.selected = 4;
+    panel.last_pitch = Pitch::C;
+    panel.last_octave = 2;
+    press(Key::Enter, &mut panel);
+    assert_eq!(shared.pattern().note_count(), 2);
+    press_ctrl_z(&mut panel, &shared);
+    assert_eq!(
+        shared.pattern().note_count(),
+        1,
+        "Enter's added note undoes"
+    );
+    assert_eq!(*shared.pattern(), original);
+
+    panel.roll_selected = Some(0);
+    press(Key::Delete, &mut panel);
+    assert_eq!(shared.pattern().note_count(), 0);
+    press_ctrl_z(&mut panel, &shared);
+    assert_eq!(*shared.pattern(), original, "Delete undoes");
+}
+
+#[test]
+fn a_rejected_roll_key_is_not_undoable() {
+    let ctx = Context::default();
+    let (mut panel, shared) = showing(DeviceKind::PolySampler);
+    shared.set_pattern(Arc::new(Pattern::empty()));
+    open_roll(&ctx, &mut panel, &shared);
+    let (r, columns) = roll_geometry(&panel);
+    let low = panel.roll_low;
+    let row = roll::row_of_midi(low, 36).unwrap();
+    click(
+        &ctx,
+        &mut panel,
+        &shared,
+        roll::cell_rect(&r, 1, columns, row).center(),
+    );
+    let with_note = *shared.pattern();
+
+    let mut bank = PatternBank::new_empty();
+    dispatch::handle(
+        dispatch::KeyPress {
+            key: Key::ArrowRight,
+            shift: false,
+            ctrl: false,
+        },
+        &mut panel,
+        &shared,
+        &mut bank,
+    );
+    assert_eq!(
+        panel.selected, 2,
+        "walking the column is not a pattern edit"
+    );
+    press_ctrl_z(&mut panel, &shared);
+    assert_eq!(
+        shared.pattern().note_count(),
+        0,
+        "the undo goes to the last edit, not the selection walk"
+    );
+
+    click(
+        &ctx,
+        &mut panel,
+        &shared,
+        roll::cell_rect(&r, 1, columns, row).center(),
+    );
+    assert_eq!(*shared.pattern(), with_note);
+    panel.help_visible = true;
+    assert!(matches!(
+        press_ctrl_z(&mut panel, &shared),
+        dispatch::Handled::Refused
+    ));
+    assert_eq!(
+        *shared.pattern(),
+        with_note,
+        "a card refuses the undo without spending the history"
+    );
+    panel.help_visible = false;
+    press_ctrl_z(&mut panel, &shared);
+    assert_eq!(shared.pattern().note_count(), 0);
+    assert_eq!(panel.roll_selected, None);
+}
+
+#[test]
+fn ctrl_z_is_claimed_only_on_a_poly_sampler_roll() {
+    assert!(dispatch::is_panel_key(
+        Key::Z,
+        DeviceKind::PolySampler,
+        true,
+        false,
+        true
+    ));
+    assert!(
+        !dispatch::is_panel_key(Key::Z, DeviceKind::PolySampler, false, false, true),
+        "Ctrl+Z outside the roll is not a roll key"
+    );
+    assert!(
+        !dispatch::is_panel_key(Key::Z, DeviceKind::PolySampler, true, false, false),
+        "plain Z stays the keyboard octave key"
+    );
+    assert!(!dispatch::is_panel_key(
+        Key::Z,
+        DeviceKind::Sampler,
+        true,
+        false,
+        true
+    ));
+    assert!(!dispatch::is_panel_key(
+        Key::Z,
+        DeviceKind::Acid,
+        true,
+        false,
+        true
+    ));
+    let events = vec![Event::Key {
+        key: Key::Z,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: Modifiers {
+            ctrl: true,
+            ..Default::default()
+        },
+    }];
+    assert_eq!(
+        dispatch::presses(&events, DeviceKind::PolySampler, true).len(),
+        1
+    );
+    assert_eq!(
+        dispatch::presses(&events, DeviceKind::PolySampler, false).len(),
+        0
+    );
+}
+
+#[test]
+fn closing_the_roll_clears_its_undo_history() {
+    let ctx = Context::default();
+    let (mut panel, shared) = showing(DeviceKind::PolySampler);
+    shared.set_pattern(Arc::new(Pattern::empty()));
+    let l = layout(screen());
+    let roll_at = switches::cell(DeviceKind::PolySampler, l.switches, Switch::Roll).center();
+    let mix_at = switches::cell(DeviceKind::PolySampler, l.switches, Switch::Mix).center();
+    let save_at = switches::cell(DeviceKind::PolySampler, l.switches, Switch::Save).center();
+    open_roll(&ctx, &mut panel, &shared);
+    let (r, columns) = roll_geometry(&panel);
+    let low = panel.roll_low;
+    let row = |midi| roll::row_of_midi(low, midi).unwrap();
+
+    click(
+        &ctx,
+        &mut panel,
+        &shared,
+        roll::cell_rect(&r, 1, columns, row(36)).center(),
+    );
+    assert_eq!(shared.pattern().note_count(), 1);
+    click(&ctx, &mut panel, &shared, roll_at);
+    assert!(!panel.roll, "ROLL closes the roll");
+    click(&ctx, &mut panel, &shared, roll_at);
+    assert!(panel.roll, "and opens a fresh session");
+    press_ctrl_z(&mut panel, &shared);
+    assert_eq!(
+        shared.pattern().note_count(),
+        1,
+        "closing the roll accepts the edits and clears the history"
+    );
+
+    click(
+        &ctx,
+        &mut panel,
+        &shared,
+        roll::cell_rect(&r, 3, columns, row(40)).center(),
+    );
+    assert_eq!(shared.pattern().note_count(), 2);
+    click(&ctx, &mut panel, &shared, mix_at);
+    assert!(panel.mixer && !panel.roll);
+    click(&ctx, &mut panel, &shared, roll_at);
+    assert!(panel.roll && !panel.mixer);
+    press_ctrl_z(&mut panel, &shared);
+    assert_eq!(
+        shared.pattern().note_count(),
+        2,
+        "opening MIX ended the roll session"
+    );
+
+    click(
+        &ctx,
+        &mut panel,
+        &shared,
+        roll::cell_rect(&r, 5, columns, row(43)).center(),
+    );
+    assert_eq!(shared.pattern().note_count(), 3);
+    click(&ctx, &mut panel, &shared, save_at);
+    assert!(panel.save_requested);
+    press_ctrl_z(&mut panel, &shared);
+    assert_eq!(
+        shared.pattern().note_count(),
+        2,
+        "saving with the roll open does not clear the history"
+    );
+
+    click(
+        &ctx,
+        &mut panel,
+        &shared,
+        roll::cell_rect(&r, 7, columns, row(43)).center(),
+    );
+    assert_eq!(shared.pattern().note_count(), 3);
+    let bank = PatternBank::new_empty();
+    acid_app::ui::pattern_swap::adopt(&mut panel, &shared, &bank);
+    press_ctrl_z(&mut panel, &shared);
+    assert_eq!(
+        shared.pattern().note_count(),
+        3,
+        "a pattern change clears the roll history"
+    );
+
+    click(
+        &ctx,
+        &mut panel,
+        &shared,
+        roll::cell_rect(&r, 9, columns, row(43)).center(),
+    );
+    assert_eq!(shared.pattern().note_count(), 4);
+    panel.strip.cells.push(StripCell {
+        name: "POLYSAMPLER 2".to_string(),
+        kind: DeviceKind::PolySampler,
+        number: 2,
+        scheme: Scheme::Black,
+        running: false,
+        muted: false,
+    });
+    panel.strip.selected = 1;
+    let _ = paint(&ctx, &mut panel, &shared);
+    panel.strip.selected = 0;
+    let _ = paint(&ctx, &mut panel, &shared);
+    assert!(panel.roll, "the first device's roll came back");
+    press_ctrl_z(&mut panel, &shared);
+    assert_eq!(
+        shared.pattern().note_count(),
+        4,
+        "a device switch clears the roll history"
     );
 }

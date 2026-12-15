@@ -79,7 +79,10 @@ pub fn is_panel_key(key: Key, kind: DeviceKind, roll: bool, shift: bool, ctrl: b
         // clipboard. What it does not claim is the drum face's, which belongs to a grid it does not have.
         DeviceKind::Sampler => selection::edit_key(key, shift).is_some(),
         // The poly sampler's roll claims its own keys only while the roll is open; the control face has no step keys.
-        DeviceKind::PolySampler => roll && super::roll::edit_key(key, shift).is_some(),
+        // Ctrl+Z joins them only there, so plain Z still reaches the keyboard's octave key and other faces never see it.
+        DeviceKind::PolySampler => {
+            roll && (super::roll::edit_key(key, shift).is_some() || (ctrl && matches!(key, Key::Z)))
+        }
     }
 }
 
@@ -186,6 +189,13 @@ pub fn handle(
             }
         }
         DeviceKind::PolySampler => {
+            if panel.roll && press.ctrl && matches!(press.key, Key::Z) {
+                if panel.a_card_is_up() {
+                    return Handled::Refused;
+                }
+                super::roll::undo(panel, shared);
+                return Handled::Selection;
+            }
             if panel.roll
                 && let Some(action) = super::roll::edit_key(press.key, press.shift)
             {

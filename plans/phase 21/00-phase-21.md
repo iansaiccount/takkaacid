@@ -11,6 +11,7 @@ shared by both kinds while pattern playback is separate.
   its gestures, the mono sampler's sideways-drag length, persistence and the tests.
 - [`02-the-piano-roll-plan`](02-the-piano-roll-plan.md) — the implementation plan, with a `## Progress` ledger a later
   session resumes from.
+- [`03-roll-undo`](03-roll-undo.md) — Ctrl+Z for the current roll session, cleared when the roll closes.
 
 **Why now.** The sampler's ten voices and ten patches are a polyphonic instrument played by one note at a time in a
 pattern; a player writing a pad, a chord or a bass-and-melody line needs several notes in the bar and needs a note to

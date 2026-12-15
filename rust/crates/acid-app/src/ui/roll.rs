@@ -270,6 +270,37 @@ pub fn add_note(pattern: &mut Pattern, at: usize, midi: i32) -> Option<usize> {
     pattern.add_note(note_for_cell(at, midi))
 }
 
+/// Record the pattern as it was before one completed roll edit. A no-op edit leaves no undo entry.
+pub fn remember_edit(panel: &mut PanelState, before: Pattern, shared: &SharedState) {
+    if before != *shared.pattern() {
+        panel.roll_undo.push(before);
+    }
+}
+
+/// Undo the last edit of the current roll session: restore the pattern, keep the selection only if that note still
+/// exists, clamp the selected column into the restored bar, mark the session dirty and disarm `CLEAR`.
+pub fn undo(panel: &mut PanelState, shared: &SharedState) -> bool {
+    let Some(previous) = panel.roll_undo.pop() else {
+        return false;
+    };
+    shared.set_pattern(std::sync::Arc::new(previous));
+    panel.pattern = shared.pattern();
+    if let Some(slot) = panel.roll_selected
+        && panel
+            .pattern
+            .notes
+            .get(slot)
+            .and_then(|note| *note)
+            .is_none()
+    {
+        panel.roll_selected = None;
+    }
+    panel.selected = panel.selected.min(panel.pattern.len().saturating_sub(1));
+    panel.dirty = true;
+    clear::disarm(panel);
+    true
+}
+
 /// Write a played note into the roll at the selected column, replacing a note at that column and pitch (keeping its
 /// length) or adding one, with the incoming velocity and accent. Other notes in the column stay.
 pub fn place_step_note(
@@ -280,6 +311,7 @@ pub fn place_step_note(
     velocity: Option<u8>,
 ) -> Option<usize> {
     let pattern = shared.pattern();
+    let before = *pattern;
     let columns = pattern.len().max(1);
     let at = panel.selected.min(columns - 1);
     let midi = step_midi(pitch, octave).clamp(NOTE_LOW, NOTE_HIGH);
@@ -320,12 +352,14 @@ pub fn place_step_note(
     panel.last_octave = octave;
     panel.dirty = true;
     clear::disarm(panel);
+    remember_edit(panel, before, shared);
     Some(slot)
 }
 
 /// Apply one roll key action to the panel and pattern.
 pub fn apply_key(action: KeyAction, panel: &mut PanelState, shared: &SharedState) {
     let pattern = shared.pattern();
+    let before = *pattern;
     let columns = pattern.len().max(1);
     let index = panel.selected.min(columns - 1);
     let selected = panel
@@ -399,6 +433,7 @@ pub fn apply_key(action: KeyAction, panel: &mut PanelState, shared: &SharedState
             }
         }
     }
+    remember_edit(panel, before, shared);
 }
 
 fn pointer_position(ui: &Ui) -> Option<Pos2> {
@@ -494,6 +529,8 @@ pub fn draw(
         apply_drag(drag, &r, columns, state, shared, pos);
         if ui.input(|input| input.pointer.primary_down()) {
             state.roll_drag = Some(drag);
+        } else if let Some(before) = state.roll_drag_before.take() {
+            remember_edit(state, before, shared);
         }
     }
 
@@ -529,6 +566,7 @@ pub fn draw(
                 orig: note,
                 from: origin,
             };
+            state.roll_drag_before = Some(*state.pattern);
             state.roll_drag = Some(drag);
             state.roll_selected = Some(slot);
             state.selected = usize::from(note.start);
@@ -539,20 +577,24 @@ pub fn draw(
         }
         if response.double_clicked() {
             handled_note = true;
+            let before = *state.pattern;
             shared.remove_note(slot);
             if state.roll_selected == Some(slot) {
                 state.roll_selected = None;
             }
             state.roll_drag = None;
+            state.roll_drag_before = None;
             state.pattern = shared.pattern();
             state.dirty = true;
             clear::disarm(state);
+            remember_edit(state, before, shared);
             continue;
         }
         if response.clicked() {
             handled_note = true;
             let shift = ui.input(|input| input.modifiers.shift);
             if shift {
+                let before = *state.pattern;
                 let toggled = Note {
                     accent: !note.accent,
                     ..note
@@ -561,6 +603,7 @@ pub fn draw(
                 state.pattern = shared.pattern();
                 state.dirty = true;
                 clear::disarm(state);
+                remember_edit(state, before, shared);
             }
             state.roll_selected = Some(slot);
             state.selected = usize::from(note.start);
@@ -568,12 +611,16 @@ pub fn draw(
     }
     if state.roll_drag.is_some() && !ui.input(|input| input.pointer.primary_down()) {
         state.roll_drag = None;
+        if let Some(before) = state.roll_drag_before.take() {
+            remember_edit(state, before, shared);
+        }
     }
     if !handled_note
         && grid_response.clicked()
         && let Some(pos) = grid_response.interact_pointer_pos()
         && let Some(Hit::Empty { at, midi }) = hit(&r, &state.pattern, state.roll_low, pos)
     {
+        let before = *state.pattern;
         let mut next = *state.pattern;
         if let Some(slot) = add_note(&mut next, at, midi) {
             shared.set_pattern(std::sync::Arc::new(next));
@@ -585,6 +632,7 @@ pub fn draw(
             state.last_octave = octave;
             state.dirty = true;
             clear::disarm(state);
+            remember_edit(state, before, shared);
         }
     }
 
@@ -1000,5 +1048,21 @@ mod tests {
             None,
             "a full table refuses another note"
         );
+    }
+
+    #[test]
+    fn remember_edit_skips_no_ops() {
+        let shared = SharedState::new();
+        let mut panel = PanelState::default();
+        let before = *shared.pattern();
+        remember_edit(&mut panel, before, &shared);
+        assert!(panel.roll_undo.is_empty(), "no change adds no history");
+
+        let mut next = before;
+        next.add_note(Note::new(Pitch::C, 3, 127, false, 1, 1))
+            .unwrap();
+        shared.set_pattern(std::sync::Arc::new(next));
+        remember_edit(&mut panel, before, &shared);
+        assert_eq!(panel.roll_undo, vec![before]);
     }
 }
