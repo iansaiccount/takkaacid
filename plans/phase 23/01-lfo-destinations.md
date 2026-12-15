@@ -175,3 +175,10 @@ clock steps and are unaffected by rate modulation. `RATE` at either end clamps t
   `the_four_original_destinations_keep_their_saved_indices`, `full_depth_has_a_known_amount_for_every_destination`,
   `lfo_two_cannot_choose_lfo_two_rate` in `acid-core/tests/lfo.rs` RED→GREEN; workspace test/clippy/fmt green.
   Note: sampler `modulation` has temporary no-op arms for the new variants until Task 3 replaces it with `Modulation`.
+- **Task 2 complete** — `Voice` stores `decay_knob` and gains `set_resonance_mod`, `set_env_mod_mod`, `set_decay_mod`. `tick`
+  applies env-mod per sample unconditionally (clamped knob sum), resonance/decay lazily only while a non-zero offset or an
+  active offset is present so the zero path stays bit-exact and pays no `powf`. Added `acid-core/tests/voice_modulation.rs`:
+  zero-offset bit-identity, resonance/env-mod/decay direction and boundary clamping, and decay offset return-to-zero restoring
+  base seconds; all RED→GREEN. Ruling: zero-offset resonance/decay restoration is guarded by `*_mod_active` rather than
+  recomputing the mapping every sample — keeps 303/drum audio path free of extra `powf`; cost if wrong: only an unobserved
+  modulation state edge, covered by the zero-bit-identity and return-to-zero tests. Workspace test/clippy/fmt green.

@@ -232,6 +232,18 @@ pub struct Voice {
     pitch_mod: f32,
     /// Octaves added to the cutoff after the knob and the filter envelope: the LFO's `CUTOFF` destination. `0.0` at rest.
     cutoff_mod_octaves: f32,
+    /// The base `DECAY` knob position, kept so a per-sample offset can be taken off and put back.
+    decay_knob: f32,
+    /// The LFO's `RESO` destination: a knob-travel offset added to the resonance knob, `0.0` for none.
+    resonance_mod: f32,
+    /// Whether the last sample had a non-zero resonance offset applied, so returning to zero restores the base.
+    resonance_mod_active: bool,
+    /// The LFO's `ENV MOD` destination: a knob-travel offset added to the envelope-amount knob, `0.0` for none.
+    env_mod_mod: f32,
+    /// The LFO's `DECAY` destination: a knob-travel offset added to the decay knob, `0.0` for none.
+    decay_mod: f32,
+    /// Whether the last sample had a non-zero decay offset applied, so returning to zero restores the base.
+    decay_mod_active: bool,
 }
 
 impl Voice {
@@ -291,7 +303,20 @@ impl Voice {
     pub fn set_cutoff_mod_octaves(&mut self, octaves: f32) {
         self.cutoff_mod_octaves = octaves;
     }
+    /// The LFO's `RESO` destination: knob travel added to the resonance knob, `0.0` for none.
+    pub fn set_resonance_mod(&mut self, offset: f32) {
+        self.resonance_mod = offset;
+    }
 
+    /// The LFO's `ENV MOD` destination: knob travel added to the envelope-amount knob, `0.0` for none.
+    pub fn set_env_mod_mod(&mut self, offset: f32) {
+        self.env_mod_mod = offset;
+    }
+
+    /// The LFO's `DECAY` destination: knob travel added to the decay knob, `0.0` for none.
+    pub fn set_decay_mod(&mut self, offset: f32) {
+        self.decay_mod = offset;
+    }
     /// The oscillator voice under the name every caller had before a voice could read a sample. Kept because
     /// `tests/voice_*.rs` are separate crates and must not move.
     pub fn new(sample_rate: f32) -> Self {
@@ -341,6 +366,12 @@ impl Voice {
             prev_slide: false,
             pitch_mod: 1.0,
             cutoff_mod_octaves: 0.0,
+            decay_knob: DEFAULT_DECAY_KNOB,
+            resonance_mod: 0.0,
+            resonance_mod_active: false,
+            env_mod_mod: 0.0,
+            decay_mod: 0.0,
+            decay_mod_active: false,
         };
         voice.apply_pitch();
         voice
@@ -413,7 +444,8 @@ impl Voice {
 
     /// DECAY knob in `0.0..=1.0`, mapped by [`param::decay_seconds`].
     pub fn set_decay_knob(&mut self, knob: f32) {
-        let seconds = param::decay_seconds(knob);
+        self.decay_knob = knob.clamp(0.0, 1.0);
+        let seconds = param::decay_seconds(self.decay_knob);
         self.amp_env.set_decay_seconds(seconds);
         self.filter_env
             .set_decay_seconds(FILTER_DECAY_RATIO * seconds);
@@ -495,6 +527,22 @@ impl Voice {
             self.current_hz += (self.glide_target_hz - self.current_hz) * self.glide_coeff;
         }
 
+        // The decay offset is applied before the envelopes advance this sample: only the modulated path pays for the
+        // logarithm, and returning to zero restores the base knob's seconds once.
+        if self.decay_mod != 0.0 {
+            let seconds = param::decay_seconds((self.decay_knob + self.decay_mod).clamp(0.0, 1.0));
+            self.amp_env.set_decay_seconds(seconds);
+            self.filter_env
+                .set_decay_seconds(FILTER_DECAY_RATIO * seconds);
+            self.decay_mod_active = true;
+        } else if self.decay_mod_active {
+            let seconds = param::decay_seconds(self.decay_knob);
+            self.amp_env.set_decay_seconds(seconds);
+            self.filter_env
+                .set_decay_seconds(FILTER_DECAY_RATIO * seconds);
+            self.decay_mod_active = false;
+        }
+
         let amp_level = self.amp_env.next();
         let filter_level = self.filter_env.next();
         // The accent kick: the pulse opens the cut-off and falls away in tens of milliseconds, so an accented note
@@ -502,10 +550,18 @@ impl Voice {
         // is nothing.
         let kick = ACCENT_SWEEP_OCTAVES * self.accent_amount * self.accent_pulse;
         self.accent_pulse *= self.accent_pulse_coeff;
-        let octaves =
-            ENV_MOD_OCTAVES * self.env_mod_knob * filter_level + kick + self.cutoff_mod_octaves;
+        let env_mod = (self.env_mod_knob + self.env_mod_mod).clamp(0.0, 1.0);
+        let octaves = ENV_MOD_OCTAVES * env_mod * filter_level + kick + self.cutoff_mod_octaves;
         let cutoff = param::cutoff_hz(self.cutoff_knob) * 2f32.powf(octaves);
         self.filter.set_cutoff_hz(cutoff);
+
+        // Resonance modulation is likewise lazy on the flat path: zero offset leaves what `set_resonance_knob` set.
+        if self.resonance_mod != 0.0 || self.resonance_mod_active {
+            let resonance =
+                param::resonance((self.resonance_knob + self.resonance_mod).clamp(0.0, 1.0));
+            self.filter.set_resonance(resonance);
+            self.resonance_mod_active = self.resonance_mod != 0.0;
+        }
 
         let filtered = self
             .filter
