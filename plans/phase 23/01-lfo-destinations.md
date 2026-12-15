@@ -193,3 +193,13 @@ clock steps and are unaffected by rate modulation. `RATE` at either end clamps t
   `Resonance` and green. Ruling: resonance test uses cutoff 0.65 and decay test uses the full 2 s base decay so the peak/tail
   movement is measurable before the sustain plateau; cost if wrong: test sensitivity to tone choice, not behaviour.
   Workspace test/clippy/fmt green.
+- **Task 4 complete** — `sampler_panel` cycles `Dest::next_on(lfo, dest)`, paints `Dest::name()` and keeps the first-entry lit
+  test; `SharedState::set_lfo` falls back a non-first LFO's forbidden destination to `Pitch` via `allowed_on`. Tooltips updated:
+  `LFO DEST` describes all eight destinations + AMP/tremolo + "LFO 2 is offered on LFO 1 only"; `LFO DEPTH` names the half-travel
+  new amounts; `LFO RATE` names LFO 1's LFO 2 route. Tests in `sampler_live.rs`: `the_dest_key_walks_eight_on_lfo_one_and_seven_on_lfo_two`,
+  `every_destination_caption_fits_its_cell_at_the_smallest_window`,
+  `a_loaded_lfo_two_with_lfo_two_rate_falls_back_to_pitch`; `tips::the_lfo_dest_tip_explains_every_destination`; all
+  RED→GREEN. Ruling: `transport_button` now shrinks a key legend only when `key_font` would overflow its width, keeping
+  `ENV MOD` intact rather than ellipsizing; labels that already fit keep the base font (duplicate_live still pins DUPLICATE's
+  width). Cost if wrong: a long existing key legend would draw slightly smaller instead of overflowing. Phase-22 row order,
+  stable ids and shared knob double-click tests remain green. Workspace test/clippy/fmt green.

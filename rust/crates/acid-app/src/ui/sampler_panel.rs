@@ -35,7 +35,7 @@ use super::randomise::Rng;
 pub enum LfoControl {
     /// The shape key: a click cycles `lfo::Shape::ALL`.
     Shape = 2,
-    /// The destination key: a click cycles `lfo::Dest::ALL`.
+    /// The destination key: a click cycles `lfo::Dest::ALL`, skipping what `Dest::allowed_on` forbids for this LFO.
     Dest = 0,
     /// The rate dial, the `RATE` knob position.
     Rate = 1,
@@ -929,7 +929,7 @@ pub(super) fn draw(
             if transport::transport_button(ui, &id, cell, caption, lit, p, None).clicked() {
                 match which {
                     LfoControl::Dest => {
-                        setting.dest = next(&Dest::ALL, setting.dest.index());
+                        setting.dest = Dest::next_on(lfo, setting.dest);
                         chosen = Some((lfo, setting));
                     }
                     LfoControl::Shape => {

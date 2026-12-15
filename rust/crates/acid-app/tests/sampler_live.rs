@@ -316,6 +316,147 @@ fn the_retrigger_caption_fits_its_cell_at_the_smallest_window() {
 }
 
 #[test]
+fn the_dest_key_walks_eight_on_lfo_one_and_seven_on_lfo_two() {
+    let (mut panel, shared) = a_sampler();
+    let ctx = Context::default();
+    run(&ctx, &mut panel, &shared);
+    let band = layout(screen()).perform_top;
+    for (lfo, expected) in [(0usize, 8usize), (1usize, 7usize)] {
+        let cell = sampler_panel::lfo_cell(band, lfo, LfoControl::Dest);
+        let before = shared.lfo(lfo).dest;
+        assert_eq!(
+            before.index(),
+            Dest::ALL[0].index(),
+            "a fresh LFO starts on the catalogue's home"
+        );
+        let mut visited = vec![before.index()];
+        for _ in 0..expected {
+            let current = shared.lfo(lfo).dest;
+            click(&ctx, &mut panel, &shared, cell.center());
+            let now = shared.lfo(lfo).dest;
+            assert_eq!(
+                now.index(),
+                Dest::next_on(lfo, current).index(),
+                "LFO {lfo} walks the destination catalogue allowed on it"
+            );
+            if lfo == 1 {
+                assert!(
+                    !matches!(now, Dest::Lfo2Rate),
+                    "LFO 2 never cycles onto LFO 2"
+                );
+            }
+            let frame = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+            assert!(
+                painted_text(&frame).iter().any(|text| text == now.name()),
+                "the key paints {:?}: {:?}",
+                now.name(),
+                painted_text(&frame)
+            );
+            visited.push(now.index());
+        }
+        assert_eq!(
+            shared.lfo(lfo).dest.index(),
+            Dest::Pitch.index(),
+            "a full cycle returns to the catalogue's home"
+        );
+        visited.sort_unstable();
+        visited.dedup();
+        assert_eq!(
+            visited.len(),
+            expected,
+            "LFO {lfo} visited every allowed destination once"
+        );
+    }
+}
+
+#[test]
+fn every_destination_caption_fits_its_cell_at_the_smallest_window() {
+    let window =
+        eframe::egui::Rect::from_min_size(Pos2::ZERO, acid_app::ui::theme::DESIGN_SIZE * 0.65);
+    let l = layout(window);
+    let cell = sampler_panel::lfo_cell(l.perform_top, 0, LfoControl::Dest);
+    for dest in Dest::ALL {
+        let (mut panel, shared) = a_sampler();
+        shared.set_lfo(
+            0,
+            Setting {
+                dest,
+                depth: 1.0,
+                ..Setting::default()
+            },
+        );
+        let other = if matches!(dest, Dest::Pan) {
+            Dest::Amp
+        } else {
+            Dest::Pan
+        };
+        shared.set_lfo(
+            1,
+            Setting {
+                dest: other,
+                ..Setting::default()
+            },
+        );
+        let ctx = Context::default();
+        let frame = run_frame(&ctx, window, &mut panel, &shared, vec![]);
+        let mut found = false;
+        for (rect, text) in painted_text_rects(&frame) {
+            if text == dest.name()
+                && rect.center().y >= l.perform_top.top()
+                && rect.center().y <= l.perform_top.bottom()
+            {
+                found = true;
+                assert!(
+                    cell.expand(1.0).contains_rect(rect),
+                    "caption {text:?} at {rect:?} overflows its cell {cell:?} at 0.65x"
+                );
+            }
+        }
+        assert!(found, "the caption {:?} was not painted", dest.name());
+    }
+}
+
+#[test]
+fn a_loaded_lfo_two_with_lfo_two_rate_falls_back_to_pitch() {
+    let (mut panel, shared) = a_sampler();
+    shared.set_lfo(
+        0,
+        Setting {
+            dest: Dest::Lfo2Rate,
+            depth: 1.0,
+            ..Setting::default()
+        },
+    );
+    shared.set_lfo(
+        1,
+        Setting {
+            dest: Dest::Lfo2Rate,
+            depth: 1.0,
+            ..Setting::default()
+        },
+    );
+    assert_eq!(
+        shared.lfo(0).dest.index(),
+        Dest::Lfo2Rate.index(),
+        "LFO 1 may still name LFO 2's rate"
+    );
+    assert_eq!(
+        shared.lfo(1).dest.index(),
+        Dest::Pitch.index(),
+        "LFO 2 never keeps a self-modulation destination"
+    );
+
+    let ctx = Context::default();
+    let frame = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    let text = painted_text(&frame);
+    assert_eq!(
+        text.iter().filter(|line| *line == "LFO 2").count(),
+        1,
+        "only LFO 1's key paints LFO 2: {text:?}"
+    );
+}
+
+#[test]
 fn the_patch_heading_opens_the_list_and_a_row_asks_for_it() {
     let (mut panel, shared) = a_sampler();
     let ctx = Context::default();

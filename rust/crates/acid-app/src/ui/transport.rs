@@ -167,26 +167,19 @@ pub fn transport_button(
     let legend = if lit { p.lit_ink } else { p.silkscreen };
 
     let painter = ui.painter();
+    let font = key_caption_font(painter, rect, label, key_font(rect));
     theme::key_face(painter, rect, scale, lit, p);
     // The letter that presses the key is underlined on it; a key with no key has only its caption.
     match mnemonic {
         Some(letter) => {
-            super::text::with_mnemonic(
-                painter,
-                rect,
-                label,
-                key_font(rect),
-                legend,
-                letter,
-                legend,
-            );
+            super::text::with_mnemonic(painter, rect, label, font, legend, letter, legend);
         }
         None => {
             painter.text(
                 rect.center(),
                 egui::Align2::CENTER_CENTER,
                 label,
-                key_font(rect),
+                font,
                 legend,
             );
         }
@@ -213,6 +206,30 @@ pub fn key_scale(rect: Rect) -> f32 {
 /// arithmetic would drift from this one.
 pub fn key_font(rect: Rect) -> egui::FontId {
     theme::legend(13.0 * key_scale(rect))
+}
+
+/// A key's caption font, shrunk just enough to fit the key's width when the base `key_font` would overflow.
+///
+/// The caption is not cut with an ellipsis: a key's legend is a whole word (`ENV MOD`), and a shrunk word still says what
+/// the key is. Labels that already fit keep the exact base font.
+fn key_caption_font(
+    painter: &egui::Painter,
+    rect: Rect,
+    label: &str,
+    base: egui::FontId,
+) -> egui::FontId {
+    let available = rect.width() - 2.0 * key_scale(rect);
+    if available <= 0.0 {
+        return base;
+    }
+    let width = painter
+        .layout_no_wrap(label.to_string(), base.clone(), egui::Color32::PLACEHOLDER)
+        .rect
+        .width();
+    if width <= available || width <= 0.0 {
+        return base;
+    }
+    egui::FontId::new((base.size * available / width).max(1.0), base.family)
 }
 
 #[cfg(test)]

@@ -857,8 +857,12 @@ impl SharedState {
     }
 
     /// Point one of the sampler's two LFOs. An index past the end writes the last.
-    pub fn set_lfo(&self, index: usize, setting: Setting) {
-        self.lfos[index.min(LFOS - 1)].set(setting);
+    pub fn set_lfo(&self, index: usize, mut setting: Setting) {
+        let index = index.min(LFOS - 1);
+        if index != 0 && !setting.dest.allowed_on(index) {
+            setting.dest = Dest::Pitch;
+        }
+        self.lfos[index].set(setting);
     }
 
     /// The sampler's `ZONE` knob position.
