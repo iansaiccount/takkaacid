@@ -64,7 +64,12 @@ fn the_switch_row_has_a_mix_key_and_it_toggles_the_face() {
     let ctx = Context::default();
     let mut panel = PanelState::default();
     let shared = SharedState::new();
-    let at = switches::cell(layout::layout(screen()).switches, switches::Switch::Mix).center();
+    let at = switches::cell(
+        acid_app::device::DeviceKind::Acid,
+        layout::layout(screen()).switches,
+        switches::Switch::Mix,
+    )
+    .center();
     click(&ctx, &mut panel, &shared, at);
     assert!(panel.mixer, "MIX opens the console");
     click(&ctx, &mut panel, &shared, at);

@@ -31,7 +31,7 @@ fn a_panel_key_is_taken_and_returned_as_a_press() {
         Event::Text("A".to_string()),
     ];
 
-    let taken = dispatch::take_presses(&mut events, DeviceKind::Acid, false);
+    let taken = dispatch::take_presses(&mut events, DeviceKind::Acid, false, false);
 
     assert_eq!(
         taken,
@@ -67,7 +67,7 @@ fn a_key_the_panel_does_not_use_stays_in_the_frame() {
     // test names its face.
     let mut events = vec![press(Key::B, false), Event::Copy];
 
-    assert!(dispatch::take_presses(&mut events, DeviceKind::Acid, false).is_empty());
+    assert!(dispatch::take_presses(&mut events, DeviceKind::Acid, false, false).is_empty());
     assert_eq!(
         events,
         vec![press(Key::B, false), Event::Copy],
@@ -80,14 +80,14 @@ fn a_key_the_panel_does_not_use_stays_in_the_frame() {
 fn the_hit_key_is_taken_on_a_drum_face_and_left_for_the_note_on_an_acid_one() {
     let mut acid = vec![press(Key::H, false)];
     assert!(
-        dispatch::take_presses(&mut acid, DeviceKind::Acid, false).is_empty(),
+        dispatch::take_presses(&mut acid, DeviceKind::Acid, false, false).is_empty(),
         "`h` is one of the 303's notes and must reach the keyboard"
     );
     assert_eq!(acid, vec![press(Key::H, false)]);
 
     let mut drums = vec![press(Key::H, false)];
     assert_eq!(
-        dispatch::take_presses(&mut drums, DeviceKind::Drums, false),
+        dispatch::take_presses(&mut drums, DeviceKind::Drums, false, false),
         vec![KeyPress {
             key: Key::H,
             shift: false,
@@ -102,14 +102,14 @@ fn the_hit_key_is_taken_on_a_drum_face_and_left_for_the_note_on_an_acid_one() {
     for key in [Key::L, Key::B, Key::P] {
         let mut acid = vec![press(key, false)];
         assert!(
-            dispatch::take_presses(&mut acid, DeviceKind::Acid, false).is_empty(),
+            dispatch::take_presses(&mut acid, DeviceKind::Acid, false, false).is_empty(),
             "{key:?} is not an acid face's key"
         );
         assert_eq!(acid, vec![press(key, false)], "{key:?}: and it stays put");
 
         let mut drums = vec![press(key, false)];
         assert_eq!(
-            dispatch::take_presses(&mut drums, DeviceKind::Drums, false).len(),
+            dispatch::take_presses(&mut drums, DeviceKind::Drums, false, false).len(),
             1,
             "{key:?} is a filter key on a drum face"
         );
@@ -121,7 +121,7 @@ fn the_hit_key_is_taken_on_a_drum_face_and_left_for_the_note_on_an_acid_one() {
     for kind in [DeviceKind::Acid, DeviceKind::Drums] {
         let mut events = vec![press(Key::Enter, false), press(Key::ArrowLeft, false)];
         assert_eq!(
-            dispatch::take_presses(&mut events, kind, false).len(),
+            dispatch::take_presses(&mut events, kind, false, false).len(),
             2,
             "{kind:?} takes the step editor's keys"
         );
@@ -134,7 +134,7 @@ fn the_hit_key_is_taken_on_a_drum_face_and_left_for_the_note_on_an_acid_one() {
 fn a_typing_hand_takes_nothing_out_of_the_frame() {
     let mut events = vec![press(Key::Space, false), press(Key::Enter, false)];
 
-    assert!(dispatch::take_presses(&mut events, DeviceKind::Acid, true).is_empty());
+    assert!(dispatch::take_presses(&mut events, DeviceKind::Acid, false, true).is_empty());
     assert_eq!(
         events,
         vec![press(Key::Space, false), press(Key::Enter, false)],
@@ -167,7 +167,7 @@ fn only_the_arrows_repeat_out_of_the_frame() {
     ];
 
     assert_eq!(
-        dispatch::take_presses(&mut events, DeviceKind::Acid, false),
+        dispatch::take_presses(&mut events, DeviceKind::Acid, false, false),
         vec![
             KeyPress {
                 key: Key::ArrowUp,

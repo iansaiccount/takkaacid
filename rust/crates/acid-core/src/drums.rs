@@ -11,7 +11,7 @@ use std::sync::Arc;
 use crate::envelope::Envelope;
 use crate::filter::MultimodeFilter;
 use crate::param;
-use crate::pattern::{Pattern, Step};
+use crate::pattern::Pattern;
 use crate::sequencer::{Performer, Sequencer};
 use crate::voice::{ACCENT_DECAY_MS, ACCENT_GAIN, ACCENT_SWEEP_OCTAVES};
 
@@ -444,7 +444,8 @@ impl DrumMachine {
 impl Performer for DrumMachine {
     /// A step strikes every voice in its `hits` mask, accented where the `accents` mask says so. The 303's note is not read:
     /// a step is both worlds' type and this machine only ever asks about the drums.
-    fn step(&mut self, step: &Step) {
+    fn step(&mut self, at: usize, pattern: &Pattern) {
+        let step = &pattern.steps[at];
         for drum in Drum::ALL {
             if step.is_hit(drum) {
                 self.hit(drum, step.is_accented(drum));

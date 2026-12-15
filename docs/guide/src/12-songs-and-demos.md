@@ -86,6 +86,8 @@ On a drum machine the same seven rows load that demo's **drum bank** instead: ei
 tempo and shuffle, with that machine's kit and the session's name left exactly as they were. The tempo is the whole rack's,
 though — one cell, every machine on it — so loading a bank also retunes the 303s beside it, and that tempo, unlike a second
 device's grooves, is what a save keeps. A drum bank is patterns, not a song — nothing is renamed and no sound is loaded with it.
+On a **PolySampler** the same rows load that demo's line and bank, converting its patterns into notes so the roll opens on the
+phrase rather than silence ([`27-the-poly-sampler`](27-the-poly-sampler.md)).
 A save keeps every machine in the rack ([`18-a-rack-of-devices`](18-a-rack-of-devices.md)), so a drum machine's grooves are kept
 whichever cell it sits in. [`22-the-drum-machine`](22-the-drum-machine.md) is the drum machine's own page, its grid and its kits.
 

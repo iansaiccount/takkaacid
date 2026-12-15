@@ -1331,7 +1331,7 @@ pub fn edit_card(
         state.close_edit_card();
         return Some(EditAnswer::CancelPatch);
     };
-    if state.showing_kind() != crate::device::DeviceKind::Sampler
+    if !state.showing_kind().has_patch()
         || patch.name != open_name
         || sampler_patches::ships(&patch.name)
         || selected_number != Some(device)

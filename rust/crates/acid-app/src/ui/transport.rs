@@ -253,11 +253,16 @@ mod tests {
         // The player's choice from plan 01: the two rows share a column grid rather than meeting only at the right wall, so a
         // cell added to one and not the other is a face that reads as two grids again.
         //
-        // The `MIX` key is the one entry that is *not* a transport key and has no business in the row below: the console is a
-        // face, and a second MIX beside the transport keys would be two doors to one room. The switch row is therefore exactly
-        // one key wider than this one, and the design says so out loud ("the row's geometry derives from `Switch::ALL.len()`,
-        // so it widens by itself") rather than leaving a reader to discover it from a pixel.
-        assert_eq!(Switch::ALL.len(), Cell::ALL.len() + 1);
+        // The `MIX` and `ROLL` keys are the two entries that are *not* transport keys and have no business in the row below:
+        // each is a face, and a second MIX beside the transport keys would be two doors to one room. On the 303 face the
+        // switch row is exactly one key wider than this one (ROLL is hidden there), and the design says so out loud
+        // ("the row's geometry derives from shown switches", so it widens by itself) rather than leaving a reader to
+        // discover it from a pixel.
+        assert_eq!(
+            crate::ui::switches::shown(crate::device::DeviceKind::Acid).len(),
+            Cell::ALL.len() + 1
+        );
+        assert_eq!(Switch::ALL.len(), Cell::ALL.len() + 2);
         assert_eq!(
             Cell::ALL.len(),
             7,

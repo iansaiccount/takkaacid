@@ -515,14 +515,14 @@ fn a_saved_file_names_its_version_and_an_old_one_upgrades_to_it() {
 /// an accidental bump fail the suite instead of passing every test that compares a file against `SAVE_VERSION` itself.
 /// (Nothing in this build yet refuses a *newer* version — see the wishlist — so the number is a promise, not a guard.)
 #[test]
-fn the_save_version_is_pinned_at_twenty_three() {
-    assert_eq!(SAVE_VERSION, 23, "a bump is a migration, not an edit");
+fn the_save_version_is_pinned_at_twenty_four() {
+    assert_eq!(SAVE_VERSION, 24, "a bump is a migration, not an edit");
 
     let dir = tempfile::tempdir().unwrap();
     save(dir.path(), &SavedState::default()).unwrap();
     let text = std::fs::read_to_string(dir.path().join("state.json")).unwrap();
     assert!(
-        text.contains("\"version\": 23"),
+        text.contains("\"version\": 24"),
         "the document names the version it was written in"
     );
     // `devices` is appended after every field a version-11 build knows, so its prefix — `kit` included — still reads.
@@ -540,6 +540,198 @@ fn the_save_version_is_pinned_at_twenty_three() {
         text.contains("\"devices\": []"),
         "one device is the empty list: the mirror above is the machine, and `sanitize` builds it back from there"
     );
+}
+
+/// A version-23 document has neither `Pattern.notes` nor `Step.length`. It opens at version 24 with no notes and every
+/// step length one.
+#[test]
+fn a_v23_document_opens_with_no_notes_and_length_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut state = SavedState {
+        version: 23,
+        ..Default::default()
+    };
+    let mut pattern = *state.bank.get(0);
+    pattern.steps[0] = acid_core::pattern::Step {
+        length: 4,
+        ..acid_core::pattern::Step::note(Pitch::C, 3)
+    };
+    pattern
+        .add_note(acid_core::pattern::Note::new(Pitch::C, 3, 127, false, 2, 2))
+        .expect("a note");
+    state.bank.replace(0, pattern);
+    let mut value = serde_json::to_value(&state).unwrap();
+
+    fn strip(value: &mut serde_json::Value, notes: &mut usize, lengths: &mut usize) {
+        match value {
+            serde_json::Value::Object(map) => {
+                if map.remove("notes").is_some() {
+                    *notes += 1;
+                }
+                if let Some(serde_json::Value::Array(steps)) = map.get_mut("steps") {
+                    for step in steps {
+                        if let Some(step) = step.as_object_mut()
+                            && step.remove("length").is_some()
+                        {
+                            *lengths += 1;
+                        }
+                    }
+                }
+                for child in map.values_mut() {
+                    strip(child, notes, lengths);
+                }
+            }
+            serde_json::Value::Array(items) => {
+                for item in items {
+                    strip(item, notes, lengths);
+                }
+            }
+            _ => {}
+        }
+    }
+    let (mut removed_notes, mut removed_lengths) = (0, 0);
+    strip(&mut value, &mut removed_notes, &mut removed_lengths);
+    assert!(removed_notes > 0, "the fixture removes the notes field");
+    assert!(
+        removed_lengths > 0,
+        "the fixture removes a non-default length"
+    );
+    value["version"] = serde_json::json!(23);
+    std::fs::write(
+        dir.path().join("state.json"),
+        serde_json::to_vec(&value).unwrap(),
+    )
+    .unwrap();
+
+    let opened = load_or_default(dir.path());
+    assert_eq!(opened.version, SAVE_VERSION, "loading upgrades it to 24");
+    let first = opened.bank.get(0);
+    assert_eq!(first.notes().count(), 0, "a v23 file opens with no notes");
+    assert!(
+        first.steps.iter().all(|step| step.length == 1),
+        "every step length defaults to one"
+    );
+}
+
+/// Both sampler kinds live in one rack and one document: the kind string, the bank's notes and lengths, and the
+/// `SavedSampler` half all survive a song, a rack and a bank round trip.
+#[test]
+fn a_poly_sampler_song_rack_and_bank_round_trip() {
+    use acid_app::device::DeviceKind;
+    use acid_core::lfo::{Dest, Setting, Shape};
+    use acid_core::pattern::{Note, Step};
+
+    let dir = tempfile::tempdir().unwrap();
+    let mut rack = Rack::from_saved(&SavedState::default());
+    let sampler = rack.add(DeviceKind::Sampler).expect("room for a sampler");
+    let poly = rack
+        .add(DeviceKind::PolySampler)
+        .expect("room for a poly sampler");
+    assert_eq!(rack.devices()[poly].kind(), DeviceKind::PolySampler);
+    assert_eq!(rack.devices()[poly].name, "POLYSAMPLER 3");
+
+    let state = Arc::clone(&rack.devices()[poly].state);
+    let patch = acid_app::sampler_patches::first_patch(RATE);
+    let patch_name = patch.name.clone();
+    state.set_patch(patch);
+    state.set_zone(1);
+    state.set_lfo(
+        0,
+        Setting {
+            rate: 0.7,
+            shape: Shape::Square,
+            dest: Dest::Amp,
+            depth: 0.65,
+        },
+    );
+    state.set_lfo(
+        1,
+        Setting {
+            rate: 0.2,
+            shape: Shape::Saw,
+            dest: Dest::Pitch,
+            depth: 0.4,
+        },
+    );
+    let mut pattern = Pattern::empty();
+    pattern.steps[0] = Step {
+        length: 3,
+        ..Step::note(Pitch::C, 3)
+    };
+    let note_a = Note::new(Pitch::C, 3, 100, true, 2, 4);
+    let note_b = Note::new(Pitch::G, 4, 80, false, 6, 2);
+    pattern.add_note(note_a).expect("room for a note");
+    pattern.add_note(note_b).expect("room for a note");
+    state.set_pattern(Arc::new(pattern));
+    rack.devices()[sampler].state.set_lfo(
+        0,
+        Setting {
+            rate: 0.1,
+            shape: Shape::Triangle,
+            dest: Dest::Cutoff,
+            depth: 0.3,
+        },
+    );
+
+    let saved = rack_to_saved(&rack);
+    assert_eq!(saved.devices[poly].kind, "POLYSAMPLER");
+    assert_eq!(
+        saved.devices[poly].sampler.patch.as_deref(),
+        Some(patch_name.as_str())
+    );
+    assert_eq!(saved.devices[poly].sampler.zone, 1);
+    assert_eq!(saved.devices[poly].sampler.lfos[0].rate, 0.7);
+    let saved_pattern = saved.devices[poly].bank.get(0);
+    assert_eq!(saved_pattern.steps[0].length, 3);
+    assert_eq!(saved_pattern.notes().count(), 2);
+
+    save_song(dir.path(), "Poly Song", &saved).unwrap();
+    let loaded = load_song(dir.path(), "Poly Song").unwrap();
+    let rebuilt = Rack::from_saved(&loaded);
+    let kinds: Vec<DeviceKind> = rebuilt.devices().iter().map(|d| d.kind()).collect();
+    assert!(
+        kinds.contains(&DeviceKind::Sampler),
+        "the mono sampler stays"
+    );
+    assert!(
+        kinds.contains(&DeviceKind::PolySampler),
+        "the poly sampler comes back"
+    );
+    let poly_back = rebuilt
+        .devices()
+        .iter()
+        .find(|d| d.kind() == DeviceKind::PolySampler)
+        .expect("a poly sampler");
+    assert_eq!(poly_back.name, "POLYSAMPLER 3");
+    let back_pattern = poly_back.bank.current_pattern();
+    assert_eq!(back_pattern.steps[0].length, 3);
+    assert_eq!(
+        back_pattern.notes().collect::<Vec<_>>(),
+        vec![&note_a, &note_b]
+    );
+    assert_eq!(
+        poly_back.state.want_patch().as_deref(),
+        Some(patch_name.as_str())
+    );
+    assert_eq!(poly_back.state.zone(), 1);
+    assert_eq!(poly_back.state.lfo(0), state.lfo(0));
+    assert_eq!(poly_back.state.lfo(1), state.lfo(1));
+
+    let rack_document = RackDocument::of(&rack);
+    save_rack(dir.path(), "Poly Rack", &rack_document).unwrap();
+    let rack_back = load_rack(dir.path(), "Poly Rack").unwrap();
+    assert_eq!(rack_back.devices.len(), 3);
+    assert_eq!(rack_back.devices[poly].kind, "POLYSAMPLER");
+    assert_eq!(rack_back.devices[poly].bank.get(0).notes().count(), 2);
+    assert_eq!(rack_back.devices[poly].bank.get(0).steps[0].length, 3);
+
+    let bank_document = BankDocument::of(&saved.devices[poly].bank, DeviceKind::PolySampler);
+    assert_eq!(bank_document.kind, "POLYSAMPLER");
+    save_bank(dir.path(), "Poly Bank", &bank_document).unwrap();
+    let bank_back = load_bank(dir.path(), "Poly Bank").unwrap();
+    assert_eq!(bank_back.kind, "POLYSAMPLER");
+    assert_eq!(bank_back.bank.get(0).notes().count(), 2);
+    assert_eq!(bank_back.bank.get(0).steps[0].length, 3);
 }
 
 /// A song remembers which machines were muted: the state is per device, survives save/load, and a second save after a
@@ -605,7 +797,7 @@ fn a_v22_song_without_muted_opens_every_device_unmuted() {
     assert!(!opened.first_run, "a v22 song is readable");
     assert_eq!(
         opened.state.version, SAVE_VERSION,
-        "loading upgrades it to 23"
+        "loading upgrades it to today's version"
     );
     assert_eq!(opened.state.devices.len(), 2);
     for device in &opened.state.devices {

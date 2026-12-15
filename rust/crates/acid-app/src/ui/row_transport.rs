@@ -126,9 +126,18 @@ pub(super) fn draw(
         // it cannot hold, and the status line says how many of them had sound.
         let before = shared.pattern();
         let next = before.grid.next();
-        let held = before.held_steps_beyond(next);
+        let note_face = state.showing_kind().has_roll();
+        let held = if note_face {
+            before.held_notes_beyond(next)
+        } else {
+            before.held_steps_beyond(next)
+        };
         shared.set_grid(next);
         state.pattern = shared.pattern();
+        // A grid change made while the roll is open is part of that roll session's edits.
+        if state.roll && note_face {
+            super::roll::remember_edit(state, *before, shared);
+        }
         // The border is clamped into the bar that just arrived: a press that narrows thirty-two steps to twelve with the
         // border on step 21 would leave no key outlined at all, and the keyboard's next write would land somewhere the
         // face is not pointing at.
@@ -156,7 +165,10 @@ pub(super) fn draw(
             egui::Align2::CENTER_CENTER,
             grid.name(),
             theme::legend(14.0 * scale),
-            if grid == Grid::Sixteenth {
+            if match grid {
+                Grid::Sixteenth => true,
+                Grid::ThirtySecond | Grid::EighthTriplet => false,
+            } {
                 p.silkscreen_dim
             } else {
                 p.led_accent

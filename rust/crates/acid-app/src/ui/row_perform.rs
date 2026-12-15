@@ -179,7 +179,11 @@ pub(super) fn draw(
             .duration_since(std::time::UNIX_EPOCH)
             .map(|elapsed| elapsed.as_nanos() as u64)
             .unwrap_or(1);
-        let rolled = randomise::randomised(*state.pattern, seed, state.density, state.scale);
+        let rolled = if state.showing_kind().has_roll() {
+            randomise::randomised_notes(*state.pattern, seed, state.density, state.scale)
+        } else {
+            randomise::randomised(*state.pattern, seed, state.density, state.scale)
+        };
         state.pattern = Arc::new(rolled);
         shared.set_pattern(Arc::clone(&state.pattern));
         state.dirty = true;

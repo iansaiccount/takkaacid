@@ -13,6 +13,15 @@ use acid_core::bank::PatternBank;
 
 use eframe::egui;
 
+/// A demo's bank is written as 303 steps. On a face with a roll those steps are converted through the one conversion so
+/// the demo plays on the roll; a step machine keeps its bank untouched.
+fn convert_demo_bank(bank: &mut PatternBank, kind: device::DeviceKind) {
+    if !kind.has_roll() {
+        return;
+    }
+    bank.map_patterns(|pattern| (*pattern).notes_from_steps());
+}
+
 fn main() -> eframe::Result {
     // `--midi-map` answers "is it my keyboard or the app?" without opening a window or an audio device: it prints what
     // the app makes of every note number, so a player can compare it with the note they pressed.
@@ -344,8 +353,10 @@ impl TakkaApp {
         // The face is part of the question: `h` is a note on the 303 and `HIT` on a drum machine, so what the panel takes
         // from the frame depends on which face is showing.
         let kind = self.panel.showing_kind();
-        let presses = ctx
-            .input_mut(|input| panel_ui::dispatch::take_presses(&mut input.events, kind, typing));
+        let roll = self.panel.roll && kind.has_roll();
+        let presses = ctx.input_mut(|input| {
+            panel_ui::dispatch::take_presses(&mut input.events, kind, roll, typing)
+        });
         let pattern_before = self.rack.bank().current();
         for press in presses {
             let device = self.rack.device_mut();
@@ -621,12 +632,21 @@ impl TakkaApp {
                         // A sampler plays the same `Pattern` a 303 does, so a demo song lands in it exactly as it lands in an
                         // acid: the same bank, the same tone atomics, the same line. Only the drum machine has its own idea
                         // of what a demo is.
-                        device::DeviceKind::Acid | device::DeviceKind::Sampler => {
+                        device::DeviceKind::Acid
+                        | device::DeviceKind::Sampler
+                        | device::DeviceKind::PolySampler => {
                             if let Some(demo) = demo::songs().into_iter().nth(index) {
                                 self.cancel_patch_draft();
                                 self.save();
                                 let device = self.rack.device_mut();
                                 persist::apply_saved(&demo.state, &device.state, &mut device.bank);
+                                if device.state.kind.has_roll() {
+                                    convert_demo_bank(&mut device.bank, device.state.kind);
+                                    device
+                                        .state
+                                        .set_pattern(Arc::new(*device.bank.current_pattern()));
+                                    device.state.set_pattern_index(device.bank.current());
+                                }
                                 self.rack.set_tempo_bpm(demo.state.bpm);
                                 panel_ui::pattern_swap::adopt(
                                     &mut self.panel,
@@ -2513,5 +2533,36 @@ mod tests {
             card.as_ref().expect("open").dirty,
             "a real draft edit lights SAVE"
         );
+    }
+
+    #[test]
+    fn a_demo_on_a_poly_sampler_converts_its_bank_to_notes() {
+        use acid_app::device::DeviceKind;
+        use acid_core::bank::PatternBank;
+
+        let mut poly = PatternBank::factory();
+        super::convert_demo_bank(&mut poly, DeviceKind::PolySampler);
+        for index in 0..poly.pattern_count() {
+            let pattern = poly.get(index);
+            let sounding = pattern
+                .iter()
+                .filter(|step| step.on && step.audible())
+                .count();
+            assert_eq!(
+                pattern.notes().count(),
+                sounding,
+                "slot {index} carries a note for every sounding step"
+            );
+        }
+        assert!(
+            poly.get(0).notes().count() > 0,
+            "the demo phrase is in the roll"
+        );
+
+        let mut acid = PatternBank::factory();
+        let before = *acid.get(0);
+        super::convert_demo_bank(&mut acid, DeviceKind::Acid);
+        assert_eq!(*acid.get(0), before, "an acid bank is untouched");
+        assert_eq!(acid.get(0).note_count(), 0);
     }
 }

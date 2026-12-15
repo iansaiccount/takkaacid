@@ -8,7 +8,7 @@
 //! and the scale together decide the result; nothing else does, so a report of "it gave me this" can be replayed.
 
 use super::scale::Scale;
-use acid_core::pattern::{Pattern, Step};
+use acid_core::pattern::{DEFAULT_VELOCITY, Note, Pattern, Step};
 use acid_core::pitch::{NOTE_HIGH, NOTE_LOW, Pitch, step_midi};
 
 /// How full a pattern a fresh session rolls: one step in two, which is dense enough to be a pattern and open enough to
@@ -42,6 +42,54 @@ pub fn randomised(pattern: Pattern, seed: u64, density: f32, scale: Scale) -> Pa
     // is new notes, never a reason to lose the ones the grid is not playing.
     let mut next = pattern;
     next.steps = steps;
+    next
+}
+
+/// A whole new note roll: the live notes replaced by length-one notes, one per rolled cell.
+///
+/// The step half is left alone: on a PolySampler the roll is the pattern, and the face has no step row to show a
+/// rerolled step. Notes a narrower grid is holding (`start >= len()`) stay in the table, as held steps do for
+/// [`randomised`]. The seed, density and scale decide the result; at least one note always lands.
+pub fn randomised_notes(pattern: Pattern, seed: u64, density: f32, scale: Scale) -> Pattern {
+    let mut rng = Rng::new(seed);
+    let chance = (density.clamp(0.0, 1.0) * 1000.0).round() as u64;
+    let pitches = scale.members();
+    let len = pattern.len();
+    let mut next = pattern;
+    for slot in &mut next.notes {
+        if let Some(note) = *slot
+            && usize::from(note.start) < len
+        {
+            *slot = None;
+        }
+    }
+    let pitch_for = |rng: &mut Rng| {
+        let pitch = Pitch::ALL[pitches[rng.below(pitches.len() as u64) as usize] as usize];
+        (pitch, nearest_octave(pitch, 0))
+    };
+    for at in 0..len {
+        if rng.below(1000) < chance {
+            let (pitch, octave) = pitch_for(&mut rng);
+            let _ = next.add_note(Note::new(
+                pitch,
+                octave,
+                DEFAULT_VELOCITY,
+                false,
+                at as u8,
+                1,
+            ));
+        }
+    }
+    // A jump start that lands on silence is not a jump start: one note always lands, whatever the density says.
+    if !next.notes().any(|note| usize::from(note.start) < len) {
+        let (pitch, octave) = pitch_for(&mut rng);
+        let note = Note::new(pitch, octave, DEFAULT_VELOCITY, false, 0, 1);
+        if next.add_note(note).is_none()
+            && let Some(slot) = next.notes.iter().rposition(Option::is_some)
+        {
+            next.set_note(slot, Some(note));
+        }
+    }
     next
 }
 
@@ -312,5 +360,72 @@ mod tests {
             after.with_grid(Grid::ThirtySecond).steps[20].on,
             "and widening brings it back"
         );
+    }
+    #[test]
+    fn randomised_notes_is_deterministic_and_honours_density_and_scale() {
+        let count = |seed: u64, density: f32, scale: Scale| {
+            randomised_notes(pattern(), seed, density, scale).note_count()
+        };
+        let base = randomised_notes(pattern(), 42, 0.5, Scale::Chromatic);
+        assert_eq!(
+            base,
+            randomised_notes(pattern(), 42, 0.5, Scale::Chromatic),
+            "the same seed and settings give the same roll"
+        );
+        assert_ne!(
+            base,
+            randomised_notes(pattern(), 43, 0.5, Scale::Chromatic),
+            "a different seed gives a different roll"
+        );
+        assert_ne!(
+            base,
+            randomised_notes(pattern(), 42, 0.5, Scale::Minor),
+            "the scale shapes the notes"
+        );
+        assert_ne!(
+            base,
+            randomised_notes(pattern(), 42, 0.9, Scale::Chromatic),
+            "the density shapes the roll"
+        );
+        assert_eq!(count(21, 0.0, Scale::Chromatic), 1, "the guaranteed note");
+        assert_eq!(
+            count(21, 1.0, Scale::Chromatic),
+            pattern().len(),
+            "every cell of the bar sounds at full density"
+        );
+        assert!(count(21, 0.25, Scale::Chromatic) < count(21, 0.5, Scale::Chromatic));
+        assert!(count(21, 0.5, Scale::Chromatic) < count(21, 0.75, Scale::Chromatic));
+    }
+
+    #[test]
+    fn randomised_notes_always_has_at_least_one_length_one_note_and_touches_no_steps() {
+        let source = pattern();
+        for scale in Scale::ALL {
+            for seed in 0..16 {
+                for density in [0.0, 0.25, 0.5, 1.0] {
+                    let after = randomised_notes(source, seed, density, scale);
+                    assert_eq!(
+                        after.steps, source.steps,
+                        "a note roll leaves the step half alone"
+                    );
+                    assert!(
+                        after.note_count() >= 1,
+                        "seed {seed}, density {density}: a jump start that lands on silence is not a jump start"
+                    );
+                    for note in after.notes() {
+                        assert_eq!(note.length, 1, "every rolled note is one cell long");
+                        assert_eq!(note.velocity, DEFAULT_VELOCITY);
+                        assert!(!note.accent);
+                        assert!((0..source.len()).contains(&usize::from(note.start)));
+                        assert!(
+                            scale.members().contains(&note.pitch.semitones()),
+                            "seed {seed}, {scale:?}: {} is outside the scale",
+                            note.pitch.semitones()
+                        );
+                        assert!(note.audible(), "seed {seed}: wrote a silent note: {note:?}");
+                    }
+                }
+            }
+        }
     }
 }

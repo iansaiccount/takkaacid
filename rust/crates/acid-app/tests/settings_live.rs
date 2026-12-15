@@ -56,7 +56,7 @@ fn press(
         },
     }];
     let kind = panel.showing_kind();
-    for press in dispatch::presses(&events, kind) {
+    for press in dispatch::presses(&events, kind, false) {
         dispatch::handle(press, panel, shared, bank);
     }
 }

@@ -13,7 +13,12 @@ use common::*;
 /// SAVE's key comes from the switches catalogue, so this test does not care how many cells the row has or where the key sits
 /// in it.
 fn save_centre() -> Pos2 {
-    switches::cell(layout(screen()).switches, Switch::Save).center()
+    switches::cell(
+        acid_app::device::DeviceKind::Acid,
+        layout(screen()).switches,
+        Switch::Save,
+    )
+    .center()
 }
 
 #[test]
@@ -111,7 +116,12 @@ fn the_paste_key_asks_egui_for_a_paste() {
     let mut panel = PanelState::default();
     let ctx = Context::default();
     let mut output = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
-    let at = switches::cell(layout(screen()).switches, Switch::Paste).center();
+    let at = switches::cell(
+        acid_app::device::DeviceKind::Acid,
+        layout(screen()).switches,
+        Switch::Paste,
+    )
+    .center();
     let button = |pressed: bool| eframe::egui::Event::PointerButton {
         pos: at,
         button: eframe::egui::PointerButton::Primary,

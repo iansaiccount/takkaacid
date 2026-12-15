@@ -170,7 +170,12 @@ fn the_tempo_and_pattern_readouts_can_be_taught() {
     // that still reports clicks is the bug this codebase keeps meeting.
     let mut panel = PanelState::default();
     click(&ctx, &mut panel, &shared, learn_centre());
-    let engraving = switches::cell(layout(screen()).switches, switches::Switch::Pattern).center();
+    let engraving = switches::cell(
+        acid_app::device::DeviceKind::Acid,
+        layout(screen()).switches,
+        switches::Switch::Pattern,
+    )
+    .center();
     click(&ctx, &mut panel, &shared, engraving);
     assert_eq!(
         panel.learn,
@@ -182,9 +187,9 @@ fn the_tempo_and_pattern_readouts_can_be_taught() {
 #[test]
 fn the_switches_row_has_no_reset_key() {
     // RESET rewrote the whole map from a dark key beside LEARN; it was removed rather than moved, so none of the row's keys
-    // prints it. The row was seven and is eight: `MIX` joined it in phase 10, and that is the only key this test would see
-    // arrive — a ninth has to be a decision, not a surprise.
-    assert_eq!(switches::Switch::ALL.len(), 8);
+    // prints it. The row was seven, became eight with `MIX` in phase 10, and nine with `ROLL` in phase 21 (shown only on a
+    // poly sampler): a tenth has to be a decision, not a surprise.
+    assert_eq!(switches::Switch::ALL.len(), 9);
     for switch in switches::Switch::ALL {
         assert_ne!(switch.label(), "RESET", "{switch:?} is back");
     }

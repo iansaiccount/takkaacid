@@ -424,6 +424,24 @@ budget, a loop's seam) and the face by `tests/sampler_live.rs`. What only ears s
     the sampler, `OCT +` must transpose the sampler's line an octave (audibly, on the next step), `RANDOM` must roll it, and turning
     `SHUFFLE` must swing it — the same behaviour, from the same cell, as the acid's.
 
+## The PolySampler and note lengths: does a roll play what it draws?
+
+Phase 21 added the piano roll and `POLYSAMPLER`, plus whole-cell step lengths on the mono sampler. The player is pinned by
+`acid-core/tests/poly_sampler.rs`, the pattern table by `acid-core/tests/pattern.rs`, and the roll by
+`acid-app/tests/poly_sampler_live.rs`; what only ears settle:
+
+- **A chord.** Add a `POLYSAMPLER`, open `ROLL`, and click three notes on different pitch rows in the same column. Play the
+  bar: all three must sound together, not one after another, and a fourth note on a later column must join them while the
+  chord is still holding.
+- **A long note over rests.** Give a note a length of four cells with rests under it. It must hold through the rests and stop
+  at its fourth cell — no re-attack in the gap, and no tail running into the next bar.
+- **A short note is cut by the next.** Put a length-1 note beside another that starts on the next cell: the first must end
+  as the next begins rather than ringing under it.
+- **Same-pitch overlap.** Put two notes on the same pitch whose columns overlap. Both must sound; releasing the first at its
+  own length must leave the second sounding until its own end, with no cut or re-attack of the second.
+- **Mono length holding through a rest.** On a `SAMPLER`, drag a lit step sideways to make a three-cell note with rests after
+  it: it must hold through those rests and stop at its length. A new sounding step before that end cuts it, as it always did.
+
 ## Your own samples: does a file you brought in sound like itself?
 
 Phase 16 lets a WAV of yours become a patch. The machine's numbers are pinned — `tests/pitch.rs` measures every pool

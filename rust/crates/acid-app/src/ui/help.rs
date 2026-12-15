@@ -59,6 +59,7 @@ fn build_sections() -> Vec<(&'static str, Vec<String>)> {
                 "F3 then COLOUR: a device's face repaints in amber",
                 "Ctrl+1..4: pick the device the panel shows",
                 "Ctrl+C / Ctrl+V: copy or paste the pattern",
+                "Ctrl+Z: undo the last roll edit while ROLL is open",
                 "hover to read a control; tooltips and autosave are in settings",
             ]),
         ),
@@ -66,8 +67,7 @@ fn build_sections() -> Vec<(&'static str, Vec<String>)> {
         (
             "NOTES",
             written(&[
-                "the top strip names the song; F2 or the gear opens settings",
-                "settings: tooltips, autosave, eco, MIDI in, sound out",
+                "top strip names song; F2: tooltips, autosave, eco, MIDI in/out",
                 "each device is one voice: MIDI and the keyboard share it",
                 "the strip: click picks a device; M is its MUTE; + adds one",
                 "four devices; every one of them is saved with the song",

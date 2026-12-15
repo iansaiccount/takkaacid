@@ -886,11 +886,53 @@ fn the_picker_offers_every_kind_and_no_longer_apologises() {
     );
 
     let said = painted_text(&output).join(" ");
-    assert!(said.contains("ACID"), "every kind is named: {said}");
+    for kind in acid_app::device::DeviceKind::ALL {
+        assert!(
+            said.contains(kind.name()),
+            "every kind is named, including {}: {said}",
+            kind.name()
+        );
+    }
     assert!(
         !said.contains("NOT SAVED"),
         "a song keeps every device and its name now, so the card must not claim otherwise: {said}"
     );
+}
+
+/// At the smallest window the panel draws, every kind's caption is painted inside its own picker row — the longest is
+/// `POLYSAMPLER`.
+#[test]
+fn every_picker_caption_fits_its_row_at_the_smallest_window() {
+    use acid_app::ui::theme;
+
+    let window = Rect::from_min_size(
+        Pos2::ZERO,
+        vec2(theme::DESIGN_SIZE.x * 0.65, theme::DESIGN_SIZE.y * 0.65),
+    );
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = PanelState::default();
+    panel.device_picker.open = true;
+    let output = run_frame(&ctx, window, &mut panel, &shared, vec![]);
+
+    let s = acid_app::ui::layout::scale(window);
+    let area = device_card::picker_rect(layout(window).panel, s);
+    let rows = device_card::picker_rows(area, s);
+    let texts = common::painted_text_rects(&output);
+    for (index, kind) in acid_app::device::DeviceKind::ALL.iter().enumerate() {
+        assert!(kind.name().is_ascii(), "{} is ASCII", kind.name());
+        let rect = texts
+            .iter()
+            .find(|(_, text)| text == kind.name())
+            .map(|(rect, _)| *rect)
+            .unwrap_or_else(|| panic!("{} caption is painted", kind.name()));
+        assert!(
+            rows.kinds[index].contains_rect(rect),
+            "{} caption escapes its row at 0.65x: {rect:?} outside {:?}",
+            kind.name(),
+            rows.kinds[index]
+        );
+    }
 }
 
 #[test]

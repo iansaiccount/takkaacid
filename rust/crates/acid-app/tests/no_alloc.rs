@@ -482,3 +482,73 @@ fn a_looped_region_allocates_nothing() {
         "a looped, crossfading voice allocated {looped} times in the mix path"
     );
 }
+
+/// A poly sampler playing a chord across the whole bar with a same-pitch overlap and a keyboard note, then a patch
+/// swapped under it: the pattern table, the countdown table and the shared voice pool are all fixed arrays, so neither
+/// the steady state nor the swap allocates.
+#[test]
+fn the_audio_path_never_allocates_a_poly_sampler_chord() {
+    let mut rack = Rack::from_saved(&persist::SavedState::default());
+    let index = rack
+        .add(DeviceKind::PolySampler)
+        .expect("room for a poly sampler");
+    let state = Arc::clone(&rack.devices()[index].state);
+    assert!(
+        acid_app::sampler_patches::fill_if_silent(
+            &state,
+            RATE,
+            std::path::Path::new(""),
+            &mut Vec::new()
+        ),
+        "the app's own path gives the poly sampler its patch"
+    );
+    let mut pattern = Pattern::empty();
+    for (pitch, octave) in [(Pitch::C, 3), (Pitch::E, 3), (Pitch::G, 3)] {
+        pattern
+            .add_note(acid_core::pattern::Note::new(
+                pitch, octave, 127, false, 0, 16,
+            ))
+            .expect("room in the note table");
+    }
+    pattern
+        .add_note(acid_core::pattern::Note::new(
+            Pitch::C,
+            3,
+            127,
+            false,
+            4,
+            16,
+        ))
+        .expect("room for an overlapping same-pitch note");
+    state.set_pattern(Arc::new(pattern));
+    state.notes.press(60);
+    rack.set_transport(acid_app::device::Transport::Playing);
+    let mut mixer = Mixer::new(RATE, 2, rack.bus(), false);
+    let mut mix = vec![0.0f32; 2_048];
+    let mut mix_r = vec![0.0f32; 2_048];
+    mixer.render(&mut mix, &mut mix_r); // warm-up: builds the slot and swaps the patch in
+
+    reset();
+    for _ in 0..1_000 {
+        mixer.render(&mut mix, &mut mix_r);
+    }
+    let chord = count();
+    assert_eq!(
+        chord, 0,
+        "a poly sampler playing a chord allocated {chord} times in the mix path"
+    );
+
+    let swapped = Arc::new(acid_core::sampler::Patch {
+        name: "SWAP".to_string(),
+        zones: Vec::new(),
+        launch: acid_core::sampler::Tone::LAUNCH,
+    });
+    reset();
+    state.set_patch(swapped);
+    mixer.render(&mut mix, &mut mix_r);
+    let patch_swap = count();
+    assert!(
+        patch_swap <= 1,
+        "a patch swapped under a sounding chord allocated {patch_swap} times in the mix path"
+    );
+}
