@@ -115,9 +115,7 @@ fn a_soft_midi_note_auditions_at_the_velocity_it_will_be_written_with() {
     // and then save itself 12 dB quieter, which is exactly the mismatch the pitch change had already fixed.
     let level = |velocity: u32| {
         let s = SharedState::new();
-        s.midi_velocity
-            .store(velocity, std::sync::atomic::Ordering::Relaxed);
-        s.notes.press(57);
+        s.notes.press_with_velocity(57, velocity as u8);
         let mut r = AudioRenderer::new(48_000.0, 1, s, 2_048);
         let mut buf = vec![0.0f32; 12_000];
         r.render_into(&mut buf);
@@ -312,4 +310,117 @@ fn a_poly_sampler_gets_its_patch_plays_a_chord_and_reports_its_mix_state() {
         sampler_patches::republish_samplers(&rack, 44_100.0, std::path::Path::new("")) >= 1,
         "a rate change reloads the poly sampler's patch"
     );
+}
+
+#[test]
+fn midi_effects_see_live_edges_and_pattern_events_and_are_block_size_independent() {
+    use acid_app::device::Transport;
+    use acid_app::effects::EffectKind;
+    use acid_core::analysis::rms;
+    use acid_core::delay::{Division, position_of};
+    use acid_core::pattern::{Pattern, Step};
+    use acid_core::pitch::Pitch;
+    use std::sync::Arc;
+
+    fn one_step() -> Arc<Pattern> {
+        let mut steps = [Step::rest(); 16];
+        steps[0] = Step::note(Pitch::A, 1);
+        Arc::new(Pattern::from_steps(steps))
+    }
+
+    fn delayed() -> Arc<SharedState> {
+        let s = SharedState::new();
+        s.tempo_bpm.set(120.0);
+        s.set_pattern(one_step());
+        s.slots[0].set_kind(EffectKind::MidiDelay);
+        s.slots[0].set_on(true);
+        s.slots[0].set_knob(0, position_of(Division::Sixteenth, &Division::ALL));
+        s.slots[0].set_knob(1, 0.8);
+        s.slots[0].set_knob(2, 0.5);
+        s
+    }
+
+    fn render(s: Arc<SharedState>, chunk: usize) -> Vec<f32> {
+        s.set_transport(Transport::Playing);
+        let mut r = AudioRenderer::new(48_000.0, 1, s, 2_048);
+        let mut out = Vec::with_capacity(14_400);
+        let mut left = 14_400usize;
+        while left > 0 {
+            let n = left.min(chunk);
+            let mut buf = vec![0.0f32; n];
+            r.render_into(&mut buf);
+            out.extend_from_slice(&buf);
+            left -= n;
+        }
+        out
+    }
+
+    let baseline = render(
+        {
+            let s = SharedState::new();
+            s.tempo_bpm.set(120.0);
+            s.set_pattern(one_step());
+            s
+        },
+        2_048,
+    );
+    let audio_kind = render(
+        {
+            let s = SharedState::new();
+            s.tempo_bpm.set(120.0);
+            s.set_pattern(one_step());
+            s.slots[0].set_kind(EffectKind::Reverb);
+            s.slots[0].set_on(true);
+            s
+        },
+        2_048,
+    );
+    assert_eq!(
+        baseline, audio_kind,
+        "an audio slot leaves the note path bit-identical"
+    );
+
+    let wet = render(delayed(), 2_048);
+    assert!(
+        rms(&wet[7_000..8_500]) > 0.002,
+        "the pattern step echoed through the track slot: {}",
+        rms(&wet[7_000..8_500])
+    );
+    assert!(
+        rms(&baseline[7_000..8_500]) < 1e-4,
+        "the dry track is silent there: {}",
+        rms(&baseline[7_000..8_500])
+    );
+
+    // A live key is an edge into the same chain, and its echo survives the release.
+    let live = delayed();
+    live.set_transport(Transport::Stopped);
+    live.notes.press_with_velocity(33, 127);
+    let mut r = AudioRenderer::new(48_000.0, 1, live.clone(), 2_048);
+    let mut out = vec![0.0f32; 100];
+    r.render_into(&mut out);
+    let mut tail = vec![0.0f32; 12_000];
+    live.notes.release_all();
+    r.render_into(&mut tail);
+    let total = out.iter().chain(tail.iter()).copied().collect::<Vec<_>>();
+    assert!(
+        rms(&total[7_000..8_500]) > 0.002,
+        "the live key echoed: {}",
+        rms(&total[7_000..8_500])
+    );
+
+    // Block size does not move the echo or any sample.
+    let one = render(delayed(), 14_400);
+    let small = render(delayed(), 17);
+    let block = render(delayed(), 64);
+    for (label, other) in [("17", small), ("64", block)] {
+        let diff = one
+            .iter()
+            .zip(&other)
+            .fold(0.0f32, |m, (a, b)| m.max((a - b).abs()));
+        assert!(
+            diff < 1e-5,
+            "chunk {label} differed from one block by {diff}"
+        );
+    }
 }

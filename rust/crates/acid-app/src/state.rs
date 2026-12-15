@@ -256,6 +256,8 @@ pub struct Parameters {
     pub lfos: [Setting; LFOS],
     /// The sampler's `ZONE` knob: which zone a key outside the patch's map falls back to. Zero on every other kind.
     pub zone: u8,
+    /// The two track slots as MIDI settings, built once per block from the slot catalogue; `None` for audio/off.
+    pub midi_fx: [Option<acid_core::midi_fx::Setting>; 2],
     pub transpose: i32,
 }
 
@@ -315,6 +317,10 @@ pub const NOTE_SLOTS: usize = 8;
 
 /// The empty slot in [`Notes`]. `0xFF` is not a MIDI note, so it cannot be mistaken for one.
 const NO_NOTE: u8 = 0xFF;
+/// The low seven bits of a velocity slot carry the velocity.
+const VELOCITY_MASK: u8 = 0x7F;
+/// The top bit marks an accented live note (MIDI velocity at or above the accent threshold).
+const ACCENT_BIT: u8 = 0x80;
 
 /// The notes a device is holding, up to [`NOTE_SLOTS`], with a version that says whether anything moved.
 ///
@@ -323,6 +329,8 @@ const NO_NOTE: u8 = 0xFF;
 /// cursor is the oldest held note and a ninth press takes it — one ring instead of a second table of ages.
 pub struct Notes {
     slots: [AtomicU8; NOTE_SLOTS],
+    /// Paired with `slots` by index: velocity in the low seven bits, accent in the top bit.
+    velocities: [AtomicU8; NOTE_SLOTS],
     /// Where the next press lands. Free-running and masked on use, like [`NoteQueue`]'s indices.
     next: AtomicU32,
     /// Bumped once per real change. A reader that sees the same version as last block does no work at all.
@@ -333,28 +341,47 @@ impl Notes {
     pub fn new() -> Self {
         Self {
             slots: std::array::from_fn(|_| AtomicU8::new(NO_NOTE)),
+            velocities: std::array::from_fn(|_| AtomicU8::new(0)),
             next: AtomicU32::new(0),
             version: AtomicU32::new(0),
         }
     }
 
-    /// Hold `midi`. A note already held is not pressed twice — a keyboard's repeat is not a second voice.
+    /// Hold `midi` at the default keyboard velocity, without an accent.
     pub fn press(&self, midi: u8) {
+        self.press_packed(midi, acid_core::pattern::DEFAULT_VELOCITY);
+    }
+
+    /// Hold `midi` at `velocity`; MIDI's accent threshold marks the stored note as accented.
+    pub fn press_with_velocity(&self, midi: u8, velocity: u8) {
+        let velocity = velocity.min(127);
+        let accent = if velocity >= acid_core::midi_fx::ACCENT_VELOCITY_THRESHOLD {
+            ACCENT_BIT
+        } else {
+            0
+        };
+        self.press_packed(midi, velocity | accent);
+    }
+
+    fn press_packed(&self, midi: u8, packed: u8) {
         if midi == NO_NOTE || self.iter().any(|held| held == midi) {
             return;
         }
         let cursor = self.next.load(Ordering::Relaxed);
-        self.slots[Self::index(cursor)].store(midi, Ordering::Relaxed);
+        let index = Self::index(cursor);
+        self.slots[index].store(midi, Ordering::Relaxed);
+        self.velocities[index].store(packed, Ordering::Relaxed);
         self.next.store(cursor.wrapping_add(1), Ordering::Relaxed);
-        // `Release` pairs with the reader's `Acquire`: the slot is written before the version that announces it.
+        // `Release` pairs with the reader's `Acquire`: the slots are written before the version that announces them.
         self.version.fetch_add(1, Ordering::Release);
     }
 
     /// Let `midi` go. A note that was never held changes nothing, so a stray note-off cannot wake the audio thread.
     pub fn release(&self, midi: u8) {
-        for slot in &self.slots {
-            if slot.load(Ordering::Relaxed) == midi {
-                slot.store(NO_NOTE, Ordering::Relaxed);
+        for index in 0..NOTE_SLOTS {
+            if self.slots[index].load(Ordering::Relaxed) == midi {
+                self.slots[index].store(NO_NOTE, Ordering::Relaxed);
+                self.velocities[index].store(0, Ordering::Relaxed);
                 self.version.fetch_add(1, Ordering::Release);
                 return;
             }
@@ -364,10 +391,11 @@ impl Notes {
     /// Let everything go: a window that lost the focus will never deliver its releases.
     pub fn release_all(&self) {
         let mut changed = false;
-        for slot in &self.slots {
-            if slot.swap(NO_NOTE, Ordering::Relaxed) != NO_NOTE {
+        for index in 0..NOTE_SLOTS {
+            if self.slots[index].swap(NO_NOTE, Ordering::Relaxed) != NO_NOTE {
                 changed = true;
             }
+            self.velocities[index].store(0, Ordering::Relaxed);
         }
         if changed {
             self.version.fetch_add(1, Ordering::Release);
@@ -376,11 +404,17 @@ impl Notes {
 
     /// The note to play on a machine that plays one at a time: the newest that is still held.
     pub fn last(&self) -> Option<u8> {
+        self.last_with_velocity().map(|(note, _)| note)
+    }
+
+    /// The newest held note together with its velocity.
+    pub fn last_with_velocity(&self) -> Option<(u8, u8)> {
         let cursor = self.next.load(Ordering::Acquire);
         for step in 1..=NOTE_SLOTS as u32 {
-            let value = self.slots[Self::index(cursor.wrapping_sub(step))].load(Ordering::Relaxed);
+            let index = Self::index(cursor.wrapping_sub(step));
+            let value = self.slots[index].load(Ordering::Relaxed);
             if value != NO_NOTE {
-                return Some(value);
+                return Some((value, self.velocity_at(index)));
             }
         }
         None
@@ -388,11 +422,36 @@ impl Notes {
 
     /// Every held note, oldest first.
     pub fn iter(&self) -> impl Iterator<Item = u8> + '_ {
+        self.iter_with_velocity().map(|(note, _)| note)
+    }
+
+    /// Every held note with its velocity, oldest first.
+    pub fn iter_with_velocity(&self) -> impl Iterator<Item = (u8, u8)> + '_ {
         let cursor = self.next.load(Ordering::Acquire);
         (0..NOTE_SLOTS as u32).filter_map(move |step| {
-            let value = self.slots[Self::index(cursor.wrapping_add(step))].load(Ordering::Relaxed);
-            (value != NO_NOTE).then_some(value)
+            let index = Self::index(cursor.wrapping_add(step));
+            let value = self.slots[index].load(Ordering::Relaxed);
+            (value != NO_NOTE).then(|| (value, self.velocity_at(index)))
         })
+    }
+
+    /// `midi`'s velocity while held, or `None` when it is not.
+    pub fn velocity(&self, midi: u8) -> Option<u8> {
+        self.slot_of(midi).map(|index| self.velocity_at(index))
+    }
+
+    /// Whether `midi` is held with an accent, `false` when it is not held.
+    pub fn accent(&self, midi: u8) -> bool {
+        self.slot_of(midi)
+            .is_some_and(|index| self.velocities[index].load(Ordering::Relaxed) & ACCENT_BIT != 0)
+    }
+
+    fn slot_of(&self, midi: u8) -> Option<usize> {
+        (0..NOTE_SLOTS).find(|index| self.slots[*index].load(Ordering::Relaxed) == midi)
+    }
+
+    fn velocity_at(&self, index: usize) -> u8 {
+        self.velocities[index].load(Ordering::Relaxed) & VELOCITY_MASK
     }
 
     /// Whether nothing is held. One `last` scan, so a caller need not allocate to ask.
@@ -740,6 +799,9 @@ impl SharedState {
             // The sampler's own: flat and zero on a machine of another kind, which is what its arms never read.
             lfos: std::array::from_fn(|index| self.lfo(index)),
             zone: self.zone(),
+            midi_fx: std::array::from_fn(|index| {
+                self.slots[index].kind().midi_setting(&self.slots[index])
+            }),
         }
     }
 
@@ -1034,6 +1096,39 @@ mod tests {
         notes.release(60);
         assert_eq!(notes.last(), None);
         assert_eq!(notes.iter().count(), 0, "a released slot is empty again");
+    }
+
+    #[test]
+    fn notes_keep_each_notes_velocity_and_release_only_its_own() {
+        let notes = Notes::new();
+        notes.press_with_velocity(60, 100);
+        notes.press_with_velocity(64, 30);
+        assert_eq!(notes.velocity(60), Some(100));
+        assert_eq!(notes.velocity(64), Some(30));
+        assert_eq!(notes.velocity(72), None);
+        assert_eq!(notes.last_with_velocity(), Some((64, 30)));
+        assert_eq!(
+            notes.iter_with_velocity().collect::<Vec<_>>(),
+            vec![(60, 100), (64, 30)]
+        );
+        assert!(notes.accent(60));
+        assert!(!notes.accent(64));
+
+        notes.release(64);
+        assert_eq!(
+            notes.velocity(60),
+            Some(100),
+            "the other note keeps its velocity"
+        );
+        assert_eq!(notes.velocity(64), None);
+        assert_eq!(
+            notes.iter_with_velocity().collect::<Vec<_>>(),
+            vec![(60, 100)]
+        );
+
+        notes.press(70);
+        assert_eq!(notes.velocity(70), Some(127));
+        assert!(!notes.accent(70), "a keyboard default is not an accent");
     }
 
     #[test]

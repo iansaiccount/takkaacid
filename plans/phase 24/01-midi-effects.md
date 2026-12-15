@@ -322,7 +322,7 @@ the design decisions are binding.
 - `audio/mixer.rs` builds no engine for MIDI kinds and treats a MIDI slot as transparent audio-wise; its `TRK` send has no
   effect while the other slot’s audio send/routing still works.
 
-- [ ] **Step 1: Write failing tests**:
+- [x] **Step 1: Write failing tests**:
   - `state::notes_keep_each_notes_velocity_and_release_only_its_own` plus `midi::message` velocity test.
   - `renderer` test: a pitched machine with active MIDI settings receives `midi_note_on/off` edges from live held notes and
     pattern events; inactive/audio slot path stays bit-exact; block-size independence of rendered MIDI-effect timing.
@@ -334,11 +334,11 @@ the design decisions are binding.
     or shift/roll open: the pattern receives the played note once, not generated children).
   - `muting_a_track_keeps_its_midi_effects_running_for_the_unmute` (device `MUTE` is audio-only; unmute rejoins the running
     delay/arp state).
-- [ ] **Step 2: Run** targeted tests → FAIL (`midi_fx` params/velocity/params fields missing).
-- [ ] **Step 3: Implement** per-note velocity, `Parameters.midi_fx`, renderer live-edge/flush wiring, mixer transparent
+- [x] **Step 2: Run** targeted tests → FAIL (`midi_fx` params/velocity/params fields missing).
+- [x] **Step 3: Implement** per-note velocity, `Parameters.midi_fx`, renderer live-edge/flush wiring, mixer transparent
   MIDI slots.
-- [ ] **Step 4: Re-run** `renderer`, `mixer`, `state_live`, `no_alloc` and existing tests → PASS.
-- [ ] **Step 5: Commit** — `feat(app): wire MIDI effects into the renderer and mixer`.
+- [x] **Step 4: Re-run** `renderer`, `mixer`, `state_live`, `no_alloc` and existing tests → PASS.
+- [x] **Step 5: Commit** — `feat(app): wire MIDI effects into the renderer and mixer`.
 
 ### Task 8: Persistence version 27
 
@@ -484,3 +484,24 @@ the design decisions are binding.
     is `on/off: "HOLD"`. Cost if wrong: the lit word for down/up is the opposite of what a reader might expect.
   - Ruling: `audio/mixer.rs` `build_engine` and `persist.rs` `sanitize_slot` gained minimal compile arms for MIDI kinds in
     this task (no audio engine / no field narrowing); Task 7 wires mixer transparency and Task 8 wires global/drum repair.
+
+- **Task 7: complete** — `Notes` gained paired per-note velocity/accent slots (`press_with_velocity`,
+  `iter_with_velocity`, `last_with_velocity`, `velocity`, `accent`); `Parameters.midi_fx` is built from the slot catalogue in
+  `SharedState::snapshot`; `AudioRenderer` pushes `set_midi_fx`, diffs live held notes into `midi_note_on/off` edges while a
+  chain is active, re-seeds on chain-shape changes/stop/resume, suspends edges while paused, and keeps the legacy path for
+  no-effect/audio slots; `Engine`/`Sampler`/`PolySampler` release legacy notes on inactive→active so the renderer can re-seed.
+  Tests: `state::notes_keep_each_notes_velocity_and_release_only_its_own`, `midi::message` per-note velocity,
+  `renderer::midi_effects_see_live_edges_and_pattern_events_and_are_block_size_independent`, mixer transparency and
+  mute-rejoin tests, `step_entry_and_recording_write_the_dry_note_while_a_chord_or_arp_plays`, and extended `no_alloc` with
+  MIDI chains on both a 303 and a sampler (count 0). Full workspace/clippy/fmt gates green.
+  Commit: `feat(app): wire MIDI effects into the renderer and mixer`.
+  - Ruling: the high bit of the velocity slot carries live-note accent; `press` uses default velocity 127 with no accent,
+    while `press_with_velocity` derives accent from the 100 threshold. Existing soft-velocity renderer test was updated to
+    `press_with_velocity`. Cost if wrong: a live note's accent is derived from velocity rather than the legacy global
+    `midi_accent` flag (which is still written for existing readers).
+  - Ruling: active→active MIDI-effect parameter changes keep held notes and phase, while kind/enable shape changes clear the
+    edge diff and re-seed held notes; pause suspends live edges and resume re-seeds; stop releases but lets stopped keys
+    re-seed immediately. Cost if wrong: changing a slot kind while holding a key re-triggers it through the new chain.
+  - Ruling: core `set_midi_fx` releases the legacy voice/keyboard notes on inactive→active so the renderer's seed does not
+    double-layer direct voices under the effect chain. Cost if wrong: a direct core caller activating MIDI effects while a
+    non-effect note is held loses that note until the next trigger.

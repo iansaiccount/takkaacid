@@ -489,3 +489,40 @@ fn a_twelve_step_bar_draws_twelve_keys() {
         panel.selected
     );
 }
+
+#[test]
+fn step_entry_and_recording_write_the_dry_note_while_a_chord_or_arp_plays() {
+    use acid_app::audio::renderer::AudioRenderer;
+    use acid_app::effects::EffectKind;
+
+    for kind in [EffectKind::Chord, EffectKind::Arpeggiator] {
+        let ctx = Context::default();
+        let shared = SharedState::new();
+        shared.set_pattern(Arc::new(Pattern::empty()));
+        shared.slots[0].set_kind(kind);
+        shared.slots[0].set_on(true);
+        let mut panel = PanelState {
+            selected: 0,
+            step_mode: true,
+            ..PanelState::default()
+        };
+        let mut renderer = AudioRenderer::new(48_000.0, 1, shared.clone(), 1_024);
+        let mut buf = vec![0.0f32; 1_024];
+        midi_note(&shared, 36, 100);
+        renderer.render_into(&mut buf);
+        run_on(&ctx, &mut panel, &shared, vec![]);
+
+        let pattern = shared.pattern();
+        let sounding: Vec<usize> = (0..pattern.len())
+            .filter(|index| pattern.steps[*index].on)
+            .collect();
+        assert_eq!(
+            sounding,
+            vec![0],
+            "{kind:?}: only the played note was written, not the generated children"
+        );
+        assert_eq!(pattern.steps[0].pitch, Pitch::C);
+        assert_eq!(pattern.steps[0].velocity, 100);
+        assert_eq!(panel.selected, 1, "step mode walked once");
+    }
+}

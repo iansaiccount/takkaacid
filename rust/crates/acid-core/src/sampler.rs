@@ -1274,6 +1274,7 @@ impl Sampler {
                 self.pattern.clear(&mut self.bridge);
             } else {
                 self.player.release();
+                self.player.machine.note_off_all();
                 self.player.midi = None;
                 self.player.remaining = 0;
                 self.player.prev_slide = false;
@@ -1599,6 +1600,7 @@ impl PolySampler {
                 self.pattern.clear(&mut self.bridge);
             } else {
                 self.player.release();
+                self.player.machine.note_off_all();
             }
         }
         self.bridge

@@ -265,12 +265,18 @@ impl Engine {
     /// pending repeats/ticks/latches.
     pub fn set_midi_fx(&mut self, slots: [Option<midi_fx::Setting>; 2]) {
         let new_active = slots[0].is_some() || slots[1].is_some();
-        if self.fx_active && !new_active {
+        let was_active = self.fx_active;
+        if was_active && !new_active {
             self.flush_midi_fx();
         }
         self.fx_slots = slots;
         self.fx.configure(slots, self.bpm(), self.sample_rate);
         self.fx_active = new_active;
+        if !was_active && new_active {
+            self.voice.note_off();
+            self.current_token = None;
+            self.pattern_token = None;
+        }
     }
 
     /// Play a MIDI note into the effect chain, or straight into the voice when no MIDI effect is active.
