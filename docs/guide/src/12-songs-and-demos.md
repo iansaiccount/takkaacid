@@ -106,8 +106,7 @@ a different name writes a new one — beside a taken one, `Studio (2)` — and a
 That name is remembered for this session and not across a restart, so after relaunching, a name already taken is stepped around
 rather than written over.
 
-A rack load brings the machines back as the file wrote them, and what a restart forgets a recall forgets too: every machine comes
-back unmuted, running forwards and in tune.
+A rack load brings the machines back as the file wrote them: every machine comes back unmuted, running forwards and in tune.
 
 ## One song, the whole rack
 
