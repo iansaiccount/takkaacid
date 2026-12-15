@@ -206,7 +206,11 @@ fn lfo_two_cannot_choose_lfo_two_rate() {
         .filter(|dest| dest.allowed_on(1))
         .collect();
     assert_eq!(on_lfo_two.len(), 7);
-    assert!(!on_lfo_two.contains(&Dest::Lfo2Rate));
+    assert!(
+        on_lfo_two
+            .iter()
+            .all(|dest| !matches!(dest, Dest::Lfo2Rate))
+    );
 
     // `next_on` walks the catalogue in ALL order and skips the destination LFO 2 cannot pick.
     assert_eq!(Dest::next_on(0, Dest::Pan), Dest::Resonance);
@@ -219,7 +223,10 @@ fn lfo_two_cannot_choose_lfo_two_rate() {
     let mut dest = Dest::Pitch;
     for _ in 0..7 {
         dest = Dest::next_on(1, dest);
-        assert_ne!(dest, Dest::Lfo2Rate, "LFO 2 never cycles onto LFO 2");
+        assert!(
+            !matches!(dest, Dest::Lfo2Rate),
+            "LFO 2 never cycles onto LFO 2"
+        );
     }
     assert_eq!(dest, Dest::Pitch, "seven steps close the cycle");
 }

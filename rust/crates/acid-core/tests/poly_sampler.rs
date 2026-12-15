@@ -531,3 +531,86 @@ fn a_poly_sampler_resume_re_arms_the_retrigger() {
         "the resumed PolySampler phase is not where the pause left it: {paused_at} -> {resumed}"
     );
 }
+
+#[test]
+fn new_destinations_and_lfo_two_rate_are_audible_on_a_chord() {
+    let tone = Tone {
+        cutoff: 0.35,
+        resonance: 0.4,
+        env_mod: 0.4,
+        decay: 0.4,
+        ..open_tone()
+    };
+    let render = |lfos: [Setting; 2]| {
+        let mut sampler = PolySampler::new(SR, Arc::new(two_zones(|hz| saw(hz, 2.0))));
+        sampler.set_bpm(150.0);
+        sampler.set_params(tone, lfos, 0);
+        sampler.set_pattern(pattern_with(&[
+            Note::new(Pitch::C, 3, 127, false, 0, 1),
+            Note::new(Pitch::E, 3, 127, false, 0, 1),
+            Note::new(Pitch::G, 3, 127, false, 0, 1),
+        ]));
+        sampler.start();
+        let mut buf = vec![0.0f32; STEP];
+        sampler.render(&mut buf);
+        buf
+    };
+    let max_diff = |a: &[f32], b: &[f32]| {
+        a.iter()
+            .zip(b)
+            .map(|(x, y)| (x - y).abs())
+            .fold(0.0f32, f32::max)
+    };
+    let flat_out = render([flat(), flat()]);
+    for dest in [Dest::Resonance, Dest::EnvMod, Dest::Decay] {
+        let moved = render([
+            Setting {
+                rate: 0.85,
+                shape: Shape::Sine,
+                dest,
+                depth: 1.0,
+                retrigger: 0,
+            },
+            flat(),
+        ]);
+        let diff = max_diff(&moved, &flat_out);
+        assert!(
+            diff > 1e-3,
+            "{dest:?} should change the chord, max diff {diff}"
+        );
+    }
+
+    // LFO 1 -> LFO 2 rate -> LFO 2 amp on the same chord: depth on LFO 1's route changes LFO 2's phase and level.
+    let lfo2_amp = Setting {
+        rate: 0.5,
+        shape: Shape::Sine,
+        dest: Dest::Amp,
+        depth: 1.0,
+        retrigger: 0,
+    };
+    let routed = render([
+        Setting {
+            rate: 0.85,
+            shape: Shape::Sine,
+            dest: Dest::Lfo2Rate,
+            depth: 1.0,
+            retrigger: 0,
+        },
+        lfo2_amp,
+    ]);
+    let unrouted = render([
+        Setting {
+            rate: 0.85,
+            shape: Shape::Sine,
+            dest: Dest::Lfo2Rate,
+            depth: 0.0,
+            retrigger: 0,
+        },
+        lfo2_amp,
+    ]);
+    let diff = max_diff(&routed, &unrouted);
+    assert!(
+        diff > 1e-3,
+        "LFO 1's LFO 2 rate route should move the chord, max diff {diff}"
+    );
+}

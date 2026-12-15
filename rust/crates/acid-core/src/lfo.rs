@@ -233,8 +233,10 @@ pub struct Lfo {
     sample_rate: f32,
     /// `0.0..1.0`, advanced by `step` per sample. Always wrapped, so a long run cannot lose precision to a big number.
     phase: f32,
-    /// Phase per sample.
+    /// Phase per sample, the ordinary no-modulation step.
     step: f32,
+    /// The clamped `RATE` knob position, kept so a rate offset can map it without re-stating the setting.
+    rate_knob: f32,
     shape: Shape,
     dest: Dest,
     /// The `DEPTH` knob, `0.0..=1.0`.
@@ -249,6 +251,7 @@ impl Lfo {
             sample_rate,
             phase: 0.0,
             step: 0.0,
+            rate_knob: 0.0,
             shape: Shape::ALL[0],
             dest: Dest::ALL[0],
             depth: 0.0,
@@ -259,7 +262,8 @@ impl Lfo {
     /// Point the LFO: the `RATE` knob position, a shape, one destination, and the `DEPTH` knob position.
     /// Re-stating a setting does not move the phase — a dial turn is heard at once, as the drum face's filter is.
     pub fn set(&mut self, rate_knob: f32, shape: Shape, dest: Dest, depth: f32) {
-        self.step = crate::param::lfo_rate_hz(rate_knob) / self.sample_rate;
+        self.rate_knob = rate_knob.clamp(0.0, 1.0);
+        self.step = crate::param::lfo_rate_hz(self.rate_knob) / self.sample_rate;
         self.shape = shape;
         self.dest = dest;
         self.depth = depth.clamp(0.0, 1.0);
@@ -276,7 +280,7 @@ impl Lfo {
     }
 
     /// One value per sample in `-1.0..=1.0`, unscaled: the caller multiplies by [`Lfo::amount`], because pitch is applied
-    /// before the filter and amp after it, and one of the four destinations is the mixer's rather than the machine's.
+    /// before the filter and amp after it, and the mixer's pan is not the machine's.
     pub fn advance(&mut self, out: &mut [f32]) {
         for slot in out.iter_mut() {
             *slot = self.tick();
@@ -286,9 +290,22 @@ impl Lfo {
     /// One sample of the LFO: the value at the current phase, then the phase moves on. The per-sample entry a machine uses
     /// when its voices are summed sample by sample.
     pub fn tick(&mut self) -> f32 {
+        self.tick_with_rate_offset(0.0)
+    }
+
+    /// One sample of the LFO with a knob-travel offset on its `RATE` knob: a zero offset is [`Lfo::tick`] exactly, and a
+    /// non-zero offset maps `lfo_rate_hz((rate_knob + offset).clamp(0.0, 1.0))` for this sample's phase step without
+    /// moving or resetting the accumulated phase.
+    pub fn tick_with_rate_offset(&mut self, offset: f32) -> f32 {
         let value = self.shape.at(self.phase);
         self.value = value;
-        self.phase += self.step;
+        let step = if offset == 0.0 {
+            self.step
+        } else {
+            let knob = (self.rate_knob + offset).clamp(0.0, 1.0);
+            crate::param::lfo_rate_hz(knob) / self.sample_rate
+        };
+        self.phase += step;
         if self.phase >= 1.0 {
             self.phase -= 1.0;
         }
@@ -352,5 +369,58 @@ mod tests {
         assert_eq!(clamp_retrigger(RETRIGGER_MAX), RETRIGGER_MAX);
         assert_eq!(clamp_retrigger(200), RETRIGGER_MAX);
         assert_eq!(retrigger_position(200), 1.0);
+    }
+
+    #[test]
+    fn a_rate_offset_moves_the_phase_without_resetting_it() {
+        let sr = 48_000.0;
+        // A zero offset is the ordinary tick, sample for sample.
+        let mut plain = Lfo::new(sr);
+        let mut zero = Lfo::new(sr);
+        plain.set(0.5, Shape::Sine, Dest::Amp, 1.0);
+        zero.set(0.5, Shape::Sine, Dest::Amp, 1.0);
+        for _ in 0..1_000 {
+            assert_eq!(
+                plain.tick().to_bits(),
+                zero.tick_with_rate_offset(0.0).to_bits()
+            );
+        }
+
+        // Positive and negative offsets change the phase speed by the mapped rate, without wrapping or resetting.
+        let advance = |offset: f32| {
+            let mut lfo = Lfo::new(sr);
+            lfo.set(0.5, Shape::Sine, Dest::Amp, 1.0);
+            for _ in 0..200 {
+                lfo.tick();
+            }
+            let before = lfo.phase;
+            let value = lfo.tick_with_rate_offset(offset);
+            assert_eq!(value, Shape::Sine.at(before));
+            (lfo.phase - before).rem_euclid(1.0)
+        };
+        let up = advance(0.5);
+        let still = advance(0.0);
+        let down = advance(-0.5);
+        assert!(
+            up > still && still > down,
+            "up {up}, still {still}, down {down}"
+        );
+        assert!((up - crate::param::lfo_rate_hz(1.0) / sr).abs() < 1e-6);
+        assert!((down - crate::param::lfo_rate_hz(0.0) / sr).abs() < 1e-6);
+
+        // A long-running LFO keeps its accumulated phase through a non-zero offset.
+        let mut lfo = Lfo::new(sr);
+        lfo.set(0.5, Shape::Sine, Dest::Amp, 1.0);
+        for _ in 0..1_000 {
+            lfo.tick();
+        }
+        let before = lfo.phase;
+        assert!(before > 0.01, "the phase accumulated {before}");
+        lfo.tick_with_rate_offset(0.5);
+        assert!(
+            lfo.phase > before,
+            "a rate change must not reset the phase: {before} -> {}",
+            lfo.phase
+        );
     }
 }

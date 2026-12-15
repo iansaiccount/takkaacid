@@ -182,3 +182,14 @@ clock steps and are unaffected by rate modulation. `RATE` at either end clamps t
   base seconds; all RED→GREEN. Ruling: zero-offset resonance/decay restoration is guarded by `*_mod_active` rather than
   recomputing the mapping every sample — keeps 303/drum audio path free of extra `powf`; cost if wrong: only an unobserved
   modulation state edge, covered by the zero-bit-identity and return-to-zero tests. Workspace test/clippy/fmt green.
+- **Task 3 complete** — `Lfo` keeps clamped `rate_knob` and gains `tick_with_rate_offset`; zero offset calls the old tick
+  arithmetic exactly. `SamplerMachine` gets the private `Modulation { pitch, cutoff, amp, resonance, env_mod, decay }` and
+  renders in the planned order: tick LFO 1, derive LFO 2 rate offset only when LFO 1's dest is `Lfo2Rate`, tick LFO 2 with it,
+  compute modulation (both LFOs; `Lfo2Rate` adds no voice modulation and LFO 2 self-route is inert), apply all offsets to active
+  voices, sum, then apply amp. Tests: unit `a_rate_offset_moves_the_phase_without_resetting_it`; sampler
+  `an_lfo_on_resonance_sweeps_the_filter_peak`, `an_lfo_on_env_mod_sweeps_the_filter_envelope` (incl. zero-depth bit-exact),
+  `an_lfo_on_decay_swings_the_env_tail`, `lfo_one_moves_lfo_two_rate`; poly
+  `new_destinations_and_lfo_two_rate_are_audible_on_a_chord`; `no_alloc` sampler window re-routed to `Lfo2Rate` +
+  `Resonance` and green. Ruling: resonance test uses cutoff 0.65 and decay test uses the full 2 s base decay so the peak/tail
+  movement is measurable before the sustain plateau; cost if wrong: test sensitivity to tone choice, not behaviour.
+  Workspace test/clippy/fmt green.

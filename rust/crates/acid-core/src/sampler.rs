@@ -331,6 +331,22 @@ pub struct SamplerMachine {
     settings: Settings,
 }
 
+/// One sample of LFO routing, in the units the voices and the mixer take.
+#[derive(Copy, Clone, Debug, Default)]
+struct Modulation {
+    /// Pitch multiplier, `2^(semitones / 12)`.
+    pitch: f32,
+    /// Cutoff offset in octaves.
+    cutoff: f32,
+    /// Amp gain offset around unity.
+    amp: f32,
+    /// Resonance knob-travel offset.
+    resonance: f32,
+    /// Envelope-amount knob-travel offset.
+    env_mod: f32,
+    /// Decay knob-travel offset.
+    decay: f32,
+}
 impl SamplerMachine {
     pub fn new(sample_rate: f32, patch: Arc<Patch>) -> Self {
         let settings = Settings {
@@ -630,27 +646,28 @@ impl SamplerMachine {
             .max_by_key(|index| self.ages[*index])
     }
 
-    /// The `PITCH` and `CUTOFF` destinations, per sample, in each voice's own unit.
-    fn modulation(&self, values: [f32; 2]) -> (f32, f32, f32) {
+    /// Both LFOs' destinations, per sample, in each voice's own unit.
+    fn modulation(&self, values: [f32; 2]) -> Modulation {
         let mut pitch_semitones = 0.0;
-        let mut cutoff_octaves = 0.0;
-        let mut amp = 0.0;
+        let mut modulation = Modulation::default();
         for (lfo, value) in self.lfos.iter().zip(values) {
             let depth = value * lfo.amount();
             // Written out in full: a new destination must fail to compile here rather than silently do nothing.
             match lfo.dest() {
                 Dest::Pitch => pitch_semitones += depth,
-                Dest::Cutoff => cutoff_octaves += depth,
-                Dest::Amp => amp += depth,
+                Dest::Cutoff => modulation.cutoff += depth,
+                Dest::Amp => modulation.amp += depth,
                 // The mixer's, not the machine's: `render_slot`'s pan stage is where this lands.
                 Dest::Pan => {}
-                Dest::Resonance => {}
-                Dest::EnvMod => {}
-                Dest::Decay => {}
+                Dest::Resonance => modulation.resonance += depth,
+                Dest::EnvMod => modulation.env_mod += depth,
+                Dest::Decay => modulation.decay += depth,
+                // LFO 1's route is consumed before LFO 2 ticks; any other holder of it is ignored defensively.
                 Dest::Lfo2Rate => {}
             }
         }
-        (2f32.powf(pitch_semitones / 12.0), cutoff_octaves, amp)
+        modulation.pitch = 2f32.powf(pitch_semitones / 12.0);
+        modulation
     }
 
     /// The pan an `PAN`-routed LFO asks for, `-1.0..=1.0`, for the rack to apply where it applies a strip's pan.
@@ -680,24 +697,36 @@ impl SamplerMachine {
     pub fn render(&mut self, out: &mut [f32]) {
         out.fill(0.0);
         for slot in out.iter_mut() {
-            let mut values = [0.0f32; LFOS];
-            for (slot, lfo) in values.iter_mut().zip(self.lfos.iter_mut()) {
-                *slot = lfo.tick();
-            }
-            let (pitch, cutoff, amp) = self.modulation(values);
+            // LFO 1 ticks first; if it is routed at LFO 2's rate, its current value offsets LFO 2 for this very sample.
+            let lfo1_value = self.lfos[0].tick();
+            let lfo2_rate_offset = match self.lfos[0].dest() {
+                Dest::Lfo2Rate => lfo1_value * self.lfos[0].amount(),
+                Dest::Pitch
+                | Dest::Cutoff
+                | Dest::Amp
+                | Dest::Pan
+                | Dest::Resonance
+                | Dest::EnvMod
+                | Dest::Decay => 0.0,
+            };
+            let lfo2_value = self.lfos[1].tick_with_rate_offset(lfo2_rate_offset);
+            let modulation = self.modulation([lfo1_value, lfo2_value]);
             let mut sum = 0.0;
             for voice in &mut self.voices {
                 if !voice.is_active() {
                     continue;
                 }
-                // Pitch and cutoff are the voice's, so they are set on every voice before its sample is rendered. An LFO no
-                // voice is routed at leaves both at their rest value, which is a bit-exact no-op.
-                voice.set_pitch_mod(pitch);
-                voice.set_cutoff_mod_octaves(cutoff);
+                // Pitch, cutoff and the three voice-knob offsets are set on every voice before its sample is rendered. An
+                // LFO no voice is routed at leaves every one at its rest value, which is a bit-exact no-op.
+                voice.set_pitch_mod(modulation.pitch);
+                voice.set_cutoff_mod_octaves(modulation.cutoff);
+                voice.set_resonance_mod(modulation.resonance);
+                voice.set_env_mod_mod(modulation.env_mod);
+                voice.set_decay_mod(modulation.decay);
                 sum += voice.tick();
             }
             // `Amp` swings around unity, so a tremolo at full depth dips to half rather than cutting the note.
-            *slot = sum * (1.0 + amp);
+            *slot = sum * (1.0 + modulation.amp);
         }
     }
 }

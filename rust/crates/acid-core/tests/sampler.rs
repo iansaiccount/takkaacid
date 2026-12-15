@@ -11,7 +11,8 @@ use acid_core::lfo::{Dest, Setting, Shape};
 use acid_core::pattern::{Pattern, Step};
 use acid_core::pitch::{Pitch, midi_to_hz};
 use acid_core::sampler::{
-    Loop, Patch, Region, Sampler, Tone, VOICES, Zone, lay_out, lay_out_with_overrides, pitch_slots,
+    Loop, Patch, Region, Sampler, SamplerMachine, Tone, VOICES, Zone, lay_out,
+    lay_out_with_overrides, pitch_slots,
 };
 use acid_core::voice::DEFAULT_CUTOFF_KNOB;
 
@@ -543,6 +544,213 @@ fn an_lfo_on_the_pan_is_the_mixers_and_changes_nothing_here() {
         flat_out.iter().map(|s| s.to_bits()).collect::<Vec<_>>(),
         "a pan LFO is the mixer's, so the machine's own samples do not move"
     );
+}
+
+#[test]
+fn an_lfo_on_resonance_sweeps_the_filter_peak() {
+    let tone = Tone {
+        cutoff: 0.65,
+        resonance: 0.35,
+        env_mod: 0.0,
+        ..open_tone()
+    };
+    let window = 1_200;
+    let measure = |lfos: [Setting; 2]| {
+        let mut sampler = Sampler::new(SR, Arc::new(two_zones(|hz| saw(hz, 2.0))));
+        sampler.set_params(tone, lfos, 0);
+        sampler.note_on(C3, 1.0);
+        let mut buf = vec![0.0f32; 24_000];
+        sampler.render(&mut buf);
+        swing(&buf, window, brightness)
+    };
+    let moving = measure([
+        Setting {
+            rate: 0.85,
+            shape: Shape::Sine,
+            dest: Dest::Resonance,
+            depth: 1.0,
+            retrigger: 0,
+        },
+        flat(),
+    ]);
+    let still = measure([flat(), flat()]);
+    assert!(
+        moving > 1.3,
+        "an LFO on resonance should swing the filter peak, measured {moving}"
+    );
+    assert!(
+        still < 1.3,
+        "with both LFOs flat the resonance should hold, measured {still}"
+    );
+}
+
+#[test]
+fn an_lfo_on_env_mod_sweeps_the_filter_envelope() {
+    let tone = Tone {
+        cutoff: 0.25,
+        resonance: 0.0,
+        env_mod: 0.5,
+        ..open_tone()
+    };
+    let render = |lfos: [Setting; 2]| {
+        let mut sampler = Sampler::new(SR, Arc::new(two_zones(|hz| saw(hz, 2.0))));
+        sampler.set_params(tone, lfos, 0);
+        sampler.note_on(C3, 1.0);
+        let mut buf = vec![0.0f32; 24_000];
+        sampler.render(&mut buf);
+        buf
+    };
+    let moving = render([
+        Setting {
+            rate: 0.85,
+            shape: Shape::Sine,
+            dest: Dest::EnvMod,
+            depth: 1.0,
+            retrigger: 0,
+        },
+        flat(),
+    ]);
+    let still = render([flat(), flat()]);
+    let swing_of = |buf: &[f32]| swing(buf, 1_200, brightness);
+    assert!(
+        swing_of(&moving) > 1.2,
+        "an LFO on env-mod should swing the filter envelope, measured {}",
+        swing_of(&moving)
+    );
+    assert!(
+        swing_of(&still) < 1.3,
+        "with both LFOs flat the envelope brightness should hold, measured {}",
+        swing_of(&still)
+    );
+
+    // Zero depth on a new destination is exactly the flat machine.
+    let zero_depth = render([
+        Setting {
+            rate: 0.85,
+            shape: Shape::Sine,
+            dest: Dest::EnvMod,
+            depth: 0.0,
+            retrigger: 0,
+        },
+        flat(),
+    ]);
+    assert_eq!(moving.len(), zero_depth.len(), "same render length");
+    assert_eq!(
+        still.iter().map(|s| s.to_bits()).collect::<Vec<_>>(),
+        zero_depth.iter().map(|s| s.to_bits()).collect::<Vec<_>>(),
+        "zero depth on EnvMod must be bit-exact with flat LFOs"
+    );
+}
+
+#[test]
+fn an_lfo_on_decay_swings_the_env_tail() {
+    let tone = Tone {
+        decay: 1.0,
+        ..open_tone()
+    };
+    let window = 1_200;
+    let measure = |lfos: [Setting; 2]| {
+        let mut sampler = sampler();
+        sampler.set_params(tone, lfos, 0);
+        sampler.note_on(C3, 1.0);
+        let mut buf = vec![0.0f32; 24_000];
+        sampler.render(&mut buf);
+        swing(&buf[12_000..], window, rms)
+    };
+    let moving = measure([
+        Setting {
+            rate: 0.85,
+            shape: Shape::Sine,
+            dest: Dest::Decay,
+            depth: 1.0,
+            retrigger: 0,
+        },
+        flat(),
+    ]);
+    let still = measure([flat(), flat()]);
+    assert!(
+        moving > 1.25,
+        "an LFO on decay should swing the held note's tail, measured {moving}"
+    );
+    assert!(
+        still < 1.2,
+        "with both LFOs flat the tail should settle, measured {still}"
+    );
+}
+
+#[test]
+fn lfo_one_moves_lfo_two_rate() {
+    let tone = open_tone();
+    let lfo_two = Setting {
+        rate: 0.5,
+        shape: Shape::Saw,
+        dest: Dest::Pan,
+        depth: 1.0,
+        retrigger: 0,
+    };
+    // Count LFO 2's upward pan crossings with LFO 1 either not routed or routed at full depth into LFO 2's rate.
+    let cycles = |lfo1_depth: f32| {
+        let mut machine = SamplerMachine::new(SR, Arc::new(two_zones(|hz| sine(hz, 2.0))));
+        machine.set_params(
+            tone,
+            [
+                Setting {
+                    rate: 0.85,
+                    shape: Shape::Sine,
+                    dest: Dest::Lfo2Rate,
+                    depth: lfo1_depth,
+                    retrigger: 0,
+                },
+                lfo_two,
+            ],
+            0,
+        );
+        machine.note_on(C3, 1.0);
+        let mut prev = machine.pan();
+        let mut cycles = 0usize;
+        let mut out = [0.0f32; 1];
+        for _ in 0..24_000 {
+            machine.render(&mut out);
+            let pan = machine.pan();
+            if prev < 0.0 && pan >= 0.0 {
+                cycles += 1;
+            }
+            prev = pan;
+        }
+        cycles
+    };
+    let free = cycles(0.0);
+    let moved = cycles(1.0);
+    assert!(
+        moved > free,
+        "LFO 1 on LFO 2 rate should speed LFO 2's pan saw: {free} -> {moved} crossings"
+    );
+
+    // LFO 2 pointed at its own rate does nothing at all: neither its own rate nor the machine's output moves.
+    let render = |lfo2: Setting| {
+        let mut machine = SamplerMachine::new(SR, Arc::new(two_zones(|hz| sine(hz, 2.0))));
+        machine.set_params(tone, [flat(), lfo2], 0);
+        machine.note_on(C3, 1.0);
+        let mut buf = vec![0.0f32; 4_800];
+        machine.render(&mut buf);
+        (buf, machine.pan())
+    };
+    let ignored = Setting {
+        rate: 1.0,
+        shape: Shape::Saw,
+        dest: Dest::Lfo2Rate,
+        depth: 1.0,
+        retrigger: 0,
+    };
+    let (with_ignored, ignored_pan) = render(ignored);
+    let (flat_out, flat_pan) = render(flat());
+    assert_eq!(
+        with_ignored.iter().map(|s| s.to_bits()).collect::<Vec<_>>(),
+        flat_out.iter().map(|s| s.to_bits()).collect::<Vec<_>>(),
+        "LFO 2 set to Lfo2Rate must not modulate the machine"
+    );
+    assert_eq!(ignored_pan, flat_pan, "nor produce pan");
+    assert_eq!(ignored_pan, 0.0, "and there is no pan at all");
 }
 
 #[test]
