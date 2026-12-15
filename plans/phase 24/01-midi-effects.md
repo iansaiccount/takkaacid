@@ -200,7 +200,7 @@ the design decisions are binding.
 - Exact semantics from the spec: chord intervals/spread/strum/UP-DOWN; arp first tick on empty→non-empty, free-running
   phase, OCTAVES 1..=4, `DOWN` exact reverse, gate non-overlapping, HOLD latch; bypass/kind/stop/pause flush.
 
-- [ ] **Step 1: Write the failing processor tests**:
+- [x] **Step 1: Write the failing processor tests**:
   - `chord_types_emit_their_documented_intervals_and_drop_duplicate_and_out_of_range_pitches`
   - `chord_spread_places_open_and_wide_voices`
   - `chord_strum_offsets_starts_and_note_off_covers_every_child`
@@ -210,10 +210,10 @@ the design decisions are binding.
   - `chord_then_arp_in_two_slots_emits_a_sequence`
   - `bypass_passes_dry_notes_and_overflow_drops_without_growing`
   - `a_live_note_that_arrives_while_arp_runs_joins_without_retriggering`
-- [ ] **Step 2: Run** `cargo test -p acid-core --test midi_fx` → FAIL (chord/arp not implemented).
-- [ ] **Step 3: Implement** the CHORD and ARPEGGIATOR processors and slot chaining in `TrackFx`.
-- [ ] **Step 4: Re-run** → PASS; verify no allocation in processor paths (no `Vec`/boxed collections).
-- [ ] **Step 5: Commit** — `feat(core): add chord and arpeggiator MIDI effects`.
+- [x] **Step 2: Run** `cargo test -p acid-core --test midi_fx` → FAIL (chord/arp not implemented).
+- [x] **Step 3: Implement** the CHORD and ARPEGGIATOR processors and slot chaining in `TrackFx`.
+- [x] **Step 4: Re-run** → PASS; verify no allocation in processor paths (no `Vec`/boxed collections).
+- [x] **Step 5: Commit** — `feat(core): add chord and arpeggiator MIDI effects`.
 
 ### Task 4: 303 engine note pipeline
 
@@ -428,3 +428,14 @@ the design decisions are binding.
     exact count/limit to the builder. Cost if wrong: an echo tail longer than 16 repeats or a threshold different from
     the app's MIDI accent mapping.
   - Ruling: `EventBuffer`/`TrackFx` implement `Default` (clippy `new_without_default`); no behaviour cost.
+
+- **Task 3: complete** — added the nine named processor tests in `acid-core/tests/midi_fx.rs` (chord intervals/spread/strum,
+  arp order/octaves/phase/gate/hold, chord→arp chain, bypass, overflow caps, live-note join). All 15 `midi_fx` tests pass;
+  full gates green. Deviation: because the chord/arp processor state machine was implemented with the shared scheduler in
+  Task 2 (ledgered there), Task 3's tests passed on first run rather than failing; no new production code was needed.
+  Commit: `feat(core): add chord and arpeggiator MIDI effects`.
+  - Ruling: chord children with a known `length` end at `child_start + length` (duration preserved through strum), while
+    an explicit `source_off` cancels pending strummed starts and releases sounding children; arp skips generated octave
+    pitches above MIDI 127 rather than clamping them — the spec's "preserving each note's own duration" and "note-off
+    covers all generated notes" left the pattern-vs-live split to the builder. Cost if wrong: strummed pattern chords
+    hold per-note durations rather than all ending at the cell boundary, and extreme arp octaves can drop notes.

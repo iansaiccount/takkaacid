@@ -1,5 +1,7 @@
 use acid_core::delay::Division;
-use acid_core::midi_fx::{EventBuffer, NoteEvent, Setting, TrackFx};
+use acid_core::midi_fx::{
+    ChordSpread, ChordType, EventBuffer, MAX_EVENT_BUFFER, NoteEvent, Setting, TrackFx,
+};
 
 struct Run {
     fx: TrackFx,
@@ -24,6 +26,15 @@ impl Run {
         }
         self.now += n;
         events
+    }
+
+    /// Process `n` samples and return events with absolute offsets since the run started.
+    fn block_abs(&mut self, n: u32) -> Vec<(u32, NoteEvent)> {
+        let start = self.now;
+        self.block(n)
+            .into_iter()
+            .map(|(at, event)| (start + at, event))
+            .collect()
     }
 
     /// Process `total` samples in chunks of `chunk`, collecting absolute event times.
@@ -240,4 +251,327 @@ fn processing_in_different_block_sizes_lands_events_on_the_same_samples() {
         "an echo still lands after the dry note"
     );
     assert!(tiny.iter().any(|(_, event)| !event.on && event.token == 1));
+}
+
+#[test]
+fn chord_types_emit_their_documented_intervals_and_drop_duplicate_and_out_of_range_pitches() {
+    let cases: [(ChordType, &[u8]); 6] = [
+        (ChordType::Fifth, &[60, 67]),
+        (ChordType::Major, &[60, 64, 67]),
+        (ChordType::Minor, &[60, 63, 67]),
+        (ChordType::Suspended, &[60, 65, 67]),
+        (ChordType::Seventh, &[60, 64, 67, 70]),
+        (ChordType::MinorSeventh, &[60, 63, 67, 70]),
+    ];
+    for (chord, expected) in cases {
+        let setting = Setting::chord(chord, ChordSpread::Close, 0.0, false);
+        let mut run = Run::new([Some(setting), None], 120.0, 48_000.0);
+        run.fx.source_on(1, 60, 100, true, None);
+        let events = run.block(10);
+        let ons: Vec<u8> = events
+            .iter()
+            .filter(|(_, e)| e.on)
+            .map(|(_, e)| e.note)
+            .collect();
+        assert_eq!(ons, expected, "{chord:?}");
+        assert!(events.iter().all(|(at, _)| *at == 0));
+        assert!(
+            events
+                .iter()
+                .all(|(_, e)| e.velocity == 100 && e.accent && e.token != 1)
+        );
+        let tokens: Vec<u32> = events.iter().map(|(_, e)| e.token).collect();
+        for i in 0..tokens.len() {
+            for j in i + 1..tokens.len() {
+                assert_ne!(tokens[i], tokens[j]);
+            }
+        }
+    }
+    let setting = Setting::chord(ChordType::Seventh, ChordSpread::Close, 0.0, false);
+    let mut run = Run::new([Some(setting), None], 120.0, 48_000.0);
+    run.fx.source_on(1, 120, 100, false, None);
+    let ons: Vec<u8> = run
+        .block(10)
+        .iter()
+        .filter(|(_, e)| e.on)
+        .map(|(_, e)| e.note)
+        .collect();
+    assert_eq!(ons, vec![120, 124, 127]);
+}
+
+#[test]
+fn chord_spread_places_open_and_wide_voices() {
+    let cases = [
+        (ChordType::Major, ChordSpread::Close, vec![60, 64, 67]),
+        (ChordType::Major, ChordSpread::Open, vec![60, 64, 79]),
+        (ChordType::Major, ChordSpread::Wide, vec![60, 76, 79]),
+        (ChordType::Fifth, ChordSpread::Open, vec![60, 79]),
+        (ChordType::Fifth, ChordSpread::Wide, vec![60, 79]),
+    ];
+    for (chord, spread, expected) in cases {
+        let setting = Setting::chord(chord, spread, 0.0, false);
+        let mut run = Run::new([Some(setting), None], 120.0, 48_000.0);
+        run.fx.source_on(1, 60, 100, false, None);
+        let ons: Vec<u8> = run
+            .block(10)
+            .iter()
+            .filter(|(_, e)| e.on)
+            .map(|(_, e)| e.note)
+            .collect();
+        assert_eq!(ons, expected, "{chord:?} {spread:?}");
+    }
+}
+
+#[test]
+fn chord_strum_offsets_starts_and_note_off_covers_every_child() {
+    let setting = Setting::chord(ChordType::Major, ChordSpread::Close, 10.0, false);
+    let mut run = Run::new([Some(setting), None], 120.0, 48_000.0);
+    run.fx.source_on(1, 60, 100, false, Some(300));
+    let events = run.block(2000);
+    let ons: Vec<(u32, u8)> = events
+        .iter()
+        .filter(|(_, e)| e.on)
+        .map(|(at, e)| (*at, e.note))
+        .collect();
+    assert_eq!(ons, vec![(0, 60), (480, 64), (960, 67)]);
+    let offs: Vec<(u32, u8)> = events
+        .iter()
+        .filter(|(_, e)| !e.on)
+        .map(|(at, e)| (*at, e.note))
+        .collect();
+    assert_eq!(offs, vec![(300, 60), (780, 64), (1260, 67)]);
+
+    let setting = Setting::chord(ChordType::Major, ChordSpread::Close, 10.0, true);
+    let mut run = Run::new([Some(setting), None], 120.0, 48_000.0);
+    run.fx.source_on(1, 60, 100, false, Some(300));
+    let ons: Vec<(u32, u8)> = run
+        .block(2000)
+        .iter()
+        .filter(|(_, e)| e.on)
+        .map(|(at, e)| (*at, e.note))
+        .collect();
+    assert_eq!(ons, vec![(0, 67), (480, 64), (960, 60)]);
+
+    let setting = Setting::chord(ChordType::Major, ChordSpread::Close, 100.0, false);
+    let mut run = Run::new([Some(setting), None], 120.0, 48_000.0);
+    run.fx.source_on(1, 60, 100, false, None);
+    let first = run.block(1000);
+    let root_token = first
+        .iter()
+        .find(|(_, e)| e.on)
+        .expect("root started")
+        .1
+        .token;
+    assert_eq!(first.iter().filter(|(_, e)| e.on).count(), 1);
+    run.fx.source_off(1);
+    let released = run.block(1000);
+    assert!(
+        released
+            .iter()
+            .any(|(at, e)| *at == 0 && !e.on && e.token == root_token)
+    );
+    let later = run.block(30_000);
+    assert!(
+        !later.iter().any(|(_, e)| e.on),
+        "pending strummed starts were cancelled: {later:?}"
+    );
+}
+
+#[test]
+fn arp_walks_up_across_octaves_and_down_reverses_the_whole_list() {
+    fn render(down: bool) -> Vec<(u32, u8)> {
+        let setting = Setting::arpeggiator(Division::Sixteenth, 0.5, 2, down, false);
+        let mut run = Run::new([Some(setting), None], 120.0, 48_000.0);
+        run.fx.source_on(1, 60, 100, true, None);
+        run.fx.source_on(2, 64, 90, false, None);
+        run.block(30_000)
+            .iter()
+            .filter(|(_, e)| e.on)
+            .map(|(at, e)| (*at, e.note))
+            .collect()
+    }
+    assert_eq!(
+        render(false),
+        vec![
+            (0, 60),
+            (6000, 64),
+            (12_000, 72),
+            (18_000, 76),
+            (24_000, 60)
+        ]
+    );
+    assert_eq!(
+        render(true),
+        vec![
+            (0, 76),
+            (6000, 72),
+            (12_000, 64),
+            (18_000, 60),
+            (24_000, 76)
+        ]
+    );
+}
+
+#[test]
+fn arp_first_tick_fires_on_the_first_note_and_adding_notes_does_not_reset_phase() {
+    let setting = Setting::arpeggiator(Division::Sixteenth, 0.5, 1, false, false);
+    let mut run = Run::new([Some(setting), None], 120.0, 48_000.0);
+    run.fx.source_on(1, 60, 100, false, None);
+    let first = run.block_abs(100);
+    let ons: Vec<(u32, u8)> = first
+        .iter()
+        .filter(|(_, e)| e.on)
+        .map(|(at, e)| (*at, e.note))
+        .collect();
+    assert_eq!(ons, vec![(0, 60)]);
+
+    let _ = run.block_abs(900);
+    run.fx.source_on(2, 64, 100, false, None);
+    let mid = run.block_abs(5000);
+    assert!(
+        !mid.iter().any(|(_, e)| e.on),
+        "adding a note does not retrigger: {mid:?}"
+    );
+    let next = run.block_abs(1000);
+    let ons: Vec<(u32, u8)> = next
+        .iter()
+        .filter(|(_, e)| e.on)
+        .map(|(at, e)| (*at, e.note))
+        .collect();
+    assert_eq!(ons, vec![(6000, 64)]);
+}
+
+#[test]
+fn arp_gate_ends_notes_before_the_next_tick_and_hold_latches_until_a_new_note() {
+    let setting = Setting::arpeggiator(Division::Sixteenth, 1.0, 1, false, false);
+    let mut run = Run::new([Some(setting), None], 120.0, 48_000.0);
+    run.fx.source_on(1, 60, 100, false, None);
+    let events = run.block(13_000);
+    let ons: Vec<(u32, u8)> = events
+        .iter()
+        .filter(|(_, e)| e.on)
+        .map(|(at, e)| (*at, e.note))
+        .collect();
+    assert_eq!(ons, vec![(0, 60), (6000, 60), (12_000, 60)]);
+    let offs: Vec<u32> = events
+        .iter()
+        .filter(|(_, e)| !e.on)
+        .map(|(at, _)| *at)
+        .collect();
+    assert_eq!(offs, vec![5999, 11_999]);
+
+    let setting = Setting::arpeggiator(Division::Sixteenth, 0.5, 1, false, true);
+    let mut run = Run::new([Some(setting), None], 120.0, 48_000.0);
+    run.fx.source_on(1, 60, 100, false, None);
+    let first = run.block_abs(100);
+    assert!(first.iter().any(|(at, e)| *at == 0 && e.on && e.note == 60));
+    run.fx.source_off(1);
+    let _ = run.block_abs(5900);
+    let latched = run.block_abs(100);
+    let ons: Vec<(u32, u8)> = latched
+        .iter()
+        .filter(|(_, e)| e.on)
+        .map(|(at, e)| (*at, e.note))
+        .collect();
+    assert_eq!(ons, vec![(6000, 60)], "HOLD keeps ticking after release");
+
+    run.fx.source_on(2, 67, 100, false, None);
+    let replaced = run.block_abs(100);
+    let ons: Vec<(u32, u8)> = replaced
+        .iter()
+        .filter(|(_, e)| e.on)
+        .map(|(at, e)| (*at, e.note))
+        .collect();
+    assert_eq!(ons, vec![(6100, 67)], "new note replaces the latch");
+}
+
+#[test]
+fn chord_then_arp_in_two_slots_emits_a_sequence() {
+    let chord = Setting::chord(ChordType::Major, ChordSpread::Close, 0.0, false);
+    let arp = Setting::arpeggiator(Division::Sixteenth, 0.5, 1, false, false);
+    let mut run = Run::new([Some(chord), Some(arp)], 120.0, 48_000.0);
+    run.fx.source_on(1, 60, 100, false, None);
+    let ons: Vec<(u32, u8)> = run
+        .block_abs(25_000)
+        .iter()
+        .filter(|(_, e)| e.on)
+        .map(|(at, e)| (*at, e.note))
+        .collect();
+    assert_eq!(
+        ons,
+        vec![
+            (0, 60),
+            (6000, 64),
+            (12_000, 67),
+            (18_000, 60),
+            (24_000, 64)
+        ]
+    );
+}
+
+#[test]
+fn bypass_passes_dry_notes_and_overflow_drops_without_growing() {
+    let arp = Setting::arpeggiator(Division::Sixteenth, 0.5, 1, false, false);
+    let mut run = Run::new([Some(arp), None], 120.0, 48_000.0);
+    run.fx.source_on(1, 60, 100, false, None);
+    let first = run.block(100);
+    let generated_token = first.iter().find(|(_, e)| e.on).expect("arp tick").1.token;
+    run.fx.configure([None, None], 120.0, 48_000.0);
+    run.fx.source_on(2, 62, 90, true, None);
+    let events = run.block(100);
+    assert!(
+        events
+            .iter()
+            .any(|(at, e)| *at == 0 && !e.on && e.token == generated_token),
+        "bypass released the generated note: {events:?}"
+    );
+    assert!(
+        events.iter().any(|(_, e)| e.on
+            && e.token == 2
+            && e.note == 62
+            && e.velocity == 90
+            && e.accent),
+        "dry note passes through: {events:?}"
+    );
+    run.fx.source_off(2);
+    let off = run.block(100);
+    assert!(
+        off.iter()
+            .any(|(_, e)| !e.on && e.token == 2 && e.note == 62)
+    );
+
+    let chord = Setting::chord(ChordType::Seventh, ChordSpread::Close, 0.0, false);
+    let mut run = Run::new([Some(chord), None], 120.0, 48_000.0);
+    for i in 0..80u32 {
+        run.fx
+            .source_on(1000 + i, 40 + (i % 40) as u8, 100, false, None);
+    }
+    let events = run.block(10);
+    assert!(events.len() <= MAX_EVENT_BUFFER);
+    assert!(!events.is_empty());
+
+    let arp = Setting::arpeggiator(Division::Sixteenth, 0.5, 4, false, false);
+    let mut run = Run::new([Some(arp), None], 120.0, 48_000.0);
+    for i in 0..40u32 {
+        run.fx.source_on(2000 + i, i as u8, 100, false, None);
+    }
+    let events = run.block(100);
+    assert!(events.len() <= MAX_EVENT_BUFFER);
+}
+
+#[test]
+fn a_live_note_that_arrives_while_arp_runs_joins_without_retriggering() {
+    let setting = Setting::arpeggiator(Division::Sixteenth, 0.5, 1, false, false);
+    let mut run = Run::new([Some(setting), None], 120.0, 48_000.0);
+    run.fx.source_on(1, 60, 100, false, None);
+    let first = run.block_abs(100);
+    assert!(first.iter().any(|(at, e)| *at == 0 && e.on && e.note == 60));
+    run.fx.source_on(2, 67, 100, false, None);
+    let events = run.block_abs(6000);
+    let ons: Vec<(u32, u8)> = events
+        .iter()
+        .filter(|(_, e)| e.on)
+        .map(|(at, e)| (*at, e.note))
+        .collect();
+    assert_eq!(ons, vec![(6000, 67)]);
 }
