@@ -210,3 +210,20 @@ clock steps and are unaffected by rate modulation. `RATE` at either end clamps t
   destinations on LFO 1, the three voice destinations on LFO 2), `an_over_large_saved_destination_clamps_to_the_catalogue`, and
   `a_saved_second_lfo_on_lfo_two_falls_back_to_pitch`. All targeted tests green; workspace test/clippy/fmt green.
 - **Task 6 complete** — updated `docs/guide/src/26-the-sampler.md` (all eight destinations, half-travel amounts, cross-modulation and the LFO-2-only-on-LFO-1 sentence), `20-reference.md` (gesture row, face captions, words), `27-the-poly-sampler.md` (shared eight-route wording); added `EAR_TESTING.md` listening checks for `RESO`, `ENV MOD`, `DECAY` and LFO 1 → LFO 2 rate; pinned `RESO`, `ENV MOD`, `LFO 2`, the LFO-2-only sentence and the half-travel sentence in `docs/guide/check.sh`. Default LFO-row captions remain `SINE`/`PITCH`/`RATE`/`DEPTH`/`RETRIG OFF` and only overflow captions shrink (now via `transport_button_fitted` on the LFO keys alone), so no picture was retaken; `sampler-face.png`, `sampler-lfo.png`, `poly-face.png` still match. `./docs/guide/check.sh` and workspace test/clippy/fmt green.
+- **Task 7 review** — fresh read-only subagent review of the full branch diff (`abab6e9..HEAD`, diff supplied as a file after the first dispatch reported it had no shell/tool access to git; re-dispatched and judged the actual 1908-line diff). No Critical or Important findings. All Minor findings applied:
+  (1) added `a_resonance_offset_returning_to_zero_restores_the_base_resonance` in `voice.rs` unit tests (the lazy
+  `resonance_mod_active` restore branch was previously untested) and `a_decay_offset_that_returns_to_zero_mid_decay_restores_the_base_ramp`
+  in `tests/voice_modulation.rs` (mid-Decay restore, not only Attack); (2) `SharedState::set_lfo` now asks
+  `allowed_on(index)` directly instead of duplicating the `index != 0` rule; (3) sampler `modulation` takes `[f32; LFOS]`
+  rather than a magic `2`; (4) `lfo_one_moves_lfo_two_rate` now also asserts an LFO 1 routed elsewhere at full depth leaves LFO 2's
+  crossing count equal to the depth-zero baseline (negative speed offset is already pinned by the unit test); (5) persistence
+  fallback test now also loads an over-large `LFO 1` saved destination (200) through `load_or_default` and asserts it clamps to
+  `Lfo2Rate`; (6) fixed stale comments/text in `rust/crates/acid-core/src/lfo.rs`, `acid-core/tests/lfo.rs`,
+  `sampler_panel.rs` (destination key + `next` doc), `state.rs` ("sine-routed-to-amp" -> pitch-routed), `transport.rs`
+  ("a ninth" -> narrow cell / both LFO keys), guide page 26 (unbackticked `LFO 2` prose and pin changed to
+  `is offered on LFO 1 only`) and page 27 (seven routes on LFO 2, seven/eight wording). `./docs/guide/check.sh` green after the
+  doc/pin changes. Ruling: grouped exhaustive `allowed_on` arms were kept (no `_` arm; new variants still fail to compile) —
+  cost if wrong: only literal plan wording. Deferred Minor: no extra test pins `key_caption_font` returning the exact base font
+  for fitting labels; default *SINE*/*PITCH* fit by the live caption-fit test and code inspection, and the default LFO pictures
+  remain unchanged (no retake). Gates after fixes: workspace tests, clippy `-D warnings`, `cargo fmt --check`,
+  `./docs/guide/check.sh` all green.

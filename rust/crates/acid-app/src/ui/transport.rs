@@ -176,7 +176,7 @@ pub fn transport_button(
 
 /// A transport key whose caption is shrunk just enough to fit its width when [`key_font`] would overflow.
 ///
-/// The sampler's LFO destination keys carry whole-word captions such as `ENV MOD` in a cell a ninth of the band wide; a shrunk
+/// The sampler's LFO keys carry whole-word captions such as `ENV MOD` in a narrow cell of the eleven-cell row; a shrunk
 /// word still says what the key is, where an ellipsis would not and an overflow would leave the cell.
 pub fn transport_button_fitted(
     ui: &mut egui::Ui,

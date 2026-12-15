@@ -1,7 +1,8 @@
 //! A low-frequency oscillator: one phase, four shapes, eight destinations.
 //!
 //! The sampler's two LFOs are this, twice. It is deliberately general — a phase accumulator writing `-1.0..=1.0` — because the
-//! destination is what turns that number into semitones, octaves, gain or pan, and keeping the two apart is what makes
+//! destination is what turns that number into semitones, octaves, gain, pan, a knob-travel offset for resonance, env-mod
+//! or decay, or a rate offset for the other LFO; keeping the two apart is what makes
 //! "route an LFO at the cutoff" one line on the face rather than a new oscillator per destination.
 //!
 //! It runs **free**: not retriggered by a note, so every voice of a chord is modulated by the same phase, the way a rack's LFO

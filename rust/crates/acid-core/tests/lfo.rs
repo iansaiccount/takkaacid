@@ -1,8 +1,8 @@
-//! The sampler's LFO: one free-running phase, four shapes, four destinations.
+//! The sampler's LFO: one free-running phase, four shapes, eight destinations.
 //!
-//! It is a general oscillator rather than a chorus's, so the four things the design promised are what these tests pin: the
+//! It is a general oscillator rather than a chorus's, so the things the design promised are what these tests pin: the
 //! shapes stay inside `-1.0..=1.0` (everything downstream multiplies that number by a law), the rate is the mapping the
-//! chorus and phaser already share, and each destination's depth law is one of four named numbers.
+//! chorus and phaser already share, and each destination's depth law is one named number in the catalogue.
 
 use acid_core::lfo::{Dest, Lfo, Shape};
 use acid_core::param;
@@ -134,8 +134,11 @@ fn both_catalogues_round_trip_and_are_named() {
         }
     }
     // A file from a newer build names a shape this one lacks; it clamps rather than refusing to load.
-    assert_eq!(Shape::from_index(99), *Shape::ALL.last().expect("four"));
-    assert_eq!(Dest::from_index(99), *Dest::ALL.last().expect("four"));
+    assert_eq!(
+        Shape::from_index(99),
+        *Shape::ALL.last().expect("catalogue")
+    );
+    assert_eq!(Dest::from_index(99), *Dest::ALL.last().expect("catalogue"));
 }
 
 #[test]

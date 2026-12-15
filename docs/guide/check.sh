@@ -165,7 +165,7 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             'send shut, every pan centred and the master at unity' \
             'SAMPLER' 'SAMPLER INIT' 'ZONE' 'RATE' 'DEPTH' 'the destination key' 'the shape key' \
             'PITCH' 'CUTOFF' 'AMP' 'PAN' 'RESO' 'ENV MOD' 'LFO 2' 'SINE' 'TRI' 'SQR' 'SAW' \
-            'LFO 2 is offered on LFO 1 only' 'each move half of their knob' \
+            'is offered on LFO 1 only' 'each move half of their knob' \
             'Ten voices' 'steal the note under a finger before it fades' \
             'the tape bending between two notes' 'run free' \
             'Eight instruments across twenty-nine recordings' \

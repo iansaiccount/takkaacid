@@ -647,7 +647,7 @@ impl SamplerMachine {
     }
 
     /// Both LFOs' destinations, per sample, in each voice's own unit.
-    fn modulation(&self, values: [f32; 2]) -> Modulation {
+    fn modulation(&self, values: [f32; LFOS]) -> Modulation {
         let mut pitch_semitones = 0.0;
         let mut modulation = Modulation::default();
         for (lfo, value) in self.lfos.iter().zip(values) {

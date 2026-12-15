@@ -223,3 +223,34 @@ fn a_decay_offset_that_returns_to_zero_restores_the_base_decay() {
         "returning the decay offset to zero restores the base knob's seconds"
     );
 }
+
+#[test]
+fn a_decay_offset_that_returns_to_zero_mid_decay_restores_the_base_ramp() {
+    // Apply a long decay for the attack and the first samples of the decay stage, then return to the short base decay. With
+    // env_mod at zero the filter sees identical input in both voices, so by the late window the restored voice matches the
+    // flat one bit for bit; a stale modulated decay step would still be falling.
+    let mut restored = Voice::new(SR);
+    restored.set_env_mod_knob(0.0);
+    restored.set_decay_knob(0.1);
+    restored.note_on(110.0, false);
+    let mut out = vec![0.0f32; 12_000];
+    for slot in &mut out[..200] {
+        restored.set_decay_mod(0.5);
+        *slot = restored.tick();
+    }
+    for slot in &mut out[200..] {
+        restored.set_decay_mod(0.0);
+        *slot = restored.tick();
+    }
+
+    let mut flat = Voice::new(SR);
+    flat.set_env_mod_knob(0.0);
+    flat.set_decay_knob(0.1);
+    flat.note_on(110.0, false);
+    let flat_out = render(&mut flat, 12_000);
+    assert_eq!(
+        bits(&out[10_000..]),
+        bits(&flat_out[10_000..]),
+        "returning the decay offset to zero mid-decay restores the base seconds"
+    );
+}

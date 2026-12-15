@@ -783,6 +783,7 @@ fn a_saved_second_lfo_on_lfo_two_falls_back_to_pitch() {
         },
     );
     let mut value = serde_json::to_value(rack_to_saved(&rack)).unwrap();
+    value["devices"][index]["sampler"]["lfos"][0]["dest"] = serde_json::json!(200);
     value["devices"][index]["sampler"]["lfos"][1]["dest"] =
         serde_json::json!(Dest::Lfo2Rate.index() as u8);
     value["version"] = serde_json::json!(25);
@@ -793,6 +794,10 @@ fn a_saved_second_lfo_on_lfo_two_falls_back_to_pitch() {
     .unwrap();
 
     let opened = load_or_default(dir.path());
+    assert_eq!(
+        opened.devices[index].sampler.lfos[0].dest, 200,
+        "the file still records the byte that was typed for LFO 1"
+    );
     assert_eq!(
         opened.devices[index].sampler.lfos[1].dest,
         Dest::Lfo2Rate.index() as u8,
@@ -806,8 +811,8 @@ fn a_saved_second_lfo_on_lfo_two_falls_back_to_pitch() {
     );
     assert_eq!(
         rebuilt.devices()[index].state.lfo(0).dest.index(),
-        Dest::Amp.index(),
-        "LFO 1 is untouched"
+        Dest::Lfo2Rate.index(),
+        "LFO 1's over-large saved destination clamps to the catalogue's end"
     );
 }
 

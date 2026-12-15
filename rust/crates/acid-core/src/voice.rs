@@ -614,3 +614,30 @@ impl Performer for Voice {
         self.prev_slide = false;
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_resonance_offset_returning_to_zero_restores_the_base_resonance() {
+        let mut voice = Voice::new(48_000.0);
+        voice.set_resonance_knob(0.4);
+        voice.note_on(55.0, false);
+        voice.set_resonance_mod(0.3);
+        voice.tick();
+        assert!(voice.resonance_mod_active);
+        assert!(
+            (voice.filter.resonance() - param::resonance(0.7)).abs() < 1e-6,
+            "the offset moved the filter resonance"
+        );
+        voice.set_resonance_mod(0.0);
+        voice.tick();
+        assert!(!voice.resonance_mod_active);
+        assert_eq!(
+            voice.filter.resonance(),
+            param::resonance(0.4),
+            "returning the offset to zero restores the base resonance"
+        );
+    }
+}

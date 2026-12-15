@@ -689,7 +689,7 @@ fn lfo_one_moves_lfo_two_rate() {
         retrigger: 0,
     };
     // Count LFO 2's upward pan crossings with LFO 1 either not routed or routed at full depth into LFO 2's rate.
-    let cycles = |lfo1_depth: f32| {
+    let cycles = |lfo1_dest: Dest, lfo1_depth: f32| {
         let mut machine = SamplerMachine::new(SR, Arc::new(two_zones(|hz| sine(hz, 2.0))));
         machine.set_params(
             tone,
@@ -697,7 +697,7 @@ fn lfo_one_moves_lfo_two_rate() {
                 Setting {
                     rate: 0.85,
                     shape: Shape::Sine,
-                    dest: Dest::Lfo2Rate,
+                    dest: lfo1_dest,
                     depth: lfo1_depth,
                     retrigger: 0,
                 },
@@ -719,11 +719,16 @@ fn lfo_one_moves_lfo_two_rate() {
         }
         cycles
     };
-    let free = cycles(0.0);
-    let moved = cycles(1.0);
+    let free = cycles(Dest::Lfo2Rate, 0.0);
+    let moved = cycles(Dest::Lfo2Rate, 1.0);
+    let elsewhere = cycles(Dest::Pitch, 1.0);
     assert!(
         moved > free,
         "LFO 1 on LFO 2 rate should speed LFO 2's pan saw: {free} -> {moved} crossings"
+    );
+    assert_eq!(
+        elsewhere, free,
+        "LFO 1 routed elsewhere leaves LFO 2 at its own rate"
     );
 
     // LFO 2 pointed at its own rate does nothing at all: neither its own rate nor the machine's output moves.

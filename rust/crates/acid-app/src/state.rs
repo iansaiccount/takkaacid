@@ -635,7 +635,7 @@ impl SharedState {
             patch: ArcSwapOption::empty(),
             // Nothing named yet: a device added from the picker opens on the first patch.
             want_patch: Mutex::new(None),
-            // Flat, sine-routed-to-amp and no depth: a machine nobody has routed anything on is not modulated.
+            // Flat, pitch-routed and no depth: a machine nobody has routed anything on is not modulated.
             lfos: std::array::from_fn(|_| LfoParams::new(Setting::default())),
             zone: AtomicU8::new(0),
             drum_mute,
@@ -859,7 +859,7 @@ impl SharedState {
     /// Point one of the sampler's two LFOs. An index past the end writes the last.
     pub fn set_lfo(&self, index: usize, mut setting: Setting) {
         let index = index.min(LFOS - 1);
-        if index != 0 && !setting.dest.allowed_on(index) {
+        if !setting.dest.allowed_on(index) {
             setting.dest = Dest::Pitch;
         }
         self.lfos[index].set(setting);
