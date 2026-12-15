@@ -381,12 +381,12 @@ the design decisions are binding.
   the MIDI effects in the effects feature.
 - Picture retake through the documented Xvfb recipe; update `img/README.md` row with the new session/state.
 
-- [ ] **Step 1: Update the guide pages and pins**; run `./docs/guide/check.sh` → FAIL until both pages and pins match.
-- [ ] **Step 2: Retake `effect-picker.png`** on a verified ≥2000×1400 display with fresh scratch dir, window 1960×1340,
+- [x] **Step 1: Update the guide pages and pins**; run `./docs/guide/check.sh` → FAIL until both pages and pins match.
+- [x] **Step 2: Retake `effect-picker.png`** on a verified ≥2000×1400 display with fresh scratch dir, window 1960×1340,
   pointer parked; record the command/state in `img/README.md`. Confirm default `mixer.png`/`sampler-face.png`/`poly-face.png`
   still match (no default face change) and do not retake them.
-- [ ] **Step 3: Re-run** `./docs/guide/check.sh` → PASS.
-- [ ] **Step 4: Commit** — `docs: document MIDI effects and update the picker picture`.
+- [x] **Step 3: Re-run** `./docs/guide/check.sh` → PASS.
+- [x] **Step 4: Commit** — `docs: document MIDI effects and update the picker picture`.
 
 ### Task 10: Round review
 
@@ -517,3 +517,14 @@ the design decisions are binding.
   - Ruling: the slot sanitizer takes an explicit `allow_midi` flag (false for global slots, `DeviceKind::accepts_midi_fx()`
     for device mixes) rather than inferring from the fallback kind, because the fallback would not name a MIDI kind.
     Cost if wrong: any future slot context must state whether MIDI kinds are legal there.
+
+- **Task 9: complete** — documented the ten-kind catalogue and all three MIDI effects in `25-the-effects.md` (captions,
+  controls, track-only/pitched-only rule, `ON` bypass, dry recording, `TRK` send inert, transport flush/hold/pause, no
+  automatic pattern writing, version-27 save note), updated `20-reference.md`, `24-the-mixer.md`, `26-the-sampler.md`,
+  `27-the-poly-sampler.md`, `EAR_TESTING.md` (listening checks for delay/chord/arp and chord→arp), `README.md`, and
+  `check.sh` pins (captions, switches, exact behavioural sentences plus a `gone_re 'seven kinds'` guard).
+  Retook `effect-picker.png` on verified `Xvfb :98 -screen 0 2000x1400x24` (`getdisplaygeometry` 2000 1400, window
+  1960x1340) with fresh `TAKKA_ACID_DATA_DIR=/tmp/takka-guide-24-midi`, `MIX` at 1814,1126, `TRACK` slot 1 heading at
+  129,840, pointer parked at 1990,1390, whole-window grab; recorded in `img/README.md`. The default console face did not
+  change, so `mixer.png`/`sampler-face.png`/`poly-face.png` were not retaken. `./docs/guide/check.sh` passed (`guide: ok`).
+  Commit: `docs: document MIDI effects and update the picker picture`.
