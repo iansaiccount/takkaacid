@@ -174,7 +174,7 @@ the design decisions are binding.
   `source_on/off` events are at the current sample before `process`; `flush` emits offs at `at = 0` for all sounding output
   notes and clears pending/held state.
 
-- [ ] **Step 1: Write the failing scheduler/delay tests**:
+- [x] **Step 1: Write the failing scheduler/delay tests**:
   - `a_track_with_no_effect_passes_source_notes_through_unchanged` (on/off timing, velocity, accent, token).
   - `midi_delay_echoes_at_the_division_with_a_fixed_gate` (`Time = 1/16` at 120 BPM/48 kHz → 6000 samples; echoes at
     6000, 12000, ...; length `GATE × TIME`; velocity falls with `FDBK`; unique tokens).
@@ -183,11 +183,11 @@ the design decisions are binding.
   - `flushing_a_delay_releases_every_sounding_echo_and_clears_pending`.
   - `processing_in_different_block_sizes_lands_events_on_the_same_samples` (drive `process` in 1/17/64-sample spans;
     compare absolute sample offsets).
-- [ ] **Step 2: Run** `cargo test -p acid-core --test midi_fx` → FAIL (types/methods missing).
-- [ ] **Step 3: Implement** the fixed-capacity scheduler and MIDI DELAY processor; use `Division::seconds(bpm)` ×
+- [x] **Step 2: Run** `cargo test -p acid-core --test midi_fx` → FAIL (types/methods missing).
+- [x] **Step 3: Implement** the fixed-capacity scheduler and MIDI DELAY processor; use `Division::seconds(bpm)` ×
   `sample_rate` rounded to samples; clamp/drop excess entries cleanly.
-- [ ] **Step 4: Re-run** → PASS; workspace compiles.
-- [ ] **Step 5: Commit** — `feat(core): schedule MIDI note events and add the MIDI delay`.
+- [x] **Step 4: Re-run** → PASS; workspace compiles.
+- [x] **Step 5: Commit** — `feat(core): schedule MIDI note events and add the MIDI delay`.
 
 ### Task 3: Chord, arpeggiator and chaining
 
@@ -418,3 +418,13 @@ the design decisions are binding.
   unit tests; RED observed (`cargo test -p acid-core --lib midi_fx` failed on missing types), GREEN 4/4. Gates:
   `cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check` all green.
   Commit: `feat(core): add MIDI-effect parameter catalogues`.
+
+- **Task 2: complete** — implemented `EventBuffer`, `NoteEvent`, `Token`, `TrackFx` scheduler (fixed pending queue, source
+  note table/expiry, pass-through, MIDI delay) plus the chord/arp state machine scaffolding in the same module (exercised
+  by Task 3). Tests in `acid-core/tests/midi_fx.rs`: RED observed (unresolved types), GREEN 6/6; full gates green.
+  Commit: `feat(core): schedule MIDI note events and add the MIDI delay`.
+  - Ruling: MIDI delay caps at 16 repeats (`MAX_DELAY_ECHOES`), drops the remainder when pending capacity is short, and
+    uses accent threshold 100 (`ACCENT_VELOCITY_THRESHOLD`, matching the app's MIDI accent threshold) — the spec left the
+    exact count/limit to the builder. Cost if wrong: an echo tail longer than 16 repeats or a threshold different from
+    the app's MIDI accent mapping.
+  - Ruling: `EventBuffer`/`TrackFx` implement `Default` (clippy `new_without_default`); no behaviour cost.
