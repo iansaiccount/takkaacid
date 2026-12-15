@@ -31,8 +31,8 @@ four controls per LFO in `ui/sampler_panel.rs`, stored in `SharedState::lfos` an
 - **Persistence and state.** `SavedLfo` gains `#[serde(default)] pub retrigger: u8` after `depth`, clamped on load;
   `SAVE_VERSION` becomes **25** with its version note, and a v24 document opens with every LFO retrigger `OFF`. `state::LfoParams`
   gains an `AtomicU8` for it; `SharedState::lfo`/`set_lfo` carry all five numbers. `Setting::default()` has retrigger 0.
-- **UI.** `LfoControl` gains `Retrig` as the fifth control of each LFO (after `Depth`), making the row the heading plus
-  five controls per LFO — 11 equal cells. It is a **detent dial**: `OFF` at the bottom of travel, then `1..=64` whole
+- **UI.** `LfoControl` gains `Retrig` as the fifth control of each LFO (after `Depth`), making the row a 1.25-width
+  heading plus ten equal control cells. It is a **detent dial**: `OFF` at the bottom of travel, then `1..=64` whole
   steps. `ui::sampler_panel` maps the dial position to/from the integer with pure helpers (`retrigger_position`,
   `retrigger_from_position`) and keeps a continuous drag position in `PanelState` (`lfo_retrig_knob: [f32; LFOS]`) plus
   which LFO is being dragged (`lfo_retrig_dragging: Option<usize>`), snapping through `knob::snap_to_detent` on release;
@@ -107,12 +107,28 @@ four controls per LFO in `ui/sampler_panel.rs`, stored in `SharedState::lfos` an
   snapping and the `SamplerLfoRetrig` tooltip. Tests `the_lfo_row_writes_retrigger_detent_and_off` and
   `the_retrigger_caption_fits_its_cell_at_the_smallest_window`, full `sampler_live` 69 passed; workspace test/clippy/fmt
   green. Ruling: the heading cell is 1.25 control widths, not an equal 11th of the row, because equal cells truncated
-  `SAMPLER INIT`/`MY PIANO` headings at 1× and broke the existing heading tests — cost if wrong: each control is about 4px
+  `SAMPLER INIT`/`MY PIANO` headings at 1× and broke the existing heading tests — cost if wrong: each control is about 1.8 px
   narrower at 1× than an equal 11-cell row.
 - **Task 4 complete** — page 26's LFO section/table/cell count and `RETRIG` behaviour, page 20's sampler key table and eleven-cell
   wording, page 27's LFO wording, `EAR_TESTING.md`'s retrigger listening checks, and `check.sh` pins for `RETRIG`, `RETRIG OFF`,
   `RETRIG 4` and the carry-across-patterns sentence. Retook `sampler-face.png`, `sampler-lfo.png` and `poly-face.png` on
   `Xvfb :97` (`getdisplaygeometry` 2000×1400, window 1960×1340) with fresh scratch dirs and parked pointer; updated
   `img/README.md` with the retake row and session notes. `./docs/guide/check.sh` green. Ruling: the pinned carry-across sentence
-  starts with a capital `A` on its own wrapped line, because `check.sh`'s positive pins search physical lines; cost if wrong:
-  prose has one awkward capital after a full stop.
+  starts with a capital `A` after `pattern. ` on the same line, because `check.sh`'s positive pins are case-sensitive
+  `grep -rqF` substring searches; cost if wrong: the sentence starts a new sentence instead of continuing after a colon.
+- **Task 5 complete — fresh read-only review** (subagent `d6a7fd08…`, diff `c17e961..907468e`, no blockers): 8 findings
+  applied. (1) Pause/resume documented backwards: corrected `EAR_TESTING.md` item 4 and page 26 (a pause delivers no clock
+  steps; start/resume re-arms the first reset) and pinned both with `resuming_re_arms_the_retrigger` and
+  `a_poly_sampler_resume_re_arms_the_retrigger`. (2) Fixed plan Design to "1.25-width heading plus ten equal control cells"
+  and corrected the Progress arithmetic (`~1.8 px`) and the `check.sh` pin ruling (case-sensitive substring, not line search).
+  (3) Fixed stale prose in page 20, `state.rs` LFO comments, `sampler_panel::lfo_cell` doc and the two `persist.rs` test
+  comments. (4) Replaced `!=` on catalogue `Dest`/`Shape` in the rewritten LFO key block with `.index()` comparisons.
+  (5) Named the countdown sentinel `COUNTDOWN_ARMED` instead of reusing `RETRIGGER_OFF`. (6) Clear `lfo_retrig_dragging`
+  when the LFO row stops drawing (end of `draw_panel`, `pattern_swap::follow`; `load_edit` already did) with test
+  `hiding_the_lfo_row_spends_an_ongoing_retrigger_drag`. (7) Added live test `double_click_centres_the_retrigger_dial` and
+  the release-snap assertion; the test exposed that shared `knob::knob` used `Sense::drag()`, which never reports
+  `double_clicked`, so it now uses `Sense::click_and_drag()` (shared `tests/common::double_click_at` replaces the copy in
+  `poly_sampler_live.rs`). (8) `no_alloc` now runs a retriggered sampler (`retrigger: 4`) under an explicitly playing
+  transport. Ruling: the shared `knob::knob` sense fix is in scope because the plan promises double-click detent snapping;
+  cost if wrong: knob drag start goes through egui's click/drag disambiguation. Gates after fixes: workspace tests, clippy
+  `-D warnings`, `cargo fmt --check` and `./docs/guide/check.sh` all green.

@@ -1419,6 +1419,10 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
     state.tick_preview(shared);
     // A roll session lives only while the roll face shows: closing it, opening MIX or a face swap spends its history, so
     // reopening starts clean. Saving while the roll is open does not pass through here.
+    let lfo_row_shown = kind.has_patch() && !state.mixer && !(kind.has_roll() && state.roll);
+    if !lfo_row_shown {
+        state.lfo_retrig_dragging = None;
+    }
     if !(kind.has_roll() && state.roll && !state.mixer) {
         state.end_roll_session();
     }

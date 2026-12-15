@@ -39,6 +39,7 @@ pub fn follow(panel: &mut PanelState, shared: &SharedState, bank: &PatternBank) 
     shared.clear_pattern_selected();
     super::clear::disarm(panel);
     panel.end_roll_session();
+    panel.lfo_retrig_dragging = None;
 }
 
 /// A **device** switch: the panel shows another machine, so what belonged to the one that left is spent.

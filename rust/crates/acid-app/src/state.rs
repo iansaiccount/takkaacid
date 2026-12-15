@@ -251,8 +251,8 @@ pub struct Parameters {
     /// The direction this device's line runs in — asked for, and taken at the bar line.
     pub reversed: bool,
     /// This device's performance transpose, on top of the saved TUNING knob. Deliberately not part of the patch.
-    /// The sampler's two LFOs: rate, shape, one destination and depth each. Flat on every other kind, and a sampler's own
-    /// — they are the machine's, not the patch's.
+    /// The sampler's two LFOs: rate, shape, one destination, depth and retrigger interval each. Flat on every other kind,
+    /// and a sampler's own — they are the machine's, not the patch's.
     pub lfos: [Setting; LFOS],
     /// The sampler's `ZONE` knob: which zone a key outside the patch's map falls back to. Zero on every other kind.
     pub zone: u8,
@@ -547,7 +547,7 @@ pub struct SharedState {
     want_patch: Mutex<Option<String>>,
     /// The sampler's `ZONE` knob: which zone a key outside the patch's map falls back to. Read by no other kind.
     pub zone: AtomicU8,
-    /// The sampler's two LFOs, in `RATE`/`SHAPE`/`DEST`/`DEPTH` order. Read by no other kind, and flat until a hand routes one.
+    /// The sampler's two LFOs, in `RATE`/`SHAPE`/`DEST`/`DEPTH`/`RETRIG` order. Read by no other kind, and flat until a hand routes one.
     pub lfos: [LfoParams; LFOS],
     /// Which voices start silent, in catalogue order: bit `Drum::index()` set means that voice is muted. `Kit::mute_mask` and
     /// `Kit::mute_mask` packs it, so the state and the kit cannot disagree about which voice a bit names; the mask is never

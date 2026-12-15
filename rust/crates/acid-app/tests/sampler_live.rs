@@ -183,6 +183,11 @@ fn the_lfo_row_writes_retrigger_detent_and_off() {
     let lifted = shared.lfo(0).retrigger;
     assert_eq!(lifted, 32, "half the travel snaps to detent 32");
     assert_eq!(shared.lfo(1).retrigger, 0, "the second LFO is unchanged");
+    assert_eq!(
+        panel.lfo_retrig_knob[0],
+        acid_core::lfo::retrigger_position(lifted),
+        "release snaps the dial's scratch position to the lifted detent"
+    );
     assert!(
         painted_text(&frame)
             .iter()
@@ -209,6 +214,67 @@ fn the_lfo_row_writes_retrigger_detent_and_off() {
     assert!(
         painted_text(&frame).iter().any(|text| text == "RETRIG OFF"),
         "and the caption says OFF again: {:?}",
+        painted_text(&frame)
+    );
+}
+
+#[test]
+fn hiding_the_lfo_row_spends_an_ongoing_retrigger_drag() {
+    let (mut panel, shared) = a_sampler();
+    let ctx = Context::default();
+    run(&ctx, &mut panel, &shared);
+    let retrig0 =
+        sampler_panel::lfo_cell(layout(screen()).perform_top, 0, LfoControl::Retrig).center();
+    run_on(
+        &ctx,
+        &mut panel,
+        &shared,
+        vec![Event::PointerMoved(retrig0)],
+    );
+    run_on(
+        &ctx,
+        &mut panel,
+        &shared,
+        vec![press(retrig0, Modifiers::default())],
+    );
+    run_on(
+        &ctx,
+        &mut panel,
+        &shared,
+        vec![Event::PointerMoved(Pos2::new(retrig0.x, retrig0.y - 60.0))],
+    );
+    assert_eq!(panel.lfo_retrig_dragging, Some(0), "the drag is in flight");
+    panel.mixer = true;
+    run(&ctx, &mut panel, &shared);
+    assert_eq!(
+        panel.lfo_retrig_dragging, None,
+        "hiding the LFO row forgets the drag in progress"
+    );
+}
+
+#[test]
+fn double_click_centres_the_retrigger_dial() {
+    let (mut panel, shared) = a_sampler();
+    let ctx = Context::default();
+    run(&ctx, &mut panel, &shared);
+    let retrig0 =
+        sampler_panel::lfo_cell(layout(screen()).perform_top, 0, LfoControl::Retrig).center();
+    run_on(
+        &ctx,
+        &mut panel,
+        &shared,
+        vec![Event::PointerMoved(retrig0)],
+    );
+    double_click_at(&ctx, &mut panel, &shared, retrig0, Modifiers::default());
+    let frame = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    assert_eq!(
+        shared.lfo(0).retrigger,
+        acid_core::lfo::RETRIGGER_MAX / 2,
+        "double-click puts the detent dial at half travel, step 32"
+    );
+    assert!(
+        painted_text(&frame).iter().any(|text| text == "RETRIG 32"),
+        "and the caption prints it: {:?}",
         painted_text(&frame)
     );
 }

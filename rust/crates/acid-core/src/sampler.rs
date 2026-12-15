@@ -24,6 +24,9 @@ pub const VOICES: usize = 10;
 /// LFOs on the machine. Two: one is usually enough, and a third would be a second page on a face that has one row.
 pub const LFOS: usize = 2;
 
+/// The countdown value that arms a phase reset on the next delivered step.
+const COUNTDOWN_ARMED: u8 = 0;
+
 /// A zone's sustain loop: the span a held note wraps inside, in sample indices into the zone's file. It is independent
 /// of the playback region and may lie anywhere in the file, including past the playback end.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -320,7 +323,8 @@ pub struct SamplerMachine {
     ages: [u64; VOICES],
     next_age: u64,
     lfos: [Lfo; LFOS],
-    /// Steps left until each LFO's next phase reset; zero means reset at the next step (or the LFO is off).
+    /// Steps left until each LFO's next phase reset; [`COUNTDOWN_ARMED`] arms the next delivered step. Ignored while the
+    /// LFO's retrigger is off.
     retrigger_countdown: [u8; LFOS],
     /// The rack's performance transpose, in semitones, on top of the TUNING knob. Not part of the patch, never saved.
     transpose: i32,
@@ -348,7 +352,7 @@ impl SamplerMachine {
             ages: [0; VOICES],
             next_age: 0,
             lfos: std::array::from_fn(|_| Lfo::new(sample_rate)),
-            retrigger_countdown: [0; LFOS],
+            retrigger_countdown: [COUNTDOWN_ARMED; LFOS],
             transpose: 0,
             settings,
         };
@@ -373,7 +377,7 @@ impl SamplerMachine {
         }
         for (index, setting) in lfos.iter().enumerate() {
             if self.settings.lfos[index].retrigger != setting.retrigger {
-                self.retrigger_countdown[index] = 0;
+                self.retrigger_countdown[index] = COUNTDOWN_ARMED;
             }
         }
         self.settings.tone = tone;
@@ -384,7 +388,7 @@ impl SamplerMachine {
 
     /// A fresh start or resume re-arms both LFO retriggers for the first delivered step.
     fn arm_lfos(&mut self) {
-        self.retrigger_countdown = [RETRIGGER_OFF; LFOS];
+        self.retrigger_countdown = [COUNTDOWN_ARMED; LFOS];
     }
 
     /// Advance the LFO retrigger schedule by one clock step. Called once per delivered step, independent of the pattern's
@@ -393,10 +397,10 @@ impl SamplerMachine {
         for index in 0..LFOS {
             let steps = self.settings.lfos[index].retrigger;
             if steps == RETRIGGER_OFF {
-                self.retrigger_countdown[index] = 0;
+                self.retrigger_countdown[index] = COUNTDOWN_ARMED;
                 continue;
             }
-            if self.retrigger_countdown[index] == 0 {
+            if self.retrigger_countdown[index] == COUNTDOWN_ARMED {
                 self.lfos[index].retrigger();
                 self.retrigger_countdown[index] = steps;
             }

@@ -513,7 +513,8 @@ fn a_saved_file_names_its_version_and_an_old_one_upgrades_to_it() {
 /// The version number is part of the file's contract, not housekeeping: it is what a later build reads to know a document
 /// it cannot handle, and what a reader of a diff sees to know a migration was meant. Pinning the number here is what makes
 /// an accidental bump fail the suite instead of passing every test that compares a file against `SAVE_VERSION` itself.
-/// (Nothing in this build yet refuses a *newer* version — see the wishlist — so the number is a promise, not a guard.)
+/// A newer version is refused by [`acid_app::persist::checked_version`] with its version number; this pin still moves with
+/// every migration.
 #[test]
 fn the_save_version_is_pinned_at_twenty_five() {
     assert_eq!(SAVE_VERSION, 25, "a bump is a migration, not an edit");
@@ -542,7 +543,7 @@ fn the_save_version_is_pinned_at_twenty_five() {
     );
 }
 
-/// A version-24 document has neither LFO `retrigger` field. It opens at version 25 with every retrigger `OFF`.
+/// A version-24 document has no `retrigger` field on either LFO. It opens at version 25 with every retrigger `OFF`.
 #[test]
 fn a_v24_document_opens_with_lfo_retrigger_off() {
     use acid_app::device::DeviceKind;

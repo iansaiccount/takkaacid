@@ -134,7 +134,7 @@ pub fn heading_cell(area: Rect) -> Rect {
     lfo_row_cells(area)[0]
 }
 
-/// The cell of one control of one LFO. Derived from the catalogue and `LFOS`, so a second LFO or a fifth control moves the row
+/// The cell of one control of one LFO. Derived from the catalogue and `LFOS`, so a second LFO or a sixth control moves the row
 /// rather than needing this arithmetic edited.
 pub fn lfo_cell(area: Rect, lfo: usize, which: LfoControl) -> Rect {
     lfo_row_cells(area)[1 + lfo * LfoControl::ALL.len() + which.index()]
@@ -914,8 +914,14 @@ pub(super) fn draw(
             }
             // A key: what it is set to, and a click takes the next one in its catalogue.
             let (caption, lit) = match which {
-                LfoControl::Dest => (setting.dest.name(), setting.dest != Dest::ALL[0]),
-                LfoControl::Shape => (setting.shape.name(), setting.shape != Shape::ALL[0]),
+                LfoControl::Dest => (
+                    setting.dest.name(),
+                    setting.dest.index() != Dest::ALL[0].index(),
+                ),
+                LfoControl::Shape => (
+                    setting.shape.name(),
+                    setting.shape.index() != Shape::ALL[0].index(),
+                ),
                 LfoControl::Rate | LfoControl::Depth | LfoControl::Retrig => continue,
             };
             if transport::transport_button(ui, &id, cell, caption, lit, p, None).clicked() {

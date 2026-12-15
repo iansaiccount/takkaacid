@@ -70,26 +70,6 @@ fn drag_at(
     run_on(ctx, panel, shared, vec![release(to)]);
 }
 
-/// Two quick clicks on one point: egui calls the pair a double-click.
-fn double_click_at(
-    ctx: &Context,
-    panel: &mut PanelState,
-    shared: &SharedState,
-    at: Pos2,
-    mods: Modifiers,
-) {
-    run_on(ctx, panel, shared, vec![]);
-    for _ in 0..2 {
-        run_on(
-            ctx,
-            panel,
-            shared,
-            vec![Event::PointerMoved(at), press(at, mods)],
-        );
-        run_on(ctx, panel, shared, vec![release(at)]);
-    }
-}
-
 fn midi_note(shared: &SharedState, note: u8, velocity: u8) {
     shared.midi_accent.store(
         acid_app::midi::message::is_accent(velocity),

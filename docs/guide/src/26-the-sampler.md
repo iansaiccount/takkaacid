@@ -78,8 +78,9 @@ routed shows both keys dark, which is the flat LFO.
 The `RETRIG` dial makes that optional. At `OFF`, nothing changes. At `N`, from 1 to 64 clock steps, the phase restarts on step 1
 and then every `N` clock steps — `RETRIG 4` resets on steps 1, 5, 9, 13 and so on. The count belongs to the LFO, not to the
 pattern. A retrigger count longer than the pattern keeps going across a pattern change and can restart partway into the next pattern.
-`REVERSE` still counts clock steps, pausing holds the countdown, and a transport start or resume arms the first reset again. The
-dial snaps to whole steps on release, and wheel or double-click does the same; each LFO has its own dial.
+`REVERSE` still counts clock steps. Pausing delivers no clock steps; a transport start or resume arms the first reset again, so a
+retriggered LFO restarts on the first resumed step (while `RETRIG OFF` simply carries on). The dial snaps to whole steps on release,
+and wheel or double-click does the same; each LFO has its own dial.
 
 Like `VOLUME`, both LFOs belong to the device and are saved with it. A patch pick does not touch them.
 

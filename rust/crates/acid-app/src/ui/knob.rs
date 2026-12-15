@@ -61,7 +61,8 @@ pub fn knob(
         egui::Sense::hover(),
     );
     // The caller owns the identity, so seven knobs in a row stay distinguishable.
-    let response = ui.interact(rect, id, egui::Sense::drag());
+    // Click and drag: a drag-only sense never reports `double_clicked`, so double-click to centre would be dead.
+    let response = ui.interact(rect, id, egui::Sense::click_and_drag());
     let center = Pos2::new(rect.center().x, rect.top() + diameter / 2.0);
 
     if response.dragged() {

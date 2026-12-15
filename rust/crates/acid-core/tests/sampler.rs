@@ -1276,3 +1276,30 @@ fn changing_the_retrigger_mid_run_takes_effect_at_the_next_step() {
         "the new interval resets on the next delivered step: {step5} vs {step1}"
     );
 }
+
+#[test]
+fn resuming_re_arms_the_retrigger() {
+    let tone = open_tone();
+    let lfos = [pan_lfo(4), flat()];
+    let mut sampler = at_150();
+    sampler.set_params(tone, lfos, 0);
+    sampler.start();
+    let _ = render_steps(&mut sampler, 3);
+    let paused_at = sampler.pan();
+    sampler.pause();
+    sampler.resume();
+    let resumed = render_steps(&mut sampler, 1);
+
+    let mut fresh = at_150();
+    fresh.set_params(tone, lfos, 0);
+    fresh.start();
+    let step1 = render_steps(&mut fresh, 1);
+    assert!(
+        (resumed - step1).abs() < 1e-4,
+        "resume re-arms the LFO reset on its first step: {resumed} vs {step1}"
+    );
+    assert!(
+        (resumed - paused_at).abs() > 0.01,
+        "the resumed phase is not where the pause left it: {paused_at} -> {resumed}"
+    );
+}

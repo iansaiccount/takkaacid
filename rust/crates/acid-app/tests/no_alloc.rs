@@ -365,6 +365,7 @@ fn the_audio_path_never_allocates() {
     sampler.notes.press(64);
     sampler.notes.press(67);
     // Both LFOs moving, on the two destinations a block has to pay for: the machine's cutoff and the mixer's pan.
+    rack.set_transport(acid_app::device::Transport::Playing);
     sampler.set_lfo(
         0,
         Setting {
@@ -372,7 +373,7 @@ fn the_audio_path_never_allocates() {
             shape: Shape::Sine,
             dest: Dest::Cutoff,
             depth: 1.0,
-            retrigger: 0,
+            retrigger: 4,
         },
     );
     sampler.set_lfo(

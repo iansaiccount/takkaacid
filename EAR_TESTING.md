@@ -437,8 +437,8 @@ LFOs are checked by the sampler's own tests and the sweep in the section above. 
    before the count completes still leaves the original countdown alone.
 3. **Reverse counts clock steps.** With `REVERSE` on, `RETRIG 4` must still reset every four playback steps, so the reset lands on
    the fourth step of the sweep through the pattern rather than shifting with the pattern's reading direction.
-4. **Pause and resume.** Pausing holds the countdown where it is; resuming continues it rather than resetting on the first step,
-   while stopping and starting again arms the reset at step 1.
+4. **Pause and resume.** Pausing delivers no clock steps; a start or resume arms the first reset again, so a retriggered LFO
+   restarts on the first resumed step rather than continuing the phase it held. `RETRIG OFF` simply keeps running.
 
 ## The PolySampler and note lengths: does a roll play what it draws?
 

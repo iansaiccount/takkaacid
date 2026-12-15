@@ -128,6 +128,26 @@ pub fn release(at: Pos2) -> Event {
     }
 }
 
+/// Two quick clicks on one point: egui calls the pair a double-click.
+pub fn double_click_at(
+    ctx: &Context,
+    panel: &mut PanelState,
+    shared: &SharedState,
+    at: Pos2,
+    mods: Modifiers,
+) {
+    run_on(ctx, panel, shared, vec![]);
+    for _ in 0..2 {
+        run_on(
+            ctx,
+            panel,
+            shared,
+            vec![Event::PointerMoved(at), press(at, mods)],
+        );
+        run_on(ctx, panel, shared, vec![release(at)]);
+    }
+}
+
 /// A primary click at `at`, over three frames at `screen_rect`: the pointer settles there with `mods` held, presses, releases.
 ///
 /// The first frame is not padding. egui only reports a click on a widget it had already seen hovered, which is how a control
