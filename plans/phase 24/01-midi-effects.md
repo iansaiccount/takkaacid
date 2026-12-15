@@ -143,15 +143,15 @@ the design decisions are binding.
   `Setting::arpeggiator(rate, gate, octaves, down, hold)` (`feedback 0..=1`, `gate 0..=1`, `strum_ms 0..=100`,
   `octaves 1..=4`).
 
-- [ ] **Step 1: Write the failing catalogue tests** naming exact values:
+- [x] **Step 1: Write the failing catalogue tests** naming exact values:
   `chord_types_pin_their_intervals` (`Fifth=[0,7]`, `Major=[0,4,7]`, `Minor=[0,3,7]`, `Suspended=[0,5,7]`,
   `Seventh=[0,4,7,10]`, `MinorSeventh=[0,3,7,10]`), `chord_spread_lifts_the_expected_tones`
   (`Close=[0,4,7]`, `Open=[0,4,19]`, `Wide=[0,16,19]` for Major; `Open`/`Wide` coincide for Fifth),
   `settings_clamp_continuous_fields`, and `catalogues_round_trip_and_are_named` (ASCII labels, distinct names).
-- [ ] **Step 2: Run** `cargo test -p acid-core --lib midi_fx` → FAIL (module/variants missing).
-- [ ] **Step 3: Implement** the catalogue and `Setting` type in `midi_fx.rs`; declare `pub mod midi_fx;` in `lib.rs`.
-- [ ] **Step 4: Re-run** the unit tests → PASS; existing workspace still compiles.
-- [ ] **Step 5: Commit** — `feat(core): add MIDI-effect parameter catalogues`.
+- [x] **Step 2: Run** `cargo test -p acid-core --lib midi_fx` → FAIL (module/variants missing).
+- [x] **Step 3: Implement** the catalogue and `Setting` type in `midi_fx.rs`; declare `pub mod midi_fx;` in `lib.rs`.
+- [x] **Step 4: Re-run** the unit tests → PASS; existing workspace still compiles.
+- [x] **Step 5: Commit** — `feat(core): add MIDI-effect parameter catalogues`.
 
 ### Task 2: Sample-accurate note scheduler and MIDI delay
 
@@ -413,3 +413,8 @@ the design decisions are binding.
 
 - **Plan written** 2026-12-15 on branch `phase-24-midi-effects` cut from `main` at `a7a8047` (design doc commits
   `a9dc808` + `3feba37`). No tasks implemented yet; the builder-check questions are recorded and settled in the spec.
+
+- **Task 1: complete** — created `midi_fx.rs` catalogues (`ChordType`, `ChordSpread`, `Voicing`, `Setting`, caps) and
+  unit tests; RED observed (`cargo test -p acid-core --lib midi_fx` failed on missing types), GREEN 4/4. Gates:
+  `cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check` all green.
+  Commit: `feat(core): add MIDI-effect parameter catalogues`.

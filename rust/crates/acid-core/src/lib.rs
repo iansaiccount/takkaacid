@@ -14,6 +14,7 @@ pub mod factory;
 pub mod filter;
 pub mod lfo;
 pub mod limiter;
+pub mod midi_fx;
 pub mod oscillator;
 pub mod param;
 pub mod pattern;
