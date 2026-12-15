@@ -160,6 +160,53 @@ pub fn transport_button(
     p: &theme::Palette,
     mnemonic: Option<char>,
 ) -> Response {
+    transport_button_at_font(
+        ui,
+        id,
+        rect,
+        KeyCaption {
+            label,
+            font: key_font(rect),
+        },
+        lit,
+        p,
+        mnemonic,
+    )
+}
+
+/// A transport key whose caption is shrunk just enough to fit its width when [`key_font`] would overflow.
+///
+/// The sampler's LFO keys carry whole-word captions such as `ENV MOD` in a narrow cell of the eleven-cell row; a shrunk
+/// word still says what the key is, where an ellipsis would not and an overflow would leave the cell.
+pub fn transport_button_fitted(
+    ui: &mut egui::Ui,
+    id: &str,
+    rect: Rect,
+    label: &str,
+    lit: bool,
+    p: &theme::Palette,
+    mnemonic: Option<char>,
+) -> Response {
+    let font = key_caption_font(ui.painter(), rect, label, key_font(rect));
+    transport_button_at_font(ui, id, rect, KeyCaption { label, font }, lit, p, mnemonic)
+}
+
+/// A key's caption and the font it is drawn at, paired so the draw helper takes one argument rather than two.
+struct KeyCaption<'a> {
+    label: &'a str,
+    font: egui::FontId,
+}
+
+fn transport_button_at_font(
+    ui: &mut egui::Ui,
+    id: &str,
+    rect: Rect,
+    caption: KeyCaption<'_>,
+    lit: bool,
+    p: &theme::Palette,
+    mnemonic: Option<char>,
+) -> Response {
+    let KeyCaption { label, font } = caption;
     let response = ui.interact(rect, ui.scope_id().with(id), egui::Sense::click());
     let scale = key_scale(rect);
     // A lit key is a raised face and a legend on it, so its legend is `lit_ink`: `led_accent` is ink for the *face*, and in
@@ -171,22 +218,14 @@ pub fn transport_button(
     // The letter that presses the key is underlined on it; a key with no key has only its caption.
     match mnemonic {
         Some(letter) => {
-            super::text::with_mnemonic(
-                painter,
-                rect,
-                label,
-                key_font(rect),
-                legend,
-                letter,
-                legend,
-            );
+            super::text::with_mnemonic(painter, rect, label, font, legend, letter, legend);
         }
         None => {
             painter.text(
                 rect.center(),
                 egui::Align2::CENTER_CENTER,
                 label,
-                key_font(rect),
+                font,
                 legend,
             );
         }
@@ -213,6 +252,30 @@ pub fn key_scale(rect: Rect) -> f32 {
 /// arithmetic would drift from this one.
 pub fn key_font(rect: Rect) -> egui::FontId {
     theme::legend(13.0 * key_scale(rect))
+}
+
+/// A key's caption font, shrunk just enough to fit the key's width when the base `key_font` would overflow.
+///
+/// The caption is not cut with an ellipsis: a key's legend is a whole word (`ENV MOD`), and a shrunk word still says what
+/// the key is. Labels that already fit keep the exact base font.
+fn key_caption_font(
+    painter: &egui::Painter,
+    rect: Rect,
+    label: &str,
+    base: egui::FontId,
+) -> egui::FontId {
+    let available = rect.width() - 2.0 * key_scale(rect);
+    if available <= 0.0 {
+        return base;
+    }
+    let width = painter
+        .layout_no_wrap(label.to_string(), base.clone(), egui::Color32::PLACEHOLDER)
+        .rect
+        .width();
+    if width <= available || width <= 0.0 {
+        return base;
+    }
+    egui::FontId::new((base.size * available / width).max(1.0), base.family)
 }
 
 #[cfg(test)]

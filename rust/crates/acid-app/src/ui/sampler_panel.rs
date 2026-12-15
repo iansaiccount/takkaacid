@@ -35,7 +35,7 @@ use super::randomise::Rng;
 pub enum LfoControl {
     /// The shape key: a click cycles `lfo::Shape::ALL`.
     Shape = 2,
-    /// The destination key: a click cycles `lfo::Dest::ALL`.
+    /// The destination key: a click takes `Dest::next_on`, skipping what this LFO cannot choose.
     Dest = 0,
     /// The rate dial, the `RATE` knob position.
     Rate = 1,
@@ -926,10 +926,10 @@ pub(super) fn draw(
                 ),
                 LfoControl::Rate | LfoControl::Depth | LfoControl::Retrig => continue,
             };
-            if transport::transport_button(ui, &id, cell, caption, lit, p, None).clicked() {
+            if transport::transport_button_fitted(ui, &id, cell, caption, lit, p, None).clicked() {
                 match which {
                     LfoControl::Dest => {
-                        setting.dest = next(&Dest::ALL, setting.dest.index());
+                        setting.dest = Dest::next_on(lfo, setting.dest);
                         chosen = Some((lfo, setting));
                     }
                     LfoControl::Shape => {
@@ -955,7 +955,8 @@ pub(super) fn draw(
     row_perform::draw(state, shared, ui, l, s, p);
 }
 
-/// The cell after `now` in a catalogue, wrapping: the rule both cycled keys share, derived from the catalogue's length.
+/// The cell after `now` in a catalogue, wrapping: the shape key's rule, derived from the catalogue's length.
+/// The destination key uses `Dest::next_on` instead because LFO 2 skips one entry.
 fn next<T: Copy>(all: &[T], now: usize) -> T {
     all[(now + 1) % all.len()]
 }

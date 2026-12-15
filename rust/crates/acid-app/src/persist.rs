@@ -586,6 +586,8 @@ impl SavedDevice {
 /// every machine unmuted), while songs and the session keep it.
 /// The save-file format this build writes. A file without the field is version 0 and is upgraded on load.
 ///
+/// **26** added four LFO destinations — `RESO`, `ENV MOD`, `DECAY` and LFO 1's `LFO 2` rate route: a version-25 document
+/// keeps its four existing destination indices 0..3 unchanged, and a second LFO saved on `LFO 2` falls back to `PITCH`.
 /// **25** added each LFO's `retrigger` step count: a version-24 document opens with every LFO retrigger `OFF`, which is
 /// the free-running behaviour it had.
 /// **24** added `Pattern.notes` and `Step.length`: a version-23 document opens with no notes and every step length one.
@@ -597,7 +599,7 @@ impl SavedDevice {
 /// other device exactly as it was. **20** added a slot's key tap (`SavedSlot::key_pre`): a version-19 document has one tap,
 /// the post-fader one, and an absent field opens there. **19** added the sidechain's source; **18** the routing; **17**
 /// `sends_pre` (with `verb_pre` still read as its alias).
-pub const SAVE_VERSION: u32 = 25;
+pub const SAVE_VERSION: u32 = 26;
 
 /// Everything that survives a restart.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

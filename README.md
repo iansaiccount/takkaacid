@@ -15,11 +15,12 @@ gates: `cargo test --workspace`, `cargo clippy --all-targets -- -D warnings`, `c
 
 ## What it is
 
-An acid device is one voice, sixteen steps, and the four knobs that make the sound: the oscillator's wave, the filter's cutoff
-and resonance, the envelope's decay, and how much the accent pushes through. It is not a sampler and not a workstation; it is
-the box that plays one line well — and one window holds up to four of them. A **drum device** is the other machine: sixteen
-sample voices against the same sixteen steps, with its own kit
-([`docs/guide/src/22-the-drum-machine.md`](docs/guide/src/22-the-drum-machine.md)).
+An acid device is one voice and one line at a time, with the knobs that make the sound: the oscillator's wave, the filter's cutoff
+and resonance, the envelope's decay, and how much the accent pushes through. It is the box that plays one line well — and one
+window holds up to four machines: the **acid device**, a **drum machine**, a **sampler** and a **polyphonic sampler**
+([the drum machine](docs/guide/src/22-the-drum-machine.md),
+[the sampler](docs/guide/src/26-the-sampler.md),
+[the polyphonic sampler](docs/guide/src/27-the-poly-sampler.md)).
 
 - **Engine** (`rust/crates/acid-core`, no UI, no allocation in the audio callback): saw, square, sine and triangle
   oscillator; a resonant ladder low-pass filter; an envelope with accent-modulated decay; glide/slide; a soft limiter and
@@ -31,7 +32,7 @@ sample voices against the same sixteen steps, with its own kit
 
 ## The drum machine
 
-The second kind of device is a **drum machine**: sixteen sample voices against the same sixteen steps, with its own kit and its
+The second kind of device is a **drum machine**: sixteen sample voices against the same pattern grids (`1/16`, `1/32` and `1/8T`), with its own kit and its
 own grid. Add one with the strip's `+` → `DRUMS`. The whole of it is
 [`docs/guide/src/22-the-drum-machine.md`](docs/guide/src/22-the-drum-machine.md); this is the summary.
 
@@ -71,8 +72,10 @@ and its own name — and a strip above the panel is the whole rack: a cell per d
 cell the panel is showing outlined, a `M` key at the right end of each — that device's mute — and a `+` at the far right
 that adds one.
 
-- **Adding, picking, muting.** The strip's `+` opens a picker of the kinds a device can be (two today, `ACID` and `DRUMS` —
-  [the drum machine](docs/guide/src/22-the-drum-machine.md)), and every
+- **Adding, picking, muting.** The strip's `+` opens a picker of the four kinds a device can be — `ACID`, `DRUMS`
+  ([the drum machine](docs/guide/src/22-the-drum-machine.md)), `SAMPLER`
+  ([the sampler](docs/guide/src/26-the-sampler.md)) and `POLYSAMPLER`
+  ([the polyphonic sampler](docs/guide/src/27-the-poly-sampler.md)) — and every
   row of it is greyed once the rack holds four. Click a cell, or press `Ctrl+1` to `Ctrl+4`, to put that device on the
   panel. The `M` at a cell's right end mutes that device without stopping it — a 10 ms fade, not a cut — so a device that
   was running mutes late and unmutes back in time.
@@ -93,20 +96,38 @@ that adds one.
 
 ## Features
 
-**The pattern.** Sixteen steps per pattern, 64 patterns in eight banks of eight (`A1`…`H8`). Each step holds a note, an
-octave, a velocity, an accent and a slide. `Ctrl+C` copies the pattern on the panel and `Ctrl+V` pastes it — into another
-slot, another device's pattern, or another window of the app, because the clipboard is text.
+**The pattern.** 64 patterns in eight banks of eight (`A1`…`H8`), each one bar on a **`1/16`**, **`1/32`** or **`1/8T`**
+grid — 16 sixteenths, 32 thirty-seconds or 12 eighth-note triplets, all the same bar length. The grid is part of the pattern
+and is saved, copied and banked with it; a narrower grid holds steps outside the bar rather than deleting them. Each step holds
+a note, an octave, a velocity, an accent and a slide; the samplers also keep notes with whole-cell lengths. `Ctrl+C` copies the
+pattern on the panel and `Ctrl+V` pastes it — into another slot, another device's pattern, or another window of the app, because
+the clipboard is text ([pattern grids](docs/guide/src/23-pattern-grids.md)).
 
 **The sound.** Seven tone knobs — waveform, tuning, cutoff, resonance, envelope mod, decay, accent — plus a volume knob.
 Every one of them can be taught to a MIDI controller.
 
 **The drums.** A second kind of device: sixteen sample voices, a kit behind each, a per-voice envelope and a three-way filter,
-and the same sixteen-step sequencer, transport and themes as the acid device
+and the same step sequencer, transport and themes as the acid device
 ([the drum machine](#the-drum-machine), above).
 
-**The mixer.** `MIX` swaps the knobs and the step keys for a console: a strip per machine with its `VOLUME` as a fader, `PAN`,
-a meter and `MUTE`, two sends each — into a reverb of its own and into one shared — and a master fader before the ceiling. A
-console at defaults sounds exactly like the instrument did without it ([the mixer](docs/guide/src/24-the-mixer.md)).
+**The sampler.** A third kind of device: a pitched, ten-voice machine that plays recordings through the 303's tone section.
+Sixteen factory patches plus your own samples (WAV, MP3, FLAC) with measured roots, key zones, sustain loops and a trim editor;
+`ZONE`, whole-cell note lengths, and **2 LFOs** per machine — four shapes, destinations including `PITCH`, `CUTOFF`, `AMP`,
+`PAN`, `RESO`, `ENV MOD`, `DECAY` and LFO 1's `LFO 2` rate route, plus depth and a 1–64-step `RETRIG`
+([the sampler](docs/guide/src/26-the-sampler.md)).
+
+**The polyphonic sampler.** A fourth kind of device: the sampler's sound and controls with a **piano roll editor** in place of the single-note step
+row: a two-octave view with chords, whole-cell notes, drag move/resize, accent and velocity, undo while open, a mini preview
+and notes held across narrower grids ([the polyphonic sampler](docs/guide/src/27-the-poly-sampler.md)).
+
+**The mixer.** `MIX` (or `Tab`) swaps the knobs and the step keys for a console: a strip per machine with its `VOLUME` as a
+fader, `PAN`, a meter and `MUTE`, track and global sends into effect slots, a master fader before the ceiling, and per-strip
+and master EQ. A console at defaults sounds exactly like the instrument did without it
+([the mixer](docs/guide/src/24-the-mixer.md)).
+
+**The effects.** Two effect slots per track and two shared slots for the rack, each holding one of seven kinds — reverb,
+tempo-synced delay, chorus, drive, phaser, crush and a sidechainable compressor — with `SEND` or `INSERT` routing and an EQ
+per strip and on the master ([the effects](docs/guide/src/25-the-effects.md)).
 
 **The performance row.** Transpose an octave either way, shuffle the clock, or roll a randomised acid line from a density
 and a scale.
@@ -117,8 +138,8 @@ and a scale.
 device's card; notes with velocity; every control learnable, with pickup on the dials; a pattern selector that waits for
 the bar; and an external clock for the tempo.
 
-**Keeping your work.** A session file and a library of named songs, with a songs card to save, copy, import, export, load
-and delete them.
+**Keeping your work.** A session file and a library of named songs, pattern banks and racks, with a browser to save, copy,
+import, export, load and delete them.
 
 ## Installation
 
@@ -218,7 +239,7 @@ plans/                 one plan per round, numbered, with their progress section
 Prompt.txt             the original brief
 EAR_TESTING.md         how to judge the sound by ear, and render WAVs to compare
 rust/
-  crates/acid-core/    the engine: oscillator, filter, envelope, sequencer, patterns, bank, drums
+  crates/acid-core/    the engine: oscillator, filter, envelope, sequencer, patterns, bank, drums, sampler
   crates/acid-app/     the panel, shared state, MIDI, persistence, the binary
   crates/acid-app/tests/   the live tests: they drive real egui frames
 AGENTS.md              the conventions the codebase is held to
@@ -245,8 +266,8 @@ the mixed faces and anything that reads badly are this project's. What a theme i
 
 ## Demo songs and saving
 
-Five demos ship inside the binary — **Slow Acid**, **Hard Techno Acid**, **Blues**, **Rock** and **Funk** — each a patch
-and a bank of eight variations of its line. They are read-only, and picking one loads it as a new song called "New song",
+Seven demos ship inside the binary — **Slow Acid**, **Hard Techno Acid**, **Blues**, **Rock**, **Funk**, **Acid Jazz** (on
+the `1/8T` triplet grid) and **Fast Acid** (on the `1/32` grid) — each a patch and a bank of eight variations of its line. They are read-only, and picking one loads it as a new song called "New song",
 unsaved. Saving is manual by default: `SAVE` writes, and the name is amber while the session is unsaved and plain silk once it
 is on disk; a name that has changed writes a new file rather than moving the old one.
 

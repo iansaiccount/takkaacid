@@ -1,7 +1,8 @@
-//! A low-frequency oscillator: one phase, four shapes, four destinations.
+//! A low-frequency oscillator: one phase, four shapes, eight destinations.
 //!
 //! The sampler's two LFOs are this, twice. It is deliberately general — a phase accumulator writing `-1.0..=1.0` — because the
-//! destination is what turns that number into semitones, octaves, gain or pan, and keeping the two apart is what makes
+//! destination is what turns that number into semitones, octaves, gain, pan, a knob-travel offset for resonance, env-mod
+//! or decay, or a rate offset for the other LFO; keeping the two apart is what makes
 //! "route an LFO at the cutoff" one line on the face rather than a new oscillator per destination.
 //!
 //! It runs **free**: not retriggered by a note, so every voice of a chord is modulated by the same phase, the way a rack's LFO
@@ -75,11 +76,28 @@ pub enum Dest {
     Cutoff,
     Amp,
     Pan,
+    /// The filter's resonance knob travel, `0.0..=1.0`.
+    Resonance,
+    /// The filter envelope's amount knob travel, `0.0..=1.0`.
+    EnvMod,
+    /// The decay knob travel, in its logarithmic `0.0..=1.0` position.
+    Decay,
+    /// LFO 2's rate knob travel, `0.0..=1.0`. Offered on LFO 1 only.
+    Lfo2Rate,
 }
 
 impl Dest {
     /// Every destination the key offers, in the order the control shows them.
-    pub const ALL: [Dest; 4] = [Dest::Pitch, Dest::Cutoff, Dest::Amp, Dest::Pan];
+    pub const ALL: [Dest; 8] = [
+        Dest::Pitch,
+        Dest::Cutoff,
+        Dest::Amp,
+        Dest::Pan,
+        Dest::Resonance,
+        Dest::EnvMod,
+        Dest::Decay,
+        Dest::Lfo2Rate,
+    ];
 
     /// Where this destination sits in [`Self::ALL`].
     pub fn index(self) -> usize {
@@ -101,14 +119,43 @@ impl Dest {
             Dest::Cutoff => "CUTOFF",
             Dest::Amp => "AMP",
             Dest::Pan => "PAN",
+            Dest::Resonance => "RESO",
+            Dest::EnvMod => "ENV MOD",
+            Dest::Decay => "DECAY",
+            Dest::Lfo2Rate => "LFO 2",
         }
     }
 
-    /// How far full depth reaches, in the destination's own unit: semitones, octaves, gain, pan.
+    /// Whether this LFO index (`0` for LFO 1, `1` for LFO 2) can choose this destination.
+    ///
+    /// Everything is offered on both LFOs except `Lfo2Rate`, which is LFO 1's route into LFO 2's rate; letting LFO 2 pick it
+    /// would be a self-modulation loop with no meaning.
+    pub fn allowed_on(self, lfo_index: usize) -> bool {
+        match self {
+            Dest::Pitch | Dest::Cutoff | Dest::Amp | Dest::Pan => true,
+            Dest::Resonance | Dest::EnvMod | Dest::Decay => true,
+            Dest::Lfo2Rate => lfo_index == 0,
+        }
+    }
+
+    /// The next destination in [`Self::ALL`] order that the LFO at `lfo_index` is allowed to choose, wrapping.
+    pub fn next_on(lfo_index: usize, current: Dest) -> Dest {
+        let start = current.index();
+        for step in 1..=Self::ALL.len() {
+            let candidate = Self::ALL[(start + step) % Self::ALL.len()];
+            if candidate.allowed_on(lfo_index) {
+                return candidate;
+            }
+        }
+        current
+    }
+
+    /// How far full depth reaches, in the destination's own unit.
     ///
     /// The depth is a knob in `0.0..=1.0` and each destination has its own idea of "all the way", so this is the one place
-    /// those four numbers live: ±12 semitones is an octave either way, ±4 octaves is the filter's whole travel, ±0.5 is a
-    /// tremolo that never quite cuts, and ±1 is hard left to hard right. A knob outside its travel clamps.
+    /// those numbers live: ±12 semitones is an octave either way, ±4 octaves is the filter's whole travel, ±0.5 is a
+    /// tremolo that never quite cuts, ±1 is hard left to hard right, and each of the four added destinations moves ±0.5 of
+    /// its knob's travel. A knob outside its travel clamps.
     pub fn amount(self, knob: f32) -> f32 {
         let knob = knob.clamp(0.0, 1.0);
         let full = match self {
@@ -116,6 +163,10 @@ impl Dest {
             Dest::Cutoff => 4.0,
             Dest::Amp => 0.5,
             Dest::Pan => 1.0,
+            Dest::Resonance => 0.5,
+            Dest::EnvMod => 0.5,
+            Dest::Decay => 0.5,
+            Dest::Lfo2Rate => 0.5,
         };
         full * knob
     }
@@ -183,8 +234,10 @@ pub struct Lfo {
     sample_rate: f32,
     /// `0.0..1.0`, advanced by `step` per sample. Always wrapped, so a long run cannot lose precision to a big number.
     phase: f32,
-    /// Phase per sample.
+    /// Phase per sample, the ordinary no-modulation step.
     step: f32,
+    /// The clamped `RATE` knob position, kept so a rate offset can map it without re-stating the setting.
+    rate_knob: f32,
     shape: Shape,
     dest: Dest,
     /// The `DEPTH` knob, `0.0..=1.0`.
@@ -199,6 +252,7 @@ impl Lfo {
             sample_rate,
             phase: 0.0,
             step: 0.0,
+            rate_knob: 0.0,
             shape: Shape::ALL[0],
             dest: Dest::ALL[0],
             depth: 0.0,
@@ -209,7 +263,8 @@ impl Lfo {
     /// Point the LFO: the `RATE` knob position, a shape, one destination, and the `DEPTH` knob position.
     /// Re-stating a setting does not move the phase — a dial turn is heard at once, as the drum face's filter is.
     pub fn set(&mut self, rate_knob: f32, shape: Shape, dest: Dest, depth: f32) {
-        self.step = crate::param::lfo_rate_hz(rate_knob) / self.sample_rate;
+        self.rate_knob = rate_knob.clamp(0.0, 1.0);
+        self.step = crate::param::lfo_rate_hz(self.rate_knob) / self.sample_rate;
         self.shape = shape;
         self.dest = dest;
         self.depth = depth.clamp(0.0, 1.0);
@@ -226,7 +281,7 @@ impl Lfo {
     }
 
     /// One value per sample in `-1.0..=1.0`, unscaled: the caller multiplies by [`Lfo::amount`], because pitch is applied
-    /// before the filter and amp after it, and one of the four destinations is the mixer's rather than the machine's.
+    /// before the filter and amp after it, and the mixer's pan is not the machine's.
     pub fn advance(&mut self, out: &mut [f32]) {
         for slot in out.iter_mut() {
             *slot = self.tick();
@@ -236,9 +291,22 @@ impl Lfo {
     /// One sample of the LFO: the value at the current phase, then the phase moves on. The per-sample entry a machine uses
     /// when its voices are summed sample by sample.
     pub fn tick(&mut self) -> f32 {
+        self.tick_with_rate_offset(0.0)
+    }
+
+    /// One sample of the LFO with a knob-travel offset on its `RATE` knob: a zero offset is [`Lfo::tick`] exactly, and a
+    /// non-zero offset maps `lfo_rate_hz((rate_knob + offset).clamp(0.0, 1.0))` for this sample's phase step without
+    /// moving or resetting the accumulated phase.
+    pub fn tick_with_rate_offset(&mut self, offset: f32) -> f32 {
         let value = self.shape.at(self.phase);
         self.value = value;
-        self.phase += self.step;
+        let step = if offset == 0.0 {
+            self.step
+        } else {
+            let knob = (self.rate_knob + offset).clamp(0.0, 1.0);
+            crate::param::lfo_rate_hz(knob) / self.sample_rate
+        };
+        self.phase += step;
         if self.phase >= 1.0 {
             self.phase -= 1.0;
         }
@@ -302,5 +370,58 @@ mod tests {
         assert_eq!(clamp_retrigger(RETRIGGER_MAX), RETRIGGER_MAX);
         assert_eq!(clamp_retrigger(200), RETRIGGER_MAX);
         assert_eq!(retrigger_position(200), 1.0);
+    }
+
+    #[test]
+    fn a_rate_offset_moves_the_phase_without_resetting_it() {
+        let sr = 48_000.0;
+        // A zero offset is the ordinary tick, sample for sample.
+        let mut plain = Lfo::new(sr);
+        let mut zero = Lfo::new(sr);
+        plain.set(0.5, Shape::Sine, Dest::Amp, 1.0);
+        zero.set(0.5, Shape::Sine, Dest::Amp, 1.0);
+        for _ in 0..1_000 {
+            assert_eq!(
+                plain.tick().to_bits(),
+                zero.tick_with_rate_offset(0.0).to_bits()
+            );
+        }
+
+        // Positive and negative offsets change the phase speed by the mapped rate, without wrapping or resetting.
+        let advance = |offset: f32| {
+            let mut lfo = Lfo::new(sr);
+            lfo.set(0.5, Shape::Sine, Dest::Amp, 1.0);
+            for _ in 0..200 {
+                lfo.tick();
+            }
+            let before = lfo.phase;
+            let value = lfo.tick_with_rate_offset(offset);
+            assert_eq!(value, Shape::Sine.at(before));
+            (lfo.phase - before).rem_euclid(1.0)
+        };
+        let up = advance(0.5);
+        let still = advance(0.0);
+        let down = advance(-0.5);
+        assert!(
+            up > still && still > down,
+            "up {up}, still {still}, down {down}"
+        );
+        assert!((up - crate::param::lfo_rate_hz(1.0) / sr).abs() < 1e-6);
+        assert!((down - crate::param::lfo_rate_hz(0.0) / sr).abs() < 1e-6);
+
+        // A long-running LFO keeps its accumulated phase through a non-zero offset.
+        let mut lfo = Lfo::new(sr);
+        lfo.set(0.5, Shape::Sine, Dest::Amp, 1.0);
+        for _ in 0..1_000 {
+            lfo.tick();
+        }
+        let before = lfo.phase;
+        assert!(before > 0.01, "the phase accumulated {before}");
+        lfo.tick_with_rate_offset(0.5);
+        assert!(
+            lfo.phase > before,
+            "a rate change must not reset the phase: {before} -> {}",
+            lfo.phase
+        );
     }
 }

@@ -170,3 +170,60 @@ clock steps and are unaffected by rate modulation. `RATE` at either end clamps t
 
 - **Plan written** 2026-12-15. No code yet. Phase 22's retrigger, row order and corrected `LFO DEST` tip are prerequisites
   already on `phase-22-lfo-retrigger`; implementation starts from the updated main/phase-23 branch.
+- **Task 1 complete** — `Dest` appends `Resonance`, `EnvMod`, `Decay`, `Lfo2Rate` (indices 4..7, captions `RESO`, `ENV MOD`,
+  `DECAY`, `LFO 2`); `amount` gives the new four ±0.5; `allowed_on`/`next_on` offer `Lfo2Rate` on LFO 1 only. Tests:
+  `the_four_original_destinations_keep_their_saved_indices`, `full_depth_has_a_known_amount_for_every_destination`,
+  `lfo_two_cannot_choose_lfo_two_rate` in `acid-core/tests/lfo.rs` RED→GREEN; workspace test/clippy/fmt green.
+  Note: sampler `modulation` has temporary no-op arms for the new variants until Task 3 replaces it with `Modulation`.
+- **Task 2 complete** — `Voice` stores `decay_knob` and gains `set_resonance_mod`, `set_env_mod_mod`, `set_decay_mod`. `tick`
+  applies env-mod per sample unconditionally (clamped knob sum), resonance/decay lazily only while a non-zero offset or an
+  active offset is present so the zero path stays bit-exact and pays no `powf`. Added `acid-core/tests/voice_modulation.rs`:
+  zero-offset bit-identity, resonance/env-mod/decay direction and boundary clamping, and decay offset return-to-zero restoring
+  base seconds; all RED→GREEN. Ruling: zero-offset resonance/decay restoration is guarded by `*_mod_active` rather than
+  recomputing the mapping every sample — keeps 303/drum audio path free of extra `powf`; cost if wrong: only an unobserved
+  modulation state edge, covered by the zero-bit-identity and return-to-zero tests. Workspace test/clippy/fmt green.
+- **Task 3 complete** — `Lfo` keeps clamped `rate_knob` and gains `tick_with_rate_offset`; zero offset calls the old tick
+  arithmetic exactly. `SamplerMachine` gets the private `Modulation { pitch, cutoff, amp, resonance, env_mod, decay }` and
+  renders in the planned order: tick LFO 1, derive LFO 2 rate offset only when LFO 1's dest is `Lfo2Rate`, tick LFO 2 with it,
+  compute modulation (both LFOs; `Lfo2Rate` adds no voice modulation and LFO 2 self-route is inert), apply all offsets to active
+  voices, sum, then apply amp. Tests: unit `a_rate_offset_moves_the_phase_without_resetting_it`; sampler
+  `an_lfo_on_resonance_sweeps_the_filter_peak`, `an_lfo_on_env_mod_sweeps_the_filter_envelope` (incl. zero-depth bit-exact),
+  `an_lfo_on_decay_swings_the_env_tail`, `lfo_one_moves_lfo_two_rate`; poly
+  `new_destinations_and_lfo_two_rate_are_audible_on_a_chord`; `no_alloc` sampler window re-routed to `Lfo2Rate` +
+  `Resonance` and green. Ruling: resonance test uses cutoff 0.65 and decay test uses the full 2 s base decay so the peak/tail
+  movement is measurable before the sustain plateau; cost if wrong: test sensitivity to tone choice, not behaviour.
+  Workspace test/clippy/fmt green.
+- **Task 4 complete** — `sampler_panel` cycles `Dest::next_on(lfo, dest)`, paints `Dest::name()` and keeps the first-entry lit
+  test; `SharedState::set_lfo` falls back a non-first LFO's forbidden destination to `Pitch` via `allowed_on`. Tooltips updated:
+  `LFO DEST` describes all eight destinations + AMP/tremolo + "LFO 2 is offered on LFO 1 only"; `LFO DEPTH` names the half-travel
+  new amounts; `LFO RATE` names LFO 1's LFO 2 route. Tests in `sampler_live.rs`: `the_dest_key_walks_eight_on_lfo_one_and_seven_on_lfo_two`,
+  `every_destination_caption_fits_its_cell_at_the_smallest_window`,
+  `a_loaded_lfo_two_with_lfo_two_rate_falls_back_to_pitch`; `tips::the_lfo_dest_tip_explains_every_destination`; all
+  RED→GREEN. Ruling: the LFO keys use `transport_button_fitted`, which shrinks a caption only when `key_font` would overflow
+  its cell, keeping `ENV MOD` intact rather than ellipsizing; ordinary `transport_button` keys keep the base font unchanged so
+  default faces and pictures do not move (duplicate_live still pins DUPLICATE's width). Cost if wrong: only the LFO caption
+  shrinks at small windows. Phase-22 row order, stable ids and shared knob double-click tests remain green. Workspace
+  test/clippy/fmt green.
+- **Task 5 complete** — `SAVE_VERSION` moved 25 → 26 with the **26** version note in `persist.rs`; `SavedLfo` fields and order
+  unchanged. Persistence tests: version pin renamed/updated to 26; v24 migration message and v23 message moved to 26; added
+  `a_v25_document_opens_with_its_lfo_destinations_unchanged`, `new_lfo_destinations_round_trip_through_a_document` (all four new
+  destinations on LFO 1, the three voice destinations on LFO 2), `an_over_large_saved_destination_clamps_to_the_catalogue`, and
+  `a_saved_second_lfo_on_lfo_two_falls_back_to_pitch`. All targeted tests green; workspace test/clippy/fmt green.
+- **Task 6 complete** — updated `docs/guide/src/26-the-sampler.md` (all eight destinations, half-travel amounts, cross-modulation and the LFO-2-only-on-LFO-1 sentence), `20-reference.md` (gesture row, face captions, words), `27-the-poly-sampler.md` (shared eight-route wording); added `EAR_TESTING.md` listening checks for `RESO`, `ENV MOD`, `DECAY` and LFO 1 → LFO 2 rate; pinned `RESO`, `ENV MOD`, `LFO 2`, the LFO-2-only sentence and the half-travel sentence in `docs/guide/check.sh`. Default LFO-row captions remain `SINE`/`PITCH`/`RATE`/`DEPTH`/`RETRIG OFF` and only overflow captions shrink (now via `transport_button_fitted` on the LFO keys alone), so no picture was retaken; `sampler-face.png`, `sampler-lfo.png`, `poly-face.png` still match. `./docs/guide/check.sh` and workspace test/clippy/fmt green.
+- **Task 7 review** — fresh read-only subagent review of the full branch diff (`abab6e9..HEAD`, diff supplied as a file after the first dispatch reported it had no shell/tool access to git; re-dispatched and judged the actual 1908-line diff). No Critical or Important findings. All Minor findings applied:
+  (1) added `a_resonance_offset_returning_to_zero_restores_the_base_resonance` in `voice.rs` unit tests (the lazy
+  `resonance_mod_active` restore branch was previously untested) and `a_decay_offset_that_returns_to_zero_mid_decay_restores_the_base_ramp`
+  in `tests/voice_modulation.rs` (mid-Decay restore, not only Attack); (2) `SharedState::set_lfo` now asks
+  `allowed_on(index)` directly instead of duplicating the `index != 0` rule; (3) sampler `modulation` takes `[f32; LFOS]`
+  rather than a magic `2`; (4) `lfo_one_moves_lfo_two_rate` now also asserts an LFO 1 routed elsewhere at full depth leaves LFO 2's
+  crossing count equal to the depth-zero baseline (negative speed offset is already pinned by the unit test); (5) persistence
+  fallback test now also loads an over-large `LFO 1` saved destination (200) through `load_or_default` and asserts it clamps to
+  `Lfo2Rate`; (6) fixed stale comments/text in `rust/crates/acid-core/src/lfo.rs`, `acid-core/tests/lfo.rs`,
+  `sampler_panel.rs` (destination key + `next` doc), `state.rs` ("sine-routed-to-amp" -> pitch-routed), `transport.rs`
+  ("a ninth" -> narrow cell / both LFO keys), guide page 26 (unbackticked `LFO 2` prose and pin changed to
+  `is offered on LFO 1 only`) and page 27 (seven routes on LFO 2, seven/eight wording). `./docs/guide/check.sh` green after the
+  doc/pin changes. Ruling: grouped exhaustive `allowed_on` arms were kept (no `_` arm; new variants still fail to compile) —
+  cost if wrong: only literal plan wording. Deferred Minor: no extra test pins `key_caption_font` returning the exact base font
+  for fitting labels; default *SINE*/*PITCH* fit by the live caption-fit test and code inspection, and the default LFO pictures
+  remain unchanged (no retake). Gates after fixes: workspace tests, clippy `-D warnings`, `cargo fmt --check`,
+  `./docs/guide/check.sh` all green.

@@ -93,7 +93,7 @@ controller this round.
 | click `CANCEL` | discard the whole draft, remove any WAV staged by `+ ADD A ZONE`, restore the saved patch, and close the card |
 | type in `NOTE`, hold `PREVIEW` | play the typed note name or MIDI number through the published draft while held; releasing stops it. Enter in the field does the same while held and keeps focus |
 | click `CLOSE` | close the edit card and discard the draft; `Escape` and a click outside do the same, while a click on a non-control part of the card does nothing |
-| click the destination key | cycle that LFO's destination: `PITCH`, `CUTOFF`, `AMP`, `PAN` — the key prints the one it is on |
+| click the destination key | cycle that LFO's destination: `PITCH`, `CUTOFF`, `AMP`, `PAN`, `RESO`, `ENV MOD` and `DECAY`, plus `LFO 2` on LFO 1 only — the key prints the one it is on |
 | drag `RATE` | that LFO's speed |
 | click the shape key | cycle that LFO's shape: `SINE`, `TRI`, `SQR`, `SAW` — the key prints the one it is on |
 | drag `DEPTH` | how far that LFO moves its destination |
@@ -220,7 +220,7 @@ notes this round.
 **The sampler's face.** `SAMPLER` is the device; its seven dials are `TUNING`, `CUT OFF`, `RESONANCE`, `ENV MOD`, `DECAY`, `ACCENT`
 and `ZONE`, with the patch's **name** — `SAMPLER INIT` on a fresh one — in the first of the **eleven** cells above them, then
 each LFO's five controls in the ten after: a shape key, a destination key, a `RATE` dial, a `DEPTH` dial and a `RETRIG` dial. The shape key prints
-`SINE`, `TRI`, `SQR` or `SAW`, the destination key prints `PITCH`, `CUTOFF`, `AMP` or `PAN`, and the `RETRIG` caption prints `RETRIG OFF` or `RETRIG 4`; a key is lit when it is off its
+`SINE`, `TRI`, `SQR` or `SAW`, the destination key prints `PITCH`, `CUTOFF`, `AMP`, `PAN`, `RESO`, `ENV MOD`, `DECAY` or, on LFO 1 only, `LFO 2`, and the `RETRIG` caption prints `RETRIG OFF` or `RETRIG 4`; a key is lit when it is off its
 first entry. The band those cells sit in has **two rows**: the LFO row above, and under it the 303's own performance row —
 `OCT -`, `OCT +`, `CLEAR`, `RANDOM`, `SHUFFLE`, the density and the scale — at the same cells the 303 draws them in, which is why a
 shared button is in the same place on either machine. A 303 leaves the band's top row empty; it is space kept for a later round. The
