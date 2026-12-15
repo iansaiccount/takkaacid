@@ -142,3 +142,8 @@ four controls per LFO in `ui/sampler_panel.rs`, stored in `SharedState::lfos` an
   the numeric egui ids via discriminants keeps the reorder from renaming drag ids; cost if wrong: the enum carries explicit
   discriminants that are not the visual order. Gates: workspace tests, clippy `-D warnings`, `cargo fmt --check`,
   `./docs/guide/check.sh` green.
+- **Follow-up: LFO DEST tip** (2026-12-15, user request) — `SamplerLfoDest` now names all four destinations and describes AMP
+  modulation explicitly ("swings the level like a tremolo"). Unit test `the_lfo_dest_tip_explains_amp_modulation` pins the
+  four names and the AMP/level/tremolo wording. Ruling: this tip fix stays in phase 22; the additional destinations and
+  LFO 2 rate modulation are planned for phase 23 rather than added here. Gates: workspace tests, clippy `-D warnings`,
+  `cargo fmt --check` and `./docs/guide/check.sh` green.
