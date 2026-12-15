@@ -37,7 +37,7 @@ own grid. Add one with the strip's `+` → `DRUMS`. The whole of it is
 [`docs/guide/src/22-the-drum-machine.md`](docs/guide/src/22-the-drum-machine.md); this is the summary.
 
 - **The grid is the editor.** One row per voice — `KICK`, `SNR`, `RIM`, `CLAP`, `CHH`, `OHH`, `LOT`, `MID`, `HTOM`, `CRS`,
-  `RDE`, `CWB`, `LCO`, `HCO`, `CLV`, `SHK` — and one cell per step, every fourth column framed so the beat is findable without
+  `RDE`, `CWB`, `LCO`, `HCO`, `CLV`, `SHK` — and one cell per step, with the beat framed according to the pattern's grid — every fourth at `1/16`, every eighth at `1/32`, every third at `1/8T` — so the beat is findable without
   counting squares. A click strikes that voice on that step, a `SHIFT`-click accents it (louder and brighter), a click on a
   struck cell takes it off, and a `SHIFT`-click on an accented cell takes the accent off. Clicking a row's **label** selects the
   voice — its plate lights, its row carries a faint band and its name is printed over the dials — and `SHIFT`-clicking the
@@ -65,6 +65,43 @@ own grid. Add one with the strip's `+` → `DRUMS`. The whole of it is
   per-voice controllers are a later round, so `LEARN` leaves the voice's dials, the filter key and `HIT` alone. A second strike
   on the same voice retriggers it rather than layering a second copy.
 
+## The sampler
+
+The third kind of device is a **sampler**: a pitched, ten-voice machine that plays recordings through the 303's tone section.
+Add one with the strip's `+` → `SAMPLER`. The whole of it is
+[`docs/guide/src/26-the-sampler.md`](docs/guide/src/26-the-sampler.md); this is the summary.
+
+- **Patches and your own samples.** Sixteen factory patches ship in the binary; `NEW PATCH FROM A SAMPLE` imports a WAV, MP3 or
+  FLAC as a patch of your own, measures its root, maps it into key zones and keeps the whole recording for the trim edit card. A
+  held recording gets a sustain loop; `SAVE` writes the patch folder (document plus WAVs).
+- **The dials.** The 303's six tone knobs — `TUNING`, `CUT OFF`, `RESONANCE`, `ENV MOD`, `DECAY`, `ACCENT` — shape the
+  recording, and the seventh is `ZONE`, which picks a fallback zone for a key outside the patch's map.
+- **Two LFOs.** `SHAPE` (`SINE`, `TRI`, `SQR`, `SAW`), `DEST`, `RATE`, `DEPTH` and `RETRIG` per LFO. Destinations include
+  `PITCH`, `CUTOFF`, `AMP`, `PAN`, `RESO`, `ENV MOD`, `DECAY`, plus LFO 1's `LFO 2` rate route; `RETRIG` restarts the phase
+  every 1–64 clock steps or stays `OFF` to run free.
+- **The pattern and keys.** The sampler plays the same `Pattern` and `1/16`, `1/32` and `1/8T` grids as the acid; drag a lit
+  step sideways for a whole-cell note length, `SLIDE` bends the recording's speed, and the performance row, copy/paste, banks
+  and demos work as they do on the 303. A MIDI controller plays its chords; the computer keyboard plays one note at a time.
+- **Voices and patch editing.** Ten voices steal the quietest (the oldest on a tie). The pencil on a patch of your own opens an
+  edit card for renaming, zones, key ranges, roots, levels, sustain loops and trim; edits are a draft played live until `SAVE`.
+
+## The polyphonic sampler
+
+The fourth kind of device is a **polyphonic sampler**: the sampler's sound, patches, dials and two LFOs, with a **piano roll
+editor** in place of the single-note step row. Add one with the strip's `+` → `POLYSAMPLER`. The whole of it is
+[`docs/guide/src/27-the-poly-sampler.md`](docs/guide/src/27-the-poly-sampler.md); this is the summary.
+
+- **The roll is the editor.** `ROLL` (or clicking the mini preview) swaps the middle bands for a two-octave pitch view of the
+  whole bar: click an empty cell to add a note, drag to move it by whole cells and semitones, drag its right edge to resize in
+  whole cells, Shift-click for accent, double-click to delete, wheel to scroll the pitch window, and `Ctrl+Z` undoes edits while
+  the roll stays open.
+- **Chords and lengths.** Every note starts on a step and has a pitch, whole-cell length, velocity and accent; up to ten voices
+  sound together from the same pool, overlapping notes and chords hold while others start, and notes outside the bar are held
+  rather than lost when the pattern narrows to another grid (`1/16`, `1/32`, `1/8T`).
+- **Everything else is the sampler's.** The same six tone dials, `ZONE`, **2 LFOs** (including LFO 1's `LFO 2` rate route),
+  patch box and edit card, performance row, mixer strip and effects; copy/paste carries whole-cell notes with the pattern, and
+  a pattern without notes is converted from steps when pasted onto a `POLYSAMPLER`.
+
 ## Up to four machines
 
 The window holds up to four devices. Each one is a whole machine — its own pattern bank, its own shuffle, its own MIDI inputs
@@ -89,9 +126,10 @@ that adds one.
   row are per device.
 - **MIDI learn is per device**, so the same controller number can drive a knob on two devices at once, and each device has
   its own ports and channel.
-- **What a restart forgets.** Mutes, the direction a line runs in, the performance transpose and which device was on the
-  panel: those are a performance, not the song. Everything else about every machine is written with the session and with a named
-  song — its kind, name, colour, ports, channel, patterns, patch, kit, swing, learned controllers, and its place in the mix
+- **What a restart keeps, and what it forgets.** Every machine's kind, name, colour, ports, channel, patterns, patch, kit, swing,
+  learned controllers, place in the mix and **mute** are written with the session and with a named song, so a restart brings them
+  back. A restart forgets the performance state: each device's `REVERSE` direction and `TRANS` transpose, and which device was on
+  the panel. A **rack recall** deliberately starts every machine unmuted, running forwards and in tune
   ([`18-a-rack-of-devices`](docs/guide/src/18-a-rack-of-devices.md)).
 
 ## Features
@@ -135,8 +173,9 @@ and a scale.
 **Transport.** Run/stop, tempo in 40–300 BPM, swing, and a step LED that chases the audio rather than the wall clock.
 
 **MIDI.** Which ports are open is the settings card's; which of them a device hears, and on what channel, is on that
-device's card; notes with velocity; every control learnable, with pickup on the dials; a pattern selector that waits for
-the bar; and an external clock for the tempo.
+device's card; notes with velocity; most controls learnable — the tone knobs, transport and performance controls — with pickup
+on the dials; a pattern selector that waits for the bar; and an external clock for the tempo. The mixer, the sampler's `ZONE`
+and LFOs, and the drum voice controls are mouse-only for now.
 
 **Keeping your work.** A session file and a library of named songs, pattern banks and racks, with a browser to save, copy,
 import, export, load and delete them.
@@ -176,8 +215,8 @@ The binary is `rust/target/release/takka-acid` afterwards, so you can run it wit
 **Where it keeps things.** The session and your songs live in `$XDG_DATA_HOME/takka-acid`, or `~/.local/share/takka-acid`
 when `XDG_DATA_HOME` is unset. Point `TAKKA_ACID_DATA_DIR` somewhere else to keep a separate rig or to test.
 
-**Two flags worth knowing.** `takka-acid --midi-map` prints what the app makes of every note from 21 to 108 without opening a
-window or an audio device — the fastest way to answer "is it my keyboard or the app?". And the app picks its MIDI input
+**One flag worth knowing.** `takka-acid --midi-map` prints what the app makes of every note from 21 to 108 without opening a
+window or an audio device — the fastest way to answer "is it my keyboard or the app?". The app picks its MIDI input
 from the settings card, remembering the choice.
 
 **Working on it.** Every change is gated by:
@@ -212,7 +251,7 @@ that one prompt.
 
 `plans/` is not documentation written after the fact: it is the record of how the instrument was built. Each round of work
 has a numbered plan, from `00-main-plan.md` (the original breakdown) through the engine, the panel, the sequencer, MIDI,
-persistence and the polish rounds, to the drum machine and the rounds after it (`plans/phase 1/` to `plans/phase 4/`, where
+persistence and the polish rounds, to the drum machine, sampler, poly sampler and LFO rounds (`plans/phase 1/` onward, where
 the numbering restarts with each phase).
 
 Every plan has the same shape, and reading two or three of them in order shows the product changing:

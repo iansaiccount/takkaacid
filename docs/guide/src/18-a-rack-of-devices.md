@@ -74,12 +74,13 @@ one's.
 ## What a restart keeps, and what it does not
 
 The session file holds **every machine in the rack**: each one's patterns, patch, kit, swing, learned controllers, ports,
-channel, name and colour, plus the first MIDI port the app had open. Four devices saved are four devices after a restart, in
+channel, name, colour and mute, plus the first MIDI port the app had open. Four devices saved are four devices after a restart, in
 the same order and with the same names.
 
 Two things each device forgets for itself — its `REVERSE` direction and its own transpose. Both are performance, not patch:
 they are deliberately outside the file, so a restart brings every device back running forwards and in tune, and one machine
-playing a semitone up never drags the others with it.
+playing a semitone up never drags the others with it. A restart also forgets which device was on the panel; mutes are kept with the
+session and a song.
 
 A kit is sounds as well as a name. A kit that was edited — a copy of a factory kit, or one imported — has a *folder* written
 beside the session when it is saved, so the samples come back with the name. A folder that has been moved or deleted is said
@@ -100,6 +101,6 @@ Hovering a cell's name explains the cell — click to put that machine on the pa
 face, and the same is true of the console's strips.
 
 A load replaces every machine in the session and leaves the song's name and the tempo alone — a rack built at 150 is heard at
-whatever the song is playing when you recall it, which is what keeps four machines on one clock. What a restart forgets, a
-recall forgets too: the machines come back unmuted, running forwards and in tune. And the file's name is remembered for the
+whatever the song is playing when you recall it, which is what keeps four machines on one clock. A rack recall starts every machine
+unmuted, running forwards and in tune; a song or the session keeps its mutes. And the file's name is remembered for the
 session and not across a restart, so a save under a name already on disk lands beside it rather than over it.
