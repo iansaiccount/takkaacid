@@ -219,8 +219,8 @@ notes this round.
 
 **The sampler's face.** `SAMPLER` is the device; its seven dials are `TUNING`, `CUT OFF`, `RESONANCE`, `ENV MOD`, `DECAY`, `ACCENT`
 and `ZONE`, with the patch's **name** — `SAMPLER INIT` on a fresh one — in the first of the **eleven** cells above them, then
-each LFO's five controls in the ten after: a destination key, a `RATE` dial, a shape key, a `DEPTH` dial and a `RETRIG` dial. The destination key prints the one
-it is on — `PITCH`, `CUTOFF`, `AMP` or `PAN` — the shape key prints `SINE`, `TRI`, `SQR` or `SAW`, and the `RETRIG` caption prints `RETRIG OFF` or `RETRIG 4`; a key is lit when it is off its
+each LFO's five controls in the ten after: a shape key, a destination key, a `RATE` dial, a `DEPTH` dial and a `RETRIG` dial. The shape key prints
+`SINE`, `TRI`, `SQR` or `SAW`, the destination key prints `PITCH`, `CUTOFF`, `AMP` or `PAN`, and the `RETRIG` caption prints `RETRIG OFF` or `RETRIG 4`; a key is lit when it is off its
 first entry. The band those cells sit in has **two rows**: the LFO row above, and under it the 303's own performance row —
 `OCT -`, `OCT +`, `CLEAR`, `RANDOM`, `SHUFFLE`, the density and the scale — at the same cells the 303 draws them in, which is why a
 shared button is in the same place on either machine. A 303 leaves the band's top row empty; it is space kept for a later round. The

@@ -57,15 +57,15 @@ There is no waveform switch on this face: the machine has no oscillator to shape
 
 ![The sampler's LFO row](img/sampler-lfo.png)
 
-Two LFOs, five cells each, in the top row of the band the 303 spends on its performance row: for each LFO, a **destination key**, a
-**`RATE`** dial, a **shape key**, a **`DEPTH`** dial and a **`RETRIG`** dial. The two keys print what they are set to — `PITCH`, `SINE` on a machine nobody has
+Two LFOs, five cells each, in the top row of the band the 303 spends on its performance row: for each LFO, a **shape key**, a
+**destination key**, a **`RATE`** dial, a **`DEPTH`** dial and a **`RETRIG`** dial. The two keys print what they are set to — `PITCH`, `SINE` on a machine nobody has
 routed — the `RETRIG` caption prints `RETRIG OFF` or `RETRIG 4`, and each control explains itself on hover.
 
 | Cell | What it is |
 |---|---|
+| the shape key | a click cycles `SINE`, `TRI`, `SQR`, `SAW` |
 | the destination key | a click cycles `PITCH`, `CUTOFF`, `AMP`, `PAN` — the one thing this LFO moves |
 | `RATE` | how fast it moves it, from a slow swell to a shimmer |
-| the shape key | a click cycles `SINE`, `TRI`, `SQR`, `SAW` |
 | `DEPTH` | how far it moves it, in that destination's own unit |
 | `RETRIG` | restart the phase every 1–64 clock steps, or `RETRIG OFF` at the bottom of the dial to run free |
 

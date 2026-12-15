@@ -123,6 +123,23 @@ fn the_lfo_row_writes_shape_and_destination() {
 }
 
 #[test]
+fn the_lfo_row_runs_shape_dest_then_the_three_dials() {
+    let band = layout(screen()).perform_top;
+    for lfo in 0..acid_core::sampler::LFOS {
+        let x = |which| sampler_panel::lfo_cell(band, lfo, which).center().x;
+        let shape = x(LfoControl::Shape);
+        let dest = x(LfoControl::Dest);
+        let rate = x(LfoControl::Rate);
+        let depth = x(LfoControl::Depth);
+        let retrig = x(LfoControl::Retrig);
+        assert!(shape < dest, "LFO {lfo}: shape left of dest");
+        assert!(dest < rate, "LFO {lfo}: dest left of rate");
+        assert!(rate < depth, "LFO {lfo}: rate left of depth");
+        assert!(depth < retrig, "LFO {lfo}: depth left of retrig");
+    }
+}
+
+#[test]
 fn the_lfo_row_writes_retrigger_detent_and_off() {
     let (mut panel, shared) = a_sampler();
     let ctx = Context::default();

@@ -29,27 +29,28 @@ use super::randomise::Rng;
 /// One control of one LFO, in the order the row draws them.
 ///
 /// A catalogue, with its order derived and every `match` over it written out: a sixth control would fail to compile in the two
-/// places that decide what it is — whether it is a dial and what its help says.
+/// places that decide what it is — whether it is a dial and what its help says. Each variant's discriminant is its stable
+/// egui id suffix, kept from the row's first order so moving cells does not rename a drag's id; `ALL` is the visual order.
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub enum LfoControl {
-    /// The destination key: a click cycles `lfo::Dest::ALL`.
-    Dest,
-    /// The rate dial, the `RATE` knob position.
-    Rate,
     /// The shape key: a click cycles `lfo::Shape::ALL`.
-    Shape,
+    Shape = 2,
+    /// The destination key: a click cycles `lfo::Dest::ALL`.
+    Dest = 0,
+    /// The rate dial, the `RATE` knob position.
+    Rate = 1,
     /// The depth dial, the `DEPTH` knob position.
-    Depth,
+    Depth = 3,
     /// The retrigger detent dial: `OFF` or `1..=RETRIGGER_MAX` clock steps.
-    Retrig,
+    Retrig = 4,
 }
 
 impl LfoControl {
     /// Every control of one LFO, in the order the row draws them.
     pub const ALL: [LfoControl; 5] = [
+        LfoControl::Shape,
         LfoControl::Dest,
         LfoControl::Rate,
-        LfoControl::Shape,
         LfoControl::Depth,
         LfoControl::Retrig,
     ];
@@ -65,9 +66,9 @@ impl LfoControl {
     /// The caption printed under the cell: the row's five words, the same for both LFOs.
     pub fn label(self) -> &'static str {
         match self {
+            LfoControl::Shape => "SHAPE",
             LfoControl::Dest => "DEST",
             LfoControl::Rate => "RATE",
-            LfoControl::Shape => "SHAPE",
             LfoControl::Depth => "DEPTH",
             LfoControl::Retrig => "RETRIG",
         }
@@ -84,9 +85,9 @@ impl LfoControl {
     /// Its hover help.
     pub fn tip(self) -> tips::Control {
         match self {
+            LfoControl::Shape => tips::Control::SamplerLfoShape,
             LfoControl::Dest => tips::Control::SamplerLfoDest,
             LfoControl::Rate => tips::Control::SamplerLfoRate,
-            LfoControl::Shape => tips::Control::SamplerLfoShape,
             LfoControl::Depth => tips::Control::SamplerLfoDepth,
             LfoControl::Retrig => tips::Control::SamplerLfoRetrig,
         }
@@ -821,7 +822,7 @@ pub(super) fn draw(
     }
     draw_zone(state, shared, ui, l, s, p);
 
-    // The band's top row: the heading, then `DEST`, `RATE`, `SHAPE`, `DEPTH` and `RETRIG` for each LFO. The band's *bottom*
+    // The band's top row: the heading, then `SHAPE`, `DEST`, `RATE`, `DEPTH` and `RETRIG` for each LFO. The band's *bottom*
     // row is the shared performance row — `row_perform::draw` paints it below, over the same rects the 303 draws it in, which
     // is what makes a shared button sit in the same place on either machine.
     let area = l.perform_top;
@@ -833,7 +834,8 @@ pub(super) fn draw(
         let mut setting = shared.lfo(lfo);
         for which in LfoControl::ALL {
             let cell = lfo_cell(area, lfo, which);
-            let id = format!("sampler-lfo-{lfo}-{}", which.index());
+            // The discriminant is the stable id suffix: a visual reorder must not rename the control's egui id.
+            let id = format!("sampler-lfo-{lfo}-{}", which as usize);
             if which.is_dial() {
                 match which {
                     LfoControl::Rate => {

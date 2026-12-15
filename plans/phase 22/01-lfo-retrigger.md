@@ -36,8 +36,8 @@ four controls per LFO in `ui/sampler_panel.rs`, stored in `SharedState::lfos` an
   steps. `ui::sampler_panel` maps the dial position to/from the integer with pure helpers (`retrigger_position`,
   `retrigger_from_position`) and keeps a continuous drag position in `PanelState` (`lfo_retrig_knob: [f32; LFOS]`) plus
   which LFO is being dragged (`lfo_retrig_dragging: Option<usize>`), snapping through `knob::snap_to_detent` on release;
-  wheel and double-click also land on detents. The caption under the dial reads `RETRIG OFF` or `RETRIG 4`; `DEST`/`RATE`/
-  `SHAPE`/`DEPTH` keep their places and behaviour. New tip `tips::Control::SamplerLfoRetrig` says `RETRIG`, that `OFF` runs
+  wheel and double-click also land on detents. The caption under the dial reads `RETRIG OFF` or `RETRIG 4`;
+  `SHAPE`/`DEST`/`RATE`/`DEPTH` run in that order with `RETRIG` after them, keeping their behaviour. New tip `tips::Control::SamplerLfoRetrig` says `RETRIG`, that `OFF` runs
   free, and that a whole step count restarts the LFO on steps 1, N+1, 2N+1… across pattern changes.
 - **Book and pictures.** Page 26 updates the LFO section/table and the cell count, page 20 updates the sampler face words,
   page 27 stops calling the LFOs simply free-running; `EAR_TESTING.md` gains a retrigger listening check; `check.sh` pins
@@ -132,3 +132,13 @@ four controls per LFO in `ui/sampler_panel.rs`, stored in `SharedState::lfos` an
   transport. Ruling: the shared `knob::knob` sense fix is in scope because the plan promises double-click detent snapping;
   cost if wrong: knob drag start goes through egui's click/drag disambiguation. Gates after fixes: workspace tests, clippy
   `-D warnings`, `cargo fmt --check` and `./docs/guide/check.sh` all green.
+- **Follow-up: LFO-row order** (2026-12-15, user request) — per-LFO order `SHAPE`, `DEST`, `RATE`, `DEPTH`, `RETRIG`, so the
+  three dials sit consecutively. Reordered `LfoControl`/`ALL` and label/tip matches; kept the prior numeric egui ids by
+  assigning stable discriminants (`Shape = 2`, `Dest = 0`, `Rate = 1`, `Depth = 3`, `Retrig = 4`) and keying ids off the
+  discriminant rather than visual position. Test `the_lfo_row_runs_shape_dest_then_the_three_dials` covers both LFOs;
+  `the_lfo_row_writes_shape_and_destination` and the existing retrigger tests stay green. Updated page 26's LFO order/table
+  and page 20's face wording; retook `sampler-face.png`, `sampler-lfo.png` and `poly-face.png` on `Xvfb :97`
+  (`2000 1400`, window `1960x1340`) in fresh dirs `/tmp/takka-guide-22c`/`22d` and updated `img/README.md`. Ruling: preserving
+  the numeric egui ids via discriminants keeps the reorder from renaming drag ids; cost if wrong: the enum carries explicit
+  discriminants that are not the visual order. Gates: workspace tests, clippy `-D warnings`, `cargo fmt --check`,
+  `./docs/guide/check.sh` green.
