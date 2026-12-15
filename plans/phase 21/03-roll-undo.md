@@ -85,3 +85,10 @@ when the roll closes.
   rejected/no-op, Ctrl+Z claim, closing clears) + `remember_edit_skips_no_ops`; workspace test/clippy/fmt green. Ruling:
   the session starts at the pattern the roll opened on, so undoing past the opening pattern is a no-op — cost if wrong:
   an edit made before opening the roll cannot be undone from inside it.
+- **Task 2 complete** — `row_transport::draw` records a `GRID` change while the roll face is up, and `dispatch::clipboard`
+  records a paste on the roll face; `dispatch::handle` writes the restored pattern back into the current bank slot after a
+  successful undo so a pasted pattern cannot leave the bank disagreeing with the panel. Test
+  `grid_and_paste_while_the_roll_is_open_are_undoable` (GRID undo restores the 16-step bar and clamps `selected`, paste
+  undo restores the pattern and the bank); workspace test/clippy/fmt green. Ruling: the bank is synced on every Ctrl+Z
+  (not only after a paste) because the bank's current slot is the saved copy of the panel pattern — cost if wrong: none,
+  the bank copy matches what the panel shows.

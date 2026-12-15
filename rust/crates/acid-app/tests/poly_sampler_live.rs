@@ -1681,3 +1681,63 @@ fn closing_the_roll_clears_its_undo_history() {
         "a device switch clears the roll history"
     );
 }
+
+#[test]
+fn grid_and_paste_while_the_roll_is_open_are_undoable() {
+    let ctx = Context::default();
+    let (mut panel, shared) = showing(DeviceKind::PolySampler);
+    let mut original = Pattern::empty_in(Grid::Sixteenth);
+    original
+        .add_note(Note::new(Pitch::C, 2, 127, false, 2, 1))
+        .unwrap();
+    original
+        .add_note(Note::new(Pitch::E, 2, 127, false, 20, 1))
+        .unwrap();
+    shared.set_pattern(Arc::new(original));
+    open_roll(&ctx, &mut panel, &shared);
+    let l = layout(screen());
+    let grid_at = transport::cell(l.transport, transport::Cell::Grid).center();
+    let before_grid = *shared.pattern();
+
+    click(&ctx, &mut panel, &shared, grid_at);
+    assert_eq!(shared.pattern().grid, Grid::ThirtySecond);
+    panel.selected = 20;
+    press_ctrl_z(&mut panel, &shared);
+    assert_eq!(*shared.pattern(), before_grid, "GRID undoes");
+    assert_eq!(
+        panel.selected, 15,
+        "the selected column clamps into the restored 16-step bar"
+    );
+
+    let mut pasted = Pattern::empty();
+    pasted
+        .add_note(Note::new(Pitch::G, 3, 90, true, 6, 2))
+        .unwrap();
+    let before_paste = *shared.pattern();
+    let mut bank = PatternBank::new_empty();
+    let clip = clipboard::encode(&Clip::Pattern {
+        pattern: pasted,
+        from: Some("B2".to_string()),
+    });
+    let returned =
+        dispatch::clipboard(&[Event::Paste(clip)], false, &mut panel, &shared, &mut bank);
+    assert_eq!(returned, None);
+    assert_eq!(*shared.pattern(), pasted, "the paste lands in the roll");
+    assert!(panel.roll);
+    dispatch::handle(
+        dispatch::KeyPress {
+            key: Key::Z,
+            shift: false,
+            ctrl: true,
+        },
+        &mut panel,
+        &shared,
+        &mut bank,
+    );
+    assert_eq!(*shared.pattern(), before_paste, "the paste undoes");
+    assert_eq!(
+        *bank.current_pattern(),
+        before_paste,
+        "the bank follows the undone paste"
+    );
+}

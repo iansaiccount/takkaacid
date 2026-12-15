@@ -193,7 +193,9 @@ pub fn handle(
                 if panel.a_card_is_up() {
                     return Handled::Refused;
                 }
-                super::roll::undo(panel, shared);
+                if super::roll::undo(panel, shared) {
+                    bank.replace(bank.current(), *shared.pattern());
+                }
                 return Handled::Selection;
             }
             if panel.roll
@@ -532,6 +534,8 @@ pub fn clipboard(
                 let slot = PatternBank::id_of(bank.current()).to_string();
                 match crate::clipboard::decode(text) {
                     Some(crate::clipboard::Clip::Pattern { pattern, from }) => {
+                        let before = *shared.pattern();
+                        let roll_session = panel.roll && panel.showing_kind().has_roll();
                         // A mono pattern pasted onto a note face arrives as notes: the player copied a line from a
                         // machine that has only steps, and a PolySampler has no step row to play them from. A poly
                         // pattern already carries its notes and is pasted verbatim, and a mono machine keeps steps.
@@ -549,6 +553,9 @@ pub fn clipboard(
                         // The arming was against the pattern that just went.
                         super::clear::disarm(panel);
                         panel.dirty = true;
+                        if roll_session {
+                            super::roll::remember_edit(panel, before, shared);
+                        }
                         let from = from.unwrap_or_else(|| "a pattern".to_string());
                         panel.notice = Some((
                             format!("pasted {from} into {slot}"),
