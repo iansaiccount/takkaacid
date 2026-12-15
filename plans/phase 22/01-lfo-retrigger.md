@@ -102,3 +102,10 @@ four controls per LFO in `ui/sampler_panel.rs`, stored in `SharedState::lfos` an
   saved half carry it — cost if wrong: the per-LFO countdown and save field cannot be reviewed as separate commits.
   Ruling: max is 64 steps (twice the 32-step 1/32 bar, four 1/16 bars) chosen in conversation after the detent-dial/off
   choice — cost if wrong: longer free-running intervals need a later range bump.
+- **Task 3 complete** — `LfoControl::Retrig` as the fifth control of each LFO (11-cell row), each a detent dial with continuous
+  drag scratch in `PanelState::{lfo_retrig_knob, lfo_retrig_dragging}`, `RETRIG OFF`/`RETRIG N` caption, wheel/double-click
+  snapping and the `SamplerLfoRetrig` tooltip. Tests `the_lfo_row_writes_retrigger_detent_and_off` and
+  `the_retrigger_caption_fits_its_cell_at_the_smallest_window`, full `sampler_live` 69 passed; workspace test/clippy/fmt
+  green. Ruling: the heading cell is 1.25 control widths, not an equal 11th of the row, because equal cells truncated
+  `SAMPLER INIT`/`MY PIANO` headings at 1× and broke the existing heading tests — cost if wrong: each control is about 4px
+  narrower at 1× than an equal 11-cell row.
