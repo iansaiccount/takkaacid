@@ -199,12 +199,14 @@ clock steps and are unaffected by rate modulation. `RATE` at either end clamps t
   new amounts; `LFO RATE` names LFO 1's LFO 2 route. Tests in `sampler_live.rs`: `the_dest_key_walks_eight_on_lfo_one_and_seven_on_lfo_two`,
   `every_destination_caption_fits_its_cell_at_the_smallest_window`,
   `a_loaded_lfo_two_with_lfo_two_rate_falls_back_to_pitch`; `tips::the_lfo_dest_tip_explains_every_destination`; all
-  RED→GREEN. Ruling: `transport_button` now shrinks a key legend only when `key_font` would overflow its width, keeping
-  `ENV MOD` intact rather than ellipsizing; labels that already fit keep the base font (duplicate_live still pins DUPLICATE's
-  width). Cost if wrong: a long existing key legend would draw slightly smaller instead of overflowing. Phase-22 row order,
-  stable ids and shared knob double-click tests remain green. Workspace test/clippy/fmt green.
+  RED→GREEN. Ruling: the LFO keys use `transport_button_fitted`, which shrinks a caption only when `key_font` would overflow
+  its cell, keeping `ENV MOD` intact rather than ellipsizing; ordinary `transport_button` keys keep the base font unchanged so
+  default faces and pictures do not move (duplicate_live still pins DUPLICATE's width). Cost if wrong: only the LFO caption
+  shrinks at small windows. Phase-22 row order, stable ids and shared knob double-click tests remain green. Workspace
+  test/clippy/fmt green.
 - **Task 5 complete** — `SAVE_VERSION` moved 25 → 26 with the **26** version note in `persist.rs`; `SavedLfo` fields and order
   unchanged. Persistence tests: version pin renamed/updated to 26; v24 migration message and v23 message moved to 26; added
   `a_v25_document_opens_with_its_lfo_destinations_unchanged`, `new_lfo_destinations_round_trip_through_a_document` (all four new
   destinations on LFO 1, the three voice destinations on LFO 2), `an_over_large_saved_destination_clamps_to_the_catalogue`, and
   `a_saved_second_lfo_on_lfo_two_falls_back_to_pitch`. All targeted tests green; workspace test/clippy/fmt green.
+- **Task 6 complete** — updated `docs/guide/src/26-the-sampler.md` (all eight destinations, half-travel amounts, cross-modulation and the LFO-2-only-on-LFO-1 sentence), `20-reference.md` (gesture row, face captions, words), `27-the-poly-sampler.md` (shared eight-route wording); added `EAR_TESTING.md` listening checks for `RESO`, `ENV MOD`, `DECAY` and LFO 1 → LFO 2 rate; pinned `RESO`, `ENV MOD`, `LFO 2`, the LFO-2-only sentence and the half-travel sentence in `docs/guide/check.sh`. Default LFO-row captions remain `SINE`/`PITCH`/`RATE`/`DEPTH`/`RETRIG OFF` and only overflow captions shrink (now via `transport_button_fitted` on the LFO keys alone), so no picture was retaken; `sampler-face.png`, `sampler-lfo.png`, `poly-face.png` still match. `./docs/guide/check.sh` and workspace test/clippy/fmt green.

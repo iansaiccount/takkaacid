@@ -160,6 +160,53 @@ pub fn transport_button(
     p: &theme::Palette,
     mnemonic: Option<char>,
 ) -> Response {
+    transport_button_at_font(
+        ui,
+        id,
+        rect,
+        KeyCaption {
+            label,
+            font: key_font(rect),
+        },
+        lit,
+        p,
+        mnemonic,
+    )
+}
+
+/// A transport key whose caption is shrunk just enough to fit its width when [`key_font`] would overflow.
+///
+/// The sampler's LFO destination keys carry whole-word captions such as `ENV MOD` in a cell a ninth of the band wide; a shrunk
+/// word still says what the key is, where an ellipsis would not and an overflow would leave the cell.
+pub fn transport_button_fitted(
+    ui: &mut egui::Ui,
+    id: &str,
+    rect: Rect,
+    label: &str,
+    lit: bool,
+    p: &theme::Palette,
+    mnemonic: Option<char>,
+) -> Response {
+    let font = key_caption_font(ui.painter(), rect, label, key_font(rect));
+    transport_button_at_font(ui, id, rect, KeyCaption { label, font }, lit, p, mnemonic)
+}
+
+/// A key's caption and the font it is drawn at, paired so the draw helper takes one argument rather than two.
+struct KeyCaption<'a> {
+    label: &'a str,
+    font: egui::FontId,
+}
+
+fn transport_button_at_font(
+    ui: &mut egui::Ui,
+    id: &str,
+    rect: Rect,
+    caption: KeyCaption<'_>,
+    lit: bool,
+    p: &theme::Palette,
+    mnemonic: Option<char>,
+) -> Response {
+    let KeyCaption { label, font } = caption;
     let response = ui.interact(rect, ui.scope_id().with(id), egui::Sense::click());
     let scale = key_scale(rect);
     // A lit key is a raised face and a legend on it, so its legend is `lit_ink`: `led_accent` is ink for the *face*, and in
@@ -167,7 +214,6 @@ pub fn transport_button(
     let legend = if lit { p.lit_ink } else { p.silkscreen };
 
     let painter = ui.painter();
-    let font = key_caption_font(painter, rect, label, key_font(rect));
     theme::key_face(painter, rect, scale, lit, p);
     // The letter that presses the key is underlined on it; a key with no key has only its caption.
     match mnemonic {

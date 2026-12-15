@@ -440,6 +440,24 @@ LFOs are checked by the sampler's own tests and the sweep in the section above. 
 4. **Pause and resume.** Pausing delivers no clock steps; a start or resume arms the first reset again, so a retriggered LFO
    restarts on the first resumed step rather than continuing the phase it held. `RETRIG OFF` simply keeps running.
 
+
+## Expanded LFO destinations: do the new routes sound?
+
+Phase 23 added `RESO`, `ENV MOD`, `DECAY` and LFO 1's `LFO 2` rate route to the destination key. The machine's numbers are pinned by
+`acid-core/tests/sampler.rs` (resonance, env-mod and decay sweep the voice, LFO 1 moves LFO 2's rate, and LFO 2 cannot route to
+itself) and `acid-core/tests/poly_sampler.rs`; what only ears settle:
+
+1. **Resonance sweeps the peak.** On a held `SAMPLER INIT` note with `CUT OFF` around noon, put an LFO at full depth on `RESO` and a
+   slow `RATE`: the filter's whistle should travel as the knob would, without the level pumping like `AMP`. With the LFO flat the peak must
+   sit still.
+2. **Env-mod sweeps the filter envelope.** Put the LFO on `ENV MOD` at full depth while `ENV MOD` sits mid-travel: the attack and body
+   should open and close, brighter and duller on each sweep, while the note's late level stays put. `AMP` is not this movement.
+3. **Decay swings the tail.** Hold a note with a long `DECAY` and put the LFO on `DECAY` at full depth: the tail must lengthen and shorten
+   with the sweep rather than merely change level at the attack. At depth zero the tail must settle exactly as it did before.
+4. **LFO 1 moves LFO 2's rate.** Set LFO 2 to `PAN` or `AMP` at a slow rate and full depth, then set LFO 1 to `LFO 2`. With LFO 1's
+   `DEPTH` up, LFO 2's motion must speed up and slow down with LFO 1's value and return to its own `RATE` when LFO 1's value passes zero;
+   turning LFO 1's `DEPTH` to zero leaves LFO 2 at its own rate. LFO 2's destination key must never offer `LFO 2`.
+
 ## The PolySampler and note lengths: does a roll play what it draws?
 
 Phase 21 added the piano roll and `POLYSAMPLER`, plus whole-cell step lengths on the mono sampler. The player is pinned by

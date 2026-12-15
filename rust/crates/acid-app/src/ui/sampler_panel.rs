@@ -926,7 +926,7 @@ pub(super) fn draw(
                 ),
                 LfoControl::Rate | LfoControl::Depth | LfoControl::Retrig => continue,
             };
-            if transport::transport_button(ui, &id, cell, caption, lit, p, None).clicked() {
+            if transport::transport_button_fitted(ui, &id, cell, caption, lit, p, None).clicked() {
                 match which {
                     LfoControl::Dest => {
                         setting.dest = Dest::next_on(lfo, setting.dest);

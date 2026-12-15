@@ -64,13 +64,16 @@ routed — the `RETRIG` caption prints `RETRIG OFF` or `RETRIG 4`, and each cont
 | Cell | What it is |
 |---|---|
 | the shape key | a click cycles `SINE`, `TRI`, `SQR`, `SAW` |
-| the destination key | a click cycles `PITCH`, `CUTOFF`, `AMP`, `PAN` — the one thing this LFO moves |
+| the destination key | a click cycles the destinations this LFO can choose: `PITCH`, `CUTOFF`, `AMP`, `PAN`, `RESO`, `ENV MOD` and `DECAY`, plus `LFO 2` on LFO 1 only — the one thing this LFO moves |
 | `RATE` | how fast it moves it, from a slow swell to a shimmer |
 | `DEPTH` | how far it moves it, in that destination's own unit |
 | `RETRIG` | restart the phase every 1–64 clock steps, or `RETRIG OFF` at the bottom of the dial to run free |
 
 At full depth `PITCH` bends ±12 semitones, `CUTOFF` sweeps ±4 octaves, `AMP` swings the level by ±0.5 and `PAN` throws the voice
-across the image — which the mixer applies, because a device is mono ([`24-the-mixer`](24-the-mixer.md)). Both LFOs **run free** by
+across the image — which the mixer applies, because a device is mono ([`24-the-mixer`](24-the-mixer.md)). `RESO`, `ENV MOD` and `DECAY`
+each move half of their knob's travel, and `LFO 2` moves half of LFO 2's `RATE` knob travel. `LFO 2 is offered on LFO 1 only`: it is
+LFO 1's route into the second LFO's speed, so the two LFOs can cross-modulate — a slow filter sweep under a faster tremolo that speeds
+up and slows down — and LFO 2's own key cycles the seven voice and filter destinations without ever offering `LFO 2`. Both LFOs **run free** by
 default: they are not retriggered by a note, so a pad and its shimmer keep their own phases, and turning `RATE` moves the shape rather than
 restarting it. A key is lit when it is off its first entry — `PITCH` for the destination, `SINE` for the shape — so a machine nobody has
 routed shows both keys dark, which is the flat LFO.
