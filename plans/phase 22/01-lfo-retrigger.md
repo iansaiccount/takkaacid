@@ -109,3 +109,10 @@ four controls per LFO in `ui/sampler_panel.rs`, stored in `SharedState::lfos` an
   green. Ruling: the heading cell is 1.25 control widths, not an equal 11th of the row, because equal cells truncated
   `SAMPLER INIT`/`MY PIANO` headings at 1× and broke the existing heading tests — cost if wrong: each control is about 4px
   narrower at 1× than an equal 11-cell row.
+- **Task 4 complete** — page 26's LFO section/table/cell count and `RETRIG` behaviour, page 20's sampler key table and eleven-cell
+  wording, page 27's LFO wording, `EAR_TESTING.md`'s retrigger listening checks, and `check.sh` pins for `RETRIG`, `RETRIG OFF`,
+  `RETRIG 4` and the carry-across-patterns sentence. Retook `sampler-face.png`, `sampler-lfo.png` and `poly-face.png` on
+  `Xvfb :97` (`getdisplaygeometry` 2000×1400, window 1960×1340) with fresh scratch dirs and parked pointer; updated
+  `img/README.md` with the retake row and session notes. `./docs/guide/check.sh` green. Ruling: the pinned carry-across sentence
+  starts with a capital `A` on its own wrapped line, because `check.sh`'s positive pins search physical lines; cost if wrong:
+  prose has one awkward capital after a full stop.

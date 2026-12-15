@@ -97,6 +97,7 @@ controller this round.
 | drag `RATE` | that LFO's speed |
 | click the shape key | cycle that LFO's shape: `SINE`, `TRI`, `SQR`, `SAW` — the key prints the one it is on |
 | drag `DEPTH` | how far that LFO moves its destination |
+| drag `RETRIG` | restart this LFO every 1–64 clock steps, or `OFF` at the bottom of the sweep to run free; the count keeps going across pattern changes |
 
 **On the roll (a `POLYSAMPLER`)**
 
@@ -217,9 +218,9 @@ on `HIT`, `L`, `B` and `P` under the filter's sides — and each of those nine c
 notes this round.
 
 **The sampler's face.** `SAMPLER` is the device; its seven dials are `TUNING`, `CUT OFF`, `RESONANCE`, `ENV MOD`, `DECAY`, `ACCENT`
-and `ZONE`, with the patch's **name** — `SAMPLER INIT` on a fresh one — in the first of the **nine** cells above them and one LFO's
-four in each of the four after: a destination key, a `RATE` dial, a shape key and a `DEPTH` dial. The destination key prints the one
-it is on — `PITCH`, `CUTOFF`, `AMP` or `PAN` — and the shape key prints `SINE`, `TRI`, `SQR` or `SAW`; either is lit when it is off its
+and `ZONE`, with the patch's **name** — `SAMPLER INIT` on a fresh one — in the first of the **eleven** cells above them and one LFO's
+five in each of the five after: a destination key, a `RATE` dial, a shape key, a `DEPTH` dial and a `RETRIG` dial. The destination key prints the one
+it is on — `PITCH`, `CUTOFF`, `AMP` or `PAN` — the shape key prints `SINE`, `TRI`, `SQR` or `SAW`, and the `RETRIG` caption prints `RETRIG OFF` or `RETRIG 4`; a key is lit when it is off its
 first entry. The band those cells sit in has **two rows**: the LFO row above, and under it the 303's own performance row —
 `OCT -`, `OCT +`, `CLEAR`, `RANDOM`, `SHUFFLE`, the density and the scale — at the same cells the 303 draws them in, which is why a
 shared button is in the same place on either machine. A 303 leaves the band's top row empty; it is space kept for a later round. The

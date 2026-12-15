@@ -7,7 +7,7 @@ one with `+` on the strip and pick `POLYSAMPLER` ([`18-a-rack-of-devices`](18-a-
 patches and controls as [`26-the-sampler`](26-the-sampler.md), with the starter phrase already written into its roll rather
 than into steps, so there is something to hear and edit at once.
 
-Everything about the sound is the sampler's: the six tone dials, `ZONE`, the two free-running LFOs, the patch box and edit
+Everything about the sound is the sampler's: the six tone dials, `ZONE`, the two LFOs with their `RETRIG` dials, the patch box and edit
 card, the performance row, the mixer strip, the effects and the device card all work identically. What differs is the
 pattern: a `POLYSAMPLER` plays **notes** with a start, a duration in whole grid cells, a pitch, a velocity and an accent, and
 its middle band shows a mini preview of those notes instead of the step row. The `ROLL` key switches the middle bands to the

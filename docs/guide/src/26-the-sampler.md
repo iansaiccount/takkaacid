@@ -57,9 +57,9 @@ There is no waveform switch on this face: the machine has no oscillator to shape
 
 ![The sampler's LFO row](img/sampler-lfo.png)
 
-Two LFOs, four cells each, in the top row of the band the 303 spends on its performance row: for each LFO, a **destination key**, a
-**`RATE`** dial, a **shape key** and a **`DEPTH`** dial. The two keys print what they are set to — `PITCH`, `SINE` on a machine nobody has
-routed — and each explains itself on hover.
+Two LFOs, five cells each, in the top row of the band the 303 spends on its performance row: for each LFO, a **destination key**, a
+**`RATE`** dial, a **shape key**, a **`DEPTH`** dial and a **`RETRIG`** dial. The two keys print what they are set to — `PITCH`, `SINE` on a machine nobody has
+routed — the `RETRIG` caption prints `RETRIG OFF` or `RETRIG 4`, and each control explains itself on hover.
 
 | Cell | What it is |
 |---|---|
@@ -67,12 +67,19 @@ routed — and each explains itself on hover.
 | `RATE` | how fast it moves it, from a slow swell to a shimmer |
 | the shape key | a click cycles `SINE`, `TRI`, `SQR`, `SAW` |
 | `DEPTH` | how far it moves it, in that destination's own unit |
+| `RETRIG` | restart the phase every 1–64 clock steps, or `RETRIG OFF` at the bottom of the dial to run free |
 
 At full depth `PITCH` bends ±12 semitones, `CUTOFF` sweeps ±4 octaves, `AMP` swings the level by ±0.5 and `PAN` throws the voice
-across the image — which the mixer applies, because a device is mono ([`24-the-mixer`](24-the-mixer.md)). Both LFOs **run free**: they
-are not retriggered by a note, so a pad and its shimmer keep their own phases, and turning `RATE` moves the shape rather than
+across the image — which the mixer applies, because a device is mono ([`24-the-mixer`](24-the-mixer.md)). Both LFOs **run free** by
+default: they are not retriggered by a note, so a pad and its shimmer keep their own phases, and turning `RATE` moves the shape rather than
 restarting it. A key is lit when it is off its first entry — `PITCH` for the destination, `SINE` for the shape — so a machine nobody has
 routed shows both keys dark, which is the flat LFO.
+
+The `RETRIG` dial makes that optional. At `OFF`, nothing changes. At `N`, from 1 to 64 clock steps, the phase restarts on step 1
+and then every `N` clock steps — `RETRIG 4` resets on steps 1, 5, 9, 13 and so on. The count belongs to the LFO, not to the
+pattern. A retrigger count longer than the pattern keeps going across a pattern change and can restart partway into the next pattern.
+`REVERSE` still counts clock steps, pausing holds the countdown, and a transport start or resume arms the first reset again. The
+dial snaps to whole steps on release, and wheel or double-click does the same; each LFO has its own dial.
 
 Like `VOLUME`, both LFOs belong to the device and are saved with it. A patch pick does not touch them.
 
