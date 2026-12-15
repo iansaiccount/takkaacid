@@ -424,3 +424,70 @@ fn midi_effects_see_live_edges_and_pattern_events_and_are_block_size_independent
         );
     }
 }
+
+#[test]
+fn bypassing_a_midi_slot_keeps_a_held_key_sounding_on_the_dry_path() {
+    use acid_app::device::Transport;
+    use acid_app::effects::EffectKind;
+
+    let s = SharedState::new();
+    s.tempo_bpm.set(120.0);
+    s.slots[0].set_kind(EffectKind::MidiDelay);
+    s.slots[0].set_on(true);
+    s.set_transport(Transport::Playing);
+    s.notes.press_with_velocity(57, 127);
+    let mut r = AudioRenderer::new(48_000.0, 1, s.clone(), 2_048);
+    let mut before = vec![0.0f32; 1_024];
+    r.render_into(&mut before);
+    assert!(
+        peak(&before[128..]) > 0.01,
+        "the held key sounds through the MIDI slot"
+    );
+
+    s.slots[0].set_on(false);
+    s.slots[0].set_on(false);
+    let mut after = vec![0.0f32; 4_096];
+    r.render_into(&mut after);
+    assert!(
+        peak(&after[1_500..3_000]) > 0.01,
+        "bypass leaves the held key sounding on the dry path: {}",
+        peak(&after[1_500..3_000])
+    );
+}
+
+#[test]
+fn resuming_after_pause_reseeds_a_held_key_into_the_arp() {
+    use acid_app::device::Transport;
+    use acid_app::effects::EffectKind;
+    use acid_core::delay::{Division, position_of};
+
+    let s = SharedState::new();
+    s.tempo_bpm.set(120.0);
+    s.slots[0].set_kind(EffectKind::Arpeggiator);
+    s.slots[0].set_on(true);
+    s.slots[0].set_knob(0, position_of(Division::Sixteenth, &Division::ALL));
+    s.set_transport(Transport::Playing);
+    s.notes.press_with_velocity(57, 127);
+    let mut r = AudioRenderer::new(48_000.0, 1, s.clone(), 2_048);
+    let mut running = vec![0.0f32; 1_024];
+    r.render_into(&mut running);
+    assert!(peak(&running[64..]) > 0.01, "the live key seeded the arp");
+
+    s.set_transport(Transport::Paused);
+    let mut paused = vec![0.0f32; 4_096];
+    r.render_into(&mut paused);
+    assert!(
+        peak(&paused[2_000..]) < 0.001,
+        "paused arp is silent: {}",
+        peak(&paused[2_000..])
+    );
+
+    s.set_transport(Transport::Playing);
+    let mut resumed = vec![0.0f32; 1_024];
+    r.render_into(&mut resumed);
+    assert!(
+        peak(&resumed[64..]) > 0.01,
+        "resume re-seeds the still-held key into a fresh arp phase: {}",
+        peak(&resumed[64..])
+    );
+}

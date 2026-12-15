@@ -27,24 +27,6 @@ use acid_core::sampler::{Patch, PolySampler, Sampler, Tone};
 use crate::device::DeviceKind;
 use crate::state::{NOTE_SLOTS, Parameters, SharedState};
 
-/// The MIDI-effect variant a slot currently holds; parameter changes keep the same shape.
-#[derive(Copy, Clone, PartialEq, Eq)]
-enum FxKind {
-    None,
-    Delay,
-    Chord,
-    Arp,
-}
-
-fn fx_kind(setting: Option<acid_core::midi_fx::Setting>) -> FxKind {
-    match setting {
-        None => FxKind::None,
-        Some(acid_core::midi_fx::Setting::MidiDelay { .. }) => FxKind::Delay,
-        Some(acid_core::midi_fx::Setting::Chord { .. }) => FxKind::Chord,
-        Some(acid_core::midi_fx::Setting::Arpeggiator { .. }) => FxKind::Arp,
-    }
-}
-
 #[derive(Copy, Clone)]
 struct LiveNote {
     note: u8,
@@ -371,7 +353,7 @@ pub struct AudioRenderer {
     pending_start: Option<(usize, usize)>,
     /// The MIDI-effect settings last pushed, and their variant shapes so a kind change re-seeds held keys.
     midi_fx: [Option<acid_core::midi_fx::Setting>; 2],
-    midi_fx_kinds: [FxKind; 2],
+    midi_fx_kinds: [acid_core::midi_fx::SlotKind; 2],
     fx_active: bool,
     /// The live notes last sent into the active MIDI-effect chain, for press/release edge diffing.
     fx_prev: [LiveNote; NOTE_SLOTS],
@@ -403,7 +385,10 @@ impl AudioRenderer {
             notes_stale: false,
             pending_start: None,
             midi_fx: [None, None],
-            midi_fx_kinds: [FxKind::None, FxKind::None],
+            midi_fx_kinds: [
+                acid_core::midi_fx::SlotKind::None,
+                acid_core::midi_fx::SlotKind::None,
+            ],
             fx_active: false,
             fx_prev: [EMPTY_LIVE_NOTE; NOTE_SLOTS],
             fx_prev_len: 0,
@@ -629,11 +614,12 @@ impl AudioRenderer {
             self.service_live_midi_fx();
             return;
         }
-        if version == self.note_version && !self.notes_stale {
+        if version == self.note_version && !self.notes_stale && !self.fx_live_stale {
             return;
         }
         self.note_version = version;
         self.notes_stale = false;
+        self.fx_live_stale = false;
 
         // Exhaustive, as `service_drums` is: a fourth kind has to answer for the note gate too.
         match &mut self.machine {
@@ -672,7 +658,10 @@ impl AudioRenderer {
         if params.midi_fx == self.midi_fx {
             return;
         }
-        let kinds = [fx_kind(params.midi_fx[0]), fx_kind(params.midi_fx[1])];
+        let kinds = [
+            acid_core::midi_fx::SlotKind::of(params.midi_fx[0]),
+            acid_core::midi_fx::SlotKind::of(params.midi_fx[1]),
+        ];
         let shape_changed = kinds != self.midi_fx_kinds;
         self.machine.set_midi_fx(params.midi_fx);
         self.midi_fx = params.midi_fx;

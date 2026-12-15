@@ -500,7 +500,7 @@ fn division_samples(division: Division, bpm: f32, sample_rate: f32) -> u32 {
 }
 
 #[derive(Copy, Clone, PartialEq, Eq)]
-enum SlotKind {
+pub enum SlotKind {
     None,
     Delay,
     Chord,
@@ -508,7 +508,7 @@ enum SlotKind {
 }
 
 impl SlotKind {
-    fn of(setting: Option<Setting>) -> Self {
+    pub fn of(setting: Option<Setting>) -> Self {
         match setting {
             None => SlotKind::None,
             Some(Setting::MidiDelay { .. }) => SlotKind::Delay,

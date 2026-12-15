@@ -393,11 +393,11 @@ the design decisions are binding.
 **Files:** entire branch; no new code except fixes from findings.
 **Interfaces:** the plan's Tasks 1–9, spec and `AGENTS.md`.
 
-- [ ] **Step 1:** Run the gates before review: `cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D
+- [x] **Step 1:** Run the gates before review: `cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D
   warnings`, `cargo fmt --check`, `./docs/guide/check.sh`.
-- [ ] **Step 2:** Dispatch a fresh read-only subagent against the full `git diff main...HEAD` written to a file, the
+- [x] **Step 2:** Dispatch a fresh read-only subagent against the full `git diff main...HEAD` written to a file, the
   plan's Files/Interfaces blocks, `AGENTS.md` and the approved spec. Ask for findings with severity and file:line.
-- [ ] **Step 3:** Re-grade findings; fix Critical/Important with RED→GREEN tests, record deferred minors and rulings in
+- [x] **Step 3:** Re-grade findings; fix Critical/Important with RED→GREEN tests, record deferred minors and rulings in
   `## Progress`, re-run all gates, commit, and leave the branch ready for PR.
 
 ## Non-goals
@@ -528,3 +528,34 @@ the design decisions are binding.
   129,840, pointer parked at 1990,1390, whole-window grab; recorded in `img/README.md`. The default console face did not
   change, so `mixer.png`/`sampler-face.png`/`poly-face.png` were not retaken. `./docs/guide/check.sh` passed (`guide: ok`).
   Commit: `docs: document MIDI effects and update the picker picture`.
+
+- **Task 10: complete** — gates before review all green (`cargo test --workspace`, `cargo clippy --workspace --all-targets
+  -- -D warnings`, `cargo fmt --check`, `./docs/guide/check.sh`). Dispatched a fresh read-only subagent over the full
+  `git diff main...HEAD` written to `.superpowers/phase24-review/branch.diff`, with the plan's Files/Interfaces blocks,
+  spec, `AGENTS.md` and Progress ledgers. Report: 0 Critical, 3 Important, 7 Minor, 4 declined-to-judge.
+  - Final: fixed Important 1 (`renderer.rs`: bypassing a MIDI slot while a key is held left the key silent) —
+    `bypassing_a_midi_slot_keeps_a_held_key_sounding_on_the_dry_path` RED→GREEN after adding `!fx_live_stale` to the
+    no-effect guard and clearing it on the legacy path. Suite green.
+  - Final: fixed Important 2 (duplicate `FxKind` enum) — made `midi_fx::SlotKind` and `SlotKind::of` public and used it in
+    the renderer; removed `FxKind`/`fx_kind`. Tests and clippy green.
+  - Final: fixed Important 3 (missing pause→resume test for held-key re-seed) — added
+    `resuming_after_pause_reseeds_a_held_key_into_the_arp`; behaviour already correct, test green.
+  - Final: minor (deferred): `midi_velocity`/`midi_accent` are now write-only in `src/` (retained as public state for the
+    existing message/route tests; per-note `Notes` is authoritative) — `src/midi/message.rs:124-128`, `src/state.rs:566-569`.
+  - Final: minor (deferred): arp octave ceiling `4` is a magic number repeated in `effects.rs`/`midi_fx.rs`.
+  - Final: minor (deferred): `ACCENT_VELOCITY` and `ACCENT_VELOCITY_THRESHOLD` are two `pub` constants for 100.
+  - Final: minor (deferred): no live panel test pinning MIDI detent knob snap through `draw_panel`.
+  - Final: minor (deferred): no test that `HOLD` clears on stop/pause/bypass (implemented via `Stage::reset`).
+  - Final: minor (deferred): `effect_picker.rs` rewrite dropped several rationale comments (no-tick glyph, title counting,
+    routing mode notes).
+  - Final: minor (deferred): `25-the-effects.md` "Elsewhere" bullet links back to the same page.
+  - Final: Ruling: reviewer's unverified gates — supervisor ran all four green before and after the fix pass — cost if
+    wrong: the gate evidence is only this session's cargo output.
+  - Final: Ruling: reviewer's unverified `effect-picker.png` provenance — the file was captured here on verified
+    `Xvfb :98 2000x1400` with window `1960x1340` and fresh `/tmp/takka-guide-24-midi`, and visually checked for ten rows;
+    cost if wrong: the book picture could show a stale state.
+  - Final: Ruling: reviewer declined to judge `no_alloc` coverage of a PolySampler MIDI chain — the bridge/pattern code is
+    shared with the covered Sampler path and core poly_sampler tests cover the adapter; cost if wrong: an allocation
+    regression unique to PolySampler's active path would not be counted.
+  - Final: Ruling: reviewer's unexecuted bit-exactness read — covered by the full workspace test run including the
+    `engine_midi_fx`/`sampler`/`renderer` bit-equality tests; cost if wrong: reviewer relied on reading, not cargo.
