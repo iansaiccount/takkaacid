@@ -498,11 +498,12 @@ impl PanelState {
         self.sampler_edit = None;
     }
 
-    /// End the current roll editing session: its undo history and any pending drag snapshot are spent. The roll face
-    /// calls this when it closes, and a pattern, device or song change does too.
+    /// End the current roll editing session: its undo history, any pending drag snapshot and any drag still under the
+    /// pointer are spent. The roll face calls this when it closes, and a pattern, device or song change does too.
     pub fn end_roll_session(&mut self) {
         self.roll_undo.clear();
         self.roll_drag_before = None;
+        self.roll_drag = None;
     }
     /// The stable number of the device currently on the panel, if the strip has been filled.
     fn selected_device_number(&self) -> Option<usize> {

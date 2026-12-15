@@ -1573,6 +1573,28 @@ fn ctrl_z_is_claimed_only_on_a_poly_sampler_roll() {
 }
 
 #[test]
+fn end_roll_session_abandons_an_in_progress_drag() {
+    let mut panel = PanelState {
+        roll_undo: vec![Pattern::empty()],
+        roll_drag_before: Some(Pattern::empty()),
+        roll_drag: Some(roll::Drag {
+            slot: 0,
+            mode: roll::DragMode::Move,
+            orig: Note::default(),
+            from: Pos2::ZERO,
+        }),
+        ..PanelState::default()
+    };
+    panel.end_roll_session();
+    assert!(panel.roll_undo.is_empty());
+    assert!(panel.roll_drag_before.is_none());
+    assert!(
+        panel.roll_drag.is_none(),
+        "ending the session abandons the drag"
+    );
+}
+
+#[test]
 fn closing_the_roll_clears_its_undo_history() {
     let ctx = Context::default();
     let (mut panel, shared) = showing(DeviceKind::PolySampler);
@@ -1593,8 +1615,18 @@ fn closing_the_roll_clears_its_undo_history() {
         roll::cell_rect(&r, 1, columns, row(36)).center(),
     );
     assert_eq!(shared.pattern().note_count(), 1);
+    panel.roll_drag = Some(roll::Drag {
+        slot: 0,
+        mode: roll::DragMode::Move,
+        orig: Note::default(),
+        from: Pos2::ZERO,
+    });
     click(&ctx, &mut panel, &shared, roll_at);
     assert!(!panel.roll, "ROLL closes the roll");
+    assert!(
+        panel.roll_drag.is_none(),
+        "closing the roll abandons an in-progress drag"
+    );
     click(&ctx, &mut panel, &shared, roll_at);
     assert!(panel.roll, "and opens a fresh session");
     press_ctrl_z(&mut panel, &shared);

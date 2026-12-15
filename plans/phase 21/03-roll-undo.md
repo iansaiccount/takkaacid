@@ -49,7 +49,8 @@ when the roll closes.
     an empty stack; a save request with the roll still open does not clear it.
   - `a_rejected_roll_key_is_not_undoable` — a card refusal / no-op edit adds no history; undo keeps `roll_selected` only
     while its slot has a note and clamps `selected` after a GRID undo.
-- `ui::dispatch` / `ui::roll` unit tests: `ctrl_z_is_claimed_only_on_a_poly_sampler_roll`, `remember_edit_skips_no_ops`.
+- `tests/poly_sampler_live.rs`: `ctrl_z_is_claimed_only_on_a_poly_sampler_roll`; `ui::roll` unit test:
+  `remember_edit_skips_no_ops`.
 - Existing `double_click_deletes_and_clears_selection` stays green; `help_live`/help line-length tests stay green with the
   new line.
 - Gates: `cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check`,
@@ -101,3 +102,16 @@ when the roll closes.
   `ui::help` tests, `./docs/guide/check.sh`, workspace test/clippy/fmt green. Ruling: the help card's two NOTES lines about
   the top strip and settings became one 62-character line so the new `Ctrl+Z` line fits at 0.65× — cost if wrong: the card
   says `F2: tooltips, autosave, eco, MIDI in/out` rather than spelling out the settings card / sound out wording separately.
+- **Task 4 (round review) complete** — fresh read-only reviewer over `/tmp/roll-undo-review.diff` (1,150 lines, base
+  `8ab143c`, head `875815c`), the plan and AGENTS.md: **no blockers**; double-click delete confirmed unchanged and covered;
+  scope/ordering/drag grouping/Ctrl+Z claim/session clearing/docs/help fit all verified. Nits settled:
+  1. **Fixed** — `PanelState::end_roll_session` now also clears `roll_drag` so a drag held across a face swap cannot resume
+     unrecorded; new test `end_roll_session_abandons_an_in_progress_drag` RED→GREEN, and the closing test pins it too.
+     Cost if wrong: closing the roll while holding a note abandons the gesture, which is what closing accepts.
+  2. **Ruling** — `Ctrl+Shift+Z` is treated as undo too: redo is a non-goal and leaving the chord unclaimed would let it
+     reach the keyboard's plain-Z octave key; cost if wrong: a player expecting redo gets one more undo.
+  3. **Ruling** — Ctrl+Z on an empty history stays silent (the plan's existing ruling): it is a no-op; cost if wrong: no
+     feedback when there is nothing to undo.
+  4. **Fixed** — the plan's test-location wording now places `ctrl_z_is_claimed_only_on_a_poly_sampler_roll` in
+     `tests/poly_sampler_live.rs` and `remember_edit_skips_no_ops` in `ui::roll` tests.
+  Final gates after the fix: workspace test/clippy/fmt green, `./docs/guide/check.sh` → `guide: ok`.
