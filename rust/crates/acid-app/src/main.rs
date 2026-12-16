@@ -2232,6 +2232,11 @@ impl Midi {
         tempo: Arc<state::AtomicF32>,
         bus: Arc<arc_swap::ArcSwap<device::BusState>>,
     ) -> Self {
+        let mut enabled = enabled;
+        if midi::ports::only_virtual_through(&enabled) {
+            // An old session auto-opened ALSA's virtual loopback. Forget it so the first probe picks a real port.
+            enabled.clear();
+        }
         Self {
             filled: !enabled.is_empty(),
             enabled,
@@ -2463,6 +2468,15 @@ mod tests {
             )),
         )
     }
+    #[test]
+    fn a_saved_virtual_through_port_is_forgotten_at_startup() {
+        let midi = midi_for_test(vec!["Midi Through:Midi Through Port-0 14:0".to_string()]);
+        assert!(
+            midi.enabled().is_empty(),
+            "the first probe will choose a real port instead of Midi Through"
+        );
+    }
+
     /// Each port is one entry in a set, and turning one off cannot disturb another. No device is needed: the roster is
     /// bookkeeping, and the connections it drops are only ever the ones it was handed.
     #[test]

@@ -6,15 +6,17 @@ control on the face.
 ## Choosing ports
 
 `F2`, then unfold **`MIDI IN  [+]`** and click a port's row: `[x]` is a port the app holds open, `[ ]` is one it does not,
-and any number may be on at once. A fresh session starts with the first port the machine reports. The session remembers
-the first port it had open across sessions; if that port is missing next time, the card says so —
-`MIDI: none (retrying)` — rather than silently picking a different device.
+and any number may be on at once. A fresh session starts with the first real port the machine reports, skipping ALSA's
+virtual `Midi Through` loopback when a real port exists (if the loopback was the only port saved, the next probe chooses a
+real one). The session remembers the first port it had open across sessions; if that port is missing next time, the card
+says so — `MIDI: none (retrying)` — rather than silently picking a different device.
 
 ## What each device hears
 
 Which ports are **open** is the settings card's business ([`13-settings`](13-settings.md)). Which of them a *device* hears
 is that device's own card's: `F3`, then `PORTS` — `ALL PORTS`, or a tick per port — and `CHANNEL`, which is `CH ANY` or one
-channel of sixteen.
+channel of sixteen. A device added with `+` starts with no ports ticked, so tick `ALL PORTS` or its keyboard before
+playing it from MIDI.
 
 `ROLE` decides what a message on that channel does. `PLAY + CTRL` plays it and moves the knobs; `CTRL ONLY` answers with the
 knobs and ignores notes, which is what a box of faders on a channel of its own wants: moving a knob must not start a note.

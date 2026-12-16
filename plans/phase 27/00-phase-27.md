@@ -8,3 +8,4 @@ note; any blank answer keeps the voice's current stored algorithm.
 - [`02-fm-algorithm-worksheet`](02-fm-algorithm-worksheet.md) — the fill-in sheet for choosing each factory voice's best
   displayed algorithm (1–32).
 - [`03-roll-note-preview`](03-roll-note-preview.md) — preview a note by holding its pitch label in the roll gutter.
+- [`04-midi-default-port`](04-midi-default-port.md) — skip ALSA's virtual `Midi Through` when choosing the default input.

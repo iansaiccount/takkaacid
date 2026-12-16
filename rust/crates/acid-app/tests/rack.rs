@@ -975,3 +975,27 @@ fn a_reordered_rack_saves_and_reopens_in_its_new_order() {
         .collect();
     assert_eq!(names, ["SECOND", "THIRD", "FIRST"]);
 }
+
+#[test]
+fn a_saved_devices_virtual_through_filter_loads_as_all_ports() {
+    use acid_app::midi::route::{InputFilter, Ports};
+    let mut saved = acid_app::persist::SavedState::default();
+    let mut device = acid_app::persist::SavedDevice::from_mirror(&saved);
+    device.inputs.ports = Ports::Named(vec!["Midi Through:Midi Through Port-0 14:0".into()]);
+    let mut silent = device.clone();
+    silent.number = 2;
+    silent.name = "ACID 2".into();
+    silent.inputs.ports = Ports::Named(Vec::new());
+    saved.devices = vec![device, silent];
+    let rack = Rack::from_saved(&saved);
+    assert_eq!(
+        rack.inputs(0),
+        Some(&InputFilter::everything()),
+        "a loopback-only route follows the real default port"
+    );
+    assert_eq!(
+        rack.inputs(1),
+        Some(&InputFilter::silent()),
+        "a deliberately silent device stays silent"
+    );
+}
