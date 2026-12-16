@@ -301,16 +301,16 @@ MSFA-derived).
 - `pub fn resolve_factory(name: Option<&str>) -> Arc<FmPatch>` falling back to `FM INIT`;
   `pub fn is_factory(name: &str) -> bool`. (Task 8 adds `resolve(name, imported)` and `all_names(imported)` once the
   imported-bank type exists.)
-- [ ] **Step 1: Write failing tests**:
+- [x] **Step 1: Write failing tests**:
   - `the_factory_bank_has_thirty_two_unique_ascii_voices_starting_with_fm_init` (count, first name, ASCII <= 10, unique).
   - `every_factory_voice_packs_and_unpacks_identically` (`FmPatch::to_packed`/`from_packed` round-trip for all 32).
   - `factory_voices_cover_a_spread_of_algorithms_and_are_non_silent` (assert algorithms across the 32 including > 0 and
     valid non-silent operator levels; no copied data markers).
   - `resolve_factory_falls_back_to_fm_init_for_unknown_names`.
-- [ ] **Step 2: Run** `cargo test -p acid-app --test fm_patches` -> FAIL (module missing).
-- [ ] **Step 3: Implement** the 32 original voice tables and resolution helpers.
-- [ ] **Step 4: Re-run** `cargo test -p acid-app --test fm_patches` -> PASS.
-- [ ] **Step 5: Commit** — `feat(app): add the self-authored FM factory bank`.
+- [x] **Step 2: Run** `cargo test -p acid-app --test fm_patches` -> FAIL (module missing).
+- [x] **Step 3: Implement** the 32 original voice tables and resolution helpers.
+- [x] **Step 4: Re-run** `cargo test -p acid-app --test fm_patches` -> PASS.
+- [x] **Step 5: Commit** — `feat(app): add the self-authored FM factory bank`.
 
 ### Task 6: DeviceKind, state, renderer, mixer and picker wiring
 
@@ -590,3 +590,12 @@ MSFA-derived).
     per sample as the sampler's oscillator multiplier — cost if wrong: fast pitch LFOs are block-quantized on FM.
   - Ruling: stealing smooths the discontinuity with a 4 ms exponential offset from the stolen voice's last output; the
     old voice's filter state is not crossfaded — cost if wrong: a very loud steal can still have a short thump.
+
+- **Task 5: complete** — added `acid-app/src/fm_patches.rs` with 32 original DX7-format voices (`FM INIT` first, names
+  unique ASCII <= 10, algorithms covering 0..31, varied operators/LFO/pitch settings, original data provenance stated),
+  `VoiceSpec`/`OpSpec` compilation, `factory_names`/`factory_voice`/`first`/`first_name`/`is_factory`/`resolve_factory`
+  fallback; added `tests/fm_patches.rs` (4 tests) and declared the module in `lib.rs`. RED observed (module missing), GREEN
+  4/4; full workspace/clippy/fmt green. Commit: `feat(app): add the self-authored FM factory bank`.
+  - Ruling: factory voice parameters are original compact `OpSpec` recipes compiled into full DX7 voices (envelopes
+    derived from each op's rate/amp fields) rather than hand-written raw VMEM — cost if wrong: the bank is stylistically
+    uniform; it is still 32 valid DX7 voices and contains no external patch data.

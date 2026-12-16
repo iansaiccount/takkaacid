@@ -1,3 +1,4 @@
+//! DX7 packed voice codec tests.
 use acid_core::fm::{FmPatch, PackedVoice};
 
 fn packed_fixture() -> PackedVoice {
