@@ -4011,3 +4011,76 @@ fn an_fm_bank_voice_and_algo_override_round_trip() {
         "resolving the saved bank voice keeps the saved ALGO override"
     );
 }
+
+#[test]
+fn duplicate_fm_voice_names_keep_their_banks_through_save_and_load() {
+    let mut rack = Rack::from_saved(&SavedState::default());
+    let index = rack.add(DeviceKind::Fm).expect("room for FM");
+    let state = Arc::clone(&rack.devices()[index].state);
+    let rom1a = acid_app::fm_banks::FmVoice {
+        bank: "rom1a".to_string(),
+        name: "PIANO   1".to_string(),
+    };
+    state.set_want_fm_patch(Some(rom1a.clone()));
+    assert!(acid_app::fm_banks::fill_if_silent_with(&state, &[]));
+    state.set_fm_algo(11);
+    let saved = rack_to_saved(&rack);
+    assert_eq!(saved.devices[index].fm.bank, "rom1a");
+    assert_eq!(saved.devices[index].fm.patch.as_deref(), Some("PIANO   1"));
+
+    let rebuilt = Rack::from_saved(&saved);
+    let rebuilt_state = &rebuilt.devices()[index].state;
+    assert_eq!(rebuilt_state.want_fm_patch(), Some(rom1a.clone()));
+    assert!(acid_app::fm_banks::fill_if_silent_with(rebuilt_state, &[]));
+    assert_eq!(rebuilt_state.fm_voice(), Some(rom1a));
+    let first_packed = rebuilt_state.fm_patch().unwrap().to_packed();
+    let rom3a = acid_app::fm_banks::FmVoice {
+        bank: "rom3a".to_string(),
+        name: "PIANO   1".to_string(),
+    };
+    rebuilt_state.set_want_fm_patch(Some(rom3a.clone()));
+    assert!(acid_app::fm_banks::fill_if_silent_with(rebuilt_state, &[]));
+    assert_eq!(rebuilt_state.fm_voice(), Some(rom3a));
+    assert_ne!(rebuilt_state.fm_patch().unwrap().to_packed(), first_packed);
+}
+
+#[test]
+fn a_version_28_imported_voice_resolves_by_name_through_a_rack_load() {
+    let mut packed = acid_app::fm_patches::takka_first().to_packed();
+    packed.0[118..128].fill(b' ');
+    packed.0[118..128].copy_from_slice(b"USER VOICE");
+    let imported = acid_app::persist::SavedFmBank {
+        name: "MY BANK".to_string(),
+        voices: vec![packed],
+    };
+    let mut saved = SavedState::default();
+    let mut device = a_saved_device(2, "FM 2", "FM");
+    device.fm = acid_app::persist::SavedFm {
+        patch: Some("USER VOICE".to_string()),
+        algo: 12,
+        bank: "takka".to_string(),
+    };
+    saved.devices.push(device);
+    let rebuilt = Rack::from_saved(&saved);
+    let state = rebuilt
+        .devices()
+        .iter()
+        .find(|d| matches!(d.kind(), DeviceKind::Fm))
+        .unwrap();
+    assert_eq!(
+        state.state.want_fm_patch(),
+        Some(acid_app::fm_banks::FmVoice::takka("USER VOICE"))
+    );
+    assert!(acid_app::fm_banks::fill_if_silent_with(
+        &state.state,
+        std::slice::from_ref(&imported)
+    ));
+    let normalized = acid_app::fm_banks::FmVoice {
+        bank: "user:MY BANK".to_string(),
+        name: "USER VOICE".to_string(),
+    };
+    assert_eq!(state.state.fm_voice(), Some(normalized.clone()));
+    assert_eq!(state.state.want_fm_patch(), Some(normalized));
+    assert_eq!(state.state.fm_patch().unwrap().name, "USER VOICE");
+    assert_eq!(state.state.fm_algo(), 12);
+}

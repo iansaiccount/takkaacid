@@ -198,9 +198,44 @@ fn filling_a_device_compares_bank_identity_and_preserves_a_saved_algo() {
 fn the_takka_bank_is_unchanged() {
     assert_eq!(fm_patches::TAKKA_COUNT, 32);
     assert_eq!(fm_patches::takka_first_name(), "FM INIT");
-    for (index, name) in fm_patches::takka_names().iter().enumerate() {
+    let expected = [
+        ("FM INIT", 0u8),
+        ("GLASS EP", 1),
+        ("TINE BELL", 2),
+        ("RUBBERBASS", 3),
+        ("BRASS HALL", 4),
+        ("DRAWBAR", 5),
+        ("STRING PAD", 6),
+        ("CITY PLUCK", 7),
+        ("CLAV FUNK", 8),
+        ("WOODMARIMB", 9),
+        ("METAL HIT", 10),
+        ("SOFT LEAD", 11),
+        ("DIGI HORN", 12),
+        ("AIR CHOIR", 13),
+        ("SYNTH KOTO", 14),
+        ("PULSE ORG", 15),
+        ("HOLLOWBEL", 16),
+        ("FROST PAD", 17),
+        ("PICK BASS", 18),
+        ("HARD BRASS", 19),
+        ("VIBE ORGAN", 20),
+        ("SLAP CLAV", 21),
+        ("BELLCHOIR", 22),
+        ("WIRE LEAD", 23),
+        ("STONEMARIM", 24),
+        ("FAR HORN", 25),
+        ("LOW BREATH", 26),
+        ("GLASS HARP", 27),
+        ("TINE ORGAN", 28),
+        ("BENT BRASS", 29),
+        ("MUTED LEAD", 30),
+        ("SPACEDRONE", 31),
+    ];
+    assert_eq!(fm_patches::takka_names().len(), expected.len());
+    for (name, algorithm) in expected {
         let patch = fm_patches::takka_voice(name).expect("takka voice");
-        assert_eq!(patch.algorithm, index as u8, "{name}");
+        assert_eq!(patch.algorithm, algorithm, "{name}");
     }
 }
 
@@ -230,4 +265,18 @@ fn the_credit_file_names_all_eight_banks_and_cc0() {
     assert!(credits.contains("Keyboard & Plucked (2)"));
     assert!(credits.contains("Orchestral & Percussive (2)"));
     assert!(credits.contains("Synth, Complex & Effects (2)"));
+}
+
+#[test]
+fn filling_a_default_fm_voice_leaves_no_pending_want() {
+    let state = SharedState::for_kind(DeviceKind::Fm);
+    assert_eq!(state.want_fm_patch(), None);
+    assert!(fill_if_silent_with(&state, &[]));
+    assert_eq!(state.fm_voice(), Some(FmVoice::takka("FM INIT")));
+    assert_eq!(
+        state.want_fm_patch(),
+        None,
+        "a default fill must not start a per-frame bank read"
+    );
+    assert!(!fill_if_silent_with(&state, &[]));
 }

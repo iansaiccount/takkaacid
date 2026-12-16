@@ -6,7 +6,7 @@
 
 use std::sync::{Arc, OnceLock};
 
-use acid_core::fm::{FmPatch, sysex};
+use acid_core::fm::{FmPatch, PackedVoice, sysex};
 
 use crate::fm_patches;
 use crate::persist::SavedFmBank;
@@ -95,7 +95,8 @@ const BUILT_IN_BANKS: [BuiltInBank; 8] = [
 struct ParsedBank {
     key: &'static str,
     title: &'static str,
-    voices: Vec<acid_core::fm::PackedVoice>,
+    voices: Vec<PackedVoice>,
+    names: Vec<String>,
 }
 
 fn built_in() -> &'static [ParsedBank] {
@@ -106,18 +107,20 @@ fn built_in() -> &'static [ParsedBank] {
             .map(|bank| {
                 let parsed = sysex::parse_sysex(bank.bytes)
                     .expect("a bundled factory bank is a valid DX7 32-voice SysEx");
+                let voices = parsed.voices;
+                let names = voices
+                    .iter()
+                    .map(|voice| FmPatch::from_packed(voice).name)
+                    .collect();
                 ParsedBank {
                     key: bank.key,
                     title: bank.title,
-                    voices: parsed.voices,
+                    voices,
+                    names,
                 }
             })
             .collect()
     })
-}
-
-fn voice_from_packed(packed: &acid_core::fm::PackedVoice) -> FmPatch {
-    FmPatch::from_packed(packed)
 }
 
 /// Every bank on offer: `TakkaAcid`, the eight built-in factory banks, then imported user banks in list order.
@@ -135,11 +138,7 @@ pub fn banks(imported: &[SavedFmBank]) -> Vec<FmBank> {
         out.push(FmBank {
             key: bank.key.to_string(),
             title: bank.title.to_string(),
-            voices: bank
-                .voices
-                .iter()
-                .map(|voice| voice_from_packed(voice).name)
-                .collect(),
+            voices: bank.names.clone(),
         });
     }
     for bank in imported {
@@ -149,65 +148,93 @@ pub fn banks(imported: &[SavedFmBank]) -> Vec<FmBank> {
             voices: bank
                 .voices
                 .iter()
-                .map(|voice| voice_from_packed(voice).name)
+                .map(|voice| FmPatch::from_packed(voice).name)
                 .collect(),
         });
     }
     out
 }
 
-fn takka_voice(want: &FmVoice) -> Option<Arc<FmPatch>> {
-    let patch = fm_patches::takka_voice(&want.name)?;
-    Some(if patch.name == fm_patches::takka_first_name() {
-        fm_patches::takka_first()
-    } else {
-        Arc::new(patch)
-    })
+/// Whether a packed voice carries `name`, matching the codec's trim rule without building a patch.
+fn packed_name_matches(packed: &PackedVoice, name: &str) -> bool {
+    let mapped = |byte: u8| {
+        if (0x20..=0x7e).contains(&byte) {
+            byte
+        } else {
+            b' '
+        }
+    };
+    let bytes = &packed.0[118..128];
+    let mut start = 0;
+    while start < bytes.len() && mapped(bytes[start]) == b' ' {
+        start += 1;
+    }
+    let mut end = bytes.len();
+    while end > start && mapped(bytes[end - 1]) == b' ' {
+        end -= 1;
+    }
+    end - start == name.len()
+        && bytes[start..end]
+            .iter()
+            .zip(name.bytes())
+            .all(|(&byte, wanted)| mapped(byte) == wanted)
 }
 
-fn built_in_voice(want: &FmVoice) -> Option<Arc<FmPatch>> {
-    let bank = built_in().iter().find(|bank| bank.key == want.bank)?;
-    bank.voices.iter().find_map(|packed| {
-        let patch = voice_from_packed(packed);
-        (patch.name == want.name).then_some(Arc::new(patch))
-    })
-}
-
-fn imported_voice(want: &FmVoice, imported: &[SavedFmBank]) -> Option<Arc<FmPatch>> {
-    let bank_name = want.bank.strip_prefix("user:")?;
-    let bank = imported.iter().find(|bank| bank.name == bank_name)?;
-    bank.voices.iter().find_map(|packed| {
-        let patch = voice_from_packed(packed);
-        (patch.name == want.name).then_some(Arc::new(patch))
-    })
-}
-
-fn find(want: &FmVoice, imported: &[SavedFmBank]) -> Option<(FmVoice, Arc<FmPatch>)> {
+fn find_identity(want: &FmVoice, imported: &[SavedFmBank]) -> Option<FmVoice> {
     if want.bank == TAKKA_BANK {
-        if let Some(patch) = takka_voice(want) {
-            return Some((want.clone(), patch));
+        if fm_patches::is_takka(&want.name) {
+            return Some(want.clone());
         }
         // Pre-v29 files had no bank field and resolved imported voices by name through the TakkaAcid bank slot.
         for bank in imported {
-            for packed in &bank.voices {
-                let patch = voice_from_packed(packed);
-                if patch.name == want.name {
-                    return Some((
-                        FmVoice {
-                            bank: format!("user:{}", bank.name),
-                            name: patch.name.clone(),
-                        },
-                        Arc::new(patch),
-                    ));
-                }
+            if bank
+                .voices
+                .iter()
+                .any(|packed| packed_name_matches(packed, &want.name))
+            {
+                return Some(FmVoice {
+                    bank: format!("user:{}", bank.name),
+                    name: want.name.clone(),
+                });
             }
         }
         return None;
     }
-    if let Some(patch) = built_in_voice(want) {
-        return Some((want.clone(), patch));
+    if let Some(bank) = built_in().iter().find(|bank| bank.key == want.bank) {
+        return bank
+            .names
+            .iter()
+            .any(|name| name == &want.name)
+            .then(|| want.clone());
     }
-    imported_voice(want, imported).map(|patch| (want.clone(), patch))
+    let bank_name = want.bank.strip_prefix("user:")?;
+    let bank = imported.iter().find(|bank| bank.name == bank_name)?;
+    bank.voices
+        .iter()
+        .any(|packed| packed_name_matches(packed, &want.name))
+        .then(|| want.clone())
+}
+
+fn patch_for(identity: &FmVoice, imported: &[SavedFmBank]) -> Option<Arc<FmPatch>> {
+    if identity.bank == TAKKA_BANK {
+        let patch = fm_patches::takka_voice(&identity.name)?;
+        return Some(if patch.name == fm_patches::takka_first_name() {
+            fm_patches::takka_first()
+        } else {
+            Arc::new(patch)
+        });
+    }
+    if let Some(bank) = built_in().iter().find(|bank| bank.key == identity.bank) {
+        let index = bank.names.iter().position(|name| name == &identity.name)?;
+        return Some(Arc::new(FmPatch::from_packed(&bank.voices[index])));
+    }
+    let bank_name = identity.bank.strip_prefix("user:")?;
+    let bank = imported.iter().find(|bank| bank.name == bank_name)?;
+    let packed = bank
+        .voices
+        .iter()
+        .find(|packed| packed_name_matches(packed, &identity.name))?;
+    Some(Arc::new(FmPatch::from_packed(packed)))
 }
 
 fn default_voice() -> FmVoice {
@@ -223,12 +250,18 @@ pub fn resolve(want: Option<&FmVoice>, imported: &[SavedFmBank]) -> (FmVoice, Ar
     let Some(want) = want else {
         return (default_voice(), fm_patches::takka_first());
     };
-    find(want, imported).unwrap_or_else(|| (default_voice(), fm_patches::takka_first()))
+    let Some(identity) = find_identity(want, imported) else {
+        return (default_voice(), fm_patches::takka_first());
+    };
+    let Some(patch) = patch_for(&identity, imported) else {
+        return (default_voice(), fm_patches::takka_first());
+    };
+    (identity, patch)
 }
 
 /// Whether this bank-qualified voice resolves to a real voice.
 pub fn has_voice(voice: &FmVoice, imported: &[SavedFmBank]) -> bool {
-    find(voice, imported).is_some()
+    find_identity(voice, imported).is_some()
 }
 
 /// A notice for a requested voice that does not resolve, or `None` when it does.
@@ -269,7 +302,7 @@ pub fn fill_if_silent_with(state: &crate::state::SharedState, imported: &[SavedF
     let algo = patch.algorithm;
     state.set_fm_patch(patch, identity.clone());
     if known {
-        if wanted.as_ref() != Some(&identity) {
+        if wanted.is_some() && wanted.as_ref() != Some(&identity) {
             state.set_want_fm_patch(Some(identity));
         }
         if !keep_algo {

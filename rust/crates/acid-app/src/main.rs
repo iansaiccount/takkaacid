@@ -906,7 +906,10 @@ impl TakkaApp {
             let fm_banks_needed = self.panel.fm_refresh
                 || self.rack.devices().iter().any(|device| {
                     matches!(device.kind(), device::DeviceKind::Fm)
-                        && device.state.want_fm_patch().is_some()
+                        && device
+                            .state
+                            .want_fm_patch()
+                            .is_some_and(|want| device.state.fm_voice().as_ref() != Some(&want))
                 });
             let fm_banks = if fm_banks_needed {
                 acid_app::persist::list_fm_banks(&acid_app::persist::data_dir())
@@ -917,6 +920,7 @@ impl TakkaApp {
                 acid_app::kits::fill_if_silent(&device.state, rate);
                 acid_app::fm_banks::fill_if_silent_with(&device.state, &fm_banks);
                 if let Some(voice) = device.state.want_fm_patch()
+                    && device.state.fm_voice().as_ref() != Some(&voice)
                     && let Some(words) = acid_app::fm_banks::missing_notice_with(&voice, &fm_banks)
                 {
                     said = Some(words);

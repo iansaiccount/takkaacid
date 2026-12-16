@@ -215,5 +215,6 @@ grep -qF 'The map stays a gapless partition of the keyboard, and duplicate roots
   echo "page 26 lost the range sentence"; exit 1;
 }
 gone 'four kinds of machine' "the guide counts the kinds short again"
+gone 'Save version 28' "the guide keeps the old FM save version"
 gone 'four machines rather than one' "the guide counts the machine kinds short again"
 echo "guide: ok"

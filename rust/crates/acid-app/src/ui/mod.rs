@@ -261,6 +261,8 @@ pub struct PanelState {
     pub fm_card_bank: String,
     /// Whether the bank picker menu is open over the FM card.
     pub fm_bank_open: bool,
+    /// First bank row shown in the FM card's bank menu.
+    pub fm_bank_scroll: usize,
     /// Whether `main` should re-read the FM bank list — set when the card opens and after an import.
     pub fm_refresh: bool,
     /// The player's own patch names, as `main` last read them. The face never touches the disk: a card whose rows came
@@ -389,6 +391,7 @@ impl Default for PanelState {
             fm_banks: Vec::new(),
             fm_card_bank: crate::fm_banks::TAKKA_BANK.to_string(),
             fm_bank_open: false,
+            fm_bank_scroll: 0,
             fm_refresh: false,
             sampler_edit: None,
             preview_note: None,

@@ -13,8 +13,9 @@ use crate::knobs::{Knob, snap_to_detent};
 use crate::state::SharedState;
 
 use super::sampler_panel::{
-    LfoControl, card_rect, card_rows, dials, heading_cell, lfo_cell, page_count, page_of,
-    page_readout, page_start, turn_page,
+    LfoControl, PADDING as CARD_PADDING, ROW as CARD_ROW, TITLE as CARD_TITLE, card_rect,
+    card_rows, dials, heading_cell, lfo_cell, page_count, page_of, page_readout, page_start,
+    turn_page,
 };
 use super::{PanelState, knob, layout, row_perform, stepper, text, theme, tips, transport};
 
@@ -297,6 +298,7 @@ fn draw_heading(
         state.fm_card = true;
         state.fm_card_scroll = 0;
         state.fm_bank_open = false;
+        state.fm_bank_scroll = 0;
         state.fm_card_bank = shared
             .fm_voice()
             .map(|voice| voice.bank)
@@ -333,20 +335,20 @@ pub enum CardAnswer {
     ImportSysex,
 }
 
-const CARD_HEADER_INSET: f32 = 12.0;
-const CARD_HEADER_HEIGHT: f32 = 22.0;
+const CARD_HEADER_HEIGHT: f32 = CARD_TITLE - 4.0;
 const CARD_TITLE_RESERVE: f32 = 78.0;
 const CARD_IMPORT_WIDTH: f32 = 108.0;
 const BANK_MENU_ROW: f32 = 24.0;
 const BANK_MENU_GAP: f32 = 2.0;
+const BANK_PAGE_KEY: f32 = 56.0;
 
 /// The `IMPORT SYSEX` key in the FM card's title row.
 pub fn import_rect(area: Rect, s: f32) -> Rect {
     let width = CARD_IMPORT_WIDTH * s;
     Rect::from_min_size(
         egui::Pos2::new(
-            area.right() - CARD_HEADER_INSET * s - width,
-            area.top() + CARD_HEADER_INSET * s,
+            area.right() - CARD_PADDING * s - width,
+            area.top() + CARD_PADDING * s,
         ),
         egui::vec2(width, CARD_HEADER_HEIGHT * s),
     )
@@ -354,8 +356,8 @@ pub fn import_rect(area: Rect, s: f32) -> Rect {
 
 /// The bank selector in the FM card's title row.
 pub fn bank_rect(area: Rect, s: f32) -> Rect {
-    let top = area.top() + CARD_HEADER_INSET * s;
-    let left = area.left() + (CARD_HEADER_INSET + CARD_TITLE_RESERVE) * s;
+    let top = area.top() + CARD_PADDING * s;
+    let left = area.left() + (CARD_PADDING + CARD_TITLE_RESERVE) * s;
     let right = (import_rect(area, s).left() - 6.0 * s).max(left);
     Rect::from_min_max(
         egui::Pos2::new(left, top),
@@ -365,11 +367,11 @@ pub fn bank_rect(area: Rect, s: f32) -> Rect {
 
 /// The area the bank menu may occupy under the FM card's title row.
 pub fn bank_menu_rect(area: Rect, s: f32) -> Rect {
-    let top = area.top() + (CARD_HEADER_INSET + CARD_HEADER_HEIGHT + 2.0) * s;
-    let bottom = area.top() + area.height() - CARD_HEADER_INSET * s - 26.0 * s;
+    let top = area.top() + (CARD_PADDING + CARD_HEADER_HEIGHT + 2.0) * s;
+    let bottom = area.top() + area.height() - CARD_PADDING * s - CARD_ROW * s;
     Rect::from_min_max(
-        egui::Pos2::new(area.left() + CARD_HEADER_INSET * s, top),
-        egui::Pos2::new(area.right() - CARD_HEADER_INSET * s, bottom.max(top + 1.0)),
+        egui::Pos2::new(area.left() + CARD_PADDING * s, top),
+        egui::Pos2::new(area.right() - CARD_PADDING * s, bottom.max(top + 1.0)),
     )
 }
 
@@ -379,6 +381,31 @@ pub fn bank_option_rect(menu: Rect, s: f32, row: usize) -> Rect {
     Rect::from_min_size(
         egui::Pos2::new(menu.left(), top),
         egui::vec2(menu.width(), BANK_MENU_ROW * s),
+    )
+}
+
+/// How many bank rows fit in the menu, leaving the last row for paging keys when needed.
+pub fn bank_menu_rows(menu: Rect, s: f32) -> usize {
+    let stride = (BANK_MENU_ROW + BANK_MENU_GAP) * s;
+    if stride <= 0.0 {
+        1
+    } else {
+        (((menu.height() / stride).floor() as usize).saturating_sub(1)).max(1)
+    }
+}
+
+/// The bank menu's `PREV` key, on the footer row under the visible options.
+pub fn bank_menu_prev_rect(menu: Rect, s: f32, rows: usize) -> Rect {
+    let row = bank_option_rect(menu, s, rows);
+    Rect::from_min_size(row.min, egui::vec2(BANK_PAGE_KEY * s, row.height()))
+}
+
+/// The bank menu's `NEXT` key, beside `PREV`.
+pub fn bank_menu_next_rect(menu: Rect, s: f32, rows: usize) -> Rect {
+    let prev = bank_menu_prev_rect(menu, s, rows);
+    Rect::from_min_size(
+        egui::Pos2::new(prev.right() + 6.0 * s, prev.top()),
+        egui::vec2(BANK_PAGE_KEY * s, prev.height()),
     )
 }
 
@@ -398,12 +425,12 @@ pub fn patch_card(
     let rows = card_rows(area, s);
     let p = &theme::BLACK;
     let shield = super::modal::shield(ui, ui.max_rect(), "fm-patch-shield");
-    let title_y = area.top() + (CARD_HEADER_INSET + CARD_HEADER_HEIGHT * 0.5) * s;
+    let title_y = area.top() + (CARD_PADDING + CARD_HEADER_HEIGHT * 0.5) * s;
     {
         let painter = ui.painter();
         theme::raised_face(painter, area, theme::CARD_CORNER, s);
         painter.text(
-            egui::Pos2::new(area.left() + CARD_HEADER_INSET * s, title_y),
+            egui::Pos2::new(area.left() + CARD_PADDING * s, title_y),
             egui::Align2::LEFT_CENTER,
             "FM PATCH",
             theme::legend(13.0 * s),
@@ -416,7 +443,7 @@ pub fn patch_card(
     } else {
         state.fm_banks.clone()
     };
-    if !banks.iter().any(|bank| bank.key == state.fm_card_bank) {
+    if !state.fm_banks.is_empty() && !banks.iter().any(|bank| bank.key == state.fm_card_bank) {
         state.fm_card_bank = fm_banks::TAKKA_BANK.to_string();
     }
     let selected_bank = banks
@@ -478,6 +505,9 @@ pub fn patch_card(
     tips::hover(&bank_response, state.tooltips, tips::Control::FmBank);
     if bank_response.clicked() {
         state.fm_bank_open = !state.fm_bank_open;
+        if state.fm_bank_open {
+            state.fm_bank_scroll = 0;
+        }
     }
 
     let import = transport::card_button(
@@ -556,6 +586,7 @@ pub fn patch_card(
     if close.clicked() || shield.clicked() {
         state.fm_card = false;
         state.fm_bank_open = false;
+        state.fm_bank_scroll = 0;
         return None;
     }
 
@@ -568,15 +599,30 @@ pub fn patch_card(
             egui::Sense::click(),
         );
         let menu = bank_menu_rect(area, s);
-        let menu_rows = banks
-            .len()
-            .min(((menu.height() / ((BANK_MENU_ROW + BANK_MENU_GAP) * s)).floor() as usize).max(1));
+        let _bank_menu_hover = ui.interact(
+            menu,
+            ui.scope_id().with("fm-bank-menu"),
+            egui::Sense::hover(),
+        );
+        let menu_rows = bank_menu_rows(menu, s);
+        let pages = page_count(banks.len(), menu_rows);
+        let last = page_start(pages - 1, menu_rows, pages);
+        state.fm_bank_scroll = state.fm_bank_scroll.min(last);
+        if ui.rect_contains_pointer(menu) {
+            let wheel = ui.input(|input| input.smooth_scroll_delta.y);
+            if wheel != 0.0 {
+                let step: isize = if wheel > 0.0 { -1 } else { 1 };
+                state.fm_bank_scroll =
+                    (state.fm_bank_scroll as isize + step).clamp(0, last as isize) as usize;
+            }
+        }
         // Cover the whole voice list while the menu is open: an option list floating over still-readable voice rows
         // below it reads as one confusing list.
         theme::raised_face(ui.painter(), menu, theme::CARD_CORNER, s);
         let mut chosen = None;
-        for (index, bank) in banks.iter().take(menu_rows).enumerate() {
-            let rect = bank_option_rect(menu, s, index);
+        let first_bank = state.fm_bank_scroll;
+        for (slot, bank) in banks.iter().skip(first_bank).take(menu_rows).enumerate() {
+            let rect = bank_option_rect(menu, s, slot);
             let lit = bank.key == state.fm_card_bank;
             let key = transport::card_button(
                 ui,
@@ -590,12 +636,49 @@ pub fn patch_card(
                 chosen = Some(bank.key.clone());
             }
         }
+        if pages > 1 {
+            let prev = transport::card_button(
+                ui,
+                "fm-bank-prev",
+                bank_menu_prev_rect(menu, s, menu_rows),
+                "PREV",
+                false,
+            );
+            tips::hover(&prev, state.tooltips, tips::Control::CardPrev);
+            let next = transport::card_button(
+                ui,
+                "fm-bank-next",
+                bank_menu_next_rect(menu, s, menu_rows),
+                "NEXT",
+                false,
+            );
+            tips::hover(&next, state.tooltips, tips::Control::CardNext);
+            let next_rect = bank_menu_next_rect(menu, s, menu_rows);
+            let label = Rect::from_min_max(
+                egui::Pos2::new(next_rect.right() + 4.0 * s, next_rect.top()),
+                egui::Pos2::new(menu.right() - 4.0 * s, next_rect.bottom()),
+            );
+            page_readout(
+                ui,
+                label,
+                page_of(state.fm_bank_scroll, menu_rows),
+                pages,
+                s,
+            );
+            if prev.clicked() {
+                state.fm_bank_scroll = turn_page(state.fm_bank_scroll, menu_rows, pages, false);
+            }
+            if next.clicked() {
+                state.fm_bank_scroll = turn_page(state.fm_bank_scroll, menu_rows, pages, true);
+            }
+        }
         if menu_shield.clicked() {
             state.fm_bank_open = false;
         }
         if let Some(key) = chosen {
             state.fm_card_bank = key;
             state.fm_card_scroll = 0;
+            state.fm_bank_scroll = 0;
             state.fm_bank_open = false;
         }
     }
@@ -603,6 +686,7 @@ pub fn patch_card(
     if answer.is_some() {
         state.fm_card = false;
         state.fm_bank_open = false;
+        state.fm_bank_scroll = 0;
     }
     answer
 }
@@ -611,6 +695,26 @@ pub fn patch_card(
 mod tests {
     use super::*;
     use crate::knobs::Kind;
+
+    #[test]
+    fn the_bank_header_and_menu_fit_the_card_at_both_scale_ends() {
+        for s in [0.65, 1.0, 1.6] {
+            let panel = Rect::from_min_size(egui::Pos2::ZERO, theme::DESIGN_SIZE * s);
+            let card = card_rect(panel, s);
+            let bank = bank_rect(card, s);
+            let import = import_rect(card, s);
+            assert!(card.contains_rect(bank));
+            assert!(card.contains_rect(import));
+            assert!(bank.right() < import.left());
+            let menu = bank_menu_rect(card, s);
+            assert!(card.contains_rect(menu));
+            let rows = bank_menu_rows(menu, s);
+            assert!(rows >= 1);
+            assert!(menu.contains_rect(bank_option_rect(menu, s, rows - 1)));
+            assert!(menu.contains_rect(bank_menu_prev_rect(menu, s, rows)));
+            assert!(menu.contains_rect(bank_menu_next_rect(menu, s, rows)));
+        }
+    }
 
     #[test]
     fn every_dial_is_one_of_the_catalogues_tone_dials() {

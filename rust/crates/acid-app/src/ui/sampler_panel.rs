@@ -1119,10 +1119,10 @@ fn row_knob(
 
 /// The patch card's padding, row height, gap and title height, in design pixels — the device picker's proportions, because the
 /// two cards answer the same shape of question ("which one of these?").
-const PADDING: f32 = 12.0;
-const ROW: f32 = 26.0;
-const GAP: f32 = 6.0;
-const TITLE: f32 = 26.0;
+pub(crate) const PADDING: f32 = 12.0;
+pub(crate) const ROW: f32 = 26.0;
+pub(crate) const GAP: f32 = 6.0;
+pub(crate) const TITLE: f32 = 26.0;
 /// How wide the card is, as a fraction of the panel's width, and the narrowest it may get: wider than the device picker,
 /// because a patch's name is a phrase rather than a kind's four letters.
 const WIDTH: f32 = 0.46;

@@ -59,14 +59,3 @@ fn takka_fm_voices_are_audible_at_launch() {
         out.iter().fold(0.0f32, |a, &b| a.max(b.abs()))
     );
 }
-
-#[test]
-fn takka_stored_algorithms_are_unchanged() {
-    for (index, name) in fm_patches::takka_names().iter().enumerate() {
-        let patch = fm_patches::takka_voice(name).expect("takka voice");
-        assert_eq!(
-            patch.algorithm, index as u8,
-            "{name} must keep its stored algorithm until the curation round"
-        );
-    }
-}

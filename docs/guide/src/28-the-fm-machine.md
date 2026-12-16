@@ -54,5 +54,3 @@ progression from the scale and density dials, clicking a pitch name in the roll 
 the MIDI effects can drive it ([`25-the-effects`](25-the-effects.md)). Eight voices sound at once; a ninth steals the quietest voice, oldest on a tie. The
 DX7 operator envelopes own the note lifetime, so a voice rings until its envelopes finish instead of being cut by a
 second sampler envelope. The rack's two LFOs add performance modulation on top.
-
-Save version 28 keeps each FM device's voice name and `ALGO` position with the rest of the rack.

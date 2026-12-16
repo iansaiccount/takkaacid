@@ -229,7 +229,7 @@ FM PATCH      [ BANK: TakkaAcid v ]      [ IMPORT SYSEX ]
     on a fresh first-run FM session (check display and window size first).
   - Run `./docs/guide/check.sh`.
   - Commit: `docs(fm): document the bank dropdown and credit Yamaha Black Boxes`.
-- [ ] **Task 6: Gates and review.**
+- [x] **Task 6: Gates and review.**
   - Run `cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check`, and the
     guide check; dispatch a fresh reviewer on the branch diff against the base; fix findings in this branch.
   - Commit/record results in `## Progress`.
@@ -254,4 +254,11 @@ FM PATCH      [ BANK: TakkaAcid v ]      [ IMPORT SYSEX ]
   ROM bank, duplicate-name resolution, imported-bank keys, legacy lookup, identity reloads and preserved saved `ALGO`;
   `tests/fm_live.rs` covers dropdown order, selecting banks/voices, duplicate names, page reset, outside click, import
   availability, opening-bank selection and imported banks. README, guide 20/28, `check.sh` pins, `img/README.md` and
-  the new `fm-card.png` are updated. Workspace gates and `docs/guide/check.sh` are green; fresh branch review is next.
+  the new `fm-card.png` are updated. Workspace gates and `docs/guide/check.sh` are green.
+- **Review (fresh whole-branch subagent) findings and fixes:**
+  - Stale guide sentence "Save version 28..." removed; `docs/guide/check.sh` now has `gone 'Save version 28'`.
+  - Bank menu now pages with `fm_bank_scroll`, `bank_menu_rows`/`prev`/`next` geometry and wheel scrolling (reusing `page_count`/`page_of`/`page_start`/`turn_page`/`page_readout`), so imported banks past the first menu page stay reachable; tested with nine imported banks. The menu slab covers the whole voice list while open; the plan's `fm-bank-menu` interaction id is present.
+  - Per-frame disk read/allocation fixed: `fill_if_silent_with` no longer stores `want_fm_patch` when it was `None`; `main` only reads `fm/` when `fm_refresh` or an FM device's pending want differs from its published `fm_voice`; built-in/parsed names are cached, and `find_identity`/`has_voice`/`missing_notice_with` match packed names without compiling a patch (`is_takka` now used too); `missing_notice_with` runs only while a want is still unresolved. `patching` tests pin default fill leaving `want` empty.
+  - The old dial-series algorithm test was replaced with one explicit 32-entry `(name, algorithm)` table; duplicate test removed.
+  - Added persist tests for duplicate `PIANO   1` across `rom1a`/`rom3a` round-trips and for a v28 imported voice resolving through `Rack::from_saved` with a saved `ALGO`; FM live tests now cover page 3→choose bank reset and paging a ROM bank, imported banks beyond the menu page, import from all nine banks, and title-row/menu geometry at 0.65×/1×/1.6×. Card title-row geometry now uses `sampler_panel`'s exported card padding/row/title constants.
+  - Opening the card no longer resets an imported bank key while `fm_banks` is still empty awaiting the frame's refresh; README's `fm-card.png` wording matches the menu slab. The credit test and the eight-file SHA-256 copy script pass; full gates re-run after these fixes.
