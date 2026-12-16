@@ -83,9 +83,9 @@ and each is a patch plus eight patterns in `A1` to `A8` ([`23-pattern-grids`](23
 amber until you save it, which is how the face says "not yet written".
 
 On a drum machine the same seven rows load that demo's **drum bank** instead: eight grooves into `A1` to `A8`, at the demo's
-tempo and shuffle, with that machine's kit and the session's name left exactly as they were. The tempo is the whole rack's,
-though — one cell, every machine on it — so loading a bank also retunes the 303s beside it, and that tempo, unlike a second
-device's grooves, is what a save keeps. A drum bank is patterns, not a song — nothing is renamed and no sound is loaded with it.
+shuffle and the tempo the session already has, with that machine's kit and the session's name left exactly as they were. The
+tempo is the whole rack's — one cell, every machine on it — so loading a bank leaves it alone and the 303s beside it stay
+where they were. A drum bank is patterns, not a song — nothing is renamed and no sound is loaded with it.
 On a **PolySampler** the same rows load that demo's line and bank, converting its patterns into notes so the roll opens on the
 phrase rather than silence ([`27-the-poly-sampler`](27-the-poly-sampler.md)).
 A save keeps every machine in the rack ([`18-a-rack-of-devices`](18-a-rack-of-devices.md)), so a drum machine's grooves are kept

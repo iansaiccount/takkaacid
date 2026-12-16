@@ -700,8 +700,8 @@ impl TakkaApp {
                             }
                         }
                         device::DeviceKind::Drums => {
-                            // The whole of what a demo on a drum machine is lives in `demo::load_drum_bank`: its patterns,
-                            // its tempo and its shuffle, and nothing else — not the kit, not the session's name.
+                            // The whole of what a demo on a drum machine is lives in `demo::load_drum_bank`: its patterns
+                            // and its shuffle, and nothing else — not the kit, not the session's name or the rack's tempo.
                             self.cancel_patch_draft();
                             self.save();
                             if let Some(name) = demo::load_drum_bank(&mut self.rack, index) {

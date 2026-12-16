@@ -121,12 +121,13 @@ repository records where every sample in the three that ship came from and that 
 `BANKS` is the same browser the 303 opens ([`12-songs-and-demos`](12-songs-and-demos.md)), with the same seven demo names
 under the `DEMOS` chip — **Slow Acid**, **Hard Techno Acid**, **Blues**, **Rock**, **Funk**, **Acid Jazz** and **Fast Acid**.
 On a drum machine a click
-loads that demo's **drum bank** instead of a song: eight grooves into `A1` to `A8`, at the demo's tempo and shuffle, with
-this machine's kit and the session's name left alone. The acid line and its drums are two halves of one variation, and a
-later round is where one gesture loads both.
+loads that demo's **drum bank** instead of a song: eight grooves into `A1` to `A8`, at the demo's shuffle and the tempo
+the session already has, with this machine's kit and the session's name left alone. The acid line and its drums are two
+halves of one variation, and a later round is where one gesture loads both.
 
 A drum bank is patterns, not a song. The grooves last the session — a save writes whichever machines are in the rack
-([`18-a-rack-of-devices`](18-a-rack-of-devices.md)) — while the tempo it arrives with is the whole rack's, and is saved.
+([`18-a-rack-of-devices`](18-a-rack-of-devices.md)) — and the session's tempo stays where the player left it, because the
+tempo is the whole rack's.
 
 ## What is not here
 
