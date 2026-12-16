@@ -51,3 +51,4 @@ drum bank retunes the rack and arrives at the demo's tempo.
 - [x] Task 3: guide pages 12 and 22, README, and `check.sh` pins updated; `./docs/guide/check.sh` passes.
 - [x] Task 4: `cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check` and `./docs/guide/check.sh` green.
 - Decision: the demo's shuffle still rides along on the selected drum device (it is the device's own, not global); only the rack's shared tempo is left alone. If the player wanted shuffle untouched too, that is one line in `load_drum_bank`.
+- Review (fresh subagent): P1 fixed — the `main.rs` drum-demo comment no longer claims a tempo arrives. P2 test tightenings applied — assert the whole bank beyond `A` is cleared, every tone knob survives, and an invalid demo index leaves shuffle and pattern index unchanged. Guide-pin note accepted as existing convention (the `gone` guards protect the old wording). Gates and guide check rerun after fixes.

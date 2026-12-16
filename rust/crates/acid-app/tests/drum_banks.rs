@@ -159,6 +159,10 @@ fn a_demo_arrives_on_a_drum_machine_as_patterns_a_shuffle_and_keeps_the_tempo() 
         .expect("the fifth demo");
     assert_eq!(name, "Funk");
     let funk = demo::songs().into_iter().nth(4).expect("the fifth demo");
+    // A stale pattern beyond `A` must be replaced by the demo's empty banks, not left behind.
+    rack.device_mut()
+        .bank
+        .replace(PATTERNS_PER_BANK, *bank.get(0));
 
     assert_eq!(demo::load_drum_bank(&mut rack, 4), Some("Funk"));
 
@@ -168,6 +172,13 @@ fn a_demo_arrives_on_a_drum_machine_as_patterns_a_shuffle_and_keeps_the_tempo() 
         assert_eq!(rack.device().bank.get(slot), bank.get(slot));
     }
     assert_eq!(rack.device().bank.current(), 0);
+    for slot in PATTERNS_PER_BANK..TOTAL_PATTERNS {
+        assert_eq!(
+            *rack.device().bank.get(slot),
+            Pattern::empty(),
+            "the demo bank must clear slot {slot} beyond A"
+        );
+    }
     // ...and the device's own state carries it: the renderer reads the state, not the bank.
     assert_eq!(*rack.device().state.pattern(), *bank.get(0));
     assert_eq!(rack.device().state.pattern_index(), 0);
@@ -175,10 +186,21 @@ fn a_demo_arrives_on_a_drum_machine_as_patterns_a_shuffle_and_keeps_the_tempo() 
     // machine must not retune the 303s beside it.
     assert_eq!(rack.tempo_bpm(), existing_tempo);
     assert_eq!(rack.device().state.snapshot().swing, funk.state.swing);
-    // A bank is patterns only: the kit and the knobs a hand set are still there.
+    // A bank is patterns only: the kit and every tone knob a hand set are still there.
     assert!(Arc::ptr_eq(&kit, &rack.device().state.kit()));
     assert_eq!(rack.device().state.kit().name, "Mine");
-    assert_eq!(rack.device().state.snapshot().cutoff, knobs.cutoff);
+    let after = rack.device().state.snapshot();
+    assert_eq!(after.waveform, knobs.waveform);
+    for (name, before, now) in [
+        ("tuning", knobs.tuning, after.tuning),
+        ("cutoff", knobs.cutoff, after.cutoff),
+        ("resonance", knobs.resonance, after.resonance),
+        ("env mod", knobs.env_mod, after.env_mod),
+        ("decay", knobs.decay, after.decay),
+        ("accent", knobs.accent, after.accent),
+    ] {
+        assert_eq!(before, now, "{name} moved when the drum bank loaded");
+    }
 
     // What the panel does with it: the grid shows the bank's first pattern, from `A1`.
     let mut panel = PanelState::default();
@@ -191,6 +213,8 @@ fn a_demo_arrives_on_a_drum_machine_as_patterns_a_shuffle_and_keeps_the_tempo() 
     assert_eq!(demo::load_drum_bank(&mut rack, 7), None);
     assert_eq!(rack.device().bank.get(0), bank.get(0));
     assert_eq!(rack.tempo_bpm(), existing_tempo);
+    assert_eq!(rack.device().state.snapshot().swing, funk.state.swing);
+    assert_eq!(rack.device().state.pattern_index(), 0);
 }
 
 /// The two demos that put the other grids on the card: the jazz line is twelve eighth-triplets at 140, the fast one
