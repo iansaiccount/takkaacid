@@ -16,7 +16,8 @@ says so — `MIDI: none (retrying)` — rather than silently picking a different
 Which ports are **open** is the settings card's business ([`13-settings`](13-settings.md)). Which of them a *device* hears
 is that device's own card's: `F3`, then `PORTS` — `ALL PORTS`, or a tick per port — and `CHANNEL`, which is `CH ANY` or one
 channel of sixteen. A device added with `+` starts with no ports ticked, so tick `ALL PORTS` or its keyboard before
-playing it from MIDI.
+playing it from MIDI. A saved device whose only ticked port was the virtual `Midi Through` loopback is repaired on load
+to `ALL PORTS`, so it follows the real keyboard once the loopback is skipped; a device with no ports ticked stays silent.
 
 `ROLE` decides what a message on that channel does. `PLAY + CTRL` plays it and moves the knobs; `CTRL ONLY` answers with the
 knobs and ignores notes, which is what a box of faders on a channel of its own wants: moving a knob must not start a note.

@@ -3555,4 +3555,16 @@ fn the_zone_up_and_down_keys_step_and_clamp() {
     assert_eq!(shared.zone(), 0, "ZONE down steps back");
     click(&ctx, &mut panel, &shared, keys.down.center());
     assert_eq!(shared.zone(), 0, "ZONE clamps at the first zone");
+
+    let solo = a_tone_zone(220.0, 0, 127, 1.0);
+    shared.set_patch(Arc::new(acid_core::sampler::Patch {
+        name: "ONE ZONE".to_string(),
+        zones: vec![solo],
+        launch: acid_core::sampler::Tone::LAUNCH,
+    }));
+    run(&ctx, &mut panel, &shared);
+    click(&ctx, &mut panel, &shared, keys.up.center());
+    assert_eq!(shared.zone(), 0, "a one-zone patch stays at 01");
+    click(&ctx, &mut panel, &shared, keys.down.center());
+    assert_eq!(shared.zone(), 0, "a one-zone patch clamps at 01");
 }

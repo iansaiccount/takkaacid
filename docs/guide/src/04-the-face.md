@@ -87,7 +87,7 @@ the selected voice's and give up the bottom of their band to a sixteen-row grid,
 and step bands to the switches row. The strip, the top strip, the switches row and the transport row are the same, and so is
 the theme — a drum machine wears a `COLOUR` like any device. [`22-the-drum-machine`](22-the-drum-machine.md) is that face.
 
-**A `SAMPLER` is the third face**, and the nearest to the 303's: the same seven knobs (with `ZONE` in place of the waveform switch), the
+**A `SAMPLER` is the third face**, and the nearest to the 303's: the same six tone knobs plus the digital `ZONE` selector in place of the waveform switch, the
 same step row and switches, its two LFOs in the performance band's top row, and the 303's own performance row under them
 ([`26-the-sampler`](26-the-sampler.md)).
 

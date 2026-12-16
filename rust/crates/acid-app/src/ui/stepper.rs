@@ -22,7 +22,7 @@ pub fn layout(cell: Rect, s: f32) -> Layout {
     // Mirror `knob::knob`'s own geometry so the value well sits where a dial face sits and the caption on its label line.
     let inner = cell.shrink(2.0 * s);
     let diameter = inner.width().min(inner.height() * 0.78);
-    let label_h = (diameter * 0.22).max(10.0 * s);
+    let label_h = (diameter * 0.22).max(10.0);
     let face = Rect::from_min_size(inner.min, egui::vec2(inner.width(), diameter));
     let section_h = (diameter * 0.62)
         .clamp(48.0 * s, 78.0 * s)
@@ -57,6 +57,11 @@ pub fn layout(cell: Rect, s: f32) -> Layout {
         display,
     }
 }
+/// The one-based two-digit text a selector well shows for a zero-based choice index.
+pub fn number_text(index: usize) -> String {
+    format!("{:02}", index + 1)
+}
+
 /// The caller-supplied identity and content of one selector.
 pub struct Selector<'a> {
     pub cell: Rect,
@@ -95,7 +100,7 @@ pub fn draw(
         l.caption.center(),
         egui::Align2::CENTER_CENTER,
         caption,
-        theme::legend((l.caption.height() * 0.8).max(10.0 * s)),
+        theme::legend(l.caption.height() * 0.8),
         p.silkscreen,
     );
     let mut answered = None;
@@ -137,4 +142,16 @@ fn paint_arrow(painter: &Painter, rect: Rect, up: bool, ink: egui::Color32) {
         ]
     };
     painter.add(Shape::convex_polygon(points, ink, Stroke::NONE));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_selector_numbers_from_one() {
+        assert_eq!(number_text(0), "01");
+        assert_eq!(number_text(1), "02");
+        assert_eq!(number_text(31), "32");
+    }
 }

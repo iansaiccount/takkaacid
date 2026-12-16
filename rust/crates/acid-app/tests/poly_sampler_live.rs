@@ -1806,8 +1806,37 @@ fn clicking_a_roll_pitch_label_previews_that_note_while_held() {
         "moving over labels changes the preview"
     );
 
+    let grid = r.grid.center();
+    run_on(&ctx, &mut panel, &shared, vec![Event::PointerMoved(grid)]);
+    assert_eq!(
+        shared.notes.last(),
+        None,
+        "leaving the gutter stops the preview while held"
+    );
+    assert_eq!(panel.roll_preview, None);
+
+    run_on(&ctx, &mut panel, &shared, vec![Event::PointerMoved(at2)]);
+    assert_eq!(shared.notes.last(), Some(midi2));
     run_on(&ctx, &mut panel, &shared, vec![release(at2)]);
     assert_eq!(shared.notes.last(), None, "release stops the preview");
     assert_eq!(panel.roll_preview, None);
     assert_eq!(shared.pattern().note_count(), 0);
+
+    run_on(&ctx, &mut panel, &shared, vec![Event::PointerMoved(at)]);
+    run_on(
+        &ctx,
+        &mut panel,
+        &shared,
+        vec![press(at, Modifiers::default())],
+    );
+    assert_eq!(shared.notes.last(), Some(midi));
+    panel.roll = false;
+    run_on(&ctx, &mut panel, &shared, vec![]);
+    assert_eq!(
+        shared.notes.last(),
+        None,
+        "closing the roll releases the preview"
+    );
+    assert_eq!(panel.roll_preview, None);
+    run_on(&ctx, &mut panel, &shared, vec![release(at)]);
 }

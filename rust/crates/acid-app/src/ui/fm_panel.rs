@@ -25,16 +25,6 @@ pub fn algo_cell(l: &layout::PanelLayout) -> Rect {
     l.knobs.cells[Knob::ALL.len() - 1]
 }
 
-/// The detent position of algorithm 0..31 on the dial.
-pub fn algo_position(algo: u8) -> f32 {
-    f32::from(algo.min(ALGO_COUNT - 1)) / f32::from(ALGO_COUNT - 1)
-}
-
-/// The algorithm a dial position selects, clamped to the catalogue.
-pub fn algo_from_position(position: f32) -> u8 {
-    (position.clamp(0.0, 1.0) * f32::from(ALGO_COUNT - 1)).round() as u8
-}
-
 fn patch_name(shared: &SharedState) -> String {
     shared
         .fm_patch()
@@ -230,7 +220,7 @@ fn draw_algo(
 ) {
     let cell = algo_cell(l);
     let before = shared.fm_algo();
-    let text = format!("{:02}", usize::from(before) + 1);
+    let text = stepper::number_text(usize::from(before));
     let delta = stepper::draw(
         ui,
         state,
@@ -454,15 +444,6 @@ pub fn patch_card(
 mod tests {
     use super::*;
     use crate::knobs::Kind;
-
-    #[test]
-    fn algo_round_trips_through_its_detents() {
-        for algo in 0..ALGO_COUNT {
-            assert_eq!(algo_from_position(algo_position(algo)), algo);
-        }
-        assert_eq!(algo_from_position(-3.0), 0);
-        assert_eq!(algo_from_position(9.0), ALGO_COUNT - 1);
-    }
 
     #[test]
     fn every_dial_is_one_of_the_catalogues_tone_dials() {

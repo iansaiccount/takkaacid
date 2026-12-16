@@ -217,7 +217,7 @@ catalogue! {
     /// The device card's `DUPLICATE`: a second machine of the one the card is about, placed last under a name the rack makes
     /// distinct.
     DeviceDuplicate => Tip { title: "DUPLICATE", what: "A second machine of this one: the same bank, patch, kit, colour, routing and learned controllers, placed last under a name the rack makes distinct. Four machines is the limit.", shortcut: None },
-    /// The sampler's own controls: its seventh tone knob, the door to its patch card, and the row of two LFOs. The six tone
+    /// The sampler's own controls: its digital `ZONE` selector, the door to its patch card, and the row of two LFOs. The six tone
     /// dials beside them borrow the 303's entries, because they are the same knobs on the same atomics.
     SamplerZone => Tip { title: "ZONE", what: "Which sample of the patch a key outside its map plays. The up and down keys walk the patch's zones so you can hear each one; they shape nothing.", shortcut: None },
     SamplerPatch => Tip { title: "PATCH", what: "The patch this machine plays. A click opens the card: your own patches first, then the sixteen that ship, and picking one loads its samples and its six launch positions. NEW PATCH FROM A SAMPLE adds a recording of yours; the pencil on a patch of your own opens its editor.", shortcut: None },

@@ -998,11 +998,11 @@ fn next<T: Copy>(all: &[T], now: usize) -> T {
     all[(now + 1) % all.len()]
 }
 
-/// The `ZONE` knob: which zone of the patch a key outside its map falls back to.
+/// The `ZONE` selector: which zone of the patch a key outside its map falls back to.
 ///
-/// The position is read back from the state each frame and written on change, so a learned controller and the hand meet in one
-/// place — the `ZONE` atomic — exactly as the `SHUFFLE` dial does. A one-zone patch has no travel, so the knob is still and the
-/// cell still says which zone the machine is on.
+/// The value is read back from the state each frame and written on change, so a learned controller and the hand meet in one
+/// place — the `ZONE` atomic — exactly as the `SHUFFLE` dial does. A one-zone patch has no travel, so the keys clamp and the
+/// selector sits at `01`.
 fn draw_zone(
     state: &mut PanelState,
     shared: &SharedState,
@@ -1014,7 +1014,7 @@ fn draw_zone(
     let cell = zone_cell(l);
     let count = zone_count(shared);
     let before = usize::from(shared.zone()).min(count.saturating_sub(1));
-    let text = format!("{:02}", before + 1);
+    let text = stepper::number_text(before);
     let delta = stepper::draw(
         ui,
         state,

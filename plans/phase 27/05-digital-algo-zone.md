@@ -12,8 +12,8 @@ keys that step the value one at a time.
   and a `display::paint_display` seven-segment well on the right, plus a caption (`ALGO` / `ZONE`) underneath. The
   display occupies the cell centre so the existing hover-value path still answers there.
 - `fm_panel`: replace `draw_algo`'s knob with the stepper. Display `01`..`32` (1-based algorithm as the tooltip already
-  says); click up/down clamps `0..31`; update `shared.set_fm_algo` and dirty the session on change. Keep `algo_cell`,
-  `algo_position`/`algo_from_position` and tooltip value.
+  says); click up/down clamps `0..31`; update `shared.set_fm_algo` and dirty the session on change. Keep `algo_cell`
+  and the tooltip value; remove the old dial position helpers once the knob is gone.
 - `sampler_panel`: replace `draw_zone`'s knob with the same stepper. Display the current zone number `01`.. rounded
   two-digit/clamped; click up/down moves `shared.zone` within `0..zone_count-1`; a one-zone patch still shows `01` and
   clamps. Tooltip still gives `Zone n of m`, keys, root and level.
@@ -40,3 +40,7 @@ keys that step the value one at a time.
 - Tests: `fm_live::the_six_fm_dials_and_algo_write_their_atomics` (click up/down and clamp); new
   `sampler_live::the_zone_up_and_down_keys_step_and_clamp`; `tips_live::knob_tooltips_show_their_current_value` still
   answers at the cell centre. Workspace gates and `./docs/guide/check.sh` green.
+- **Review fixes:** added the one-zone `ZONE` clamp assertion to `sampler_live`; removed the dead
+  `algo_position`/`algo_from_position` public pair and their dial round-trip test; shared `stepper::number_text` with a
+  unit test pinning one-based `01`..`32` formatting; aligned the selector's label-height/font floor with `knob::knob`;
+  updated stale guide page 04 and `sampler_panel`/`tips` comments.
