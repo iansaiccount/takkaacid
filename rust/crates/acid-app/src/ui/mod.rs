@@ -10,6 +10,7 @@ pub mod drum_panel;
 pub mod edit;
 pub mod effect_picker;
 pub mod face;
+pub mod fm_panel;
 pub mod help;
 pub mod keys;
 pub mod kits;
@@ -248,6 +249,9 @@ pub struct PanelState {
     /// The card's window: which row the visible part of the list starts at, and whether `DELETE` has been pressed once.
     /// Both are the card's own, and both reset when it closes.
     pub sampler_card_scroll: usize,
+    /// The FM machine's patch card: whether the voice list is up, and its scroll window.
+    pub fm_card: bool,
+    pub fm_card_scroll: usize,
     /// The player's own patch names, as `main` last read them. The face never touches the disk: a card whose rows came
     /// from its own `read_dir` would be a second reader of one folder, free to disagree with the loader.
     pub sampler_patches: Vec<String>,
@@ -368,6 +372,8 @@ impl Default for PanelState {
             sidechain_picker: None,
             sampler_card: false,
             sampler_card_scroll: 0,
+            fm_card: false,
+            fm_card_scroll: 0,
             sampler_edit: None,
             preview_note: None,
             pending_preview_release: None,
@@ -446,6 +452,7 @@ impl PanelState {
         self.songs.card = None;
         kits::close(self);
         self.sampler_card = false;
+        self.fm_card = false;
         let had_edit_card = self.sampler_edit.is_some();
         self.close_edit_card();
         had_edit_card
@@ -475,6 +482,7 @@ impl PanelState {
             || self.effect_picker.is_some()
             || self.sidechain_picker.is_some()
             || self.sampler_card
+            || self.fm_card
             || self.sampler_edit.is_some()
     }
 
@@ -977,7 +985,7 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
                 drum_panel::draw(state, shared, ui, &l, s, p);
             }
             crate::device::DeviceKind::Fm => {
-                // The FM face is added in Task 9; wiring adds the device first.
+                fm_panel::draw(state, shared, ui, &l, s, p);
             }
         }
     }
@@ -1373,6 +1381,16 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
             }
             sampler_panel::CardAnswer::Edit(name) => {
                 state.device_request = Some(crate::device::Request::EditPatch(name));
+            }
+        }
+    }
+    if let Some(answer) = fm_panel::patch_card(ui, state, shared, l.panel, s) {
+        match answer {
+            fm_panel::CardAnswer::Play(name) => {
+                state.device_request = Some(crate::device::Request::SetFmPatch(name));
+            }
+            fm_panel::CardAnswer::ImportSysex => {
+                state.device_request = Some(crate::device::Request::ImportFmSysex);
             }
         }
     }

@@ -438,7 +438,7 @@ MSFA-derived).
 - `ui/mod.rs` draw dispatch: `DeviceKind::Fm => fm_panel::draw`; `DeviceKind::Sampler | PolySampler =>
   sampler_panel::draw`; LFO row condition uses `has_lfos()`; `ui/device_card.rs` picker rows from `ALL` (5 rows fit at
   default & 0.65× scale) and FM detail text; switches/tips applicability derived from catalogues, no second list.
-- [ ] **Step 1: Write failing face tests (through `draw_panel` with `tests/common/mod.rs`)**:
+- [x] **Step 1: Write failing face tests (through `draw_panel` with `tests/common/mod.rs`)**:
   - `fm_face_shows_six_tone_dials_and_algo_in_the_seventh_cell_without_zone` (painted captions include `TUNING`, `CUT
     OFF`, `RESONANCE`, `ENV MOD`, `DECAY`, `ACCENT`, `ALGO`; no `ZONE`, no waveform switch/trim/zone list).
   - `algo_detent_writes_all_thirty_two_algorithms_and_persists_position` (click/wheel/keyboard detent ends on 0..31,
@@ -449,11 +449,21 @@ MSFA-derived).
   - `tips::the_fm_controls_explain_themselves` and `tips_live` hover assertions for FM face/heading/card wording.
   - `the_picker_offers_five_machines_and_fits_the_card` (devices_live/device_card tests iterate `ALL`; `FM` row exists,
     picker rows count/layout fits; existing sampler face tests still pass).
-- [ ] **Step 2: Run** `cargo test -p acid-app --test fm_live --test tips_live` -> FAIL (face/module missing).
-- [ ] **Step 3: Implement** shared extraction + `fm_panel`, tips, card, draw dispatch, picker/card updates.
-- [ ] **Step 4: Re-run** `fm_live`, `tips_live`, `sampler_live`, `devices_live`, `panel_layout` -> PASS.
-- [ ] **Step 5: Commit** — `feat(app): add the FM face, ALGO dial and patch card`.
+- [x] **Step 2: Run** `cargo test -p acid-app --test fm_live --test tips_live` -> FAIL (face/module missing).
+- [x] **Step 3: Implement** shared extraction + `fm_panel`, tips, card, draw dispatch, picker/card updates.
+- [x] **Step 4: Re-run** `fm_live`, `tips_live`, `sampler_live`, `devices_live`, `panel_layout` -> PASS.
+- [x] **Step 5: Commit** — `feat(app): add the FM face, ALGO dial and patch card`.
 
+- **Task 9: complete** — added `ui/fm_panel.rs` (six tone dials, `ALGO` detent in the seventh cell, LFO row, shared
+  performance row, patch heading and scrollable FM card with `IMPORT SYSEX`), `PanelState::fm_card`/`fm_card_scroll`,
+  draw dispatch, Escape/dismiss card handling, `Control::FmAlgo`/`FmPatch`/`FmImportSysex` tips, and `tests/fm_live.rs`
+  (3 tests). Existing sampler/tips/device/picker/layout tests green; clippy/fmt green.
+  - Ruling: `ALGO` is a 32-detent knob snapped on every frame; the card lists `IMPORT SYSEX`, then the 32 factory
+    voices, then imported voices (factory and imported share one row kind, so duplicate names are not visually split by
+    bank). Cost if wrong: a player cannot tell which bank a duplicate imported name came from.
+  - Ruling: FM face reuses sampler LFO row geometry and `CardRows`/`card_rect` geometry without extracting every sampler
+    private helper; the row/card positions are one geometry, the drawing code is duplicated for FM-only naming. Cost if
+    wrong: a future change to sampler LFO drawing must be mirrored in FM.
 ### Task 10: Piano roll, step entry and FM live behaviour
 
 **Files:**
