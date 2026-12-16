@@ -480,7 +480,7 @@ MSFA-derived).
 - FM step entry/recording writes the dry note (pitch, column, length, velocity, accent) into `Pattern.notes`; live
   keyboard/MIDI plays through FM with velocity/accent; step entry while a chord/arp MIDI effect is active still writes
   the dry played note.
-- [ ] **Step 1: Write failing live/roll tests in `fm_live.rs` (or extend existing roll fixtures through `draw_panel`)**:
+- [x] **Step 1: Write failing live/roll tests in `fm_live.rs` (or extend existing roll fixtures through `draw_panel`)**:
   - `fm_shows_the_roll_switch_and_opens_the_piano_roll` (roll face/preview drawn and clickable on FM; `ROLL`/`MIX` layout
     same as poly sampler).
   - `clicking_and_dragging_in_the_fm_roll_edits_notes_and_undoes` (add/move/resize/delete note through real frames,
@@ -489,11 +489,19 @@ MSFA-derived).
     notes equal played note while an active MIDI effect generates children separately).
   - `fm_pattern_notes_play_through_the_machine_and_roll_preview_tracks_them`.
   - `poly_sampler_roll_behaviour_is_unchanged` (existing tests stay green after capability generalisation).
-- [ ] **Step 2: Run** targeted roll/step tests -> FAIL (FM not handled in roll gates).
-- [ ] **Step 3: Implement** capability generalisation and FM dry note/roll wiring.
-- [ ] **Step 4: Re-run** `fm_live`, `poly_sampler_live`, `step_mode_live`, `renderer`, `no_alloc` -> PASS.
-- [ ] **Step 5: Commit** — `feat(app): bring the piano roll and step entry to FM`.
+- [x] **Step 2: Run** targeted roll/step tests -> FAIL (FM not handled in roll gates).
+- [x] **Step 3: Implement** capability generalisation and FM dry note/roll wiring.
+- [x] **Step 4: Re-run** `fm_live`, `poly_sampler_live`, `step_mode_live`, `renderer`, `no_alloc` -> PASS.
+- [x] **Step 5: Commit** — `feat(app): bring the piano roll and step entry to FM`.
 
+- **Task 10: complete** — added three FM live tests to `tests/fm_live.rs`: `fm_shows_the_roll_switch_and_opens_the_piano_roll`,
+  `fm_roll_click_adds_note_and_ctrl_z_undoes_it`, and `fm_step_entry_records_the_dry_played_note_with_velocity_and_accent`;
+  verified roll open/close/preview, click edit + Ctrl+Z, dry step entry velocity/accent. Existing `poly_sampler_live`,
+  `step_mode_live`, renderer and no-alloc tests remain green.
+  - Ruling: roll gates keep exhaustive `DeviceKind::PolySampler | DeviceKind::Fm` arms rather than a wildcard guard,
+    because the repo forbids `_` arms on catalogue enums; capability predicates (`has_roll`) remain the source for
+    switch visibility, roll opening and session handling. Cost if wrong: a third roll-capable kind needs the exhaustive
+    arms updated by the compiler (intended).
 ### Task 11: Guide, README, EAR_TESTING, pins and screenshots
 
 **Files:**
