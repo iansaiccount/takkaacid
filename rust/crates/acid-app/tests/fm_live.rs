@@ -726,6 +726,8 @@ fn the_bank_menu_pages_when_imported_banks_overflow_the_menu() {
         !rendered.iter().any(|t| t == "IMPORT 8"),
         "the last imported bank starts off the first menu page"
     );
+    wheel_at(&ctx, &mut panel, &shared, menu.center(), -100.0);
+    assert_eq!(panel.fm_bank_scroll, 1, "the wheel scrolls the bank menu");
     click(
         &ctx,
         &mut panel,
@@ -735,6 +737,22 @@ fn the_bank_menu_pages_when_imported_banks_overflow_the_menu() {
     assert!(panel.fm_bank_scroll > 0);
     let rendered = painted_text(&paint(&ctx, &mut panel, &shared));
     assert!(rendered.iter().any(|t| t == "IMPORT 8"));
+    click(
+        &ctx,
+        &mut panel,
+        &shared,
+        fm_panel::bank_menu_prev_rect(menu, s, rows).center(),
+    );
+    assert_eq!(
+        panel.fm_bank_scroll, 0,
+        "PREV returns to the first menu page"
+    );
+    click(
+        &ctx,
+        &mut panel,
+        &shared,
+        bank_menu_next_rect(menu, s, rows).center(),
+    );
     let last_slot = panel.fm_banks.len() - 1 - panel.fm_bank_scroll;
     click(
         &ctx,
@@ -743,4 +761,34 @@ fn the_bank_menu_pages_when_imported_banks_overflow_the_menu() {
         bank_option_rect(menu, s, last_slot).center(),
     );
     assert_eq!(panel.fm_card_bank, "user:IMPORT 8");
+}
+
+#[test]
+fn opening_the_card_on_an_imported_voice_keeps_its_bank_while_the_list_is_empty() {
+    let (mut panel, shared) = an_fm();
+    let mut packed = acid_app::fm_patches::takka_first().to_packed();
+    packed.0[118..128].fill(b' ');
+    packed.0[118..128].copy_from_slice(b"USER VOICE");
+    let imported = acid_app::persist::SavedFmBank {
+        name: "MY BANK".to_string(),
+        voices: vec![packed],
+    };
+    let voice = FmVoice {
+        bank: "user:MY BANK".to_string(),
+        name: "USER VOICE".to_string(),
+    };
+    shared.set_want_fm_patch(Some(voice.clone()));
+    assert!(fm_banks::fill_if_silent_with(
+        &shared,
+        std::slice::from_ref(&imported)
+    ));
+    assert!(
+        panel.fm_banks.is_empty(),
+        "card has not refreshed its bank list yet"
+    );
+    let ctx = Context::default();
+    run_on(&ctx, &mut panel, &shared, vec![]);
+    let band = layout(screen()).perform_top;
+    click(&ctx, &mut panel, &shared, heading_cell(band).center());
+    assert_eq!(panel.fm_card_bank, "user:MY BANK");
 }

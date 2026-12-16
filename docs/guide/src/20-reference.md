@@ -269,7 +269,8 @@ then the selected bank's voices, with `PREV`/`NEXT` paging, a `PAGE n / m` reado
 lists `TakkaAcid`, `Master (EU/JP)`, `Keyboard & Plucked`, `Orchestral & Percussive`, `Synth, Complex & Effects`,
 `Master (US)`, `Keyboard & Plucked (2)`, `Orchestral & Percussive (2)`, `Synth, Complex & Effects (2)`, then imported banks;
 choosing a bank keeps the card open and resets to page 1, while choosing a voice sends `SetFmPatch` with its bank, and
-`IMPORT SYSEX` opens a `.syx` file picker. There
+`IMPORT SYSEX` opens a `.syx` file picker. When imported banks overflow the menu, the menu pages with its own `PREV`/`NEXT`,
+`PAGE n / m` and wheel. There
 is no `ZONE`, sample, waveform or trim control on FM. The piano roll, mini preview, `STEP` entry, `RANDOM`, `GRID`, copy
 and paste, MIDI effects and mixer strip work as on a `POLYSAMPLER` (above). `ALGO`'s up and down keys explain themselves;
 the patch heading, bank selector and card rows explain themselves as `FM PATCH`, `FM BANK` and `IMPORT SYSEX`. The eight

@@ -506,7 +506,10 @@ pub fn patch_card(
     if bank_response.clicked() {
         state.fm_bank_open = !state.fm_bank_open;
         if state.fm_bank_open {
-            state.fm_bank_scroll = 0;
+            let menu = bank_menu_rect(area, s);
+            let rows = bank_menu_rows(menu, s);
+            let pages = page_count(banks.len(), rows);
+            state.fm_bank_scroll = page_start(page_of(selected_bank, rows), rows, pages);
         }
     }
 

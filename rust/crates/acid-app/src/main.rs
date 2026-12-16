@@ -1757,7 +1757,9 @@ impl TakkaApp {
                 let algo = patch.algorithm;
                 let device = self.rack.device();
                 if matches!(device.kind(), device::DeviceKind::Fm) {
-                    device.state.set_want_fm_patch(Some(identity.clone()));
+                    // Keep the requested identity pending: if its bank vanished after the card was built, the next fill
+                    // sees the mismatch against the published voice, falls back to FM INIT and raises the notice.
+                    device.state.set_want_fm_patch(Some(voice));
                     device.state.set_fm_patch(patch, identity);
                     device.state.set_fm_algo(algo);
                     self.panel.dirty = true;
