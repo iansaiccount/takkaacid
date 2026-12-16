@@ -304,6 +304,23 @@ struct Settings {
 /// The token a sequence note carries: a monotonically issued number so a release can match only its own voice.
 pub type NoteId = u64;
 
+/// The source-agnostic pitched-voice operations shared by the sample players
+/// and the FM machine. `PolyPlayer`, `PolyPatternFx` and `FxBridge` run over
+/// this seam so a second pitched machine reuses the pattern and MIDI-effect
+/// scheduling instead of copying it.
+pub trait PolySurface {
+    fn step_lfos(&mut self);
+    fn arm_lfos(&mut self);
+    fn note_on(&mut self, midi: u8, velocity: f32);
+    fn note_off(&mut self, midi: u8);
+    fn note_off_all(&mut self);
+    fn strike(&mut self, midi: u8, velocity: f32, accent: bool) -> Option<NoteId>;
+    fn release_note(&mut self, id: NoteId);
+    fn token_active(&self, id: NoteId) -> bool;
+    fn render(&mut self, out: &mut [f32]);
+    fn sounding(&self) -> usize;
+}
+
 /// Why a voice sounds: the keyboard/MIDI key set, or a sequence note's token. Ownership decides what a release may
 /// close; it does not protect a voice from being stolen when the pool is full.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -734,15 +751,48 @@ impl SamplerMachine {
     }
 }
 
-const PATTERN_TOKEN_BASE: Token = 0x1000;
+pub(crate) const PATTERN_TOKEN_BASE: Token = 0x1000;
 
-fn take_pattern_token(next: &mut Token) -> Token {
+pub(crate) fn take_pattern_token(next: &mut Token) -> Token {
     let token = *next;
     *next = next.wrapping_add(1);
     if *next < PATTERN_TOKEN_BASE {
         *next = PATTERN_TOKEN_BASE;
     }
     token
+}
+
+impl PolySurface for SamplerMachine {
+    fn step_lfos(&mut self) {
+        SamplerMachine::step_lfos(self);
+    }
+    fn arm_lfos(&mut self) {
+        SamplerMachine::arm_lfos(self);
+    }
+    fn note_on(&mut self, midi: u8, velocity: f32) {
+        SamplerMachine::note_on(self, midi, velocity);
+    }
+    fn note_off(&mut self, midi: u8) {
+        SamplerMachine::note_off(self, midi);
+    }
+    fn note_off_all(&mut self) {
+        SamplerMachine::note_off_all(self);
+    }
+    fn strike(&mut self, midi: u8, velocity: f32, accent: bool) -> Option<NoteId> {
+        SamplerMachine::strike(self, midi, velocity, accent)
+    }
+    fn release_note(&mut self, id: NoteId) {
+        SamplerMachine::release_note(self, id);
+    }
+    fn token_active(&self, id: NoteId) -> bool {
+        SamplerMachine::token_active(self, id)
+    }
+    fn render(&mut self, out: &mut [f32]) {
+        SamplerMachine::render(self, out);
+    }
+    fn sounding(&self) -> usize {
+        SamplerMachine::sounding(self)
+    }
 }
 
 struct FxVoiceMap {
@@ -781,15 +831,15 @@ impl FxVoiceMap {
 
 /// The MIDI-effect bridge shared by both samplers: runs the two-slot chain and maps output events onto token-owned
 /// sequence voices, leaving keyboard-owned voices untouched.
-struct FxBridge {
+pub(crate) struct FxBridge {
     fx: TrackFx,
     slots: [Option<midi_fx::Setting>; 2],
-    active: bool,
+    pub(crate) active: bool,
     voices: FxVoiceMap,
 }
 
 impl FxBridge {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self {
             fx: TrackFx::new(),
             slots: [None, None],
@@ -798,12 +848,12 @@ impl FxBridge {
         }
     }
 
-    fn set_midi_fx(
+    pub(crate) fn set_midi_fx<M: PolySurface>(
         &mut self,
         slots: [Option<midi_fx::Setting>; 2],
         bpm: f32,
         sample_rate: f32,
-        machine: &mut SamplerMachine,
+        machine: &mut M,
     ) {
         let new_active = slots[0].is_some() || slots[1].is_some();
         if self.active && !new_active {
@@ -814,13 +864,13 @@ impl FxBridge {
         self.active = new_active;
     }
 
-    fn update_tempo(&mut self, bpm: f32, sample_rate: f32) {
+    pub(crate) fn update_tempo(&mut self, bpm: f32, sample_rate: f32) {
         if self.active {
             self.fx.configure(self.slots, bpm, sample_rate);
         }
     }
 
-    fn source_on(
+    pub(crate) fn source_on(
         &mut self,
         token: Token,
         note: u8,
@@ -831,11 +881,11 @@ impl FxBridge {
         self.fx.source_on(token, note, velocity, accent, length);
     }
 
-    fn source_off(&mut self, token: Token) {
+    pub(crate) fn source_off(&mut self, token: Token) {
         self.fx.source_off(token);
     }
 
-    fn flush(&mut self, machine: &mut SamplerMachine) {
+    pub(crate) fn flush<M: PolySurface>(&mut self, machine: &mut M) {
         let mut buffer = EventBuffer::new();
         self.fx.flush(&mut buffer);
         for i in 0..self.voices.len {
@@ -844,7 +894,7 @@ impl FxBridge {
         self.voices.len = 0;
     }
 
-    fn apply_event(&mut self, event: NoteEvent, machine: &mut SamplerMachine) {
+    fn apply_event<M: PolySurface>(&mut self, event: NoteEvent, machine: &mut M) {
         if event.on {
             if let Some(old) = self.voices.remove(event.token) {
                 machine.release_note(old);
@@ -860,7 +910,7 @@ impl FxBridge {
         }
     }
 
-    fn render(&mut self, machine: &mut SamplerMachine, out: &mut [f32]) {
+    pub(crate) fn render<M: PolySurface>(&mut self, machine: &mut M, out: &mut [f32]) {
         if !self.active {
             machine.render(out);
             return;
@@ -961,31 +1011,31 @@ impl MonoPatternFx {
     }
 }
 
-struct PolyPatternFx {
+pub(crate) struct PolyPatternFx {
     notes: [PatternNoteFx; MAX_HELD_NOTES],
-    len: usize,
+    pub(crate) len: usize,
 }
 
 impl PolyPatternFx {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self {
             notes: [EMPTY_PATTERN_NOTE_FX; MAX_HELD_NOTES],
             len: 0,
         }
     }
 
-    fn clear(&mut self, bridge: &mut FxBridge) {
+    pub(crate) fn clear(&mut self, bridge: &mut FxBridge) {
         for i in 0..self.len {
             bridge.source_off(self.notes[i].token);
         }
         self.len = 0;
     }
 
-    fn step(
+    pub(crate) fn step<M: PolySurface>(
         &mut self,
         at: usize,
         pattern: &Pattern,
-        machine: &mut SamplerMachine,
+        machine: &mut M,
         bridge: &mut FxBridge,
         next_token: &mut Token,
     ) {
@@ -1023,12 +1073,12 @@ impl PolyPatternFx {
         }
     }
 
-    fn release(&mut self, machine: &mut SamplerMachine, bridge: &mut FxBridge) {
+    pub(crate) fn release<M: PolySurface>(&mut self, machine: &mut M, bridge: &mut FxBridge) {
         self.clear(bridge);
         bridge.flush(machine);
     }
 
-    fn arm(&mut self, machine: &mut SamplerMachine, bridge: &mut FxBridge) {
+    pub(crate) fn arm<M: PolySurface>(&mut self, machine: &mut M, bridge: &mut FxBridge) {
         self.clear(bridge);
         machine.arm_lfos();
     }
@@ -1049,6 +1099,7 @@ impl Performer for SamplerFxPerformer<'_> {
             pattern: state,
             next_token,
         } = self;
+        let machine: &mut SamplerMachine = machine;
         state.step(at, pattern, machine, bridge, next_token);
     }
 
@@ -1059,6 +1110,7 @@ impl Performer for SamplerFxPerformer<'_> {
             pattern: state,
             ..
         } = self;
+        let machine: &mut SamplerMachine = machine;
         state.release(machine, bridge);
     }
 
@@ -1066,6 +1118,7 @@ impl Performer for SamplerFxPerformer<'_> {
         let Self {
             machine, bridge, ..
         } = self;
+        let machine: &mut SamplerMachine = machine;
         bridge.render(machine, out);
     }
 
@@ -1076,18 +1129,19 @@ impl Performer for SamplerFxPerformer<'_> {
             pattern: state,
             ..
         } = self;
+        let machine: &mut SamplerMachine = machine;
         state.arm(machine, bridge);
     }
 }
 
-struct PolyFxPerformer<'a> {
-    machine: &'a mut SamplerMachine,
-    bridge: &'a mut FxBridge,
-    pattern: &'a mut PolyPatternFx,
-    next_token: &'a mut Token,
+pub(crate) struct PolyFxPerformer<'a, M: PolySurface> {
+    pub(crate) machine: &'a mut M,
+    pub(crate) bridge: &'a mut FxBridge,
+    pub(crate) pattern: &'a mut PolyPatternFx,
+    pub(crate) next_token: &'a mut Token,
 }
 
-impl Performer for PolyFxPerformer<'_> {
+impl<M: PolySurface> Performer for PolyFxPerformer<'_, M> {
     fn step(&mut self, at: usize, pattern: &Pattern) {
         let Self {
             machine,
@@ -1095,6 +1149,7 @@ impl Performer for PolyFxPerformer<'_> {
             pattern: state,
             next_token,
         } = self;
+        let machine: &mut M = machine;
         state.step(at, pattern, machine, bridge, next_token);
     }
 
@@ -1105,6 +1160,7 @@ impl Performer for PolyFxPerformer<'_> {
             pattern: state,
             ..
         } = self;
+        let machine: &mut M = machine;
         state.release(machine, bridge);
     }
 
@@ -1112,6 +1168,7 @@ impl Performer for PolyFxPerformer<'_> {
         let Self {
             machine, bridge, ..
         } = self;
+        let machine: &mut M = machine;
         bridge.render(machine, out);
     }
 
@@ -1122,6 +1179,7 @@ impl Performer for PolyFxPerformer<'_> {
             pattern: state,
             ..
         } = self;
+        let machine: &mut M = machine;
         state.arm(machine, bridge);
     }
 }
@@ -1465,17 +1523,17 @@ impl Sampler {
 
 /// The polyphonic pattern player beneath [`PolySampler`]: a fixed table of active sequence notes, each counting down its
 /// whole-cell length over the shared ten-voice pool.
-struct PolyPlayer {
-    machine: SamplerMachine,
+pub(crate) struct PolyPlayer<M: PolySurface = SamplerMachine> {
+    pub(crate) machine: M,
     /// The live sequence notes and how many clock steps they still hold, compact in `0..count`.
     active: [(NoteId, u8); VOICES],
     count: usize,
 }
 
-impl PolyPlayer {
-    fn new(sample_rate: f32, patch: Arc<Patch>) -> Self {
+impl<M: PolySurface> PolyPlayer<M> {
+    pub(crate) fn new(machine: M) -> Self {
         Self {
-            machine: SamplerMachine::new(sample_rate, patch),
+            machine,
             active: [(0, 0); VOICES],
             count: 0,
         }
@@ -1503,7 +1561,7 @@ impl PolyPlayer {
     }
 }
 
-impl Performer for PolyPlayer {
+impl<M: PolySurface> Performer for PolyPlayer<M> {
     fn step(&mut self, at: usize, pattern: &Pattern) {
         self.machine.step_lfos();
         // Every held note counts down at this boundary; at zero it releases, and a voice stolen from under a token is
@@ -1573,7 +1631,7 @@ impl PolySampler {
         Self {
             sample_rate,
             sequencer: Sequencer::new(sample_rate),
-            player: PolyPlayer::new(sample_rate, patch),
+            player: PolyPlayer::new(SamplerMachine::new(sample_rate, patch)),
             bridge: FxBridge::new(),
             pattern: PolyPatternFx::new(),
             next_pattern_token: PATTERN_TOKEN_BASE,
@@ -1820,7 +1878,7 @@ mod tests {
 
     #[test]
     fn retrigger_counts_are_per_lfo() {
-        let mut player = PolyPlayer::new(48_000.0, test_patch());
+        let mut player = PolyPlayer::new(SamplerMachine::new(48_000.0, test_patch()));
         let pattern = Pattern::empty();
         player
             .machine
@@ -1844,7 +1902,7 @@ mod tests {
 
     #[test]
     fn changing_the_retrigger_setting_resets_its_countdown() {
-        let mut player = PolyPlayer::new(48_000.0, test_patch());
+        let mut player = PolyPlayer::new(SamplerMachine::new(48_000.0, test_patch()));
         let pattern = Pattern::empty();
         player
             .machine
@@ -1864,7 +1922,7 @@ mod tests {
 
     #[test]
     fn arm_lfos_zeros_the_countdowns() {
-        let mut player = PolyPlayer::new(48_000.0, test_patch());
+        let mut player = PolyPlayer::new(SamplerMachine::new(48_000.0, test_patch()));
         let pattern = Pattern::empty();
         player
             .machine
@@ -1880,7 +1938,7 @@ mod tests {
 
     #[test]
     fn poly_player_release_closes_only_sequence_tokens() {
-        let mut player = PolyPlayer::new(48_000.0, test_patch());
+        let mut player = PolyPlayer::new(SamplerMachine::new(48_000.0, test_patch()));
         let mut pattern = Pattern::empty();
         assert!(
             pattern
@@ -1904,5 +1962,16 @@ mod tests {
         player.render(&mut vec![0.0f32; 4_800]);
         assert_eq!(player.machine.sounding(), 0);
         assert_eq!(player.machine.held().count(), 0);
+    }
+
+    #[test]
+    fn poly_surface_delegates_ownership_and_release() {
+        let mut machine = SamplerMachine::new(48_000.0, test_patch());
+        let id = PolySurface::strike(&mut machine, 60, 0.8, false).expect("voice");
+        assert!(PolySurface::token_active(&machine, id));
+        PolySurface::release_note(&mut machine, id);
+        let mut out = vec![0.0f32; 48_000];
+        PolySurface::render(&mut machine, &mut out);
+        assert_eq!(PolySurface::sounding(&machine), 0);
     }
 }
