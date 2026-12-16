@@ -77,14 +77,20 @@ fn the_six_fm_dials_and_algo_write_their_atomics() {
         !face.iter().any(|t| t == "ZONE"),
         "FM face must have no ZONE"
     );
-    let before = shared.fm_algo();
-    wheel_at(&ctx, &mut panel, &shared, cell.center(), 100.0);
-    let after = shared.fm_algo();
-    assert_ne!(after, before, "ALGO wheel moved nothing");
-    wheel_at(&ctx, &mut panel, &shared, cell.center(), 100_000.0);
-    assert_eq!(shared.fm_algo(), 31);
-    wheel_at(&ctx, &mut panel, &shared, cell.center(), -100_000.0);
+    let keys = acid_app::ui::stepper::layout(cell, scale(screen()));
     assert_eq!(shared.fm_algo(), 0);
+    click(&ctx, &mut panel, &shared, keys.up.center());
+    assert_eq!(shared.fm_algo(), 1, "ALGO up key steps one algorithm");
+    click(&ctx, &mut panel, &shared, keys.down.center());
+    assert_eq!(shared.fm_algo(), 0, "ALGO down key steps back");
+    for _ in 0..40 {
+        click(&ctx, &mut panel, &shared, keys.up.center());
+    }
+    assert_eq!(shared.fm_algo(), 31, "ALGO clamps at 32");
+    for _ in 0..40 {
+        click(&ctx, &mut panel, &shared, keys.down.center());
+    }
+    assert_eq!(shared.fm_algo(), 0, "ALGO clamps at 1");
 }
 
 #[test]

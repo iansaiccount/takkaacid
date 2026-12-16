@@ -34,6 +34,7 @@ pub mod settings;
 pub mod shortcuts;
 pub mod sidechain_card;
 pub mod step_key;
+pub mod stepper;
 pub mod strip;
 pub mod switches;
 pub mod tape;

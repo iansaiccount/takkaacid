@@ -37,9 +37,9 @@ the six tone dials the positions the patch launches with, because a patch is a s
 
 `SAMPLER INIT` is what a new device opens on, and the one a song opens on when it names no patch.
 
-## The seven knobs
+## The six knobs and ZONE
 
-Six of the seventh-cell band are the 303's own dials, and the seventh is `ZONE`:
+Six of the seventh-cell band are the 303's own dials, and the seventh is the digital `ZONE` selector, a seven-segment well stepped with up/down keys:
 
 | Dial | What it does |
 |---|---|
@@ -51,10 +51,10 @@ Six of the seventh-cell band are the 303's own dials, and the seventh is `ZONE`:
 | `ACCENT` | how much an accented step shouts |
 | `ZONE` | which of the patch's zones sounds for a key that reaches none of them |
 
-`ZONE` is a detent knob with one stop per zone of the patch — a detent, because a zone is a choice and not a sweep — so a two-zone
-patch turns between two stops and a one-zone patch does not turn at all. Every factory patch covers the whole keyboard, so on the
-sixteen there is no key it has to answer and it is a readout; it is saved with the device, and it is the knob a zone map with a hole
-in it leans on.
+`ZONE` displays the current zone number (`01`, `02`, …) and steps one zone per click of its up or down key, clamping at the
+ends. A two-zone patch therefore steps between `01` and `02`, and a one-zone patch stays at `01`. Every factory patch covers
+the whole keyboard, so on the sixteen there is no key it has to answer and it is a readout; it is saved with the device, and it
+is the selector a zone map with a hole in it leans on.
 
 There is no waveform switch on this face: the machine has no oscillator to shape, only the recording.
 
@@ -222,7 +222,7 @@ The edit card is the one place a patch of yours changes:
   that stores the old name is your document and is not rewritten: re-pick the patch and save the song.
 - `ZONES` lists the patch's zones in document order — each row shows its number, its effective key range, its root and its
   level — in a wheel-scrollable window; clicking a row selects that zone for the controls below and writes the same `ZONE`
-  knob the face's seventh dial reads, so the knob and the card cannot name different zones.
+  value the face's seventh cell reads, so the selector and the card cannot name different zones.
 - `+ ADD A ZONE` opens the same file door as an import, adding another recording as a new zone in the draft and re-laying
   the map from the roots; its WAV is staged in the folder until `SAVE`, and `CANCEL` removes only that staged file.
   `DELETE ZONE` takes two clicks and removes the selected zone from the draft only: the WAV stays in the folder, because

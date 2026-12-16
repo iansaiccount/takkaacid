@@ -3532,3 +3532,27 @@ fn the_step_length_tail_paints_across_the_keys_it_covers() {
             .collect::<Vec<_>>()
     );
 }
+
+#[test]
+fn the_zone_up_and_down_keys_step_and_clamp() {
+    let (mut panel, shared) = a_sampler();
+    let zone = a_tone_zone(220.0, 0, 127, 1.0);
+    shared.set_patch(Arc::new(acid_core::sampler::Patch {
+        name: "TWO ZONES".to_string(),
+        zones: vec![zone.clone(), zone],
+        launch: acid_core::sampler::Tone::LAUNCH,
+    }));
+    let ctx = Context::default();
+    run(&ctx, &mut panel, &shared);
+    let keys =
+        acid_app::ui::stepper::layout(sampler_panel::zone_cell(&layout(screen())), scale(screen()));
+    assert_eq!(shared.zone(), 0);
+    click(&ctx, &mut panel, &shared, keys.up.center());
+    assert_eq!(shared.zone(), 1, "ZONE up steps to the next zone");
+    click(&ctx, &mut panel, &shared, keys.up.center());
+    assert_eq!(shared.zone(), 1, "ZONE clamps at the last zone");
+    click(&ctx, &mut panel, &shared, keys.down.center());
+    assert_eq!(shared.zone(), 0, "ZONE down steps back");
+    click(&ctx, &mut panel, &shared, keys.down.center());
+    assert_eq!(shared.zone(), 0, "ZONE clamps at the first zone");
+}

@@ -23,7 +23,7 @@ use crate::patch_library;
 use crate::sampler_patches;
 use crate::state::{AudioStatus, SharedState};
 
-use super::{PanelState, knob, layout, row_perform, text, theme, tips, transport};
+use super::{PanelState, knob, layout, row_perform, stepper, text, theme, tips, transport};
 
 use super::randomise::Rng;
 /// One control of one LFO, in the order the row draws them.
@@ -733,7 +733,7 @@ pub fn edit_layout(panel: Rect, s: f32) -> EditLayout {
     }
 }
 
-/// The `ZONE` knob's cell: the seventh of the knob band, where the acid keeps its `ACCENT`.
+/// The `ZONE` selector's cell: the seventh of the knob band, where the acid keeps its `ACCENT`.
 pub fn zone_cell(l: &layout::PanelLayout) -> Rect {
     l.knobs.cells[Knob::ALL.len() - 1]
 }
@@ -757,7 +757,7 @@ fn patch_name(shared: &SharedState) -> String {
         .unwrap_or_else(|| sampler_patches::first_name().to_string())
 }
 
-/// How many zones the patch the machine is playing has — the travel of the `ZONE` knob.
+/// How many zones the patch the machine is playing has — the steps of the `ZONE` selector.
 ///
 /// Read off the **published** patch, which is the one the engine plays: the factory table answers for the sixteen and for
 /// nothing else, so asking it here left `ZONE` a dead readout on every patch of the player's own.
@@ -1013,33 +1013,29 @@ fn draw_zone(
 ) {
     let cell = zone_cell(l);
     let count = zone_count(shared);
-    let mut position = match count {
-        0 | 1 => 0.0,
-        count => f32::from(shared.zone()) / (count - 1) as f32,
-    };
-    let before = position;
-    let diameter = cell.width().min(cell.height() * 0.78);
-    let mut cell_ui = ui.new_child(egui::UiBuilder::new().max_rect(cell.shrink(2.0 * s)));
-    cell_ui.set_clip_rect(cell);
-    let response = knob::knob(
-        &mut cell_ui,
-        egui::Id::unique("sampler-zone"),
-        "ZONE",
-        &mut position,
-        diameter,
+    let before = usize::from(shared.zone()).min(count.saturating_sub(1));
+    let text = format!("{:02}", before + 1);
+    let delta = stepper::draw(
+        ui,
+        state,
+        s,
         p,
+        stepper::Selector {
+            cell,
+            id: "sampler-zone",
+            caption: "ZONE",
+            text: &text,
+            control: tips::Control::SamplerZone,
+        },
+        || zone_value_text(shared),
     );
-    tips::hover_value(&response, state.help(), tips::Control::SamplerZone, || {
-        zone_value_text(shared)
-    });
-    if count <= 1 {
-        return;
-    }
-    // Snapped on every frame: `ZONE` is a chooser of eight detents, like the waveform switch, not a continuous control.
-    let snapped = (position.clamp(0.0, 1.0) * (count - 1) as f32).round() as u8;
-    shared.set_zone(snapped);
-    if position != before {
-        state.dirty = true;
+    if let Some(delta) = delta {
+        let next =
+            (before as i32 + i32::from(delta)).clamp(0, count.saturating_sub(1) as i32) as usize;
+        shared.set_zone(next as u8);
+        if next != before {
+            state.dirty = true;
+        }
     }
 }
 
