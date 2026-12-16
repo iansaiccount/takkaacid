@@ -7,7 +7,7 @@ one with `+` on the strip and pick `POLYSAMPLER` ([`18-a-rack-of-devices`](18-a-
 patches and controls as [`26-the-sampler`](26-the-sampler.md), with the starter phrase already written into its roll rather
 than into steps, so there is something to hear and edit at once.
 
-Everything about the sound is the sampler's: the six tone dials, `ZONE`, the two LFOs with their `RETRIG` dials and their destination keys' routes (seven on LFO 2; `LFO 2` on LFO 1 only, moving LFO 2's rate from LFO 1), the patch box and edit
+Everything about the sound is the sampler's: the six tone dials, the digital `ZONE` selector, the two LFOs with their `RETRIG` dials and their destination keys' routes (seven on LFO 2; `LFO 2` on LFO 1 only, moving LFO 2's rate from LFO 1), the patch box and edit
 card, the performance row, the mixer strip, the effects and the device card all work identically. What differs is the
 pattern: a `POLYSAMPLER` plays **notes** with a start, a duration in whole grid cells, a pitch, a velocity and an accent, and
 its middle band shows a mini preview of those notes instead of the step row. The `ROLL` key switches the middle bands to the
@@ -24,7 +24,9 @@ roll notes, whole-cell lengths and live keys feed them just as the 303's steps d
 The roll keeps the top strip, switches and transport row, and takes the five middle bands. It is a **two-octave pitch
 view** of the whole bar: the gutter names each visible pitch row, the bar runs across the full width with one column per
 grid cell, and the mouse wheel over the roll scrolls the pitch window up and down. The playhead wash follows the sounding
-column while the transport runs, in the same direction `REVERSE` sets.
+column while the transport runs, in the same direction `REVERSE` sets. Clicking (or holding) a pitch name in the
+gutter previews that note through the selected machine; moving over the labels while held changes the pitch, and
+releasing lets it go without touching the pattern.
 
 Each note is a block starting at its column and stretching across its length, on its pitch row; an accented note is filled
 in the accent colour, and the selected note has an outline and a brighter handle at its right edge. A note lasts **whole grid

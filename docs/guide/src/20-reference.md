@@ -70,13 +70,14 @@ FM machine's tone dials are the acid's six, so a controller taught to `CUT OFF` 
 | Gesture | What it does |
 |---|---|
 | drag a dial | that tone knob — `TUNING`, `CUT OFF`, `RESONANCE`, `ENV MOD`, `DECAY`, `ACCENT` |
-| drag `ZONE` | pick which of the patch's zones sounds for a key that reaches none of them; one stop per zone, and it does not turn on a one-zone patch |
+| click `ZONE`'s up/down keys | pick which of the patch's zones sounds for a key that reaches none of them; each click steps one zone and wraps at the ends, and a one-zone patch stays at `01` |
+| click `ZONE` or its arrows, then press `up` / `down` | select the `ZONE` selector; the arrow keys step it and wrap at both ends |
 | click the patch name | open the patch card: your own patches (each with a pencil at its right edge) above `NEW PATCH FROM A SAMPLE` and the sixteen, the playing one lit, with `PREV`/`NEXT` paging, a `PAGE n / m` readout and a window that scrolls with the wheel |
 | click a patch row | make that patch the machine's; the card closes, the six dials take its launch positions, and `VOLUME` and both LFOs stay |
 | click `NEW PATCH FROM A SAMPLE` | choose a file: it becomes a patch of your own, named after it, rooted at the note it is sounding |
 | click the pencil on a patch of yours | make it the playing patch and open its edit card, `EDIT <NAME>`; a factory patch is part of the app and has no pencil |
 | click `RENAME` | swap the title for the name field; Enter or clicking elsewhere in the card folds the name into the draft, Escape cancels the field, a taken name lands beside as `(2)` |
-| click a row in `ZONES` | select that zone for the editor and write the same `ZONE` knob the face reads; the wheel scrolls the list |
+| click a row in `ZONES` | select that zone for the editor and write the same `ZONE` value the face reads; the wheel scrolls the list |
 | click `+ ADD A ZONE` | choose a file to add to the patch playing as a zone of the draft — a WAV, an MP3 or a FLAC; the WAV is staged in the folder until `SAVE` |
 | click `DELETE ZONE` twice | remove the selected zone from the patch document; its WAV stays in the folder |
 | click `DELETE PATCH` twice | delete the patch's folder at once and take it off the device that was playing it; it does not wait for `SAVE` |
@@ -113,6 +114,7 @@ FM machine's tone dials are the acid's six, so a controller taught to `CUT OFF` 
 | double-click a note | delete it and clear the selection |
 | Shift+click a note | toggle its accent |
 | wheel over the roll | scroll the two-octave pitch window |
+| hold a pitch name in the gutter | preview that note while held; release to stop |
 | `left` / `right` | walk the selected column |
 | `up` / `down` | transpose the selected note, or the last pitch when none is selected |
 | `enter` | toggle a length-1 note at the selected column and last pitch |
@@ -229,8 +231,8 @@ on `HIT`, `L`, `B` and `P` under the filter's sides — and each of those nine c
 `RANDOM` and the density and scale dials are not on that face, `STEP` lights and writes nothing there, and the machine takes no
 notes this round.
 
-**The sampler's face.** `SAMPLER` is the device; its seven dials are `TUNING`, `CUT OFF`, `RESONANCE`, `ENV MOD`, `DECAY`, `ACCENT`
-and `ZONE`, with the patch's **name** — `SAMPLER INIT` on a fresh one — in the first of the **eleven** cells above them, then
+**The sampler's face.** `SAMPLER` is the device; its six dials are `TUNING`, `CUT OFF`, `RESONANCE`, `ENV MOD`, `DECAY`, `ACCENT`
+and the seventh cell is the digital `ZONE` selector with up/down keys (click it or its arrows, then `up`/`down` cycle the zones), with the patch's **name** — `SAMPLER INIT` on a fresh one — in the first of the **eleven** cells above them, then
 each LFO's five controls in the ten after: a shape key, a destination key, a `RATE` dial, a `DEPTH` dial and a `RETRIG` dial. The shape key prints
 `SINE`, `TRI`, `SQR` or `SAW`, the destination key prints `PITCH`, `CUTOFF`, `AMP`, `PAN`, `RESO`, `ENV MOD`, `DECAY` or, on LFO 1 only, `LFO 2`, and the `RETRIG` caption prints `RETRIG OFF` or `RETRIG 4`; a key is lit when it is off its
 first entry. The band those cells sit in has **two rows**: the LFO row above, and under it the 303's own performance row —
@@ -260,12 +262,12 @@ alone. Step entry needs `ROLL` open. `Ctrl+Z` undoes the last edit in the curren
 history.
 
 **The FM machine's face.** `FM` is the fifth kind: the six tone dials (`TUNING`, `CUT OFF`, `RESONANCE`, `ENV MOD`, `DECAY`,
-`ACCENT`) and `ALGO` in the seventh cell, choosing one of the thirty-two algorithms; the patch heading (`FM INIT` at
+`ACCENT`) and `ALGO` in the seventh cell as a digital display with up/down keys choosing one of the thirty-two algorithms (click the display or its keys, then `up`/`down` cycle them); the patch heading (`FM INIT` at
 first) sits in the first cell of the LFO row, then each LFO's five controls; the shared performance row is below. Clicking
 the heading opens the `FM PATCH` card: `IMPORT SYSEX` first, then the thirty-two original factory voices, then imported bank
 voices, with `PREV`/`NEXT` paging, a `PAGE n / m` readout and `CLOSE` at the foot; choosing a voice sends `SetFmPatch`, and `IMPORT SYSEX` opens a `.syx` file picker. There
 is no `ZONE`, sample, waveform or trim control on FM. The piano roll, mini preview, `STEP` entry, `RANDOM`, `GRID`, copy
-and paste, MIDI effects and mixer strip work as on a `POLYSAMPLER` (above). `ALGO` explains itself as a 32-position detent;
+and paste, MIDI effects and mixer strip work as on a `POLYSAMPLER` (above). `ALGO`'s up and down keys explain themselves;
 the patch heading and card rows explain themselves as `FM PATCH` and `IMPORT SYSEX`.
 
 **The mixer**, which `MIX` or `Tab` swaps the knobs and the step keys for: a column per machine, then the master, then the effects

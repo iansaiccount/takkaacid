@@ -15,24 +15,17 @@ use super::sampler_panel::{
     LfoControl, card_rect, card_rows, dials, heading_cell, lfo_cell, page_count, page_of,
     page_readout, page_start, turn_page,
 };
-use super::{PanelState, knob, layout, row_perform, text, theme, tips, transport};
+use super::{PanelState, knob, layout, row_perform, stepper, text, theme, tips, transport};
 
-/// Number of DX7 algorithms the `ALGO` dial chooses.
+/// Number of DX7 algorithms the `ALGO` selector chooses.
 pub const ALGO_COUNT: u8 = 32;
 
-/// The `ALGO` knob's cell: the seventh knob cell, where the acid keeps its `ACCENT`.
+/// The `ALGO` selector's stable interaction/focus id.
+pub const ALGO_SELECTOR_ID: &str = "fm-algo";
+
+/// The `ALGO` selector's cell: the seventh knob cell, where the acid keeps its `ACCENT`.
 pub fn algo_cell(l: &layout::PanelLayout) -> Rect {
     l.knobs.cells[Knob::ALL.len() - 1]
-}
-
-/// The detent position of algorithm 0..31 on the dial.
-pub fn algo_position(algo: u8) -> f32 {
-    f32::from(algo.min(ALGO_COUNT - 1)) / f32::from(ALGO_COUNT - 1)
-}
-
-/// The algorithm a dial position selects, clamped to the catalogue.
-pub fn algo_from_position(position: f32) -> u8 {
-    (position.clamp(0.0, 1.0) * f32::from(ALGO_COUNT - 1)).round() as u8
 }
 
 fn patch_name(shared: &SharedState) -> String {
@@ -58,8 +51,9 @@ pub(super) fn draw(
         };
         let slot_index = knob_of.index();
         let before = state.knobs[slot_index];
-        let diameter = cell.width().min(cell.height() * 0.78);
-        let mut cell_ui = ui.new_child(egui::UiBuilder::new().max_rect(cell.shrink(2.0 * s)));
+        let tone = knob::tone_face(cell, s);
+        let diameter = tone.diameter;
+        let mut cell_ui = ui.new_child(egui::UiBuilder::new().max_rect(tone.rect));
         cell_ui.set_clip_rect(cell);
         let response = knob::knob(
             &mut cell_ui,
@@ -230,29 +224,33 @@ fn draw_algo(
 ) {
     let cell = algo_cell(l);
     let before = shared.fm_algo();
-    let mut position = algo_position(before);
-    let diameter = cell.width().min(cell.height() * 0.78);
-    let mut cell_ui = ui.new_child(egui::UiBuilder::new().max_rect(cell.shrink(2.0 * s)));
-    cell_ui.set_clip_rect(cell);
-    let response = knob::knob(
-        &mut cell_ui,
-        egui::Id::unique("fm-algo"),
-        "ALGO",
-        &mut position,
-        diameter,
+    let text = stepper::number_text(usize::from(before));
+    let delta = stepper::draw(
+        ui,
+        state,
+        s,
         p,
+        stepper::Selector {
+            cell,
+            id: ALGO_SELECTOR_ID,
+            caption: "ALGO",
+            text: &text,
+            control: tips::Control::FmAlgo,
+        },
+        || {
+            format!(
+                "Algorithm {} of {}",
+                usize::from(before) + 1,
+                usize::from(ALGO_COUNT)
+            )
+        },
     );
-    let algo = algo_from_position(position);
-    tips::hover_value(&response, state.help(), tips::Control::FmAlgo, || {
-        format!(
-            "Algorithm {} of {}",
-            usize::from(algo) + 1,
-            usize::from(ALGO_COUNT)
-        )
-    });
-    shared.set_fm_algo(algo);
-    if algo != before {
-        state.dirty = true;
+    if let Some(delta) = delta {
+        let next = stepper::stepped(usize::from(before), delta, usize::from(ALGO_COUNT)) as u8;
+        shared.set_fm_algo(next);
+        if next != before {
+            state.dirty = true;
+        }
     }
 }
 
@@ -309,8 +307,7 @@ fn row_knob(
     value: &mut f32,
     p: &theme::Palette,
 ) -> egui::Response {
-    let diameter = cell.height() * 0.78;
-    let square = Rect::from_center_size(cell.center(), egui::vec2(diameter, cell.height()));
+    let (square, diameter) = knob::row_dial(cell);
     let mut cell_ui = ui.new_child(egui::UiBuilder::new().max_rect(square));
     cell_ui.set_clip_rect(cell);
     knob::knob(
@@ -448,15 +445,6 @@ pub fn patch_card(
 mod tests {
     use super::*;
     use crate::knobs::Kind;
-
-    #[test]
-    fn algo_round_trips_through_its_detents() {
-        for algo in 0..ALGO_COUNT {
-            assert_eq!(algo_from_position(algo_position(algo)), algo);
-        }
-        assert_eq!(algo_from_position(-3.0), 0);
-        assert_eq!(algo_from_position(9.0), ALGO_COUNT - 1);
-    }
 
     #[test]
     fn every_dial_is_one_of_the_catalogues_tone_dials() {

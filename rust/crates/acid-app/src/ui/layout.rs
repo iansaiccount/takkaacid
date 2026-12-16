@@ -21,8 +21,8 @@ pub const PERFORM_LEFT: usize = super::perform::Perform::LEFT.len();
 /// Its right group: shuffle, density, scale — the things that shape the next roll. Shuffle sits here, next to the dials that
 /// shape a roll, because it shapes the roll's timing in the same way.
 pub const PERFORM_RIGHT: usize = super::perform::Perform::RIGHT.len();
-/// How wide a performance cell is, as a multiple of the row's height: enough for a knob and the caption under it, tight
-/// enough that the three in a cluster read as one group rather than a third of the panel each.
+/// How wide a left-cluster performance cell is, as a multiple of the row's height: enough for a knob and its caption,
+/// tight enough that the cluster reads as one group. The right cluster takes its columns from the LFO row instead.
 const PERFORM_CELL_WIDTH: f32 = 1.35;
 
 /// One control row: the band it occupies and one cell per control.
@@ -52,7 +52,7 @@ pub struct PanelLayout {
 ///
 /// Phase 15 doubled the performance band (62 → 130) so the shared performance row can sit on its **bottom** row on every face, with a
 /// second row above it: the sampler's LFO row, and — on a 303 — a row kept empty for a later round. The height came from the knob band
-/// (216 → 176, which still draws its 130 px dials because they are width-limited) and from the step and switch bands (104 → 80, 58 → 54),
+/// (216 → 176, which now holds the 78 px tone faces shared with the selector) and from the step and switch bands (104 → 80, 58 → 54),
 /// so the face's total did not move: the six bands and their gaps still run from 46 to 644.
 ///
 /// Pixels, not fractions, because this is the source: [`BANDS`] is these over the panel's height, and the heights a face outside this
@@ -271,6 +271,36 @@ pub fn knob_cells(area: Rect, count: usize) -> Vec<Rect> {
         .collect()
 }
 
+/// Split `area` into `count` cells with `gap` between them; the first cell is `heading_weight` times as wide as the
+/// rest. One implementation for the LFO row and the performance row's right cluster, so their columns cannot drift.
+pub fn weighted_cells(area: Rect, count: usize, heading_weight: f32) -> Vec<Rect> {
+    if count == 0 {
+        return Vec::new();
+    }
+    let gap = theme::GAP;
+    let total_weight = heading_weight + (count - 1) as f32;
+    let unit = (area.width() - gap * (count as f32 - 1.0)) / total_weight;
+    let mut left = area.left();
+    (0..count)
+        .map(|index| {
+            let width = if index == 0 {
+                heading_weight * unit
+            } else {
+                unit
+            };
+            let right = if index + 1 == count {
+                area.right()
+            } else {
+                left + width
+            };
+            let rect =
+                Rect::from_min_max(Pos2::new(left, area.top()), Pos2::new(right, area.bottom()));
+            left = right + gap;
+            rect
+        })
+        .collect()
+}
+
 /// The performance band's two rows: the shared row on the **bottom**, and the row above it.
 ///
 /// The shared row is the bottom one on every face, because the player reads a shared button by its place: `SHUFFLE` must be where
@@ -298,7 +328,8 @@ pub fn perform_rows(area: Rect) -> PerformRows {
 ///
 /// Octave and shuffle are played while the pattern runs; randomise, density and scale shape the next roll. Spreading six
 /// equal cells across the whole row would put a play control next to a dice dial and make the row read as one run, so
-/// each group is a tight cluster — a knob's width plus its caption — and the space left over *is* the gap.
+/// each group is a tight cluster: the left in its own button width, the right in the LFO row's last three columns so the
+/// dials line up under the second LFO.
 pub fn perform_cells(area: Rect) -> Vec<Rect> {
     // A cell wide enough for a knob and its caption, but never so wide that all of them plus the space between the two
     // clusters would not fit side by side.
@@ -318,17 +349,16 @@ pub fn perform_cells(area: Rect) -> Vec<Rect> {
     for index in 0..PERFORM_LEFT {
         cells.push(cell(area.left() + index as f32 * stride));
     }
-    // The right cluster hangs from the right wall, so the two groups hug their own ends and the middle stays clear.
-    let right_start =
-        area.right() - (PERFORM_RIGHT as f32 * width + (PERFORM_RIGHT - 1) as f32 * theme::GAP);
-    for index in 0..PERFORM_RIGHT {
-        let mut rect = cell(right_start + index as f32 * stride);
-        // The last cell snaps to the wall: float rounding must never leave a cell a fraction of a pixel outside the band
-        // it belongs to.
-        if index + 1 == PERFORM_RIGHT {
-            rect.max.x = area.right().max(rect.min.x);
-        }
-        cells.push(rect);
+    // The right cluster sits in the LFO row's own last columns, so SHUFFLE aligns over the second LFO's RATE, DENSITY
+    // over DEPTH and SCALE over RETRIG instead of forming a second, slightly shifted grid. One set of columns, derived
+    // by `lfo_row_cells` from the same width and gap.
+    let lfo_cells = super::sampler_panel::lfo_row_cells(area);
+    let start = lfo_cells.len().saturating_sub(PERFORM_RIGHT);
+    for rect in lfo_cells.into_iter().skip(start) {
+        cells.push(Rect::from_min_max(
+            Pos2::new(rect.left(), area.top()),
+            Pos2::new(rect.right(), area.bottom()),
+        ));
     }
     cells
 }
@@ -589,5 +619,50 @@ mod strip_tests {
         );
         // Nothing to show means no cells, not a panic: the first frame of a session has no devices in the mirror yet.
         assert!(strip_cells(l.strip, 0).is_empty());
+    }
+}
+
+#[cfg(test)]
+mod alignment_tests {
+    use super::*;
+    use crate::ui::knob;
+    use crate::ui::perform::{self, Perform};
+    use crate::ui::sampler_panel::{self, LfoControl};
+
+    #[test]
+    fn the_performance_dials_align_with_the_second_lfos_dials() {
+        let l = layout(Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE));
+        for (perf, ctrl) in [
+            (Perform::Shuffle, LfoControl::Rate),
+            (Perform::Density, LfoControl::Depth),
+            (Perform::Scale, LfoControl::Retrig),
+        ] {
+            let a = perform::cell(l.perform.area, perf);
+            let b = sampler_panel::lfo_cell(l.perform_top, 1, ctrl);
+            assert!(
+                (a.center().x - b.center().x).abs() < 0.01,
+                "{perf:?} is not over {ctrl:?}: {} vs {}",
+                a.center().x,
+                b.center().x
+            );
+            assert!((a.width() - b.width()).abs() < 0.01);
+        }
+    }
+
+    #[test]
+    fn tone_dials_fit_their_cells_at_every_scale() {
+        for size in [
+            egui::vec2(500.0, 340.0),
+            theme::DESIGN_SIZE,
+            egui::vec2(1600.0, 1040.0),
+        ] {
+            let l = layout(Rect::from_min_size(Pos2::ZERO, size));
+            let s = scale(Rect::from_min_size(Pos2::ZERO, size));
+            for cell in &l.knobs.cells {
+                let tone = knob::tone_face(*cell, s);
+                assert!(cell.contains_rect(tone.rect), "{tone:?} escapes {cell:?}");
+                assert!(tone.diameter < cell.width());
+            }
+        }
     }
 }

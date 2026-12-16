@@ -17,8 +17,8 @@ use acid_app::ui::{dispatch, edit};
 use acid_core::bank::PatternBank;
 use acid_core::pattern::{Note, Pattern};
 use acid_core::pitch::Pitch;
-use eframe::egui::Context;
 use eframe::egui::Key;
+use eframe::egui::{Context, Event, Modifiers};
 
 mod common;
 use common::*;
@@ -77,14 +77,111 @@ fn the_six_fm_dials_and_algo_write_their_atomics() {
         !face.iter().any(|t| t == "ZONE"),
         "FM face must have no ZONE"
     );
-    let before = shared.fm_algo();
-    wheel_at(&ctx, &mut panel, &shared, cell.center(), 100.0);
-    let after = shared.fm_algo();
-    assert_ne!(after, before, "ALGO wheel moved nothing");
-    wheel_at(&ctx, &mut panel, &shared, cell.center(), 100_000.0);
-    assert_eq!(shared.fm_algo(), 31);
-    wheel_at(&ctx, &mut panel, &shared, cell.center(), -100_000.0);
+    let keys = acid_app::ui::stepper::layout(cell, scale(screen()));
     assert_eq!(shared.fm_algo(), 0);
+    click(&ctx, &mut panel, &shared, keys.up.center());
+    assert_eq!(shared.fm_algo(), 1, "ALGO up key steps one algorithm");
+    click(&ctx, &mut panel, &shared, keys.down.center());
+    assert_eq!(shared.fm_algo(), 0, "ALGO down key steps back");
+    click(&ctx, &mut panel, &shared, keys.down.center());
+    assert_eq!(shared.fm_algo(), 31, "ALGO down at 01 wraps to 32");
+    click(&ctx, &mut panel, &shared, keys.up.center());
+    assert_eq!(shared.fm_algo(), 0, "ALGO up at 32 wraps to 01");
+}
+
+#[test]
+fn the_algo_selector_cycles_with_arrow_keys_when_selected() {
+    let (mut panel, shared) = an_fm();
+    let ctx = Context::default();
+    run_on(&ctx, &mut panel, &shared, vec![]);
+    let cell = fm_panel::algo_cell(&layout(screen()));
+    let keys = acid_app::ui::stepper::layout(cell, scale(screen()));
+
+    tap_key(&ctx, &mut panel, &shared, Key::ArrowUp);
+    assert_eq!(
+        shared.fm_algo(),
+        0,
+        "arrow keys leave the selector alone until it is selected"
+    );
+
+    click(&ctx, &mut panel, &shared, keys.display.center());
+    tap_key(&ctx, &mut panel, &shared, Key::ArrowDown);
+    assert_eq!(shared.fm_algo(), 31, "down at 01 wraps to 32");
+    tap_key(&ctx, &mut panel, &shared, Key::ArrowUp);
+    assert_eq!(shared.fm_algo(), 0, "up at 32 wraps to 01");
+    tap_key(&ctx, &mut panel, &shared, Key::ArrowUp);
+    assert_eq!(shared.fm_algo(), 1, "up steps to 02");
+
+    click(&ctx, &mut panel, &shared, keys.down.center());
+    assert_eq!(
+        shared.fm_algo(),
+        0,
+        "clicking an arrow still steps and selects"
+    );
+    tap_key(&ctx, &mut panel, &shared, Key::ArrowDown);
+    assert_eq!(
+        shared.fm_algo(),
+        31,
+        "the arrow key selection also drives the keyboard"
+    );
+
+    run_on(
+        &ctx,
+        &mut panel,
+        &shared,
+        vec![key_press(
+            Key::ArrowUp,
+            Modifiers {
+                shift: true,
+                ..Modifiers::default()
+            },
+        )],
+    );
+    assert_eq!(
+        shared.fm_algo(),
+        31,
+        "shift+up stays the tempo shortcut, not the selector (tests/keys pins the tempo dispatch)"
+    );
+    run_on(
+        &ctx,
+        &mut panel,
+        &shared,
+        vec![key_release(
+            Key::ArrowUp,
+            Modifiers {
+                shift: true,
+                ..Modifiers::default()
+            },
+        )],
+    );
+
+    panel.help_visible = true;
+    run_on(&ctx, &mut panel, &shared, vec![]);
+    tap_key(&ctx, &mut panel, &shared, Key::ArrowUp);
+    assert_eq!(
+        shared.fm_algo(),
+        31,
+        "a card blocks the selector's arrow keys"
+    );
+    panel.help_visible = false;
+
+    let focus = acid_app::ui::stepper::focus_id(fm_panel::ALGO_SELECTOR_ID);
+    click(
+        &ctx,
+        &mut panel,
+        &shared,
+        layout(screen()).knobs.cells[0].center(),
+    );
+    assert!(
+        !ctx.memory(|memory| memory.has_focus(focus)),
+        "clicking another control releases the selector"
+    );
+    tap_key(&ctx, &mut panel, &shared, Key::ArrowDown);
+    assert_eq!(
+        shared.fm_algo(),
+        31,
+        "the arrow key is no longer the selector's after it loses focus"
+    );
 }
 
 #[test]
@@ -248,4 +345,34 @@ fn fm_random_generates_a_chord_progression() {
         assert_eq!(chord.len(), 3, "each chord has three notes");
         assert!(chord.iter().all(|note| note.length > 1));
     }
+}
+
+#[test]
+fn clicking_a_fm_roll_pitch_label_previews_the_note() {
+    let ctx = Context::default();
+    let (mut panel, shared) = an_fm();
+    shared.set_pattern(Arc::new(Pattern::empty()));
+    let _ = paint(&ctx, &mut panel, &shared);
+    panel.roll = true;
+    let _ = paint(&ctx, &mut panel, &shared);
+    let l = layout(screen());
+    let s = scale(screen());
+    let columns = panel.pattern.len();
+    let r = roll::layout(roll_area(&l), columns, s);
+    let row = 12usize;
+    let at = eframe::egui::Pos2::new(
+        r.gutter.center().x,
+        roll::cell_rect(&r, 0, columns, row).center().y,
+    );
+    let midi = roll::midi_of_row(panel.roll_low, row) as u8;
+    run_on(&ctx, &mut panel, &shared, vec![Event::PointerMoved(at)]);
+    run_on(
+        &ctx,
+        &mut panel,
+        &shared,
+        vec![press(at, Modifiers::default())],
+    );
+    assert_eq!(shared.notes.last(), Some(midi));
+    run_on(&ctx, &mut panel, &shared, vec![release(at)]);
+    assert_eq!(shared.notes.last(), None);
 }

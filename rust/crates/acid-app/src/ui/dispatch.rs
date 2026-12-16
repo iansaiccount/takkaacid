@@ -109,13 +109,18 @@ pub fn device_key(key: Key) -> Option<usize> {
 pub fn presses(events: &[Event], kind: DeviceKind, roll: bool) -> Vec<KeyPress> {
     events
         .iter()
-        .filter_map(|event| as_press(event, kind, roll))
+        .filter_map(|event| as_press(event, kind, roll, false))
         .collect()
 }
 
 /// The press one event carries, if it is one the panel acts on: a key going down, that the panel has a use for, and
 /// either the real press or a repeat the key is allowed.
-fn as_press(event: &Event, kind: DeviceKind, roll: bool) -> Option<KeyPress> {
+fn as_press(
+    event: &Event,
+    kind: DeviceKind,
+    roll: bool,
+    selector_focused: bool,
+) -> Option<KeyPress> {
     match event {
         Event::Key {
             key,
@@ -126,13 +131,18 @@ fn as_press(event: &Event, kind: DeviceKind, roll: bool) -> Option<KeyPress> {
         } => {
             // A key repeats only if it is one of the arrows; everything else acts once per real press.
             let allowed = !*repeat || repeats_allowed(*key);
-            (allowed && is_panel_key(*key, kind, roll, modifiers.shift, modifiers.ctrl)).then_some(
-                KeyPress {
-                    key: *key,
-                    shift: modifiers.shift,
-                    ctrl: modifiers.ctrl,
-                },
-            )
+            // A focused selector owns plain up/down; shift+up/down is still the tempo's.
+            let selector_arrow = selector_focused
+                && !modifiers.any()
+                && matches!(key, Key::ArrowUp | Key::ArrowDown);
+            (allowed
+                && !selector_arrow
+                && is_panel_key(*key, kind, roll, modifiers.shift, modifiers.ctrl))
+            .then_some(KeyPress {
+                key: *key,
+                shift: modifiers.shift,
+                ctrl: modifiers.ctrl,
+            })
         }
         _ => None,
     }
@@ -426,19 +436,22 @@ pub fn take_presses(
     kind: DeviceKind,
     roll: bool,
     typing: bool,
+    selector_focused: bool,
 ) -> Vec<KeyPress> {
     // A focused text field's keys are the field's: its space bar is a space, not the transport.
     if typing {
         return Vec::new();
     }
     let mut taken = Vec::new();
-    events.retain(|event| match as_press(event, kind, roll) {
-        Some(press) => {
-            taken.push(press);
-            false
-        }
-        None => true,
-    });
+    events.retain(
+        |event| match as_press(event, kind, roll, selector_focused) {
+            Some(press) => {
+                taken.push(press);
+                false
+            }
+            None => true,
+        },
+    );
     taken
 }
 

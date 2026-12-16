@@ -34,6 +34,7 @@ pub mod settings;
 pub mod shortcuts;
 pub mod sidechain_card;
 pub mod step_key;
+pub mod stepper;
 pub mod strip;
 pub mod switches;
 pub mod tape;
@@ -166,6 +167,8 @@ pub struct PanelState {
     pub roll_selected: Option<usize>,
     /// The note drag in progress in the roll, if any.
     pub roll_drag: Option<roll::Drag>,
+    /// The gutter pitch currently held for audition in the roll, if any.
+    pub roll_preview: Option<u8>,
     /// Whole-pattern snapshots for the current roll session, oldest first (`Ctrl+Z`). Unbounded while the roll stays
     /// open; cleared when the roll closes or the pattern/device/song changes. Never saved.
     pub roll_undo: Vec<Pattern>,
@@ -346,6 +349,7 @@ impl Default for PanelState {
             roll_low: roll::DEFAULT_ROLL_LOW,
             roll_selected: None,
             roll_drag: None,
+            roll_preview: None,
             roll_undo: Vec::new(),
             roll_drag_before: None,
             lfo_retrig_knob: [0.0; acid_core::sampler::LFOS],
@@ -388,6 +392,19 @@ impl Default for PanelState {
             focused: None,
             edit_slots: BTreeMap::new(),
         }
+    }
+}
+
+/// The selector id a face owns for keyboard stepping, if it has one.
+///
+/// One answer for `main`'s key routing, so a new face cannot teach the binary a selector id the widget does not use.
+pub fn selector_id(kind: crate::device::DeviceKind) -> Option<&'static str> {
+    match kind {
+        crate::device::DeviceKind::Fm => Some(fm_panel::ALGO_SELECTOR_ID),
+        crate::device::DeviceKind::Sampler | crate::device::DeviceKind::PolySampler => {
+            Some(sampler_panel::ZONE_SELECTOR_ID)
+        }
+        crate::device::DeviceKind::Acid | crate::device::DeviceKind::Drums => None,
     }
 }
 
@@ -550,6 +567,18 @@ impl PanelState {
             .map(|edit| edit.device)
             .or_else(|| self.selected_device_number())
             .unwrap_or(0);
+        self.roll_preview = None;
+        if self.preview_note == Some((midi, device)) {
+            return;
+        }
+        self.release_preview(shared);
+        shared.notes.press(midi);
+        self.preview_note = Some((midi, device));
+    }
+
+    /// Preview a MIDI note on the selected device while held (the roll's pitch labels).
+    pub fn play_preview_midi(&mut self, shared: &SharedState, midi: u8) {
+        let device = self.selected_device_number().unwrap_or(0);
         if self.preview_note == Some((midi, device)) {
             return;
         }
@@ -578,7 +607,11 @@ impl PanelState {
 
     /// Release a held preview note when the edit card has closed.
     pub fn tick_preview(&mut self, shared: &SharedState) {
-        if self.sampler_edit.is_none() {
+        if self.roll_preview.is_some() && !self.roll {
+            self.roll_preview = None;
+            self.release_preview(shared);
+        }
+        if self.sampler_edit.is_none() && self.roll_preview.is_none() {
             self.release_preview(shared);
         }
     }
@@ -1737,4 +1770,29 @@ fn pattern_text(shared: &SharedState, slot: &str) -> String {
         pattern: *shared.pattern(),
         from: Some(slot.to_string()),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_selector_face_owns_one_id() {
+        assert_eq!(
+            selector_id(crate::device::DeviceKind::Fm),
+            Some(fm_panel::ALGO_SELECTOR_ID)
+        );
+        for kind in [
+            crate::device::DeviceKind::Sampler,
+            crate::device::DeviceKind::PolySampler,
+        ] {
+            assert_eq!(selector_id(kind), Some(sampler_panel::ZONE_SELECTOR_ID));
+        }
+        for kind in [
+            crate::device::DeviceKind::Acid,
+            crate::device::DeviceKind::Drums,
+        ] {
+            assert_eq!(selector_id(kind), None);
+        }
+    }
 }

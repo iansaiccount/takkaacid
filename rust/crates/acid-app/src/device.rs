@@ -721,8 +721,21 @@ impl Rack {
         );
         device.name = saved.name.clone();
         device.scheme = Scheme::from_name(&saved.scheme).unwrap_or_default();
+        // A saved device whose only port was the ALSA virtual loopback is repaired to "all ports", so it follows the
+        // real input default. An empty Named list is a deliberately silent device and stays silent.
+        let ports = match &saved.inputs.ports {
+            crate::midi::route::Ports::Named(names)
+                if crate::midi::ports::only_virtual_through(names) =>
+            {
+                crate::midi::route::Ports::All
+            }
+            crate::midi::route::Ports::Named(names) => {
+                crate::midi::route::Ports::Named(names.clone())
+            }
+            crate::midi::route::Ports::All => crate::midi::route::Ports::All,
+        };
         device.inputs = crate::midi::route::InputFilter {
-            ports: saved.inputs.ports.clone(),
+            ports,
             channel: saved.inputs.channel,
             role: saved.inputs.role,
         };

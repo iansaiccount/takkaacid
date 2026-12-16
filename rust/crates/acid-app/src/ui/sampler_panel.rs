@@ -11,7 +11,7 @@
 //! bands are the pattern's. So the row of controls becomes eleven cells — the heading, then five per LFO — which moves nothing that
 //! already exists and reads the way the drum face's key row does.
 
-use eframe::egui::{Pos2, Rect, Ui};
+use eframe::egui::{Rect, Ui};
 
 use acid_core::lfo::{
     Dest, RETRIGGER_OFF, Setting, Shape, retrigger_from_position, retrigger_position,
@@ -23,9 +23,13 @@ use crate::patch_library;
 use crate::sampler_patches;
 use crate::state::{AudioStatus, SharedState};
 
-use super::{PanelState, knob, layout, row_perform, text, theme, tips, transport};
+use super::{PanelState, knob, layout, row_perform, stepper, text, theme, tips, transport};
 
 use super::randomise::Rng;
+
+/// The `ZONE` selector's stable interaction/focus id.
+pub const ZONE_SELECTOR_ID: &str = "sampler-zone";
+
 /// One control of one LFO, in the order the row draws them.
 ///
 /// A catalogue, with its order derived and every `match` over it written out: a sixth control would fail to compile in the two
@@ -105,29 +109,7 @@ const LFO_HEADING_WEIGHT: f32 = 1.25;
 
 /// The LFO row's cells across the band the acid gives its performance row: a wider heading, then equal control cells.
 pub fn lfo_row_cells(area: Rect) -> Vec<Rect> {
-    let count = lfo_row_len();
-    let gap = theme::GAP;
-    let total_weight = LFO_HEADING_WEIGHT + (count - 1) as f32;
-    let unit = (area.width() - gap * (count as f32 - 1.0)) / total_weight;
-    let mut left = area.left();
-    (0..count)
-        .map(|index| {
-            let width = if index == 0 {
-                LFO_HEADING_WEIGHT * unit
-            } else {
-                unit
-            };
-            let right = if index + 1 == count {
-                area.right()
-            } else {
-                left + width
-            };
-            let rect =
-                Rect::from_min_max(Pos2::new(left, area.top()), Pos2::new(right, area.bottom()));
-            left = right + gap;
-            rect
-        })
-        .collect()
+    layout::weighted_cells(area, lfo_row_len(), LFO_HEADING_WEIGHT)
 }
 
 /// The patch heading's cell — the row's first.
@@ -733,7 +715,7 @@ pub fn edit_layout(panel: Rect, s: f32) -> EditLayout {
     }
 }
 
-/// The `ZONE` knob's cell: the seventh of the knob band, where the acid keeps its `ACCENT`.
+/// The `ZONE` selector's cell: the seventh of the knob band, where the acid keeps its `ACCENT`.
 pub fn zone_cell(l: &layout::PanelLayout) -> Rect {
     l.knobs.cells[Knob::ALL.len() - 1]
 }
@@ -757,7 +739,7 @@ fn patch_name(shared: &SharedState) -> String {
         .unwrap_or_else(|| sampler_patches::first_name().to_string())
 }
 
-/// How many zones the patch the machine is playing has — the travel of the `ZONE` knob.
+/// How many zones the patch the machine is playing has — the steps of the `ZONE` selector.
 ///
 /// Read off the **published** patch, which is the one the engine plays: the factory table answers for the sixteen and for
 /// nothing else, so asking it here left `ZONE` a dead readout on every patch of the player's own.
@@ -825,8 +807,9 @@ pub(super) fn draw(
         };
         let slot_index = knob_of.index();
         let before = state.knobs[slot_index];
-        let diameter = cell.width().min(cell.height() * 0.78);
-        let mut cell_ui = ui.new_child(egui::UiBuilder::new().max_rect(cell.shrink(2.0 * s)));
+        let tone = knob::tone_face(cell, s);
+        let diameter = tone.diameter;
+        let mut cell_ui = ui.new_child(egui::UiBuilder::new().max_rect(tone.rect));
         cell_ui.set_clip_rect(cell);
         let response = knob::knob(
             &mut cell_ui,
@@ -998,11 +981,11 @@ fn next<T: Copy>(all: &[T], now: usize) -> T {
     all[(now + 1) % all.len()]
 }
 
-/// The `ZONE` knob: which zone of the patch a key outside its map falls back to.
+/// The `ZONE` selector: which zone of the patch a key outside its map falls back to.
 ///
-/// The position is read back from the state each frame and written on change, so a learned controller and the hand meet in one
-/// place — the `ZONE` atomic — exactly as the `SHUFFLE` dial does. A one-zone patch has no travel, so the knob is still and the
-/// cell still says which zone the machine is on.
+/// The value is read back from the state each frame and written on change, so a learned controller and the hand meet in one
+/// place — the `ZONE` atomic — exactly as the `SHUFFLE` dial does. A one-zone patch has no travel, so the keys clamp and the
+/// selector sits at `01`.
 fn draw_zone(
     state: &mut PanelState,
     shared: &SharedState,
@@ -1013,33 +996,28 @@ fn draw_zone(
 ) {
     let cell = zone_cell(l);
     let count = zone_count(shared);
-    let mut position = match count {
-        0 | 1 => 0.0,
-        count => f32::from(shared.zone()) / (count - 1) as f32,
-    };
-    let before = position;
-    let diameter = cell.width().min(cell.height() * 0.78);
-    let mut cell_ui = ui.new_child(egui::UiBuilder::new().max_rect(cell.shrink(2.0 * s)));
-    cell_ui.set_clip_rect(cell);
-    let response = knob::knob(
-        &mut cell_ui,
-        egui::Id::unique("sampler-zone"),
-        "ZONE",
-        &mut position,
-        diameter,
+    let before = usize::from(shared.zone()).min(count.saturating_sub(1));
+    let text = stepper::number_text(before);
+    let delta = stepper::draw(
+        ui,
+        state,
+        s,
         p,
+        stepper::Selector {
+            cell,
+            id: ZONE_SELECTOR_ID,
+            caption: "ZONE",
+            text: &text,
+            control: tips::Control::SamplerZone,
+        },
+        || zone_value_text(shared),
     );
-    tips::hover_value(&response, state.help(), tips::Control::SamplerZone, || {
-        zone_value_text(shared)
-    });
-    if count <= 1 {
-        return;
-    }
-    // Snapped on every frame: `ZONE` is a chooser of eight detents, like the waveform switch, not a continuous control.
-    let snapped = (position.clamp(0.0, 1.0) * (count - 1) as f32).round() as u8;
-    shared.set_zone(snapped);
-    if position != before {
-        state.dirty = true;
+    if let Some(delta) = delta {
+        let next = stepper::stepped(before, delta, count);
+        shared.set_zone(next as u8);
+        if next != before {
+            state.dirty = true;
+        }
     }
 }
 
@@ -1126,8 +1104,7 @@ fn row_knob(
     value: &mut f32,
     p: &theme::Palette,
 ) -> egui::Response {
-    let diameter = cell.height() * 0.78;
-    let square = Rect::from_center_size(cell.center(), egui::vec2(diameter, cell.height()));
+    let (square, diameter) = knob::row_dial(cell);
     let mut cell_ui = ui.new_child(egui::UiBuilder::new().max_rect(square));
     cell_ui.set_clip_rect(cell);
     knob::knob(

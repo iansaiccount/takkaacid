@@ -19,13 +19,29 @@ pub fn empty_ports_error() -> &'static str {
 fn exact_index(names: &[String], name: &str) -> Option<usize> {
     names.iter().position(|listed| listed == name)
 }
-/// The ports a session opens when it has no saved preference: the first the machine reports, which is the one the app
-/// opened on its own before it could hold more than one.
+/// Whether an ALSA port is the sequencer's virtual `Midi Through` loopback rather than a real keyboard.
+pub fn is_virtual_through(name: &str) -> bool {
+    name.to_ascii_lowercase().contains("midi through")
+}
+
+/// Whether every listed port is a virtual `Midi Through` port (and there is at least one).
+pub fn only_virtual_through(names: &[String]) -> bool {
+    !names.is_empty() && names.iter().all(|name| is_virtual_through(name))
+}
+
+/// The port a session opens when it has no saved preference: the first real port the machine reports, skipping ALSA's
+/// virtual `Midi Through` loopback when any other port exists.
 ///
 /// One and not all, because one interface can publish two ports — USB and DIN, or a DAW forwarding its input — and two
 /// handlers with a note gate each cannot tell that one press arrived twice. The card offers the rest, one tick each.
 pub fn opened_by_default(names: &[String]) -> Vec<String> {
-    names.first().cloned().into_iter().collect()
+    names
+        .iter()
+        .find(|name| !is_virtual_through(name))
+        .or_else(|| names.first())
+        .cloned()
+        .into_iter()
+        .collect()
 }
 
 /// Every MIDI input port the system reports, by name.
@@ -116,6 +132,22 @@ mod tests {
             opened_by_default(&[]).is_empty(),
             "nothing to open is nothing"
         );
+    }
+
+    #[test]
+    fn the_default_skips_alsa_midi_through_when_a_real_port_exists() {
+        let names = vec![
+            "Midi Through:Midi Through Port-0 14:0".to_string(),
+            "Arturia KeyStep:Arturia KeyStep MIDI 1 24:0".to_string(),
+        ];
+        assert_eq!(
+            opened_by_default(&names),
+            vec!["Arturia KeyStep:Arturia KeyStep MIDI 1 24:0".to_string()]
+        );
+        assert!(only_virtual_through(&names[..1]));
+        assert!(!only_virtual_through(&names));
+        let only = vec![names[0].clone()];
+        assert_eq!(opened_by_default(&only), only);
     }
 
     #[test]

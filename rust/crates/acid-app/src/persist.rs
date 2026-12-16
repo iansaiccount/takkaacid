@@ -1117,6 +1117,7 @@ fn saved_fm(shared: &SharedState) -> SavedFm {
 fn apply_fm(saved: &SavedFm, shared: &SharedState) {
     shared.set_want_fm_patch(saved.patch.clone());
     shared.set_fm_algo(saved.algo);
+    shared.mark_fm_algo_saved();
 }
 
 /// The sampler's half of a load: which patch it is *meant* to play, its `ZONE`, and both LFOs.

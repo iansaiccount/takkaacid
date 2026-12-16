@@ -19,7 +19,7 @@ use acid_app::ui::layout::{layout, scale};
 use acid_app::ui::switches::{self, Switch};
 use acid_app::ui::{PanelState, SongState, draw_panel};
 use eframe::egui::{
-    Context, Event, Modifiers, MouseWheelUnit, PointerButton, Pos2, RawInput, Rect, vec2,
+    Context, Event, Key, Modifiers, MouseWheelUnit, PointerButton, Pos2, RawInput, Rect, vec2,
 };
 
 /// The window the panel is laid out in: the design's own width, a little shorter, so the card is drawn below the design size
@@ -106,6 +106,44 @@ pub fn run_in(
     events: Vec<Event>,
 ) {
     drop(run_frame(ctx, screen_rect, panel, shared, events));
+}
+
+/// Press and release one key over two frames at `screen()`.
+pub fn tap_key(ctx: &Context, panel: &mut PanelState, shared: &SharedState, key: Key) {
+    run_on(
+        ctx,
+        panel,
+        shared,
+        vec![key_press(key, Modifiers::default())],
+    );
+    run_on(
+        ctx,
+        panel,
+        shared,
+        vec![key_release(key, Modifiers::default())],
+    );
+}
+
+/// One key-down event, with the modifiers held at that moment.
+pub fn key_press(key: Key, modifiers: Modifiers) -> Event {
+    Event::Key {
+        key,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers,
+    }
+}
+
+/// The matching key-up event.
+pub fn key_release(key: Key, modifiers: Modifiers) -> Event {
+    Event::Key {
+        key,
+        physical_key: None,
+        pressed: false,
+        repeat: false,
+        modifiers,
+    }
 }
 
 /// A press of the primary button at `at`, with `mods` held: the middle frame of a click.

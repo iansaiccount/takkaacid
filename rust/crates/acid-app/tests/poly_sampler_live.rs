@@ -1763,3 +1763,80 @@ fn grid_and_paste_while_the_roll_is_open_are_undoable() {
         "the bank follows the undone paste"
     );
 }
+
+#[test]
+fn clicking_a_roll_pitch_label_previews_that_note_while_held() {
+    let ctx = Context::default();
+    let (mut panel, shared) = showing(DeviceKind::PolySampler);
+    shared.set_pattern(Arc::new(Pattern::empty()));
+    open_roll(&ctx, &mut panel, &shared);
+    let (r, columns) = roll_geometry(&panel);
+    let row = 12usize;
+    let at = Pos2::new(
+        r.gutter.center().x,
+        roll::cell_rect(&r, 0, columns, row).center().y,
+    );
+    let midi = roll::midi_of_row(panel.roll_low, row) as u8;
+
+    run_on(&ctx, &mut panel, &shared, vec![Event::PointerMoved(at)]);
+    run_on(
+        &ctx,
+        &mut panel,
+        &shared,
+        vec![press(at, Modifiers::default())],
+    );
+    assert_eq!(
+        shared.notes.last(),
+        Some(midi),
+        "gutter press previews the pitch"
+    );
+    assert_eq!(panel.roll_preview, Some(midi));
+    assert_eq!(shared.pattern().note_count(), 0, "preview writes no note");
+
+    let row2 = 15usize;
+    let at2 = Pos2::new(
+        r.gutter.center().x,
+        roll::cell_rect(&r, 0, columns, row2).center().y,
+    );
+    let midi2 = roll::midi_of_row(panel.roll_low, row2) as u8;
+    run_on(&ctx, &mut panel, &shared, vec![Event::PointerMoved(at2)]);
+    assert_eq!(
+        shared.notes.last(),
+        Some(midi2),
+        "moving over labels changes the preview"
+    );
+
+    let grid = r.grid.center();
+    run_on(&ctx, &mut panel, &shared, vec![Event::PointerMoved(grid)]);
+    assert_eq!(
+        shared.notes.last(),
+        None,
+        "leaving the gutter stops the preview while held"
+    );
+    assert_eq!(panel.roll_preview, None);
+
+    run_on(&ctx, &mut panel, &shared, vec![Event::PointerMoved(at2)]);
+    assert_eq!(shared.notes.last(), Some(midi2));
+    run_on(&ctx, &mut panel, &shared, vec![release(at2)]);
+    assert_eq!(shared.notes.last(), None, "release stops the preview");
+    assert_eq!(panel.roll_preview, None);
+    assert_eq!(shared.pattern().note_count(), 0);
+
+    run_on(&ctx, &mut panel, &shared, vec![Event::PointerMoved(at)]);
+    run_on(
+        &ctx,
+        &mut panel,
+        &shared,
+        vec![press(at, Modifiers::default())],
+    );
+    assert_eq!(shared.notes.last(), Some(midi));
+    panel.roll = false;
+    run_on(&ctx, &mut panel, &shared, vec![]);
+    assert_eq!(
+        shared.notes.last(),
+        None,
+        "closing the roll releases the preview"
+    );
+    assert_eq!(panel.roll_preview, None);
+    run_on(&ctx, &mut panel, &shared, vec![release(at)]);
+}

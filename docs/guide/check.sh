@@ -177,6 +177,9 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             '`PREV`' '`NEXT`' '`PAGE n / m`' \
             '`PANIC`' \
             'chord progression' 'Value:' 'octave well' \
+            'pitch name in the gutter' \
+            'Midi Through' 'ALL PORTS' \
+            'digital `ZONE`' 'wrapping at the ends' 'cycle the zones' 'caption baseline' \
             'click an empty cell' 'drag a note' 'drag its right edge' 'double-click a note' \
             'Shift+click a note' 'wheel over the roll' 'whole grid cells' \
             'notes held past a narrower grid' 'drag a lit step sideways' 'the sampler'"'"'s own swing' \

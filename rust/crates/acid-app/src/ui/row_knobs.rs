@@ -26,8 +26,9 @@ pub(super) fn draw(
     for (knob, cell) in Knob::ALL.iter().zip(l.knobs.cells.iter()) {
         let knob = *knob;
         let slot = knob.index();
-        let diameter = cell.width().min(cell.height() * 0.78);
-        let mut cell_ui = ui.new_child(egui::UiBuilder::new().max_rect(cell.shrink(2.0 * s)));
+        let tone = knob::tone_face(*cell, s);
+        let diameter = tone.diameter;
+        let mut cell_ui = ui.new_child(egui::UiBuilder::new().max_rect(tone.rect));
         cell_ui.set_clip_rect(*cell);
         let before = state.knobs[slot];
         // While choosing a knob to teach, the knobs stand back: a click picks the knob instead of turning it, and
@@ -124,8 +125,9 @@ fn waveform_detents(
     scale: f32,
     p: &theme::Palette,
 ) {
-    let diameter = cell.width().min(cell.height() * 0.78);
-    let center = egui::Pos2::new(cell.center().x, cell.top() + diameter / 2.0);
+    let tone = knob::tone_face(cell, scale);
+    let diameter = tone.diameter;
+    let center = tone.face.center();
     let radius = diameter / 2.0;
     let ticks = acid_core::oscillator::Waveform::ALL.len();
     let chosen = waveform_from_position(position);
