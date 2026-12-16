@@ -30,7 +30,7 @@ const COUNTDOWN_ARMED: u8 = 0;
 /// The raw `i32` operator sum is Q28-ish before the reference's `>> 4` and
 /// Q24 conversion; this scaling brings it to the same unity range as the
 /// sampler voice before the post-FM filter and mixer.
-const FM_SCALE: f32 = 12.0 / (16_777_216.0 * 16.0);
+const FM_SCALE: f32 = 5.0 / (16_777_216.0 * 16.0);
 
 #[derive(Copy, Clone, Debug, Default)]
 struct FmModulation {

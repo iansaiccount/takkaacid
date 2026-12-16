@@ -34,11 +34,15 @@
 
 ## Progress
 
-- **Complete.** `FM_SCALE` is `12 / (16_777_216 * 16)` (documented make-up over the reference bus scale); factory
-  compilation clamps operator output levels to `88..99` and maps recipe `amp` into a `75..99` sustain, lifting FM median
-  RMS from 0.0014 to ~0.066 (sampler median ~0.0619) with `FM INIT` ~0.077 RMS / 0.61 peak at launch. Paging added to
-  both cards with tests; `img/sampler-card.png` retaken with the page keys; all gates green (branch
-  `phase-25-fm-machine`, not pushed).
+- **Complete.** The first pass over-corrected (12× make-up plus clamping every operator to 88..99) and made the bank
+  loud, aggressive and clip at the voice clamp. Revised staging: `FM_SCALE` is `5 / (16_777_216 * 16)` (documented
+  make-up over the reference bus scale); factory compilation only lifts **carriers** (algorithm flags out-bus 0) to
+  `88..99` with an audible sustained envelope, leaving modulators at their recipe levels so the FM index stays musical.
+  The bank median is ~0.025 RMS with the loudest voice ~0.13 and no single-note or chord clamp contact (peaks under
+  0.9); `FM INIT` is audible without being aggressive. Paging added to both cards with tests; `img/sampler-card.png`
+  retaken with the page keys; all gates green (branch `phase-25-fm-machine`, not pushed).
+- **Regression guard:** `tests/fm_levels.rs` pins every factory voice finite, audible (>0.001 RMS), headroom under
+  0.9, bank median >0.02, `FM INIT` >0.02 and a three-note `FM INIT` chord under 0.9; it caught the earlier over-boost.
 - **Bank note:** no safe 128-voice factory bank exists in the tree or in the Apache-2.0 reference; the FM-1's 128
   tones are recycled Yamaha/community patch data and excluded for provenance. The 32-voice self-authored bank plus
   paged imported 32-voice `.syx` banks is what ships; growing the original bank is a separate authoring task.

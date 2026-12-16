@@ -6,7 +6,7 @@
 
 use std::sync::{Arc, OnceLock};
 
-use acid_core::fm::{FmPatch, Operator};
+use acid_core::fm::{FmPatch, Operator, algorithm_flags};
 
 /// The number of factory voices.
 pub const FACTORY_COUNT: usize = 32;
@@ -742,18 +742,30 @@ const FACTORY: [VoiceSpec; FACTORY_COUNT] = [
 /// Compile one voice spec into the engine's parsed DX7 voice.
 pub fn compile(spec: &VoiceSpec) -> FmPatch {
     let mut operators = [Operator::default(); 6];
-    for (slot, op) in operators.iter_mut().zip(spec.operators) {
-        // The recipe's `amp` is a sustain colour, not a raw DX7 level: a raw 40..99 sustain
-        // sits tens of dB below full scale. Map it to the audible top of the DX7 range.
-        let sustain = 75 + op.amp % 25;
-        *slot = Operator {
+    let flags = algorithm_flags(spec.algorithm & 31);
+    for (slot, op) in spec.operators.iter().enumerate() {
+        let is_carrier = flags[slot] & 3 == 0;
+        // Carriers carry the voice's level: keep them in the audible top of the range and give them a
+        // sustained envelope. Modulators keep the recipe's own levels so the FM index (and attack)
+        // stays musical rather than clipping every carrier.
+        let output_level = if is_carrier {
+            op.output_level.clamp(88, 99)
+        } else {
+            op.output_level.min(99)
+        };
+        let levels = if is_carrier {
+            [99, 99, 80 + op.amp % 20, 0]
+        } else {
+            [99, op.amp, op.amp.saturating_sub(25), 0]
+        };
+        operators[slot] = Operator {
             rates: [
                 op.rate,
                 op.rate.saturating_sub(20),
                 op.rate.saturating_sub(35),
                 op.rate.saturating_sub(15),
             ],
-            levels: [99, 99, sustain, 0],
+            levels,
             break_point: 39,
             left_depth: 0,
             right_depth: 0,
@@ -763,9 +775,7 @@ pub fn compile(spec: &VoiceSpec) -> FmPatch {
             detune: op.detune.min(14),
             amp_mod_sensitivity: 0,
             key_velocity_sensitivity: op.key_velocity & 7,
-            // Keep every operator in the audible top of its level range; low-level
-            // carriers in the generated recipes left whole voices near silent.
-            output_level: op.output_level.clamp(88, 99),
+            output_level,
             osc_mode: op.osc_mode & 1,
             freq_coarse: if op.osc_mode & 1 != 0 {
                 op.coarse & 3
