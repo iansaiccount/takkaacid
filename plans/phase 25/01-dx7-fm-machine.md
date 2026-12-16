@@ -523,13 +523,22 @@ MSFA-derived).
 - Screenshots: per `docs/guide/src/img/README.md`, verify display (`getdisplaygeometry` >= 2000x1400, window 1960x1340),
   fresh `TAKKA_ACID_DATA_DIR`, park pointer away from panel; add/retake the FM face and any picker/device-list image that
   now shows five kinds; record rows/recipes; stop the app and Xvfb you started.
-- [ ] **Step 1: Write/update guide pages, SUMMARY, README, EAR_TESTING and pins**; run `./docs/guide/check.sh` -> FAIL
+- [x] **Step 1: Write/update guide pages, SUMMARY, README, EAR_TESTING and pins**; run `./docs/guide/check.sh` -> FAIL
   until pages and pins agree.
-- [ ] **Step 2: Update/retake screenshots** on verified display with fresh data dir; update `img/README.md`; confirm
+- [x] **Step 2: Update/retake screenshots** on verified display with fresh data dir; update `img/README.md`; confirm
   unaffected pictures remain valid.
-- [ ] **Step 3: Re-run** `./docs/guide/check.sh` -> PASS; kill any launched `takka-acid`/`Xvfb`.
-- [ ] **Step 4: Commit** — `docs: document the FM machine and update the pictures`.
+- [x] **Step 3: Re-run** `./docs/guide/check.sh` -> PASS; kill any launched `takka-acid`/`Xvfb`.
+- [x] **Step 4: Commit** — `docs: document the FM machine and update the pictures`.
 
+- **Task 11: complete** — added `docs/guide/src/28-the-fm-machine.md`, linked it from `SUMMARY.md` and pages 01/18/19/20/26/27,
+  updated the five-kind counts in pages 01/05/18/19/20, mixer/effects/grid references, README and `EAR_TESTING.md`, added
+  `check.sh` pins for `FM`, `FM INIT`, `ALGO`, `IMPORT SYSEX`, six-operator/thirty-two and stale-count guards; retook
+  `img/picker.png` for five kinds and added `img/fm-face.png` with `img/README.md` rows; `./docs/guide/check.sh` green;
+  killed the launched app and both Xvfb displays.
+  - Ruling: the FM guide page is illustrated by the real FM face and the retaken picker; other screenshots that still
+    show the old four-kind picker prose or sampler-only roll wording are left for the next guide pass because their
+    pixels are unaffected (the face itself did not move). Cost if wrong: a reader comparing a stale `poly-face` caption
+    to the new picker must read the updated page.
 ### Task 12: Round review
 
 **Files:** entire branch; no new code except fixes from findings.

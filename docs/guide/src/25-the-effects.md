@@ -240,7 +240,7 @@ pumping bass.
 ## MIDI effects
 
 Three kinds in the same catalogue are **MIDI effects**: they rewrite the notes a track plays before its voices hear them,
-not its sound. MIDI effects live in track slots only, on pitched tracks — `ACID`, `SAMPLER` and `POLYSAMPLER`; `GLOBAL`
+not its sound. MIDI effects live in track slots only, on pitched tracks — `ACID`, `SAMPLER`, `POLYSAMPLER` and `FM`; `GLOBAL`
 rows and `DRUMS` track rows offer audio kinds only. A slot's `ON` key is its bypass: off passes notes straight through, and
 switching it off, changing the kind, or stopping or pausing releases the notes it scheduled and clears pending repeats and
 latches. With no active MIDI effect the note path is untouched.

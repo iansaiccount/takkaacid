@@ -1,7 +1,8 @@
 # A device's card
 
 `F3`, or the caret on the selected cell, opens the card for the device on the panel. A `POLYSAMPLER` has the same card as a
-sampler; [`27-the-poly-sampler`](27-the-poly-sampler.md) is that machine.
+sampler, and an `FM` machine its own card; [`27-the-poly-sampler`](27-the-poly-sampler.md) and
+[`28-the-fm-machine`](28-the-fm-machine.md) are those machines.
 
 ![The device card for ACID 1](img/device-card.png)
 

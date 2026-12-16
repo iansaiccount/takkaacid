@@ -5,7 +5,7 @@
 A third kind of device: a **pitched, polyphonic machine that plays recordings** through the 303's tone section. Add one with `+` on
 the strip and pick `SAMPLER` ([`18-a-rack-of-devices`](18-a-rack-of-devices.md)); what comes up is an electric piano called
 `SAMPLER INIT`, playable at once. Its polyphonic sibling, **`POLYSAMPLER`**, has the same sound and a piano roll instead of the
-single-note step row — [`27-the-poly-sampler`](27-the-poly-sampler.md).
+single-note step row — [`27-the-poly-sampler`](27-the-poly-sampler.md). For the six-operator FM machine, see [`28-the-fm-machine`](28-the-fm-machine.md).
 
 It is a 303 under the keys and a sampler over them. `CUT OFF`, `RESONANCE`, `ENV MOD`, `DECAY`, `ACCENT` and `TUNING` shape a piano or
 a string bed exactly as they shape the acid's own oscillator — the same filter, the same envelope, the same accent pulse — so a

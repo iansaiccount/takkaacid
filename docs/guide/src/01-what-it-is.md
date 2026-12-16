@@ -11,7 +11,7 @@ eight** — `A1` through `H8` — so a whole night of lines fits in one session.
 
 One window can hold **four** of those machines. The strip above the panel is the rack: a cell per device, the one you are
 editing outlined, each with its own patterns, its own sound, its own name and its own colour. Nothing about writing a line
-changes with four machines rather than one — you are always editing the device the strip has selected — and
+changes with five machine kinds rather than one — you are always editing the device the strip has selected — and
 [`18-a-rack-of-devices`](18-a-rack-of-devices.md) is where the rack itself is explained.
 
 ## The four things that make the sound
@@ -31,7 +31,7 @@ retriggering, which is where the 303's liquid phrasing comes from.
 ## What it is not
 
 The 303 clone is not a sampler, not a workstation, and not a plugin: one line at a time, on purpose. The app also carries the
-sampler's polyphonic sibling, **`POLYSAMPLER`**, with a piano roll and chords ([`27-the-poly-sampler`](27-the-poly-sampler.md)); if you
+sampler's polyphonic sibling, **`POLYSAMPLER`**, with a piano roll and chords ([`27-the-poly-sampler`](27-the-poly-sampler.md)), and the **`FM`** six-operator FM synth ([`28-the-fm-machine`](28-the-fm-machine.md)); if you
 want a 303, this is the right door.
 
 The drum machine plays samples, but it is not a sampler either: each of its sixteen voices is one sample with an envelope, a

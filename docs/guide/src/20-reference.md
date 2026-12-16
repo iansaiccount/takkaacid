@@ -102,7 +102,7 @@ controller this round.
 | drag `DEPTH` | how far that LFO moves its destination |
 | drag `RETRIG` | restart this LFO every 1–64 clock steps, or `OFF` at the bottom of the sweep to run free; the count keeps going across pattern changes |
 
-**On the roll (a `POLYSAMPLER`)**
+**On the roll (a `POLYSAMPLER` or `FM`)**
 
 | Gesture | What it does |
 |---|---|
@@ -149,7 +149,7 @@ controller this round.
 **The panel's own keys:** `REVERSE`, `TRANS -`, the transpose's readout, `TRANS +`, `GRID` and the grid's readout, then `LEARN`, in the
 bottom row; `OCT -` `OCT +` `CLEAR` `RANDOM` in the performance row's left cluster, with `SHUFFLE`, density and scale at its
 right; `SAVE` `BANKS` `STEP` `COPY` `PASTE` `ROLL` `MIX` in the switch row (`BANK` and `PATTERN` are engraved and do nothing yet;
-`ROLL` appears only on a `POLYSAMPLER`).
+`ROLL` appears on a `POLYSAMPLER` and an `FM` machine).
 **The strip above the panel:** a click on a cell selects that device, its `M` mutes it, dragging a cell moves it in the rack,
 and `+` at the right end adds one.
 
@@ -208,7 +208,7 @@ and tempo wells at the right.
 machine's, and the name of the kit it plays), `MUTE OFF` / `MUTE ON`, `REMOVE`, `DUPLICATE`, `CLOSE`. Each of these keys except the `NAME` field explains itself on hover, and
 `REMOVE`'s hint names the machine it would take out.
 
-**The picker.** `ADD DEVICE`, a row per kind (`ACID`, `DRUMS`, `SAMPLER`, `POLYSAMPLER`), and `CLOSE`; a row's hint names the kind it would add.
+**The picker.** `ADD DEVICE`, a row per kind (`ACID`, `DRUMS`, `SAMPLER`, `POLYSAMPLER`, `FM`), and `CLOSE`; a row's hint names the kind it would add.
 
 **The drum machine's face.** `DRUMS` is the device; its seven dials are the selected voice's — `ATTACK`, `DECAY`, `SUSTAIN`,
 `RELEASE`, `CUT OFF`, `RESONANCE`, `TUNE` — with the three-way key `LP | BP | HP` beside them, `HIT` to audition that voice,

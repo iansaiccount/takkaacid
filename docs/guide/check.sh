@@ -173,6 +173,7 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             'same row the 303 has' 'the band'"'"'s bottom row' 'the band'"'"'s top row' \
             'transposes the sampler'"'"'s pattern' \
             '`POLYSAMPLER`' 'the `ROLL` key' '`ROLL`' \
+            '`FM`' '`FM INIT`' '`ALGO`' '`IMPORT SYSEX`' 'six-operator' 'thirty-two' \
             'click an empty cell' 'drag a note' 'drag its right edge' 'double-click a note' \
             'Shift+click a note' 'wheel over the roll' 'whole grid cells' \
             'notes held past a narrower grid' 'drag a lit step sideways' 'the sampler'"'"'s own swing' \
@@ -206,4 +207,6 @@ gone 'Every change commits on the gesture that made it' "the guide says each edi
 grep -qF 'The map stays a gapless partition of the keyboard, and duplicate roots share one slot and one range.' src/26-the-sampler.md || {
   echo "page 26 lost the range sentence"; exit 1;
 }
+gone 'four kinds of machine' "the guide counts the kinds short again"
+gone 'four machines rather than one' "the guide counts the machine kinds short again"
 echo "guide: ok"
