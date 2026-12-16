@@ -802,6 +802,10 @@ impl Fm {
         self.player.machine.held()
     }
 
+    pub fn held_into(&self, out: &mut [u8]) -> usize {
+        self.player.machine.held_into(out)
+    }
+
     pub fn pan(&self) -> f32 {
         self.player.machine.pan()
     }

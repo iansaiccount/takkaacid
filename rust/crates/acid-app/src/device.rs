@@ -37,15 +37,18 @@ pub enum DeviceKind {
     Sampler,
     /// The polyphonic sampler: the sampler's sound and controls, with a piano roll instead of a single-note step row.
     PolySampler,
+    /// The DX7-style six-operator FM machine, with the sampler's piano roll and the shared tone stage.
+    Fm,
 }
 
 impl DeviceKind {
     /// Every kind the picker offers, in the order it offers them.
-    pub const ALL: [DeviceKind; 4] = [
+    pub const ALL: [DeviceKind; 5] = [
         DeviceKind::Acid,
         DeviceKind::Drums,
         DeviceKind::Sampler,
         DeviceKind::PolySampler,
+        DeviceKind::Fm,
     ];
 
     /// The kind `name` names, by the caption `name()` spells — the one mapping between a catalogue entry and the word a file
@@ -64,6 +67,7 @@ impl DeviceKind {
             DeviceKind::Drums => "DRUMS",
             DeviceKind::Sampler => "SAMPLER",
             DeviceKind::PolySampler => "POLYSAMPLER",
+            DeviceKind::Fm => "FM",
         }
     }
 
@@ -77,6 +81,7 @@ impl DeviceKind {
             DeviceKind::Drums => true,
             DeviceKind::Sampler => false,
             DeviceKind::PolySampler => false,
+            DeviceKind::Fm => false,
         }
     }
 
@@ -90,6 +95,7 @@ impl DeviceKind {
             DeviceKind::Drums => false,
             DeviceKind::Sampler => true,
             DeviceKind::PolySampler => true,
+            DeviceKind::Fm => false,
         }
     }
 
@@ -101,6 +107,19 @@ impl DeviceKind {
             DeviceKind::Drums => false,
             DeviceKind::Sampler => false,
             DeviceKind::PolySampler => true,
+            DeviceKind::Fm => true,
+        }
+    }
+
+    /// Whether this kind's face and machine carry the two rack LFOs. Written out for the same
+    /// reason as `has_kit`.
+    pub fn has_lfos(self) -> bool {
+        match self {
+            DeviceKind::Acid => false,
+            DeviceKind::Drums => false,
+            DeviceKind::Sampler => true,
+            DeviceKind::PolySampler => true,
+            DeviceKind::Fm => true,
         }
     }
 
@@ -111,6 +130,7 @@ impl DeviceKind {
             DeviceKind::Drums => false,
             DeviceKind::Sampler => true,
             DeviceKind::PolySampler => true,
+            DeviceKind::Fm => true,
         }
     }
 
@@ -124,7 +144,8 @@ impl DeviceKind {
             DeviceKind::Acid
             | DeviceKind::Drums
             | DeviceKind::Sampler
-            | DeviceKind::PolySampler => count < MAX_DEVICES,
+            | DeviceKind::PolySampler
+            | DeviceKind::Fm => count < MAX_DEVICES,
         }
     }
 }

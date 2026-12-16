@@ -761,7 +761,9 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
             crate::device::DeviceKind::Sampler => editing,
             // The poly sampler writes notes only while its roll is open, so STEP armed on the control face cannot write
             // invisible notes.
-            crate::device::DeviceKind::PolySampler => editing && state.roll,
+            crate::device::DeviceKind::PolySampler | crate::device::DeviceKind::Fm => {
+                editing && state.roll
+            }
         };
         if !writes_a_step {
             continue;
@@ -776,7 +778,7 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
             )
         });
         let placed = match kind {
-            crate::device::DeviceKind::PolySampler => {
+            crate::device::DeviceKind::PolySampler | crate::device::DeviceKind::Fm => {
                 roll::place_step_note(state, shared, pitch, octave, Some(waiting.velocity))
                     .is_some()
             }
@@ -973,6 +975,9 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
                 // The dials, the filter key, SHUFFLE, HIT and the grid replace the knob, performance and step rows: on a drum
                 // device the 303's rows are gone, not inert.
                 drum_panel::draw(state, shared, ui, &l, s, p);
+            }
+            crate::device::DeviceKind::Fm => {
+                // The FM face is added in Task 9; wiring adds the device first.
             }
         }
     }
@@ -1419,7 +1424,7 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
     state.tick_preview(shared);
     // A roll session lives only while the roll face shows: closing it, opening MIX or a face swap spends its history, so
     // reopening starts clean. Saving while the roll is open does not pass through here.
-    let lfo_row_shown = kind.has_patch() && !state.mixer && !(kind.has_roll() && state.roll);
+    let lfo_row_shown = kind.has_lfos() && !state.mixer && !(kind.has_roll() && state.roll);
     if !lfo_row_shown {
         state.lfo_retrig_dragging = None;
     }
@@ -1451,7 +1456,7 @@ fn play_computer_keys(shared: &SharedState, ui: &egui::Ui, state: &mut PanelStat
     let octave = shared.octave.load(Ordering::Relaxed);
     let kind = state.showing_kind();
     let step_editing = match kind {
-        crate::device::DeviceKind::PolySampler => state.roll,
+        crate::device::DeviceKind::PolySampler | crate::device::DeviceKind::Fm => state.roll,
         crate::device::DeviceKind::Acid | crate::device::DeviceKind::Sampler => true,
         crate::device::DeviceKind::Drums => false,
     };
@@ -1489,7 +1494,7 @@ fn play_computer_keys(shared: &SharedState, ui: &egui::Ui, state: &mut PanelStat
                                     )
                                 });
                                 match kind {
-                                    crate::device::DeviceKind::PolySampler => {
+                                    crate::device::DeviceKind::PolySampler | crate::device::DeviceKind::Fm => {
                                         roll::place_step_note(
                                             state,
                                             shared,
@@ -1520,7 +1525,8 @@ fn play_computer_keys(shared: &SharedState, ui: &egui::Ui, state: &mut PanelStat
                     // clicking a step with the modifier that clears it. Plain Backspace is not ours.
                     if editing && key == eframe::egui::Key::Backspace && fresh {
                         match kind {
-                            crate::device::DeviceKind::PolySampler => {
+                            crate::device::DeviceKind::PolySampler
+                            | crate::device::DeviceKind::Fm => {
                                 roll::apply_key(roll::KeyAction::Delete, state, shared);
                             }
                             crate::device::DeviceKind::Acid

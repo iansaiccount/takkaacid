@@ -579,3 +579,35 @@ fn the_audio_path_never_allocates_a_poly_sampler_chord() {
         "a patch swapped under a sounding chord allocated {patch_swap} times in the mix path"
     );
 }
+
+/// An FM device playing a roll note and a live key with an active MIDI-effect chain: the
+/// eight-voice pool and its control blocks are fixed arrays, so the mix path allocates nothing.
+#[test]
+fn the_audio_path_never_allocates_an_fm_machine() {
+    let mut rack = Rack::from_saved(&persist::SavedState::default());
+    let index = rack.add(DeviceKind::Fm).expect("room for an FM machine");
+    let state = Arc::clone(&rack.devices()[index].state);
+    assert!(acid_app::fm_patches::fill_if_silent(&state));
+    let mut pattern = Pattern::empty();
+    pattern
+        .add_note(acid_core::pattern::Note::new(Pitch::C, 2, 110, false, 0, 8))
+        .expect("room in the note table");
+    state.set_pattern(Arc::new(pattern));
+    state.slots[0].set_kind(acid_app::effects::EffectKind::Arpeggiator);
+    state.slots[0].set_on(true);
+    state.notes.press(60);
+    rack.set_transport(acid_app::device::Transport::Playing);
+    let mut mixer = Mixer::new(RATE, 2, rack.bus(), false);
+    let mut mix = vec![0.0f32; 2_048];
+    let mut mix_r = vec![0.0f32; 2_048];
+    mixer.render(&mut mix, &mut mix_r); // warm-up
+    reset();
+    for _ in 0..1_000 {
+        mixer.render(&mut mix, &mut mix_r);
+    }
+    let fm = count();
+    assert_eq!(
+        fm, 0,
+        "an FM machine with MIDI effects allocated {fm} times in the mix path"
+    );
+}

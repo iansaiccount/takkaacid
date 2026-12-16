@@ -259,6 +259,8 @@ pub struct Parameters {
     /// The two track slots as MIDI settings, built once per block from the slot catalogue; `None` for audio/off.
     pub midi_fx: [Option<acid_core::midi_fx::Setting>; 2],
     pub transpose: i32,
+    /// The FM machine's `ALGO` dial, `0..31`.
+    pub fm_algo: u8,
 }
 
 /// One LFO's five controls, as atomics: the panel writes them and the audio thread reads them once per block.
@@ -597,6 +599,12 @@ pub struct SharedState {
     /// The patch a sampler plays. A whole patch is swapped at once, as a kit is, so the audio thread reads one patch or the
     /// next and never a half-resolved zone table. `None` until the frame that knows the sample rate compiles the first one.
     pub patch: ArcSwapOption<Patch>,
+    /// The FM voice a `DeviceKind::Fm` device plays (independent of the sampler's sample patch).
+    pub fm_patch: ArcSwapOption<acid_core::fm::FmPatch>,
+    /// The FM voice this device is meant to play, by name, until the UI thread resolves it.
+    want_fm_patch: Mutex<Option<String>>,
+    /// The FM machine's `ALGO` selector, `0..31`.
+    pub fm_algo: AtomicU8,
     /// The patch this device is **meant** to be playing, by name, until the frame that knows the sample rate compiles it.
     ///
     /// A `Mutex` rather than an atomic because it holds a word: a document pours the name it carried here, and `main`'s
@@ -692,6 +700,9 @@ impl SharedState {
             // A sampler's patch, empty until the frame that knows the rate compiles one: a state cannot decode a WAV, so a
             // device added from the picker arrives silent and `sampler_patches::fill_if_silent` is the half that fills it.
             patch: ArcSwapOption::empty(),
+            fm_patch: ArcSwapOption::empty(),
+            want_fm_patch: Mutex::new(None),
+            fm_algo: AtomicU8::new(0),
             // Nothing named yet: a device added from the picker opens on the first patch.
             want_patch: Mutex::new(None),
             // Flat, pitch-routed and no depth: a machine nobody has routed anything on is not modulated.
@@ -802,6 +813,7 @@ impl SharedState {
             midi_fx: std::array::from_fn(|index| {
                 self.slots[index].kind().midi_setting(&self.slots[index])
             }),
+            fm_algo: self.fm_algo(),
         }
     }
 
@@ -872,6 +884,42 @@ impl SharedState {
             .want_patch
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner()) = name;
+    }
+
+    /// The FM voice a FM device plays, if one has been resolved.
+    pub fn fm_patch(&self) -> Option<Arc<acid_core::fm::FmPatch>> {
+        self.fm_patch.load_full()
+    }
+
+    /// The FM voice name a document or a pick asked for.
+    pub fn want_fm_patch(&self) -> Option<String> {
+        self.want_fm_patch
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone()
+    }
+
+    /// Ask for an FM voice by name; `None` means the first factory voice.
+    pub fn set_want_fm_patch(&self, name: Option<String>) {
+        *self
+            .want_fm_patch
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = name;
+    }
+
+    /// Publish a resolved FM voice.
+    pub fn set_fm_patch(&self, patch: Arc<acid_core::fm::FmPatch>) {
+        self.fm_patch.store(Some(patch));
+    }
+
+    /// The FM `ALGO` dial value, `0..31`.
+    pub fn fm_algo(&self) -> u8 {
+        self.fm_algo.load(Ordering::Relaxed).min(31)
+    }
+
+    /// Set the FM `ALGO` dial, clamped to `0..31`.
+    pub fn set_fm_algo(&self, algo: u8) {
+        self.fm_algo.store(algo.min(31), Ordering::Relaxed);
     }
 
     /// Publish a whole patch, and nothing else — the **reload** path, for the rate change that re-decodes every device's

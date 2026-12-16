@@ -15,6 +15,7 @@
 //! so the retired `Arc<Kit>` really is freed on the audio thread (`Machine::Drums`'s `kit`), and `tests/no_alloc.rs` cannot
 //! see it — that counter counts allocations, and a free is not one.
 
+use acid_core::fm::{Fm, FmPatch};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
@@ -101,6 +102,12 @@ enum Machine {
         sampler: Box<PolySampler>,
         patch: Option<Arc<Patch>>,
     },
+    /// The FM machine and the voice/patch/algo last handed to it.
+    Fm {
+        fm: Box<Fm>,
+        patch: Arc<FmPatch>,
+        algo: u8,
+    },
 }
 
 impl Machine {
@@ -142,6 +149,16 @@ impl Machine {
                     patch: Some(patch),
                 }
             }
+            DeviceKind::Fm => {
+                let patch = state.fm_patch().unwrap_or_else(crate::fm_patches::first);
+                let mut fm = Fm::new(sample_rate, Arc::clone(&patch));
+                fm.set_pattern(pattern);
+                Machine::Fm {
+                    fm: Box::new(fm),
+                    patch,
+                    algo: state.fm_algo(),
+                }
+            }
         }
     }
 
@@ -151,6 +168,7 @@ impl Machine {
             Machine::Drums { drums, .. } => drums.set_pattern(pattern),
             Machine::Sampler { sampler, .. } => sampler.set_pattern(pattern),
             Machine::PolySampler { sampler, .. } => sampler.set_pattern(pattern),
+            Machine::Fm { fm, .. } => fm.set_pattern(pattern),
         }
     }
 
@@ -161,6 +179,7 @@ impl Machine {
             Machine::Drums { drums, .. } => drums.set_reverse(reversed),
             Machine::Sampler { sampler, .. } => sampler.set_reverse(reversed),
             Machine::PolySampler { sampler, .. } => sampler.set_reverse(reversed),
+            Machine::Fm { fm, .. } => fm.set_reverse(reversed),
         }
     }
 
@@ -171,6 +190,7 @@ impl Machine {
             Machine::Drums { drums, .. } => drums.set_transpose(semitones),
             Machine::Sampler { sampler, .. } => sampler.set_transpose(semitones),
             Machine::PolySampler { sampler, .. } => sampler.set_transpose(semitones),
+            Machine::Fm { fm, .. } => fm.set_transpose(semitones),
         }
     }
 
@@ -181,6 +201,7 @@ impl Machine {
             Machine::Drums { drums, .. } => drums.start(),
             Machine::Sampler { sampler, .. } => sampler.start(),
             Machine::PolySampler { sampler, .. } => sampler.start(),
+            Machine::Fm { fm, .. } => fm.start(),
         }
     }
 
@@ -191,6 +212,7 @@ impl Machine {
             Machine::Drums { drums, .. } => drums.start_later(step, silence),
             Machine::Sampler { sampler, .. } => sampler.start_later(step, silence),
             Machine::PolySampler { sampler, .. } => sampler.start_later(step, silence),
+            Machine::Fm { fm, .. } => fm.start_later(step, silence),
         }
     }
 
@@ -201,6 +223,7 @@ impl Machine {
             Machine::Drums { drums, .. } => drums.pause(),
             Machine::Sampler { sampler, .. } => sampler.pause(),
             Machine::PolySampler { sampler, .. } => sampler.pause(),
+            Machine::Fm { fm, .. } => fm.pause(),
         }
     }
 
@@ -211,6 +234,7 @@ impl Machine {
             Machine::Drums { drums, .. } => drums.resume(),
             Machine::Sampler { sampler, .. } => sampler.resume(),
             Machine::PolySampler { sampler, .. } => sampler.resume(),
+            Machine::Fm { fm, .. } => fm.resume(),
         }
     }
 
@@ -221,6 +245,7 @@ impl Machine {
             Machine::Drums { drums, .. } => drums.stop(),
             Machine::Sampler { sampler, .. } => sampler.stop(),
             Machine::PolySampler { sampler, .. } => sampler.stop(),
+            Machine::Fm { fm, .. } => fm.stop(),
         }
     }
 
@@ -230,6 +255,7 @@ impl Machine {
             Machine::Drums { drums, .. } => drums.position(),
             Machine::Sampler { sampler, .. } => sampler.position(),
             Machine::PolySampler { sampler, .. } => sampler.position(),
+            Machine::Fm { fm, .. } => fm.position(),
         }
     }
 
@@ -239,6 +265,7 @@ impl Machine {
             Machine::Drums { drums, .. } => drums.bar_line(),
             Machine::Sampler { sampler, .. } => sampler.bar_line(),
             Machine::PolySampler { sampler, .. } => sampler.bar_line(),
+            Machine::Fm { fm, .. } => fm.bar_line(),
         }
     }
 
@@ -250,13 +277,14 @@ impl Machine {
             Machine::Drums { drums, .. } => drums.is_reverse(),
             Machine::Sampler { sampler, .. } => sampler.is_reverse(),
             Machine::PolySampler { sampler, .. } => sampler.is_reverse(),
+            Machine::Fm { fm, .. } => fm.is_reverse(),
         }
     }
 
     /// The shared sampler surface of either sampler kind, for the two predicates below that ask it without caring which.
     fn surface(&self) -> Option<&dyn SamplerSurface> {
         match self {
-            Machine::Acid(_) | Machine::Drums { .. } => None,
+            Machine::Acid(_) | Machine::Drums { .. } | Machine::Fm { .. } => None,
             Machine::Sampler { sampler, .. } => Some(sampler.as_ref()),
             Machine::PolySampler { sampler, .. } => Some(sampler.as_ref()),
         }
@@ -278,6 +306,7 @@ impl Machine {
             Machine::Sampler { .. } | Machine::PolySampler { .. } => self
                 .surface()
                 .is_some_and(|surface| surface.sounding() == 0),
+            Machine::Fm { fm, .. } => fm.sounding() == 0,
         }
     }
 
@@ -291,6 +320,7 @@ impl Machine {
             Machine::Sampler { .. } | Machine::PolySampler { .. } => {
                 self.surface().map_or(0.0, |surface| surface.pan())
             }
+            Machine::Fm { fm, .. } => fm.pan(),
         }
     }
 
@@ -300,6 +330,7 @@ impl Machine {
             Machine::Drums { .. } => {}
             Machine::Sampler { sampler, .. } => sampler.set_midi_fx(slots),
             Machine::PolySampler { sampler, .. } => sampler.set_midi_fx(slots),
+            Machine::Fm { fm, .. } => fm.set_midi_fx(slots),
         }
     }
 
@@ -311,6 +342,7 @@ impl Machine {
             Machine::PolySampler { sampler, .. } => {
                 sampler.midi_note_on(note, velocity, accent);
             }
+            Machine::Fm { fm, .. } => fm.midi_note_on(note, velocity, accent),
         }
     }
 
@@ -320,6 +352,7 @@ impl Machine {
             Machine::Drums { .. } => {}
             Machine::Sampler { sampler, .. } => sampler.midi_note_off(note),
             Machine::PolySampler { sampler, .. } => sampler.midi_note_off(note),
+            Machine::Fm { fm, .. } => fm.midi_note_off(note),
         }
     }
 }
@@ -449,6 +482,7 @@ impl AudioRenderer {
         self.service_drums();
         // And the sampler's: the patch it plays and the six tone knobs, both LFOs and the `ZONE` knob over it.
         self.service_sampler(&params);
+        self.service_fm(&params);
 
         // A device that joined a running rack starts where it was told to. After the parameters, because those are what start
         // a machine whose transport has just begun.
@@ -486,6 +520,7 @@ impl AudioRenderer {
                 Machine::Drums { drums, .. } => drums.render(chunk),
                 Machine::Sampler { sampler, .. } => sampler.render(chunk),
                 Machine::PolySampler { sampler, .. } => sampler.render(chunk),
+                Machine::Fm { fm, .. } => fm.render(chunk),
             }
             offset += take;
         }
@@ -558,7 +593,7 @@ impl AudioRenderer {
             Machine::Drums { drums, .. } => apply_drums(params, drums),
             // The sampler takes the six tone knobs, both LFOs and the `ZONE` knob in `service_sampler`, where the patch it
             // plays is read as well: two functions would be two places the same block's settings arrive.
-            Machine::Sampler { .. } | Machine::PolySampler { .. } => {}
+            Machine::Sampler { .. } | Machine::PolySampler { .. } | Machine::Fm { .. } => {}
         }
     }
 
@@ -571,7 +606,10 @@ impl AudioRenderer {
         // Written as an exhaustive match rather than a `let … else`, like every other decision on a machine here: a third
         // kind has to say what its per-block wiring is instead of falling into nothing.
         let (drums, kit) = match &mut self.machine {
-            Machine::Acid(_) | Machine::Sampler { .. } | Machine::PolySampler { .. } => return,
+            Machine::Acid(_)
+            | Machine::Sampler { .. }
+            | Machine::PolySampler { .. }
+            | Machine::Fm { .. } => return,
             Machine::Drums { drums, kit, .. } => (drums, kit),
         };
         let latest = self.state.kit();
@@ -650,6 +688,9 @@ impl AudioRenderer {
             Machine::PolySampler { sampler, .. } => {
                 follow_state_keys(sampler.as_mut(), &self.state);
             }
+            Machine::Fm { fm, .. } => {
+                follow_state_keys_fm(fm.as_mut(), &self.state);
+            }
         }
     }
 
@@ -668,7 +709,10 @@ impl AudioRenderer {
         self.midi_fx_kinds = kinds;
         let pitched = matches!(
             self.machine,
-            Machine::Acid(_) | Machine::Sampler { .. } | Machine::PolySampler { .. }
+            Machine::Acid(_)
+                | Machine::Sampler { .. }
+                | Machine::PolySampler { .. }
+                | Machine::Fm { .. }
         );
         self.fx_active = pitched && params.midi_fx.iter().any(Option::is_some);
         if shape_changed {
@@ -724,7 +768,7 @@ impl AudioRenderer {
         // wiring below is one path rather than one per kind.
         let (sampler, patch): (&mut dyn SamplerSurface, &mut Option<Arc<Patch>>) =
             match &mut self.machine {
-                Machine::Acid(_) | Machine::Drums { .. } => return,
+                Machine::Acid(_) | Machine::Drums { .. } | Machine::Fm { .. } => return,
                 Machine::Sampler { sampler, patch } => (sampler.as_mut(), patch),
                 Machine::PolySampler { sampler, patch } => (sampler.as_mut(), patch),
             };
@@ -745,6 +789,30 @@ impl AudioRenderer {
             }
         }
         sampler.set_params(tone_of(params), params.lfos, params.zone);
+    }
+
+    /// The FM machine's own per-block state: published voice patch, `ALGO` override and shared params.
+    fn service_fm(&mut self, params: &Parameters) {
+        let (fm, patch, algo) = match &mut self.machine {
+            Machine::Acid(_)
+            | Machine::Drums { .. }
+            | Machine::Sampler { .. }
+            | Machine::PolySampler { .. } => return,
+            Machine::Fm { fm, patch, algo } => (fm, patch, algo),
+        };
+        if let Some(latest) = self.state.fm_patch()
+            && !Arc::ptr_eq(patch, &latest)
+        {
+            fm.set_patch(Arc::clone(&latest));
+            *patch = latest;
+            self.notes_stale = true;
+            if self.fx_active {
+                self.fx_prev_len = 0;
+                self.fx_live_stale = true;
+            }
+        }
+        *algo = params.fm_algo;
+        fm.set_params(tone_of(params), params.lfos, params.fm_algo);
     }
 
     /// The pan an `PAN`-routed LFO asks for, `-1.0..=1.0` — see [`Machine::pan`]. The strip adds it to the `PAN` control
@@ -910,4 +978,28 @@ fn follow_state_keys<S: SamplerSurface>(sampler: &mut S, state: &SharedState) {
         count += 1;
     }
     follow_keys(sampler, &wanted[..count]);
+}
+
+fn follow_state_keys_fm(fm: &mut Fm, state: &SharedState) {
+    let mut sounding = [0u8; NOTE_SLOTS];
+    let holding = fm.held_into(&mut sounding);
+    let mut wanted = [(0u8, 0u8); NOTE_SLOTS];
+    let mut count = 0;
+    for (note, velocity) in state.notes.iter_with_velocity() {
+        if count == NOTE_SLOTS {
+            break;
+        }
+        wanted[count] = (note, velocity);
+        count += 1;
+    }
+    for &(note, velocity) in &wanted[..count] {
+        if !fm.is_held(note) {
+            fm.note_on(note, f32::from(velocity) / 127.0);
+        }
+    }
+    for &note in &sounding[..holding] {
+        if !wanted[..count].iter().any(|(held, _)| *held == note) {
+            fm.note_off(note);
+        }
+    }
 }

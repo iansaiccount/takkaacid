@@ -634,7 +634,8 @@ impl TakkaApp {
                         // of what a demo is.
                         device::DeviceKind::Acid
                         | device::DeviceKind::Sampler
-                        | device::DeviceKind::PolySampler => {
+                        | device::DeviceKind::PolySampler
+                        | device::DeviceKind::Fm => {
                             if let Some(demo) = demo::songs().into_iter().nth(index) {
                                 self.cancel_patch_draft();
                                 self.save();
@@ -879,6 +880,7 @@ impl TakkaApp {
             let mut said: Option<String> = None;
             for device in self.rack.devices() {
                 acid_app::kits::fill_if_silent(&device.state, rate);
+                acid_app::fm_patches::fill_if_silent(&device.state);
                 // The open draft is what this machine plays: `fill_if_silent` would resolve the saved name and
                 // overwrite the draft's published preview, especially after a provisional rename.
                 if self

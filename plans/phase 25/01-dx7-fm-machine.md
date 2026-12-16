@@ -336,7 +336,7 @@ MSFA-derived).
   arms for FM; `mixer.rs` treats FM slot as a normal audio machine; `effects.rs` accepts MIDI fx via `accepts_midi_fx`.
 - `Rack::add(DeviceKind::Fm)` creates a device whose starter pattern is converted through `notes_from_steps` because
   `has_roll()`; demo/rack conversion paths match FM explicitly (no `_` arm); picker/card detail include `FM`.
-- [ ] **Step 1: Write/update failing tests**:
+- [x] **Step 1: Write/update failing tests**:
   - `renderer` FM tests: pattern notes and live keyboard/MIDI keys reach `Fm` with velocity/accent; MIDI-effect chain
     (delay/chord/arp) on FM; block-size-independent FM rendering; stop/pause flush and resume; transpose/reverse.
   - `mixer` FM tests: FM slot renders, pan/volume/sends/mute apply, `TRK` send/rejoin matches sampler/mixer behaviour.
@@ -344,12 +344,12 @@ MSFA-derived).
   - device/picker tests: `DeviceKind::ALL` contains `Fm`/caption `FM`, picker shows 5 rows and fits layout, FM accepts
     MIDI effects and `has_roll`/`has_lfos`; new FM device gets roll notes.
   - `state` test: `set_fm_algo` clamps 32/255 to 31 and `snapshot()` carries it; `fm_patch`/`want_fm_patch` round-trip.
-- [ ] **Step 2: Run** targeted tests -> FAIL (variant/fields missing).
-- [ ] **Step 3: Implement** catalogue additions, state fields/methods, patch publication, renderer/mixer/effects wiring and
+- [x] **Step 2: Run** targeted tests -> FAIL (variant/fields missing).
+- [x] **Step 3: Implement** catalogue additions, state fields/methods, patch publication, renderer/mixer/effects wiring and
   exhaustive match updates; keep placeholders in UI only where Task 9 owns the FM face.
-- [ ] **Step 4: Re-run** `renderer`, `mixer`, `no_alloc`, `state_live`, `devices_live`, `rack`, existing `poly_sampler_live`
+- [x] **Step 4: Re-run** `renderer`, `mixer`, `no_alloc`, `state_live`, `devices_live`, `rack`, existing `poly_sampler_live`
   tests -> PASS (update only assumptions about kind count/roll owner relationally).
-- [ ] **Step 5: Commit** — `feat(app): wire the FM machine into the rack and renderer`.
+- [x] **Step 5: Commit** — `feat(app): wire the FM machine into the rack and renderer`.
 
 ### Task 7: Persistence version 28 with FM block
 
@@ -599,3 +599,16 @@ MSFA-derived).
   - Ruling: factory voice parameters are original compact `OpSpec` recipes compiled into full DX7 voices (envelopes
     derived from each op's rate/amp fields) rather than hand-written raw VMEM — cost if wrong: the bank is stylistically
     uniform; it is still 32 valid DX7 voices and contains no external patch data.
+
+- **Task 6: complete** — appended `DeviceKind::Fm` (`FM`, 5-kind `ALL`, `has_lfos`, `has_roll`, `accepts_midi_fx`);
+  added `SharedState` FM patch/want/algo fields with clamped accessors and `Parameters.fm_algo`; added
+  `fm_patches::fill_if_silent`/`republish_fms` and the main-loop publication call; wired `Machine::Fm`/`service_fm`/
+  live-key/MIDI-fx handling in the renderer, mixer transparency, and all exhaustive catalogue/UI/card arms (the FM face
+  itself remains Task 9's). Tests: `tests/fm_wiring.rs` (state clamp/publish, FM device predicates/roll notes,
+  renderer+mixer pattern/live/MIDI-fx, block-size independence), `no_alloc` FM window, updated picker/switch tests.
+  Full workspace/clippy/fmt green. Commit: `feat(app): wire the FM machine into the rack and renderer`.
+  - Ruling: the FM face is an empty middle band in this task until Task 9 draws `ALGO`/patch controls; all audio and
+    persistence-facing wiring is live — cost if wrong: a player adding FM before Task 9 sees only the shared chrome.
+  - Ruling: an unknown `want_fm_patch` resolves to `FM INIT` once and does not republish every frame; the notice for the
+    fallback is surfaced with the persistence/import round (Task 7/8) — cost if wrong: the fallback is visible in the
+    patch name but has no status-line sentence yet.
