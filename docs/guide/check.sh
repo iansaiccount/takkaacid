@@ -204,6 +204,7 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             'MIDI DELAY' 'CHORD' 'ARPEGGIATOR' 'TYPE' 'SPREAD' 'STRUM' 'OCTAVES' 'HOLD' \
             'MIDI effects live in track slots only' 'Step entry and recording write the dry note you played' \
             '`ON` key is its bypass' 'Stopping or pausing flushes' 'A MIDI slot has no audio send' \
+            'the tempo the session already has' \
             'is not a WAV, MP3 or FLAC file this build can read'; do
   grep -rqF -- "$word" src || { echo "the guide never says: $word"; exit 1; }
 done
@@ -215,6 +216,8 @@ grep -qF 'The map stays a gapless partition of the keyboard, and duplicate roots
   echo "page 26 lost the range sentence"; exit 1;
 }
 gone 'four kinds of machine' "the guide counts the kinds short again"
+gone 'retunes the 303s beside it' "the guide says a drum bank retunes the other machines"
+gone 'at the demo'"'"'s tempo' "the guide says a drum bank brings its own tempo"
 gone 'Save version 28' "the guide keeps the old FM save version"
 gone 'four machines rather than one' "the guide counts the machine kinds short again"
 echo "guide: ok"

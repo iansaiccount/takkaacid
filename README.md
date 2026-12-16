@@ -59,7 +59,8 @@ own grid. Add one with the strip's `+` → `DRUMS`. The whole of it is
   copied, edited by hand and handed on. The face prints `KIT <name>` above the dials and the device card's `KIT` row opens the
   browser. `rust/crates/acid-app/kits/CREDITS.md` records where every sample came from (all CC0).
 - **Drum banks.** On a drum device, `BANKS` loads that demo's **drum bank** instead of a song: eight grooves into `A1`…`A8`, at
-  the demo's tempo and shuffle, with this machine's kit and the session's name left alone. A drum bank is patterns, not a song.
+  the demo's shuffle and the tempo the session already has, with this machine's kit and the session's name left alone. A drum
+  bank is patterns, not a song.
 - **Its own transpose.** The transport row's `TRANS -` / `TRANS +` move **the device on the panel** — the readout between them is
   that device's and a second machine keeps its own — so one drum machine can be a semitone up while the 303 beside it is not.
 - **What it does not do yet.** No letter plays a note on a drum device and a MIDI note on its channel is silent; MIDI pads and

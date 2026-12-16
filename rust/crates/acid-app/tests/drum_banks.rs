@@ -3,8 +3,8 @@
 //! The acid demos and their drum sides are **one list** (`demo::songs`), so nothing here holds two hand-kept lists
 //! together: each `Demo` carries its own eight grooves, and `demo::drum_banks` is the same seven songs read from the drum
 //! side. What these tests pin is the part a pairing cannot state for itself — the seven names the book prints, that every
-//! pattern a player can load strikes something, and that a demo arrives on a drum machine as patterns, a tempo and a
-//! shuffle, with the kit its own.
+//! pattern a player can load strikes something, and that a demo arrives on a drum machine as patterns and a shuffle,
+//! while the session's tempo and the kit stay its own.
 //!
 //! Not a `_live` test: nothing here drives `draw_panel`. The card's `DEMO BANKS` rows are the same seven rows on either
 //! face, so the widget's behaviour does not differ and `tests/songs_live.rs` already pins the row's request.
@@ -139,7 +139,7 @@ fn every_pattern_of_every_bank_strikes_something() {
 }
 
 #[test]
-fn a_demo_arrives_on_a_drum_machine_as_patterns_a_tempo_and_a_shuffle() {
+fn a_demo_arrives_on_a_drum_machine_as_patterns_a_shuffle_and_keeps_the_tempo() {
     // A rack with a drum machine on it, playing a kit of the player's own: the groove that arrives must not bring a
     // sound with it.
     let mut rack = Rack::from_saved(&persist::SavedState::default());
@@ -151,7 +151,8 @@ fn a_demo_arrives_on_a_drum_machine_as_patterns_a_tempo_and_a_shuffle() {
     });
     let kit = rack.device().state.kit();
     let knobs = rack.device().state.snapshot();
-
+    let existing_tempo = 118.0;
+    rack.set_tempo_bpm(existing_tempo);
     let (name, bank) = demo::drum_banks()
         .into_iter()
         .nth(4)
@@ -170,9 +171,9 @@ fn a_demo_arrives_on_a_drum_machine_as_patterns_a_tempo_and_a_shuffle() {
     // ...and the device's own state carries it: the renderer reads the state, not the bank.
     assert_eq!(*rack.device().state.pattern(), *bank.get(0));
     assert_eq!(rack.device().state.pattern_index(), 0);
-    // A demo is its tempo and its shuffle too: a drum machine is built straight and at the rack's tempo, so a funk groove
-    // left at a slow acid 118 would not be the demo the row is named after.
-    assert_eq!(rack.tempo_bpm(), funk.state.bpm);
+    // The groove's shuffle travels with the drum bank, but the tempo is the session's: loading patterns into one
+    // machine must not retune the 303s beside it.
+    assert_eq!(rack.tempo_bpm(), existing_tempo);
     assert_eq!(rack.device().state.snapshot().swing, funk.state.swing);
     // A bank is patterns only: the kit and the knobs a hand set are still there.
     assert!(Arc::ptr_eq(&kit, &rack.device().state.kit()));
@@ -189,7 +190,7 @@ fn a_demo_arrives_on_a_drum_machine_as_patterns_a_tempo_and_a_shuffle() {
     // A seventh demo does not exist — seven names, indexes 0..6 — and asking for one leaves the machine where it was.
     assert_eq!(demo::load_drum_bank(&mut rack, 7), None);
     assert_eq!(rack.device().bank.get(0), bank.get(0));
-    assert_eq!(rack.tempo_bpm(), funk.state.bpm);
+    assert_eq!(rack.tempo_bpm(), existing_tempo);
 }
 
 /// The two demos that put the other grids on the card: the jazz line is twelve eighth-triplets at 140, the fast one

@@ -59,12 +59,12 @@ fn bank_of(drums: &[Pattern; 8]) -> PatternBank {
     bank
 }
 
-/// Put one of the demos on a drum machine: its eight patterns into the device's bank, and the tempo and shuffle it is
-/// played at.
+/// Put one of the demos' drum banks on a drum machine: its eight patterns into the device's bank and its shuffle on the
+/// device, while the rack's existing tempo stays where the player left it.
 ///
-/// A bank is patterns only — the kit, the knobs and the session's name are the player's — but a *demo* is not only its
-/// patterns, and a groove at another demo's tempo is not the demo it is named after. Answers the demo's name when
-/// `index` named one, which is what the status line says.
+/// A bank is patterns for one machine — the kit, the knobs, the session's name and the global tempo are the player's —
+/// and shuffle is the device's own, so only the groove's feel travels with the bank. Answers the demo's name
+/// when `index` named one, which is what the status line says.
 /// The device has to be a drum machine: a bank of masks played by the 303 is silence, so `main` calls this from its
 /// `DeviceKind::Drums` arm and nowhere else.
 pub fn load_drum_bank(rack: &mut crate::device::Rack, index: usize) -> Option<&'static str> {
@@ -74,7 +74,6 @@ pub fn load_drum_bank(rack: &mut crate::device::Rack, index: usize) -> Option<&'
     // The shuffle is the device's own, like the 303's — a song sets it from the same field — and a drum machine is built
     // at 0.0, so without this the blues demo arrives straight rather than as the shuffle it was written to be.
     device.state.swing.set(demo.state.swing);
-    rack.set_tempo_bpm(demo.state.bpm);
     Some(demo.name)
 }
 
