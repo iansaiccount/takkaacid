@@ -39,7 +39,8 @@ the six tone dials the positions the patch launches with, because a patch is a s
 
 ## The six knobs and ZONE
 
-Six of the seventh-cell band are the 303's own dials, and the seventh is the digital `ZONE` selector, a seven-segment well stepped with up/down keys:
+Six of the seventh-cell band are the 303's own dials and the seventh is the digital `ZONE` selector, a seven-segment well
+stepped with up/down keys; the dial faces and the selector block share one height and caption baseline:
 
 | Dial | What it does |
 |---|---|
@@ -64,7 +65,9 @@ There is no waveform switch on this face: the machine has no oscillator to shape
 
 Two LFOs, five cells each, in the top row of the band the 303 spends on its performance row: for each LFO, a **shape key**, a
 **destination key**, a **`RATE`** dial, a **`DEPTH`** dial and a **`RETRIG`** dial. The two keys print what they are set to — `PITCH`, `SINE` on a machine nobody has
-routed — the `RETRIG` caption prints `RETRIG OFF` or `RETRIG 4`, and each control explains itself on hover.
+routed — the `RETRIG` caption prints `RETRIG OFF` or `RETRIG 4`, and each control explains itself on hover. The
+performance row's right-hand `SHUFFLE`, density and scale dials align under the second LFO's `RATE`, `DEPTH` and `RETRIG`
+columns.
 
 | Cell | What it is |
 |---|---|

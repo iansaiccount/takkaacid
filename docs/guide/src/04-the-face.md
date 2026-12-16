@@ -34,7 +34,8 @@ another. [`18-a-rack-of-devices`](18-a-rack-of-devices.md) is that page.
 ![The knob row](img/knob-row.png)
 
 Seven knobs, in the order the panel draws them: **SAW** (the wave), **TUNING**, **CUT OFF**, **RESONANCE**, **ENV MOD**,
-**DECAY**, **ACCENT**. [`06-the-knobs`](06-the-knobs.md) takes them one at a time.
+**DECAY**, **ACCENT**. They share one face height and caption baseline with the `ZONE`/`ALGO` selectors on the sampler and FM faces, so the
+row reads as one strip with no dial crowding its neighbour. [`06-the-knobs`](06-the-knobs.md) takes them one at a time.
 
 ## The performance row
 
@@ -44,7 +45,8 @@ last printing the scale it is sitting on (`CHROM` for chromatic). [`10-performan
 
 The row sits on the **bottom** of the band it shares, which is why there is face above it: a sampler fills that upper row with its two
 LFOs ([`26-the-sampler`](26-the-sampler.md)), and a 303 leaves it empty — space kept for a later round. The row itself is in the same
-place on both machines.
+place on both machines, and on a sampler/FM its right-hand `SHUFFLE`, density and scale dials sit directly under the second
+LFO's `RATE`, `DEPTH` and `RETRIG` columns.
 
 ## The step row
 

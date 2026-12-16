@@ -5,7 +5,7 @@
 
 use eframe::egui::{self, Painter, Pos2, Rect, Shape, Stroke, Ui};
 
-use super::{display, theme, tips};
+use super::{display, knob, theme, tips};
 
 /// The rects of one selector inside its cell.
 #[derive(Clone, Copy, Debug)]
@@ -19,18 +19,14 @@ pub struct Layout {
 /// Lay a selector into a knob cell: a centred feature, a stacked pair of keys on the left, the display on the right,
 /// and the caption underneath like a dial's.
 pub fn layout(cell: Rect, s: f32) -> Layout {
-    // Mirror `knob::knob`'s own geometry so the value well sits where a dial face sits and the caption on its label line.
+    // The selector block is exactly as tall as a tone dial and shares its face and caption lines (`knob::tone_face`).
+    let tone = knob::tone_face(cell, s);
     let inner = cell.shrink(2.0 * s);
-    let diameter = inner.width().min(inner.height() * 0.78);
-    let label_h = (diameter * 0.22).max(10.0);
-    let face = Rect::from_min_size(inner.min, egui::vec2(inner.width(), diameter));
-    let section_h = (diameter * 0.62)
-        .clamp(48.0 * s, 78.0 * s)
-        .min(face.height().max(1.0));
+    let section_h = tone.diameter;
     let margin_x = (inner.width() * 0.05).max(4.0 * s);
-    let section = Rect::from_center_size(
-        face.center(),
-        egui::vec2((inner.width() - 2.0 * margin_x).max(1.0), section_h),
+    let section = Rect::from_min_max(
+        Pos2::new(cell.left() + margin_x, tone.face.top()),
+        Pos2::new(cell.right() - margin_x, tone.face.top() + section_h),
     );
     let key_w = (section_h * 0.38)
         .clamp(22.0 * s, 38.0 * s)
@@ -47,8 +43,8 @@ pub fn layout(cell: Rect, s: f32) -> Layout {
         section.max,
     );
     let caption = Rect::from_min_max(
-        Pos2::new(cell.left(), inner.top() + diameter),
-        Pos2::new(cell.right(), inner.top() + diameter + label_h),
+        Pos2::new(cell.left(), tone.face.bottom()),
+        Pos2::new(cell.right(), tone.face.bottom() + tone.label_height),
     );
     Layout {
         caption,
@@ -254,6 +250,43 @@ mod tests {
         assert_eq!(number_text(0), "01");
         assert_eq!(number_text(1), "02");
         assert_eq!(number_text(31), "32");
+    }
+
+    #[test]
+    fn the_selector_and_a_tone_dial_share_a_height_and_label_line() {
+        for window in [
+            Rect::from_min_size(Pos2::ZERO, egui::vec2(500.0, 340.0)),
+            Rect::from_min_size(Pos2::ZERO, crate::ui::theme::DESIGN_SIZE),
+            Rect::from_min_size(Pos2::ZERO, egui::vec2(1600.0, 1040.0)),
+            Rect::from_min_size(Pos2::ZERO, egui::vec2(3840.0, 2160.0)),
+        ] {
+            let l = super::super::layout::layout(window);
+            let s = super::super::layout::scale(window);
+            for cell in &l.knobs.cells {
+                let selector = layout(*cell, s);
+                let tone = knob::tone_face(*cell, s);
+                assert!((selector.display.height() - tone.diameter).abs() < 0.01);
+                assert!((selector.display.top() - tone.face.top()).abs() < 0.01);
+                assert!((selector.display.bottom() - tone.face.bottom()).abs() < 0.01);
+                assert!(
+                    (selector.caption.center().y - (tone.face.bottom() + tone.label_height / 2.0))
+                        .abs()
+                        < 0.01
+                );
+                assert!(
+                    cell.contains_rect(tone.rect),
+                    "tone face escapes its cell: {tone:?} in {cell:?}"
+                );
+                assert!(
+                    cell.contains_rect(selector.display),
+                    "selector escapes its cell"
+                );
+                assert!(
+                    tone.diameter < cell.width(),
+                    "tone dial touches its neighbour"
+                );
+            }
+        }
     }
 
     #[test]

@@ -51,8 +51,9 @@ pub(super) fn draw(
         };
         let slot_index = knob_of.index();
         let before = state.knobs[slot_index];
-        let diameter = cell.width().min(cell.height() * 0.78);
-        let mut cell_ui = ui.new_child(egui::UiBuilder::new().max_rect(cell.shrink(2.0 * s)));
+        let tone = knob::tone_face(cell, s);
+        let diameter = tone.diameter;
+        let mut cell_ui = ui.new_child(egui::UiBuilder::new().max_rect(tone.rect));
         cell_ui.set_clip_rect(cell);
         let response = knob::knob(
             &mut cell_ui,
@@ -306,8 +307,7 @@ fn row_knob(
     value: &mut f32,
     p: &theme::Palette,
 ) -> egui::Response {
-    let diameter = cell.height() * 0.78;
-    let square = Rect::from_center_size(cell.center(), egui::vec2(diameter, cell.height()));
+    let (square, diameter) = knob::row_dial(cell);
     let mut cell_ui = ui.new_child(egui::UiBuilder::new().max_rect(square));
     cell_ui.set_clip_rect(cell);
     knob::knob(

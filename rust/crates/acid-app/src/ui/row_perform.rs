@@ -238,8 +238,7 @@ fn perform_knob(
     value: &mut f32,
     p: &theme::Palette,
 ) -> egui::Response {
-    let diameter = cell.height() * 0.78;
-    let square = egui::Rect::from_center_size(cell.center(), egui::vec2(diameter, cell.height()));
+    let (square, diameter) = knob::row_dial(cell);
     let mut cell_ui = ui.new_child(egui::UiBuilder::new().max_rect(square));
     cell_ui.set_clip_rect(cell);
     knob::knob(

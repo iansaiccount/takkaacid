@@ -11,7 +11,7 @@
 //! bands are the pattern's. So the row of controls becomes eleven cells — the heading, then five per LFO — which moves nothing that
 //! already exists and reads the way the drum face's key row does.
 
-use eframe::egui::{Pos2, Rect, Ui};
+use eframe::egui::{Rect, Ui};
 
 use acid_core::lfo::{
     Dest, RETRIGGER_OFF, Setting, Shape, retrigger_from_position, retrigger_position,
@@ -109,29 +109,7 @@ const LFO_HEADING_WEIGHT: f32 = 1.25;
 
 /// The LFO row's cells across the band the acid gives its performance row: a wider heading, then equal control cells.
 pub fn lfo_row_cells(area: Rect) -> Vec<Rect> {
-    let count = lfo_row_len();
-    let gap = theme::GAP;
-    let total_weight = LFO_HEADING_WEIGHT + (count - 1) as f32;
-    let unit = (area.width() - gap * (count as f32 - 1.0)) / total_weight;
-    let mut left = area.left();
-    (0..count)
-        .map(|index| {
-            let width = if index == 0 {
-                LFO_HEADING_WEIGHT * unit
-            } else {
-                unit
-            };
-            let right = if index + 1 == count {
-                area.right()
-            } else {
-                left + width
-            };
-            let rect =
-                Rect::from_min_max(Pos2::new(left, area.top()), Pos2::new(right, area.bottom()));
-            left = right + gap;
-            rect
-        })
-        .collect()
+    layout::weighted_cells(area, lfo_row_len(), LFO_HEADING_WEIGHT)
 }
 
 /// The patch heading's cell — the row's first.
@@ -829,8 +807,9 @@ pub(super) fn draw(
         };
         let slot_index = knob_of.index();
         let before = state.knobs[slot_index];
-        let diameter = cell.width().min(cell.height() * 0.78);
-        let mut cell_ui = ui.new_child(egui::UiBuilder::new().max_rect(cell.shrink(2.0 * s)));
+        let tone = knob::tone_face(cell, s);
+        let diameter = tone.diameter;
+        let mut cell_ui = ui.new_child(egui::UiBuilder::new().max_rect(tone.rect));
         cell_ui.set_clip_rect(cell);
         let response = knob::knob(
             &mut cell_ui,
@@ -1125,8 +1104,7 @@ fn row_knob(
     value: &mut f32,
     p: &theme::Palette,
 ) -> egui::Response {
-    let diameter = cell.height() * 0.78;
-    let square = Rect::from_center_size(cell.center(), egui::vec2(diameter, cell.height()));
+    let (square, diameter) = knob::row_dial(cell);
     let mut cell_ui = ui.new_child(egui::UiBuilder::new().max_rect(square));
     cell_ui.set_clip_rect(cell);
     knob::knob(

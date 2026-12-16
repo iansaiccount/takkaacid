@@ -129,22 +129,6 @@ fn knob_hit_targets_stay_usable_at_the_smallest_size() {
     );
 }
 
-#[test]
-fn the_knob_band_is_short_enough_that_width_still_sets_a_dial() {
-    // Design A's whole argument was that shortening the knob band costs the dials nothing, because they are width-limited: 0.78 of the
-    // band's height must still beat a cell's width. If a later round shortens the band again, this fails before the dials quietly shrink.
-    for (w, h) in [(980.0, 670.0), (700.0, 400.0)] {
-        let l = layout(Rect::from_min_size(Pos2::ZERO, egui::vec2(w, h)));
-        for cell in &l.knobs.cells {
-            assert!(
-                cell.height() * 0.78 >= cell.width(),
-                "the knob band caps the dials at {}x{h}: {cell:?}",
-                cell.width()
-            );
-        }
-    }
-}
-
 /// The roll takes over the same five middle bands `MIX` does, at both ends of the scale clamp.
 #[test]
 fn roll_area_is_the_five_middle_bands() {

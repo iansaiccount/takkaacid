@@ -8,11 +8,12 @@ pitched sampler's tone stage in place of samples. Add one with `+` on the strip 
 playable at once.
 
 The six tone dials are the 303's: `TUNING`, `CUT OFF`, `RESONANCE`, `ENV MOD`, `DECAY` and `ACCENT` shape the six-operator
-sum exactly as they shape a sampler. The seventh cell is `ALGO`, not `ZONE`: a digital display with up/down keys choosing one of the thirty-two DX7
-algorithms that wire the six operators together. Its keys wrap from `01` down to `32` and from `32` up to `01`; click the well
+sum exactly as they shape a sampler, and share one face height and caption baseline with the seventh cell. That cell is
+`ALGO`, not `ZONE`: a digital display with up/down keys choosing one of the thirty-two DX7 algorithms that wire the six operators together. Its keys wrap from `01` down to `32` and from `32` up to `01`; click the well
 or either key to select it, then the keyboard's `up` and `down` arrows cycle the algorithms too. There is no `ZONE`, no sample, no trim editor and no waveform switch on an
 FM machine. The two LFOs and their `RETRIG` dials sit in the LFO row, and the performance row is the shared one
-([`10-performance-row`](10-performance-row.md)).
+([`10-performance-row`](10-performance-row.md)); its `SHUFFLE`, density and scale dials align under the second LFO's
+`RATE`, `DEPTH` and `RETRIG` columns.
 
 ## Voices and the patch card
 

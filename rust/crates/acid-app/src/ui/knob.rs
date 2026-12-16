@@ -4,9 +4,59 @@
 //! The pure parts (drag maths, angle, arc geometry) are tested; the painted result is checked by eye in the
 //! assembled panel (Task 32). No font glyph is ever used as a knob's face — the indicator is a drawn line.
 
-use egui::{Pos2, Response};
+use egui::{Pos2, Rect, Response, vec2};
 
-use super::theme;
+use super::{layout, theme};
+
+/// The height of a main tone dial face and of the `ALGO`/`ZONE` selector block in the seven-cell tone row, in design pixels.
+const TONE_FACE_HEIGHT: f32 = 78.0;
+
+/// Where one main tone control sits inside its cell: the dial face (or selector block), its caption line, and the
+/// matching diameter/label height. The dial, the selector and the waveform detents all read this one geometry so the
+/// three cannot drift off one another's baseline.
+#[derive(Clone, Copy, Debug)]
+pub struct ToneFace {
+    pub rect: Rect,
+    pub face: Rect,
+    pub diameter: f32,
+    pub label_height: f32,
+}
+
+/// The label band height for a tone dial of `diameter`.
+fn label_height(diameter: f32) -> f32 {
+    (diameter * 0.22).max(10.0)
+}
+
+/// Lay a main tone control into its cell: the dial and selector share one height, centred vertically with the caption
+/// line underneath it. `cell` is the seven-cell row's cell; `s` is the panel scale for design constants.
+pub fn tone_face(cell: Rect, s: f32) -> ToneFace {
+    let inner = cell.shrink(2.0 * s);
+    // Derived from the cell's own band scale rather than the font scale's 0.65..1.6 clamp: on a very large or unusually
+    // small window the dial still scales with its band and never outgrows its cell.
+    let unit = cell.height() / layout::KNOB_BAND_HEIGHT;
+    let raw = (TONE_FACE_HEIGHT * unit)
+        .min(inner.width().max(0.0))
+        .min((inner.height().max(0.0) - 10.0).max(0.0));
+    let diameter = raw;
+    let label = label_height(diameter);
+    let total = diameter + label;
+    let top = inner.top() + ((inner.height() - total) * 0.5).max(0.0);
+    let left = cell.center().x - diameter * 0.5;
+    let rect = Rect::from_min_size(Pos2::new(left, top), vec2(diameter, total));
+    ToneFace {
+        rect,
+        face: Rect::from_min_size(Pos2::new(left, top), vec2(diameter, diameter)),
+        diameter,
+        label_height: label,
+    }
+}
+
+/// The square and diameter of a small row dial (LFO or performance row) in its cell.
+pub fn row_dial(cell: Rect) -> (Rect, f32) {
+    let diameter = cell.height() * 0.78;
+    let square = Rect::from_center_size(cell.center(), vec2(diameter, cell.height()));
+    (square, diameter)
+}
 
 /// Pixels of vertical drag for the full `0.0..=1.0` range.
 pub fn knob_travel_pixels() -> f32 {
@@ -55,7 +105,7 @@ pub fn knob(
     diameter: f32,
     p: &theme::Palette,
 ) -> Response {
-    let label_height = (diameter * 0.22).max(10.0);
+    let label_height = label_height(diameter);
     let (rect, _) = ui.allocate_exact_size(
         egui::vec2(diameter, diameter + label_height),
         egui::Sense::hover(),

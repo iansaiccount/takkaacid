@@ -10,6 +10,7 @@ note; any blank answer keeps the voice's current stored algorithm.
 - [`03-roll-note-preview`](03-roll-note-preview.md) — preview a note by holding its pitch label in the roll gutter.
 - [`04-midi-default-port`](04-midi-default-port.md) — skip ALSA's virtual `Midi Through` when choosing the default input.
 - [`05-digital-algo-zone`](05-digital-algo-zone.md) — read `ALGO` and `ZONE` as digital selectors with up/down keys.
+- [`06-tone-row-alignment`](06-tone-row-alignment.md) — align the compact tone dials and the second LFO/performance columns.
 
 **Deferred until after phase 28:** the algorithm worksheet in
 [`02-fm-algorithm-worksheet`](02-fm-algorithm-worksheet.md) is still being completed by the player. Applying its chosen
