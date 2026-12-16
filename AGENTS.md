@@ -48,6 +48,20 @@ cargo fmt --check
 Run it with `cargo run -p acid-app --bin takka-acid`, and `--midi-map` to print what the app makes of every note
 number without opening an audio device or a window.
 
+### Kill the app when you are done
+
+A `takka-acid` left running keeps the audio callback and its GUI event loop alive and can pin a core long after the task that
+started it finished. The same goes for an `Xvfb` server opened for screenshots. Anything that launches the app — `cargo run`,
+the built binary, or the screenshot recipe below — ends with that process dead:
+
+```bash
+pkill -x takka-acid 2>/dev/null || true   # exact name; `pkill -f takka-acid` also matches the shell line running it
+pgrep -x takka-acid || true               # must print nothing before you report the task complete
+```
+
+Kill the exact `Xvfb` PID (or display) you started and never the machine's pre-existing servers on 1280 × 800; `pgrep -a Xvfb`
+should list no server you opened. Check this at the end of every task, not only before a push.
+
 ### What the gates cost, and why they were slow
 
 Measured on 2026-12-13, 24 cores, `btrfs` over `dm-crypt`, warm tree:
@@ -113,9 +127,10 @@ Taking screenshots — no display, real app, the design size at 2×:
 
 ```bash
 cd rust && cargo build -p acid-app --bin takka-acid
-Xvfb :86 -screen 0 2000x1400x24 &
+Xvfb :86 -screen 0 2000x1400x24 & XVFB_PID=$!
 DISPLAY=:86 WINIT_X11_SCALE_FACTOR=2 LIBGL_ALWAYS_SOFTWARE=1 WAYLAND_DISPLAY= \
-  TAKKA_ACID_DATA_DIR=/tmp/takka-guide ./target/debug/takka-acid &
+  TAKKA_ACID_DATA_DIR=/tmp/takka-guide ./target/debug/takka-acid & APP_PID=$!
+# when the grabs are done: kill "$APP_PID" "$XVFB_PID"
 ```
 
 `TAKKA_ACID_DATA_DIR` must be a fresh directory so the picture shows a first run and nothing of the photographer's own.
