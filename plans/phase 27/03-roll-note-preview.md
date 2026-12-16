@@ -31,4 +31,5 @@ keyboard key), move to another label to hear that one, and release to let it go.
   releasing clears it. The grid and pattern are untouched; the roll close path releases via `tick_preview`. Tests added to
   `poly_sampler_live` and `fm_live`; guide pages 20/27/28 and `check.sh` pin updated. All gates green; branch
   `fm-saved-algo-and-worksheet`, not pushed.
-- **Review fix:** `poly_sampler_live` now also pins leaving the gutter while held and closing the roll mid-preview.
+- **Review fix:** `poly_sampler_live` now also pins leaving the gutter while held and closing the roll mid-preview;
+  `roll::row_at` is the single row-from-y helper shared by `hit` and the gutter preview.

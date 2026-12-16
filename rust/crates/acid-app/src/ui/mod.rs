@@ -563,7 +563,7 @@ impl PanelState {
         self.preview_note = Some((midi, device));
     }
 
-    /// Preview a MIDI note on the selected device while held (the roll's pitch labels, or a typed card note).
+    /// Preview a MIDI note on the selected device while held (the roll's pitch labels).
     pub fn play_preview_midi(&mut self, shared: &SharedState, midi: u8) {
         let device = self.selected_device_number().unwrap_or(0);
         if self.preview_note == Some((midi, device)) {

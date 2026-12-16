@@ -729,7 +729,10 @@ impl Rack {
             {
                 crate::midi::route::Ports::All
             }
-            other => other.clone(),
+            crate::midi::route::Ports::Named(names) => {
+                crate::midi::route::Ports::Named(names.clone())
+            }
+            crate::midi::route::Ports::All => crate::midi::route::Ports::All,
         };
         device.inputs = crate::midi::route::InputFilter {
             ports,

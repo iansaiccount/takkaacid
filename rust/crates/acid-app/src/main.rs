@@ -2475,6 +2475,10 @@ mod tests {
             midi.enabled().is_empty(),
             "the first probe will choose a real port instead of Midi Through"
         );
+        assert!(
+            !midi.filled,
+            "the first probe must still run instead of treating the empty list as settled"
+        );
     }
 
     /// Each port is one entry in a set, and turning one off cannot disturb another. No device is needed: the roster is

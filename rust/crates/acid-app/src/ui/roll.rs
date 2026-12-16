@@ -141,6 +141,16 @@ fn resize_edge(r: &RollLayout) -> f32 {
     (r.row_height * RESIZE_EDGE_OF_ROW).max(1.0)
 }
 
+/// The visible row under `pos`, clamped to the 24-row window.
+fn row_at(r: &RollLayout, pos: Pos2) -> usize {
+    if r.row_height > 0.0 {
+        (((r.grid.bottom() - pos.y) / r.row_height).floor() as isize)
+            .clamp(0, VISIBLE_ROWS as isize - 1) as usize
+    } else {
+        0
+    }
+}
+
 /// Hit-test the roll: notes first (with their right-edge resize handle), then an empty cell.
 pub fn hit(r: &RollLayout, pattern: &Pattern, low: i32, pos: Pos2) -> Option<Hit> {
     if !r.grid.contains(pos) {
@@ -165,15 +175,9 @@ pub fn hit(r: &RollLayout, pattern: &Pattern, low: i32, pos: Pos2) -> Option<Hit
     } else {
         0
     };
-    let row = if r.row_height > 0.0 {
-        (((r.grid.bottom() - pos.y) / r.row_height).floor() as isize)
-            .clamp(0, VISIBLE_ROWS as isize - 1) as usize
-    } else {
-        0
-    };
     Some(Hit::Empty {
         at,
-        midi: midi_of_row(low, row),
+        midi: midi_of_row(low, row_at(r, pos)),
     })
 }
 
@@ -520,9 +524,7 @@ pub fn draw(
         && let Some(pos) = ui.input(|input| input.pointer.interact_pos())
         && r.gutter.contains(pos)
     {
-        let row = (((r.grid.bottom() - pos.y) / r.row_height.max(1.0)).floor() as isize)
-            .clamp(0, VISIBLE_ROWS as isize - 1) as usize;
-        let midi = midi_of_row(state.roll_low, row).clamp(0, 127) as u8;
+        let midi = midi_of_row(state.roll_low, row_at(&r, pos)).clamp(0, 127) as u8;
         if state.roll_preview != Some(midi) {
             state.play_preview_midi(shared, midi);
             state.roll_preview = Some(midi);

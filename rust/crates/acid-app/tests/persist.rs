@@ -3896,7 +3896,7 @@ fn a_saved_fm_algo_override_survives_resolving_the_default_voice() {
     let state = rebuilt
         .devices()
         .iter()
-        .find(|d| d.kind() == DeviceKind::Fm)
+        .find(|d| matches!(d.kind(), DeviceKind::Fm))
         .unwrap();
     assert_eq!(state.state.fm_algo(), 23);
     assert!(acid_app::fm_patches::fill_if_silent_with(&state.state, &[]));
@@ -3927,7 +3927,7 @@ fn out_of_range_fm_algo_is_clamped() {
     let fm_state = rebuilt
         .devices()
         .iter()
-        .find(|d| d.kind() == DeviceKind::Fm)
+        .find(|d| matches!(d.kind(), DeviceKind::Fm))
         .unwrap();
     assert_eq!(fm_state.state.fm_algo(), 31);
     assert_eq!(fm_state.state.snapshot().fm_algo, 31);

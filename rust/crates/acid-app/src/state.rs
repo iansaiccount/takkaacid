@@ -254,12 +254,12 @@ pub struct Parameters {
     /// The sampler's two LFOs: rate, shape, one destination, depth and retrigger interval each. Flat on every other kind,
     /// and a sampler's own — they are the machine's, not the patch's.
     pub lfos: [Setting; LFOS],
-    /// The sampler's `ZONE` knob: which zone a key outside the patch's map falls back to. Zero on every other kind.
+    /// The sampler's `ZONE` selector: which zone a key outside the patch's map falls back to. Zero on every other kind.
     pub zone: u8,
     /// The two track slots as MIDI settings, built once per block from the slot catalogue; `None` for audio/off.
     pub midi_fx: [Option<acid_core::midi_fx::Setting>; 2],
     pub transpose: i32,
-    /// The FM machine's `ALGO` dial, `0..31`.
+    /// The FM machine's `ALGO` selector, `0..31`.
     pub fm_algo: u8,
 }
 
@@ -614,7 +614,7 @@ pub struct SharedState {
     /// the compiled [`SharedState::patch`] and nothing else — so it is UI-thread state that has to outlive a frame, like
     /// [`SharedState::status`]. `None` is "the first patch", the same as a `SavedDevice::sampler.patch` that names nothing.
     want_patch: Mutex<Option<String>>,
-    /// The sampler's `ZONE` knob: which zone a key outside the patch's map falls back to. Read by no other kind.
+    /// The sampler's `ZONE` selector: which zone a key outside the patch's map falls back to. Read by no other kind.
     pub zone: AtomicU8,
     /// The sampler's two LFOs, in `RATE`/`SHAPE`/`DEST`/`DEPTH`/`RETRIG` order. Read by no other kind, and flat until a hand routes one.
     pub lfos: [LfoParams; LFOS],
@@ -912,7 +912,7 @@ impl SharedState {
         self.fm_algo_saved.swap(false, Ordering::AcqRel)
     }
 
-    /// Ask for an FM voice by name; `None` means the first factory voice.
+    /// Ask for an FM voice by name; `None` means the first built-in voice.
     pub fn set_want_fm_patch(&self, name: Option<String>) {
         *self
             .want_fm_patch
@@ -925,12 +925,12 @@ impl SharedState {
         self.fm_patch.store(Some(patch));
     }
 
-    /// The FM `ALGO` dial value, `0..31`.
+    /// The FM `ALGO` selector value, `0..31`.
     pub fn fm_algo(&self) -> u8 {
         self.fm_algo.load(Ordering::Relaxed).min(31)
     }
 
-    /// Set the FM `ALGO` dial, clamped to `0..31`.
+    /// Set the FM `ALGO` selector, clamped to `0..31`.
     pub fn set_fm_algo(&self, algo: u8) {
         self.fm_algo.store(algo.min(31), Ordering::Relaxed);
     }
@@ -988,12 +988,12 @@ impl SharedState {
         self.lfos[index].set(setting);
     }
 
-    /// The sampler's `ZONE` knob position.
+    /// The sampler's `ZONE` selector position.
     pub fn zone(&self) -> u8 {
         self.zone.load(Ordering::Relaxed)
     }
 
-    /// Point the `ZONE` knob. A load's first caller: a document says which zone the knob was on.
+    /// Point the `ZONE` selector. A load's first caller: a document says which zone the selector was on.
     pub fn set_zone(&self, zone: u8) {
         self.zone.store(zone, Ordering::Relaxed);
     }

@@ -44,3 +44,7 @@ keys that step the value one at a time.
   `algo_position`/`algo_from_position` public pair and their dial round-trip test; shared `stepper::number_text` with a
   unit test pinning one-based `01`..`32` formatting; aligned the selector's label-height/font floor with `knob::knob`;
   updated stale guide page 04 and `sampler_panel`/`tips` comments.
+- **Second review notes:** fixed guide page 20's "seven dials" count, stale `state.rs` "dial/knob" comments, the
+  `play_preview_midi` doc caller, and matched `stepper::number_text` coverage; no live shape-capture test for the lit
+  segments themselves (digits are shapes), so the unit test pins `01`/`02`/`32` and `tips_live` pins the display hit
+  region — accepted as a deliberate limit of headless shape capture.

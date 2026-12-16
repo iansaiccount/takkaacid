@@ -900,7 +900,7 @@ pub fn missing_notice_with(name: &str, imported: &[crate::persist::SavedFmBank])
     }
 }
 
-/// Fill one FM device against factory + imported voices.
+/// Fill one FM device against factory + imported voices, keeping a saved `ALGO` override.
 pub fn fill_if_silent_with(
     state: &crate::state::SharedState,
     imported: &[crate::persist::SavedFmBank],

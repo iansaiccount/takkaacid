@@ -31,4 +31,5 @@ silent by design until a port is ticked in its card.
   saved device whose `Ports::Named` holds only the loopback loads as `Ports::All`. Empty/silent device filters stay
   silent. Unit tests added in `midi::ports` and `main`; report also noted per-device `PORTS` must be enabled on added
   machines. All gates green; branch `fm-saved-algo-and-worksheet`, not pushed.
-- **Review fix:** documented the device-level loopback repair in `docs/guide/src/14-midi.md`.
+- **Review fix:** documented the device-level loopback repair in `docs/guide/src/14-midi.md`; startup test also pins
+  `!filled`, and the `Ports` repair match writes all variants out.
