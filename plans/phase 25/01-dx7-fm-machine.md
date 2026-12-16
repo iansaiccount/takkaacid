@@ -162,17 +162,17 @@ MSFA-derived).
 - Attribution: Apache-2.0 notice naming Google MSFA and M-VAVE `fm1_open` commit
   `1c93fc6b3cf8a121b0cd1f96c117583972779087`, present in repository (headers in ported modules + notice file).
 
-- [ ] **Step 1: Write the failing codec/SysEx tests**:
+- [x] **Step 1: Write the failing codec/SysEx tests**:
   - `a_packed_voice_round_trips_through_the_dx7_layout` (known 128-byte fixture with distinct operator/global bytes and
     10-char name; pack/unpack equality; names trimmed and ASCII).
   - `single_voice_and_bank_sysex_parse_and_reject_bad_input` (valid 163-byte/4104-byte messages from
     `encode_single_voice`/`encode_bank` parse back to equal `PackedVoice`s; checksum error, truncation, wrong header,
     non-SysEx bytes each produce the right `SysexError`).
   - `the_fm_module_names_its_apache_attribution` (notice/header strings include MSFA, fm1_open commit hash, Apache-2.0).
-- [ ] **Step 2: Run** `cargo test -p acid-core --test fm_voice --test fm_sysex` -> FAIL (module/types missing).
-- [ ] **Step 3: Implement** `voice.rs`, `sysex.rs`, module exports and attribution notice per the DX7 voice map.
-- [ ] **Step 4: Re-run** those tests -> PASS; workspace compiles.
-- [ ] **Step 5: Commit** — `feat(core): add DX7 voice codec and SysEx import`.
+- [x] **Step 2: Run** `cargo test -p acid-core --test fm_voice --test fm_sysex` -> FAIL (module/types missing).
+- [x] **Step 3: Implement** `voice.rs`, `sysex.rs`, module exports and attribution notice per the DX7 voice map.
+- [x] **Step 4: Re-run** those tests -> PASS; workspace compiles.
+- [x] **Step 5: Commit** — `feat(core): add DX7 voice codec and SysEx import`.
 
 ### Task 2: Fixed-point FM voice core and golden reference vectors
 
@@ -538,3 +538,16 @@ MSFA-derived).
 - **Plan written** 2026-12-16 on branch `phase-25-fm-machine` cut from `main` at `4a7df11` (design doc commits
   `7e5494c` + `eae3817`). No tasks implemented yet; builder-check questions are settled in the spec (tone/VCA semantics,
   pinned reference revision, golden comparison boundary). Next: Task 1.
+
+- **Task 1: complete** — created `acid-core::fm` (`mod.rs`, `voice.rs`, `sysex.rs`) and `acid-core/NOTICE`; implemented the
+  DX7 128-byte packed voice codec, 155-byte expanded single-voice conversion, SysEx single/bank parser and encoders.
+  Tests `fm_voice` (2) and `fm_sysex` (2): RED observed (missing module/NOTICE), GREEN 4/4; workspace suite, clippy
+  (`--all-targets -D warnings`) and fmt green. Commit: `feat(core): add DX7 voice codec and SysEx import`.
+  - Ruling: port only the Apache-2.0 files in the pinned `fm1_open` commit (`dx7core`, `dx7env`, `dx7lfo`, `dx7note`,
+    `dx7pitchenv` and their Apache headers); the pinned commit marks `dx7math.c`, `dx7synth.c`, `fixed.c`, `adsr.c`,
+    `types.h`, `voices.c` and `app/*` GPL-3.0-only, so those will be reimplemented fresh rather than transcribed — cost
+    if wrong: some low-level arithmetic/voice-management details must be derived and pinned by reference fixtures.
+  - Ruling: SysEx checksum uses the standard DX7 two's-complement `(!sum + 1) & 0x7f`, not the plan shorthand
+    `(!sum) & 0x7f` (off by one) — cost if wrong: valid banks would be rejected.
+  - Ruling: single-voice SysEx carries the 155-byte expanded voice while banks carry 32×128 packed voices; the parser
+    converts between the two layouts — cost if wrong: single-voice `.syx` imports would fail.
