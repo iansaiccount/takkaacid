@@ -491,3 +491,239 @@ fn resuming_after_pause_reseeds_a_held_key_into_the_arp() {
         peak(&resumed[64..])
     );
 }
+
+/// Every machine's clock follows the rack's tempo and swing, not the launch clock's 130 BPM straight grid.
+///
+/// The roll machines (`Sampler`, `PolySampler`, `Fm`) own the same `Sequencer` as the 303 and drums, but if the
+/// renderer does not push the parameters into them they stay at `Clock::new`'s defaults and drift from the step
+/// machines after the downbeat even when every note is written on the grid.
+#[test]
+fn every_machine_uses_the_rack_tempo_and_swing() {
+    use acid_app::device::{DeviceKind, Transport};
+    use acid_app::fm_banks::FmVoice;
+    use acid_app::fm_patches;
+    use acid_core::drums::{Drum, default_kit};
+    use acid_core::pattern::{Note, PATTERN_SLOTS, Pattern, Step};
+    use acid_core::pitch::Pitch;
+    use acid_core::sampler::{Patch, Region, Tone, Zone};
+    use acid_core::timing::samples_per_step;
+    use std::sync::Arc;
+
+    const RATE: f32 = 48_000.0;
+
+    fn synthetic_patch() -> Arc<Patch> {
+        let sample: Arc<[f32]> = Arc::from(vec![1.0f32; 2_400]);
+        Arc::new(Patch {
+            name: "TEST".into(),
+            zones: vec![Zone {
+                sample,
+                root_hz: 440.0,
+                key_low: 0,
+                key_high: 127,
+                level: 1.0,
+                region: Region::whole(2_400),
+            }],
+            launch: Tone::LAUNCH,
+        })
+    }
+
+    fn state_for(kind: DeviceKind, at: usize) -> Arc<SharedState> {
+        let s = SharedState::for_kind(kind);
+        match kind {
+            DeviceKind::Acid => {
+                let mut steps = [Step::rest(); PATTERN_SLOTS];
+                steps[at] = Step::note(Pitch::A, -1);
+                s.set_pattern(Arc::new(Pattern::from_steps(steps)));
+            }
+            DeviceKind::Sampler => {
+                let mut steps = [Step::rest(); PATTERN_SLOTS];
+                steps[at] = Step::note(Pitch::A, -1);
+                s.set_pattern(Arc::new(Pattern::from_steps(steps)));
+                s.adopt_patch(synthetic_patch());
+            }
+            DeviceKind::Drums => {
+                let mut kit = default_kit();
+                kit.name = "TEST".into();
+                let sample: Arc<[f32]> = Arc::from(vec![1.0f32; 2_400]);
+                for drum in Drum::ALL {
+                    let voice = &mut kit.voices[drum.index()];
+                    voice.sample = Arc::clone(&sample);
+                    voice.attack_ms = 0.0;
+                    voice.decay_ms = 100.0;
+                    voice.sustain = 1.0;
+                    voice.release_ms = 1.0;
+                    voice.cutoff = 1.0;
+                }
+                s.adopt_kit(kit);
+                let mut steps = [Step::rest(); PATTERN_SLOTS];
+                steps[at].hit(Drum::Kick, false);
+                s.set_pattern(Arc::new(Pattern::from_steps(steps)));
+            }
+            DeviceKind::PolySampler => {
+                s.adopt_patch(synthetic_patch());
+                let mut pattern = Pattern::empty();
+                pattern
+                    .add_note(Note::new(Pitch::A, 0, 127, false, at as u8, 1))
+                    .expect("room for the test note");
+                s.set_pattern(Arc::new(pattern));
+            }
+            DeviceKind::Fm => {
+                s.set_fm_patch(
+                    fm_patches::takka_first(),
+                    FmVoice::takka(fm_patches::takka_first_name()),
+                );
+                let mut pattern = Pattern::empty();
+                pattern
+                    .add_note(Note::new(Pitch::A, 0, 127, false, at as u8, 1))
+                    .expect("room for the test note");
+                s.set_pattern(Arc::new(pattern));
+            }
+        }
+        s
+    }
+
+    fn onset_at(kind: DeviceKind, at: usize, bpm: f32, swing: f32, expected: usize) -> usize {
+        let s = state_for(kind, at);
+        s.tempo_bpm.set(bpm);
+        s.swing.set(swing);
+        s.set_transport(Transport::Playing);
+        let mut renderer = AudioRenderer::new(RATE, 1, Arc::clone(&s), 2_048);
+        let mut buf = vec![0.0f32; expected + 160];
+        renderer.render_into(&mut buf);
+        assert!(
+            buf[..expected].iter().all(|sample| *sample == 0.0),
+            "{kind:?}: the rest before the event must be exact silence"
+        );
+        buf[expected..]
+            .iter()
+            .position(|sample| sample.abs() > 1e-5)
+            .map_or_else(
+                || panic!("{kind:?}: no sound at or after sample {expected}"),
+                |offset| expected + offset,
+            )
+    }
+
+    for kind in DeviceKind::ALL {
+        // 100 BPM: a 16th is 7,200 samples, so step 4 is at 28,800. The launch clock's 130 BPM would put it near 22,154.
+        let steps = Grid::Sixteenth.steps_per_bar();
+        let tempo_at = (4.0 * samples_per_step(100.0, RATE, steps)) as usize;
+        assert_eq!(tempo_at, 28_800);
+        let onset = onset_at(kind, 4, 100.0, 0.0, tempo_at);
+        assert!(
+            onset < tempo_at + 128,
+            "{kind:?}: step 4 landed at sample {onset}, not near {tempo_at}"
+        );
+
+        // With full swing, step 0 is 1.5 times its straight 7,200 samples, so step 1 begins at 10,800, not 7,200.
+        let swung_at = (1.5 * samples_per_step(100.0, RATE, steps)) as usize;
+        assert_eq!(swung_at, 10_800);
+        let onset = onset_at(kind, 1, 100.0, 1.0, swung_at);
+        assert!(
+            onset < swung_at + 128,
+            "{kind:?}: swung step 1 landed at sample {onset}, not near {swung_at}"
+        );
+    }
+}
+
+/// The MIDI-effect bridge inside each roll machine is retuned by the same tempo push, so a timed effect schedules its
+/// echoes at the rack's tempo rather than the launch clock's.
+#[test]
+fn roll_machine_midi_delay_uses_the_rack_tempo() {
+    use acid_app::device::{DeviceKind, Transport};
+    use acid_app::effects::EffectKind;
+    use acid_app::fm_banks::FmVoice;
+    use acid_app::fm_patches;
+    use acid_core::delay::{Division, position_of};
+    use acid_core::pattern::{Note, PATTERN_SLOTS, Pattern, Step};
+    use acid_core::pitch::Pitch;
+    use acid_core::sampler::{Patch, Region, Tone, Zone};
+    use std::sync::Arc;
+
+    const RATE: f32 = 48_000.0;
+
+    fn state_for(kind: DeviceKind) -> Arc<SharedState> {
+        let s = SharedState::for_kind(kind);
+        let pattern = match kind {
+            DeviceKind::Sampler => {
+                let sample: Arc<[f32]> = Arc::from(vec![1.0f32; 2_400]);
+                s.adopt_patch(Arc::new(Patch {
+                    name: "TEST".into(),
+                    zones: vec![Zone {
+                        sample,
+                        root_hz: 440.0,
+                        key_low: 0,
+                        key_high: 127,
+                        level: 1.0,
+                        region: Region::whole(2_400),
+                    }],
+                    launch: Tone::LAUNCH,
+                }));
+                let mut steps = [Step::rest(); PATTERN_SLOTS];
+                steps[0] = Step::note(Pitch::A, -1);
+                Arc::new(Pattern::from_steps(steps))
+            }
+            DeviceKind::PolySampler => {
+                let sample: Arc<[f32]> = Arc::from(vec![1.0f32; 2_400]);
+                s.adopt_patch(Arc::new(Patch {
+                    name: "TEST".into(),
+                    zones: vec![Zone {
+                        sample,
+                        root_hz: 440.0,
+                        key_low: 0,
+                        key_high: 127,
+                        level: 1.0,
+                        region: Region::whole(2_400),
+                    }],
+                    launch: Tone::LAUNCH,
+                }));
+                let mut pattern = Pattern::empty();
+                pattern
+                    .add_note(Note::new(Pitch::A, 0, 127, false, 0, 1))
+                    .expect("room for the test note");
+                Arc::new(pattern)
+            }
+            DeviceKind::Fm => {
+                s.set_fm_patch(
+                    fm_patches::takka_first(),
+                    FmVoice::takka(fm_patches::takka_first_name()),
+                );
+                let mut pattern = Pattern::empty();
+                pattern
+                    .add_note(Note::new(Pitch::A, 0, 127, false, 0, 1))
+                    .expect("room for the test note");
+                Arc::new(pattern)
+            }
+            DeviceKind::Acid | DeviceKind::Drums => {
+                unreachable!("only roll machines run this test")
+            }
+        };
+        s.set_pattern(pattern);
+        s
+    }
+    for kind in DeviceKind::ALL.into_iter().filter(|kind| kind.has_roll()) {
+        let s = state_for(kind);
+        s.tempo_bpm.set(100.0);
+        s.slots[0].set_kind(EffectKind::MidiDelay);
+        s.slots[0].set_on(true);
+        s.slots[0].set_knob(0, position_of(Division::Quarter, &Division::ALL));
+        s.slots[0].set_knob(1, 0.8);
+        s.slots[0].set_knob(2, 0.5);
+        s.set_transport(Transport::Playing);
+        let mut renderer = AudioRenderer::new(RATE, 1, Arc::clone(&s), 2_048);
+        let mut buf = vec![0.0f32; 32_000];
+        renderer.render_into(&mut buf);
+
+        // At 100 BPM a quarter note is 28,800 samples. The launch clock's 130 BPM would put the echo near 22,154.
+        assert!(
+            buf[23_000..28_800].iter().all(|sample| sample.abs() < 1e-4),
+            "{kind:?}: the echo arrived before the quarter-note delay"
+        );
+        let onset = (28_800..buf.len())
+            .find(|&index| buf[index].abs() > 1e-4)
+            .unwrap_or_else(|| panic!("{kind:?}: no echo at the quarter-note delay"));
+        assert!(
+            onset < 28_800 + 256,
+            "{kind:?}: the echo landed at sample {onset}, not near 28,800"
+        );
+    }
+}
