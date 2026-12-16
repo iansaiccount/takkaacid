@@ -25,6 +25,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::device::{Device, DeviceKind, MAX_DEVICES, Rack, Scheme};
 use crate::effects::{EffectKind, Routing};
+use crate::fm_banks::{FmVoice, TAKKA_BANK};
 use crate::knobs::Knob;
 use crate::midi::route::{Channel, Ports, Role};
 use crate::state::{AtomicF32, EffectSlot, SharedState, a_live_source};
@@ -151,14 +152,31 @@ pub struct SavedDevice {
 }
 
 /// An FM machine's own half of a document.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SavedFm {
-    /// Selected factory/imported voice name; `None` is `FM INIT`.
+    /// Selected voice name; `None` is `FM INIT`.
     #[serde(default)]
     pub patch: Option<String>,
     /// The `ALGO` override, `0..31`.
     #[serde(default)]
     pub algo: u8,
+    /// The bank key (`takka`, `rom1a`…`rom4b`, or `user:<name>`); absent in a v28 file reads as `takka`.
+    #[serde(default = "default_fm_bank")]
+    pub bank: String,
+}
+
+fn default_fm_bank() -> String {
+    TAKKA_BANK.to_string()
+}
+
+impl Default for SavedFm {
+    fn default() -> Self {
+        Self {
+            patch: None,
+            algo: 0,
+            bank: default_fm_bank(),
+        }
+    }
 }
 
 /// A sampler's own half of a document.
@@ -601,7 +619,9 @@ impl SavedDevice {
 /// version-22 song opens with every device unmuted. Rack documents write and read it `false` (a recall still starts
 /// every machine unmuted), while songs and the session keep it.
 /// The save-file format this build writes. A file without the field is version 0 and is upgraded on load.
-/// **28** added the FM machine's `SavedDevice::fm` block: a version-27 document opens with no FM devices and every
+/// **29** added `SavedFm::bank`, the bank key that qualifies the saved FM voice; a version-28 file reads it as `takka`
+/// (with an imported voice still found by name for compatibility). **28** added the FM machine's `SavedDevice::fm`
+/// block: a version-27 document opens with no FM devices and every
 /// existing device unchanged.
 /// **27** added the three MIDI effect kinds in track slots: a version-26 document keeps its audio kinds and their indices
 /// 0..6 unchanged, and a MIDI kind saved on a `GLOBAL` slot or a `DRUMS` track slot is repaired to that slot's default
@@ -620,7 +640,7 @@ impl SavedDevice {
 /// other device exactly as it was. **20** added a slot's key tap (`SavedSlot::key_pre`): a version-19 document has one tap,
 /// the post-fader one, and an absent field opens there. **19** added the sidechain's source; **18** the routing; **17**
 /// `sends_pre` (with `verb_pre` still read as its alias).
-pub const SAVE_VERSION: u32 = 28;
+pub const SAVE_VERSION: u32 = 29;
 
 /// Everything that survives a restart.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -1101,21 +1121,33 @@ fn saved_sampler(shared: &SharedState) -> SavedSampler {
     }
 }
 
-/// An FM machine's own half: its selected voice name and `ALGO` override.
+/// An FM machine's own half: its selected voice (bank and name) and `ALGO` override.
 fn saved_fm(shared: &SharedState) -> SavedFm {
+    let voice = shared.fm_voice().or_else(|| shared.want_fm_patch());
     SavedFm {
         patch: shared
             .fm_patch()
             .map(|patch| patch.name.clone())
             .filter(|name| !name.is_empty())
-            .or_else(|| shared.want_fm_patch()),
+            .or_else(|| voice.as_ref().map(|voice| voice.name.clone())),
         algo: shared.fm_algo(),
+        bank: voice
+            .map(|voice| voice.bank)
+            .unwrap_or_else(default_fm_bank),
     }
 }
 
-/// The FM half of a load: ask for the named voice (resolved on the UI thread) and clamp `ALGO`.
+/// The FM half of a load: ask for the bank-qualified voice (resolved on the UI thread) and clamp `ALGO`.
 fn apply_fm(saved: &SavedFm, shared: &SharedState) {
-    shared.set_want_fm_patch(saved.patch.clone());
+    let bank = if saved.bank.is_empty() {
+        TAKKA_BANK.to_string()
+    } else {
+        saved.bank.clone()
+    };
+    shared.set_want_fm_patch(saved.patch.as_ref().map(|name| FmVoice {
+        bank,
+        name: name.clone(),
+    }));
     shared.set_fm_algo(saved.algo);
     shared.mark_fm_algo_saved();
 }

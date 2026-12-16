@@ -915,9 +915,9 @@ impl TakkaApp {
             };
             for device in self.rack.devices() {
                 acid_app::kits::fill_if_silent(&device.state, rate);
-                acid_app::fm_patches::fill_if_silent_with(&device.state, &fm_banks);
-                if let Some(name) = device.state.want_fm_patch()
-                    && let Some(words) = acid_app::fm_patches::missing_notice_with(&name, &fm_banks)
+                acid_app::fm_banks::fill_if_silent_with(&device.state, &fm_banks);
+                if let Some(voice) = device.state.want_fm_patch()
+                    && let Some(words) = acid_app::fm_banks::missing_notice_with(&voice, &fm_banks)
                 {
                     said = Some(words);
                     device.state.set_want_fm_patch(None);
@@ -962,7 +962,7 @@ impl TakkaApp {
         if self.panel.fm_refresh {
             self.panel.fm_refresh = false;
             let banks = acid_app::persist::list_fm_banks(&acid_app::persist::data_dir());
-            self.panel.fm_voices = acid_app::fm_patches::all_names(&banks);
+            self.panel.fm_banks = acid_app::fm_banks::banks(&banks);
         }
     }
 
@@ -1746,15 +1746,15 @@ impl TakkaApp {
             device::Request::CancelPatch => {
                 self.cancel_patch_draft();
             }
-            device::Request::SetFmPatch(name) => {
+            device::Request::SetFmPatch(voice) => {
                 let dir = acid_app::persist::data_dir();
                 let banks = acid_app::persist::list_fm_banks(&dir);
-                let patch = acid_app::fm_patches::resolve(Some(&name), &banks);
+                let (identity, patch) = acid_app::fm_banks::resolve(Some(&voice), &banks);
                 let algo = patch.algorithm;
                 let device = self.rack.device();
                 if matches!(device.kind(), device::DeviceKind::Fm) {
-                    device.state.set_want_fm_patch(Some(name));
-                    device.state.set_fm_patch(patch);
+                    device.state.set_want_fm_patch(Some(identity.clone()));
+                    device.state.set_fm_patch(patch, identity);
                     device.state.set_fm_algo(algo);
                     self.panel.dirty = true;
                 }

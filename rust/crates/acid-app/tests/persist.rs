@@ -516,14 +516,14 @@ fn a_saved_file_names_its_version_and_an_old_one_upgrades_to_it() {
 /// A newer version is refused by [`acid_app::persist::checked_version`] with its version number; this pin still moves with
 /// every migration.
 #[test]
-fn the_save_version_is_pinned_at_twenty_eight() {
-    assert_eq!(SAVE_VERSION, 28, "a bump is a migration, not an edit");
+fn the_save_version_is_pinned_at_twenty_nine() {
+    assert_eq!(SAVE_VERSION, 29, "a bump is a migration, not an edit");
 
     let dir = tempfile::tempdir().unwrap();
     save(dir.path(), &SavedState::default()).unwrap();
     let text = std::fs::read_to_string(dir.path().join("state.json")).unwrap();
     assert!(
-        text.contains("\"version\": 28"),
+        text.contains("\"version\": 29"),
         "the document names the version it was written in"
     );
     // `devices` is appended after every field a version-11 build knows, so its prefix — `kit` included — still reads.
@@ -543,7 +543,7 @@ fn the_save_version_is_pinned_at_twenty_eight() {
     );
 }
 
-/// A version-24 document has no `retrigger` field on either LFO. It opens at version 28 with every retrigger `OFF`.
+/// A version-24 document has no `retrigger` field on either LFO. It opens at version 29 with every retrigger `OFF`.
 #[test]
 fn a_v24_document_opens_with_lfo_retrigger_off() {
     use acid_app::device::DeviceKind;
@@ -597,7 +597,7 @@ fn a_v24_document_opens_with_lfo_retrigger_off() {
     .unwrap();
 
     let opened = load_or_default(dir.path());
-    assert_eq!(opened.version, SAVE_VERSION, "loading upgrades it to 28");
+    assert_eq!(opened.version, SAVE_VERSION, "loading upgrades it to 29");
     assert!(
         opened
             .devices
@@ -624,7 +624,7 @@ fn an_over_large_saved_retrigger_clamps_to_sixty_four() {
     );
 }
 
-/// A version-25 document saved the four original destination indices. Opening it at version 28 keeps each byte's meaning.
+/// A version-25 document saved the four original destination indices. Opening it at version 29 keeps each byte's meaning.
 #[test]
 fn a_v25_document_opens_with_its_lfo_destinations_unchanged() {
     use acid_app::device::DeviceKind;
@@ -662,7 +662,7 @@ fn a_v25_document_opens_with_its_lfo_destinations_unchanged() {
     .unwrap();
 
     let opened = load_or_default(dir.path());
-    assert_eq!(opened.version, 28, "loading a v25 file upgrades it to 28");
+    assert_eq!(opened.version, 29, "loading a v25 file upgrades it to 29");
     let lfos = &opened.devices[index].sampler.lfos;
     assert_eq!(lfos[0].dest, Dest::Cutoff.index() as u8);
     assert_eq!(lfos[1].dest, Dest::Pan.index() as u8);
@@ -816,7 +816,7 @@ fn a_saved_second_lfo_on_lfo_two_falls_back_to_pitch() {
     );
 }
 
-/// A version-23 document has neither `Pattern.notes` nor `Step.length`. It opens at version 28 with no notes and every
+/// A version-23 document has neither `Pattern.notes` nor `Step.length`. It opens at version 29 with no notes and every
 /// step length one.
 #[test]
 fn a_v23_document_opens_with_no_notes_and_length_one() {
@@ -878,7 +878,7 @@ fn a_v23_document_opens_with_no_notes_and_length_one() {
     .unwrap();
 
     let opened = load_or_default(dir.path());
-    assert_eq!(opened.version, SAVE_VERSION, "loading upgrades it to 28");
+    assert_eq!(opened.version, SAVE_VERSION, "loading upgrades it to 29");
     let first = opened.bank.get(0);
     assert_eq!(first.notes().count(), 0, "a v23 file opens with no notes");
     assert!(
@@ -3678,7 +3678,7 @@ fn a_v26_document_opens_with_its_audio_slots_unchanged() {
     saved.version = 26;
     save(dir.path(), &saved).unwrap();
     let opened = load_or_default(dir.path());
-    assert_eq!(opened.version, SAVE_VERSION, "a v26 file opens at 28");
+    assert_eq!(opened.version, SAVE_VERSION, "a v26 file opens at 29");
     assert_eq!(
         opened.devices[0].mix.slots[0].kind,
         EffectKind::Drive.index() as u8
@@ -3847,7 +3847,7 @@ fn a_v27_document_opens_with_its_devices_unchanged() {
     saved.version = 27;
     save(dir.path(), &saved).unwrap();
     let opened = load_or_default(dir.path());
-    assert_eq!(opened.version, SAVE_VERSION, "a v27 file opens at 28");
+    assert_eq!(opened.version, SAVE_VERSION, "a v27 file opens at 29");
     assert_eq!(opened.devices.len(), saved.devices.len());
     assert_eq!(opened.devices[0].kind, saved.devices[0].kind);
     assert_eq!(opened.devices[0].fm, acid_app::persist::SavedFm::default());
@@ -3858,8 +3858,8 @@ fn an_fm_device_round_trips_kind_patch_and_algo() {
     let mut rack = Rack::from_saved(&SavedState::default());
     let index = rack.add(DeviceKind::Fm).expect("room for FM");
     let state = Arc::clone(&rack.devices()[index].state);
-    state.set_want_fm_patch(Some("GLASS EP".to_string()));
-    assert!(acid_app::fm_patches::fill_if_silent_with(&state, &[]));
+    state.set_want_fm_patch(Some(acid_app::fm_banks::FmVoice::takka("GLASS EP")));
+    assert!(acid_app::fm_banks::fill_if_silent_with(&state, &[]));
     state.set_fm_algo(23);
     let saved = rack_to_saved(&rack);
     let fm = saved.devices[index].clone();
@@ -3869,12 +3869,12 @@ fn an_fm_device_round_trips_kind_patch_and_algo() {
     let rebuilt = Rack::from_saved(&saved);
     let rebuilt_state = &rebuilt.devices()[index].state;
     assert_eq!(rebuilt_state.kind, DeviceKind::Fm);
-    assert_eq!(rebuilt_state.want_fm_patch().as_deref(), Some("GLASS EP"));
+    assert_eq!(
+        rebuilt_state.want_fm_patch(),
+        Some(acid_app::fm_banks::FmVoice::takka("GLASS EP"))
+    );
     assert_eq!(rebuilt_state.fm_algo(), 23);
-    assert!(acid_app::fm_patches::fill_if_silent_with(
-        rebuilt_state,
-        &[]
-    ));
+    assert!(acid_app::fm_banks::fill_if_silent_with(rebuilt_state, &[]));
     assert_eq!(rebuilt_state.fm_patch().unwrap().name, "GLASS EP");
     assert_eq!(
         rebuilt_state.fm_algo(),
@@ -3890,6 +3890,7 @@ fn a_saved_fm_algo_override_survives_resolving_the_default_voice() {
     device.fm = acid_app::persist::SavedFm {
         patch: None,
         algo: 23,
+        bank: "takka".to_string(),
     };
     saved.devices.push(device);
     let rebuilt = Rack::from_saved(&saved);
@@ -3899,7 +3900,7 @@ fn a_saved_fm_algo_override_survives_resolving_the_default_voice() {
         .find(|d| matches!(d.kind(), DeviceKind::Fm))
         .unwrap();
     assert_eq!(state.state.fm_algo(), 23);
-    assert!(acid_app::fm_patches::fill_if_silent_with(&state.state, &[]));
+    assert!(acid_app::fm_banks::fill_if_silent_with(&state.state, &[]));
     assert_eq!(state.state.fm_patch().unwrap().name, "FM INIT");
     assert_eq!(
         state.state.fm_algo(),
@@ -3917,6 +3918,7 @@ fn out_of_range_fm_algo_is_clamped() {
     fm_device.fm = acid_app::persist::SavedFm {
         patch: None,
         algo: 255,
+        bank: "takka".to_string(),
     };
     saved.devices.push(fm_device);
     save(dir.path(), &saved).unwrap();
@@ -3935,15 +3937,77 @@ fn out_of_range_fm_algo_is_clamped() {
 
 #[test]
 fn an_unknown_fm_patch_name_falls_back_to_fm_init_with_a_notice() {
-    let notice = acid_app::fm_patches::missing_notice_with("MISSING VOICE", &[]).expect("notice");
+    let missing = acid_app::fm_banks::FmVoice::takka("MISSING VOICE");
+    let notice = acid_app::fm_banks::missing_notice_with(&missing, &[]).expect("notice");
     assert!(notice.contains("MISSING VOICE"));
     assert!(notice.contains("FM INIT"));
     assert_eq!(
-        acid_app::fm_patches::missing_notice_with("FM INIT", &[]),
+        acid_app::fm_banks::missing_notice_with(
+            &acid_app::fm_banks::FmVoice::takka("FM INIT"),
+            &[]
+        ),
         None
     );
     assert_eq!(
-        acid_app::fm_patches::missing_notice_with("GLASS EP", &[]),
+        acid_app::fm_banks::missing_notice_with(
+            &acid_app::fm_banks::FmVoice::takka("GLASS EP"),
+            &[]
+        ),
         None
+    );
+}
+
+#[test]
+fn a_version_28_document_gives_an_fm_device_the_takka_bank() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut rack = Rack::from_saved(&SavedState::default());
+    let index = rack.add(DeviceKind::Fm).expect("room for FM");
+    let state = Arc::clone(&rack.devices()[index].state);
+    state.set_want_fm_patch(Some(acid_app::fm_banks::FmVoice::takka("GLASS EP")));
+    assert!(acid_app::fm_banks::fill_if_silent_with(&state, &[]));
+    let mut saved = rack_to_saved(&rack);
+    let mut object = serde_json::to_value(&saved).unwrap();
+    object["version"] = serde_json::json!(28);
+    let fm = &mut object["devices"][index]["fm"];
+    fm.as_object_mut().unwrap().remove("bank");
+    saved = serde_json::from_value(object).unwrap();
+    std::fs::write(
+        dir.path().join("state.json"),
+        serde_json::to_vec(&saved).unwrap(),
+    )
+    .unwrap();
+    let opened = acid_app::persist::load_or_default(dir.path());
+    assert_eq!(opened.version, SAVE_VERSION);
+    assert_eq!(opened.devices[index].fm.bank, "takka");
+    assert_eq!(opened.devices[index].fm.patch.as_deref(), Some("GLASS EP"));
+}
+
+#[test]
+fn an_fm_bank_voice_and_algo_override_round_trip() {
+    let mut rack = Rack::from_saved(&SavedState::default());
+    let index = rack.add(DeviceKind::Fm).expect("room for FM");
+    let state = Arc::clone(&rack.devices()[index].state);
+    let voice = acid_app::fm_banks::FmVoice {
+        bank: "rom2a".to_string(),
+        name: "PICCOLO".to_string(),
+    };
+    state.set_want_fm_patch(Some(voice.clone()));
+    assert!(acid_app::fm_banks::fill_if_silent_with(&state, &[]));
+    state.set_fm_algo(23);
+    let saved = rack_to_saved(&rack);
+    assert_eq!(saved.devices[index].fm.bank, "rom2a");
+    assert_eq!(saved.devices[index].fm.patch.as_deref(), Some("PICCOLO"));
+    assert_eq!(saved.devices[index].fm.algo, 23);
+
+    let rebuilt = Rack::from_saved(&saved);
+    let rebuilt_state = &rebuilt.devices()[index].state;
+    assert_eq!(rebuilt_state.want_fm_patch(), Some(voice));
+    assert!(acid_app::fm_banks::fill_if_silent_with(rebuilt_state, &[]));
+    assert_eq!(rebuilt_state.fm_voice().unwrap().bank, "rom2a");
+    assert_eq!(rebuilt_state.fm_patch().unwrap().name, "PICCOLO");
+    assert_eq!(
+        rebuilt_state.fm_algo(),
+        23,
+        "resolving the saved bank voice keeps the saved ALGO override"
     );
 }

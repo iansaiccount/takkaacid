@@ -149,7 +149,9 @@ impl Machine {
                 }
             }
             DeviceKind::Fm => {
-                let patch = state.fm_patch().unwrap_or_else(crate::fm_patches::first);
+                let patch = state
+                    .fm_patch()
+                    .unwrap_or_else(crate::fm_patches::takka_first);
                 let mut fm = Fm::new(sample_rate, Arc::clone(&patch));
                 fm.set_pattern(pattern);
                 Machine::Fm {

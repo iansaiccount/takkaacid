@@ -264,11 +264,16 @@ history.
 **The FM machine's face.** `FM` is the fifth kind: the six tone dials (`TUNING`, `CUT OFF`, `RESONANCE`, `ENV MOD`, `DECAY`,
 `ACCENT`) and `ALGO` in the seventh cell as a digital display with up/down keys choosing one of the thirty-two algorithms (click the display or its keys, then `up`/`down` cycle them); the patch heading (`FM INIT` at
 first) sits in the first cell of the LFO row, then each LFO's five controls; the shared performance row is below. Clicking
-the heading opens the `FM PATCH` card: `IMPORT SYSEX` first, then the thirty-two original factory voices, then imported bank
-voices, with `PREV`/`NEXT` paging, a `PAGE n / m` readout and `CLOSE` at the foot; choosing a voice sends `SetFmPatch`, and `IMPORT SYSEX` opens a `.syx` file picker. There
+the heading opens the `FM PATCH` card: the bank selector (`BANK: TakkaAcid` at first) and `IMPORT SYSEX` in the title row,
+then the selected bank's voices, with `PREV`/`NEXT` paging, a `PAGE n / m` readout and `CLOSE` at the foot. The bank menu
+lists `TakkaAcid`, `Master (EU/JP)`, `Keyboard & Plucked`, `Orchestral & Percussive`, `Synth, Complex & Effects`,
+`Master (US)`, `Keyboard & Plucked (2)`, `Orchestral & Percussive (2)`, `Synth, Complex & Effects (2)`, then imported banks;
+choosing a bank keeps the card open and resets to page 1, while choosing a voice sends `SetFmPatch` with its bank, and
+`IMPORT SYSEX` opens a `.syx` file picker. There
 is no `ZONE`, sample, waveform or trim control on FM. The piano roll, mini preview, `STEP` entry, `RANDOM`, `GRID`, copy
 and paste, MIDI effects and mixer strip work as on a `POLYSAMPLER` (above). `ALGO`'s up and down keys explain themselves;
-the patch heading and card rows explain themselves as `FM PATCH` and `IMPORT SYSEX`.
+the patch heading, bank selector and card rows explain themselves as `FM PATCH`, `FM BANK` and `IMPORT SYSEX`. The eight
+factory banks are CC0 1.0 Universal data credited to Yamaha Black Boxes.
 
 **The mixer**, which `MIX` or `Tab` swaps the knobs and the step keys for: a column per machine, then the master, then the effects
 band. A strip prints its machine's **name**, its **fader** and its **meter**, **`PAN`**, the four send knobs **`TRK1`**,

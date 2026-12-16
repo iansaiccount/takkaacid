@@ -174,6 +174,7 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             'transposes the sampler'"'"'s pattern' \
             '`POLYSAMPLER`' 'the `ROLL` key' '`ROLL`' \
             '`FM`' '`FM INIT`' '`ALGO`' '`IMPORT SYSEX`' 'six-operator' 'thirty-two' \
+            'TakkaAcid' 'Master (EU/JP)' 'Keyboard & Plucked (2)' 'Yamaha Black Boxes' 'CC0' \
             '`PREV`' '`NEXT`' '`PAGE n / m`' \
             '`PANIC`' \
             'chord progression' 'Value:' 'octave well' \
