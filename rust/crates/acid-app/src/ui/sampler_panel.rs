@@ -26,6 +26,10 @@ use crate::state::{AudioStatus, SharedState};
 use super::{PanelState, knob, layout, row_perform, stepper, text, theme, tips, transport};
 
 use super::randomise::Rng;
+
+/// The `ZONE` selector's stable interaction/focus id.
+pub const ZONE_SELECTOR_ID: &str = "sampler-zone";
+
 /// One control of one LFO, in the order the row draws them.
 ///
 /// A catalogue, with its order derived and every `match` over it written out: a sixth control would fail to compile in the two
@@ -1022,7 +1026,7 @@ fn draw_zone(
         p,
         stepper::Selector {
             cell,
-            id: "sampler-zone",
+            id: ZONE_SELECTOR_ID,
             caption: "ZONE",
             text: &text,
             control: tips::Control::SamplerZone,
@@ -1030,8 +1034,7 @@ fn draw_zone(
         || zone_value_text(shared),
     );
     if let Some(delta) = delta {
-        let next =
-            (before as i32 + i32::from(delta)).clamp(0, count.saturating_sub(1) as i32) as usize;
+        let next = stepper::stepped(before, delta, count);
         shared.set_zone(next as u8);
         if next != before {
             state.dirty = true;

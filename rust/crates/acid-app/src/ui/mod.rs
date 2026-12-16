@@ -395,6 +395,19 @@ impl Default for PanelState {
     }
 }
 
+/// The selector id a face owns for keyboard stepping, if it has one.
+///
+/// One answer for `main`'s key routing, so a new face cannot teach the binary a selector id the widget does not use.
+pub fn selector_id(kind: crate::device::DeviceKind) -> Option<&'static str> {
+    match kind {
+        crate::device::DeviceKind::Fm => Some(fm_panel::ALGO_SELECTOR_ID),
+        crate::device::DeviceKind::Sampler | crate::device::DeviceKind::PolySampler => {
+            Some(sampler_panel::ZONE_SELECTOR_ID)
+        }
+        crate::device::DeviceKind::Acid | crate::device::DeviceKind::Drums => None,
+    }
+}
+
 impl PanelState {
     /// How long a notice stays on the status line before the MIDI status comes back.
     pub const NOTICE_FOR: std::time::Duration = std::time::Duration::from_secs(4);
@@ -1757,4 +1770,29 @@ fn pattern_text(shared: &SharedState, slot: &str) -> String {
         pattern: *shared.pattern(),
         from: Some(slot.to_string()),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_selector_face_owns_one_id() {
+        assert_eq!(
+            selector_id(crate::device::DeviceKind::Fm),
+            Some(fm_panel::ALGO_SELECTOR_ID)
+        );
+        for kind in [
+            crate::device::DeviceKind::Sampler,
+            crate::device::DeviceKind::PolySampler,
+        ] {
+            assert_eq!(selector_id(kind), Some(sampler_panel::ZONE_SELECTOR_ID));
+        }
+        for kind in [
+            crate::device::DeviceKind::Acid,
+            crate::device::DeviceKind::Drums,
+        ] {
+            assert_eq!(selector_id(kind), None);
+        }
+    }
 }

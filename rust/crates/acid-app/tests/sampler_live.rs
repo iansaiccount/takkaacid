@@ -17,7 +17,7 @@ use acid_core::lfo::{Dest, Setting, Shape};
 use acid_core::pattern::{Pattern, Step};
 use acid_core::pitch::Pitch;
 use acid_core::sampler::{Loop, Region};
-use eframe::egui::{Context, Event, Modifiers, Pos2, vec2};
+use eframe::egui::{Context, Event, Key, Modifiers, Pos2, vec2};
 
 mod common;
 use common::*;
@@ -3533,16 +3533,20 @@ fn the_step_length_tail_paints_across_the_keys_it_covers() {
     );
 }
 
-#[test]
-fn the_zone_up_and_down_keys_step_and_clamp() {
-    let (mut panel, shared) = a_sampler();
+fn a_two_zone_sampler() -> (PanelState, Arc<SharedState>, Context) {
+    let (panel, shared) = a_sampler();
     let zone = a_tone_zone(220.0, 0, 127, 1.0);
     shared.set_patch(Arc::new(acid_core::sampler::Patch {
         name: "TWO ZONES".to_string(),
         zones: vec![zone.clone(), zone],
         launch: acid_core::sampler::Tone::LAUNCH,
     }));
-    let ctx = Context::default();
+    (panel, shared, Context::default())
+}
+
+#[test]
+fn the_zone_up_and_down_keys_step_and_wrap() {
+    let (mut panel, shared, ctx) = a_two_zone_sampler();
     run(&ctx, &mut panel, &shared);
     let keys =
         acid_app::ui::stepper::layout(sampler_panel::zone_cell(&layout(screen())), scale(screen()));
@@ -3550,11 +3554,11 @@ fn the_zone_up_and_down_keys_step_and_clamp() {
     click(&ctx, &mut panel, &shared, keys.up.center());
     assert_eq!(shared.zone(), 1, "ZONE up steps to the next zone");
     click(&ctx, &mut panel, &shared, keys.up.center());
-    assert_eq!(shared.zone(), 1, "ZONE clamps at the last zone");
+    assert_eq!(shared.zone(), 0, "ZONE up at the last zone wraps to 01");
+    click(&ctx, &mut panel, &shared, keys.down.center());
+    assert_eq!(shared.zone(), 1, "ZONE down at 01 wraps to the last zone");
     click(&ctx, &mut panel, &shared, keys.down.center());
     assert_eq!(shared.zone(), 0, "ZONE down steps back");
-    click(&ctx, &mut panel, &shared, keys.down.center());
-    assert_eq!(shared.zone(), 0, "ZONE clamps at the first zone");
 
     let solo = a_tone_zone(220.0, 0, 127, 1.0);
     shared.set_patch(Arc::new(acid_core::sampler::Patch {
@@ -3566,5 +3570,46 @@ fn the_zone_up_and_down_keys_step_and_clamp() {
     click(&ctx, &mut panel, &shared, keys.up.center());
     assert_eq!(shared.zone(), 0, "a one-zone patch stays at 01");
     click(&ctx, &mut panel, &shared, keys.down.center());
-    assert_eq!(shared.zone(), 0, "a one-zone patch clamps at 01");
+    assert_eq!(shared.zone(), 0, "a one-zone patch stays at 01");
+    click(&ctx, &mut panel, &shared, keys.display.center());
+    tap_key(&ctx, &mut panel, &shared, Key::ArrowUp);
+    tap_key(&ctx, &mut panel, &shared, Key::ArrowDown);
+    assert_eq!(shared.zone(), 0, "a one-zone patch cycles nowhere");
+}
+
+#[test]
+fn the_zone_selector_cycles_with_arrow_keys_when_selected() {
+    let (mut panel, shared, ctx) = a_two_zone_sampler();
+    run(&ctx, &mut panel, &shared);
+    let keys =
+        acid_app::ui::stepper::layout(sampler_panel::zone_cell(&layout(screen())), scale(screen()));
+    tap_key(&ctx, &mut panel, &shared, Key::ArrowUp);
+    assert_eq!(
+        shared.zone(),
+        0,
+        "arrow keys leave the selector alone until it is selected"
+    );
+
+    click(&ctx, &mut panel, &shared, keys.display.center());
+    tap_key(&ctx, &mut panel, &shared, Key::ArrowUp);
+    assert_eq!(shared.zone(), 1);
+    tap_key(&ctx, &mut panel, &shared, Key::ArrowUp);
+    assert_eq!(shared.zone(), 0, "up at the last zone wraps to 01");
+    tap_key(&ctx, &mut panel, &shared, Key::ArrowDown);
+    assert_eq!(shared.zone(), 1, "down at 01 wraps to the last zone");
+    tap_key(&ctx, &mut panel, &shared, Key::ArrowDown);
+    assert_eq!(shared.zone(), 0);
+
+    click(&ctx, &mut panel, &shared, keys.down.center());
+    assert_eq!(
+        shared.zone(),
+        1,
+        "clicking an arrow still steps and selects"
+    );
+    tap_key(&ctx, &mut panel, &shared, Key::ArrowDown);
+    assert_eq!(
+        shared.zone(),
+        0,
+        "the arrow key selection also drives the keyboard"
+    );
 }

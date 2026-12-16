@@ -51,10 +51,10 @@ Six of the seventh-cell band are the 303's own dials, and the seventh is the dig
 | `ACCENT` | how much an accented step shouts |
 | `ZONE` | which of the patch's zones sounds for a key that reaches none of them |
 
-`ZONE` displays the current zone number (`01`, `02`, …) and steps one zone per click of its up or down key, clamping at the
-ends. A two-zone patch therefore steps between `01` and `02`, and a one-zone patch stays at `01`. Every factory patch covers
-the whole keyboard, so on the sixteen there is no key it has to answer and it is a readout; it is saved with the device, and it
-is the selector a zone map with a hole in it leans on.
+`ZONE` displays the current zone number (`01`, `02`, …) and steps one zone per click of its up or down key, wrapping at the ends: down on `01` goes to the last zone, and up on the last zone returns to `01`. A two-zone patch therefore cycles between
+`01` and `02`, and a one-zone patch stays at `01`. Click the well or either key to select the selector, then the keyboard's
+`up` and `down` arrows do the same. Every factory patch covers the whole keyboard, so on the sixteen there is no key it has to
+answer and it is a readout; it is saved with the device, and it is the selector a zone map with a hole in it leans on.
 
 There is no waveform switch on this face: the machine has no oscillator to shape, only the recording.
 

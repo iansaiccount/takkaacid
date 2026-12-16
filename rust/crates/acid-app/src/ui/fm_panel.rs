@@ -20,6 +20,9 @@ use super::{PanelState, knob, layout, row_perform, stepper, text, theme, tips, t
 /// Number of DX7 algorithms the `ALGO` selector chooses.
 pub const ALGO_COUNT: u8 = 32;
 
+/// The `ALGO` selector's stable interaction/focus id.
+pub const ALGO_SELECTOR_ID: &str = "fm-algo";
+
 /// The `ALGO` selector's cell: the seventh knob cell, where the acid keeps its `ACCENT`.
 pub fn algo_cell(l: &layout::PanelLayout) -> Rect {
     l.knobs.cells[Knob::ALL.len() - 1]
@@ -228,7 +231,7 @@ fn draw_algo(
         p,
         stepper::Selector {
             cell,
-            id: "fm-algo",
+            id: ALGO_SELECTOR_ID,
             caption: "ALGO",
             text: &text,
             control: tips::Control::FmAlgo,
@@ -242,9 +245,7 @@ fn draw_algo(
         },
     );
     if let Some(delta) = delta {
-        let next = i16::from(before)
-            .saturating_add(i16::from(delta))
-            .clamp(0, i16::from(ALGO_COUNT - 1)) as u8;
+        let next = stepper::stepped(usize::from(before), delta, usize::from(ALGO_COUNT)) as u8;
         shared.set_fm_algo(next);
         if next != before {
             state.dirty = true;

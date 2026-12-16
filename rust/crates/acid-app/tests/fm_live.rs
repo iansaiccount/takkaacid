@@ -83,14 +83,105 @@ fn the_six_fm_dials_and_algo_write_their_atomics() {
     assert_eq!(shared.fm_algo(), 1, "ALGO up key steps one algorithm");
     click(&ctx, &mut panel, &shared, keys.down.center());
     assert_eq!(shared.fm_algo(), 0, "ALGO down key steps back");
-    for _ in 0..40 {
-        click(&ctx, &mut panel, &shared, keys.up.center());
-    }
-    assert_eq!(shared.fm_algo(), 31, "ALGO clamps at 32");
-    for _ in 0..40 {
-        click(&ctx, &mut panel, &shared, keys.down.center());
-    }
-    assert_eq!(shared.fm_algo(), 0, "ALGO clamps at 1");
+    click(&ctx, &mut panel, &shared, keys.down.center());
+    assert_eq!(shared.fm_algo(), 31, "ALGO down at 01 wraps to 32");
+    click(&ctx, &mut panel, &shared, keys.up.center());
+    assert_eq!(shared.fm_algo(), 0, "ALGO up at 32 wraps to 01");
+}
+
+#[test]
+fn the_algo_selector_cycles_with_arrow_keys_when_selected() {
+    let (mut panel, shared) = an_fm();
+    let ctx = Context::default();
+    run_on(&ctx, &mut panel, &shared, vec![]);
+    let cell = fm_panel::algo_cell(&layout(screen()));
+    let keys = acid_app::ui::stepper::layout(cell, scale(screen()));
+
+    tap_key(&ctx, &mut panel, &shared, Key::ArrowUp);
+    assert_eq!(
+        shared.fm_algo(),
+        0,
+        "arrow keys leave the selector alone until it is selected"
+    );
+
+    click(&ctx, &mut panel, &shared, keys.display.center());
+    tap_key(&ctx, &mut panel, &shared, Key::ArrowDown);
+    assert_eq!(shared.fm_algo(), 31, "down at 01 wraps to 32");
+    tap_key(&ctx, &mut panel, &shared, Key::ArrowUp);
+    assert_eq!(shared.fm_algo(), 0, "up at 32 wraps to 01");
+    tap_key(&ctx, &mut panel, &shared, Key::ArrowUp);
+    assert_eq!(shared.fm_algo(), 1, "up steps to 02");
+
+    click(&ctx, &mut panel, &shared, keys.down.center());
+    assert_eq!(
+        shared.fm_algo(),
+        0,
+        "clicking an arrow still steps and selects"
+    );
+    tap_key(&ctx, &mut panel, &shared, Key::ArrowDown);
+    assert_eq!(
+        shared.fm_algo(),
+        31,
+        "the arrow key selection also drives the keyboard"
+    );
+
+    run_on(
+        &ctx,
+        &mut panel,
+        &shared,
+        vec![key_press(
+            Key::ArrowUp,
+            Modifiers {
+                shift: true,
+                ..Modifiers::default()
+            },
+        )],
+    );
+    assert_eq!(
+        shared.fm_algo(),
+        31,
+        "shift+up stays the tempo shortcut, not the selector (tests/keys pins the tempo dispatch)"
+    );
+    run_on(
+        &ctx,
+        &mut panel,
+        &shared,
+        vec![key_release(
+            Key::ArrowUp,
+            Modifiers {
+                shift: true,
+                ..Modifiers::default()
+            },
+        )],
+    );
+
+    panel.help_visible = true;
+    run_on(&ctx, &mut panel, &shared, vec![]);
+    tap_key(&ctx, &mut panel, &shared, Key::ArrowUp);
+    assert_eq!(
+        shared.fm_algo(),
+        31,
+        "a card blocks the selector's arrow keys"
+    );
+    panel.help_visible = false;
+
+    let focus = acid_app::ui::stepper::focus_id(fm_panel::ALGO_SELECTOR_ID);
+    click(
+        &ctx,
+        &mut panel,
+        &shared,
+        layout(screen()).knobs.cells[0].center(),
+    );
+    assert!(
+        !ctx.memory(|memory| memory.has_focus(focus)),
+        "clicking another control releases the selector"
+    );
+    tap_key(&ctx, &mut panel, &shared, Key::ArrowDown);
+    assert_eq!(
+        shared.fm_algo(),
+        31,
+        "the arrow key is no longer the selector's after it loses focus"
+    );
 }
 
 #[test]

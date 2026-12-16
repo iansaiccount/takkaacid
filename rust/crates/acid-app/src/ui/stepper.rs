@@ -57,9 +57,23 @@ pub fn layout(cell: Rect, s: f32) -> Layout {
         display,
     }
 }
+/// The stable egui focus id for a selector's well; its two arrow keys request this same id.
+pub fn focus_id(id: &str) -> egui::Id {
+    egui::Id::unique(("stepper-focus", id))
+}
+
 /// The one-based two-digit text a selector well shows for a zero-based choice index.
 pub fn number_text(index: usize) -> String {
     format!("{:02}", index + 1)
+}
+
+/// One step around a selector with `count` choices, wrapping in both directions.
+pub fn stepped(index: usize, delta: i8, count: usize) -> usize {
+    if count == 0 {
+        0
+    } else {
+        (index as isize + isize::from(delta)).rem_euclid(count as isize) as usize
+    }
 }
 
 /// The caller-supplied identity and content of one selector.
@@ -88,6 +102,8 @@ pub fn draw(
         text,
         control,
     } = selector;
+    let focus = focus_id(id);
+    let focused = ui.memory(|memory| memory.has_focus(focus));
     let shown = state.help().then(&value);
     let hover = |response: &egui::Response| {
         tips::hover_value(response, state.help(), control, || {
@@ -96,6 +112,9 @@ pub fn draw(
     };
     let painter = ui.painter();
     display::paint_display(painter, l.display, text, s, p);
+    if focused {
+        theme::key_ring(painter, l.display, s, false, p);
+    }
     painter.text(
         l.caption.center(),
         egui::Align2::CENTER_CENTER,
@@ -104,9 +123,10 @@ pub fn draw(
         p.silkscreen,
     );
     let mut answered = None;
+    let mut selected = false;
     for (which, rect, up) in [(1i8, l.up, true), (-1i8, l.down, false)] {
         let key_id = format!("{id}-{}", if up { "up" } else { "down" });
-        let response = ui.interact(rect, ui.scope_id().with(key_id), egui::Sense::click());
+        let response = ui.interact(rect, ui.scope_id().with(key_id), egui::Sense::CLICK);
         let scale = super::transport::key_scale(rect);
         theme::key_face(painter, rect, scale, false, p);
         paint_arrow(painter, rect, up, p.silkscreen);
@@ -115,13 +135,94 @@ pub fn draw(
             ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
         }
         hover(&response);
+        if response.is_pointer_button_down_on()
+            || (response.hovered() && ui.input(|input| input.pointer.any_pressed()))
+        {
+            selected = true;
+        }
         if response.clicked() {
             answered = Some(which);
+            selected = true;
         }
     }
-    let display_response = ui.interact(l.display, ui.scope_id().with(id), egui::Sense::hover());
+    let display_response = ui.interact(l.display, focus, egui::Sense::click());
     hover(&display_response);
+    if display_response.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    if display_response.is_pointer_button_down_on()
+        || display_response.clicked()
+        || (display_response.hovered() && ui.input(|input| input.pointer.any_pressed()))
+    {
+        selected = true;
+    }
+    if selected {
+        ui.memory_mut(|memory| {
+            if !memory.has_focus(focus) {
+                memory.request_focus(focus);
+            }
+        });
+    }
+    if ui.memory(|memory| memory.has_focus(focus)) {
+        ui.memory_mut(|memory| {
+            memory.set_focus_lock_filter(
+                focus,
+                egui::EventFilter {
+                    vertical_arrows: true,
+                    ..Default::default()
+                },
+            );
+        });
+    }
+    if ui.memory(|memory| memory.has_focus(focus)) && !state.a_card_is_up() && answered.is_none() {
+        let (delta, consumed) = take_arrows(ui);
+        if consumed {
+            // An arrow that arrived on the frame focus was gained may already have set egui's focus direction; keep it
+            // on the selector instead of letting end-pass walk to a neighbour.
+            ui.memory_mut(|memory| memory.move_focus(egui::FocusDirection::None));
+        }
+        if delta != 0 {
+            answered = Some(delta);
+        }
+    }
     answered
+}
+
+/// Consume this frame's unmodified up/down arrow presses, returning their net delta and whether any was taken.
+fn take_arrows(ui: &mut Ui) -> (i8, bool) {
+    let mut delta = 0i32;
+    let mut consumed = false;
+    ui.input_mut(|input| {
+        input.events.retain(|event| {
+            if let egui::Event::Key {
+                key,
+                pressed: true,
+                modifiers,
+                ..
+            } = event
+                && modifiers.is_none()
+            {
+                match key {
+                    egui::Key::ArrowUp => {
+                        delta += 1;
+                        consumed = true;
+                        return false;
+                    }
+                    egui::Key::ArrowDown => {
+                        delta -= 1;
+                        consumed = true;
+                        return false;
+                    }
+                    _ => {}
+                }
+            }
+            true
+        });
+    });
+    (
+        delta.clamp(i32::from(i8::MIN), i32::from(i8::MAX)) as i8,
+        consumed,
+    )
 }
 
 /// A small shape-drawn arrow, pointing up or down inside a key.
@@ -153,5 +254,15 @@ mod tests {
         assert_eq!(number_text(0), "01");
         assert_eq!(number_text(1), "02");
         assert_eq!(number_text(31), "32");
+    }
+
+    #[test]
+    fn stepping_wraps_at_both_ends() {
+        assert_eq!(stepped(0, -1, 32), 31);
+        assert_eq!(stepped(31, 1, 32), 0);
+        assert_eq!(stepped(0, 1, 2), 1);
+        assert_eq!(stepped(1, 1, 2), 0);
+        assert_eq!(stepped(0, -1, 1), 0);
+        assert_eq!(stepped(0, 1, 0), 0);
     }
 }

@@ -360,8 +360,27 @@ impl TakkaApp {
         // from the frame depends on which face is showing.
         let kind = self.panel.showing_kind();
         let roll = self.panel.roll && kind.has_roll();
+        let selector_focused = match kind {
+            device::DeviceKind::Fm => ctx.memory(|memory| {
+                memory.has_focus(panel_ui::stepper::focus_id(
+                    panel_ui::fm_panel::ALGO_SELECTOR_ID,
+                ))
+            }),
+            device::DeviceKind::Sampler | device::DeviceKind::PolySampler => ctx.memory(|memory| {
+                memory.has_focus(panel_ui::stepper::focus_id(
+                    panel_ui::sampler_panel::ZONE_SELECTOR_ID,
+                ))
+            }),
+            device::DeviceKind::Acid | device::DeviceKind::Drums => false,
+        } && !self.panel.a_card_is_up();
         let presses = ctx.input_mut(|input| {
-            panel_ui::dispatch::take_presses(&mut input.events, kind, roll, typing)
+            panel_ui::dispatch::take_presses(
+                &mut input.events,
+                kind,
+                roll,
+                typing,
+                selector_focused,
+            )
         });
         let pattern_before = self.rack.bank().current();
         for press in presses {
