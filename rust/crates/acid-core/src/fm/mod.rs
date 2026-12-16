@@ -7,6 +7,7 @@
 pub mod core;
 pub mod env;
 pub mod lfo;
+pub mod machine;
 pub mod pitchenv;
 pub mod sysex;
 pub mod tables;
@@ -15,6 +16,7 @@ pub mod voice;
 pub use core::{ALGORITHMS, FmCtrl, FmNote, FmVoiceCore, algorithm_flags};
 pub use env::FmEnvelope;
 pub use lfo::FmLfo;
+pub use machine::{Fm, FmMachine};
 pub use pitchenv::FmPitchEnvelope;
 pub use sysex::SysexError;
 pub use voice::{FmPatch, Operator, PackedVoice};

@@ -266,7 +266,7 @@ MSFA-derived).
   `start`, `start_at`, `start_later`, `stop`, `pause`, `resume`, `set_reverse`, `bar_line`, `position`, `set_transpose`,
   `note_on/off`, `midi_note_on/off`, `set_midi_fx`, `set_patch`, `set_params`, `sounding`, `is_held`, `held`, `pan`,
   `render`).
-- [ ] **Step 1: Write failing machine tests**:
+- [x] **Step 1: Write failing machine tests**:
   - `fm_voices_allocate_steal_and_release_by_owner_without_clicks` (keyboard vs sequence tokens, overlapping notes,
     stealing fade, release only its own note, silence when idle).
   - `fm_release_tail_is_governed_by_dx7_envelopes_not_a_vca_envelope` (note remains active after key-up while DX7
@@ -277,12 +277,12 @@ MSFA-derived).
     arp chain on FM; stop/pause flush; transpose/reverse).
   - `fm_render_is_block_size_independent_and_free_of_nan_or_clipping`.
   - `fm_machine_allocates_nothing_while_rendering_and_handling_events` (unit-level fixed buffers; app-level test follows).
-- [ ] **Step 2: Run** `cargo test -p acid-core --test fm_machine` -> FAIL (types missing).
-- [ ] **Step 3: Implement** `FmMachine`/`Fm`, shared tone stage, ownership/stealing, DC/limiter and trait implementation.
-- [ ] **Step 4: Re-run** `fm_machine` plus full `acid-core` suite and sampler/poly bit-exact tests -> PASS.
-- [ ] **Step 5: Benchmark voice headroom** — run an ad-hoc release-mode render of 8 and 16 voices at 48 kHz, record the
+- [x] **Step 2: Run** `cargo test -p acid-core --test fm_machine` -> FAIL (types missing).
+- [x] **Step 3: Implement** `FmMachine`/`Fm`, shared tone stage, ownership/stealing, DC/limiter and trait implementation.
+- [x] **Step 4: Re-run** `fm_machine` plus full `acid-core` suite and sampler/poly bit-exact tests -> PASS.
+- [x] **Step 5: Benchmark voice headroom** — run an ad-hoc release-mode render of 8 and 16 voices at 48 kHz, record the
   realtime factor in `## Progress`, and raise the fixed voice count to 16 only if the measured margin is comfortable.
-- [ ] **Step 6: Commit** — `feat(core): add the polyphonic FM machine`.
+- [x] **Step 6: Commit** — `feat(core): add the polyphonic FM machine`.
 
 ### Task 5: Self-authored factory bank and FM patch library
 
@@ -577,3 +577,16 @@ MSFA-derived).
   - Ruling: the seam lives in `sampler.rs` rather than a new module to avoid moving existing player code; small helper
     structs are `pub(crate)` for `fm::machine` to reuse — cost if wrong: the FM engine imports sampler-defined types, so
     a later extraction should move them together.
+
+- **Task 4: complete** — added `fm/machine.rs` (`FmVoice`, `FmMachine`, `Fm` performer) with 8 fixed voices, sampler-style
+  key/sequence ownership, stealing click-offset smoothing, DX7-envelope lifetimes, post-FM shared tone stage (filter,
+  env-mod, decay, accent, tuning), two rack LFOs, DC blocker/soft clamp, and the `PolySurface` implementation; added
+  `tests/fm_machine.rs` (5 tests) and `tests/fm_no_alloc.rs` (zero-allocation render/events). Benchmark (release, 48 kHz):
+  8 voices 5 s in 0.157 s (realtime ×31.8); 16 voices 10 s in 0.270 s (×37.0) — kept 8 voices per phase-1 scope.
+  Commit: `feat(core): add the polyphonic FM machine`.
+  - Ruling: `FmMachine::new(sample_rate, patch)` takes the sample rate and ADSR/tone launch patch like `SamplerMachine`
+    (the plan shorthand `new()` omitted those unavoidable inputs) — cost if wrong: callers pass them explicitly.
+  - Ruling: rack LFO PITCH is applied per 64-sample control block as cents through the note's pitch offset, rather than
+    per sample as the sampler's oscillator multiplier — cost if wrong: fast pitch LFOs are block-quantized on FM.
+  - Ruling: stealing smooths the discontinuity with a 4 ms exponential offset from the stolen voice's last output; the
+    old voice's filter state is not crossfaded — cost if wrong: a very loud steal can still have a short thump.

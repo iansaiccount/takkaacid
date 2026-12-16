@@ -605,7 +605,7 @@ impl FmNote {
     pub fn init(&mut self, patch: &FmPatch, midi: u8, velocity: u8, cents: i32, sample_rate: u32) {
         let notelogfreq = 50_857_777i32
             .wrapping_add(((midi as i32) << 24) / 12)
-            .wrapping_add((cents * (1 << 24)) / 1200);
+            .wrapping_add(((i64::from(cents) * (1 << 24)) / 1200) as i32);
         self.fixed_ops = 0;
         self.freq_valid = 0;
         self.freq_pitch = [0, 0];

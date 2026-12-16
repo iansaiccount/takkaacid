@@ -324,7 +324,7 @@ pub trait PolySurface {
 /// Why a voice sounds: the keyboard/MIDI key set, or a sequence note's token. Ownership decides what a release may
 /// close; it does not protect a voice from being stolen when the pool is full.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
-enum Owner {
+pub(crate) enum Owner {
     Key,
     Seq(NoteId),
 }
