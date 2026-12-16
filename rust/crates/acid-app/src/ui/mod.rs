@@ -1010,7 +1010,7 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
     // The knob returns with the machine face: while the mixer is up the selected strip's fader *is* this level, and two live
     // views of one number on one screen is exactly the confusion this round exists to remove.
     if !state.mixer {
-        knob::knob(
+        let response = knob::knob(
             &mut volume_ui,
             // A name, not `Knob::ALL.len()`: an eighth tone knob would take slot 7 and collide with VOLUME's drag id, which
             // `AGENTS.md` counts as behaviour.
@@ -1020,6 +1020,10 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
             volume_rect.width(),
             p,
         );
+        let shown = state.volume;
+        tips::hover_value(&response, state.help(), tips::Control::Volume, || {
+            format!("{:.0}%", shown.clamp(0.0, 1.0) * 100.0)
+        });
     }
     // The knob's learn ring and its learn target go with the knob: a control the console does not draw cannot be picked, and a
     // highlight on a rect nothing is painted in is a ring around bare face.

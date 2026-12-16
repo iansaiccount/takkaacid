@@ -300,7 +300,7 @@ pub fn perform_rows(area: Rect) -> PerformRows {
 /// equal cells across the whole row would put a play control next to a dice dial and make the row read as one run, so
 /// each group is a tight cluster — a knob's width plus its caption — and the space left over *is* the gap.
 pub fn perform_cells(area: Rect) -> Vec<Rect> {
-    // A cell wide enough for a knob and its caption, but never so wide that six of them plus the space between the two
+    // A cell wide enough for a knob and its caption, but never so wide that all of them plus the space between the two
     // clusters would not fit side by side.
     let roomy = area.height() * PERFORM_CELL_WIDTH;
     let squeeze = (area.width() - theme::GAP * (PERFORM_COUNT as f32 + 2.0)) / PERFORM_COUNT as f32;
@@ -446,7 +446,7 @@ mod tests {
             "cells in a cluster should be one gap apart: {inside}"
         );
         assert!(
-            split > l.perform.area.width() / 3.0,
+            split > l.perform.area.width() / 4.0 && split > inside * 4.0,
             "the clusters should be far apart: {split} of {}",
             l.perform.area.width()
         );

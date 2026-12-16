@@ -93,6 +93,7 @@ catalogue! {
     Step => Tip { title: "STEP", what: "Key down writes the selected step, key up walks to the next one.", shortcut: None },
     Roll => Tip { title: "ROLL", what: "Opens the piano roll: click an empty cell to add a note, drag a note to move it, drag its right edge to resize it, double-click to delete it, Shift+click to accent it, and the wheel scrolls the pitches.", shortcut: None },
     Mix => Tip { title: "MIX", what: "Swaps the knobs, the performance row and the step keys for the console: four strips and a master.", shortcut: None },
+    Volume => Tip { title: "VOLUME", what: "The machine's own output level, before the strip fader and the master ceiling. Drag or wheel to set it.", shortcut: None },
     MixFader => Tip { title: "MIX FADER", what: "The machine's own VOLUME, seen from the console: drag up for louder, down for quieter.", shortcut: None },
     MixMute => Tip { title: "MIX MUTE", what: "Silences this strip. A muted strip stops feeding its slots; the tail already in the room keeps ringing.", shortcut: None },
     /// The mixer's own controls: one entry per section — the four sends, the tap they are taken at, the two slots and the heading
@@ -130,8 +131,8 @@ catalogue! {
     OctaveDown => Tip { title: "OCT -", what: "Moves the whole pattern an octave down. Notes below the range play as rests.", shortcut: None },
     OctaveUp => Tip { title: "OCT +", what: "Moves the whole pattern an octave up. Notes above the range play as rests.", shortcut: None },
     Shuffle => Tip { title: "SHUFFLE", what: "Pushes every second step late as the knob comes up. LEARN can give it a controller.", shortcut: None },
-    Randomise => Tip { title: "RANDOM", what: "Rerolls the whole pattern: which steps sound, and what they play. Accents and slides stay.", shortcut: None },
-    Density => Tip { title: "DENSITY", what: "How full RANDOM makes a pattern: a handful of steps at the left, nearly all of them at the right.", shortcut: None },
+    Randomise => Tip { title: "RANDOM", what: "Rerolls the pattern: a line on the 303 and sampler, a chord progression on a PolySampler or FM machine. Accents and slides stay.", shortcut: None },
+    Density => Tip { title: "DENSITY", what: "How full RANDOM makes a pattern: sparse at the left, dense at the right. On a roll face it chooses between two, four or eight chords across the bar.", shortcut: None },
     Scale => Tip { title: "SCALE", what: "Which notes RANDOM may use, rooted on C. Turning it never changes the pattern in front of you.", shortcut: None },
     /// The BPM readout.
     Tempo => Tip { title: "TEMPO", what: "How fast the sequencer runs, in BPM. Click it while LEARN is picking to teach a controller.", shortcut: Some("shift+up / down arrow: one BPM faster or slower") },
@@ -347,6 +348,37 @@ pub fn hover_with(response: &Response, wants_help: bool, control: Control, detai
     if let Some(text) = text_with(wants_help, control, detail) {
         response.clone().on_hover_text(text);
     }
+}
+
+/// Attach a knob's help with its current value on a `Value: …` line. Nothing is formatted when help is off.
+pub fn hover_value(
+    response: &Response,
+    wants_help: bool,
+    control: Control,
+    value: impl FnOnce() -> String,
+) {
+    hover_with_value(response, wants_help, control, None, value);
+}
+
+/// The same, after a surface-specific detail line: the detail stays first and the value follows it.
+pub fn hover_with_value(
+    response: &Response,
+    wants_help: bool,
+    control: Control,
+    detail: Option<&str>,
+    value: impl FnOnce() -> String,
+) {
+    if !wants_help {
+        return;
+    }
+    let line = format!("Value: {}", value());
+    let combined = match detail.filter(|line| !line.is_empty()) {
+        Some(detail) => format!("{detail}\n{line}"),
+        None => line,
+    };
+    response
+        .clone()
+        .on_hover_text(control.tip().text_with(Some(&combined)));
 }
 
 #[cfg(test)]

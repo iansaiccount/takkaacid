@@ -220,3 +220,32 @@ fn randomise_obeys_the_density_and_scale() {
         "the roll strayed outside the chosen scale"
     );
 }
+
+#[test]
+fn the_octave_readout_sits_between_the_keys_and_follows_the_pattern() {
+    let ctx = Context::default();
+    let shared = lit_shared();
+    let mut panel = PanelState::default();
+    let area = layout(screen()).perform.area;
+    let down = perform::cell(area, perform::Perform::OctaveDown);
+    let readout = perform::cell(area, perform::Perform::OctaveReadout);
+    let up = perform::cell(area, perform::Perform::OctaveUp);
+    assert!(down.right() <= readout.left() && readout.right() <= up.left());
+
+    let output = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    let text = painted_text(&output);
+    assert!(
+        text.iter().any(|line| line == "+1"),
+        "readout shows +1: {text:?}"
+    );
+
+    click(&ctx, &mut panel, &shared, up.center());
+    let output = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    assert!(painted_text(&output).iter().any(|line| line == "+2"));
+
+    // The well is not a key: clicking it changes nothing.
+    let before = *shared.pattern();
+    click(&ctx, &mut panel, &shared, readout.center());
+    assert_eq!(*shared.pattern(), before);
+    assert_eq!(perform::octave_value(&Pattern::empty(), false), None);
+}

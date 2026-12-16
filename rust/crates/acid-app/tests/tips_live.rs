@@ -141,3 +141,157 @@ fn the_midi_effect_row_answers_the_pointer() {
         "and the kind's own sentence: {seen:?}"
     );
 }
+
+/// Every knob's tooltip carries its current value, and moving the control changes the line.
+#[test]
+fn knob_tooltips_show_their_current_value() {
+    use acid_app::device::{DeviceKind, Scheme};
+    use acid_app::knobs::Knob;
+    use acid_app::ui::fm_panel;
+    use acid_app::ui::layout::layout;
+    use acid_app::ui::perform;
+    use acid_app::ui::sampler_panel;
+    use acid_app::ui::strip::StripCell;
+
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = PanelState::default();
+    let l = layout(screen());
+
+    // VOLUME.
+    let seen = hover(
+        &ctx,
+        &mut panel,
+        &shared,
+        screen(),
+        acid_app::ui::panel::volume_knob_rect(l.top).center(),
+    );
+    assert!(
+        seen.iter().any(|line| line.contains("VOLUME")),
+        "VOLUME has help: {seen:?}"
+    );
+    assert!(
+        seen.iter()
+            .any(|line| line.contains("Value:") && line.contains('%')),
+        "VOLUME shows its percentage: {seen:?}"
+    );
+
+    // A tone knob: CUT OFF in Hz, and the line moves with the value.
+    let cutoff = l.knobs.cells[Knob::Cutoff.index()].center();
+    let before = hover(&ctx, &mut panel, &shared, screen(), cutoff);
+    assert!(
+        before
+            .iter()
+            .any(|line| line.contains("Value:") && line.contains("Hz")),
+        "CUT OFF shows its frequency: {before:?}"
+    );
+    shared.cutoff.set(0.9);
+    let after = hover(&ctx, &mut panel, &shared, screen(), cutoff);
+    assert_ne!(before, after, "moving CUT OFF changes its tooltip value");
+
+    // SHUFFLE and DENSITY.
+    let shuffle = perform::cell(l.perform.area, perform::Perform::Shuffle).center();
+    shared.swing.set(0.5);
+    let seen = hover(&ctx, &mut panel, &shared, screen(), shuffle);
+    assert!(
+        seen.iter().any(|line| line.contains("Value: 50%")),
+        "SHUFFLE shows its percentage: {seen:?}"
+    );
+    panel.density = 0.75;
+    let density = perform::cell(l.perform.area, perform::Perform::Density).center();
+    let seen = hover(&ctx, &mut panel, &shared, screen(), density);
+    assert!(
+        seen.iter().any(|line| line.contains("Value: 75%")),
+        "DENSITY shows its percentage: {seen:?}"
+    );
+
+    // FM ALGO and the sampler ZONE need their own device on the panel.
+    let fm_shared = SharedState::for_kind(DeviceKind::Fm);
+    let mut fm_panel_state = PanelState {
+        strip: Default::default(),
+        ..PanelState::default()
+    };
+    fm_panel_state.strip.cells = vec![StripCell {
+        name: "FM 1".into(),
+        kind: DeviceKind::Fm,
+        number: 1,
+        scheme: Scheme::Black,
+        running: false,
+        muted: false,
+    }];
+    let seen = hover(
+        &ctx,
+        &mut fm_panel_state,
+        &fm_shared,
+        screen(),
+        fm_panel::algo_cell(&l).center(),
+    );
+    assert!(
+        seen.iter()
+            .any(|line| line.contains("Value: Algorithm 1 of 32")),
+        "ALGO shows its algorithm: {seen:?}"
+    );
+    fm_shared.set_fm_algo(7);
+    let seen = hover(
+        &ctx,
+        &mut fm_panel_state,
+        &fm_shared,
+        screen(),
+        fm_panel::algo_cell(&l).center(),
+    );
+    assert!(
+        seen.iter()
+            .any(|line| line.contains("Value: Algorithm 8 of 32")),
+        "ALGO follows the dial: {seen:?}"
+    );
+
+    let sampler_shared = SharedState::for_kind(DeviceKind::Sampler);
+    let zone = acid_core::sampler::Zone {
+        sample: std::sync::Arc::from(Vec::new()),
+        root_hz: 220.0,
+        key_low: 0,
+        key_high: 127,
+        level: 1.0,
+        region: acid_core::sampler::Region::whole(0),
+    };
+    sampler_shared.set_patch(std::sync::Arc::new(acid_core::sampler::Patch {
+        name: "TWO ZONES".into(),
+        zones: vec![zone.clone(), zone],
+        launch: acid_core::sampler::Tone::LAUNCH,
+    }));
+    let mut sampler_state = PanelState::default();
+    sampler_state.strip.cells = vec![StripCell {
+        name: "SAMPLER 1".into(),
+        kind: DeviceKind::Sampler,
+        number: 1,
+        scheme: Scheme::Black,
+        running: false,
+        muted: false,
+    }];
+    sampler_shared.set_zone(1);
+    let seen = hover(
+        &ctx,
+        &mut sampler_state,
+        &sampler_shared,
+        screen(),
+        sampler_panel::zone_cell(&l).center(),
+    );
+    assert!(
+        seen.iter().any(|line| line.contains("Value: Zone 2 of 2")),
+        "ZONE shows its zone: {seen:?}"
+    );
+
+    // Help off hides the whole tooltip, value line included.
+    fm_panel_state.tooltips = false;
+    let none = hover(
+        &ctx,
+        &mut fm_panel_state,
+        &fm_shared,
+        screen(),
+        fm_panel::algo_cell(&l).center(),
+    );
+    assert!(
+        !none.iter().any(|line| line.contains("Value:")),
+        "tooltips off must hide values: {none:?}"
+    );
+}

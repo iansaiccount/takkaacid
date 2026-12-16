@@ -49,7 +49,12 @@ pub(super) fn draw(
             diameter,
             p,
         );
-        tips::hover(&response, state.help(), tips::Control::for_knob(knob));
+        tips::hover_value(
+            &response,
+            state.help(),
+            tips::Control::for_knob(knob),
+            || knob.value_text(knob.read(shared)),
+        );
         // A switch wears its detents, so the faces it may snap to are visible before the hand lets go.
         if knob.kind() == Kind::Switch && !choosing {
             waveform_detents(cell_ui.painter(), *cell, state.knobs[slot], s, p);

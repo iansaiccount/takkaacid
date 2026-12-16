@@ -29,8 +29,8 @@ bank joins the card and pages with the factory voices.
 ## Playing and programming
 
 An FM machine is a pitched track: chords, the `ROLL` piano roll, the mini preview, `STEP` entry, `RANDOM`, `GRID`, copy
-and paste work as they do on a `POLYSAMPLER` ([`27-the-poly-sampler`](27-the-poly-sampler.md)), and the MIDI effects can
-drive it ([`25-the-effects`](25-the-effects.md)). Eight voices sound at once; a ninth steals the quietest voice, oldest on a tie. The
+and paste work as they do on a `POLYSAMPLER` ([`27-the-poly-sampler`](27-the-poly-sampler.md)), `RANDOM` writes a chord
+progression from the scale and density dials, and the MIDI effects can drive it ([`25-the-effects`](25-the-effects.md)). Eight voices sound at once; a ninth steals the quietest voice, oldest on a tie. The
 DX7 operator envelopes own the note lifetime, so a voice rings until its envelopes finish instead of being cut by a
 second sampler envelope. The rack's two LFOs add performance modulation on top.
 

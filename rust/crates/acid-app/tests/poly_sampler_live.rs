@@ -778,7 +778,7 @@ fn the_roll_keyboard_keys_are_claimed_only_while_the_roll_is_open() {
 }
 
 #[test]
-fn random_on_a_poly_sampler_rolls_notes_not_steps() {
+fn random_on_a_poly_sampler_writes_a_chord_progression() {
     let ctx = Context::default();
     let (mut panel, shared) = showing(DeviceKind::PolySampler);
     let mut source = Pattern::empty();
@@ -803,13 +803,23 @@ fn random_on_a_poly_sampler_rolls_notes_not_steps() {
         after.steps, source.steps,
         "RANDOM on a PolySampler leaves the step half untouched"
     );
-    assert_eq!(
-        after.note_count(),
-        after.len(),
-        "full density fills every cell of the bar with a note"
+    assert!(
+        after.note_count() >= 6,
+        "full density writes a chord progression, not one note"
     );
+    let mut starts: Vec<u8> = after.notes().map(|note| note.start).collect();
+    starts.sort_unstable();
+    starts.dedup();
+    assert!(starts.len() >= 2, "a progression has several chords");
+    for start in &starts {
+        let chord: Vec<_> = after.notes().filter(|note| note.start == *start).collect();
+        assert_eq!(chord.len(), 3, "each chord has three notes");
+        assert!(
+            chord.iter().all(|note| note.length > 1),
+            "chords hold whole cells"
+        );
+    }
     for note in after.notes() {
-        assert_eq!(note.length, 1, "a rolled note is one cell long");
         assert_eq!(note.velocity, DEFAULT_VELOCITY);
         assert!(!note.accent);
         assert!(usize::from(note.start) < after.len());

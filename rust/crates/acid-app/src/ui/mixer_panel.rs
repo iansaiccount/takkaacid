@@ -832,6 +832,9 @@ impl KnobSource for EqCell<'_> {
     fn range(&self) -> (f32, f32) {
         (0.0, 1.0)
     }
+    fn value_text(&self, value: f32) -> String {
+        format!("{:+.1} dB", acid_core::eq::gain_db(value))
+    }
 }
 
 /// A key that shows whether something is on and says whether it was pressed. The caption is the caller's, because `FREE`,
@@ -1566,7 +1569,6 @@ fn fader(
 ) {
     let id = egui::Id::unique(("mix-fader", index));
     let response = ui.interact(rect, id, Sense::click_and_drag());
-    tips::hover(&response, state.help(), tips::Control::MixFader);
     let mut value = shared.volume.get();
     if response.dragged() {
         // Up is louder. The whole travel is the full range, so the fader's own height sets its resolution.
@@ -1576,6 +1578,9 @@ fn fader(
         state.volume = value;
         state.dirty = true;
     }
+    tips::hover_value(&response, state.help(), tips::Control::MixFader, || {
+        format!("{:.0}%", value.clamp(0.0, 1.0) * 100.0)
+    });
     let painter = ui.painter();
     let track = Rect::from_center_size(rect.center(), Vec2::new(4.0 * scale, rect.height()));
     painter.rect_filled(track, 2.0 * scale, palette.well);
@@ -1643,6 +1648,10 @@ trait KnobSource {
     fn snap(&self, value: f32) -> f32 {
         value
     }
+    /// The knob's current value as its tooltip shows it; percentage unless a cell has a better unit.
+    fn value_text(&self, value: f32) -> String {
+        format!("{:.0}%", value.clamp(0.0, 1.0) * 100.0)
+    }
 }
 
 /// `PAN`: one strip's position in the image, −1 hard left to +1 hard right.
@@ -1659,6 +1668,9 @@ impl KnobSource for PanCell<'_> {
     }
     fn range(&self) -> (f32, f32) {
         (-1.0, 1.0)
+    }
+    fn value_text(&self, value: f32) -> String {
+        format!("{:+.0}%", value.clamp(-1.0, 1.0) * 100.0)
     }
 }
 
@@ -1763,7 +1775,9 @@ fn knob_cell(
         FontId::monospace(9.0 * scale),
         palette.silkscreen,
     );
-    tips::hover_with(&response, state.help(), control, detail);
+    tips::hover_with_value(&response, state.help(), control, detail, || {
+        source.value_text(value)
+    });
 }
 
 /// The master column: the output meter and the master fader — the control the wishlist had been holding a place for.
@@ -1806,7 +1820,6 @@ fn draw_master(
         egui::Id::unique("mix-master"),
         Sense::click_and_drag(),
     );
-    tips::hover(&response, state.help(), tips::Control::MixMaster);
     if response.dragged() {
         let travel = -response.drag_delta().y / fader_rect.height().max(1.0);
         global
@@ -1814,6 +1827,9 @@ fn draw_master(
             .set((global.master.get() + travel).clamp(0.0, 1.0));
         state.dirty = true;
     }
+    tips::hover_value(&response, state.help(), tips::Control::MixMaster, || {
+        format!("{:.0}%", global.master.get().clamp(0.0, 1.0) * 100.0)
+    });
     let track = Rect::from_center_size(
         fader_rect.center(),
         Vec2::new(4.0 * scale, fader_rect.height()),
@@ -1827,4 +1843,30 @@ fn draw_master(
         Vec2::new(fader_rect.width() * 0.6, 10.0 * scale),
     );
     painter.rect_filled(cap, theme::KEY_CORNER * scale, palette.panel_raised);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Arc;
+
+    #[test]
+    fn pan_and_eq_value_text_use_their_own_ranges() {
+        let shared = Arc::new(SharedState::new());
+        shared.pan.set(-1.0);
+        let pan = PanCell { shared: &shared };
+        assert_eq!(pan.value_text(pan.get()), "-100%");
+        assert_eq!(pan.value_text(0.0), "+0%");
+        assert_eq!(pan.value_text(0.5), "+50%");
+        let global = crate::device::GlobalMix::default();
+        let eq = EqCell {
+            params: &global,
+            band: EqBand::Low,
+        };
+        assert_eq!(eq.value_text(0.5), "+0.0 dB");
+        assert_eq!(
+            eq.value_text(1.0),
+            format!("{:+.1} dB", acid_core::eq::MAX_DB)
+        );
+    }
 }

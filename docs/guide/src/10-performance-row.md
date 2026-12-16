@@ -17,6 +17,9 @@ Transpose the whole pattern an octave down or up. This is not a temporary shift:
 the song name turns amber and a save keeps the new register. While the line runs, the steps you have not reached yet play in the
 new octave; a step already triggered keeps the note it played.
 
+Between `OCT -` and `OCT +` a small non-clickable well shows the pattern's current octave as a signed number (`+0` for
+silence); it moves by one each time the keys transpose the pattern.
+
 Neither key stops at the edge of the range. Walk a line far enough up or down and its notes fall outside what the voice
 can play: those steps go quiet, because a note the instrument cannot sound is a rest. `OCT -` the same number of times
 brings them back.
@@ -41,9 +44,11 @@ What it keeps is the point: a reroll throws away the gates and the notes and **k
 velocity**, so the phrasing you put in survives while the tune changes underneath it. It also guarantees at least one step
 sounds, even at zero density — a jump start that lands on silence is not a jump start.
 
-On a **PolySampler**, `RANDOM` rolls notes instead: a fresh set of length-1 notes from the density and scale dials, one per
-rolled cell, at least one always landing, leaving the step half of the pattern untouched. `OCT -` and `OCT +` transpose
-the notes too, and `CLEAR` empties them with the steps ([`27-the-poly-sampler`](27-the-poly-sampler.md)).
+On a **PolySampler** or an **FM** machine, `RANDOM` writes a **chord progression** instead: triads drawn from the scale
+dial and voiced smoothly across the bar, with **DENSITY** choosing two, four or eight chords across the bar. The step half
+of the pattern is left untouched, and at least one chord always lands. `OCT -` and `OCT +` transpose the notes too, and
+`CLEAR` empties them with the steps ([`27-the-poly-sampler`](27-the-poly-sampler.md),
+[`28-the-fm-machine`](28-the-fm-machine.md)).
 
 Every roll is a brand-new line, so there is no undo. Save first if what you have is worth keeping.
 

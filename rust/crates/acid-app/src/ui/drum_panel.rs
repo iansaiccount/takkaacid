@@ -244,6 +244,34 @@ impl Dial {
         .clamp(0.0, 1.0)
     }
 
+    /// The dial's current value as its tooltip shows it, in the voice's own units.
+    pub fn value_text(self, position: f32) -> String {
+        let position = position.clamp(0.0, 1.0);
+        match self {
+            Dial::Attack => format!("{:.0} ms", position * ATTACK_RANGE_MS),
+            Dial::Decay => {
+                let ms = position * DECAY_RANGE_MS;
+                if ms >= 1000.0 {
+                    format!("{:.2} s", ms / 1000.0)
+                } else {
+                    format!("{ms:.0} ms")
+                }
+            }
+            Dial::Sustain => format!("{:.0}%", position * 100.0),
+            Dial::Release => {
+                let ms = position * RELEASE_RANGE_MS;
+                if ms >= 1000.0 {
+                    format!("{:.2} s", ms / 1000.0)
+                } else {
+                    format!("{ms:.0} ms")
+                }
+            }
+            Dial::Cutoff => format!("{:.0} Hz", acid_core::param::cutoff_hz(position)),
+            Dial::Resonance => format!("{:.0}%", position * 100.0),
+            Dial::Tune => format!("{:+.1} st", (position * 2.0 - 1.0) * TUNE_RANGE_SEMITONES),
+        }
+    }
+
     /// Write one field of a voice from a knob position — the inverse of [`Dial::read`], and the only writer.
     pub fn write(self, voice: &mut KitVoice, position: f32) {
         let position = position.clamp(0.0, 1.0);
@@ -617,7 +645,12 @@ fn draw_dials(
             p,
         );
         // One call, like `SHUFFLE` below: the tip is the table's, and the mapping from a dial to it is `for_dial`.
-        tips::hover(&response, state.help(), tips::Control::for_dial(dial));
+        tips::hover_value(
+            &response,
+            state.help(),
+            tips::Control::for_dial(dial),
+            || dial.value_text(value),
+        );
         value = value.clamp(0.0, 1.0);
         state.knobs[slot] = value;
         if !choosing && (value - before).abs() > 1e-6 {
@@ -685,10 +718,11 @@ fn draw_dials(
         diameter,
         p,
     );
-    tips::hover(
+    tips::hover_value(
         &response,
         state.help(),
         tips::Control::for_drum_key(DrumKey::Shuffle),
+        || format!("{:.0}%", value.clamp(0.0, 1.0) * 100.0),
     );
     if super::learn::highlight(state.learn, crate::midi::cc::CcTarget::Swing) {
         super::panel::learn_highlight(ui.painter(), cell, s, p);
@@ -955,5 +989,16 @@ mod tests {
                 Grid::Sixteenth.steps_per_bar()
             )
         );
+    }
+
+    #[test]
+    fn dial_value_text_reports_each_dials_own_units() {
+        assert_eq!(Dial::Attack.value_text(0.5), "100 ms");
+        assert_eq!(Dial::Decay.value_text(0.5), "1.00 s");
+        assert_eq!(Dial::Sustain.value_text(0.5), "50%");
+        assert_eq!(Dial::Release.value_text(0.5), "500 ms");
+        assert!(Dial::Cutoff.value_text(0.5).ends_with(" Hz"));
+        assert_eq!(Dial::Resonance.value_text(0.5), "50%");
+        assert_eq!(Dial::Tune.value_text(0.5), "+0.0 st");
     }
 }
