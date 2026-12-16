@@ -645,12 +645,11 @@ fn draw_dials(
             p,
         );
         // One call, like `SHUFFLE` below: the tip is the table's, and the mapping from a dial to it is `for_dial`.
-        let shown = dial.value_text(value);
         tips::hover_value(
             &response,
             state.help(),
             tips::Control::for_dial(dial),
-            &shown,
+            || dial.value_text(value),
         );
         value = value.clamp(0.0, 1.0);
         state.knobs[slot] = value;
@@ -719,12 +718,11 @@ fn draw_dials(
         diameter,
         p,
     );
-    let shown = format!("{:.0}%", value.clamp(0.0, 1.0) * 100.0);
     tips::hover_value(
         &response,
         state.help(),
         tips::Control::for_drum_key(DrumKey::Shuffle),
-        &shown,
+        || format!("{:.0}%", value.clamp(0.0, 1.0) * 100.0),
     );
     if super::learn::highlight(state.learn, crate::midi::cc::CcTarget::Swing) {
         super::panel::learn_highlight(ui.painter(), cell, s, p);
@@ -991,5 +989,16 @@ mod tests {
                 Grid::Sixteenth.steps_per_bar()
             )
         );
+    }
+
+    #[test]
+    fn dial_value_text_reports_each_dials_own_units() {
+        assert_eq!(Dial::Attack.value_text(0.5), "100 ms");
+        assert_eq!(Dial::Decay.value_text(0.5), "1.00 s");
+        assert_eq!(Dial::Sustain.value_text(0.5), "50%");
+        assert_eq!(Dial::Release.value_text(0.5), "500 ms");
+        assert!(Dial::Cutoff.value_text(0.5).ends_with(" Hz"));
+        assert_eq!(Dial::Resonance.value_text(0.5), "50%");
+        assert_eq!(Dial::Tune.value_text(0.5), "+0.0 st");
     }
 }

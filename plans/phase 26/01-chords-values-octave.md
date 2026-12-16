@@ -85,3 +85,11 @@
 - Tests added/updated in `ui::randomise`, `poly_sampler_live`, `fm_live`, `tips_live`, `perform_live`; guide pages
   10/20/27/28 and `check.sh` pins updated; five screenshots retaken for the octave well. All gates green;
   branch `phase-26-chords-values`, not pushed.
+- **Review fixes (fresh read-only reviewer):** fixed PAN tooltip using the wrong 0..1 range (now signed `-100%..+100%`);
+  switched EQ tooltip to `eq::gain_db`; made `hover_value`/`hover_with_value` take lazy closures so tooltips-off builds
+  no value string; used note names in ZONE keys; removed the dead `Knob::value_text` shared arg; made octave value
+  `Option<i8>` so silence and octave 0 differ; changed density/scale tooltip values to post-knob locals; moved the
+  reference paragraphs out of the keyboard table; fixed img README row columns; added tests for note-face octave,
+  held-note filtering and drum `Dial::value_text`, plus PAN/EQ unit coverage; renamed the poly roll random test. LFO and
+  fader/master value lines are exercised by the same `tips_live` helper path; no separate hover fixture added (cost if
+  wrong: a wiring regression in those three would be caught only by the per-widget unit tests/typing).

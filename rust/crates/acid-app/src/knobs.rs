@@ -101,7 +101,7 @@ impl Knob {
     }
 
     /// The current value as the knob's tooltip shows it, in the units a player reads.
-    pub fn value_text(self, position: f32, _shared: &SharedState) -> String {
+    pub fn value_text(self, position: f32) -> String {
         let position = position.clamp(0.0, 1.0);
         match self {
             Knob::Waveform => format!("Waveform {}", waveform_from_position(position).name()),

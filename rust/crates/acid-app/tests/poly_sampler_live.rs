@@ -778,7 +778,7 @@ fn the_roll_keyboard_keys_are_claimed_only_while_the_roll_is_open() {
 }
 
 #[test]
-fn random_on_a_poly_sampler_rolls_notes_not_steps() {
+fn random_on_a_poly_sampler_writes_a_chord_progression() {
     let ctx = Context::default();
     let (mut panel, shared) = showing(DeviceKind::PolySampler);
     let mut source = Pattern::empty();

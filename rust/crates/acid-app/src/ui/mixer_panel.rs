@@ -833,7 +833,7 @@ impl KnobSource for EqCell<'_> {
         (0.0, 1.0)
     }
     fn value_text(&self, value: f32) -> String {
-        format!("{:+.1} dB", (value.clamp(0.0, 1.0) * 2.0 - 1.0) * 15.0)
+        format!("{:+.1} dB", acid_core::eq::gain_db(value))
     }
 }
 
@@ -1578,8 +1578,9 @@ fn fader(
         state.volume = value;
         state.dirty = true;
     }
-    let shown = format!("{:.0}%", value.clamp(0.0, 1.0) * 100.0);
-    tips::hover_value(&response, state.help(), tips::Control::MixFader, &shown);
+    tips::hover_value(&response, state.help(), tips::Control::MixFader, || {
+        format!("{:.0}%", value.clamp(0.0, 1.0) * 100.0)
+    });
     let painter = ui.painter();
     let track = Rect::from_center_size(rect.center(), Vec2::new(4.0 * scale, rect.height()));
     painter.rect_filled(track, 2.0 * scale, palette.well);
@@ -1667,6 +1668,9 @@ impl KnobSource for PanCell<'_> {
     }
     fn range(&self) -> (f32, f32) {
         (-1.0, 1.0)
+    }
+    fn value_text(&self, value: f32) -> String {
+        format!("{:+.0}%", value.clamp(-1.0, 1.0) * 100.0)
     }
 }
 
@@ -1771,8 +1775,9 @@ fn knob_cell(
         FontId::monospace(9.0 * scale),
         palette.silkscreen,
     );
-    let value_text = source.value_text(value);
-    tips::hover_with_value(&response, state.help(), control, detail, &value_text);
+    tips::hover_with_value(&response, state.help(), control, detail, || {
+        source.value_text(value)
+    });
 }
 
 /// The master column: the output meter and the master fader — the control the wishlist had been holding a place for.
@@ -1822,8 +1827,9 @@ fn draw_master(
             .set((global.master.get() + travel).clamp(0.0, 1.0));
         state.dirty = true;
     }
-    let shown = format!("{:.0}%", global.master.get().clamp(0.0, 1.0) * 100.0);
-    tips::hover_value(&response, state.help(), tips::Control::MixMaster, &shown);
+    tips::hover_value(&response, state.help(), tips::Control::MixMaster, || {
+        format!("{:.0}%", global.master.get().clamp(0.0, 1.0) * 100.0)
+    });
     let track = Rect::from_center_size(
         fader_rect.center(),
         Vec2::new(4.0 * scale, fader_rect.height()),
@@ -1837,4 +1843,30 @@ fn draw_master(
         Vec2::new(fader_rect.width() * 0.6, 10.0 * scale),
     );
     painter.rect_filled(cap, theme::KEY_CORNER * scale, palette.panel_raised);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Arc;
+
+    #[test]
+    fn pan_and_eq_value_text_use_their_own_ranges() {
+        let shared = Arc::new(SharedState::new());
+        shared.pan.set(-1.0);
+        let pan = PanCell { shared: &shared };
+        assert_eq!(pan.value_text(pan.get()), "-100%");
+        assert_eq!(pan.value_text(0.0), "+0%");
+        assert_eq!(pan.value_text(0.5), "+50%");
+        let global = crate::device::GlobalMix::default();
+        let eq = EqCell {
+            params: &global,
+            band: EqBand::Low,
+        };
+        assert_eq!(eq.value_text(0.5), "+0.0 dB");
+        assert_eq!(
+            eq.value_text(1.0),
+            format!("{:+.1} dB", acid_core::eq::MAX_DB)
+        );
+    }
 }

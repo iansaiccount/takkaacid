@@ -83,7 +83,7 @@ pub fn cell(area: Rect, which: Perform) -> Rect {
 
 /// The pattern's current octave, as the readout between `OCT -` and `OCT +` shows it: the octave of the median
 /// sounding note (the live notes on a roll face, the sounding steps on a step face), or `0` for silence.
-pub fn octave_value(pattern: &acid_core::pattern::Pattern, note_face: bool) -> i8 {
+pub fn octave_value(pattern: &acid_core::pattern::Pattern, note_face: bool) -> Option<i8> {
     let mut midis: Vec<i32> = if note_face {
         pattern
             .notes()
@@ -100,11 +100,11 @@ pub fn octave_value(pattern: &acid_core::pattern::Pattern, note_face: bool) -> i
             .collect()
     };
     if midis.is_empty() {
-        return 0;
+        return None;
     }
     midis.sort_unstable();
     let middle = midis[midis.len() / 2];
-    ((middle - 12).div_euclid(12)).clamp(i32::from(i8::MIN), i32::from(i8::MAX)) as i8
+    Some(((middle - 12).div_euclid(12)).clamp(i32::from(i8::MIN), i32::from(i8::MAX)) as i8)
 }
 
 #[cfg(test)]
@@ -116,6 +116,33 @@ mod tests {
     /// The performance band at the design size: 980 wide less the 16 px side inset, 62 tall.
     fn area() -> Rect {
         Rect::from_min_size(Pos2::ZERO, vec2(948.0, 62.0))
+    }
+
+    #[test]
+    fn octave_value_reads_the_median_sounding_note_and_ignores_held_notes() {
+        use acid_core::pattern::{Grid, Note, Pattern};
+        use acid_core::pitch::Pitch;
+        let mut notes = Pattern::empty_in(Grid::Sixteenth);
+        notes
+            .add_note(Note::new(Pitch::C, 2, 100, false, 0, 4))
+            .unwrap();
+        notes
+            .add_note(Note::new(Pitch::E, 2, 100, false, 0, 4))
+            .unwrap();
+        notes
+            .add_note(Note::new(Pitch::G, 2, 100, false, 0, 4))
+            .unwrap();
+        assert_eq!(octave_value(&notes, true), Some(2));
+        assert_eq!(octave_value(&Pattern::empty(), true), None);
+        // A note held outside the bar does not affect the readout.
+        let mut narrow = Pattern::empty_in(Grid::EighthTriplet);
+        narrow
+            .add_note(Note::new(Pitch::C, 2, 100, false, 0, 3))
+            .unwrap();
+        narrow
+            .add_note(Note::new(Pitch::C, 5, 100, false, 20, 2))
+            .unwrap();
+        assert_eq!(octave_value(&narrow, true), Some(2));
     }
 
     #[test]

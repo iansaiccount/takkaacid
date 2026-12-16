@@ -351,7 +351,12 @@ pub fn hover_with(response: &Response, wants_help: bool, control: Control, detai
 }
 
 /// Attach a knob's help with its current value on a `Value: …` line. Nothing is formatted when help is off.
-pub fn hover_value(response: &Response, wants_help: bool, control: Control, value: &str) {
+pub fn hover_value(
+    response: &Response,
+    wants_help: bool,
+    control: Control,
+    value: impl FnOnce() -> String,
+) {
     hover_with_value(response, wants_help, control, None, value);
 }
 
@@ -361,12 +366,12 @@ pub fn hover_with_value(
     wants_help: bool,
     control: Control,
     detail: Option<&str>,
-    value: &str,
+    value: impl FnOnce() -> String,
 ) {
     if !wants_help {
         return;
     }
-    let line = format!("Value: {value}");
+    let line = format!("Value: {}", value());
     let combined = match detail.filter(|line| !line.is_empty()) {
         Some(detail) => format!("{detail}\n{line}"),
         None => line,

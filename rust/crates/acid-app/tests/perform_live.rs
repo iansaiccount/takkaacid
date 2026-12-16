@@ -247,5 +247,5 @@ fn the_octave_readout_sits_between_the_keys_and_follows_the_pattern() {
     let before = *shared.pattern();
     click(&ctx, &mut panel, &shared, readout.center());
     assert_eq!(*shared.pattern(), before);
-    assert_eq!(perform::octave_value(&Pattern::empty(), false), 0);
+    assert_eq!(perform::octave_value(&Pattern::empty(), false), None);
 }

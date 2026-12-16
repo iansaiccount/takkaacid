@@ -1020,8 +1020,10 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
             volume_rect.width(),
             p,
         );
-        let shown = format!("{:.0}%", state.volume.clamp(0.0, 1.0) * 100.0);
-        tips::hover_value(&response, state.help(), tips::Control::Volume, &shown);
+        let shown = state.volume;
+        tips::hover_value(&response, state.help(), tips::Control::Volume, || {
+            format!("{:.0}%", shown.clamp(0.0, 1.0) * 100.0)
+        });
     }
     // The knob's learn ring and its learn target go with the knob: a control the console does not draw cannot be picked, and a
     // highlight on a rect nothing is painted in is a ring around bare face.

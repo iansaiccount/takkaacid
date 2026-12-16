@@ -49,9 +49,9 @@ pub(super) fn draw(
         painter.text(
             well.center(),
             egui::Align2::CENTER_CENTER,
-            format!("{octave:+}"),
+            octave.map_or_else(|| "+0".to_string(), |value| format!("{value:+}")),
             theme::legend(14.0 * scale),
-            if octave == 0 {
+            if octave.is_none() {
                 p.silkscreen_dim
             } else {
                 p.led_accent
@@ -133,8 +133,9 @@ pub(super) fn draw(
         let value = if choosing { &mut scratch } else { &mut swing };
         perform_knob(ui, shuffle_cell, "shuffle", "SHUFFLE", value, p)
     };
-    let shown = format!("{:.0}%", swing.clamp(0.0, 1.0) * 100.0);
-    tips::hover_value(&response, state.help(), tips::Control::Shuffle, &shown);
+    tips::hover_value(&response, state.help(), tips::Control::Shuffle, || {
+        format!("{:.0}%", swing.clamp(0.0, 1.0) * 100.0)
+    });
     if learn::highlight(state.learn, midi::cc::CcTarget::Swing) {
         panel::learn_highlight(ui.painter(), shuffle_cell, s, p);
     }
@@ -155,10 +156,11 @@ pub(super) fn draw(
     // DENSITY is how much of the pattern a roll fills: 0 leaves the one guaranteed step, 1 fills every step.
     let before_density = state.density;
     let mut density = state.density;
-    let caption = format!("{:.0}%", density * 100.0);
+    let caption = format!("{:.0}%", density.clamp(0.0, 1.0) * 100.0);
     let response = perform_knob(ui, density_cell, "density", &caption, &mut density, p);
-    let shown = format!("{:.0}%", state.density.clamp(0.0, 1.0) * 100.0);
-    tips::hover_value(&response, state.help(), tips::Control::Density, &shown);
+    tips::hover_value(&response, state.help(), tips::Control::Density, || {
+        format!("{:.0}%", density.clamp(0.0, 1.0) * 100.0)
+    });
     state.density = density.clamp(0.0, 1.0);
     if state.density != before_density {
         state.dirty = true;
@@ -175,8 +177,9 @@ pub(super) fn draw(
         &mut position,
         p,
     );
-    let shown = state.scale.name().to_string();
-    tips::hover_value(&response, state.help(), tips::Control::Scale, &shown);
+    tips::hover_value(&response, state.help(), tips::Control::Scale, || {
+        scale::scale_from_position(position).name().to_string()
+    });
     state.scale_knob = position.clamp(0.0, 1.0);
     if !response.dragged() {
         // The knob lands on a scale's detent; read the scale back off the snapped position so the two cannot drift.
