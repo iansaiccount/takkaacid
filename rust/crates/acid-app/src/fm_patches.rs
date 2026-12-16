@@ -908,6 +908,7 @@ pub fn fill_if_silent_with(
     if !matches!(state.kind, crate::device::DeviceKind::Fm) {
         return false;
     }
+    let keep_algo = state.take_fm_algo_saved();
     let wanted = state.want_fm_patch();
     let desired = wanted.as_deref().unwrap_or(first_name());
     if let Some(current) = state.fm_patch() {
@@ -927,7 +928,7 @@ pub fn fill_if_silent_with(
     let name = patch.name.clone();
     let known = wanted.is_none() || has_voice(name.as_str(), imported);
     state.set_fm_patch(patch);
-    if known {
+    if known && !keep_algo {
         state.set_fm_algo(algo);
     }
     true

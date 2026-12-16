@@ -3876,6 +3876,36 @@ fn an_fm_device_round_trips_kind_patch_and_algo() {
         &[]
     ));
     assert_eq!(rebuilt_state.fm_patch().unwrap().name, "GLASS EP");
+    assert_eq!(
+        rebuilt_state.fm_algo(),
+        23,
+        "resolving the saved voice keeps the saved ALGO override"
+    );
+}
+
+#[test]
+fn a_saved_fm_algo_override_survives_resolving_the_default_voice() {
+    let mut saved = SavedState::default();
+    let mut device = a_saved_device(2, "FM 2", "FM");
+    device.fm = acid_app::persist::SavedFm {
+        patch: None,
+        algo: 23,
+    };
+    saved.devices.push(device);
+    let rebuilt = Rack::from_saved(&saved);
+    let state = rebuilt
+        .devices()
+        .iter()
+        .find(|d| d.kind() == DeviceKind::Fm)
+        .unwrap();
+    assert_eq!(state.state.fm_algo(), 23);
+    assert!(acid_app::fm_patches::fill_if_silent_with(&state.state, &[]));
+    assert_eq!(state.state.fm_patch().unwrap().name, "FM INIT");
+    assert_eq!(
+        state.state.fm_algo(),
+        23,
+        "a saved default voice keeps its saved ALGO override"
+    );
 }
 
 #[test]

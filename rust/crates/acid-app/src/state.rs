@@ -605,6 +605,8 @@ pub struct SharedState {
     want_fm_patch: Mutex<Option<String>>,
     /// The FM machine's `ALGO` selector, `0..31`.
     pub fm_algo: AtomicU8,
+    /// Set by a saved-document load until the voice is resolved: the file's `ALGO` wins over the voice's stored algorithm.
+    fm_algo_saved: AtomicBool,
     /// The patch this device is **meant** to be playing, by name, until the frame that knows the sample rate compiles it.
     ///
     /// A `Mutex` rather than an atomic because it holds a word: a document pours the name it carried here, and `main`'s
@@ -703,6 +705,7 @@ impl SharedState {
             fm_patch: ArcSwapOption::empty(),
             want_fm_patch: Mutex::new(None),
             fm_algo: AtomicU8::new(0),
+            fm_algo_saved: AtomicBool::new(false),
             // Nothing named yet: a device added from the picker opens on the first patch.
             want_patch: Mutex::new(None),
             // Flat, pitch-routed and no depth: a machine nobody has routed anything on is not modulated.
@@ -897,6 +900,16 @@ impl SharedState {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .clone()
+    }
+
+    /// Mark the current `fm_algo` as a saved-file override, so resolving the saved voice does not overwrite it.
+    pub fn mark_fm_algo_saved(&self) {
+        self.fm_algo_saved.store(true, Ordering::Release);
+    }
+
+    /// Consume the saved-override marker: true once after a load, false otherwise.
+    pub fn take_fm_algo_saved(&self) -> bool {
+        self.fm_algo_saved.swap(false, Ordering::AcqRel)
     }
 
     /// Ask for an FM voice by name; `None` means the first factory voice.
