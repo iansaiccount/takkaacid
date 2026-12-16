@@ -24,7 +24,9 @@ roll notes, whole-cell lengths and live keys feed them just as the 303's steps d
 The roll keeps the top strip, switches and transport row, and takes the five middle bands. It is a **two-octave pitch
 view** of the whole bar: the gutter names each visible pitch row, the bar runs across the full width with one column per
 grid cell, and the mouse wheel over the roll scrolls the pitch window up and down. The playhead wash follows the sounding
-column while the transport runs, in the same direction `REVERSE` sets.
+column while the transport runs, in the same direction `REVERSE` sets. Clicking (or holding) a pitch name in the
+gutter previews that note through the selected machine; moving over the labels while held changes the pitch, and
+releasing lets it go without touching the pattern.
 
 Each note is a block starting at its column and stretching across its length, on its pitch row; an accented note is filled
 in the accent colour, and the selected note has an outline and a brighter handle at its right edge. A note lasts **whole grid

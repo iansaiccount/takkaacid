@@ -166,6 +166,8 @@ pub struct PanelState {
     pub roll_selected: Option<usize>,
     /// The note drag in progress in the roll, if any.
     pub roll_drag: Option<roll::Drag>,
+    /// The gutter pitch currently held for audition in the roll, if any.
+    pub roll_preview: Option<u8>,
     /// Whole-pattern snapshots for the current roll session, oldest first (`Ctrl+Z`). Unbounded while the roll stays
     /// open; cleared when the roll closes or the pattern/device/song changes. Never saved.
     pub roll_undo: Vec<Pattern>,
@@ -346,6 +348,7 @@ impl Default for PanelState {
             roll_low: roll::DEFAULT_ROLL_LOW,
             roll_selected: None,
             roll_drag: None,
+            roll_preview: None,
             roll_undo: Vec::new(),
             roll_drag_before: None,
             lfo_retrig_knob: [0.0; acid_core::sampler::LFOS],
@@ -550,6 +553,18 @@ impl PanelState {
             .map(|edit| edit.device)
             .or_else(|| self.selected_device_number())
             .unwrap_or(0);
+        self.roll_preview = None;
+        if self.preview_note == Some((midi, device)) {
+            return;
+        }
+        self.release_preview(shared);
+        shared.notes.press(midi);
+        self.preview_note = Some((midi, device));
+    }
+
+    /// Preview a MIDI note on the selected device while held (the roll's pitch labels, or a typed card note).
+    pub fn play_preview_midi(&mut self, shared: &SharedState, midi: u8) {
+        let device = self.selected_device_number().unwrap_or(0);
         if self.preview_note == Some((midi, device)) {
             return;
         }
@@ -578,7 +593,11 @@ impl PanelState {
 
     /// Release a held preview note when the edit card has closed.
     pub fn tick_preview(&mut self, shared: &SharedState) {
-        if self.sampler_edit.is_none() {
+        if self.roll_preview.is_some() && !self.roll {
+            self.roll_preview = None;
+            self.release_preview(shared);
+        }
+        if self.sampler_edit.is_none() && self.roll_preview.is_none() {
             self.release_preview(shared);
         }
     }

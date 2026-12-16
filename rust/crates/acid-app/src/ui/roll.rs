@@ -506,6 +506,30 @@ pub fn draw(
         ui.scope_id().with(("roll-grid",)),
         eframe::egui::Sense::click_and_drag(),
     );
+    let gutter_response = ui.interact(
+        r.gutter,
+        ui.scope_id().with(("roll-gutter",)),
+        eframe::egui::Sense::click_and_drag(),
+    );
+    if gutter_response.hovered() {
+        ui.ctx()
+            .set_cursor_icon(eframe::egui::CursorIcon::PointingHand);
+    }
+    // A label in the gutter auditions its pitch while held; the grid is untouched, so no note is written by a preview.
+    if gutter_response.is_pointer_button_down_on()
+        && let Some(pos) = ui.input(|input| input.pointer.interact_pos())
+        && r.gutter.contains(pos)
+    {
+        let row = (((r.grid.bottom() - pos.y) / r.row_height.max(1.0)).floor() as isize)
+            .clamp(0, VISIBLE_ROWS as isize - 1) as usize;
+        let midi = midi_of_row(state.roll_low, row).clamp(0, 127) as u8;
+        if state.roll_preview != Some(midi) {
+            state.play_preview_midi(shared, midi);
+            state.roll_preview = Some(midi);
+        }
+    } else if state.roll_preview.take().is_some() {
+        state.release_preview(shared);
+    }
     let over = ui
         .input(|input| input.pointer.hover_pos())
         .is_some_and(|at| r.grid.contains(at));

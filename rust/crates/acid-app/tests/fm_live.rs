@@ -17,8 +17,8 @@ use acid_app::ui::{dispatch, edit};
 use acid_core::bank::PatternBank;
 use acid_core::pattern::{Note, Pattern};
 use acid_core::pitch::Pitch;
-use eframe::egui::Context;
 use eframe::egui::Key;
+use eframe::egui::{Context, Event, Modifiers};
 
 mod common;
 use common::*;
@@ -248,4 +248,34 @@ fn fm_random_generates_a_chord_progression() {
         assert_eq!(chord.len(), 3, "each chord has three notes");
         assert!(chord.iter().all(|note| note.length > 1));
     }
+}
+
+#[test]
+fn clicking_a_fm_roll_pitch_label_previews_the_note() {
+    let ctx = Context::default();
+    let (mut panel, shared) = an_fm();
+    shared.set_pattern(Arc::new(Pattern::empty()));
+    let _ = paint(&ctx, &mut panel, &shared);
+    panel.roll = true;
+    let _ = paint(&ctx, &mut panel, &shared);
+    let l = layout(screen());
+    let s = scale(screen());
+    let columns = panel.pattern.len();
+    let r = roll::layout(roll_area(&l), columns, s);
+    let row = 12usize;
+    let at = eframe::egui::Pos2::new(
+        r.gutter.center().x,
+        roll::cell_rect(&r, 0, columns, row).center().y,
+    );
+    let midi = roll::midi_of_row(panel.roll_low, row) as u8;
+    run_on(&ctx, &mut panel, &shared, vec![Event::PointerMoved(at)]);
+    run_on(
+        &ctx,
+        &mut panel,
+        &shared,
+        vec![press(at, Modifiers::default())],
+    );
+    assert_eq!(shared.notes.last(), Some(midi));
+    run_on(&ctx, &mut panel, &shared, vec![release(at)]);
+    assert_eq!(shared.notes.last(), None);
 }

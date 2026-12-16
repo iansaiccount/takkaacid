@@ -7,3 +7,4 @@ note; any blank answer keeps the voice's current stored algorithm.
 - [`01-saved-fm-algo`](01-saved-fm-algo.md) — fix the save/load override and pin it with tests.
 - [`02-fm-algorithm-worksheet`](02-fm-algorithm-worksheet.md) — the fill-in sheet for choosing each factory voice's best
   displayed algorithm (1–32).
+- [`03-roll-note-preview`](03-roll-note-preview.md) — preview a note by holding its pitch label in the roll gutter.

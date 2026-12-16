@@ -113,6 +113,7 @@ FM machine's tone dials are the acid's six, so a controller taught to `CUT OFF` 
 | double-click a note | delete it and clear the selection |
 | Shift+click a note | toggle its accent |
 | wheel over the roll | scroll the two-octave pitch window |
+| hold a pitch name in the gutter | preview that note while held; release to stop |
 | `left` / `right` | walk the selected column |
 | `up` / `down` | transpose the selected note, or the last pitch when none is selected |
 | `enter` | toggle a length-1 note at the selected column and last pitch |

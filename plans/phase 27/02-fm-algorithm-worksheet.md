@@ -5,9 +5,9 @@ factory voice. Leave a row blank to keep the **Current ALGO**. Stored numbers ar
 
 | # | Patch | Current ALGO (1–32) | Best ALGO (your value) | Notes |
 |---:|---|---:|---:|---|
-| 1 | FM INIT | 1 |  |  |
-| 2 | GLASS EP | 2 |  |  |
-| 3 | TINE BELL | 3 |  |  |
+| 1 | FM INIT | 1 |23 |  |
+| 2 | GLASS EP | 2 |19  |  |
+| 3 | TINE BELL | 3 |6  |  |
 | 4 | RUBBERBASS | 4 |  |  |
 | 5 | BRASS HALL | 5 |  |  |
 | 6 | DRAWBAR | 6 |  |  |
