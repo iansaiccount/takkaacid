@@ -103,9 +103,11 @@ editor** in place of the single-note step row. Add one with the strip's `+` → 
   patch box and edit card, performance row, mixer strip and effects; copy/paste carries whole-cell notes with the pattern, and
   a pattern without notes is converted from steps when pasted onto a `POLYSAMPLER`.
 
-An **`FM`** machine ([the FM machine](docs/guide/src/28-the-fm-machine.md)) adds a six-operator, thirty-two-algorithm
-DX7-voice-compatible FM synth with its own thirty-two-voice factory bank (`FM INIT` first), `ALGO` in the seventh knob cell,
-SysEx import, the piano roll and the sampler's tone stage.
+## The FM machine
+
+A fifth kind of device is an **`FM`** machine ([the FM machine](docs/guide/src/28-the-fm-machine.md)): a six-operator,
+thirty-two-algorithm DX7-voice-compatible FM synth with its own thirty-two-voice factory bank (`FM INIT` first), `ALGO` in
+the seventh knob cell, DX7 SysEx import, the piano roll and the sampler's tone stage.
 
 ## Up to four machines
 
@@ -116,8 +118,9 @@ that adds one.
 
 - **Adding, picking, muting.** The strip's `+` opens a picker of the five kinds a device can be — `ACID`, `DRUMS`
   ([the drum machine](docs/guide/src/22-the-drum-machine.md)), `SAMPLER`
-  ([the sampler](docs/guide/src/26-the-sampler.md)), `POLYSAMPLER` and `FM`
-  ([the polyphonic sampler](docs/guide/src/27-the-poly-sampler.md)) — and every
+  ([the sampler](docs/guide/src/26-the-sampler.md)), `POLYSAMPLER`
+  ([the polyphonic sampler](docs/guide/src/27-the-poly-sampler.md)) and `FM`
+  ([the FM machine](docs/guide/src/28-the-fm-machine.md)) — and every
   row of it is greyed once the rack holds four. Click a cell, or press `Ctrl+1` to `Ctrl+4`, to put that device on the
   panel. The `M` at a cell's right end mutes that device without stopping it — a 10 ms fade, not a cut — so a device that
   was running mutes late and unmutes back in time.
