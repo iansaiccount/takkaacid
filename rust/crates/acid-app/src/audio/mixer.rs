@@ -697,6 +697,8 @@ pub struct Mixer {
     eq_r: Eq,
     /// The master fader's smoother: one gain over both channels, after every return.
     master_fader: Smooth,
+    /// The panic generation last applied; a new one cuts every slot and effect before the block renders.
+    panic_seen: u64,
     /// The orphan pass's two returns: the reverb's and the delay's, each a stereo pair laid out once at open.
     orphan_l: Vec<f32>,
     orphan_r: Vec<f32>,
@@ -712,6 +714,7 @@ impl Mixer {
         let max_block = max_block.max(1);
         // Read before `bus` moves into the struct: a mixer built for a session already at half master must open at half.
         let master_now = master_volume(bus.load().global.master.get());
+        let panic_seen = bus.load().global.panic_epoch();
         Self {
             sample_rate,
             max_block,
@@ -770,6 +773,7 @@ impl Mixer {
             // Seeded where the bus's master fader is, like the strip faders: a mixer built for a session already at half master
             // must open at half, not ramp down to it over ten milliseconds.
             master_fader: Smooth::new(master_now, MUTE_MS, sample_rate),
+            panic_seen,
             orphan_l: vec![0.0; max_block],
             orphan_r: vec![0.0; max_block],
             orphan_delay_l: vec![0.0; max_block],
@@ -918,6 +922,11 @@ impl Mixer {
     /// they are — so the stereo image is made here, from the pans and the wet returns.
     pub fn render(&mut self, left: &mut [f32], right: &mut [f32]) {
         let published = self.bus.load();
+        let epoch = published.global.panic_epoch();
+        if epoch != self.panic_seen {
+            self.panic_seen = epoch;
+            self.apply_panic();
+        }
         self.reconcile(&published);
 
         // The meters are the block's peak, not its last chunk's, so they are accumulated here and published once at the end.
@@ -1112,6 +1121,32 @@ impl Mixer {
             slot.state.peak.set(*peak);
         }
         published.global.master_peak.set(master_peak);
+    }
+
+    /// Apply a panic generation: cut every slot's machine, every effect engine and the master limiter to silence now.
+    /// Called on the audio thread before the block renders, so the panic block is already silent.
+    fn apply_panic(&mut self) {
+        for slot in &mut self.slots {
+            slot.renderer.panic();
+            slot.waiting = false;
+            for effect in &mut slot.effects {
+                if let Some(engine) = effect.engine.as_mut() {
+                    engine.clear();
+                }
+            }
+        }
+        for effect in &mut self.rack {
+            if let Some(engine) = effect.engine.as_mut() {
+                engine.clear();
+            }
+        }
+        for orphan in self.orphans.iter_mut().flatten() {
+            for engine in orphan.engines.iter_mut().flatten() {
+                engine.clear();
+            }
+            orphan.gain = 0.0;
+        }
+        self.master.clear();
     }
 
     /// Bring the slots in line with what the rack published.

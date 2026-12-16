@@ -109,6 +109,13 @@ impl Envelope {
         self.step = self.release_increment();
     }
 
+    /// Stop the envelope at exact silence without a release ramp. For panic only: the voice is cut now.
+    pub fn silence_now(&mut self) {
+        self.stage = Stage::Idle;
+        self.level = 0.0;
+        self.step = 0.0;
+    }
+
     pub fn stage(&self) -> Stage {
         self.stage
     }

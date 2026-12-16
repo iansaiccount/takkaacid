@@ -188,6 +188,19 @@ impl Engine {
         self.flush_midi_fx();
     }
 
+    /// Panic: cut the voice, its filter and drive state and its MIDI effects to silence and stop the clock now.
+    pub fn panic(&mut self) {
+        self.playing = false;
+        self.paused = false;
+        self.sequencer.stop();
+        self.sequencer.settle_direction();
+        self.flush_midi_fx();
+        self.voice.panic();
+        self.limiter.clear();
+        self.current_token = None;
+        self.pattern_token = None;
+    }
+
     /// Stop the clock and keep the step, so [`Engine::resume`] carries on from it.
     ///
     /// The same silence as [`Engine::stop`], because below this line the two are the same thing. The third state exists

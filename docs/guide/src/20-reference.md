@@ -128,6 +128,9 @@ FM machine's tone dials are the acid's six, so a controller taught to `CUT OFF` 
 | `l` / `b` / `p` | on a drum device, the low, band or high side of the selected voice's filter |
 | `Z` / `X` | octave down / up, two either way |
 | `space` | play / pause, same as `PLAY` / `PAUSE` |
+
+**The deck's PANIC key** has a warning triangle and exclamation mark and stops every machine, drops held/queued notes, clears
+effect tails and sets the transport to stopped immediately; nothing needs dismissing and Play starts a clean bar.
 | `,` | step the playhead back a bar (drawn, not wired yet) |
 | `.` | step the playhead on a bar (drawn, not wired yet) |
 | `R` | record (drawn, not wired yet) |
@@ -180,7 +183,8 @@ has to be reached before it takes over.
 right end.
 
 **The top strip** holds the volume knob and the wordmark, the settings gear and the help dot, the song name — amber while unsaved,
-plain silk once written, the whole name and its state in its tooltip — the tape deck, the tempo stepper, and the pattern
+plain silk once written, the whole name and its state in its tooltip — the tape deck (`BACK`, `PLAY`, `PAUSE`, `STOP`, `FWD`,
+`REC`, `PANIC`), the tempo stepper, and the pattern
 and tempo wells at the right.
 
 | Word | Where | Meaning |

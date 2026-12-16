@@ -4,7 +4,8 @@
 
 **`PLAY`** starts the line, **`PAUSE`** stops the clock and keeps the bar, and **`STOP`** puts it back at the top. The space bar
 plays and pauses. The deck says what is happening rather than what happened last: `PLAY` is lit while the line runs, `PAUSE`
-while it is paused.
+while it is paused. **`PANIC`** is the danger key beside them: it stops every machine immediately, cuts all sound including
+held notes and effect tails, and leaves the transport stopped so the next `PLAY` starts a clean bar.
 
 ![The panel while the transport runs](img/running.png)
 

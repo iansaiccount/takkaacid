@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
 
 use acid_core::sampler::Region;
 use acid_core::timing::clamp_bpm;
@@ -407,6 +407,20 @@ pub struct GlobalMix {
     pub eq_low: AtomicF32,
     pub eq_mid: AtomicF32,
     pub eq_high: AtomicF32,
+    /// Bumped by `Rack::panic`; every audio block that sees a new generation cuts all machines and effect tails.
+    pub panic: AtomicU64,
+}
+
+impl GlobalMix {
+    /// The current panic generation; the mixer remembers the last one it applied.
+    pub fn panic_epoch(&self) -> u64 {
+        self.panic.load(Ordering::Acquire)
+    }
+
+    /// Ask every audio reader to panic on its next block.
+    pub fn request_panic(&self) {
+        self.panic.fetch_add(1, Ordering::Release);
+    }
 }
 
 impl Default for GlobalMix {
@@ -421,6 +435,7 @@ impl Default for GlobalMix {
             eq_low: AtomicF32::new(0.5),
             eq_mid: AtomicF32::new(0.5),
             eq_high: AtomicF32::new(0.5),
+            panic: AtomicU64::new(0),
         }
     }
 }
@@ -957,6 +972,16 @@ impl Rack {
         self.transport.store(transport.byte(), Ordering::Relaxed);
         self.sync_transport();
         true
+    }
+
+    /// Panic: stop every machine now, drop held/queued notes, and cut all sound on the next audio block (including
+    /// effect tails) by stamping the rack's panic generation.
+    pub fn panic(&self) {
+        self.set_transport(Transport::Stopped);
+        for device in &self.devices {
+            device.state.panic();
+        }
+        self.global.request_panic();
     }
 
     pub fn tempo_bpm(&self) -> f32 {

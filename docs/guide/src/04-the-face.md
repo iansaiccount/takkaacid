@@ -21,9 +21,10 @@ another. [`18-a-rack-of-devices`](18-a-rack-of-devices.md) is that page.
 - **the song name**, in the band's left cluster: amber while you have unsaved changes, plain silk once the session is on
   disk. [`03-first-sound`](03-first-sound.md) explains the two states.
 - **The gear** and the **`?`** — the two round keys that open the settings card and the help card.
-- **The tape deck**, six keys drawn as shapes rather than letters: `BACK`, `PLAY`, `PAUSE`, `STOP`, `FWD` and `REC`;
-  `PLAY` and `PAUSE` light from the transport, and the three that are not wired stay dim.
-  [`09-playing`](09-playing.md) is the page for them.
+- **The tape deck**, seven keys drawn as shapes rather than letters and grouped close together: `BACK`, `PLAY`, `PAUSE`,
+  `STOP`, `FWD` and `REC`, then **`PANIC`** with a warning triangle and exclamation mark. `PLAY` and `PAUSE` light from the
+  transport, the three that are not wired stay dim, and `PANIC` cuts every machine and effect tail to silence at once and
+  stops the transport. [`09-playing`](09-playing.md) is the page for them.
 - **The tempo stepper** beside the pattern readout: a small `-` and `+` stacked at the number's left, a BPM at a press.
 - **Two readouts** at the right: the pattern that is playing (`A1` … `H8`), and the tempo in BPM. Both are seven-segment
   displays, and both answer the pointer: hover one and it says what it is.

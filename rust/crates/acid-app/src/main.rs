@@ -298,6 +298,12 @@ impl TakkaApp {
                     self.rack
                         .set_transport(acid_app::device::Transport::Stopped);
                 }
+                panel_ui::transport::Request::Panic => {
+                    self.rack.panic();
+                    self.panel.preview_note = None;
+                    self.panel.pending_preview_release = None;
+                    self.panel.notify("PANIC: STOPPED");
+                }
                 // The two performers: a direction this device's line runs in, and a semitone on this device. Both are
                 // performance, neither is saved, and the engine takes the direction at the bar line.
                 panel_ui::transport::Request::Reverse(reversed) => {

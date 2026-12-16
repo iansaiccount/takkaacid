@@ -314,6 +314,8 @@ pub trait PolySurface {
     fn note_on(&mut self, midi: u8, velocity: f32);
     fn note_off(&mut self, midi: u8);
     fn note_off_all(&mut self);
+    /// Cut every voice to silence immediately, for panic.
+    fn panic(&mut self);
     fn strike(&mut self, midi: u8, velocity: f32, accent: bool) -> Option<NoteId>;
     fn release_note(&mut self, id: NoteId);
     fn token_active(&self, id: NoteId) -> bool;
@@ -509,6 +511,20 @@ impl SamplerMachine {
             .zip(self.owners.iter_mut())
         {
             voice.note_off();
+            *note = None;
+            *owner = None;
+        }
+    }
+
+    /// Cut every voice to silence immediately, for panic.
+    pub fn panic(&mut self) {
+        for ((voice, note), owner) in self
+            .voices
+            .iter_mut()
+            .zip(self.notes.iter_mut())
+            .zip(self.owners.iter_mut())
+        {
+            voice.panic();
             *note = None;
             *owner = None;
         }
@@ -777,6 +793,9 @@ impl PolySurface for SamplerMachine {
     }
     fn note_off_all(&mut self) {
         SamplerMachine::note_off_all(self);
+    }
+    fn panic(&mut self) {
+        SamplerMachine::panic(self);
     }
     fn strike(&mut self, midi: u8, velocity: f32, accent: bool) -> Option<NoteId> {
         SamplerMachine::strike(self, midi, velocity, accent)
@@ -1486,6 +1505,18 @@ impl Sampler {
         self.sequencer.settle_direction();
     }
 
+    /// Panic: stop the clock, flush MIDI effects and cut every voice to silence now.
+    pub fn panic(&mut self) {
+        self.paused = false;
+        if self.bridge.active {
+            self.pattern.clear(&mut self.bridge);
+            self.bridge.flush(&mut self.player.machine);
+        }
+        self.player.machine.panic();
+        self.sequencer.stop();
+        self.sequencer.settle_direction();
+    }
+
     /// Stop the clock and keep the step, so [`Sampler::resume`] carries on from it.
     pub fn pause(&mut self) {
         self.paused = true;
@@ -1558,6 +1589,12 @@ impl<M: PolySurface> PolyPlayer<M> {
             self.machine.release_note(self.active[index].0);
         }
         self.count = 0;
+    }
+
+    /// Cut every voice and forget the sequence table immediately, for panic.
+    pub(crate) fn panic(&mut self) {
+        self.count = 0;
+        self.machine.panic();
     }
 }
 
@@ -1805,6 +1842,18 @@ impl PolySampler {
             self.bridge.flush(&mut self.player.machine);
         }
         self.player.machine.note_off_all();
+        self.sequencer.stop();
+        self.sequencer.settle_direction();
+    }
+
+    /// Panic: stop the clock, flush MIDI effects and cut every voice to silence now.
+    pub fn panic(&mut self) {
+        self.paused = false;
+        if self.bridge.active {
+            self.pattern.clear(&mut self.bridge);
+            self.bridge.flush(&mut self.player.machine);
+        }
+        self.player.panic();
         self.sequencer.stop();
         self.sequencer.settle_direction();
     }

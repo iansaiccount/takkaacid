@@ -393,6 +393,22 @@ impl FmMachine {
         }
     }
 
+    /// Cut every voice and pending block to silence immediately, for panic.
+    pub fn panic(&mut self) {
+        for voice in &mut self.voices {
+            voice.active = false;
+            voice.owner = None;
+            voice.midi = None;
+            voice.click_offset = 0.0;
+            voice.last_output = 0.0;
+        }
+        self.pending.fill(0.0);
+        self.pending_pos = 0;
+        self.pending_len = 0;
+        self.dc_x1 = 0.0;
+        self.dc_y1 = 0.0;
+    }
+
     pub fn strike(&mut self, midi: u8, velocity: f32, accent: bool) -> Option<NoteId> {
         self.next_note_id = self.next_note_id.wrapping_add(1);
         let id = self.next_note_id;
@@ -671,6 +687,9 @@ impl PolySurface for FmMachine {
     fn note_off_all(&mut self) {
         FmMachine::note_off_all(self);
     }
+    fn panic(&mut self) {
+        FmMachine::panic(self);
+    }
     fn strike(&mut self, midi: u8, velocity: f32, accent: bool) -> Option<NoteId> {
         FmMachine::strike(self, midi, velocity, accent)
     }
@@ -872,6 +891,18 @@ impl Fm {
             self.bridge.flush(&mut self.player.machine);
         }
         self.player.machine.note_off_all();
+        self.sequencer.stop();
+        self.sequencer.settle_direction();
+    }
+
+    /// Panic: stop the clock, flush MIDI effects and cut every voice to silence now.
+    pub fn panic(&mut self) {
+        self.paused = false;
+        if self.bridge.active {
+            self.pattern.clear(&mut self.bridge);
+            self.bridge.flush(&mut self.player.machine);
+        }
+        self.player.panic();
         self.sequencer.stop();
         self.sequencer.settle_direction();
     }

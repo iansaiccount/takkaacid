@@ -34,6 +34,12 @@ impl Limiter {
         self.gain
     }
 
+    /// Forget any previous peak and return to unity gain, for panic.
+    pub fn clear(&mut self) {
+        self.gain = 1.0;
+        self.env = 0.0;
+    }
+
     /// Limit one channel. Exactly `process_pair(x, x).0`: one envelope rule, one release rule, one place they are written.
     pub fn process(&mut self, x: f32) -> f32 {
         self.process_pair(x, x).0

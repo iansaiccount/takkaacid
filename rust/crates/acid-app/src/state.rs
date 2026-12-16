@@ -999,6 +999,15 @@ impl SharedState {
             .and_then(|slot| Drum::ALL.get(slot).copied())
     }
 
+    /// Drop every held note, queued note and pending audition, for panic. The audio thread cuts its voices when the
+    /// mixer sees the rack's panic generation.
+    pub fn panic(&self) {
+        self.notes.release_all();
+        self.waiting.clear();
+        self.audition.store(-1, Ordering::Relaxed);
+        self.midi_accent.store(false, Ordering::Relaxed);
+    }
+
     /// Which pattern is playing, `0..64`; `main` keeps this in step with the bank.
     pub fn pattern_index(&self) -> usize {
         self.pattern_index.load(Ordering::Relaxed).max(0) as usize

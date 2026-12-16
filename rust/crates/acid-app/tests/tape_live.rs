@@ -44,6 +44,7 @@ fn the_deck_answers_where_the_layout_puts_it() {
             tape::TapeKey::Play => Some(transport::Request::Play),
             tape::TapeKey::Pause => Some(transport::Request::Pause),
             tape::TapeKey::Stop => Some(transport::Request::Stop),
+            tape::TapeKey::Panic => Some(transport::Request::Panic),
             tape::TapeKey::Back | tape::TapeKey::Forward | tape::TapeKey::Record => None,
         };
         let mut panel = PanelState::default();

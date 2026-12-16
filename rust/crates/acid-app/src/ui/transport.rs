@@ -22,6 +22,8 @@ pub enum Request {
     /// Move this device a semitone, as a performance control.
     Transpose(i32),
     Stop,
+    /// Stop everything immediately and silence all sound, including effect tails.
+    Panic,
     /// One BPM, in the direction of the key.
     NudgeTempo(i8),
 }

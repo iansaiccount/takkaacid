@@ -338,6 +338,14 @@ impl DrumVoice {
         self.env.gate_off();
     }
 
+    fn panic(&mut self) {
+        self.running = false;
+        self.position = 0.0;
+        self.env.silence_now();
+        self.filter.reset();
+        self.accent_pulse = 0.0;
+    }
+
     fn next(&mut self, sample: &[f32]) -> f32 {
         if !self.running {
             return 0.0;
@@ -586,6 +594,16 @@ impl Drums {
     /// of the bar, so that bar is the first chance the direction will get.
     pub fn stop(&mut self) {
         self.hush();
+        self.sequencer.stop();
+        self.sequencer.settle_direction();
+    }
+
+    /// Panic: cut every voice to silence now, forget any pending audition and stop the clock.
+    pub fn panic(&mut self) {
+        self.machine.audition = None;
+        for voice in &mut self.machine.voices {
+            voice.panic();
+        }
         self.sequencer.stop();
         self.sequencer.settle_direction();
     }

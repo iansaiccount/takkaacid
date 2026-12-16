@@ -477,6 +477,20 @@ impl Voice {
         self.amp_env.gate_off();
     }
 
+    /// Cut this voice to silence immediately, without the release ramp, for panic.
+    pub fn panic(&mut self) {
+        self.amp_env.silence_now();
+        self.filter_env.silence_now();
+        self.filter.reset();
+        self.accent_pulse = 0.0;
+        if let Source::Sample {
+            position, region, ..
+        } = &mut self.source
+        {
+            *position = region.start;
+        }
+    }
+
     pub fn is_active(&self) -> bool {
         !self.amp_env.is_idle()
     }

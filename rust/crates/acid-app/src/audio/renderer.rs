@@ -344,6 +344,17 @@ impl Machine {
         }
     }
 
+    /// Cut every source and effect inside this machine to exact silence, for panic.
+    fn panic(&mut self) {
+        match self {
+            Machine::Acid(engine) => engine.panic(),
+            Machine::Drums { drums, .. } => drums.panic(),
+            Machine::Sampler { sampler, .. } => sampler.panic(),
+            Machine::PolySampler { sampler, .. } => sampler.panic(),
+            Machine::Fm { fm, .. } => fm.panic(),
+        }
+    }
+
     fn midi_note_off(&mut self, note: u8) {
         match self {
             Machine::Acid(engine) => engine.midi_note_off(note),
@@ -459,6 +470,25 @@ impl AudioRenderer {
     /// by the time `render_mono` returns, so the fader's snap would never be taken on the one block it is needed.
     pub fn is_quiet(&self) -> bool {
         self.machine.is_quiet()
+    }
+
+    /// Panic: cut the machine to silence immediately and reset the note/effect edges so a later key starts clean.
+    pub fn panic(&mut self) {
+        self.machine.panic();
+        self.pending_start = None;
+        self.note_playing = None;
+        self.note_version = self.state.notes.version();
+        self.notes_stale = false;
+        self.fx_prev_len = 0;
+        self.fx_live_stale = false;
+        self.transport = crate::device::Transport::Stopped;
+        self.state
+            .position
+            .store(0, std::sync::atomic::Ordering::Relaxed);
+        self.state.reverse_active.store(
+            self.machine.is_reverse(),
+            std::sync::atomic::Ordering::Relaxed,
+        );
     }
 
     /// Render one mono block: parameters first, then the pattern if it changed, then the machine.

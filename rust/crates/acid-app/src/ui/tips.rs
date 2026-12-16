@@ -158,6 +158,8 @@ catalogue! {
     /// The deck's PLAY key. The transport row's `RUN` is a different key with a different job, so it has its own words; the
     /// deck's STOP is the same key's job as the row's and shares its row.
     TapePlay => Tip { title: "PLAY", what: "Start the bar again from a stop, or carry on from the step a pause kept.", shortcut: Some("SPACE: play or pause, same as PLAY / PAUSE") },
+    /// The deck's PANIC key: the danger key that cuts all sound now.
+    Panic => Tip { title: "PANIC", what: "Stops every machine and cuts all sound immediately, including held notes and effect tails. The transport goes to STOP and Play starts a clean bar.", shortcut: None },
     /// The row's REVERSE key: this device's line, backwards, from the next bar.
     Reverse => Tip { title: "REVERSE", what: "Runs this device's line backwards. It takes effect at the next bar, so the bar keeps its own time.", shortcut: None },
     /// The row's GRID key: cycles this pattern's grid, and the well beside it shows which one the pattern is on.
