@@ -621,9 +621,20 @@ impl AudioRenderer {
         match &mut self.machine {
             Machine::Acid(engine) => apply(params, engine),
             Machine::Drums { drums, .. } => apply_drums(params, drums),
-            // The sampler takes the six tone knobs, both LFOs and the `ZONE` knob in `service_sampler`, where the patch it
-            // plays is read as well: two functions would be two places the same block's settings arrive.
-            Machine::Sampler { .. } | Machine::PolySampler { .. } | Machine::Fm { .. } => {}
+            // The roll machines' patch, tone, LFOs, zone and algorithm arrive in `service_sampler`/`service_fm`;
+            // tempo and swing belong to their shared sequencer clocks and must be pushed before a start.
+            Machine::Sampler { sampler, .. } => {
+                sampler.set_bpm(params.tempo_bpm);
+                sampler.set_swing(params.swing);
+            }
+            Machine::PolySampler { sampler, .. } => {
+                sampler.set_bpm(params.tempo_bpm);
+                sampler.set_swing(params.swing);
+            }
+            Machine::Fm { fm, .. } => {
+                fm.set_bpm(params.tempo_bpm);
+                fm.set_swing(params.swing);
+            }
         }
     }
 
