@@ -58,7 +58,7 @@ fn the_six_fm_dials_and_algo_write_their_atomics() {
     }
 
     let cell = fm_panel::algo_cell(&l);
-    let face = painted_text(&run_frame(&ctx, &mut panel, &shared));
+    let face = painted_text(&paint(&ctx, &mut panel, &shared));
     for caption in [
         "TUNING",
         "CUT OFF",
@@ -79,23 +79,12 @@ fn the_six_fm_dials_and_algo_write_their_atomics() {
     );
     let before = shared.fm_algo();
     wheel_at(&ctx, &mut panel, &shared, cell.center(), 100.0);
-    assert_ne!(shared.fm_algo(), before, "ALGO wheel moved nothing");
-}
-
-fn run_frame(
-    ctx: &Context,
-    panel: &mut PanelState,
-    shared: &SharedState,
-) -> eframe::egui::FullOutput {
-    let input = eframe::egui::RawInput {
-        screen_rect: Some(screen()),
-        ..Default::default()
-    };
-    let mut out = ctx.run_ui(input, |ui| {
-        acid_app::ui::draw_panel(panel, shared, ui);
-    });
-    out.textures_delta.clear();
-    out
+    let after = shared.fm_algo();
+    assert_ne!(after, before, "ALGO wheel moved nothing");
+    wheel_at(&ctx, &mut panel, &shared, cell.center(), 100_000.0);
+    assert_eq!(shared.fm_algo(), 31);
+    wheel_at(&ctx, &mut panel, &shared, cell.center(), -100_000.0);
+    assert_eq!(shared.fm_algo(), 0);
 }
 
 #[test]
@@ -123,7 +112,7 @@ fn the_fm_heading_opens_the_card_and_its_rows_answer_requests() {
     click(&ctx, &mut panel, &shared, heading_cell(band).center());
     assert!(panel.fm_card, "the heading opens the FM patch card");
     run_on(&ctx, &mut panel, &shared, vec![]);
-    let rendered = painted_text(&run_frame(&ctx, &mut panel, &shared));
+    let rendered = painted_text(&paint(&ctx, &mut panel, &shared));
     assert!(rendered.iter().any(|t| t == "FM PATCH"));
     assert!(rendered.iter().any(|t| t == "IMPORT SYSEX"));
     assert!(rendered.iter().any(|t| t == "FM INIT"));
@@ -147,7 +136,7 @@ fn the_fm_heading_opens_the_card_and_its_rows_answer_requests() {
 }
 
 fn paint(ctx: &Context, panel: &mut PanelState, shared: &SharedState) -> eframe::egui::FullOutput {
-    run_frame(ctx, panel, shared)
+    common::run_frame(ctx, screen(), panel, shared, vec![])
 }
 
 #[test]

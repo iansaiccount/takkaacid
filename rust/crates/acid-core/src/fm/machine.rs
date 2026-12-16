@@ -590,7 +590,8 @@ impl FmMachine {
         }
         let lfo_val = self.lfo.sample_block();
         let lfo_delay = self.lfo.delay();
-        let pitch_cents = (mods[0].pitch.max(1e-6).log2() * 1200.0).round() as i32;
+        // Q24 log-frequency: one octave is 1 << 24, so log2(ratio) * (1 << 24).
+        let pitch_offset = (mods[0].pitch.max(1e-6).log2() * ((1i32 << 24) as f32)).round() as i32;
         let mut mix = [0.0f32; 64];
         let mut scratch = [0i32; 128];
         self.cleanup_finished();
@@ -607,7 +608,10 @@ impl FmMachine {
                 voice.midi = None;
                 continue;
             }
-            voice.note.glide_offset = pitch_cents;
+            // The rack LFO pitch offset holds for the whole block. `glide_offset` is
+            // decayed per block when a glide step is nonzero; the machine never sets
+            // a glide step, so this stays the block's LFO pitch offset.
+            voice.note.glide_offset = pitch_offset;
             let mut raw = [0i32; 64];
             voice.note.compute_block(
                 &mut raw,

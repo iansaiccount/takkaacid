@@ -680,11 +680,6 @@ impl FmNote {
         self.env.iter().all(|env| env.is_finished())
     }
 
-    pub fn set_glide(&mut self, start_offset: i32, step: i32) {
-        self.glide_offset = start_offset;
-        self.glide_step = step;
-    }
-
     #[allow(clippy::too_many_arguments)]
     pub fn compute_block(
         &mut self,
@@ -888,14 +883,6 @@ impl FmVoiceCore {
         self.pending_len = 0;
     }
 
-    pub fn set_algorithm(&mut self, algorithm: u8) {
-        let algorithm = algorithm & 31;
-        self.algorithm_override = Some(algorithm);
-        if self.started {
-            self.note.algorithm = algorithm as i32;
-        }
-    }
-
     pub fn note_on(&mut self, midi: u8, velocity: u8) {
         let pitch = midi as i32 + self.patch.transpose as i32 - 24;
         if !(0..=127).contains(&pitch) {
@@ -920,10 +907,6 @@ impl FmVoiceCore {
         if self.started {
             self.note.keyup();
         }
-    }
-
-    pub fn is_active(&self) -> bool {
-        self.started && !self.note.is_finished()
     }
 
     pub fn render_raw(&mut self, out: &mut [i32]) {

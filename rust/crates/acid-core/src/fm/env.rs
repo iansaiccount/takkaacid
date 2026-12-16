@@ -118,19 +118,4 @@ impl FmEnvelope {
     pub fn is_down(&self) -> bool {
         self.down
     }
-
-    /// Copy the envelope state (without host-rate bookkeeping) into `self`.
-    pub fn transfer_from(&mut self, src: &FmEnvelope) {
-        self.rates = src.rates;
-        self.lvls = src.lvls;
-        self.outlvl = src.outlvl;
-        self.rate_scaling = src.rate_scaling;
-        self.lvl = src.lvl;
-        self.targetlvl = src.targetlvl;
-        self.ix = src.ix;
-        self.inc = src.inc;
-        self.rising = src.rising;
-        self.down = src.down;
-        self.frac = src.frac;
-    }
 }

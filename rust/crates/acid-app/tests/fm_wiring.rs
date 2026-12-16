@@ -13,7 +13,7 @@ const RATE: f32 = 48_000.0;
 
 fn fm_state() -> Arc<SharedState> {
     let state = SharedState::for_kind(DeviceKind::Fm);
-    assert!(fm_patches::fill_if_silent(&state));
+    assert!(fm_patches::fill_if_silent_with(&state, &[]));
     let patch = state.fm_patch().expect("default FM voice");
     state.set_fm_algo(patch.algorithm);
     state
@@ -38,18 +38,18 @@ fn state_fm_algo_clamps_and_publishes_patches() {
 
     assert!(state.fm_patch().is_none());
     state.set_want_fm_patch(Some("GLASS EP".to_string()));
-    assert!(fm_patches::fill_if_silent(&state));
+    assert!(fm_patches::fill_if_silent_with(&state, &[]));
     assert_eq!(state.fm_patch().unwrap().name, "GLASS EP");
     assert_eq!(
         state.fm_algo(),
         1,
         "selecting a voice resets ALGO to its algorithm"
     );
-    assert!(!fm_patches::fill_if_silent(&state));
+    assert!(!fm_patches::fill_if_silent_with(&state, &[]));
     state.set_want_fm_patch(Some("MISSING VOICE".to_string()));
-    assert!(fm_patches::fill_if_silent(&state));
+    assert!(fm_patches::fill_if_silent_with(&state, &[]));
     assert_eq!(state.fm_patch().unwrap().name, "FM INIT");
-    assert!(!fm_patches::fill_if_silent(&state));
+    assert!(!fm_patches::fill_if_silent_with(&state, &[]));
     state.set_fm_patch(fm_patches::first());
     assert_eq!(state.fm_patch().unwrap().name, "FM INIT");
 }
@@ -96,7 +96,7 @@ fn renderer_and_mixer_play_fm_pattern_and_live_keys_with_midi_fx() {
     let mut rack = Rack::from_saved(&persist::SavedState::default());
     let index = rack.add(DeviceKind::Fm).expect("room for FM");
     let fm = Arc::clone(&rack.devices()[index].state);
-    assert!(fm_patches::fill_if_silent(&fm));
+    assert!(fm_patches::fill_if_silent_with(&fm, &[]));
     fm.set_pattern(roll_pattern());
     rack.set_transport(Transport::Playing);
     let mut mixer = Mixer::new(RATE, 2, rack.bus(), false);

@@ -18,7 +18,7 @@ gates: `cargo test --workspace`, `cargo clippy --all-targets -- -D warnings`, `c
 
 An acid device is one voice and one line at a time, with the knobs that make the sound: the oscillator's wave, the filter's cutoff
 and resonance, the envelope's decay, and how much the accent pushes through. It is the box that plays one line well — and one
-window holds up to four machines: the **acid device**, a **drum machine**, a **sampler**, a **polyphonic sampler** and an **FM synth**
+window holds up to four devices from five kinds: the **acid device**, a **drum machine**, a **sampler**, a **polyphonic sampler** and an **FM synth**
 ([the drum machine](docs/guide/src/22-the-drum-machine.md),
 [the sampler](docs/guide/src/26-the-sampler.md),
 [the polyphonic sampler](docs/guide/src/27-the-poly-sampler.md)).

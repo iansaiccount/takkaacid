@@ -821,60 +821,11 @@ pub fn first() -> Arc<FmPatch> {
 }
 
 /// Resolve a factory voice by optional name, falling back to `FM INIT`.
-pub fn resolve_factory(name: Option<&str>) -> Arc<FmPatch> {
-    match name.and_then(factory_voice) {
-        Some(patch) if patch.name != first_name() => Arc::new(patch),
-        _ => first(),
-    }
-}
-
 /// Publish the first/resolved FM voice into a `DeviceKind::Fm` device's state.
 /// Returns true when a new voice was published. Runs on the UI thread.
-pub fn fill_if_silent(state: &crate::state::SharedState) -> bool {
-    if state.kind != crate::device::DeviceKind::Fm {
-        return false;
-    }
-    let wanted = state.want_fm_patch();
-    let desired = wanted.as_deref().unwrap_or(first_name());
-    if let Some(current) = state.fm_patch() {
-        if current.name == desired {
-            return false;
-        }
-        if wanted.as_deref().is_some_and(|name| !is_factory(name)) && current.name == first_name() {
-            return false;
-        }
-    }
-    let patch = resolve_factory(wanted.as_deref());
-    let algo = patch.algorithm;
-    let name = patch.name.clone();
-    state.set_fm_patch(patch);
-    if wanted.is_none() || wanted.as_deref() == Some(name.as_str()) {
-        state.set_fm_algo(algo);
-    }
-    true
-}
-
 /// Fill every FM device in `rack` that has no resolved voice yet.
-pub fn republish_fms(rack: &crate::device::Rack) -> usize {
-    rack.devices()
-        .iter()
-        .filter(|device| fill_if_silent(&device.state))
-        .count()
-}
-
 /// A notice for a requested voice name that is not a factory voice (and, until the
 /// SysEx import path lands, not any imported bank either).
-pub fn missing_notice(name: &str) -> Option<String> {
-    if is_factory(name) {
-        None
-    } else {
-        Some(format!(
-            "FM voice {name} not found; playing {}",
-            first_name()
-        ))
-    }
-}
-
 /// Factory names first, then imported voice names, in bank order.
 pub fn all_names(imported: &[crate::persist::SavedFmBank]) -> Vec<String> {
     let mut names: Vec<String> = factory_names().into_iter().map(String::from).collect();
@@ -939,7 +890,7 @@ pub fn fill_if_silent_with(
     state: &crate::state::SharedState,
     imported: &[crate::persist::SavedFmBank],
 ) -> bool {
-    if state.kind != crate::device::DeviceKind::Fm {
+    if !matches!(state.kind, crate::device::DeviceKind::Fm) {
         return false;
     }
     let wanted = state.want_fm_patch();
@@ -965,15 +916,4 @@ pub fn fill_if_silent_with(
         state.set_fm_algo(algo);
     }
     true
-}
-
-/// Fill every FM device in `rack` against the stored user banks.
-pub fn republish_fms_with(
-    rack: &crate::device::Rack,
-    imported: &[crate::persist::SavedFmBank],
-) -> usize {
-    rack.devices()
-        .iter()
-        .filter(|device| fill_if_silent_with(&device.state, imported))
-        .count()
 }

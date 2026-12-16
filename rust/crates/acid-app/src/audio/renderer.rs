@@ -102,11 +102,10 @@ enum Machine {
         sampler: Box<PolySampler>,
         patch: Option<Arc<Patch>>,
     },
-    /// The FM machine and the voice/patch/algo last handed to it.
+    /// The FM machine and the voice/patch last handed to it.
     Fm {
         fm: Box<Fm>,
         patch: Arc<FmPatch>,
-        algo: u8,
     },
 }
 
@@ -156,7 +155,6 @@ impl Machine {
                 Machine::Fm {
                     fm: Box::new(fm),
                     patch,
-                    algo: state.fm_algo(),
                 }
             }
         }
@@ -793,12 +791,12 @@ impl AudioRenderer {
 
     /// The FM machine's own per-block state: published voice patch, `ALGO` override and shared params.
     fn service_fm(&mut self, params: &Parameters) {
-        let (fm, patch, algo) = match &mut self.machine {
+        let (fm, patch) = match &mut self.machine {
             Machine::Acid(_)
             | Machine::Drums { .. }
             | Machine::Sampler { .. }
             | Machine::PolySampler { .. } => return,
-            Machine::Fm { fm, patch, algo } => (fm, patch, algo),
+            Machine::Fm { fm, patch } => (fm, patch),
         };
         if let Some(latest) = self.state.fm_patch()
             && !Arc::ptr_eq(patch, &latest)
@@ -811,7 +809,6 @@ impl AudioRenderer {
                 self.fx_live_stale = true;
             }
         }
-        *algo = params.fm_algo;
         fm.set_params(tone_of(params), params.lfos, params.fm_algo);
     }
 

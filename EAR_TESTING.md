@@ -572,7 +572,7 @@ Phase 25 added `FM`, a six-operator, thirty-two-algorithm DX7-voice-compatible s
 The player is pinned by `acid-core` golden fixtures and `acid-app` live tests; listen for:
 
 - **A chord on `FM INIT`.** Add `FM`, open `ROLL`, click three notes in one column. Eight voices are available; the ninth
-  steals the oldest, and a held voice rings until its own DX7 envelopes finish rather than being cut by a sampler envelope.
+  steals the quietest voice, oldest on a tie, and a held voice rings until its own DX7 envelopes finish rather than being cut by a sampler envelope.
 - **`ALGO` changes the character.** Turn `ALGO` through several of its 32 detents while a chord holds: the operator routing
   changes, so some positions are bright stacks and others are sparse two-operator tones. Stopping on a detent must match
   the label readout and survive a save and restart (save version 28).

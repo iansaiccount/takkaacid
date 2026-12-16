@@ -198,7 +198,6 @@ MSFA-derived).
   for representative patches/algorithms (include feedback special algorithms 4/6/32, ratio and fixed modes, pitch envelope,
   LFO, velocity/keyboard scaling). Check in raw fixtures plus a README recording commit hash, exact commands and fixture
   parameters; `cargo test` must not need network or a C compiler.
-- [ ] **Step 1: Write the failing engine tests**:
 - [x] **Step 1: Write the failing engine tests**:
   - `algorithm_tables_and_feedback_order_match_the_reference` (32 algorithm flag rows/feedback routing pinned from
     reference values).
@@ -457,7 +456,7 @@ MSFA-derived).
 - **Task 9: complete** — added `ui/fm_panel.rs` (six tone dials, `ALGO` detent in the seventh cell, LFO row, shared
   performance row, patch heading and scrollable FM card with `IMPORT SYSEX`), `PanelState::fm_card`/`fm_card_scroll`,
   draw dispatch, Escape/dismiss card handling, `Control::FmAlgo`/`FmPatch`/`FmImportSysex` tips, and `tests/fm_live.rs`
-  (3 tests). Existing sampler/tips/device/picker/layout tests green; clippy/fmt green.
+  (now 6 tests after Task 10). Existing sampler/tips/device/picker/layout tests green; clippy/fmt green.
   - Ruling: `ALGO` is a 32-detent knob snapped on every frame; the card lists `IMPORT SYSEX`, then the 32 factory
     voices, then imported voices (factory and imported share one row kind, so duplicate names are not visually split by
     bank). Cost if wrong: a player cannot tell which bank a duplicate imported name came from.
@@ -544,13 +543,40 @@ MSFA-derived).
 **Files:** entire branch; no new code except fixes from findings.
 **Interfaces:** the plan's Tasks 1–11, spec and `AGENTS.md`.
 
-- [ ] **Step 1:** Run all gates before review: `cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D
+- [x] **Step 1:** Run all gates before review: `cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D
   warnings`, `cargo fmt --check`, `./docs/guide/check.sh`.
-- [ ] **Step 2:** Dispatch a fresh read-only subagent against the full `git diff main...HEAD` written to a file, the
+- [x] **Step 2:** Dispatch a fresh read-only subagent against the full `git diff main...HEAD` written to a file, the
   plan's Files/Interfaces blocks, `AGENTS.md` and the approved spec. Ask for findings with severity and file:line.
-- [ ] **Step 3:** Re-grade findings; fix Critical/Important with RED->GREEN tests, record deferred minors and rulings in
+- [x] **Step 3:** Re-grade findings; fix Critical/Important with RED->GREEN tests, record deferred minors and rulings in
   `## Progress`, re-run all gates, commit, and leave the branch ready for PR (do not push/open PR unless the user asks).
 
+- **Task 12: complete** — all four gates green before review (`cargo test --workspace`, `cargo clippy --workspace
+  --all-targets -- -D warnings`, `cargo fmt --check`, `./docs/guide/check.sh`). Fresh read-only `reviewer` subagent
+  reviewed `git diff main...HEAD` against the plan, spec and `AGENTS.md`; it returned BLOCK on findings 1–6 and minor
+  findings 7–10. All Important findings were fixed and the gates re-run green:
+  - **Fixed (Important 1):** rack LFO `Pitch` on FM was scaled in cents into a Q24 log-frequency field (inaudible by
+    13,981×). `fm/machine.rs` now writes `log2(ratio) * (1 << 24)`; `fm_machine.rs` gained a `Dest::Pitch` audible-diff
+    test and an `algo_change_applies_to_the_holding_voice` test.
+  - **Fixed (Important 2):** replaced remaining `==`/`!=` on `DeviceKind` with `matches!` in `fm_patches.rs` and `main.rs`.
+  - **Fixed (Important 3):** `fm_panel::patch_card` no longer reads/parses banks every frame; `PanelState::fm_voices` /
+    `fm_refresh` mirror the sampler pattern, filled by `main` only when the card opens or after import; `main` reads
+    `list_fm_banks` only when an FM device wants a voice or the card refreshes.
+  - **Fixed (Important 4):** deleted dead/duplicated `fm_patches` factory-only resolvers and `republish_*`; tests use the
+    `_with(..., &[])` API. Deleted unused `FmEnvelope::transfer_from`, `FmNote::set_glide`, `FmVoiceCore::set_algorithm`
+    and `FmVoiceCore::is_active`.
+  - **Fixed (Important 5):** `tests/fm_live.rs` now uses `common::run_frame` instead of its own `RawInput` runner.
+  - **Fixed (Important 6):** `20-reference.md` has an FM face/card/controls section and updated controller wording.
+  - **Fixed (Minor 7/8/9/10):** split the malformed `img/README.md` FM row and removed the blank line; fixed README's
+    four-vs-five count; added `tips::the_fm_controls_explain_themselves`; fixed the ninth-voice wording to quietest/oldest
+    on tie; removed dead `Machine::Fm.algo`; preserved the real cause in `FmImportError::Write`; removed the duplicate
+    Task 2 Step 1 line and corrected Task 9 test count.
+  - **Rulings on deferred minors:** the v27 migration test keeps the default single-device document (the existing
+    `persist` probes plus the new v27 round-trip cover the version boundary; a multi-device fixture is deferred until a
+    save-format change next needs it — cost: a future field-order regression with banks could slip past that one test);
+    `tips_live` FM hover is covered by the catalogue unit test rather than a new hover-frame fixture — cost: the live
+    wiring of those three tips rests on the shared `tips::hover` call path; magic `31`/`32` constants in app code stay
+    beside the engine table this round — cost: a DX7 algorithm-count change must update those clamps manually;
+    `02-execution-prompt.md` remains as the phase's execution prompt artifact.
 ## Non-goals
 
 - No bit-accurate Yamaha DX7 hardware emulation (YM21280/OPS, DAC, exact detune), no full FM patch editor or envelope/op

@@ -3859,7 +3859,7 @@ fn an_fm_device_round_trips_kind_patch_and_algo() {
     let index = rack.add(DeviceKind::Fm).expect("room for FM");
     let state = Arc::clone(&rack.devices()[index].state);
     state.set_want_fm_patch(Some("GLASS EP".to_string()));
-    assert!(acid_app::fm_patches::fill_if_silent(&state));
+    assert!(acid_app::fm_patches::fill_if_silent_with(&state, &[]));
     state.set_fm_algo(23);
     let saved = rack_to_saved(&rack);
     let fm = saved.devices[index].clone();
@@ -3871,7 +3871,10 @@ fn an_fm_device_round_trips_kind_patch_and_algo() {
     assert_eq!(rebuilt_state.kind, DeviceKind::Fm);
     assert_eq!(rebuilt_state.want_fm_patch().as_deref(), Some("GLASS EP"));
     assert_eq!(rebuilt_state.fm_algo(), 23);
-    assert!(acid_app::fm_patches::fill_if_silent(rebuilt_state));
+    assert!(acid_app::fm_patches::fill_if_silent_with(
+        rebuilt_state,
+        &[]
+    ));
     assert_eq!(rebuilt_state.fm_patch().unwrap().name, "GLASS EP");
 }
 
@@ -3902,9 +3905,15 @@ fn out_of_range_fm_algo_is_clamped() {
 
 #[test]
 fn an_unknown_fm_patch_name_falls_back_to_fm_init_with_a_notice() {
-    let notice = acid_app::fm_patches::missing_notice("MISSING VOICE").expect("notice");
+    let notice = acid_app::fm_patches::missing_notice_with("MISSING VOICE", &[]).expect("notice");
     assert!(notice.contains("MISSING VOICE"));
     assert!(notice.contains("FM INIT"));
-    assert_eq!(acid_app::fm_patches::missing_notice("FM INIT"), None);
-    assert_eq!(acid_app::fm_patches::missing_notice("GLASS EP"), None);
+    assert_eq!(
+        acid_app::fm_patches::missing_notice_with("FM INIT", &[]),
+        None
+    );
+    assert_eq!(
+        acid_app::fm_patches::missing_notice_with("GLASS EP", &[]),
+        None
+    );
 }

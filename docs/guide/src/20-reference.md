@@ -54,9 +54,9 @@ Three tables and the files: every gesture, the factory controller map, and the w
 | click `PING` | throw the repeats across the image |
 | drag `LOW`, `MID`, `HIGH` | the EQ's three bands, flat at the centre and 15 dB either side |
 
-The console is mouse-only this round: no control on it can be taught to a controller ([`14-midi`](14-midi.md)). The sampler's
-tone dials are the acid's six, so a controller taught to `CUT OFF` moves the sampler's too; its `ZONE` and its two LFOs take no
-controller this round.
+The console is mouse-only this round: no control on it can be taught to a controller ([`14-midi`](14-midi.md)). The sampler's and
+FM machine's tone dials are the acid's six, so a controller taught to `CUT OFF` moves either machine's too; their `ZONE`,
+`ALGO` and two LFOs take no controller this round.
 **On a strip cell**
 
 | Gesture | What it does |
@@ -249,6 +249,15 @@ mutually exclusive faces; clicking the mini preview also opens the roll. A note 
 are held past a narrower grid and counted on the `GRID` status line; `RANDOM` rolls length-1 notes and leaves the step half
 alone. Step entry needs `ROLL` open. `Ctrl+Z` undoes the last edit in the current roll session; closing the roll clears that
 history.
+
+**The FM machine's face.** `FM` is the fifth kind: the six tone dials (`TUNING`, `CUT OFF`, `RESONANCE`, `ENV MOD`, `DECAY`,
+`ACCENT`) and `ALGO` in the seventh cell, choosing one of the thirty-two algorithms; the patch heading (`FM INIT` at
+first) sits in the first cell of the LFO row, then each LFO's five controls; the shared performance row is below. Clicking
+the heading opens the `FM PATCH` card: `IMPORT SYSEX` first, then the thirty-two original factory voices, then imported bank
+voices, with `CLOSE` at the foot; choosing a voice sends `SetFmPatch`, and `IMPORT SYSEX` opens a `.syx` file picker. There
+is no `ZONE`, sample, waveform or trim control on FM. The piano roll, mini preview, `STEP` entry, `RANDOM`, `GRID`, copy
+and paste, MIDI effects and mixer strip work as on a `POLYSAMPLER` (above). `ALGO` explains itself as a 32-position detent;
+the patch heading and card rows explain themselves as `FM PATCH` and `IMPORT SYSEX`.
 
 **The mixer**, which `MIX` or `Tab` swaps the knobs and the step keys for: a column per machine, then the master, then the effects
 band. A strip prints its machine's **name**, its **fader** and its **meter**, **`PAN`**, the four send knobs **`TRK1`**,

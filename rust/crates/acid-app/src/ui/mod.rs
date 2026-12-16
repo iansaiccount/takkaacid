@@ -252,6 +252,10 @@ pub struct PanelState {
     /// The FM machine's patch card: whether the voice list is up, and its scroll window.
     pub fm_card: bool,
     pub fm_card_scroll: usize,
+    /// FM voice names (factory then imported), as `main` last read them; the face never touches disk.
+    pub fm_voices: Vec<String>,
+    /// Whether `main` should re-read the FM voice list — set when the card opens and after an import.
+    pub fm_refresh: bool,
     /// The player's own patch names, as `main` last read them. The face never touches the disk: a card whose rows came
     /// from its own `read_dir` would be a second reader of one folder, free to disagree with the loader.
     pub sampler_patches: Vec<String>,
@@ -374,6 +378,8 @@ impl Default for PanelState {
             sampler_card_scroll: 0,
             fm_card: false,
             fm_card_scroll: 0,
+            fm_voices: Vec::new(),
+            fm_refresh: false,
             sampler_edit: None,
             preview_note: None,
             pending_preview_release: None,

@@ -178,7 +178,22 @@ fn fm_tone_stage_and_rack_lfos_apply_after_the_operator_sum() {
     let b = render_seconds(&mut no_lfo, 0.05);
     assert_ne!(a, b, "rack LFO cutoff destination modulates the FM voice");
 
-    let mut panned = machine(p);
+    let mut pitch_lfo = machine(p.clone());
+    let pitch_set = Setting {
+        rate: 0.5,
+        depth: 1.0,
+        dest: Dest::Pitch,
+        ..Setting::default()
+    };
+    pitch_lfo.set_params(Tone::LAUNCH, [pitch_set, Setting::default()], p.algorithm);
+    let mut no_pitch_lfo = machine(p.clone());
+    pitch_lfo.note_on(60, 0.9);
+    no_pitch_lfo.note_on(60, 0.9);
+    let a = render_seconds(&mut pitch_lfo, 0.05);
+    let b = render_seconds(&mut no_pitch_lfo, 0.05);
+    assert_ne!(a, b, "rack LFO pitch destination modulates the FM voice");
+
+    let mut panned = machine(p.clone());
     let pan_set = Setting {
         rate: 0.5,
         depth: 1.0,
@@ -266,5 +281,19 @@ fn fm_render_is_block_size_independent_and_free_of_nan_or_clipping() {
     assert_eq!(
         one, split,
         "block size must not change the rendered samples"
+    );
+}
+
+#[test]
+fn algo_change_applies_to_the_holding_voice() {
+    let p = patch("algo01_ratio");
+    let mut m = machine(p.clone());
+    m.note_on(60, 0.9);
+    let first = render_seconds(&mut m, 0.02);
+    m.set_params(Tone::LAUNCH, lfos(), 1);
+    let second = render_seconds(&mut m, 0.02);
+    assert_ne!(
+        first, second,
+        "set_params algorithm applies while a voice holds"
     );
 }

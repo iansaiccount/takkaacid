@@ -2575,9 +2575,9 @@ pub fn import_fm_sysex(data_dir: &Path, source: &Path) -> Result<SavedFmBank, Fm
         voices: parsed.voices,
     };
     let bytes = serde_json::to_vec_pretty(&bank)
-        .map_err(|_| FmImportError::Write(std::io::Error::other("serialise")))?;
+        .map_err(|error| FmImportError::Write(std::io::Error::other(error)))?;
     write_atomic(&dir.join(format!("{name}.json")), &bytes)
-        .map_err(|_| FmImportError::Write(std::io::Error::other("write")))?;
+        .map_err(|error| FmImportError::Write(std::io::Error::other(error)))?;
     Ok(bank)
 }
 

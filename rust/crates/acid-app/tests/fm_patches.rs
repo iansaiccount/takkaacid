@@ -1,5 +1,5 @@
 use acid_app::fm_patches::{
-    FACTORY_COUNT, factory_names, factory_voice, first, first_name, is_factory, resolve_factory,
+    FACTORY_COUNT, factory_names, factory_voice, first, first_name, is_factory, resolve,
 };
 use acid_core::fm::PackedVoice;
 
@@ -61,9 +61,9 @@ fn resolve_factory_falls_back_to_fm_init_for_unknown_names() {
     assert!(is_factory("GLASS EP"));
     assert!(!is_factory("NOT A VOICE"));
     assert_eq!(first().name, "FM INIT");
-    assert_eq!(resolve_factory(None).name, "FM INIT");
-    assert_eq!(resolve_factory(Some("NOPE")).name, "FM INIT");
-    assert_eq!(resolve_factory(Some("GLASS EP")).name, "GLASS EP");
+    assert_eq!(resolve(None, &[]).name, "FM INIT");
+    assert_eq!(resolve(Some("NOPE"), &[]).name, "FM INIT");
+    assert_eq!(resolve(Some("GLASS EP"), &[]).name, "GLASS EP");
 }
 
 #[test]

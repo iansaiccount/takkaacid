@@ -272,6 +272,7 @@ fn draw_heading(
     if clicked {
         state.put_cards_away();
         state.fm_card = true;
+        state.fm_refresh = true;
     }
 }
 
@@ -332,8 +333,11 @@ pub fn patch_card(
         );
     }
     let current = patch_name(shared);
-    let banks = crate::persist::list_fm_banks(&crate::persist::data_dir());
-    let names = fm_patches::all_names(&banks);
+    let names = if state.fm_voices.is_empty() {
+        fm_patches::all_names(&[])
+    } else {
+        state.fm_voices.clone()
+    };
     let mut list: Vec<Option<String>> = Vec::with_capacity(names.len() + 1);
     list.push(None);
     list.extend(names.into_iter().map(Some));

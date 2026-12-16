@@ -371,6 +371,25 @@ mod tests {
     }
 
     #[test]
+    fn the_fm_controls_explain_themselves() {
+        assert_eq!(Control::FmAlgo.tip().title, "ALGO");
+        assert_eq!(Control::FmPatch.tip().title, "FM PATCH");
+        assert_eq!(Control::FmImportSysex.tip().title, "IMPORT SYSEX");
+        for control in [Control::FmAlgo, Control::FmPatch, Control::FmImportSysex] {
+            let tip = control.tip();
+            assert!(
+                !tip.what.contains("ZONE"),
+                "{control:?} borrows ZONE wording"
+            );
+            assert!(tip.what.split_whitespace().count() >= 3, "{control:?}");
+        }
+        assert_ne!(
+            Control::FmPatch.tip().title,
+            Control::SamplerPatch.tip().title
+        );
+    }
+
+    #[test]
     fn the_two_readouts_have_their_own_help() {
         // The pattern and tempo readouts can be hovered and can be taught, so both need a tip. A position is not the point:
         // the table above is the order, and asserting an index here would only restate it.
