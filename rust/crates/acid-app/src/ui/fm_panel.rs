@@ -11,7 +11,10 @@ use crate::fm_patches;
 use crate::knobs::{Knob, snap_to_detent};
 use crate::state::SharedState;
 
-use super::sampler_panel::{LfoControl, card_rect, card_rows, dials, heading_cell, lfo_cell};
+use super::sampler_panel::{
+    LfoControl, card_rect, card_rows, dials, heading_cell, lfo_cell, page_count, page_of,
+    page_readout, page_start, turn_page,
+};
 use super::{PanelState, knob, layout, row_perform, text, theme, tips, transport};
 
 /// Number of DX7 algorithms the `ALGO` dial chooses.
@@ -272,6 +275,7 @@ fn draw_heading(
     if clicked {
         state.put_cards_away();
         state.fm_card = true;
+        state.fm_card_scroll = 0;
         state.fm_refresh = true;
     }
 }
@@ -343,7 +347,8 @@ pub fn patch_card(
     list.extend(names.into_iter().map(Some));
 
     let fits = rows.visible();
-    let last = list.len().saturating_sub(fits);
+    let pages = page_count(list.len(), fits);
+    let last = page_start(pages - 1, fits, pages);
     state.fm_card_scroll = state.fm_card_scroll.min(last);
     if ui.rect_contains_pointer(area) {
         let wheel = ui.input(|input| input.smooth_scroll_delta.y);
@@ -384,6 +389,27 @@ pub fn patch_card(
                 None => CardAnswer::ImportSysex,
             });
         }
+    }
+    let prev = transport::card_button(ui, "fm-patch-prev", rows.prev, "PREV", false);
+    tips::hover(&prev, state.tooltips, tips::Control::CardPrev);
+    let next = transport::card_button(ui, "fm-patch-next", rows.next, "NEXT", false);
+    tips::hover(&next, state.tooltips, tips::Control::CardNext);
+    let page_label = Rect::from_min_max(
+        egui::Pos2::new(rows.next.right() + 4.0 * s, rows.next.top()),
+        egui::Pos2::new(rows.close.left() - 4.0 * s, rows.next.bottom()),
+    );
+    page_readout(
+        ui,
+        page_label,
+        page_of(state.fm_card_scroll, fits),
+        pages,
+        s,
+    );
+    if prev.clicked() {
+        state.fm_card_scroll = turn_page(state.fm_card_scroll, fits, pages, false);
+    }
+    if next.clicked() {
+        state.fm_card_scroll = turn_page(state.fm_card_scroll, fits, pages, true);
     }
     let close = transport::card_button(ui, "fm-patch-close", rows.close, "CLOSE", false);
     tips::hover(&close, state.tooltips, tips::Control::CardClose);

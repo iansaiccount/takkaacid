@@ -195,6 +195,8 @@ catalogue! {
     CardDelete => Tip { title: "DELETE", what: "Deletes the file this cross belongs to. Takes two clicks, because a delete has no undo.", shortcut: None },
     /// The one `CLOSE`, shared by every card: it does one thing wherever it stands.
     CardClose => Tip { title: "CLOSE", what: "Puts this card away; Escape and a click outside do the same.", shortcut: None },
+    CardPrev => Tip { title: "PREV PAGE", what: "Turns the card's list back one page; the page readout says which page is up.", shortcut: None },
+    CardNext => Tip { title: "NEXT PAGE", what: "Turns the card's list forward one page; the page readout says which page is up.", shortcut: None },
     /// The device card's own keys. `MUTE` is not here — it borrows the strip's tip, because it is the same switch.
     DeviceRole => Tip { title: "ROLE", what: "Whether the machine plays notes as well as answering a controller: PLAY + CTRL, or CTRL ONLY.", shortcut: None },
     DevicePorts => Tip { title: "PORTS", what: "Which of the machine's own ports it listens on; ALL PORTS takes every one.", shortcut: None },

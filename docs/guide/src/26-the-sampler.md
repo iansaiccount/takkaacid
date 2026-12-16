@@ -27,7 +27,9 @@ live keys feed them exactly as the 303's do ([`25-the-effects`](25-the-effects.m
 
 Sixteen patches ship, and the name of the one playing is printed where the 303 keeps its `OCT -` cell. Click it and the patch card
 opens: your own first, under `NEW PATCH FROM A SAMPLE`, then a row for each of the sixteen, with the playing one lit — exactly as an
-effect's heading opens its picker ([`25-the-effects`](25-the-effects.md) is that card). Your own patches are the section below.
+effect's heading opens its picker ([`25-the-effects`](25-the-effects.md) is that card). The card shows one page of rows at a time;
+`PREV` and `NEXT` turn pages and the `PAGE n / m` readout says where you are, while the wheel still scrolls a row at a time.
+Your own patches are the section below.
 
 A click on a row chooses that patch. Choosing one does two things — it maps the keyboard onto the new patch's zones, **and** it hands
 the six tone dials the positions the patch launches with, because a patch is a sound and not only a set of recordings. It leaves

@@ -71,7 +71,7 @@ FM machine's tone dials are the acid's six, so a controller taught to `CUT OFF` 
 |---|---|
 | drag a dial | that tone knob — `TUNING`, `CUT OFF`, `RESONANCE`, `ENV MOD`, `DECAY`, `ACCENT` |
 | drag `ZONE` | pick which of the patch's zones sounds for a key that reaches none of them; one stop per zone, and it does not turn on a one-zone patch |
-| click the patch name | open the patch card: your own patches (each with a pencil at its right edge) above `NEW PATCH FROM A SAMPLE` and the sixteen, the playing one lit, and a window that scrolls with the wheel |
+| click the patch name | open the patch card: your own patches (each with a pencil at its right edge) above `NEW PATCH FROM A SAMPLE` and the sixteen, the playing one lit, with `PREV`/`NEXT` paging, a `PAGE n / m` readout and a window that scrolls with the wheel |
 | click a patch row | make that patch the machine's; the card closes, the six dials take its launch positions, and `VOLUME` and both LFOs stay |
 | click `NEW PATCH FROM A SAMPLE` | choose a file: it becomes a patch of your own, named after it, rooted at the note it is sounding |
 | click the pencil on a patch of yours | make it the playing patch and open its edit card, `EDIT <NAME>`; a factory patch is part of the app and has no pencil |
@@ -254,7 +254,7 @@ history.
 `ACCENT`) and `ALGO` in the seventh cell, choosing one of the thirty-two algorithms; the patch heading (`FM INIT` at
 first) sits in the first cell of the LFO row, then each LFO's five controls; the shared performance row is below. Clicking
 the heading opens the `FM PATCH` card: `IMPORT SYSEX` first, then the thirty-two original factory voices, then imported bank
-voices, with `CLOSE` at the foot; choosing a voice sends `SetFmPatch`, and `IMPORT SYSEX` opens a `.syx` file picker. There
+voices, with `PREV`/`NEXT` paging, a `PAGE n / m` readout and `CLOSE` at the foot; choosing a voice sends `SetFmPatch`, and `IMPORT SYSEX` opens a `.syx` file picker. There
 is no `ZONE`, sample, waveform or trim control on FM. The piano roll, mini preview, `STEP` entry, `RANDOM`, `GRID`, copy
 and paste, MIDI effects and mixer strip work as on a `POLYSAMPLER` (above). `ALGO` explains itself as a 32-position detent;
 the patch heading and card rows explain themselves as `FM PATCH` and `IMPORT SYSEX`.

@@ -6,6 +6,7 @@ piano roll, mixer, tone strip and two rack LFOs. `ZONE` becomes `ALGO`; the fact
 Yamaha patch data), and players can import their own DX7 `.syx` banks.
 
 - [`01-dx7-fm-machine`](01-dx7-fm-machine.md) — the design summary, tests, 12-task list and `## Progress` ledger.
+- [`03-fm-level-and-paging`](03-fm-level-and-paging.md) — follow-up: FM loudness staging and patch-card paging.
 - The full design document is
   [`docs/superpowers/specs/2026-12-16-dx7-fm-machine-design.md`](../../docs/superpowers/specs/2026-12-16-dx7-fm-machine-design.md).
 

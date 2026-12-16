@@ -18,10 +18,13 @@ FM machine. The two LFOs and their `RETRIG` dials sit in the LFO row, and the pe
 Click the patch heading (`FM INIT` at first) to open the FM card. `IMPORT SYSEX` loads a DX7 single-voice or
 thirty-two-voice `.syx` file into the player's FM banks; a malformed file says why on the status line and writes nothing.
 Below the import row are the thirty-two factory voices, then the voices of imported banks, with the playing voice lit.
-Choosing a row asks the rack for that voice; a saved session whose voice has gone falls back to `FM INIT` with a notice.
+The card pages through the list: `PREV` and `NEXT` turn pages, the `PAGE n / m` readout says where you are, and the wheel
+still scrolls a row at a time. Choosing a row asks the rack for that voice; a saved session whose voice has gone falls
+back to `FM INIT` with a notice.
 
 The factory bank is this project's own: thirty-two original voices covering a spread of algorithms, not Yamaha or
-community patch data. SysEx import is the supported way to bring a DX7 bank you already have.
+community patch data. SysEx import is the supported way to bring a DX7 bank you already have; each imported 32-voice
+bank joins the card and pages with the factory voices.
 
 ## Playing and programming
 
