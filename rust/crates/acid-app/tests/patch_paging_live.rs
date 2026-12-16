@@ -36,7 +36,7 @@ fn paint(ctx: &Context, panel: &mut PanelState, shared: &SharedState) -> Vec<Str
 }
 
 #[test]
-fn fm_card_pages_through_every_factory_voice_and_back() {
+fn fm_card_pages_through_every_takka_voice_and_back() {
     let (mut panel, shared) = showing(DeviceKind::Fm);
     let ctx = Context::default();
     run_on(&ctx, &mut panel, &shared, vec![]);
@@ -46,7 +46,7 @@ fn fm_card_pages_through_every_factory_voice_and_back() {
 
     let s = scale(screen());
     let rows = card_rows(card_rect(common::panel(), s), s);
-    let pages = page_count(fm_patches::FACTORY_COUNT + 1, rows.visible());
+    let pages = page_count(fm_patches::TAKKA_COUNT, rows.visible());
     assert!(pages > 1, "the FM card needs multiple pages for this test");
 
     let first = paint(&ctx, &mut panel, &shared);
@@ -57,7 +57,7 @@ fn fm_card_pages_through_every_factory_voice_and_back() {
             .any(|t| t.contains(&format!("PAGE 1 / {pages}"))),
         "page readout missing: {first:?}"
     );
-    let last_name = fm_patches::factory_names().last().copied().unwrap();
+    let last_name = fm_patches::takka_names().last().copied().unwrap();
     assert!(!first.iter().any(|t| t == last_name));
 
     for _ in 1..pages {

@@ -1,14 +1,12 @@
-use acid_app::fm_patches::{
-    FACTORY_COUNT, factory_names, factory_voice, first, first_name, is_factory, resolve,
-};
+use acid_app::fm_patches::{TAKKA_COUNT, takka_first, takka_first_name, takka_names, takka_voice};
 use acid_core::fm::PackedVoice;
 
 #[test]
-fn the_factory_bank_has_thirty_two_unique_ascii_voices_starting_with_fm_init() {
-    let names = factory_names();
-    assert_eq!(names.len(), FACTORY_COUNT);
-    assert_eq!(FACTORY_COUNT, 32);
-    assert_eq!(first_name(), "FM INIT");
+fn the_takka_bank_has_thirty_two_unique_ascii_voices_starting_with_fm_init() {
+    let names = takka_names();
+    assert_eq!(names.len(), TAKKA_COUNT);
+    assert_eq!(TAKKA_COUNT, 32);
+    assert_eq!(takka_first_name(), "FM INIT");
     assert_eq!(names[0], "FM INIT");
     let mut unique = names.clone();
     unique.sort_unstable();
@@ -22,9 +20,9 @@ fn the_factory_bank_has_thirty_two_unique_ascii_voices_starting_with_fm_init() {
 }
 
 #[test]
-fn every_factory_voice_packs_and_unpacks_identically() {
-    for name in factory_names() {
-        let patch = factory_voice(name).expect("factory voice");
+fn every_takka_voice_packs_and_unpacks_identically() {
+    for name in takka_names() {
+        let patch = takka_voice(name).expect("factory voice");
         assert_eq!(patch.name, name);
         let packed: PackedVoice = patch.to_packed();
         assert_eq!(
@@ -36,10 +34,10 @@ fn every_factory_voice_packs_and_unpacks_identically() {
 }
 
 #[test]
-fn factory_voices_cover_a_spread_of_algorithms_and_are_non_silent() {
+fn takka_voices_cover_a_spread_of_algorithms_and_are_non_silent() {
     let mut algorithms = std::collections::BTreeSet::new();
-    for name in factory_names() {
-        let patch = factory_voice(name).unwrap();
+    for name in takka_names() {
+        let patch = takka_voice(name).unwrap();
         algorithms.insert(patch.algorithm);
         assert!(
             patch.operators.iter().any(|op| op.output_level > 0),
@@ -57,18 +55,8 @@ fn factory_voices_cover_a_spread_of_algorithms_and_are_non_silent() {
 }
 
 #[test]
-fn resolve_factory_falls_back_to_fm_init_for_unknown_names() {
-    assert!(is_factory("GLASS EP"));
-    assert!(!is_factory("NOT A VOICE"));
-    assert_eq!(first().name, "FM INIT");
-    assert_eq!(resolve(None, &[]).name, "FM INIT");
-    assert_eq!(resolve(Some("NOPE"), &[]).name, "FM INIT");
-    assert_eq!(resolve(Some("GLASS EP"), &[]).name, "GLASS EP");
-}
-
-#[test]
 fn importing_a_syx_bank_writes_a_unique_bank_the_library_lists() {
-    let voice = first().to_packed();
+    let voice = takka_first().to_packed();
     let source_dir = tempfile::tempdir().unwrap();
     let single_path = source_dir.path().join("MyLead.syx");
     std::fs::write(
@@ -119,41 +107,10 @@ fn a_malformed_syx_file_reports_an_error_and_writes_nothing() {
             .is_ok_and(|mut d| d.next().is_some())
     );
 
-    let mut raw = acid_core::fm::sysex::encode_single_voice(&first().to_packed());
+    let mut raw = acid_core::fm::sysex::encode_single_voice(&takka_first().to_packed());
     raw[100] ^= 0x01;
     let bad_checksum = source_dir.path().join("checksum.syx");
     std::fs::write(&bad_checksum, raw).unwrap();
     assert!(acid_app::persist::import_fm_sysex(data_dir.path(), &bad_checksum).is_err());
     assert!(acid_app::persist::list_fm_banks(data_dir.path()).is_empty());
-}
-
-#[test]
-fn resolve_lists_factory_then_imported_and_selects_imported_voice() {
-    let mut packed = first().to_packed();
-    packed.0[118..128].copy_from_slice(b"USER VOICE");
-    let bank = acid_app::persist::SavedFmBank {
-        name: "MY BANK".to_string(),
-        voices: vec![packed],
-    };
-    let banks = vec![bank];
-    let names = acid_app::fm_patches::all_names(&banks);
-    assert_eq!(names[0], "FM INIT");
-    assert!(names.iter().any(|name| name == "GLASS EP"));
-    assert_eq!(names.last().map(String::as_str), Some("USER VOICE"));
-    let patch = acid_app::fm_patches::resolve(Some("USER VOICE"), &banks);
-    assert_eq!(patch.name, "USER VOICE");
-    assert_eq!(
-        acid_app::fm_patches::resolve(Some("NOPE"), &banks).name,
-        "FM INIT"
-    );
-    assert_eq!(
-        acid_app::fm_patches::missing_notice_with("USER VOICE", &banks),
-        None
-    );
-    assert!(acid_app::fm_patches::missing_notice_with("NOPE", &banks).is_some());
-
-    let state = acid_app::state::SharedState::for_kind(acid_app::device::DeviceKind::Fm);
-    state.set_want_fm_patch(Some("USER VOICE".to_string()));
-    assert!(acid_app::fm_patches::fill_if_silent_with(&state, &banks));
-    assert_eq!(state.fm_patch().unwrap().name, "USER VOICE");
 }

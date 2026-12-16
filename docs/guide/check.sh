@@ -174,6 +174,7 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             'transposes the sampler'"'"'s pattern' \
             '`POLYSAMPLER`' 'the `ROLL` key' '`ROLL`' \
             '`FM`' '`FM INIT`' '`ALGO`' '`IMPORT SYSEX`' 'six-operator' 'thirty-two' \
+            'TakkaAcid' 'Master (EU/JP)' 'Keyboard & Plucked (2)' 'Yamaha Black Boxes' 'CC0' \
             '`PREV`' '`NEXT`' '`PAGE n / m`' \
             '`PANIC`' \
             'chord progression' 'Value:' 'octave well' \
@@ -214,5 +215,6 @@ grep -qF 'The map stays a gapless partition of the keyboard, and duplicate roots
   echo "page 26 lost the range sentence"; exit 1;
 }
 gone 'four kinds of machine' "the guide counts the kinds short again"
+gone 'Save version 28' "the guide keeps the old FM save version"
 gone 'four machines rather than one' "the guide counts the machine kinds short again"
 echo "guide: ok"

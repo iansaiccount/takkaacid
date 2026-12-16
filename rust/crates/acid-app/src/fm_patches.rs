@@ -1,15 +1,15 @@
-//! The self-authored DX7-format FM factory bank.
+//! The self-authored `TakkaAcid` DX7-format FM bank.
 //!
-//! Every voice here is original data written for takka-acid. None of the
-//! voice parameters are copied from Yamaha/Dexed/community banks or from the
-//! M-VAVE FM-1 factory bank; see `acid-core/NOTICE` for the engine provenance.
+//! Every voice here is original data written for takka-acid. The eight bundled Yamaha DX7 factory ROM banks and the
+//! imported SysEx banks live beside this catalogue in `fm_banks`; see `fm_banks/CREDITS.md` for their provenance and
+//! `acid-core/NOTICE` for the engine provenance.
 
 use std::sync::{Arc, OnceLock};
 
 use acid_core::fm::{FmPatch, Operator, algorithm_flags};
 
-/// The number of factory voices.
-pub const FACTORY_COUNT: usize = 32;
+/// The number of voices in the self-authored `TakkaAcid` bank.
+pub const TAKKA_COUNT: usize = 32;
 
 /// Compact operator recipe compiled into one DX7 [`Operator`].
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -24,7 +24,7 @@ pub struct OpSpec {
     pub key_velocity: u8,
 }
 
-/// One original factory voice definition.
+/// One original `TakkaAcid` voice definition.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct VoiceSpec {
     pub name: &'static str,
@@ -64,7 +64,7 @@ const fn op(
     }
 }
 
-const FACTORY: [VoiceSpec; FACTORY_COUNT] = [
+const TAKKA: [VoiceSpec; TAKKA_COUNT] = [
     VoiceSpec {
         name: "FM INIT",
         algorithm: 0,
@@ -804,132 +804,33 @@ pub fn compile(spec: &VoiceSpec) -> FmPatch {
     }
 }
 
-/// The first factory voice's name.
-pub fn first_name() -> &'static str {
-    FACTORY[0].name
+/// The first `TakkaAcid` voice's name.
+pub fn takka_first_name() -> &'static str {
+    TAKKA[0].name
 }
 
-/// Every factory voice name, in bank order.
-pub fn factory_names() -> Vec<&'static str> {
-    FACTORY.iter().map(|spec| spec.name).collect()
+/// Every `TakkaAcid` voice name, in bank order.
+pub fn takka_names() -> Vec<&'static str> {
+    TAKKA.iter().map(|spec| spec.name).collect()
 }
 
-/// The spec for `name`, if it names a factory voice.
-fn factory_spec(name: &str) -> Option<&'static VoiceSpec> {
-    FACTORY.iter().find(|spec| spec.name == name)
+/// The spec for `name`, if it names a `TakkaAcid` voice.
+fn takka_spec(name: &str) -> Option<&'static VoiceSpec> {
+    TAKKA.iter().find(|spec| spec.name == name)
 }
 
-/// Compile one factory voice by name.
-pub fn factory_voice(name: &str) -> Option<FmPatch> {
-    factory_spec(name).map(compile)
+/// Compile one `TakkaAcid` voice by name.
+pub fn takka_voice(name: &str) -> Option<FmPatch> {
+    takka_spec(name).map(compile)
 }
 
-/// Whether `name` names a factory voice.
-pub fn is_factory(name: &str) -> bool {
-    factory_spec(name).is_some()
+/// Whether `name` names a `TakkaAcid` voice.
+pub fn is_takka(name: &str) -> bool {
+    takka_spec(name).is_some()
 }
 
-/// The cached first factory voice (`FM INIT`).
-pub fn first() -> Arc<FmPatch> {
+/// The cached first `TakkaAcid` voice (`FM INIT`).
+pub fn takka_first() -> Arc<FmPatch> {
     static FIRST: OnceLock<Arc<FmPatch>> = OnceLock::new();
-    Arc::clone(FIRST.get_or_init(|| Arc::new(compile(&FACTORY[0]))))
-}
-
-/// Resolve a factory voice by optional name, falling back to `FM INIT`.
-/// Publish the first/resolved FM voice into a `DeviceKind::Fm` device's state.
-/// Returns true when a new voice was published. Runs on the UI thread.
-/// Fill every FM device in `rack` that has no resolved voice yet.
-/// A notice for a requested voice name that is not a factory voice (and, until the
-/// SysEx import path lands, not any imported bank either).
-/// Factory names first, then imported voice names, in bank order.
-pub fn all_names(imported: &[crate::persist::SavedFmBank]) -> Vec<String> {
-    let mut names: Vec<String> = factory_names().into_iter().map(String::from).collect();
-    for bank in imported {
-        for voice in &bank.voices {
-            let patch = FmPatch::from_packed(voice);
-            if !names.iter().any(|name| name == &patch.name) {
-                names.push(patch.name);
-            }
-        }
-    }
-    names
-}
-
-/// Resolve a factory or imported voice name, falling back to `FM INIT`.
-pub fn resolve(name: Option<&str>, imported: &[crate::persist::SavedFmBank]) -> Arc<FmPatch> {
-    let Some(name) = name else {
-        return first();
-    };
-    if let Some(patch) = factory_voice(name) {
-        return if patch.name == first_name() {
-            first()
-        } else {
-            Arc::new(patch)
-        };
-    }
-    for bank in imported {
-        for voice in &bank.voices {
-            let patch = FmPatch::from_packed(voice);
-            if patch.name == name {
-                return Arc::new(patch);
-            }
-        }
-    }
-    first()
-}
-
-/// Whether `name` is a factory or imported voice.
-pub fn has_voice(name: &str, imported: &[crate::persist::SavedFmBank]) -> bool {
-    is_factory(name)
-        || imported.iter().any(|bank| {
-            bank.voices
-                .iter()
-                .any(|voice| FmPatch::from_packed(voice).name == name)
-        })
-}
-
-/// A notice for a requested voice name that is not a factory or imported voice.
-pub fn missing_notice_with(name: &str, imported: &[crate::persist::SavedFmBank]) -> Option<String> {
-    if has_voice(name, imported) {
-        None
-    } else {
-        Some(format!(
-            "FM voice {name} not found; playing {}",
-            first_name()
-        ))
-    }
-}
-
-/// Fill one FM device against factory + imported voices, keeping a saved `ALGO` override.
-pub fn fill_if_silent_with(
-    state: &crate::state::SharedState,
-    imported: &[crate::persist::SavedFmBank],
-) -> bool {
-    if !matches!(state.kind, crate::device::DeviceKind::Fm) {
-        return false;
-    }
-    let keep_algo = state.take_fm_algo_saved();
-    let wanted = state.want_fm_patch();
-    let desired = wanted.as_deref().unwrap_or(first_name());
-    if let Some(current) = state.fm_patch() {
-        if current.name == desired {
-            return false;
-        }
-        if wanted
-            .as_deref()
-            .is_some_and(|name| !has_voice(name, imported))
-            && current.name == first_name()
-        {
-            return false;
-        }
-    }
-    let patch = resolve(wanted.as_deref(), imported);
-    let algo = patch.algorithm;
-    let name = patch.name.clone();
-    let known = wanted.is_none() || has_voice(name.as_str(), imported);
-    state.set_fm_patch(patch);
-    if known && !keep_algo {
-        state.set_fm_algo(algo);
-    }
-    true
+    Arc::clone(FIRST.get_or_init(|| Arc::new(compile(&TAKKA[0]))))
 }

@@ -106,8 +106,11 @@ editor** in place of the single-note step row. Add one with the strip's `+` → 
 ## The FM machine
 
 A fifth kind of device is an **`FM`** machine ([the FM machine](docs/guide/src/28-the-fm-machine.md)): a six-operator,
-thirty-two-algorithm DX7-voice-compatible FM synth with its own thirty-two-voice factory bank (`FM INIT` first), `ALGO` in
-the seventh knob cell, DX7 SysEx import, the piano roll and the sampler's tone stage.
+thirty-two-algorithm DX7-voice-compatible FM synth with nine banks: the self-authored `TakkaAcid` bank first, then eight
+CC0-licensed Yamaha DX7 factory ROM banks (`Master (EU/JP)`, `Keyboard & Plucked`, `Orchestral & Percussive`,
+`Synth, Complex & Effects`, their `(2)` duplicates, and `Master (US)`), all sourced via
+[Yamaha Black Boxes](https://yamahablackboxes.com/collection/yamaha-dx7-synthesizer/patches/). `ALGO` sits in the seventh knob
+cell, DX7 SysEx import adds user banks after those nine, and the piano roll and sampler's tone stage are shared.
 
 ## Up to four machines
 
@@ -302,7 +305,9 @@ One dependency is licensed differently and is worth naming here: the sampler's c
 [`symphonia`](https://github.com/pdeljanov/Symphonia), which is **MPL-2.0**. This build turns on its `mp3`, `flac` and `id3v2`
 support and nothing else. The factory kits' recordings have their own page,
 [`rust/crates/acid-app/kits/CREDITS.md`](rust/crates/acid-app/kits/CREDITS.md), because a sample's provenance is a different
-question from a library's licence.
+question from a library's licence. The eight bundled DX7 factory banks are CC0 1.0 Universal (public domain dedication)
+data credited to Yamaha Black Boxes; their source URLs, headings and SHA-256 values are in
+[`rust/crates/acid-app/fm_banks/CREDITS.md`](rust/crates/acid-app/fm_banks/CREDITS.md).
 
 ## Credits
 

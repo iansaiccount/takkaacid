@@ -222,8 +222,9 @@ catalogue! {
     SamplerZone => Tip { title: "ZONE", what: "Which sample of the patch a key outside its map plays. Click the well or its arrows, then the up and down keys walk the patch's zones, wrapping at the ends; they shape nothing.", shortcut: None },
     SamplerPatch => Tip { title: "PATCH", what: "The patch this machine plays. A click opens the card: your own patches first, then the sixteen that ship, and picking one loads its samples and its six launch positions. NEW PATCH FROM A SAMPLE adds a recording of yours; the pencil on a patch of your own opens its editor.", shortcut: None },
     FmAlgo => Tip { title: "ALGO", what: "Chooses which of the thirty-two DX7 algorithms wires the six operators together. Click the well or its arrows, then the up and down keys step through them one at a time, wrapping at the ends.", shortcut: None },
-    FmPatch => Tip { title: "FM PATCH", what: "The FM voice this machine plays. A click opens the card: the thirty-two factory voices, then the voices of imported DX7 SysEx banks.", shortcut: None },
-    FmImportSysex => Tip { title: "IMPORT SYSEX", what: "Loads a DX7 single-voice or thirty-two-voice SysEx file from disk and adds its voices to the card.", shortcut: None },
+    FmPatch => Tip { title: "FM PATCH", what: "The FM voice this machine plays. A click opens the card: choose a bank, then one of its voices.", shortcut: None },
+    FmBank => Tip { title: "FM BANK", what: "Chooses which bank the FM card lists: TakkaAcid, the eight bundled factory banks, or a bank imported from SysEx.", shortcut: None },
+    FmImportSysex => Tip { title: "IMPORT SYSEX", what: "Loads a DX7 single-voice or thirty-two-voice SysEx file from disk and adds its bank after the bundled banks.", shortcut: None },
     SamplerLfoDest => Tip { title: "LFO DEST", what: "What this LFO moves: PITCH bends the note, CUTOFF sweeps the filter, AMP swings the level like a tremolo, PAN moves the stereo position, RESO moves the filter's resonance, ENV MOD moves the filter envelope's amount, DECAY lengthens or shortens the decay, and LFO 2 moves the other LFO's rate. LFO 2 is offered on LFO 1 only. A click takes the next one.", shortcut: None },
     SamplerLfoRate => Tip { title: "LFO RATE", what: "How fast this LFO moves: a slow drift at the bottom of the travel, a shimmer at the top. It runs free unless RETRIG is set, so a note never restarts it. LFO 2 can be moved by LFO 1's LFO 2 route.", shortcut: None },
     SamplerLfoShape => Tip { title: "LFO SHAPE", what: "The shape this LFO sweeps: sine, triangle, square or saw. A click takes the next one.", shortcut: None },
@@ -410,8 +411,14 @@ mod tests {
     fn the_fm_controls_explain_themselves() {
         assert_eq!(Control::FmAlgo.tip().title, "ALGO");
         assert_eq!(Control::FmPatch.tip().title, "FM PATCH");
+        assert_eq!(Control::FmBank.tip().title, "FM BANK");
         assert_eq!(Control::FmImportSysex.tip().title, "IMPORT SYSEX");
-        for control in [Control::FmAlgo, Control::FmPatch, Control::FmImportSysex] {
+        for control in [
+            Control::FmAlgo,
+            Control::FmPatch,
+            Control::FmBank,
+            Control::FmImportSysex,
+        ] {
             let tip = control.tip();
             assert!(
                 !tip.what.contains("ZONE"),

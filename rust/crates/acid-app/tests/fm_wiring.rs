@@ -2,6 +2,7 @@ use acid_app::audio::mixer::Mixer;
 use acid_app::audio::renderer::AudioRenderer;
 use acid_app::device::{Device, DeviceKind, Rack, Transport};
 use acid_app::effects::EffectKind;
+use acid_app::fm_banks::{self, FmVoice};
 use acid_app::fm_patches;
 use acid_app::persist;
 use acid_app::state::SharedState;
@@ -13,7 +14,7 @@ const RATE: f32 = 48_000.0;
 
 fn fm_state() -> Arc<SharedState> {
     let state = SharedState::for_kind(DeviceKind::Fm);
-    assert!(fm_patches::fill_if_silent_with(&state, &[]));
+    assert!(fm_banks::fill_if_silent_with(&state, &[]));
     let patch = state.fm_patch().expect("default FM voice");
     state.set_fm_algo(patch.algorithm);
     state
@@ -37,20 +38,20 @@ fn state_fm_algo_clamps_and_publishes_patches() {
     assert_eq!(state.snapshot().fm_algo, 17);
 
     assert!(state.fm_patch().is_none());
-    state.set_want_fm_patch(Some("GLASS EP".to_string()));
-    assert!(fm_patches::fill_if_silent_with(&state, &[]));
+    state.set_want_fm_patch(Some(FmVoice::takka("GLASS EP")));
+    assert!(fm_banks::fill_if_silent_with(&state, &[]));
     assert_eq!(state.fm_patch().unwrap().name, "GLASS EP");
     assert_eq!(
         state.fm_algo(),
         1,
         "selecting a voice resets ALGO to its algorithm"
     );
-    assert!(!fm_patches::fill_if_silent_with(&state, &[]));
-    state.set_want_fm_patch(Some("MISSING VOICE".to_string()));
-    assert!(fm_patches::fill_if_silent_with(&state, &[]));
+    assert!(!fm_banks::fill_if_silent_with(&state, &[]));
+    state.set_want_fm_patch(Some(FmVoice::takka("MISSING VOICE")));
+    assert!(fm_banks::fill_if_silent_with(&state, &[]));
     assert_eq!(state.fm_patch().unwrap().name, "FM INIT");
-    assert!(!fm_patches::fill_if_silent_with(&state, &[]));
-    state.set_fm_patch(fm_patches::first());
+    assert!(!fm_banks::fill_if_silent_with(&state, &[]));
+    state.set_fm_patch(fm_patches::takka_first(), FmVoice::takka("FM INIT"));
     assert_eq!(state.fm_patch().unwrap().name, "FM INIT");
 }
 
@@ -96,7 +97,7 @@ fn renderer_and_mixer_play_fm_pattern_and_live_keys_with_midi_fx() {
     let mut rack = Rack::from_saved(&persist::SavedState::default());
     let index = rack.add(DeviceKind::Fm).expect("room for FM");
     let fm = Arc::clone(&rack.devices()[index].state);
-    assert!(fm_patches::fill_if_silent_with(&fm, &[]));
+    assert!(fm_banks::fill_if_silent_with(&fm, &[]));
     fm.set_pattern(roll_pattern());
     rack.set_transport(Transport::Playing);
     let mut mixer = Mixer::new(RATE, 2, rack.bus(), false);

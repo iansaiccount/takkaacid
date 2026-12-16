@@ -601,8 +601,10 @@ pub struct SharedState {
     pub patch: ArcSwapOption<Patch>,
     /// The FM voice a `DeviceKind::Fm` device plays (independent of the sampler's sample patch).
     pub fm_patch: ArcSwapOption<acid_core::fm::FmPatch>,
-    /// The FM voice this device is meant to play, by name, until the UI thread resolves it.
-    want_fm_patch: Mutex<Option<String>>,
+    /// The FM voice this device is meant to play, by bank and name, until the UI thread resolves it.
+    want_fm_patch: Mutex<Option<crate::fm_banks::FmVoice>>,
+    /// The bank-qualified FM voice last published into `fm_patch`; saved documents keep its bank.
+    fm_voice: Mutex<Option<crate::fm_banks::FmVoice>>,
     /// The FM machine's `ALGO` selector, `0..31`.
     pub fm_algo: AtomicU8,
     /// Set by a saved-document load until the voice is resolved: the file's `ALGO` wins over the voice's stored algorithm.
@@ -704,6 +706,7 @@ impl SharedState {
             patch: ArcSwapOption::empty(),
             fm_patch: ArcSwapOption::empty(),
             want_fm_patch: Mutex::new(None),
+            fm_voice: Mutex::new(None),
             fm_algo: AtomicU8::new(0),
             fm_algo_saved: AtomicBool::new(false),
             // Nothing named yet: a device added from the picker opens on the first patch.
@@ -894,9 +897,17 @@ impl SharedState {
         self.fm_patch.load_full()
     }
 
-    /// The FM voice name a document or a pick asked for.
-    pub fn want_fm_patch(&self) -> Option<String> {
+    /// The bank-qualified FM voice a document or a pick asked for.
+    pub fn want_fm_patch(&self) -> Option<crate::fm_banks::FmVoice> {
         self.want_fm_patch
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone()
+    }
+
+    /// The bank-qualified FM voice last published into `fm_patch`.
+    pub fn fm_voice(&self) -> Option<crate::fm_banks::FmVoice> {
+        self.fm_voice
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .clone()
@@ -912,17 +923,25 @@ impl SharedState {
         self.fm_algo_saved.swap(false, Ordering::AcqRel)
     }
 
-    /// Ask for an FM voice by name; `None` means the first built-in voice.
-    pub fn set_want_fm_patch(&self, name: Option<String>) {
+    /// Ask for an FM voice by bank and name; `None` means the first built-in voice.
+    pub fn set_want_fm_patch(&self, voice: Option<crate::fm_banks::FmVoice>) {
         *self
             .want_fm_patch
             .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner()) = name;
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = voice;
     }
 
-    /// Publish a resolved FM voice.
-    pub fn set_fm_patch(&self, patch: Arc<acid_core::fm::FmPatch>) {
+    /// Publish a resolved FM voice and its bank-qualified identity together.
+    pub fn set_fm_patch(
+        &self,
+        patch: Arc<acid_core::fm::FmPatch>,
+        voice: crate::fm_banks::FmVoice,
+    ) {
         self.fm_patch.store(Some(patch));
+        *self
+            .fm_voice
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(voice);
     }
 
     /// The FM `ALGO` selector value, `0..31`.

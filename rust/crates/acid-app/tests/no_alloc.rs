@@ -587,7 +587,7 @@ fn the_audio_path_never_allocates_an_fm_machine() {
     let mut rack = Rack::from_saved(&persist::SavedState::default());
     let index = rack.add(DeviceKind::Fm).expect("room for an FM machine");
     let state = Arc::clone(&rack.devices()[index].state);
-    assert!(acid_app::fm_patches::fill_if_silent_with(&state, &[]));
+    assert!(acid_app::fm_banks::fill_if_silent_with(&state, &[]));
     let mut pattern = Pattern::empty();
     pattern
         .add_note(acid_core::pattern::Note::new(Pitch::C, 2, 110, false, 0, 8))
