@@ -45,16 +45,108 @@ pub fn randomised(pattern: Pattern, seed: u64, density: f32, scale: Scale) -> Pa
     next
 }
 
-/// A whole new note roll: the live notes replaced by length-one notes, one per rolled cell.
+/// One progression template's scale degrees, in chord order. Classic cadences first, so a fresh roll almost always
+/// sounds like a song rather than a random walk.
+const PROGRESSIONS: [[usize; 4]; 8] = [
+    [0, 4, 5, 3], // I - V - vi - IV
+    [0, 3, 4, 0], // I - IV - V - I
+    [0, 5, 3, 4], // I - vi - IV - V
+    [0, 1, 4, 0], // I - ii - V - I
+    [0, 5, 1, 4], // I - vi - ii - V
+    [0, 3, 0, 4], // I - IV - I - V
+    [0, 2, 5, 4], // I - iii - vi - V
+    [0, 6, 3, 4], // I - vii - IV - V
+];
+
+/// Two-chord cadences for a sparse bar.
+const CADENCES: [[usize; 2]; 4] = [[0, 4], [0, 3], [0, 5], [0, 1]];
+
+/// A whole new chord roll for a PolySampler/FM bar: the live notes are replaced by a chord progression drawn from
+/// the density and scale dials.
 ///
-/// The step half is left alone: on a PolySampler the roll is the pattern, and the face has no step row to show a
-/// rerolled step. Notes a narrower grid is holding (`start >= len()`) stay in the table, as held steps do for
-/// [`randomised`]. The seed, density and scale decide the result; at least one note always lands.
-pub fn randomised_notes(pattern: Pattern, seed: u64, density: f32, scale: Scale) -> Pattern {
+/// Sparse bars hold two long chords, medium bars four and dense bars eight, each chord filling a contiguous slice of
+/// the bar from column 0 to the bar's end. Each chord is a diatonic triad from [`Scale::harmony_members`], voiced near
+/// middle C and shifted to the inversion closest to the previous chord's centre. The step half of the pattern and
+/// notes held outside a narrower bar are left alone. At least one chord always lands.
+pub fn randomised_chords(pattern: Pattern, seed: u64, density: f32, scale: Scale) -> Pattern {
     let mut rng = Rng::new(seed);
-    let chance = (density.clamp(0.0, 1.0) * 1000.0).round() as u64;
-    let pitches = scale.members();
+    let harmony = scale.harmony_members();
     let len = pattern.len();
+    let wanted_chords = if density < 1.0 / 3.0 {
+        2
+    } else if density < 2.0 / 3.0 {
+        4
+    } else {
+        8
+    };
+    let chord_count = wanted_chords.min(len).max(1);
+    let degrees: Vec<usize> = if chord_count == 1 {
+        vec![0]
+    } else if chord_count == 2 {
+        let cadence = CADENCES[rng.below(CADENCES.len() as u64) as usize];
+        cadence.to_vec()
+    } else {
+        let progression = PROGRESSIONS[rng.below(PROGRESSIONS.len() as u64) as usize];
+        (0..chord_count)
+            .map(|index| progression[index % progression.len()])
+            .collect()
+    };
+    // A little room for the first voicing to sit a different height on different rolls.
+    let mut target_center = 39.0 + rng.below(5) as f32;
+    let mut made = Vec::new();
+    for (index, degree) in degrees.iter().enumerate() {
+        let start = (index * len) / chord_count;
+        let end = ((index + 1) * len) / chord_count;
+        let length = (end - start).max(1).min(len - start);
+        let root_degree = degree % harmony.len();
+        let semitones = triad(harmony, root_degree);
+        let base = 36i32; // C2: the roll's home register
+        let mut best: Option<([i32; 3], f32)> = None;
+        for shift in [-24i32, -12, 0, 12] {
+            for inversion in 0..3 {
+                let mut midis = [
+                    base + semitones[0] + shift,
+                    base + semitones[1] + shift,
+                    base + semitones[2] + shift,
+                ];
+                match inversion {
+                    0 => {}
+                    1 => midis[0] += 12,
+                    _ => {
+                        midis[0] += 12;
+                        midis[1] += 12;
+                    }
+                }
+                midis.sort_unstable();
+                if midis
+                    .iter()
+                    .any(|midi| !(NOTE_LOW..=NOTE_HIGH).contains(midi))
+                {
+                    continue;
+                }
+                let center = (midis[0] + midis[1] + midis[2]) as f32 / 3.0;
+                let distance = (center - target_center).abs();
+                if best.is_none_or(|(_, best_distance)| distance < best_distance) {
+                    best = Some((midis, center));
+                }
+            }
+        }
+        let Some((midis, center)) = best else {
+            continue;
+        };
+        target_center = center;
+        for midi in midis {
+            let (pitch, octave) = super::edit::from_midi_note(midi as u8);
+            made.push(Note::new(
+                pitch,
+                octave,
+                DEFAULT_VELOCITY,
+                false,
+                start as u8,
+                length as u8,
+            ));
+        }
+    }
     let mut next = pattern;
     for slot in &mut next.notes {
         if let Some(note) = *slot
@@ -63,27 +155,7 @@ pub fn randomised_notes(pattern: Pattern, seed: u64, density: f32, scale: Scale)
             *slot = None;
         }
     }
-    let pitch_for = |rng: &mut Rng| {
-        let pitch = Pitch::ALL[pitches[rng.below(pitches.len() as u64) as usize] as usize];
-        (pitch, nearest_octave(pitch, 0))
-    };
-    for at in 0..len {
-        if rng.below(1000) < chance {
-            let (pitch, octave) = pitch_for(&mut rng);
-            let _ = next.add_note(Note::new(
-                pitch,
-                octave,
-                DEFAULT_VELOCITY,
-                false,
-                at as u8,
-                1,
-            ));
-        }
-    }
-    // A jump start that lands on silence is not a jump start: one note always lands, whatever the density says.
-    if !next.notes().any(|note| usize::from(note.start) < len) {
-        let (pitch, octave) = pitch_for(&mut rng);
-        let note = Note::new(pitch, octave, DEFAULT_VELOCITY, false, 0, 1);
+    for note in made.into_iter() {
         if next.add_note(note).is_none()
             && let Some(slot) = next.notes.iter().rposition(Option::is_some)
         {
@@ -91,6 +163,16 @@ pub fn randomised_notes(pattern: Pattern, seed: u64, density: f32, scale: Scale)
         }
     }
     next
+}
+
+/// The three semitones of a triad stacked in scale degrees `[0, 2, 4]` above `degree`, measured from C of the
+/// chord's own octave. Degree arithmetic wraps the scale's octave.
+fn triad(members: &[u8], degree: usize) -> [i32; 3] {
+    let count = members.len();
+    [0usize, 2, 4].map(|step| {
+        let position = degree + step;
+        i32::from(members[position % count]) + 12 * (position / count) as i32
+    })
 }
 
 /// The octave closest to `wanted` that keeps `pitch` inside the instrument's range.
@@ -362,69 +444,141 @@ mod tests {
         );
     }
     #[test]
-    fn randomised_notes_is_deterministic_and_honours_density_and_scale() {
-        let count = |seed: u64, density: f32, scale: Scale| {
-            randomised_notes(pattern(), seed, density, scale).note_count()
+    fn randomised_chords_is_deterministic_and_honours_density_and_scale() {
+        let count_chords = |seed: u64, density: f32, scale: Scale| {
+            let after = randomised_chords(pattern(), seed, density, scale);
+            let mut starts: Vec<u8> = after.notes().map(|note| note.start).collect();
+            starts.sort_unstable();
+            starts.dedup();
+            starts.len()
         };
-        let base = randomised_notes(pattern(), 42, 0.5, Scale::Chromatic);
+        let base = randomised_chords(pattern(), 42, 0.5, Scale::Chromatic);
         assert_eq!(
             base,
-            randomised_notes(pattern(), 42, 0.5, Scale::Chromatic),
-            "the same seed and settings give the same roll"
+            randomised_chords(pattern(), 42, 0.5, Scale::Chromatic),
+            "the same seed and settings give the same progression"
         );
         assert_ne!(
-            base,
-            randomised_notes(pattern(), 43, 0.5, Scale::Chromatic),
-            "a different seed gives a different roll"
+            randomised_chords(pattern(), 42, 0.5, Scale::Chromatic),
+            randomised_chords(pattern(), 42, 0.5, Scale::Minor),
+            "the scale shapes the chords"
         );
-        assert_ne!(
-            base,
-            randomised_notes(pattern(), 42, 0.5, Scale::Minor),
-            "the scale shapes the notes"
+        let rolls: Vec<Pattern> = (0..12)
+            .map(|seed| randomised_chords(pattern(), seed, 0.5, Scale::Major))
+            .collect();
+        assert!(
+            rolls.windows(2).any(|pair| pair[0] != pair[1]),
+            "different seeds should vary the roll"
         );
-        assert_ne!(
-            base,
-            randomised_notes(pattern(), 42, 0.9, Scale::Chromatic),
-            "the density shapes the roll"
-        );
-        assert_eq!(count(21, 0.0, Scale::Chromatic), 1, "the guaranteed note");
         assert_eq!(
-            count(21, 1.0, Scale::Chromatic),
-            pattern().len(),
-            "every cell of the bar sounds at full density"
+            count_chords(21, 0.0, Scale::Chromatic),
+            2,
+            "sparse: two chords"
         );
-        assert!(count(21, 0.25, Scale::Chromatic) < count(21, 0.5, Scale::Chromatic));
-        assert!(count(21, 0.5, Scale::Chromatic) < count(21, 0.75, Scale::Chromatic));
+        assert_eq!(
+            count_chords(21, 0.5, Scale::Chromatic),
+            4,
+            "medium: four chords"
+        );
+        assert_eq!(
+            count_chords(21, 1.0, Scale::Chromatic),
+            8,
+            "dense: eight chords"
+        );
     }
 
     #[test]
-    fn randomised_notes_always_has_at_least_one_length_one_note_and_touches_no_steps() {
+    fn randomised_chords_tiles_the_bar_with_three_note_chords_in_scale() {
         let source = pattern();
         for scale in Scale::ALL {
-            for seed in 0..16 {
-                for density in [0.0, 0.25, 0.5, 1.0] {
-                    let after = randomised_notes(source, seed, density, scale);
+            for seed in 0..12 {
+                for density in [0.0, 0.25, 0.5, 0.9, 1.0] {
+                    let after = randomised_chords(source, seed, density, scale);
                     assert_eq!(
                         after.steps, source.steps,
-                        "a note roll leaves the step half alone"
+                        "a chord roll leaves the steps alone"
                     );
-                    assert!(
-                        after.note_count() >= 1,
-                        "seed {seed}, density {density}: a jump start that lands on silence is not a jump start"
-                    );
+                    assert_eq!(after.grid, source.grid, "the grid is kept");
+                    let len = after.len();
+                    let mut by_start: std::collections::BTreeMap<u8, Vec<Note>> =
+                        std::collections::BTreeMap::new();
                     for note in after.notes() {
-                        assert_eq!(note.length, 1, "every rolled note is one cell long");
+                        assert!(usize::from(note.start) < len, "a chord starts in the bar");
+                        assert!(note.length >= 1, "every chord holds at least one cell");
                         assert_eq!(note.velocity, DEFAULT_VELOCITY);
                         assert!(!note.accent);
-                        assert!((0..source.len()).contains(&usize::from(note.start)));
+                        assert!(
+                            note.audible(),
+                            "seed {seed}, {scale:?}: wrote silent note {note:?}"
+                        );
                         assert!(
                             scale.members().contains(&note.pitch.semitones()),
-                            "seed {seed}, {scale:?}: {} is outside the scale",
+                            "seed {seed}, {scale:?}: {} left the scale",
                             note.pitch.semitones()
                         );
-                        assert!(note.audible(), "seed {seed}: wrote a silent note: {note:?}");
+                        by_start.entry(note.start).or_default().push(*note);
                     }
+                    assert!(!by_start.is_empty(), "at least one chord lands");
+                    let mut expected_start = 0usize;
+                    for (start, notes) in &by_start {
+                        assert_eq!(
+                            usize::from(*start),
+                            expected_start,
+                            "chords tile from column 0"
+                        );
+                        assert_eq!(notes.len(), 3, "every chord is a triad");
+                        let length = notes[0].length;
+                        assert!(notes.iter().all(|note| note.length == length));
+                        expected_start += usize::from(length);
+                        let mut midis: Vec<i32> = notes.iter().map(Note::midi).collect();
+                        midis.sort_unstable();
+                        midis.dedup();
+                        assert_eq!(midis.len(), 3, "chord tones are distinct");
+                    }
+                    assert_eq!(expected_start, len, "the chords fill the bar");
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn randomised_chords_keep_held_notes_outside_a_narrow_bar() {
+        let mut source = Pattern::empty_in(Grid::ThirtySecond);
+        source
+            .add_note(Note::new(Pitch::C, 2, 100, false, 20, 2))
+            .expect("room");
+        let narrow = source.with_grid(Grid::EighthTriplet);
+        let after = randomised_chords(narrow, 5, 0.5, Scale::Major);
+        assert!(
+            after
+                .notes()
+                .any(|note| note.start == 20 && note.midi() == 36),
+            "a held note outside the bar must survive"
+        );
+    }
+
+    #[test]
+    fn randomised_chords_move_smoothly_between_chords() {
+        for profile in 0..12u64 {
+            let after = randomised_chords(pattern(), profile, 0.5, Scale::Major);
+            let mut centers: Vec<f32> = Vec::new();
+            let mut starts: Vec<u8> = after.notes().map(|note| note.start).collect();
+            starts.sort_unstable();
+            starts.dedup();
+            for start in starts {
+                let midis: Vec<i32> = after
+                    .notes()
+                    .filter(|note| note.start == start)
+                    .map(Note::midi)
+                    .collect();
+                centers.push(midis.iter().sum::<i32>() as f32 / midis.len() as f32);
+            }
+            for pair in centers.windows(2) {
+                assert!(
+                    (pair[1] - pair[0]).abs() <= 12.0,
+                    "seed profile {profile} jumped {:.1} semitones",
+                    (pair[1] - pair[0]).abs()
+                );
             }
         }
     }

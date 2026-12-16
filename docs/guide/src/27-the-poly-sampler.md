@@ -72,8 +72,8 @@ not the 303's monophonic glide.
 - **`GRID`** cycles the same three grids. A narrower grid **holds** the notes whose start column falls outside the new bar:
   they stay in the pattern and silent, and widening the grid plays them again. The status line counts those notes held for
   a note face, exactly as it counts held steps for a step face ([`23-pattern-grids`](23-pattern-grids.md)).
-- **`RANDOM`** rolls a fresh set of length-1 notes from the density and scale dials, one per rolled cell, at least one
-  always landing, and leaves the step half of the pattern untouched. `CLEAR` empties the notes as well as the steps and
+- **`RANDOM`** writes a chord progression from the density and scale dials: triads with smooth voice-leading, two,
+  four or eight chords across the bar, at least one always landing, leaving the step half of the pattern untouched. `CLEAR` empties the notes as well as the steps and
   still asks twice; `OCT -` / `OCT +` transpose the notes with the rest of the pattern
   ([`10-performance-row`](10-performance-row.md)).
 - **Copy and paste** carry the whole pattern — notes, note lengths, steps and grid. Pasting a pattern with no notes onto a

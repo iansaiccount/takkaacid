@@ -223,3 +223,29 @@ fn fm_step_entry_records_the_dry_played_note_with_velocity_and_accent() {
     assert!(note.accent);
     assert_eq!(panel.selected, 2);
 }
+
+#[test]
+fn fm_random_generates_a_chord_progression() {
+    let ctx = Context::default();
+    let (mut panel, shared) = an_fm();
+    shared.set_pattern(Arc::new(Pattern::empty()));
+    run_on(&ctx, &mut panel, &shared, vec![]);
+    let l = layout(screen());
+    let at = acid_app::ui::perform::cell(l.perform.area, acid_app::ui::perform::Perform::Randomise)
+        .center();
+    click(&ctx, &mut panel, &shared, at);
+    let after = *shared.pattern();
+    assert!(
+        after.note_count() >= 6,
+        "FM RANDOM writes chords, not single notes"
+    );
+    let mut starts: Vec<u8> = after.notes().map(|note| note.start).collect();
+    starts.sort_unstable();
+    starts.dedup();
+    assert!(starts.len() >= 2);
+    for start in starts {
+        let chord: Vec<_> = after.notes().filter(|note| note.start == start).collect();
+        assert_eq!(chord.len(), 3, "each chord has three notes");
+        assert!(chord.iter().all(|note| note.length > 1));
+    }
+}

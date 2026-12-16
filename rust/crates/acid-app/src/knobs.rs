@@ -100,6 +100,20 @@ impl Knob {
         }
     }
 
+    /// The current value as the knob's tooltip shows it, in the units a player reads.
+    pub fn value_text(self, position: f32, _shared: &SharedState) -> String {
+        let position = position.clamp(0.0, 1.0);
+        match self {
+            Knob::Waveform => format!("Waveform {}", waveform_from_position(position).name()),
+            Knob::Tuning => format!("{:+.1} st", acid_core::param::tuning_semitones(position)),
+            Knob::Cutoff => format!("{:.0} Hz", acid_core::param::cutoff_hz(position)),
+            Knob::Resonance => format!("{:.0}%", position * 100.0),
+            Knob::EnvMod => format!("{:.0}%", position * 100.0),
+            Knob::Decay => format!("{:.2} s", acid_core::param::decay_seconds(position)),
+            Knob::Accent => format!("{:.0}%", position * 100.0),
+        }
+    }
+
     /// Publish a position to the atomic this knob owns. The waveform is a switch, so its position is snapped first.
     pub fn publish(self, shared: &SharedState, position: f32) {
         match self {

@@ -832,6 +832,9 @@ impl KnobSource for EqCell<'_> {
     fn range(&self) -> (f32, f32) {
         (0.0, 1.0)
     }
+    fn value_text(&self, value: f32) -> String {
+        format!("{:+.1} dB", (value.clamp(0.0, 1.0) * 2.0 - 1.0) * 15.0)
+    }
 }
 
 /// A key that shows whether something is on and says whether it was pressed. The caption is the caller's, because `FREE`,
@@ -1566,7 +1569,6 @@ fn fader(
 ) {
     let id = egui::Id::unique(("mix-fader", index));
     let response = ui.interact(rect, id, Sense::click_and_drag());
-    tips::hover(&response, state.help(), tips::Control::MixFader);
     let mut value = shared.volume.get();
     if response.dragged() {
         // Up is louder. The whole travel is the full range, so the fader's own height sets its resolution.
@@ -1576,6 +1578,8 @@ fn fader(
         state.volume = value;
         state.dirty = true;
     }
+    let shown = format!("{:.0}%", value.clamp(0.0, 1.0) * 100.0);
+    tips::hover_value(&response, state.help(), tips::Control::MixFader, &shown);
     let painter = ui.painter();
     let track = Rect::from_center_size(rect.center(), Vec2::new(4.0 * scale, rect.height()));
     painter.rect_filled(track, 2.0 * scale, palette.well);
@@ -1642,6 +1646,10 @@ trait KnobSource {
     /// started from, so a slow turn could never cross a midpoint. `row_knobs` learned this on the waveform knob.
     fn snap(&self, value: f32) -> f32 {
         value
+    }
+    /// The knob's current value as its tooltip shows it; percentage unless a cell has a better unit.
+    fn value_text(&self, value: f32) -> String {
+        format!("{:.0}%", value.clamp(0.0, 1.0) * 100.0)
     }
 }
 
@@ -1763,7 +1771,8 @@ fn knob_cell(
         FontId::monospace(9.0 * scale),
         palette.silkscreen,
     );
-    tips::hover_with(&response, state.help(), control, detail);
+    let value_text = source.value_text(value);
+    tips::hover_with_value(&response, state.help(), control, detail, &value_text);
 }
 
 /// The master column: the output meter and the master fader — the control the wishlist had been holding a place for.
@@ -1806,7 +1815,6 @@ fn draw_master(
         egui::Id::unique("mix-master"),
         Sense::click_and_drag(),
     );
-    tips::hover(&response, state.help(), tips::Control::MixMaster);
     if response.dragged() {
         let travel = -response.drag_delta().y / fader_rect.height().max(1.0);
         global
@@ -1814,6 +1822,8 @@ fn draw_master(
             .set((global.master.get() + travel).clamp(0.0, 1.0));
         state.dirty = true;
     }
+    let shown = format!("{:.0}%", global.master.get().clamp(0.0, 1.0) * 100.0);
+    tips::hover_value(&response, state.help(), tips::Control::MixMaster, &shown);
     let track = Rect::from_center_size(
         fader_rect.center(),
         Vec2::new(4.0 * scale, fader_rect.height()),

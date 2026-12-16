@@ -69,7 +69,13 @@ pub(super) fn draw(
             diameter,
             p,
         );
-        tips::hover(&response, state.help(), tips::Control::for_knob(knob_of));
+        let shown = knob_of.value_text(knob_of.read(shared), shared);
+        tips::hover_value(
+            &response,
+            state.help(),
+            tips::Control::for_knob(knob_of),
+            &shown,
+        );
         knob_of.publish(shared, state.knobs[slot_index]);
         if state.knobs[slot_index] != before {
             state.dirty = true;
@@ -93,7 +99,8 @@ pub(super) fn draw(
                         let before = setting.rate;
                         let mut value = setting.rate;
                         let response = row_knob(ui, cell, &id, which.label(), &mut value, p);
-                        tips::hover(&response, state.help(), which.tip());
+                        let shown = format!("{:.0}%", value.clamp(0.0, 1.0) * 100.0);
+                        tips::hover_value(&response, state.help(), which.tip(), &shown);
                         setting.rate = value.clamp(0.0, 1.0);
                         if setting.rate != before {
                             chosen = Some((lfo, setting));
@@ -103,7 +110,8 @@ pub(super) fn draw(
                         let before = setting.depth;
                         let mut value = setting.depth;
                         let response = row_knob(ui, cell, &id, which.label(), &mut value, p);
-                        tips::hover(&response, state.help(), which.tip());
+                        let shown = format!("{:.0}%", value.clamp(0.0, 1.0) * 100.0);
+                        tips::hover_value(&response, state.help(), which.tip(), &shown);
                         setting.depth = value.clamp(0.0, 1.0);
                         if setting.depth != before {
                             chosen = Some((lfo, setting));
@@ -122,7 +130,12 @@ pub(super) fn draw(
                             format!("RETRIG {shown}")
                         };
                         let response = row_knob(ui, cell, &id, &caption, &mut position, p);
-                        tips::hover(&response, state.help(), which.tip());
+                        let shown_value = if shown == RETRIGGER_OFF {
+                            "Free".to_string()
+                        } else {
+                            format!("{shown} steps")
+                        };
+                        tips::hover_value(&response, state.help(), which.tip(), &shown_value);
                         state.lfo_retrig_knob[lfo] = position;
                         if response.dragged() {
                             state.lfo_retrig_dragging = Some(lfo);
@@ -227,8 +240,13 @@ fn draw_algo(
         diameter,
         p,
     );
-    tips::hover(&response, state.help(), tips::Control::FmAlgo);
     let algo = algo_from_position(position);
+    let shown = format!(
+        "Algorithm {} of {}",
+        usize::from(algo) + 1,
+        usize::from(ALGO_COUNT)
+    );
+    tips::hover_value(&response, state.help(), tips::Control::FmAlgo, &shown);
     shared.set_fm_algo(algo);
     if algo != before {
         state.dirty = true;

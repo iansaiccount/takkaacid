@@ -16,6 +16,8 @@ use super::layout;
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub enum Perform {
     OctaveDown,
+    /// The current octave of the pattern, in a well between the two keys that move it. Not clickable.
+    OctaveReadout,
     OctaveUp,
     Clear,
     Randomise,
@@ -26,8 +28,9 @@ pub enum Perform {
 
 impl Perform {
     /// The left cluster: the things played while the pattern runs.
-    pub const LEFT: [Perform; 4] = [
+    pub const LEFT: [Perform; 5] = [
         Perform::OctaveDown,
+        Perform::OctaveReadout,
         Perform::OctaveUp,
         Perform::Clear,
         Perform::Randomise,
@@ -40,8 +43,9 @@ impl Perform {
     ///
     /// Written out rather than built from the two arrays at compile time — a const concatenation reads worse than the test that
     /// pins the two together, and the test is `the_left_cluster_is_the_played_keys_and_the_right_the_dials`.
-    pub const ALL: [Perform; 7] = [
+    pub const ALL: [Perform; 8] = [
         Perform::OctaveDown,
+        Perform::OctaveReadout,
         Perform::OctaveUp,
         Perform::Clear,
         Perform::Randomise,
@@ -62,7 +66,11 @@ impl Perform {
     /// that could disagree are worse than one, and a match here fails to compile when a control is added.
     pub fn in_the_left_cluster(self) -> bool {
         match self {
-            Perform::OctaveDown | Perform::OctaveUp | Perform::Clear | Perform::Randomise => true,
+            Perform::OctaveDown
+            | Perform::OctaveReadout
+            | Perform::OctaveUp
+            | Perform::Clear
+            | Perform::Randomise => true,
             Perform::Shuffle | Perform::Density | Perform::Scale => false,
         }
     }
@@ -71,6 +79,32 @@ impl Perform {
 /// The rect of one control in the performance row.
 pub fn cell(area: Rect, which: Perform) -> Rect {
     layout::perform_cells(area)[which.index()]
+}
+
+/// The pattern's current octave, as the readout between `OCT -` and `OCT +` shows it: the octave of the median
+/// sounding note (the live notes on a roll face, the sounding steps on a step face), or `0` for silence.
+pub fn octave_value(pattern: &acid_core::pattern::Pattern, note_face: bool) -> i8 {
+    let mut midis: Vec<i32> = if note_face {
+        pattern
+            .notes()
+            .filter(|note| usize::from(note.start) < pattern.len())
+            .map(acid_core::pattern::Note::midi)
+            .collect()
+    } else {
+        pattern
+            .steps
+            .iter()
+            .take(pattern.len())
+            .filter(|step| step.on)
+            .map(|step| step.midi())
+            .collect()
+    };
+    if midis.is_empty() {
+        return 0;
+    }
+    midis.sort_unstable();
+    let middle = midis[midis.len() / 2];
+    ((middle - 12).div_euclid(12)).clamp(i32::from(i8::MIN), i32::from(i8::MAX)) as i8
 }
 
 #[cfg(test)]

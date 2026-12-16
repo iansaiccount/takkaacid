@@ -9,7 +9,9 @@ use crate::midi;
 use crate::state::SharedState;
 
 use super::controls::{Key, learn_pick, switch_key};
-use super::{PanelState, knob, layout, learn, panel, perform, randomise, scale, theme, tips};
+use super::{
+    PanelState, knob, layout, learn, panel, perform, randomise, scale, theme, tips, transport,
+};
 /// Draw the performance row into its cells.
 pub(super) fn draw(
     state: &mut PanelState,
@@ -25,12 +27,37 @@ pub(super) fn draw(
     // widens that cluster instead of renumbering what a test clicks.
     let area = l.perform.area;
     let octave_down = perform::cell(area, perform::Perform::OctaveDown);
+    let octave_readout = perform::cell(area, perform::Perform::OctaveReadout);
     let octave_up = perform::cell(area, perform::Perform::OctaveUp);
     let clear_cell = perform::cell(area, perform::Perform::Clear);
     let randomise_cell = perform::cell(area, perform::Perform::Randomise);
     let shuffle_cell = perform::cell(area, perform::Perform::Shuffle);
     let density_cell = perform::cell(area, perform::Perform::Density);
     let scale_cell = perform::cell(area, perform::Perform::Scale);
+    {
+        let well = octave_readout;
+        let scale = transport::key_scale(well);
+        let painter = ui.painter();
+        painter.rect_filled(well, 3.0 * scale, p.well);
+        painter.rect_stroke(
+            well,
+            3.0 * scale,
+            p.silkscreen_stroke(scale),
+            egui::StrokeKind::Inside,
+        );
+        let octave = perform::octave_value(&state.pattern, state.showing_kind().has_roll());
+        painter.text(
+            well.center(),
+            egui::Align2::CENTER_CENTER,
+            format!("{octave:+}"),
+            theme::legend(14.0 * scale),
+            if octave == 0 {
+                p.silkscreen_dim
+            } else {
+                p.led_accent
+            },
+        );
+    }
     for (rect, id, label, octaves, control) in [
         (
             octave_down,
@@ -106,7 +133,8 @@ pub(super) fn draw(
         let value = if choosing { &mut scratch } else { &mut swing };
         perform_knob(ui, shuffle_cell, "shuffle", "SHUFFLE", value, p)
     };
-    tips::hover(&response, state.help(), tips::Control::Shuffle);
+    let shown = format!("{:.0}%", swing.clamp(0.0, 1.0) * 100.0);
+    tips::hover_value(&response, state.help(), tips::Control::Shuffle, &shown);
     if learn::highlight(state.learn, midi::cc::CcTarget::Swing) {
         panel::learn_highlight(ui.painter(), shuffle_cell, s, p);
     }
@@ -129,7 +157,8 @@ pub(super) fn draw(
     let mut density = state.density;
     let caption = format!("{:.0}%", density * 100.0);
     let response = perform_knob(ui, density_cell, "density", &caption, &mut density, p);
-    tips::hover(&response, state.help(), tips::Control::Density);
+    let shown = format!("{:.0}%", state.density.clamp(0.0, 1.0) * 100.0);
+    tips::hover_value(&response, state.help(), tips::Control::Density, &shown);
     state.density = density.clamp(0.0, 1.0);
     if state.density != before_density {
         state.dirty = true;
@@ -146,7 +175,8 @@ pub(super) fn draw(
         &mut position,
         p,
     );
-    tips::hover(&response, state.help(), tips::Control::Scale);
+    let shown = state.scale.name().to_string();
+    tips::hover_value(&response, state.help(), tips::Control::Scale, &shown);
     state.scale_knob = position.clamp(0.0, 1.0);
     if !response.dragged() {
         // The knob lands on a scale's detent; read the scale back off the snapped position so the two cannot drift.
@@ -180,7 +210,7 @@ pub(super) fn draw(
             .map(|elapsed| elapsed.as_nanos() as u64)
             .unwrap_or(1);
         let rolled = if state.showing_kind().has_roll() {
-            randomise::randomised_notes(*state.pattern, seed, state.density, state.scale)
+            randomise::randomised_chords(*state.pattern, seed, state.density, state.scale)
         } else {
             randomise::randomised(*state.pattern, seed, state.density, state.scale)
         };

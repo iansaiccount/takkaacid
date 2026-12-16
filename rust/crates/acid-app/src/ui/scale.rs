@@ -67,6 +67,19 @@ impl Scale {
         }
     }
 
+    /// The pitch pool used to spell chords: the scale's own members, except that Chromatic borrows Major so its
+    /// chords are tonal triads rather than clusters of semitones.
+    pub fn harmony_members(self) -> &'static [u8] {
+        match self {
+            Scale::Chromatic => Scale::Major.members(),
+            Scale::Major => Scale::Major.members(),
+            Scale::Minor => Scale::Minor.members(),
+            Scale::Dorian => Scale::Dorian.members(),
+            Scale::MinorPentatonic => Scale::MinorPentatonic.members(),
+            Scale::MajorPentatonic => Scale::MajorPentatonic.members(),
+        }
+    }
+
     /// The pitches this scale uses, in the panel's own spelling.
     pub fn pitches(self) -> impl Iterator<Item = Pitch> {
         self.members()

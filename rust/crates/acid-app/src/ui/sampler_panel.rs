@@ -769,6 +769,28 @@ fn zone_count(shared: &SharedState) -> usize {
         .max(1)
 }
 
+/// The current zone as the ZONE tooltip shows it: its place in the patch and, when the patch is loaded, its root
+/// frequency and key range.
+fn zone_value_text(shared: &SharedState) -> String {
+    let count = zone_count(shared);
+    let current = usize::from(shared.zone()).min(count.saturating_sub(1));
+    let Some(patch) = shared.patch() else {
+        return format!("Zone {} of {}", current + 1, count);
+    };
+    let Some(zone) = patch.zones.get(current) else {
+        return format!("Zone {} of {}", current + 1, count);
+    };
+    format!(
+        "Zone {} of {}: keys {}-{}, root {:.1} Hz, level {:.0}%",
+        current + 1,
+        count,
+        zone.key_low,
+        zone.key_high,
+        zone.root_hz,
+        zone.level * 100.0
+    )
+}
+
 /// How many zones of the playing patch have no sound behind them — a file that has gone, or one that cannot be read.
 ///
 /// An empty sample *is* the missing zone (`patch_library::build_zones` publishes one), so the count is the patch's own; a
@@ -814,7 +836,13 @@ pub(super) fn draw(
             diameter,
             p,
         );
-        tips::hover(&response, state.help(), tips::Control::for_knob(knob_of));
+        let shown = knob_of.value_text(knob_of.read(shared), shared);
+        tips::hover_value(
+            &response,
+            state.help(),
+            tips::Control::for_knob(knob_of),
+            &shown,
+        );
         knob_of.publish(shared, state.knobs[slot_index]);
         if state.knobs[slot_index] != before {
             state.dirty = true;
@@ -842,7 +870,8 @@ pub(super) fn draw(
                         let before = setting.rate;
                         let mut value = setting.rate;
                         let response = row_knob(ui, cell, &id, which.label(), &mut value, p);
-                        tips::hover(&response, state.help(), which.tip());
+                        let shown = format!("{:.0}%", value.clamp(0.0, 1.0) * 100.0);
+                        tips::hover_value(&response, state.help(), which.tip(), &shown);
                         setting.rate = value.clamp(0.0, 1.0);
                         if setting.rate != before {
                             chosen = Some((lfo, setting));
@@ -852,7 +881,8 @@ pub(super) fn draw(
                         let before = setting.depth;
                         let mut value = setting.depth;
                         let response = row_knob(ui, cell, &id, which.label(), &mut value, p);
-                        tips::hover(&response, state.help(), which.tip());
+                        let shown = format!("{:.0}%", value.clamp(0.0, 1.0) * 100.0);
+                        tips::hover_value(&response, state.help(), which.tip(), &shown);
                         setting.depth = value.clamp(0.0, 1.0);
                         if setting.depth != before {
                             chosen = Some((lfo, setting));
@@ -871,7 +901,12 @@ pub(super) fn draw(
                             format!("RETRIG {shown}")
                         };
                         let response = row_knob(ui, cell, &id, &caption, &mut position, p);
-                        tips::hover(&response, state.help(), which.tip());
+                        let shown_value = if shown == RETRIGGER_OFF {
+                            "Free".to_string()
+                        } else {
+                            format!("{shown} steps")
+                        };
+                        tips::hover_value(&response, state.help(), which.tip(), &shown_value);
                         state.lfo_retrig_knob[lfo] = position;
                         if response.dragged() {
                             state.lfo_retrig_dragging = Some(lfo);
@@ -992,7 +1027,8 @@ fn draw_zone(
         diameter,
         p,
     );
-    tips::hover(&response, state.help(), tips::Control::SamplerZone);
+    let shown = zone_value_text(shared);
+    tips::hover_value(&response, state.help(), tips::Control::SamplerZone, &shown);
     if count <= 1 {
         return;
     }

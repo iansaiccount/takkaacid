@@ -446,7 +446,7 @@ mod tests {
             "cells in a cluster should be one gap apart: {inside}"
         );
         assert!(
-            split > l.perform.area.width() / 3.0,
+            split > l.perform.area.width() / 4.0 && split > inside * 4.0,
             "the clusters should be far apart: {split} of {}",
             l.perform.area.width()
         );
