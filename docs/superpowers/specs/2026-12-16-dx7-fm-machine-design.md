@@ -108,9 +108,12 @@ written for takka-acid. Players can still import their own DX7 `.syx` banks.
 ### Engine — `acid-core` FM module
 
 - Add a self-contained FM engine module in `acid-core` (e.g. `fm/` with core, envelope, LFO, pitch envelope, note/voice,
-  tables, sysex), ported from the Apache-2.0 MSFA/FM1 reference with attribution headers and a repository notice. Keep
+  tables, sysex), ported from the Apache-2.0 MSFA/FM1 reference with attribution headers and a repository notice. The
+  authoritative source is `m-vave/fm1_open` commit `1c93fc6b3cf8a121b0cd1f96c117583972779087` (`web/synth/dx7*.c` and
+  headers, Apache-2.0 per its `THIRD_PARTY.md`); attribution covers Google's MSFA and M-VAVE's modifications. Keep
   the reference's fixed-point arithmetic (wrapping where C arithmetic wraps) and lookup tables; no `sin()`/`exp()`
-  per sample.
+  per sample. The pinned C reference is a development oracle only: golden vectors are generated from it with checked-in
+  dev instructions/commands and committed as fixtures, so `cargo test` needs neither network nor a C compiler.
 - The voice model is the standard DX7 packed voice: six operators (each with rate/level envelope, keyboard scaling,
   rate scaling, amp mod sensitivity, velocity sensitivity, output level, ratio/fixed mode, detune, key sync) plus
   global algorithm, feedback, oscillator key sync, LFO, pitch envelope and transpose/name. A `FmPatch` is the parsed
@@ -131,10 +134,14 @@ written for takka-acid. Players can still import their own DX7 `.syx` banks.
   `SamplerMachine` surface into a trait (or generic pool) used by both `SamplerMachine` and `FmMachine`, and make
   `PolyPlayer`/`PolyPatternFx`/`FxBridge` and the renderer's `SamplerSurface` work over it. The sampler's existing
   behaviour and output must remain bit-identical.
-- The FM machine runs through the existing shared tone/filter/VCA stage so the six dials and two rack LFOs keep their
-  current meanings: the FM operator envelopes shape the FM signal, while the shared VCA envelope gates it and the ladder
-  filter/accent/tone modulators act post-FM exactly as they do for the sampler. The shared four-rate DX7 operator
-  envelopes are not replaced by the VCA envelope.
+- **Tone/filter/VCA semantics on FM.** DX7 operator envelopes are the only note-amplitude envelope: no sampler VCA
+  envelope (2 ms attack, 0.35 sustain, 20 ms release) sits on top, no release tail is cut short, and a voice stays active
+  until its DX7 envelopes reach silence after release. Velocity is applied only by the DX7 voice's own velocity
+  sensitivity (no second `velocity_to_gain`). The shared tone stage applies per FM voice after the six-operator sum, as
+  it does for a sampler voice: `TUNING` transposes the FM note; the shared ladder filter runs with `CUT OFF`,
+  `RESONANCE`, `ENV MOD` and `DECAY` driving its filter envelope; `ACCENT` keeps its filter kick and accent output lift
+  on that post-FM stage. The two rack LFOs remain the existing performance modulators on top (pitch, cutoff, amp/LFO
+  tremolo, pan, etc.). Voice stealing uses a short fade independent of the DX7 envelopes.
 - Independent of the machine's rack LFOs, each FM voice runs the DX7 LFO from its patch (waveform, speed, delay, pitch
   and amp modulation, key sync); the rack's two LFOs remain the existing performance-row modulators on top.
 
@@ -203,9 +210,15 @@ written for takka-acid. Players can still import their own DX7 `.syx` banks.
   4-level envelope stages and timing; pitch envelope; LFO waveforms/delay/sync; keyboard level/rate scaling; velocity
   and amp-mod sensitivity; DC blocker/headroom; voice allocation, stealing and note-owner release; silence when idle;
   no allocation during render/events.
-- **Reference comparison:** short renders of representative voices/algorithms against golden output from the
-  Apache-2.0 MSFA/FM1 reference (generated offline and checked in, or fixed-point vectors), at 44.1 and 48 kHz, and
-  block-size independence across split renders. SysEx pack/unpack round-trips and checksum/malformed rejection.
+- **Reference comparison:** a test-visible raw render seam on the FM voice/core returns the summed six-operator value
+  before the DC blocker, limiter, shared filter/accent/VCA, rack LFOs, pan and mixer. At 44.1 kHz, representative
+  voices/algorithms (including feedback algorithms 4/6/32, fixed/ratio modes, pitch envelope, LFO and scaling) match
+  golden fixed-point fixtures bit-exactly, and renders split into different block sizes produce identical samples. The
+  FM1 reference assumes 44.1 kHz while this port scales rates to the host rate, so 48 kHz has no bit-exact golden; tests
+  pin envelope/LFO/pitch-envelope timing in seconds to within one 64-sample control block of the 44.1 kHz reference, the
+  same pitch/timbre character within a documented tolerance, and finite in-range levels. End-to-end `FmMachine::render`
+  tests cover the DC blocker, headroom/limiting, the filter/tone/LFO stage, clicks on stealing and silence when idle.
+  SysEx pack/unpack round-trips and checksum/malformed rejection are engine unit tests.
 - **Machine integration:** `FmMachine` through pattern notes and live keys, piano-roll notes, MIDI effects chain on an
   FM track (delay/chord/arp), note ownership and voice stealing under overlapping keys/patterns, pause/resume/stop
   flush, transpose/reverse, mixer/sends/pan/mute, and `no_alloc` with the FM machine active (pattern + live + MIDI-fx).
