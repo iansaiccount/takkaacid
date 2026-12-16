@@ -4,9 +4,18 @@
 //! commit 1c93fc6b3cf8a121b0cd1f96c117583972779087, itself derived from
 //! Google MSFA. See the crate `NOTICE` for full attribution.
 
+pub mod core;
+pub mod env;
+pub mod lfo;
+pub mod pitchenv;
 pub mod sysex;
+pub mod tables;
 pub mod voice;
 
+pub use core::{ALGORITHMS, FmCtrl, FmNote, FmVoiceCore, algorithm_flags};
+pub use env::FmEnvelope;
+pub use lfo::FmLfo;
+pub use pitchenv::FmPitchEnvelope;
 pub use sysex::SysexError;
 pub use voice::{FmPatch, Operator, PackedVoice};
 
