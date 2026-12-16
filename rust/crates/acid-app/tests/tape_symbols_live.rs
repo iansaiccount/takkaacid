@@ -85,6 +85,11 @@ fn every_deck_key_draws_its_own_symbol_the_right_way_round() {
     assert_eq!(count(tape::TapeKey::Back), 2, "back is two");
     assert_eq!(count(tape::TapeKey::Forward), 2, "forward is two");
     assert_eq!(count(tape::TapeKey::Record), 1, "record is a circle");
+    assert_eq!(
+        count(tape::TapeKey::Panic),
+        2,
+        "panic is an outlined triangle and its exclamation dot"
+    );
 
     // Direction is a property of each arrow, not of where it sits in its key: the apex against the base it was built with.
     // The first version of this assertion compared apexes to the key's centre, which a legitimately off-centre pair fails.

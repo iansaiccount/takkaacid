@@ -12,7 +12,7 @@ card, the performance row, the mixer strip, the effects and the device card all 
 pattern: a `POLYSAMPLER` plays **notes** with a start, a duration in whole grid cells, a pitch, a velocity and an accent, and
 its middle band shows a mini preview of those notes instead of the step row. The `ROLL` key switches the middle bands to the
 full roll; click the mini preview and it opens the roll too. `ROLL` and `MIX` are alternative faces over the same bands:
-opening one closes the other, and the `ROLL` key is lit while the roll is up. Only a `POLYSAMPLER` has the `ROLL` key.
+opening one closes the other, and the `ROLL` key is lit while the roll is up. The `ROLL` key also appears on an `FM` machine, which shares the roll ([`28-the-fm-machine`](28-the-fm-machine.md)).
 
 A `POLYSAMPLER` is a pitched track too, so its two track slots can hold the audio effects or the three MIDI effects; its
 roll notes, whole-cell lengths and live keys feed them just as the 303's steps do ([`25-the-effects`](25-the-effects.md)).

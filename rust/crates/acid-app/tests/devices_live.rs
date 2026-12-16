@@ -703,7 +703,7 @@ fn the_picker_offers_the_sampler_and_its_row_asks_for_one() {
 }
 
 #[test]
-fn the_picker_offers_four_kinds_and_the_poly_sampler_row_asks_for_one() {
+fn the_picker_offers_five_kinds_and_the_poly_sampler_row_asks_for_one() {
     let state = SharedState::new();
     let mut panel = panel_of(&[("ACID 1", true, false)]);
     panel.strip.selected = 0;
@@ -714,10 +714,10 @@ fn the_picker_offers_four_kinds_and_the_poly_sampler_row_asks_for_one() {
     let s = acid_app::ui::layout::scale(screen());
     let area = acid_app::ui::device_card::picker_rect(layout(screen()).panel, s);
     let rows = acid_app::ui::device_card::picker_rows(area, s);
-    assert_eq!(rows.kinds.len(), 4, "the picker offers four kinds");
+    assert_eq!(rows.kinds.len(), 5, "the picker offers five kinds");
     assert_eq!(
         acid_app::device::DeviceKind::ALL.len(),
-        4,
+        5,
         "one row per kind, derived from the catalogue"
     );
     let row = acid_app::device::DeviceKind::ALL

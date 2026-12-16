@@ -1,6 +1,6 @@
 # takka-acid
 
-A groove box with four kinds of machine, written in Rust: a TB-303-style acid bass synth, a sampler controlled by
+A groove box with five kinds of machine, written in Rust: a TB-303-style acid bass synth, a sampler controlled by
 303-style step patterns, a polyphonic sampler with a piano roll editor, and a drum machine with several classic factory kits
 (808, 909 and Acoustic) — a real-time audio engine and an egui panel that looks like the machine it is named after.
 
@@ -18,7 +18,7 @@ gates: `cargo test --workspace`, `cargo clippy --all-targets -- -D warnings`, `c
 
 An acid device is one voice and one line at a time, with the knobs that make the sound: the oscillator's wave, the filter's cutoff
 and resonance, the envelope's decay, and how much the accent pushes through. It is the box that plays one line well — and one
-window holds up to four machines: the **acid device**, a **drum machine**, a **sampler** and a **polyphonic sampler**
+window holds up to four devices from five kinds: the **acid device**, a **drum machine**, a **sampler**, a **polyphonic sampler** and an **FM synth**
 ([the drum machine](docs/guide/src/22-the-drum-machine.md),
 [the sampler](docs/guide/src/26-the-sampler.md),
 [the polyphonic sampler](docs/guide/src/27-the-poly-sampler.md)).
@@ -103,6 +103,12 @@ editor** in place of the single-note step row. Add one with the strip's `+` → 
   patch box and edit card, performance row, mixer strip and effects; copy/paste carries whole-cell notes with the pattern, and
   a pattern without notes is converted from steps when pasted onto a `POLYSAMPLER`.
 
+## The FM machine
+
+A fifth kind of device is an **`FM`** machine ([the FM machine](docs/guide/src/28-the-fm-machine.md)): a six-operator,
+thirty-two-algorithm DX7-voice-compatible FM synth with its own thirty-two-voice factory bank (`FM INIT` first), `ALGO` in
+the seventh knob cell, DX7 SysEx import, the piano roll and the sampler's tone stage.
+
 ## Up to four machines
 
 The window holds up to four devices. Each one is a whole machine — its own pattern bank, its own shuffle, its own MIDI inputs
@@ -110,10 +116,11 @@ and its own name — and a strip above the panel is the whole rack: a cell per d
 cell the panel is showing outlined, a `M` key at the right end of each — that device's mute — and a `+` at the far right
 that adds one.
 
-- **Adding, picking, muting.** The strip's `+` opens a picker of the four kinds a device can be — `ACID`, `DRUMS`
+- **Adding, picking, muting.** The strip's `+` opens a picker of the five kinds a device can be — `ACID`, `DRUMS`
   ([the drum machine](docs/guide/src/22-the-drum-machine.md)), `SAMPLER`
-  ([the sampler](docs/guide/src/26-the-sampler.md)) and `POLYSAMPLER`
-  ([the polyphonic sampler](docs/guide/src/27-the-poly-sampler.md)) — and every
+  ([the sampler](docs/guide/src/26-the-sampler.md)), `POLYSAMPLER`
+  ([the polyphonic sampler](docs/guide/src/27-the-poly-sampler.md)) and `FM`
+  ([the FM machine](docs/guide/src/28-the-fm-machine.md)) — and every
   row of it is greyed once the rack holds four. Click a cell, or press `Ctrl+1` to `Ctrl+4`, to put that device on the
   panel. The `M` at a cell's right end mutes that device without stopping it — a 10 ms fade, not a cut — so a device that
   was running mutes late and unmutes back in time.

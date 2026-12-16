@@ -11,6 +11,7 @@ use std::sync::Arc;
 use acid_core::bank::PatternBank;
 use acid_core::drums::{Drum, FilterKind, Kit, default_kit};
 use acid_core::engine::{DEFAULT_TUNING_KNOB, DEFAULT_VOLUME_KNOB};
+use acid_core::fm::{PackedVoice, sysex};
 use acid_core::lfo::{Dest, Setting, Shape, clamp_retrigger};
 use acid_core::oscillator::Waveform;
 use acid_core::sampler::LFOS;
@@ -144,6 +145,20 @@ pub struct SavedDevice {
     /// `false`: a song written before mute was saved opens with every machine audible.
     #[serde(default)]
     pub muted: bool,
+    /// The FM machine's own half: selected DX7 voice name and `ALGO` override.
+    #[serde(default)]
+    pub fm: SavedFm,
+}
+
+/// An FM machine's own half of a document.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct SavedFm {
+    /// Selected factory/imported voice name; `None` is `FM INIT`.
+    #[serde(default)]
+    pub patch: Option<String>,
+    /// The `ALGO` override, `0..31`.
+    #[serde(default)]
+    pub algo: u8,
 }
 
 /// A sampler's own half of a document.
@@ -573,6 +588,7 @@ impl SavedDevice {
             mix: Mix::default(),
             // A version-11 file predates the sampler too, so its half is the default: no patch named, `ZONE` at zero.
             sampler: SavedSampler::default(),
+            fm: SavedFm::default(),
             // A version-11 file predates the mute field too, and an absent bool is false.
             muted: false,
         }
@@ -585,6 +601,8 @@ impl SavedDevice {
 /// version-22 song opens with every device unmuted. Rack documents write and read it `false` (a recall still starts
 /// every machine unmuted), while songs and the session keep it.
 /// The save-file format this build writes. A file without the field is version 0 and is upgraded on load.
+/// **28** added the FM machine's `SavedDevice::fm` block: a version-27 document opens with no FM devices and every
+/// existing device unchanged.
 /// **27** added the three MIDI effect kinds in track slots: a version-26 document keeps its audio kinds and their indices
 /// 0..6 unchanged, and a MIDI kind saved on a `GLOBAL` slot or a `DRUMS` track slot is repaired to that slot's default
 /// audio kind.
@@ -602,7 +620,7 @@ impl SavedDevice {
 /// other device exactly as it was. **20** added a slot's key tap (`SavedSlot::key_pre`): a version-19 document has one tap,
 /// the post-fader one, and an absent field opens there. **19** added the sidechain's source; **18** the routing; **17**
 /// `sends_pre` (with `verb_pre` still read as its alias).
-pub const SAVE_VERSION: u32 = 27;
+pub const SAVE_VERSION: u32 = 28;
 
 /// Everything that survives a restart.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -905,6 +923,7 @@ fn apply_device(saved: &SavedDevice, shared: &SharedState) {
     // The sampler's half: the patch it is meant to play (a name, resolved where the rate is known), its `ZONE` and both LFOs.
     // A machine of another kind reads none of them, and the defaults are what it gets.
     apply_sampler(&saved.sampler, shared);
+    apply_fm(&saved.fm, shared);
     // A song and the session carry each machine's mute; a rack recall cleared it to false in `into_saved` before this pour.
     shared.set_mute(saved.muted);
     // The console's positions last: one strip's pan, sends and reverb, written into the same atomics the mixer reads.
@@ -1058,6 +1077,7 @@ pub fn saved_device_from(device: &Device) -> SavedDevice {
         // A sampler's four facts. On a machine of another kind they are the defaults, which is what its kind never reads.
         sampler: saved_sampler(&device.state),
         muted: device.state.is_muted(),
+        fm: saved_fm(&device.state),
     }
 }
 
@@ -1079,6 +1099,24 @@ fn saved_sampler(shared: &SharedState) -> SavedSampler {
         // A zone list is not written: a user patch's zones are its **folder's** document, and this one holds the name that
         // folder is called. The field this comment used to sit on is gone.
     }
+}
+
+/// An FM machine's own half: its selected voice name and `ALGO` override.
+fn saved_fm(shared: &SharedState) -> SavedFm {
+    SavedFm {
+        patch: shared
+            .fm_patch()
+            .map(|patch| patch.name.clone())
+            .filter(|name| !name.is_empty())
+            .or_else(|| shared.want_fm_patch()),
+        algo: shared.fm_algo(),
+    }
+}
+
+/// The FM half of a load: ask for the named voice (resolved on the UI thread) and clamp `ALGO`.
+fn apply_fm(saved: &SavedFm, shared: &SharedState) {
+    shared.set_want_fm_patch(saved.patch.clone());
+    shared.set_fm_algo(saved.algo);
 }
 
 /// The sampler's half of a load: which patch it is *meant* to play, its `ZONE`, and both LFOs.
@@ -1482,6 +1520,7 @@ fn sanitize_devices(state: &mut SavedState) {
         sanitize_map(&mut device.cc_map);
         // The sampler's half: a name nobody ships is the first patch, and a `ZONE` past the patch's count is the last one.
         sanitize_sampler(&mut device.sampler);
+        device.fm.algo = device.fm.algo.min(31);
         device.bank.normalise();
     }
     // Numbers before names: the default a blank name falls back to is built from the number, so the number has to be settled
@@ -2474,4 +2513,88 @@ pub fn refusal_notice(version: u32) -> String {
     format!(
         "session file is version {version}; this build reads {SAVE_VERSION} - opened a demo, file untouched"
     )
+}
+
+/// One imported DX7 SysEx bank as stored under `<data>/fm/<name>.json`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SavedFmBank {
+    pub name: String,
+    pub voices: Vec<PackedVoice>,
+}
+
+/// Why importing a `.syx` file failed.
+#[derive(Debug)]
+pub enum FmImportError {
+    Read(std::io::Error),
+    Parsed(acid_core::fm::SysexError),
+    Name,
+    Write(std::io::Error),
+}
+
+impl std::fmt::Display for FmImportError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            FmImportError::Read(error) => write!(f, "could not read the file: {error}"),
+            FmImportError::Parsed(error) => write!(f, "{error}"),
+            FmImportError::Name => write!(f, "the file name has no usable bank name"),
+            FmImportError::Write(error) => write!(f, "could not save the imported bank: {error}"),
+        }
+    }
+}
+impl std::error::Error for FmImportError {}
+
+/// The directory imported FM banks live in.
+pub fn fm_banks_dir(data_dir: &Path) -> PathBuf {
+    data_dir.join("fm")
+}
+
+fn unique_fm_bank_name(dir: &Path, wanted: &str) -> String {
+    let mut candidate = wanted.to_string();
+    let mut number = 2usize;
+    while dir.join(format!("{candidate}.json")).exists() {
+        candidate = format!("{wanted} {number}");
+        number += 1;
+    }
+    candidate
+}
+
+/// Import a DX7 `.syx` file into the user FM bank folder.
+pub fn import_fm_sysex(data_dir: &Path, source: &Path) -> Result<SavedFmBank, FmImportError> {
+    let bytes = std::fs::read(source).map_err(FmImportError::Read)?;
+    let parsed = sysex::parse_sysex(&bytes).map_err(FmImportError::Parsed)?;
+    let stem = source
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .and_then(crate::patch_library::name_from_stem)
+        .ok_or(FmImportError::Name)?;
+    let dir = fm_banks_dir(data_dir);
+    std::fs::create_dir_all(&dir).map_err(FmImportError::Write)?;
+    let name = unique_fm_bank_name(&dir, &stem);
+    let bank = SavedFmBank {
+        name: name.clone(),
+        voices: parsed.voices,
+    };
+    let bytes = serde_json::to_vec_pretty(&bank)
+        .map_err(|error| FmImportError::Write(std::io::Error::other(error)))?;
+    write_atomic(&dir.join(format!("{name}.json")), &bytes)
+        .map_err(|error| FmImportError::Write(std::io::Error::other(error)))?;
+    Ok(bank)
+}
+
+/// Every stored user FM bank, ordered by name.
+pub fn list_fm_banks(data_dir: &Path) -> Vec<SavedFmBank> {
+    let dir = fm_banks_dir(data_dir);
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut banks: Vec<SavedFmBank> = entries
+        .filter_map(|entry| entry.ok())
+        .filter(|entry| entry.path().extension().and_then(|e| e.to_str()) == Some("json"))
+        .filter_map(|entry| {
+            let bytes = std::fs::read(entry.path()).ok()?;
+            serde_json::from_slice(&bytes).ok()
+        })
+        .collect();
+    banks.sort_by(|a, b| a.name.cmp(&b.name));
+    banks
 }

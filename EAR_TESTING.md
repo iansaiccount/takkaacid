@@ -564,3 +564,21 @@ slide) are dispatched by name inside `render_take`; add a `match` arm if you nee
 
 Run it, listen, and if a take is misleading (wrong hint, wrong setting), fix the hint in the same commit —
 a mislabelled WAV is worse than no WAV.
+
+
+## The FM machine: does it sound like six operators and obey ALGO?
+
+Phase 25 added `FM`, a six-operator, thirty-two-algorithm DX7-voice-compatible synth on the pitched sampler's tone stage.
+The player is pinned by `acid-core` golden fixtures and `acid-app` live tests; listen for:
+
+- **A chord on `FM INIT`.** Add `FM`, open `ROLL`, click three notes in one column. Eight voices are available; the ninth
+  steals the quietest voice, oldest on a tie, and a held voice rings until its own DX7 envelopes finish rather than being cut by a sampler envelope.
+- **`ALGO` changes the character.** Turn `ALGO` through several of its 32 detents while a chord holds: the operator routing
+  changes, so some positions are bright stacks and others are sparse two-operator tones. Stopping on a detent must match
+  the label readout and survive a save and restart (save version 28).
+- **Import and fallback.** Import a small `.syx` single-voice file with the card's `IMPORT SYSEX` row; its voice appears in
+  the card and plays. A corrupt file writes nothing and shows a status-line notice. A saved session naming a missing voice
+  falls back to `FM INIT` with a notice.
+- **Tone dials and LFOs.** `CUT OFF`, `RESONANCE`, `ENV MOD`, `DECAY`, `ACCENT` and `TUNING` shape the FM sum like the
+  sampler; the two LFOs modulate it. A MIDI effect in a track slot still writes the dry played note and plays children
+  through the machine.

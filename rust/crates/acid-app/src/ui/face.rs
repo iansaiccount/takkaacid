@@ -21,7 +21,7 @@ pub fn computer_keys(
     match kind {
         // The sampler plays from the same keys a 303 does: its notes are pitches on a keyboard, which is the difference
         // between it and the drum machine, whose keys the grid already owns.
-        DeviceKind::Acid | DeviceKind::Sampler | DeviceKind::PolySampler => {
+        DeviceKind::Acid | DeviceKind::Sampler | DeviceKind::PolySampler | DeviceKind::Fm => {
             super::play_computer_keys(shared, ui, state);
         }
         DeviceKind::Drums => {}
@@ -36,7 +36,7 @@ pub fn read_knobs(state: &mut PanelState, shared: &SharedState, kind: DeviceKind
     match kind {
         // A sampler's six tone knobs *are* these six atomics — the tone stage is the 303's — so its face reads the same
         // mirror and draws its own captions over it. Only the drum machine keeps its seven in the kit instead.
-        DeviceKind::Acid | DeviceKind::Sampler | DeviceKind::PolySampler => {
+        DeviceKind::Acid | DeviceKind::Sampler | DeviceKind::PolySampler | DeviceKind::Fm => {
             for knob in Knob::ALL {
                 if knob.kind() == Kind::Dial {
                     state.knobs[knob.index()] = knob.read(shared);
@@ -152,7 +152,10 @@ pub fn step_row(
                     });
                     let length_allowed = match kind {
                         DeviceKind::Sampler => step.on,
-                        DeviceKind::Acid | DeviceKind::Drums | DeviceKind::PolySampler => false,
+                        DeviceKind::Acid
+                        | DeviceKind::Drums
+                        | DeviceKind::PolySampler
+                        | DeviceKind::Fm => false,
                     };
                     if drag.axis.is_none() {
                         drag.axis = edit::drag_axis(total_dx, total_dy, length_allowed, 4.0 * s);
@@ -210,7 +213,9 @@ pub fn step_row(
             // the row so it cannot be mistaken for the slide strip under the keycap.
             let length_editable = match kind {
                 DeviceKind::Sampler => true,
-                DeviceKind::Acid | DeviceKind::Drums | DeviceKind::PolySampler => false,
+                DeviceKind::Acid | DeviceKind::Drums | DeviceKind::PolySampler | DeviceKind::Fm => {
+                    false
+                }
             };
             if length_editable {
                 for (i, cell) in keys.iter().enumerate() {
@@ -231,7 +236,7 @@ pub fn step_row(
             }
         }
         // The poly sampler's step band is the roll's read-only mini preview; clicking it opens the roll.
-        crate::device::DeviceKind::PolySampler => {
+        crate::device::DeviceKind::PolySampler | crate::device::DeviceKind::Fm => {
             super::roll::preview(state, shared, ui, l.steps, s, p);
         }
         crate::device::DeviceKind::Drums => {}

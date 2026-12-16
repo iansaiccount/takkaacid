@@ -29,9 +29,9 @@ playing, at its own tempo, with its own pattern.
 ## Adding one
 
 `+` at the right end of the strip asks what kind of device to add — a picker opens with the kinds there are, `ACID`, `DRUMS`,
-`SAMPLER` and `POLYSAMPLER` — and a click puts the new machine last in the strip and on the panel.
+`SAMPLER`, `POLYSAMPLER` and `FM` — and a click puts the new machine last in the strip and on the panel.
 [`22-the-drum-machine`](22-the-drum-machine.md) is what the second kind does, [`26-the-sampler`](26-the-sampler.md) the
-third and [`27-the-poly-sampler`](27-the-poly-sampler.md) the fourth; they all share the strip, the transport and the bar, and
+third, [`27-the-poly-sampler`](27-the-poly-sampler.md) the fourth and [`28-the-fm-machine`](28-the-fm-machine.md) the fifth; they all share the strip, the transport and the bar, and
 nothing else about them is the same.
 
 Click the row and the device is there, last in the strip and on the panel. At four devices the row greys out; the key still

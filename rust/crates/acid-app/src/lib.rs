@@ -5,6 +5,7 @@ pub mod demo;
 pub mod demo_render;
 pub mod device;
 pub mod effects;
+pub mod fm_patches;
 pub mod kits;
 pub mod knobs;
 pub mod midi;

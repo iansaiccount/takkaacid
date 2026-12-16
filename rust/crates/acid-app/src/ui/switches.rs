@@ -133,14 +133,10 @@ mod tests {
     }
 
     #[test]
-    fn roll_is_shown_only_on_a_poly_sampler() {
+    fn roll_is_shown_only_where_the_kind_has_roll() {
         for kind in DeviceKind::ALL {
             let has_roll = shown(kind).contains(&Switch::Roll);
-            assert_eq!(
-                has_roll,
-                matches!(kind, DeviceKind::PolySampler),
-                "{kind:?} shows ROLL: {has_roll}"
-            );
+            assert_eq!(has_roll, kind.has_roll(), "{kind:?} shows ROLL: {has_roll}");
             assert_eq!(Switch::Roll.applies_to(kind), has_roll);
             for switch in Switch::ALL {
                 let shared = match switch {

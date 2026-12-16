@@ -5,7 +5,7 @@
 A third kind of device: a **pitched, polyphonic machine that plays recordings** through the 303's tone section. Add one with `+` on
 the strip and pick `SAMPLER` ([`18-a-rack-of-devices`](18-a-rack-of-devices.md)); what comes up is an electric piano called
 `SAMPLER INIT`, playable at once. Its polyphonic sibling, **`POLYSAMPLER`**, has the same sound and a piano roll instead of the
-single-note step row — [`27-the-poly-sampler`](27-the-poly-sampler.md).
+single-note step row — [`27-the-poly-sampler`](27-the-poly-sampler.md). For the six-operator FM machine, see [`28-the-fm-machine`](28-the-fm-machine.md).
 
 It is a 303 under the keys and a sampler over them. `CUT OFF`, `RESONANCE`, `ENV MOD`, `DECAY`, `ACCENT` and `TUNING` shape a piano or
 a string bed exactly as they shape the acid's own oscillator — the same filter, the same envelope, the same accent pulse — so a
@@ -27,7 +27,9 @@ live keys feed them exactly as the 303's do ([`25-the-effects`](25-the-effects.m
 
 Sixteen patches ship, and the name of the one playing is printed where the 303 keeps its `OCT -` cell. Click it and the patch card
 opens: your own first, under `NEW PATCH FROM A SAMPLE`, then a row for each of the sixteen, with the playing one lit — exactly as an
-effect's heading opens its picker ([`25-the-effects`](25-the-effects.md) is that card). Your own patches are the section below.
+effect's heading opens its picker ([`25-the-effects`](25-the-effects.md) is that card). The card shows one page of rows at a time;
+`PREV` and `NEXT` turn pages and the `PAGE n / m` readout says where you are, while the wheel still scrolls a row at a time.
+Your own patches are the section below.
 
 A click on a row chooses that patch. Choosing one does two things — it maps the keyboard onto the new patch's zones, **and** it hands
 the six tone dials the positions the patch launches with, because a patch is a sound and not only a set of recordings. It leaves

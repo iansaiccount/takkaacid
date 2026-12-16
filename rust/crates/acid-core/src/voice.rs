@@ -47,7 +47,7 @@ pub const DEFAULT_ACCENT_KNOB: f32 = 0.8;
 
 const ATTACK_MS: f32 = 2.0;
 const SUSTAIN: f32 = 0.35;
-const RELEASE_MS: f32 = 20.0;
+pub(crate) const RELEASE_MS: f32 = 20.0;
 /// Output staged so the factory pattern measures about -17 dBFS RMS at `volume = 1.0, drive = 0.0`, with peaks near
 /// 0.85. -14 dBFS was the target, but this patch's crest factor is 5.8x, which would put peaks over 1.0 and make the
 /// limiter do the level control — `tests/gain_staging.rs` requires peaks under 0.9. The figure came down from 0.92 when
@@ -56,9 +56,9 @@ const AMPLITUDE: f32 = 0.88;
 /// How far the filter envelope sweeps at `env_mod = 1.0`, in octaves.
 pub const ENV_MOD_OCTAVES: f32 = 4.0;
 /// Filter envelope attack — snappier than the VCA's.
-const FILTER_ATTACK_MS: f32 = 1.0;
+pub(crate) const FILTER_ATTACK_MS: f32 = 1.0;
 /// The filter envelope decays faster than the VCA: the classic "bwaap" is the filter closing first.
-const FILTER_DECAY_RATIO: f32 = 0.6;
+pub(crate) const FILTER_DECAY_RATIO: f32 = 0.6;
 /// CUT OFF knob position at launch.
 pub const DEFAULT_CUTOFF_KNOB: f32 = 0.35;
 /// RESONANCE knob position at launch.
@@ -475,6 +475,20 @@ impl Voice {
 
     pub fn note_off(&mut self) {
         self.amp_env.gate_off();
+    }
+
+    /// Cut this voice to silence immediately, without the release ramp, for panic.
+    pub fn panic(&mut self) {
+        self.amp_env.silence_now();
+        self.filter_env.silence_now();
+        self.filter.reset();
+        self.accent_pulse = 0.0;
+        if let Source::Sample {
+            position, region, ..
+        } = &mut self.source
+        {
+            *position = region.start;
+        }
     }
 
     pub fn is_active(&self) -> bool {

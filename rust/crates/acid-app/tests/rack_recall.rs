@@ -98,6 +98,7 @@ fn a_saved_device(
             ],
         },
         muted: false,
+        fm: Default::default(),
     }
 }
 

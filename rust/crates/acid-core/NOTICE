@@ -1,0 +1,23 @@
+acid-core FM engine attribution
+================================
+
+The FM synthesis engine in `src/fm/` is a Rust port of the Apache-2.0-licensed
+MSFA-derived DX7 voice code from M-VAVE's `fm1_open` project, commit
+1c93fc6b3cf8a121b0cd1f96c117583972779087 (`web/synth/dx7core.c`,
+`dx7env.c`, `dx7lfo.c`, `dx7note.c`, `dx7pitchenv.c`, and their Apache-2.0
+headers), which itself derives from Google's MSFA project
+(`music-synthesizer-for-android`, commit
+f67d41d313b7dc85f6fb99e79e515cc9d208cfff) and Dexed's `msfa` directory.
+
+Copyright 2012, 2013 Google Inc.
+Copyright 2016-2025 Pascal Gauthier.
+Modified for FM1 by M-VAVE, 2026: C port, fixed-point and block processing.
+Ported to Rust for takka-acid, 2026.
+
+Licensed under the Apache License, Version 2.0 (Apache-2.0):
+https://www.apache.org/licenses/LICENSE-2.0
+
+Only files carrying SPDX-License-Identifier: Apache-2.0 in the pinned
+`fm1_open` commit were used as a reference. No GPL-3.0-only files from that
+project (including `app/*`, `dx7math.c`, `dx7synth.c`, `fixed.c`, `adsr.c`,
+`types.h`, `voices.c`) were copied.

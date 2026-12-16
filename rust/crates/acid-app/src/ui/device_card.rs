@@ -1095,7 +1095,10 @@ mod tests {
                     }
                     // Neither of the other two kinds carries a kit: the acid has no samples at all, and the sampler's
                     // sound is a patch, which is Task 7's row and not this one.
-                    DeviceKind::Acid | DeviceKind::Sampler | DeviceKind::PolySampler => assert!(
+                    DeviceKind::Acid
+                    | DeviceKind::Sampler
+                    | DeviceKind::PolySampler
+                    | DeviceKind::Fm => assert!(
                         laid.kit.is_none(),
                         "only a drum machine has a kit, so only its card has a row for one"
                     ),

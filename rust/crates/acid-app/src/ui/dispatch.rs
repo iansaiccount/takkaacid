@@ -80,7 +80,7 @@ pub fn is_panel_key(key: Key, kind: DeviceKind, roll: bool, shift: bool, ctrl: b
         DeviceKind::Sampler => selection::edit_key(key, shift).is_some(),
         // The poly sampler's roll claims its own keys only while the roll is open; the control face has no step keys.
         // Ctrl+Z joins them only there, so plain Z still reaches the keyboard's octave key and other faces never see it.
-        DeviceKind::PolySampler => {
+        DeviceKind::PolySampler | DeviceKind::Fm => {
             roll && (super::roll::edit_key(key, shift).is_some() || (ctrl && matches!(key, Key::Z)))
         }
     }
@@ -188,7 +188,7 @@ pub fn handle(
                 selection::Press::NotOurs => {}
             }
         }
-        DeviceKind::PolySampler => {
+        DeviceKind::PolySampler | DeviceKind::Fm => {
             if panel.roll && press.ctrl && matches!(press.key, Key::Z) {
                 if panel.a_card_is_up() {
                     return Handled::Refused;
@@ -364,6 +364,10 @@ pub fn escape(panel: &mut PanelState, shared: &SharedState) -> bool {
     // it away before the console it covers.
     if panel.sampler_card {
         panel.sampler_card = false;
+        return true;
+    }
+    if panel.fm_card {
+        panel.fm_card = false;
         return true;
     }
     // The picker is painted last of the console's cards, so it is the first thing Escape gives up on; then the device card under it.

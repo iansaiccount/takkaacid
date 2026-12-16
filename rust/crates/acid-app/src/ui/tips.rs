@@ -158,6 +158,8 @@ catalogue! {
     /// The deck's PLAY key. The transport row's `RUN` is a different key with a different job, so it has its own words; the
     /// deck's STOP is the same key's job as the row's and shares its row.
     TapePlay => Tip { title: "PLAY", what: "Start the bar again from a stop, or carry on from the step a pause kept.", shortcut: Some("SPACE: play or pause, same as PLAY / PAUSE") },
+    /// The deck's PANIC key: the danger key that cuts all sound now.
+    Panic => Tip { title: "PANIC", what: "Stops every machine and cuts all sound immediately, including held notes and effect tails. The transport goes to STOP and Play starts a clean bar.", shortcut: None },
     /// The row's REVERSE key: this device's line, backwards, from the next bar.
     Reverse => Tip { title: "REVERSE", what: "Runs this device's line backwards. It takes effect at the next bar, so the bar keeps its own time.", shortcut: None },
     /// The row's GRID key: cycles this pattern's grid, and the well beside it shows which one the pattern is on.
@@ -195,6 +197,8 @@ catalogue! {
     CardDelete => Tip { title: "DELETE", what: "Deletes the file this cross belongs to. Takes two clicks, because a delete has no undo.", shortcut: None },
     /// The one `CLOSE`, shared by every card: it does one thing wherever it stands.
     CardClose => Tip { title: "CLOSE", what: "Puts this card away; Escape and a click outside do the same.", shortcut: None },
+    CardPrev => Tip { title: "PREV PAGE", what: "Turns the card's list back one page; the page readout says which page is up.", shortcut: None },
+    CardNext => Tip { title: "NEXT PAGE", what: "Turns the card's list forward one page; the page readout says which page is up.", shortcut: None },
     /// The device card's own keys. `MUTE` is not here — it borrows the strip's tip, because it is the same switch.
     DeviceRole => Tip { title: "ROLE", what: "Whether the machine plays notes as well as answering a controller: PLAY + CTRL, or CTRL ONLY.", shortcut: None },
     DevicePorts => Tip { title: "PORTS", what: "Which of the machine's own ports it listens on; ALL PORTS takes every one.", shortcut: None },
@@ -216,6 +220,9 @@ catalogue! {
     /// dials beside them borrow the 303's entries, because they are the same knobs on the same atomics.
     SamplerZone => Tip { title: "ZONE", what: "Which sample of the patch a key outside its map plays. Turning it walks the patch's zones so you can hear each one; it shapes nothing.", shortcut: None },
     SamplerPatch => Tip { title: "PATCH", what: "The patch this machine plays. A click opens the card: your own patches first, then the sixteen that ship, and picking one loads its samples and its six launch positions. NEW PATCH FROM A SAMPLE adds a recording of yours; the pencil on a patch of your own opens its editor.", shortcut: None },
+    FmAlgo => Tip { title: "ALGO", what: "Chooses which of the thirty-two DX7 algorithms wires the six operators together.", shortcut: None },
+    FmPatch => Tip { title: "FM PATCH", what: "The FM voice this machine plays. A click opens the card: the thirty-two factory voices, then the voices of imported DX7 SysEx banks.", shortcut: None },
+    FmImportSysex => Tip { title: "IMPORT SYSEX", what: "Loads a DX7 single-voice or thirty-two-voice SysEx file from disk and adds its voices to the card.", shortcut: None },
     SamplerLfoDest => Tip { title: "LFO DEST", what: "What this LFO moves: PITCH bends the note, CUTOFF sweeps the filter, AMP swings the level like a tremolo, PAN moves the stereo position, RESO moves the filter's resonance, ENV MOD moves the filter envelope's amount, DECAY lengthens or shortens the decay, and LFO 2 moves the other LFO's rate. LFO 2 is offered on LFO 1 only. A click takes the next one.", shortcut: None },
     SamplerLfoRate => Tip { title: "LFO RATE", what: "How fast this LFO moves: a slow drift at the bottom of the travel, a shimmer at the top. It runs free unless RETRIG is set, so a note never restarts it. LFO 2 can be moved by LFO 1's LFO 2 route.", shortcut: None },
     SamplerLfoShape => Tip { title: "LFO SHAPE", what: "The shape this LFO sweeps: sine, triangle, square or saw. A click takes the next one.", shortcut: None },
@@ -365,6 +372,25 @@ mod tests {
         assert_eq!(titles.len(), Control::ALL.len());
         // A relation, not a position: the knob that drives a control is the mapping worth pinning, and it is named on both sides.
         assert_eq!(Control::for_knob(Knob::Waveform), Control::Waveform);
+    }
+
+    #[test]
+    fn the_fm_controls_explain_themselves() {
+        assert_eq!(Control::FmAlgo.tip().title, "ALGO");
+        assert_eq!(Control::FmPatch.tip().title, "FM PATCH");
+        assert_eq!(Control::FmImportSysex.tip().title, "IMPORT SYSEX");
+        for control in [Control::FmAlgo, Control::FmPatch, Control::FmImportSysex] {
+            let tip = control.tip();
+            assert!(
+                !tip.what.contains("ZONE"),
+                "{control:?} borrows ZONE wording"
+            );
+            assert!(tip.what.split_whitespace().count() >= 3, "{control:?}");
+        }
+        assert_ne!(
+            Control::FmPatch.tip().title,
+            Control::SamplerPatch.tip().title
+        );
     }
 
     #[test]

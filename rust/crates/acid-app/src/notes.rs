@@ -78,6 +78,12 @@ impl NoteQueue {
         self.len() == 0
     }
 
+    /// Drop every waiting note, for panic. The writer side is the UI/MIDI path; the reader is the panel.
+    pub fn clear(&self) {
+        let head = self.head.load(Ordering::Acquire);
+        self.tail.store(head, Ordering::Release);
+    }
+
     fn slot(&self, index: u32) -> &AtomicU32 {
         &self.slots[(index as usize) % NOTE_CAPACITY]
     }

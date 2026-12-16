@@ -1070,6 +1070,7 @@ fn draw_heading(
         // There is room for one card, and opening this one puts the others away — the rule every card's door keeps.
         state.put_cards_away();
         state.sampler_card = true;
+        state.sampler_card_scroll = 0;
         // The list of the player's own patches is `main`'s to read: it opens the card, so it is asked for here rather
         // than on every frame a card is up.
         state.sampler_refresh = true;
@@ -1181,6 +1182,8 @@ pub enum EditAnswer {
 /// The visible rows and the card's `CLOSE` key.
 pub struct CardRows {
     pub rows: Vec<Rect>,
+    pub prev: Rect,
+    pub next: Rect,
     pub close: Rect,
 }
 
@@ -1192,7 +1195,10 @@ impl CardRows {
 
     /// Every rect the card draws, for a test that asks whether it fits: the rows and the foot key.
     pub fn all(&self) -> impl Iterator<Item = Rect> + '_ {
-        self.rows.iter().copied().chain([self.close])
+        self.rows
+            .iter()
+            .copied()
+            .chain([self.prev, self.next, self.close])
     }
 }
 
@@ -1218,7 +1224,17 @@ pub fn card_rows(area: Rect, s: f32) -> CardRows {
         egui::Pos2::new(area.right() - PADDING * s - 80.0 * s, foot),
         egui::vec2(80.0 * s, ROW * s),
     );
-    CardRows { rows, close }
+    let prev = Rect::from_min_size(egui::Pos2::new(left, foot), egui::vec2(64.0 * s, ROW * s));
+    let next = Rect::from_min_size(
+        egui::Pos2::new(prev.right() + GAP * s, foot),
+        egui::vec2(64.0 * s, ROW * s),
+    );
+    CardRows {
+        rows,
+        prev,
+        next,
+        close,
+    }
 }
 
 /// The pencil's hit rect at the right edge of an owned patch row.
@@ -1255,6 +1271,50 @@ fn paint_pencil(painter: &egui::Painter, rect: Rect, s: f32, p: &theme::Palette)
         [a - side, a + side],
         stroke,
     ));
+}
+
+/// How many pages a list of `total` rows needs in a window of `fits` rows.
+pub fn page_count(total: usize, fits: usize) -> usize {
+    if fits == 0 {
+        1
+    } else {
+        total.div_ceil(fits).max(1)
+    }
+}
+
+/// Zero-based page index for a window that starts at `scroll`.
+pub fn page_of(scroll: usize, fits: usize) -> usize {
+    scroll.checked_div(fits).unwrap_or(0)
+}
+
+/// The window start of `page`, clamped to the last page.
+pub fn page_start(page: usize, fits: usize, pages: usize) -> usize {
+    page.min(pages.saturating_sub(1)) * fits
+}
+
+/// Move one page forward or back from the current window start.
+pub fn turn_page(scroll: usize, fits: usize, pages: usize, forward: bool) -> usize {
+    if pages <= 1 || fits == 0 {
+        return 0;
+    }
+    let page = page_of(scroll, fits).min(pages - 1);
+    let next = if forward {
+        (page + 1).min(pages - 1)
+    } else {
+        page.saturating_sub(1)
+    };
+    page_start(next, fits, pages)
+}
+
+/// The card's page readout, one-based.
+pub fn page_readout(ui: &Ui, label: Rect, page: usize, pages: usize, s: f32) {
+    ui.painter().text(
+        label.center(),
+        egui::Align2::CENTER_CENTER,
+        format!("PAGE {} / {}", page.min(pages - 1) + 1, pages),
+        theme::legend(10.0 * s),
+        theme::BLACK.silkscreen,
+    );
 }
 
 /// Paint the patch picker and answer whatever a click meant. The caller turns an answer into a `device::Request`.
@@ -1303,7 +1363,8 @@ pub fn patch_card(
     );
 
     let fits = rows.visible();
-    let last = list.len().saturating_sub(fits);
+    let pages = page_count(list.len(), fits);
+    let last = page_start(pages - 1, fits, pages);
     state.sampler_card_scroll = state.sampler_card_scroll.min(last);
     if ui.rect_contains_pointer(area) {
         let wheel = ui.input(|input| input.smooth_scroll_delta.y);
@@ -1363,6 +1424,27 @@ pub fn patch_card(
         }
     }
 
+    let prev = transport::card_button(ui, "sampler-patch-prev", rows.prev, "PREV", false);
+    tips::hover(&prev, state.tooltips, tips::Control::CardPrev);
+    let next = transport::card_button(ui, "sampler-patch-next", rows.next, "NEXT", false);
+    tips::hover(&next, state.tooltips, tips::Control::CardNext);
+    let page_label = Rect::from_min_max(
+        egui::Pos2::new(rows.next.right() + 4.0 * s, rows.next.top()),
+        egui::Pos2::new(rows.close.left() - 4.0 * s, rows.next.bottom()),
+    );
+    page_readout(
+        ui,
+        page_label,
+        page_of(state.sampler_card_scroll, fits),
+        pages,
+        s,
+    );
+    if prev.clicked() {
+        state.sampler_card_scroll = turn_page(state.sampler_card_scroll, fits, pages, false);
+    }
+    if next.clicked() {
+        state.sampler_card_scroll = turn_page(state.sampler_card_scroll, fits, pages, true);
+    }
     let close = transport::card_button(ui, "sampler-patch-close", rows.close, "CLOSE", false);
     tips::hover(&close, state.tooltips, tips::Control::CardClose);
     if close.clicked() || shield.clicked() {

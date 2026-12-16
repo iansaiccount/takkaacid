@@ -54,9 +54,9 @@ Three tables and the files: every gesture, the factory controller map, and the w
 | click `PING` | throw the repeats across the image |
 | drag `LOW`, `MID`, `HIGH` | the EQ's three bands, flat at the centre and 15 dB either side |
 
-The console is mouse-only this round: no control on it can be taught to a controller ([`14-midi`](14-midi.md)). The sampler's
-tone dials are the acid's six, so a controller taught to `CUT OFF` moves the sampler's too; its `ZONE` and its two LFOs take no
-controller this round.
+The console is mouse-only this round: no control on it can be taught to a controller ([`14-midi`](14-midi.md)). The sampler's and
+FM machine's tone dials are the acid's six, so a controller taught to `CUT OFF` moves either machine's too; their `ZONE`,
+`ALGO` and two LFOs take no controller this round.
 **On a strip cell**
 
 | Gesture | What it does |
@@ -71,7 +71,7 @@ controller this round.
 |---|---|
 | drag a dial | that tone knob — `TUNING`, `CUT OFF`, `RESONANCE`, `ENV MOD`, `DECAY`, `ACCENT` |
 | drag `ZONE` | pick which of the patch's zones sounds for a key that reaches none of them; one stop per zone, and it does not turn on a one-zone patch |
-| click the patch name | open the patch card: your own patches (each with a pencil at its right edge) above `NEW PATCH FROM A SAMPLE` and the sixteen, the playing one lit, and a window that scrolls with the wheel |
+| click the patch name | open the patch card: your own patches (each with a pencil at its right edge) above `NEW PATCH FROM A SAMPLE` and the sixteen, the playing one lit, with `PREV`/`NEXT` paging, a `PAGE n / m` readout and a window that scrolls with the wheel |
 | click a patch row | make that patch the machine's; the card closes, the six dials take its launch positions, and `VOLUME` and both LFOs stay |
 | click `NEW PATCH FROM A SAMPLE` | choose a file: it becomes a patch of your own, named after it, rooted at the note it is sounding |
 | click the pencil on a patch of yours | make it the playing patch and open its edit card, `EDIT <NAME>`; a factory patch is part of the app and has no pencil |
@@ -102,7 +102,7 @@ controller this round.
 | drag `DEPTH` | how far that LFO moves its destination |
 | drag `RETRIG` | restart this LFO every 1–64 clock steps, or `OFF` at the bottom of the sweep to run free; the count keeps going across pattern changes |
 
-**On the roll (a `POLYSAMPLER`)**
+**On the roll (a `POLYSAMPLER` or `FM`)**
 
 | Gesture | What it does |
 |---|---|
@@ -128,6 +128,9 @@ controller this round.
 | `l` / `b` / `p` | on a drum device, the low, band or high side of the selected voice's filter |
 | `Z` / `X` | octave down / up, two either way |
 | `space` | play / pause, same as `PLAY` / `PAUSE` |
+
+**The deck's PANIC key** has a warning triangle and exclamation mark and stops every machine, drops held/queued notes, clears
+effect tails and sets the transport to stopped immediately; nothing needs dismissing and Play starts a clean bar.
 | `,` | step the playhead back a bar (drawn, not wired yet) |
 | `.` | step the playhead on a bar (drawn, not wired yet) |
 | `R` | record (drawn, not wired yet) |
@@ -149,7 +152,7 @@ controller this round.
 **The panel's own keys:** `REVERSE`, `TRANS -`, the transpose's readout, `TRANS +`, `GRID` and the grid's readout, then `LEARN`, in the
 bottom row; `OCT -` `OCT +` `CLEAR` `RANDOM` in the performance row's left cluster, with `SHUFFLE`, density and scale at its
 right; `SAVE` `BANKS` `STEP` `COPY` `PASTE` `ROLL` `MIX` in the switch row (`BANK` and `PATTERN` are engraved and do nothing yet;
-`ROLL` appears only on a `POLYSAMPLER`).
+`ROLL` appears on a `POLYSAMPLER` and an `FM` machine).
 **The strip above the panel:** a click on a cell selects that device, its `M` mutes it, dragging a cell moves it in the rack,
 and `+` at the right end adds one.
 
@@ -180,7 +183,8 @@ has to be reached before it takes over.
 right end.
 
 **The top strip** holds the volume knob and the wordmark, the settings gear and the help dot, the song name — amber while unsaved,
-plain silk once written, the whole name and its state in its tooltip — the tape deck, the tempo stepper, and the pattern
+plain silk once written, the whole name and its state in its tooltip — the tape deck (`BACK`, `PLAY`, `PAUSE`, `STOP`, `FWD`,
+`REC`, `PANIC`), the tempo stepper, and the pattern
 and tempo wells at the right.
 
 | Word | Where | Meaning |
@@ -208,7 +212,7 @@ and tempo wells at the right.
 machine's, and the name of the kit it plays), `MUTE OFF` / `MUTE ON`, `REMOVE`, `DUPLICATE`, `CLOSE`. Each of these keys except the `NAME` field explains itself on hover, and
 `REMOVE`'s hint names the machine it would take out.
 
-**The picker.** `ADD DEVICE`, a row per kind (`ACID`, `DRUMS`, `SAMPLER`, `POLYSAMPLER`), and `CLOSE`; a row's hint names the kind it would add.
+**The picker.** `ADD DEVICE`, a row per kind (`ACID`, `DRUMS`, `SAMPLER`, `POLYSAMPLER`, `FM`), and `CLOSE`; a row's hint names the kind it would add.
 
 **The drum machine's face.** `DRUMS` is the device; its seven dials are the selected voice's — `ATTACK`, `DECAY`, `SUSTAIN`,
 `RELEASE`, `CUT OFF`, `RESONANCE`, `TUNE` — with the three-way key `LP | BP | HP` beside them, `HIT` to audition that voice,
@@ -249,6 +253,15 @@ mutually exclusive faces; clicking the mini preview also opens the roll. A note 
 are held past a narrower grid and counted on the `GRID` status line; `RANDOM` rolls length-1 notes and leaves the step half
 alone. Step entry needs `ROLL` open. `Ctrl+Z` undoes the last edit in the current roll session; closing the roll clears that
 history.
+
+**The FM machine's face.** `FM` is the fifth kind: the six tone dials (`TUNING`, `CUT OFF`, `RESONANCE`, `ENV MOD`, `DECAY`,
+`ACCENT`) and `ALGO` in the seventh cell, choosing one of the thirty-two algorithms; the patch heading (`FM INIT` at
+first) sits in the first cell of the LFO row, then each LFO's five controls; the shared performance row is below. Clicking
+the heading opens the `FM PATCH` card: `IMPORT SYSEX` first, then the thirty-two original factory voices, then imported bank
+voices, with `PREV`/`NEXT` paging, a `PAGE n / m` readout and `CLOSE` at the foot; choosing a voice sends `SetFmPatch`, and `IMPORT SYSEX` opens a `.syx` file picker. There
+is no `ZONE`, sample, waveform or trim control on FM. The piano roll, mini preview, `STEP` entry, `RANDOM`, `GRID`, copy
+and paste, MIDI effects and mixer strip work as on a `POLYSAMPLER` (above). `ALGO` explains itself as a 32-position detent;
+the patch heading and card rows explain themselves as `FM PATCH` and `IMPORT SYSEX`.
 
 **The mixer**, which `MIX` or `Tab` swaps the knobs and the step keys for: a column per machine, then the master, then the effects
 band. A strip prints its machine's **name**, its **fader** and its **meter**, **`PAN`**, the four send knobs **`TRK1`**,

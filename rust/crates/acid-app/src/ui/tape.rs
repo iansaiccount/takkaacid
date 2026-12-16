@@ -30,16 +30,19 @@ pub enum TapeKey {
     Stop,
     Forward,
     Record,
+    /// Stop everything now and silence all sound, including effect tails.
+    Panic,
 }
 
 impl TapeKey {
-    pub const ALL: [TapeKey; 6] = [
+    pub const ALL: [TapeKey; 7] = [
         TapeKey::Back,
         TapeKey::Play,
         TapeKey::Pause,
         TapeKey::Stop,
         TapeKey::Forward,
         TapeKey::Record,
+        TapeKey::Panic,
     ];
 
     /// What the key does, for a tooltip. A key that is not wired says so in its own words rather than promising.
@@ -51,6 +54,7 @@ impl TapeKey {
             TapeKey::Stop => tips::Control::Stop,
             TapeKey::Forward => tips::Control::TapeForward,
             TapeKey::Record => tips::Control::TapeRecord,
+            TapeKey::Panic => tips::Control::Panic,
         }
     }
 
@@ -66,6 +70,7 @@ impl TapeKey {
             TapeKey::Play => Some(transport::Request::Play),
             TapeKey::Pause => Some(transport::Request::Pause),
             TapeKey::Stop => Some(transport::Request::Stop),
+            TapeKey::Panic => Some(transport::Request::Panic),
             TapeKey::Back | TapeKey::Forward | TapeKey::Record => None,
         }
     }
@@ -80,7 +85,7 @@ impl TapeKey {
             TapeKey::Back => Some(BACK_NOT_WIRED),
             TapeKey::Forward => Some(FORWARD_NOT_WIRED),
             TapeKey::Record => Some(RECORD_NOT_WIRED),
-            TapeKey::Play | TapeKey::Pause | TapeKey::Stop => None,
+            TapeKey::Play | TapeKey::Pause | TapeKey::Stop | TapeKey::Panic => None,
         }
     }
 }
@@ -190,7 +195,9 @@ fn key_key(
         TapeKey::Pause => transport == crate::device::Transport::Paused,
         // Four light nothing: `STOP` is where the transport is not, and the three that are not wired have no transport to
         // light from. A key lit by a state it does not drive would be the face telling the player it did something.
-        TapeKey::Stop | TapeKey::Back | TapeKey::Forward | TapeKey::Record => false,
+        TapeKey::Stop | TapeKey::Back | TapeKey::Forward | TapeKey::Record | TapeKey::Panic => {
+            false
+        }
     };
     let ink = if !key.wired() {
         p.silkscreen_dim
@@ -254,6 +261,22 @@ fn symbol(painter: &egui::Painter, key: TapeKey, rect: Rect, ink: egui::Color32)
         TapeKey::Record => {
             painter.circle_filled(c, unit * 0.85, ink);
         }
+        TapeKey::Panic => {
+            // A closed outline triangle, an exclamation bar and a dot, built from strokes and a circle.
+            let stroke = Stroke::new((unit * 0.17).max(1.0), ink);
+            let top = Pos2::new(c.x, c.y - unit * 0.95);
+            let left = Pos2::new(c.x - unit * 0.95, c.y + unit * 0.78);
+            let right = Pos2::new(c.x + unit * 0.95, c.y + unit * 0.78);
+            painter.add(Shape::line(vec![top, right, left, top], stroke));
+            painter.line_segment(
+                [
+                    Pos2::new(c.x, c.y - unit * 0.38),
+                    Pos2::new(c.x, c.y + unit * 0.16),
+                ],
+                stroke,
+            );
+            painter.circle_filled(Pos2::new(c.x, c.y + unit * 0.47), unit * 0.11, ink);
+        }
     }
 }
 
@@ -291,7 +314,7 @@ mod tests {
     fn a_wired_key_has_no_notice() {
         // One keystroke away from a key that both plays and prints words: the notice belongs to the unwired three, and
         // `None` is what says so.
-        for key in [TapeKey::Play, TapeKey::Pause, TapeKey::Stop] {
+        for key in [TapeKey::Play, TapeKey::Pause, TapeKey::Stop, TapeKey::Panic] {
             assert_eq!(key.notice(), None, "{key:?} is wired");
             assert!(key.wired(), "{key:?} asks for something");
         }

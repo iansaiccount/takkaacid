@@ -10,6 +10,7 @@ pub mod drum_panel;
 pub mod edit;
 pub mod effect_picker;
 pub mod face;
+pub mod fm_panel;
 pub mod help;
 pub mod keys;
 pub mod kits;
@@ -248,6 +249,13 @@ pub struct PanelState {
     /// The card's window: which row the visible part of the list starts at, and whether `DELETE` has been pressed once.
     /// Both are the card's own, and both reset when it closes.
     pub sampler_card_scroll: usize,
+    /// The FM machine's patch card: whether the voice list is up, and its scroll window.
+    pub fm_card: bool,
+    pub fm_card_scroll: usize,
+    /// FM voice names (factory then imported), as `main` last read them; the face never touches disk.
+    pub fm_voices: Vec<String>,
+    /// Whether `main` should re-read the FM voice list — set when the card opens and after an import.
+    pub fm_refresh: bool,
     /// The player's own patch names, as `main` last read them. The face never touches the disk: a card whose rows came
     /// from its own `read_dir` would be a second reader of one folder, free to disagree with the loader.
     pub sampler_patches: Vec<String>,
@@ -368,6 +376,10 @@ impl Default for PanelState {
             sidechain_picker: None,
             sampler_card: false,
             sampler_card_scroll: 0,
+            fm_card: false,
+            fm_card_scroll: 0,
+            fm_voices: Vec::new(),
+            fm_refresh: false,
             sampler_edit: None,
             preview_note: None,
             pending_preview_release: None,
@@ -446,6 +458,7 @@ impl PanelState {
         self.songs.card = None;
         kits::close(self);
         self.sampler_card = false;
+        self.fm_card = false;
         let had_edit_card = self.sampler_edit.is_some();
         self.close_edit_card();
         had_edit_card
@@ -475,6 +488,7 @@ impl PanelState {
             || self.effect_picker.is_some()
             || self.sidechain_picker.is_some()
             || self.sampler_card
+            || self.fm_card
             || self.sampler_edit.is_some()
     }
 
@@ -761,7 +775,9 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
             crate::device::DeviceKind::Sampler => editing,
             // The poly sampler writes notes only while its roll is open, so STEP armed on the control face cannot write
             // invisible notes.
-            crate::device::DeviceKind::PolySampler => editing && state.roll,
+            crate::device::DeviceKind::PolySampler | crate::device::DeviceKind::Fm => {
+                editing && state.roll
+            }
         };
         if !writes_a_step {
             continue;
@@ -776,7 +792,7 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
             )
         });
         let placed = match kind {
-            crate::device::DeviceKind::PolySampler => {
+            crate::device::DeviceKind::PolySampler | crate::device::DeviceKind::Fm => {
                 roll::place_step_note(state, shared, pitch, octave, Some(waiting.velocity))
                     .is_some()
             }
@@ -973,6 +989,9 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
                 // The dials, the filter key, SHUFFLE, HIT and the grid replace the knob, performance and step rows: on a drum
                 // device the 303's rows are gone, not inert.
                 drum_panel::draw(state, shared, ui, &l, s, p);
+            }
+            crate::device::DeviceKind::Fm => {
+                fm_panel::draw(state, shared, ui, &l, s, p);
             }
         }
     }
@@ -1371,6 +1390,16 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
             }
         }
     }
+    if let Some(answer) = fm_panel::patch_card(ui, state, shared, l.panel, s) {
+        match answer {
+            fm_panel::CardAnswer::Play(name) => {
+                state.device_request = Some(crate::device::Request::SetFmPatch(name));
+            }
+            fm_panel::CardAnswer::ImportSysex => {
+                state.device_request = Some(crate::device::Request::ImportFmSysex);
+            }
+        }
+    }
     if let Some(answer) = sampler_panel::edit_card(ui, state, shared, l.panel, s) {
         match answer {
             sampler_panel::EditAnswer::RenamePatch { old, typed } => {
@@ -1419,7 +1448,7 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
     state.tick_preview(shared);
     // A roll session lives only while the roll face shows: closing it, opening MIX or a face swap spends its history, so
     // reopening starts clean. Saving while the roll is open does not pass through here.
-    let lfo_row_shown = kind.has_patch() && !state.mixer && !(kind.has_roll() && state.roll);
+    let lfo_row_shown = kind.has_lfos() && !state.mixer && !(kind.has_roll() && state.roll);
     if !lfo_row_shown {
         state.lfo_retrig_dragging = None;
     }
@@ -1451,7 +1480,7 @@ fn play_computer_keys(shared: &SharedState, ui: &egui::Ui, state: &mut PanelStat
     let octave = shared.octave.load(Ordering::Relaxed);
     let kind = state.showing_kind();
     let step_editing = match kind {
-        crate::device::DeviceKind::PolySampler => state.roll,
+        crate::device::DeviceKind::PolySampler | crate::device::DeviceKind::Fm => state.roll,
         crate::device::DeviceKind::Acid | crate::device::DeviceKind::Sampler => true,
         crate::device::DeviceKind::Drums => false,
     };
@@ -1489,7 +1518,7 @@ fn play_computer_keys(shared: &SharedState, ui: &egui::Ui, state: &mut PanelStat
                                     )
                                 });
                                 match kind {
-                                    crate::device::DeviceKind::PolySampler => {
+                                    crate::device::DeviceKind::PolySampler | crate::device::DeviceKind::Fm => {
                                         roll::place_step_note(
                                             state,
                                             shared,
@@ -1520,7 +1549,8 @@ fn play_computer_keys(shared: &SharedState, ui: &egui::Ui, state: &mut PanelStat
                     // clicking a step with the modifier that clears it. Plain Backspace is not ours.
                     if editing && key == eframe::egui::Key::Backspace && fresh {
                         match kind {
-                            crate::device::DeviceKind::PolySampler => {
+                            crate::device::DeviceKind::PolySampler
+                            | crate::device::DeviceKind::Fm => {
                                 roll::apply_key(roll::KeyAction::Delete, state, shared);
                             }
                             crate::device::DeviceKind::Acid

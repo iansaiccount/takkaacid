@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
 
 use acid_core::sampler::Region;
 use acid_core::timing::clamp_bpm;
@@ -37,15 +37,18 @@ pub enum DeviceKind {
     Sampler,
     /// The polyphonic sampler: the sampler's sound and controls, with a piano roll instead of a single-note step row.
     PolySampler,
+    /// The DX7-style six-operator FM machine, with the sampler's piano roll and the shared tone stage.
+    Fm,
 }
 
 impl DeviceKind {
     /// Every kind the picker offers, in the order it offers them.
-    pub const ALL: [DeviceKind; 4] = [
+    pub const ALL: [DeviceKind; 5] = [
         DeviceKind::Acid,
         DeviceKind::Drums,
         DeviceKind::Sampler,
         DeviceKind::PolySampler,
+        DeviceKind::Fm,
     ];
 
     /// The kind `name` names, by the caption `name()` spells — the one mapping between a catalogue entry and the word a file
@@ -64,6 +67,7 @@ impl DeviceKind {
             DeviceKind::Drums => "DRUMS",
             DeviceKind::Sampler => "SAMPLER",
             DeviceKind::PolySampler => "POLYSAMPLER",
+            DeviceKind::Fm => "FM",
         }
     }
 
@@ -77,6 +81,7 @@ impl DeviceKind {
             DeviceKind::Drums => true,
             DeviceKind::Sampler => false,
             DeviceKind::PolySampler => false,
+            DeviceKind::Fm => false,
         }
     }
 
@@ -90,6 +95,7 @@ impl DeviceKind {
             DeviceKind::Drums => false,
             DeviceKind::Sampler => true,
             DeviceKind::PolySampler => true,
+            DeviceKind::Fm => false,
         }
     }
 
@@ -101,6 +107,19 @@ impl DeviceKind {
             DeviceKind::Drums => false,
             DeviceKind::Sampler => false,
             DeviceKind::PolySampler => true,
+            DeviceKind::Fm => true,
+        }
+    }
+
+    /// Whether this kind's face and machine carry the two rack LFOs. Written out for the same
+    /// reason as `has_kit`.
+    pub fn has_lfos(self) -> bool {
+        match self {
+            DeviceKind::Acid => false,
+            DeviceKind::Drums => false,
+            DeviceKind::Sampler => true,
+            DeviceKind::PolySampler => true,
+            DeviceKind::Fm => true,
         }
     }
 
@@ -111,6 +130,7 @@ impl DeviceKind {
             DeviceKind::Drums => false,
             DeviceKind::Sampler => true,
             DeviceKind::PolySampler => true,
+            DeviceKind::Fm => true,
         }
     }
 
@@ -124,7 +144,8 @@ impl DeviceKind {
             DeviceKind::Acid
             | DeviceKind::Drums
             | DeviceKind::Sampler
-            | DeviceKind::PolySampler => count < MAX_DEVICES,
+            | DeviceKind::PolySampler
+            | DeviceKind::Fm => count < MAX_DEVICES,
         }
     }
 }
@@ -386,6 +407,20 @@ pub struct GlobalMix {
     pub eq_low: AtomicF32,
     pub eq_mid: AtomicF32,
     pub eq_high: AtomicF32,
+    /// Bumped by `Rack::panic`; every audio block that sees a new generation cuts all machines and effect tails.
+    pub panic: AtomicU64,
+}
+
+impl GlobalMix {
+    /// The current panic generation; the mixer remembers the last one it applied.
+    pub fn panic_epoch(&self) -> u64 {
+        self.panic.load(Ordering::Acquire)
+    }
+
+    /// Ask every audio reader to panic on its next block.
+    pub fn request_panic(&self) {
+        self.panic.fetch_add(1, Ordering::Release);
+    }
 }
 
 impl Default for GlobalMix {
@@ -400,6 +435,7 @@ impl Default for GlobalMix {
             eq_low: AtomicF32::new(0.5),
             eq_mid: AtomicF32::new(0.5),
             eq_high: AtomicF32::new(0.5),
+            panic: AtomicU64::new(0),
         }
     }
 }
@@ -483,6 +519,10 @@ pub enum Request {
     /// Play this patch on the **selected** device — the sampler's card. A name, because a patch is code: resolving it needs
     /// the sample rate, which is `main`'s and not the panel's.
     SetPatch(String),
+    /// Play this FM voice on the selected FM device, by voice name.
+    SetFmPatch(String),
+    /// Open the DX7 `.syx` file dialog for the selected FM device's card.
+    ImportFmSysex,
     /// Adopt this patch on the selected device and open its edit card. `main` resolves and publishes the patch first, then
     /// calls `PanelState::open_edit_card`, so the card never paints a patch the player did not ask for.
     EditPatch(String),
@@ -932,6 +972,16 @@ impl Rack {
         self.transport.store(transport.byte(), Ordering::Relaxed);
         self.sync_transport();
         true
+    }
+
+    /// Panic: stop every machine now, drop held/queued notes, and cut all sound on the next audio block (including
+    /// effect tails) by stamping the rack's panic generation.
+    pub fn panic(&self) {
+        self.set_transport(Transport::Stopped);
+        for device in &self.devices {
+            device.state.panic();
+        }
+        self.global.request_panic();
     }
 
     pub fn tempo_bpm(&self) -> f32 {

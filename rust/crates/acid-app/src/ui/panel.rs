@@ -155,18 +155,21 @@ pub fn tape_cells(top: Rect) -> [Rect; TAPE_COUNT] {
     let span = (right - left).max(1.0);
     let tallest = top.height() * TAPE_KEY_MAX;
     let shortest = (top.height() * TAPE_KEY_MIN).max(1.0);
-    // Six keys and five gaps: the keys take what the cap allows, and the gaps share the rest, so the row fills the band
-    // instead of huddling at one end of it.
-    let per = span / TAPE_COUNT as f32;
-    // The floor is a floor only while it fits: at a tiny window six minimum keys are wider than the band.
-    let key = (per * 0.82).min(tallest).max(shortest).min(per);
-    let gap = ((span - TAPE_COUNT as f32 * key) / (TAPE_COUNT as f32 - 1.0)).max(0.0);
+    // The deck is a tight transport cluster, not a row spread wall to wall: a compact gap between keys, and the
+    // cluster centred in the space between the session name and the tempo stepper.
+    let wanted_gap = (top.height() * 0.14).clamp(3.0, 9.0);
+    let by_span = (span - wanted_gap * (TAPE_COUNT as f32 - 1.0)).max(1.0) / TAPE_COUNT as f32;
+    let key = by_span.min(tallest).max(shortest).min(by_span);
+    let gap = ((span - TAPE_COUNT as f32 * key) / (TAPE_COUNT as f32 - 1.0))
+        .min(wanted_gap)
+        .max(0.0);
+    let width = TAPE_COUNT as f32 * key + (TAPE_COUNT as f32 - 1.0) * gap;
     let y = top.center().y - key * 0.5;
     let stride = key + gap;
     let mut cells = [Rect::NOTHING; TAPE_COUNT];
     // One accumulated stride, not `index * stride` per cell: two neighbours then agree about the edge they share, which a
     // multiplication and an addition need not do in f32 — the last pair straddled by a hardware ulp and a test caught it.
-    let mut x = left;
+    let mut x = left + ((span - width) * 0.5).max(0.0);
     for cell in cells.iter_mut() {
         *cell = Rect::from_min_size(Pos2::new(x, y), egui::vec2(key, key));
         x += stride;
@@ -397,6 +400,17 @@ mod tests {
         assert!(
             song_label_rect(l.top, 1.0).width() > 80.0,
             "the name still needs a corridor to be read in"
+        );
+        // The deck is a compact cluster: adjacent keys sit close together instead of spreading across the band.
+        let gap = tape[1].left() - tape[0].right();
+        assert!(
+            gap <= 10.0,
+            "the deck's keys are not close enough together: gap {gap:.1}"
+        );
+        assert!(gap >= 0.0, "the keys do not overlap");
+        assert!(
+            tape[0].left() > song_label_rect(l.top, 1.0).right(),
+            "the deck still clears the session name"
         );
     }
 
