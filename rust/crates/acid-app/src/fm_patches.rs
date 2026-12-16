@@ -861,3 +861,16 @@ pub fn republish_fms(rack: &crate::device::Rack) -> usize {
         .filter(|device| fill_if_silent(&device.state))
         .count()
 }
+
+/// A notice for a requested voice name that is not a factory voice (and, until the
+/// SysEx import path lands, not any imported bank either).
+pub fn missing_notice(name: &str) -> Option<String> {
+    if is_factory(name) {
+        None
+    } else {
+        Some(format!(
+            "FM voice {name} not found; playing {}",
+            first_name()
+        ))
+    }
+}

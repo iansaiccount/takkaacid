@@ -366,7 +366,7 @@ MSFA-derived).
   default/patch; an unknown saved patch name falls back to `FM INIT` and the load path raises a `PanelState::notice`
   (path testable headless; main surfaces it). Existing sampler/acid/drums fields and old documents unchanged; v27 files
   open with existing devices and no FM devices.
-- [ ] **Step 1: Write failing persistence tests**:
+- [x] **Step 1: Write failing persistence tests**:
   - version pin renamed to `the_save_version_is_pinned_at_twenty_eight`; migration messages updated; saved byte fixture
     pin moves to 28.
   - `a_v27_document_opens_with_its_devices_unchanged` (existing devices/banks/patches load identically).
@@ -374,10 +374,10 @@ MSFA-derived).
     through `Rack::device_from_saved`).
   - `out_of_range_fm_algo_is_clamped` (hand-edited algo 99 -> 31, 32 -> 31 bounds).
   - `an_unknown_fm_patch_name_falls_back_to_fm_init_with_a_notice` (missing/renamed imported bank).
-- [ ] **Step 2: Run** `cargo test -p acid-app --test persist` -> FAIL (version/field missing).
-- [ ] **Step 3: Implement** `SavedFm`, save/load/apply/sanitize/version bump and fallback notice.
-- [ ] **Step 4: Re-run** `persist` tests -> PASS; existing persist tests updated only for version bump.
-- [ ] **Step 5: Commit** — `feat(persist): save version 28 with FM devices`.
+- [x] **Step 2: Run** `cargo test -p acid-app --test persist` -> FAIL (version/field missing).
+- [x] **Step 3: Implement** `SavedFm`, save/load/apply/sanitize/version bump and fallback notice.
+- [x] **Step 4: Re-run** `persist` tests -> PASS; existing persist tests updated only for version bump.
+- [x] **Step 5: Commit** — `feat(persist): save version 28 with FM devices`.
 
 ### Task 8: DX7 `.syx` import path, request and notices
 
@@ -612,3 +612,11 @@ MSFA-derived).
   - Ruling: an unknown `want_fm_patch` resolves to `FM INIT` once and does not republish every frame; the notice for the
     fallback is surfaced with the persistence/import round (Task 7/8) — cost if wrong: the fallback is visible in the
     patch name but has no status-line sentence yet.
+
+- **Task 7: complete** — added append-only `SavedDevice::fm: SavedFm { patch, algo }`, `SAVE_VERSION` 28 with version
+  note, save/load/apply and algo clamping, `fm_patches::missing_notice` and main-loop notice/fallback handling; updated
+  persist version/migration messages and added v27, FM round-trip, algo clamp and fallback-notice tests. Persist 115/115;
+  workspace/clippy/fmt green. Commit: `feat(persist): save version 28 with FM devices`.
+  - Ruling: unknown FM voice names are left in the document and resolved to `FM INIT` by the UI-thread fill with a
+    notice, rather than rewritten on save — cost if wrong: a missing imported bank name stays in the file until the
+    player picks another voice.
