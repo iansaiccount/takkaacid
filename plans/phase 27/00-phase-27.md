@@ -9,3 +9,9 @@ note; any blank answer keeps the voice's current stored algorithm.
   displayed algorithm (1–32).
 - [`03-roll-note-preview`](03-roll-note-preview.md) — preview a note by holding its pitch label in the roll gutter.
 - [`04-midi-default-port`](04-midi-default-port.md) — skip ALSA's virtual `Midi Through` when choosing the default input.
+- [`05-digital-algo-zone`](05-digital-algo-zone.md) — read `ALGO` and `ZONE` as digital selectors with up/down keys.
+
+**Deferred until after phase 28:** the algorithm worksheet in
+[`02-fm-algorithm-worksheet`](02-fm-algorithm-worksheet.md) is still being completed by the player. Applying its chosen
+`ALGO` values to the 32 `TakkaAcid` voices is deliberately left until after phase 28 (FM patch banks); the stored
+algorithms of those voices stay unchanged in the meantime.

@@ -1,5 +1,9 @@
 # FM factory algorithm worksheet
 
+> **Deferred until after phase 28:** this worksheet is still being completed. Applying the chosen `ALGO` values to the
+> 32 `TakkaAcid` voices is postponed until after phase 28 (FM patch banks); the existing stored algorithms stay in place
+> until then.
+
 Fill in **Best ALGO** with the algorithm number (`1`–`32`, the number the `ALGO` tooltip shows) that sounds best for each
 factory voice. Leave a row blank to keep the **Current ALGO**. Stored numbers are `ALGO - 1` in the voice data.
 
