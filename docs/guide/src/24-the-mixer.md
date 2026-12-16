@@ -104,7 +104,7 @@ the previous kind left them and cuts the tail it was holding.
 
 The `EQ` column is not a slot: it is always there and always the same three bands.
 
-The whole band — the seven kinds one by one, the picker, the sends and what a kind change does — has a page of its own:
+The whole band — the ten kinds one by one, the picker, the sends and what a kind change does — has a page of its own:
 [`25-the-effects`](25-the-effects.md).
 
 A slot's `ON` off stops it as its kind's own rule says — at once for a room, over a moment for an echo — and a slot that is off,

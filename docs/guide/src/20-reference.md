@@ -45,6 +45,9 @@ Three tables and the files: every gesture, the factory controller map, and the w
 | click an `ON` key | switch that effect on or off; a reverb clears its tail, a delay fades it out |
 | click the compressor's `FAST` / `SLOW` key | the attack: a transient caught in 5 ms, or let through for 35 |
 | click the compressor's `SC` key | open the `SIDECHAIN` card: `SELF` or another track, one click, and the card closes |
+| click a MIDI effect's `UP` / `DOWN` key | chord strum direction, or arpeggiator order |
+| click a MIDI effect's `HOLD` key | latch the arpeggiator's held notes until the next new note, bypass, kind change, stop or pause |
+| drag a MIDI detent knob | `TIME` and `RATE` land on divisions, `TYPE` and `SPREAD` on chord choices, `OCTAVES` on 1–4 |
 | click the sidechain card's `PRE` / `POST` key | where the key is taken from the track that was picked: before its fader, or after it — the card stays open |
 | drag `TIME` | the delay's repeat: a division of the tempo, or free milliseconds with `FREE` on |
 | click `FREE` | swap `TIME` between the tempo's divisions and a free time |
@@ -260,11 +263,15 @@ row's heading, and an inserted slot's says so: `ACID 1 (INSERT)`. Whatever kind 
 **`GLOBAL EQ`** with **`LOW`**, **`MID`**, **`HIGH`** and **`ON`** / **`OFF`**. Hovering a heading says what the picker behind it opens
 and names the kind that row holds; hovering `SC` says which track keys the slot; every control explains itself on hover
 ([`24-the-mixer`](24-the-mixer.md), [`25-the-effects`](25-the-effects.md)).
+A MIDI row instead prints its own captions and switches: `TIME` `FDBK` `GATE` for `MIDI DELAY`, `TYPE` `SPREAD` `STRUM` with
+`UP`/`DOWN` for `CHORD`, and `RATE` `GATE` `OCTAVES` with `UP`/`DOWN` and `HOLD` for `ARPEGGIATOR`, with no routing or
+sidechain keys.
 
-**The effect picker.** `TRACK EFFECT 1` or `GLOBAL EFFECT 2` over one row per kind — `REVERB`, `DELAY`, `CHORUS`, `DRIVE`,
-`PHASER`, `CRUSH`, `COMPRESSOR` — with the slot's current kind lit, then the routing key — `SEND` plain or `INSERT` lit, and no key
-at all on a `GLOBAL` row — and `CLOSE`. A row's hint names the kind and what its knobs do; the routing key's says what a click would
-make it.
+**The effect picker.** `TRACK EFFECT 1` or `GLOBAL EFFECT 2` over one row per offered kind — the seven audio kinds
+`REVERB`, `DELAY`, `CHORUS`, `DRIVE`, `PHASER`, `CRUSH`, `COMPRESSOR`, plus `MIDI DELAY`, `CHORD`, `ARPEGGIATOR` on a pitched
+track only; a `GLOBAL` row and a `DRUMS` track offer the seven audio kinds only — with the slot's current kind lit, then the
+routing key — `SEND` plain or `INSERT` lit, and no key at all on a `GLOBAL` row or a MIDI slot — and `CLOSE`. A row's hint
+names the kind and what its knobs do; the routing key's says what a click would make it.
 
 **The sidechain card.** `SIDECHAIN` over `TRACK EFFECT 1` or `GLOBAL EFFECT 2`, one row per source — **`SELF`** first, then every other
 track by name, the strip the band is showing left out — with the slot's current source lit, then the tap pair **`PRE`** / **`POST`** beside

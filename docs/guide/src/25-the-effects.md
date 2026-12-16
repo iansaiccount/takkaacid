@@ -6,7 +6,7 @@ Under the channel strips is the **effects band**, and it is three columns wide. 
 strip's **`EQ`**. Each column has two rows — the **selected track's**, over the **rack's** — so four slot instances and both EQs
 are visible at once, and nothing is hidden behind a page.
 
-A slot is a **place**, not an effect: it holds one of seven kinds, and you choose which. That is what keeps the band the same size
+A slot is a **place**, not an effect: it holds one of ten kinds, and you choose which. That is what keeps the band the same size
 whatever you pick — every kind is three knobs and an `ON`, and at most two keys — so choosing a different effect redraws the
 captions rather than moving the console.
 
@@ -35,7 +35,7 @@ into the channel comes back at the insert's mix rather than being cut, and nothi
 
 Hovering a heading explains the door and names the kind that row holds; hovering a knob explains what that kind's knobs do.
 
-## The seven kinds
+## The ten kinds
 
 | Kind | What it is | Its three knobs | Under the heading |
 |---|---|---|---|
@@ -46,6 +46,9 @@ Hovering a heading explains the door and names the kind that row holds; hovering
 | `PHASER` | four swept notches: the chorus's swooshing counterpart | `RATE`, `DEPTH`, `FDBK` | — |
 | `CRUSH` | a defect by design: fewer bits and a slower sample rate | `BITS`, `RATE`, `TONE` | — |
 | `COMPRESSOR` | a level controller that can listen to another track | `THRESH`, `RATIO`, `RELEASE` | `FAST`/`SLOW`, `SC` |
+| `MIDI DELAY` | a tempo-synced echo of the notes themselves | `TIME`, `FDBK`, `GATE` | — |
+| `CHORD` | one note becomes a chord | `TYPE`, `SPREAD`, `STRUM` | `UP`/`DOWN` |
+| `ARPEGGIATOR` | held notes become a repeating figure | `RATE`, `GATE`, `OCTAVES` | `UP`/`DOWN`, `HOLD` |
 
 Every kind is **wet**: there is no dry signal inside the effect to blend it against, so the mix is made outside it. Where that
 happens is the slot's **routing** — `SEND`, beside the channel, or `INSERT`, in it — and [`SEND` and `INSERT`](#send-and-insert)
@@ -234,6 +237,74 @@ A compressor works **either way**: `SEND` puts the compressed sound beside the c
 `INSERT` puts it in the channel and the knob is the wet/dry mix. A keyed insert is a ducked strip — the usual way to build the
 pumping bass.
 
+## MIDI effects
+
+Three kinds in the same catalogue are **MIDI effects**: they rewrite the notes a track plays before its voices hear them,
+not its sound. MIDI effects live in track slots only, on pitched tracks — `ACID`, `SAMPLER` and `POLYSAMPLER`; `GLOBAL`
+rows and `DRUMS` track rows offer audio kinds only. A slot's `ON` key is its bypass: off passes notes straight through, and
+switching it off, changing the kind, or stopping or pausing releases the notes it scheduled and clears pending repeats and
+latches. With no active MIDI effect the note path is untouched.
+
+**What they hear and what they never write.** A MIDI effect sees the track's pattern steps and live notes from MIDI and the
+computer keyboard, with their velocity and accent. Step entry and recording write the dry note you played: generated chord,
+arpeggio and delay notes are audition only and never enter the pattern or the saved bank. While an active MIDI effect is in
+the path, a pattern step is one grid cell long and its `SLIDE` flag is ignored; with no active MIDI effect the slide and
+length behaviour is unchanged.
+
+**Stopping or pausing flushes** scheduled MIDI notes and clears `HOLD`; while paused, MIDI-effect ticking and live input are
+suspended until resume (keys still physically held seed a fresh arpeggio phase), while stopped keys still audition through
+the effect. A muted track keeps its MIDI effects running, so unmuting rejoins in time.
+
+A MIDI slot has no audio send: its `TRK1`/`TRK2` knob is inert and says so in its tip, while an audio effect in the other
+slot keeps its send and routing. Two MIDI slots chain in slot order, before the voices.
+
+### `MIDI DELAY`
+
+Three knobs and no spare keys: `TIME` is a division of the tempo (default `1/8`), `FDBK` how many repeats and `GATE` each
+repeat's length as a proportion of `TIME`.
+
+Each incoming note passes through dry at its original timing and schedules echoes at multiples of `TIME`, each quieter than
+the last according to `FDBK`; an accent survives only while the repeat stays above the accent threshold. An echo's length is
+fixed when the note starts at `GATE × TIME`, independent of how long the input note lasts, so a held live note can echo
+before its release is known; an input note-off releases only the dry note and never cancels scheduled echoes. `FDBK` at zero
+schedules no echoes. Bypass, a kind change, stop and pause clear every pending repeat.
+
+### `CHORD`
+
+Three knobs and one `UP`/`DOWN` switch (default `UP`, the strum's direction): `TYPE` picks one of six shapes, `SPREAD` how
+open they sit, and `STRUM` adds 0 to 100 ms between successive note starts.
+
+| `TYPE` | intervals above the root |
+|---|---|
+| `5TH` | 0, 7 |
+| `MAJ` | 0, 4, 7 |
+| `MIN` | 0, 3, 7 |
+| `SUS` | 0, 5, 7 |
+| `7TH` | 0, 4, 7, 10 |
+| `MIN7` | 0, 3, 7, 10 |
+
+`SPREAD` is `CLOSE` (the intervals as listed), `OPEN` (the highest chord tone an octave up) or `WIDE` (every tone above the
+root an octave up; for the two-note `5TH`, `OPEN` and `WIDE` are the same). Each incoming note emits the root plus the
+type's intervals, clamped to MIDI 0..127 with duplicate pitches dropped, copying the input velocity and accent. A note-off
+releases every generated note at once, even one whose strummed start is still pending. On a mono 303 the chord is still a
+stream of notes (last-note priority sounds one at a time); with an `ARPEGGIATOR` after it, the arpeggiator takes the chord as
+its held set.
+
+### `ARPEGGIATOR`
+
+Three knobs and two switches: `RATE` is a division of the tempo (default `1/16`), `GATE` note length as a proportion of
+`RATE` (about half at launch), `OCTAVES` one to four (default one); the switches are `UP`/`DOWN` order (default `UP`) and
+`HOLD` (default off).
+
+The arpeggiator replaces its input notes: held notes feed its held set and are not passed dry, and it emits its own tick notes
+and note-offs. The first tick fires on the same sample the held set goes from empty to non-empty; the tick clock then runs
+free at `RATE` even while the transport is stopped, and adding or removing notes while it is non-empty never resets its phase.
+It re-anchors on the next empty-to-non-empty transition, a bypass or kind change, stop or pause, or a `HOLD` clear. With
+`OCTAVES = N`, the order is ascending by octave then sorted note; `DOWN` plays that whole list in reverse (starting at the
+highest octave, not repeating at each octave). Each note lasts `GATE × RATE`, clamped to end before the next tick; with no
+input and `HOLD` off it emits nothing, and a single held note repeats as a rhythmic note generator. `HOLD` latches the current
+set after the keys release and replaces it on the next new note; it clears on bypass, kind change, stop or pause.
+
 ## `SEND` and `INSERT`
 
 A slot has a **routing** as well as a kind: where its sound goes. The picker's card answers it, with a key under the list of
@@ -408,9 +479,14 @@ sends where they were: the sound it had, in the console's new clothes. Nothing o
 written before the **routing** existed opens with every slot `SEND`, which is what it was: no slot of yours is inserted until you
 say so.
 
+A **version-27** document is the first to carry MIDI effect kinds in track slots: a version-26 document opens with its
+existing audio kinds and indices 0..6 unchanged, and a hand-edited or saved MIDI kind on a `GLOBAL` slot or a `DRUMS` track
+slot is repaired to that slot's default audio kind. `SavedSlot` fields and order are unchanged.
+
 ## Elsewhere
 
 - **The strips, the sends and the master** ([`24-the-mixer`](24-the-mixer.md)).
+- **The MIDI effects and the save version** ([`25-the-effects`](25-the-effects.md)).
 - **`ECO`, `TOOLTIPS` and `AUTOSAVE`** ([`13-settings`](13-settings.md)).
 - **`Tab`**, the console's own key, is in the gesture table ([`20-reference`](20-reference.md)).
 - **Every control on this face explains itself on hover**, and every word in [`20-reference`](20-reference.md).

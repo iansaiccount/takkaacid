@@ -396,6 +396,30 @@ fn the_audio_path_never_allocates() {
         sampled, 0,
         "a sampler in the rack allocated {sampled} times in the mix path"
     );
+    // MIDI effects in both track slots, on both a 303 and a sampler: fixed tables, no allocation while keys and
+    // transport run.
+    let acid = Arc::clone(&rack.devices()[0].state);
+    acid.slots[0].set_kind(acid_app::effects::EffectKind::Chord);
+    acid.slots[0].set_on(true);
+    acid.slots[1].set_kind(acid_app::effects::EffectKind::Arpeggiator);
+    acid.slots[1].set_on(true);
+    acid.notes.press_with_velocity(60, 100);
+    acid.notes.press_with_velocity(64, 100);
+    sampler.slots[0].set_kind(acid_app::effects::EffectKind::MidiDelay);
+    sampler.slots[0].set_on(true);
+    sampler.slots[0].set_knob(1, 0.7);
+    sampler.slots[1].set_kind(acid_app::effects::EffectKind::Arpeggiator);
+    sampler.slots[1].set_on(true);
+    mixer.render(&mut mix, &mut mix_r); // warm-up: chains configure and held keys seed
+    reset();
+    for _ in 0..1_000 {
+        mixer.render(&mut mix, &mut mix_r);
+    }
+    let midi_fx = count();
+    assert_eq!(
+        midi_fx, 0,
+        "MIDI effects in both track slots allocated {midi_fx} times in the mix path"
+    );
 }
 
 /// The one genuinely new audio-path state a player's patch brings: a zone whose file has gone is an **empty `Arc`** where

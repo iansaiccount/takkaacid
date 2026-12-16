@@ -585,6 +585,9 @@ impl SavedDevice {
 /// version-22 song opens with every device unmuted. Rack documents write and read it `false` (a recall still starts
 /// every machine unmuted), while songs and the session keep it.
 /// The save-file format this build writes. A file without the field is version 0 and is upgraded on load.
+/// **27** added the three MIDI effect kinds in track slots: a version-26 document keeps its audio kinds and their indices
+/// 0..6 unchanged, and a MIDI kind saved on a `GLOBAL` slot or a `DRUMS` track slot is repaired to that slot's default
+/// audio kind.
 ///
 /// **26** added four LFO destinations — `RESO`, `ENV MOD`, `DECAY` and LFO 1's `LFO 2` rate route: a version-25 document
 /// keeps its four existing destination indices 0..3 unchanged, and a second LFO saved on `LFO 2` falls back to `PITCH`.
@@ -599,7 +602,7 @@ impl SavedDevice {
 /// other device exactly as it was. **20** added a slot's key tap (`SavedSlot::key_pre`): a version-19 document has one tap,
 /// the post-fader one, and an absent field opens there. **19** added the sidechain's source; **18** the routing; **17**
 /// `sends_pre` (with `verb_pre` still read as its alias).
-pub const SAVE_VERSION: u32 = 26;
+pub const SAVE_VERSION: u32 = 27;
 
 /// Everything that survives a restart.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -1322,7 +1325,7 @@ fn migrate_effects(state: &mut SavedState) {
 fn sanitize_global_mix(global: &mut GlobalMix) {
     global.master = sane(global.master, 0.0, 1.0, 1.0);
     for (index, slot) in global.slots.iter_mut().enumerate() {
-        sanitize_slot(slot, EffectKind::DEFAULT_SLOTS[index]);
+        sanitize_slot(slot, EffectKind::DEFAULT_SLOTS[index], false);
         // The rack's two slots have no channel: every strip's global send arrives here at the master, so an `INSERT` on one of them
         // has nowhere to sit. A file that says otherwise is repaired to `SEND` rather than honoured, and `mixer::render_rack` reads
         // no routing at all — the guard the audio path cannot forget is the one on the file.
@@ -1334,7 +1337,7 @@ fn sanitize_global_mix(global: &mut GlobalMix) {
 }
 
 /// One strip's half of the same pass.
-fn sanitize_device_mix(mix: &mut Mix) {
+fn sanitize_device_mix(mix: &mut Mix, kind: DeviceKind) {
     mix.pan = sane(mix.pan, -1.0, 1.0, 0.0);
     mix.sends[0] = sane(mix.sends[0], 0.0, 1.0, 0.0);
     mix.sends[1] = sane(mix.sends[1], 0.0, 1.0, 0.0);
@@ -1343,8 +1346,16 @@ fn sanitize_device_mix(mix: &mut Mix) {
     mix.eq_low = sane(mix.eq_low, 0.0, 1.0, 0.5);
     mix.eq_mid = sane(mix.eq_mid, 0.0, 1.0, 0.5);
     mix.eq_high = sane(mix.eq_high, 0.0, 1.0, 0.5);
-    sanitize_slot(&mut mix.slots[0], EffectKind::DEFAULT_SLOTS[0]);
-    sanitize_slot(&mut mix.slots[1], EffectKind::DEFAULT_SLOTS[1]);
+    sanitize_slot(
+        &mut mix.slots[0],
+        EffectKind::DEFAULT_SLOTS[0],
+        kind.accepts_midi_fx(),
+    );
+    sanitize_slot(
+        &mut mix.slots[1],
+        EffectKind::DEFAULT_SLOTS[1],
+        kind.accepts_midi_fx(),
+    );
 }
 
 /// One slot, brought back inside what its kind can mean.
@@ -1353,15 +1364,18 @@ fn sanitize_device_mix(mix: &mut Mix) {
 /// lands on the wrong kind rather than on the end of the catalogue, so a corrupt byte cannot silently turn a strip's room into an
 /// echo. The three positions are `0…1` like every level here, except where a kind narrows one — a delay's `FDBK` stops at
 /// `delay::MAX_FEEDBACK`, because a feedback above it is not a louder echo but a growing one, and a file may not ask for that.
-fn sanitize_slot(slot: &mut SavedSlot, fallback: EffectKind) {
+fn sanitize_slot(slot: &mut SavedSlot, fallback: EffectKind, allow_midi: bool) {
     // A routing byte past the catalogue is a `SEND`, and the repair is written back so the next save is honest: `Routing::from_index`
     // owns that rule, and this line only puts the answer in the file.
     slot.routing = Routing::from_index(slot.routing).index() as u8;
-    let kind = if usize::from(slot.kind) < EffectKind::ALL.len() {
-        EffectKind::from_index(slot.kind)
-    } else {
-        slot.kind = fallback.index() as u8;
-        fallback
+    let parsed =
+        (usize::from(slot.kind) < EffectKind::ALL.len()).then(|| EffectKind::from_index(slot.kind));
+    let kind = match parsed {
+        Some(kind) if allow_midi || !kind.is_midi() => kind,
+        _ => {
+            slot.kind = fallback.index() as u8;
+            fallback
+        }
     };
     let launch = kind.launch();
     for (index, value) in slot.knobs.iter_mut().enumerate() {
@@ -1382,6 +1396,7 @@ fn sanitize_slot(slot: &mut SavedSlot, fallback: EffectKind) {
         // A compressor narrows nothing either: its three knobs are positions, and its switches are the attack's mode and the
         // sidechain's door, which the mixer and the card own rather than the file.
         EffectKind::Compressor => {}
+        EffectKind::MidiDelay | EffectKind::Chord | EffectKind::Arpeggiator => {}
     }
 }
 
@@ -1462,7 +1477,8 @@ fn sanitize_devices(state: &mut SavedState) {
         }
         device.swing = device.swing.clamp(0.0, 1.0);
         sanitize_knobs(&mut device.knobs);
-        sanitize_device_mix(&mut device.mix);
+        let kind = DeviceKind::from_name(&device.kind).unwrap_or(DeviceKind::Acid);
+        sanitize_device_mix(&mut device.mix, kind);
         sanitize_map(&mut device.cc_map);
         // The sampler's half: a name nobody ships is the first patch, and a `ZONE` past the patch's count is the last one.
         sanitize_sampler(&mut device.sampler);

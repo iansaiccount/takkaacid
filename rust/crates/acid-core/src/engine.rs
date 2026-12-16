@@ -8,10 +8,12 @@ use std::sync::Arc;
 
 use crate::drive::Drive;
 use crate::limiter::Limiter;
+use crate::midi_fx::{self, EventBuffer, NoteEvent, Token, TrackFx};
 use crate::oscillator::Waveform;
 use crate::param;
 use crate::pattern::Pattern;
-use crate::sequencer::Sequencer;
+use crate::pitch::midi_to_hz;
+use crate::sequencer::{Performer, Sequencer};
 use crate::voice::{
     DEFAULT_ACCENT_KNOB, DEFAULT_CUTOFF_KNOB, DEFAULT_DECAY_KNOB, DEFAULT_ENV_MOD_KNOB,
     DEFAULT_RESONANCE_KNOB, Voice,
@@ -57,6 +59,9 @@ impl Default for Knobs {
     }
 }
 
+/// First token for pattern steps; live notes use their MIDI number (0..=127) and generated notes set the high bit.
+const PATTERN_TOKEN_BASE: Token = 0x1000;
+
 pub struct Engine {
     sample_rate: f32,
     voice: Voice,
@@ -67,6 +72,13 @@ pub struct Engine {
     /// Semitones of performance transpose, on top of the saved TUNING knob. Not part of the patch.
     transpose: i32,
     knobs: Knobs,
+    fx: TrackFx,
+    fx_slots: [Option<midi_fx::Setting>; 2],
+    fx_active: bool,
+    current_token: Option<Token>,
+    pattern_token: Option<Token>,
+    next_pattern_token: Token,
+    paused: bool,
 }
 
 impl Engine {
@@ -90,6 +102,13 @@ impl Engine {
             playing: false,
             transpose: 0,
             knobs,
+            fx: TrackFx::new(),
+            fx_slots: [None, None],
+            fx_active: false,
+            current_token: None,
+            pattern_token: None,
+            next_pattern_token: PATTERN_TOKEN_BASE,
+            paused: false,
         }
     }
 
@@ -101,7 +120,16 @@ impl Engine {
     pub fn render(&mut self, out: &mut [f32]) {
         // The sequencer owns the transport: it splits at step boundaries, triggers the steps, and keeps
         // rendering the release tail after a stop so it never cuts mid-cycle.
-        self.sequencer.render(&mut self.voice, out);
+        let active = self.fx_active;
+        let mut performer = AcidPerformer {
+            voice: &mut self.voice,
+            fx: &mut self.fx,
+            active,
+            current_token: &mut self.current_token,
+            pattern_token: &mut self.pattern_token,
+            next_pattern_token: &mut self.next_pattern_token,
+        };
+        self.sequencer.render(&mut performer, out);
         // Master chain, in this order: voice/sequencer → drive → limiter. The VOLUME gain is *not* here: the fader is the
         // machine's volume, and the mixer owns it because the strip is where a pre-fader send has to tap the machine. What
         // the engine does is unchanged up to the ceiling, so a 303 heard on its own is the same machine.
@@ -128,6 +156,7 @@ impl Engine {
     /// use. A device joining a *playing* rack is held for its bar line and starts with [`Engine::start_later`].
     pub fn start_at(&mut self, step: usize) {
         self.playing = true;
+        self.paused = false;
         self.sequencer.start_at(step);
     }
 
@@ -135,6 +164,7 @@ impl Engine {
     /// the bar line's own sample rather than at the top of the block.
     pub fn start_later(&mut self, step: usize, silence: usize) {
         self.playing = true;
+        self.paused = false;
         self.sequencer.start_later(step, silence);
     }
 
@@ -152,8 +182,10 @@ impl Engine {
     /// the first chance the direction will get. A pause does not take it — the bar it was asked in arrives on the resume.
     pub fn stop(&mut self) {
         self.playing = false;
+        self.paused = false;
         self.sequencer.stop();
         self.sequencer.settle_direction();
+        self.flush_midi_fx();
     }
 
     /// Stop the clock and keep the step, so [`Engine::resume`] carries on from it.
@@ -163,7 +195,9 @@ impl Engine {
     /// `resume`, which does not.
     pub fn pause(&mut self) {
         self.playing = false;
+        self.paused = true;
         self.sequencer.stop();
+        self.flush_midi_fx();
     }
 
     /// Carry on from the step a pause kept. Unlike [`Engine::start`] this does not return to the top of the bar.
@@ -173,6 +207,7 @@ impl Engine {
     /// [`Engine::start`]; the app's `Rack::transport` is what knows which of the two the player pressed.
     pub fn resume(&mut self) {
         self.playing = true;
+        self.paused = false;
         self.sequencer.resume();
     }
 
@@ -184,6 +219,10 @@ impl Engine {
     /// TEMPO, in BPM; the clock clamps it to the panel's range.
     pub fn set_bpm(&mut self, bpm: f32) {
         self.sequencer.set_bpm(bpm);
+        if self.fx_active {
+            let bpm = self.sequencer.clock().bpm();
+            self.fx.configure(self.fx_slots, bpm, self.sample_rate);
+        }
     }
 
     pub fn bpm(&self) -> f32 {
@@ -218,6 +257,62 @@ impl Engine {
     /// SLIDE: glide to `hz` without retriggering the envelope.
     pub fn glide_to(&mut self, hz: f32) {
         self.voice.glide_to(hz);
+    }
+
+    /// Set the two track slots' MIDI effects before the voice; `None` is bypassed or an audio kind.
+    ///
+    /// Changing a slot's kind or bypassing the chain releases every note the effect had sounding and clears its
+    /// pending repeats/ticks/latches.
+    pub fn set_midi_fx(&mut self, slots: [Option<midi_fx::Setting>; 2]) {
+        let new_active = slots[0].is_some() || slots[1].is_some();
+        let was_active = self.fx_active;
+        if was_active && !new_active {
+            self.flush_midi_fx();
+        }
+        self.fx_slots = slots;
+        self.fx.configure(slots, self.bpm(), self.sample_rate);
+        self.fx_active = new_active;
+        if !was_active && new_active {
+            self.voice.note_off();
+            self.current_token = None;
+            self.pattern_token = None;
+        }
+    }
+
+    /// Play a MIDI note into the effect chain, or straight into the voice when no MIDI effect is active.
+    pub fn midi_note_on(&mut self, note: u8, velocity: u8, accent: bool) {
+        if self.paused {
+            return;
+        }
+        if self.fx_active {
+            self.fx
+                .source_on(u32::from(note), note, velocity, accent, None);
+        } else {
+            self.voice
+                .note_at(midi_to_hz(f32::from(note)), accent, velocity);
+        }
+    }
+
+    /// Release a MIDI note started with [`Engine::midi_note_on`].
+    pub fn midi_note_off(&mut self, note: u8) {
+        if self.paused {
+            return;
+        }
+        if self.fx_active {
+            self.fx.source_off(u32::from(note));
+        } else {
+            self.voice.note_off();
+        }
+    }
+
+    fn flush_midi_fx(&mut self) {
+        let mut buffer = EventBuffer::new();
+        self.fx.flush(&mut buffer);
+        if !buffer.is_empty() {
+            self.voice.note_off();
+        }
+        self.current_token = None;
+        self.pattern_token = None;
     }
 
     // ---- knobs: set, then read back -------------------------------------------------------------
@@ -341,5 +436,109 @@ impl Engine {
 
     pub fn drive(&self) -> f32 {
         self.knobs.drive
+    }
+}
+
+/// The performer bridge: no active MIDI effect delegates to the voice exactly as before; an active chain turns
+/// pattern steps into timed source notes and splits the voice's render at every output event.
+struct AcidPerformer<'a> {
+    voice: &'a mut Voice,
+    fx: &'a mut TrackFx,
+    active: bool,
+    current_token: &'a mut Option<Token>,
+    pattern_token: &'a mut Option<Token>,
+    next_pattern_token: &'a mut Token,
+}
+
+impl AcidPerformer<'_> {
+    fn next_pattern(&mut self) -> Token {
+        let token = *self.next_pattern_token;
+        *self.next_pattern_token = token.wrapping_add(1);
+        if *self.next_pattern_token < PATTERN_TOKEN_BASE {
+            *self.next_pattern_token = PATTERN_TOKEN_BASE;
+        }
+        token
+    }
+
+    fn apply(&mut self, event: NoteEvent) {
+        if event.on {
+            self.voice.note_at(
+                midi_to_hz(f32::from(event.note)),
+                event.accent,
+                event.velocity,
+            );
+            *self.current_token = Some(event.token);
+        } else if *self.current_token == Some(event.token) {
+            self.voice.note_off();
+            *self.current_token = None;
+        }
+    }
+}
+
+impl Performer for AcidPerformer<'_> {
+    fn step(&mut self, at: usize, pattern: &Pattern) {
+        if !self.active {
+            Performer::step(&mut *self.voice, at, pattern);
+            return;
+        }
+        if let Some(previous) = self.pattern_token.take() {
+            self.fx.source_off(previous);
+        }
+        let step = &pattern.steps[at];
+        if step.on && step.audible() {
+            let token = self.next_pattern();
+            let note = step.midi().clamp(0, 127) as u8;
+            self.fx
+                .source_on(token, note, step.velocity, step.accent, None);
+            *self.pattern_token = Some(token);
+        }
+    }
+
+    fn release(&mut self) {
+        if !self.active {
+            Performer::release(&mut *self.voice);
+            return;
+        }
+        let mut buffer = EventBuffer::new();
+        self.fx.flush(&mut buffer);
+        self.voice.note_off();
+        *self.current_token = None;
+        *self.pattern_token = None;
+    }
+
+    fn render(&mut self, out: &mut [f32]) {
+        if !self.active {
+            Performer::render(&mut *self.voice, out);
+            return;
+        }
+        if out.is_empty() {
+            return;
+        }
+        let mut buffer = EventBuffer::new();
+        self.fx.process(out.len() as u32, &mut buffer);
+        let mut cursor = 0usize;
+        for i in 0..buffer.len() {
+            let Some(timed) = buffer.get(i) else {
+                break;
+            };
+            let at = (timed.at as usize).min(out.len());
+            if at > cursor {
+                Performer::render(&mut *self.voice, &mut out[cursor..at]);
+                cursor = at;
+            }
+            self.apply(timed.event);
+        }
+        if cursor < out.len() {
+            Performer::render(&mut *self.voice, &mut out[cursor..]);
+        }
+    }
+
+    fn arm(&mut self) {
+        Performer::arm(&mut *self.voice);
+        if self.active
+            && let Some(previous) = self.pattern_token.take()
+        {
+            self.fx.source_off(previous);
+        }
     }
 }

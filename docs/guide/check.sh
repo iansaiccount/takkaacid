@@ -159,7 +159,7 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             'the same knob is its **wet/dry mix**' 'its routing' \
             'COMPRESSOR' 'THRESH' 'RATIO' 'RELEASE' 'FAST' 'SLOW' 'SC' 'SIDECHAIN' 'SELF' \
             'no makeup knob' 'A key is a track, not a position' 'Keyed from ACID 2.' 'falls back to `SELF`' \
-            '`GLOBAL` slot can be keyed too' 'the seven kinds one by one' \
+            '`GLOBAL` slot can be keyed too' 'the ten kinds one by one' \
             'Where the key is taken is yours to choose' 'before its fader' 'the pump stays with the source' \
             'A key is one audio buffer old' 'one switch drawn twice' 'leaves the card open' \
             'send shut, every pan centred and the master at unity' \
@@ -193,9 +193,13 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             'SUS START' 'SUS END' 'TIME' 'independent of the playback start and end' \
             'DELETE ZONE' 'DELETE PATCH' 'The map stays a gapless partition of the keyboard, and duplicate roots share one slot and one range.' \
             'MY PIANO (1 MISSING)' 'could not import PIANO.WAV' \
+            'MIDI DELAY' 'CHORD' 'ARPEGGIATOR' 'TYPE' 'SPREAD' 'STRUM' 'OCTAVES' 'HOLD' \
+            'MIDI effects live in track slots only' 'Step entry and recording write the dry note you played' \
+            '`ON` key is its bypass' 'Stopping or pausing flushes' 'A MIDI slot has no audio send' \
             'is not a WAV, MP3 or FLAC file this build can read'; do
   grep -rqF -- "$word" src || { echo "the guide never says: $word"; exit 1; }
 done
+gone_re 'seven kinds' "the guide counts the kinds short again"
 gone '`TRIM`' "the guide names the retired TRIM row"
 gone 'trim card' "the guide names the retired trim card"
 gone 'Every change commits on the gesture that made it' "the guide says each edit writes the document on the gesture"

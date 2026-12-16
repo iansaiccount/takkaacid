@@ -9,7 +9,23 @@
 //! `Reverb` and `Delay` forever: every song written before the picker opened on a room above an echo, and a new kind is
 //! appended after them.
 
-use acid_core::delay::{Division, position_of};
+use acid_core::delay::{Division, nearest, position_of};
+use acid_core::midi_fx::{self, ChordSpread, ChordType};
+
+use crate::device::DeviceKind;
+use crate::state::EffectSlot;
+
+/// The catalogue entry a detent knob position selects, rounded like a division knob.
+fn detent_index(position: f32, count: usize) -> usize {
+    let last = count.saturating_sub(1).max(1);
+    (position.clamp(0.0, 1.0) * last as f32).round() as usize
+}
+
+/// The knob position a catalogue entry rests at.
+fn detent_position(index: usize, count: usize) -> f32 {
+    let last = count.saturating_sub(1).max(1);
+    index.min(last) as f32 / last as f32
+}
 
 /// One switch under a column's heading: the word it shows lit, and the word it shows dark.
 ///
@@ -33,11 +49,17 @@ pub enum EffectKind {
     Crush,
     /// The console's level: a compressor with an optional key, so one track can duck another. Appended at 6.
     Compressor,
+    /// A tempo-synced note delay: dry note plus fixed-gate echoes. Appended at 7.
+    MidiDelay,
+    /// A chord generator: one note becomes the chord shape. Appended at 8.
+    Chord,
+    /// An arpeggiator: held notes become a repeating sequence. Appended at 9.
+    Arpeggiator,
 }
 
 impl EffectKind {
     /// Every kind, in the order the picker offers them — which is also the order the file records.
-    pub const ALL: [EffectKind; 7] = [
+    pub const ALL: [EffectKind; 10] = [
         EffectKind::Reverb,
         EffectKind::Delay,
         EffectKind::Chorus,
@@ -45,6 +67,9 @@ impl EffectKind {
         EffectKind::Phaser,
         EffectKind::Crush,
         EffectKind::Compressor,
+        EffectKind::MidiDelay,
+        EffectKind::Chord,
+        EffectKind::Arpeggiator,
     ];
 
     /// What a fresh slot holds, by slot index: slot 1 a room, slot 2 an echo — the console every song was written on.
@@ -76,6 +101,9 @@ impl EffectKind {
             EffectKind::Phaser => "PHASER",
             EffectKind::Crush => "CRUSH",
             EffectKind::Compressor => "COMPRESSOR",
+            EffectKind::MidiDelay => "MIDI DELAY",
+            EffectKind::Chord => "CHORD",
+            EffectKind::Arpeggiator => "ARPEGGIATOR",
         }
     }
 
@@ -91,6 +119,9 @@ impl EffectKind {
             EffectKind::Phaser => ["RATE", "DEPTH", "FDBK"],
             EffectKind::Crush => ["BITS", "RATE", "TONE"],
             EffectKind::Compressor => ["THRESH", "RATIO", "RELEASE"],
+            EffectKind::MidiDelay => ["TIME", "FDBK", "GATE"],
+            EffectKind::Chord => ["TYPE", "SPREAD", "STRUM"],
+            EffectKind::Arpeggiator => ["RATE", "GATE", "OCTAVES"],
         }
     }
 
@@ -124,6 +155,24 @@ impl EffectKind {
                 }),
                 None,
             ],
+            EffectKind::MidiDelay => [None, None],
+            EffectKind::Chord => [
+                Some(KindSwitch {
+                    on: "DOWN",
+                    off: "UP",
+                }),
+                None,
+            ],
+            EffectKind::Arpeggiator => [
+                Some(KindSwitch {
+                    on: "DOWN",
+                    off: "UP",
+                }),
+                Some(KindSwitch {
+                    on: "HOLD",
+                    off: "HOLD",
+                }),
+            ],
         }
     }
 
@@ -149,6 +198,13 @@ impl EffectKind {
             EffectKind::Crush => [0.45, 0.15, 0.75],
             // Threshold a little over half (about −26 dBFS), about 4.5:1, a medium release: the first pick compresses, and is heard to.
             EffectKind::Compressor => [0.55, 0.5, 0.45],
+            EffectKind::MidiDelay => [position_of(Division::Eighth, &Division::ALL), 0.5, 0.5],
+            EffectKind::Chord => [
+                detent_position(ChordType::Major.index(), ChordType::ALL.len()),
+                detent_position(ChordSpread::Close.index(), ChordSpread::ALL.len()),
+                0.0,
+            ],
+            EffectKind::Arpeggiator => [position_of(Division::Sixteenth, &Division::ALL), 0.5, 0.0],
         }
     }
 
@@ -176,6 +232,115 @@ impl EffectKind {
             EffectKind::Compressor => {
                 "A compressor: THRESH for where it starts, RATIO for how hard, RELEASE for how fast it lets go; SLOW/FAST is its attack and SC keys it to another track."
             }
+            EffectKind::MidiDelay => {
+                "A MIDI echo: TIME for the gap between repeats, FDBK for how many, GATE for how long each repeat holds; it delays notes before the voices."
+            }
+            EffectKind::Chord => {
+                "A chord from one note: TYPE picks the shape, SPREAD opens it out, STRUM rolls the notes up or down the chord."
+            }
+            EffectKind::Arpeggiator => {
+                "An arpeggiator: RATE for the gap between ticks, GATE for note length, OCTAVES for range; DOWN reverses the order and HOLD latches the notes."
+            }
+        }
+    }
+
+    /// Whether this kind is a MIDI effect that runs before the voices.
+    pub fn is_midi(self) -> bool {
+        match self {
+            EffectKind::Reverb
+            | EffectKind::Delay
+            | EffectKind::Chorus
+            | EffectKind::Drive
+            | EffectKind::Phaser
+            | EffectKind::Crush
+            | EffectKind::Compressor => false,
+            EffectKind::MidiDelay | EffectKind::Chord | EffectKind::Arpeggiator => true,
+        }
+    }
+
+    /// Whether a slot with this kind is offered on `global` or on a track of `kind`.
+    pub fn offered_for(self, global: bool, kind: DeviceKind) -> bool {
+        match self {
+            EffectKind::Reverb
+            | EffectKind::Delay
+            | EffectKind::Chorus
+            | EffectKind::Drive
+            | EffectKind::Phaser
+            | EffectKind::Crush
+            | EffectKind::Compressor => true,
+            EffectKind::MidiDelay | EffectKind::Chord | EffectKind::Arpeggiator => {
+                !global && kind.accepts_midi_fx()
+            }
+        }
+    }
+
+    /// The MIDI-effect setting this slot holds, or `None` when it is an audio kind or switched off.
+    pub fn midi_setting(self, slot: &EffectSlot) -> Option<midi_fx::Setting> {
+        if !slot.is_on() {
+            return None;
+        }
+        match self {
+            EffectKind::Reverb
+            | EffectKind::Delay
+            | EffectKind::Chorus
+            | EffectKind::Drive
+            | EffectKind::Phaser
+            | EffectKind::Crush
+            | EffectKind::Compressor => None,
+            EffectKind::MidiDelay => Some(midi_fx::Setting::midi_delay(
+                nearest(slot.knob(0), &Division::ALL),
+                slot.knob(1),
+                slot.knob(2),
+            )),
+            EffectKind::Chord => Some(midi_fx::Setting::chord(
+                ChordType::from_index(detent_index(slot.knob(0), ChordType::ALL.len())),
+                ChordSpread::from_index(detent_index(slot.knob(1), ChordSpread::ALL.len())),
+                slot.knob(2) * 100.0,
+                slot.switch(0),
+            )),
+            EffectKind::Arpeggiator => Some(midi_fx::Setting::arpeggiator(
+                nearest(slot.knob(0), &Division::ALL),
+                slot.knob(1),
+                1 + detent_index(slot.knob(2), 4) as u8,
+                slot.switch(0),
+                slot.switch(1),
+            )),
+        }
+    }
+
+    /// Where a detent knob comes to rest for this kind; continuous knobs return `value`.
+    pub fn snap_knob(self, index: usize, value: f32) -> f32 {
+        match self {
+            EffectKind::Reverb
+            | EffectKind::Delay
+            | EffectKind::Chorus
+            | EffectKind::Drive
+            | EffectKind::Phaser
+            | EffectKind::Crush
+            | EffectKind::Compressor => value,
+            EffectKind::MidiDelay => match index {
+                0 => position_of(nearest(value, &Division::ALL), &Division::ALL),
+                1 | 2 => value,
+                _ => value,
+            },
+            EffectKind::Chord => match index {
+                0 => detent_position(
+                    detent_index(value, ChordType::ALL.len()),
+                    ChordType::ALL.len(),
+                ),
+                1 => detent_position(
+                    detent_index(value, ChordSpread::ALL.len()),
+                    ChordSpread::ALL.len(),
+                ),
+                2 => value,
+                _ => value,
+            },
+            EffectKind::Arpeggiator => match index {
+                0 => position_of(nearest(value, &Division::ALL), &Division::ALL),
+                1 => value,
+                2 => detent_position(detent_index(value, 4), 4),
+                _ => value,
+            },
         }
     }
 }
@@ -234,6 +399,11 @@ impl Routing {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use acid_core::delay::Division;
+    use acid_core::midi_fx::{self, ChordSpread, ChordType};
+
+    use crate::device::DeviceKind;
+    use crate::state::EffectSlot;
 
     #[test]
     fn the_finished_catalogue_is_pinned_in_order() {
@@ -250,6 +420,9 @@ mod tests {
                 EffectKind::Phaser,
                 EffectKind::Crush,
                 EffectKind::Compressor,
+                EffectKind::MidiDelay,
+                EffectKind::Chord,
+                EffectKind::Arpeggiator,
             ]
         );
         assert_eq!(EffectKind::Reverb.knobs(), ["SIZE", "DAMP", "PRE-DLY"]);
@@ -285,7 +458,61 @@ mod tests {
                 None
             ]
         );
-        // A hand-edited file may hold any byte: a kind past the end is the last kind, never a panic on the audio path.
+        // MIDI effects appended after the seven audio kinds: indices 7, 8 and 9 stay a save-file contract too.
+        assert_eq!(EffectKind::MidiDelay.index(), 7);
+        assert_eq!(EffectKind::Chord.index(), 8);
+        assert_eq!(EffectKind::Arpeggiator.index(), 9);
+        assert_eq!(EffectKind::MidiDelay.label(), "MIDI DELAY");
+        assert_eq!(EffectKind::Chord.label(), "CHORD");
+        assert_eq!(EffectKind::Arpeggiator.label(), "ARPEGGIATOR");
+        assert_eq!(EffectKind::MidiDelay.knobs(), ["TIME", "FDBK", "GATE"]);
+        assert_eq!(EffectKind::Chord.knobs(), ["TYPE", "SPREAD", "STRUM"]);
+        assert_eq!(EffectKind::Arpeggiator.knobs(), ["RATE", "GATE", "OCTAVES"]);
+        assert_eq!(EffectKind::MidiDelay.switches(), [None, None]);
+        assert_eq!(
+            EffectKind::Chord.switches(),
+            [
+                Some(KindSwitch {
+                    on: "DOWN",
+                    off: "UP"
+                }),
+                None
+            ]
+        );
+        assert_eq!(
+            EffectKind::Arpeggiator.switches(),
+            [
+                Some(KindSwitch {
+                    on: "DOWN",
+                    off: "UP"
+                }),
+                Some(KindSwitch {
+                    on: "HOLD",
+                    off: "HOLD"
+                })
+            ]
+        );
+        assert_eq!(
+            EffectKind::MidiDelay.launch(),
+            [position_of(Division::Eighth, &Division::ALL), 0.5, 0.5]
+        );
+        assert_eq!(
+            EffectKind::Chord.launch(),
+            [
+                ChordType::Major.index() as f32 / (ChordType::ALL.len() - 1) as f32,
+                ChordSpread::Close.index() as f32 / (ChordSpread::ALL.len() - 1) as f32,
+                0.0
+            ]
+        );
+        assert_eq!(
+            EffectKind::Arpeggiator.launch(),
+            [position_of(Division::Sixteenth, &Division::ALL), 0.5, 0.0]
+        );
+        assert!(EffectKind::MidiDelay.is_midi());
+        assert!(EffectKind::Chord.is_midi());
+        assert!(EffectKind::Arpeggiator.is_midi());
+        assert!(!EffectKind::Reverb.is_midi());
+        assert!(!EffectKind::Compressor.is_midi());
         assert_eq!(
             EffectKind::from_index(200),
             *EffectKind::ALL.last().unwrap()
@@ -343,5 +570,126 @@ mod tests {
         // `Send` is index 0 because the file's `#[serde(default)]` is 0: a version-17 document has no routing field, and 0 has to be
         // the default the console has always had. Pinned in values, like the kind order is.
         assert_eq!(Routing::Send.index(), 0);
+    }
+
+    #[test]
+    fn effect_kinds_map_to_midi_settings() {
+        let delay = EffectSlot::new(EffectKind::MidiDelay);
+        delay.set_on(true);
+        assert_eq!(
+            EffectKind::MidiDelay.midi_setting(&delay),
+            Some(midi_fx::Setting::midi_delay(Division::Eighth, 0.5, 0.5))
+        );
+        delay.set_knob(0, 0.0);
+        delay.set_knob(1, 0.75);
+        delay.set_knob(2, 0.25);
+        assert_eq!(
+            EffectKind::MidiDelay.midi_setting(&delay),
+            Some(midi_fx::Setting::midi_delay(
+                Division::Sixteenth,
+                0.75,
+                0.25
+            ))
+        );
+        delay.set_on(false);
+        assert_eq!(
+            EffectKind::MidiDelay.midi_setting(&delay),
+            None,
+            "an off slot is bypassed"
+        );
+
+        let chord = EffectSlot::new(EffectKind::Chord);
+        chord.set_on(true);
+        assert_eq!(
+            EffectKind::Chord.midi_setting(&chord),
+            Some(midi_fx::Setting::chord(
+                ChordType::Major,
+                ChordSpread::Close,
+                0.0,
+                false
+            ))
+        );
+        chord.set_knob(0, 0.4);
+        chord.set_knob(1, 1.0);
+        chord.set_knob(2, 0.5);
+        chord.set_switch(0, true);
+        assert_eq!(
+            EffectKind::Chord.midi_setting(&chord),
+            Some(midi_fx::Setting::chord(
+                ChordType::Minor,
+                ChordSpread::Wide,
+                50.0,
+                true
+            ))
+        );
+
+        let arp = EffectSlot::new(EffectKind::Arpeggiator);
+        arp.set_on(true);
+        assert_eq!(
+            EffectKind::Arpeggiator.midi_setting(&arp),
+            Some(midi_fx::Setting::arpeggiator(
+                Division::Sixteenth,
+                0.5,
+                1,
+                false,
+                false
+            ))
+        );
+        arp.set_knob(0, 1.0);
+        arp.set_knob(1, 0.25);
+        arp.set_knob(2, 1.0);
+        arp.set_switch(0, true);
+        arp.set_switch(1, true);
+        assert_eq!(
+            EffectKind::Arpeggiator.midi_setting(&arp),
+            Some(midi_fx::Setting::arpeggiator(
+                Division::Half,
+                0.25,
+                4,
+                true,
+                true
+            ))
+        );
+
+        let reverb = EffectSlot::new(EffectKind::Reverb);
+        reverb.set_on(true);
+        assert_eq!(
+            EffectKind::Reverb.midi_setting(&reverb),
+            None,
+            "audio kinds never enter the note path"
+        );
+    }
+
+    #[test]
+    fn midi_kinds_are_offered_on_pitched_tracks_only() {
+        assert!(DeviceKind::Acid.accepts_midi_fx());
+        assert!(DeviceKind::Sampler.accepts_midi_fx());
+        assert!(DeviceKind::PolySampler.accepts_midi_fx());
+        assert!(!DeviceKind::Drums.accepts_midi_fx());
+        for kind in [
+            EffectKind::MidiDelay,
+            EffectKind::Chord,
+            EffectKind::Arpeggiator,
+        ] {
+            assert!(kind.offered_for(false, DeviceKind::Acid), "{kind:?}");
+            assert!(kind.offered_for(false, DeviceKind::Sampler), "{kind:?}");
+            assert!(kind.offered_for(false, DeviceKind::PolySampler), "{kind:?}");
+            assert!(!kind.offered_for(false, DeviceKind::Drums), "{kind:?}");
+            assert!(!kind.offered_for(true, DeviceKind::Acid), "{kind:?}");
+        }
+        for kind in [
+            EffectKind::Reverb,
+            EffectKind::Delay,
+            EffectKind::Chorus,
+            EffectKind::Drive,
+            EffectKind::Phaser,
+            EffectKind::Crush,
+            EffectKind::Compressor,
+        ] {
+            for device in DeviceKind::ALL {
+                assert!(kind.offered_for(false, device), "{kind:?} {device:?}");
+                assert!(kind.offered_for(true, device), "{kind:?} {device:?}");
+            }
+        }
     }
 }

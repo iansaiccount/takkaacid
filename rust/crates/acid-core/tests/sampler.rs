@@ -7,7 +7,9 @@
 use std::sync::Arc;
 
 use acid_core::analysis::{brightness, dominant_hz, rms};
+use acid_core::delay::Division;
 use acid_core::lfo::{Dest, Setting, Shape};
+use acid_core::midi_fx::{self, ChordSpread, ChordType};
 use acid_core::pattern::{Pattern, Step};
 use acid_core::pitch::{Pitch, midi_to_hz};
 use acid_core::sampler::{
@@ -1514,5 +1516,149 @@ fn resuming_re_arms_the_retrigger() {
     assert!(
         (resumed - paused_at).abs() > 0.01,
         "the resumed phase is not where the pause left it: {paused_at} -> {resumed}"
+    );
+}
+
+#[test]
+fn a_sampler_with_no_midi_effect_keeps_its_slide_and_length_behaviour() {
+    let first = Step {
+        slide: true,
+        ..Step::note(Pitch::C, 3)
+    };
+    let second = Step {
+        length: 2,
+        ..Step::note(Pitch::C, 4)
+    };
+    let pattern = || pattern_with(&[(0, first), (1, second)]);
+    let render_all = |sampler: &mut Sampler| -> Vec<f32> {
+        let mut out = Vec::new();
+        for _ in 0..4 {
+            out.extend(render_step(sampler));
+        }
+        out
+    };
+    let mut plain = at_150();
+    plain.set_pattern(pattern());
+    plain.start();
+    let plain_out = render_all(&mut plain);
+    let mut off = at_150();
+    off.set_midi_fx([None, None]);
+    off.set_pattern(pattern());
+    off.start();
+    let off_out = render_all(&mut off);
+    assert_eq!(plain_out, off_out, "no-effect path is bit-identical");
+
+    let mut sampler = at_150();
+    sampler.set_midi_fx([None, None]);
+    sampler.set_pattern(pattern());
+    sampler.start();
+    render_step(&mut sampler);
+    let step1 = render_step(&mut sampler);
+    let step2 = render_step(&mut sampler);
+    let step3 = render_step(&mut sampler);
+    assert!(rms(&step1[2_000..]) > 0.01);
+    assert!(
+        dominant_hz(&step2[2_000..], SR) > 800.0,
+        "the slide and its length behave as before"
+    );
+    assert!(rms(&step3[2_000..]) < 0.001);
+}
+
+#[test]
+fn a_sampler_chord_plays_all_generated_voices_from_one_step() {
+    let mut sampler = at_150();
+    sampler.set_midi_fx([
+        Some(midi_fx::Setting::chord(
+            ChordType::Major,
+            ChordSpread::Close,
+            0.0,
+            false,
+        )),
+        None,
+    ]);
+    sampler.set_pattern(pattern_with(&[(0, Step::note(Pitch::C, 3))]));
+    sampler.start();
+    let first = render_step(&mut sampler);
+    assert_eq!(sampler.sounding(), 3, "one step became a three-note chord");
+    assert!(rms(&first[1_000..]) > 0.01);
+
+    let next = render_step(&mut sampler);
+    assert!(
+        rms(&next[2_000..]) < 0.001,
+        "the chord released at the step boundary"
+    );
+    assert_eq!(sampler.sounding(), 0);
+}
+
+#[test]
+fn a_sampler_midi_delay_echoes_pattern_notes_and_live_keys() {
+    fn pattern_run(feedback: f32) -> Vec<f32> {
+        let mut sampler = at_150();
+        sampler.set_midi_fx([
+            Some(midi_fx::Setting::midi_delay(
+                Division::Sixteenth,
+                feedback,
+                0.5,
+            )),
+            None,
+        ]);
+        sampler.set_pattern(pattern_with(&[(0, Step::note(Pitch::C, 3))]));
+        sampler.start();
+        let mut out = Vec::new();
+        for _ in 0..3 {
+            out.extend(render_step(&mut sampler));
+        }
+        out
+    }
+    let wet = pattern_run(0.8);
+    let dry = pattern_run(0.0);
+    assert!(rms(&wet[1000..3000]) > 0.01, "dry step sounds");
+    assert!(
+        rms(&wet[6_300..7_100]) > 0.002,
+        "echo arrives at the division: {}",
+        rms(&wet[6_300..7_100])
+    );
+    assert!(
+        rms(&dry[6_300..7_100]) < 0.0005,
+        "zero feedback has no echo: {}",
+        rms(&dry[6_300..7_100])
+    );
+
+    let mut live = at_150();
+    live.set_midi_fx([
+        Some(midi_fx::Setting::midi_delay(Division::Sixteenth, 0.8, 0.5)),
+        None,
+    ]);
+    live.midi_note_on(C4, 127, false);
+    let mut first = vec![0.0f32; STEP];
+    live.render(&mut first);
+    assert!(rms(&first[1_000..3_000]) > 0.01);
+    live.midi_note_off(C4);
+    let mut second = vec![0.0f32; STEP];
+    live.render(&mut second);
+    assert!(
+        rms(&second[1_000..2_000]) > 0.002,
+        "the live key echoes after release: {}",
+        rms(&second[1_000..2_000])
+    );
+}
+
+#[test]
+fn stopping_a_sampler_flushes_scheduled_midi_effect_notes() {
+    let mut sampler = at_150();
+    sampler.set_midi_fx([
+        Some(midi_fx::Setting::midi_delay(Division::Sixteenth, 0.8, 0.5)),
+        None,
+    ]);
+    sampler.set_pattern(pattern_with(&[(0, Step::note(Pitch::C, 3))]));
+    sampler.start();
+    let _ = render_step(&mut sampler);
+    sampler.stop();
+    let mut after = vec![0.0f32; STEP * 3];
+    sampler.render(&mut after);
+    assert!(
+        rms(&after[1_000..]) < 1e-4,
+        "stop flushed pending echoes: {}",
+        rms(&after[1_000..])
     );
 }

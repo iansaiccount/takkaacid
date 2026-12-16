@@ -12,6 +12,9 @@
 use std::sync::Arc;
 
 use crate::lfo::{Dest, Lfo, RETRIGGER_OFF, Setting, clamp_retrigger};
+use crate::midi_fx::{
+    self, EventBuffer, MAX_HELD_NOTES, MAX_PENDING_EVENTS, NoteEvent, Token, TrackFx,
+};
 use crate::pattern::Pattern;
 use crate::pitch::{midi_to_hz, step_midi};
 use crate::sequencer::{Performer, Sequencer};
@@ -731,6 +734,398 @@ impl SamplerMachine {
     }
 }
 
+const PATTERN_TOKEN_BASE: Token = 0x1000;
+
+fn take_pattern_token(next: &mut Token) -> Token {
+    let token = *next;
+    *next = next.wrapping_add(1);
+    if *next < PATTERN_TOKEN_BASE {
+        *next = PATTERN_TOKEN_BASE;
+    }
+    token
+}
+
+struct FxVoiceMap {
+    entries: [(Token, NoteId); MAX_PENDING_EVENTS],
+    len: usize,
+}
+
+impl FxVoiceMap {
+    fn new() -> Self {
+        Self {
+            entries: [(0, 0); MAX_PENDING_EVENTS],
+            len: 0,
+        }
+    }
+
+    fn insert(&mut self, token: Token, id: NoteId) -> bool {
+        if self.len >= MAX_PENDING_EVENTS {
+            return false;
+        }
+        self.entries[self.len] = (token, id);
+        self.len += 1;
+        true
+    }
+
+    fn remove(&mut self, token: Token) -> Option<NoteId> {
+        let pos = self.entries[..self.len]
+            .iter()
+            .position(|(entry_token, _)| *entry_token == token)?;
+        let id = self.entries[pos].1;
+        let last = self.len - 1;
+        self.entries[pos] = self.entries[last];
+        self.len = last;
+        Some(id)
+    }
+}
+
+/// The MIDI-effect bridge shared by both samplers: runs the two-slot chain and maps output events onto token-owned
+/// sequence voices, leaving keyboard-owned voices untouched.
+struct FxBridge {
+    fx: TrackFx,
+    slots: [Option<midi_fx::Setting>; 2],
+    active: bool,
+    voices: FxVoiceMap,
+}
+
+impl FxBridge {
+    fn new() -> Self {
+        Self {
+            fx: TrackFx::new(),
+            slots: [None, None],
+            active: false,
+            voices: FxVoiceMap::new(),
+        }
+    }
+
+    fn set_midi_fx(
+        &mut self,
+        slots: [Option<midi_fx::Setting>; 2],
+        bpm: f32,
+        sample_rate: f32,
+        machine: &mut SamplerMachine,
+    ) {
+        let new_active = slots[0].is_some() || slots[1].is_some();
+        if self.active && !new_active {
+            self.flush(machine);
+        }
+        self.slots = slots;
+        self.fx.configure(slots, bpm, sample_rate);
+        self.active = new_active;
+    }
+
+    fn update_tempo(&mut self, bpm: f32, sample_rate: f32) {
+        if self.active {
+            self.fx.configure(self.slots, bpm, sample_rate);
+        }
+    }
+
+    fn source_on(
+        &mut self,
+        token: Token,
+        note: u8,
+        velocity: u8,
+        accent: bool,
+        length: Option<u32>,
+    ) {
+        self.fx.source_on(token, note, velocity, accent, length);
+    }
+
+    fn source_off(&mut self, token: Token) {
+        self.fx.source_off(token);
+    }
+
+    fn flush(&mut self, machine: &mut SamplerMachine) {
+        let mut buffer = EventBuffer::new();
+        self.fx.flush(&mut buffer);
+        for i in 0..self.voices.len {
+            machine.release_note(self.voices.entries[i].1);
+        }
+        self.voices.len = 0;
+    }
+
+    fn apply_event(&mut self, event: NoteEvent, machine: &mut SamplerMachine) {
+        if event.on {
+            if let Some(old) = self.voices.remove(event.token) {
+                machine.release_note(old);
+            }
+            let gain = velocity_to_gain(event.velocity);
+            if let Some(id) = machine.strike(event.note, gain, event.accent)
+                && !self.voices.insert(event.token, id)
+            {
+                machine.release_note(id);
+            }
+        } else if let Some(id) = self.voices.remove(event.token) {
+            machine.release_note(id);
+        }
+    }
+
+    fn render(&mut self, machine: &mut SamplerMachine, out: &mut [f32]) {
+        if !self.active {
+            machine.render(out);
+            return;
+        }
+        if out.is_empty() {
+            return;
+        }
+        let mut buffer = EventBuffer::new();
+        self.fx.process(out.len() as u32, &mut buffer);
+        let mut cursor = 0usize;
+        for i in 0..buffer.len() {
+            let Some(timed) = buffer.get(i) else {
+                break;
+            };
+            let at = (timed.at as usize).min(out.len());
+            if at > cursor {
+                machine.render(&mut out[cursor..at]);
+                cursor = at;
+            }
+            self.apply_event(timed.event, machine);
+        }
+        if cursor < out.len() {
+            machine.render(&mut out[cursor..]);
+        }
+    }
+}
+
+#[derive(Copy, Clone)]
+struct PatternNoteFx {
+    token: Token,
+    remaining: u8,
+}
+
+const EMPTY_PATTERN_NOTE_FX: PatternNoteFx = PatternNoteFx {
+    token: 0,
+    remaining: 0,
+};
+
+struct MonoPatternFx {
+    active: Option<PatternNoteFx>,
+}
+
+impl MonoPatternFx {
+    fn new() -> Self {
+        Self { active: None }
+    }
+
+    fn clear(&mut self, bridge: &mut FxBridge) {
+        if let Some(note) = self.active.take() {
+            bridge.source_off(note.token);
+        }
+    }
+
+    fn step(
+        &mut self,
+        at: usize,
+        pattern: &Pattern,
+        machine: &mut SamplerMachine,
+        bridge: &mut FxBridge,
+        next_token: &mut Token,
+    ) {
+        machine.step_lfos();
+        if let Some(mut note) = self.active {
+            note.remaining = note.remaining.saturating_sub(1);
+            if note.remaining == 0 {
+                bridge.source_off(note.token);
+                self.active = None;
+            } else {
+                self.active = Some(note);
+            }
+        }
+        let step = &pattern.steps[at];
+        if !(step.on && step.audible()) {
+            return;
+        }
+        let cells_left = pattern.len().saturating_sub(at).max(1) as u8;
+        let length = step.length.max(1).min(cells_left);
+        if let Some(previous) = self.active.take() {
+            bridge.source_off(previous.token);
+        }
+        let token = take_pattern_token(next_token);
+        let note = step.midi().clamp(0, 127) as u8;
+        bridge.source_on(token, note, step.velocity, step.accent, None);
+        self.active = Some(PatternNoteFx {
+            token,
+            remaining: length,
+        });
+    }
+
+    fn release(&mut self, machine: &mut SamplerMachine, bridge: &mut FxBridge) {
+        self.clear(bridge);
+        bridge.flush(machine);
+    }
+
+    fn arm(&mut self, machine: &mut SamplerMachine, bridge: &mut FxBridge) {
+        self.clear(bridge);
+        machine.arm_lfos();
+    }
+}
+
+struct PolyPatternFx {
+    notes: [PatternNoteFx; MAX_HELD_NOTES],
+    len: usize,
+}
+
+impl PolyPatternFx {
+    fn new() -> Self {
+        Self {
+            notes: [EMPTY_PATTERN_NOTE_FX; MAX_HELD_NOTES],
+            len: 0,
+        }
+    }
+
+    fn clear(&mut self, bridge: &mut FxBridge) {
+        for i in 0..self.len {
+            bridge.source_off(self.notes[i].token);
+        }
+        self.len = 0;
+    }
+
+    fn step(
+        &mut self,
+        at: usize,
+        pattern: &Pattern,
+        machine: &mut SamplerMachine,
+        bridge: &mut FxBridge,
+        next_token: &mut Token,
+    ) {
+        machine.step_lfos();
+        let mut kept = 0;
+        for i in 0..self.len {
+            let mut note = self.notes[i];
+            note.remaining = note.remaining.saturating_sub(1);
+            if note.remaining == 0 {
+                bridge.source_off(note.token);
+            } else {
+                self.notes[kept] = note;
+                kept += 1;
+            }
+        }
+        self.len = kept;
+
+        let cells_left = pattern.len().saturating_sub(at).max(1) as u8;
+        for note in pattern.notes() {
+            if usize::from(note.start) != at || !note.audible() {
+                continue;
+            }
+            if self.len >= MAX_HELD_NOTES {
+                continue;
+            }
+            let midi = note.midi().clamp(0, 127) as u8;
+            let length = note.length.max(1).min(cells_left);
+            let token = take_pattern_token(next_token);
+            bridge.source_on(token, midi, note.velocity, note.accent, None);
+            self.notes[self.len] = PatternNoteFx {
+                token,
+                remaining: length,
+            };
+            self.len += 1;
+        }
+    }
+
+    fn release(&mut self, machine: &mut SamplerMachine, bridge: &mut FxBridge) {
+        self.clear(bridge);
+        bridge.flush(machine);
+    }
+
+    fn arm(&mut self, machine: &mut SamplerMachine, bridge: &mut FxBridge) {
+        self.clear(bridge);
+        machine.arm_lfos();
+    }
+}
+
+struct SamplerFxPerformer<'a> {
+    machine: &'a mut SamplerMachine,
+    bridge: &'a mut FxBridge,
+    pattern: &'a mut MonoPatternFx,
+    next_token: &'a mut Token,
+}
+
+impl Performer for SamplerFxPerformer<'_> {
+    fn step(&mut self, at: usize, pattern: &Pattern) {
+        let Self {
+            machine,
+            bridge,
+            pattern: state,
+            next_token,
+        } = self;
+        state.step(at, pattern, machine, bridge, next_token);
+    }
+
+    fn release(&mut self) {
+        let Self {
+            machine,
+            bridge,
+            pattern: state,
+            ..
+        } = self;
+        state.release(machine, bridge);
+    }
+
+    fn render(&mut self, out: &mut [f32]) {
+        let Self {
+            machine, bridge, ..
+        } = self;
+        bridge.render(machine, out);
+    }
+
+    fn arm(&mut self) {
+        let Self {
+            machine,
+            bridge,
+            pattern: state,
+            ..
+        } = self;
+        state.arm(machine, bridge);
+    }
+}
+
+struct PolyFxPerformer<'a> {
+    machine: &'a mut SamplerMachine,
+    bridge: &'a mut FxBridge,
+    pattern: &'a mut PolyPatternFx,
+    next_token: &'a mut Token,
+}
+
+impl Performer for PolyFxPerformer<'_> {
+    fn step(&mut self, at: usize, pattern: &Pattern) {
+        let Self {
+            machine,
+            bridge,
+            pattern: state,
+            next_token,
+        } = self;
+        state.step(at, pattern, machine, bridge, next_token);
+    }
+
+    fn release(&mut self) {
+        let Self {
+            machine,
+            bridge,
+            pattern: state,
+            ..
+        } = self;
+        state.release(machine, bridge);
+    }
+
+    fn render(&mut self, out: &mut [f32]) {
+        let Self {
+            machine, bridge, ..
+        } = self;
+        bridge.render(machine, out);
+    }
+
+    fn arm(&mut self) {
+        let Self {
+            machine,
+            bridge,
+            pattern: state,
+            ..
+        } = self;
+        state.arm(machine, bridge);
+    }
+}
+
 /// The monophonic pattern player beneath [`Sampler`]: a step sounds one note, a slide retunes the one already sounding,
 /// and a whole-cell length holds the note through following rests until its countdown reaches zero.
 struct MonoPlayer {
@@ -838,15 +1233,25 @@ impl Performer for MonoPlayer {
 
 /// The monophonic sampler as the rack holds it: the 303's clock, and the shared pool under a [`MonoPlayer`].
 pub struct Sampler {
+    sample_rate: f32,
     sequencer: Sequencer,
     player: MonoPlayer,
+    bridge: FxBridge,
+    pattern: MonoPatternFx,
+    next_pattern_token: Token,
+    paused: bool,
 }
 
 impl Sampler {
     pub fn new(sample_rate: f32, patch: Arc<Patch>) -> Self {
         Self {
+            sample_rate,
             sequencer: Sequencer::new(sample_rate),
             player: MonoPlayer::new(sample_rate, patch),
+            bridge: FxBridge::new(),
+            pattern: MonoPatternFx::new(),
+            next_pattern_token: PATTERN_TOKEN_BASE,
+            paused: false,
         }
     }
 
@@ -859,15 +1264,82 @@ impl Sampler {
         self.player.machine.set_params(tone, lfos, zone);
     }
 
+    /// Set the two track slots' MIDI effects; `None` is bypassed or an audio kind.
+    pub fn set_midi_fx(&mut self, slots: [Option<midi_fx::Setting>; 2]) {
+        let new_active = slots[0].is_some() || slots[1].is_some();
+        let was_active = self.bridge.active;
+        let bpm = self.sequencer.clock().bpm();
+        if was_active != new_active {
+            if was_active {
+                self.pattern.clear(&mut self.bridge);
+            } else {
+                self.player.release();
+                self.player.machine.note_off_all();
+                self.player.midi = None;
+                self.player.remaining = 0;
+                self.player.prev_slide = false;
+            }
+        }
+        self.bridge
+            .set_midi_fx(slots, bpm, self.sample_rate, &mut self.player.machine);
+    }
+
     pub fn note_on(&mut self, midi: u8, velocity: f32) {
-        self.player.machine.note_on(midi, velocity);
+        if self.bridge.active {
+            if self.paused {
+                return;
+            }
+            let velocity = (velocity.clamp(0.0, 1.0) * 127.0).round() as u8;
+            self.bridge
+                .source_on(u32::from(midi), midi, velocity, false, None);
+        } else {
+            self.player.machine.note_on(midi, velocity);
+        }
+    }
+
+    /// Play a MIDI note with velocity and accent through the active MIDI-effect chain.
+    pub fn midi_note_on(&mut self, midi: u8, velocity: u8, accent: bool) {
+        if self.paused {
+            return;
+        }
+        if self.bridge.active {
+            self.bridge
+                .source_on(u32::from(midi), midi, velocity, accent, None);
+        } else {
+            self.player
+                .machine
+                .note_on(midi, velocity_to_gain(velocity));
+        }
     }
 
     pub fn note_off(&mut self, midi: u8) {
-        self.player.machine.note_off(midi);
+        if self.bridge.active {
+            if self.paused {
+                return;
+            }
+            self.bridge.source_off(u32::from(midi));
+        } else {
+            self.player.machine.note_off(midi);
+        }
+    }
+
+    /// Release a MIDI note started with [`Sampler::midi_note_on`].
+    pub fn midi_note_off(&mut self, midi: u8) {
+        if self.paused {
+            return;
+        }
+        if self.bridge.active {
+            self.bridge.source_off(u32::from(midi));
+        } else {
+            self.player.machine.note_off(midi);
+        }
     }
 
     pub fn note_off_all(&mut self) {
+        if self.bridge.active {
+            self.pattern.clear(&mut self.bridge);
+            self.bridge.flush(&mut self.player.machine);
+        }
         self.player.machine.note_off_all();
     }
 
@@ -891,9 +1363,21 @@ impl Sampler {
 
     /// Fill `out` with the next block.
     pub fn render(&mut self, out: &mut [f32]) {
-        // The clock and the player are two fields of one machine; `Sequencer::render` needs both at once.
-        let Self { sequencer, player } = self;
-        sequencer.render(player, out);
+        let active = self.bridge.active;
+        if active {
+            let mut performer = SamplerFxPerformer {
+                machine: &mut self.player.machine,
+                bridge: &mut self.bridge,
+                pattern: &mut self.pattern,
+                next_token: &mut self.next_pattern_token,
+            };
+            self.sequencer.render(&mut performer, out);
+        } else {
+            let Self {
+                sequencer, player, ..
+            } = self;
+            sequencer.render(player, out);
+        }
     }
 
     pub fn set_pattern(&mut self, pattern: Arc<Pattern>) {
@@ -903,6 +1387,8 @@ impl Sampler {
     /// TEMPO, in BPM; the clock clamps it to the panel's range.
     pub fn set_bpm(&mut self, bpm: f32) {
         self.sequencer.set_bpm(bpm);
+        let bpm = self.sequencer.clock().bpm();
+        self.bridge.update_tempo(bpm, self.sample_rate);
     }
 
     /// SWING, `0.0` straight to `1.0` full shuffle — the same clock control the 303 and the drums have.
@@ -916,19 +1402,27 @@ impl Sampler {
     }
 
     pub fn start(&mut self) {
+        self.paused = false;
         self.sequencer.start();
     }
 
     pub fn start_at(&mut self, step: usize) {
+        self.paused = false;
         self.sequencer.start_at(step);
     }
 
     pub fn start_later(&mut self, step: usize, silence: usize) {
+        self.paused = false;
         self.sequencer.start_later(step, silence);
     }
 
     /// Stop the transport: every voice releases, so a long sample is cut where the stop says.
     pub fn stop(&mut self) {
+        self.paused = false;
+        if self.bridge.active {
+            self.pattern.clear(&mut self.bridge);
+            self.bridge.flush(&mut self.player.machine);
+        }
         self.player.machine.note_off_all();
         self.sequencer.stop();
         self.sequencer.settle_direction();
@@ -936,11 +1430,17 @@ impl Sampler {
 
     /// Stop the clock and keep the step, so [`Sampler::resume`] carries on from it.
     pub fn pause(&mut self) {
+        self.paused = true;
+        if self.bridge.active {
+            self.pattern.clear(&mut self.bridge);
+            self.bridge.flush(&mut self.player.machine);
+        }
         self.player.machine.note_off_all();
         self.sequencer.stop();
     }
 
     pub fn resume(&mut self) {
+        self.paused = false;
         self.sequencer.resume();
     }
 
@@ -1059,15 +1559,25 @@ impl Performer for PolyPlayer {
 
 /// The polyphonic sampler as the rack holds it: the 303's clock, the shared pool, and a fixed table of active notes.
 pub struct PolySampler {
+    sample_rate: f32,
     sequencer: Sequencer,
     player: PolyPlayer,
+    bridge: FxBridge,
+    pattern: PolyPatternFx,
+    next_pattern_token: Token,
+    paused: bool,
 }
 
 impl PolySampler {
     pub fn new(sample_rate: f32, patch: Arc<Patch>) -> Self {
         Self {
+            sample_rate,
             sequencer: Sequencer::new(sample_rate),
             player: PolyPlayer::new(sample_rate, patch),
+            bridge: FxBridge::new(),
+            pattern: PolyPatternFx::new(),
+            next_pattern_token: PATTERN_TOKEN_BASE,
+            paused: false,
         }
     }
 
@@ -1080,15 +1590,79 @@ impl PolySampler {
         self.player.machine.set_params(tone, lfos, zone);
     }
 
+    /// Set the two track slots' MIDI effects; `None` is bypassed or an audio kind.
+    pub fn set_midi_fx(&mut self, slots: [Option<midi_fx::Setting>; 2]) {
+        let new_active = slots[0].is_some() || slots[1].is_some();
+        let was_active = self.bridge.active;
+        let bpm = self.sequencer.clock().bpm();
+        if was_active != new_active {
+            if was_active {
+                self.pattern.clear(&mut self.bridge);
+            } else {
+                self.player.release();
+                self.player.machine.note_off_all();
+            }
+        }
+        self.bridge
+            .set_midi_fx(slots, bpm, self.sample_rate, &mut self.player.machine);
+    }
+
     pub fn note_on(&mut self, midi: u8, velocity: f32) {
-        self.player.machine.note_on(midi, velocity);
+        if self.bridge.active {
+            if self.paused {
+                return;
+            }
+            let velocity = (velocity.clamp(0.0, 1.0) * 127.0).round() as u8;
+            self.bridge
+                .source_on(u32::from(midi), midi, velocity, false, None);
+        } else {
+            self.player.machine.note_on(midi, velocity);
+        }
+    }
+
+    /// Play a MIDI note with velocity and accent through the active MIDI-effect chain.
+    pub fn midi_note_on(&mut self, midi: u8, velocity: u8, accent: bool) {
+        if self.paused {
+            return;
+        }
+        if self.bridge.active {
+            self.bridge
+                .source_on(u32::from(midi), midi, velocity, accent, None);
+        } else {
+            self.player
+                .machine
+                .note_on(midi, velocity_to_gain(velocity));
+        }
     }
 
     pub fn note_off(&mut self, midi: u8) {
-        self.player.machine.note_off(midi);
+        if self.bridge.active {
+            if self.paused {
+                return;
+            }
+            self.bridge.source_off(u32::from(midi));
+        } else {
+            self.player.machine.note_off(midi);
+        }
+    }
+
+    /// Release a MIDI note started with [`PolySampler::midi_note_on`].
+    pub fn midi_note_off(&mut self, midi: u8) {
+        if self.paused {
+            return;
+        }
+        if self.bridge.active {
+            self.bridge.source_off(u32::from(midi));
+        } else {
+            self.player.machine.note_off(midi);
+        }
     }
 
     pub fn note_off_all(&mut self) {
+        if self.bridge.active {
+            self.pattern.clear(&mut self.bridge);
+            self.bridge.flush(&mut self.player.machine);
+        }
         self.player.machine.note_off_all();
     }
 
@@ -1112,9 +1686,21 @@ impl PolySampler {
 
     /// Fill `out` with the next block.
     pub fn render(&mut self, out: &mut [f32]) {
-        // The clock and the player are two fields of one machine; `Sequencer::render` needs both at once.
-        let Self { sequencer, player } = self;
-        sequencer.render(player, out);
+        let active = self.bridge.active;
+        if active {
+            let mut performer = PolyFxPerformer {
+                machine: &mut self.player.machine,
+                bridge: &mut self.bridge,
+                pattern: &mut self.pattern,
+                next_token: &mut self.next_pattern_token,
+            };
+            self.sequencer.render(&mut performer, out);
+        } else {
+            let Self {
+                sequencer, player, ..
+            } = self;
+            sequencer.render(player, out);
+        }
     }
 
     pub fn set_pattern(&mut self, pattern: Arc<Pattern>) {
@@ -1124,6 +1710,8 @@ impl PolySampler {
     /// TEMPO, in BPM; the clock clamps it to the panel's range.
     pub fn set_bpm(&mut self, bpm: f32) {
         self.sequencer.set_bpm(bpm);
+        let bpm = self.sequencer.clock().bpm();
+        self.bridge.update_tempo(bpm, self.sample_rate);
     }
 
     /// SWING, `0.0` straight to `1.0` full shuffle — the same clock control the 303 and the drums have.
@@ -1137,19 +1725,27 @@ impl PolySampler {
     }
 
     pub fn start(&mut self) {
+        self.paused = false;
         self.sequencer.start();
     }
 
     pub fn start_at(&mut self, step: usize) {
+        self.paused = false;
         self.sequencer.start_at(step);
     }
 
     pub fn start_later(&mut self, step: usize, silence: usize) {
+        self.paused = false;
         self.sequencer.start_later(step, silence);
     }
 
     /// Stop the transport: every voice releases, so a long sample is cut where the stop says.
     pub fn stop(&mut self) {
+        self.paused = false;
+        if self.bridge.active {
+            self.pattern.clear(&mut self.bridge);
+            self.bridge.flush(&mut self.player.machine);
+        }
         self.player.machine.note_off_all();
         self.sequencer.stop();
         self.sequencer.settle_direction();
@@ -1157,11 +1753,17 @@ impl PolySampler {
 
     /// Stop the clock and keep the step, so [`PolySampler::resume`] carries on from it.
     pub fn pause(&mut self) {
+        self.paused = true;
+        if self.bridge.active {
+            self.pattern.clear(&mut self.bridge);
+            self.bridge.flush(&mut self.player.machine);
+        }
         self.player.machine.note_off_all();
         self.sequencer.stop();
     }
 
     pub fn resume(&mut self) {
+        self.paused = false;
         self.sequencer.resume();
     }
 

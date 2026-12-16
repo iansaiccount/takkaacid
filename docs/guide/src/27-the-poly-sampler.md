@@ -14,6 +14,9 @@ its middle band shows a mini preview of those notes instead of the step row. The
 full roll; click the mini preview and it opens the roll too. `ROLL` and `MIX` are alternative faces over the same bands:
 opening one closes the other, and the `ROLL` key is lit while the roll is up. Only a `POLYSAMPLER` has the `ROLL` key.
 
+A `POLYSAMPLER` is a pitched track too, so its two track slots can hold the audio effects or the three MIDI effects; its
+roll notes, whole-cell lengths and live keys feed them just as the 303's steps do ([`25-the-effects`](25-the-effects.md)).
+
 ## The roll
 
 ![The roll open on a chord with overlapping notes](img/poly-roll.png)

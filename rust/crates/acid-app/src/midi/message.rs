@@ -131,7 +131,7 @@ pub fn handle(event: MidiEvent, state: &SharedState) -> bool {
             // note's pitch.
             // The panel decides whether this is an audition or a note for the selected step (step mode, or shift
             // held): the MIDI thread only says that a note arrived, which one, and how hard it was struck.
-            state.notes.press(note);
+            state.notes.press_with_velocity(note, velocity);
             state.waiting.push(note, velocity);
             true
         }
@@ -323,6 +323,47 @@ mod tests {
             &s
         ));
         assert!(s.notes.is_empty());
+    }
+
+    #[test]
+    fn a_midi_note_keeps_its_own_velocity_on_the_note_set() {
+        let s = SharedState::new();
+        assert!(handle(
+            MidiEvent::NoteOn {
+                channel: 0,
+                note: 60,
+                velocity: 30
+            },
+            &s
+        ));
+        assert_eq!(s.notes.last_with_velocity(), Some((60, 30)));
+        assert_eq!(s.notes.velocity(60), Some(30));
+        assert!(!s.midi_accent.load(Ordering::Relaxed));
+
+        assert!(handle(
+            MidiEvent::NoteOn {
+                channel: 0,
+                note: 64,
+                velocity: 110
+            },
+            &s
+        ));
+        assert_eq!(s.notes.last_with_velocity(), Some((64, 110)));
+        assert_eq!(
+            s.notes.velocity(60),
+            Some(30),
+            "the first note kept its own"
+        );
+        assert!(s.midi_accent.load(Ordering::Relaxed));
+
+        assert!(handle(
+            MidiEvent::NoteOff {
+                channel: 0,
+                note: 64
+            },
+            &s
+        ));
+        assert_eq!(s.notes.last_with_velocity(), Some((60, 30)));
     }
 
     #[test]

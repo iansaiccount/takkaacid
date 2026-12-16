@@ -27,6 +27,19 @@ use acid_core::sampler::{Patch, PolySampler, Sampler, Tone};
 use crate::device::DeviceKind;
 use crate::state::{NOTE_SLOTS, Parameters, SharedState};
 
+#[derive(Copy, Clone)]
+struct LiveNote {
+    note: u8,
+    velocity: u8,
+    accent: bool,
+}
+
+const EMPTY_LIVE_NOTE: LiveNote = LiveNote {
+    note: 0,
+    velocity: 0,
+    accent: false,
+};
+
 /// Push a parameter snapshot into the engine's knobs and transport.
 pub fn apply(params: &Parameters, engine: &mut Engine) {
     engine.set_waveform(params.waveform);
@@ -280,6 +293,35 @@ impl Machine {
             }
         }
     }
+
+    fn set_midi_fx(&mut self, slots: [Option<acid_core::midi_fx::Setting>; 2]) {
+        match self {
+            Machine::Acid(engine) => engine.set_midi_fx(slots),
+            Machine::Drums { .. } => {}
+            Machine::Sampler { sampler, .. } => sampler.set_midi_fx(slots),
+            Machine::PolySampler { sampler, .. } => sampler.set_midi_fx(slots),
+        }
+    }
+
+    fn midi_note_on(&mut self, note: u8, velocity: u8, accent: bool) {
+        match self {
+            Machine::Acid(engine) => engine.midi_note_on(note, velocity, accent),
+            Machine::Drums { .. } => {}
+            Machine::Sampler { sampler, .. } => sampler.midi_note_on(note, velocity, accent),
+            Machine::PolySampler { sampler, .. } => {
+                sampler.midi_note_on(note, velocity, accent);
+            }
+        }
+    }
+
+    fn midi_note_off(&mut self, note: u8) {
+        match self {
+            Machine::Acid(engine) => engine.midi_note_off(note),
+            Machine::Drums { .. } => {}
+            Machine::Sampler { sampler, .. } => sampler.midi_note_off(note),
+            Machine::PolySampler { sampler, .. } => sampler.midi_note_off(note),
+        }
+    }
 }
 
 /// Owns a device's machine for the audio thread's lifetime and keeps it in step with the UI.
@@ -309,6 +351,14 @@ pub struct AudioRenderer {
     /// A start this device should make on the next block: `(step, samples of silence first)`. A device joining a running
     /// rack waits for the bar line, which can fall inside a block, and begins its first step on that sample.
     pending_start: Option<(usize, usize)>,
+    /// The MIDI-effect settings last pushed, and their variant shapes so a kind change re-seeds held keys.
+    midi_fx: [Option<acid_core::midi_fx::Setting>; 2],
+    midi_fx_kinds: [acid_core::midi_fx::SlotKind; 2],
+    fx_active: bool,
+    /// The live notes last sent into the active MIDI-effect chain, for press/release edge diffing.
+    fx_prev: [LiveNote; NOTE_SLOTS],
+    fx_prev_len: usize,
+    fx_live_stale: bool,
 }
 
 impl AudioRenderer {
@@ -334,6 +384,15 @@ impl AudioRenderer {
             note_playing: None,
             notes_stale: false,
             pending_start: None,
+            midi_fx: [None, None],
+            midi_fx_kinds: [
+                acid_core::midi_fx::SlotKind::None,
+                acid_core::midi_fx::SlotKind::None,
+            ],
+            fx_active: false,
+            fx_prev: [EMPTY_LIVE_NOTE; NOTE_SLOTS],
+            fx_prev_len: 0,
+            fx_live_stale: false,
         }
     }
 
@@ -376,6 +435,7 @@ impl AudioRenderer {
         let params = self.state.snapshot();
         self.push(&params);
         self.settle_transport(params.transport);
+        self.service_midi_fx(&params);
         // The performers: a direction the sequencer applies at the bar line, and a transpose the voice hears at once.
         if params.reversed != self.reversed {
             self.machine.set_reverse(params.reversed);
@@ -483,6 +543,11 @@ impl AudioRenderer {
             crate::device::Transport::Paused => self.machine.pause(),
             crate::device::Transport::Stopped => self.machine.stop(),
         }
+        if self.fx_active {
+            self.fx_prev_len = 0;
+            self.fx_live_stale = true;
+            self.note_playing = None;
+        }
         self.transport = transport;
     }
 
@@ -529,53 +594,123 @@ impl AudioRenderer {
     /// at all — the arm below is where that decision is written. The 303 reads the newest note in the set and the sampler
     /// reads all of them, which is the whole difference between one voice and ten.
     fn service_note(&mut self) {
-        // `Acquire` pairs with the `Release` in `Notes::press`, so the notes and the velocity written before it are visible
-        // here. A `Relaxed` load could start the previous note's pitch for one block.
+        // `Acquire` pairs with the `Release` in `Notes::press_with_velocity`, so the notes and velocities written before
+        // the version are visible here. A `Relaxed` load could start the previous note's pitch for one block.
         let version = self.state.notes.version();
-        if version == self.note_version && !self.notes_stale {
+        if self.fx_active {
+            if self.transport == crate::device::Transport::Paused {
+                self.fx_prev_len = 0;
+                self.fx_live_stale = true;
+                self.note_version = version;
+                self.notes_stale = false;
+                return;
+            }
+            if version == self.note_version && !self.notes_stale && !self.fx_live_stale {
+                return;
+            }
+            self.note_version = version;
+            self.notes_stale = false;
+            self.fx_live_stale = false;
+            self.service_live_midi_fx();
+            return;
+        }
+        if version == self.note_version && !self.notes_stale && !self.fx_live_stale {
             return;
         }
         self.note_version = version;
         self.notes_stale = false;
-
-        // The audition plays at the velocity the key was struck, so what the player hears is what the step will carry — a
-        // soft touch used to sound at full level and then write itself 12 dB quieter. One velocity per device, not one per
-        // slot: a chord struck at one velocity is what a keyboard sends.
-        let velocity = self
-            .state
-            .midi_velocity
-            .load(Ordering::Relaxed)
-            .clamp(0, 127) as u8;
+        self.fx_live_stale = false;
 
         // Exhaustive, as `service_drums` is: a fourth kind has to answer for the note gate too.
         match &mut self.machine {
             Machine::Acid(engine) => {
-                // A machine that plays one note reads the newest held one out of the set; last-note priority is what the 303
-                // has always had, now without a special case in the seam.
-                let wanted = self.state.notes.last();
-                if wanted == self.note_playing {
+                // A machine that plays one note reads the newest held one with its own velocity and accent; last-note
+                // priority is what the 303 has always had, now without a special case in the seam.
+                let wanted = self.state.notes.last_with_velocity();
+                let wanted_note = wanted.map(|(note, _)| note);
+                if wanted_note == self.note_playing {
                     return;
                 }
                 match wanted {
-                    Some(note) => engine.note_at(
+                    Some((note, velocity)) => engine.note_at(
                         crate::midi::message::note_hz(note),
-                        self.state.midi_accent.load(Ordering::Relaxed),
+                        self.state.notes.accent(note),
                         velocity,
                     ),
                     None => engine.note_off(),
                 }
-                self.note_playing = wanted;
+                self.note_playing = wanted_note;
             }
             Machine::Drums { .. } => {}
             // Every held key is a voice — that is what polyphonic means here — so the same fixed-size key set and the
             // same wiring serve both sampler kinds.
             Machine::Sampler { sampler, .. } => {
-                follow_state_keys(sampler.as_mut(), &self.state, f32::from(velocity) / 127.0);
+                follow_state_keys(sampler.as_mut(), &self.state);
             }
             Machine::PolySampler { sampler, .. } => {
-                follow_state_keys(sampler.as_mut(), &self.state, f32::from(velocity) / 127.0);
+                follow_state_keys(sampler.as_mut(), &self.state);
             }
         }
+    }
+
+    /// Push a changed MIDI-effect configuration onto the machine; a slot-shape change re-seeds held keys.
+    fn service_midi_fx(&mut self, params: &Parameters) {
+        if params.midi_fx == self.midi_fx {
+            return;
+        }
+        let kinds = [
+            acid_core::midi_fx::SlotKind::of(params.midi_fx[0]),
+            acid_core::midi_fx::SlotKind::of(params.midi_fx[1]),
+        ];
+        let shape_changed = kinds != self.midi_fx_kinds;
+        self.machine.set_midi_fx(params.midi_fx);
+        self.midi_fx = params.midi_fx;
+        self.midi_fx_kinds = kinds;
+        let pitched = matches!(
+            self.machine,
+            Machine::Acid(_) | Machine::Sampler { .. } | Machine::PolySampler { .. }
+        );
+        self.fx_active = pitched && params.midi_fx.iter().any(Option::is_some);
+        if shape_changed {
+            self.fx_prev_len = 0;
+            self.fx_live_stale = true;
+            self.note_playing = None;
+        }
+    }
+
+    /// Diff the live held-note set into press/release edges for the active MIDI-effect chain.
+    fn service_live_midi_fx(&mut self) {
+        let mut now = [EMPTY_LIVE_NOTE; NOTE_SLOTS];
+        let mut now_len = 0usize;
+        for (note, velocity) in self.state.notes.iter_with_velocity() {
+            if now_len == NOTE_SLOTS {
+                break;
+            }
+            now[now_len] = LiveNote {
+                note,
+                velocity,
+                accent: self.state.notes.accent(note),
+            };
+            now_len += 1;
+        }
+        let previous = self.fx_prev;
+        let previous_len = self.fx_prev_len;
+        for &held in &previous[..previous_len] {
+            if !now[..now_len].iter().any(|live| live.note == held.note) {
+                self.machine.midi_note_off(held.note);
+            }
+        }
+        for &live in &now[..now_len] {
+            if !previous[..previous_len]
+                .iter()
+                .any(|held| held.note == live.note)
+            {
+                self.machine
+                    .midi_note_on(live.note, live.velocity, live.accent);
+            }
+        }
+        self.fx_prev = now;
+        self.fx_prev_len = now_len;
     }
 
     /// The sampler's own state, read once per block: the patch the panel published, and the six tone knobs, both LFOs and
@@ -603,6 +738,10 @@ impl AudioRenderer {
                 // A key held across the swap had no zone to be struck into — a machine opened on silence has none — so the
                 // key set is worth reading again even though it has not moved.
                 self.notes_stale = true;
+                if self.fx_active {
+                    self.fx_prev_len = 0;
+                    self.fx_live_stale = true;
+                }
             }
         }
         sampler.set_params(tone_of(params), params.lfos, params.zone);
@@ -740,19 +879,19 @@ fn tone_of(params: &Parameters) -> Tone {
 ///
 /// The set is a slice rather than the `Notes` it came from, so the audio path holds a fixed-size copy and this function
 /// needs no lock, no allocation and no knowledge of where a key came from.
-fn follow_keys<S: SamplerSurface>(sampler: &mut S, wanted: &[u8], velocity: f32) {
+fn follow_keys<S: SamplerSurface>(sampler: &mut S, wanted: &[(u8, u8)]) {
     // A note the machine is not yet playing is a key just pressed. `is_held` is "holding", not "sounding", so a note whose
     // release has begun is struck again rather than left with a release tail it cannot stop — the same retrigger the 303's
     // gate makes.
     let mut sounding = [0u8; acid_core::sampler::VOICES];
     let holding = sampler.held_into(&mut sounding);
-    for &note in wanted {
+    for &(note, velocity) in wanted {
         if !sampler.is_held(note) {
-            sampler.note_on(note, velocity);
+            sampler.note_on(note, f32::from(velocity) / 127.0);
         }
     }
     for &note in &sounding[..holding] {
-        if !wanted.contains(&note) {
+        if !wanted.iter().any(|(held, _)| *held == note) {
             sampler.note_off(note);
         }
     }
@@ -760,15 +899,15 @@ fn follow_keys<S: SamplerSurface>(sampler: &mut S, wanted: &[u8], velocity: f32)
 
 /// Read the shared key set once per block into a fixed scratch and hand it to `follow_keys`, the wiring both sampler
 /// kinds share.
-fn follow_state_keys<S: SamplerSurface>(sampler: &mut S, state: &SharedState, velocity: f32) {
-    let mut wanted = [0u8; NOTE_SLOTS];
+fn follow_state_keys<S: SamplerSurface>(sampler: &mut S, state: &SharedState) {
+    let mut wanted = [(0u8, 0u8); NOTE_SLOTS];
     let mut count = 0;
-    for note in state.notes.iter() {
+    for (note, velocity) in state.notes.iter_with_velocity() {
         if count == NOTE_SLOTS {
             break;
         }
-        wanted[count] = note;
+        wanted[count] = (note, velocity);
         count += 1;
     }
-    follow_keys(sampler, &wanted[..count], velocity);
+    follow_keys(sampler, &wanted[..count]);
 }

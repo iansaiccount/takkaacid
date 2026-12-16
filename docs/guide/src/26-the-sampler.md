@@ -20,6 +20,9 @@ they tie — so a held pad cannot steal the note under a finger before it fades.
 same pool.
 
 
+A sampler is a pitched track, so its two track slots can hold the audio effects or the three MIDI effects; its steps and
+live keys feed them exactly as the 303's do ([`25-the-effects`](25-the-effects.md)).
+
 ## The patch box
 
 Sixteen patches ship, and the name of the one playing is printed where the 303 keeps its `OCT -` cell. Click it and the patch card

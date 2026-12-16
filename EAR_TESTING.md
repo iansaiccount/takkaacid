@@ -533,6 +533,29 @@ ears settle:
     each time and it must sound from the body rather than just the decay, and a click on `SAVE` keeps the rolled trim.
 
 
+## MIDI effects: do the notes change, not the sound?
+
+Phase 24 added `MIDI DELAY`, `CHORD` and `ARPEGGIATOR` to pitched tracks' two track slots. The numbers are pinned by
+`acid-core/tests/midi_fx.rs`, `engine_midi_fx.rs`, `sampler.rs`, `poly_sampler.rs` and `acid-app/tests/renderer.rs`; what only
+ears settle:
+
+1. **MIDI delay echoes notes, not sound.** On a 303 or sampler track put `MIDI DELAY` in slot 1 with `TIME` at `1/16` and `FDBK` high,
+   and play a short note. You should hear the dry note, then quieter echoes at the division, each the same pitch and lasting `GATE ×
+   TIME`; turning `FDBK` to zero leaves only the dry note, and a held live key echoes before you let go. Bypassing the slot or
+   stopping must leave no stuck note and no late echo.
+2. **Chord shapes and strum.** Put `CHORD` in slot 1 and play one note: cycle `TYPE` through `5TH`, `MAJ`, `MIN`, `SUS`, `7TH`,
+   `MIN7` and hear the chord change; `SPREAD` lifts the top voices (`OPEN`, `WIDE`; the two coincide on `5TH`), `STRUM` rolls the
+   notes in from low to high (`UP`) or high to low (`DOWN`), and releasing the key releases the whole chord even mid-strum.
+3. **Arpeggiator order, octaves and hold.** Put `ARPEGGIATOR` in slot 1 and hold a three-note chord: the arp should tick in time at
+   `RATE` with `GATE` length, `UP` ascending and `DOWN` starting from the highest octave; `OCTAVES` climbs one to four octaves,
+   and a single held note repeats as a rhythmic figure. Turn `HOLD` on, release the keys, and the figure keeps running; press a new
+   note and the latched set is replaced. `HOLD` must clear on bypass, kind change, stop and pause.
+4. **Chord into arp on the mono 303.** Put `CHORD` in slot 1 and `ARPEGGIATOR` in slot 2 on a 303 and play one note: you should hear
+   the chord's tones played one after another on the arp ticks, not a chord and not silence. A written pattern step is fed to the
+   same chain, and step entry still writes only the dry note you played.
+5. **Dry sound unchanged.** With both slots off or holding audio effects, the same pattern and slide should sound exactly as before;
+   pause suspends the live MIDI-effect input, and a muted track keeps its MIDI delay/arp running so unmuting rejoins in time.
+
 ## Adding or changing a take
 
 `rust/crates/acid-core/examples/earcheck.rs` holds a `takes()` list. Each entry is a name, a one-line

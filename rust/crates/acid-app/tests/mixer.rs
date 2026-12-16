@@ -3843,3 +3843,129 @@ fn a_saved_draft_rename_follows_every_device_that_named_the_patch() {
     assert_eq!(loaded.patch.name, "ELECTRIC PIANO");
     assert!(!loaded.patch.zones[0].sample.is_empty());
 }
+
+#[test]
+fn a_midi_track_slot_is_transparent_to_audio_and_leaves_the_audio_slot_working() {
+    fn render_with(slot0: Option<EffectKind>, slot1: Option<EffectKind>, send1: f32) -> Vec<f32> {
+        let rack = rack_of(1);
+        let state = Arc::clone(&rack.device().state);
+        state.volume.set(1.0);
+        state.tempo_bpm.set(120.0);
+        state.set_pattern(Arc::new(Pattern::from_steps([Step::note(Pitch::A, 1); 16])));
+        if let Some(kind) = slot0 {
+            state.slots[0].set_kind(kind);
+            state.slots[0].set_on(true);
+            state.slots[0].set_knob(0, 0.8);
+            state.sends[0].set(1.0);
+        }
+        if let Some(kind) = slot1 {
+            state.slots[1].set_kind(kind);
+            state.slots[1].set_on(true);
+            state.sends[1].set(send1);
+        }
+        let global = rack.global_arc();
+        global.slots[0].set_on(true);
+        global.slots[0].set_knob(0, 0.9);
+        state.global_sends[0].set(1.0);
+        rack.set_transport(Transport::Playing);
+        const BLOCK: usize = 512;
+        let mut mixer = Mixer::new(RATE, BLOCK, rack.bus(), false);
+        let mut left = vec![0.0f32; BLOCK];
+        let mut out = Vec::new();
+        for _ in 0..8 {
+            monaural(&mut mixer, &mut left);
+            out.extend_from_slice(&left);
+        }
+        out
+    }
+
+    let dry = render_with(None, None, 0.0);
+    let midi_low = render_with(Some(EffectKind::Drive), Some(EffectKind::MidiDelay), 0.0);
+    let midi_high = render_with(Some(EffectKind::Drive), Some(EffectKind::MidiDelay), 1.0);
+    let midi_no_audio = render_with(None, Some(EffectKind::MidiDelay), 1.0);
+
+    let audio_diff = midi_low
+        .iter()
+        .zip(&midi_no_audio)
+        .fold(0.0f32, |m, (a, b)| m.max((a - b).abs()));
+    assert!(
+        audio_diff > 1e-4,
+        "the audio slot must still process beside a MIDI slot: {audio_diff}"
+    );
+    let plain_diff = dry
+        .iter()
+        .zip(&midi_low)
+        .fold(0.0f32, |m, (a, b)| m.max((a - b).abs()));
+    assert!(plain_diff > 1e-4, "the MIDI slot does act on notes");
+    assert_eq!(
+        midi_low, midi_high,
+        "the MIDI slot's TRK send has no audio path"
+    );
+}
+
+#[test]
+fn muting_a_track_keeps_its_midi_effects_running_for_the_unmute() {
+    let build = || {
+        let rack = rack_of(1);
+        let state = Arc::clone(&rack.device().state);
+        state.volume.set(1.0);
+        state.tempo_bpm.set(120.0);
+        let mut steps = [Step::rest(); PATTERN_SLOTS];
+        steps[0] = Step::note(Pitch::A, 1);
+        state.set_pattern(Arc::new(Pattern::from_steps(steps)));
+        state.slots[0].set_kind(EffectKind::MidiDelay);
+        state.slots[0].set_on(true);
+        state.slots[0].set_knob(
+            0,
+            acid_core::delay::position_of(
+                acid_core::delay::Division::Sixteenth,
+                &acid_core::delay::Division::ALL,
+            ),
+        );
+        state.slots[0].set_knob(1, 0.8);
+        state.slots[0].set_knob(2, 0.5);
+        rack.set_transport(Transport::Playing);
+        rack
+    };
+    let audible = build();
+    let muted_rack = build();
+    muted_rack.devices()[0].state.set_mute(true);
+    const BLOCK: usize = 512;
+    let mut audible_mixer = Mixer::new(RATE, BLOCK, audible.bus(), false);
+    let mut muted_mixer = Mixer::new(RATE, BLOCK, muted_rack.bus(), false);
+    let mut a = vec![0.0f32; BLOCK];
+    let mut m = vec![0.0f32; BLOCK];
+    let mut audible_out = Vec::new();
+    let mut muted_out = Vec::new();
+    for _ in 0..6 {
+        monaural(&mut audible_mixer, &mut a);
+        audible_out.extend_from_slice(&a);
+        monaural(&mut muted_mixer, &mut m);
+        muted_out.extend_from_slice(&m);
+    }
+    muted_rack.devices()[0].state.set_mute(false);
+    for _ in 0..8 {
+        monaural(&mut audible_mixer, &mut a);
+        audible_out.extend_from_slice(&a);
+        monaural(&mut muted_mixer, &mut m);
+        muted_out.extend_from_slice(&m);
+    }
+    assert_eq!(
+        audible.devices()[0].state.position.load(Ordering::Relaxed),
+        muted_rack.devices()[0]
+            .state
+            .position
+            .load(Ordering::Relaxed),
+        "the muted track kept its clock running"
+    );
+    let heard = peak_of(&muted_out[6_300..7_100]);
+    let twin = peak_of(&audible_out[6_300..7_100]);
+    assert!(
+        heard > 0.002 && twin > 0.002,
+        "the delay echo rejoined after unmute: muted {heard}, audible {twin}"
+    );
+    assert!(
+        (heard - twin).abs() < twin * 0.5 + 1e-4,
+        "unmuting rejoins the running delay: muted {heard}, audible {twin}"
+    );
+}
