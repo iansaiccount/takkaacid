@@ -34,6 +34,8 @@ what updates each machine's MIDI-effect bridge, so timed effects on the roll fac
     100 BPM, with the FM block's bounded pending offset accounted for), not the straight 7 200. This fails today for
     the three roll kinds.
 - The test builds only public state and drives `AudioRenderer`, so it pins the wiring the app actually uses.
+- `tests/renderer.rs::roll_machine_midi_delay_uses_the_rack_tempo`: a quarter-note `MidiDelay` on Sampler, PolySampler
+  and Fm echoes at 28,800 samples at 100 BPM, not at the launch clock's 22,154.
 
 ## Tasks
 
@@ -52,3 +54,6 @@ what updates each machine's MIDI-effect bridge, so timed effects on the roll fac
 - [x] Task 2: `AudioRenderer::push` now calls `set_bpm`/`set_swing` on `Sampler`, `PolySampler` and `Fm`; the new test passes for all five kinds at 100 BPM and at swing 1.0.
 - [x] Task 3: `cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D warnings` and `cargo fmt --check` green.
 - Guide unchanged: this restores the clock behaviour the rack already promised; no face or wording moved.
+- Review (fresh subagent): no P0/P1. Fixed all three P2 notes — the test iterates `DeviceKind::ALL` and uses
+  `Grid::Sixteenth.steps_per_bar()` instead of hand lists/magic 16, and the MIDI-delay tempo claim is now pinned for all
+  three roll kinds by `roll_machine_midi_delay_uses_the_rack_tempo`. Gates rerun after the fixes.
