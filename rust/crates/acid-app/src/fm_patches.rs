@@ -874,3 +874,106 @@ pub fn missing_notice(name: &str) -> Option<String> {
         ))
     }
 }
+
+/// Factory names first, then imported voice names, in bank order.
+pub fn all_names(imported: &[crate::persist::SavedFmBank]) -> Vec<String> {
+    let mut names: Vec<String> = factory_names().into_iter().map(String::from).collect();
+    for bank in imported {
+        for voice in &bank.voices {
+            let patch = FmPatch::from_packed(voice);
+            if !names.iter().any(|name| name == &patch.name) {
+                names.push(patch.name);
+            }
+        }
+    }
+    names
+}
+
+/// Resolve a factory or imported voice name, falling back to `FM INIT`.
+pub fn resolve(name: Option<&str>, imported: &[crate::persist::SavedFmBank]) -> Arc<FmPatch> {
+    let Some(name) = name else {
+        return first();
+    };
+    if let Some(patch) = factory_voice(name) {
+        return if patch.name == first_name() {
+            first()
+        } else {
+            Arc::new(patch)
+        };
+    }
+    for bank in imported {
+        for voice in &bank.voices {
+            let patch = FmPatch::from_packed(voice);
+            if patch.name == name {
+                return Arc::new(patch);
+            }
+        }
+    }
+    first()
+}
+
+/// Whether `name` is a factory or imported voice.
+pub fn has_voice(name: &str, imported: &[crate::persist::SavedFmBank]) -> bool {
+    is_factory(name)
+        || imported.iter().any(|bank| {
+            bank.voices
+                .iter()
+                .any(|voice| FmPatch::from_packed(voice).name == name)
+        })
+}
+
+/// A notice for a requested voice name that is not a factory or imported voice.
+pub fn missing_notice_with(name: &str, imported: &[crate::persist::SavedFmBank]) -> Option<String> {
+    if has_voice(name, imported) {
+        None
+    } else {
+        Some(format!(
+            "FM voice {name} not found; playing {}",
+            first_name()
+        ))
+    }
+}
+
+/// Fill one FM device against factory + imported voices.
+pub fn fill_if_silent_with(
+    state: &crate::state::SharedState,
+    imported: &[crate::persist::SavedFmBank],
+) -> bool {
+    if state.kind != crate::device::DeviceKind::Fm {
+        return false;
+    }
+    let wanted = state.want_fm_patch();
+    let desired = wanted.as_deref().unwrap_or(first_name());
+    if let Some(current) = state.fm_patch() {
+        if current.name == desired {
+            return false;
+        }
+        if wanted
+            .as_deref()
+            .is_some_and(|name| !has_voice(name, imported))
+            && current.name == first_name()
+        {
+            return false;
+        }
+    }
+    let patch = resolve(wanted.as_deref(), imported);
+    let algo = patch.algorithm;
+    let name = patch.name.clone();
+    let known = wanted.is_none() || has_voice(name.as_str(), imported);
+    state.set_fm_patch(patch);
+    if known {
+        state.set_fm_algo(algo);
+    }
+    true
+}
+
+/// Fill every FM device in `rack` against the stored user banks.
+pub fn republish_fms_with(
+    rack: &crate::device::Rack,
+    imported: &[crate::persist::SavedFmBank],
+) -> usize {
+    rack.devices()
+        .iter()
+        .filter(|device| fill_if_silent_with(&device.state, imported))
+        .count()
+}

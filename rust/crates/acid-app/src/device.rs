@@ -504,6 +504,10 @@ pub enum Request {
     /// Play this patch on the **selected** device — the sampler's card. A name, because a patch is code: resolving it needs
     /// the sample rate, which is `main`'s and not the panel's.
     SetPatch(String),
+    /// Play this FM voice on the selected FM device, by voice name.
+    SetFmPatch(String),
+    /// Open the DX7 `.syx` file dialog for the selected FM device's card.
+    ImportFmSysex,
     /// Adopt this patch on the selected device and open its edit card. `main` resolves and publishes the patch first, then
     /// calls `PanelState::open_edit_card`, so the card never paints a patch the player did not ask for.
     EditPatch(String),

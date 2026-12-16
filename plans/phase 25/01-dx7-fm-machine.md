@@ -401,15 +401,15 @@ MSFA-derived).
   through `fm_patches` and publishes to the selected FM device; `ImportFmSysex` opens an rfd file dialog (main only),
   calls `import_fm_sysex`, sets `PanelState::notice` for success/failure via the existing notice channel, and refreshes
   the card listing/available banks. No `eprintln!`/`let _ =` on write failures.
-- [ ] **Step 1: Write failing headless tests**:
+- [x] **Step 1: Write failing headless tests**:
   - `importing_a_syx_bank_writes_a_unique_bank_the_library_lists` (valid single-voice and 32-voice files; stored under
     `<data>/fm`, listed, voices match input; importing same name twice gets a distinct name).
   - `a_malformed_syx_file_reports_an_error_and_writes_nothing` (bad checksum/truncated/non-SysEx; no files created).
   - `resolve_lists_factory_then_imported_and_selects_imported_voice` (`all_names` and `resolve` with a test bank).
-- [ ] **Step 2: Run** targeted tests -> FAIL (functions/request missing).
-- [ ] **Step 3: Implement** persist helpers, `Request` variants, main dialog/drain and notice wiring.
-- [ ] **Step 4: Re-run** persist/fm_patches tests -> PASS.
-- [ ] **Step 5: Commit** — `feat(persist): import user DX7 SysEx banks`.
+- [x] **Step 2: Run** targeted tests -> FAIL (functions/request missing).
+- [x] **Step 3: Implement** persist helpers, `Request` variants, main dialog/drain and notice wiring.
+- [x] **Step 4: Re-run** persist/fm_patches tests -> PASS.
+- [x] **Step 5: Commit** — `feat(persist): import user DX7 SysEx banks`.
 
 ### Task 9: Shared pitched face and FM face with ALGO and patch card
 
@@ -620,3 +620,13 @@ MSFA-derived).
   - Ruling: unknown FM voice names are left in the document and resolved to `FM INIT` by the UI-thread fill with a
     notice, rather than rewritten on save — cost if wrong: a missing imported bank name stays in the file until the
     player picks another voice.
+
+- **Task 8: complete** — added `SavedFmBank`, `FmImportError`, `import_fm_sysex`, `fm_banks_dir`, `list_fm_banks` with
+  `<data>/fm/<name>.json` storage and unique naming; added `fm_patches::resolve/all_names/has_voice/fill_if_silent_with`
+  for factory+imported voices; added `Request::SetFmPatch`/`Request::ImportFmSysex` handlers in `main` (rfd dialog,
+  notices), imported-bank-aware fill loop, and `PackedVoice` serde; added import/malformed/resolve tests (7 fm_patches
+  tests). Clippy/fmt/tests green. Commit: `feat(persist): import user DX7 SysEx banks`.
+  - Ruling: imported voices are addressed by their DX7 10-char voice name; duplicate names resolve to the first match
+    in name-sorted bank order — cost if wrong: two imported banks with the same voice name expose only the first.
+  - Ruling: the card's `IMPORT SYSEX` row and bank grouping ship with the FM face (Task 9); the persistence, request and
+    notice plumbing is live now — cost if wrong: until Task 9 there is no face button to invoke import.

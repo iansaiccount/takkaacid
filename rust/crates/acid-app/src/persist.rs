@@ -11,6 +11,7 @@ use std::sync::Arc;
 use acid_core::bank::PatternBank;
 use acid_core::drums::{Drum, FilterKind, Kit, default_kit};
 use acid_core::engine::{DEFAULT_TUNING_KNOB, DEFAULT_VOLUME_KNOB};
+use acid_core::fm::{PackedVoice, sysex};
 use acid_core::lfo::{Dest, Setting, Shape, clamp_retrigger};
 use acid_core::oscillator::Waveform;
 use acid_core::sampler::LFOS;
@@ -2512,4 +2513,88 @@ pub fn refusal_notice(version: u32) -> String {
     format!(
         "session file is version {version}; this build reads {SAVE_VERSION} - opened a demo, file untouched"
     )
+}
+
+/// One imported DX7 SysEx bank as stored under `<data>/fm/<name>.json`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SavedFmBank {
+    pub name: String,
+    pub voices: Vec<PackedVoice>,
+}
+
+/// Why importing a `.syx` file failed.
+#[derive(Debug)]
+pub enum FmImportError {
+    Read(std::io::Error),
+    Parsed(acid_core::fm::SysexError),
+    Name,
+    Write(std::io::Error),
+}
+
+impl std::fmt::Display for FmImportError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            FmImportError::Read(error) => write!(f, "could not read the file: {error}"),
+            FmImportError::Parsed(error) => write!(f, "{error}"),
+            FmImportError::Name => write!(f, "the file name has no usable bank name"),
+            FmImportError::Write(error) => write!(f, "could not save the imported bank: {error}"),
+        }
+    }
+}
+impl std::error::Error for FmImportError {}
+
+/// The directory imported FM banks live in.
+pub fn fm_banks_dir(data_dir: &Path) -> PathBuf {
+    data_dir.join("fm")
+}
+
+fn unique_fm_bank_name(dir: &Path, wanted: &str) -> String {
+    let mut candidate = wanted.to_string();
+    let mut number = 2usize;
+    while dir.join(format!("{candidate}.json")).exists() {
+        candidate = format!("{wanted} {number}");
+        number += 1;
+    }
+    candidate
+}
+
+/// Import a DX7 `.syx` file into the user FM bank folder.
+pub fn import_fm_sysex(data_dir: &Path, source: &Path) -> Result<SavedFmBank, FmImportError> {
+    let bytes = std::fs::read(source).map_err(FmImportError::Read)?;
+    let parsed = sysex::parse_sysex(&bytes).map_err(FmImportError::Parsed)?;
+    let stem = source
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .and_then(crate::patch_library::name_from_stem)
+        .ok_or(FmImportError::Name)?;
+    let dir = fm_banks_dir(data_dir);
+    std::fs::create_dir_all(&dir).map_err(FmImportError::Write)?;
+    let name = unique_fm_bank_name(&dir, &stem);
+    let bank = SavedFmBank {
+        name: name.clone(),
+        voices: parsed.voices,
+    };
+    let bytes = serde_json::to_vec_pretty(&bank)
+        .map_err(|_| FmImportError::Write(std::io::Error::other("serialise")))?;
+    write_atomic(&dir.join(format!("{name}.json")), &bytes)
+        .map_err(|_| FmImportError::Write(std::io::Error::other("write")))?;
+    Ok(bank)
+}
+
+/// Every stored user FM bank, ordered by name.
+pub fn list_fm_banks(data_dir: &Path) -> Vec<SavedFmBank> {
+    let dir = fm_banks_dir(data_dir);
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut banks: Vec<SavedFmBank> = entries
+        .filter_map(|entry| entry.ok())
+        .filter(|entry| entry.path().extension().and_then(|e| e.to_str()) == Some("json"))
+        .filter_map(|entry| {
+            let bytes = std::fs::read(entry.path()).ok()?;
+            serde_json::from_slice(&bytes).ok()
+        })
+        .collect();
+    banks.sort_by(|a, b| a.name.cmp(&b.name));
+    banks
 }

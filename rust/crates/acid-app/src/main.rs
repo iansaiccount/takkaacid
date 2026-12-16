@@ -878,9 +878,16 @@ impl TakkaApp {
             // one either, and this is the half that makes it audible.
             let patch_dir = acid_app::persist::patches_dir();
             let mut said: Option<String> = None;
+            let fm_banks = acid_app::persist::list_fm_banks(&acid_app::persist::data_dir());
             for device in self.rack.devices() {
                 acid_app::kits::fill_if_silent(&device.state, rate);
-                acid_app::fm_patches::fill_if_silent(&device.state);
+                acid_app::fm_patches::fill_if_silent_with(&device.state, &fm_banks);
+                if let Some(name) = device.state.want_fm_patch()
+                    && let Some(words) = acid_app::fm_patches::missing_notice_with(&name, &fm_banks)
+                {
+                    said = Some(words);
+                    device.state.set_want_fm_patch(None);
+                }
                 // The open draft is what this machine plays: `fill_if_silent` would resolve the saved name and
                 // overwrite the draft's published preview, especially after a provisional rename.
                 if self
@@ -1699,6 +1706,37 @@ impl TakkaApp {
             device::Request::SavePatch => self.save_patch_draft(),
             device::Request::CancelPatch => {
                 self.cancel_patch_draft();
+            }
+            device::Request::SetFmPatch(name) => {
+                let dir = acid_app::persist::data_dir();
+                let banks = acid_app::persist::list_fm_banks(&dir);
+                let patch = acid_app::fm_patches::resolve(Some(&name), &banks);
+                let algo = patch.algorithm;
+                let device = self.rack.device();
+                if device.kind() == device::DeviceKind::Fm {
+                    device.state.set_want_fm_patch(Some(name));
+                    device.state.set_fm_patch(patch);
+                    device.state.set_fm_algo(algo);
+                    self.panel.dirty = true;
+                }
+            }
+            device::Request::ImportFmSysex => {
+                let picked = rfd::FileDialog::new()
+                    .add_filter("DX7 SysEx", &["syx"])
+                    .pick_file();
+                if let Some(path) = picked {
+                    let dir = acid_app::persist::data_dir();
+                    match acid_app::persist::import_fm_sysex(&dir, &path) {
+                        Ok(bank) => {
+                            self.notice(format!(
+                                "imported {} FM voices from {}",
+                                bank.voices.len(),
+                                bank.name
+                            ));
+                        }
+                        Err(error) => self.notice(format!("could not import SysEx: {error}")),
+                    }
+                }
             }
             device::Request::SetPatch(name) => {
                 self.cancel_patch_draft();

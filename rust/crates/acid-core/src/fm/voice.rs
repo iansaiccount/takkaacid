@@ -50,6 +50,28 @@ pub struct FmPatch {
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct PackedVoice(pub [u8; 128]);
 
+#[cfg(feature = "serde")]
+impl serde::Serialize for PackedVoice {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_bytes(&self.0)
+    }
+}
+
+#[cfg(feature = "serde")]
+impl<'de> serde::Deserialize<'de> for PackedVoice {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let bytes = <Vec<u8> as serde::Deserialize>::deserialize(deserializer)?;
+        if bytes.len() != 128 {
+            return Err(serde::de::Error::custom(
+                "packed DX7 voice is not 128 bytes",
+            ));
+        }
+        let mut arr = [0u8; 128];
+        arr.copy_from_slice(&bytes);
+        Ok(PackedVoice(arr))
+    }
+}
+
 impl Default for PackedVoice {
     fn default() -> Self {
         Self([0u8; 128])
