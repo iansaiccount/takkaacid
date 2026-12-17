@@ -19,7 +19,8 @@ use acid_app::ui::layout::{layout, scale};
 use acid_app::ui::switches::{self, Switch};
 use acid_app::ui::{PanelState, SongState, draw_panel};
 use eframe::egui::{
-    Context, Event, Key, Modifiers, MouseWheelUnit, PointerButton, Pos2, RawInput, Rect, vec2,
+    Color32, Context, Event, Key, Modifiers, MouseWheelUnit, PointerButton, Pos2, RawInput, Rect,
+    vec2,
 };
 
 /// The window the panel is laid out in: the design's own width, a little shorter, so the card is drawn below the design size
@@ -364,7 +365,23 @@ pub fn painted_text(output: &eframe::egui::FullOutput) -> Vec<String> {
     }
     out
 }
-
+/// Every piece of text one frame painted, with the colour it was drawn in, tooltips included.
+pub fn painted_text_colours(output: &eframe::egui::FullOutput) -> Vec<(String, Color32)> {
+    fn walk(shape: &eframe::egui::Shape, out: &mut Vec<(String, Color32)>) {
+        match shape {
+            eframe::egui::Shape::Text(text) => {
+                out.push((text.galley.text().to_string(), text.fallback_color))
+            }
+            eframe::egui::Shape::Vec(shapes) => shapes.iter().for_each(|shape| walk(shape, out)),
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    for clipped in &output.shapes {
+        walk(&clipped.shape, &mut out);
+    }
+    out
+}
 /// Every filled rectangle one frame painted, with its colour and its rect: the walker for a control that hears nothing back,
 /// like a meter, which is a picture of an atomic rather than a thing that answers a click.
 pub fn painted_rects(

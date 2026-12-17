@@ -177,7 +177,7 @@ catalogue! {
     /// The row's COPY: the pattern on the panel onto the clipboard, as text.
     Copy => Tip { title: "COPY", what: "Copies the pattern on the panel to the clipboard as text, so it can go into another slot, another device, or another window.", shortcut: Some("CTRL+C") },
     /// The row's PASTE: whatever pattern the clipboard holds onto the pattern on the panel.
-    Paste => Tip { title: "PASTE", what: "Pastes the clipboard's pattern into the pattern on the panel. A pattern is text, so this works across windows.", shortcut: Some("CTRL+V") },
+    Paste => Tip { title: "PASTE", what: "Pastes the clipboard's pattern into the pattern on the panel. A pattern is text, so this works across windows. Live only while the clipboard holds a pattern.", shortcut: Some("CTRL+V") },
     /// The drum face's seven dials, the three-way filter key and `HIT` — the same slots the 303 spends on its knobs and keys,
     /// carrying the selected voice's words instead of the 303's; the titles are `VOICE …` because `CUT OFF`, `RESONANCE` and
     /// `DECAY` are already the 303's knobs' names.

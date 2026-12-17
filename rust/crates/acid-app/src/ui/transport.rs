@@ -230,7 +230,18 @@ pub fn transport_button_revealed(
         revealed_mnemonic,
     )
 }
-
+/// A key that cannot be pressed: the unlit face with its caption visibly greyed out, and no pointer response.
+pub fn transport_button_disabled(ui: &mut egui::Ui, rect: Rect, label: &str, p: &theme::Palette) {
+    let painter = ui.painter();
+    theme::key_face(painter, rect, key_scale(rect), false, p);
+    painter.text(
+        rect.center(),
+        egui::Align2::CENTER_CENTER,
+        label,
+        key_font(rect),
+        p.silkscreen_dim,
+    );
+}
 /// A key's caption and the font it is drawn at, paired so the draw helper takes one argument rather than two.
 struct KeyCaption<'a> {
     label: &'a str,

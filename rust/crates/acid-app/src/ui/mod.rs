@@ -151,6 +151,10 @@ pub struct PanelState {
     /// frame whether the clipboard still holds what is on screen, and encoding it each time was a `String` per frame on the UI
     /// thread; this way the encoding happens when the pattern changes. Never saved: it caches what is already there.
     pub copy_text: Option<(Arc<Pattern>, PatternId, String)>,
+    /// Whether the OS clipboard holds a pattern this build can paste. The PASTE key is lit and clickable only while
+    /// true; otherwise it is greyed out and unclickable. `main` polls the clipboard and `dispatch::clipboard` updates it on
+    /// copy/paste events; never saved.
+    pub clipboard_has_pattern: bool,
     /// Set by the SAVE key; consumed by `main`, which writes the session and clears `dirty`.
     pub save_requested: bool,
     /// Set by the transport row; consumed by `main`, which owns the rack's transport. A request rather than a write: the
@@ -353,6 +357,7 @@ impl Default for PanelState {
             clear_armed_at: None,
             copied: None,
             copy_text: None,
+            clipboard_has_pattern: false,
             save_requested: false,
             transport_request: None,
             songs: SongState::default(),
@@ -1218,21 +1223,30 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
                 .unwrap_or_else(|| pattern_text(shared, &slot));
             ui.ctx().copy_text(text.clone());
             state.copied = Some(text);
+            state.clipboard_has_pattern = true;
             state.notify(format!("copied {slot}"));
         }
     }
     {
         // PASTE asks egui for a paste, so the event path that `Ctrl+V` uses does the work — including refusing when a text
-        // field has focus. A key with its own paste would be a second behaviour to keep in step.
+        // field has focus. It only answers while the OS clipboard holds a pattern this build can paste: lit and clickable
+        // when it does, greyed out and unclickable when it does not.
         let paste_cell = switches::cell(kind, l.switches, switches::Switch::Paste);
-        if switch_key(
+        if !state.clipboard_has_pattern {
+            transport::transport_button_disabled(
+                ui,
+                paste_cell,
+                switches::Switch::Paste.label(),
+                p,
+            );
+        } else if switch_key(
             ui,
             state,
             Key {
                 id: "paste-pattern",
                 rect: paste_cell,
-                label: "PASTE",
-                lit: false,
+                label: switches::Switch::Paste.label(),
+                lit: true,
                 control: tips::Control::Paste,
             },
             p,

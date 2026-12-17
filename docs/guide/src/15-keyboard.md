@@ -47,8 +47,9 @@ matching the face buttons; `Shift+L` and `Escape` stay available, and the transp
 device shortcuts keep their card rules. `Shift+C` still arms and clears, `Shift+R` rerolls, `Shift+I` cycles the grid and
 disarms `CLEAR`, and `ROLL`/`MIX` close the other face and end the roll session as the buttons do. `Shift+?` opens help.
 
-Holding **`ctrl`** reveals the `Ctrl` shortcut letter where the caption prints it: the `C` on `COPY` and the `S` on
-`SAVE` (`PASTE` is `Ctrl+V`, and its caption has no `V` to underline). Holding both modifiers reveals neither.
+Holding **`ctrl`** reveals the `Ctrl` shortcut letter: the `C` on `COPY`, the `S` on `SAVE`, and the `V` on `PASTE` —
+which shows its `V` while Ctrl is held, as long as the clipboard holds a pattern to paste. A `PASTE` with nothing
+pastable is greyed out and unclickable, and reveals no `V`. Holding both modifiers reveals neither.
 
 ## As an editor
 

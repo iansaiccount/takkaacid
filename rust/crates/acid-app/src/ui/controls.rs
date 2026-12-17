@@ -1,5 +1,7 @@
 //! Small controls two panel rows both draw: a teachable target, and a key that lights.
 
+use std::borrow::Cow;
+
 use eframe::egui;
 
 use crate::midi::performance::{PerformanceState, PerformanceTarget};
@@ -48,10 +50,23 @@ pub(super) fn switch_key(
     p: &theme::Palette,
 ) -> bool {
     let (shift, ctrl) = ui.input(|input| (input.modifiers.shift, input.modifiers.ctrl));
-    let mnemonic =
-        shortcuts::mnemonic(key.control, shift, ctrl).filter(|letter| key.label.contains(*letter));
-    let response =
-        transport::transport_button_revealed(ui, key.id, key.rect, key.label, key.lit, p, mnemonic);
+    let revealed = shortcuts::mnemonic(key.control, shift, ctrl);
+    let label = match revealed {
+        Some(letter) if !key.label.contains(letter) => {
+            Cow::Owned(format!("{} {}", key.label, letter))
+        }
+        _ => Cow::Borrowed(key.label),
+    };
+    let mnemonic = revealed.filter(|letter| label.as_ref().contains(*letter));
+    let response = transport::transport_button_revealed(
+        ui,
+        key.id,
+        key.rect,
+        label.as_ref(),
+        key.lit,
+        p,
+        mnemonic,
+    );
     let clicked = response.clicked();
     tips::hover(&response, state.help(), key.control);
     clicked

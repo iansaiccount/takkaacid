@@ -554,3 +554,11 @@ otherwise act).
   live test; updated `15-keyboard.md` and the `check.sh` pin. `cargo fmt --check`,
   `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` and
   `./docs/guide/check.sh` all green.
+
+- **Follow-up (user testing): PASTE availability and greyed disabled state.** Added
+  `PanelState::clipboard_has_pattern`; `dispatch::clipboard` updates it on copy/paste events, `main` polls the OS
+  clipboard (via `arboard`) on a 250 ms tick so a copy in another window lights the key, and `ui::mod` draws PASTE lit
+  and clickable only when true, otherwise greyed out and unclickable with `transport_button_disabled` (no mnemonic
+  reveal). `switch_key` appends a missing shortcut letter while its modifier is held, so PASTE shows and underlines `V`
+  only while enabled and Ctrl-held. Added `Clip::is_pastable`, live tests for disabled/enabled click and grey/lit/Ctrl
+  reveal, and updated `15-keyboard.md`, `21-copy-and-paste.md`, tips and `check.sh`. Gates green.

@@ -130,6 +130,8 @@ fn main() -> eframe::Result {
                 kit_rate: None,
                 kit_wanted: saved_kits,
                 patch_draft: None,
+                clipboard: arboard::Clipboard::new().ok(),
+                clipboard_checked: None,
             }))
         }),
     )
@@ -415,7 +417,15 @@ struct TakkaApp {
     kit_wanted: Vec<(usize, String)>,
     /// The open patch draft tied to its device, if the edit card is editing one.
     patch_draft: Option<DraftSlot>,
+    /// The OS clipboard reader that keeps `PanelState::clipboard_has_pattern` in step while the clipboard changes outside
+    /// this app. `None` if the platform clipboard could not be opened; copy/paste events still update the panel.
+    clipboard: Option<arboard::Clipboard>,
+    /// When the OS clipboard was last polled, so reading it stays off every 60 fps mixer frame.
+    clipboard_checked: Option<std::time::Instant>,
 }
+
+/// How often the OS clipboard is polled for the PASTE key's enabled state while other windows own it.
+const CLIPBOARD_POLL: std::time::Duration = std::time::Duration::from_millis(250);
 
 impl eframe::App for TakkaApp {
     /// One frame of the session: the drains below, in the order the frame depends on, and nothing else.
@@ -431,6 +441,7 @@ impl eframe::App for TakkaApp {
         self.drain_drum_edits();
         self.drain_octaves();
         self.drain_keys(ctx);
+        self.poll_clipboard();
         self.drain_clipboard(ctx);
         self.drain_pattern();
         self.drain_save();
@@ -625,9 +636,33 @@ impl TakkaApp {
                 &mut device.bank,
             )
         };
+        if !clip_events.is_empty() {
+            self.clipboard_checked = Some(std::time::Instant::now());
+        }
         if let Some(text) = copying {
             ctx.copy_text(text);
         }
+    }
+
+    /// Keep the panel's PASTE availability in step with the OS clipboard: a pattern copied in another window lights the
+    /// key, and anything else greys it out. Polled at a low rate; copy and paste events update it immediately.
+    fn poll_clipboard(&mut self) {
+        let now = std::time::Instant::now();
+        if self
+            .clipboard_checked
+            .is_some_and(|checked| now.duration_since(checked) < CLIPBOARD_POLL)
+        {
+            return;
+        }
+        self.clipboard_checked = Some(now);
+        let Some(clipboard) = self.clipboard.as_mut() else {
+            return;
+        };
+        let available = clipboard
+            .get_text()
+            .ok()
+            .is_some_and(|text| acid_app::clipboard::is_pastable(&text));
+        self.panel.clipboard_has_pattern = available;
     }
 
     /// Pattern requests from learned controllers, per device: the held selection, then a swap that waits for that

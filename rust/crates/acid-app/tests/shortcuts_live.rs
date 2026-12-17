@@ -700,3 +700,131 @@ fn holding_ctrl_reveals_ctrl_shortcut_letters_and_release_returns_the_legend() {
         );
     }
 }
+
+#[test]
+fn paste_is_greyed_out_until_a_pattern_is_available_and_ctrl_reveals_its_v() {
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = PanelState::default();
+    let mut bank = PatternBank::factory();
+    let l = layout::layout(design_screen());
+    let palette = theme::palette(Scheme::Black);
+    let paste = switches::cell(DeviceKind::Acid, l.switches, switches::Switch::Paste);
+
+    // Empty clipboard with Ctrl held: disabled, greyed out, and no shortcut letter revealed.
+    run_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        vec![Event::ModifiersChanged(Modifiers {
+            ctrl: true,
+            ..Modifiers::default()
+        })],
+    );
+    let off = run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
+    let texts = painted_text(&off);
+    assert!(
+        texts.iter().any(|line| line == "PASTE"),
+        "disabled PASTE still prints its label"
+    );
+    assert!(
+        !texts.iter().any(|line| line == "PASTE V"),
+        "disabled PASTE must not reveal its shortcut while Ctrl is held"
+    );
+    let colours = painted_text_colours(&off);
+    let (_, colour) = colours
+        .iter()
+        .find(|(line, _)| line == "PASTE")
+        .expect("PASTE label");
+    assert_eq!(
+        *colour, palette.silkscreen_dim,
+        "disabled PASTE is visibly greyed out like the transpose readout"
+    );
+    let face = painted_rects(&off)
+        .into_iter()
+        .rev()
+        .find(|(rect, fill)| {
+            *fill != eframe::egui::Color32::TRANSPARENT
+                && rect.contains(paste.center())
+                && (rect.width() - paste.width()).abs() < 0.01
+                && (rect.height() - paste.height()).abs() < 0.01
+        })
+        .expect("PASTE face");
+    assert_eq!(face.1, palette.key_face, "disabled PASTE is unlit");
+
+    // A copied pattern lights PASTE and shows the underlined V while Ctrl is held.
+    dispatch::clipboard(&[Event::Copy], false, &mut panel, &shared, &mut bank);
+    let ready = run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
+    let texts = painted_text(&ready);
+    assert!(
+        texts.iter().any(|line| line == "PASTE V"),
+        "enabled PASTE reveals V while Ctrl is held: {texts:?}"
+    );
+    let colours = painted_text_colours(&ready);
+    let (_, colour) = colours
+        .iter()
+        .find(|(line, _)| line == "PASTE V")
+        .expect("PASTE V label");
+    assert_eq!(*colour, palette.lit_ink, "available PASTE is highlighted");
+    let face = painted_rects(&ready)
+        .into_iter()
+        .rev()
+        .find(|(rect, fill)| {
+            *fill != eframe::egui::Color32::TRANSPARENT
+                && rect.contains(paste.center())
+                && (rect.width() - paste.width()).abs() < 0.01
+                && (rect.height() - paste.height()).abs() < 0.01
+        })
+        .expect("PASTE face");
+    assert_eq!(face.1, palette.panel_raised, "available PASTE is lit");
+    let painted = lines(&ready);
+    assert!(
+        has_underline(
+            &ctx,
+            &painted,
+            paste,
+            "PASTE V",
+            'V',
+            &transport::key_font(paste),
+            palette.lit_ink,
+        ),
+        "PASTE underlines V while Ctrl is held and the clipboard has a pattern"
+    );
+
+    // Foreign text disables it again; Ctrl reveals nothing.
+    dispatch::clipboard(
+        &[Event::Paste("hello".to_string())],
+        false,
+        &mut panel,
+        &shared,
+        &mut bank,
+    );
+    let gone = run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
+    let texts = painted_text(&gone);
+    assert!(
+        !texts.iter().any(|line| line == "PASTE V"),
+        "disabled PASTE must not reveal its shortcut"
+    );
+    assert!(texts.iter().any(|line| line == "PASTE"));
+    let colours = painted_text_colours(&gone);
+    let (_, colour) = colours
+        .iter()
+        .find(|(line, _)| line == "PASTE")
+        .expect("PASTE label");
+    assert_eq!(*colour, palette.silkscreen_dim);
+
+    // Releasing Ctrl after a fresh copy returns the ordinary caption with no V.
+    dispatch::clipboard(&[Event::Copy], false, &mut panel, &shared, &mut bank);
+    run_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        vec![Event::ModifiersChanged(Modifiers::default())],
+    );
+    let normal = run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
+    let texts = painted_text(&normal);
+    assert!(texts.iter().any(|line| line == "PASTE"));
+    assert!(!texts.iter().any(|line| line == "PASTE V"));
+}

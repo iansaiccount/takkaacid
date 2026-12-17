@@ -579,11 +579,13 @@ pub fn clipboard(
                     pattern: *shared.pattern(),
                     from: Some(slot.clone()),
                 };
+                panel.clipboard_has_pattern = true;
                 panel.notice = Some((format!("copied {slot}"), std::time::Instant::now()));
                 out = Some(crate::clipboard::encode(&clip));
             }
             Event::Paste(text) => {
                 let slot = PatternBank::id_of(bank.current()).to_string();
+                panel.clipboard_has_pattern = crate::clipboard::is_pastable(text);
                 match crate::clipboard::decode(text) {
                     Some(crate::clipboard::Clip::Pattern { pattern, from }) => {
                         let before = *shared.pattern();
@@ -625,6 +627,7 @@ pub fn clipboard(
             // An image is a paste of something the instrument has no use for, so it says the same thing as text that is
             // not ours: silence would read as a broken app.
             Event::PasteImage(_) => {
+                panel.clipboard_has_pattern = false;
                 panel.notice = Some((
                     "the clipboard has no pattern".to_string(),
                     std::time::Instant::now(),
