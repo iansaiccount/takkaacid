@@ -84,3 +84,6 @@ not the 303's monophonic glide.
   ([`21-copy-and-paste`](21-copy-and-paste.md)).
 - The **bank, song and rack** files keep notes and step lengths with the pattern; a pattern written before notes existed
   opens with none and every step length at one.
+- **Learning.** The face's six dials, `ZONE` and both LFOs teach explicit device targets as on the sampler; the shared
+  performance and transport keys (`OCT -/+`, `RANDOM`, `CLEAR`, `GRID`, `REVERSE`, `LEARN`, `STEP`, `ROLL`, `MIX`)
+  teach their own targets too ([`14-midi`](14-midi.md)).

@@ -170,10 +170,11 @@ pub fn shift_mnemonic(control: Control) -> Option<char> {
 /// `Ctrl+digit` device keys are handled beside this. The plain arrows are the face's — the step, the note, the voice — so
 /// they mean nothing to the transport.
 pub fn shortcut_for(key: Key, shift: bool, ctrl: bool) -> Option<Shortcut> {
-    if shift && !ctrl {
-        if let Some(entry) = SHIFT_SHORTCUTS.iter().find(|entry| entry.key == key) {
-            return Some(entry.shortcut);
-        }
+    if shift
+        && !ctrl
+        && let Some(entry) = SHIFT_SHORTCUTS.iter().find(|entry| entry.key == key)
+    {
+        return Some(entry.shortcut);
     }
     match (key, shift, ctrl) {
         (Key::Space, _, _) => Some(Shortcut::PlayStop),

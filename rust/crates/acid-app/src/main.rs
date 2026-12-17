@@ -2973,7 +2973,7 @@ mod tests {
         };
         let before_tempo = rack.tempo_bpm();
         let _ = super::apply_performance_requests(&mut rack, &mut panel, requests);
-        assert!(rack.devices()[0].state.is_reversed() == false);
+        assert!(!rack.devices()[0].state.is_reversed());
         assert!(rack.devices()[1].state.is_reversed());
         assert_eq!(rack.devices()[0].state.transpose(), 0);
         assert_eq!(

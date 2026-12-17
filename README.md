@@ -45,9 +45,9 @@ own grid. Add one with the strip's `+` → `DRUMS`. The whole of it is
   label **mutes** the row: dim, with its accents gone, so a muted voice can still be found and unmuted by eye.
 - **The dials are the selected voice's**, in the 303's own seven slots: `ATTACK`, `DECAY`, `SUSTAIN`, `RELEASE`, `CUT OFF`,
   `RESONANCE`, `TUNE`. Beside them sit a three-way **`LP | BP | HP`** filter key, the **device's** `SHUFFLE` (not one of the
-  voice's dials: it swings the drums the way the 303's swings a bass line, and it is the one drum-face control `LEARN` can
-  teach), and **`HIT`**, which plays the selected voice, stopped or running, so a kit can be tuned without writing anything into
-  the bar.
+  voice's dials: it swings the drums the way the 303's swings a bass line), and **`HIT`**, which plays the selected voice,
+  stopped or running, so a kit can be tuned without writing anything into the bar. `LEARN` teaches the selected voice's
+  seven dials, the filter key, `HIT`, the voice selector and the voice mute, all following that machine's selected voice.
 - **The keyboard.** `up` / `down` walk the selected voice; `left` / `right` move the selected step, a lit column across the
   sixteen rows; `enter` writes the selected voice into that step, silently, and a second `enter` takes it off; `shift+enter` is
   the accent gesture. The selection stays where it is after a write, because a step here holds sixteen voices and a hand writes
@@ -64,8 +64,8 @@ own grid. Add one with the strip's `+` → `DRUMS`. The whole of it is
 - **Its own transpose.** The transport row's `TRANS -` / `TRANS +` move **the device on the panel** — the readout between them is
   that device's and a second machine keeps its own — so one drum machine can be a semitone up while the 303 beside it is not.
 - **What it does not do yet.** No letter plays a note on a drum device and a MIDI note on its channel is silent; MIDI pads and
-  per-voice controllers are a later round, so `LEARN` leaves the voice's dials, the filter key and `HIT` alone. A second strike
-  on the same voice retriggers it rather than layering a second copy.
+  fixed-voice targets are a later round, while a controller can teach the selected voice's dials, filter, `HIT`, voice
+  selector and voice mute. A second strike on the same voice retriggers it rather than layering a second copy.
 
 ## The sampler
 
@@ -137,8 +137,9 @@ that adds one.
   whatever step the rack happens to be on. Swing and the performance
   row are per device.
 - **One rack-level performance map** (or one of seven shipped controller templates) drives the focused machine, effect,
-  mixer, transport and selection; `NOTE FOCUS` routes a matching controller's notes to the focused machine. Each device
-  still has its own ports and channel for ordinary notes when `NOTE FOCUS` is off.
+  mixer, transport and selection; the `MAPPINGS` browser lists every binding and edits it without typing, and `NOTE FOCUS`
+  routes a matching controller's notes to the focused machine. Each device still has its own ports and channel for ordinary
+  notes when `NOTE FOCUS` is off.
 - **What a restart keeps, and what it forgets.** Every machine's kind, name, colour, ports, channel, patterns, patch, kit, swing,
   place in the mix and **mute**, plus the rack's one performance map, are written with the session and with a named song, so a
   restart brings them back. A restart forgets the performance state: each device's `REVERSE` direction and `TRANS` transpose,

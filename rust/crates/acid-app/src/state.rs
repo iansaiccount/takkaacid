@@ -1057,7 +1057,6 @@ impl SharedState {
     }
 
     /// The sampler's `ZONE` selector position.
-
     pub fn zone(&self) -> u8 {
         self.zone.load(Ordering::Relaxed)
     }

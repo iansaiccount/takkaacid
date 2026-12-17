@@ -5,7 +5,8 @@
 The rack has one **performance map**: a list of MIDI inputs and what each one drives. A shipped controller template is a
 ready-made map you can apply in one click; **`CUSTOM`** is a map you taught yourself. The settings card's
 **`PERFORMANCE`** section shows which map is active, what the keyboard focus is doing, and every action that has no face
-key.
+key. Its `MAPPINGS` row opens the full mapping browser ([`14-midi`](14-midi.md#the-mapping-browser)), where a binding can be
+re-learned, retargeted or deleted without typing a number.
 
 ## Applying a template
 
@@ -20,21 +21,31 @@ Open `F2` and unfold **`PERFORMANCE  [+]`**. The section lists the seven shipped
 - **Port matching.** Every template except `GENERIC 8K/8P` names a case-insensitive substring of the open port name
   (`Xboard25`, `nanoKONTROL2`, `MPK mini`, `APC40`, `APC40 mkII`, `Kontrol F1`). A binding only answers messages from a
   matching port; another port keeps the normal per-device input routing for notes and has its controllers ignored.
-  `GENERIC 8K/8P` has no port match and answers every open port. No template applies automatically when a port opens.
+  `GENERIC 8K/8P` has no port match and answers every open port. A mapping that names an explicit device also obeys that
+  machine's `PORTS` and `CHANNEL`; a `FOCUSED` mapping obeys the selected machine's filters, and rack/global targets have no
+  machine filter. No template applies automatically when a port opens.
 - **`NOTE FOCUS ON/OFF`.** The `NOTE FOCUS` key is the keyboard-focus switch. When it is **on**, notes from the matching
   port play only the **focused machine** — the selected strip — even if that machine's own device card does not tick the
   controller's port or channel. Its `ROLE` still decides whether it plays notes at all. When it is **off**, notes follow
   each device's own `PORTS` and `CHANNEL` filters, exactly as before. Applying a template sets the template's default
   (`E-MU Xboard25`, `Akai MPK mini` and `GENERIC 8K/8P` are on; the mixer surfaces are off), and you can switch it at any
   time in the card.
-- **Overriding with `LEARN`.** Press `LEARN`, pick a control on the face or a row in the `PERFORMANCE` card, then move or
-  press a controller. The new binding replaces any binding with the same target or the same input, and the map becomes
-  `CUSTOM`. A dial accepts a CC only; a button or action accepts a CC or a Note. New binds keep the channel they arrived
-  on, so the APC40's eight faders can share CC 7 on different channels.
-- **Focus.** Focused-device controls act on the machine selected in the strip; focused-effect controls act on the focused
-  band row (`TRACK FX 1`, `TRACK FX 2`, `GLOBAL FX 1`, `GLOBAL FX 2`, `TRACK EQ`, `GLOBAL EQ`), which the card shows as
-  `FOCUS: DEVICE <name> / EFFECT <label>`. Clicking a mixer band heading or control focuses that row, and the focused row
-  wears a ring.
+- **Overriding with `LEARN`.** Press `LEARN` (or `Shift+L`), pick a control on the face, the mixer or a row in the
+  `PERFORMANCE` card, then move or press a controller. The session is sticky: after a binding the key returns to `PICK`
+  for the next control. The new binding replaces any binding with the same target or the same input, a channel-specific
+  learn removes an overlapping channel-agnostic binding as well, and the map becomes `CUSTOM`. A dial accepts a CC only;
+  a toggle or action accepts a CC or a Note; a selector (`PATTERN`, `ZONE`, `ALGO`, drum filter/voice, LFO shape and
+  destination) takes a CC as an absolute position and a Note as the next entry. Learning from a port the old `PORT MATCH`
+  did not accept clears that port match and the template name so the new binding works. New binds keep the channel they
+  arrived on, so the APC40's eight faders can share CC 7 on different channels. The mapping browser's `RE-LEARN INPUT`,
+  `CHANGE TARGET` and `DELETE` use the same rules; `DELETE` makes the map `CUSTOM` and keeps `PORT MATCH`.
+- **Focus and scope.** Template and card controls use the focused layer: device targets act on the selected strip and
+  effect targets on the focused band row (`TRACK FX 1`, `TRACK FX 2`, `GLOBAL FX 1`, `GLOBAL FX 2`, `TRACK EQ`,
+  `GLOBAL EQ`), which the card shows as `FOCUS: DEVICE <name> / EFFECT <label>`. Face and mixer picks learn explicit
+  device and scope targets — `DEV n <name>`, `TRACK FX 1`, `GLOBAL EQ` and so on — that act on that machine without
+  selection and are gated by its `PORTS` and `CHANNEL`. The mapping browser shows `FOCUSED` for the first layer and
+  `DEV n <name>` for an explicit device. Clicking a mixer band heading or control still focuses that row, and the
+  focused row wears a ring.
 - **Clearing.** `CLEAR` removes every binding, clears the template name and port match, and turns note focus off. The
   session is marked unsaved when a template is applied or cleared.
 
@@ -50,21 +61,35 @@ shared slots), `SEND PRE` (toggle between pre-fader and post-fader sends) and `M
 machine's strip. A track cued by position in a template (`TrackAt`) is resolved to the device number sitting in that rack
 slot when the template is applied, and that number is what the saved map keeps.
 
-**Focused effect or EQ.** `FX KNOB 1..3`, `FX SWITCH 1..2` and `FX ON` act on the focused row. On an effect slot they are
-its three knobs, its two switches and its on/off key. On `TRACK EQ` or `GLOBAL EQ` the three knobs are `LOW`, `MID` and
-`HIGH`, `FX ON` toggles the EQ, and the two switch targets are no-ops.
+**Effect or EQ.** `KNOB 1..3`, `SWITCH 1..2` and `ON` act on an explicit `TRACK FX 1/2`, `GLOBAL FX 1/2`, `TRACK EQ` or
+`GLOBAL EQ` row when learned from the band, or on the focused row through a template or card target. On an effect slot
+they are its three knobs, its two switches and its on/off key. On `TRACK EQ` or `GLOBAL EQ` the three knobs are `LOW`,
+`MID` and `HIGH`, `ON` toggles the EQ, and there are no switch targets. `FX SWITCH`/`FX ON` names remain in old saved
+maps and resolve through the focused row.
 
-**Rack.** `TEMPO` moves the shared tempo cell. `MASTER` moves the rack's master fader.
+**Rack.** `TEMPO` moves the shared tempo cell. `TEMPO -` and `TEMPO +` nudge it one BPM; `MASTER` moves the rack's master
+fader.
+
+**Drum selected voice.** `DRUM ATTACK` … `DRUM TUNE`, `DRUM FILTER`, `DRUM HIT`, `DRUM VOICE` and `DRUM VOICE MUTE` act
+on the target drum machine's currently selected voice. The voice selector is a selector over the sixteen voices; the
+mute toggles that voice's mute bit; `HIT` auditions it. A channel-routed controller on an unselected drum machine still
+reaches that machine's own selected voice.
+
+**Sampler and FM.** `ZONE` and `ALGO` are selectors over the patch's zones and over algorithms 0..=31; `LFO 1`/`LFO 2`
+follow both machines' `RATE` and `DEPTH` dials, `RETRIG`, and the `SHAPE`/`DEST` selectors (LFO 2's destination cycles
+through its allowed list). The six tone dials are the ordinary `Knob` targets.
 
 **Selection, transport and pattern actions.** `DEVICE 1..4`, `DEVICE PREV/NEXT` and `EFFECT PREV/NEXT` pick the focused
 machine or effect band row. `EFFECT TRACK FX 1` … `EFFECT GLOBAL EQ` choose a band row directly. `PATTERN 1..8` selects a
-slot in the current bank; `PATTERN PREV/NEXT` step within it. `PLAY`, `PAUSE`, `STOP`, `PANIC`, `REVERSE`, `TRANS +`,
-`TRANS -`, `STEP`, `ROLL`, `MIX` and `NOTE FOCUS` do what their face keys do. Buttons and actions fire on the press edge:
+slot in the current bank; `PATTERN PREV/NEXT` step within it. `OCT -/+`, `TRANS -/+`, `REVERSE` and the pattern actions
+take a device scope too, so a face or mixer pick addresses that machine without selecting it. `PLAY`, `PAUSE`, `STOP`,
+`PANIC`, `STEP`, `ROLL`, `MIX` and `NOTE FOCUS` do what their face keys do. Buttons and actions fire on the press edge:
 a NoteOn with velocity above zero, a NoteOff or zero-velocity NoteOn releasing it, or a CC at 64 and above on and below 64
 off. A note consumed by a button binding never plays a note or writes a step.
 
-The `PERFORMANCE` card lists every action target with its bound input or `--`. Clicking a row arms `LEARN` for it; a
-second click or `Escape` cancels.
+The `PERFORMANCE` card lists every action target with its bound input or `--`. Clicking a row starts the sticky `LEARN`
+session for it; a second click or `Escape` cancels the pending pick. `MAPPINGS` opens the full browser of every binding,
+with `RE-LEARN INPUT`, `CHANGE TARGET` and `DELETE` ([`14-midi`](14-midi.md#the-mapping-browser)).
 
 ## `E-MU Xboard25`
 

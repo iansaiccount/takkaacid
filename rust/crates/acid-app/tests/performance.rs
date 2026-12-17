@@ -597,7 +597,7 @@ fn a_v30_saved_target_converts_to_v31_focused_scopes() {
         ]
     );
 
-    let mut state = SavedState {
+    let state = SavedState {
         version: 30,
         performance: persist::saved_performance_from_map(&map),
         ..Default::default()
@@ -994,7 +994,7 @@ fn explicit_targets_are_direct_and_gated_by_the_machines_ports_and_channel() {
 
 #[test]
 fn focused_targets_apply_the_selected_machines_filters_and_rack_targets_ignore_them() {
-    let mut rack = filtered_rack([
+    let rack = filtered_rack([
         InputFilter {
             ports: Ports::Named(vec!["ctrl".into()]),
             channel: Channel::One(2),
@@ -1184,7 +1184,7 @@ fn a_channel_specific_bind_removes_the_overlapping_channel_agnostic_binding() {
 
 #[test]
 fn selectors_are_absolute_on_cc_and_cycle_on_note_and_drive_their_state() {
-    let mut rack = filtered_rack([InputFilter::everything(), InputFilter::everything()]);
+    let rack = filtered_rack([InputFilter::everything(), InputFilter::everything()]);
     let first = rack.devices()[0].number;
     let shared = rack.devices()[0].state.clone();
     let initial_voice = Drum::ALL[1];
@@ -1348,7 +1348,7 @@ fn drum_hit_and_voice_mute_follow_the_selected_voice() {
 
 #[test]
 fn explicit_effect_scopes_act_on_their_own_track_or_the_rack() {
-    let mut rack = filtered_rack([InputFilter::everything(), InputFilter::everything()]);
+    let rack = filtered_rack([InputFilter::everything(), InputFilter::everything()]);
     let first = rack.devices()[0].number;
     rack.performance()
         .set_focus_device(rack.devices()[1].number);
@@ -1414,7 +1414,7 @@ fn explicit_effect_scopes_act_on_their_own_track_or_the_rack() {
 
 #[test]
 fn per_device_actions_carry_their_scope_and_octave_accumulates_on_the_target() {
-    let mut rack = filtered_rack([InputFilter::everything(), InputFilter::everything()]);
+    let rack = filtered_rack([InputFilter::everything(), InputFilter::everything()]);
     let second = rack.devices()[1].number;
     rack.performance()
         .set_focus_device(rack.devices()[0].number);

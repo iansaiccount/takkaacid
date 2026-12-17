@@ -23,6 +23,30 @@ On a drum device the letters play nothing — its voices belong to the grid — 
 What you hear when you play a key is the same pitch that key would write into a step, so auditioning and editing can never
 disagree about which note is which.
 
+## Shift shortcuts
+
+Holding **`shift`** reveals the shortcut letter underlined on each face button that has one. The face and navigation
+shortcuts are:
+
+| Shortcut | Control |
+|---|---|
+| `Shift+C` | `CLEAR` — first press arms, second clears |
+| `Shift+R` | `RANDOM` |
+| `Shift+I` | `GRID` |
+| `Shift+V` | `REVERSE` the displayed device |
+| `Shift+L` | toggle the sticky `LEARN` session |
+| `Shift+B` | `BANKS` |
+| `Shift+P` | `STEP` |
+| `Shift+O` | `ROLL`, on a roll face only |
+| `Shift+M` | `MIX`, the same as `Tab` |
+| `Ctrl+S` | save the session |
+
+No shortcut uses a musical note key or an octave key: the note letters and `Z`/`X` still play, write or move the
+keyboard's octave as above. Face and navigation shortcuts are refused while a card is up or a learn session is active,
+matching the face buttons; `Shift+L` and `Escape` stay available, and the transport, tempo, pattern, help, settings and
+device shortcuts keep their card rules. `Shift+C` still arms and clears, `Shift+R` rerolls, `Shift+I` cycles the grid and
+disarms `CLEAR`, and `ROLL`/`MIX` close the other face and end the roll session as the buttons do. `Shift+?` opens help.
+
 ## As an editor
 
 Hold **`shift`**, or turn **`STEP`** on, and the same letters stop playing and start writing. The note goes into the

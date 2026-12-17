@@ -524,3 +524,10 @@ otherwise act).
   (including `CLEAR?`), and updated the tip shortcut lines. Ruling: removed a duplicate `TRANS +`
   interaction block found while editing `row_transport` so one button has one action path. Targeted tests
   green.
+- **Task 7 docs and gates (review pending).** Updated the guide pages for routing/PORTS/CHANNEL,
+  sticky learn, the mapping browser, selectors, Shift shortcuts/reveal and the new drum/sampler/FM/mixer/
+  effect targets; retook `performance-card.png` and added `mapping-card.png` with the new phase-33
+  session note in `img/README.md`; added new positive and stale-claim pins to `docs/guide/check.sh`.
+  Fixed existing test warnings and one clippy bool comparison so the gates are clean. `cargo fmt --check`,
+  `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` and
+  `./docs/guide/check.sh` all pass. Branch review next.

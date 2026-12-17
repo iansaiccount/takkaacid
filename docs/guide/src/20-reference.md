@@ -147,6 +147,16 @@ effect tails and sets the transport to stopped immediately; nothing needs dismis
 | `shift+left` / `shift+right` | previous / next pattern |
 | `up` / `down` | note up / down a step on an acid device; on a drum device, the previous / next voice, repeating while held |
 | `shift+up` / `shift+down` | tempo, one BPM (and they repeat while held) |
+| `shift+C` | clear the pattern: first press arms `CLEAR?`, second clears |
+| `shift+R` | reroll the pattern with the density and scale |
+| `shift+I` | cycle the grid |
+| `shift+V` | reverse the displayed device at the next bar |
+| `shift+L` | toggle the sticky `LEARN` session |
+| `shift+B` | open the bank browser |
+| `shift+P` | toggle `STEP` mode |
+| `shift+O` | toggle `ROLL`, on a roll face |
+| `shift+M` | toggle `MIX`, the same as `Tab` |
+| `Ctrl+S` | save the session |
 | `enter` | note on or off; on a drum device, write the selected voice into the step (`shift` accents it) |
 | `backspace` | empty the step to a rest, while editing |
 | `F1`, `shift+?`, or the `?` | the help card |
@@ -156,7 +166,7 @@ effect tails and sets the transport to stopped immediately; nothing needs dismis
 | `Ctrl+1` … `Ctrl+4` | put that device on the panel |
 | `Ctrl+C` / `Ctrl+V` | copy the pattern on the panel / paste one into it |
 | `Ctrl+Z` | undo the last edit made while the roll is open (cleared when the roll closes) |
-| `escape` | close the topmost card — the sidechain card, the effect picker, the device picker, the device card, the kit browser, settings, help, the bank browser — then give up on a `LEARN` |
+| `escape` | close the topmost card — the sidechain card, the effect picker, the device picker, the device card, the kit browser, the mapping card (cancelling its listen first), settings, help, the bank browser — then give up on a `LEARN` |
 
 **The panel's own keys:** `REVERSE`, `TRANS -`, the transpose's readout, `TRANS +`, `GRID` and the grid's readout, then `LEARN`, in the
 bottom row; `OCT -` [octave well] `OCT +` `CLEAR` `RANDOM` in the performance row's left cluster, with `SHUFFLE`, density and scale at its
@@ -203,6 +213,10 @@ and tempo wells at the right.
 | `MAP: <template>` / `MAP: CUSTOM` | `PERFORMANCE` heading | the active performance map, or a custom one |
 | `FOCUS: DEVICE <name> / EFFECT <label>` | `PERFORMANCE` heading | the focused machine and effect/EQ row |
 | `NOTE FOCUS ON` / `NOTE FOCUS OFF` | `PERFORMANCE` row | matching-port notes play the focused machine, or follow device filters |
+| `MAPPINGS` | `PERFORMANCE` row | open the full mapping browser |
+| `MAP: <template or CUSTOM>` / `PORT MATCH: <match or ANY>` / `NOTE FOCUS ON|OFF` / `bindings n / 256` | mapping card header | active map, port gate, note-focus switch and count |
+| `RE-LEARN INPUT` / `CHANGE TARGET` / `DELETE` | a mapping card row | listen for a new input / close and pick a new target / remove the binding |
+| `MOVE A CONTROL` / `NO BINDINGS` | mapping card | waiting for a controller / the map is empty |
 | `[x] <template>` / `[ ] <template>` | `PERFORMANCE` template list | active / available shipped template |
 | the song name's colour | after the `?` | amber: unsaved; plain silk: on disk |
 | `SONG <name>` | after the `?` | the session's name; `SONG` alone when it has none |
@@ -218,7 +232,7 @@ and tempo wells at the right.
 | `SURE?` | `NEW`, while the session is unsaved |
 | `<name> - click again to replace` | a song row, while loading over unsaved work |
 | `SURE` | the `x` on a song row, after one click |
-| `PICK` | the `LEARN` key, waiting for you to click a control |
+| `PICK` | the `LEARN` key, waiting for you to click a control (and where it returns after each sticky bind) |
 | `MOVE` | the `LEARN` key, waiting for the controller |
 | `CONFIRM?` | `REMOVE` on a device card, after the first click |
 
@@ -231,7 +245,9 @@ machine's, and the name of the kit it plays), `MUTE OFF` / `MUTE ON`, `REMOVE`, 
 
 **The drum machine's face.** `DRUMS` is the device; its seven dials are the selected voice's — `ATTACK`, `DECAY`, `SUSTAIN`,
 `RELEASE`, `CUT OFF`, `RESONANCE`, `TUNE` — with the three-way key `LP | BP | HP` beside them, `HIT` to audition that voice,
-and `SHUFFLE` set apart from the seven because it is the device's swing. That voice's name is printed above the dials. The
+and `SHUFFLE` set apart from the seven because it is the device's swing. The dials, filter key, `HIT`, voice labels and voice
+mute are teachable targets for the selected voice; while `LEARN` is choosing, a label click picks `DRUM VOICE` and a
+`shift`-click picks `DRUM VOICE MUTE`. That voice's name is printed above the dials. The
 grid's sixteen rows are `KICK`, `SNR`, `RIM`, `CLAP`, `CHH`, `OHH`, `LOT`, `MID`, `HTOM`, `CRS`, `RDE`, `CWB`, `LCO`, `HCO`,
 `CLV`, `SHK`, one per voice top to bottom, and one cell per step: a click strikes, `SHIFT`-click accents, a click on the
 label selects the voice and `SHIFT`-click on the label mutes it. The letter that presses a control is underlined on it — `H`
@@ -319,6 +335,7 @@ before it.
 
 | Word | Meaning |
 |---|---|
+| `MAPPINGS` | open the full mapping browser |
 | `TOOLTIPS ON` / `TOOLTIPS OFF` | hover help |
 | `AUTOSAVE ON` / `AUTOSAVE OFF` | whether changes are written without `SAVE` |
 | `MIDI IN  [+]` / `[-]` | the input list, folded / unfolded |

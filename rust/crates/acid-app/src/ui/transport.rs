@@ -237,6 +237,7 @@ struct KeyCaption<'a> {
     font: egui::FontId,
 }
 
+#[allow(clippy::too_many_arguments)]
 fn transport_button_at_font(
     ui: &mut egui::Ui,
     id: &str,

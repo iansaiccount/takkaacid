@@ -58,8 +58,10 @@ fn shift_c_still_arms_and_clears_and_shares_the_buttons_path() {
     let ctx = Context::default();
     let shared = one_note_shared();
     let mut bank = PatternBank::factory();
-    let mut panel = PanelState::default();
-    panel.pattern = shared.pattern();
+    let mut panel = PanelState {
+        pattern: shared.pattern(),
+        ..PanelState::default()
+    };
     let l = layout::layout(design_screen());
     let clear_centre = perform::cell(l.perform.area, perform::Perform::Clear).center();
 
@@ -105,9 +107,11 @@ fn shift_c_still_arms_and_clears_and_shares_the_buttons_path() {
 fn shift_r_rolls_a_new_pattern_and_disarms_clear() {
     let shared = one_note_shared();
     let mut bank = PatternBank::factory();
-    let mut panel = PanelState::default();
-    panel.pattern = shared.pattern();
-    panel.clear_armed_at = Some(Instant::now());
+    let mut panel = PanelState {
+        pattern: shared.pattern(),
+        clear_armed_at: Some(Instant::now()),
+        ..PanelState::default()
+    };
     let before = *shared.pattern();
     let handled = press(&mut panel, &shared, &mut bank, Key::R, true, false);
     assert_eq!(handled, Handled::Shortcut(Shortcut::Randomise));
@@ -121,9 +125,11 @@ fn shift_r_rolls_a_new_pattern_and_disarms_clear() {
 fn shift_i_changes_the_grid_disarms_clear_and_refreshes_the_mirror() {
     let shared = SharedState::new();
     let mut bank = PatternBank::factory();
-    let mut panel = PanelState::default();
-    panel.pattern = shared.pattern();
-    panel.clear_armed_at = Some(Instant::now());
+    let mut panel = PanelState {
+        pattern: shared.pattern(),
+        clear_armed_at: Some(Instant::now()),
+        ..PanelState::default()
+    };
     let before = shared.pattern().grid;
     let handled = press(&mut panel, &shared, &mut bank, Key::I, true, false);
     assert_eq!(handled, Handled::Shortcut(Shortcut::Grid));
