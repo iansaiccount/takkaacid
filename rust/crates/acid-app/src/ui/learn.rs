@@ -84,6 +84,7 @@ pub fn pick(state: &mut PanelState, performance: &PerformanceState, target: Perf
             .position(|binding| binding.target == target)
         {
             state.mapping_card.top = index;
+            state.mapping_card.scroll = 0.0;
         }
         state.notify(format!(
             "changed target to {}",

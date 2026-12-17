@@ -19,9 +19,9 @@ use acid_app::ui::mapping_card;
 use acid_app::ui::performance as card;
 use acid_app::ui::settings;
 use acid_app::ui::strip::StripCell;
-use acid_app::ui::{PanelState, dispatch, layout};
+use acid_app::ui::{PanelState, dispatch, layout, theme};
 use acid_core::bank::PatternBank;
-use eframe::egui::{Context, Key, Modifiers};
+use eframe::egui::{Context, Event, Key, Modifiers, MouseWheelUnit, Pos2};
 
 fn strip_cell(number: usize, name: &str, kind: DeviceKind) -> StripCell {
     StripCell {
@@ -672,5 +672,178 @@ fn learn_toggle_cancels_a_card_listen_without_starting_a_hidden_face_session() {
             .map()
             .input_for_target(PerformanceTarget::Tempo),
         Some(old)
+    );
+}
+
+fn open_many_bindings(panel: &mut PanelState, count: u8) {
+    let bindings: Vec<Binding> = (0..count)
+        .map(|cc| Binding {
+            input: MidiInput::Cc {
+                channel: Some(0),
+                cc,
+            },
+            target: PerformanceTarget::Tempo,
+        })
+        .collect();
+    panel.performance.install(PerformanceMap {
+        template: None,
+        port_match: None,
+        note_focus: false,
+        bindings,
+    });
+    open_with(panel);
+}
+
+#[test]
+fn a_click_on_the_cards_blank_face_keeps_it_open() {
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = PanelState::default();
+    open_with(&mut panel);
+    let l = layout::layout(design_screen());
+    let card = mapping_card::card_rect(l.panel, layout::scale(design_screen()));
+    click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        card.center(),
+        Modifiers::default(),
+    );
+    assert!(
+        panel.mapping_card.open,
+        "a click on the card's own blank face must not dismiss it"
+    );
+    click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        Pos2::new(4.0, 4.0),
+        Modifiers::default(),
+    );
+    assert!(
+        !panel.mapping_card.open,
+        "a click outside the card still dismisses it"
+    );
+}
+
+#[test]
+fn small_trackpad_scroll_deltas_accumulate_and_scroll_the_rows() {
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = PanelState::default();
+    open_many_bindings(&mut panel, 20);
+    let rects = rects();
+    run_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        vec![Event::PointerMoved(rects.band.center())],
+    );
+    for _ in 0..20 {
+        run_in(
+            &ctx,
+            design_screen(),
+            &mut panel,
+            &shared,
+            vec![Event::MouseWheel {
+                unit: MouseWheelUnit::Point,
+                delta: eframe::egui::vec2(0.0, -4.0),
+                phase: eframe::egui::TouchPhase::Move,
+                source: eframe::egui::MouseWheelSource::Trackpad,
+                modifiers: Modifiers::default(),
+            }],
+        );
+    }
+    assert!(
+        panel.mapping_card.top > 0,
+        "small trackpad deltas must accumulate rather than round away: top={}",
+        panel.mapping_card.top
+    );
+}
+
+#[test]
+fn the_scrollbar_is_wide_and_answers_clicks_and_drags() {
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = PanelState::default();
+    open_many_bindings(&mut panel, 20);
+    let band = rects().band;
+    let output = run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
+    let palette = theme::palette(Scheme::Black);
+    let track = painted_rects(&output)
+        .into_iter()
+        .filter(|(rect, fill)| {
+            *fill == palette.well
+                && (rect.height() - band.height()).abs() < 0.5
+                && (rect.right() - band.right()).abs() < 0.5
+        })
+        .max_by(|a, b| {
+            a.0.width()
+                .partial_cmp(&b.0.width())
+                .expect("finite widths")
+        })
+        .expect("the scrollbar track is painted");
+    assert!(
+        track.0.width() > 4.0,
+        "the scrollbar must be wider than the old 4 px track: {:?}",
+        track.0
+    );
+
+    let x = band.right() - track.0.width() / 2.0;
+    click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        Pos2::new(x, band.bottom() - 1.0),
+        Modifiers::default(),
+    );
+    assert!(
+        panel.mapping_card.open,
+        "clicking the scrollbar keeps the card open"
+    );
+    assert_eq!(
+        panel.mapping_card.top, 8,
+        "clicking the bottom of the track jumps to the last page"
+    );
+
+    // Drag the thumb back to the top of the track.
+    let thumb_height = band.height() * 12.0 / 20.0;
+    let from = Pos2::new(x, band.bottom() - thumb_height / 2.0);
+    let to = Pos2::new(x, band.top() + 1.0);
+    run_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        vec![Event::PointerMoved(from)],
+    );
+    run_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        vec![press(from, Modifiers::default())],
+    );
+    run_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        vec![Event::PointerMoved(to)],
+    );
+    run_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        vec![release(to)],
+    );
+    assert_eq!(
+        panel.mapping_card.top, 0,
+        "dragging the thumb back to the top returns to the first page"
     );
 }

@@ -9,7 +9,7 @@ use eframe::egui::{self, Align2, Pos2, Rect, Ui};
 
 use crate::midi::performance::{MAX_BINDINGS, MidiInput, PerformanceTarget};
 
-use super::banks::{CARD_PADDING, CARD_TRACK};
+use super::banks::CARD_PADDING;
 use super::{PanelState, learn, text, theme, transport};
 
 /// The card's own row height and gap: a row holds its input/target words and three action keys, so it is a little taller
@@ -24,8 +24,10 @@ const RELEARN_WIDTH: f32 = 118.0;
 const CHANGE_WIDTH: f32 = 106.0;
 const DELETE_WIDTH: f32 = 64.0;
 const ACTION_GAP: f32 = 4.0;
-/// The scroll track's reserved column at the band's right edge, plus the air between it and the action keys.
-const TRACK_RESERVE: f32 = CARD_TRACK + 4.0;
+/// The scrollbar's track width in design pixels, and the air between it and a row's last key.
+pub const SCROLL_TRACK: f32 = 12.0;
+const TRACK_AIR: f32 = 4.0;
+const TRACK_RESERVE: f32 = SCROLL_TRACK + TRACK_AIR;
 
 /// The card's state: whether it is open, which row is at the top of the window, and its two single-shot modes.
 ///
@@ -36,6 +38,9 @@ const TRACK_RESERVE: f32 = CARD_TRACK + 4.0;
 pub struct Card {
     pub open: bool,
     pub top: usize,
+    /// Fractional wheel/trackpad scroll carried between frames, in pixels: positive is an upward scroll (content moves
+    /// down), so a trackpad's small deltas accumulate instead of rounding away. Reset when the scrollbar moves.
+    pub scroll: f32,
     pub listen: Option<PerformanceTarget>,
     pub change: Option<MidiInput>,
 }
@@ -164,16 +169,17 @@ pub fn window(band: Rect, scale: f32, count: usize, top: usize) -> (usize, usize
     (visible, top.min(count.saturating_sub(visible)))
 }
 
-struct Thumb {
-    track: Rect,
-    thumb: Rect,
+pub struct Thumb {
+    pub track: Rect,
+    pub thumb: Rect,
 }
 
-fn thumb(band: Rect, scale: f32, count: usize, visible: usize, top: usize) -> Option<Thumb> {
+/// The track and thumb, or `None` when the list fits and has nothing to scroll.
+pub fn thumb(band: Rect, scale: f32, count: usize, visible: usize, top: usize) -> Option<Thumb> {
     if count <= visible {
         return None;
     }
-    let width = CARD_TRACK * scale;
+    let width = SCROLL_TRACK * scale;
     let track = Rect::from_min_max(
         Pos2::new(band.right() - width, band.top()),
         band.right_bottom(),
@@ -187,6 +193,24 @@ fn thumb(band: Rect, scale: f32, count: usize, visible: usize, top: usize) -> Op
         egui::vec2(width, height),
     );
     Some(Thumb { track, thumb })
+}
+
+/// Apply `delta` pixels of wheel/trackpad scroll to `card`: whole rows move and the fractional remainder carries to the
+/// next frame so a trackpad's small deltas are not rounded away. Positive `delta` scrolls up; negative scrolls down.
+fn scroll_by(card: &mut Card, delta: f32, step: f32, max_top: usize) {
+    let mut pending = card.scroll + delta;
+    let rows = (-pending / step).trunc() as i64;
+    if rows != 0 {
+        let new_top = (card.top as i64 + rows).clamp(0, max_top as i64) as usize;
+        let moved = new_top as i64 - card.top as i64;
+        card.top = new_top;
+        pending += moved as f32 * step;
+    }
+    // Do not bank scroll that can only unwind at an end.
+    if (card.top == 0 && pending > 0.0) || (card.top == max_top && pending < 0.0) {
+        pending = 0.0;
+    }
+    card.scroll = pending;
 }
 
 /// Open the mapping card: one card at a time, and an active face learn session ends when the browser takes over.
@@ -264,6 +288,13 @@ pub fn paint(ui: &mut Ui, state: &mut PanelState, panel: Rect, scale: f32) -> Op
     }
     let rects = card_rects(panel, scale);
     theme::raised_face(ui.painter(), rects.card, theme::CARD_CORNER, scale);
+    // The face is registered after the shade and swallows a click on it: a card is dismissed by CLOSE, Escape or a click
+    // outside it, never by a click on one of its own blank areas.
+    let _face = ui.interact(
+        rects.card,
+        ui.scope_id().with("mapping-card-face"),
+        egui::Sense::click(),
+    );
 
     let map = state.performance.map();
     let padding = CARD_PADDING * scale;
@@ -310,25 +341,65 @@ pub fn paint(ui: &mut Ui, state: &mut PanelState, panel: Rect, scale: f32) -> Op
         theme::BLACK.silkscreen_dim,
     );
 
-    // The wheel scrolls the list while the pointer is over the band; the footer and header stay put.
+    let count = map.bindings.len();
+    let (visible, _) = window(rects.band, scale, count, state.mapping_card.top);
+    let max_top = count.saturating_sub(visible);
+    // The wheel and trackpad scroll the list while the pointer is over the card; the footer and header stay put.
     let over = ui
         .input(|input| input.pointer.hover_pos())
-        .is_some_and(|at| rects.band.contains(at));
+        .is_some_and(|at| rects.card.contains(at));
     if over {
         let scrolled = ui.input(|input| input.smooth_scroll_delta.y);
         if scrolled != 0.0 {
-            let step = (scrolled / ((ROW + GAP) * scale)).round() as i64;
-            state.mapping_card.top = (state.mapping_card.top as i64 - step).max(0) as usize;
+            scroll_by(
+                &mut state.mapping_card,
+                scrolled,
+                (ROW + GAP) * scale,
+                max_top,
+            );
         }
     }
-    let count = map.bindings.len();
-    let (visible, top) = window(rects.band, scale, count, state.mapping_card.top);
+    let (visible, mut top) = window(rects.band, scale, count, state.mapping_card.top);
     state.mapping_card.top = top;
 
     if let Some(mark) = thumb(rects.band, scale, count, visible, top) {
-        let painter = ui.painter();
-        painter.rect_filled(mark.track, 2.0 * scale, theme::BLACK.well);
-        painter.rect_filled(mark.thumb, 2.0 * scale, theme::BLACK.silkscreen_dim);
+        let response = ui.interact(
+            mark.track,
+            ui.scope_id().with("mapping-scrollbar"),
+            egui::Sense::click_and_drag(),
+        );
+        if (response.clicked() || response.dragged())
+            && let Some(at) = response.interact_pointer_pos()
+        {
+            let travel = (mark.track.height() - mark.thumb.height()).max(0.0);
+            let fraction = if travel <= 0.0 {
+                0.0
+            } else {
+                ((at.y - mark.track.top() - mark.thumb.height() * 0.5) / travel).clamp(0.0, 1.0)
+            };
+            let last = count.saturating_sub(visible) as f32;
+            state.mapping_card.top = (fraction * last).round() as usize;
+            state.mapping_card.scroll = 0.0;
+            top = state.mapping_card.top;
+        }
+        let active = response.hovered() || response.dragged();
+        if active {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeVertical);
+        }
+        if let Some(mark) = thumb(rects.band, scale, count, visible, top) {
+            let painter = ui.painter();
+            let corner = (SCROLL_TRACK * 0.5 * scale).max(1.0);
+            painter.rect_filled(mark.track, corner, theme::BLACK.well);
+            painter.rect_filled(
+                mark.thumb,
+                corner,
+                if active {
+                    theme::BLACK.led_accent
+                } else {
+                    theme::BLACK.silkscreen_dim
+                },
+            );
+        }
     }
     if count == 0 {
         ui.painter().text(

@@ -562,3 +562,10 @@ otherwise act).
   reveal). `switch_key` appends a missing shortcut letter while its modifier is held, so PASTE shows and underlines `V`
   only while enabled and Ctrl-held. Added `Clip::is_pastable`, live tests for disabled/enabled click and grey/lit/Ctrl
   reveal, and updated `15-keyboard.md`, `21-copy-and-paste.md`, tips and `check.sh`. Gates green.
+
+- **Follow-up (user testing): mapping card scrolling and blank-face click.** Widened the mapping card scrollbar
+  from 4 to 12 design pixels, made it clickable/draggable on its track, and changed wheel/trackpad handling to
+  accumulate fractional pixel deltas into whole rows (so small trackpad moves no longer round to zero); the wheel
+  now works anywhere over the card. The card face takes its own clicks, so a click on a blank area inside the
+  card no longer dismisses it. Added live tests for blank-click survival, trackpad accumulation, track width,
+  track click and thumb drag; updated `14-midi.md` and the `check.sh` pin.

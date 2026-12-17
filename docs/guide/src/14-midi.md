@@ -107,7 +107,8 @@ controller.
 - **`DELETE`** removes that one binding. The map becomes `CUSTOM`; `PORT MATCH` is kept unless you clear the map or learn
   from a non-matching port. Help, save and the unsaved lamp all follow the edit.
 
-`CLOSE`, `Escape` or a click outside closes the card. The wheel scrolls the band; the map holds up to 256 bindings.
+`CLOSE`, `Escape` or a click outside closes the card; clicking its blank face does not. The wheel or trackpad
+scrolls the band, and the wider scrollbar can be clicked or dragged; the map holds up to 256 bindings.
 
 ## The pattern selector
 
