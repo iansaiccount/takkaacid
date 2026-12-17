@@ -40,10 +40,7 @@ pub struct RollLayout {
 /// The roll's header row above the pitch grid.
 pub fn header_rect(area: Rect, s: f32) -> Rect {
     let height = (HEADER_HEIGHT * s).min(area.height()).max(0.0);
-    Rect::from_min_max(
-        area.min,
-        Pos2::new(area.right(), area.top() + height),
-    )
+    Rect::from_min_max(area.min, Pos2::new(area.right(), area.top() + height))
 }
 
 /// The rects of the compact `LEN` selector in the roll header: caption, up key, seven-segment well and down key.
@@ -97,11 +94,9 @@ pub fn step_length_choices(columns: usize) -> ([u8; 7], usize) {
         }
     }
     let bar = columns.min(usize::from(u8::MAX)) as u8;
-    if count == 0 || values[count - 1] != bar {
-        if count < values.len() {
-            values[count] = bar;
-            count += 1;
-        }
+    if (count == 0 || values[count - 1] != bar) && count < values.len() {
+        values[count] = bar;
+        count += 1;
     }
     (values, count)
 }
@@ -403,12 +398,7 @@ pub struct StepEntry {
 }
 
 /// Add a pressed note to the pending roll chord, or re-arm it if it is already present.
-pub fn step_press(
-    panel: &mut PanelState,
-    source: StepSource,
-    midi: u8,
-    velocity: Option<u8>,
-) {
+pub fn step_press(panel: &mut PanelState, source: StepSource, midi: u8, velocity: Option<u8>) {
     if panel.roll_entry.is_none() {
         let at = panel.selected;
         panel.roll_entry = Some(StepEntry {
@@ -498,10 +488,7 @@ pub fn place_step_chord(
                     pitch,
                     octave,
                     pending.velocity.unwrap_or(old.velocity),
-                    pending
-                        .velocity
-                        .map(is_accent)
-                        .unwrap_or(old.accent),
+                    pending.velocity.map(is_accent).unwrap_or(old.accent),
                     at as u8,
                     old.length,
                 );
@@ -723,9 +710,7 @@ fn draw_length_header(
     let help = state.help();
     let shown = length_value_text(state.roll_step_length);
     for response in [&up, &down, &display_response, &caption_response] {
-        tips::hover_value(response, help, tips::Control::RollLength, || {
-            shown.clone()
-        });
+        tips::hover_value(response, help, tips::Control::RollLength, || shown.clone());
     }
     if up.clicked() || down.clicked() {
         let delta = if up.clicked() { 1 } else { -1 };
@@ -733,7 +718,8 @@ fn draw_length_header(
         state.roll_step_length = choices[next];
     }
     if up.hovered() || down.hovered() {
-        ui.ctx().set_cursor_icon(eframe::egui::CursorIcon::PointingHand);
+        ui.ctx()
+            .set_cursor_icon(eframe::egui::CursorIcon::PointingHand);
     }
     let painter = ui.painter();
     painter.rect_filled(header, 0.0, p.well);
@@ -1467,8 +1453,7 @@ mod tests {
                 velocity: Some(30),
             },
         ];
-        let last = place_step_chord(&mut panel, &shared, 2, &notes, 4)
-            .expect("the chord lands");
+        let last = place_step_chord(&mut panel, &shared, 2, &notes, 4).expect("the chord lands");
         let after = shared.pattern();
         let first = after.notes[0].unwrap();
         assert_eq!(
@@ -1490,7 +1475,13 @@ mod tests {
         );
         let added = after.notes[3].unwrap();
         assert_eq!(
-            (added.start, added.length, added.midi(), added.velocity, added.accent),
+            (
+                added.start,
+                added.length,
+                added.midi(),
+                added.velocity,
+                added.accent
+            ),
             (2, 4, 48, 30, false),
             "a new note takes the selected length and MIDI shaping"
         );
@@ -1539,7 +1530,11 @@ mod tests {
         let after = shared.pattern();
         assert!(!std::sync::Arc::ptr_eq(&before_arc, &after));
         assert_eq!(after.note_count(), 3);
-        assert_eq!(panel.roll_undo, vec![before], "one undo entry for the chord");
+        assert_eq!(
+            panel.roll_undo,
+            vec![before],
+            "one undo entry for the chord"
+        );
         assert_eq!(panel.roll_selected, Some(last));
         assert!(panel.dirty);
     }
@@ -1560,10 +1555,7 @@ mod tests {
         }];
 
         assert_eq!(place_step_chord(&mut panel, &shared, 5, &notes, 1), None);
-        assert_eq!(
-            shared.pattern().note_count(),
-            acid_core::pattern::MAX_NOTES
-        );
+        assert_eq!(shared.pattern().note_count(), acid_core::pattern::MAX_NOTES);
         assert!(panel.notice.is_some(), "a full table says so");
     }
 
@@ -1586,12 +1578,7 @@ mod tests {
         assert_eq!(entry.notes.len(), 2);
         assert_eq!(entry.notes[0].note.velocity, Some(100));
 
-        step_press(
-            &mut panel,
-            StepSource::Key(Key::A),
-            45,
-            None,
-        );
+        step_press(&mut panel, StepSource::Key(Key::A), 45, None);
         step_release(&mut panel, StepSource::Midi(36));
         let entry = panel.roll_entry.as_ref().unwrap();
         assert!(!entry.notes[0].held);

@@ -845,8 +845,8 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
             && current.grid != state.pattern.grid
             && current.steps == state.pattern.steps
             && current.notes == state.pattern.notes;
-        let pattern_replaced = !std::sync::Arc::ptr_eq(&state.pattern, &current)
-            && !grid_only_change;
+        let pattern_replaced =
+            !std::sync::Arc::ptr_eq(&state.pattern, &current) && !grid_only_change;
         if pattern_replaced
             || !kind.has_roll()
             || !roll_open
@@ -883,7 +883,10 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
                         crate::trace::note("place midi", || {
                             format!(
                                 "note {} velocity {} -> roll step {} (t={:.3})",
-                                waiting.note, waiting.velocity, state.selected + 1, 0.0
+                                waiting.note,
+                                waiting.velocity,
+                                state.selected + 1,
+                                0.0
                             )
                         });
                         roll::step_press(

@@ -637,7 +637,11 @@ fn step_entry_writes_a_note_only_while_the_roll_is_open_and_walks() {
         &shared,
         vec![key_press(Key::A, Modifiers::default())],
     );
-    assert_eq!(shared.pattern().note_count(), 2, "the key waits for release");
+    assert_eq!(
+        shared.pattern().note_count(),
+        2,
+        "the key waits for release"
+    );
     assert_eq!(panel.selected, 4);
     run_on(
         &ctx,
@@ -1464,7 +1468,15 @@ fn a_midi_chord_waits_for_the_last_release_and_lands_on_one_step() {
     assert_eq!(pattern.note_count(), 3);
     let notes: Vec<_> = pattern
         .notes()
-        .map(|note| (note.start, note.midi(), note.velocity, note.accent, note.length))
+        .map(|note| {
+            (
+                note.start,
+                note.midi(),
+                note.velocity,
+                note.accent,
+                note.length,
+            )
+        })
         .collect();
     assert_eq!(
         notes,
@@ -1495,33 +1507,13 @@ fn a_computer_key_chord_waits_for_the_last_release_and_walks_once() {
     let plain = Modifiers::default();
     let octave = shared.octave.load(std::sync::atomic::Ordering::Relaxed);
 
-    run_on(
-        &ctx,
-        &mut panel,
-        &shared,
-        vec![key_press(Key::A, plain)],
-    );
-    run_on(
-        &ctx,
-        &mut panel,
-        &shared,
-        vec![key_press(Key::D, plain)],
-    );
+    run_on(&ctx, &mut panel, &shared, vec![key_press(Key::A, plain)]);
+    run_on(&ctx, &mut panel, &shared, vec![key_press(Key::D, plain)]);
     assert_eq!(shared.pattern().note_count(), 0);
-    run_on(
-        &ctx,
-        &mut panel,
-        &shared,
-        vec![key_release(Key::A, plain)],
-    );
+    run_on(&ctx, &mut panel, &shared, vec![key_release(Key::A, plain)]);
     assert_eq!(shared.pattern().note_count(), 0);
     assert_eq!(panel.selected, 1);
-    run_on(
-        &ctx,
-        &mut panel,
-        &shared,
-        vec![key_release(Key::D, plain)],
-    );
+    run_on(&ctx, &mut panel, &shared, vec![key_release(Key::D, plain)]);
     let notes: Vec<_> = shared
         .pattern()
         .notes()
@@ -1567,31 +1559,11 @@ fn a_computer_key_chord_waits_for_the_last_release_and_walks_once() {
         shift: true,
         ..Modifiers::default()
     };
-    run_on(
-        &ctx,
-        &mut panel,
-        &shared,
-        vec![key_press(Key::D, shift)],
-    );
-    run_on(
-        &ctx,
-        &mut panel,
-        &shared,
-        vec![key_press(Key::A, shift)],
-    );
-    run_on(
-        &ctx,
-        &mut panel,
-        &shared,
-        vec![key_release(Key::D, plain)],
-    );
+    run_on(&ctx, &mut panel, &shared, vec![key_press(Key::D, shift)]);
+    run_on(&ctx, &mut panel, &shared, vec![key_press(Key::A, shift)]);
+    run_on(&ctx, &mut panel, &shared, vec![key_release(Key::D, plain)]);
     assert_eq!(shared.pattern().note_count(), 0);
-    run_on(
-        &ctx,
-        &mut panel,
-        &shared,
-        vec![key_release(Key::A, plain)],
-    );
+    run_on(&ctx, &mut panel, &shared, vec![key_release(Key::A, plain)]);
     assert_eq!(shared.pattern().note_count(), 2);
     assert!(
         shared
@@ -1650,8 +1622,12 @@ fn a_cancelled_card_roll_or_device_change_writes_no_partial_chord() {
             &shared,
             vec![key_press(Key::A, plain), key_press(Key::D, plain)],
         );
-        let roll_at = switches::cell(DeviceKind::PolySampler, layout(screen()).switches, Switch::Roll)
-            .center();
+        let roll_at = switches::cell(
+            DeviceKind::PolySampler,
+            layout(screen()).switches,
+            Switch::Roll,
+        )
+        .center();
         click(&ctx, &mut panel, &shared, roll_at);
         assert!(!panel.roll);
         run_on(
@@ -1797,9 +1773,11 @@ fn the_len_selector_cycles_the_length_and_new_chord_notes_use_it() {
         .copied()
         .collect();
     assert_eq!(computer.len(), 2, "the computer chord landed");
-    assert!(computer.iter().all(|note| {
-        note.length == 4 && note.velocity == DEFAULT_VELOCITY && !note.accent
-    }));
+    assert!(
+        computer
+            .iter()
+            .all(|note| { note.length == 4 && note.velocity == DEFAULT_VELOCITY && !note.accent })
+    );
 
     click(&ctx, &mut panel, &shared, len.up.center());
     click(&ctx, &mut panel, &shared, len.up.center());

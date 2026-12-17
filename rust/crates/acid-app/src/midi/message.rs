@@ -435,14 +435,8 @@ mod tests {
             },
             &s
         ));
-        assert_eq!(
-            s.waiting.pop().map(|w| (w.note, w.on)),
-            Some((50, true))
-        );
-        assert_eq!(
-            s.waiting.pop().map(|w| (w.note, w.on)),
-            Some((50, false))
-        );
+        assert_eq!(s.waiting.pop().map(|w| (w.note, w.on)), Some((50, true)));
+        assert_eq!(s.waiting.pop().map(|w| (w.note, w.on)), Some((50, false)));
     }
 
     #[test]

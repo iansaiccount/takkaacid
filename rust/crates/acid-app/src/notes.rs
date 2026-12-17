@@ -220,11 +220,7 @@ mod tests {
                 for on in [true, false] {
                     assert_eq!(
                         unpack(pack(note, velocity, on)),
-                        WaitingNote {
-                            note,
-                            velocity,
-                            on
-                        }
+                        WaitingNote { note, velocity, on }
                     );
                 }
             }

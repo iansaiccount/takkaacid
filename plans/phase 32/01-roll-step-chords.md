@@ -221,4 +221,7 @@ existing length-1 behaviour and use the same chord writer with a one-note slice 
     legible. Retook `poly-roll.png` on a fresh `Xvfb :104` (`getdisplaygeometry` `2000 1400`, `getwindowgeometry`
     `1960x1340`) with `TAKKA_ACID_DATA_DIR=/tmp/takka-guide-32` and the documented click/drag path; pointer parked at
     1990,1390, uncropped `import -window`. `./docs/guide/check.sh` passes; the app and Xvfb were killed and verified gone.
-- [ ] Task 6: gates green.
+- [x] Task 6: gates green.
+  - `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` (all green),
+    and `./docs/guide/check.sh` pass. `cargo fmt` reflowed the new code and clippy's `collapsible_if` was fixed in
+    `step_length_choices`; no behaviour changed in this task.
