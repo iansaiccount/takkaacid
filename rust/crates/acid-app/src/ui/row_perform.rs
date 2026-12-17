@@ -9,9 +9,7 @@ use crate::midi;
 use crate::state::SharedState;
 
 use super::controls::{Key, learn_pick, switch_key};
-use super::{
-    PanelState, knob, layout, learn, panel, perform, randomise, scale, theme, tips, transport,
-};
+use super::{PanelState, knob, layout, learn, panel, perform, scale, theme, tips, transport};
 /// Draw the performance row into its cells.
 pub(super) fn draw(
     state: &mut PanelState,
@@ -122,18 +120,7 @@ pub(super) fn draw(
         p,
     ) && !learning
     {
-        match super::clear::click(state.clear_armed_at, now) {
-            super::clear::Click::Armed => state.clear_armed_at = Some(now),
-            super::clear::Click::Cleared => {
-                super::clear::disarm(state);
-                // CLEAR empties the bar without leaving it: a key a player meets in the first minute must not
-                // silently turn thirty-two keys into sixteen.
-                let empty = Arc::new(acid_core::pattern::Pattern::empty_in(shared.pattern().grid));
-                shared.set_pattern(Arc::clone(&empty));
-                state.pattern = empty;
-                state.dirty = true;
-            }
-        }
+        super::actions::clear(state, shared, now);
     }
 
     // SHUFFLE is a knob, not a key: it is the `swing` value the clock has always used, and a learned controller
@@ -229,22 +216,7 @@ pub(super) fn draw(
         p,
     ) && !learning
     {
-        // Seeded from the clock: a randomiser that repeats is a bug, and the seed is there for the tests.
-        let seed = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|elapsed| elapsed.as_nanos() as u64)
-            .unwrap_or(1);
-        let rolled = if state.showing_kind().has_roll() {
-            randomise::randomised_chords(*state.pattern, seed, state.density, state.scale)
-        } else {
-            randomise::randomised(*state.pattern, seed, state.density, state.scale)
-        };
-        state.pattern = Arc::new(rolled);
-        shared.set_pattern(Arc::clone(&state.pattern));
-        state.dirty = true;
-        // A roll changes the pattern, so an armed CLEAR is stale: the second click would empty the line that just landed
-        // rather than the one the player armed it against.
-        super::clear::disarm(state);
+        super::actions::randomise(state, shared);
     }
 }
 

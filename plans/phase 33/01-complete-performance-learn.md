@@ -513,3 +513,14 @@ otherwise act).
   Added `tests/mapping_card_live.rs` (status/binding list, MAPPINGS entry, scrolling/delete action,
   channel/port re-learn rules, change-target/pick/reopen, Escape rules, delete/help/save/dirty) and added
   the card to `tests/modal_live.rs`. Targeted tests green.
+- **Task 6 done (Shift shortcuts and reveal).** Added `ui/actions.rs` as the one writer for CLEAR,
+  RANDOM, GRID, REVERSE, STEP, ROLL, MIX, BANKS, SAVE and the LEARN toggle, called by both the face
+  handlers and `dispatch`. Extended `shortcuts::Shortcut`/`shortcut_for` with `Shift+C/R/I/V/L/B/P/O/M`
+  and `Ctrl+S`, plus the `SHIFT_SHORTCUTS` table that also supplies the Shift-held mnemonic letters.
+  `switch_key` and `transport_button_shifted` underline those letters in the accent ink while Shift is
+  held, and release returns the ordinary legend. Face/navigation shortcuts are refused behind cards or
+  during a learn, while LEARN/Shift+L and global shortcuts keep their rules. Added `tests/shortcuts_live.rs`
+  and unit tests for chord uniqueness, note/octave disjointness, actions, guards and the Shift-held reveal
+  (including `CLEAR?`), and updated the tip shortcut lines. Ruling: removed a duplicate `TRANS +`
+  interaction block found while editing `row_transport` so one button has one action path. Targeted tests
+  green.

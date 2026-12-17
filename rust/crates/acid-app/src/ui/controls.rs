@@ -4,7 +4,7 @@ use eframe::egui;
 
 use crate::midi::performance::{PerformanceState, PerformanceTarget};
 
-use super::{PanelState, learn, theme, tips, transport};
+use super::{PanelState, learn, shortcuts, theme, tips, transport};
 
 /// A click on a control that can be taught, while the learn session is active (choosing or listening): clicking another
 /// learnable control switches the pending target. Guarded on the session rather than on the click alone: outside a learn
@@ -47,7 +47,14 @@ pub(super) fn switch_key(
     key: Key<'_>,
     p: &theme::Palette,
 ) -> bool {
-    let response = transport::transport_button(ui, key.id, key.rect, key.label, key.lit, p, None);
+    let shift = ui.input(|input| input.modifiers.shift);
+    let mnemonic = if shift {
+        shortcuts::shift_mnemonic(key.control).filter(|letter| key.label.contains(*letter))
+    } else {
+        None
+    };
+    let response =
+        transport::transport_button_shifted(ui, key.id, key.rect, key.label, key.lit, p, mnemonic);
     let clicked = response.clicked();
     tips::hover(&response, state.help(), key.control);
     clicked

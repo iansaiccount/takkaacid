@@ -1,5 +1,6 @@
 // The palette and layout constants are the panel's vocabulary: they are introduced here and consumed
 // from Phase 06 onwards, so the dead-code lint is waived for the module rather than per constant.
+pub mod actions;
 pub mod banks;
 pub mod clear;
 pub mod controls;
@@ -1257,7 +1258,7 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
             p,
         ) && !learning
         {
-            state.save_requested = true;
+            actions::save(state);
         }
     }
     {
@@ -1277,7 +1278,7 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
             p,
         ) && !learning
         {
-            open_banks(state);
+            actions::banks(state);
         }
     }
     {
@@ -1305,7 +1306,7 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
                     midi::performance::PerformanceTarget::StepMode,
                 );
             } else {
-                state.step_mode = !state.step_mode;
+                actions::step(state);
             }
         }
     }
@@ -1334,12 +1335,7 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
                     midi::performance::PerformanceTarget::RollFace,
                 );
             } else {
-                let opening = !state.roll;
-                state.roll = opening;
-                if opening {
-                    state.mixer = false;
-                }
-                state.end_roll_session();
+                actions::roll(state);
             }
         }
     }
@@ -1370,12 +1366,7 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
                     midi::performance::PerformanceTarget::MixFace,
                 );
             } else {
-                let opening = !state.mixer;
-                state.mixer = opening;
-                if opening {
-                    state.roll = false;
-                    state.end_roll_session();
-                }
+                actions::mix(state);
             }
         }
     }

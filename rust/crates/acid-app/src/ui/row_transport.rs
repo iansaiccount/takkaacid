@@ -7,7 +7,7 @@ use acid_core::pattern::Grid;
 use crate::state::SharedState;
 
 use super::controls::{Key, switch_key};
-use super::{PanelState, layout, learn, panel, theme, tips, transport};
+use super::{PanelState, actions, layout, learn, panel, theme, tips, transport};
 use crate::midi;
 
 /// Draw the transport row into its cells.
@@ -57,7 +57,7 @@ pub(super) fn draw(
         } else {
             // Not `dirty`: the direction lives in `SharedState` and no save file has a field for it. The transpose keys
             // beside it do not dirty for the same reason, and one of them dirtying is a file written for nothing.
-            state.transport_request = Some(transport::Request::Reverse(!reversed));
+            actions::reverse(state, shared);
         }
     }
     // The transpose pair: this device, a semitone at a time, as performance and never as the patch. The readout and both keys'
@@ -106,20 +106,6 @@ pub(super) fn draw(
             state.transport_request = Some(transport::Request::Transpose(1));
         }
     }
-    if switch_key(
-        ui,
-        state,
-        Key {
-            id: "transpose-up",
-            rect: transpose_up,
-            label: "TRANS +",
-            lit: shared.transpose() > 0,
-            control: tips::Control::TransposeUp,
-        },
-        p,
-    ) {
-        state.transport_request = Some(transport::Request::Transpose(1));
-    }
 
     // The transpose reads out between the two keys that move it, in a well of its own: the value and the keys that change
     // it are one cluster, the way the tempo's `-` and `+` stack beside its number in the top band. The well scales off its
@@ -166,31 +152,7 @@ pub(super) fn draw(
         p,
     ) && !learning
     {
-        // What the press costs is counted on the pattern that is going, before it goes: the shorter bar rests the steps
-        // it cannot hold, and the status line says how many of them had sound.
-        let before = shared.pattern();
-        let next = before.grid.next();
-        let note_face = state.showing_kind().has_roll();
-        let held = if note_face {
-            before.held_notes_beyond(next)
-        } else {
-            before.held_steps_beyond(next)
-        };
-        shared.set_grid(next);
-        state.pattern = shared.pattern();
-        // A grid change made while the roll is open is part of that roll session's edits.
-        if state.roll && note_face {
-            super::roll::remember_edit(state, *before, shared);
-        }
-        // The border is clamped into the bar that just arrived: a press that narrows thirty-two steps to twelve with the
-        // border on step 21 would leave no key outlined at all, and the keyboard's next write would land somewhere the
-        // face is not pointing at.
-        state.selected = state.selected.min(state.pattern.len() - 1);
-        // A pending `CLEAR` was armed against the pattern as it was, and this press may have rested steps inside it.
-        super::clear::disarm(state);
-        state.dirty = true;
-        let notice = transport::grid_notice(before.len(), state.pattern.len(), held);
-        state.notify(notice);
+        actions::grid(state, shared);
     }
     {
         let well = grid_well;
@@ -234,14 +196,6 @@ pub(super) fn draw(
         },
         p,
     ) {
-        if state.mapping_card.change.is_some() {
-            super::mapping_card::cancel_change(state);
-        } else {
-            state.learn = match state.learn {
-                learn::Step::Idle => learn::Step::Choosing,
-                learn::Step::Choosing | learn::Step::Listening(_) => learn::Step::Idle,
-            };
-            learn::cancel(&state.performance);
-        }
+        actions::learn_toggle(state);
     }
 }

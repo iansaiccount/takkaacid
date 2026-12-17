@@ -87,12 +87,12 @@ catalogue! {
     EnvMod => Tip { title: "ENV MOD", what: "How far the envelope sweeps the cut-off on every note.", shortcut: None },
     Decay => Tip { title: "DECAY", what: "How long the filter takes to close after the attack.", shortcut: None },
     Accent => Tip { title: "ACCENT", what: "How much an accented step pushes: louder, with a filter kick at the attack.", shortcut: None },
-    Clear => Tip { title: "CLEAR", what: "Empties the pattern on screen. Takes two clicks, because there is no undo.", shortcut: None },
-    Save => Tip { title: "SAVE", what: "Writes the session now: patterns, knobs and the MIDI rig.", shortcut: None },
-    Banks => Tip { title: "BANKS", what: "Browse, load, save, copy, import, export or delete a bank. A bank is one device's patterns and knobs.", shortcut: None },
-    Step => Tip { title: "STEP", what: "Key down writes the selected step, key up walks to the next one.", shortcut: None },
-    Roll => Tip { title: "ROLL", what: "Opens the piano roll: click an empty cell to add a note, drag a note to move it, drag its right edge to resize it, double-click to delete it, Shift+click to accent it, and the wheel scrolls the pitches.", shortcut: None },
-    Mix => Tip { title: "MIX", what: "Swaps the knobs, the performance row and the step keys for the console: four strips and a master.", shortcut: None },
+    Clear => Tip { title: "CLEAR", what: "Empties the pattern on screen. Takes two clicks, because there is no undo.", shortcut: Some("shift+C: empty the pattern (twice)") },
+    Save => Tip { title: "SAVE", what: "Writes the session now: patterns, knobs and the MIDI rig.", shortcut: Some("Ctrl+S: write the session now") },
+    Banks => Tip { title: "BANKS", what: "Browse, load, save, copy, import, export or delete a bank. A bank is one device's patterns and knobs.", shortcut: Some("shift+B: open the bank browser") },
+    Step => Tip { title: "STEP", what: "Key down writes the selected step, key up walks to the next one.", shortcut: Some("shift+P: toggle step mode") },
+    Roll => Tip { title: "ROLL", what: "Opens the piano roll: click an empty cell to add a note, drag a note to move it, drag its right edge to resize it, double-click to delete it, Shift+click to accent it, and the wheel scrolls the pitches.", shortcut: Some("shift+O: toggle the piano roll") },
+    Mix => Tip { title: "MIX", what: "Swaps the knobs, the performance row and the step keys for the console: four strips and a master.", shortcut: Some("shift+M or Tab: toggle the mixer") },
     Volume => Tip { title: "VOLUME", what: "The machine's own output level, before the strip fader and the master ceiling. Drag or wheel to set it.", shortcut: None },
     MixFader => Tip { title: "MIX FADER", what: "The machine's own VOLUME, seen from the console: drag up for louder, down for quieter.", shortcut: None },
     MixMute => Tip { title: "MIX MUTE", what: "Silences this strip. A muted strip stops feeding its slots; the tail already in the room keeps ringing.", shortcut: None },
@@ -126,7 +126,7 @@ catalogue! {
     Stop => Tip { title: "STOP", what: "Stops the transport and returns to the first step.", shortcut: None },
     TempoDown => Tip { title: "TEMPO -", what: "One BPM slower.", shortcut: Some("shift+down arrow: one BPM slower") },
     TempoUp => Tip { title: "TEMPO +", what: "One BPM faster.", shortcut: Some("shift+up arrow: one BPM faster") },
-    Learn => Tip { title: "LEARN", what: "Teaches a control to follow a controller: click LEARN, then a face or mixer control or a PERFORMANCE action row, then move a fader, turn a knob or press a button or pad. Click the row again or press Escape to cancel.", shortcut: None },
+    Learn => Tip { title: "LEARN", what: "Teaches a control to follow a controller: click LEARN, then a face or mixer control or a PERFORMANCE action row, then move a fader, turn a knob or press a button or pad. Click the row again or press Escape to cancel.", shortcut: Some("shift+L: toggle the learn session") },
     PerformanceNoteFocus => Tip { title: "NOTE FOCUS", what: "When on, notes from a port matching the active map play only the focused machine; when off, notes follow each device's own ports and channel.", shortcut: None },
     PerformanceRow => Tip { title: "PERFORMANCE ACTION", what: "An action with no face key. Click it to arm LEARN, then press or move a controller; click it again or press Escape to cancel.", shortcut: None },
     PerformanceTemplate => Tip { title: "CONTROLLER TEMPLATE", what: "Click to apply this shipped controller layout to the rack's performance map. It replaces the current map and marks the session unsaved.", shortcut: None },
@@ -136,7 +136,7 @@ catalogue! {
     OctaveDown => Tip { title: "OCT -", what: "Moves the whole pattern an octave down. Notes below the range play as rests.", shortcut: None },
     OctaveUp => Tip { title: "OCT +", what: "Moves the whole pattern an octave up. Notes above the range play as rests.", shortcut: None },
     Shuffle => Tip { title: "SHUFFLE", what: "Pushes every second step late as the knob comes up. LEARN can give it a controller.", shortcut: None },
-    Randomise => Tip { title: "RANDOM", what: "Rerolls the pattern: a line on the 303 and sampler, a chord progression on a PolySampler or FM machine. Accents and slides stay.", shortcut: None },
+    Randomise => Tip { title: "RANDOM", what: "Rerolls the pattern: a line on the 303 and sampler, a chord progression on a PolySampler or FM machine. Accents and slides stay.", shortcut: Some("shift+R: reroll the pattern") },
     Density => Tip { title: "DENSITY", what: "How full RANDOM makes a pattern: sparse at the left, dense at the right. On a roll face it chooses between two, four or eight chords across the bar.", shortcut: None },
     Scale => Tip { title: "SCALE", what: "Which notes RANDOM may use, rooted on C. Turning it never changes the pattern in front of you.", shortcut: None },
     /// The BPM readout.
@@ -167,9 +167,9 @@ catalogue! {
     /// The deck's PANIC key: the danger key that cuts all sound now.
     Panic => Tip { title: "PANIC", what: "Stops every machine and cuts all sound immediately, including held notes and effect tails. The transport goes to STOP and Play starts a clean bar.", shortcut: None },
     /// The row's REVERSE key: this device's line, backwards, from the next bar.
-    Reverse => Tip { title: "REVERSE", what: "Runs this device's line backwards. It takes effect at the next bar, so the bar keeps its own time.", shortcut: None },
+    Reverse => Tip { title: "REVERSE", what: "Runs this device's line backwards. It takes effect at the next bar, so the bar keeps its own time.", shortcut: Some("shift+V: reverse this device at the next bar") },
     /// The row's GRID key: cycles this pattern's grid, and the well beside it shows which one the pattern is on.
-    Grid => Tip { title: "GRID", what: "Sets this pattern's grid: sixteenths, thirty-seconds or eighth-note triplets.", shortcut: None },
+    Grid => Tip { title: "GRID", what: "Sets this pattern's grid: sixteenths, thirty-seconds or eighth-note triplets.", shortcut: Some("shift+I: cycle this pattern's grid") },
     /// The row's TRANS -: this device down a semitone, as a performance control.
     TransposeDown => Tip { title: "TRANS -", what: "Moves this device down a semitone. A performance control: the TUNING knobs are untouched, the other devices stay put, and nothing is saved.", shortcut: None },
     /// The row's TRANS +: this device up a semitone.

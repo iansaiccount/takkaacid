@@ -1,0 +1,138 @@
+//! The panel's shared face actions: one writer for a button click and its keyboard shortcut.
+//!
+//! A button and a chord must do the same thing for the same reason — clear still arms on the first press and clears on the
+//! second inside its window, RANDOM seeds from the clock, grid changes disarm CLEAR and refresh the mirror, and roll/mix
+//! toggles close the other face and end the roll session. Each action lives here once so the draw code and `dispatch`
+//! cannot drift apart.
+
+use std::sync::Arc;
+use std::time::Instant;
+
+use acid_core::pattern::Pattern;
+
+use crate::state::SharedState;
+
+use super::{PanelState, clear, learn, mapping_card, randomise, transport};
+
+/// One CLEAR press: arm on the first press, empty the pattern on the second inside the window.
+pub fn clear(state: &mut PanelState, shared: &SharedState, now: Instant) {
+    match clear::click(state.clear_armed_at, now) {
+        clear::Click::Armed => state.clear_armed_at = Some(now),
+        clear::Click::Cleared => {
+            clear::disarm(state);
+            // CLEAR empties the bar without leaving it: a key a player meets in the first minute must not
+            // silently turn thirty-two keys into sixteen.
+            let empty = Arc::new(Pattern::empty_in(shared.pattern().grid));
+            shared.set_pattern(Arc::clone(&empty));
+            state.pattern = empty;
+            state.dirty = true;
+        }
+    }
+}
+
+/// RANDOM: roll a fresh pattern from the clock's seed, then disarm a pending CLEAR.
+pub fn randomise(state: &mut PanelState, shared: &SharedState) {
+    // Seeded from the clock: a randomiser that repeats is a bug, and the seed is there for the tests.
+    let seed = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_nanos() as u64)
+        .unwrap_or(1);
+    let rolled = if state.showing_kind().has_roll() {
+        randomise::randomised_chords(*state.pattern, seed, state.density, state.scale)
+    } else {
+        randomise::randomised(*state.pattern, seed, state.density, state.scale)
+    };
+    state.pattern = Arc::new(rolled);
+    shared.set_pattern(Arc::clone(&state.pattern));
+    state.dirty = true;
+    // A roll changes the pattern, so an armed CLEAR is stale: the second click would empty the line that just landed
+    // rather than the one the player armed it against.
+    clear::disarm(state);
+}
+
+/// GRID: cycle the displayed pattern's grid, count what the shorter bar drops, and keep the mirror and roll history in step.
+pub fn grid(state: &mut PanelState, shared: &SharedState) {
+    // What the press costs is counted on the pattern that is going, before it goes: the shorter bar rests the steps
+    // it cannot hold, and the status line says how many of them had sound.
+    let before = shared.pattern();
+    let next = before.grid.next();
+    let note_face = state.showing_kind().has_roll();
+    let held = if note_face {
+        before.held_notes_beyond(next)
+    } else {
+        before.held_steps_beyond(next)
+    };
+    shared.set_grid(next);
+    state.pattern = shared.pattern();
+    // A grid change made while the roll is open is part of that roll session's edits.
+    if state.roll && note_face {
+        super::roll::remember_edit(state, *before, shared);
+    }
+    // The border is clamped into the bar that just arrived: a press that narrows thirty-two steps to twelve with the
+    // border on step 21 would leave no key outlined at all, and the keyboard's next write would land somewhere the
+    // face is not pointing at.
+    state.selected = state.selected.min(state.pattern.len() - 1);
+    // A pending `CLEAR` was armed against the pattern as it was, and this press may have rested steps inside it.
+    clear::disarm(state);
+    state.dirty = true;
+    let notice = transport::grid_notice(before.len(), state.pattern.len(), held);
+    state.notify(notice);
+}
+
+/// REVERSE: ask the rack to run the displayed device backwards from the next bar.
+pub fn reverse(state: &mut PanelState, shared: &SharedState) {
+    // Not `dirty`: the direction lives in `SharedState` and no save file has a field for it. The transpose keys
+    // beside it do not dirty for the same reason, and one of them dirtying is a file written for nothing.
+    state.transport_request = Some(transport::Request::Reverse(!shared.is_reversed()));
+}
+
+/// STEP: flip the step-mode switch.
+pub fn step(state: &mut PanelState) {
+    state.step_mode = !state.step_mode;
+}
+
+/// ROLL: toggle the roll face on a machine that has one, closing MIX and ending the roll session.
+pub fn roll(state: &mut PanelState) {
+    if !state.showing_kind().has_roll() {
+        return;
+    }
+    let opening = !state.roll;
+    state.roll = opening;
+    if opening {
+        state.mixer = false;
+    }
+    state.end_roll_session();
+}
+
+/// MIX: toggle the console, closing ROLL and ending its session when the console opens.
+pub fn mix(state: &mut PanelState) {
+    let opening = !state.mixer;
+    state.mixer = opening;
+    if opening {
+        state.roll = false;
+        state.end_roll_session();
+    }
+}
+
+/// BANKS: toggle the bank browser, reading the libraries on the rising edge.
+pub fn banks(state: &mut PanelState) {
+    super::open_banks(state);
+}
+
+/// SAVE: ask `main` to write the session now.
+pub fn save(state: &mut PanelState) {
+    state.save_requested = true;
+}
+
+/// LEARN: toggle the sticky learn session off and on, cancelling a pending card target pick first.
+pub fn learn_toggle(state: &mut PanelState) {
+    if state.mapping_card.change.is_some() {
+        mapping_card::cancel_change(state);
+        return;
+    }
+    state.learn = match state.learn {
+        learn::Step::Idle => learn::Step::Choosing,
+        learn::Step::Choosing | learn::Step::Listening(_) => learn::Step::Idle,
+    };
+    learn::cancel(&state.performance);
+}

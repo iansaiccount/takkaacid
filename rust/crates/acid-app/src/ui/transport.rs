@@ -173,6 +173,7 @@ pub fn transport_button(
         lit,
         p,
         mnemonic,
+        None,
     )
 }
 
@@ -190,7 +191,44 @@ pub fn transport_button_fitted(
     mnemonic: Option<char>,
 ) -> Response {
     let font = key_caption_font(ui.painter(), rect, label, key_font(rect));
-    transport_button_at_font(ui, id, rect, KeyCaption { label, font }, lit, p, mnemonic)
+    transport_button_at_font(
+        ui,
+        id,
+        rect,
+        KeyCaption { label, font },
+        lit,
+        p,
+        mnemonic,
+        None,
+    )
+}
+
+/// A transport key whose caption carries the Shift-held mnemonic underline instead of a permanent key mark.
+///
+/// The canvas is the same as [`transport_button`]; the underline uses the face's accent (or the lit legend's ink where an
+/// accent would not read) so holding Shift reveals each Shift shortcut on its own button.
+pub fn transport_button_shifted(
+    ui: &mut egui::Ui,
+    id: &str,
+    rect: Rect,
+    label: &str,
+    lit: bool,
+    p: &theme::Palette,
+    shift_mnemonic: Option<char>,
+) -> Response {
+    transport_button_at_font(
+        ui,
+        id,
+        rect,
+        KeyCaption {
+            label,
+            font: key_font(rect),
+        },
+        lit,
+        p,
+        None,
+        shift_mnemonic,
+    )
 }
 
 /// A key's caption and the font it is drawn at, paired so the draw helper takes one argument rather than two.
@@ -207,6 +245,7 @@ fn transport_button_at_font(
     lit: bool,
     p: &theme::Palette,
     mnemonic: Option<char>,
+    shift_mnemonic: Option<char>,
 ) -> Response {
     let KeyCaption { label, font } = caption;
     let response = ui.interact(rect, ui.scope_id().with(id), egui::Sense::click());
@@ -218,9 +257,13 @@ fn transport_button_at_font(
     let painter = ui.painter();
     theme::key_face(painter, rect, scale, lit, p);
     // The letter that presses the key is underlined on it; a key with no key has only its caption.
-    match mnemonic {
-        Some(letter) => {
-            super::text::with_mnemonic(painter, rect, label, font, legend, letter, legend);
+    let mark = match shift_mnemonic {
+        Some(letter) => Some((letter, if lit { legend } else { p.led_accent })),
+        None => mnemonic.map(|letter| (letter, legend)),
+    };
+    match mark {
+        Some((letter, ink)) => {
+            super::text::with_mnemonic(painter, rect, label, font, legend, letter, ink);
         }
         None => {
             painter.text(
