@@ -185,7 +185,15 @@ existing length-1 behaviour and use the same chord writer with a one-note slice 
     ignores off events until Task 3 gives the roll chord state; the mono step editors keep placing on note-on. Existing
     MIDI test helpers now publish both the on and off events. `cargo test -p acid-app --lib` and the targeted step-entry
     live tests pass.
-- [ ] Task 2: pending chord and `place_step_chord`.
+- [x] Task 2: pending chord and `place_step_chord`.
+  - `roll::PendingNote`/`StepSource`/`StepEntryNote`/`StepEntry`, `step_press`/`step_release`/`cancel_step_entry`,
+    `commit_step_entry` and `place_step_chord` are in place, with `PanelState::roll_entry` and the default-1
+    `roll_step_length` (the writer needs the selected length; Task 4 owns its selector and helpers). `place_step_chord`
+    merges existing pitches, preserves their shape (MIDI replaces velocity/accent, key keeps both), clamps new-note length
+    to the bar end, consumes at most one publish and one undo entry, stops at note capacity with a notice, and updates
+    `roll_selected`/`last_pitch`/`last_octave`/dirty/CLEAR. Pure tests cover merging/shaping/bar-end clamping, one
+    publish/undo, capacity notice and pending capture/release; `place_step_note` delegates to the chord writer until
+    Task 4 removes the old callers. `cargo test -p acid-app --lib ui::roll::tests` passes.
 - [ ] Task 3: frame flow, commit-once walk and cancellation.
 - [ ] Task 4: `LEN` selector and roll header.
 - [ ] Task 5: guide, README and screenshot.

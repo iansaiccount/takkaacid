@@ -176,6 +176,10 @@ pub struct PanelState {
     pub roll_low: i32,
     /// The roll's selected note slot, or `None`. Validated against the live pattern every frame.
     pub roll_selected: Option<usize>,
+    /// The held roll step-entry chord waiting for its last release. Transient, never saved.
+    pub roll_entry: Option<roll::StepEntry>,
+    /// How many grid cells the next step-entered roll note lasts. An editing preference, never saved.
+    pub roll_step_length: u8,
     /// The note drag in progress in the roll, if any.
     pub roll_drag: Option<roll::Drag>,
     /// The gutter pitch currently held for audition in the roll, if any.
@@ -370,6 +374,8 @@ impl Default for PanelState {
             roll: false,
             roll_low: roll::DEFAULT_ROLL_LOW,
             roll_selected: None,
+            roll_entry: None,
+            roll_step_length: 1,
             roll_drag: None,
             roll_preview: None,
             roll_undo: Vec::new(),
