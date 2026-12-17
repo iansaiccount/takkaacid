@@ -21,14 +21,17 @@
 Add `rust/crates/acid-app/src/midi/performance.rs` as the one mapping module. It owns a `PerformanceState` shared by the
 MIDI thread, the panel and `main`; `BusState` carries an `Arc<PerformanceState>` alongside `GlobalMix`, and `Rack` owns it.
 
-- A `MidiInput` is `Cc(u8)` or `Note(u8)`. One binding is `{ input, target }`. A `PerformanceMap` is an ordered list of at
-  most `MAX_BINDINGS = 64` bindings, plus the active template name and optional port match. Lookups are a short linear scan
-  on the MIDI thread; no allocation or lock is taken there. `PerformanceState` publishes the map through `ArcSwap`; the UI
-  thread builds and stores a new map on learn/template/load.
-- A binding's input matches messages that pass the map's `port_match` (a substring of the port name, e.g. `Xboard25`; `None`
-  matches every open port) on any channel. New learn and templates keep targets unique and inputs unique; migration from a
-  v29 file may add explicit-device bindings that share an input, and the router applies every binding that matches so an
-  older rig keeps its old multi-device behaviour until it is re-taught.
+- A `MidiInput` is `Cc { channel: Option<u8>, cc: u8 }` or `Note { channel: Option<u8>, note: u8 }`; `channel` is
+  the wire channel `0..=15`, and `None` matches any channel. One binding is `{ input, target }`. A `PerformanceMap` is an
+  ordered list of at most `MAX_BINDINGS = 64` bindings, plus the active template name and optional port match. Lookups are
+  a short linear scan on the MIDI thread; no allocation or lock is taken there. `PerformanceState` publishes the map
+  through `ArcSwap`; the UI thread builds and stores a new map on learn/template/load.
+- A binding's input matches messages that pass the map's `port_match` (a substring of the port name, e.g. `Xboard25`;
+  `None` matches every open port) and whose channel matches the binding's `channel`. New learn records the arriving channel
+  as `Some(channel)` so a per-channel controller like the APC40's eight faders can bind the same CC on different channels;
+  a template for a single-channel controller sets `None` where its CCs do not repeat. New learn and templates keep targets
+  unique and inputs unique; migration from a v29 file may add explicit-device bindings that share an input, and the router
+  applies every binding that matches so an older rig keeps its old multi-device behaviour until it is re-taught.
 - Continuous targets keep the existing pickup rule in a fixed `Pickup` slice indexed by binding slot: no jump on load or
   when a fader is parked elsewhere. Waveform and Pattern are the two snapping targets as today. A map replacement resets
   every pickup.
@@ -134,6 +137,7 @@ file by adding one binding per reachable legacy slot:
   non-default/non-empty map;
 - `Tempo` becomes one rack `Tempo` binding; duplicate inputs from four identical default maps collapse to one binding;
 - `Waveform` keeps its snapping rule and `Pattern` keeps its zone mapping;
+- each migrated binding keeps a single-channel device filter's channel as `Some(channel)` and otherwise uses `None`;
 - the migrated map has `template = None`, `port_match = None`, `note_focus = false`.
 
 `SavedState::sanitize()` repairs the new map: unknown/duplicate targets drop, `MAX_BINDINGS` truncates, `EffectFocus`
@@ -143,7 +147,7 @@ map, and a v30 round trip.
 ## Files and interfaces
 
 - Create `rust/crates/acid-app/src/midi/performance.rs`:
-  - `MidiInput { Cc(u8), Note(u8) }`, `DeviceScope { Focused, Device(usize) }`, `EffectFocus` catalogue,
+  - `MidiInput { Cc { channel, cc }, Note { channel, note } }`, `DeviceScope { Focused, Device(usize) }`, `EffectFocus` catalogue,
     `PerformanceTarget` catalogue + `kind()`, `label()`, `takes_pickup()`;
   - `Binding`, `PerformanceMap`, `PerformanceState` (`map`, `install`, `bind`, `learn_start`, `cancel_learn`,
     `heard`, `focus_device`/`set_focus_device`, `effect_focus`/`set_effect_focus`, `note_focus`/`set_note_focus`,
@@ -177,6 +181,9 @@ map, and a v30 round trip.
     label and a kind; `EffectFocus::ALL` round-trips index/label; no duplicate labels among selectable targets.
   - `a_cc_moves_the_focused_machine_and_leaves_its_neighbour_alone`: two devices in a bus, focus device 1, CC bound to
     `Knob { device: Focused, knob: Cutoff }`; only device 1's cutoff moves; focus device 2 moves device 2.
+  - `channel_scoped_bindings_keep_two_faders_with_one_cc_apart`: two bindings on `CC 7` with channels `Some(0)` and
+    `Some(1)` move rack slot 0 and slot 1 volume respectively; a `None`-channel binding moves both only if both bindings
+    target it (the legacy duplicate-input case), and a message on channel 2 matches neither.
   - `a_dial_takes_pickup_and_a_map_replacement_resets_it`: parked fader sends no jump until it crosses the value; the
     same CC after `install` waits for pickup again.
   - `waveform_and_pattern_snap_and_track_controls_write_their_atomics`: waveform snaps to a face, pattern zone selects a
