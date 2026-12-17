@@ -9,6 +9,10 @@ binding, and occasional pattern-editing buttons have no keyboard shortcut.
 - [`01-complete-performance-learn`](01-complete-performance-learn.md) — the complete target catalogue,
   device-filter routing, sticky learn, mapping browser card, Shift shortcut catalogue and reveal,
   persistence migration, tests, files and numbered tasks.
+- [`02-multi-controller-templates`](02-multi-controller-templates.md) — multiple controller layers,
+  mapping re-learn in place, persistence v32 and controller setup guide.
+- [`03-mapping-sections-and-source`](03-mapping-sections-and-source.md) — mapping browser sections
+  dropdown, controller source column, source retention and persistence v33.
 
 **Non-goals for this phase:** manual numeric/text binding edits, fixed-voice drum targets, DAW host
 transport, patch/kit/effect-kind browser mapping, pattern-cell/piano-roll editing through MIDI learn,
