@@ -805,6 +805,7 @@ impl Rack {
             bindings.push(Binding {
                 input: row.input,
                 target,
+                source: Some(template.name.to_string()),
             });
         }
         let layer = PerformanceMap {

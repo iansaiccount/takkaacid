@@ -94,22 +94,35 @@ also cancels it. Shipped templates and the exact input tables are in
 
 The **`MAPPINGS`** row at the top of `PERFORMANCE` opens a full scrolling card listing every binding from every active
 controller layer, in layer then map order. Its header shows `MAP: <template(s) or CUSTOM>`, `PORT MATCH: <match(es) or ANY>`,
-`NOTE FOCUS ON/OFF` and `bindings n / 256`, and each row names the input (`CC 74 CH 1`, `NOTE 36 CH 2`, or `ANY` for a
-channel-less input) and the target with its scope resolved — `FOCUSED` for a target scoped to the selected machine, or
-`DEV n <name>` for an explicit device. Opening the card ends an active face learn session.
+`NOTE FOCUS ON/OFF` and `bindings n / 256` (the map's total). Opening the card ends an active face learn session.
 
 ![The mapping browser](img/mapping-card.png)
+
+The **section dropdown** in the title row works like the FM patch card's bank selector. Click it to choose `ALL MAPPINGS`,
+`DEVICE MAPPINGS`, `PATTERN MAPPINGS`, `MIXER MAPPINGS` or `TRANSPORT MAPPINGS`. Choosing a section filters the rows and
+resets the scroll to the top; a click outside the menu closes the menu, not the card. Device holds the machine's tone,
+drum, `ZONE`, `ALGO` and LFO controls; Pattern holds `PATTERN`, pattern slots/next/prev, `OCT`, `TRANS`, `REVERSE`, `STEP`
+and `SWING`; Mixer holds faders, pan, sends, pre/post, mute, master and effects; Transport holds play/pause/stop/panic,
+tempo, focus/selection, `NOTE FOCUS` and the `ROLL`/`MIX` face switches.
+
+Each row has a `SOURCE` controller column, then the input (`CC 74 CH 1`, `NOTE 36 CH 2`, or `ANY` for a channel-less
+input) and the target with its scope resolved — `FOCUSED` for a target scoped to the selected machine, or `DEV n <name>`
+for an explicit device. A template binding shows its template name in `SOURCE`. Re-mapping keeps the row's source
+controller, even when the template name is cleared; learning an input from another controller updates the source to that
+controller's port name, and an old or custom binding with no controller shows `CUSTOM / ANY`.
 
 Each row has three keys, and there is no typing on the card: input and target changes always come from the panel or a
 controller.
 
 - **`RE-LEARN INPUT`** arms a single-shot listen for that row's target. The card stays open and shows `MOVE A CONTROL`; the
   next eligible controller input replaces that row's input in place under the same port-match and overlap rules. Any other
-  target already using that input is unmapped and its binding removed, and the row stays where it was. `Escape` cancels the
-  listen without closing the card.
+  target already using that input is unmapped and its binding removed, and the row stays where it was. The `SOURCE` column
+  keeps the same controller, or updates to the new controller's port name if the input came from another one. `Escape`
+  cancels the listen without closing the card.
 - **`CHANGE TARGET`** closes the card and waits for a face or mixer pick while keeping the row's existing input. The
   learnable controls highlight and normal edits are guarded; clicking one moves the input to that target and reopens the
-  card on the updated row. `Escape` cancels and reopens the card unchanged.
+  card on the updated row, keeping its `SOURCE` controller. If the picked control belongs to another section, the dropdown
+  follows the moved row to that section so it stays visible. `Escape` cancels and reopens the card unchanged.
 - **`DELETE`** removes that one binding. That layer becomes `CUSTOM` (the map heading joins it as `CUSTOM` beside any other
   templates); `PORT MATCH` is kept unless you clear the map or learn from a non-matching port. Help, save and the unsaved
   lamp all follow the edit.

@@ -84,10 +84,7 @@ pub fn pick(state: &mut PanelState, performance: &PerformanceState, target: Perf
         state.learn = Step::Idle;
         cancel(performance);
         state.dirty = true;
-        if let Some(index) = performance.locate_target(target) {
-            state.mapping_card.top = index;
-            state.mapping_card.scroll = 0.0;
-        }
+        super::mapping_card::reveal_target(state, target);
         state.notify(format!(
             "changed target to {}",
             target.label().to_ascii_lowercase()
@@ -124,6 +121,7 @@ pub fn bind_capture_on(
         learned.input,
         target,
         learned.port_matched,
+        learned.source.as_deref(),
     );
 }
 
@@ -219,6 +217,7 @@ mod tests {
                     cc: 74,
                 },
                 target: PerformanceTarget::Tempo,
+                source: None,
             }],
         });
         performance.bind(

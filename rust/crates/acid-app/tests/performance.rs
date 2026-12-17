@@ -4,8 +4,8 @@ use acid_app::device::{DeviceKind, Rack};
 use acid_app::lfo_control::LfoControl;
 use acid_app::midi::message::MidiEvent;
 use acid_app::midi::performance::{
-    self, Binding, DeviceScope, EffectScope, MidiInput, PerformanceMap, PerformanceState,
-    PerformanceTarget,
+    self, Binding, DeviceScope, EffectScope, MappingSection, MidiInput, PerformanceMap,
+    PerformanceState, PerformanceTarget,
 };
 use acid_app::midi::route::{Channel, Ports, Role};
 use acid_app::midi::route::{InputFilter, Router};
@@ -131,6 +131,7 @@ fn the_performance_map_sanitizes_duplicates_missing_devices_and_bounds() {
                 device: persist::SavedDeviceScope::Focused,
                 slot: 0,
             },
+            source: None,
         });
     }
     // An exact duplicate binding drops; a distinct input sharing a target survives (the APC40 grid and its
@@ -144,6 +145,7 @@ fn the_performance_map_sanitizes_duplicates_missing_devices_and_bounds() {
             device: persist::SavedDeviceScope::Focused,
             slot: 0,
         },
+        source: None,
     });
     bindings.push(SavedBinding {
         input: SavedInput::Cc {
@@ -153,6 +155,7 @@ fn the_performance_map_sanitizes_duplicates_missing_devices_and_bounds() {
         target: SavedTarget::Volume {
             device: persist::SavedDeviceScope::Device(99),
         },
+        source: None,
     });
     state.performance = SavedPerformance {
         template: None,
@@ -183,6 +186,7 @@ fn the_performance_map_sanitizes_duplicates_missing_devices_and_bounds() {
                 cc: 9,
             },
             target: SavedTarget::FocusEffect(200),
+            source: None,
         },
         SavedBinding {
             input: SavedInput::Cc {
@@ -193,6 +197,7 @@ fn the_performance_map_sanitizes_duplicates_missing_devices_and_bounds() {
                 scope: persist::SavedEffectScope::Focused,
                 index: 0,
             },
+            source: None,
         },
         SavedBinding {
             input: SavedInput::Cc {
@@ -203,6 +208,7 @@ fn the_performance_map_sanitizes_duplicates_missing_devices_and_bounds() {
                 scope: persist::SavedEffectScope::Focused,
                 index: 0,
             },
+            source: None,
         },
         SavedBinding {
             input: SavedInput::Cc {
@@ -213,6 +219,7 @@ fn the_performance_map_sanitizes_duplicates_missing_devices_and_bounds() {
                 scope: persist::SavedEffectScope::Focused,
                 index: 0,
             },
+            source: None,
         },
     ];
     persist::sanitize(&mut state);
@@ -257,6 +264,7 @@ fn saved_target_indices_are_the_catalogue_indices() {
                     cc: 0,
                 },
                 target,
+                source: None,
             }],
         });
         assert_eq!(
@@ -279,6 +287,7 @@ fn saved_target_indices_are_the_catalogue_indices() {
                     cc: 0,
                 },
                 target,
+                source: None,
             }],
         });
         assert_eq!(
@@ -519,6 +528,7 @@ fn v29_maps_migrate_and_a_v30_map_round_trips_every_target() {
                     cc: index as u8,
                 },
                 target: *target,
+                source: None,
             })
             .collect(),
     };
@@ -606,7 +616,7 @@ fn a_v30_saved_target_converts_to_v31_focused_scopes() {
     };
     let upgraded = state.clone().upgraded();
     assert_eq!(upgraded.version, persist::SAVE_VERSION);
-    assert_eq!(upgraded.version, 32);
+    assert_eq!(upgraded.version, 33);
     let round = persist::performance_from_saved(&upgraded.performance);
     assert_eq!(round.bindings, map.bindings);
     let _ = state.performance.bindings.len();
@@ -636,6 +646,7 @@ fn sanitize_clamps_new_scopes_and_drops_missing_explicit_devices() {
     let bind = |cc, target| SavedBinding {
         input: SavedInput::Cc { channel: None, cc },
         target,
+        source: None,
     };
     state.performance.bindings = vec![
         bind(
@@ -790,6 +801,7 @@ fn eq_effect_knobs_take_pickup_and_clamp_out_of_range_indices() {
                     scope: EffectScope::Focused,
                     index: 1,
                 },
+                source: None,
             },
             Binding {
                 input: MidiInput::Cc {
@@ -800,6 +812,7 @@ fn eq_effect_knobs_take_pickup_and_clamp_out_of_range_indices() {
                     scope: EffectScope::Focused,
                     index: 99,
                 },
+                source: None,
             },
         ],
     });
@@ -912,6 +925,7 @@ fn cc_map(rack: &Rack, entries: Vec<(u8, PerformanceTarget)>) {
             .map(|(cc, target)| Binding {
                 input: MidiInput::Cc { channel: None, cc },
                 target,
+                source: None,
             })
             .collect(),
     });
@@ -1037,6 +1051,174 @@ fn focused_targets_apply_the_selected_machines_filters_and_rack_targets_ignore_t
 }
 
 #[test]
+fn mapping_targets_are_grouped_into_the_four_browser_sections() {
+    let device = [
+        PerformanceTarget::Knob {
+            device: DeviceScope::Focused,
+            knob: acid_app::knobs::Knob::Cutoff,
+        },
+        PerformanceTarget::DrumDial {
+            device: DeviceScope::Focused,
+            dial: acid_app::drum_dial::Dial::Cutoff,
+        },
+        PerformanceTarget::Zone {
+            device: DeviceScope::Focused,
+        },
+        PerformanceTarget::Algo {
+            device: DeviceScope::Focused,
+        },
+        PerformanceTarget::Lfo {
+            device: DeviceScope::Focused,
+            lfo: 0,
+            control: LfoControl::Rate,
+        },
+    ];
+    for target in device {
+        assert!(matches!(target.section(), MappingSection::Device));
+    }
+    let pattern = [
+        PerformanceTarget::Swing {
+            device: DeviceScope::Focused,
+        },
+        PerformanceTarget::Pattern {
+            device: DeviceScope::Focused,
+        },
+        PerformanceTarget::PatternSlot {
+            device: DeviceScope::Focused,
+            slot: 0,
+        },
+        PerformanceTarget::Reverse {
+            device: DeviceScope::Focused,
+        },
+        PerformanceTarget::TransposeUp {
+            device: DeviceScope::Focused,
+        },
+        PerformanceTarget::OctaveDown {
+            device: DeviceScope::Focused,
+        },
+        PerformanceTarget::StepMode,
+    ];
+    for target in pattern {
+        assert!(matches!(target.section(), MappingSection::Pattern));
+    }
+    let mixer = [
+        PerformanceTarget::Volume {
+            device: DeviceScope::Focused,
+        },
+        PerformanceTarget::Pan {
+            device: DeviceScope::Focused,
+        },
+        PerformanceTarget::Send {
+            device: DeviceScope::Focused,
+            slot: 0,
+        },
+        PerformanceTarget::SendPre {
+            device: DeviceScope::Focused,
+        },
+        PerformanceTarget::Mute {
+            device: DeviceScope::Focused,
+        },
+        PerformanceTarget::MasterVolume,
+        PerformanceTarget::EffectKnob {
+            scope: EffectScope::Focused,
+            index: 0,
+        },
+        PerformanceTarget::EffectOn {
+            scope: EffectScope::Focused,
+        },
+    ];
+    for target in mixer {
+        assert!(matches!(target.section(), MappingSection::Mixer));
+    }
+    let transport = [
+        PerformanceTarget::Tempo,
+        PerformanceTarget::TempoUp,
+        PerformanceTarget::FocusDevice(0),
+        PerformanceTarget::EffectNext,
+        PerformanceTarget::Play,
+        PerformanceTarget::Panic,
+        PerformanceTarget::RollFace,
+        PerformanceTarget::MixFace,
+        PerformanceTarget::NoteFocus,
+    ];
+    for target in transport {
+        assert!(matches!(target.section(), MappingSection::Transport));
+    }
+    assert_eq!(MappingSection::Device.label(), "DEVICE MAPPINGS");
+    assert_eq!(MappingSection::Pattern.label(), "PATTERN MAPPINGS");
+    assert_eq!(MappingSection::Mixer.label(), "MIXER MAPPINGS");
+    assert_eq!(MappingSection::Transport.label(), "TRANSPORT MAPPINGS");
+    assert_eq!(MappingSection::ALL.len(), 4);
+}
+
+#[test]
+fn a_template_source_survives_a_remap_and_a_binding_falls_back_to_its_layer() {
+    let mut map = PerformanceMap {
+        template: Some("E-MU Xboard25".to_string()),
+        port_match: Some("Xboard25".to_string()),
+        note_focus: false,
+        bindings: vec![
+            Binding {
+                input: MidiInput::Cc {
+                    channel: None,
+                    cc: 23,
+                },
+                target: PerformanceTarget::Tempo,
+                source: Some("E-MU Xboard25".to_string()),
+            },
+            Binding {
+                input: MidiInput::Cc {
+                    channel: None,
+                    cc: 24,
+                },
+                target: PerformanceTarget::Play,
+                source: None,
+            },
+        ],
+    };
+    // Clearing the template by retargeting preserves the controller name on every row.
+    map.retarget(
+        MidiInput::Cc {
+            channel: None,
+            cc: 23,
+        },
+        PerformanceTarget::Pause,
+    );
+    assert_eq!(map.template, None);
+    assert_eq!(map.port_match.as_deref(), Some("Xboard25"));
+    assert_eq!(
+        map.bindings[0].source_label(&map),
+        "E-MU Xboard25",
+        "the moved row keeps its controller"
+    );
+    assert_eq!(
+        map.bindings[1].source_label(&map),
+        "E-MU Xboard25",
+        "the other template row materialised its source too"
+    );
+    // An old file with no stored source and no layer label still shows a stable placeholder.
+    let bare = PerformanceMap {
+        template: None,
+        port_match: None,
+        note_focus: false,
+        bindings: vec![Binding {
+            input: MidiInput::Cc {
+                channel: None,
+                cc: 1,
+            },
+            target: PerformanceTarget::Tempo,
+            source: None,
+        }],
+    };
+    assert_eq!(bare.bindings[0].source_label(&bare), "CUSTOM / ANY");
+    // Removing a row also keeps the source on the remaining rows.
+    let mut removed = map.clone();
+    removed.remove_at(0);
+    assert_eq!(removed.bindings.len(), 1);
+    assert_eq!(removed.bindings[0].source_label(&removed), "E-MU Xboard25");
+}
+
+#[test]
 fn learn_capture_follows_machine_filters_and_records_port_match() {
     let mut rack = filtered_rack([
         InputFilter {
@@ -1087,6 +1269,7 @@ fn learn_capture_follows_machine_filters_and_records_port_match() {
         }
     );
     assert!(!heard.port_matched);
+    assert_eq!(heard.source.as_deref(), Some("ctrl"));
     rack.performance().cancel_learn();
     rack.performance()
         .bind_capture(heard.input, target, heard.port_matched);
@@ -1113,6 +1296,7 @@ fn learn_capture_follows_machine_filters_and_records_port_match() {
     assert!(apply_cc(&rack, "nanoKONTROL2", 0, 23, 100));
     let heard = rack.performance().heard_capture().expect("captured");
     assert!(heard.port_matched);
+    assert_eq!(heard.source.as_deref(), Some("nanoKONTROL2"));
     rack.performance().cancel_learn();
     rack.performance()
         .bind_capture(heard.input, target2, heard.port_matched);
@@ -1169,6 +1353,7 @@ fn the_binding_cap_is_shared_across_layers_and_keeps_the_newest() {
         },
         newest,
         true,
+        None,
     );
     let set = state.layers();
     assert_eq!(
@@ -1246,6 +1431,7 @@ fn the_cross_layer_cap_keeps_a_new_binding_added_to_an_empty_earlier_layer() {
         },
         newest,
         true,
+        None,
     );
     let set = state.layers();
     assert_eq!(set.binding_count(), 256);
@@ -1256,7 +1442,8 @@ fn the_cross_layer_cap_keeps_a_new_binding_added_to_an_empty_earlier_layer() {
                 channel: Some(3),
                 cc: 99
             },
-            target: newest
+            target: newest,
+            source: Some("A".to_string()),
         }],
         "the binding in the empty earlier layer survives"
     );
@@ -1286,6 +1473,7 @@ fn a_channel_specific_bind_removes_the_overlapping_channel_agnostic_binding() {
                 target: PerformanceTarget::Volume {
                     device: DeviceScope::Device(1),
                 },
+                source: None,
             },
             Binding {
                 input: MidiInput::Cc {
@@ -1295,6 +1483,7 @@ fn a_channel_specific_bind_removes_the_overlapping_channel_agnostic_binding() {
                 target: PerformanceTarget::Volume {
                     device: DeviceScope::Device(2),
                 },
+                source: None,
             },
             Binding {
                 input: MidiInput::Cc {
@@ -1302,6 +1491,7 @@ fn a_channel_specific_bind_removes_the_overlapping_channel_agnostic_binding() {
                     cc: 8,
                 },
                 target: PerformanceTarget::Tempo,
+                source: None,
             },
         ],
     };
@@ -1344,6 +1534,7 @@ fn selectors_are_absolute_on_cc_and_cycle_on_note_and_drive_their_state() {
     let bind = |cc, target| Binding {
         input: MidiInput::Cc { channel: None, cc },
         target,
+        source: None,
     };
     let lfo = |control| PerformanceTarget::Lfo {
         device: DeviceScope::Device(first),
@@ -1393,6 +1584,7 @@ fn selectors_are_absolute_on_cc_and_cycle_on_note_and_drive_their_state() {
                 target: PerformanceTarget::DrumVoice {
                     device: DeviceScope::Device(first),
                 },
+                source: None,
             },
         ],
     });

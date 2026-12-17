@@ -97,8 +97,9 @@ off. A note consumed by a button binding never plays a note or writes a step.
 
 The `PERFORMANCE` card lists every action target with its bound input or `--`. Clicking a row starts the sticky `LEARN`
 session for it; a second click cancels the pending pick, and `Escape` closes the card first (a second
-`Escape` cancels the pending pick). `MAPPINGS` opens the full browser of every binding,
-with `RE-LEARN INPUT`, `CHANGE TARGET` and `DELETE` ([`14-midi`](14-midi.md#the-mapping-browser)).
+`Escape` cancels the pending pick). `MAPPINGS` opens the full browser of every binding, split into device, pattern,
+mixer and transport sections by its dropdown and showing each row's controller in the `SOURCE` column, with `RE-LEARN INPUT`,
+`CHANGE TARGET` and `DELETE` ([`14-midi`](14-midi.md#the-mapping-browser)).
 
 ## Setting up a controller
 

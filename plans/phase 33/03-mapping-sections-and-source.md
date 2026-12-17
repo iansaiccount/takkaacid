@@ -139,3 +139,31 @@ trims/normalises empty or overlong sources and keeps the existing per-input/targ
 - No manual numeric entry on the mapping card; no changes to learn target eligibility, routing rules, pickup, or template
   tables.
 - No new saved fields beyond the optional per-binding controller source; no change to MIDI note routing or effects.
+
+## Progress
+
+- **Task 1 — sections, source and capture.** Done. `MappingSection::{Device, Pattern, Mixer, Transport}` with
+  `PerformanceTarget::section()` exhaustive over all targets; `Binding::source: Option<String>` with
+  `source_label` fallback; `PerformanceState` capture records the arriving port name in a fixed 64-byte atomic
+  buffer behind a one-winner claim (no MIDI-thread allocation); `bind_capture_on` resolves template name vs
+  arriving port source and materialises template sources before clearing the template in bind/retarget/remove;
+  `Rack::apply_template` seeds binding sources with the template name. Tests: section grouping, source
+  retention/fallback, capture port names, no-allocation suite.
+- **Task 2 — persistence v33.** Done. `SAVE_VERSION` is `33`; `SavedBinding` has optional serialised
+  `source`; saved/live/sanitise round-trip, trim, bound to 64 chars and duplicate by input+target; v31/v32
+  files load with no source and fall back to layer template/port match. Tests: v32 load + v33 round trip +
+  sanitise source test; version pins and migration assertions updated.
+- **Task 3 — mapping card dropdown, source column and section follow.** Done. `MAPPINGS` title row has the
+  FM-style section dropdown (`ALL MAPPINGS` plus the four section labels) with an outside-click shield and
+  option menu; rows filter while keeping the original flattened delete index and reset scroll on change;
+  `SOURCE`/`INPUT`/`TARGET` headings and source column are drawn; `reveal_target` switches the dropdown to
+  the moved row's section after a cross-section `CHANGE TARGET` and scrolls it into view. Tests: dropdown
+  menu/filter/outside-click, template and remapped sources, cross-section target follow + source retention,
+  filtered delete, empty section, filtered scroll, layout overlap; existing live tests updated.
+- **Task 4 — guide, screenshot and pins.** Done. Updated `14-midi.md`, `13-settings.md`, `20-reference.md`,
+  `29-performance-templates.md`, `README.md`, `docs/guide/src/img/README.md`, `docs/guide/check.sh` pins;
+  retook `mapping-card.png` on a fresh Xvfb :93 / `/tmp/takka-guide-33` session (2000x1400 display,
+  1960x1340 window, app and Xvfb killed afterwards).
+- **Gates:** `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`,
+  `cargo test --workspace` and `./docs/guide/check.sh` (`guide: ok`) all pass.
+- **Branch review:** pending fresh reviewer subagent.

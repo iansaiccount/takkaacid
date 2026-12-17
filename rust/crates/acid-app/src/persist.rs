@@ -630,8 +630,10 @@ impl SavedDevice {
 /// (with an imported voice still found by name for compatibility). **28** added the FM machine's `SavedDevice::fm`
 /// block: a version-27 document opens with no FM devices and every
 /// existing device unchanged.
-/// **32** added `SavedPerformance::extra_layers` so several controller templates can be active; a v31 file reads with
-/// the old primary fields as its one layer and no extra layers. **30** added the rack-level `SavedState::performance`
+/// **33** added `SavedBinding::source`, the controller name shown in the mapping browser; a v32 file reads with no
+/// source and the card falls back to the layer's template or port match. **32** added `SavedPerformance::extra_layers`
+/// so several controller templates can be active; a v31 file reads with the old primary fields as its one layer and no
+/// extra layers. **30** added the rack-level `SavedState::performance`
 /// map and a `SAVE_VERSION = 30` migration from v29's per-device eleven-CC maps; the legacy `cc_map` fields remain for
 /// reading older files and are written empty. A v30 document also carries the map in a rack document.
 /// **27** added the three MIDI effect kinds in track slots: a version-26 document keeps its audio kinds and their indices
@@ -651,7 +653,7 @@ impl SavedDevice {
 /// other device exactly as it was. **20** added a slot's key tap (`SavedSlot::key_pre`): a version-19 document has one tap,
 /// the post-fader one, and an absent field opens there. **19** added the sidechain's source; **18** the routing; **17**
 /// `sends_pre` (with `verb_pre` still read as its alias).
-pub const SAVE_VERSION: u32 = 32;
+pub const SAVE_VERSION: u32 = 33;
 
 /// Everything that survives a restart.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -1099,11 +1101,14 @@ impl<'de> Deserialize<'de> for SavedTarget {
     }
 }
 
-/// One binding in the saved performance map.
-#[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// One binding in the saved performance map. `source` is the controller name shown by the mapping browser; it is
+/// optional so v31/v32 files load without one and the UI falls back to the layer's template/port match.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SavedBinding {
     pub input: SavedInput,
     pub target: SavedTarget,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
 }
 
 /// One controller layer in `SavedPerformance::extra_layers`. A multi-layer save writes every layer here (including the
@@ -1423,10 +1428,19 @@ fn live_target(target: SavedTarget) -> Option<PerformanceTarget> {
     })
 }
 
-fn saved_binding(binding: Binding) -> SavedBinding {
+/// Trim and bound a controller source string; an empty source means none.
+fn sanitize_source(source: Option<&str>) -> Option<String> {
+    source
+        .map(str::trim)
+        .filter(|source| !source.is_empty())
+        .map(|source| source.chars().take(64).collect())
+}
+
+fn saved_binding(binding: &Binding) -> SavedBinding {
     SavedBinding {
         input: saved_input(binding.input),
         target: saved_target(binding.target),
+        source: sanitize_source(binding.source.as_deref()),
     }
 }
 
@@ -1439,7 +1453,6 @@ fn saved_layer_from_map(map: &PerformanceMap) -> SavedPerformanceLayer {
             .bindings
             .iter()
             .take(MAX_BINDINGS)
-            .copied()
             .map(saved_binding)
             .collect(),
     }
@@ -1458,7 +1471,11 @@ fn live_bindings(bindings: &[SavedBinding]) -> Vec<Binding> {
         {
             continue;
         }
-        out.push(Binding { input, target });
+        out.push(Binding {
+            input,
+            target,
+            source: sanitize_source(binding.source.as_deref()),
+        });
     }
     out
 }
@@ -1473,7 +1490,6 @@ pub fn saved_performance_from_map(map: &PerformanceMap) -> SavedPerformance {
             .bindings
             .iter()
             .take(MAX_BINDINGS)
-            .copied()
             .map(saved_binding)
             .collect(),
         extra_layers: Vec::new(),
@@ -1498,7 +1514,7 @@ pub fn saved_performance_from_layers(
             template: first.template,
             port_match: first.port_match,
             note_focus,
-            bindings: first.bindings.into_iter().map(saved_binding).collect(),
+            bindings: first.bindings.iter().map(saved_binding).collect(),
             extra_layers: Vec::new(),
         };
     }
@@ -1608,6 +1624,7 @@ pub fn migrate_v29_performance(saved: &SavedState) -> PerformanceMap {
                     cc: (*cc).min(127),
                 },
                 target,
+                source: None,
             });
             if map.bindings.len() >= MAX_BINDINGS {
                 return map;
@@ -2457,11 +2474,16 @@ fn sanitize_binding_list(
             continue;
         }
         let input = live_input(binding.input);
+        let source = sanitize_source(binding.source.as_deref());
         let saved_binding = SavedBinding {
             input: saved_input(input),
             target: saved_target(target),
+            source,
         };
-        if kept.contains(&saved_binding) {
+        if kept
+            .iter()
+            .any(|held| held.input == saved_binding.input && held.target == saved_binding.target)
+        {
             continue;
         }
         kept.push(saved_binding);

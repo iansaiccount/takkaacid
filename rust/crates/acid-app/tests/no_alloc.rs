@@ -641,6 +641,7 @@ fn the_performance_midi_path_never_allocates() {
             cc,
         },
         target,
+        source: None,
     };
     rack.performance().install(PerformanceMap {
         template: None,
@@ -698,6 +699,7 @@ fn the_performance_midi_path_never_allocates() {
                     note: 36,
                 },
                 target: PerformanceTarget::OctaveUp { device: acid_scope },
+                source: None,
             },
             Binding {
                 input: MidiInput::Note {
@@ -705,6 +707,7 @@ fn the_performance_midi_path_never_allocates() {
                     note: 37,
                 },
                 target: PerformanceTarget::PatternNext { device: acid_scope },
+                source: None,
             },
         ],
     });

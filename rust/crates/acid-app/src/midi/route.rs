@@ -419,6 +419,7 @@ mod tests {
                     cc: 22,
                 },
                 target: PerformanceTarget::Tempo,
+                source: None,
             }],
         });
 

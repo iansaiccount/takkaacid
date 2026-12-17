@@ -7,18 +7,25 @@
 
 use eframe::egui::{self, Align2, Pos2, Rect, Ui};
 
-use crate::midi::performance::{Binding, MAX_BINDINGS, MidiInput, PerformanceTarget};
+use crate::midi::performance::{
+    Binding, MAX_BINDINGS, MappingSection, MidiInput, PerformanceTarget,
+};
 
 use super::banks::CARD_PADDING;
 use super::{PanelState, learn, text, theme, transport};
 
-/// The card's own row height and gap: a row holds its input/target words and three action keys, so it is a little taller
-/// than a one-word list row. Exactly twelve rows fit in the card at the design size; longer maps scroll.
+/// The card's own row height and gap: a row holds its source/input/target words and three action keys, so it is a little
+/// taller than a one-word list row. Twelve rows fit in the card at the design size; longer maps scroll.
 const ROW: f32 = 36.0;
 const GAP: f32 = 4.0;
-const TITLE: f32 = 18.0;
 const STATUS: f32 = 14.0;
-/// Input, target and the three action columns in design pixels.
+const COLUMN_HEADER: f32 = 12.0;
+const SECTION_HEIGHT: f32 = 22.0;
+const SECTION_WIDTH: f32 = 210.0;
+const SECTION_ROW: f32 = 28.0;
+const SECTION_GAP: f32 = 2.0;
+/// Source, input, target and the three action columns in design pixels.
+const SOURCE_WIDTH: f32 = 130.0;
 const INPUT_WIDTH: f32 = 106.0;
 const RELEARN_WIDTH: f32 = 118.0;
 const CHANGE_WIDTH: f32 = 106.0;
@@ -41,6 +48,10 @@ pub struct Card {
     /// Fractional wheel/trackpad scroll carried between frames, in pixels: positive is an upward scroll (content moves
     /// down), so a trackpad's small deltas accumulate instead of rounding away. Reset when the scrollbar moves.
     pub scroll: f32,
+    /// The selected section; `None` is `ALL MAPPINGS`.
+    pub section: Option<MappingSection>,
+    /// Whether the section dropdown menu is open.
+    pub section_open: bool,
     pub listen: Option<PerformanceTarget>,
     pub listen_layer: Option<usize>,
     pub change: Option<MidiInput>,
@@ -51,6 +62,7 @@ pub struct Card {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Action {
     Close,
+    SelectSection(Option<MappingSection>),
     Relearn {
         target: PerformanceTarget,
         layer: usize,
@@ -72,6 +84,7 @@ pub struct Rects {
     pub card: Rect,
     /// The scrolling list band: rows live here and nothing outside it is drawn or hit-tested.
     pub band: Rect,
+    pub section: Rect,
     pub close: Rect,
     scale: f32,
 }
@@ -90,9 +103,18 @@ impl Rects {
         )
     }
 
+    pub fn source(&self, n: usize) -> Rect {
+        let row = self.row(n);
+        Rect::from_min_size(row.min, egui::vec2(SOURCE_WIDTH * self.scale, row.height()))
+    }
+
     pub fn input(&self, n: usize) -> Rect {
         let row = self.row(n);
-        Rect::from_min_size(row.min, egui::vec2(INPUT_WIDTH * self.scale, row.height()))
+        let source = self.source(n);
+        Rect::from_min_size(
+            egui::Pos2::new(source.right() + ACTION_GAP * self.scale, row.top()),
+            egui::vec2(INPUT_WIDTH * self.scale, row.height()),
+        )
     }
 
     pub fn target(&self, n: usize) -> Rect {
@@ -147,9 +169,14 @@ pub fn card_rects(panel: Rect, scale: f32) -> Rects {
     let left = card.left() + padding;
     let width = card.width() - padding * 2.0;
     let title_y = card.top() + padding;
-    let status1_y = title_y + TITLE * scale;
+    let section = Rect::from_min_size(
+        Pos2::new(left + 88.0 * scale, title_y),
+        egui::vec2(SECTION_WIDTH * scale, SECTION_HEIGHT * scale),
+    );
+    let status1_y = title_y + SECTION_HEIGHT * scale + 2.0 * scale;
     let status2_y = status1_y + STATUS * scale;
-    let band_top = status2_y + STATUS * scale + padding;
+    let header_y = status2_y + STATUS * scale;
+    let band_top = header_y + (COLUMN_HEADER + 2.0) * scale;
     let row_height = ROW * scale;
     let bottom = card.bottom() - padding - row_height;
     let close = Rect::from_min_size(
@@ -164,9 +191,31 @@ pub fn card_rects(panel: Rect, scale: f32) -> Rects {
     Rects {
         card,
         band,
+        section,
         close,
         scale,
     }
+}
+
+/// The dropdown menu under the card's title row.
+pub fn section_menu_rect(panel: Rect, scale: f32) -> Rect {
+    let card = card_rect(panel, scale);
+    let padding = CARD_PADDING * scale;
+    let top = card.top() + padding + (SECTION_HEIGHT + 2.0) * scale;
+    let height = (5.0 * SECTION_ROW + 4.0 * SECTION_GAP + 8.0) * scale;
+    Rect::from_min_size(
+        egui::Pos2::new(card.left() + padding, top),
+        egui::vec2(card.width() - padding * 2.0, height),
+    )
+}
+
+/// One option row in the section menu.
+pub fn section_option_rect(menu: Rect, scale: f32, row: usize) -> Rect {
+    let top = menu.top() + (4.0 + row as f32 * (SECTION_ROW + SECTION_GAP)) * scale;
+    Rect::from_min_size(
+        egui::Pos2::new(menu.left() + 4.0 * scale, top),
+        egui::vec2(menu.width() - 8.0 * scale, SECTION_ROW * scale),
+    )
 }
 
 /// The rows the band can show, and the window's first row after clamping `top` into it.
@@ -268,6 +317,12 @@ pub fn apply(state: &mut PanelState, action: Action) {
     let performance = std::sync::Arc::clone(&state.performance);
     match action {
         Action::Close => close(state),
+        Action::SelectSection(section) => {
+            state.mapping_card.section = section;
+            state.mapping_card.section_open = false;
+            state.mapping_card.top = 0;
+            state.mapping_card.scroll = 0.0;
+        }
         Action::Relearn { target, layer } => {
             state.learn = learn::Step::Idle;
             learn::cancel(&performance);
@@ -295,6 +350,45 @@ pub fn apply(state: &mut PanelState, action: Action) {
     }
 }
 
+/// Make the section containing `target` visible and put its row at the top of the band. Used after `CHANGE TARGET`
+/// reopens the card: if the moved row left the selected section, the dropdown follows it; on `ALL MAPPINGS` it stays.
+pub fn reveal_target(state: &mut PanelState, target: PerformanceTarget) {
+    let target_section = target.section();
+    let hidden = match state.mapping_card.section {
+        Some(selected) => !selected.same(target_section),
+        None => false,
+    };
+    if hidden {
+        state.mapping_card.section = Some(target_section);
+    }
+    let selected = state.mapping_card.section;
+    let set = state.performance.layers();
+    let mut shown = 0usize;
+    let mut flat = 0usize;
+    for layer in &set.layers {
+        for binding in &layer.bindings {
+            if flat >= MAX_BINDINGS {
+                break;
+            }
+            flat += 1;
+            let visible = match selected {
+                None => true,
+                Some(section) => section.same(binding.target.section()),
+            };
+            if visible {
+                if binding.target == target {
+                    state.mapping_card.top = shown;
+                    state.mapping_card.scroll = 0.0;
+                    return;
+                }
+                shown += 1;
+            }
+        }
+    }
+    state.mapping_card.top = 0;
+    state.mapping_card.scroll = 0.0;
+}
+
 /// Paint the card and answer what was clicked, if anything.
 pub fn paint(ui: &mut Ui, state: &mut PanelState, panel: Rect, scale: f32) -> Option<Action> {
     if !state.mapping_card.open {
@@ -311,30 +405,95 @@ pub fn paint(ui: &mut Ui, state: &mut PanelState, panel: Rect, scale: f32) -> Op
     );
 
     let set = state.performance.layers();
-    let mut entries: Vec<(usize, Binding)> = Vec::new();
+    let section = state.mapping_card.section;
+    let mut entries: Vec<(usize, usize, Binding)> = Vec::new();
+    let mut flat = 0usize;
     for (layer_index, layer) in set.layers.iter().enumerate() {
         for binding in &layer.bindings {
-            if entries.len() >= MAX_BINDINGS {
+            if flat >= MAX_BINDINGS {
                 break;
             }
-            entries.push((layer_index, *binding));
+            let index = flat;
+            flat += 1;
+            let visible = match section {
+                None => true,
+                Some(selected) => selected.same(binding.target.section()),
+            };
+            if visible {
+                entries.push((index, layer_index, binding.clone()));
+            }
         }
     }
     let padding = CARD_PADDING * scale;
     let left = rects.card.left() + padding;
     let right = rects.card.right() - padding;
     let title_y = rects.card.top() + padding;
-    let status1_y = title_y + TITLE * scale;
+    let status1_y = title_y + SECTION_HEIGHT * scale + 2.0 * scale;
     let status2_y = status1_y + STATUS * scale;
+    let header_y = status2_y + STATUS * scale;
 
     let painter = ui.painter();
     painter.text(
-        Pos2::new(left, title_y),
+        Pos2::new(
+            left,
+            title_y + (SECTION_HEIGHT * scale - 13.0 * scale) * 0.5,
+        ),
         Align2::LEFT_TOP,
         "MAPPINGS",
         theme::legend(13.0 * scale),
         theme::BLACK.silkscreen,
     );
+
+    // The section selector in the title row, like the FM card's bank selector.
+    let section_response = ui.interact(
+        rects.section,
+        ui.scope_id().with("mapping-section"),
+        egui::Sense::click(),
+    );
+    let selected_label = section.map(MappingSection::label).unwrap_or("ALL MAPPINGS");
+    theme::key_face(
+        ui.painter(),
+        rects.section,
+        transport::key_scale(rects.section),
+        state.mapping_card.section_open,
+        &theme::BLACK,
+    );
+    let section_font = theme::legend(10.0 * scale);
+    let section_text = Rect::from_min_max(
+        Pos2::new(rects.section.left() + 6.0 * scale, rects.section.top()),
+        Pos2::new(rects.section.right() - 14.0 * scale, rects.section.bottom()),
+    );
+    let fitted = text::fit(
+        ui.painter(),
+        selected_label,
+        section_font.clone(),
+        section_text.width(),
+    );
+    ui.painter().text(
+        Pos2::new(section_text.left(), rects.section.center().y),
+        Align2::LEFT_CENTER,
+        fitted,
+        section_font,
+        theme::BLACK.silkscreen,
+    );
+    let arrow = Pos2::new(
+        rects.section.right() - 8.0 * scale,
+        rects.section.center().y,
+    );
+    let arrow_u = 3.0 * scale;
+    ui.painter().add(egui::Shape::convex_polygon(
+        vec![
+            Pos2::new(arrow.x - arrow_u, arrow.y - arrow_u * 0.6),
+            Pos2::new(arrow.x + arrow_u, arrow.y - arrow_u * 0.6),
+            Pos2::new(arrow.x, arrow.y + arrow_u * 0.8),
+        ],
+        theme::BLACK.led_accent,
+        egui::Stroke::NONE,
+    ));
+    if section_response.clicked() {
+        state.mapping_card.section_open = !state.mapping_card.section_open;
+    }
+    let painter = ui.painter();
     painter.text(
         Pos2::new(left, status1_y),
         Align2::LEFT_TOP,
@@ -380,6 +539,21 @@ pub fn paint(ui: &mut Ui, state: &mut PanelState, panel: Rect, scale: f32) -> Op
         theme::legend(10.0 * scale),
         theme::BLACK.silkscreen_dim,
     );
+    let header_font = theme::legend(9.0 * scale);
+    for (rect, label) in [
+        (rects.source(0), "SOURCE"),
+        (rects.input(0), "INPUT"),
+        (rects.target(0), "TARGET"),
+    ] {
+        let painter = ui.painter();
+        painter.text(
+            Pos2::new(rect.left() + 2.0 * scale, header_y),
+            Align2::LEFT_TOP,
+            label,
+            header_font.clone(),
+            theme::BLACK.silkscreen_dim,
+        );
+    }
 
     let count = entries.len();
     let (visible, _) = window(rects.band, scale, count, state.mapping_card.top);
@@ -461,10 +635,24 @@ pub fn paint(ui: &mut Ui, state: &mut PanelState, panel: Rect, scale: f32) -> Op
     let mut action = None;
 
     for slot in 0..visible {
-        let index = top + slot;
-        let Some(&(layer, binding)) = entries.get(index) else {
+        let entry = top + slot;
+        let Some((index, layer, binding)) = entries.get(entry).cloned() else {
             break;
         };
+        let source_rect = rects.source(slot);
+        let source_label = text::fit(
+            ui.painter(),
+            &binding.source_label(&set.layers[layer]),
+            font.clone(),
+            (source_rect.width() - 4.0 * scale).max(0.0),
+        );
+        ui.painter().text(
+            Pos2::new(source_rect.left() + 2.0 * scale, source_rect.center().y),
+            Align2::LEFT_CENTER,
+            source_label,
+            font.clone(),
+            theme::BLACK.silkscreen_dim,
+        );
         let input_rect = rects.input(slot);
         let target_rect = rects.target(slot);
         let input_label = text::fit(
@@ -561,6 +749,45 @@ pub fn paint(ui: &mut Ui, state: &mut PanelState, panel: Rect, scale: f32) -> Op
             theme::BLACK.led_accent,
         );
     }
+
+    // The section menu overlays the card and sits behind its own shield, like the FM bank menu.
+    if state.mapping_card.section_open {
+        let menu_shield = ui.interact(
+            ui.max_rect(),
+            ui.scope_id().with("mapping-section-shield"),
+            egui::Sense::click(),
+        );
+        let menu = section_menu_rect(panel, scale);
+        let _menu_hover = ui.interact(
+            menu,
+            ui.scope_id().with("mapping-section-menu"),
+            egui::Sense::hover(),
+        );
+        theme::raised_face(ui.painter(), menu, theme::CARD_CORNER, scale);
+        let mut options: Vec<Option<MappingSection>> = vec![None];
+        options.extend(MappingSection::ALL.into_iter().map(Some));
+        for (slot, option) in options.iter().enumerate() {
+            let label = option.map(MappingSection::label).unwrap_or("ALL MAPPINGS");
+            let lit = match (state.mapping_card.section, *option) {
+                (None, None) => true,
+                (Some(selected), Some(candidate)) => selected.same(candidate),
+                _ => false,
+            };
+            let key = transport::card_button(
+                ui,
+                &format!("mapping-section-{slot}"),
+                section_option_rect(menu, scale, slot),
+                label,
+                lit,
+            );
+            if key.clicked() {
+                action = Some(Action::SelectSection(*option));
+            }
+        }
+        if menu_shield.clicked() {
+            state.mapping_card.section_open = false;
+        }
+    }
     action
 }
 
@@ -586,11 +813,14 @@ mod tests {
         let rects = card_rects(panel, 1.0);
         for n in 0..12 {
             let row = rects.row(n);
+            let source = rects.source(n);
             let input = rects.input(n);
             let target = rects.target(n);
             let relearn = rects.relearn(n);
             let change = rects.change(n);
             let delete = rects.delete(n);
+            assert!(source.left() >= row.left() - 0.01);
+            assert!(source.right() <= input.left() + 0.01);
             assert!(input.left() >= row.left() - 0.01);
             assert!(input.right() <= target.left() + 0.01);
             assert!(target.right() <= relearn.left() + 0.01);

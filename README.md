@@ -137,7 +137,8 @@ that adds one.
   whatever step the rack happens to be on. Swing and the performance
   row are per device.
 - **One rack-level performance map** (one or more of seven shipped controller templates can be active together) drives the focused machine, effect,
-  mixer, transport and selection; the `MAPPINGS` browser lists every binding and edits it without typing, and `NOTE FOCUS`
+  mixer, transport and selection; the `MAPPINGS` browser splits bindings into device, pattern, mixer and transport
+  sections, shows each binding's controller source and edits it without typing, and `NOTE FOCUS`
   routes a matching controller's notes to the focused machine. Each device still has its own ports and channel for ordinary
   notes when `NOTE FOCUS` is off.
 - **What a restart keeps, and what it forgets.** Every machine's kind, name, colour, ports, channel, patterns, patch, kit, swing,

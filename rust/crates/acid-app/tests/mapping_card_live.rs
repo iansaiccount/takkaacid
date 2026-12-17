@@ -9,8 +9,8 @@ use acid_app::device::{BusState, DeviceKind, GlobalMix, Scheme};
 use acid_app::knobs::Knob;
 use acid_app::midi::message::MidiEvent;
 use acid_app::midi::performance::{
-    self, Binding, DeviceScope, EffectScope, MidiInput, PerformanceMap, PerformanceState,
-    PerformanceTarget,
+    self, Binding, DeviceScope, EffectScope, MappingSection, MidiInput, PerformanceMap,
+    PerformanceState, PerformanceTarget,
 };
 use acid_app::midi::route::{Channel, InputFilter, Ports, Role};
 use acid_app::state::SharedState;
@@ -105,6 +105,7 @@ fn the_card_lists_status_and_every_binding_in_map_order() {
                     cc: 74,
                 },
                 target: cutoff,
+                source: None,
             },
             Binding {
                 input: MidiInput::Cc {
@@ -112,6 +113,7 @@ fn the_card_lists_status_and_every_binding_in_map_order() {
                     cc: 20,
                 },
                 target: waveform,
+                source: None,
             },
             Binding {
                 input: MidiInput::Note {
@@ -119,6 +121,7 @@ fn the_card_lists_status_and_every_binding_in_map_order() {
                     note: 36,
                 },
                 target: PerformanceTarget::Play,
+                source: None,
             },
             Binding {
                 input: MidiInput::Cc {
@@ -126,6 +129,7 @@ fn the_card_lists_status_and_every_binding_in_map_order() {
                     cc: 41,
                 },
                 target: effect,
+                source: None,
             },
             Binding {
                 input: MidiInput::Cc {
@@ -133,6 +137,7 @@ fn the_card_lists_status_and_every_binding_in_map_order() {
                     cc: 42,
                 },
                 target: lfo,
+                source: None,
             },
         ],
     });
@@ -214,6 +219,7 @@ fn scrolling_beyond_twelve_rows_reaches_and_actions_the_lower_window() {
                 cc,
             },
             target: PerformanceTarget::Tempo,
+            source: None,
         })
         .collect();
     panel.performance.install(PerformanceMap {
@@ -281,6 +287,7 @@ fn re_learn_input_waits_for_this_machines_channel_and_clears_a_nonmatching_port_
             Binding {
                 input: old,
                 target: cutoff,
+                source: None,
             },
             Binding {
                 input: MidiInput::Cc {
@@ -288,6 +295,7 @@ fn re_learn_input_waits_for_this_machines_channel_and_clears_a_nonmatching_port_
                     cc: 50,
                 },
                 target: tempo,
+                source: None,
             },
         ],
     });
@@ -385,6 +393,7 @@ fn change_target_picks_a_face_control_and_reopens_the_card() {
         bindings: vec![Binding {
             input,
             target: PerformanceTarget::Tempo,
+            source: None,
         }],
     });
     open_with(&mut panel);
@@ -460,6 +469,7 @@ fn escape_cancels_change_target_and_reopens_the_card_unchanged() {
         bindings: vec![Binding {
             input,
             target: PerformanceTarget::Tempo,
+            source: None,
         }],
     });
     open_with(&mut panel);
@@ -501,7 +511,11 @@ fn delete_keeps_port_match_marks_custom_and_updates_help_and_dirty() {
         template: Some("T".to_string()),
         port_match: Some("Match".to_string()),
         note_focus: false,
-        bindings: vec![Binding { input, target }],
+        bindings: vec![Binding {
+            input,
+            target,
+            source: None,
+        }],
     });
     // The help card is built from the live map; before the delete it names the binding.
     panel.help_visible = true;
@@ -563,6 +577,7 @@ fn escape_cancels_a_card_listen_before_closing_the_card() {
                 cc: 10,
             },
             target: PerformanceTarget::Tempo,
+            source: None,
         }],
     });
     open_with(&mut panel);
@@ -609,6 +624,7 @@ fn learn_toggle_cancels_a_card_listen_without_starting_a_hidden_face_session() {
         bindings: vec![Binding {
             input: old,
             target: PerformanceTarget::Tempo,
+            source: None,
         }],
     });
     open_with(&mut panel);
@@ -683,6 +699,7 @@ fn open_many_bindings(panel: &mut PanelState, count: u8) {
                 cc,
             },
             target: PerformanceTarget::Tempo,
+            source: None,
         })
         .collect();
     panel.performance.install(PerformanceMap {
@@ -867,6 +884,7 @@ fn re_learn_keeps_the_row_in_place_and_unmaps_the_target_using_the_new_input() {
                     cc: 10,
                 },
                 target: tempo,
+                source: None,
             },
             Binding {
                 input: MidiInput::Cc {
@@ -874,6 +892,7 @@ fn re_learn_keeps_the_row_in_place_and_unmaps_the_target_using_the_new_input() {
                     cc: 20,
                 },
                 target: play,
+                source: None,
             },
             Binding {
                 input: MidiInput::Cc {
@@ -881,6 +900,7 @@ fn re_learn_keeps_the_row_in_place_and_unmaps_the_target_using_the_new_input() {
                     cc: 30,
                 },
                 target: pause,
+                source: None,
             },
         ],
     });
@@ -917,7 +937,8 @@ fn re_learn_keeps_the_row_in_place_and_unmaps_the_target_using_the_new_input() {
                 channel: Some(0),
                 cc: 20
             },
-            target: tempo
+            target: tempo,
+            source: Some("controller".to_string()),
         },
         "the re-learned row keeps its place and takes the new input"
     );
@@ -952,6 +973,7 @@ fn two_layer_panel(panel: &mut PanelState) {
                     cc: 7,
                 },
                 target: PerformanceTarget::MasterVolume,
+                source: None,
             }],
         },
         PerformanceMap {
@@ -968,6 +990,7 @@ fn two_layer_panel(panel: &mut PanelState) {
                         device: DeviceScope::Focused,
                         knob: Knob::Cutoff,
                     },
+                    source: None,
                 },
                 Binding {
                     input: MidiInput::Cc {
@@ -975,6 +998,7 @@ fn two_layer_panel(panel: &mut PanelState) {
                         cc: 36,
                     },
                     target: PerformanceTarget::Tempo,
+                    source: None,
                 },
             ],
         },
@@ -1148,6 +1172,518 @@ fn change_target_and_delete_act_on_the_rows_own_layer() {
     );
 }
 
+fn section_menu() -> eframe::egui::Rect {
+    let l = layout::layout(design_screen());
+    mapping_card::section_menu_rect(l.panel, layout::scale(design_screen()))
+}
+
+fn choose_section(ctx: &Context, panel: &mut PanelState, shared: &SharedState, option: usize) {
+    let r = rects();
+    click_in(
+        ctx,
+        design_screen(),
+        panel,
+        shared,
+        r.section.center(),
+        Modifiers::default(),
+    );
+    let menu = section_menu();
+    click_in(
+        ctx,
+        design_screen(),
+        panel,
+        shared,
+        mapping_card::section_option_rect(menu, layout::scale(design_screen()), option).center(),
+        Modifiers::default(),
+    );
+}
+
+#[test]
+fn the_section_dropdown_filters_rows_and_outside_click_only_closes_the_menu() {
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = PanelState::default();
+    panel.strip.cells = vec![strip_cell(1, "ACID 1", DeviceKind::Acid)];
+    panel.performance.install(PerformanceMap {
+        template: Some("MIX".to_string()),
+        port_match: Some("Xboard25".to_string()),
+        note_focus: false,
+        bindings: vec![
+            Binding {
+                input: MidiInput::Cc {
+                    channel: None,
+                    cc: 10,
+                },
+                target: PerformanceTarget::Knob {
+                    device: DeviceScope::Focused,
+                    knob: Knob::Cutoff,
+                },
+                source: Some("Xboard25".to_string()),
+            },
+            Binding {
+                input: MidiInput::Cc {
+                    channel: None,
+                    cc: 20,
+                },
+                target: PerformanceTarget::PatternSlot {
+                    device: DeviceScope::Focused,
+                    slot: 0,
+                },
+                source: Some("APC40".to_string()),
+            },
+            Binding {
+                input: MidiInput::Cc {
+                    channel: None,
+                    cc: 30,
+                },
+                target: PerformanceTarget::Volume {
+                    device: DeviceScope::Device(1),
+                },
+                source: Some("APC40".to_string()),
+            },
+            Binding {
+                input: MidiInput::Cc {
+                    channel: None,
+                    cc: 40,
+                },
+                target: PerformanceTarget::Tempo,
+                source: Some("Xboard25".to_string()),
+            },
+        ],
+    });
+    open_with(&mut panel);
+    let texts = painted(&ctx, &mut panel, &shared);
+    for needle in [
+        "ALL MAPPINGS",
+        "SOURCE",
+        "INPUT",
+        "TARGET",
+        "Xboard25",
+        "APC40",
+        "CC 10 ANY",
+        "FOCUSED CUT OFF",
+    ] {
+        assert!(says(&texts, needle), "missing {needle:?}: {texts:?}");
+    }
+    click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        rects().section.center(),
+        Modifiers::default(),
+    );
+    assert!(panel.mapping_card.section_open);
+    let texts = painted(&ctx, &mut panel, &shared);
+    for needle in [
+        "ALL MAPPINGS",
+        "DEVICE MAPPINGS",
+        "PATTERN MAPPINGS",
+        "MIXER MAPPINGS",
+        "TRANSPORT MAPPINGS",
+    ] {
+        assert!(says(&texts, needle), "menu missing {needle:?}: {texts:?}");
+    }
+    // Choosing PATTERN filters the band and resets the scroll.
+    panel.mapping_card.top = 3;
+    let menu = section_menu();
+    click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        mapping_card::section_option_rect(menu, layout::scale(design_screen()), 2).center(),
+        Modifiers::default(),
+    );
+    assert!(matches!(
+        panel.mapping_card.section,
+        Some(MappingSection::Pattern)
+    ));
+    assert!(!panel.mapping_card.section_open);
+    assert_eq!(panel.mapping_card.top, 0);
+    let texts = painted(&ctx, &mut panel, &shared);
+    assert!(says(&texts, "PATTERN MAPPINGS"));
+    assert!(says(&texts, "CC 20 ANY"));
+    assert!(says(&texts, "FOCUSED PATTERN 1"));
+    assert!(!says(&texts, "CC 10 ANY"), "device row filtered out");
+    assert!(!says(&texts, "CC 30 ANY"), "mixer row filtered out");
+    assert!(!says(&texts, "CC 40 ANY"), "transport row filtered out");
+
+    // Opening the menu again and clicking outside it closes the menu, not the card.
+    click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        rects().section.center(),
+        Modifiers::default(),
+    );
+    assert!(panel.mapping_card.section_open);
+    let card = rects().card;
+    let close_y = rects().close.center().y;
+    click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        Pos2::new(card.left() + 8.0, close_y),
+        Modifiers::default(),
+    );
+    assert!(
+        !panel.mapping_card.section_open,
+        "outside click closes the menu"
+    );
+    assert!(panel.mapping_card.open, "and leaves the mapping card open");
+    assert!(matches!(
+        panel.mapping_card.section,
+        Some(MappingSection::Pattern)
+    ));
+}
+
+#[test]
+fn the_source_column_shows_the_controller_and_updates_on_a_re_learn() {
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = PanelState::default();
+    let cutoff = PerformanceTarget::Knob {
+        device: DeviceScope::Focused,
+        knob: Knob::Cutoff,
+    };
+    panel.performance.install(PerformanceMap {
+        template: Some("E-MU Xboard25".to_string()),
+        port_match: Some("Xboard25".to_string()),
+        note_focus: false,
+        bindings: vec![
+            Binding {
+                input: MidiInput::Cc {
+                    channel: None,
+                    cc: 23,
+                },
+                target: cutoff,
+                source: Some("E-MU Xboard25".to_string()),
+            },
+            Binding {
+                input: MidiInput::Cc {
+                    channel: None,
+                    cc: 24,
+                },
+                target: PerformanceTarget::Tempo,
+                source: None,
+            },
+        ],
+    });
+    let performance = Arc::clone(&panel.performance);
+    let bus = bus_for(&shared, &performance, InputFilter::everything());
+    open_with(&mut panel);
+    let texts = painted(&ctx, &mut panel, &shared);
+    assert!(
+        says(&texts, "E-MU Xboard25"),
+        "template source shown: {texts:?}"
+    );
+    click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        rects().relearn(0).center(),
+        Modifiers::default(),
+    );
+    let _ = performance::apply(
+        &performance,
+        &bus,
+        "Xboard25",
+        MidiEvent::ControlChange {
+            channel: 0,
+            cc: 25,
+            value: 100,
+        },
+    );
+    run_in(&ctx, design_screen(), &mut panel, &shared, vec![]);
+    let layer = panel.performance.layers();
+    assert_eq!(
+        layer.layers[0].bindings[0].source.as_deref(),
+        Some("E-MU Xboard25")
+    );
+    assert!(
+        layer.layers[0].bindings[1].source.as_deref() == Some("E-MU Xboard25"),
+        "the other template row keeps the controller too"
+    );
+    let texts = painted(&ctx, &mut panel, &shared);
+    assert!(
+        says(&texts, "E-MU Xboard25"),
+        "source survives the re-learn: {texts:?}"
+    );
+
+    // A re-learn from another controller changes the source to that controller.
+    click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        rects().relearn(0).center(),
+        Modifiers::default(),
+    );
+    let _ = performance::apply(
+        &performance,
+        &bus,
+        "Other",
+        MidiEvent::ControlChange {
+            channel: 0,
+            cc: 26,
+            value: 100,
+        },
+    );
+    run_in(&ctx, design_screen(), &mut panel, &shared, vec![]);
+    let layer = panel.performance.layers();
+    assert_eq!(layer.layers[0].bindings[0].source.as_deref(), Some("Other"));
+    let texts = painted(&ctx, &mut panel, &shared);
+    assert!(
+        says(&texts, "Other"),
+        "new controller source shown: {texts:?}"
+    );
+}
+
+#[test]
+fn a_cross_section_change_target_follows_the_moved_row_and_keeps_its_source() {
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = PanelState::default();
+    panel.strip.cells = vec![strip_cell(1, "ACID 1", DeviceKind::Acid)];
+    let input = MidiInput::Cc {
+        channel: Some(0),
+        cc: 50,
+    };
+    panel.performance.install(PerformanceMap {
+        template: Some("E-MU Xboard25".to_string()),
+        port_match: Some("Xboard25".to_string()),
+        note_focus: false,
+        bindings: vec![
+            Binding {
+                input,
+                target: PerformanceTarget::PatternSlot {
+                    device: DeviceScope::Focused,
+                    slot: 0,
+                },
+                source: Some("Xboard25".to_string()),
+            },
+            Binding {
+                input: MidiInput::Cc {
+                    channel: None,
+                    cc: 7,
+                },
+                target: PerformanceTarget::Volume {
+                    device: DeviceScope::Focused,
+                },
+                source: Some("Xboard25".to_string()),
+            },
+        ],
+    });
+    open_with(&mut panel);
+    choose_section(&ctx, &mut panel, &shared, 2); // PATTERN MAPPINGS
+    assert!(matches!(
+        panel.mapping_card.section,
+        Some(MappingSection::Pattern)
+    ));
+    click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        rects().change(0).center(),
+        Modifiers::default(),
+    );
+    assert!(!panel.mapping_card.open);
+    let l = layout::layout(design_screen());
+    let knob = Knob::ALL
+        .iter()
+        .position(|knob| *knob == Knob::Cutoff)
+        .expect("cutoff is in the knob catalogue");
+    click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        l.knobs.cells[knob].center(),
+        Modifiers::default(),
+    );
+    assert!(panel.mapping_card.open);
+    assert!(
+        matches!(panel.mapping_card.section, Some(MappingSection::Device)),
+        "the dropdown followed the moved row into DEVICE MAPPINGS"
+    );
+    assert_eq!(panel.mapping_card.top, 0);
+    let layer = panel.performance.layers();
+    let moved = layer.layers[0].bindings[0].clone();
+    assert_eq!(moved.source.as_deref(), Some("Xboard25"));
+    assert!(matches!(moved.target, PerformanceTarget::Knob { .. }));
+    let texts = painted(&ctx, &mut panel, &shared);
+    assert!(says(&texts, "DEVICE MAPPINGS"));
+    assert!(says(&texts, "CC 50 CH 1"));
+    assert!(says(&texts, "DEV 1 ACID 1 CUT OFF"));
+}
+
+#[test]
+fn delete_in_a_filtered_section_removes_the_underlying_binding() {
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = PanelState::default();
+    let device_target = PerformanceTarget::Knob {
+        device: DeviceScope::Focused,
+        knob: Knob::Cutoff,
+    };
+    panel.performance.install(PerformanceMap {
+        template: None,
+        port_match: None,
+        note_focus: false,
+        bindings: vec![
+            Binding {
+                input: MidiInput::Cc {
+                    channel: None,
+                    cc: 10,
+                },
+                target: device_target,
+                source: None,
+            },
+            Binding {
+                input: MidiInput::Cc {
+                    channel: None,
+                    cc: 20,
+                },
+                target: PerformanceTarget::PatternSlot {
+                    device: DeviceScope::Focused,
+                    slot: 0,
+                },
+                source: None,
+            },
+            Binding {
+                input: MidiInput::Cc {
+                    channel: None,
+                    cc: 30,
+                },
+                target: PerformanceTarget::Knob {
+                    device: DeviceScope::Focused,
+                    knob: Knob::Resonance,
+                },
+                source: None,
+            },
+        ],
+    });
+    open_with(&mut panel);
+    choose_section(&ctx, &mut panel, &shared, 1); // DEVICE MAPPINGS
+    assert!(matches!(
+        panel.mapping_card.section,
+        Some(MappingSection::Device)
+    ));
+    let texts = painted(&ctx, &mut panel, &shared);
+    assert!(says(&texts, "CC 10 ANY"));
+    assert!(says(&texts, "CC 30 ANY"));
+    assert!(!says(&texts, "CC 20 ANY"));
+    // Row 1 of the filtered list is the second device row, whose underlying index is 2.
+    click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        rects().delete(1).center(),
+        Modifiers::default(),
+    );
+    let set = panel.performance.layers();
+    let bindings = &set.layers[0].bindings;
+    assert_eq!(bindings.len(), 2);
+    assert_eq!(
+        bindings[0].input,
+        MidiInput::Cc {
+            channel: None,
+            cc: 10
+        }
+    );
+    assert_eq!(
+        bindings[1].input,
+        MidiInput::Cc {
+            channel: None,
+            cc: 20
+        },
+        "the PATTERN row survived; the second DEVICE row was deleted"
+    );
+}
+
+#[test]
+fn an_empty_section_says_no_bindings_and_a_filtered_list_still_scrolls() {
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = PanelState::default();
+    let bindings: Vec<Binding> = (0..20u8)
+        .map(|cc| Binding {
+            input: MidiInput::Cc {
+                channel: Some(0),
+                cc,
+            },
+            target: PerformanceTarget::Knob {
+                device: DeviceScope::Focused,
+                knob: Knob::Cutoff,
+            },
+            source: Some("Xboard25".to_string()),
+        })
+        .chain((0..2u8).map(|slot| Binding {
+            input: MidiInput::Cc {
+                channel: None,
+                cc: 100 + slot,
+            },
+            target: PerformanceTarget::PatternSlot {
+                device: DeviceScope::Focused,
+                slot: usize::from(slot),
+            },
+            source: Some("APC40".to_string()),
+        }))
+        .collect();
+    panel.performance.install(PerformanceMap {
+        template: None,
+        port_match: None,
+        note_focus: false,
+        bindings,
+    });
+    open_with(&mut panel);
+    choose_section(&ctx, &mut panel, &shared, 4); // TRANSPORT MAPPINGS, empty here
+    let texts = painted(&ctx, &mut panel, &shared);
+    assert!(says(&texts, "TRANSPORT MAPPINGS"));
+    assert!(says(&texts, "NO BINDINGS"));
+    assert!(
+        says(&texts, "bindings 22 / 256"),
+        "the header keeps the whole map's count: {texts:?}"
+    );
+    assert!(!says(&texts, "CC 100 ANY"));
+
+    // The device section has 20 rows and scrolls with the wheel; the pattern section has 2 and fits.
+    choose_section(&ctx, &mut panel, &shared, 1); // DEVICE MAPPINGS
+    let band = rects().band;
+    run_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        vec![Event::PointerMoved(band.center())],
+    );
+    for _ in 0..10 {
+        run_in(
+            &ctx,
+            design_screen(),
+            &mut panel,
+            &shared,
+            vec![Event::MouseWheel {
+                unit: MouseWheelUnit::Point,
+                delta: eframe::egui::vec2(0.0, -20.0),
+                phase: eframe::egui::TouchPhase::Move,
+                source: eframe::egui::MouseWheelSource::Trackpad,
+                modifiers: Modifiers::default(),
+            }],
+        );
+    }
+    assert!(
+        panel.mapping_card.top > 0,
+        "the filtered device list scrolls"
+    );
+}
+
 #[test]
 fn the_card_lists_bindings_from_every_active_controller_layer() {
     let ctx = Context::default();
@@ -1164,6 +1700,7 @@ fn the_card_lists_bindings_from_every_active_controller_layer() {
                     cc: 7,
                 },
                 target: PerformanceTarget::MasterVolume,
+                source: None,
             }],
         },
         PerformanceMap {
@@ -1179,6 +1716,7 @@ fn the_card_lists_bindings_from_every_active_controller_layer() {
                     device: DeviceScope::Focused,
                     knob: Knob::Cutoff,
                 },
+                source: None,
             }],
         },
     ]);
@@ -1191,6 +1729,8 @@ fn the_card_lists_bindings_from_every_active_controller_layer() {
         "bindings 2 / 256",
         "CC 7 CH 1",
         "MASTER",
+        "Akai APC40 Mk1",
+        "E-MU Xboard25",
         "CC 23 ANY",
         "FOCUSED CUT OFF",
     ] {

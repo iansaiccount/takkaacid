@@ -281,6 +281,7 @@ mod tests {
                     cc: 99,
                 },
                 target: PerformanceTarget::Play,
+                source: None,
             }],
         };
         let lines = build_sections_for(&map);
@@ -339,6 +340,7 @@ mod tests {
                             TemplateTarget::Direct(target) => target,
                             TemplateTarget::TrackAt { target, .. } => target,
                         },
+                        source: None,
                     })
                     .collect(),
             };

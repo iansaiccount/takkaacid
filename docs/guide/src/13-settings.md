@@ -30,7 +30,8 @@ CUSTOM` is one template plus an edited layer) or `MAP: CUSTOM`, and the current 
 <label>`). Unfold it for `NOTE FOCUS ON/OFF`, the `MAPPINGS` row, the template list, `CLEAR`, and one row per action
 target with its bound input or `--`. Clicking an inactive template adds its layer (or replaces a lone custom layer); clicking an active `[x]` template
 removes that layer only, so several controllers can be active at once (`CLEAR` removes every layer). `MAPPINGS` opens the
-full mapping browser, with `RE-LEARN INPUT`, `CHANGE TARGET` and `DELETE` for every binding; clicking an action row starts
+full mapping browser, with its section dropdown, `SOURCE` controller column and `RE-LEARN INPUT`, `CHANGE TARGET` and
+`DELETE` for every binding; clicking an action row starts
 the sticky `LEARN` session for that action; clicking it again cancels the pending pick, and `Escape` closes the card first
 (a second `Escape` cancels the pending pick). The seven shipped controllers, what each binds and how to program them are in
 [`29-performance-templates`](29-performance-templates.md); [`14-midi`](14-midi.md) covers the mapping browser, learn and

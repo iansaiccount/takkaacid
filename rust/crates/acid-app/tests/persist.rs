@@ -658,7 +658,7 @@ fn a_v31_performance_block_loads_as_one_layer_and_multi_layers_round_trip() {
     )
     .unwrap();
     let opened = open(dir.path()).state;
-    assert_eq!(opened.version, SAVE_VERSION, "a v31 file upgrades to 32");
+    assert_eq!(opened.version, SAVE_VERSION, "a v31 file upgrades to 33");
     assert!(opened.performance.extra_layers.is_empty());
     let layers = performance_layers_from_saved(&opened.performance);
     assert_eq!(layers.len(), 1);
@@ -702,6 +702,7 @@ fn sanitize_repairs_and_caps_extra_performance_layers() {
             cc: 1,
         },
         target: SavedTarget::Tempo,
+        source: None,
     };
     let gone = SavedBinding {
         input: SavedInput::Cc {
@@ -711,12 +712,13 @@ fn sanitize_repairs_and_caps_extra_performance_layers() {
         target: SavedTarget::Volume {
             device: SavedDeviceScope::Device(99),
         },
+        source: None,
     };
     let layer0 = SavedPerformanceLayer {
         template: None,
         port_match: Some("A".to_string()),
         note_focus: false,
-        bindings: vec![gone, duplicate, duplicate],
+        bindings: vec![gone, duplicate.clone(), duplicate.clone()],
     };
     let mut layer1 = SavedPerformanceLayer {
         template: None,
@@ -731,6 +733,7 @@ fn sanitize_repairs_and_caps_extra_performance_layers() {
                 cc: (index % 128) as u8,
             },
             target: SavedTarget::Tempo,
+            source: None,
         });
     }
     let mut extra_layers = vec![layer0, layer1];
@@ -777,20 +780,126 @@ fn sanitize_repairs_and_caps_extra_performance_layers() {
     );
 }
 
+#[test]
+fn controller_sources_load_from_v32_without_one_and_round_trip_in_v33() {
+    let mut rack = Rack::from_saved(&SavedState::default());
+    rack.apply_template(acid_app::midi::templates::by_name("E-MU Xboard25").unwrap());
+    let saved = rack_to_saved(&rack);
+    assert_eq!(
+        saved.performance.bindings[0].source.as_deref(),
+        Some("E-MU Xboard25"),
+        "a template binding carries its controller source into the save"
+    );
+    let dir = tempfile::tempdir().unwrap();
+    save(dir.path(), &saved).unwrap();
+    let text = std::fs::read_to_string(dir.path().join("state.json")).unwrap();
+    assert!(
+        text.contains("\"source\": \"E-MU Xboard25\""),
+        "v33 writes the source field"
+    );
+    let loaded =
+        performance_layers_from_saved(&load(dir.path()).unwrap().expect("state loads").performance);
+    assert_eq!(
+        loaded[0].bindings[0].source.as_deref(),
+        Some("E-MU Xboard25")
+    );
+
+    // A v32 file has no per-binding source: it loads silently with None and the layer fallback still names the controller.
+    let mut value = serde_json::to_value(&saved).unwrap();
+    value["version"] = serde_json::json!(32);
+    if let Some(bindings) = value["performance"]["bindings"].as_array_mut() {
+        for binding in bindings {
+            binding.as_object_mut().unwrap().remove("source");
+        }
+    }
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("state.json"),
+        serde_json::to_vec(&value).unwrap(),
+    )
+    .unwrap();
+    let opened = open(dir.path()).state;
+    assert_eq!(opened.version, SAVE_VERSION, "v32 upgrades to 33");
+    let layers = performance_layers_from_saved(&opened.performance);
+    assert_eq!(layers.len(), 1);
+    assert_eq!(layers[0].template.as_deref(), Some("E-MU Xboard25"));
+    assert!(
+        layers[0]
+            .bindings
+            .iter()
+            .all(|binding| binding.source.is_none()),
+        "a v32 file has no stored source"
+    );
+    assert_eq!(
+        layers[0].bindings[0].source_label(&layers[0]),
+        "E-MU Xboard25",
+        "the card falls back to the layer's template for an old file"
+    );
+}
+
+#[test]
+fn sanitize_trims_bounds_and_deduplicates_binding_sources() {
+    use acid_app::persist::{SavedBinding, SavedInput, SavedPerformance, SavedTarget};
+    let long = format!("  {}  ", "X".repeat(80));
+    let mut state = SavedState {
+        performance: SavedPerformance {
+            bindings: vec![
+                SavedBinding {
+                    input: SavedInput::Cc {
+                        channel: Some(0),
+                        cc: 1,
+                    },
+                    target: SavedTarget::Tempo,
+                    source: Some(long),
+                },
+                SavedBinding {
+                    input: SavedInput::Cc {
+                        channel: Some(0),
+                        cc: 1,
+                    },
+                    target: SavedTarget::Tempo,
+                    source: Some("Other".to_string()),
+                },
+                SavedBinding {
+                    input: SavedInput::Cc {
+                        channel: Some(0),
+                        cc: 2,
+                    },
+                    target: SavedTarget::Tempo,
+                    source: Some("   ".to_string()),
+                },
+            ],
+            ..SavedPerformance::default()
+        },
+        ..Default::default()
+    };
+    sanitize(&mut state);
+    assert_eq!(state.performance.bindings.len(), 2);
+    assert_eq!(
+        state.performance.bindings[0].source.as_deref(),
+        Some("X".repeat(64).as_str()),
+        "an overlong source is bounded"
+    );
+    assert_eq!(
+        state.performance.bindings[1].source, None,
+        "a whitespace-only source becomes none"
+    );
+}
+
 /// The version number is part of the file's contract, not housekeeping: it is what a later build reads to know a document
 /// it cannot handle, and what a reader of a diff sees to know a migration was meant. Pinning the number here is what makes
 /// an accidental bump fail the suite instead of passing every test that compares a file against `SAVE_VERSION` itself.
 /// A newer version is refused by [`acid_app::persist::checked_version`] with its version number; this pin still moves with
 /// every migration.
 #[test]
-fn the_save_version_is_pinned_at_thirty_two() {
-    assert_eq!(SAVE_VERSION, 32, "a bump is a migration, not an edit");
+fn the_save_version_is_pinned_at_thirty_three() {
+    assert_eq!(SAVE_VERSION, 33, "a bump is a migration, not an edit");
 
     let dir = tempfile::tempdir().unwrap();
     save(dir.path(), &SavedState::default()).unwrap();
     let text = std::fs::read_to_string(dir.path().join("state.json")).unwrap();
     assert!(
-        text.contains("\"version\": 32"),
+        text.contains("\"version\": 33"),
         "the document names the version it was written in"
     );
     // `devices` is appended after every field a version-11 build knows, so its prefix — `kit` included — still reads.
@@ -933,7 +1042,7 @@ fn a_v25_document_opens_with_its_lfo_destinations_unchanged() {
     .unwrap();
 
     let opened = load_or_default(dir.path());
-    assert_eq!(opened.version, 32, "loading a v25 file upgrades it to 32");
+    assert_eq!(opened.version, 33, "loading a v25 file upgrades it to 33");
     let lfos = &opened.devices[index].sampler.lfos;
     assert_eq!(lfos[0].dest, Dest::Cutoff.index() as u8);
     assert_eq!(lfos[1].dest, Dest::Pan.index() as u8);

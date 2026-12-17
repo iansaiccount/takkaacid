@@ -425,6 +425,7 @@ fn unpicked_second_drum_machine_hears_a_channel_routed_voice_selector() {
             target: PerformanceTarget::DrumVoice {
                 device: DeviceScope::Device(drum_number),
             },
+            source: None,
         }],
     });
     let bus = rack.hold();

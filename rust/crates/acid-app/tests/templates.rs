@@ -77,6 +77,11 @@ fn applying_a_template_resolves_track_slots_to_device_numbers() {
         target.is_some(),
         "fader 1 resolved to the first device number"
     );
+    assert_eq!(
+        target.unwrap().source.as_deref(),
+        Some("Korg nanoKONTROL2"),
+        "a template binding carries its controller source"
+    );
     assert!((rack.devices()[0].state.volume.get() - 1.0).abs() < 1e-3);
 
     // Move the first machine to slot 1 and re-apply: CC 0 follows the new slot 0 device.
@@ -1076,6 +1081,7 @@ fn a_face_learn_from_an_unlisted_port_adds_a_custom_layer_without_touching_templ
                     cc: 1,
                 },
                 target: PerformanceTarget::Play,
+                source: None,
             }],
         },
         PerformanceMap {
@@ -1088,6 +1094,7 @@ fn a_face_learn_from_an_unlisted_port_adds_a_custom_layer_without_touching_templ
                     cc: 2,
                 },
                 target: tempo,
+                source: None,
             }],
         },
     ]);
@@ -1096,6 +1103,7 @@ fn a_face_learn_from_an_unlisted_port_adds_a_custom_layer_without_touching_templ
     let heard = rack.performance().heard_capture().expect("captured");
     assert!(!heard.port_matched, "Other matches neither template layer");
     assert!(heard.layer.is_none());
+    assert_eq!(heard.source.as_deref(), Some("Other"));
     rack.performance().cancel_learn();
     rack.performance()
         .bind_capture(heard.input, tempo, heard.port_matched);
@@ -1223,6 +1231,7 @@ fn cross_layer_duplicate_targets_stay_in_their_layers_and_route_by_their_ports()
                     cc: 10,
                 },
                 target: tempo,
+                source: None,
             }],
         },
         PerformanceMap {
@@ -1235,6 +1244,7 @@ fn cross_layer_duplicate_targets_stay_in_their_layers_and_route_by_their_ports()
                     cc: 20,
                 },
                 target: tempo,
+                source: None,
             }],
         },
     ]);

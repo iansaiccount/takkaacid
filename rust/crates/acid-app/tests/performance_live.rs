@@ -327,6 +327,7 @@ fn effect_focus_ring_follows_the_band_heading_and_midi_focus_action() {
                     cc: 50,
                 },
                 target: PerformanceTarget::FocusEffect(EffectFocus::TrackFx1),
+                source: None,
             }],
         });
     let _ = send(&performance_state, &bus, "controller", cc_event(0, 50, 127));

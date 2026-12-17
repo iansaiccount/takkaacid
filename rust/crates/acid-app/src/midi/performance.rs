@@ -253,6 +253,40 @@ pub enum TargetKind {
     Trigger,
 }
 
+/// Which section of the mapping browser a target belongs to. One catalogue, one place: the card filters with it and the
+/// guide names the same four sections.
+#[derive(Copy, Clone, PartialEq, Eq, Debug)]
+pub enum MappingSection {
+    Device,
+    Pattern,
+    Mixer,
+    Transport,
+}
+
+impl MappingSection {
+    pub const ALL: [Self; 4] = [Self::Device, Self::Pattern, Self::Mixer, Self::Transport];
+
+    /// The dropdown label and the guide's section heading.
+    pub fn label(self) -> &'static str {
+        match self {
+            MappingSection::Device => "DEVICE MAPPINGS",
+            MappingSection::Pattern => "PATTERN MAPPINGS",
+            MappingSection::Mixer => "MIXER MAPPINGS",
+            MappingSection::Transport => "TRANSPORT MAPPINGS",
+        }
+    }
+
+    /// Explicit comparison, so a new section fails to compile where it is compared.
+    pub fn same(self, other: Self) -> bool {
+        match self {
+            MappingSection::Device => matches!(other, MappingSection::Device),
+            MappingSection::Pattern => matches!(other, MappingSection::Pattern),
+            MappingSection::Mixer => matches!(other, MappingSection::Mixer),
+            MappingSection::Transport => matches!(other, MappingSection::Transport),
+        }
+    }
+}
+
 /// Everything the rack's performance surface can be bound to.
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub enum PerformanceTarget {
@@ -415,6 +449,58 @@ impl PerformanceTarget {
         targets.push(PerformanceTarget::PatternNext { device: focused });
         targets.push(PerformanceTarget::NoteFocus);
         targets
+    }
+
+    /// The mapping browser section this target belongs to. Written out in full: a new target must choose a section.
+    pub fn section(self) -> MappingSection {
+        match self {
+            PerformanceTarget::Knob { .. }
+            | PerformanceTarget::DrumDial { .. }
+            | PerformanceTarget::DrumFilter { .. }
+            | PerformanceTarget::DrumHit { .. }
+            | PerformanceTarget::DrumVoice { .. }
+            | PerformanceTarget::DrumVoiceMute { .. }
+            | PerformanceTarget::Zone { .. }
+            | PerformanceTarget::Algo { .. }
+            | PerformanceTarget::Lfo { .. } => MappingSection::Device,
+            PerformanceTarget::Swing { .. }
+            | PerformanceTarget::Pattern { .. }
+            | PerformanceTarget::PatternNext { .. }
+            | PerformanceTarget::PatternPrev { .. }
+            | PerformanceTarget::PatternSlot { .. }
+            | PerformanceTarget::Reverse { .. }
+            | PerformanceTarget::TransposeUp { .. }
+            | PerformanceTarget::TransposeDown { .. }
+            | PerformanceTarget::OctaveUp { .. }
+            | PerformanceTarget::OctaveDown { .. }
+            | PerformanceTarget::StepMode => MappingSection::Pattern,
+            PerformanceTarget::Volume { .. }
+            | PerformanceTarget::Pan { .. }
+            | PerformanceTarget::Send { .. }
+            | PerformanceTarget::GlobalSend { .. }
+            | PerformanceTarget::SendPre { .. }
+            | PerformanceTarget::Mute { .. }
+            | PerformanceTarget::MasterVolume
+            | PerformanceTarget::EffectKnob { .. }
+            | PerformanceTarget::EffectSwitch { .. }
+            | PerformanceTarget::EffectOn { .. } => MappingSection::Mixer,
+            PerformanceTarget::Tempo
+            | PerformanceTarget::TempoDown
+            | PerformanceTarget::TempoUp
+            | PerformanceTarget::FocusDevice(_)
+            | PerformanceTarget::FocusNext
+            | PerformanceTarget::FocusPrev
+            | PerformanceTarget::FocusEffect(_)
+            | PerformanceTarget::EffectNext
+            | PerformanceTarget::EffectPrev
+            | PerformanceTarget::Play
+            | PerformanceTarget::Pause
+            | PerformanceTarget::Stop
+            | PerformanceTarget::Panic
+            | PerformanceTarget::RollFace
+            | PerformanceTarget::MixFace
+            | PerformanceTarget::NoteFocus => MappingSection::Transport,
+        }
     }
 
     /// Whether this target is a dial, a selector, a toggle or a one-shot trigger.
@@ -854,11 +940,25 @@ pub const fn legacy_factory_ccs() -> [u8; 11] {
     ccs
 }
 
-/// One binding: which input, and what it drives.
-#[derive(Copy, Clone, PartialEq, Eq, Debug)]
+/// One binding: which input, what it drives, and which controller source it came from (for the browser's source column).
+#[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Binding {
     pub input: MidiInput,
     pub target: PerformanceTarget,
+    pub source: Option<String>,
+}
+
+impl Binding {
+    /// The controller source to show in the mapping browser: stored per binding when known, otherwise the layer's
+    /// template or port match, otherwise `CUSTOM / ANY`.
+    pub fn source_label(&self, layer: &PerformanceMap) -> String {
+        self.source
+            .clone()
+            .filter(|source| !source.is_empty())
+            .or_else(|| layer.template.clone())
+            .or_else(|| layer.port_match.clone())
+            .unwrap_or_else(|| "CUSTOM / ANY".to_string())
+    }
 }
 
 /// The active map: an ordered list of bindings, plus the template it came from and an optional port-name substring.
@@ -886,6 +986,7 @@ impl Default for PerformanceMap {
                         cc: slot.cc(),
                     },
                     target: slot.target(DeviceScope::Focused),
+                    source: None,
                 })
                 .collect(),
         }
@@ -919,8 +1020,8 @@ impl PerformanceMap {
     pub fn binding_for_target(&self, target: PerformanceTarget) -> Option<Binding> {
         self.bindings
             .iter()
-            .copied()
             .find(|binding| binding.target == target)
+            .cloned()
     }
 
     /// The input currently bound to a target, for the map card.
@@ -952,6 +1053,19 @@ impl PerformanceMap {
         target: PerformanceTarget,
         port_matched: bool,
     ) {
+        self.bind_capture_with_source(input, target, port_matched, None);
+    }
+
+    /// The same as [`Self::bind_capture`], carrying the controller source the row should show (the template name when the
+    /// input came from the template's own port, otherwise the arriving port name).
+    pub fn bind_capture_with_source(
+        &mut self,
+        input: MidiInput,
+        target: PerformanceTarget,
+        port_matched: bool,
+        source: Option<String>,
+    ) {
+        let inherited = self.template.clone();
         let message = input.message_key();
         let specific = input.channel_scope().is_some();
         let target_index = self
@@ -978,6 +1092,7 @@ impl PerformanceMap {
             }
             true
         });
+        self.materialize_template_source();
         if target_index.is_some() {
             let placed = self
                 .bindings
@@ -985,15 +1100,38 @@ impl PerformanceMap {
                 .position(|binding| binding.target == target)
                 .expect("the target binding was kept");
             self.bindings[placed].input = input;
+            if let Some(source) = source {
+                self.bindings[placed].source = Some(source);
+            }
         } else {
             if self.bindings.len() >= MAX_BINDINGS {
                 self.bindings.remove(0);
             }
-            self.bindings.push(Binding { input, target });
+            self.bindings.push(Binding {
+                input,
+                target,
+                source: source.or(inherited),
+            });
         }
         self.template = None;
         if !port_matched {
             self.port_match = None;
+        }
+    }
+
+    /// Give every binding in a template layer the template's controller name before the layer's template name is cleared
+    /// by an edit, so the source column and the save keep the controller.
+    fn materialize_template_source(&mut self) {
+        if let Some(template) = self.template.clone() {
+            for binding in &mut self.bindings {
+                if binding
+                    .source
+                    .as_deref()
+                    .is_none_or(|source| source.is_empty())
+                {
+                    binding.source = Some(template.clone());
+                }
+            }
         }
     }
 
@@ -1003,6 +1141,7 @@ impl PerformanceMap {
         if index >= self.bindings.len() {
             return false;
         }
+        self.materialize_template_source();
         self.bindings.remove(index);
         self.template = None;
         true
@@ -1019,6 +1158,7 @@ impl PerformanceMap {
             if self.bindings[index].target == target {
                 return;
             }
+            self.materialize_template_source();
             let mut current = 0usize;
             self.bindings.retain(|binding| {
                 let keep = current == index || binding.target != target;
@@ -1123,7 +1263,7 @@ impl PerformanceSet {
                 if bindings.len() >= MAX_BINDINGS {
                     break;
                 }
-                bindings.push(*binding);
+                bindings.push(binding.clone());
             }
         }
         let template = if self.layers.len() == 1 {
@@ -1195,13 +1335,18 @@ const LEARN_SELECTOR: u8 = 3;
 const CAPTURE_VALID: u64 = 1 << 63;
 const CAPTURE_PORT_MATCHED: u64 = 1 << 14;
 const CAPTURE_LAYER_SHIFT: u64 = 16;
+/// Longest controller port name recorded by learn capture, in bytes. MIDI port names are short ASCII names; copying into
+/// this fixed atomic buffer keeps the MIDI thread allocation-free.
+const CAPTURE_PORT_CAP: usize = 64;
 
-/// One controller input captured while listening, with whether the arriving port matched a layer and which layer it was.
-#[derive(Copy, Clone, PartialEq, Eq, Debug)]
+/// One controller input captured while listening, with whether the arriving port matched a layer, which layer it was,
+/// and the arriving controller port name (for the source column after re-mapping).
+#[derive(Clone, PartialEq, Eq, Debug)]
 pub struct LearnedInput {
     pub input: MidiInput,
     pub port_matched: bool,
     pub layer: Option<usize>,
+    pub source: Option<String>,
 }
 
 fn encode_scope(scope: DeviceScope) -> usize {
@@ -1250,7 +1395,10 @@ pub struct PerformanceState {
     learn_mode: AtomicU8,
     learn_gate: AtomicUsize,
     learn_layer: AtomicUsize,
+    learn_claim: AtomicBool,
     learn_capture: AtomicU64,
+    capture_port: [AtomicU8; CAPTURE_PORT_CAP],
+    capture_port_len: AtomicU8,
     focus_device: AtomicUsize,
     effect_focus: AtomicU8,
     note_focus: AtomicBool,
@@ -1280,7 +1428,10 @@ impl PerformanceState {
             learn_mode: AtomicU8::new(LEARN_OFF),
             learn_gate: AtomicUsize::new(REQ_NONE),
             learn_layer: AtomicUsize::new(NO_SLOT),
+            learn_claim: AtomicBool::new(false),
             learn_capture: AtomicU64::new(0),
+            capture_port: std::array::from_fn(|_| AtomicU8::new(0)),
+            capture_port_len: AtomicU8::new(0),
             focus_device: AtomicUsize::new(1),
             effect_focus: AtomicU8::new(EffectFocus::TrackFx0.index() as u8),
             note_focus: AtomicBool::new(false),
@@ -1393,16 +1544,19 @@ impl PerformanceState {
     /// Teach `target` to follow `input`, applying the learn port-match ruling: a binding learned from a port that did
     /// not match the old `port_match` clears it so the binding works.
     pub fn bind_capture(&self, input: MidiInput, target: PerformanceTarget, port_matched: bool) {
-        self.bind_capture_on(None, input, target, port_matched);
+        self.bind_capture_on(None, input, target, port_matched, None);
     }
 
     /// Bind `target` to `input` in an explicit controller layer, or the layer that owns the target, or a custom layer.
+    /// `source` is the controller port name that supplied the input when learned from MIDI; template bindings keep the
+    /// template name when the port matches that layer's own gate.
     pub fn bind_capture_on(
         &self,
         layer: Option<usize>,
         input: MidiInput,
         target: PerformanceTarget,
         port_matched: bool,
+        source: Option<&str>,
     ) {
         let set = self.maps.load_full();
         let mut maps: Vec<PerformanceMap> = set.layers.iter().map(|map| (**map).clone()).collect();
@@ -1439,7 +1593,25 @@ impl PerformanceState {
             })
             .unwrap_or(0);
         let chosen_was_empty = maps[chosen].bindings.is_empty();
-        maps[chosen].bind_capture(input, target, port_matched);
+        let layer_source = maps[chosen]
+            .template
+            .clone()
+            .or_else(|| maps[chosen].port_match.clone());
+        let binding_source = match source {
+            Some(port) => {
+                let same_controller = match maps[chosen].port_match.as_deref() {
+                    Some(wanted) if !wanted.is_empty() => maps[chosen].matches_port(port),
+                    _ => false,
+                };
+                if same_controller {
+                    layer_source.or_else(|| Some(port.to_string()))
+                } else {
+                    Some(port.to_string())
+                }
+            }
+            None => layer_source,
+        };
+        maps[chosen].bind_capture_with_source(input, target, port_matched, binding_source);
         // The cap is across the whole set, not per layer. `bind_capture` already trimmed the chosen layer if it alone
         // was full; if the set is full, drop the oldest bindings across layers so the newly learned one survives. A new
         // binding in an empty chosen layer sits at index 0, so skip it while another layer has an older binding.
@@ -1544,7 +1716,9 @@ impl PerformanceState {
             Some(DeviceScope::Focused) => REQ_FOCUSED,
             Some(DeviceScope::Device(number)) => number,
         };
-        self.learn_capture.store(0, Ordering::Relaxed);
+        self.learn_capture.store(0, Ordering::Release);
+        self.learn_claim.store(false, Ordering::Release);
+        self.capture_port_len.store(0, Ordering::Relaxed);
         self.learn_layer
             .store(layer.unwrap_or(NO_SLOT), Ordering::Relaxed);
         self.learn_gate.store(gate, Ordering::Relaxed);
@@ -1556,7 +1730,9 @@ impl PerformanceState {
         self.learn_mode.store(LEARN_OFF, Ordering::Relaxed);
         self.learn_gate.store(REQ_NONE, Ordering::Relaxed);
         self.learn_layer.store(NO_SLOT, Ordering::Relaxed);
-        self.learn_capture.store(0, Ordering::Relaxed);
+        self.learn_capture.store(0, Ordering::Release);
+        self.learn_claim.store(false, Ordering::Release);
+        self.capture_port_len.store(0, Ordering::Relaxed);
     }
 
     /// Whether a learn is listening.
@@ -1572,7 +1748,7 @@ impl PerformanceState {
     /// The first eligible input captured since [`Self::learn_start`], with whether the arriving port matched the map's
     /// old `port_match`.
     pub fn heard_capture(&self) -> Option<LearnedInput> {
-        let packed = self.learn_capture.load(Ordering::Relaxed);
+        let packed = self.learn_capture.load(Ordering::Acquire);
         if packed & CAPTURE_VALID == 0 {
             return None;
         }
@@ -1596,10 +1772,16 @@ impl PerformanceState {
                 cc: data,
             }
         };
+        let len = usize::from(self.capture_port_len.load(Ordering::Relaxed)).min(CAPTURE_PORT_CAP);
+        let bytes: Vec<u8> = (0..len)
+            .map(|index| self.capture_port[index].load(Ordering::Relaxed))
+            .collect();
+        let source = (len > 0).then(|| String::from_utf8_lossy(&bytes).into_owned());
         Some(LearnedInput {
             input,
             port_matched,
             layer,
+            source,
         })
     }
 
@@ -2093,45 +2275,54 @@ pub fn apply(state: &PerformanceState, bus: &BusState, port: &str, event: MidiEv
                 number => device_hears(state, bus, DeviceScope::Device(number), port, channel),
             };
             if gate_ok {
-                let intended = match state.learn_layer.load(Ordering::Relaxed) {
-                    NO_SLOT => None,
-                    layer => Some(layer),
-                };
-                let best = best_port_match_len(&set, port);
-                let matched_layer = match intended {
-                    Some(layer) if layer < set.layers.len() => {
-                        layer_matches_port(&set.layers[layer], port, best).then_some(layer)
+                if state
+                    .learn_claim
+                    .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+                    .is_ok()
+                {
+                    let intended = match state.learn_layer.load(Ordering::Relaxed) {
+                        NO_SLOT => None,
+                        layer => Some(layer),
+                    };
+                    let best = best_port_match_len(&set, port);
+                    let matched_layer = match intended {
+                        Some(layer) if layer < set.layers.len() => {
+                            layer_matches_port(&set.layers[layer], port, best).then_some(layer)
+                        }
+                        Some(_) => None,
+                        None => set
+                            .layers
+                            .iter()
+                            .position(|layer| layer_matches_port(layer, port, best)),
+                    };
+                    let layer_bits = matched_layer
+                        .map(|index| ((index as u64).min(0xFF)) << CAPTURE_LAYER_SHIFT)
+                        .unwrap_or(0);
+                    let packed = match input {
+                        MidiInput::Cc { channel, cc } => {
+                            CAPTURE_VALID | (u64::from(channel.unwrap_or(0)) << 8) | u64::from(cc)
+                        }
+                        MidiInput::Note { channel, note } => {
+                            CAPTURE_VALID
+                                | (1 << 15)
+                                | (u64::from(channel.unwrap_or(0)) << 8)
+                                | u64::from(note)
+                        }
+                    } | if matched_layer.is_some() {
+                        CAPTURE_PORT_MATCHED
+                    } else {
+                        0
+                    } | layer_bits;
+                    let port_bytes = port.as_bytes();
+                    let port_len = port_bytes.len().min(CAPTURE_PORT_CAP);
+                    for (index, byte) in port_bytes[..port_len].iter().enumerate() {
+                        state.capture_port[index].store(*byte, Ordering::Relaxed);
                     }
-                    Some(_) => None,
-                    None => set
-                        .layers
-                        .iter()
-                        .position(|layer| layer_matches_port(layer, port, best)),
-                };
-                let layer_bits = matched_layer
-                    .map(|index| ((index as u64).min(0xFF)) << CAPTURE_LAYER_SHIFT)
-                    .unwrap_or(0);
-                let packed = match input {
-                    MidiInput::Cc { channel, cc } => {
-                        CAPTURE_VALID | (u64::from(channel.unwrap_or(0)) << 8) | u64::from(cc)
-                    }
-                    MidiInput::Note { channel, note } => {
-                        CAPTURE_VALID
-                            | (1 << 15)
-                            | (u64::from(channel.unwrap_or(0)) << 8)
-                            | u64::from(note)
-                    }
-                } | if matched_layer.is_some() {
-                    CAPTURE_PORT_MATCHED
-                } else {
-                    0
-                } | layer_bits;
-                let _ = state.learn_capture.compare_exchange(
-                    0,
-                    packed,
-                    Ordering::Relaxed,
-                    Ordering::Relaxed,
-                );
+                    state
+                        .capture_port_len
+                        .store(port_len as u8, Ordering::Relaxed);
+                    state.learn_capture.store(packed, Ordering::Release);
+                }
                 return true;
             }
         }
@@ -3085,6 +3276,7 @@ mod tests {
                     device: DeviceScope::Focused,
                     knob: Knob::Cutoff,
                 },
+                source: None,
             }],
         });
         perf.set_focus_device(bus.numbers[0]);
@@ -3123,6 +3315,7 @@ mod tests {
                     target: PerformanceTarget::Volume {
                         device: DeviceScope::Device(bus.numbers[0]),
                     },
+                    source: None,
                 },
                 Binding {
                     input: MidiInput::Cc {
@@ -3132,6 +3325,7 @@ mod tests {
                     target: PerformanceTarget::Volume {
                         device: DeviceScope::Device(bus.numbers[1]),
                     },
+                    source: None,
                 },
             ],
         });
@@ -3163,6 +3357,7 @@ mod tests {
                     target: PerformanceTarget::Volume {
                         device: DeviceScope::Device(bus.numbers[0]),
                     },
+                    source: None,
                 },
                 Binding {
                     input: MidiInput::Cc {
@@ -3172,6 +3367,7 @@ mod tests {
                     target: PerformanceTarget::Volume {
                         device: DeviceScope::Device(bus.numbers[1]),
                     },
+                    source: None,
                 },
             ],
         });
@@ -3198,6 +3394,7 @@ mod tests {
                     device: DeviceScope::Focused,
                     knob: Knob::Cutoff,
                 },
+                source: None,
             }],
         });
         perf.set_focus_device(bus.numbers[0]);
@@ -3224,7 +3421,11 @@ mod tests {
         let bus = bus_with(1);
         let perf = PerformanceState::new();
         perf.set_focus_device(bus.numbers[0]);
-        let bind = |input: MidiInput, target: PerformanceTarget| Binding { input, target };
+        let bind = |input: MidiInput, target: PerformanceTarget| Binding {
+            input,
+            target,
+            source: None,
+        };
         perf.install(PerformanceMap {
             template: None,
             port_match: None,
@@ -3364,6 +3565,7 @@ mod tests {
                     scope: EffectScope::Focused,
                     index: 0,
                 },
+                source: None,
             },
             Binding {
                 input: MidiInput::Cc {
@@ -3374,6 +3576,7 @@ mod tests {
                     scope: EffectScope::Focused,
                     index: 0,
                 },
+                source: None,
             },
             Binding {
                 input: MidiInput::Cc {
@@ -3383,6 +3586,7 @@ mod tests {
                 target: PerformanceTarget::EffectOn {
                     scope: EffectScope::Focused,
                 },
+                source: None,
             },
         ];
         perf.install(PerformanceMap {
@@ -3414,6 +3618,7 @@ mod tests {
                         note: 40,
                     },
                     target: PerformanceTarget::FocusEffect(EffectFocus::GlobalFx1),
+                    source: None,
                 },
                 Binding {
                     input: MidiInput::Cc {
@@ -3424,6 +3629,7 @@ mod tests {
                         scope: EffectScope::Focused,
                         index: 1,
                     },
+                    source: None,
                 },
                 Binding {
                     input: MidiInput::Cc {
@@ -3434,6 +3640,7 @@ mod tests {
                         scope: EffectScope::Focused,
                         index: 0,
                     },
+                    source: None,
                 },
                 Binding {
                     input: MidiInput::Cc {
@@ -3443,6 +3650,7 @@ mod tests {
                     target: PerformanceTarget::EffectOn {
                         scope: EffectScope::Focused,
                     },
+                    source: None,
                 },
             ],
         });
@@ -3504,6 +3712,7 @@ mod tests {
                         cc: 20,
                     },
                     target: PerformanceTarget::Play,
+                    source: None,
                 },
                 Binding {
                     input: MidiInput::Cc {
@@ -3513,6 +3722,7 @@ mod tests {
                     target: PerformanceTarget::Mute {
                         device: DeviceScope::Focused,
                     },
+                    source: None,
                 },
                 Binding {
                     input: MidiInput::Note {
@@ -3520,6 +3730,7 @@ mod tests {
                         note: 36,
                     },
                     target: PerformanceTarget::Play,
+                    source: None,
                 },
             ],
         });
