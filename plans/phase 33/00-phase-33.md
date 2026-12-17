@@ -13,6 +13,8 @@ binding, and occasional pattern-editing buttons have no keyboard shortcut.
   mapping re-learn in place, persistence v32 and controller setup guide.
 - [`03-mapping-sections-and-source`](03-mapping-sections-and-source.md) — mapping browser sections
   dropdown, controller source column, source retention and persistence v33.
+- [`04-learn-mapped-outline`](04-learn-mapped-outline.md) — learn-mode mapped-control outline colour and
+  hover details of the mapped controller(s).
 
 **Non-goals for this phase:** manual numeric/text binding edits, fixed-voice drum targets, DAW host
 transport, patch/kit/effect-kind browser mapping, pattern-cell/piano-roll editing through MIDI learn,
