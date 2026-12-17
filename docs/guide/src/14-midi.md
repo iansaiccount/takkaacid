@@ -68,7 +68,7 @@ card's `PERFORMANCE` section teaches an action that has no face key.
 3. Move a fader, turn a knob, or press a button/pad on the controller. A dial accepts a CC only; a toggle or action accepts
    a CC or a Note; a selector — `PATTERN`, `ZONE`, `ALGO`, drum filter/voice, LFO shape/destination — accepts either, with a
    CC setting it by position and a Note cycling to the next entry. The rack remembers the input and the channel it arrived
-   on, and the map becomes **`CUSTOM`**.
+   on, and the layer that took it becomes **`CUSTOM`** (the heading shows `CUSTOM` beside any other active templates).
 
 After a binding the session returns to **`PICK`**, so you can click the next control without pressing `LEARN` again. The
 session survives changing device or face, and it ends when you press `LEARN`/`Shift+L` again, press `Escape` with no card
@@ -110,8 +110,9 @@ controller.
 - **`CHANGE TARGET`** closes the card and waits for a face or mixer pick while keeping the row's existing input. The
   learnable controls highlight and normal edits are guarded; clicking one moves the input to that target and reopens the
   card on the updated row. `Escape` cancels and reopens the card unchanged.
-- **`DELETE`** removes that one binding. The map becomes `CUSTOM`; `PORT MATCH` is kept unless you clear the map or learn
-  from a non-matching port. Help, save and the unsaved lamp all follow the edit.
+- **`DELETE`** removes that one binding. That layer becomes `CUSTOM` (the map heading joins it as `CUSTOM` beside any other
+  templates); `PORT MATCH` is kept unless you clear the map or learn from a non-matching port. Help, save and the unsaved
+  lamp all follow the edit.
 
 `CLOSE`, `Escape` or a click outside closes the card; clicking its blank face does not. The wheel or trackpad
 scrolls the band, and the wider scrollbar can be clicked or dragged; the map holds up to 256 bindings.

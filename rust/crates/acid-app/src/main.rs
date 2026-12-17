@@ -427,6 +427,46 @@ struct TakkaApp {
 /// How often the OS clipboard is polled for the PASTE key's enabled state while other windows own it.
 const CLIPBOARD_POLL: std::time::Duration = std::time::Duration::from_millis(250);
 
+/// Write every kit folder whose device is owed a write, clearing each number once its folder lands. A device removed or a
+/// reserved factory kit has no folder to write and is cleared; a failed write stays owed and stops the loop.
+fn write_owed_kits(
+    rack: &device::Rack,
+    panel: &mut panel_ui::PanelState,
+    rate: f32,
+    dir: &std::path::Path,
+) -> Result<(), persist::KitError> {
+    let mut wrote = Vec::new();
+    let mut failure = None;
+    for number in panel.kit_dirty.iter().copied().collect::<Vec<_>>() {
+        let Some(device) = rack.devices().iter().find(|device| device.number == number) else {
+            // The device that was edited has been removed since; the kit went with it, and a number is never reused.
+            wrote.push(number);
+            continue;
+        };
+        let kit = device.state.kit();
+        if acid_app::kits::is_reserved(&kit.name) {
+            // A factory kit has no folder to write: an edit copies it before it lands. Reaching this is a copy that did
+            // not happen, and writing into a folder named after a kit that ships is the one thing this must never do.
+            wrote.push(number);
+            continue;
+        }
+        match persist::save_kit(&kit, dir, rate) {
+            Ok(_) => wrote.push(number),
+            Err(error) => {
+                failure = Some(error);
+                break;
+            }
+        }
+    }
+    for number in wrote {
+        panel.kit_dirty.remove(&number);
+    }
+    match failure {
+        Some(error) => Err(error),
+        None => Ok(()),
+    }
+}
+
 impl eframe::App for TakkaApp {
     /// One frame of the session: the drains below, in the order the frame depends on, and nothing else.
     ///
@@ -1307,6 +1347,12 @@ impl TakkaApp {
         // The strip is a mirror like `pattern` is: what the rack holds, copied for the painter. Filled last, after every
         // drain in this frame that could change the rack, so the list the panel draws and the list a click is answered
         // against are the same list.
+        self.panel.kit_names = self
+            .rack
+            .devices()
+            .iter()
+            .map(|device| (device.number, device.state.kit().name.clone()))
+            .collect();
         self.panel.strip.cells = self
             .rack
             .devices()
@@ -1411,38 +1457,19 @@ impl TakkaApp {
     /// number. A kit edited on a second drum machine is that machine's own: `saved_device_from` writes every machine's kit
     /// into the document, so the folder this writes is named by the same save that names the machine playing it.
     fn write_kit(&mut self) -> bool {
-        let Some(number) = self.panel.kit_dirty else {
+        if self.panel.kit_dirty.is_empty() {
             return true;
-        };
+        }
         let Some(rate) = self.kit_rate else {
             // No rate means no kit was ever decoded, so nothing was edited either.
             return true;
         };
-        let Some(device) = self
-            .rack
-            .devices()
-            .iter()
-            .find(|device| device.number == number)
-        else {
-            // The device that was edited has been removed since; the kit went with it, and a number is never reused.
-            self.panel.kit_dirty = None;
-            return true;
-        };
-        let kit = device.state.kit();
-        if acid_app::kits::is_reserved(&kit.name) {
-            // A factory kit has no folder to write: an edit copies it before it lands. Reaching this is a copy that did not
-            // happen, and writing into a folder named after a kit that ships is the one thing this must never do.
-            self.panel.kit_dirty = None;
-            return true;
-        }
-        match persist::save_kit(&kit, &persist::kits_dir(), rate) {
-            Ok(_) => {
-                self.panel.kit_dirty = None;
-                true
-            }
+        match write_owed_kits(&self.rack, &mut self.panel, rate, &persist::kits_dir()) {
+            Ok(()) => true,
             Err(error) => {
-                // The flag stays, so the next save tries again — and the caller must not report the session saved, or a full
-                // disk would cost the player their kit with the status line saying everything was kept.
+                // The failed device keeps its flag, so the next save tries again — and the caller must not report the
+                // session saved, or a full disk would cost the player their kit with the status line saying everything
+                // was kept.
                 self.kit_notice(format!("could not save the kit: {error}"));
                 false
             }
@@ -1452,9 +1479,7 @@ impl TakkaApp {
     /// A load onto the selected device cancels the write *that device* was owed, and leaves every other device's alone: the
     /// edit a second drum machine is owed is not the selected device's to forgive.
     fn forgive_kit_write(&mut self) {
-        if self.panel.kit_dirty == Some(self.rack.device().number) {
-            self.panel.kit_dirty = None;
-        }
+        self.panel.kit_dirty.remove(&self.rack.device().number);
     }
 
     /// Do what the kit browser asked for. It is the card's sibling, so its own list is refreshed after anything moves it.
@@ -2453,7 +2478,7 @@ impl TakkaApp {
             Ok(()) => {
                 self.panel.songs.name = Some(name.to_string());
                 self.panel.songs.file = Some(name.to_string());
-                if self.panel.kit_dirty.is_none() {
+                if self.panel.kit_dirty.is_empty() {
                     self.panel.dirty = false;
                 }
                 // The session file remembers which song is open, or the next restart would open nothing. A failure here
@@ -3077,6 +3102,70 @@ mod tests {
     }
 
     #[test]
+    fn two_drum_devices_edited_before_a_save_get_distinct_kits_and_both_folders() {
+        use acid_app::device::{DeviceKind, Rack};
+        use acid_app::drum_dial::Dial;
+        let mut rack = Rack::from_saved(&acid_app::persist::SavedState::default());
+        rack.add(DeviceKind::Drums).unwrap();
+        rack.add(DeviceKind::Drums).unwrap();
+        let first = rack.devices()[1].number;
+        let second = rack.devices()[2].number;
+        assert!(acid_app::kits::fill_if_silent(
+            &rack.devices()[1].state,
+            44_100.0
+        ));
+        assert!(acid_app::kits::fill_if_silent(
+            &rack.devices()[2].state,
+            44_100.0
+        ));
+        assert_eq!(rack.devices()[1].state.kit().name, "808");
+        assert_eq!(rack.devices()[2].state.kit().name, "808");
+        let mut panel = acid_app::ui::PanelState {
+            kit_names: rack
+                .devices()
+                .iter()
+                .map(|device| (device.number, device.state.kit().name.clone()))
+                .collect(),
+            ..Default::default()
+        };
+        let voice = acid_core::drums::Drum::ALL[0];
+        rack.devices()[1]
+            .state
+            .request_drum_dial(voice, Dial::Cutoff, 0.25);
+        rack.devices()[2]
+            .state
+            .request_drum_dial(voice, Dial::Cutoff, 0.5);
+        super::apply_drum_edits(&rack, &mut panel);
+        assert!(panel.kit_dirty.contains(&first) && panel.kit_dirty.contains(&second));
+        assert_ne!(
+            rack.devices()[1].state.kit().name,
+            rack.devices()[2].state.kit().name,
+            "two factory edits in one frame must not copy under the same name"
+        );
+        let dir = tempfile::tempdir().unwrap();
+        super::write_owed_kits(&rack, &mut panel, 44_100.0, dir.path()).unwrap();
+        assert!(panel.kit_dirty.is_empty(), "both writes are settled");
+        let names = acid_app::persist::kit_names(dir.path());
+        let written: Vec<&String> = names
+            .iter()
+            .filter(|name| !acid_app::kits::is_reserved(name))
+            .collect();
+        assert_eq!(written.len(), 2, "both kit folders were written: {names:?}");
+        let first_name = rack.devices()[1].state.kit().name.clone();
+        let second_name = rack.devices()[2].state.kit().name.clone();
+        assert!(written.iter().any(|name| **name == first_name));
+        assert!(written.iter().any(|name| **name == second_name));
+        assert!(
+            acid_app::persist::load_kit(dir.path(), &first_name, 44_100.0).is_ok(),
+            "the first machine's folder decodes"
+        );
+        assert!(
+            acid_app::persist::load_kit(dir.path(), &second_name, 44_100.0).is_ok(),
+            "the second machine's folder decodes"
+        );
+    }
+
+    #[test]
     fn drum_mailboxes_edit_the_unselected_machine_through_the_kit_seam() {
         use acid_app::device::{DeviceKind, Rack};
         use acid_app::drum_dial::Dial;
@@ -3115,7 +3204,8 @@ mod tests {
         super::apply_drum_edits(&rack, &mut panel);
         assert!((state.kit().voices[voice.index()].cutoff - 0.25).abs() < 1e-6);
         assert_eq!(state.kit().voices[voice.index()].filter, FilterKind::High);
-        assert_eq!(panel.kit_dirty, Some(drum_number));
+        assert!(panel.kit_dirty.contains(&drum_number));
+        assert_eq!(panel.kit_dirty.len(), 1);
         assert!(panel.dirty);
         // The MIDI-thread side never cloned or published a kit: the request mailbox was the only write.
         assert!(state.take_drum_dial(Dial::Cutoff).is_none());

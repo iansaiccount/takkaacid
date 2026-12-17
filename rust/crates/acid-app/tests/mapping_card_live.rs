@@ -940,6 +940,214 @@ fn re_learn_keeps_the_row_in_place_and_unmaps_the_target_using_the_new_input() {
     );
 }
 
+fn two_layer_panel(panel: &mut PanelState) {
+    panel.performance.install_layers(vec![
+        PerformanceMap {
+            template: Some("Akai APC40 Mk1".to_string()),
+            port_match: Some("APC40".to_string()),
+            note_focus: false,
+            bindings: vec![Binding {
+                input: MidiInput::Cc {
+                    channel: Some(0),
+                    cc: 7,
+                },
+                target: PerformanceTarget::MasterVolume,
+            }],
+        },
+        PerformanceMap {
+            template: Some("E-MU Xboard25".to_string()),
+            port_match: Some("Xboard25".to_string()),
+            note_focus: true,
+            bindings: vec![
+                Binding {
+                    input: MidiInput::Cc {
+                        channel: Some(0),
+                        cc: 23,
+                    },
+                    target: PerformanceTarget::Knob {
+                        device: DeviceScope::Focused,
+                        knob: Knob::Cutoff,
+                    },
+                },
+                Binding {
+                    input: MidiInput::Cc {
+                        channel: None,
+                        cc: 36,
+                    },
+                    target: PerformanceTarget::Tempo,
+                },
+            ],
+        },
+    ]);
+}
+
+#[test]
+fn re_learning_a_non_first_layer_from_another_port_clears_that_layers_gate() {
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = PanelState::default();
+    two_layer_panel(&mut panel);
+    let performance = Arc::clone(&panel.performance);
+    let bus = bus_for(&shared, &performance, InputFilter::everything());
+    open_with(&mut panel);
+    // Row 0 is the APC layer's Master Volume; row 1 is the Xboard layer's Cut Off.
+    click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        rects().relearn(1).center(),
+        Modifiers::default(),
+    );
+    assert_eq!(panel.mapping_card.listen_layer, Some(1));
+    assert_eq!(
+        panel.mapping_card.listen,
+        Some(PerformanceTarget::Knob {
+            device: DeviceScope::Focused,
+            knob: Knob::Cutoff
+        })
+    );
+    // The new input arrives from the APC40 port, which does not match this Xboard layer's port gate.
+    let _ = performance::apply(
+        &performance,
+        &bus,
+        "APC40",
+        MidiEvent::ControlChange {
+            channel: 0,
+            cc: 20,
+            value: 127,
+        },
+    );
+    run_in(&ctx, design_screen(), &mut panel, &shared, vec![]);
+    let set = panel.performance.layers();
+    let xboard = &set.layers[1];
+    assert_eq!(xboard.template, None, "the edited layer becomes custom");
+    assert_eq!(
+        xboard.port_match, None,
+        "a non-matching port clears that layer's gate so the learned input works"
+    );
+    let cutoff = PerformanceTarget::Knob {
+        device: DeviceScope::Focused,
+        knob: Knob::Cutoff,
+    };
+    assert_eq!(
+        xboard.input_for_target(cutoff),
+        Some(MidiInput::Cc {
+            channel: Some(0),
+            cc: 20
+        })
+    );
+    let apc = &set.layers[0];
+    assert_eq!(apc.template.as_deref(), Some("Akai APC40 Mk1"));
+    assert_eq!(apc.port_match.as_deref(), Some("APC40"));
+    // And routing now reaches the re-learned binding on the APC port.
+    assert!(
+        performance::apply(
+            &performance,
+            &bus,
+            "APC40",
+            MidiEvent::ControlChange {
+                channel: 0,
+                cc: 20,
+                value: 127,
+            },
+        ),
+        "the learned binding is live on the APC port"
+    );
+    assert!(panel.dirty);
+}
+
+#[test]
+fn change_target_and_delete_act_on_the_rows_own_layer() {
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = PanelState::default();
+    panel.strip.cells = vec![strip_cell(1, "ACID 1", DeviceKind::Acid)];
+    two_layer_panel(&mut panel);
+    let tempo = PerformanceTarget::Tempo;
+    open_with(&mut panel);
+    // Row 0 is the APC layer's Master Volume; row 1 is the Xboard layer's Cut Off.
+    click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        rects().change(1).center(),
+        Modifiers::default(),
+    );
+    assert_eq!(panel.mapping_card.change_layer, Some(1));
+    let l = layout::layout(design_screen());
+    let knob = Knob::ALL
+        .iter()
+        .position(|knob| *knob == Knob::Resonance)
+        .expect("resonance is in the knob catalogue");
+    click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        l.knobs.cells[knob].center(),
+        Modifiers::default(),
+    );
+    let set = panel.performance.layers();
+    assert_eq!(set.layers[0].bindings.len(), 1);
+    assert_eq!(
+        set.layers[0].bindings[0].target,
+        PerformanceTarget::MasterVolume
+    );
+    assert_eq!(set.layers[1].bindings.len(), 2);
+    assert_eq!(
+        set.layers[1].bindings[0].target,
+        PerformanceTarget::Knob {
+            device: DeviceScope::Device(1),
+            knob: Knob::Resonance
+        },
+        "the moved target uses the picked explicit device and stays in layer 1"
+    );
+    assert_eq!(
+        set.layers[1].bindings[0].input,
+        MidiInput::Cc {
+            channel: Some(0),
+            cc: 23
+        },
+        "the changed row keeps its input"
+    );
+    assert_eq!(set.layers[1].bindings[1].target, tempo);
+    assert!(
+        set.layers
+            .iter()
+            .all(|layer| layer.bindings.iter().all(|binding| binding.target
+                != PerformanceTarget::Knob {
+                    device: DeviceScope::Focused,
+                    knob: Knob::Cutoff
+                })),
+        "the old target moved rather than copied"
+    );
+    open_with(&mut panel);
+    let texts = painted(&ctx, &mut panel, &shared);
+    assert!(says(&texts, "MAP: Akai APC40 Mk1 + CUSTOM"));
+    // Delete the Xboard layer's edited row (row 1: DEV 1 ACID 1 RESONANCE).
+    click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        rects().delete(1).center(),
+        Modifiers::default(),
+    );
+    let set = panel.performance.layers();
+    assert_eq!(
+        set.layers[0].bindings.len(),
+        1,
+        "the APC layer is untouched"
+    );
+    assert_eq!(set.layers[1].bindings.len(), 1);
+    assert_eq!(
+        set.layers[1].bindings[0].target, tempo,
+        "the other row in the Xboard layer survived"
+    );
+}
+
 #[test]
 fn the_card_lists_bindings_from_every_active_controller_layer() {
     let ctx = Context::default();

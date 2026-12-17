@@ -19,7 +19,8 @@ controller layer with `[x]`. Click an inactive template to add it; click an acti
   to `CUSTOM`.
 - **Saved resolved bindings.** Saving a session writes the resolved bindings, not a pointer to the template table. A later
   change to a shipped template therefore cannot silently change an old song. Saving after applying a template keeps its
-  name; saving after teaching a control with `LEARN` saves the map as `CUSTOM`. Every active layer is written and loaded.
+  name; teaching a control with `LEARN` clears that layer's template name and saves it as `CUSTOM` beside the rest. Every
+  active layer is written and loaded.
 - **Port matching.** Every template except `GENERIC 8K/8P` names a case-insensitive substring of the open port name
   (`Xboard25`, `nanoKONTROL2`, `MPK mini`, `APC40`, `APC40 mkII`, `Kontrol F1`). A layer's bindings answer only messages
   from a port matching that layer's name, so two controllers cannot drive each other's inputs even when they use the same
@@ -49,9 +50,9 @@ controller layer with `[x]`. Click an inactive template to add it; click an acti
   effect targets on the focused band row (`TRACK FX 1`, `TRACK FX 2`, `GLOBAL FX 1`, `GLOBAL FX 2`, `TRACK EQ`,
   `GLOBAL EQ`), which the card shows as `FOCUS: DEVICE <name> / EFFECT <label>`. Face and mixer picks learn explicit
   device and scope targets — `DEV n <name>`, `TRACK FX 1`, `GLOBAL EQ` and so on — that act on that machine without
-  selection and are gated by its `PORTS` and `CHANNEL`. The mapping browser shows `FOCUSED` for the first layer and
-  `DEV n <name>` for an explicit device. Clicking a mixer band heading or control still focuses that row, and the
-  focused row wears a ring.
+  selection and are gated by its `PORTS` and `CHANNEL`. The mapping browser shows `FOCUSED` for a target scoped to the selected machine and
+  `DEV n <name>` for an explicit device, on whichever layer holds it. Clicking a mixer band heading or control still
+  focuses that row, and the focused row wears a ring.
 - **Clearing.** `CLEAR` removes every binding, clears the template name and port match, and turns note focus off. The
   session is marked unsaved when a template is applied or cleared.
 

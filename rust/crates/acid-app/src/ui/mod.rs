@@ -47,7 +47,7 @@ pub mod tips;
 pub mod theme;
 pub mod transport;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use acid_core::pattern::{Pattern, PatternId};
@@ -130,12 +130,14 @@ pub struct PanelState {
     /// The kit browser: the kits that ship and the player's own, and the list `main` reads for it. The list outlives the
     /// card, because the copy a first edit of a factory kit makes has to know which names are already taken.
     pub kits: kits::Kits,
-    /// **Which** device's kit has been edited since its folder was last written, by its number — the identity that does not
-    /// move when a device before it is removed. A kit is two things on disk (a name in the save file, a folder of samples), and
-    /// writing two megabytes of WAV on every save is not a save. The number is here rather than a bare `bool` because the
-    /// device that was edited need not be the one selected when the save happens, and a write aimed at the wrong device loses
-    /// the player's kit.
-    pub kit_dirty: Option<usize>,
+    /// **Which** devices' kits have been edited since their folders were last written, by their stable number — the identity
+    /// that does not move when a device before it is removed. A kit is two things on disk (a name in the save file, a folder
+    /// of samples), and writing two megabytes of WAV on every save is not a save. A set because more than one drum machine
+    /// can be edited by controllers before a save, and each owed folder has to be written.
+    pub kit_dirty: BTreeSet<usize>,
+    /// Every device's current kit name, keyed by stable device number. `main` fills this with the strip mirror so a first
+    /// edit of a factory kit on one machine does not copy to the same name another machine in the rack already holds.
+    pub kit_names: BTreeMap<usize, String>,
     /// What the kit browser asked for; consumed by `main`, which owns the kits on disk.
     pub kits_request: Option<kits::Request>,
     /// The port picker: what is on offer and what the player chose.
@@ -352,7 +354,8 @@ impl Default for PanelState {
             selected: 0,
             drum: drum_panel::DrumView::default(),
             kits: kits::Kits::default(),
-            kit_dirty: None,
+            kit_dirty: BTreeSet::new(),
+            kit_names: BTreeMap::new(),
             kits_request: None,
             clear_armed_at: None,
             copied: None,
@@ -898,8 +901,12 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
     // A drum face fills its seven slots from the selected voice's kit fields inside `drum_panel`, so this 303 read must not
     // run and overwrite them with the 303's atomics.
     face::read_knobs(state, shared, kind);
-    if kind == crate::device::DeviceKind::Drums {
-        state.drum.selected = shared.drum_voice();
+    match kind {
+        crate::device::DeviceKind::Drums => state.drum.selected = shared.drum_voice(),
+        crate::device::DeviceKind::Acid
+        | crate::device::DeviceKind::Sampler
+        | crate::device::DeviceKind::PolySampler
+        | crate::device::DeviceKind::Fm => {}
     }
     state.tempo = shared.tempo_bpm.get();
     state.position = shared.position.load(std::sync::atomic::Ordering::Relaxed);

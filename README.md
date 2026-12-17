@@ -191,7 +191,7 @@ device's card; notes with velocity; one rack-level performance map teachable on 
 transport and selection control (with pickup on the dials and a pattern selector that waits for the bar); seven shipped
 controller templates from `E-MU Xboard25` to the two APC40 generations and the Kontrol F1
 ([the templates](docs/guide/src/29-performance-templates.md)); a `NOTE FOCUS` keyboard mode that plays the selected machine;
-and an external clock for the tempo. The sampler's `ZONE` and LFOs, and the drum voice controls, are mouse-only for now.
+and an external clock for the tempo. The sampler's `ZONE` and LFOs, the FM machine's `ALGO`, and the drum voice controls are all learnable too.
 
 **Keeping your work.** A session file and a library of named songs, pattern banks and racks, with a browser to save, copy,
 import, export, load and delete them.

@@ -12,8 +12,9 @@ use acid_app::persist::{
 };
 use acid_app::persist::{
     ENV_DATA_DIR, Knobs, SAVE_VERSION, SavedDevice, SavedInputs, SavedSlot, SavedState, data_dir,
-    load, load_or_default, open, performance_from_saved, rack_to_saved, sanitize, save,
-    saved_performance_from_map, saved_to_shared, shared_to_saved, unopened_ports, wanted_kits,
+    load, load_or_default, open, performance_from_saved, performance_layers_from_saved,
+    rack_to_saved, sanitize, save, saved_performance_from_map, saved_to_shared, shared_to_saved,
+    unopened_ports, wanted_kits,
 };
 use acid_core::bank::PatternBank;
 use acid_core::drums::Drum;
@@ -636,6 +637,56 @@ fn a_saved_file_names_its_version_and_an_old_one_upgrades_to_it() {
     assert_eq!(old.version, 0, "no field, no version");
     let upgraded = acid_app::persist::load_or_default(dir.path());
     assert_eq!(upgraded.version, SAVE_VERSION, "loading upgrades it");
+}
+
+#[test]
+fn a_v31_performance_block_loads_as_one_layer_and_multi_layers_round_trip() {
+    // A v31 file has no `extra_layers`; its primary fields are one layer, unchanged by the v32 reader.
+    let mut rack = Rack::from_saved(&SavedState::default());
+    rack.apply_template(acid_app::midi::templates::by_name("E-MU Xboard25").unwrap());
+    let saved = rack_to_saved(&rack);
+    let mut value = serde_json::to_value(&saved).unwrap();
+    value["version"] = serde_json::json!(31);
+    value["performance"]
+        .as_object_mut()
+        .unwrap()
+        .remove("extra_layers");
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("state.json"),
+        serde_json::to_vec(&value).unwrap(),
+    )
+    .unwrap();
+    let opened = open(dir.path()).state;
+    assert_eq!(opened.version, SAVE_VERSION, "a v31 file upgrades to 32");
+    assert!(opened.performance.extra_layers.is_empty());
+    let layers = performance_layers_from_saved(&opened.performance);
+    assert_eq!(layers.len(), 1);
+    assert_eq!(layers[0].template.as_deref(), Some("E-MU Xboard25"));
+    assert_eq!(layers[0].port_match.as_deref(), Some("Xboard25"));
+    assert!(!layers[0].bindings.is_empty());
+
+    // A multi-layer document must carry `extra_layers` through JSON serde, not only through the Rust struct.
+    let mut multi = Rack::from_saved(&SavedState::default());
+    multi.apply_template(acid_app::midi::templates::by_name("Akai APC40 Mk1").unwrap());
+    multi.apply_template(acid_app::midi::templates::by_name("E-MU Xboard25").unwrap());
+    let saved_multi = rack_to_saved(&multi);
+    assert_eq!(saved_multi.performance.extra_layers.len(), 2);
+    let dir = tempfile::tempdir().unwrap();
+    save(dir.path(), &saved_multi).unwrap();
+    let text = std::fs::read_to_string(dir.path().join("state.json")).unwrap();
+    assert!(text.contains("extra_layers"), "extra_layers is written");
+    assert!(text.contains("Akai APC40 Mk1") && text.contains("E-MU Xboard25"));
+    let loaded = load(dir.path()).unwrap().expect("multi-layer state loads");
+    let loaded_layers = performance_layers_from_saved(&loaded.performance);
+    assert_eq!(loaded_layers.len(), 2);
+    assert_eq!(
+        loaded_layers
+            .iter()
+            .map(|layer| layer.template.as_deref())
+            .collect::<Vec<_>>(),
+        vec![Some("Akai APC40 Mk1"), Some("E-MU Xboard25")]
+    );
 }
 
 /// The version number is part of the file's contract, not housekeeping: it is what a later build reads to know a document

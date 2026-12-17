@@ -275,7 +275,7 @@ pub fn apply(state: &mut PanelState, action: Action) {
             state.mapping_card.change_layer = None;
             state.mapping_card.listen = Some(target);
             state.mapping_card.listen_layer = Some(layer);
-            learn::start_listen(target, &performance);
+            learn::start_listen(Some(layer), target, &performance);
         }
         Action::ChangeTarget { input, layer } => {
             learn::cancel(&performance);
@@ -376,7 +376,7 @@ pub fn paint(ui: &mut Ui, state: &mut PanelState, panel: Rect, scale: f32) -> Op
     painter.text(
         Pos2::new(right, status2_y),
         Align2::RIGHT_TOP,
-        format!("bindings {} / {MAX_BINDINGS}", entries.len()),
+        format!("bindings {} / {MAX_BINDINGS}", set.binding_count()),
         theme::legend(10.0 * scale),
         theme::BLACK.silkscreen_dim,
     );

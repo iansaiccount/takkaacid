@@ -25,7 +25,8 @@ Both switches print their own state, so there is never a switch that always says
 ## `PERFORMANCE  [+]`
 
 A folded section for the rack's performance map, which can hold several controller layers. Its heading shows `MAP:
-<template>` (joining active names with `+`) or `MAP: CUSTOM`, and the current focus (`FOCUS: DEVICE <name> / EFFECT
+<template>` (joining active names with `+`; a custom layer with bindings joins as `CUSTOM`, so `MAP: Akai APC40 Mk1 +
+CUSTOM` is one template plus an edited layer) or `MAP: CUSTOM`, and the current focus (`FOCUS: DEVICE <name> / EFFECT
 <label>`). Unfold it for `NOTE FOCUS ON/OFF`, the `MAPPINGS` row, the template list, `CLEAR`, and one row per action
 target with its bound input or `--`. Clicking an inactive template adds its layer; clicking an active `[x]` template
 removes that layer only, so several controllers can be active at once (`CLEAR` removes every layer). `MAPPINGS` opens the

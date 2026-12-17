@@ -56,9 +56,11 @@ Three tables and the files: every gesture, the factory controller map, and the w
 
 Every mixer strip control and every effect band control can be taught to the performance map ([`14-midi`](14-midi.md),
 [`29-performance-templates`](29-performance-templates.md)): the strip fader, `PAN`, the four sends, `PRE`/`POST`, `MUTE`,
-and the focused band's three knobs, two switches and `ON`. The sampler's and FM machine's tone dials are the acid's six, so
-a controller taught to `CUT OFF` moves either machine's too; their `ZONE`, `ALGO` and two LFOs take no controller this
-round.
+and the focused band's three knobs, two switches and `ON`, each either for the focused row or an explicit device/band
+(`DEV n <name>`, `TRACK FX 1`, `GLOBAL EQ` and so on). The face's tone dials, `SWING`, `PATTERN`, octave, transpose and
+`REVERSE`, the sampler's `ZONE`, the FM machine's `ALGO` and both LFOs' five controls, and the selected drum voice's
+dials, filter, hit and mute can all be taught too. A face pick names its current machine; a focused target follows the
+selected strip while an explicit `DEV n` target stays on that machine.
 **On a strip cell**
 
 | Gesture | What it does |
@@ -210,7 +212,7 @@ and tempo wells at the right.
 
 | Word | Where | Meaning |
 |---|---|---|
-| `MAP: <template>` / `MAP: <template> + <template>` / `MAP: CUSTOM` | `PERFORMANCE` heading | the active controller layers joined with `+`, or a custom map |
+| `MAP: <template>` / `MAP: <template> + <template>` / `MAP: <template> + CUSTOM` / `MAP: CUSTOM` | `PERFORMANCE` heading | the active controller layers joined with `+` (a custom layer with bindings joins as `CUSTOM`), or a custom map |
 | `FOCUS: DEVICE <name> / EFFECT <label>` | `PERFORMANCE` heading | the focused machine and effect/EQ row |
 | `NOTE FOCUS ON` / `NOTE FOCUS OFF` | `PERFORMANCE` row | notes from a port whose layer asks for focus play the focused machine, or follow device filters |
 | `MAPPINGS` | `PERFORMANCE` row | open the full mapping browser |

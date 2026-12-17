@@ -1122,6 +1122,83 @@ fn learn_capture_follows_machine_filters_and_records_port_match() {
 }
 
 #[test]
+fn the_binding_cap_is_shared_across_layers_and_keeps_the_newest() {
+    let mut first = PerformanceMap {
+        template: None,
+        port_match: Some("A".to_string()),
+        note_focus: false,
+        bindings: Vec::new(),
+    };
+    let mut second = PerformanceMap {
+        template: None,
+        port_match: Some("B".to_string()),
+        note_focus: false,
+        bindings: Vec::new(),
+    };
+    for cc in 0..128u8 {
+        first.bind(
+            MidiInput::Cc {
+                channel: Some(0),
+                cc,
+            },
+            PerformanceTarget::Volume {
+                device: DeviceScope::Device(usize::from(cc) + 1000),
+            },
+        );
+        second.bind(
+            MidiInput::Cc {
+                channel: Some(1),
+                cc,
+            },
+            PerformanceTarget::Volume {
+                device: DeviceScope::Device(usize::from(cc) + 2000),
+            },
+        );
+    }
+    let state = PerformanceState::new();
+    state.install_layers(vec![first, second]);
+    assert_eq!(state.layers().layers.len(), 2);
+    assert_eq!(state.layers().binding_count(), 256);
+
+    let newest = PerformanceTarget::Tempo;
+    state.bind_capture_on(
+        Some(1),
+        MidiInput::Cc {
+            channel: Some(2),
+            cc: 99,
+        },
+        newest,
+        true,
+    );
+    let set = state.layers();
+    assert_eq!(
+        set.binding_count(),
+        256,
+        "the total cap still holds across layers"
+    );
+    assert_eq!(
+        set.layers.last().unwrap().bindings.last().unwrap().target,
+        newest,
+        "the newest binding survives, not the tail truncation of the last layer"
+    );
+    assert!(
+        !set.layers[0].bindings.iter().any(|binding| binding.input
+            == MidiInput::Cc {
+                channel: Some(0),
+                cc: 0
+            }),
+        "the oldest binding in the earliest layer is evicted to make room"
+    );
+    assert!(
+        set.layers[1]
+            .bindings
+            .iter()
+            .any(|binding| binding.target == newest),
+        "the new binding landed on its chosen layer"
+    );
+}
+
+#[test]
 fn a_channel_specific_bind_removes_the_overlapping_channel_agnostic_binding() {
     let mut map = PerformanceMap {
         template: None,

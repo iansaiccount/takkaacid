@@ -3,7 +3,8 @@
 use acid_app::device::{DeviceKind, Rack};
 use acid_app::midi::message::MidiEvent;
 use acid_app::midi::performance::{
-    self, DeviceScope, EffectFocus, EffectScope, MidiInput, PerformanceTarget,
+    self, Binding, DeviceScope, EffectFocus, EffectScope, MidiInput, PerformanceMap,
+    PerformanceTarget,
 };
 use acid_app::midi::route::Router;
 use acid_app::midi::templates::{self, TemplateTarget};
@@ -1093,6 +1094,75 @@ fn active_templates_toggle_individually_and_leave_one_custom_layer_when_all_go()
     assert!(rack.performance().active_templates().is_empty());
     assert_eq!(rack.performance().layers().layers.len(), 1);
     assert!(rack.performance().map().bindings.is_empty());
+
+    // CLEAR empties every layer, not just the first.
+    rack.apply_template(templates::by_name("Akai APC40 Mk1").unwrap());
+    rack.apply_template(templates::by_name("E-MU Xboard25").unwrap());
+    rack.clear_performance_map();
+    assert!(rack.performance().active_templates().is_empty());
+    assert_eq!(rack.performance().layers().layers.len(), 1);
+    assert!(rack.performance().map().bindings.is_empty());
+    assert!(rack.performance().map().port_match.is_none());
+    assert!(!rack.performance().note_focus());
+}
+
+#[test]
+fn cross_layer_duplicate_targets_stay_in_their_layers_and_route_by_their_ports() {
+    let rack = four_device_rack();
+    let tempo = PerformanceTarget::Tempo;
+    rack.performance().install_layers(vec![
+        PerformanceMap {
+            template: Some("A".to_string()),
+            port_match: Some("APC40".to_string()),
+            note_focus: false,
+            bindings: vec![Binding {
+                input: MidiInput::Cc {
+                    channel: Some(0),
+                    cc: 10,
+                },
+                target: tempo,
+            }],
+        },
+        PerformanceMap {
+            template: Some("B".to_string()),
+            port_match: Some("Xboard25".to_string()),
+            note_focus: false,
+            bindings: vec![Binding {
+                input: MidiInput::Cc {
+                    channel: Some(0),
+                    cc: 20,
+                },
+                target: tempo,
+            }],
+        },
+    ]);
+    assert_eq!(rack.performance().layers().binding_count(), 2);
+    let _ = apply_on_port(&rack, "APC40", cc(0, 10, 0));
+    let _ = apply_on_port(&rack, "APC40", cc(0, 10, 127));
+    let after_a = rack.tempo_bpm();
+    assert!(
+        (after_a - acid_core::timing::MAX_BPM).abs() < 1e-6,
+        "the APC layer drives TEMPO up"
+    );
+    // The Xboard slot is fresh: the first 127 engages pickup at the current top, the 0 then turns it down.
+    let _ = apply_on_port(&rack, "Xboard25", cc(0, 20, 127));
+    let _ = apply_on_port(&rack, "Xboard25", cc(0, 20, 0));
+    let after_b = rack.tempo_bpm();
+    assert_ne!(after_b, after_a, "both layers drive the same target");
+    assert!(
+        (after_b - acid_core::timing::MIN_BPM).abs() < 1e-6,
+        "the Xboard layer drives TEMPO down"
+    );
+    assert_eq!(
+        rack.performance().layers().layers[0].bindings.len(),
+        1,
+        "the APC layer keeps its binding"
+    );
+    assert_eq!(
+        rack.performance().layers().layers[1].bindings.len(),
+        1,
+        "the Xboard layer keeps its binding"
+    );
 }
 
 #[test]

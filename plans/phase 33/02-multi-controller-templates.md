@@ -120,4 +120,29 @@
   `docs/guide/check.sh` pins (including a guard against the retired one-active-map claim).
 - **Task 6 — gates.** `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`,
   `cargo test --workspace` (all suites green) and `./docs/guide/check.sh` (`guide: ok`) all pass.
-- **Branch review:** pending fresh reviewer subagent on the branch.
+- **Branch review (first pass):** fresh subagent reviewed HEAD `775f76e` against both phase-33 plans;
+  it had no shell/git access, so it inspected the files rather than the branch diff. It raised 3 P1 and
+  8 P2 findings, all acted on:
+  - P1 multi-drum kit writes: `PanelState::kit_dirty` is now a `BTreeSet<usize>`, `kit_names` names
+    every device's current kit, `kits::edit` copies reserved (including `Init`) and factory kits
+    against all rack names, and `write_owed_kits` writes every owed folder; `two_drum_devices_edited_before_a_save_get_distinct_kits_and_both_folders`
+    covers both folders and distinct names.
+  - P1 multi-layer `RE-LEARN INPUT`: `learn_start_on(Some(layer), target)` records the intended card
+    layer, and `apply` rules the arriving port against that layer only; a non-matching port clears
+    that layer's `port_match` instead of making a dead binding. Covered by
+    `re_learning_a_non_first_layer_from_another_port_clears_that_layers_gate`.
+  - P1 stale docs: `20-reference.md` and `README.md` no longer say `ZONE`/`ALGO`/LFO/drum controls
+    are mouse-only or untouchable; `check.sh` pins the learnable fact and guards the retired claims.
+  - P2 `DeviceKind` comparison replaced with an exhaustive `match`; dead `bind_learned`,
+    `PerformanceState::retarget` removed and `PerformanceSet::binding_count` used by the card;
+    cross-layer cap now evicts the oldest binding across layers so the newest survives (test
+    `the_binding_cap_is_shared_across_layers_and_keeps_the_newest`); packed one-word
+    `PatternSlot` requests; `MAX_DEVICES` replaces hard-coded `4`/`3`.
+  - P2 test coverage added: v31 load + multi-layer JSON serde round trip, cross-layer duplicate
+    target routing, multi-layer `CLEAR`, non-first-layer `RE-LEARN`/`CHANGE TARGET`/`DELETE`;
+    mixed `MAP: <template> + CUSTOM` heading documented and pinned; stale drum test comment fixed.
+  - Gates re-run after the fixes: `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`,
+    `cargo test --workspace` and `./docs/guide/check.sh` (`guide: ok`) all pass.
+- **Branch review (second pass):** re-dispatched a fresh reviewer with the branch diff written to
+  `.superpowers/review-diff.patch` because the first had no git access; findings, if any, are
+  recorded here and fixed before the branch is merged.

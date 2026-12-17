@@ -249,7 +249,7 @@ fn row_key(
         .cells
         .get(state.strip.selected)
         .map(|cell| cell.number);
-    let dirty = state.kit_dirty.is_some() && state.kit_dirty == selected;
+    let dirty = selected.is_some_and(|number| state.kit_dirty.contains(&number));
     let armed = state.kits.load_armed.as_deref() == Some(key.as_str());
     // The card says what a row means before it is clicked: a factory kit is read-only, and a row that will replace unsaved
     // edits says so on its second click.
@@ -351,13 +351,14 @@ fn edit_with_number(
 ) {
     let mut kit = (*shared.kit()).clone();
     let mut message = None;
-    if crate::kits::is_factory(&kit.name) {
+    if crate::kits::is_reserved(&kit.name) {
         let original = kit.name.clone();
-        // Both walls at once: a factory name, and anything the library already holds. `free_name` is the rule a song's copy
-        // uses, so a kit's `808 (2)` cannot land differently from a song's.
+        // Both walls at once: a factory or reserved name, and anything the library already holds. `free_name` is the rule
+        // a song's copy uses, so a kit's `808 (2)` cannot land differently from a song's.
         let copy = free_name(&original, |candidate| {
-            crate::kits::is_factory(candidate)
+            crate::kits::is_reserved(candidate)
                 || state.kits.names.iter().any(|listed| listed == candidate)
+                || state.kit_names.values().any(|listed| listed == candidate)
         });
         kit.name = copy.clone();
         state.kits.refresh = true;
@@ -367,13 +368,20 @@ fn edit_with_number(
     }
     edit(&mut kit);
     shared.set_kit(Arc::new(kit));
+    // Keep the rack's name map current immediately: two drum machines can be edited in the same frame before `main` fills
+    // its mirrors again, and the second copy must not take the name the first one just claimed.
+    if let Some(number) = number {
+        state.kit_names.insert(number, shared.kit().name.clone());
+    }
     // A kit is part of the document twice over — its name is in the save file and its samples are a folder — so an edit is
     // unsaved work whichever of the two it changed.
     state.dirty = true;
     // ...and the folder is owed a write for the device that was edited, recorded by its **number** — the identity that
     // survives a removal, as `PanelState::focused` and `edit_slots` already use — because the device selected when the save
     // happens is not always the one that was edited, and a rack position shifts when a device before it goes.
-    state.kit_dirty = number;
+    if let Some(number) = number {
+        state.kit_dirty.insert(number);
+    }
     if let Some(message) = message {
         state.notify(message);
     }

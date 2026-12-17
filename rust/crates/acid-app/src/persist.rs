@@ -1379,7 +1379,7 @@ fn live_target(target: SavedTarget) -> Option<PerformanceTarget> {
         S::TempoDown => P::TempoDown,
         S::TempoUp => P::TempoUp,
         S::MasterVolume => P::MasterVolume,
-        S::FocusDevice(slot) => P::FocusDevice(slot.min(3)),
+        S::FocusDevice(slot) => P::FocusDevice(slot.min(crate::device::MAX_DEVICES - 1)),
         S::FocusNext => P::FocusNext,
         S::FocusPrev => P::FocusPrev,
         S::FocusEffect(index) => P::FocusEffect(EffectFocus::from_index(usize::from(index))),

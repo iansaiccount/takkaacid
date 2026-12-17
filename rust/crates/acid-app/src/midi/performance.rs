@@ -395,7 +395,7 @@ impl PerformanceTarget {
             PerformanceTarget::FocusPrev,
             PerformanceTarget::FocusNext,
         ];
-        for slot in 0..4 {
+        for slot in 0..crate::device::MAX_DEVICES {
             targets.push(PerformanceTarget::FocusDevice(slot));
         }
         targets.push(PerformanceTarget::EffectPrev);
@@ -1150,6 +1150,10 @@ const REQ_MIX: u64 = 1 << 9;
 
 /// A slot/device cell that holds no request.
 const REQ_NONE: usize = usize::MAX;
+/// Packed pattern-slot request sentinel and layout: scope code in the high bits, slot in the low byte.
+const PATTERN_SLOT_NONE: usize = usize::MAX;
+const PATTERN_SLOT_SLOT_MASK: usize = 0xFF;
+const PATTERN_SLOT_SCOPE_SHIFT: usize = 8;
 /// A request cell naming the selected device rather than a stable number.
 const REQ_FOCUSED: usize = usize::MAX - 1;
 const NO_SLOT: usize = REQ_NONE;
@@ -1186,6 +1190,28 @@ fn decode_scope(cell: usize) -> Option<DeviceScope> {
     }
 }
 
+/// Pack a device scope and pattern slot into one atomic word so a drain cannot see half a pair.
+fn encode_pattern_slot(scope: DeviceScope, slot: usize) -> usize {
+    let scope_code = match scope {
+        DeviceScope::Focused => 0,
+        DeviceScope::Device(number) => number + 1,
+    };
+    (scope_code << PATTERN_SLOT_SCOPE_SHIFT) | (slot % PATTERNS_PER_BANK)
+}
+
+fn decode_pattern_slot(packed: usize) -> Option<(DeviceScope, usize)> {
+    if packed == PATTERN_SLOT_NONE {
+        return None;
+    }
+    let slot = packed & PATTERN_SLOT_SLOT_MASK;
+    let scope_code = packed >> PATTERN_SLOT_SCOPE_SHIFT;
+    let scope = match scope_code {
+        0 => DeviceScope::Focused,
+        number => DeviceScope::Device(number - 1),
+    };
+    Some((scope, slot))
+}
+
 /// The shared performance surface: the map, pickups, button press state, focus, learn capture and one-shot requests.
 #[derive(Debug)]
 pub struct PerformanceState {
@@ -1194,6 +1220,7 @@ pub struct PerformanceState {
     pressed: [AtomicBool; MAX_BINDINGS],
     learn_mode: AtomicU8,
     learn_gate: AtomicUsize,
+    learn_layer: AtomicUsize,
     learn_capture: AtomicU64,
     focus_device: AtomicUsize,
     effect_focus: AtomicU8,
@@ -1205,7 +1232,6 @@ pub struct PerformanceState {
     transpose_down_request: AtomicUsize,
     pattern_next_request: AtomicUsize,
     pattern_prev_request: AtomicUsize,
-    pattern_slot_device_request: AtomicUsize,
     pattern_slot_request: AtomicUsize,
     effect_request: AtomicU8,
 }
@@ -1224,6 +1250,7 @@ impl PerformanceState {
             pressed: std::array::from_fn(|_| AtomicBool::new(false)),
             learn_mode: AtomicU8::new(LEARN_OFF),
             learn_gate: AtomicUsize::new(REQ_NONE),
+            learn_layer: AtomicUsize::new(NO_SLOT),
             learn_capture: AtomicU64::new(0),
             focus_device: AtomicUsize::new(1),
             effect_focus: AtomicU8::new(EffectFocus::TrackFx0.index() as u8),
@@ -1235,8 +1262,7 @@ impl PerformanceState {
             transpose_down_request: AtomicUsize::new(REQ_NONE),
             pattern_next_request: AtomicUsize::new(REQ_NONE),
             pattern_prev_request: AtomicUsize::new(REQ_NONE),
-            pattern_slot_device_request: AtomicUsize::new(REQ_NONE),
-            pattern_slot_request: AtomicUsize::new(NO_SLOT),
+            pattern_slot_request: AtomicUsize::new(PATTERN_SLOT_NONE),
             effect_request: AtomicU8::new(u8::MAX),
         }
     }
@@ -1340,11 +1366,6 @@ impl PerformanceState {
         self.bind_capture_on(None, input, target, port_matched);
     }
 
-    /// Bind the captured input from `layer` (or the layer that matched the arriving port).
-    pub fn bind_learned(&self, target: PerformanceTarget, learned: LearnedInput) {
-        self.bind_capture_on(learned.layer, learned.input, target, learned.port_matched);
-    }
-
     /// Bind `target` to `input` in an explicit controller layer, or the layer that owns the target, or a custom layer.
     pub fn bind_capture_on(
         &self,
@@ -1386,6 +1407,16 @@ impl PerformanceState {
                 maps.len() - 1
             });
         maps[chosen].bind_capture(input, target, port_matched);
+        // The cap is across the whole set, not per layer. `bind_capture` already trimmed the chosen layer if it alone
+        // was full; if the set is full, drop the oldest bindings across layers so the newly learned one survives.
+        let mut total: usize = maps.iter().map(|map| map.bindings.len()).sum();
+        while total > MAX_BINDINGS {
+            let Some(layer) = maps.iter_mut().find(|map| !map.bindings.is_empty()) else {
+                break;
+            };
+            layer.bindings.remove(0);
+            total -= 1;
+        }
         let focus = self.note_focus();
         self.install_layers_with_note_focus(maps, focus);
     }
@@ -1407,11 +1438,6 @@ impl PerformanceState {
             offset += map.bindings.len();
         }
         false
-    }
-
-    /// Move an existing binding's input to a new target through the same map rules.
-    pub fn retarget(&self, input: MidiInput, target: PerformanceTarget) {
-        self.retarget_on(None, input, target);
     }
 
     /// Move the binding on `input` in an explicit layer (or the first layer holding it) to `target`.
@@ -1452,6 +1478,12 @@ impl PerformanceState {
     /// Start listening for a control of `target`'s kind. A dial accepts CC only; a selector/toggle/trigger accepts CC or
     /// Note. The pending target's machine route is stored so learn capture follows the same `PORTS`/`CHANNEL` gate.
     pub fn learn_start(&self, target: PerformanceTarget) {
+        self.learn_start_on(None, target);
+    }
+
+    /// Start listening for `target`, ruling the arriving port against `layer` when the mapping card is re-learning a
+    /// row of a specific controller layer. `None` uses the first layer whose port matches.
+    pub fn learn_start_on(&self, layer: Option<usize>, target: PerformanceTarget) {
         let mode = match target.kind() {
             TargetKind::Dial => LEARN_DIAL,
             TargetKind::Selector => LEARN_SELECTOR,
@@ -1463,6 +1495,8 @@ impl PerformanceState {
             Some(DeviceScope::Device(number)) => number,
         };
         self.learn_capture.store(0, Ordering::Relaxed);
+        self.learn_layer
+            .store(layer.unwrap_or(NO_SLOT), Ordering::Relaxed);
         self.learn_gate.store(gate, Ordering::Relaxed);
         self.learn_mode.store(mode, Ordering::Relaxed);
     }
@@ -1471,6 +1505,7 @@ impl PerformanceState {
     pub fn cancel_learn(&self) {
         self.learn_mode.store(LEARN_OFF, Ordering::Relaxed);
         self.learn_gate.store(REQ_NONE, Ordering::Relaxed);
+        self.learn_layer.store(NO_SLOT, Ordering::Relaxed);
         self.learn_capture.store(0, Ordering::Relaxed);
     }
 
@@ -1577,10 +1612,9 @@ impl PerformanceState {
             .swap(REQ_NONE, Ordering::Relaxed);
         let pattern_next = self.pattern_next_request.swap(REQ_NONE, Ordering::Relaxed);
         let pattern_prev = self.pattern_prev_request.swap(REQ_NONE, Ordering::Relaxed);
-        let pattern_slot_device = self
-            .pattern_slot_device_request
-            .swap(REQ_NONE, Ordering::Relaxed);
-        let pattern_slot = self.pattern_slot_request.swap(NO_SLOT, Ordering::Relaxed);
+        let pattern_slot = self
+            .pattern_slot_request
+            .swap(PATTERN_SLOT_NONE, Ordering::Relaxed);
         let effect_index = self.effect_request.swap(u8::MAX, Ordering::Relaxed);
         Requests {
             play: bits & REQ_PLAY != 0,
@@ -1597,8 +1631,7 @@ impl PerformanceState {
             mix_face: bits & REQ_MIX != 0,
             pattern_next: decode_scope(pattern_next),
             pattern_prev: decode_scope(pattern_prev),
-            pattern_slot: decode_scope(pattern_slot_device)
-                .zip((pattern_slot != NO_SLOT).then_some(pattern_slot)),
+            pattern_slot: decode_pattern_slot(pattern_slot),
             device_slot: (device_slot != NO_SLOT).then_some(device_slot),
             effect: (effect_index != u8::MAX)
                 .then(|| EffectFocus::from_index(usize::from(effect_index))),
@@ -1618,10 +1651,8 @@ impl PerformanceState {
     }
 
     fn request_pattern_slot(&self, scope: DeviceScope, slot: usize) {
-        self.pattern_slot_device_request
-            .store(encode_scope(scope), Ordering::Relaxed);
         self.pattern_slot_request
-            .store(slot % PATTERNS_PER_BANK, Ordering::Relaxed);
+            .store(encode_pattern_slot(scope, slot), Ordering::Relaxed);
     }
 
     fn request_effect(&self, focus: EffectFocus) {
@@ -2012,7 +2043,17 @@ pub fn apply(state: &PerformanceState, bus: &BusState, port: &str, event: MidiEv
                 number => device_hears(state, bus, DeviceScope::Device(number), port, channel),
             };
             if gate_ok {
-                let matched_layer = set.layers.iter().position(|layer| layer.matches_port(port));
+                let intended = match state.learn_layer.load(Ordering::Relaxed) {
+                    NO_SLOT => None,
+                    layer => Some(layer),
+                };
+                let matched_layer = match intended {
+                    Some(layer) if layer < set.layers.len() => {
+                        set.layers[layer].matches_port(port).then_some(layer)
+                    }
+                    Some(_) => None,
+                    None => set.layers.iter().position(|layer| layer.matches_port(port)),
+                };
                 let layer_bits = matched_layer
                     .map(|index| ((index as u64).min(0xFF)) << CAPTURE_LAYER_SHIFT)
                     .unwrap_or(0);

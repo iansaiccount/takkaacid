@@ -63,8 +63,13 @@ pub fn choose(target: PerformanceTarget, performance: &PerformanceState) -> Step
 }
 
 /// Start a single-shot card listen: the mapping card stays open while the next eligible input replaces its target's input.
-pub fn start_listen(target: PerformanceTarget, performance: &PerformanceState) {
-    performance.learn_start(target);
+/// `layer` is the row's controller layer when re-learning on the card, so the port-match ruling is made against that layer.
+pub fn start_listen(
+    layer: Option<usize>,
+    target: PerformanceTarget,
+    performance: &PerformanceState,
+) {
+    performance.learn_start_on(layer, target);
 }
 
 /// Pick a target for the active learn flow. A mapping-card `CHANGE TARGET` carries the row's existing input and retargets
