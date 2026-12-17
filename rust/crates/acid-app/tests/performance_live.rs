@@ -480,4 +480,24 @@ fn the_template_card_applies_a_template_and_marks_the_name() {
             "E-MU Xboard25".to_string()
         ))
     );
+
+    // What `main` does with that request: install the template, mark dirty, and let the next frame paint the active mark.
+    rack.apply_template("E-MU Xboard25");
+    panel.performance = rack.performance_arc();
+    panel.dirty = true;
+    panel.settings_request = None;
+    assert!(panel.performance.note_focus());
+    let output = run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
+    let texts = painted_text(&output);
+    assert!(texts.iter().any(|line| line == "[x] E-MU Xboard25"));
+    assert!(texts.iter().any(|line| line == "MAP: E-MU Xboard25"));
+
+    // A template CC now moves the focused machine: CC 23 is Xboard KNOB 3, CUT OFF.
+    let bus = rack.hold();
+    rack.performance()
+        .set_focus_device(rack.devices()[0].number);
+    rack.devices()[0].state.cutoff.set(0.2);
+    let _ = send(rack.performance(), &bus, "Xboard25", cc_event(0, 23, 0));
+    let _ = send(rack.performance(), &bus, "Xboard25", cc_event(0, 23, 127));
+    assert!((rack.devices()[0].state.cutoff.get() - 1.0).abs() < 1e-3);
 }

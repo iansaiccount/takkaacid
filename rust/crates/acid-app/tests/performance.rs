@@ -116,28 +116,23 @@ fn the_performance_map_sanitizes_duplicates_missing_devices_and_bounds() {
         ..Default::default()
     };
     let mut bindings = Vec::new();
-    for index in 0..80u8 {
+    for index in 0..70u8 {
         bindings.push(SavedBinding {
             input: SavedInput::Cc {
                 channel: None,
-                cc: index.min(127),
+                cc: index,
             },
             target: SavedTarget::PatternSlot(0),
         });
     }
+    // An exact duplicate binding drops; a distinct input sharing a target survives (the APC40 grid and its
+    // track-select or clip-stop row do exactly this).
     bindings.push(SavedBinding {
         input: SavedInput::Cc {
             channel: None,
-            cc: 5,
+            cc: 0,
         },
-        target: SavedTarget::EffectKnob(0),
-    });
-    bindings.push(SavedBinding {
-        input: SavedInput::Cc {
-            channel: None,
-            cc: 6,
-        },
-        target: SavedTarget::EffectKnob(0),
+        target: SavedTarget::PatternSlot(0),
     });
     bindings.push(SavedBinding {
         input: SavedInput::Cc {
@@ -147,13 +142,6 @@ fn the_performance_map_sanitizes_duplicates_missing_devices_and_bounds() {
         target: SavedTarget::Volume {
             device: persist::SavedDeviceScope::Device(99),
         },
-    });
-    bindings.push(SavedBinding {
-        input: SavedInput::Cc {
-            channel: None,
-            cc: 9,
-        },
-        target: SavedTarget::FocusEffect(200),
     });
     state.performance = SavedPerformance {
         template: None,
@@ -165,25 +153,112 @@ fn the_performance_map_sanitizes_duplicates_missing_devices_and_bounds() {
     let map = persist::performance_from_saved(&state.performance);
     assert_eq!(
         map.bindings.len(),
-        3,
-        "duplicate targets and missing devices drop; bounds hold"
+        acid_app::midi::performance::MAX_BINDINGS,
+        "exact duplicate drops and MAX_BINDINGS truncates; missing-device target drops"
     );
-    assert!(map.bindings.len() <= acid_app::midi::performance::MAX_BINDINGS);
-    assert!(
-        map.bindings
-            .iter()
-            .any(|binding| matches!(binding.target, PerformanceTarget::PatternSlot(0)))
-    );
-    assert!(map.bindings.iter().any(|binding| matches!(
-        binding.target,
-        PerformanceTarget::FocusEffect(acid_app::midi::performance::EffectFocus::GlobalEq)
-    )));
-    assert!(!map.bindings.iter().any(|binding| matches!(
+    assert!(map.bindings.iter().all(|binding| !matches!(
         binding.target,
         PerformanceTarget::Volume {
             device: DeviceScope::Device(99)
         }
     )));
+
+    // Inspect the repaired tail on its own: distinct inputs sharing a target survive, and an out-of-range focus clamps.
+    state.performance.bindings = vec![
+        SavedBinding {
+            input: SavedInput::Cc {
+                channel: None,
+                cc: 9,
+            },
+            target: SavedTarget::FocusEffect(200),
+        },
+        SavedBinding {
+            input: SavedInput::Cc {
+                channel: None,
+                cc: 80,
+            },
+            target: SavedTarget::EffectKnob(0),
+        },
+        SavedBinding {
+            input: SavedInput::Cc {
+                channel: None,
+                cc: 81,
+            },
+            target: SavedTarget::EffectKnob(0),
+        },
+        SavedBinding {
+            input: SavedInput::Cc {
+                channel: None,
+                cc: 80,
+            },
+            target: SavedTarget::EffectKnob(0),
+        },
+    ];
+    persist::sanitize(&mut state);
+    let map = persist::performance_from_saved(&state.performance);
+    assert_eq!(map.bindings.len(), 3);
+    assert!(map.bindings.iter().any(|binding| matches!(
+        binding.target,
+        PerformanceTarget::FocusEffect(acid_app::midi::performance::EffectFocus::GlobalEq)
+    )));
+    assert_eq!(
+        map.bindings
+            .iter()
+            .filter(|binding| matches!(binding.target, PerformanceTarget::EffectKnob(0)))
+            .count(),
+        2,
+        "distinct inputs sharing a target survive"
+    );
+}
+
+#[test]
+fn saved_target_indices_are_the_catalogue_indices() {
+    use acid_app::midi::performance::{EffectFocus, PerformanceMap};
+    use acid_app::persist::SavedTarget;
+    for (index, knob) in acid_app::knobs::Knob::ALL.into_iter().enumerate() {
+        let target = PerformanceTarget::Knob {
+            device: DeviceScope::Focused,
+            knob,
+        };
+        let saved = persist::saved_performance_from_map(&PerformanceMap {
+            template: None,
+            port_match: None,
+            note_focus: false,
+            bindings: vec![Binding {
+                input: MidiInput::Cc {
+                    channel: None,
+                    cc: 0,
+                },
+                target,
+            }],
+        });
+        assert_eq!(
+            saved.bindings[0].target,
+            SavedTarget::Knob {
+                device: persist::SavedDeviceScope::Focused,
+                knob: index as u8,
+            }
+        );
+    }
+    for (index, focus) in EffectFocus::ALL.into_iter().enumerate() {
+        let target = PerformanceTarget::FocusEffect(focus);
+        let saved = persist::saved_performance_from_map(&PerformanceMap {
+            template: None,
+            port_match: None,
+            note_focus: false,
+            bindings: vec![Binding {
+                input: MidiInput::Cc {
+                    channel: None,
+                    cc: 0,
+                },
+                target,
+            }],
+        });
+        assert_eq!(
+            saved.bindings[0].target,
+            SavedTarget::FocusEffect(index as u8)
+        );
+    }
 }
 
 #[test]
@@ -275,6 +350,12 @@ fn v29_maps_migrate_and_a_v30_map_round_trips_every_target() {
         PerformanceTarget::Volume {
             device: DeviceScope::Device(2),
         },
+        PerformanceTarget::Swing {
+            device: DeviceScope::Focused,
+        },
+        PerformanceTarget::Pattern {
+            device: DeviceScope::Focused,
+        },
         PerformanceTarget::Pan {
             device: DeviceScope::Focused,
         },
@@ -298,10 +379,24 @@ fn v29_maps_migrate_and_a_v30_map_round_trips_every_target() {
         PerformanceTarget::Tempo,
         PerformanceTarget::MasterVolume,
         PerformanceTarget::FocusDevice(3),
+        PerformanceTarget::FocusNext,
+        PerformanceTarget::FocusPrev,
         PerformanceTarget::FocusEffect(acid_app::midi::performance::EffectFocus::GlobalEq),
         PerformanceTarget::EffectNext,
+        PerformanceTarget::EffectPrev,
+        PerformanceTarget::PatternNext,
+        PerformanceTarget::PatternPrev,
         PerformanceTarget::PatternSlot(7),
         PerformanceTarget::Play,
+        PerformanceTarget::Pause,
+        PerformanceTarget::Stop,
+        PerformanceTarget::Panic,
+        PerformanceTarget::Reverse,
+        PerformanceTarget::TransposeUp,
+        PerformanceTarget::TransposeDown,
+        PerformanceTarget::StepMode,
+        PerformanceTarget::RollFace,
+        PerformanceTarget::MixFace,
         PerformanceTarget::NoteFocus,
     ];
     let map = PerformanceMap {

@@ -1347,7 +1347,7 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
         // The card is modal while it is up: a click anywhere closes it, and the shield keeps that click from also
         // pressing whatever sits underneath.
         let shield = modal::shield(ui, window, "help-shield");
-        help::paint_help(ui.painter(), l.panel, s);
+        help::paint_help_for(ui.painter(), l.panel, s, &state.performance);
         if shield.clicked() {
             state.help_visible = false;
         }

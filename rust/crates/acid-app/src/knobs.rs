@@ -61,16 +61,30 @@ impl Knob {
         }
     }
 
-    /// The silkscreen caption. The waveform's names itself from the wave catalogue, hence the shared state.
-    pub fn label(self, shared: &SharedState) -> &'static str {
+    /// The static silkscreen caption in upper case. The waveform's live caption names the wave it is on, so that one comes
+    /// from [`Self::label`]; every other caption is here so the performance card and the help card can name it too.
+    pub fn caption(self) -> &'static str {
         match self {
-            Knob::Waveform => shared.waveform().name(),
+            Knob::Waveform => "WAVEFORM",
             Knob::Tuning => "TUNING",
             Knob::Cutoff => "CUT OFF",
             Knob::Resonance => "RESONANCE",
             Knob::EnvMod => "ENV MOD",
             Knob::Decay => "DECAY",
             Knob::Accent => "ACCENT",
+        }
+    }
+
+    /// The silkscreen caption. The waveform's names itself from the wave catalogue, hence the shared state.
+    pub fn label(self, shared: &SharedState) -> &'static str {
+        match self {
+            Knob::Waveform => shared.waveform().name(),
+            Knob::Tuning
+            | Knob::Cutoff
+            | Knob::Resonance
+            | Knob::EnvMod
+            | Knob::Decay
+            | Knob::Accent => self.caption(),
         }
     }
 

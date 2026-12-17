@@ -248,8 +248,8 @@ fn the_performance_map_round_trips_and_legacy_cc_map_writes_empty() {
     }];
     legacy.cc_map = legacy.devices[0].cc_map.clone();
     save(dir.path(), &legacy).unwrap();
-    let loaded = load(dir.path()).unwrap().unwrap();
-    sanitize(&mut loaded.clone());
+    let mut loaded = load(dir.path()).unwrap().unwrap();
+    sanitize(&mut loaded);
     let loaded = loaded.upgraded();
     let map = performance_from_saved(&loaded.performance);
     assert_eq!(
@@ -273,6 +273,40 @@ fn the_performance_map_round_trips_and_legacy_cc_map_writes_empty() {
         1,
         "the tempo map collapses to one rack binding"
     );
+}
+
+#[test]
+fn a_map_learned_after_a_template_saves_and_reloads_as_custom() {
+    use acid_app::midi::performance::{MidiInput, PerformanceTarget};
+
+    let dir = tempfile::tempdir().unwrap();
+    let mut rack = Rack::from_saved(&SavedState::default());
+    rack.apply_template("E-MU Xboard25");
+    rack.performance().bind(
+        MidiInput::Cc {
+            channel: Some(0),
+            cc: 30,
+        },
+        PerformanceTarget::Play,
+    );
+    let saved = rack_to_saved(&rack);
+    assert_eq!(saved.performance.template, None);
+    save(dir.path(), &saved).unwrap();
+    let loaded = sanitize_and_upgrade(load(dir.path()).unwrap().unwrap());
+    assert_eq!(loaded.performance.template, None);
+    let map = performance_from_saved(&loaded.performance);
+    assert_eq!(
+        map.input_for_target(PerformanceTarget::Play),
+        Some(MidiInput::Cc {
+            channel: Some(0),
+            cc: 30
+        })
+    );
+}
+
+fn sanitize_and_upgrade(mut state: SavedState) -> SavedState {
+    sanitize(&mut state);
+    state.upgraded()
 }
 
 #[test]
@@ -641,7 +675,7 @@ fn the_save_version_is_pinned_at_thirty() {
     );
 }
 
-/// A version-24 document has no `retrigger` field on either LFO. It opens at version 29 with every retrigger `OFF`.
+/// A version-24 document has no `retrigger` field on either LFO. It opens at the current version with every retrigger `OFF`.
 #[test]
 fn a_v24_document_opens_with_lfo_retrigger_off() {
     use acid_app::device::DeviceKind;
@@ -722,7 +756,7 @@ fn an_over_large_saved_retrigger_clamps_to_sixty_four() {
     );
 }
 
-/// A version-25 document saved the four original destination indices. Opening it at version 29 keeps each byte's meaning.
+/// A version-25 document saved the four original destination indices. Opening it at the current version keeps each byte's meaning.
 #[test]
 fn a_v25_document_opens_with_its_lfo_destinations_unchanged() {
     use acid_app::device::DeviceKind;
@@ -914,7 +948,7 @@ fn a_saved_second_lfo_on_lfo_two_falls_back_to_pitch() {
     );
 }
 
-/// A version-23 document has neither `Pattern.notes` nor `Step.length`. It opens at version 29 with no notes and every
+/// A version-23 document has neither `Pattern.notes` nor `Step.length`. It opens at the current version with no notes and every
 /// step length one.
 #[test]
 fn a_v23_document_opens_with_no_notes_and_length_one() {

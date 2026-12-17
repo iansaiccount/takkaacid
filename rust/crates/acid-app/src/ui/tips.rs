@@ -126,7 +126,7 @@ catalogue! {
     Stop => Tip { title: "STOP", what: "Stops the transport and returns to the first step.", shortcut: None },
     TempoDown => Tip { title: "TEMPO -", what: "One BPM slower.", shortcut: Some("shift+down arrow: one BPM slower") },
     TempoUp => Tip { title: "TEMPO +", what: "One BPM faster.", shortcut: Some("shift+up arrow: one BPM faster") },
-    Learn => Tip { title: "LEARN", what: "Teaches a knob to follow a controller: click LEARN, then the knob, then move the fader.", shortcut: None },
+    Learn => Tip { title: "LEARN", what: "Teaches a control to follow a controller: click LEARN, then a face or mixer control or a PERFORMANCE action row, then move a fader, turn a knob or press a button or pad. Click the row again or press Escape to cancel.", shortcut: None },
     Tooltips => Tip { title: "TOOLTIPS", what: "Turns these hover hints on and off. They are on unless you say otherwise.", shortcut: None },
     OctaveDown => Tip { title: "OCT -", what: "Moves the whole pattern an octave down. Notes below the range play as rests.", shortcut: None },
     OctaveUp => Tip { title: "OCT +", what: "Moves the whole pattern an octave up. Notes above the range play as rests.", shortcut: None },

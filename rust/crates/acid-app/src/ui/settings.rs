@@ -384,6 +384,7 @@ pub fn paint(
         performance_state,
         learn_step,
         focus_line,
+        tooltips,
     ) {
         request = Some(match action {
             performance::Action::ToggleFold => Click::Own(Own::TogglePerformance),

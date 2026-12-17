@@ -183,6 +183,25 @@ impl EffectFocus {
             EffectFocus::TrackEq | EffectFocus::GlobalEq => None,
         }
     }
+
+    /// A band slot row, by whether it is a rack row and which slot column it is.
+    pub fn for_slot(global: bool, slot: usize) -> Self {
+        match (global, slot == 0) {
+            (false, true) => EffectFocus::TrackFx0,
+            (false, false) => EffectFocus::TrackFx1,
+            (true, true) => EffectFocus::GlobalFx0,
+            (true, false) => EffectFocus::GlobalFx1,
+        }
+    }
+
+    /// The EQ band row, by whether it is the rack's or the selected strip's.
+    pub fn for_eq(global: bool) -> Self {
+        if global {
+            EffectFocus::GlobalEq
+        } else {
+            EffectFocus::TrackEq
+        }
+    }
 }
 
 /// What sort of performance control a target is.
@@ -359,19 +378,10 @@ impl PerformanceTarget {
 
     /// The caption the performance card shows and the help card uses.
     pub fn label(self) -> String {
-        let knob_word = |knob: Knob| match knob {
-            Knob::Waveform => "WAVEFORM",
-            Knob::Tuning => "TUNING",
-            Knob::Cutoff => "CUTOFF",
-            Knob::Resonance => "RESONANCE",
-            Knob::EnvMod => "ENV MOD",
-            Knob::Decay => "DECAY",
-            Knob::Accent => "ACCENT",
-        };
         match self {
             PerformanceTarget::Knob { device, knob } => match device {
-                DeviceScope::Focused => knob_word(knob).to_string(),
-                DeviceScope::Device(number) => format!("DEV {number} {}", knob_word(knob)),
+                DeviceScope::Focused => knob.caption().to_string(),
+                DeviceScope::Device(number) => format!("DEV {number} {}", knob.caption()),
             },
             PerformanceTarget::Volume { device } => scoped("VOLUME", device),
             PerformanceTarget::Swing { device } => scoped("SWING", device),
@@ -529,25 +539,9 @@ impl Default for PerformanceMap {
 }
 
 impl PerformanceMap {
-    /// The word for a target in help lines: the face knobs lowercase, like the card's prose.
+    /// The word for a target in help lines: the card's caption in lowercase prose.
     pub fn word(target: PerformanceTarget) -> String {
-        match target {
-            PerformanceTarget::Knob { knob, .. } => match knob {
-                Knob::Waveform => "waveform",
-                Knob::Tuning => "tuning",
-                Knob::Cutoff => "cutoff",
-                Knob::Resonance => "resonance",
-                Knob::EnvMod => "env mod",
-                Knob::Decay => "decay",
-                Knob::Accent => "accent",
-            }
-            .to_string(),
-            PerformanceTarget::Volume { .. } => "volume".to_string(),
-            PerformanceTarget::Tempo => "tempo".to_string(),
-            PerformanceTarget::Pattern { .. } => "pattern".to_string(),
-            PerformanceTarget::Swing { .. } => "swing".to_string(),
-            other => other.label().to_ascii_lowercase(),
-        }
+        target.label().to_ascii_lowercase()
     }
 
     /// Whether `port` names the controller this map was made for. Substring, case-insensitive; `None` matches every port.
@@ -779,13 +773,20 @@ impl PerformanceState {
         self.note_focus.load(Ordering::Relaxed)
     }
 
-    /// Set the live keyboard-focus mode and keep the map's saved flag in step.
+    /// Set the live keyboard-focus mode and keep the map's saved flag in step. Called from the UI thread.
     pub fn set_note_focus(&self, on: bool) {
         self.note_focus.store(on, Ordering::Relaxed);
-        let mut map = (*self.map.load_full()).clone();
+        self.publish_note_focus();
+    }
+
+    /// Bring the map's saved flag up to date with the live atomic. This clones, so call it from the UI thread only.
+    pub fn publish_note_focus(&self) {
+        let on = self.note_focus();
+        let map = self.map.load();
         if map.note_focus != on {
-            map.note_focus = on;
-            self.map.store(Arc::new(map));
+            let mut next = (**map).clone();
+            next.note_focus = on;
+            self.map.store(Arc::new(next));
         }
     }
 
@@ -1005,7 +1006,12 @@ pub fn apply(state: &PerformanceState, bus: &BusState, port: &str, event: MidiEv
                         | u64::from(note)
                 }
             };
-            state.learn_capture.store(packed, Ordering::Relaxed);
+            let _ = state.learn_capture.compare_exchange(
+                0,
+                packed,
+                Ordering::Relaxed,
+                Ordering::Relaxed,
+            );
             return true;
         }
         // A dial learning only a CC ignores a note entirely, so the note still reaches its ordinary routing rather than
@@ -1079,7 +1085,39 @@ fn apply_dial(
     let knob = cc_value(value);
     let written = match target {
         PerformanceTarget::Pattern { .. } => pattern_zone(pattern_number(value)),
-        _ => knob,
+        PerformanceTarget::Knob { .. }
+        | PerformanceTarget::Volume { .. }
+        | PerformanceTarget::Swing { .. }
+        | PerformanceTarget::Pan { .. }
+        | PerformanceTarget::Send { .. }
+        | PerformanceTarget::GlobalSend { .. }
+        | PerformanceTarget::EffectKnob(_)
+        | PerformanceTarget::Tempo
+        | PerformanceTarget::MasterVolume
+        | PerformanceTarget::SendPre { .. }
+        | PerformanceTarget::Mute { .. }
+        | PerformanceTarget::EffectSwitch(_)
+        | PerformanceTarget::EffectOn
+        | PerformanceTarget::FocusDevice(_)
+        | PerformanceTarget::FocusNext
+        | PerformanceTarget::FocusPrev
+        | PerformanceTarget::FocusEffect(_)
+        | PerformanceTarget::EffectNext
+        | PerformanceTarget::EffectPrev
+        | PerformanceTarget::PatternNext
+        | PerformanceTarget::PatternPrev
+        | PerformanceTarget::PatternSlot(_)
+        | PerformanceTarget::Play
+        | PerformanceTarget::Pause
+        | PerformanceTarget::Stop
+        | PerformanceTarget::Panic
+        | PerformanceTarget::Reverse
+        | PerformanceTarget::TransposeUp
+        | PerformanceTarget::TransposeDown
+        | PerformanceTarget::StepMode
+        | PerformanceTarget::RollFace
+        | PerformanceTarget::MixFace
+        | PerformanceTarget::NoteFocus => knob,
     };
     if target.takes_pickup()
         && let Some(current) = target_current(state, bus, target)
@@ -1119,7 +1157,6 @@ fn apply_dial(
                     (bank * PATTERNS_PER_BANK + number) as i32,
                     Ordering::Relaxed,
                 );
-                state.request_pattern_slot(number);
             }
         }
         PerformanceTarget::Pan { device } => {
@@ -1237,8 +1274,9 @@ fn apply_button(state: &PerformanceState, bus: &BusState, target: PerformanceTar
             None => {}
         },
         PerformanceTarget::NoteFocus => {
+            // MIDI thread: update the live atomic only, never clone the map. The UI thread publishes it to the map and save.
             let now = state.note_focus();
-            state.set_note_focus(!now);
+            state.note_focus.store(!now, Ordering::Relaxed);
         }
         PerformanceTarget::FocusDevice(slot) => {
             if let Some(&number) = bus.numbers.get(slot) {
@@ -1324,43 +1362,27 @@ fn apply_button(state: &PerformanceState, bus: &BusState, target: PerformanceTar
     }
 }
 
-/// The factory pairings as help-card lines, grouped no wider than `width`, the mapping derived from the active map so a
-/// learned or template change cannot drift from the card.
+/// The active map's bindings as help-card lines, grouped no wider than `width`.
 pub fn mapping_lines_for(map: &PerformanceMap, width: usize) -> Vec<String> {
     let mut lines: Vec<String> = Vec::new();
     let mut line = String::new();
     for binding in &map.bindings {
-        let piece = match binding.target {
-            PerformanceTarget::Knob {
-                device: DeviceScope::Focused,
-                knob,
-            } => match binding.input {
-                MidiInput::Cc { channel: None, cc } => format!(
-                    "CC {cc} {}",
-                    PerformanceMap::word(PerformanceTarget::Knob {
-                        device: DeviceScope::Focused,
-                        knob
-                    },)
-                ),
-                _ => continue,
-            },
-            PerformanceTarget::Volume {
-                device: DeviceScope::Focused,
-            }
-            | PerformanceTarget::Tempo
-            | PerformanceTarget::Pattern {
-                device: DeviceScope::Focused,
-            }
-            | PerformanceTarget::Swing {
-                device: DeviceScope::Focused,
-            } => match binding.input {
-                MidiInput::Cc { channel: None, cc } => {
-                    format!("CC {cc} {}", PerformanceMap::word(binding.target))
-                }
-                _ => continue,
-            },
-            _ => continue,
+        let input = match binding.input {
+            MidiInput::Cc { channel: None, cc } => format!("CC {cc}"),
+            MidiInput::Cc {
+                channel: Some(channel),
+                cc,
+            } => format!("CC {cc} ch{}", channel + 1),
+            MidiInput::Note {
+                channel: None,
+                note,
+            } => format!("NOTE {note}"),
+            MidiInput::Note {
+                channel: Some(channel),
+                note,
+            } => format!("NOTE {note} ch{}", channel + 1),
         };
+        let piece = format!("{input} {}", PerformanceMap::word(binding.target));
         let piece = if line.is_empty() {
             piece
         } else if let Some(rest) = piece.strip_prefix("CC ") {
@@ -1382,7 +1404,7 @@ pub fn mapping_lines_for(map: &PerformanceMap, width: usize) -> Vec<String> {
     lines
 }
 
-/// The factory map's help-card lines.
+/// The default map's help-card lines, for the static help tests.
 pub fn mapping_lines(width: usize) -> Vec<String> {
     mapping_lines_for(&PerformanceMap::default(), width)
 }

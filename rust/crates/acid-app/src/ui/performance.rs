@@ -7,7 +7,7 @@ use crate::midi::performance::{PerformanceState, PerformanceTarget};
 use crate::midi::templates;
 use crate::ui::learn::Step;
 
-use super::{theme, transport};
+use super::{theme, tips, transport};
 
 /// The row height and gap, matching the settings card's lists.
 const ROW: f32 = 22.0;
@@ -86,6 +86,7 @@ pub fn paint(
     scale: f32,
     state: &PerformanceState,
     learn_step: Step,
+    tooltips: bool,
 ) -> Option<Action> {
     let map = state.map();
     let all = rows();
@@ -141,15 +142,15 @@ pub fn paint(
                     }
                     Row::Clear => ("CLEAR".to_string(), false, Action::Clear),
                 };
-                if transport::card_button(
+                let response = transport::card_button(
                     ui,
                     &format!("performance-row-{index}"),
                     rect,
                     &label,
                     lit,
-                )
-                .clicked()
-                {
+                );
+                tips::hover(&response, tooltips, tips::Control::Learn);
+                if response.clicked() {
                     action = Some(ask);
                 }
             }
@@ -168,6 +169,7 @@ pub fn section(
     state: &PerformanceState,
     learn_step: Step,
     focus: &str,
+    tooltips: bool,
 ) -> Option<Action> {
     let mut action = None;
     if transport::card_button(
@@ -196,7 +198,7 @@ pub fn section(
         theme::legend(10.0 * scale),
         theme::BLACK.silkscreen_dim,
     );
-    if open && let Some(clicked) = paint(ui, panel, scale, state, learn_step) {
+    if open && let Some(clicked) = paint(ui, panel, scale, state, learn_step, tooltips) {
         action = Some(clicked);
     }
     action

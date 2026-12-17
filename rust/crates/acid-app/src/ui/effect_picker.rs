@@ -178,13 +178,12 @@ pub fn draw(ui: &mut Ui, state: &mut PanelState, panel: Rect, s: f32) -> Option<
             Some(kind.says()),
         );
         if key.clicked() {
-            let focus = match (target.global, target.slot) {
-                (false, 0) => crate::midi::performance::EffectFocus::TrackFx0,
-                (false, _) => crate::midi::performance::EffectFocus::TrackFx1,
-                (true, 0) => crate::midi::performance::EffectFocus::GlobalFx0,
-                (true, _) => crate::midi::performance::EffectFocus::GlobalFx1,
-            };
-            state.performance.set_effect_focus(focus);
+            state
+                .performance
+                .set_effect_focus(crate::midi::performance::EffectFocus::for_slot(
+                    target.global,
+                    target.slot,
+                ));
             picked = Some(kind);
         }
     }

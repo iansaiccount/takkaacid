@@ -135,6 +135,112 @@ fn main() -> eframe::Result {
     )
 }
 
+/// Apply the one-shot performance requests to the rack and panel. Answers whether the selected device changed, so the
+/// caller can adopt that device's editor and pattern. Kept free so the request drain can be tested without an audio
+/// device, a window or the MIDI roster.
+fn apply_performance_requests(
+    rack: &mut device::Rack,
+    panel: &mut panel_ui::PanelState,
+    requests: midi::performance::Requests,
+) -> bool {
+    let mut switched = false;
+    if requests.play {
+        rack.set_transport(acid_app::device::Transport::Playing);
+    }
+    if requests.pause && !panel_ui::transport::pause(rack) {
+        panel.notify(panel_ui::transport::NOTHING_TO_PAUSE);
+    }
+    if requests.stop {
+        rack.set_transport(acid_app::device::Transport::Stopped);
+    }
+    if requests.panic {
+        rack.panic();
+        panel.preview_note = None;
+        panel.pending_preview_release = None;
+        panel.notify("PANIC: STOPPED");
+    }
+    if let Some(slot) = requests.device_slot
+        && slot < rack.devices().len()
+        && rack.selected() != slot
+    {
+        rack.select(slot);
+        switched = true;
+    }
+    let focused_number = rack.performance().focus_device();
+    let focused_state = rack
+        .devices()
+        .iter()
+        .find(|device| device.number == focused_number)
+        .map(|device| Arc::clone(&device.state));
+    if requests.reverse
+        && let Some(state) = &focused_state
+    {
+        state.set_reversed(!state.is_reversed());
+    }
+    if let Some(state) = &focused_state {
+        let mut moved = 0;
+        if requests.transpose_up {
+            moved += 1;
+        }
+        if requests.transpose_down {
+            moved -= 1;
+        }
+        if moved != 0 {
+            state.set_transpose((state.transpose() + moved).clamp(-12, 12));
+        }
+    }
+    if let Some(effect) = requests.effect {
+        rack.performance().set_effect_focus(effect);
+    }
+    if requests.step_mode {
+        panel.step_mode = !panel.step_mode;
+    }
+    if requests.roll_face {
+        let opening = !panel.roll;
+        panel.roll = opening;
+        if opening {
+            panel.mixer = false;
+        }
+        panel.end_roll_session();
+    }
+    if requests.mix_face {
+        let opening = !panel.mixer;
+        panel.mixer = opening;
+        if opening {
+            panel.roll = false;
+            panel.end_roll_session();
+        }
+    }
+    let current = rack.bank().current();
+    let bank_start =
+        current / acid_core::bank::PATTERNS_PER_BANK * acid_core::bank::PATTERNS_PER_BANK;
+    let slot_request = if let Some(slot) = requests.pattern_slot {
+        Some(bank_start + slot)
+    } else if requests.pattern_next {
+        Some(
+            bank_start
+                + (current % acid_core::bank::PATTERNS_PER_BANK + 1)
+                    % acid_core::bank::PATTERNS_PER_BANK,
+        )
+    } else if requests.pattern_prev {
+        let slot = current % acid_core::bank::PATTERNS_PER_BANK;
+        let previous = if slot == 0 {
+            acid_core::bank::PATTERNS_PER_BANK - 1
+        } else {
+            slot - 1
+        };
+        Some(bank_start + previous)
+    } else {
+        None
+    };
+    if let Some(absolute) = slot_request {
+        rack.state()
+            .pattern_request
+            .store(absolute as i32, std::sync::atomic::Ordering::Relaxed);
+    }
+    switched
+}
+
 /// Apply a change of the eco flag — the panel's own and the one the mixer factory reads — and say whether the stream has to be
 /// rebuilt for it.
 ///
@@ -343,103 +449,9 @@ impl TakkaApp {
     /// the panel mode toggles.
     fn drain_performance(&mut self) {
         let requests = self.rack.performance().take_requests();
-        if requests.play {
-            self.rack
-                .set_transport(acid_app::device::Transport::Playing);
-        }
-        if requests.pause && !panel_ui::transport::pause(&mut self.rack) {
-            self.panel.notify(panel_ui::transport::NOTHING_TO_PAUSE);
-        }
-        if requests.stop {
-            self.rack
-                .set_transport(acid_app::device::Transport::Stopped);
-        }
-        if requests.panic {
-            self.rack.panic();
-            self.panel.preview_note = None;
-            self.panel.pending_preview_release = None;
-            self.panel.notify("PANIC: STOPPED");
-        }
-        if let Some(slot) = requests.device_slot
-            && slot < self.rack.devices().len()
-            && self.rack.selected() != slot
-        {
-            self.rack.select(slot);
+        let switched = apply_performance_requests(&mut self.rack, &mut self.panel, requests);
+        if switched {
             self.switched_device();
-        }
-        let focused_number = self.rack.performance().focus_device();
-        let focused_state = self
-            .rack
-            .devices()
-            .iter()
-            .find(|device| device.number == focused_number)
-            .map(|device| Arc::clone(&device.state));
-        if requests.reverse
-            && let Some(state) = &focused_state
-        {
-            state.set_reversed(!state.is_reversed());
-        }
-        if let Some(state) = &focused_state {
-            let mut moved = 0;
-            if requests.transpose_up {
-                moved += 1;
-            }
-            if requests.transpose_down {
-                moved -= 1;
-            }
-            if moved != 0 {
-                state.set_transpose((state.transpose() + moved).clamp(-12, 12));
-            }
-        }
-        if let Some(effect) = requests.effect {
-            self.rack.performance().set_effect_focus(effect);
-        }
-        if requests.step_mode {
-            self.panel.step_mode = !self.panel.step_mode;
-        }
-        if requests.roll_face {
-            let opening = !self.panel.roll;
-            self.panel.roll = opening;
-            if opening {
-                self.panel.mixer = false;
-            }
-            self.panel.end_roll_session();
-        }
-        if requests.mix_face {
-            let opening = !self.panel.mixer;
-            self.panel.mixer = opening;
-            if opening {
-                self.panel.roll = false;
-                self.panel.end_roll_session();
-            }
-        }
-        let current = self.rack.bank().current();
-        let bank_start =
-            current / acid_core::bank::PATTERNS_PER_BANK * acid_core::bank::PATTERNS_PER_BANK;
-        let slot_request = if let Some(slot) = requests.pattern_slot {
-            Some(bank_start + slot)
-        } else if requests.pattern_next {
-            Some(
-                bank_start
-                    + (current % acid_core::bank::PATTERNS_PER_BANK + 1)
-                        % acid_core::bank::PATTERNS_PER_BANK,
-            )
-        } else if requests.pattern_prev {
-            let slot = current % acid_core::bank::PATTERNS_PER_BANK;
-            let previous = if slot == 0 {
-                acid_core::bank::PATTERNS_PER_BANK - 1
-            } else {
-                slot - 1
-            };
-            Some(bank_start + previous)
-        } else {
-            None
-        };
-        if let Some(absolute) = slot_request {
-            self.rack
-                .state()
-                .pattern_request
-                .store(absolute as i32, std::sync::atomic::Ordering::Relaxed);
         }
     }
 
@@ -1173,6 +1185,7 @@ impl TakkaApp {
             .collect();
         self.panel.global = self.rack.global_arc();
         self.panel.performance = self.rack.performance_arc();
+        self.panel.performance.publish_note_focus();
         self.rack
             .performance()
             .set_focus_device(self.rack.device().number);
@@ -2575,7 +2588,38 @@ mod tests {
     use acid_core::factory::launcher;
     use std::sync::Arc;
 
-    use super::{Midi, still_wanted};
+    use super::{Midi, apply_performance_requests, still_wanted};
+
+    /// The request drain is the seam between the MIDI thread and `main`: a Play request starts the rack,
+    /// a device focus selects that slot and reports the switch, and a pattern request lands on the bar queue.
+    #[test]
+    fn the_performance_request_drain_applies_transport_focus_and_pattern() {
+        let mut rack =
+            acid_app::device::Rack::from_saved(&acid_app::persist::SavedState::default());
+        rack.add(acid_app::device::DeviceKind::Acid).unwrap();
+        let mut panel = acid_app::ui::PanelState::default();
+        let requests = acid_app::midi::performance::Requests {
+            play: true,
+            ..Default::default()
+        };
+        assert!(!apply_performance_requests(&mut rack, &mut panel, requests));
+        assert!(rack.is_playing(), "Play starts transport through the drain");
+
+        let focused = acid_app::midi::performance::Requests {
+            device_slot: Some(1),
+            ..Default::default()
+        };
+        assert!(apply_performance_requests(&mut rack, &mut panel, focused));
+        assert_eq!(rack.selected(), 1);
+        assert_eq!(rack.performance().focus_device(), rack.device().number);
+
+        let pattern = acid_app::midi::performance::Requests {
+            pattern_slot: Some(3),
+            ..Default::default()
+        };
+        let _ = apply_performance_requests(&mut rack, &mut panel, pattern);
+        assert_eq!(rack.state().take_pattern_request(), Some(3));
+    }
     /// The eco switch's decision, held by itself: the flag the panel draws and the flag the mixer factory reads move together,
     /// and only a real change asks for the stream to be rebuilt.
     #[test]

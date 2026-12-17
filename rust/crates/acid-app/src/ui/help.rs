@@ -7,6 +7,8 @@ use std::sync::LazyLock;
 
 use eframe::egui::{Align2, Painter, Pos2, Rect};
 
+use crate::midi::performance::{PerformanceMap, PerformanceState};
+
 use super::theme;
 
 /// The card's line budget, in characters at 1x. A longer line runs out of the card at 0.65x, so the controller lines the
@@ -15,14 +17,15 @@ pub const HELP_LINE_MAX: usize = 64;
 
 /// Four sections: what the step keys do, what the keyboard does, what MIDI does, and the small print.
 ///
-/// The controller lines inside `MIDI` are `cc::mapping_lines` rather than a copy of the map: the card is the only manual,
-/// and a copy typed beside the map is the copy that goes stale. The prose around them is the card's own.
+/// The controller lines inside `MIDI` are `performance::mapping_lines_for` rather than a copy of the map: the card is the
+/// only manual, and a copy typed beside the map is the copy that goes stale. The prose around them is the card's own.
 pub fn help_sections() -> &'static [(&'static str, Vec<String>)] {
-    static SECTIONS: LazyLock<Vec<(&'static str, Vec<String>)>> = LazyLock::new(build_sections);
+    static SECTIONS: LazyLock<Vec<(&'static str, Vec<String>)>> =
+        LazyLock::new(|| build_sections_for(&PerformanceMap::default()));
     &SECTIONS
 }
 
-fn build_sections() -> Vec<(&'static str, Vec<String>)> {
+fn build_sections_for(map: &PerformanceMap) -> Vec<(&'static str, Vec<String>)> {
     vec![
         (
             "STEPS",
@@ -63,7 +66,7 @@ fn build_sections() -> Vec<(&'static str, Vec<String>)> {
                 "hover to read a control; tooltips and autosave are in settings",
             ]),
         ),
-        ("MIDI", midi_section()),
+        ("MIDI", midi_section(map)),
         (
             "NOTES",
             written(&[
@@ -88,15 +91,18 @@ fn written(lines: &[&str]) -> Vec<String> {
     lines.iter().map(|line| (*line).to_string()).collect()
 }
 
-/// The MIDI section: what the port and the clock are, then the factory map itself, so the numbers and the words on the
+/// The MIDI section: what the port and the clock are, then the active map itself, so the numbers and the words on the
 /// card are the ones the app listens to.
-fn midi_section() -> Vec<String> {
+fn midi_section(map: &PerformanceMap) -> Vec<String> {
     let mut lines = written(&[
         "MIDI in: notes play over the pattern",
         "F2: MIDI IN in the settings card chooses the input port",
         "clock: tempo follows a 24 ppqn source",
     ]);
-    lines.extend(crate::midi::performance::mapping_lines(HELP_LINE_MAX));
+    lines.extend(crate::midi::performance::mapping_lines_for(
+        map,
+        HELP_LINE_MAX,
+    ));
     lines
 }
 
@@ -128,8 +134,23 @@ pub fn card_rect(panel: Rect, scale: f32) -> Rect {
 /// How far the card is inset from the panel's edge, in design pixels.
 pub const CARD_INSET: f32 = 4.0;
 
-/// Draw the card inside `panel`, scaled. Everything is sized from `scale`, so it fits at 0.65x and 1.6x.
+/// Draw the card inside `panel` with the active performance map's MIDI lines.
+pub fn paint_help_for(painter: &Painter, panel: Rect, scale: f32, performance: &PerformanceState) {
+    let map = performance.map();
+    paint_sections(painter, panel, scale, &build_sections_for(&map));
+}
+
+/// Draw the card with the factory map's lines, for a caller with no live rack (tests, previews).
 pub fn paint_help(painter: &Painter, panel: Rect, scale: f32) {
+    paint_sections(painter, panel, scale, help_sections());
+}
+
+fn paint_sections(
+    painter: &Painter,
+    panel: Rect,
+    scale: f32,
+    sections: &[(&'static str, Vec<String>)],
+) {
     let card = card_rect(panel, scale);
     theme::raised_face(painter, card, theme::CARD_CORNER, scale);
 
@@ -140,7 +161,7 @@ pub fn paint_help(painter: &Painter, panel: Rect, scale: f32) {
     let mut y = card.top() + padding;
     let left = card.left() + padding;
 
-    for (heading, lines) in help_sections() {
+    for (heading, lines) in sections {
         painter.text(
             Pos2::new(left, y),
             Align2::LEFT_TOP,
@@ -234,6 +255,45 @@ mod tests {
             .1;
         for line in crate::midi::performance::mapping_lines(HELP_LINE_MAX) {
             assert!(midi.contains(&line), "the card does not draw {line:?}");
+        }
+    }
+
+    #[test]
+    fn the_card_draws_the_active_maps_lines() {
+        use crate::midi::performance::{Binding, MidiInput, PerformanceMap, PerformanceTarget};
+        let map = PerformanceMap {
+            template: Some("test".to_string()),
+            port_match: None,
+            note_focus: false,
+            bindings: vec![Binding {
+                input: MidiInput::Cc {
+                    channel: Some(0),
+                    cc: 99,
+                },
+                target: PerformanceTarget::Play,
+            }],
+        };
+        let lines = build_sections_for(&map);
+        let midi = &lines
+            .iter()
+            .find(|(heading, _)| *heading == "MIDI")
+            .expect("the MIDI section exists")
+            .1;
+        assert!(
+            midi.iter()
+                .any(|line| line.contains("CC 99") && line.contains("play")),
+            "active map binding missing from help: {midi:?}"
+        );
+        for (_, line) in lines
+            .iter()
+            .flat_map(|(_, lines)| lines.iter())
+            .map(|l| ((), l))
+        {
+            assert!(line.is_ascii());
+            assert!(
+                line.len() <= HELP_LINE_MAX,
+                "active line too long: {line:?}"
+            );
         }
     }
 

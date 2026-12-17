@@ -734,13 +734,9 @@ fn heading_door(
 /// Which effect focus a band row and column name.
 fn row_focus(row: Row, column: Column) -> crate::midi::performance::EffectFocus {
     use crate::midi::performance::EffectFocus;
-    match (row, column) {
-        (Row::Track, Column::Slot(0)) => EffectFocus::TrackFx0,
-        (Row::Track, Column::Slot(_)) => EffectFocus::TrackFx1,
-        (Row::Global, Column::Slot(0)) => EffectFocus::GlobalFx0,
-        (Row::Global, Column::Slot(_)) => EffectFocus::GlobalFx1,
-        (Row::Track, Column::Eq) => EffectFocus::TrackEq,
-        (Row::Global, Column::Eq) => EffectFocus::GlobalEq,
+    match column {
+        Column::Slot(slot) => EffectFocus::for_slot(row == Row::Global, slot),
+        Column::Eq => EffectFocus::for_eq(row == Row::Global),
     }
 }
 /// Which of the band's two rows a control belongs to.

@@ -628,6 +628,9 @@ impl SavedDevice {
 /// (with an imported voice still found by name for compatibility). **28** added the FM machine's `SavedDevice::fm`
 /// block: a version-27 document opens with no FM devices and every
 /// existing device unchanged.
+/// **30** added the rack-level `SavedState::performance` map and a `SAVE_VERSION = 30` migration from v29's per-device
+/// eleven-CC maps; the legacy `cc_map` fields remain for reading older files and are written empty. A v30 document also
+/// carries the map in a rack document.
 /// **27** added the three MIDI effect kinds in track slots: a version-26 document keeps its audio kinds and their indices
 /// 0..6 unchanged, and a MIDI kind saved on a `GLOBAL` slot or a `DRUMS` track slot is repaired to that slot's default
 /// audio kind.
@@ -971,22 +974,21 @@ pub fn saved_performance_from_map(map: &PerformanceMap) -> SavedPerformance {
     }
 }
 
-/// The live map a saved performance block describes. Invalid targets and duplicate targets are dropped.
+/// The live map a saved performance block describes. Invalid targets and duplicate exact bindings are dropped.
 pub fn performance_from_saved(saved: &SavedPerformance) -> PerformanceMap {
     let mut bindings = Vec::new();
-    let mut targets = Vec::new();
     for binding in saved.bindings.iter().take(MAX_BINDINGS) {
         let Some(target) = live_target(binding.target) else {
             continue;
         };
-        if targets.contains(&target) {
+        let input = live_input(binding.input);
+        if bindings
+            .iter()
+            .any(|held: &Binding| held.input == input && held.target == target)
+        {
             continue;
         }
-        targets.push(target);
-        bindings.push(Binding {
-            input: live_input(binding.input),
-            target,
-        });
+        bindings.push(Binding { input, target });
     }
     PerformanceMap {
         template: saved.template.clone(),
@@ -1029,33 +1031,9 @@ pub fn migrate_v29_performance(saved: &SavedState) -> PerformanceMap {
         let scope = DeviceScope::Device(device.number);
         for (slot, cc) in legacy.iter().take(LEGACY_FACTORY_CC.len()).enumerate() {
             let target = match slot {
-                0 => PerformanceTarget::Knob {
+                0..=6 => PerformanceTarget::Knob {
                     device: scope,
-                    knob: Knob::Waveform,
-                },
-                1 => PerformanceTarget::Knob {
-                    device: scope,
-                    knob: Knob::Tuning,
-                },
-                2 => PerformanceTarget::Knob {
-                    device: scope,
-                    knob: Knob::Cutoff,
-                },
-                3 => PerformanceTarget::Knob {
-                    device: scope,
-                    knob: Knob::Resonance,
-                },
-                4 => PerformanceTarget::Knob {
-                    device: scope,
-                    knob: Knob::EnvMod,
-                },
-                5 => PerformanceTarget::Knob {
-                    device: scope,
-                    knob: Knob::Decay,
-                },
-                6 => PerformanceTarget::Knob {
-                    device: scope,
-                    knob: Knob::Accent,
+                    knob: Knob::ALL[slot],
                 },
                 7 => PerformanceTarget::Volume { device: scope },
                 8 => PerformanceTarget::Tempo,
@@ -1641,6 +1619,7 @@ pub fn rack_to_saved(rack: &Rack) -> SavedState {
     // One rule for the mirror: a document leaving this build is repaired by the same function as one arriving.
     sanitize(&mut saved);
     saved.bpm = rack.tempo_bpm();
+    saved.performance.note_focus = rack.performance().note_focus();
     saved
 }
 
@@ -1935,29 +1914,29 @@ fn target_device(target: PerformanceTarget) -> Option<usize> {
     }
 }
 
-/// Repair the rack's performance map: unknown and duplicate targets drop, `MAX_BINDINGS` truncates, effect focus and
-/// slots clamp, and explicit device numbers that no longer exist are dropped.
+/// Repair the rack's performance map: unknown targets and duplicate exact bindings drop, `MAX_BINDINGS` truncates, effect
+/// focus and slots clamp, and explicit device numbers that no longer exist are dropped. Distinct inputs may share a target
+/// because the APC40 grid and its track-select/clip-stop rows do.
 fn sanitize_performance(performance: &mut SavedPerformance, numbers: &[usize]) {
-    let mut seen = Vec::new();
-    let mut kept = Vec::new();
+    let mut kept: Vec<SavedBinding> = Vec::new();
     for binding in &performance.bindings {
         let Some(target) = live_target(binding.target) else {
             continue;
         };
-        if seen.contains(&target) {
-            continue;
-        }
         if let Some(number) = target_device(target)
             && !numbers.contains(&number)
         {
             continue;
         }
-        seen.push(target);
         let input = live_input(binding.input);
-        kept.push(SavedBinding {
+        let saved_binding = SavedBinding {
             input: saved_input(input),
             target: saved_target(target),
-        });
+        };
+        if kept.contains(&saved_binding) {
+            continue;
+        }
+        kept.push(saved_binding);
         if kept.len() >= MAX_BINDINGS {
             break;
         }
@@ -2498,8 +2477,17 @@ pub fn load_rack(dir: &Path, name: &str) -> std::result::Result<RackDocument, Lo
     let mut document: RackDocument = serde_json::from_slice(&bytes)
         .with_context(|| format!("parsing {}", path.display()))
         .map_err(LoadError::Other)?;
-    // A rack has nothing to migrate yet, and the number is still stamped: a bump with nothing to rewrite still bumps, so a
-    // build that knows the next version does not read this one as its own.
+    let original = document.version;
+    if original < 30 {
+        let legacy = SavedState {
+            version: original,
+            devices: document.devices.clone(),
+            ..SavedState::default()
+        };
+        document.performance = saved_performance_from_map(&migrate_v29_performance(&legacy));
+    }
+    // The number is still stamped: a bump with nothing to rewrite still bumps, so a build that knows the next version
+    // does not read this one as its own.
     document.version = SAVE_VERSION;
     Ok(document)
 }

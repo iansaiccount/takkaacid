@@ -1,5 +1,7 @@
 # Performance templates
 
+![The PERFORMANCE section open](img/performance-card.png)
+
 The rack has one **performance map**: a list of MIDI inputs and what each one drives. A shipped controller template is a
 ready-made map you can apply in one click; **`CUSTOM`** is a map you taught yourself. The settings card's
 **`PERFORMANCE`** section shows which map is active, what the keyboard focus is doing, and every action that has no face
@@ -38,7 +40,7 @@ Open `F2` and unfold **`PERFORMANCE  [+]`**. The section lists the seven shipped
 
 ## What the targets do
 
-**Focused machine and face.** The seven tone knobs (`WAVEFORM`, `TUNING`, `CUTOFF`, `RESONANCE`, `ENV MOD`, `DECAY`,
+**Focused machine and face.** The seven tone knobs (`WAVEFORM`, `TUNING`, `CUT OFF`, `RESONANCE`, `ENV MOD`, `DECAY`,
 `ACCENT`), `VOLUME` (the strip fader), `SWING` and `PATTERN` act on the focused machine. Dials take **pickup** — a parked
 fader has to reach the control before it moves it — except `WAVEFORM`, which snaps to its nearest face. The pattern
 selector snaps into one of the eight pattern zones and waits for the bar like every pattern change.
@@ -74,7 +76,7 @@ second click or `Escape` cancels.
 |---|---|---|
 | `KNOB 1` | CC 21 | Focused `WAVEFORM` |
 | `KNOB 2` | CC 22 | Focused `TUNING` |
-| `KNOB 3` | CC 23 | Focused `CUTOFF` |
+| `KNOB 3` | CC 23 | Focused `CUT OFF` |
 | `KNOB 4` | CC 24 | Focused `RESONANCE` |
 | `KNOB 5` | CC 25 | Focused `ENV MOD` |
 | `KNOB 6` | CC 26 | Focused `DECAY` |
@@ -106,7 +108,7 @@ re-points them.
 | `FADER 7` | CC 6 | Focused `SEND 1` |
 | `FADER 8` | CC 7 | Focused `SEND 2` |
 | `KNOB 1`–`KNOB 3` | CC 16–18 | `FX KNOB 1`–`FX KNOB 3` |
-| `KNOB 4`–`KNOB 7` | CC 19–22 | Focused `CUTOFF`, `RESONANCE`, `ENV MOD`, `DECAY` |
+| `KNOB 4`–`KNOB 7` | CC 19–22 | Focused `CUT OFF`, `RESONANCE`, `ENV MOD`, `DECAY` |
 | `KNOB 8` | CC 23 | Focused `VOLUME` |
 | `SOLO 1`–`SOLO 4` | CC 32–35 | `DEVICE 1`–`DEVICE 4` |
 | `MUTE 1`–`MUTE 4` | CC 48–51 | Rack strip mutes, slots 1–4 (`TrackAt`) |
@@ -131,7 +133,7 @@ is in a DAW mode rather than CC mode.
 | Physical control | MIDI input | Target |
 |---|---|---|
 | `KNOB 1`–`KNOB 3` | CC 70–72 | `FX KNOB 1`–`FX KNOB 3` |
-| `KNOB 4`–`KNOB 7` | CC 73–76 | Focused `CUTOFF`, `RESONANCE`, `ENV MOD`, `DECAY` |
+| `KNOB 4`–`KNOB 7` | CC 73–76 | Focused `CUT OFF`, `RESONANCE`, `ENV MOD`, `DECAY` |
 | `KNOB 8` | CC 77 | Focused `VOLUME` |
 | `PAD 1`–`PAD 4` | Notes 36–39 | `DEVICE 1`–`DEVICE 4` |
 | `PAD 5` | Note 40 | `EFFECT PREV` |
@@ -156,7 +158,7 @@ consumed by a binding never plays a note or writes a step; unmapped pad notes fo
 | `FADER 5`–`FADER 8` | CC 7, channels 5–8 | Focused `SEND 1`, `SEND 2`, `GLOBAL SEND 1`, `GLOBAL SEND 2` |
 | `MASTER FADER` | CC 14 | `MASTER` |
 | `KNOB 1`–`KNOB 3` | CC 16–18 | `FX KNOB 1`–`FX KNOB 3` |
-| `KNOB 4`–`KNOB 8` | CC 19–23 | Focused `CUTOFF`, `RESONANCE`, `ENV MOD`, `DECAY`, `ACCENT` |
+| `KNOB 4`–`KNOB 8` | CC 19–23 | Focused `CUT OFF`, `RESONANCE`, `ENV MOD`, `DECAY`, `ACCENT` |
 | Track-select `1`–`4` | Note 0x33, channels 1–4 | `DEVICE 1`–`DEVICE 4` |
 | Clip-stop `1`–`4` | Note 0x34, channels 1–4 | Rack strip mutes, slots 1–4 (`TrackAt`) |
 | Grid row 1, columns 1–4 | Note 0x35, channels 1–4 | `DEVICE 1`–`DEVICE 4` |
@@ -186,7 +188,7 @@ No unmapped note falls back to playing a note through this template.
 | `FADER 5`–`FADER 8` | CC 7, channels 5–8 | Focused `SEND 1`, `SEND 2`, `GLOBAL SEND 1`, `GLOBAL SEND 2` |
 | `MASTER FADER` | CC 14 | `MASTER` |
 | `KNOB 1`–`KNOB 3` | CC 16–18 | `FX KNOB 1`–`FX KNOB 3` |
-| `KNOB 4`–`KNOB 8` | CC 19–23 | Focused `CUTOFF`, `RESONANCE`, `ENV MOD`, `DECAY`, `ACCENT` |
+| `KNOB 4`–`KNOB 8` | CC 19–23 | Focused `CUT OFF`, `RESONANCE`, `ENV MOD`, `DECAY`, `ACCENT` |
 | Grid row 1, columns 1–4 | Notes 0x00–0x03 | `DEVICE 1`–`DEVICE 4` |
 | Grid row 2, columns 1–4 | Notes 0x08–0x0B | Rack strip mutes, slots 1–4 (`TrackAt`) |
 | Grid row 3, columns 1–8 | Notes 0x10–0x17 | `PATTERN 1`–`PATTERN 8` |
@@ -232,7 +234,7 @@ and selection, and no unmapped pad plays a note.
 
 | Physical control | MIDI input | Target |
 |---|---|---|
-| `KNOB 1`–`KNOB 7` | CC 21–27 | Focused `WAVEFORM`, `TUNING`, `CUTOFF`, `RESONANCE`, `ENV MOD`, `DECAY`, `ACCENT` |
+| `KNOB 1`–`KNOB 7` | CC 21–27 | Focused `WAVEFORM`, `TUNING`, `CUT OFF`, `RESONANCE`, `ENV MOD`, `DECAY`, `ACCENT` |
 | `KNOB 8` | CC 28 | Focused `VOLUME` |
 | `PAD 1`–`PAD 4` | Notes 36–39 | `DEVICE 1`–`DEVICE 4` |
 | `PAD 5` | Note 40 | `EFFECT PREV` |
