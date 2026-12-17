@@ -210,14 +210,14 @@ and tempo wells at the right.
 
 | Word | Where | Meaning |
 |---|---|---|
-| `MAP: <template>` / `MAP: CUSTOM` | `PERFORMANCE` heading | the active performance map, or a custom one |
+| `MAP: <template>` / `MAP: <template> + <template>` / `MAP: CUSTOM` | `PERFORMANCE` heading | the active controller layers joined with `+`, or a custom map |
 | `FOCUS: DEVICE <name> / EFFECT <label>` | `PERFORMANCE` heading | the focused machine and effect/EQ row |
-| `NOTE FOCUS ON` / `NOTE FOCUS OFF` | `PERFORMANCE` row | matching-port notes play the focused machine, or follow device filters |
+| `NOTE FOCUS ON` / `NOTE FOCUS OFF` | `PERFORMANCE` row | notes from a port whose layer asks for focus play the focused machine, or follow device filters |
 | `MAPPINGS` | `PERFORMANCE` row | open the full mapping browser |
-| `MAP: <template or CUSTOM>` / `PORT MATCH: <match or ANY>` / `NOTE FOCUS ON|OFF` / `bindings n / 256` | mapping card header | active map, port gate, note-focus switch and count |
+| `MAP: <template(s) or CUSTOM>` / `PORT MATCH: <match(es) or ANY>` / `NOTE FOCUS ON|OFF` / `bindings n / 256` | mapping card header | active layers, their port gates, note-focus switch and total count |
 | `RE-LEARN INPUT` / `CHANGE TARGET` / `DELETE` | a mapping card row | listen for a new input / close and pick a new target / remove the binding |
 | `MOVE A CONTROL` / `NO BINDINGS` | mapping card | waiting for a controller / the map is empty |
-| `[x] <template>` / `[ ] <template>` | `PERFORMANCE` template list | active / available shipped template |
+| `[x] <template>` / `[ ] <template>` | `PERFORMANCE` template list | active / available shipped template (several may be active) |
 | the song name's colour | after the `?` | amber: unsaved; plain silk: on disk |
 | `SONG <name>` | after the `?` | the session's name; `SONG` alone when it has none |
 | a notice | after the `?` | something just happened — `saved Acid 2`, `saved a copy as Acid 2`, `could not import: …` — for a few seconds, then the name returns |
@@ -368,7 +368,7 @@ and of a rack.
 | `$TAKKA_ACID_DATA_DIR` | the whole data directory, when that variable is set |
 | `$XDG_DATA_HOME/takka-acid` | otherwise, this |
 | `~/.local/share/takka-acid` | or this, when `XDG_DATA_HOME` is unset too |
-| `state.json` | the session: **every device** — its kind, name, colour, ports, channel, patterns, patch, kit and swing — plus the rack's tempo, the panel's switches, the MIDI choice, the **mix** — every machine's pan, sends and reverb, and the rack's master and shared reverb — and the rack's **performance map** (active template or `CUSTOM`, note focus, port match and resolved bindings). Device 1 is also written in the old flat fields, so an older build still opens it |
+| `state.json` | the session: **every device** — its kind, name, colour, ports, channel, patterns, patch, kit and swing — plus the rack's tempo, the panel's switches, the MIDI choice, the **mix** — every machine's pan, sends and reverb, and the rack's master and shared reverb — and the rack's **performance map** (active template layers or `CUSTOM`, note focus, each layer's port match and resolved bindings). Device 1 is also written in the old flat fields, so an older build still opens it |
 | `songs/<name>.json` | one file per named song; the name is the file name |
 | `banks/<name>.json` | one file per saved pattern bank: its sixty-four patterns and the machine it was written from. That kind is a warning, not a check — a bank from another machine loads and plays nothing, and the status line says so |
 | `kits/<name>/` | a kit: its `kit.json` and one `<VOICE>.wav` per sampled voice. The three that ship are compiled into the app and have no folder here; a kit is written when a session that plays an edited one is saved |

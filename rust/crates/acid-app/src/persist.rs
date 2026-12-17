@@ -630,9 +630,10 @@ impl SavedDevice {
 /// (with an imported voice still found by name for compatibility). **28** added the FM machine's `SavedDevice::fm`
 /// block: a version-27 document opens with no FM devices and every
 /// existing device unchanged.
-/// **30** added the rack-level `SavedState::performance` map and a `SAVE_VERSION = 30` migration from v29's per-device
-/// eleven-CC maps; the legacy `cc_map` fields remain for reading older files and are written empty. A v30 document also
-/// carries the map in a rack document.
+/// **32** added `SavedPerformance::extra_layers` so several controller templates can be active; a v31 file reads with
+/// the old primary fields as its one layer and no extra layers. **30** added the rack-level `SavedState::performance`
+/// map and a `SAVE_VERSION = 30` migration from v29's per-device eleven-CC maps; the legacy `cc_map` fields remain for
+/// reading older files and are written empty. A v30 document also carries the map in a rack document.
 /// **27** added the three MIDI effect kinds in track slots: a version-26 document keeps its audio kinds and their indices
 /// 0..6 unchanged, and a MIDI kind saved on a `GLOBAL` slot or a `DRUMS` track slot is repaired to that slot's default
 /// audio kind.
@@ -650,7 +651,7 @@ impl SavedDevice {
 /// other device exactly as it was. **20** added a slot's key tap (`SavedSlot::key_pre`): a version-19 document has one tap,
 /// the post-fader one, and an absent field opens there. **19** added the sidechain's source; **18** the routing; **17**
 /// `sends_pre` (with `verb_pre` still read as its alias).
-pub const SAVE_VERSION: u32 = 31;
+pub const SAVE_VERSION: u32 = 32;
 
 /// Everything that survives a restart.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -1105,7 +1106,21 @@ pub struct SavedBinding {
     pub target: SavedTarget,
 }
 
-/// The rack's performance map as the file stores it.
+/// One additional controller layer, serialized beside the primary fields when several templates are active.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SavedPerformanceLayer {
+    #[serde(default)]
+    pub template: Option<String>,
+    #[serde(default)]
+    pub port_match: Option<String>,
+    #[serde(default)]
+    pub note_focus: bool,
+    #[serde(default)]
+    pub bindings: Vec<SavedBinding>,
+}
+
+/// The rack's performance map as the file stores it. The legacy fields above are the first layer (or the only layer of a
+/// v31 file); `extra_layers` holds every layer of a multi-controller map.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SavedPerformance {
     #[serde(default)]
@@ -1116,6 +1131,8 @@ pub struct SavedPerformance {
     pub note_focus: bool,
     #[serde(default)]
     pub bindings: Vec<SavedBinding>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub extra_layers: Vec<SavedPerformanceLayer>,
 }
 
 impl Default for SavedPerformance {
@@ -1404,7 +1421,47 @@ fn live_target(target: SavedTarget) -> Option<PerformanceTarget> {
     })
 }
 
-/// A live performance map as the file stores it.
+fn saved_binding(binding: Binding) -> SavedBinding {
+    SavedBinding {
+        input: saved_input(binding.input),
+        target: saved_target(binding.target),
+    }
+}
+
+fn saved_layer_from_map(map: &PerformanceMap) -> SavedPerformanceLayer {
+    SavedPerformanceLayer {
+        template: map.template.clone(),
+        port_match: map.port_match.clone(),
+        note_focus: map.note_focus,
+        bindings: map
+            .bindings
+            .iter()
+            .take(MAX_BINDINGS)
+            .copied()
+            .map(saved_binding)
+            .collect(),
+    }
+}
+
+fn live_bindings(bindings: &[SavedBinding]) -> Vec<Binding> {
+    let mut out = Vec::new();
+    for binding in bindings.iter().take(MAX_BINDINGS) {
+        let Some(target) = live_target(binding.target) else {
+            continue;
+        };
+        let input = live_input(binding.input);
+        if out
+            .iter()
+            .any(|held: &Binding| held.input == input && held.target == target)
+        {
+            continue;
+        }
+        out.push(Binding { input, target });
+    }
+    out
+}
+
+/// A live performance map as the file stores it (one layer).
 pub fn saved_performance_from_map(map: &PerformanceMap) -> SavedPerformance {
     SavedPerformance {
         template: map.template.clone(),
@@ -1414,33 +1471,88 @@ pub fn saved_performance_from_map(map: &PerformanceMap) -> SavedPerformance {
             .bindings
             .iter()
             .take(MAX_BINDINGS)
-            .map(|binding| SavedBinding {
-                input: saved_input(binding.input),
-                target: saved_target(binding.target),
-            })
+            .copied()
+            .map(saved_binding)
             .collect(),
+        extra_layers: Vec::new(),
     }
 }
 
-/// The live map a saved performance block describes. Invalid targets and duplicate exact bindings are dropped.
-pub fn performance_from_saved(saved: &SavedPerformance) -> PerformanceMap {
-    let mut bindings = Vec::new();
-    for binding in saved.bindings.iter().take(MAX_BINDINGS) {
-        let Some(target) = live_target(binding.target) else {
-            continue;
+/// Every active controller layer as the file stores it. A single layer keeps the callers that only write one map small.
+pub fn saved_performance_from_layers(
+    layers: &crate::midi::performance::PerformanceSet,
+    note_focus: bool,
+) -> SavedPerformance {
+    let mut maps = layers.layers.iter().map(|layer| (**layer).clone());
+    let Some(first) = maps.next() else {
+        return SavedPerformance {
+            note_focus,
+            ..saved_performance_from_map(&PerformanceMap::default())
         };
-        let input = live_input(binding.input);
-        if bindings
-            .iter()
-            .any(|held: &Binding| held.input == input && held.target == target)
-        {
-            continue;
-        }
-        bindings.push(Binding { input, target });
+    };
+    let rest: Vec<PerformanceMap> = maps.collect();
+    if rest.is_empty() {
+        return SavedPerformance {
+            template: first.template,
+            port_match: first.port_match,
+            note_focus,
+            bindings: first.bindings.into_iter().map(saved_binding).collect(),
+            extra_layers: Vec::new(),
+        };
     }
-    PerformanceMap {
+    let mut all = vec![first];
+    all.extend(rest);
+    let primary = saved_layer_from_map(&all[0]);
+    SavedPerformance {
+        template: primary.template,
+        port_match: primary.port_match,
+        note_focus,
+        bindings: primary.bindings,
+        extra_layers: all.iter().map(saved_layer_from_map).collect(),
+    }
+}
+
+/// Every live controller layer a saved performance block describes.
+pub fn performance_layers_from_saved(saved: &SavedPerformance) -> Vec<PerformanceMap> {
+    if !saved.extra_layers.is_empty() {
+        return saved
+            .extra_layers
+            .iter()
+            .map(|layer| PerformanceMap {
+                template: layer.template.clone(),
+                port_match: layer.port_match.clone(),
+                note_focus: layer.note_focus,
+                bindings: live_bindings(&layer.bindings),
+            })
+            .collect();
+    }
+    vec![PerformanceMap {
         template: saved.template.clone(),
         port_match: saved.port_match.clone(),
+        note_focus: saved.note_focus,
+        bindings: live_bindings(&saved.bindings),
+    }]
+}
+
+/// The live map a saved performance block describes. Invalid targets and duplicate exact bindings are dropped; several
+/// layers are returned as one flattened map.
+pub fn performance_from_saved(saved: &SavedPerformance) -> PerformanceMap {
+    let mut layers = performance_layers_from_saved(saved);
+    if layers.len() == 1 {
+        return layers.remove(0);
+    }
+    let mut bindings = Vec::new();
+    for layer in layers {
+        for binding in layer.bindings {
+            if bindings.len() >= MAX_BINDINGS {
+                break;
+            }
+            bindings.push(binding);
+        }
+    }
+    PerformanceMap {
+        template: None,
+        port_match: None,
         note_focus: saved.note_focus,
         bindings,
     }
@@ -2050,11 +2162,13 @@ pub fn unopened_ports(state: &SavedState, open: &[String]) -> Vec<String> {
 /// A whole rack, as the file stores it: every machine, and device 1 written down a second time as the flat mirror an older
 /// build reads.
 pub fn rack_to_saved(rack: &Rack) -> SavedState {
+    let layers = rack.performance().layers();
+    let note_focus = rack.performance().note_focus();
     let mut saved = SavedState {
         devices: rack.devices().iter().map(saved_device_from).collect(),
         // The rack's own mix: one master fader and one shared reverb, read off the cells the mixer reads.
         global: global_mix_from(&rack.global_arc()),
-        performance: saved_performance_from_map(&rack.performance().map()),
+        performance: saved_performance_from_layers(&layers, note_focus),
         ..SavedState::default()
     };
     // One rule for the mirror: a document leaving this build is repaired by the same function as one arriving.
@@ -2322,9 +2436,16 @@ fn target_device(target: PerformanceTarget) -> Option<usize> {
 /// Repair the rack's performance map: unknown targets and duplicate exact bindings drop, `MAX_BINDINGS` truncates, effect
 /// focus and slots clamp, and explicit device numbers that no longer exist are dropped. Distinct inputs may share a target
 /// because the APC40 grid and its track-select/clip-stop rows do.
-fn sanitize_performance(performance: &mut SavedPerformance, numbers: &[usize]) {
+fn sanitize_binding_list(
+    bindings: &[SavedBinding],
+    numbers: &[usize],
+    remaining: &mut usize,
+) -> Vec<SavedBinding> {
     let mut kept: Vec<SavedBinding> = Vec::new();
-    for binding in &performance.bindings {
+    for binding in bindings {
+        if kept.len() >= *remaining {
+            break;
+        }
         let Some(target) = live_target(binding.target) else {
             continue;
         };
@@ -2346,7 +2467,25 @@ fn sanitize_performance(performance: &mut SavedPerformance, numbers: &[usize]) {
             break;
         }
     }
-    performance.bindings = kept;
+    *remaining = remaining.saturating_sub(kept.len());
+    kept
+}
+
+fn sanitize_performance(performance: &mut SavedPerformance, numbers: &[usize]) {
+    if performance.extra_layers.is_empty() {
+        let mut remaining = MAX_BINDINGS;
+        performance.bindings =
+            sanitize_binding_list(&performance.bindings, numbers, &mut remaining);
+        return;
+    }
+    // A multi-controller save mirrors its first layer in the primary fields and writes every layer in `extra_layers`.
+    let mut primary_remaining = MAX_BINDINGS;
+    performance.bindings =
+        sanitize_binding_list(&performance.bindings, numbers, &mut primary_remaining);
+    let mut remaining = MAX_BINDINGS;
+    for layer in &mut performance.extra_layers {
+        layer.bindings = sanitize_binding_list(&layer.bindings, numbers, &mut remaining);
+    }
 }
 
 /// A sampler's half, repaired where a hand-edited file or a build from the future could get it wrong.

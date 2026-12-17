@@ -136,12 +136,12 @@ that adds one.
   while the transport is running waits for the bar line and comes in with everyone at the top of it, rather than starting on
   whatever step the rack happens to be on. Swing and the performance
   row are per device.
-- **One rack-level performance map** (or one of seven shipped controller templates) drives the focused machine, effect,
+- **One rack-level performance map** (one or more of seven shipped controller templates can be active together) drives the focused machine, effect,
   mixer, transport and selection; the `MAPPINGS` browser lists every binding and edits it without typing, and `NOTE FOCUS`
   routes a matching controller's notes to the focused machine. Each device still has its own ports and channel for ordinary
   notes when `NOTE FOCUS` is off.
 - **What a restart keeps, and what it forgets.** Every machine's kind, name, colour, ports, channel, patterns, patch, kit, swing,
-  place in the mix and **mute**, plus the rack's one performance map, are written with the session and with a named song, so a
+  place in the mix and **mute**, plus the rack's performance map, are written with the session and with a named song, so a
   restart brings them back. A restart forgets the performance state: each device's `REVERSE` direction and `TRANS` transpose,
   and which device was on the panel. A **rack recall** deliberately starts every machine unmuted, running forwards and in tune
   ([`18-a-rack-of-devices`](docs/guide/src/18-a-rack-of-devices.md)).

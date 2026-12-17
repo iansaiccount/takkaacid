@@ -952,7 +952,17 @@ impl PerformanceMap {
     ) {
         let message = input.message_key();
         let specific = input.channel_scope().is_some();
+        let target_index = self
+            .bindings
+            .iter()
+            .position(|binding| binding.target == target);
+        let mut index = 0usize;
         self.bindings.retain(|binding| {
+            let current = index;
+            index += 1;
+            if Some(current) == target_index {
+                return true;
+            }
             if binding.input == input || binding.target == target {
                 return false;
             }
@@ -966,10 +976,19 @@ impl PerformanceMap {
             }
             true
         });
-        if self.bindings.len() >= MAX_BINDINGS {
-            self.bindings.remove(0);
+        if target_index.is_some() {
+            let placed = self
+                .bindings
+                .iter()
+                .position(|binding| binding.target == target)
+                .expect("the target binding was kept");
+            self.bindings[placed].input = input;
+        } else {
+            if self.bindings.len() >= MAX_BINDINGS {
+                self.bindings.remove(0);
+            }
+            self.bindings.push(Binding { input, target });
         }
-        self.bindings.push(Binding { input, target });
         self.template = None;
         if !port_matched {
             self.port_match = None;
@@ -990,7 +1009,30 @@ impl PerformanceMap {
     /// Move the existing binding on `input` to `target` through the same replacement rules `bind` uses. Used by the
     /// mapping card's `CHANGE TARGET`: the input is already known, so no port-match ruling is applied.
     pub fn retarget(&mut self, input: MidiInput, target: PerformanceTarget) {
-        self.bind(input, target);
+        if let Some(index) = self
+            .bindings
+            .iter()
+            .position(|binding| binding.input == input)
+        {
+            if self.bindings[index].target == target {
+                return;
+            }
+            let mut current = 0usize;
+            self.bindings.retain(|binding| {
+                let keep = current == index || binding.target != target;
+                current += 1;
+                keep
+            });
+            let index = self
+                .bindings
+                .iter()
+                .position(|binding| binding.input == input)
+                .expect("the input binding was kept");
+            self.bindings[index].target = target;
+            self.template = None;
+        } else {
+            self.bind(input, target);
+        }
     }
 
     /// Clear every binding and return the map to a custom, unbound state.
@@ -999,6 +1041,78 @@ impl PerformanceMap {
         self.template = None;
         self.port_match = None;
         self.note_focus = false;
+    }
+}
+
+/// The rack's active controller layers. One layer is a custom map or one shipped template; several layers let a rack
+/// listen to more than one controller at once, each with its own port match and bindings.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PerformanceSet {
+    pub layers: Vec<Arc<PerformanceMap>>,
+}
+
+impl PerformanceSet {
+    /// One layer: the ordinary custom or single-template map.
+    pub fn one(map: PerformanceMap) -> Self {
+        Self {
+            layers: vec![Arc::new(map)],
+        }
+    }
+
+    /// Wrap a list of maps as layers.
+    pub fn from_maps(maps: Vec<PerformanceMap>) -> Self {
+        Self {
+            layers: maps.into_iter().map(Arc::new).collect(),
+        }
+    }
+
+    /// The active template names, in layer order.
+    pub fn active_templates(&self) -> Vec<String> {
+        self.layers
+            .iter()
+            .filter_map(|layer| layer.template.clone())
+            .collect()
+    }
+
+    /// Whether the named template is one of the active layers.
+    pub fn has_template(&self, name: &str) -> bool {
+        self.layers
+            .iter()
+            .any(|layer| layer.template.as_deref() == Some(name))
+    }
+
+    /// Total bindings across all layers; always at most `MAX_BINDINGS`.
+    pub fn binding_count(&self) -> usize {
+        self.layers.iter().map(|layer| layer.bindings.len()).sum()
+    }
+
+    /// A flattened single-map view of the layers, for old callers and help lines.
+    pub fn combined(&self, note_focus: bool) -> PerformanceMap {
+        let mut bindings = Vec::new();
+        for layer in &self.layers {
+            for binding in &layer.bindings {
+                if bindings.len() >= MAX_BINDINGS {
+                    break;
+                }
+                bindings.push(*binding);
+            }
+        }
+        let template = if self.layers.len() == 1 {
+            self.layers[0].template.clone()
+        } else {
+            None
+        };
+        let port_match = if self.layers.len() == 1 {
+            self.layers[0].port_match.clone()
+        } else {
+            None
+        };
+        PerformanceMap {
+            template,
+            port_match,
+            note_focus,
+            bindings,
+        }
     }
 }
 
@@ -1047,12 +1161,14 @@ const LEARN_SELECTOR: u8 = 3;
 
 const CAPTURE_VALID: u64 = 1 << 63;
 const CAPTURE_PORT_MATCHED: u64 = 1 << 14;
+const CAPTURE_LAYER_SHIFT: u64 = 16;
 
-/// One controller input captured while listening, with whether the arriving port matched the map's old `port_match`.
+/// One controller input captured while listening, with whether the arriving port matched a layer and which layer it was.
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub struct LearnedInput {
     pub input: MidiInput,
     pub port_matched: bool,
+    pub layer: Option<usize>,
 }
 
 fn encode_scope(scope: DeviceScope) -> usize {
@@ -1073,7 +1189,7 @@ fn decode_scope(cell: usize) -> Option<DeviceScope> {
 /// The shared performance surface: the map, pickups, button press state, focus, learn capture and one-shot requests.
 #[derive(Debug)]
 pub struct PerformanceState {
-    map: ArcSwap<PerformanceMap>,
+    maps: ArcSwap<PerformanceSet>,
     pickup: [Pickup; MAX_BINDINGS],
     pressed: [AtomicBool; MAX_BINDINGS],
     learn_mode: AtomicU8,
@@ -1103,7 +1219,7 @@ impl Default for PerformanceState {
 impl PerformanceState {
     pub fn new() -> Self {
         Self {
-            map: ArcSwap::from_pointee(PerformanceMap::default()),
+            maps: ArcSwap::from_pointee(PerformanceSet::one(PerformanceMap::default())),
             pickup: std::array::from_fn(|_| Pickup::new()),
             pressed: std::array::from_fn(|_| AtomicBool::new(false)),
             learn_mode: AtomicU8::new(LEARN_OFF),
@@ -1125,16 +1241,86 @@ impl PerformanceState {
         }
     }
 
-    /// The current map.
+    /// The current map as one layer, or a flattened snapshot when several controller layers are active.
     pub fn map(&self) -> Arc<PerformanceMap> {
-        self.map.load_full()
+        let set = self.maps.load();
+        if set.layers.len() == 1 {
+            return Arc::clone(&set.layers[0]);
+        }
+        Arc::new(set.combined(self.note_focus()))
     }
 
-    /// Replace the map, resetting every pickup and every button's press state. A map replacement is a new arrangement, so
+    /// The active controller layers; one lock-free load.
+    pub fn layers(&self) -> Arc<PerformanceSet> {
+        self.maps.load_full()
+    }
+
+    /// The active template names, in layer order.
+    pub fn active_templates(&self) -> Vec<String> {
+        self.maps.load().active_templates()
+    }
+
+    /// Whether the named template is active in one of the layers.
+    pub fn template_active(&self, name: &str) -> bool {
+        self.maps.load().has_template(name)
+    }
+
+    /// The flattened position of a target in layer order, for the mapping card's scroll window.
+    pub fn locate_target(&self, target: PerformanceTarget) -> Option<usize> {
+        let set = self.maps.load();
+        let mut offset = 0usize;
+        for layer in &set.layers {
+            if let Some(position) = layer
+                .bindings
+                .iter()
+                .position(|binding| binding.target == target)
+            {
+                return Some(offset + position);
+            }
+            offset += layer.bindings.len();
+        }
+        None
+    }
+
+    /// Replace the map with a single layer, resetting pickups and press edges. A map replacement is a new arrangement, so
     /// a fader that happened to be parked where an old binding was must meet its new knob again.
     pub fn install(&self, map: PerformanceMap) {
-        self.note_focus.store(map.note_focus, Ordering::Relaxed);
-        self.map.store(Arc::new(map));
+        let focus = map.note_focus;
+        self.install_set(PerformanceSet::one(map), focus);
+    }
+
+    /// Replace all controller layers, deriving the note-focus master from their defaults.
+    pub fn install_layers(&self, maps: Vec<PerformanceMap>) {
+        let focus = maps.iter().any(|map| map.note_focus);
+        self.install_layers_with_note_focus(maps, focus);
+    }
+
+    /// Replace all controller layers with an explicit note-focus master (the value a saved file carried).
+    pub fn install_layers_with_note_focus(&self, maps: Vec<PerformanceMap>, note_focus: bool) {
+        let mut set = if maps.is_empty() {
+            PerformanceSet::one(PerformanceMap {
+                template: None,
+                port_match: None,
+                note_focus: false,
+                bindings: Vec::new(),
+            })
+        } else {
+            PerformanceSet::from_maps(maps)
+        };
+        let mut remaining = MAX_BINDINGS;
+        for layer in &mut set.layers {
+            let map = Arc::make_mut(layer);
+            if map.bindings.len() > remaining {
+                map.bindings.truncate(remaining);
+            }
+            remaining = remaining.saturating_sub(map.bindings.len());
+        }
+        self.install_set(set, note_focus);
+    }
+
+    fn install_set(&self, set: PerformanceSet, note_focus: bool) {
+        self.note_focus.store(note_focus, Ordering::Relaxed);
+        self.maps.store(Arc::new(set));
         for pickup in &self.pickup {
             pickup.reset();
         }
@@ -1151,26 +1337,116 @@ impl PerformanceState {
     /// Teach `target` to follow `input`, applying the learn port-match ruling: a binding learned from a port that did
     /// not match the old `port_match` clears it so the binding works.
     pub fn bind_capture(&self, input: MidiInput, target: PerformanceTarget, port_matched: bool) {
-        let mut map = (*self.map.load_full()).clone();
-        map.bind_capture(input, target, port_matched);
-        self.install(map);
+        self.bind_capture_on(None, input, target, port_matched);
     }
 
-    /// Remove one binding by map order, keeping `port_match` and marking the map custom.
-    pub fn remove_binding(&self, index: usize) -> bool {
-        let mut map = (*self.map.load_full()).clone();
-        if !map.remove_at(index) {
-            return false;
+    /// Bind the captured input from `layer` (or the layer that matched the arriving port).
+    pub fn bind_learned(&self, target: PerformanceTarget, learned: LearnedInput) {
+        self.bind_capture_on(learned.layer, learned.input, target, learned.port_matched);
+    }
+
+    /// Bind `target` to `input` in an explicit controller layer, or the layer that owns the target, or a custom layer.
+    pub fn bind_capture_on(
+        &self,
+        layer: Option<usize>,
+        input: MidiInput,
+        target: PerformanceTarget,
+        port_matched: bool,
+    ) {
+        let set = self.maps.load_full();
+        let mut maps: Vec<PerformanceMap> = set.layers.iter().map(|map| (**map).clone()).collect();
+        if maps.is_empty() {
+            maps.push(PerformanceMap {
+                template: None,
+                port_match: None,
+                note_focus: false,
+                bindings: Vec::new(),
+            });
         }
-        self.install(map);
-        true
+        let count = maps.len();
+        let chosen = layer
+            .filter(|index| *index < count)
+            .or_else(|| {
+                maps.iter()
+                    .position(|map| map.bindings.iter().any(|binding| binding.target == target))
+            })
+            .or_else(|| (count == 1).then_some(0))
+            .or_else(|| port_matched.then_some(0))
+            .or_else(|| {
+                maps.iter()
+                    .position(|map| map.template.is_none() && map.port_match.is_none())
+            })
+            .unwrap_or_else(|| {
+                maps.push(PerformanceMap {
+                    template: None,
+                    port_match: None,
+                    note_focus: false,
+                    bindings: Vec::new(),
+                });
+                maps.len() - 1
+            });
+        maps[chosen].bind_capture(input, target, port_matched);
+        let focus = self.note_focus();
+        self.install_layers_with_note_focus(maps, focus);
+    }
+
+    /// Remove one binding by flattened map order, keeping `port_match` and marking that layer custom.
+    pub fn remove_binding(&self, index: usize) -> bool {
+        let set = self.maps.load_full();
+        let mut maps: Vec<PerformanceMap> = set.layers.iter().map(|map| (**map).clone()).collect();
+        let mut offset = 0usize;
+        for map in &mut maps {
+            if index < offset + map.bindings.len() {
+                if !map.remove_at(index - offset) {
+                    return false;
+                }
+                let focus = self.note_focus();
+                self.install_layers_with_note_focus(maps, focus);
+                return true;
+            }
+            offset += map.bindings.len();
+        }
+        false
     }
 
     /// Move an existing binding's input to a new target through the same map rules.
     pub fn retarget(&self, input: MidiInput, target: PerformanceTarget) {
-        let mut map = (*self.map.load_full()).clone();
-        map.retarget(input, target);
-        self.install(map);
+        self.retarget_on(None, input, target);
+    }
+
+    /// Move the binding on `input` in an explicit layer (or the first layer holding it) to `target`.
+    pub fn retarget_on(&self, layer: Option<usize>, input: MidiInput, target: PerformanceTarget) {
+        let set = self.maps.load_full();
+        let mut maps: Vec<PerformanceMap> = set.layers.iter().map(|map| (**map).clone()).collect();
+        let count = maps.len();
+        let chosen = layer
+            .filter(|index| *index < count)
+            .or_else(|| {
+                maps.iter()
+                    .position(|map| map.bindings.iter().any(|binding| binding.input == input))
+            })
+            .unwrap_or(0);
+        if let Some(map) = maps.get_mut(chosen) {
+            map.retarget(input, target);
+        }
+        let focus = self.note_focus();
+        self.install_layers_with_note_focus(maps, focus);
+    }
+
+    /// Whether notes from `port` go only to the focused machine: the master switch is on and a matching layer asks for
+    /// focus. If no layer carries an individual flag, the master switch applies to every matching layer.
+    pub fn focuses_port(&self, port: &str) -> bool {
+        if !self.note_focus() {
+            return false;
+        }
+        let set = self.maps.load();
+        if set.layers.iter().any(|layer| layer.note_focus) {
+            set.layers
+                .iter()
+                .any(|layer| layer.note_focus && layer.matches_port(port))
+        } else {
+            set.layers.iter().any(|layer| layer.matches_port(port))
+        }
     }
 
     /// Start listening for a control of `target`'s kind. A dial accepts CC only; a selector/toggle/trigger accepts CC or
@@ -1219,6 +1495,11 @@ impl PerformanceState {
         let channel = ((packed >> 8) & 0x0F) as u8;
         let is_note = (packed >> 15) & 1 == 1;
         let port_matched = packed & CAPTURE_PORT_MATCHED != 0;
+        let layer = if port_matched {
+            Some(((packed >> CAPTURE_LAYER_SHIFT) & 0xFF) as usize)
+        } else {
+            None
+        };
         let input = if is_note {
             MidiInput::Note {
                 channel: Some(channel),
@@ -1233,6 +1514,7 @@ impl PerformanceState {
         Some(LearnedInput {
             input,
             port_matched,
+            layer,
         })
     }
 
@@ -1260,18 +1542,28 @@ impl PerformanceState {
     /// Set the live keyboard-focus mode and keep the map's saved flag in step. Called from the UI thread.
     pub fn set_note_focus(&self, on: bool) {
         self.note_focus.store(on, Ordering::Relaxed);
-        self.publish_note_focus();
+        let set = self.maps.load_full();
+        let mut next = (*set).clone();
+        for layer in &mut next.layers {
+            Arc::make_mut(layer).note_focus = on;
+        }
+        self.maps.store(Arc::new(next));
     }
 
-    /// Bring the map's saved flag up to date with the live atomic. This clones, so call it from the UI thread only.
+    /// Bring the layers' note-focus flags up to date after a MIDI toggle changed the live atomic. This clones, so call
+    /// it from the UI thread only.
     pub fn publish_note_focus(&self) {
         let on = self.note_focus();
-        let map = self.map.load();
-        if map.note_focus != on {
-            let mut next = (**map).clone();
-            next.note_focus = on;
-            self.map.store(Arc::new(next));
+        let set = self.maps.load();
+        let any = set.layers.iter().any(|layer| layer.note_focus);
+        if any == on {
+            return;
         }
+        let mut next = (**set).clone();
+        for layer in &mut next.layers {
+            Arc::make_mut(layer).note_focus = on;
+        }
+        self.maps.store(Arc::new(next));
     }
 
     /// Drain the one-shot request cells: called once a frame by the UI thread.
@@ -1696,7 +1988,7 @@ fn target_current(
 /// Apply one MIDI event against the performance map. Returns true when the event was consumed by the performance surface
 /// (a matching CC, a button Note, or a learn capture); false leaves it for note routing or drops it.
 pub fn apply(state: &PerformanceState, bus: &BusState, port: &str, event: MidiEvent) -> bool {
-    let map = state.map.load();
+    let set = state.maps.load();
     // Learn captures the first eligible input and consumes it rather than applying it. Capture does not require the
     // map's old port_match; it records whether the port matched so the UI's bind can keep or clear it. The pending
     // target's machine route still applies: a device with no ports hears nothing, so it cannot be taught either.
@@ -1720,6 +2012,10 @@ pub fn apply(state: &PerformanceState, bus: &BusState, port: &str, event: MidiEv
                 number => device_hears(state, bus, DeviceScope::Device(number), port, channel),
             };
             if gate_ok {
+                let matched_layer = set.layers.iter().position(|layer| layer.matches_port(port));
+                let layer_bits = matched_layer
+                    .map(|index| ((index as u64).min(0xFF)) << CAPTURE_LAYER_SHIFT)
+                    .unwrap_or(0);
                 let packed = match input {
                     MidiInput::Cc { channel, cc } => {
                         CAPTURE_VALID | (u64::from(channel.unwrap_or(0)) << 8) | u64::from(cc)
@@ -1730,11 +2026,11 @@ pub fn apply(state: &PerformanceState, bus: &BusState, port: &str, event: MidiEv
                             | (u64::from(channel.unwrap_or(0)) << 8)
                             | u64::from(note)
                     }
-                } | if map.matches_port(port) {
+                } | if matched_layer.is_some() {
                     CAPTURE_PORT_MATCHED
                 } else {
                     0
-                };
+                } | layer_bits;
                 let _ = state.learn_capture.compare_exchange(
                     0,
                     packed,
@@ -1746,31 +2042,40 @@ pub fn apply(state: &PerformanceState, bus: &BusState, port: &str, event: MidiEv
         }
     }
 
-    if !map.matches_port(port) {
+    if !set.layers.iter().any(|layer| layer.matches_port(port)) {
         return false;
     }
 
     match event {
         MidiEvent::ControlChange { channel, value, .. } => {
             let mut consumed = false;
-            for (slot, binding) in map.bindings.iter().enumerate().take(MAX_BINDINGS) {
-                if !binding.input.matches_event(event) {
-                    continue;
-                }
-                if !target_passes_gate(state, bus, port, channel, binding.target) {
-                    continue;
-                }
-                consumed = true;
-                match binding.target.kind() {
-                    TargetKind::Dial => apply_dial(state, bus, slot, binding.target, value),
-                    TargetKind::Selector => {
-                        apply_selector_absolute(state, bus, slot, binding.target, value)
+            let mut slot = 0usize;
+            for layer in &set.layers {
+                let matches = layer.matches_port(port);
+                for binding in &layer.bindings {
+                    let current = slot;
+                    slot += 1;
+                    if current >= MAX_BINDINGS {
+                        break;
                     }
-                    TargetKind::Toggle | TargetKind::Trigger => {
-                        let pressed = value >= 64;
-                        let was = state.pressed[slot].swap(pressed, Ordering::Relaxed);
-                        if pressed && !was {
-                            apply_button(state, bus, binding.target);
+                    if !matches
+                        || !binding.input.matches_event(event)
+                        || !target_passes_gate(state, bus, port, channel, binding.target)
+                    {
+                        continue;
+                    }
+                    consumed = true;
+                    match binding.target.kind() {
+                        TargetKind::Dial => apply_dial(state, bus, current, binding.target, value),
+                        TargetKind::Selector => {
+                            apply_selector_absolute(state, bus, current, binding.target, value)
+                        }
+                        TargetKind::Toggle | TargetKind::Trigger => {
+                            let pressed = value >= 64;
+                            let was = state.pressed[current].swap(pressed, Ordering::Relaxed);
+                            if pressed && !was {
+                                apply_button(state, bus, binding.target);
+                            }
                         }
                     }
                 }
@@ -1785,28 +2090,37 @@ pub fn apply(state: &PerformanceState, bus: &BusState, port: &str, event: MidiEv
             };
             let channel = event.channel().unwrap_or(0);
             let mut consumed = false;
-            for (slot, binding) in map.bindings.iter().enumerate().take(MAX_BINDINGS) {
-                if !binding.input.matches_event(event) {
-                    continue;
-                }
-                if !target_passes_gate(state, bus, port, channel, binding.target) {
-                    continue;
-                }
-                consumed = true;
-                match binding.target.kind() {
-                    TargetKind::Toggle | TargetKind::Trigger => {
-                        let was = state.pressed[slot].swap(pressed, Ordering::Relaxed);
-                        if pressed && !was {
-                            apply_button(state, bus, binding.target);
-                        }
+            let mut slot = 0usize;
+            for layer in &set.layers {
+                let matches = layer.matches_port(port);
+                for binding in &layer.bindings {
+                    let current = slot;
+                    slot += 1;
+                    if current >= MAX_BINDINGS {
+                        break;
                     }
-                    TargetKind::Selector => {
-                        let was = state.pressed[slot].swap(pressed, Ordering::Relaxed);
-                        if pressed && !was {
-                            apply_selector_next(state, bus, binding.target);
-                        }
+                    if !matches
+                        || !binding.input.matches_event(event)
+                        || !target_passes_gate(state, bus, port, channel, binding.target)
+                    {
+                        continue;
                     }
-                    TargetKind::Dial => {}
+                    consumed = true;
+                    match binding.target.kind() {
+                        TargetKind::Toggle | TargetKind::Trigger => {
+                            let was = state.pressed[current].swap(pressed, Ordering::Relaxed);
+                            if pressed && !was {
+                                apply_button(state, bus, binding.target);
+                            }
+                        }
+                        TargetKind::Selector => {
+                            let was = state.pressed[current].swap(pressed, Ordering::Relaxed);
+                            if pressed && !was {
+                                apply_selector_next(state, bus, binding.target);
+                            }
+                        }
+                        TargetKind::Dial => {}
+                    }
                 }
             }
             consumed

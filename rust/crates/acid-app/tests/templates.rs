@@ -1033,3 +1033,105 @@ fn the_xboard_template_uses_the_documented_sixteen_knobs_and_note_focus() {
     assert!(template.note_focus);
     assert_eq!(template.bindings.len(), 16);
 }
+
+#[test]
+fn two_active_templates_route_only_their_own_ports_and_keep_both_layers() {
+    let mut rack = four_device_rack();
+    rack.apply_template(templates::by_name("Akai APC40 Mk1").unwrap());
+    rack.apply_template(templates::by_name("E-MU Xboard25").unwrap());
+    assert_eq!(
+        rack.performance().active_templates(),
+        vec!["Akai APC40 Mk1", "E-MU Xboard25"]
+    );
+    assert_eq!(rack.performance().layers().layers.len(), 2);
+    assert!(rack.performance().template_active("Akai APC40 Mk1"));
+    assert!(rack.performance().template_active("E-MU Xboard25"));
+
+    // The APC40 moves the mixer strip, and its CC 7 is not on the Xboard layer.
+    rack.devices()[0].state.volume.set(0.2);
+    sweep(&rack, "Xboard25", 0, 7);
+    assert!((rack.devices()[0].state.volume.get() - 0.2).abs() < 1e-3);
+    sweep(&rack, "APC40", 0, 7);
+    assert!((rack.devices()[0].state.volume.get() - 1.0).abs() < 1e-3);
+
+    // The Xboard moves the focused machine's CUT OFF; the APC40's CC 23 is ACCENT, not CUT OFF.
+    rack.devices()[0].state.cutoff.set(0.2);
+    sweep(&rack, "APC40", 0, 23);
+    assert!(
+        (rack.devices()[0].state.cutoff.get() - 0.2).abs() < 1e-3,
+        "the APC40 port must not drive the Xboard binding"
+    );
+    sweep(&rack, "Xboard25", 0, 23);
+    assert!((rack.devices()[0].state.cutoff.get() - 1.0).abs() < 1e-3);
+
+    // A rack tempo binding on the Xboard is not reached from the APC40 port.
+    let tempo = rack.tempo_bpm();
+    sweep(&rack, "APC40", 0, 36);
+    assert!((rack.tempo_bpm() - tempo).abs() < 1e-6);
+    sweep(&rack, "Xboard25", 0, 36);
+    assert!((rack.tempo_bpm() - acid_core::timing::MAX_BPM).abs() < 1e-6);
+}
+
+#[test]
+fn active_templates_toggle_individually_and_leave_one_custom_layer_when_all_go() {
+    let mut rack = four_device_rack();
+    rack.apply_template(templates::by_name("Akai APC40 Mk1").unwrap());
+    rack.apply_template(templates::by_name("E-MU Xboard25").unwrap());
+    assert!(rack.performance().note_focus());
+    assert!(rack.toggle_template("E-MU Xboard25"));
+    assert_eq!(
+        rack.performance().active_templates(),
+        vec!["Akai APC40 Mk1"]
+    );
+    assert_eq!(rack.performance().layers().layers.len(), 1);
+    assert_eq!(rack.performance().map().bindings.len(), 58);
+    assert!(
+        !rack.performance().note_focus(),
+        "removing the only focus-on template turns note focus off"
+    );
+    assert!(rack.toggle_template("Akai APC40 Mk1"));
+    assert!(rack.performance().active_templates().is_empty());
+    assert_eq!(rack.performance().layers().layers.len(), 1);
+    assert!(rack.performance().map().bindings.is_empty());
+}
+
+#[test]
+fn two_active_templates_survive_a_save_and_load_and_focus_only_the_keyboard_port() {
+    let mut rack = four_device_rack();
+    rack.apply_template(templates::by_name("Akai APC40 Mk1").unwrap());
+    rack.apply_template(templates::by_name("E-MU Xboard25").unwrap());
+    let saved = persist::rack_to_saved(&rack);
+    assert_eq!(saved.version, persist::SAVE_VERSION);
+    assert_eq!(saved.performance.extra_layers.len(), 2);
+    let loaded = Rack::from_saved(&saved);
+    assert_eq!(
+        loaded.performance().active_templates(),
+        vec!["Akai APC40 Mk1", "E-MU Xboard25"]
+    );
+    assert_eq!(loaded.performance().layers().layers.len(), 2);
+    assert_eq!(loaded.performance().map().bindings.len(), 74);
+
+    // The Xboard layer asks for note focus; the APC40 layer does not. The focused machine hears Xboard notes only;
+    // the APC40's unmapped notes still follow the devices' own filters.
+    loaded
+        .performance()
+        .set_focus_device(loaded.devices()[0].number);
+    let bus = loaded.hold();
+    let mut xboard = Router::new("Xboard25", loaded.tempo_cell());
+    let mut apc = Router::new("APC40", loaded.tempo_cell());
+    xboard.on_message(&bus, &[0x90, 60, 100]);
+    apc.on_message(&bus, &[0x90, 62, 100]);
+    assert_eq!(loaded.devices()[0].state.notes.last(), Some(62));
+    assert_eq!(
+        loaded.devices()[1].state.notes.last(),
+        Some(62),
+        "the APC40 note is not focused and reaches every device that hears it"
+    );
+    assert!(
+        !loaded.devices()[1]
+            .state
+            .notes
+            .iter()
+            .any(|note| note == 60)
+    );
+}

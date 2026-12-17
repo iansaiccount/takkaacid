@@ -159,8 +159,7 @@ impl Router {
                 if !gate::passes(&mut self.gate, event) {
                     return;
                 }
-                let focused =
-                    bus.performance.note_focus() && bus.performance.map().matches_port(&self.port);
+                let focused = bus.performance.focuses_port(&self.port);
                 if focused {
                     let number = bus.performance.focus_device();
                     if let Some(index) = bus.numbers.iter().position(|each| *each == number)

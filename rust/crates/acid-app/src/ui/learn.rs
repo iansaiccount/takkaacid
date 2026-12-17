@@ -71,18 +71,15 @@ pub fn start_listen(target: PerformanceTarget, performance: &PerformanceState) {
 /// it at once, reopening the card; any other pick starts the normal face listen.
 pub fn pick(state: &mut PanelState, performance: &PerformanceState, target: PerformanceTarget) {
     if let Some(input) = state.mapping_card.change.take() {
-        performance.retarget(input, target);
+        let layer = state.mapping_card.change_layer.take();
+        performance.retarget_on(layer, input, target);
         state.mapping_card.open = true;
         state.mapping_card.listen = None;
+        state.mapping_card.listen_layer = None;
         state.learn = Step::Idle;
         cancel(performance);
         state.dirty = true;
-        if let Some(index) = performance
-            .map()
-            .bindings
-            .iter()
-            .position(|binding| binding.target == target)
-        {
+        if let Some(index) = performance.locate_target(target) {
             state.mapping_card.top = index;
             state.mapping_card.scroll = 0.0;
         }
@@ -107,7 +104,22 @@ pub fn bind_capture(
     target: PerformanceTarget,
     learned: LearnedInput,
 ) {
-    performance.bind_capture(learned.input, target, learned.port_matched);
+    bind_capture_on(performance, None, target, learned);
+}
+
+/// Bind a captured input, preferring an explicit layer (the mapping card's row) over the layer that matched the port.
+pub fn bind_capture_on(
+    performance: &PerformanceState,
+    layer: Option<usize>,
+    target: PerformanceTarget,
+    learned: LearnedInput,
+) {
+    performance.bind_capture_on(
+        layer.or(learned.layer),
+        learned.input,
+        target,
+        learned.port_matched,
+    );
 }
 
 #[cfg(test)]

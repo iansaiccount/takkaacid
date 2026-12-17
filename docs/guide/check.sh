@@ -218,6 +218,8 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             'sixteen programmable knobs' 'Controller Editor' 'MIDI mode' \
             'crossfader (CC 15)' 'STOP ALL CLIPS' 'dual-function encoder' 'LED feedback' \
             'track-select buttons may not transmit in generic Mode 0' \
+            'Several controllers at once' 'Each template is a controller layer' 'Programming the E-MU Xboard25' \
+            'press the **Edit**' 'Knob Bypass' 'leave `CHANNEL` at `CH ANY`' \
             'MAPPINGS' 'mapping browser' 'RE-LEARN INPUT' 'CHANGE TARGET' 'MOVE A CONTROL' \
             'bindings n / 256' 'FOCUSED' 'DEV n <name>' 'selected voice' 'selector' \
             'Shift+C' 'Shift+R' 'Shift+I' 'Shift+V' 'Shift+L' 'Shift+B' 'Shift+P' 'Shift+O' 'Shift+M' 'Ctrl+S' \
@@ -241,6 +243,7 @@ gone 'LEARN has nothing to teach on the drum' "the guide says the drums cannot b
 gone 'A drum voice takes no controller this round' "the guide says a drum voice takes no controller"
 gone 'MIDI pads and per-voice controllers are a later round' "the guide says drum controllers are not here"
 gone 'no control here can be taught to a controller' "the guide says the mixer controls cannot be taught"
+gone 'One active map' "the guide says only one controller template can be active"
 for page in src/14-midi.md src/13-settings.md src/20-reference.md ../../README.md; do
   grep -qF '29-performance-templates' "$page" || { echo "$page does not link the templates page"; exit 1; }
 done

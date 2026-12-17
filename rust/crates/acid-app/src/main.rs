@@ -1576,10 +1576,15 @@ impl TakkaApp {
             Request::SoundOut(name) => self.panel.picker.output_choice = Some(name),
             Request::ApplyTemplate(name) => match midi::templates::by_name(&name) {
                 Some(template) => {
-                    self.rack.apply_template(template);
+                    let active = self.rack.performance().template_active(template.name);
+                    self.rack.toggle_template(template);
                     self.panel.performance = self.rack.performance_arc();
                     self.panel.dirty = true;
-                    self.notice(format!("loaded the {} template", template.name));
+                    if active {
+                        self.notice(format!("removed the {} template", template.name));
+                    } else {
+                        self.notice(format!("loaded the {} template", template.name));
+                    }
                 }
                 None => self.notice(format!("no template named {name}")),
             },

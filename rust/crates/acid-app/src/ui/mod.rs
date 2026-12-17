@@ -1137,9 +1137,15 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
     if let Some(control) = state.mapping_card.listen
         && let Some(learned) = learn::heard_capture(&performance)
     {
-        learn::bind_capture(&performance, control, learned);
+        learn::bind_capture_on(
+            &performance,
+            state.mapping_card.listen_layer,
+            control,
+            learned,
+        );
         learn::cancel(&performance);
         state.mapping_card.listen = None;
+        state.mapping_card.listen_layer = None;
         state.dirty = true;
         state.notify(format!("learned {}", control.label().to_ascii_lowercase()));
     }

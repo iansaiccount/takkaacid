@@ -159,6 +159,7 @@ fn the_performance_map_sanitizes_duplicates_missing_devices_and_bounds() {
         port_match: None,
         note_focus: false,
         bindings,
+        extra_layers: Vec::new(),
     };
     persist::sanitize(&mut state);
     let map = persist::performance_from_saved(&state.performance);
@@ -557,6 +558,7 @@ fn a_v30_saved_target_converts_to_v31_focused_scopes() {
         port_match: None,
         note_focus: false,
         bindings,
+        extra_layers: Vec::new(),
     };
     let map = persist::performance_from_saved(&saved);
     let targets: Vec<PerformanceTarget> =
@@ -604,7 +606,7 @@ fn a_v30_saved_target_converts_to_v31_focused_scopes() {
     };
     let upgraded = state.clone().upgraded();
     assert_eq!(upgraded.version, persist::SAVE_VERSION);
-    assert_eq!(upgraded.version, 31);
+    assert_eq!(upgraded.version, 32);
     let round = persist::performance_from_saved(&upgraded.performance);
     assert_eq!(round.bindings, map.bindings);
     let _ = state.performance.bindings.len();

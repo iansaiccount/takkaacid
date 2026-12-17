@@ -847,3 +847,145 @@ fn the_scrollbar_is_wide_and_answers_clicks_and_drags() {
         "dragging the thumb back to the top returns to the first page"
     );
 }
+
+#[test]
+fn re_learn_keeps_the_row_in_place_and_unmaps_the_target_using_the_new_input() {
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = PanelState::default();
+    let tempo = PerformanceTarget::Tempo;
+    let play = PerformanceTarget::Play;
+    let pause = PerformanceTarget::Pause;
+    panel.performance.install(PerformanceMap {
+        template: None,
+        port_match: None,
+        note_focus: false,
+        bindings: vec![
+            Binding {
+                input: MidiInput::Cc {
+                    channel: None,
+                    cc: 10,
+                },
+                target: tempo,
+            },
+            Binding {
+                input: MidiInput::Cc {
+                    channel: None,
+                    cc: 20,
+                },
+                target: play,
+            },
+            Binding {
+                input: MidiInput::Cc {
+                    channel: None,
+                    cc: 30,
+                },
+                target: pause,
+            },
+        ],
+    });
+    let performance = Arc::clone(&panel.performance);
+    let bus = bus_for(&shared, &performance, InputFilter::everything());
+    open_with(&mut panel);
+    click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        rects().relearn(0).center(),
+        Modifiers::default(),
+    );
+    assert_eq!(panel.mapping_card.listen, Some(tempo));
+    // Re-learn TEMPO with CC 20, which PLAY already owns.
+    let _ = performance::apply(
+        &performance,
+        &bus,
+        "controller",
+        MidiEvent::ControlChange {
+            channel: 0,
+            cc: 20,
+            value: 100,
+        },
+    );
+    run_in(&ctx, design_screen(), &mut panel, &shared, vec![]);
+    let map = panel.performance.layers();
+    let layer = &map.layers[0];
+    assert_eq!(
+        layer.bindings[0],
+        Binding {
+            input: MidiInput::Cc {
+                channel: Some(0),
+                cc: 20
+            },
+            target: tempo
+        },
+        "the re-learned row keeps its place and takes the new input"
+    );
+    assert_eq!(
+        layer.bindings.len(),
+        2,
+        "the target that owned CC 20 is removed"
+    );
+    assert!(
+        layer.bindings.iter().all(|binding| binding.target != play),
+        "the displaced target is unmapped"
+    );
+    assert_eq!(panel.mapping_card.top, 0);
+    let texts = painted(&ctx, &mut panel, &shared);
+    assert!(says(&texts, "TEMPO"), "the row is still visible: {texts:?}");
+    assert!(says(&texts, "CC 20 CH 1"));
+    assert!(
+        !says(&texts, "PLAY"),
+        "the displaced binding is gone: {texts:?}"
+    );
+}
+
+#[test]
+fn the_card_lists_bindings_from_every_active_controller_layer() {
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = PanelState::default();
+    panel.performance.install_layers(vec![
+        PerformanceMap {
+            template: Some("Akai APC40 Mk1".to_string()),
+            port_match: Some("APC40".to_string()),
+            note_focus: false,
+            bindings: vec![Binding {
+                input: MidiInput::Cc {
+                    channel: Some(0),
+                    cc: 7,
+                },
+                target: PerformanceTarget::MasterVolume,
+            }],
+        },
+        PerformanceMap {
+            template: Some("E-MU Xboard25".to_string()),
+            port_match: Some("Xboard25".to_string()),
+            note_focus: true,
+            bindings: vec![Binding {
+                input: MidiInput::Cc {
+                    channel: None,
+                    cc: 23,
+                },
+                target: PerformanceTarget::Knob {
+                    device: DeviceScope::Focused,
+                    knob: Knob::Cutoff,
+                },
+            }],
+        },
+    ]);
+    open_with(&mut panel);
+    let texts = painted(&ctx, &mut panel, &shared);
+    for needle in [
+        "MAP: Akai APC40 Mk1 + E-MU Xboard25",
+        "PORT MATCH: APC40, Xboard25",
+        "NOTE FOCUS ON",
+        "bindings 2 / 256",
+        "CC 7 CH 1",
+        "MASTER",
+        "CC 23 ANY",
+        "FOCUSED CUT OFF",
+    ] {
+        assert!(says(&texts, needle), "missing {needle:?}: {texts:?}");
+    }
+}

@@ -7,7 +7,7 @@
 
 use eframe::egui::{self, Align2, Pos2, Rect, Ui};
 
-use crate::midi::performance::{MAX_BINDINGS, MidiInput, PerformanceTarget};
+use crate::midi::performance::{Binding, MAX_BINDINGS, MidiInput, PerformanceTarget};
 
 use super::banks::CARD_PADDING;
 use super::{PanelState, learn, text, theme, transport};
@@ -42,15 +42,23 @@ pub struct Card {
     /// down), so a trackpad's small deltas accumulate instead of rounding away. Reset when the scrollbar moves.
     pub scroll: f32,
     pub listen: Option<PerformanceTarget>,
+    pub listen_layer: Option<usize>,
     pub change: Option<MidiInput>,
+    pub change_layer: Option<usize>,
 }
 
 /// What a click on the mapping card asked for. The caller applies it through the map helpers.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Action {
     Close,
-    Relearn(PerformanceTarget),
-    ChangeTarget(MidiInput),
+    Relearn {
+        target: PerformanceTarget,
+        layer: usize,
+    },
+    ChangeTarget {
+        input: MidiInput,
+        layer: usize,
+    },
     Delete(usize),
 }
 
@@ -240,6 +248,7 @@ pub fn close(state: &mut PanelState) {
 /// Cancel a card-level listen without closing the card.
 pub fn cancel_listen(state: &mut PanelState) {
     if state.mapping_card.listen.take().is_some() {
+        state.mapping_card.listen_layer = None;
         learn::cancel(&state.performance);
     }
 }
@@ -247,6 +256,7 @@ pub fn cancel_listen(state: &mut PanelState) {
 /// Cancel the face-pick `CHANGE TARGET` mode and reopen the card unchanged.
 pub fn cancel_change(state: &mut PanelState) {
     if state.mapping_card.change.take().is_some() {
+        state.mapping_card.change_layer = None;
         state.learn = learn::Step::Idle;
         learn::cancel(&state.performance);
         state.mapping_card.open = true;
@@ -258,18 +268,22 @@ pub fn apply(state: &mut PanelState, action: Action) {
     let performance = std::sync::Arc::clone(&state.performance);
     match action {
         Action::Close => close(state),
-        Action::Relearn(target) => {
+        Action::Relearn { target, layer } => {
             state.learn = learn::Step::Idle;
             learn::cancel(&performance);
             state.mapping_card.change = None;
+            state.mapping_card.change_layer = None;
             state.mapping_card.listen = Some(target);
+            state.mapping_card.listen_layer = Some(layer);
             learn::start_listen(target, &performance);
         }
-        Action::ChangeTarget(input) => {
+        Action::ChangeTarget { input, layer } => {
             learn::cancel(&performance);
             state.mapping_card.listen = None;
+            state.mapping_card.listen_layer = None;
             state.mapping_card.open = false;
             state.mapping_card.change = Some(input);
+            state.mapping_card.change_layer = Some(layer);
             state.learn = learn::Step::Choosing;
         }
         Action::Delete(index) => {
@@ -296,7 +310,16 @@ pub fn paint(ui: &mut Ui, state: &mut PanelState, panel: Rect, scale: f32) -> Op
         egui::Sense::click(),
     );
 
-    let map = state.performance.map();
+    let set = state.performance.layers();
+    let mut entries: Vec<(usize, Binding)> = Vec::new();
+    for (layer_index, layer) in set.layers.iter().enumerate() {
+        for binding in &layer.bindings {
+            if entries.len() >= MAX_BINDINGS {
+                break;
+            }
+            entries.push((layer_index, *binding));
+        }
+    }
     let padding = CARD_PADDING * scale;
     let left = rects.card.left() + padding;
     let right = rects.card.right() - padding;
@@ -319,29 +342,46 @@ pub fn paint(ui: &mut Ui, state: &mut PanelState, panel: Rect, scale: f32) -> Op
         theme::legend(10.0 * scale),
         theme::BLACK.silkscreen_dim,
     );
+    let mut ports: Vec<&str> = Vec::new();
+    for layer in &set.layers {
+        let port = layer.port_match.as_deref().unwrap_or("ANY");
+        if !ports.contains(&port) {
+            ports.push(port);
+        }
+    }
+    if ports.is_empty() {
+        ports.push("ANY");
+    }
     painter.text(
         Pos2::new(right, status1_y),
         Align2::RIGHT_TOP,
-        format!("PORT MATCH: {}", map.port_match.as_deref().unwrap_or("ANY")),
+        format!("PORT MATCH: {}", ports.join(", ")),
         theme::legend(10.0 * scale),
         theme::BLACK.silkscreen_dim,
     );
     painter.text(
         Pos2::new(left, status2_y),
         Align2::LEFT_TOP,
-        format!("NOTE FOCUS {}", if map.note_focus { "ON" } else { "OFF" }),
+        format!(
+            "NOTE FOCUS {}",
+            if state.performance.note_focus() {
+                "ON"
+            } else {
+                "OFF"
+            }
+        ),
         theme::legend(10.0 * scale),
         theme::BLACK.silkscreen_dim,
     );
     painter.text(
         Pos2::new(right, status2_y),
         Align2::RIGHT_TOP,
-        format!("bindings {} / {MAX_BINDINGS}", map.bindings.len()),
+        format!("bindings {} / {MAX_BINDINGS}", entries.len()),
         theme::legend(10.0 * scale),
         theme::BLACK.silkscreen_dim,
     );
 
-    let count = map.bindings.len();
+    let count = entries.len();
     let (visible, _) = window(rects.band, scale, count, state.mapping_card.top);
     let max_top = count.saturating_sub(visible);
     // The wheel and trackpad scroll the list while the pointer is over the card; the footer and header stay put.
@@ -422,7 +462,7 @@ pub fn paint(ui: &mut Ui, state: &mut PanelState, panel: Rect, scale: f32) -> Op
 
     for slot in 0..visible {
         let index = top + slot;
-        let Some(binding) = map.bindings.get(index) else {
+        let Some(&(layer, binding)) = entries.get(index) else {
             break;
         };
         let input_rect = rects.input(slot);
@@ -460,7 +500,11 @@ pub fn paint(ui: &mut Ui, state: &mut PanelState, panel: Rect, scale: f32) -> Op
             theme::BLACK.silkscreen,
         );
 
-        let lit = state.mapping_card.listen == Some(binding.target);
+        let lit = state.mapping_card.listen == Some(binding.target)
+            && state
+                .mapping_card
+                .listen_layer
+                .is_none_or(|armed| armed == layer);
         let relearn = transport::transport_button_fitted(
             ui,
             &format!("mapping-relearn-{index}"),
@@ -471,7 +515,10 @@ pub fn paint(ui: &mut Ui, state: &mut PanelState, panel: Rect, scale: f32) -> Op
             None,
         );
         if relearn.clicked() {
-            action = Some(Action::Relearn(binding.target));
+            action = Some(Action::Relearn {
+                target: binding.target,
+                layer,
+            });
         }
         let change = transport::transport_button_fitted(
             ui,
@@ -483,7 +530,10 @@ pub fn paint(ui: &mut Ui, state: &mut PanelState, panel: Rect, scale: f32) -> Op
             None,
         );
         if change.clicked() {
-            action = Some(Action::ChangeTarget(binding.input));
+            action = Some(Action::ChangeTarget {
+                input: binding.input,
+                layer,
+            });
         }
         let delete = transport::transport_button_fitted(
             ui,

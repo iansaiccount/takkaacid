@@ -67,11 +67,23 @@ pub fn row_rect(area: Rect, scale: f32, index: usize) -> Rect {
 
 /// The status line beside the fold: the active template name or `CUSTOM`.
 pub fn map_line(state: &PerformanceState) -> String {
-    let map = state.map();
-    match map.template.as_deref() {
-        Some(name) => format!("MAP: {name}"),
-        None => "MAP: CUSTOM".to_string(),
+    let set = state.layers();
+    let mut names: Vec<&str> = set
+        .layers
+        .iter()
+        .filter_map(|layer| layer.template.as_deref())
+        .collect();
+    let has_custom = set
+        .layers
+        .iter()
+        .any(|layer| layer.template.is_none() && !layer.bindings.is_empty());
+    if names.is_empty() {
+        return "MAP: CUSTOM".to_string();
     }
+    if has_custom {
+        names.push("CUSTOM");
+    }
+    format!("MAP: {}", names.join(" + "))
 }
 
 /// The focus readback: `DEVICE <name> / EFFECT <label>`.
@@ -136,7 +148,7 @@ pub fn paint(
                         )
                     }
                     Row::Template(name) => {
-                        let active = map.template.as_deref() == Some(*name);
+                        let active = state.template_active(name);
                         (
                             format!("[{}] {name}", if active { "x" } else { " " }),
                             active,

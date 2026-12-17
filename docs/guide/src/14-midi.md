@@ -1,8 +1,9 @@
 # MIDI
 
-takka-acid listens to one MIDI input, or to several at once. Each plays notes, and the rack has one **performance map**
-that can be taught to drive the face, mixer, effects, transport and selection. Seven shipped controller layouts can fill
-that map in one click ([`29-performance-templates`](29-performance-templates.md)).
+takka-acid listens to one MIDI input, or to several at once. Each plays notes, and the rack has a **performance map**
+made of one or more controller layers that can be taught to drive the face, mixer, effects, transport and selection. Seven
+shipped controller layouts can fill layers in one click, and several templates can be active together — for example an
+APC40 for the mixer and effects and an E-MU Xboard25 for the focused machine ([`29-performance-templates`](29-performance-templates.md)).
 
 ## Choosing ports
 
@@ -31,8 +32,10 @@ notes: a `CTRL ONLY` machine still hears controller and button mappings. `NOTE F
 own rules: with `NOTE FOCUS` on, notes from a matching port play only the focused machine; with it off, notes follow the
 filters above.
 
-So one open port can feed four devices: give each a channel, or let two share one deliberately. The map's own `PORT MATCH`
-is a second port gate on top of the device route.
+So one open port can feed four devices: give each a channel, or let two share one deliberately. Each active performance
+layer has its own `PORT MATCH` gate on top of the device route; a layer only answers messages from a port matching that
+layer's name. To use two controllers with one machine, tick both ports on that machine's card (`PORTS`) or tick `ALL PORTS`,
+and leave its `CHANNEL` at `CH ANY` when they send on different channels.
 
 ## Playing notes in
 
@@ -71,9 +74,11 @@ After a binding the session returns to **`PICK`**, so you can click the next con
 session survives changing device or face, and it ends when you press `LEARN`/`Shift+L` again, press `Escape` with no card
 up, apply a template, or clear the map.
 
-Learning from a port that the old map's `PORT MATCH` did not accept clears that port match (and the template name) so the
-new binding works. A learned channel-specific input replaces any overlapping channel-agnostic binding for the same CC or
-note. While `LEARN` is active, the face and mixer controls it guards cannot be turned or toggled accidentally.
+A learned binding edits the layer matching the port it arrived on; on a single-layer map, learning from a port the old
+`PORT MATCH` did not accept clears that port match (and the template name) so the new binding works. The new input replaces
+any binding for the same target in that layer in place, clears another binding already using the same input in that layer
+(leaving that target unmapped), and removes an overlapping channel-agnostic binding on a channel-specific learn. While
+`LEARN` is active, the face and mixer controls it guards cannot be turned or toggled accidentally.
 
 What the controller does *not* do is jump the control the moment it is taught: **dials take pickup**. A fader parked
 somewhere else has to reach the knob before it may turn it, so loading a song — or picking up a controller mid-set — can
@@ -87,11 +92,11 @@ also cancels it. Shipped templates and the exact input tables are in
 
 ## The mapping browser
 
-The **`MAPPINGS`** row at the top of `PERFORMANCE` opens a full scrolling card listing every binding in the active map, in
-map order. Its header shows `MAP: <template or CUSTOM>`, `PORT MATCH: <match or ANY>`, `NOTE FOCUS ON/OFF` and
-`bindings n / 256`, and each row names the input (`CC 74 CH 1`, `NOTE 36 CH 2`, or `ANY` for a channel-less input) and the
-target with its scope resolved — `FOCUSED` for the selected-device layer, or `DEV n <name>` for an explicit device. Opening
-the card ends an active face learn session.
+The **`MAPPINGS`** row at the top of `PERFORMANCE` opens a full scrolling card listing every binding from every active
+controller layer, in layer then map order. Its header shows `MAP: <template(s) or CUSTOM>`, `PORT MATCH: <match or ANY>`,
+`NOTE FOCUS ON/OFF` and `bindings n / 256`, and each row names the input (`CC 74 CH 1`, `NOTE 36 CH 2`, or `ANY` for a
+channel-less input) and the target with its scope resolved — `FOCUSED` for the selected-device layer, or `DEV n <name>` for
+an explicit device. Opening the card ends an active face learn session.
 
 ![The mapping browser](img/mapping-card.png)
 
@@ -99,7 +104,8 @@ Each row has three keys, and there is no typing on the card: input and target ch
 controller.
 
 - **`RE-LEARN INPUT`** arms a single-shot listen for that row's target. The card stays open and shows `MOVE A CONTROL`; the
-  next eligible controller input replaces the row's input under the same port-match and overlap rules. `Escape` cancels the
+  next eligible controller input replaces that row's input in place under the same port-match and overlap rules. Any other
+  target already using that input is unmapped and its boundary removed, and the row stays where it was. `Escape` cancels the
   listen without closing the card.
 - **`CHANGE TARGET`** closes the card and waits for a face or mixer pick while keeping the row's existing input. The
   learnable controls highlight and normal edits are guarded; clicking one moves the input to that target and reopens the
