@@ -43,7 +43,10 @@ and `settings::Request::ClearPerformance`). `PerformanceMap::bind` and `CLEAR` c
 `CUSTOM`; saving a session keeps the resolved bindings (not a pointer to the template), so a later edit to a shipped
 template cannot silently change an old song. No template auto-applies when a port opens.
 
-### The six shipped templates
+### The seven shipped templates
+
+Port matching is a case-insensitive substring of the open port name; the one active map is the only one checked, so
+`APC40` and `APC40 mkII` can both serve the two APC40 generations as separate chosen rows.
 
 1. **`E-MU Xboard25`** — port match `Xboard25`, `note_focus = true`. The Xboard's 16 programmable knobs are assigned
    CC 21–36 (the guide gives the controller's own Edit → knob → data → Enter steps):
@@ -61,9 +64,26 @@ template cannot silently change an old song. No template auto-applies when a por
    1–3 → focused `EffectKnob(0/1/2)`, knobs 4–7 → Cutoff/Resonance/Env Mod/Decay, knob 8 → focused Volume; pads 1–4 →
    `FocusDevice(0..3)`, pad 5 → `EffectPrev`, pad 6 → `EffectNext`, pad 7 → `EffectOn`, pad 8 → `Panic`. Pads consumed by
    bindings never play notes or write steps.
-4. **`Akai APC40`** — port match `APC40`, `note_focus = false`. Uses the APC40 MkII Communications Protocol (v1.2)
-   factory map; the channel-aware input is essential because the eight track faders share CC 7 on channels 0–7 and the
-   eight track-select buttons share note 0x33 on channels 0–7. Mapping:
+4. **`Akai APC40 Mk1`** — the player's primary APC40 template; port match `APC40`, `note_focus = false`. Pinned to the
+   **Communications Protocol for Akai APC40 Controller, Rev 1 (May 1, 2009)**. The Mk1's clip grid is channel-per-column
+   and note-per-row (unlike the Mk2's sequential notes), so the channel-aware input is what makes one template possible:
+   - faders 1–4 (CC 7, channels 0–3) → rack strip volumes 1–4 (`TrackAt`); faders 5–8 (CC 7, channels 4–7) → focused
+     `Send(0)`, `Send(1)`, `GlobalSend(0)`, `GlobalSend(1)`; master fader (CC 14) → `MasterVolume`;
+   - device knobs 1–3 (CC 16–18, any channel) → focused `EffectKnob(0/1/2)`; knobs 4–8 (CC 19–23, any channel) → focused
+     Cutoff, Resonance, Env Mod, Decay, Accent;
+   - clip-grid pads: row 1 note 0x35 channels 0–3 → `FocusDevice(0..3)`; row 2 note 0x36 channels 0–3 → track mutes for
+     slots 1–4 (`TrackAt`); row 3 note 0x37 channels 0–7 → `PatternSlot(0..7)`; row 4 note 0x38 channels 0–3 →
+     `EffectPrev`, `EffectNext`, `EffectOn`, `Panic`; row 5 note 0x39 channels 0–3 → `FocusEffect(TrackFx0, TrackFx1,
+     GlobalFx0, GlobalFx1)`;
+   - track-select buttons (note 0x33, channels 0–3) → `FocusDevice(0..3)`; clip-stop buttons (note 0x34, channels 0–3) →
+     track mutes for slots 1–4; scene launches (notes 0x52–0x56) → `Pause`, `Panic`, `PatternPrev`, `PatternNext`,
+     `EffectOn`; transport Play/Stop/Record (notes 0x5B/0x5C/0x5D) → `Play`, `Stop`, `StepMode`, and Shift (note 0x62) →
+     `NoteFocus`.
+   - Documented Mk1 caveats: the track-select buttons may not transmit in generic Mode 0 on some firmware, so the grid's
+     note-0x35 row provides the same device focus; the crossfader (CC 15), PAN/SEND A-C buttons, record-arm/solo/
+     activator/clip-track/device-bank/navigation/tap-tempo/footswitch controls and LED output are unmapped.
+5. **`Akai APC40 Mk2`** — kept as an extra; port match `APC40 mkII`, `note_focus = false`. Uses the APC40 MkII
+   Communications Protocol (v1.2) factory map:
    - faders 1–4 (CC 7, channels 0–3) → rack strip volumes 1–4 (`TrackAt`); faders 5–8 (CC 7, channels 4–7) → focused
      `Send(0)`, `Send(1)`, `GlobalSend(0)`, `GlobalSend(1)`; master fader (CC 14) → `MasterVolume`;
    - device knobs 1–3 (CC 16–18) → focused `EffectKnob(0/1/2)`; knobs 4–8 (CC 19–23) → focused Cutoff, Resonance,
@@ -75,9 +95,9 @@ template cannot silently change an old song. No template auto-applies when a por
      track mutes for slots 1–4; scene launches (notes 0x52–0x56) → `Pause`, `Panic`, `PatternPrev`, `PatternNext`,
      `EffectOn`; transport Play/Stop/Record (notes 0x5B/0x5C/0x5D) → `Play`, `Stop`, `StepMode`, and Shift (note 0x62) →
      `NoteFocus`.
-   - The guide lists every unmapped control (remaining grid pads, columns 5–8 of the row mutes/focus, STOP ALL CLIPS,
+   - The guide lists every unmapped Mk2 control (remaining grid pads, columns 5–8 of the row mutes/focus, STOP ALL CLIPS,
      Master button, detail view, and LED output) explicitly; no hidden fallback plays them as notes.
-5. **`Traktor Kontrol F1`** — port match `Kontrol F1` / `Traktor Kontrol F1`, `note_focus = false`. It is a mixer
+6. **`Traktor Kontrol F1`** — port match `Kontrol F1` / `Traktor Kontrol F1`, `note_focus = false`. It is a mixer
    sidecar beside the Xboard: four faders, four filter knobs and sixteen pads, configured once in Native Instruments
    Controller Editor with the exact programmed input table the guide prints (MIDI mode on the controller; assignments:
    faders CC 21–24, knobs CC 25–28, mute/STOP notes 60–63, pads notes 36–51):
@@ -90,7 +110,7 @@ template cannot silently change an old song. No template auto-applies when a por
      Controller Editor and are listed as unmapped; the guide explains SHIFT+BROWSE enters MIDI mode and gives the
      Controller Editor setup table once. It is deliberately limited to mixing and selection because the Xboard covers
      playing and effect knobs.
-6. **`GENERIC 8K/8P`** — no port match, `note_focus = true`, exact table: knobs CC 21–28 → the seven face tone knobs and
+7. **`GENERIC 8K/8P`** — no port match, `note_focus = true`, exact table: knobs CC 21–28 → the seven face tone knobs and
    `Volume`; pads notes 36–43 → `FocusDevice(0..3)`, `EffectPrev`, `EffectNext`, `EffectOn`, `Panic`. This is the fallback
    template for any unlisted controller with the common 8-knob/8-pad layout.
 
@@ -107,44 +127,52 @@ reference for every shipped template and the template concept:
   how to override with `LEARN`, clearing);
 - a shared glossary of what the targets do (focused machine, focused effect/EQ with the three-knob/two-switch/ON template,
   track level/pan/sends/PRE-POST/MUTE, master, transport/selection/pattern actions);
-- **one section per template** with: port match, note-focus default, the exact input setup (none for fixed factory maps;
-  Xboard CC 21–36; F1 Controller Editor table), a full table of physical control → MIDI input → target, and a table/
-  paragraph of unmapped controls and practical limitations;
-- cross-links from `14-midi.md`, `13-settings.md`, `20-reference.md` and `README.md`; `docs/guide/check.sh` pins all six
-  template names, the new page's links/sections, the Xboard/F1 setup terms and the unmapped-control honesty for F1.
+- **one section per template** with: port match, note-focus default, the exact input setup (none for the fixed APC40/MPK/
+  nanoKONTROL maps; Xboard CC 21–36; F1 Controller Editor table), a full table of physical control → MIDI input → target,
+  and a table/paragraph of unmapped controls and practical limitations; separate sections for `Akai APC40 Mk1` and
+  `Akai APC40 Mk2` state their differing clip-grid encodings and both list what is left unmapped;
+- cross-links from `14-midi.md`, `13-settings.md`, `20-reference.md` and `README.md`; `docs/guide/check.sh` pins all seven
+  template names, both APC40 generation headings, the new page's links/sections, the Xboard/F1 setup terms and the
+  unmapped-control honesty for both APC40s and the F1.
 
 ## Files and interfaces
 
 - Create `rust/crates/acid-app/src/midi/templates.rs` with `ControllerTemplate`, `TemplateBinding`, `TemplateTarget`,
-  `templates()`, `by_name(name)` and the six static template tables. Declare `pub mod templates;` in `midi/mod.rs`.
+  `templates()`, `by_name(name)` and the seven static template tables. Declare `pub mod templates;` in `midi/mod.rs`.
 - Modify `rust/crates/acid-app/src/device.rs`: `Rack::apply_template` and `Rack::clear_performance_map`, plus the two
   `settings::Request` variants, resolving `TrackAt` slots to device numbers and preserving selected focus.
 - Modify `rust/crates/acid-app/src/main.rs` and `ui/settings.rs` / `ui/performance.rs`: the `PERFORMANCE` section's template
-  list shows all six names, marks the active one, scrolls if the card is short, emits `ApplyTemplate`/`ClearPerformance`,
+  list shows all seven names, marks the active one, scrolls if the card is short, emits `ApplyTemplate`/`ClearPerformance`,
   and sets the panel notice (`loaded the X template`) and dirty.
 - Create `docs/guide/src/29-performance-templates.md`; modify `docs/guide/src/SUMMARY.md`, `14-midi.md`,
   `13-settings.md`, `20-reference.md`, `README.md`, `docs/guide/check.sh`, and `docs/guide/src/img/README.md`; add an
   open-`PERFORMANCE`-card screenshot showing the template list and retake `settings-card.png` if its folded layout
-  changes. Pins: all six template names, `E-MU Xboard25`, `Akai APC40`, `Traktor Kontrol F1`, `NOTE FOCUS`, `CUSTOM`, the
-  F1 Controller Editor setup note, and the saved map wording.
+  changes. Pins: all seven template names, `E-MU Xboard25`, `Akai APC40 Mk1`, `Akai APC40 Mk2`, `Traktor Kontrol F1`,
+  `NOTE FOCUS`, `CUSTOM`, the F1 Controller Editor setup note, and the saved map wording.
 - Modify `rust/crates/acid-app/tests/*` to cover the template catalogue and router; add `tests/templates.rs` for the data
   tables and keep `tests/performance_live.rs` for the settings-card flow and layout.
 
 ## Tests
 
 - `midi::templates`:
-  - `the_template_catalogue_has_unique_names_ports_and_complete_bindings`: six names in order (`E-MU Xboard25`,
-    `Korg nanoKONTROL2`, `Akai MPK mini`, `Akai APC40`, `Traktor Kontrol F1`, `GENERIC 8K/8P`), distinct port substrings,
-    exact `note_focus` flags, every binding has an ASCII caption and a unique channel-aware input/target within its table.
+  - `the_template_catalogue_has_unique_names_ports_and_complete_bindings`: seven names in order (`E-MU Xboard25`,
+    `Korg nanoKONTROL2`, `Akai MPK mini`, `Akai APC40 Mk1`, `Akai APC40 Mk2`, `Traktor Kontrol F1`, `GENERIC 8K/8P`),
+    distinct port substrings, exact `note_focus` flags, every binding has an ASCII caption and a unique channel-aware
+    input/target within its table.
   - `applying_a_template_resolves_track_slots_to_device_numbers`: four-device rack; apply `Korg nanoKONTROL2`; fader CC 0
     moves slot 0's volume; move that device to slot 1, re-apply, and CC 0 follows the new slot 0; the stored target is a
     device number and survives a rack round trip.
   - `the_xboard_template_uses_the_documented_sixteen_knobs_and_note_focus`: CC 21–36 map to the exact list, port match
     `Xboard25`, `note_focus = true`.
-  - `the_apc40_template_distinguishes_channels_for_faders_and_select_buttons`: CC 7 channel 0 moves slot 0 volume while CC
-    7 channel 1 moves slot 1; CC 7 channel 4 moves focused `Send(0)`; note 0x33 channel 0 selects slot 0 and channel 1
-    slot 1; notes 0x10–0x17 hit `PatternSlot(0..7)`, 0x5B/0x5C hit `Play`/`Stop`, 0x5D hits `StepMode`, 0x62 hits
-    `NoteFocus`; an unmapped pad note (e.g. 0x24) is not consumed as a button.
+  - `the_apc40_mk1_template_maps_channels_and_note_rows`: CC 7 channel 0 moves slot 0 volume and channel 1 slot 1; CC 7
+    channel 4 moves focused `Send(0)`; note 0x33 channel 0 selects slot 0 and channel 1 slot 1; grid note 0x35 channels 0–3
+    select devices 0–3, 0x36 channels 0–3 mute slots 0–3, 0x37 channels 0–7 hit `PatternSlot(0..7)`, 0x38 channels 0–3
+    hit `EffectPrev`/`EffectNext`/`EffectOn`/`Panic`, 0x39 channels 0–3 focus TrackFx0/TrackFx1/GlobalFx0/GlobalFx1;
+    0x5B/0x5C hit `Play`/`Stop`, 0x5D hits `StepMode`, 0x62 hits `NoteFocus`; an unmapped control (e.g. crossfader CC 15
+    or note 0x30) is not consumed.
+  - `the_apc40_mk2_template_keeps_its_sequential_grid_on_its_own_row`: port match `APC40 mkII`; notes 0x10–0x17 hit
+    `PatternSlot(0..7)`, 0x5B/0x5C/0x5D hit `Play`/`Stop`/`StepMode`, 0x62 hits `NoteFocus`; CC 7 channel 0/1 still
+    addresses slot 0/1 volume; note 0x24 is not consumed as a button.
   - `the_f1_template_maps_four_faders_four_pans_four_mutes_and_sixteen_pads`: exact CC 21–24/25–28 and notes 60–63/36–51
     targets, port match `Kontrol F1`, `note_focus = false`; the encoder/mode buttons labels are documented as unmapped.
   - `the_generic_and_mpk_templates_consume_their_pads_without_playing_notes`: a pad NoteOn bound to `FocusDevice` changes
@@ -155,11 +183,11 @@ reference for every shipped template and the template concept:
 - `tests/performance_live.rs`:
   - `the_performance_card_applies_a_template_and_shows_its_name`: open settings, unfold `PERFORMANCE`, click `E-MU
     Xboard25`; assert its name is marked, a template CC moves the focused machine, note focus is on, and the session is
-    dirty; apply `Akai APC40`/`Traktor Kontrol F1` and assert their first faders control rack slot 1 volume, and `GENERIC
-    8K/8P`'s pad selects a device.
+    dirty; apply `Akai APC40 Mk1`/`Akai APC40 Mk2` and assert their first faders control rack slot 1 volume, and
+    `GENERIC 8K/8P`'s pad selects a device.
   - `a_template_port_match_only_hears_its_controller`: router with `"Xboard25"` and `"Other"`; only matching port triggers
     template bindings/note focus; other port keeps the device-filter fallback and unmapped CCs are ignored.
-  - `the_template_list_shows_all_six_rows_and_scrolls_at_both_scale_ends`: all six names are reachable in the settings
+  - `the_template_list_shows_all_seven_rows_and_scrolls_at_both_scale_ends`: all seven names are reachable in the settings
     card at 0.65×/1×/1.6×, no overlaps, active/custom mark follows the applied template.
 - `tests/persist.rs`: a session saved after applying a template reloads resolved bindings/template name; a map learned
   after applying saves as `CUSTOM`.
@@ -173,13 +201,14 @@ reference for every shipped template and the template concept:
    `templates()`, `by_name`; add catalogue tests. Commit.
 2. **Apply/clear through the rack.** Add `Rack::apply_template`/`PerformanceState::install` resolution for `TrackAt`,
    channel-aware input matching, dirty/notice path in `main`; add slot-resolution and port-match tests. Commit.
-3. **Settings performance template list.** Draw all six template rows/active mark/`CUSTOM` with scrolling when needed in
+3. **Settings performance template list.** Draw all seven template rows/active mark/`CUSTOM` with scrolling when needed in
    `ui/performance.rs` + `ui/settings.rs`; wire `main`; add live template/selection tests and geometry tests. Commit.
-4. **Shipped data.** Add and pin the six tables (`E-MU Xboard25`, `Korg nanoKONTROL2`, `Akai MPK mini`, `Akai APC40`,
-   `Traktor Kontrol F1`, `GENERIC 8K/8P`), including the APC40 channel-qualified faders/buttons and the F1 Controller
-   Editor table; verify the factory references during implementation and commit.
-5. **Template guide page and links.** Write `docs/guide/src/29-performance-templates.md` with the shared glossary, all six
-   template sections, exact physical-control tables, setup steps (Xboard knobs, F1 MIDI/Controller Editor, APC40 no setup)
+4. **Shipped data.** Add and pin the seven tables (`E-MU Xboard25`, `Korg nanoKONTROL2`, `Akai MPK mini`,
+   `Akai APC40 Mk1`, `Akai APC40 Mk2`, `Traktor Kontrol F1`, `GENERIC 8K/8P`), including the APC40 Mk1 channel/note-row
+   grid, the APC40 Mk2 sequential grid, and the F1 Controller Editor table; verify the protocol references during
+   implementation and commit.
+5. **Template guide page and links.** Write `docs/guide/src/29-performance-templates.md` with the shared glossary, all seven
+   template sections, exact physical-control tables, setup steps (Xboard knobs, F1 MIDI/Controller Editor, APC40 Mk1/Mk2 no setup)
    and explicit unmapped-control/limitations lists; add it to `SUMMARY.md`; cross-link `14-midi.md`, `13-settings.md`,
    `20-reference.md` and `README.md`; update `check.sh` pins. Commit.
 6. **Screenshots.** Add the open-`PERFORMANCE`-section screenshot showing the template rows and update/retake
@@ -195,15 +224,15 @@ reference for every shipped template and the template concept:
 - No multiple simultaneous controller profiles; one active map per rack/session.
 - No template editor/export beyond learn; a custom map is learned and saved, not shipped as a new file.
 - No LED/display feedback protocol, MIDI aftertouch/pitch-bend mapping, or MIDI output to the controller.
-- No original-APC40-specific table beyond what the MkII protocol shares; if task 4 verifies a differing original-APC40
-  factory message, the guide records the difference and a separate pinned table is added rather than silently guessing.
+- No APC40 shift-layer, clip-grid page navigation or LED feedback; both Mk1 and Mk2 tables are pinned from their own
+  protocol documents and list their unmapped controls.
 
 ## Progress
 
 - [ ] Task 1: template catalogue types and tests.
 - [ ] Task 2: rack apply/clear, channel-aware resolution.
 - [ ] Task 3: settings template list and live tests.
-- [ ] Task 4: six shipped data tables pinned.
+- [ ] Task 4: seven shipped data tables pinned.
 - [ ] Task 5: template guide page, links and pins.
 - [ ] Task 6: screenshots and image provenance.
 - [ ] Task 7: gates green.
