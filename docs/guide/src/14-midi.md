@@ -93,10 +93,10 @@ also cancels it. Shipped templates and the exact input tables are in
 ## The mapping browser
 
 The **`MAPPINGS`** row at the top of `PERFORMANCE` opens a full scrolling card listing every binding from every active
-controller layer, in layer then map order. Its header shows `MAP: <template(s) or CUSTOM>`, `PORT MATCH: <match or ANY>`,
+controller layer, in layer then map order. Its header shows `MAP: <template(s) or CUSTOM>`, `PORT MATCH: <match(es) or ANY>`,
 `NOTE FOCUS ON/OFF` and `bindings n / 256`, and each row names the input (`CC 74 CH 1`, `NOTE 36 CH 2`, or `ANY` for a
-channel-less input) and the target with its scope resolved — `FOCUSED` for the selected-device layer, or `DEV n <name>` for
-an explicit device. Opening the card ends an active face learn session.
+channel-less input) and the target with its scope resolved — `FOCUSED` for a target scoped to the selected machine, or
+`DEV n <name>` for an explicit device. Opening the card ends an active face learn session.
 
 ![The mapping browser](img/mapping-card.png)
 
@@ -105,7 +105,7 @@ controller.
 
 - **`RE-LEARN INPUT`** arms a single-shot listen for that row's target. The card stays open and shows `MOVE A CONTROL`; the
   next eligible controller input replaces that row's input in place under the same port-match and overlap rules. Any other
-  target already using that input is unmapped and its boundary removed, and the row stays where it was. `Escape` cancels the
+  target already using that input is unmapped and its binding removed, and the row stays where it was. `Escape` cancels the
   listen without closing the card.
 - **`CHANGE TARGET`** closes the card and waits for a face or mixer pick while keeping the row's existing input. The
   learnable controls highlight and normal edits are guarded; clicking one moves the input to that target and reopens the

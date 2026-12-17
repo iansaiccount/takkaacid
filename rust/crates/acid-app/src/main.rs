@@ -3166,6 +3166,78 @@ mod tests {
     }
 
     #[test]
+    fn duplicating_an_edited_drum_keeps_two_distinct_kit_folders() {
+        use acid_app::device::{DeviceKind, Rack};
+        use acid_app::drum_dial::Dial;
+        let mut rack = Rack::from_saved(&acid_app::persist::SavedState::default());
+        rack.add(DeviceKind::Drums).unwrap();
+        let first = rack.devices()[1].number;
+        assert!(acid_app::kits::fill_if_silent(
+            &rack.devices()[1].state,
+            44_100.0
+        ));
+        let mut panel = acid_app::ui::PanelState {
+            kit_names: rack
+                .devices()
+                .iter()
+                .map(|device| (device.number, device.state.kit().name.clone()))
+                .collect(),
+            ..Default::default()
+        };
+        // First edit copies the factory 808 to a non-reserved name ("808 (2)").
+        acid_app::ui::kits::edit_device(&mut panel, &rack.devices()[1].state, first, |kit| {
+            kit.voices[0].cutoff = 0.25;
+        });
+        let copied = rack.devices()[1].state.kit().name.clone();
+        assert!(!acid_app::kits::is_reserved(&copied));
+        let duplicate_index = rack.duplicate(1).unwrap();
+        assert_eq!(
+            rack.devices()[duplicate_index].state.kit().name,
+            copied,
+            "duplicate starts on the same kit name"
+        );
+        panel.kit_names = rack
+            .devices()
+            .iter()
+            .map(|device| (device.number, device.state.kit().name.clone()))
+            .collect();
+        // Edit both machines in one drain: each must claim its own free kit name and folder.
+        let voice = acid_core::drums::Drum::ALL[0];
+        rack.devices()[1]
+            .state
+            .request_drum_dial(voice, Dial::Cutoff, 0.4);
+        rack.devices()[duplicate_index]
+            .state
+            .request_drum_dial(voice, Dial::Cutoff, 0.6);
+        super::apply_drum_edits(&rack, &mut panel);
+        let first_name = rack.devices()[1].state.kit().name.clone();
+        let second_name = rack.devices()[duplicate_index].state.kit().name.clone();
+        assert_ne!(
+            first_name, second_name,
+            "two machines sharing a player kit name cannot keep writing one folder"
+        );
+        assert!(!acid_app::kits::is_reserved(&first_name));
+        assert!(!acid_app::kits::is_reserved(&second_name));
+        let dir = tempfile::tempdir().unwrap();
+        super::write_owed_kits(&rack, &mut panel, 44_100.0, dir.path()).unwrap();
+        assert!(panel.kit_dirty.is_empty());
+        let names = acid_app::persist::kit_names(dir.path());
+        let written: Vec<&String> = names
+            .iter()
+            .filter(|name| !acid_app::kits::is_reserved(name))
+            .collect();
+        assert_eq!(
+            written.len(),
+            2,
+            "two distinct player kits on disk: {names:?}"
+        );
+        assert!(written.iter().any(|name| **name == first_name));
+        assert!(written.iter().any(|name| **name == second_name));
+        assert!(acid_app::persist::load_kit(dir.path(), &first_name, 44_100.0).is_ok());
+        assert!(acid_app::persist::load_kit(dir.path(), &second_name, 44_100.0).is_ok());
+    }
+
+    #[test]
     fn drum_mailboxes_edit_the_unselected_machine_through_the_kit_seam() {
         use acid_app::device::{DeviceKind, Rack};
         use acid_app::drum_dial::Dial;

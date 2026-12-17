@@ -28,7 +28,8 @@ controller layer with `[x]`. Click an inactive template to add it; click an acti
   obeys that machine's `PORTS` and `CHANNEL`; a `FOCUSED` mapping obeys the selected machine's filters, and rack/global
   targets have no machine filter. **To let one machine answer two controllers** — APC40 faders for the mixer and Xboard
   knobs for the device — tick both ports in that machine's `PORTS` (or tick `ALL PORTS`) and leave `CHANNEL` at `CH ANY`.
-  No template applies automatically when a port opens.
+  If two active layers name port matches that both match one port — for example `APC40` and `APC40 mkII` on an MkII —
+  the longer match wins and only that layer answers it. No template applies automatically when a port opens.
 - **`NOTE FOCUS ON/OFF`.** The `NOTE FOCUS` key is the keyboard-focus switch. When it is **on**, notes from a port whose
   matching layer has note focus on play only the **focused machine** — the selected strip — even if that machine's own
   device card does not tick the controller's port or channel. Its `ROLE` still decides whether it plays notes at all.

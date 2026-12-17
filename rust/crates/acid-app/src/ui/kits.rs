@@ -159,7 +159,7 @@ pub fn paint(
     s: f32,
 ) -> Option<Request> {
     let current = shared.kit();
-    let read_only = crate::kits::is_factory(&current.name);
+    let read_only = crate::kits::is_reserved(&current.name);
     let card = card_rect(panel, s);
     {
         let painter = ui.painter();
@@ -241,7 +241,7 @@ fn row_key(
     current: &str,
 ) -> bool {
     let key = format!("kit:{name}");
-    let read_only = crate::kits::is_factory(name);
+    let read_only = crate::kits::is_reserved(name);
     // Whether the kit that a load would replace has edits that are not on disk. The load lands on the selected device, so
     // the question is that device's, by number — another machine's owed write is not this row's to guard.
     let selected = state
@@ -351,10 +351,18 @@ fn edit_with_number(
 ) {
     let mut kit = (*shared.kit()).clone();
     let mut message = None;
-    if crate::kits::is_reserved(&kit.name) {
+    let shared_with_another = number.is_some_and(|own| {
+        state
+            .kit_names
+            .iter()
+            .any(|(other, listed)| *other != own && listed == &kit.name)
+    });
+    let reserved = crate::kits::is_reserved(&kit.name);
+    if reserved || shared_with_another {
         let original = kit.name.clone();
-        // Both walls at once: a factory or reserved name, and anything the library already holds. `free_name` is the rule
-        // a song's copy uses, so a kit's `808 (2)` cannot land differently from a song's.
+        // Both walls at once: a factory or reserved name (and a name another rack machine already holds), and anything
+        // the library already holds. `free_name` is the rule a song's copy uses, so a kit's `808 (2)` cannot land
+        // differently from a song's.
         let copy = free_name(&original, |candidate| {
             crate::kits::is_reserved(candidate)
                 || state.kits.names.iter().any(|listed| listed == candidate)
@@ -362,9 +370,13 @@ fn edit_with_number(
         });
         kit.name = copy.clone();
         state.kits.refresh = true;
-        message = Some(format!(
-            "{original} is read-only: this is {copy} now, saved with the session"
-        ));
+        message = Some(if reserved {
+            format!("{original} is read-only: this is {copy} now, saved with the session")
+        } else {
+            format!(
+                "{original} is used by another machine: this is {copy} now, saved with the session"
+            )
+        });
     }
     edit(&mut kit);
     shared.set_kit(Arc::new(kit));

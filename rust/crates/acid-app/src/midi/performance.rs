@@ -24,6 +24,8 @@ use crate::state::{ALGO_COUNT, Pickup, SharedState};
 
 /// The most bindings one map may hold. The lookup is a linear scan over at most this many entries on the MIDI thread.
 pub const MAX_BINDINGS: usize = 256;
+/// Most controller layers one rack keeps: the seven shipped templates and custom layers with headroom.
+pub const MAX_LAYERS: usize = 16;
 
 /// How close a controller has to be to the knob to count as already on it: two and a half of its 128 steps.
 pub const PICKUP_TOLERANCE: f32 = 0.02;
@@ -1046,6 +1048,33 @@ impl PerformanceMap {
 
 /// The rack's active controller layers. One layer is a custom map or one shipped template; several layers let a rack
 /// listen to more than one controller at once, each with its own port match and bindings.
+/// The longest non-empty `port_match` that matches `port`, if any specific layer matches it. Untagged layers
+/// (`port_match: None`) answer every port and do not compete with a specific match.
+fn best_port_match_len(set: &PerformanceSet, port: &str) -> Option<usize> {
+    let mut best: Option<usize> = None;
+    for layer in &set.layers {
+        if let Some(wanted) = &layer.port_match
+            && !wanted.is_empty()
+            && layer.matches_port(port)
+        {
+            best = Some(best.map_or(wanted.len(), |current| current.max(wanted.len())));
+        }
+    }
+    best
+}
+
+/// Whether this layer answers `port`: a layer with no port match always does; a named layer answers only when its match is
+/// the longest specific match for the port, so `APC40 mkII` is not also driven by an `APC40` Mk1 layer.
+fn layer_matches_port(layer: &PerformanceMap, port: &str, best_specific: Option<usize>) -> bool {
+    match &layer.port_match {
+        None => true,
+        Some(wanted) if wanted.is_empty() => true,
+        Some(_) => {
+            layer.matches_port(port) && best_specific == layer.port_match.as_ref().map(String::len)
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PerformanceSet {
     pub layers: Vec<Arc<PerformanceMap>>,
@@ -1323,6 +1352,7 @@ impl PerformanceState {
 
     /// Replace all controller layers with an explicit note-focus master (the value a saved file carried).
     pub fn install_layers_with_note_focus(&self, maps: Vec<PerformanceMap>, note_focus: bool) {
+        let maps: Vec<PerformanceMap> = maps.into_iter().take(MAX_LAYERS).collect();
         let mut set = if maps.is_empty() {
             PerformanceSet::one(PerformanceMap {
                 template: None,
@@ -1387,34 +1417,51 @@ impl PerformanceState {
         let count = maps.len();
         let chosen = layer
             .filter(|index| *index < count)
-            .or_else(|| {
-                maps.iter()
-                    .position(|map| map.bindings.iter().any(|binding| binding.target == target))
-            })
             .or_else(|| (count == 1).then_some(0))
-            .or_else(|| port_matched.then_some(0))
             .or_else(|| {
-                maps.iter()
-                    .position(|map| map.template.is_none() && map.port_match.is_none())
+                if port_matched {
+                    maps.iter()
+                        .position(|map| map.bindings.iter().any(|binding| binding.target == target))
+                        .or(Some(0))
+                } else {
+                    maps.iter()
+                        .position(|map| map.template.is_none() && map.port_match.is_none())
+                        .or_else(|| {
+                            maps.push(PerformanceMap {
+                                template: None,
+                                port_match: None,
+                                note_focus: false,
+                                bindings: Vec::new(),
+                            });
+                            Some(maps.len() - 1)
+                        })
+                }
             })
-            .unwrap_or_else(|| {
-                maps.push(PerformanceMap {
-                    template: None,
-                    port_match: None,
-                    note_focus: false,
-                    bindings: Vec::new(),
-                });
-                maps.len() - 1
-            });
+            .unwrap_or(0);
+        let chosen_was_empty = maps[chosen].bindings.is_empty();
         maps[chosen].bind_capture(input, target, port_matched);
         // The cap is across the whole set, not per layer. `bind_capture` already trimmed the chosen layer if it alone
-        // was full; if the set is full, drop the oldest bindings across layers so the newly learned one survives.
+        // was full; if the set is full, drop the oldest bindings across layers so the newly learned one survives. A new
+        // binding in an empty chosen layer sits at index 0, so skip it while another layer has an older binding.
         let mut total: usize = maps.iter().map(|map| map.bindings.len()).sum();
         while total > MAX_BINDINGS {
-            let Some(layer) = maps.iter_mut().find(|map| !map.bindings.is_empty()) else {
+            let victim = maps
+                .iter()
+                .enumerate()
+                .find_map(|(index, map)| {
+                    if map.bindings.is_empty() {
+                        return None;
+                    }
+                    if chosen_was_empty && index == chosen && map.bindings.len() == 1 {
+                        return None;
+                    }
+                    Some(index)
+                })
+                .or_else(|| maps.iter().position(|map| !map.bindings.is_empty()));
+            let Some(index) = victim else {
                 break;
             };
-            layer.bindings.remove(0);
+            maps[index].bindings.remove(0);
             total -= 1;
         }
         let focus = self.note_focus();
@@ -1466,12 +1513,15 @@ impl PerformanceState {
             return false;
         }
         let set = self.maps.load();
+        let best = best_port_match_len(&set, port);
         if set.layers.iter().any(|layer| layer.note_focus) {
             set.layers
                 .iter()
-                .any(|layer| layer.note_focus && layer.matches_port(port))
+                .any(|layer| layer.note_focus && layer_matches_port(layer, port, best))
         } else {
-            set.layers.iter().any(|layer| layer.matches_port(port))
+            set.layers
+                .iter()
+                .any(|layer| layer_matches_port(layer, port, best))
         }
     }
 
@@ -2047,12 +2097,16 @@ pub fn apply(state: &PerformanceState, bus: &BusState, port: &str, event: MidiEv
                     NO_SLOT => None,
                     layer => Some(layer),
                 };
+                let best = best_port_match_len(&set, port);
                 let matched_layer = match intended {
                     Some(layer) if layer < set.layers.len() => {
-                        set.layers[layer].matches_port(port).then_some(layer)
+                        layer_matches_port(&set.layers[layer], port, best).then_some(layer)
                     }
                     Some(_) => None,
-                    None => set.layers.iter().position(|layer| layer.matches_port(port)),
+                    None => set
+                        .layers
+                        .iter()
+                        .position(|layer| layer_matches_port(layer, port, best)),
                 };
                 let layer_bits = matched_layer
                     .map(|index| ((index as u64).min(0xFF)) << CAPTURE_LAYER_SHIFT)
@@ -2083,7 +2137,12 @@ pub fn apply(state: &PerformanceState, bus: &BusState, port: &str, event: MidiEv
         }
     }
 
-    if !set.layers.iter().any(|layer| layer.matches_port(port)) {
+    let best = best_port_match_len(&set, port);
+    if !set
+        .layers
+        .iter()
+        .any(|layer| layer_matches_port(layer, port, best))
+    {
         return false;
     }
 
@@ -2092,7 +2151,7 @@ pub fn apply(state: &PerformanceState, bus: &BusState, port: &str, event: MidiEv
             let mut consumed = false;
             let mut slot = 0usize;
             for layer in &set.layers {
-                let matches = layer.matches_port(port);
+                let matches = layer_matches_port(layer, port, best);
                 for binding in &layer.bindings {
                     let current = slot;
                     slot += 1;
@@ -2133,7 +2192,7 @@ pub fn apply(state: &PerformanceState, bus: &BusState, port: &str, event: MidiEv
             let mut consumed = false;
             let mut slot = 0usize;
             for layer in &set.layers {
-                let matches = layer.matches_port(port);
+                let matches = layer_matches_port(layer, port, best);
                 for binding in &layer.bindings {
                     let current = slot;
                     slot += 1;

@@ -144,5 +144,33 @@
   - Gates re-run after the fixes: `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`,
     `cargo test --workspace` and `./docs/guide/check.sh` (`guide: ok`) all pass.
 - **Branch review (second pass):** re-dispatched a fresh reviewer with the branch diff written to
-  `.superpowers/review-diff.patch` because the first had no git access; findings, if any, are
-  recorded here and fixed before the branch is merged.
+  `.superpowers/review-diff.patch`/`.superpowers/review-multi.patch` because the first had no git
+  access. It verified the earlier fixes and found 1 P1 and 6 P2 items, all acted on:
+  - P1 overlapping port substrings (`APC40` matched `APC40 mkII`): added
+    `best_port_match_len`/`layer_matches_port`, used by routing, learn capture and `focuses_port`;
+    the longest specific match wins so one port does not drive two template layers. Test
+    `the_longer_port_match_wins_when_mk1_and_mk2_are_both_active` covers the double NOTE FOCUS
+    toggle and a Mk1-only pad; guide records the rule and `check.sh` pins it.
+  - P2 cross-layer cap evicting a binding added to an empty earlier layer: the eviction loop skips
+    the just-added index-0 binding while another layer holds older bindings; test
+    `the_cross_layer_cap_keeps_a_new_binding_added_to_an_empty_earlier_layer`.
+  - P2 unmatched-port face learn stripping a template layer: multi-layer unmatched learns now use
+    an existing untagged custom layer or add one instead of editing the target-owning template;
+    test `a_face_learn_from_an_unlisted_port_adds_a_custom_layer_without_touching_templates`.
+  - P2 duplicated/shared non-reserved kit names: `kits::edit` copies when the name is reserved or
+    another rack machine holds it (with a distinct notice) and `Init` uses `is_reserved` for the
+    kit card's read-only state; test `duplicating_an_edited_drum_keeps_two_distinct_kit_folders`.
+  - P2 multi-layer sanitising: added `MAX_LAYERS = 16`, truncated in `sanitize_performance` and
+    `install_layers_with_note_focus`, and test `sanitize_repairs_and_caps_extra_performance_layers`
+    (gone-device drop, per-layer duplicate drop, 256 total cap, layer-list cap).
+  - P2 guide/comment truth: `13-settings`/`14-midi` wording (`<match(es)>`, binding removed,
+    `FOCUSED` scope, lone custom layer replacement), `SavedPerformanceLayer` doc comment, and the
+    new `check.sh` pin.
+  - Deliberately untested: the two-notice glue in `main`'s `Request::ApplyTemplate`/
+    `Request::ClearPerformance` handler needs a constructed `TakkaApp` (which requires an audio
+    device); `Rack::toggle_template`/`clear_performance_map` are tested directly in
+    `tests/templates.rs` and the settings card's request emission is tested in the live tests.
+    This is deferred for lack of a headless app harness, not forgotten.
+  - Gates re-run after the second-pass fixes: `cargo fmt --check`,
+    `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` and
+    `./docs/guide/check.sh` (`guide: ok`) all pass.

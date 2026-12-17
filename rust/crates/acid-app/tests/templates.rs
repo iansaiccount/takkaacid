@@ -1036,6 +1036,108 @@ fn the_xboard_template_uses_the_documented_sixteen_knobs_and_note_focus() {
 }
 
 #[test]
+fn the_longer_port_match_wins_when_mk1_and_mk2_are_both_active() {
+    let mut rack = four_device_rack();
+    rack.apply_template(templates::by_name("Akai APC40 Mk1").unwrap());
+    rack.apply_template(templates::by_name("Akai APC40 Mk2").unwrap());
+    assert!(rack.performance().template_active("Akai APC40 Mk1"));
+    assert!(rack.performance().template_active("Akai APC40 Mk2"));
+    assert!(!rack.performance().note_focus());
+    // Both templates bind note 0x62 to NOTE FOCUS. The MkII port also contains "APC40", so without longest-match
+    // precedence both layers would fire and toggle twice; the longer match must win.
+    let consumed = apply_on_port(&rack, "APC40 mkII", note(0, 0x62, 127));
+    assert!(consumed, "the MkII layer consumes its NOTE FOCUS note");
+    assert!(
+        rack.performance().note_focus(),
+        "one NOTE FOCUS flip, not a double toggle from the overlapping Mk1 layer"
+    );
+    // A Mk1-only binding does not fire from a MkII port either.
+    let focus_before = rack.performance().focus_device();
+    let _ = apply_on_port(&rack, "APC40 mkII", note(0, 0x35, 127));
+    assert_eq!(
+        rack.performance().focus_device(),
+        focus_before,
+        "the MkI layer's FocusDevice pad is not reachable from an MkII port"
+    );
+}
+
+#[test]
+fn a_face_learn_from_an_unlisted_port_adds_a_custom_layer_without_touching_templates() {
+    let rack = four_device_rack();
+    let tempo = PerformanceTarget::Tempo;
+    rack.performance().install_layers(vec![
+        PerformanceMap {
+            template: Some("A".to_string()),
+            port_match: Some("APC40".to_string()),
+            note_focus: false,
+            bindings: vec![Binding {
+                input: MidiInput::Cc {
+                    channel: Some(0),
+                    cc: 1,
+                },
+                target: PerformanceTarget::Play,
+            }],
+        },
+        PerformanceMap {
+            template: Some("B".to_string()),
+            port_match: Some("Xboard25".to_string()),
+            note_focus: false,
+            bindings: vec![Binding {
+                input: MidiInput::Cc {
+                    channel: Some(0),
+                    cc: 2,
+                },
+                target: tempo,
+            }],
+        },
+    ]);
+    rack.performance().learn_start(tempo);
+    let _ = apply_on_port(&rack, "Other", cc(0, 30, 127));
+    let heard = rack.performance().heard_capture().expect("captured");
+    assert!(!heard.port_matched, "Other matches neither template layer");
+    assert!(heard.layer.is_none());
+    rack.performance().cancel_learn();
+    rack.performance()
+        .bind_capture(heard.input, tempo, heard.port_matched);
+    let set = rack.performance().layers();
+    assert_eq!(
+        set.layers.len(),
+        3,
+        "a custom layer was added instead of stripping a template layer"
+    );
+    assert_eq!(set.layers[0].template.as_deref(), Some("A"));
+    assert_eq!(set.layers[0].port_match.as_deref(), Some("APC40"));
+    assert_eq!(set.layers[1].template.as_deref(), Some("B"));
+    assert_eq!(set.layers[1].port_match.as_deref(), Some("Xboard25"));
+    assert_eq!(
+        set.layers[1].input_for_target(tempo),
+        Some(MidiInput::Cc {
+            channel: Some(0),
+            cc: 2
+        }),
+        "the template's own TEMPO binding is untouched"
+    );
+    assert_eq!(set.layers[2].template, None);
+    assert_eq!(set.layers[2].port_match, None);
+    assert_eq!(
+        set.layers[2].input_for_target(tempo),
+        Some(MidiInput::Cc {
+            channel: Some(0),
+            cc: 30
+        }),
+        "the new binding lives in the custom layer"
+    );
+    let before = rack.tempo_bpm();
+    let _ = apply_on_port(&rack, "Other", cc(0, 30, 0));
+    let _ = apply_on_port(&rack, "Other", cc(0, 30, 127));
+    assert_ne!(
+        rack.tempo_bpm(),
+        before,
+        "the custom layer's binding answers the unlisted port"
+    );
+}
+
+#[test]
 fn two_active_templates_route_only_their_own_ports_and_keep_both_layers() {
     let mut rack = four_device_rack();
     rack.apply_template(templates::by_name("Akai APC40 Mk1").unwrap());

@@ -220,7 +220,7 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             'track-select buttons may not transmit in generic Mode 0' \
             'Several controllers at once' 'Each template is a controller layer' 'Programming the E-MU Xboard25' \
             'press the **Edit**' 'Knob Bypass' 'leave `CHANNEL` at `CH ANY`' \
-            'selected drum voice' 'MAP: <template> + CUSTOM' \
+            'selected drum voice' 'MAP: <template> + CUSTOM' 'the longer match wins' \
             'MAPPINGS' 'mapping browser' 'RE-LEARN INPUT' 'CHANGE TARGET' 'MOVE A CONTROL' \
             'bindings n / 256' 'FOCUSED' 'DEV n <name>' 'selected voice' 'selector' \
             'Shift+C' 'Shift+R' 'Shift+I' 'Shift+V' 'Shift+L' 'Shift+B' 'Shift+P' 'Shift+O' 'Shift+M' 'Ctrl+S' \

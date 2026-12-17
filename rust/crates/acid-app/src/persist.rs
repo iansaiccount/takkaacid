@@ -28,8 +28,8 @@ use crate::effects::{EffectKind, Routing};
 use crate::fm_banks::{FmVoice, TAKKA_BANK};
 use crate::knobs::Knob;
 use crate::midi::performance::{
-    Binding, DeviceScope, EffectFocus, EffectScope, LegacySlot, MAX_BINDINGS, MidiInput,
-    PerformanceMap, PerformanceTarget,
+    Binding, DeviceScope, EffectFocus, EffectScope, LegacySlot, MAX_BINDINGS, MAX_LAYERS,
+    MidiInput, PerformanceMap, PerformanceTarget,
 };
 use crate::midi::route::{Channel, Ports, Role};
 use crate::state::{ALGO_COUNT, AtomicF32, EffectSlot, SharedState, a_live_source};
@@ -1106,7 +1106,9 @@ pub struct SavedBinding {
     pub target: SavedTarget,
 }
 
-/// One additional controller layer, serialized beside the primary fields when several templates are active.
+/// One controller layer in `SavedPerformance::extra_layers`. A multi-layer save writes every layer here (including the
+/// first); the primary fields mirror the first layer for older readers, and `performance_layers_from_saved` reads only
+/// `extra_layers` when it is non-empty.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SavedPerformanceLayer {
     #[serde(default)]
@@ -2479,9 +2481,11 @@ fn sanitize_performance(performance: &mut SavedPerformance, numbers: &[usize]) {
         return;
     }
     // A multi-controller save mirrors its first layer in the primary fields and writes every layer in `extra_layers`.
+    // A hand-edited file cannot grow unbounded layer lists; keep the cap before sanitising each layer.
     let mut primary_remaining = MAX_BINDINGS;
     performance.bindings =
         sanitize_binding_list(&performance.bindings, numbers, &mut primary_remaining);
+    performance.extra_layers.truncate(MAX_LAYERS);
     let mut remaining = MAX_BINDINGS;
     for layer in &mut performance.extra_layers {
         layer.bindings = sanitize_binding_list(&layer.bindings, numbers, &mut remaining);

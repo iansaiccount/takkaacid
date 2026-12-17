@@ -689,6 +689,94 @@ fn a_v31_performance_block_loads_as_one_layer_and_multi_layers_round_trip() {
     );
 }
 
+#[test]
+fn sanitize_repairs_and_caps_extra_performance_layers() {
+    use acid_app::midi::performance::MAX_LAYERS;
+    use acid_app::persist::{
+        SavedBinding, SavedDeviceScope, SavedInput, SavedPerformance, SavedPerformanceLayer,
+        SavedTarget,
+    };
+    let duplicate = SavedBinding {
+        input: SavedInput::Cc {
+            channel: Some(0),
+            cc: 1,
+        },
+        target: SavedTarget::Tempo,
+    };
+    let gone = SavedBinding {
+        input: SavedInput::Cc {
+            channel: Some(0),
+            cc: 2,
+        },
+        target: SavedTarget::Volume {
+            device: SavedDeviceScope::Device(99),
+        },
+    };
+    let layer0 = SavedPerformanceLayer {
+        template: None,
+        port_match: Some("A".to_string()),
+        note_focus: false,
+        bindings: vec![gone, duplicate, duplicate],
+    };
+    let mut layer1 = SavedPerformanceLayer {
+        template: None,
+        port_match: Some("B".to_string()),
+        note_focus: false,
+        bindings: Vec::new(),
+    };
+    for index in 0..300u16 {
+        layer1.bindings.push(SavedBinding {
+            input: SavedInput::Cc {
+                channel: Some((index / 128) as u8),
+                cc: (index % 128) as u8,
+            },
+            target: SavedTarget::Tempo,
+        });
+    }
+    let mut extra_layers = vec![layer0, layer1];
+    for _ in 0..20 {
+        extra_layers.push(SavedPerformanceLayer {
+            template: None,
+            port_match: None,
+            note_focus: false,
+            bindings: Vec::new(),
+        });
+    }
+    let mut state = SavedState {
+        performance: SavedPerformance {
+            extra_layers,
+            ..SavedPerformance::default()
+        },
+        ..Default::default()
+    };
+    sanitize(&mut state);
+    assert_eq!(
+        state.performance.extra_layers.len(),
+        MAX_LAYERS,
+        "a hand-edited layer list is capped"
+    );
+    let layers = &state.performance.extra_layers;
+    assert_eq!(
+        layers[0].bindings.len(),
+        1,
+        "gone device and duplicate dropped"
+    );
+    assert_eq!(layers[0].bindings[0], duplicate);
+    assert_eq!(layers[1].bindings.len(), 255, "remaining cap is 255");
+    let total: usize = layers.iter().map(|layer| layer.bindings.len()).sum();
+    assert_eq!(total, 256, "total bindings across layers stay capped");
+    assert!(
+        layers
+            .iter()
+            .flat_map(|layer| layer.bindings.iter())
+            .all(|binding| binding.target
+                != SavedTarget::Volume {
+                    device: SavedDeviceScope::Device(99)
+                }),
+        "the binding to the removed device is gone"
+    );
+}
+
 /// The version number is part of the file's contract, not housekeeping: it is what a later build reads to know a document
 /// it cannot handle, and what a reader of a diff sees to know a migration was meant. Pinning the number here is what makes
 /// an accidental bump fail the suite instead of passing every test that compares a file against `SAVE_VERSION` itself.

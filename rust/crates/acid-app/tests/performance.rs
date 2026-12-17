@@ -1199,6 +1199,79 @@ fn the_binding_cap_is_shared_across_layers_and_keeps_the_newest() {
 }
 
 #[test]
+fn the_cross_layer_cap_keeps_a_new_binding_added_to_an_empty_earlier_layer() {
+    let empty = PerformanceMap {
+        template: None,
+        port_match: Some("A".to_string()),
+        note_focus: false,
+        bindings: Vec::new(),
+    };
+    let mut full = PerformanceMap {
+        template: None,
+        port_match: Some("B".to_string()),
+        note_focus: false,
+        bindings: Vec::new(),
+    };
+    for cc in 0..=127u8 {
+        full.bind(
+            MidiInput::Cc {
+                channel: Some(1),
+                cc,
+            },
+            PerformanceTarget::Volume {
+                device: DeviceScope::Device(usize::from(cc) + 2000),
+            },
+        );
+    }
+    for cc in 0..=127u8 {
+        full.bind(
+            MidiInput::Cc {
+                channel: Some(2),
+                cc,
+            },
+            PerformanceTarget::Volume {
+                device: DeviceScope::Device(usize::from(cc) + 3000),
+            },
+        );
+    }
+    assert_eq!(full.bindings.len(), 256);
+    let state = PerformanceState::new();
+    state.install_layers(vec![empty, full]);
+    let newest = PerformanceTarget::Tempo;
+    state.bind_capture_on(
+        Some(0),
+        MidiInput::Cc {
+            channel: Some(3),
+            cc: 99,
+        },
+        newest,
+        true,
+    );
+    let set = state.layers();
+    assert_eq!(set.binding_count(), 256);
+    assert_eq!(
+        set.layers[0].bindings,
+        vec![Binding {
+            input: MidiInput::Cc {
+                channel: Some(3),
+                cc: 99
+            },
+            target: newest
+        }],
+        "the binding in the empty earlier layer survives"
+    );
+    assert_eq!(set.layers[1].bindings.len(), 255);
+    assert!(
+        !set.layers[1].bindings.iter().any(|binding| binding.input
+            == MidiInput::Cc {
+                channel: Some(1),
+                cc: 0
+            }),
+        "the oldest binding in the full later layer was evicted"
+    );
+}
+
+#[test]
 fn a_channel_specific_bind_removes_the_overlapping_channel_agnostic_binding() {
     let mut map = PerformanceMap {
         template: None,
