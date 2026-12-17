@@ -2847,6 +2847,33 @@ fn a_rack_file_holds_the_machines_and_nothing_else() {
 }
 
 #[test]
+fn a_version_29_rack_document_migrates_its_legacy_cc_map() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut device = a_saved_device(1, "BASS", "ACID");
+    device.cc_map = vec![20, 3, 22, 71, 76, 75, 5, 7, 72, 21, 73];
+    let mut document = a_rack_document(vec![device]);
+    document.version = 29;
+    document.performance = Default::default();
+    save_rack(dir.path(), "Old", &document).unwrap();
+    let loaded = load_rack(dir.path(), "Old").unwrap();
+    let saved = loaded.into_saved();
+    let rack = Rack::from_saved(&saved);
+    assert_eq!(
+        rack.performance().map().input_for_target(
+            acid_app::midi::performance::PerformanceTarget::Knob {
+                device: acid_app::midi::performance::DeviceScope::Device(1),
+                knob: acid_app::knobs::Knob::Cutoff,
+            }
+        ),
+        Some(acid_app::midi::performance::MidiInput::Cc {
+            channel: Some(1),
+            cc: 22,
+        }),
+        "a pre-v30 rack file keeps its learned controller on migration"
+    );
+}
+
+#[test]
 fn a_newer_rack_file_is_refused_and_a_broken_one_is_not_newer() {
     let dir = tempfile::tempdir().unwrap();
     save_rack(

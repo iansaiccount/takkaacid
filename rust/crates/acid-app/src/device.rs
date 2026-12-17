@@ -287,7 +287,7 @@ impl Scheme {
 pub struct Device {
     /// The kind is not a field here: the state carries it, and [`Device::kind`] reads it, so a device's face and its sound
     /// cannot disagree about which machine it is.
-    /// The engine state this device's thread pair shares: its knobs, its pattern, its mute, its learn map, its position.
+    /// The engine state this device's thread pair shares: its knobs, its pattern, its mute, its position.
     pub state: Arc<SharedState>,
     /// The sixty-four patterns this device is working through.
     pub bank: PatternBank,
@@ -919,7 +919,8 @@ impl Rack {
     }
 
     /// Another machine of the source's kind, carrying everything the file would keep of it — bank, patch, kit, colour,
-    /// routes, shuffle, learned controllers — under a name made distinct by the rule every named thing in this app uses.
+    /// routes and shuffle — under a name made distinct by the rule every named thing in this app uses. The rack's one
+    /// performance map is not a device's and is not copied.
     ///
     /// The copy is the file's own description of a machine, put through [`Self::device_from_saved`] — the one mapping from a
     /// document to a device — so a field the file gains arrives here without being named a second time. Numbered from the

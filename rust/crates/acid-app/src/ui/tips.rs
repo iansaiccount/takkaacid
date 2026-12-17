@@ -127,6 +127,10 @@ catalogue! {
     TempoDown => Tip { title: "TEMPO -", what: "One BPM slower.", shortcut: Some("shift+down arrow: one BPM slower") },
     TempoUp => Tip { title: "TEMPO +", what: "One BPM faster.", shortcut: Some("shift+up arrow: one BPM faster") },
     Learn => Tip { title: "LEARN", what: "Teaches a control to follow a controller: click LEARN, then a face or mixer control or a PERFORMANCE action row, then move a fader, turn a knob or press a button or pad. Click the row again or press Escape to cancel.", shortcut: None },
+    PerformanceNoteFocus => Tip { title: "NOTE FOCUS", what: "When on, notes from a port matching the active map play only the focused machine; when off, notes follow each device's own ports and channel.", shortcut: None },
+    PerformanceRow => Tip { title: "PERFORMANCE ACTION", what: "An action with no face key. Click it to arm LEARN, then press or move a controller; click it again or press Escape to cancel.", shortcut: None },
+    PerformanceTemplate => Tip { title: "CONTROLLER TEMPLATE", what: "Click to apply this shipped controller layout to the rack's performance map. It replaces the current map and marks the session unsaved.", shortcut: None },
+    PerformanceClear => Tip { title: "CLEAR PERFORMANCE MAP", what: "Removes every binding, clears the template name and port match, and turns note focus off.", shortcut: None },
     Tooltips => Tip { title: "TOOLTIPS", what: "Turns these hover hints on and off. They are on unless you say otherwise.", shortcut: None },
     OctaveDown => Tip { title: "OCT -", what: "Moves the whole pattern an octave down. Notes below the range play as rests.", shortcut: None },
     OctaveUp => Tip { title: "OCT +", what: "Moves the whole pattern an octave up. Notes above the range play as rests.", shortcut: None },
@@ -216,7 +220,7 @@ catalogue! {
     Routing => Tip { title: "ROUTING", what: "Where this slot sits. SEND runs it beside the channel: the knob is how much of the strip goes into a fully wet effect, returned at the master. INSERT puts it in the channel after the EQ and before the mute, so the fader rides it and the knob becomes its wet/dry mix. The rack's two slots only ever send.", shortcut: None },
     /// The device card's `DUPLICATE`: a second machine of the one the card is about, placed last under a name the rack makes
     /// distinct.
-    DeviceDuplicate => Tip { title: "DUPLICATE", what: "A second machine of this one: the same bank, patch, kit, colour, routing and learned controllers, placed last under a name the rack makes distinct. Four machines is the limit.", shortcut: None },
+    DeviceDuplicate => Tip { title: "DUPLICATE", what: "A second machine of this one: the same bank, patch, kit, colour and routing, placed last under a name the rack makes distinct. Four machines is the limit. The rack's performance map is shared, not copied.", shortcut: None },
     /// The sampler's own controls: its digital `ZONE` selector, the door to its patch card, and the row of two LFOs. The six tone
     /// dials beside them borrow the 303's entries, because they are the same knobs on the same atomics.
     SamplerZone => Tip { title: "ZONE", what: "Which sample of the patch a key outside its map plays. Click the well or its arrows, then the up and down keys walk the patch's zones, wrapping at the ends; they shape nothing.", shortcut: None },

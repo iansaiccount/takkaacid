@@ -71,10 +71,10 @@ it prints `<name> - click again to replace the bank` — and the second loads it
 plays nothing; the status line says so and names the machine the file names.
 
 **A `RACK` row** is one of your saved racks: one `racks/<name>.json` per file, each the whole instrument — every machine with its
-kind, name, colour, ports, channel, role, patterns, patch, kit, shuffle and learned controllers. A row loads that rack into the
-session, replacing **every** machine in it; the song's name and the tempo stay where they are, because a rack file carries no
-transport and no song. If what is on screen has unsaved changes, the first click only arms the row — it prints
-`<name> - click again to replace the rack` — and the second loads it.
+kind, name, colour, ports, channel, role, patterns, patch, kit and shuffle, plus the rack's performance map. A row loads that
+rack into the session, replacing **every** machine in it and its performance map; the song's name and the tempo stay where they
+are, because a rack file carries no transport and no song. If what is on screen has unsaved changes, the first click only arms
+the row — it prints `<name> - click again to replace the rack` — and the second loads it.
 
 **A `DEMO` row** is one of the seven that ship inside the app: **Slow Acid**, **Hard Techno Acid**, **Blues**, **Rock**, **Funk**,
 **Acid Jazz** (a `1/8T` triplet line) and **Fast Acid** (a `1/32` one). They are read-only — there is no way to overwrite one —
@@ -110,10 +110,11 @@ A rack load brings the machines back as the file wrote them: every machine comes
 
 ## One song, the whole rack
 
-A song is the rack: every machine's kind, name, colour, ports, channel, role, patterns, patch, kit's name, shuffle and learned
-controllers, with device 1 also written in the older flat shape so a build from before the rack can still read it. A save
-therefore keeps a second, third or fourth machine as it keeps the first, and a restart brings all of them back in the order
-they were in ([`18-a-rack-of-devices`](18-a-rack-of-devices.md)).
+A song is the rack: every machine's kind, name, colour, ports, channel, role, patterns, patch, kit's name and shuffle, plus the
+rack's one performance map (active template or `CUSTOM`, note focus, port match and resolved bindings), with device 1 also
+written in the older flat shape so a build from before the rack can still read it. A save therefore keeps a second, third or
+fourth machine as it keeps the first, and a restart brings all of them back in the order they were in
+([`18-a-rack-of-devices`](18-a-rack-of-devices.md)).
 
 Two things each machine still forgets: its `REVERSE` direction and its own transpose. Both are performance, not patch, so a
 restart brings every device back running forwards and in tune. A kit's *folder* is written beside the file, so an edited kit

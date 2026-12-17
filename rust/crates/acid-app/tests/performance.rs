@@ -1,8 +1,9 @@
 //! The rack-level performance map, seen through the router and the save file.
 
 use acid_app::device::{DeviceKind, Rack};
+use acid_app::midi::message::MidiEvent;
 use acid_app::midi::performance::{
-    Binding, DeviceScope, MidiInput, PerformanceMap, PerformanceState, PerformanceTarget,
+    self, Binding, DeviceScope, MidiInput, PerformanceMap, PerformanceState, PerformanceTarget,
 };
 use acid_app::midi::route::{Channel, Ports, Role};
 use acid_app::midi::route::{InputFilter, Router};
@@ -426,4 +427,119 @@ fn v29_maps_migrate_and_a_v30_map_round_trips_every_target() {
         targets
     );
     let _ = PerformanceState::new();
+}
+
+#[test]
+fn eq_effect_knobs_take_pickup_and_clamp_out_of_range_indices() {
+    let rack = Rack::from_saved(&SavedState::default());
+    let device = rack.devices()[0].number;
+    rack.performance().install(PerformanceMap {
+        template: None,
+        port_match: None,
+        note_focus: false,
+        bindings: vec![
+            Binding {
+                input: MidiInput::Cc {
+                    channel: None,
+                    cc: 1,
+                },
+                target: PerformanceTarget::EffectKnob(1),
+            },
+            Binding {
+                input: MidiInput::Cc {
+                    channel: None,
+                    cc: 2,
+                },
+                target: PerformanceTarget::EffectKnob(99),
+            },
+        ],
+    });
+    rack.performance().set_focus_device(device);
+    rack.performance()
+        .set_effect_focus(acid_app::midi::performance::EffectFocus::TrackEq);
+    let bus = rack.hold();
+    rack.devices()[0].state.eq_mid.set(0.7);
+    rack.devices()[0].state.eq_high.set(0.5);
+    let send = |cc: u8, value: u8| {
+        performance::apply(
+            rack.performance(),
+            &bus,
+            "apc",
+            MidiEvent::ControlChange {
+                channel: 0,
+                cc,
+                value,
+            },
+        )
+    };
+    let _ = send(1, 0);
+    assert!(
+        (rack.devices()[0].state.eq_mid.get() - 0.7).abs() < 1e-3,
+        "a parked fader must not jump the EQ band"
+    );
+    let _ = send(1, 127);
+    assert!((rack.devices()[0].state.eq_mid.get() - 1.0).abs() < 1e-3);
+    // Index 99 clamps to the third band rather than panicking.
+    let _ = send(2, 0);
+    let _ = send(2, 127);
+    assert!((rack.devices()[0].state.eq_high.get() - 1.0).abs() < 1e-3);
+}
+
+#[test]
+fn a_midi_note_focus_toggle_saves_and_reloads() {
+    let mut rack = Rack::from_saved(&SavedState::default());
+    rack.apply_template("Akai APC40 Mk1");
+    let bus = rack.hold();
+    let _ = performance::apply(
+        rack.performance(),
+        &bus,
+        "APC40",
+        MidiEvent::NoteOn {
+            channel: 0,
+            note: 0x62,
+            velocity: 127,
+        },
+    );
+    assert!(rack.performance().note_focus());
+    let saved = persist::rack_to_saved(&rack);
+    assert!(saved.performance.note_focus, "save reads the live atomic");
+    let loaded = Rack::from_saved(&saved);
+    assert!(loaded.performance().note_focus());
+}
+
+#[test]
+fn v29_flat_maps_migrate_through_upgrade_and_direct_rack_load() {
+    let saved = SavedState {
+        version: 29,
+        cc_map: vec![20, 3, 22, 71, 76, 75, 5, 7, 72, 21, 73],
+        ..Default::default()
+    };
+    let mut upgraded = saved.clone();
+    persist::sanitize(&mut upgraded);
+    let via_upgrade = upgraded.upgraded();
+    let map = persist::performance_from_saved(&via_upgrade.performance);
+    assert_eq!(
+        map.input_for_target(PerformanceTarget::Knob {
+            device: DeviceScope::Device(1),
+            knob: acid_app::knobs::Knob::Cutoff,
+        }),
+        Some(MidiInput::Cc {
+            channel: None,
+            cc: 22
+        })
+    );
+    let rack = Rack::from_saved(&saved);
+    assert_eq!(
+        rack.performance()
+            .map()
+            .input_for_target(PerformanceTarget::Knob {
+                device: DeviceScope::Device(1),
+                knob: acid_app::knobs::Knob::Cutoff,
+            }),
+        Some(MidiInput::Cc {
+            channel: None,
+            cc: 22
+        }),
+        "Rack::from_saved migrates a v29 document that was not upgraded first"
+    );
 }

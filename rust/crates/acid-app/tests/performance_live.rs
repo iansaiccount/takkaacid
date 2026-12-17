@@ -17,7 +17,7 @@ use acid_app::ui::learn::Step;
 use acid_app::ui::mixer_panel::Column;
 use acid_app::ui::performance as card;
 use acid_app::ui::{PanelState, dispatch, layout, mixer_panel, settings, theme, transport};
-use eframe::egui::{Context, Event, Modifiers, Pos2, Rect, vec2};
+use eframe::egui::{Context, Modifiers, Pos2, Rect};
 
 fn bus_for(slots: Vec<Arc<SharedState>>, performance: &Arc<PerformanceState>) -> BusState {
     let count = slots.len();
@@ -409,37 +409,6 @@ fn the_performance_section_fits_at_both_scale_ends_and_all_templates_scroll() {
             );
         }
     }
-}
-
-/// A wheel event at `at` in a caller-chosen window.
-fn wheel_in(
-    ctx: &Context,
-    screen_rect: Rect,
-    panel: &mut PanelState,
-    shared: &SharedState,
-    at: Pos2,
-    dy: f32,
-) {
-    run_in(
-        ctx,
-        screen_rect,
-        panel,
-        shared,
-        vec![Event::PointerMoved(at)],
-    );
-    run_in(
-        ctx,
-        screen_rect,
-        panel,
-        shared,
-        vec![Event::MouseWheel {
-            unit: eframe::egui::MouseWheelUnit::Point,
-            delta: vec2(0.0, dy),
-            phase: eframe::egui::TouchPhase::Move,
-            source: eframe::egui::MouseWheelSource::Wheel,
-            modifiers: Modifiers::default(),
-        }],
-    );
 }
 
 #[test]

@@ -28,7 +28,8 @@ use crate::effects::{EffectKind, Routing};
 use crate::fm_banks::{FmVoice, TAKKA_BANK};
 use crate::knobs::Knob;
 use crate::midi::performance::{
-    Binding, DeviceScope, EffectFocus, MAX_BINDINGS, MidiInput, PerformanceMap, PerformanceTarget,
+    Binding, DeviceScope, EffectFocus, LegacySlot, MAX_BINDINGS, MidiInput, PerformanceMap,
+    PerformanceTarget,
 };
 use crate::midi::route::{Channel, Ports, Role};
 use crate::state::{AtomicF32, EffectSlot, SharedState, a_live_source};
@@ -114,7 +115,8 @@ impl Knobs {
 /// One machine of a rack, as the file stores it.
 ///
 /// Every field is something the strip, the face or the sound would otherwise forget: a name and a colour live only in
-/// memory, and a bank, a patch, a shuffle, a learned rig, a set of ports and a kit are each their own thing to that machine.
+/// memory, and a bank, a patch, a shuffle, a set of ports and a kit are each their own thing to that machine. The learned
+/// controllers are the rack's performance map, not a device's.
 /// A device's **kind** is a caption rather than an index — `DeviceKind::name()` written down — because a reader of the file
 /// should be able to see which machine it is, and because `from_name` derives the mapping from the catalogue instead of
 /// spelling the variants a second time.
@@ -714,7 +716,7 @@ pub struct SavedState {
 }
 
 /// The legacy factory MIDI mapping, in the old eleven-slot order: seven tone knobs, volume, tempo, pattern, swing.
-pub const LEGACY_FACTORY_CC: [u8; 11] = [20, 3, 74, 71, 76, 75, 5, 7, 72, 21, 73];
+pub const LEGACY_FACTORY_CC: [u8; 11] = crate::midi::performance::legacy_factory_ccs();
 
 /// One machine or rack input, as the file stores it.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1030,17 +1032,10 @@ pub fn migrate_v29_performance(saved: &SavedState) -> PerformanceMap {
         };
         let scope = DeviceScope::Device(device.number);
         for (slot, cc) in legacy.iter().take(LEGACY_FACTORY_CC.len()).enumerate() {
-            let target = match slot {
-                0..=6 => PerformanceTarget::Knob {
-                    device: scope,
-                    knob: Knob::ALL[slot],
-                },
-                7 => PerformanceTarget::Volume { device: scope },
-                8 => PerformanceTarget::Tempo,
-                9 => PerformanceTarget::Pattern { device: scope },
-                10 => PerformanceTarget::Swing { device: scope },
-                _ => continue,
+            let Some(kind) = LegacySlot::ALL.get(slot) else {
+                continue;
             };
+            let target = kind.target(scope);
             if matches!(target, PerformanceTarget::Tempo) {
                 if tempo_seen {
                     continue;
@@ -1292,7 +1287,7 @@ pub fn apply_saved(state: &SavedState, shared: &SharedState, bank: &mut PatternB
     publish_pattern(bank, shared);
 }
 
-/// One device's own half of a pour: its patch, its shuffle and its learned rig.
+/// One device's own half of a pour: its patch and its shuffle.
 fn apply_device(saved: &SavedDevice, shared: &SharedState) {
     // The tone knobs load through the catalogue, so the file's field order cannot disagree with the panel's.
     for (knob, position) in Knob::ALL.iter().zip(saved.knobs.positions()) {

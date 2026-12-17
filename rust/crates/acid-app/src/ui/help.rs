@@ -99,10 +99,16 @@ fn midi_section(map: &PerformanceMap) -> Vec<String> {
         "F2: MIDI IN in the settings card chooses the input port",
         "clock: tempo follows a 24 ppqn source",
     ]);
-    lines.extend(crate::midi::performance::mapping_lines_for(
-        map,
-        HELP_LINE_MAX,
-    ));
+    let mut mappings = crate::midi::performance::mapping_lines_for(map, HELP_LINE_MAX);
+    let room =
+        crate::midi::performance::mapping_lines_for(&PerformanceMap::default(), HELP_LINE_MAX)
+            .len();
+    if mappings.len() > room && room > 1 {
+        let omitted = mappings.len() - (room - 1);
+        mappings.truncate(room - 1);
+        mappings.push(format!("+{omitted} more bindings"));
+    }
+    lines.extend(mappings);
     lines
 }
 
@@ -113,11 +119,15 @@ pub fn help_line_count() -> usize {
 
 /// Height the card's contents need at this scale — the card has to fit the panel at 0.65x and 1.6x.
 pub fn help_content_height(scale: f32) -> f32 {
+    content_height_for(help_sections(), scale)
+}
+
+fn content_height_for(sections: &[(&'static str, Vec<String>)], scale: f32) -> f32 {
     let heading_size = 13.0 * scale;
     let line_height = 13.0 * scale;
     let padding = 8.0 * scale;
     let mut height = padding;
-    for (_, lines) in help_sections() {
+    for (_, lines) in sections {
         height += heading_size + line_height * 0.4;
         height += line_height * lines.len() as f32;
         height += line_height * 0.5;
@@ -308,6 +318,42 @@ mod tests {
                 "at {scale}x the card needs {needed} but has {}",
                 card.height()
             );
+        }
+    }
+
+    #[test]
+    fn the_card_fits_with_every_shipped_template_active() {
+        use crate::midi::performance::{Binding, PerformanceMap};
+        use crate::midi::templates::{self, TemplateTarget};
+        for template in templates::templates() {
+            let map = PerformanceMap {
+                template: Some(template.name.to_string()),
+                port_match: template.port_match.map(str::to_string),
+                note_focus: template.note_focus,
+                bindings: template
+                    .bindings
+                    .iter()
+                    .map(|binding| Binding {
+                        input: binding.input,
+                        target: match binding.target {
+                            TemplateTarget::Direct(target) => target,
+                            TemplateTarget::TrackAt { target, .. } => target,
+                        },
+                    })
+                    .collect(),
+            };
+            let sections = build_sections_for(&map);
+            for scale in [0.65f32, 1.0, 1.6] {
+                let panel = Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE * scale);
+                let card = card_rect(panel, scale);
+                let needed = content_height_for(&sections, scale);
+                assert!(
+                    needed <= card.height(),
+                    "{} at {scale}x needs {needed} but has {}",
+                    template.name,
+                    card.height()
+                );
+            }
         }
     }
 

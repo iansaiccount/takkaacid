@@ -782,16 +782,162 @@ fn applying_and_clearing_a_template_names_the_map_custom_or_the_template() {
             cc: 21
         })
     );
-    // Unused imports kept meaningful: no template row may be an empty control.
+    // No template row may be an empty control or a non-ASCII caption.
     for template in templates::templates() {
         for binding in template.bindings {
-            match binding.target {
-                TemplateTarget::Direct(_) | TemplateTarget::TrackAt { .. } => {
-                    assert!(!binding.control.is_empty());
-                    let _ = binding.input;
-                }
-            }
+            assert!(!binding.control.is_empty());
+            assert!(binding.control.is_ascii());
         }
+    }
+}
+
+#[test]
+fn every_remaining_shipped_row_is_pinned() {
+    let mpk_knobs = [
+        PerformanceTarget::EffectKnob(0),
+        PerformanceTarget::EffectKnob(1),
+        PerformanceTarget::EffectKnob(2),
+        PerformanceTarget::Knob {
+            device: DeviceScope::Focused,
+            knob: acid_app::knobs::Knob::Cutoff,
+        },
+        PerformanceTarget::Knob {
+            device: DeviceScope::Focused,
+            knob: acid_app::knobs::Knob::Resonance,
+        },
+        PerformanceTarget::Knob {
+            device: DeviceScope::Focused,
+            knob: acid_app::knobs::Knob::EnvMod,
+        },
+        PerformanceTarget::Knob {
+            device: DeviceScope::Focused,
+            knob: acid_app::knobs::Knob::Decay,
+        },
+        PerformanceTarget::Volume {
+            device: DeviceScope::Focused,
+        },
+    ];
+    for (index, target) in mpk_knobs.into_iter().enumerate() {
+        assert_eq!(
+            template_target(
+                "Akai MPK mini",
+                MidiInput::Cc {
+                    channel: None,
+                    cc: 70 + index as u8
+                }
+            ),
+            TemplateTarget::Direct(target)
+        );
+    }
+    let mpk_pads = [
+        PerformanceTarget::FocusDevice(0),
+        PerformanceTarget::FocusDevice(1),
+        PerformanceTarget::FocusDevice(2),
+        PerformanceTarget::FocusDevice(3),
+        PerformanceTarget::EffectPrev,
+        PerformanceTarget::EffectNext,
+        PerformanceTarget::EffectOn,
+        PerformanceTarget::Panic,
+    ];
+    for (index, target) in mpk_pads.into_iter().enumerate() {
+        assert_eq!(
+            template_target(
+                "Akai MPK mini",
+                MidiInput::Note {
+                    channel: None,
+                    note: 36 + index as u8
+                }
+            ),
+            TemplateTarget::Direct(target)
+        );
+    }
+    let mut generic_knobs = vec![
+        PerformanceTarget::Knob {
+            device: DeviceScope::Focused,
+            knob: acid_app::knobs::Knob::Waveform,
+        },
+        PerformanceTarget::Knob {
+            device: DeviceScope::Focused,
+            knob: acid_app::knobs::Knob::Tuning,
+        },
+        PerformanceTarget::Knob {
+            device: DeviceScope::Focused,
+            knob: acid_app::knobs::Knob::Cutoff,
+        },
+        PerformanceTarget::Knob {
+            device: DeviceScope::Focused,
+            knob: acid_app::knobs::Knob::Resonance,
+        },
+        PerformanceTarget::Knob {
+            device: DeviceScope::Focused,
+            knob: acid_app::knobs::Knob::EnvMod,
+        },
+        PerformanceTarget::Knob {
+            device: DeviceScope::Focused,
+            knob: acid_app::knobs::Knob::Decay,
+        },
+        PerformanceTarget::Knob {
+            device: DeviceScope::Focused,
+            knob: acid_app::knobs::Knob::Accent,
+        },
+        PerformanceTarget::Volume {
+            device: DeviceScope::Focused,
+        },
+    ];
+    for (index, target) in generic_knobs.drain(..).enumerate() {
+        assert_eq!(
+            template_target(
+                "GENERIC 8K/8P",
+                MidiInput::Cc {
+                    channel: None,
+                    cc: 21 + index as u8
+                }
+            ),
+            TemplateTarget::Direct(target)
+        );
+    }
+    let mut generic_pads = mpk_pads.to_vec();
+    for (index, target) in generic_pads.drain(..).enumerate() {
+        assert_eq!(
+            template_target(
+                "GENERIC 8K/8P",
+                MidiInput::Note {
+                    channel: None,
+                    note: 36 + index as u8
+                }
+            ),
+            TemplateTarget::Direct(target)
+        );
+    }
+    let f1_pads = [
+        PerformanceTarget::FocusDevice(0),
+        PerformanceTarget::FocusDevice(1),
+        PerformanceTarget::FocusDevice(2),
+        PerformanceTarget::FocusDevice(3),
+        PerformanceTarget::FocusEffect(EffectFocus::TrackFx0),
+        PerformanceTarget::FocusEffect(EffectFocus::TrackFx1),
+        PerformanceTarget::FocusEffect(EffectFocus::GlobalFx0),
+        PerformanceTarget::FocusEffect(EffectFocus::GlobalFx1),
+        PerformanceTarget::EffectPrev,
+        PerformanceTarget::EffectNext,
+        PerformanceTarget::EffectOn,
+        PerformanceTarget::StepMode,
+        PerformanceTarget::Play,
+        PerformanceTarget::Pause,
+        PerformanceTarget::Stop,
+        PerformanceTarget::Panic,
+    ];
+    for (index, target) in f1_pads.into_iter().enumerate() {
+        assert_eq!(
+            template_target(
+                "Traktor Kontrol F1",
+                MidiInput::Note {
+                    channel: None,
+                    note: 36 + index as u8
+                }
+            ),
+            TemplateTarget::Direct(target)
+        );
     }
 }
 

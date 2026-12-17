@@ -136,12 +136,13 @@ that adds one.
   while the transport is running waits for the bar line and comes in with everyone at the top of it, rather than starting on
   whatever step the rack happens to be on. Swing and the performance
   row are per device.
-- **MIDI learn is per device**, so the same controller number can drive a knob on two devices at once, and each device has
-  its own ports and channel.
+- **One rack-level performance map** (or one of seven shipped controller templates) drives the focused machine, effect,
+  mixer, transport and selection; `NOTE FOCUS` routes a matching controller's notes to the focused machine. Each device
+  still has its own ports and channel for ordinary notes when `NOTE FOCUS` is off.
 - **What a restart keeps, and what it forgets.** Every machine's kind, name, colour, ports, channel, patterns, patch, kit, swing,
-  learned controllers, place in the mix and **mute** are written with the session and with a named song, so a restart brings them
-  back. A restart forgets the performance state: each device's `REVERSE` direction and `TRANS` transpose, and which device was on
-  the panel. A **rack recall** deliberately starts every machine unmuted, running forwards and in tune
+  place in the mix and **mute**, plus the rack's one performance map, are written with the session and with a named song, so a
+  restart brings them back. A restart forgets the performance state: each device's `REVERSE` direction and `TRANS` transpose,
+  and which device was on the panel. A **rack recall** deliberately starts every machine unmuted, running forwards and in tune
   ([`18-a-rack-of-devices`](docs/guide/src/18-a-rack-of-devices.md)).
 
 ## Features

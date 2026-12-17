@@ -241,9 +241,28 @@ pub fn wheel(ctx: &Context, panel: &mut PanelState, shared: &SharedState, dy: f3
 
 /// The same wheel, over a place of the test's choosing — the strip, to prove a door does not move under it.
 pub fn wheel_at(ctx: &Context, panel: &mut PanelState, shared: &SharedState, at: Pos2, dy: f32) {
-    run_on(ctx, panel, shared, vec![Event::PointerMoved(at)]);
-    run_on(
+    wheel_in(ctx, screen(), panel, shared, at, dy);
+}
+
+/// The same wheel in a caller-chosen window — the shape a test at another scale needs.
+pub fn wheel_in(
+    ctx: &Context,
+    screen_rect: Rect,
+    panel: &mut PanelState,
+    shared: &SharedState,
+    at: Pos2,
+    dy: f32,
+) {
+    run_in(
         ctx,
+        screen_rect,
+        panel,
+        shared,
+        vec![Event::PointerMoved(at)],
+    );
+    run_in(
+        ctx,
+        screen_rect,
         panel,
         shared,
         vec![Event::MouseWheel {

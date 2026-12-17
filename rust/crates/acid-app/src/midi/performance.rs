@@ -433,6 +433,72 @@ fn scoped(word: &str, device: DeviceScope) -> String {
     }
 }
 
+/// One slot of the legacy eleven-CC map, in the order v29 files and the factory pairing use. The catalogue emits the
+/// factory CCs, the default focused map and the v29 explicit-device migration from one table.
+#[derive(Copy, Clone, PartialEq, Eq, Debug)]
+pub enum LegacySlot {
+    Knob(Knob),
+    Volume,
+    Tempo,
+    Pattern,
+    Swing,
+}
+
+impl LegacySlot {
+    pub const ALL: [LegacySlot; 11] = [
+        LegacySlot::Knob(Knob::Waveform),
+        LegacySlot::Knob(Knob::Tuning),
+        LegacySlot::Knob(Knob::Cutoff),
+        LegacySlot::Knob(Knob::Resonance),
+        LegacySlot::Knob(Knob::EnvMod),
+        LegacySlot::Knob(Knob::Decay),
+        LegacySlot::Knob(Knob::Accent),
+        LegacySlot::Volume,
+        LegacySlot::Tempo,
+        LegacySlot::Pattern,
+        LegacySlot::Swing,
+    ];
+
+    /// The factory controller for this slot.
+    pub const fn cc(self) -> u8 {
+        match self {
+            LegacySlot::Knob(Knob::Waveform) => 20,
+            LegacySlot::Knob(Knob::Tuning) => 3,
+            LegacySlot::Knob(Knob::Cutoff) => 74,
+            LegacySlot::Knob(Knob::Resonance) => 71,
+            LegacySlot::Knob(Knob::EnvMod) => 76,
+            LegacySlot::Knob(Knob::Decay) => 75,
+            LegacySlot::Knob(Knob::Accent) => 5,
+            LegacySlot::Volume => 7,
+            LegacySlot::Tempo => 72,
+            LegacySlot::Pattern => 21,
+            LegacySlot::Swing => 73,
+        }
+    }
+
+    /// What the slot drives on `device`. Tempo is the rack cell, so its device scope is ignored.
+    pub const fn target(self, device: DeviceScope) -> PerformanceTarget {
+        match self {
+            LegacySlot::Knob(knob) => PerformanceTarget::Knob { device, knob },
+            LegacySlot::Volume => PerformanceTarget::Volume { device },
+            LegacySlot::Tempo => PerformanceTarget::Tempo,
+            LegacySlot::Pattern => PerformanceTarget::Pattern { device },
+            LegacySlot::Swing => PerformanceTarget::Swing { device },
+        }
+    }
+}
+
+/// The legacy factory CCs in [`LegacySlot::ALL`] order.
+pub const fn legacy_factory_ccs() -> [u8; 11] {
+    let mut ccs = [0u8; 11];
+    let mut index = 0;
+    while index < LegacySlot::ALL.len() {
+        ccs[index] = LegacySlot::ALL[index].cc();
+        index += 1;
+    }
+    ccs
+}
+
 /// One binding: which input, and what it drives.
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub struct Binding {
@@ -453,85 +519,18 @@ impl Default for PerformanceMap {
     /// The factory pairing of a new session: the seven tone knobs, volume, tempo, pattern and swing on the controllers
     /// every earlier build listened to, acting on the focused machine.
     fn default() -> Self {
-        let pairs = [
-            (
-                20u8,
-                PerformanceTarget::Knob {
-                    device: DeviceScope::Focused,
-                    knob: Knob::Waveform,
-                },
-            ),
-            (
-                3,
-                PerformanceTarget::Knob {
-                    device: DeviceScope::Focused,
-                    knob: Knob::Tuning,
-                },
-            ),
-            (
-                74,
-                PerformanceTarget::Knob {
-                    device: DeviceScope::Focused,
-                    knob: Knob::Cutoff,
-                },
-            ),
-            (
-                71,
-                PerformanceTarget::Knob {
-                    device: DeviceScope::Focused,
-                    knob: Knob::Resonance,
-                },
-            ),
-            (
-                76,
-                PerformanceTarget::Knob {
-                    device: DeviceScope::Focused,
-                    knob: Knob::EnvMod,
-                },
-            ),
-            (
-                75,
-                PerformanceTarget::Knob {
-                    device: DeviceScope::Focused,
-                    knob: Knob::Decay,
-                },
-            ),
-            (
-                5,
-                PerformanceTarget::Knob {
-                    device: DeviceScope::Focused,
-                    knob: Knob::Accent,
-                },
-            ),
-            (
-                7,
-                PerformanceTarget::Volume {
-                    device: DeviceScope::Focused,
-                },
-            ),
-            (72, PerformanceTarget::Tempo),
-            (
-                21,
-                PerformanceTarget::Pattern {
-                    device: DeviceScope::Focused,
-                },
-            ),
-            (
-                73,
-                PerformanceTarget::Swing {
-                    device: DeviceScope::Focused,
-                },
-            ),
-        ];
         Self {
             template: None,
             port_match: None,
             note_focus: false,
-            bindings: pairs
+            bindings: LegacySlot::ALL
                 .into_iter()
-                .map(|(cc, target)| Binding {
-                    input: MidiInput::Cc { channel: None, cc },
-                    target,
+                .map(|slot| Binding {
+                    input: MidiInput::Cc {
+                        channel: None,
+                        cc: slot.cc(),
+                    },
+                    target: slot.target(DeviceScope::Focused),
                 })
                 .collect(),
         }
@@ -946,9 +945,19 @@ fn target_current(
                     .map(|cell| cell.get())
             }),
         PerformanceTarget::EffectKnob(index) => {
+            let index = usize::from(index).min(2);
             match resolve_effect(state, bus, state.effect_focus())? {
-                ResolvedEffect::Slot(slot) => Some(slot.knob(usize::from(index))),
-                ResolvedEffect::TrackEq(_) | ResolvedEffect::GlobalEq(_) => None,
+                ResolvedEffect::Slot(slot) => Some(slot.knob(index)),
+                ResolvedEffect::TrackEq(shared) => Some(match index {
+                    0 => shared.eq_low.get(),
+                    1 => shared.eq_mid.get(),
+                    _ => shared.eq_high.get(),
+                }),
+                ResolvedEffect::GlobalEq(global) => Some(match index {
+                    0 => global.eq_low.get(),
+                    1 => global.eq_mid.get(),
+                    _ => global.eq_high.get(),
+                }),
             }
         }
         PerformanceTarget::Tempo => bus
@@ -2069,10 +2078,6 @@ mod tests {
         saved.devices.clear();
         // Sanitize/upgrade are tested more fully in persist; here pin the map-level result.
         let migrated = crate::persist::migrate_v29_performance(&saved);
-        let mut targets: Vec<PerformanceTarget> =
-            migrated.bindings.iter().map(|b| b.target).collect();
-        targets.sort_by_key(|target| format!("{target:?}"));
-        targets.dedup();
         assert_eq!(
             migrated
                 .bindings

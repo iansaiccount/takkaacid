@@ -149,7 +149,13 @@ pub fn paint(
                     &label,
                     lit,
                 );
-                tips::hover(&response, tooltips, tips::Control::Learn);
+                let tip = match row {
+                    Row::NoteFocus => tips::Control::PerformanceNoteFocus,
+                    Row::Target(_) => tips::Control::PerformanceRow,
+                    Row::Template(_) => tips::Control::PerformanceTemplate,
+                    Row::Clear => tips::Control::PerformanceClear,
+                };
+                tips::hover(&response, tooltips, tip);
                 if response.clicked() {
                     action = Some(ask);
                 }

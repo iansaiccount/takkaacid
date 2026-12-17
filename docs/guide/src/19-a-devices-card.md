@@ -21,9 +21,9 @@ Everything on it is about that one device, and every row acts on it immediately:
 - **`MUTE OFF` / `MUTE ON`** — the same mute as the cell's `M`, said in full.
 - **`REMOVE`** — takes two clicks, like `CLEAR`. The second one is the answer.
 - **`DUPLICATE`** — a second machine of this one, carrying what the file keeps of it: the bank, the patch, the kit, the
-  colour, the routing, the shuffle and the controllers it has been taught. The copy lands last in the strip under a name the
-  rack makes distinct — `ACID 1 (2)`, then `ACID 1 (3)`, and `ACID 1 (2) (2)` for a copy of a copy — and the panel moves to it.
-  Four machines is the limit, and at four the card says so instead.
+  colour, the routing and the shuffle. The rack's performance map is shared, not copied. The copy lands last in the strip under
+  a name the rack makes distinct — `ACID 1 (2)`, then `ACID 1 (3)`, and `ACID 1 (2) (2)` for a copy of a copy — and the
+  panel moves to it. Four machines is the limit, and at four the card says so instead.
 
 **Out:** `CLOSE`, `Escape`, or a click outside the card.
 
