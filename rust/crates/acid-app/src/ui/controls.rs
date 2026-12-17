@@ -6,10 +6,9 @@ use crate::midi::performance::{PerformanceState, PerformanceTarget};
 
 use super::{PanelState, learn, theme, tips, transport};
 
-/// A click on a control that can be taught, while a learn is choosing.
-///
-/// Guarded on `Choosing` rather than on the click alone: outside a learn these are the player's controls, and a stray
-/// click on the tempo readout must not start a binding that then swallows the next controller they touch.
+/// A click on a control that can be taught, while the learn session is active (choosing or listening): clicking another
+/// learnable control switches the pending target. Guarded on the session rather than on the click alone: outside a learn
+/// these are the player's controls, and a stray click must not start a binding that then swallows the next controller.
 pub(super) fn learn_pick(
     ui: &mut egui::Ui,
     state: &mut PanelState,
@@ -18,7 +17,7 @@ pub(super) fn learn_pick(
     rect: egui::Rect,
     control: PerformanceTarget,
 ) {
-    if state.learn != learn::Step::Choosing {
+    if !learn::active(state.learn) {
         return;
     }
     let hit = ui.interact(rect, ui.scope_id().with(id), egui::Sense::click());

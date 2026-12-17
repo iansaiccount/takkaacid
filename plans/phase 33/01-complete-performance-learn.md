@@ -480,3 +480,15 @@ otherwise act).
   request cells, and `main` drains for device-resolved reverse/transpose/pattern/octave and drum edits
   through `kits::edit_device`. Added routing, learn-gate, overlap, selector, drum, effect-scope,
   per-device request/octave and unselected-device drain tests; all targeted tests green.
+- **Task 3 done (faces, explicit targets and selected-voice drums).** Added `PanelState::face_device` /
+  `face_device_number`; acid, sampler/PolySampler, FM and drum faces now teach explicit `Device(n)` targets
+  with highlights and picks, and strip/mixer controls teach the clicked/own device rather than `Focused`.
+  Sampler/FM LFO writes route through the per-field setters; mixer strip/band teach explicit `TrackFx`/
+  `TrackEq`/`GlobalFx`/`GlobalEq` scopes; top strip learns `FocusDevice(slot)` and `Mute{Device(n)}`,
+  transport/switch/tempo controls learn their targets; non-learnable face/mixer/roll/step edits are guarded
+  for the whole active session. Drum selected voice is the per-machine `SharedState::drum_voice` truth for
+  clicks, keyboard walk, `DrumVoice`, and panel view. Ruling: existing live tests that seeded
+  `PanelState::drum.selected` directly now seed the shared voice too; tests that expected old `Focused` learn
+  targets were updated to the explicit `Device(n)` model. Added `performance_complete_live.rs` covering sampler,
+  FM, drum, unselected channel-routed drum, mixer strip/band, top strip/switch/transport, guards while
+  listening and the new action rows; targeted tests green.

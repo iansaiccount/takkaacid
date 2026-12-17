@@ -83,7 +83,7 @@ fn learn_then_a_knob_then_a_controller_binds_it() {
         ..PanelState::default()
     };
     let target = PerformanceTarget::Knob {
-        device: DeviceScope::Focused,
+        device: DeviceScope::Device(1),
         knob: Knob::Cutoff,
     };
 
@@ -115,8 +115,11 @@ fn learn_then_a_knob_then_a_controller_binds_it() {
             channel: None,
             cc: 74
         }),
-        None,
-        "the factory controller is released"
+        Some(PerformanceTarget::Knob {
+            device: DeviceScope::Focused,
+            knob: Knob::Cutoff,
+        }),
+        "the explicit face binding leaves the factory Focused binding untouched"
     );
     assert!(panel.dirty, "a learned mapping is worth saving");
 }
@@ -131,7 +134,7 @@ fn the_volume_knob_can_be_taught_too() {
     click(&ctx, &mut panel, &shared, volume_centre());
 
     let target = PerformanceTarget::Volume {
-        device: DeviceScope::Focused,
+        device: DeviceScope::Device(1),
     };
     assert_eq!(panel.learn, Step::Listening(target));
     assert!(panel.performance.learning());
@@ -162,7 +165,7 @@ fn every_knob_in_the_row_can_be_taught_by_clicking_it() {
         click(&ctx, &mut panel, &shared, cell.center());
         assert_eq!(
             panel.learn,
-            Step::Listening(knob.learn_target(DeviceScope::Focused)),
+            Step::Listening(knob.learn_target(DeviceScope::Device(1))),
             "{knob:?} did not answer its own cell"
         );
     }
@@ -193,7 +196,7 @@ fn the_tempo_and_pattern_readouts_can_be_taught() {
     assert_eq!(
         panel.learn,
         Step::Listening(PerformanceTarget::Pattern {
-            device: DeviceScope::Focused
+            device: DeviceScope::Device(1)
         })
     );
 
@@ -233,7 +236,7 @@ fn clicking_the_shuffle_knob_while_choosing_asks_for_a_shuffle_fader() {
     assert_eq!(
         panel.learn,
         Step::Listening(PerformanceTarget::Swing {
-            device: DeviceScope::Focused
+            device: DeviceScope::Device(1)
         })
     );
     assert_eq!(shared.swing.get(), 0.0, "picking a knob does not turn it");
@@ -267,7 +270,7 @@ fn the_shuffle_knob_stays_on_the_panel_while_a_learn_is_choosing() {
     assert_eq!(
         panel.learn,
         Step::Listening(PerformanceTarget::Swing {
-            device: DeviceScope::Focused
+            device: DeviceScope::Device(1)
         }),
         "the shuffle knob is the target a click on it picks"
     );

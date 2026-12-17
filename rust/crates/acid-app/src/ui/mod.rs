@@ -667,6 +667,28 @@ impl PanelState {
             )
             .map_or(crate::device::DeviceKind::Acid, |cell| cell.kind)
     }
+
+    /// The stable number of the machine the face is showing: the strip cell's number, or the performance focus as a
+    /// fallback before the first mirror fill. Every face/mixer learn pick uses the explicit `Device(n)` scope this names,
+    /// so clicking strip 2 teaches strip 2 rather than whichever machine happened to be selected.
+    pub fn face_device_number(&self) -> usize {
+        self.strip
+            .cells
+            .get(
+                self.strip
+                    .selected
+                    .min(self.strip.cells.len().saturating_sub(1)),
+            )
+            .map_or_else(
+                || self.performance.focus_device(),
+                |cell| cell.number,
+            )
+    }
+
+    /// The explicit device scope a face control learns on.
+    pub fn face_device(&self) -> crate::midi::performance::DeviceScope {
+        crate::midi::performance::DeviceScope::Device(self.face_device_number())
+    }
 }
 
 /// What the panel remembers about one device while another is displayed.
@@ -870,6 +892,9 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
     // A drum face fills its seven slots from the selected voice's kit fields inside `drum_panel`, so this 303 read must not
     // run and overwrite them with the 303's atomics.
     face::read_knobs(state, shared, kind);
+    if kind == crate::device::DeviceKind::Drums {
+        state.drum.selected = shared.drum_voice();
+    }
     state.tempo = shared.tempo_bpm.get();
     state.position = shared.position.load(std::sync::atomic::Ordering::Relaxed);
     state.volume = shared.volume.get();
@@ -912,7 +937,7 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
     // listening for one of them, that one keeps its border so the player can see what the controller will bind.
     let performance = Arc::clone(&state.performance);
     let pattern_target = midi::performance::PerformanceTarget::Pattern {
-        device: midi::performance::DeviceScope::Focused,
+        device: state.face_device(),
     };
     if learn::highlight(state.learn, midi::performance::PerformanceTarget::Tempo) {
         panel::learn_highlight(ui.painter(), panel::tempo_display_rect(l.top), s, p);
@@ -1050,7 +1075,8 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
     let mut volume_ui = ui.new_child(egui::UiBuilder::new().max_rect(volume_rect));
     volume_ui.set_clip_rect(volume_rect);
     let volume_before = state.volume;
-    let choosing = state.learn == learn::Step::Choosing;
+    let learning = learn::active(state.learn);
+    let choosing = learning;
     let mut volume_scratch = state.volume;
     let volume_target = if choosing {
         &mut volume_scratch
@@ -1078,7 +1104,7 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
     // The knob's learn ring and its learn target go with the knob: a control the console does not draw cannot be picked, and a
     // highlight on a rect nothing is painted in is a ring around bare face.
     let volume_target = midi::performance::PerformanceTarget::Volume {
-        device: midi::performance::DeviceScope::Focused,
+        device: state.face_device(),
     };
     if !state.mixer && learn::highlight(state.learn, volume_target) {
         panel::learn_highlight(ui.painter(), volume_rect, s, p);
@@ -1099,6 +1125,7 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
         state.dirty = true;
     }
 
+    // A controller arrived while listening: bind it to the chosen control and stop listening.
     // A controller arrived while listening: bind it to the chosen control and stop listening.
     if let learn::Step::Listening(control) = state.learn
         && let Some(input) = learn::heard(&performance)
@@ -1128,6 +1155,7 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
             p,
         );
     }
+    let learning = learn::active(state.learn);
     {
         // COPY writes the same text `Ctrl+C` writes — the gesture and the key are one format, and `main` puts it on the OS
         // clipboard from the same function — so the two cannot drift.
@@ -1168,7 +1196,7 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
                 egui::StrokeKind::Inside,
             );
         }
-        if pressed {
+        if pressed && !learning {
             // This frame's own encoding, so a copy costs no second `String` of the same sixteen steps. The cache is already
             // correct, so a press leaves it alone.
             let text = state
@@ -1196,7 +1224,8 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
                 control: tips::Control::Paste,
             },
             p,
-        ) {
+        ) && !learning
+        {
             ui.ctx()
                 .send_viewport_cmd(egui::ViewportCommand::RequestPaste);
         }
@@ -1215,7 +1244,8 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
                 control: tips::Control::Save,
             },
             p,
-        ) {
+        ) && !learning
+        {
             state.save_requested = true;
         }
     }
@@ -1234,13 +1264,17 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
                 control: tips::Control::Banks,
             },
             p,
-        ) {
+        ) && !learning
+        {
             open_banks(state);
         }
     }
     {
         let step_cell = switches::cell(kind, l.switches, switches::Switch::Step);
         // STEP mode: a note typed on a keyboard writes the selected step, then walks to the next one.
+        if learn::highlight(state.learn, midi::performance::PerformanceTarget::StepMode) {
+            panel::learn_highlight(ui.painter(), step_cell, s, p);
+        }
         if switch_key(
             ui,
             state,
@@ -1253,12 +1287,22 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
             },
             p,
         ) {
-            state.step_mode = !state.step_mode;
+            if learning {
+                state.learn = learn::choose(
+                    midi::performance::PerformanceTarget::StepMode,
+                    &performance,
+                );
+            } else {
+                state.step_mode = !state.step_mode;
+            }
         }
     }
     if kind.has_roll() {
         let roll_cell = switches::cell(kind, l.switches, switches::Switch::Roll);
         // ROLL is a face like MIX: it swaps the five middle bands for the roll, and the same key brings the control face back.
+        if learn::highlight(state.learn, midi::performance::PerformanceTarget::RollFace) {
+            panel::learn_highlight(ui.painter(), roll_cell, s, p);
+        }
         if switch_key(
             ui,
             state,
@@ -1271,17 +1315,28 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
             },
             p,
         ) {
-            let opening = !state.roll;
-            state.roll = opening;
-            if opening {
-                state.mixer = false;
+            if learning {
+                state.learn = learn::choose(
+                    midi::performance::PerformanceTarget::RollFace,
+                    &performance,
+                );
+            } else {
+                let opening = !state.roll;
+                state.roll = opening;
+                if opening {
+                    state.mixer = false;
+                }
+                state.end_roll_session();
             }
-            state.end_roll_session();
         }
     }
     {
         let mix_cell = switches::cell(kind, l.switches, switches::Switch::Mix);
         // The mixer is a face, not a card: MIX swaps the three middle bands for the console and leaves everything above and
+        // below it where it is. Lit while it is up, so the way back is the key that opened it.
+        if learn::highlight(state.learn, midi::performance::PerformanceTarget::MixFace) {
+            panel::learn_highlight(ui.painter(), mix_cell, s, p);
+        }
         // below it where it is. Lit while it is up, so the way back is the key that opened it.
         if switch_key(
             ui,
@@ -1295,17 +1350,24 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
             },
             p,
         ) {
-            let opening = !state.mixer;
-            state.mixer = opening;
-            if opening {
-                state.roll = false;
-                state.end_roll_session();
+            if learning {
+                state.learn = learn::choose(
+                    midi::performance::PerformanceTarget::MixFace,
+                    &performance,
+                );
+            } else {
+                let opening = !state.mixer;
+                state.mixer = opening;
+                if opening {
+                    state.roll = false;
+                    state.end_roll_session();
+                }
             }
         }
     }
     // The transport row: the seven keys under the switches, drawn after everything above them, so a later widget wins a
     // hit-test tie and the panel behaves in the order it always has.
-    row_transport::draw(state, shared, ui, &l, p);
+    row_transport::draw(state, shared, ui, &l, s, p);
 
     // The help dot and the settings gear, side by side at the end of the wordmark: two round buttons that need no
     // explanation of their own. Neither is clipped: the top strip's clip belongs to the name and the notice, not to them.
@@ -1536,6 +1598,7 @@ fn play_computer_keys(shared: &SharedState, ui: &egui::Ui, state: &mut PanelStat
     use std::sync::atomic::Ordering;
     let octave = shared.octave.load(Ordering::Relaxed);
     let kind = state.showing_kind();
+    let learning = learn::active(state.learn);
     let step_editing = match kind {
         crate::device::DeviceKind::PolySampler | crate::device::DeviceKind::Fm => state.roll,
         crate::device::DeviceKind::Acid | crate::device::DeviceKind::Sampler => true,
@@ -1552,15 +1615,19 @@ fn play_computer_keys(shared: &SharedState, ui: &egui::Ui, state: &mut PanelStat
                 keys::KeyAction::Press { key, shift } => {
                     // A card over the face is modal, the same rule the step editor's arrows and `Enter` keep: behind a card a
                     // note key is an audition, not a step write. The key is still remembered (`fresh`) so it walks nothing.
-                    let editing =
-                        (state.step_mode || shift) && !state.a_card_is_up() && step_editing;
+                    let editing = (state.step_mode || shift)
+                        && !state.a_card_is_up()
+                        && step_editing
+                        && !learning;
                     // Only a key that *writes a step* is remembered. Every other key (arrows, Z/X, anything else) must be
                     // left alone: its press is replied to elsewhere, and its release would otherwise walk the border —
                     // pressing left walked back one step and the release immediately walked forward again.
                     let writes = keys::pitch_for(key).is_some() || key == eframe::egui::Key::Backspace;
                     // A key already down is a repeat, whatever egui calls it: it writes nothing and walks nothing.
                     let fresh = writes && keys::first_press(&mut state.placed, key);
-                    if let Some(pitch) = keys::pitch_for(key) {
+                    if let Some(pitch) = keys::pitch_for(key)
+                        && !learning
+                    {
                         if editing {
                             if fresh {
                                 // The octave is the keyboard's, and `transpose` canonicalises it into the panel's
@@ -1604,7 +1671,7 @@ fn play_computer_keys(shared: &SharedState, ui: &egui::Ui, state: &mut PanelStat
                     }
                     // Backspace empties the selected step to a rest while editing: the keyboard's counterpart to
                     // clicking a step with the modifier that clears it. Plain Backspace is not ours.
-                    if editing && key == eframe::egui::Key::Backspace && fresh {
+                    if editing && !learning && key == eframe::egui::Key::Backspace && fresh {
                         match kind {
                             crate::device::DeviceKind::PolySampler
                             | crate::device::DeviceKind::Fm => {

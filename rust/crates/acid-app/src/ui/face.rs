@@ -60,6 +60,10 @@ pub fn step_row(
     p: &super::theme::Palette,
     kind: DeviceKind,
 ) {
+    let learning = super::learn::active(state.learn);
+    if learning {
+        state.drag = None;
+    }
     match kind {
         // A sampler plays the same `Pattern` a 303 does, so its editor is this row — the same keys, the same border, the
         // same clipboard and the same grid. Task 7 draws its own face above it; nothing about the row changes.
@@ -105,7 +109,8 @@ pub fn step_row(
                     ctrl,
                     response.double_clicked(),
                 );
-                if let Some(gesture) = gesture
+                if !learning
+                    && let Some(gesture) = gesture
                     && gesture != edit::StepGesture::Select
                 {
                     let edited =
@@ -126,7 +131,7 @@ pub fn step_row(
                 // note instead of walking further away. Dragging a rest brings it in at the dragged pitch: with
                 // ctrl+click being the only other way to make a note, this is how a fresh note gets its pitch from the
                 // mouse.
-                if response.dragged() {
+                if response.dragged() && !learning {
                     let mut drag = match state.drag {
                         Some(drag) if drag.index == i => drag,
                         _ => edit::StepDrag {

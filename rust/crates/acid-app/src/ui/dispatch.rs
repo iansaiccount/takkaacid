@@ -188,6 +188,11 @@ pub fn handle(
         // The sampler's face has the 303's step editor, so it answers the same keys through the same dispatch: one editor,
         // not a second one that would drift. The drum machine's grid is the fourth kind's and belongs to it alone.
         DeviceKind::Acid | DeviceKind::Sampler => {
+            if learn::active(panel.learn)
+                && selection::edit_key(press.key, press.shift).is_some()
+            {
+                return Handled::Refused;
+            }
             match selection::dispatch(press.key, press.shift, panel, shared) {
                 selection::Press::Applied => {
                     // An edit makes a pending CLEAR stale: it was armed against a pattern that no longer exists.
@@ -200,7 +205,7 @@ pub fn handle(
         }
         DeviceKind::PolySampler | DeviceKind::Fm => {
             if panel.roll && press.ctrl && matches!(press.key, Key::Z) {
-                if panel.a_card_is_up() {
+                if panel.a_card_is_up() || learn::active(panel.learn) {
                     return Handled::Refused;
                 }
                 if super::roll::undo(panel, shared) {
@@ -211,7 +216,7 @@ pub fn handle(
             if panel.roll
                 && let Some(action) = super::roll::edit_key(press.key, press.shift)
             {
-                if panel.a_card_is_up() {
+                if panel.a_card_is_up() || learn::active(panel.learn) {
                     return Handled::Refused;
                 }
                 super::roll::apply_key(action, panel, shared);
@@ -220,6 +225,9 @@ pub fn handle(
         }
         DeviceKind::Drums => {
             if let Some(face) = drum_panel::face_key(press.key, press.shift) {
+                if learn::active(panel.learn) {
+                    return Handled::Refused;
+                }
                 // A card is modal for everything that moves a selection or writes a step; a hit is a sound, and the 303's
                 // letters already audition through one. `HIT`'s button is unreachable behind a card; its key is not.
                 if panel.a_card_is_up() && !matches!(face, drum_panel::FaceKey::Hit) {
@@ -230,10 +238,11 @@ pub fn handle(
                         // `move_selection` clamps at both ends, so `up` on the first row stays on it rather than wrapping to
                         // the last — the same rule the 303's step border keeps.
                         let walked = selection::move_selection(
-                            panel.drum.selected.index(),
+                            shared.drum_voice().index(),
                             delta,
                             Drum::ALL.len(),
                         );
+                        shared.set_drum_voice(Drum::ALL[walked]);
                         panel.drum.selected = Drum::ALL[walked];
                         return Handled::Selection;
                     }
@@ -247,12 +256,12 @@ pub fn handle(
                     }
                     drum_panel::FaceKey::Write { accented } => {
                         let step = panel.selected;
-                        let drum = panel.drum.selected;
+                        let drum = shared.drum_voice();
                         drum_panel::strike_step(panel, shared, step, drum, accented);
                         return Handled::Selection;
                     }
                     drum_panel::FaceKey::Hit => {
-                        shared.request_audition(panel.drum.selected);
+                        shared.request_audition(shared.drum_voice());
                         return Handled::Hit;
                     }
                     drum_panel::FaceKey::Filter(kind) => {

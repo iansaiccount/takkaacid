@@ -7,7 +7,8 @@ use acid_core::pattern::Grid;
 use crate::state::SharedState;
 
 use super::controls::{Key, switch_key};
-use super::{PanelState, layout, learn, theme, tips, transport};
+use super::{PanelState, layout, learn, panel, theme, tips, transport};
+use crate::midi;
 
 /// Draw the transport row into its cells.
 pub(super) fn draw(
@@ -15,6 +16,7 @@ pub(super) fn draw(
     shared: &SharedState,
     ui: &mut egui::Ui,
     l: &layout::PanelLayout,
+    s: f32,
     p: &theme::Palette,
 ) {
     // Every key here is a *request*: the rack owns the transport and fans it out to every device, so a row that wrote the
@@ -28,9 +30,16 @@ pub(super) fn draw(
     let grid_cell = transport::cell(l.transport, transport::Cell::Grid);
     let grid_well = transport::cell(l.transport, transport::Cell::GridWell);
     let learn_cell = transport::cell(l.transport, transport::Cell::Learn);
+    let device = state.face_device();
+    let learning = learn::active(state.learn);
+    let performance = std::sync::Arc::clone(&state.performance);
     // REVERSE is the displayed device's direction, read from its own state and asked for as a request: the engine takes
     // it at the bar line, so the key may be lit for a bar before the line turns.
     let reversed = shared.is_reversed();
+    let reverse_target = midi::performance::PerformanceTarget::Reverse { device };
+    if learn::highlight(state.learn, reverse_target) {
+        panel::learn_highlight(ui.painter(), reverse_cell, s, p);
+    }
     if switch_key(
         ui,
         state,
@@ -43,12 +52,20 @@ pub(super) fn draw(
         },
         p,
     ) {
-        // Not `dirty`: the direction lives in `SharedState` and no save file has a field for it. The transpose keys
-        // beside it do not dirty for the same reason, and one of them dirtying is a file written for nothing.
-        state.transport_request = Some(transport::Request::Reverse(!reversed));
+        if learning {
+            state.learn = learn::choose(reverse_target, &performance);
+        } else {
+            // Not `dirty`: the direction lives in `SharedState` and no save file has a field for it. The transpose keys
+            // beside it do not dirty for the same reason, and one of them dirtying is a file written for nothing.
+            state.transport_request = Some(transport::Request::Reverse(!reversed));
+        }
     }
     // The transpose pair: this device, a semitone at a time, as performance and never as the patch. The readout and both keys'
     // litness read `shared`, the device on the panel, so the row shows exactly the cell the keys write.
+    let transpose_down_target = midi::performance::PerformanceTarget::TransposeDown { device };
+    if learn::highlight(state.learn, transpose_down_target) {
+        panel::learn_highlight(ui.painter(), transpose_down, s, p);
+    }
     if switch_key(
         ui,
         state,
@@ -61,7 +78,33 @@ pub(super) fn draw(
         },
         p,
     ) {
-        state.transport_request = Some(transport::Request::Transpose(-1));
+        if learning {
+            state.learn = learn::choose(transpose_down_target, &performance);
+        } else {
+            state.transport_request = Some(transport::Request::Transpose(-1));
+        }
+    }
+    let transpose_up_target = midi::performance::PerformanceTarget::TransposeUp { device };
+    if learn::highlight(state.learn, transpose_up_target) {
+        panel::learn_highlight(ui.painter(), transpose_up, s, p);
+    }
+    if switch_key(
+        ui,
+        state,
+        Key {
+            id: "transpose-up",
+            rect: transpose_up,
+            label: "TRANS +",
+            lit: shared.transpose() > 0,
+            control: tips::Control::TransposeUp,
+        },
+        p,
+    ) {
+        if learning {
+            state.learn = learn::choose(transpose_up_target, &performance);
+        } else {
+            state.transport_request = Some(transport::Request::Transpose(1));
+        }
     }
     if switch_key(
         ui,
@@ -121,7 +164,8 @@ pub(super) fn draw(
             control: tips::Control::Grid,
         },
         p,
-    ) {
+    ) && !learning
+    {
         // What the press costs is counted on the pattern that is going, before it goes: the shorter bar rests the steps
         // it cannot hold, and the status line says how many of them had sound.
         let before = shared.pattern();

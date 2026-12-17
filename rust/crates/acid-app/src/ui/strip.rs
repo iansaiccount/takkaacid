@@ -6,7 +6,7 @@
 
 use eframe::egui::{self, Align2, Pos2, Rect, Sense};
 
-use super::{PanelState, layout, text, theme, tips, transport};
+use super::{PanelState, layout, learn, panel, text, theme, tips, transport};
 use crate::device::{DeviceKind, Request};
 
 /// One device, as the strip shows it.
@@ -138,12 +138,24 @@ pub fn paint(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, s: f32, p: &
     }
 
     let font = theme::legend(11.0 * s);
+    let learning = learn::active(state.learn);
+    let performance = std::sync::Arc::clone(&state.performance);
     let cells = layout::strip_cells(area, state.strip.cells.len());
     for (index, cell_rect) in cells.iter().copied().enumerate() {
         let Some(cell) = state.strip.cells.get(index).cloned() else {
             continue;
         };
         let selected = index == state.strip.selected;
+        let focus_target = crate::midi::performance::PerformanceTarget::FocusDevice(index);
+        let mute_target = crate::midi::performance::PerformanceTarget::Mute {
+            device: crate::midi::performance::DeviceScope::Device(cell.number),
+        };
+        if learn::highlight(state.learn, focus_target) {
+            panel::learn_highlight(ui.painter(), cell_rect, s, p);
+        }
+        if learn::highlight(state.learn, mute_target) {
+            panel::learn_highlight(ui.painter(), mute_rect(cell_rect), s, p);
+        }
         // This cell's own palette: a cell wears its device's colours, so an amber machine is amber in the strip even while
         // the panel below shows a black one. The shelf above is the face's, because it is part of the face.
         let p = theme::palette(cell.scheme);
@@ -237,7 +249,7 @@ pub fn paint(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, s: f32, p: &
                 .unwrap_or(cell_rect.center());
             // A card is modal by design: its shield wins the click, and a drag has to be refused here or it would reach the
             // rack behind a card — and the card is keyed by an index that a reorder changes under it.
-            if !state.a_card_is_up() && !on_a_key(cell_rect, selected, press) {
+            if !learning && !state.a_card_is_up() && !on_a_key(cell_rect, selected, press) {
                 let at = ui
                     .input(|input| input.pointer.interact_pos())
                     .unwrap_or(press);
@@ -264,7 +276,11 @@ pub fn paint(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, s: f32, p: &
             }
         }
         if response.clicked() || named.clicked() {
-            state.device_request = Some(Request::Select(index));
+            if learning {
+                state.learn = learn::choose(focus_target, &performance);
+            } else {
+                state.device_request = Some(Request::Select(index));
+            }
         }
 
         let mute = transport::transport_button(
@@ -278,9 +294,13 @@ pub fn paint(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, s: f32, p: &
         );
         tips::hover(&mute, state.help(), tips::Control::DeviceMute);
         if mute.clicked() {
-            // The index it was drawn for, not the selected one: muting the device on the panel when another was clicked
-            // is the bug this carries the index to avoid.
-            state.device_request = Some(Request::SetMute(index, !cell.muted));
+            if learning {
+                state.learn = learn::choose(mute_target, &performance);
+            } else {
+                // The index it was drawn for, not the selected one: muting the device on the panel when another was clicked
+                // is the bug this carries the index to avoid.
+                state.device_request = Some(Request::SetMute(index, !cell.muted));
+            }
         }
         if selected {
             // The caret is drawn and registered after the cell's own hit area, so a click on the pixels they share is the
@@ -299,7 +319,7 @@ pub fn paint(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, s: f32, p: &
                 Sense::click(),
             );
             tips::hover(&response, state.help(), tips::Control::DeviceCaret);
-            if response.clicked() {
+            if response.clicked() && !learning {
                 state.device_request = Some(Request::Open(index));
             }
         }
@@ -366,7 +386,7 @@ fn paint_add(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, s: f32, p: &
     }
     let response = ui.interact(add, ui.scope_id().with("device-add"), Sense::click());
     tips::hover(&response, state.help(), tips::Control::DeviceAdd);
-    if response.clicked() {
+    if response.clicked() && !learn::active(state.learn) {
         // The picker offers every kind there is; `+` only opens it. It opens even at the cap — a dead key would say
         // nothing at all, and the picker's greyed rows are what say the rack is full.
         state.device_request = Some(Request::OpenPicker);

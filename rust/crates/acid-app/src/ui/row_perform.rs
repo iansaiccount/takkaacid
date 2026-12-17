@@ -26,6 +26,9 @@ pub(super) fn draw(
     // One rect per control, asked for by name: the catalogue owns the order and the count, so a control added to a cluster
     // widens that cluster instead of renumbering what a test clicks.
     let area = l.perform.area;
+    let device = state.face_device();
+    let learning = learn::active(state.learn);
+    let performance = Arc::clone(&state.performance);
     let octave_down = perform::cell(area, perform::Perform::OctaveDown);
     let octave_readout = perform::cell(area, perform::Perform::OctaveReadout);
     let octave_up = perform::cell(area, perform::Perform::OctaveUp);
@@ -68,6 +71,14 @@ pub(super) fn draw(
         ),
         (octave_up, "octave-up", "OCT +", 1, tips::Control::OctaveUp),
     ] {
+        let target = if octaves < 0 {
+            midi::performance::PerformanceTarget::OctaveDown { device }
+        } else {
+            midi::performance::PerformanceTarget::OctaveUp { device }
+        };
+        if learn::highlight(state.learn, target) {
+            panel::learn_highlight(ui.painter(), rect, s, p);
+        }
         if switch_key(
             ui,
             state,
@@ -80,13 +91,17 @@ pub(super) fn draw(
             },
             p,
         ) {
-            let moved = state.pattern.transposed(12 * octaves);
-            state.pattern = Arc::new(moved);
-            shared.set_pattern(Arc::clone(&state.pattern));
-            state.dirty = true;
-            // An octave move changes the pattern, so an armed CLEAR is stale: the second click would empty the line the
-            // player has just transposed rather than the one they armed it against.
-            super::clear::disarm(state);
+            if learning {
+                state.learn = learn::choose(target, &performance);
+            } else {
+                let moved = state.pattern.transposed(12 * octaves);
+                state.pattern = Arc::new(moved);
+                shared.set_pattern(Arc::clone(&state.pattern));
+                state.dirty = true;
+                // An octave move changes the pattern, so an armed CLEAR is stale: the second click would empty the line the
+                // player has just transposed rather than the one they armed it against.
+                super::clear::disarm(state);
+            }
         }
     }
 
@@ -105,14 +120,16 @@ pub(super) fn draw(
             control: tips::Control::Clear,
         },
         p,
-    ) {
+    ) && !learning
+    {
         match super::clear::click(state.clear_armed_at, now) {
             super::clear::Click::Armed => state.clear_armed_at = Some(now),
             super::clear::Click::Cleared => {
                 super::clear::disarm(state);
                 // CLEAR empties the bar without leaving it: a key a player meets in the first minute must not
                 // silently turn thirty-two keys into sixteen.
-                let empty = Arc::new(acid_core::pattern::Pattern::empty_in(shared.pattern().grid));
+                let empty =
+                    Arc::new(acid_core::pattern::Pattern::empty_in(shared.pattern().grid));
                 shared.set_pattern(Arc::clone(&empty));
                 state.pattern = empty;
                 state.dirty = true;
@@ -125,7 +142,7 @@ pub(super) fn draw(
     //
     // While a learn is choosing, the face stays on the panel — a control that disappears when the player is asked to
     // click it cannot be clicked — and the hand turns a scratch value instead, exactly as the tone knobs do.
-    let choosing = state.learn == learn::Step::Choosing;
+    let choosing = learning;
     let before_swing = shared.swing.get();
     let mut swing = before_swing;
     let mut scratch = before_swing;
@@ -136,14 +153,11 @@ pub(super) fn draw(
     tips::hover_value(&response, state.help(), tips::Control::Shuffle, || {
         format!("{:.0}%", swing.clamp(0.0, 1.0) * 100.0)
     });
-    let swing_target = midi::performance::PerformanceTarget::Swing {
-        device: midi::performance::DeviceScope::Focused,
-    };
+    let swing_target = midi::performance::PerformanceTarget::Swing { device };
     if learn::highlight(state.learn, swing_target) {
         panel::learn_highlight(ui.painter(), shuffle_cell, s, p);
     }
     if choosing {
-        let performance = state.performance.clone();
         learn_pick(
             ui,
             state,
@@ -165,9 +179,11 @@ pub(super) fn draw(
     tips::hover_value(&response, state.help(), tips::Control::Density, || {
         format!("{:.0}%", density.clamp(0.0, 1.0) * 100.0)
     });
-    state.density = density.clamp(0.0, 1.0);
-    if state.density != before_density {
-        state.dirty = true;
+    if !learning {
+        state.density = density.clamp(0.0, 1.0);
+        if state.density != before_density {
+            state.dirty = true;
+        }
     }
 
     // SCALE snaps on release, never mid-drag: a frame-by-frame snap pulls the position back onto the detent it
@@ -184,18 +200,20 @@ pub(super) fn draw(
     tips::hover_value(&response, state.help(), tips::Control::Scale, || {
         scale::scale_from_position(position).name().to_string()
     });
-    state.scale_knob = position.clamp(0.0, 1.0);
-    if !response.dragged() {
-        // The knob lands on a scale's detent; read the scale back off the snapped position so the two cannot drift.
-        state.scale_knob = snap_to_detent(
-            state.scale_knob,
-            scale::scale_from_position,
-            scale::scale_position,
-        );
-        let snapped = scale::scale_from_position(state.scale_knob);
-        if snapped != state.scale {
-            state.scale = snapped;
-            state.dirty = true;
+    if !learning {
+        state.scale_knob = position.clamp(0.0, 1.0);
+        if !response.dragged() {
+            // The knob lands on a scale's detent; read the scale back off the snapped position so the two cannot drift.
+            state.scale_knob = snap_to_detent(
+                state.scale_knob,
+                scale::scale_from_position,
+                scale::scale_position,
+            );
+            let snapped = scale::scale_from_position(state.scale_knob);
+            if snapped != state.scale {
+                state.scale = snapped;
+                state.dirty = true;
+            }
         }
     }
 
@@ -210,7 +228,8 @@ pub(super) fn draw(
             control: tips::Control::Randomise,
         },
         p,
-    ) {
+    ) && !learning
+    {
         // Seeded from the clock: a randomiser that repeats is a bug, and the seed is there for the tests.
         let seed = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)

@@ -83,10 +83,11 @@ fn every_teachable_control_wears_the_pick_colour_while_choosing() {
     assert_eq!(panel.learn, acid_app::ui::learn::Step::Choosing);
 
     let output = run(&mut panel, &shared, vec![vec![]]);
-    // Seven tone knobs, VOLUME, the BPM readout, the PATTERN readout, SHUFFLE and the four wired tape keys.
+    // Seven tone knobs, VOLUME, the two readouts, the four wired tape keys, SHUFFLE, both octave keys, REVERSE,
+    // TRANS -/+, STEP and MIX.
     assert_eq!(
         learn_strokes(&output),
-        15,
+        24,
         "expected every teachable control to be outlined"
     );
 }

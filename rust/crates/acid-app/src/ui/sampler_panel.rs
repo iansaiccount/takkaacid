@@ -15,7 +15,7 @@
 use eframe::egui::{Rect, Ui};
 
 use acid_core::lfo::{
-    Dest, RETRIGGER_OFF, Setting, Shape, retrigger_from_position, retrigger_position,
+    Dest, RETRIGGER_OFF, Shape, retrigger_from_position, retrigger_position,
 };
 use acid_core::sampler::{LFOS, Loop, Region};
 
@@ -24,7 +24,9 @@ use crate::patch_library;
 use crate::sampler_patches;
 use crate::state::{AudioStatus, SharedState};
 
-use super::{PanelState, knob, layout, row_perform, stepper, text, theme, tips, transport};
+use super::{
+    PanelState, knob, layout, learn, panel, row_perform, stepper, text, theme, tips, transport,
+};
 
 use super::randomise::Rng;
 
@@ -736,6 +738,9 @@ pub(super) fn draw(
     s: f32,
     p: &theme::Palette,
 ) {
+    let performance = std::sync::Arc::clone(&state.performance);
+    let device = state.face_device();
+    let learning = learn::active(state.learn);
     // The knob band: six dials, then `ZONE`. Its cell count is the catalogue's, and the seventh is `ZONE`'s because the band
     // has exactly seven and this machine has exactly seven knobs.
     for (slot, knob_of) in dials().enumerate() {
@@ -748,11 +753,18 @@ pub(super) fn draw(
         let diameter = tone.diameter;
         let mut cell_ui = ui.new_child(egui::UiBuilder::new().max_rect(tone.rect));
         cell_ui.set_clip_rect(cell);
+        let target = knob_of.learn_target(device);
+        let mut scratch = before;
+        let value = if learning {
+            &mut scratch
+        } else {
+            &mut state.knobs[slot_index]
+        };
         let response = knob::knob(
             &mut cell_ui,
             egui::Id::unique(("sampler-knob", slot_index)),
             knob_of.label(shared),
-            &mut state.knobs[slot_index],
+            value,
             diameter,
             p,
         );
@@ -762,6 +774,20 @@ pub(super) fn draw(
             tips::Control::for_knob(knob_of),
             || knob_of.value_text(knob_of.read(shared)),
         );
+        if learn::highlight(state.learn, target) {
+            panel::learn_highlight(ui.painter(), cell, s, p);
+        }
+        if learning {
+            super::controls::learn_pick(
+                ui,
+                state,
+                &performance,
+                &format!("learn-sampler-knob-{slot_index}"),
+                cell,
+                target,
+            );
+            continue;
+        }
         knob_of.publish(shared, state.knobs[slot_index]);
         if state.knobs[slot_index] != before {
             state.dirty = true;
@@ -776,13 +802,20 @@ pub(super) fn draw(
     let heading = heading_cell(area);
     draw_heading(state, shared, ui, heading, s, p);
 
-    let mut chosen: Option<(usize, Setting)> = None;
     for lfo in 0..LFOS {
-        let mut setting = shared.lfo(lfo);
+        let setting = shared.lfo(lfo);
         for which in LfoControl::ALL {
             let cell = lfo_cell(area, lfo, which);
             // The discriminant is the stable id suffix: a visual reorder must not rename the control's egui id.
             let id = format!("sampler-lfo-{lfo}-{}", which as usize);
+            let target = crate::midi::performance::PerformanceTarget::Lfo {
+                device,
+                lfo: lfo as u8,
+                control: which,
+            };
+            if learn::highlight(state.learn, target) {
+                panel::learn_highlight(ui.painter(), cell, s, p);
+            }
             if which.is_dial() {
                 match which {
                     LfoControl::Rate => {
@@ -792,9 +825,21 @@ pub(super) fn draw(
                         tips::hover_value(&response, state.help(), which.tip(), || {
                             format!("{:.0}%", value.clamp(0.0, 1.0) * 100.0)
                         });
-                        setting.rate = value.clamp(0.0, 1.0);
-                        if setting.rate != before {
-                            chosen = Some((lfo, setting));
+                        if learning {
+                            super::controls::learn_pick(
+                                ui,
+                                state,
+                                &performance,
+                                &format!("learn-sampler-lfo-{lfo}-{}", which.index()),
+                                cell,
+                                target,
+                            );
+                        } else {
+                            let next = value.clamp(0.0, 1.0);
+                            if (next - before).abs() > 1e-6 {
+                                shared.set_lfo_rate(lfo, next);
+                                state.dirty = true;
+                            }
                         }
                     }
                     LfoControl::Depth => {
@@ -804,17 +849,30 @@ pub(super) fn draw(
                         tips::hover_value(&response, state.help(), which.tip(), || {
                             format!("{:.0}%", value.clamp(0.0, 1.0) * 100.0)
                         });
-                        setting.depth = value.clamp(0.0, 1.0);
-                        if setting.depth != before {
-                            chosen = Some((lfo, setting));
+                        if learning {
+                            super::controls::learn_pick(
+                                ui,
+                                state,
+                                &performance,
+                                &format!("learn-sampler-lfo-{lfo}-{}", which.index()),
+                                cell,
+                                target,
+                            );
+                        } else {
+                            let next = value.clamp(0.0, 1.0);
+                            if (next - before).abs() > 1e-6 {
+                                shared.set_lfo_depth(lfo, next);
+                                state.dirty = true;
+                            }
                         }
                     }
                     LfoControl::Retrig => {
                         let current = retrigger_position(setting.retrigger);
-                        if state.lfo_retrig_dragging != Some(lfo) {
-                            state.lfo_retrig_knob[lfo] = current;
-                        }
-                        let mut position = state.lfo_retrig_knob[lfo];
+                        let mut position = if state.lfo_retrig_dragging != Some(lfo) || learning {
+                            current
+                        } else {
+                            state.lfo_retrig_knob[lfo]
+                        };
                         let shown = retrigger_from_position(position);
                         let caption = if shown == RETRIGGER_OFF {
                             "RETRIG OFF".to_string()
@@ -829,42 +887,53 @@ pub(super) fn draw(
                                 format!("{shown} steps")
                             }
                         });
-                        state.lfo_retrig_knob[lfo] = position;
-                        if response.dragged() {
-                            state.lfo_retrig_dragging = Some(lfo);
-                            let next = retrigger_from_position(position);
-                            if next != setting.retrigger {
-                                setting.retrigger = next;
-                                chosen = Some((lfo, setting));
-                            }
-                        } else if state.lfo_retrig_dragging == Some(lfo) {
-                            state.lfo_retrig_dragging = None;
-                            let snapped = snap_to_detent(
-                                position,
-                                retrigger_from_position,
-                                retrigger_position,
+                        if learning {
+                            super::controls::learn_pick(
+                                ui,
+                                state,
+                                &performance,
+                                &format!("learn-sampler-lfo-{lfo}-{}", which.index()),
+                                cell,
+                                target,
                             );
-                            let next = retrigger_from_position(snapped);
-                            state.lfo_retrig_knob[lfo] = snapped;
-                            if next != setting.retrigger {
-                                setting.retrigger = next;
-                                chosen = Some((lfo, setting));
-                            }
-                        } else if (position - current).abs() > 1e-6 {
-                            // The wheel or double-click moved the dial without a drag: snap to its detent.
-                            let snapped = snap_to_detent(
-                                position,
-                                retrigger_from_position,
-                                retrigger_position,
-                            );
-                            let next = retrigger_from_position(snapped);
-                            state.lfo_retrig_knob[lfo] = snapped;
-                            if next != setting.retrigger {
-                                setting.retrigger = next;
-                                chosen = Some((lfo, setting));
-                            }
                         } else {
-                            state.lfo_retrig_knob[lfo] = current;
+                            state.lfo_retrig_knob[lfo] = position;
+                            if response.dragged() {
+                                state.lfo_retrig_dragging = Some(lfo);
+                                let next = retrigger_from_position(position);
+                                if next != setting.retrigger {
+                                    shared.set_lfo_retrigger(lfo, next);
+                                    state.dirty = true;
+                                }
+                            } else if state.lfo_retrig_dragging == Some(lfo) {
+                                state.lfo_retrig_dragging = None;
+                                let snapped = snap_to_detent(
+                                    position,
+                                    retrigger_from_position,
+                                    retrigger_position,
+                                );
+                                let next = retrigger_from_position(snapped);
+                                state.lfo_retrig_knob[lfo] = snapped;
+                                if next != setting.retrigger {
+                                    shared.set_lfo_retrigger(lfo, next);
+                                    state.dirty = true;
+                                }
+                            } else if (position - current).abs() > 1e-6 {
+                                // The wheel or double-click moved the dial without a drag: snap to its detent.
+                                let snapped = snap_to_detent(
+                                    position,
+                                    retrigger_from_position,
+                                    retrigger_position,
+                                );
+                                let next = retrigger_from_position(snapped);
+                                state.lfo_retrig_knob[lfo] = snapped;
+                                if next != setting.retrigger {
+                                    shared.set_lfo_retrigger(lfo, next);
+                                    state.dirty = true;
+                                }
+                            } else {
+                                state.lfo_retrig_knob[lfo] = current;
+                            }
                         }
                     }
                     LfoControl::Dest | LfoControl::Shape => continue,
@@ -883,27 +952,29 @@ pub(super) fn draw(
                 ),
                 LfoControl::Rate | LfoControl::Depth | LfoControl::Retrig => continue,
             };
-            if transport::transport_button_fitted(ui, &id, cell, caption, lit, p, None).clicked() {
-                match which {
-                    LfoControl::Dest => {
-                        setting.dest = Dest::next_on(lfo, setting.dest);
-                        chosen = Some((lfo, setting));
+            let response = transport::transport_button_fitted(ui, &id, cell, caption, lit, p, None);
+            if response.clicked() {
+                if learning {
+                    state.learn = learn::choose(target, &performance);
+                } else {
+                    match which {
+                        LfoControl::Dest => {
+                            shared.set_lfo_dest(lfo, Dest::next_on(lfo, setting.dest));
+                            state.dirty = true;
+                        }
+                        LfoControl::Shape => {
+                            shared.set_lfo_shape(
+                                lfo,
+                                next(&Shape::ALL, setting.shape.index()),
+                            );
+                            state.dirty = true;
+                        }
+                        LfoControl::Rate | LfoControl::Depth | LfoControl::Retrig => {}
                     }
-                    LfoControl::Shape => {
-                        setting.shape = next(&Shape::ALL, setting.shape.index());
-                        chosen = Some((lfo, setting));
-                    }
-                    LfoControl::Rate | LfoControl::Depth | LfoControl::Retrig => {}
                 }
             }
-            let response =
-                ui.interact(cell, ui.scope_id().with((&id, "tip")), egui::Sense::hover());
             tips::hover(&response, state.help(), which.tip());
         }
-    }
-    if let Some((lfo, setting)) = chosen {
-        shared.set_lfo(lfo, setting);
-        state.dirty = true;
     }
 
     // The shared performance row, in the band's bottom row: the acid's own row, drawn by the acid's own function, over the same rects.
@@ -935,6 +1006,9 @@ fn draw_zone(
     let count = zone_count(shared);
     let before = usize::from(shared.zone()).min(count.saturating_sub(1));
     let text = stepper::number_text(before);
+    let learning = learn::active(state.learn);
+    let device = state.face_device();
+    let target = crate::midi::performance::PerformanceTarget::Zone { device };
     let delta = stepper::draw(
         ui,
         state,
@@ -949,7 +1023,20 @@ fn draw_zone(
         },
         || zone_value_text(shared),
     );
-    if let Some(delta) = delta {
+    if learn::highlight(state.learn, target) {
+        panel::learn_highlight(ui.painter(), cell, s, p);
+    }
+    if learning {
+        let performance = std::sync::Arc::clone(&state.performance);
+        super::controls::learn_pick(
+            ui,
+            state,
+            &performance,
+            "learn-sampler-zone",
+            cell,
+            target,
+        );
+    } else if let Some(delta) = delta {
         let next = stepper::stepped(before, delta, count);
         shared.set_zone(next as u8);
         if next != before {

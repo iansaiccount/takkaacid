@@ -113,7 +113,7 @@ fn learn_a_mixer_fader_and_an_effect_knob_from_the_face() {
         Modifiers::default(),
     );
     let volume_target = PerformanceTarget::Volume {
-        device: DeviceScope::Focused,
+        device: DeviceScope::Device(1),
     };
     assert_eq!(panel.learn, Step::Listening(volume_target));
 
@@ -156,7 +156,13 @@ fn learn_a_mixer_fader_and_an_effect_knob_from_the_face() {
         knob_rect.center(),
         Modifiers::default(),
     );
-    let effect_target = PerformanceTarget::EffectKnob { scope: EffectScope::Focused, index: 0 };
+    let effect_target = PerformanceTarget::EffectKnob {
+        scope: EffectScope::TrackFx {
+            device: DeviceScope::Device(1),
+            slot: 0,
+        },
+        index: 0,
+    };
     assert_eq!(panel.learn, Step::Listening(effect_target));
     assert_eq!(panel.performance.effect_focus(), EffectFocus::TrackFx0);
 

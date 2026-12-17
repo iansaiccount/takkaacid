@@ -113,7 +113,7 @@ pub fn draw(
 ) -> Option<transport::Request> {
     let mut asked = None;
     let transport = shared.transport();
-    let choosing = state.learn == learn::Step::Choosing;
+    let learning = learn::active(state.learn);
     let performance = std::sync::Arc::clone(&state.performance);
     for (key, rect) in TapeKey::ALL.iter().zip(panel::tape_cells(top)) {
         let response = key_key(ui, *key, rect, scale, p, transport, shared);
@@ -122,12 +122,19 @@ pub fn draw(
             if learn::highlight(state.learn, target) {
                 panel::learn_highlight(ui.painter(), rect, scale, p);
             }
-            if choosing && response.clicked() {
-                state.learn = learn::choose(target, &performance);
+            if response.clicked() {
+                if learning {
+                    state.learn = learn::choose(target, &performance);
+                } else {
+                    asked = key.request();
+                }
                 continue;
             }
         }
         if response.clicked() {
+            if learning {
+                continue;
+            }
             asked = key.request();
             // A key with nothing behind it still answers: a silent key reads as broken, and the notice is the promise being
             // honest. A wired key has a request, so it has no notice.
@@ -189,12 +196,24 @@ pub fn draw(
                 tips::Control::TempoUp
             },
         );
+        let target = if which == 0 {
+            PerformanceTarget::TempoDown
+        } else {
+            PerformanceTarget::TempoUp
+        };
+        if learn::highlight(state.learn, target) {
+            panel::learn_highlight(ui.painter(), rect, scale, p);
+        }
         if response.clicked() {
-            asked = Some(transport::Request::NudgeTempo(if which == 0 {
-                -1
+            if learning {
+                state.learn = learn::choose(target, &performance);
             } else {
-                1
-            }));
+                asked = Some(transport::Request::NudgeTempo(if which == 0 {
+                    -1
+                } else {
+                    1
+                }));
+            }
         }
     }
     asked

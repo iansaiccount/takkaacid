@@ -537,6 +537,7 @@ fn the_selected_row_is_plated() {
     let shared = SharedState::new();
     let mut panel = drum_panel_state();
     panel.drum.selected = Drum::Kick;
+    shared.set_drum_voice(Drum::Kick);
     let l = layout(screen());
     let ctx = Context::default();
     let output = paint(&ctx, &mut panel, &shared);
@@ -915,6 +916,7 @@ fn l_b_and_p_choose_the_filter_side() {
     let mut panel = drum_panel_state();
     let mut bank = PatternBank::new_empty();
     panel.drum.selected = Drum::Snare;
+    shared.set_drum_voice(Drum::Snare);
     shared.take_audition();
 
     for (key, kind) in [
@@ -944,6 +946,7 @@ fn l_b_and_p_choose_the_filter_side() {
     let ctx = Context::default();
     let mut clicked = drum_panel_state();
     clicked.drum.selected = Drum::Snare;
+    shared.set_drum_voice(Drum::Snare);
     click_at_design(
         &ctx,
         &mut clicked,
@@ -965,7 +968,7 @@ fn l_b_and_p_choose_the_filter_side() {
     for key in [Key::L, Key::B, Key::P] {
         assert_eq!(
             voice_press(&mut panel, &shared, &mut bank, key, false),
-            Handled::Selection,
+            Handled::Refused,
             "{key:?} is still a press the face owns"
         );
         assert_eq!(
@@ -989,6 +992,7 @@ fn the_hit_key_auditions_the_selected_voice() {
     let shared = SharedState::new();
     let mut panel = drum_panel_state();
     panel.drum.selected = Drum::Snare;
+    shared.set_drum_voice(Drum::Snare);
     let l = layout(screen());
 
     click_at_design(
@@ -1438,6 +1442,7 @@ fn h_strikes_the_selected_voice() {
     let mut panel = drum_panel_state();
     let mut bank = PatternBank::new_empty();
     panel.drum.selected = Drum::Snare;
+    shared.set_drum_voice(Drum::Snare);
     shared.take_audition();
 
     assert_eq!(
@@ -1678,6 +1683,7 @@ fn enter_writes_the_selected_voice_into_the_selected_step() {
     let mut panel = drum_panel_state();
     let mut bank = PatternBank::new_empty();
     panel.drum.selected = Drum::Snare;
+    shared.set_drum_voice(Drum::Snare);
     panel.selected = 2;
     shared.take_audition();
 
@@ -1723,6 +1729,7 @@ fn shift_enter_is_the_accent_gesture() {
     let mut panel = drum_panel_state();
     let mut bank = PatternBank::new_empty();
     panel.drum.selected = Drum::Clap;
+    shared.set_drum_voice(Drum::Clap);
 
     panel.selected = 3;
     assert_eq!(
@@ -1774,6 +1781,7 @@ fn the_keyboard_and_the_pointer_write_the_same_step() {
         let mut panel = drum_panel_state();
         let mut bank = PatternBank::new_empty();
         panel.drum.selected = Drum::Clap;
+        shared.set_drum_voice(Drum::Clap);
         panel.selected = 3;
         voice_press(&mut panel, &shared, &mut bank, Key::Enter, true);
         shared.pattern().steps[3]
@@ -1788,6 +1796,7 @@ fn a_card_refuses_the_write_and_still_allows_the_hit() {
     let mut bank = PatternBank::new_empty();
     let pattern = shared.pattern();
     panel.drum.selected = Drum::Snare;
+    shared.set_drum_voice(Drum::Snare);
     panel.selected = 2;
     panel.help_visible = true;
     shared.take_audition();
@@ -1819,6 +1828,7 @@ fn a_write_disarms_a_pending_clear() {
     let mut panel = drum_panel_state();
     let mut bank = PatternBank::new_empty();
     panel.drum.selected = Drum::Snare;
+    shared.set_drum_voice(Drum::Snare);
     panel.selected = 2;
 
     panel.clear_armed_at = Some(std::time::Instant::now());

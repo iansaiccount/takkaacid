@@ -33,6 +33,13 @@ pub fn hint(step: Step) -> Option<&'static str> {
         Step::Listening(_) => Some("LEARN: move a MIDI control"),
     }
 }
+/// Whether a learn session is active: either waiting for a pick or listening for a controller.
+pub fn active(step: Step) -> bool {
+    match step {
+        Step::Idle => false,
+        Step::Choosing | Step::Listening(_) => true,
+    }
+}
 
 /// Whether a teachable control wears the pick colour this frame.
 pub fn highlight(step: Step, control: PerformanceTarget) -> bool {

@@ -157,6 +157,9 @@ pub fn strike_step(
     drum: Drum,
     accent: bool,
 ) {
+    if super::learn::active(state.learn) {
+        return;
+    }
     let index = step.min(shared.pattern().len() - 1);
     let updated = toggle_hit(shared.pattern().steps[index], drum, accent);
     shared.set_step(index, updated);
@@ -172,10 +175,11 @@ pub fn strike_step(
 /// `LEARN` in progress asks the player to pick a control, and a voice switched under a hand that meant to teach the controller
 /// would copy a factory kit for a move nobody asked for.
 pub fn set_filter(state: &mut PanelState, shared: &SharedState, kind: FilterKind) {
-    if state.learn == super::learn::Step::Choosing {
+    if super::learn::active(state.learn) {
         return;
     }
-    let drum = state.drum.selected;
+    let drum = shared.drum_voice();
+    state.drum.selected = drum;
     edit_voice(state, shared, drum, |voice| voice.filter = kind);
 }
 
@@ -341,7 +345,13 @@ fn draw_grid(
     p: &theme::Palette,
 ) {
     let muted = shared.drum_mute.load(Ordering::Relaxed);
-    let selected = state.drum.selected;
+    let selected = shared.drum_voice();
+    state.drum.selected = selected;
+    let learning = super::learn::active(state.learn);
+    let device = state.face_device();
+    let performance = std::sync::Arc::clone(&state.performance);
+    let voice_target = crate::midi::performance::PerformanceTarget::DrumVoice { device };
+    let mute_target = crate::midi::performance::PerformanceTarget::DrumVoiceMute { device };
     let band = faint(p.led_accent, 36);
     let label_font = |row: Rect| theme::legend((row.height() * 0.72).max(6.0));
     // The columns are the bar: the count and the beat framing both come from the pattern's grid, so a thirty-second
@@ -374,6 +384,11 @@ fn draw_grid(
             },
         );
 
+        if super::learn::highlight(state.learn, voice_target)
+            || super::learn::highlight(state.learn, mute_target)
+        {
+            super::panel::learn_highlight(ui.painter(), label, s, p);
+        }
         let hit = ui.interact(
             label,
             ui.scope_id().with(("drum-label", drum.index())),
@@ -381,12 +396,16 @@ fn draw_grid(
         );
         if hit.clicked() {
             let shift = ui.input(|input| input.modifiers.shift);
-            if shift {
+            if learning {
+                let target = if shift { mute_target } else { voice_target };
+                state.learn = super::learn::choose(target, &performance);
+            } else if shift {
                 // The live mute is the state's mask, not the kit's flags: the kit's are the starting mask a load seeds, and
                 // rewriting them would let the panel's mute travel into a saved kit.
                 let bit = u32::from(drum.bit());
                 shared.drum_mute.store(muted ^ bit, Ordering::Relaxed);
             } else {
+                shared.set_drum_voice(drum);
                 state.drum.selected = drum;
                 // A selection is not a hit. The label picks the voice the dials edit; `HIT` is how it is heard, and a
                 // `SHIFT`-click is the mute — neither moves the pointer to the voice under it into a sound.
@@ -428,7 +447,7 @@ fn draw_grid(
                 ui.scope_id().with(("drum-cell", drum.index(), step)),
                 egui::Sense::click(),
             );
-            if response.clicked() {
+            if response.clicked() && !learning {
                 let shift = ui.input(|input| input.modifiers.shift);
                 strike_step(state, shared, step, drum, shift);
             }
@@ -481,7 +500,11 @@ fn draw_dials(
     s: f32,
     p: &theme::Palette,
 ) {
-    let selected = state.drum.selected;
+    let selected = shared.drum_voice();
+    state.drum.selected = selected;
+    let learning = super::learn::active(state.learn);
+    let device = state.face_device();
+    let performance = std::sync::Arc::clone(&state.performance);
     let area = dial_area(l);
     // The voice's name over its dials: what is being edited is readable at a glance.
     ui.painter().text(
@@ -496,7 +519,7 @@ fn draw_dials(
     // (`row_knobs`), and a drum dial that turned here would copy a factory kit under a new name because the hand meant to
     // teach. There is no `PerformanceTarget` for a drum voice this phase, so there is nothing here to pick either — the dial
     // holds its position and the kit is left alone.
-    let choosing = state.learn == super::learn::Step::Choosing;
+    let choosing = learning;
     let kit = shared.kit();
     // The kit the machine is playing, at the other end of the caption line. A drum machine is born on the `Init` kit, which
     // has no samples, so a face that never says the kit's name reads as a broken machine rather than as a kit with nothing in
@@ -546,15 +569,32 @@ fn draw_dials(
             tips::Control::for_dial(dial),
             || dial.value_text(value),
         );
+        let learn_target = crate::midi::performance::PerformanceTarget::DrumDial {
+            device,
+            dial,
+        };
+        if super::learn::highlight(state.learn, learn_target) {
+            super::panel::learn_highlight(ui.painter(), *cell, s, p);
+        }
         value = value.clamp(0.0, 1.0);
         state.knobs[slot] = value;
-        if !choosing && (value - before).abs() > 1e-6 {
+        if choosing {
+            super::controls::learn_pick(
+                ui,
+                state,
+                &performance,
+                &format!("learn-drum-dial-{slot}"),
+                *cell,
+                learn_target,
+            );
+        } else if (value - before).abs() > 1e-6 {
             edit_voice(state, shared, selected, |voice| dial.write(voice, value));
         }
     }
 
     // The filter key: the 303's waveform switch, three faces, the current one lit.
     let current = shared.kit().voices[selected.index()].filter;
+    let filter_target = crate::midi::performance::PerformanceTarget::DrumFilter { device };
     for kind in FilterKind::ALL {
         let rect = filter_cell(l, kind);
         let lit = kind == current;
@@ -590,8 +630,15 @@ fn draw_dials(
             state.help(),
             tips::Control::for_drum_key(DrumKey::Filter),
         );
+        if super::learn::highlight(state.learn, filter_target) {
+            super::panel::learn_highlight(ui.painter(), rect, s, p);
+        }
         if response.clicked() {
-            set_filter(state, shared, kind);
+            if learning {
+                state.learn = super::learn::choose(filter_target, &performance);
+            } else {
+                set_filter(state, shared, kind);
+            }
         }
     }
 
@@ -619,9 +666,7 @@ fn draw_dials(
         tips::Control::for_drum_key(DrumKey::Shuffle),
         || format!("{:.0}%", value.clamp(0.0, 1.0) * 100.0),
     );
-    let swing_target = crate::midi::performance::PerformanceTarget::Swing {
-        device: crate::midi::performance::DeviceScope::Focused,
-    };
+    let swing_target = crate::midi::performance::PerformanceTarget::Swing { device };
     if super::learn::highlight(state.learn, swing_target) {
         super::panel::learn_highlight(ui.painter(), cell, s, p);
     }
@@ -644,10 +689,15 @@ fn draw_dials(
 
     // HIT auditions the selected voice, stopped or running, and `h` on the keyboard is the same hit — so the key says which
     // letter presses it.
+    let hit_rect = key_cell(l, DrumKey::Hit);
+    let hit_target = crate::midi::performance::PerformanceTarget::DrumHit { device };
+    if super::learn::highlight(state.learn, hit_target) {
+        super::panel::learn_highlight(ui.painter(), hit_rect, s, p);
+    }
     let hit = transport::transport_button(
         ui,
         "drum-hit",
-        key_cell(l, DrumKey::Hit),
+        hit_rect,
         "HIT",
         false,
         p,
@@ -659,7 +709,11 @@ fn draw_dials(
         tips::Control::for_drum_key(DrumKey::Hit),
     );
     if hit.clicked() {
-        shared.request_audition(selected);
+        if learning {
+            state.learn = super::learn::choose(hit_target, &performance);
+        } else {
+            shared.request_audition(selected);
+        }
     }
 }
 
