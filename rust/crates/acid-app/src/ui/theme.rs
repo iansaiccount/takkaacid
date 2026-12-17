@@ -982,6 +982,7 @@ mod tests {
             assert_ne!(p.learn_mapped, p.learn_target);
             assert_ne!(p.learn_mapped, p.silkscreen);
             assert_ne!(p.learn_mapped, p.led_on);
+            assert_ne!(p.learn_mapped, p.led_accent);
             assert!(
                 contrast(p.panel, p.learn_mapped) >= 3.0,
                 "{scheme:?}: the mapped learn outline must be seen on the face"

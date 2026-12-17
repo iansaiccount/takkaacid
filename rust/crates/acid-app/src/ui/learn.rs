@@ -96,15 +96,27 @@ fn joined_detail(surface: Option<&str>, mapped: Option<String>) -> Option<String
     }
 }
 
-/// Attach only the mapped-controller detail line while a learn is running, for a control that has no ordinary tip of its
-/// own (the drum voice label).
-pub fn hover_detail(
+/// Attach only the mapped-controller detail line(s) while a learn is running, for a control that has no ordinary tip
+/// of its own (the drum voice label) or teaches more than one target on the same label. Respects the tooltip switch and
+/// card state through [`PanelState::help`].
+pub fn hover_details(
     response: &eframe::egui::Response,
     state: &PanelState,
-    target: PerformanceTarget,
+    targets: &[PerformanceTarget],
 ) {
-    if let Some(detail) = mapped_detail(state, target) {
-        response.clone().on_hover_text(detail);
+    if !state.help() || !active(state.learn) {
+        return;
+    }
+    let mut lines: Vec<String> = Vec::new();
+    for target in targets {
+        if let Some(detail) = state.performance.mapped_detail(*target)
+            && !lines.contains(&detail)
+        {
+            lines.push(detail);
+        }
+    }
+    if !lines.is_empty() {
+        response.clone().on_hover_text(lines.join("\n"));
     }
 }
 

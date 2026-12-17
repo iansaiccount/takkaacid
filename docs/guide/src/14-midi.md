@@ -63,7 +63,7 @@ card's `PERFORMANCE` section teaches an action that has no face key.
 `LEARN` is a sticky session:
 
 1. Press **`LEARN`** (or **`Shift+L`**). Its face changes to **`PICK`** — it is asking which control you mean. Every
-   unmapped teachable control wears the blue/cyan pick outline; an already-mapped control wears the mapped-outline colour
+   unmapped teachable control wears the pick outline; an already-mapped control wears the mapped-outline colour
    instead, and hovering it adds a `Mapped: <controller> (<input>)` line to its tip for every controller layer that maps
    it.
 2. Click any learnable face or mixer control, or click an action row in `PERFORMANCE`. Its face changes to **`MOVE`**, and

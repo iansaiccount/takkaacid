@@ -29,7 +29,7 @@ pub(super) fn learn_pick(
 }
 /// A panel key, as a row describes it: what it says, whether it is lit, and the help that follows it.
 ///
-/// A value because the caller that draws a key already knows these five things together, and passing them one at a time made
+/// A value because the caller that draws a key already knows these six things together, and passing them one at a time made
 /// this helper's signature longer than the row it serves.
 pub(super) struct Key<'a> {
     pub id: &'a str,

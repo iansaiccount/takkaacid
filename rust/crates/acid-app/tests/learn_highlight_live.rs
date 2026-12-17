@@ -84,11 +84,12 @@ fn nothing_is_highlighted_when_no_learn_is_running() {
     let mut panel = PanelState::default();
     let output = run(&mut panel, &shared, vec![vec![]]);
     assert_eq!(learn_strokes(&output), 0);
+    assert_eq!(mapped_strokes(&output), 0);
     assert_eq!(panel.learn, acid_app::ui::learn::Step::Idle);
 }
 
 #[test]
-fn every_teachable_control_wears_the_pick_colour_while_choosing() {
+fn every_teachable_control_wears_a_learn_outline_while_choosing() {
     let shared = SharedState::new();
     let mut panel = PanelState::default();
 
@@ -112,6 +113,52 @@ fn every_teachable_control_wears_the_pick_colour_while_choosing() {
         learn_strokes(&output) + mapped_strokes(&output),
         24,
         "expected every teachable control to be outlined"
+    );
+}
+
+#[test]
+fn mapped_strip_controls_wear_the_mapped_outline_while_unmapped_ones_stay_pick() {
+    let shared = SharedState::new();
+    let mut panel = PanelState::default();
+    panel.strip.cells = vec![acid_app::ui::strip::StripCell {
+        name: "ACID 1".to_string(),
+        kind: acid_app::device::DeviceKind::Acid,
+        number: 1,
+        scheme: acid_app::device::Scheme::Black,
+        running: false,
+        muted: false,
+    }];
+    panel.performance.install(PerformanceMap {
+        template: None,
+        port_match: None,
+        note_focus: false,
+        bindings: vec![
+            Binding {
+                input: MidiInput::Cc {
+                    channel: None,
+                    cc: 1,
+                },
+                target: PerformanceTarget::FocusDevice(0),
+                source: Some("Xboard25".to_string()),
+            },
+            Binding {
+                input: MidiInput::Cc {
+                    channel: None,
+                    cc: 2,
+                },
+                target: PerformanceTarget::Mute {
+                    device: DeviceScope::Device(1),
+                },
+                source: Some("APC40".to_string()),
+            },
+        ],
+    });
+    run(&mut panel, &shared, click(learn_centre()));
+    let output = run(&mut panel, &shared, vec![vec![]]);
+    // The two strip controls wear the mapped cue; the other mapped/unmapped panel controls keep their own cues.
+    assert!(
+        mapped_strokes(&output) >= 2,
+        "the strip's mapped controls held no mapped outline"
     );
 }
 
@@ -293,6 +340,8 @@ fn the_pick_colour_is_not_one_of_the_panels_own_lights() {
     );
     assert_ne!(mapped, theme::BLACK.silkscreen);
     assert_ne!(mapped, theme::BLACK.led_on);
+    assert_ne!(mapped, theme::BLACK.led_accent);
+    assert_ne!(theme::BLACK.learn_mapped, theme::BLACK.led_accent);
     // And the highlight is drawn outside the control, so it never covers what it points at.
     let rect = Rect::from_min_size(Pos2::ZERO, egui::vec2(40.0, 40.0));
     assert!(panel::learn_highlight_bounds(rect, 1.0).contains_rect(rect));

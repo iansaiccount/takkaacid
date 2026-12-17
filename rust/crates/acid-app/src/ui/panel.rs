@@ -105,7 +105,7 @@ pub fn song_label_rect(top: Rect, scale: f32) -> Rect {
     )
 }
 
-/// Outline a control that a learn can pick, while a learn is choosing.
+/// Outline a control that a learn can pick, while a learn is choosing or listening.
 ///
 /// Drawn just outside the control's own rect so it never covers the face it is pointing at. The pick cue is for an
 /// unmapped control and the mapped cue is for one that already has a binding, so the player can see which controls are

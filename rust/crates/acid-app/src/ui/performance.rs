@@ -172,7 +172,17 @@ pub fn paint(
                     Row::Clear => tips::Control::PerformanceClear,
                     Row::Mappings => tips::Control::PerformanceMappings,
                 };
-                tips::hover(&response, tooltips, tip);
+                let detail = match row {
+                    Row::Target(target) if crate::ui::learn::active(learn_step) && tooltips => {
+                        state.mapped_detail(*target)
+                    }
+                    Row::NoteFocus
+                    | Row::Target(_)
+                    | Row::Template(_)
+                    | Row::Clear
+                    | Row::Mappings => None,
+                };
+                tips::hover_with(&response, tooltips, tip, detail.as_deref());
                 if response.clicked() {
                     action = Some(ask);
                 }

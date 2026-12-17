@@ -953,8 +953,9 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
         let response = ui.interact(rect, ui.scope_id().with(name), egui::Sense::hover());
         learn::hover(&response, state, control, target);
     }
-    // Both readouts wear the pick colour: while choosing, they are the answer to "which one?"; while a learn is
-    // listening for one of them, that one keeps its border so the player can see what the controller will bind.
+    // Both readouts wear a learn outline: while choosing, they are the answer to "which one?"; while a learn is
+    // listening for one of them, that one keeps its outline (pick or mapped) so the player can see what the controller
+    // will bind.
     if let Some(outline) = learn::outline(
         state.learn,
         &state.performance,

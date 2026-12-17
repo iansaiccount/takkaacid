@@ -384,16 +384,22 @@ fn draw_grid(
             },
         );
 
-        if super::learn::highlight(state.learn, voice_target)
-            || super::learn::highlight(state.learn, mute_target)
-        {
-            let outline = if state.performance.is_mapped(voice_target)
-                || state.performance.is_mapped(mute_target)
-            {
-                super::learn::Outline::Mapped
-            } else {
-                super::learn::Outline::Pick
-            };
+        let voice_outline = super::learn::outline(state.learn, &state.performance, voice_target);
+        let mute_outline = super::learn::outline(state.learn, &state.performance, mute_target);
+        let outline = match (voice_outline, mute_outline) {
+            (Some(voice), Some(mute)) => {
+                if matches!(voice, super::learn::Outline::Mapped)
+                    || matches!(mute, super::learn::Outline::Mapped)
+                {
+                    Some(super::learn::Outline::Mapped)
+                } else {
+                    Some(super::learn::Outline::Pick)
+                }
+            }
+            (Some(outline), None) | (None, Some(outline)) => Some(outline),
+            (None, None) => None,
+        };
+        if let Some(outline) = outline {
             super::panel::learn_highlight(ui.painter(), label, s, p, outline);
         }
         let hit = ui.interact(
@@ -401,12 +407,7 @@ fn draw_grid(
             ui.scope_id().with(("drum-label", drum.index())),
             egui::Sense::click(),
         );
-        let hover_target = if ui.input(|input| input.modifiers.shift) {
-            mute_target
-        } else {
-            voice_target
-        };
-        super::learn::hover_detail(&hit, state, hover_target);
+        super::learn::hover_details(&hit, state, &[voice_target, mute_target]);
         if hit.clicked() {
             let shift = ui.input(|input| input.modifiers.shift);
             if learning {

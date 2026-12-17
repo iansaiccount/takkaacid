@@ -97,4 +97,24 @@
   (<input>)` tip detail; `20-reference.md` lists the tooltip line; `docs/guide/check.sh` pins both facts.
 - **Gates:** `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`,
   `cargo test --workspace` and `./docs/guide/check.sh` (`guide: ok`) all pass.
-- **Branch review:** pending fresh reviewer subagent.
+- **Branch review:** fresh reviewer subagent read the feature patch (`21e3ec1..HEAD`) and plan; it verified
+  mapping canonicalization, per-scheme mapped palette contrast, tooltip routing across control helpers,
+  action-row/mixer/drum/sampler/FM wiring, guide/pins and no MIDI-path allocation or `_` arms, and found
+  2 P1 + 5 P2 items. All acted on:
+  - P1 `hover_detail` ignored `state.help()` (tooltips off/card up); `hover_details` now returns early
+    unless `state.help()` and learn is active.
+  - P1 drum voice/mute label could claim the wrong target was mapped while listening; its outline now
+    comes from `learn::outline` per target (both in Choosing map to mapped if either is mapped; one
+    highlighted target uses its own outline).
+  - P2 drum label hover now lists mapped detail for both voice and mute targets via `hover_details`,
+    aligning it with the shared outline; `hover_detail` dead wrapper removed.
+  - P2 stale comments fixed in `controls.rs`, `ui/mod.rs`, `panel.rs`; guide says “pick outline”
+    rather than a scheme-specific blue/cyan colour.
+  - P2 theme test now asserts `learn_mapped != led_accent` and the live colour test checks the BLACK
+    mapped cue against the accent too.
+  - P2 live tests: zero mapped outlines verified outside learn, factory test renamed to
+    `every_teachable_control_wears_a_learn_outline_while_choosing`, strip mapped outline test added,
+    and mapped detail added to `PERFORMANCE` action-row hovers in learn mode (using `mapped_detail`).
+  - Gates re-run after the fixes: `cargo fmt --check`,
+    `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` and
+    `./docs/guide/check.sh` (`guide: ok`) all pass.
