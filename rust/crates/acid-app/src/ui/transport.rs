@@ -203,18 +203,18 @@ pub fn transport_button_fitted(
     )
 }
 
-/// A transport key whose caption carries the Shift-held mnemonic underline instead of a permanent key mark.
+/// A transport key whose caption carries a held-modifier mnemonic underline instead of a permanent key mark.
 ///
 /// The canvas is the same as [`transport_button`]; the underline uses the face's accent (or the lit legend's ink where an
-/// accent would not read) so holding Shift reveals each Shift shortcut on its own button.
-pub fn transport_button_shifted(
+/// accent would not read) so holding Shift or Ctrl reveals each letter shortcut on its own button.
+pub fn transport_button_revealed(
     ui: &mut egui::Ui,
     id: &str,
     rect: Rect,
     label: &str,
     lit: bool,
     p: &theme::Palette,
-    shift_mnemonic: Option<char>,
+    revealed_mnemonic: Option<char>,
 ) -> Response {
     transport_button_at_font(
         ui,
@@ -227,7 +227,7 @@ pub fn transport_button_shifted(
         lit,
         p,
         None,
-        shift_mnemonic,
+        revealed_mnemonic,
     )
 }
 
@@ -246,7 +246,7 @@ fn transport_button_at_font(
     lit: bool,
     p: &theme::Palette,
     mnemonic: Option<char>,
-    shift_mnemonic: Option<char>,
+    revealed_mnemonic: Option<char>,
 ) -> Response {
     let KeyCaption { label, font } = caption;
     let response = ui.interact(rect, ui.scope_id().with(id), egui::Sense::click());
@@ -258,7 +258,7 @@ fn transport_button_at_font(
     let painter = ui.painter();
     theme::key_face(painter, rect, scale, lit, p);
     // The letter that presses the key is underlined on it; a key with no key has only its caption.
-    let mark = match shift_mnemonic {
+    let mark = match revealed_mnemonic {
         Some(letter) => Some((letter, if lit { legend } else { p.led_accent })),
         None => mnemonic.map(|letter| (letter, legend)),
     };

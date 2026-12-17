@@ -543,3 +543,14 @@ otherwise act).
   - P2 stale drum-face comment fixed; guide/tooltip Escape wording now says Escape closes a card first and a second Escape cancels the pending pick; dead `ui::learn::{heard,bind}` wrappers removed (`heard_capture` kept for the panel).
   - P2 unreachable selector writes in `apply_dial` removed; selector mutations now live only in `apply_selector_index`.
   - `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` and `./docs/guide/check.sh` all green after the fixes.
+
+- **Follow-up (user testing): Ctrl-held mnemonic reveal.** Replaced the Shift-only table with
+  `LETTER_SHORTCUTS`/`ShortcutModifier` (`Shift`, `Ctrl`) so `shortcut_for` and `mnemonic` read one mapping:
+  `Ctrl+S` now comes from the table, while `Ctrl+C`/`Ctrl+V` entries carry `shortcut: None` because
+  egui-winit delivers them as clipboard events. `switch_key` passes the held modifier's letter to
+  `transport_button_revealed`, filtering to labels that print it: holding Ctrl underlines `C` on `COPY`
+  and `S` on `SAVE` (`PASTE` has no `V` in its caption, and holding both modifiers reveals neither).
+  Added unit coverage and `holding_ctrl_reveals_ctrl_shortcut_letters_and_release_returns_the_legend`
+  live test; updated `15-keyboard.md` and the `check.sh` pin. `cargo fmt --check`,
+  `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` and
+  `./docs/guide/check.sh` all green.

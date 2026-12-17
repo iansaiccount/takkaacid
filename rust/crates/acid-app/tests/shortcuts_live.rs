@@ -1,4 +1,4 @@
-//! The face's Shift shortcuts, the Ctrl+S save chord, their modality guards, and the Shift-held mnemonic reveal.
+//! The face's Shift and Ctrl shortcuts, the Ctrl+S save chord, their modality guards, and the held-modifier mnemonic reveal.
 
 mod common;
 use common::*;
@@ -584,5 +584,119 @@ fn holding_shift_reveals_each_shortcuts_letter_and_release_returns_the_legend() 
         "CLEAR? still prints and underlines C"
     );
     let _ = s;
-    let _ = shortcuts::SHIFT_SHORTCUTS;
+    let _ = shortcuts::LETTER_SHORTCUTS;
+}
+
+#[test]
+fn holding_ctrl_reveals_ctrl_shortcut_letters_and_release_returns_the_legend() {
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = PanelState::default();
+    panel.strip.cells = vec![StripCell {
+        name: "POLY 1".to_string(),
+        kind: DeviceKind::PolySampler,
+        number: 1,
+        scheme: Scheme::Black,
+        running: false,
+        muted: false,
+    }];
+    let l = layout::layout(design_screen());
+    let palette = theme::palette(Scheme::Black);
+    let cases = [
+        (
+            switches::cell(DeviceKind::PolySampler, l.switches, switches::Switch::Copy),
+            "COPY",
+            'C',
+        ),
+        (
+            switches::cell(DeviceKind::PolySampler, l.switches, switches::Switch::Save),
+            "SAVE",
+            'S',
+        ),
+    ];
+
+    // No underline while Ctrl is up.
+    let normal = run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
+    let painted = lines(&normal);
+    for (rect, label, letter) in cases {
+        assert!(
+            !has_underline(
+                &ctx,
+                &painted,
+                rect,
+                label,
+                letter,
+                &transport::key_font(rect),
+                palette.led_accent,
+            ),
+            "{label} should not wear its Ctrl shortcut letter without Ctrl"
+        );
+    }
+
+    // Holding Ctrl reveals COPY's C and SAVE's S in the accent ink.
+    run_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        vec![Event::ModifiersChanged(Modifiers {
+            ctrl: true,
+            ..Modifiers::default()
+        })],
+    );
+    let ctrled = run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
+    let painted = lines(&ctrled);
+    for (rect, label, letter) in cases {
+        assert!(
+            has_underline(
+                &ctx,
+                &painted,
+                rect,
+                label,
+                letter,
+                &transport::key_font(rect),
+                palette.led_accent,
+            ),
+            "{label}'s {letter} is not highlighted while Ctrl is held"
+        );
+    }
+    // A Shift chord's letter is not lit by Ctrl.
+    let clear = perform::cell(l.perform.area, perform::Perform::Clear);
+    assert!(
+        !has_underline(
+            &ctx,
+            &painted,
+            clear,
+            "CLEAR",
+            'C',
+            &transport::key_font(clear),
+            palette.led_accent,
+        ),
+        "CLEAR's Shift letter must not light while Ctrl is held"
+    );
+
+    // Releasing Ctrl returns the ordinary legend.
+    run_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        vec![Event::ModifiersChanged(Modifiers::default())],
+    );
+    let after = run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
+    let painted = lines(&after);
+    for (rect, label, letter) in cases {
+        assert!(
+            !has_underline(
+                &ctx,
+                &painted,
+                rect,
+                label,
+                letter,
+                &transport::key_font(rect),
+                palette.led_accent,
+            ),
+            "{label} kept its underline after Ctrl was released"
+        );
+    }
 }

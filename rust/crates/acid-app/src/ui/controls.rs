@@ -47,14 +47,11 @@ pub(super) fn switch_key(
     key: Key<'_>,
     p: &theme::Palette,
 ) -> bool {
-    let shift = ui.input(|input| input.modifiers.shift);
-    let mnemonic = if shift {
-        shortcuts::shift_mnemonic(key.control).filter(|letter| key.label.contains(*letter))
-    } else {
-        None
-    };
+    let (shift, ctrl) = ui.input(|input| (input.modifiers.shift, input.modifiers.ctrl));
+    let mnemonic =
+        shortcuts::mnemonic(key.control, shift, ctrl).filter(|letter| key.label.contains(*letter));
     let response =
-        transport::transport_button_shifted(ui, key.id, key.rect, key.label, key.lit, p, mnemonic);
+        transport::transport_button_revealed(ui, key.id, key.rect, key.label, key.lit, p, mnemonic);
     let clicked = response.clicked();
     tips::hover(&response, state.help(), key.control);
     clicked
