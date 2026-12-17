@@ -1695,11 +1695,19 @@ fn the_len_selector_cycles_the_length_and_new_chord_notes_use_it() {
     let s = scale(screen());
     let len = roll::length_rects(area, s);
 
-    let painted = painted_text(&paint(&ctx, &mut panel, &shared));
+    let first = paint(&ctx, &mut panel, &shared);
+    let painted = painted_text(&first);
     assert!(
         painted.iter().any(|text| text == "LEN"),
         "the roll header paints the LEN caption: {painted:?}"
     );
+    let well_bars = |output: &FullOutput| {
+        painted_rects(output)
+            .into_iter()
+            .filter(|(rect, _)| len.display.contains(rect.center()))
+            .count()
+    };
+    let bars_one = well_bars(&first);
     let words = hover(&ctx, &mut panel, &shared, screen(), len.display.center());
     assert!(
         words.iter().any(|line| line.contains("LEN")),
@@ -1712,6 +1720,12 @@ fn the_len_selector_cycles_the_length_and_new_chord_notes_use_it() {
 
     click(&ctx, &mut panel, &shared, len.up.center());
     assert_eq!(panel.roll_step_length, 2);
+    let second = paint(&ctx, &mut panel, &shared);
+    assert_ne!(
+        bars_one,
+        well_bars(&second),
+        "the seven-segment well repaints when LEN changes"
+    );
     click(&ctx, &mut panel, &shared, len.up.center());
     assert_eq!(panel.roll_step_length, 4);
 
@@ -1797,6 +1811,140 @@ fn the_len_selector_cycles_the_length_and_new_chord_notes_use_it() {
     assert_eq!(
         fresh.roll_step_length, 1,
         "a fresh session starts with length one"
+    );
+}
+
+#[test]
+fn a_grid_change_keeps_an_in_bar_pending_chord_and_cancels_an_out_of_bar_one() {
+    let plain = Modifiers::default();
+
+    {
+        let ctx = Context::default();
+        let (mut panel, shared) = showing(DeviceKind::PolySampler);
+        shared.set_pattern(Arc::new(Pattern::empty()));
+        open_roll(&ctx, &mut panel, &shared);
+        panel.step_mode = true;
+        panel.selected = 3;
+        run_on(
+            &ctx,
+            &mut panel,
+            &shared,
+            vec![key_press(Key::A, plain), key_press(Key::D, plain)],
+        );
+        acid_app::ui::actions::grid(&mut panel, &shared);
+        acid_app::ui::actions::grid(&mut panel, &shared);
+        assert_eq!(shared.pattern().grid, Grid::EighthTriplet);
+        assert_eq!(
+            panel.selected, 3,
+            "a grid change keeps a captured column still inside the bar"
+        );
+        run_on(
+            &ctx,
+            &mut panel,
+            &shared,
+            vec![key_release(Key::A, plain), key_release(Key::D, plain)],
+        );
+        assert_eq!(shared.pattern().note_count(), 2);
+        assert!(shared.pattern().notes().all(|note| note.start == 3));
+        assert_eq!(panel.selected, 4, "the surviving chord walks once");
+    }
+
+    {
+        let ctx = Context::default();
+        let (mut panel, shared) = showing(DeviceKind::PolySampler);
+        shared.set_pattern(Arc::new(Pattern::empty()));
+        open_roll(&ctx, &mut panel, &shared);
+        panel.step_mode = true;
+        panel.selected = 14;
+        run_on(
+            &ctx,
+            &mut panel,
+            &shared,
+            vec![key_press(Key::A, plain), key_press(Key::D, plain)],
+        );
+        acid_app::ui::actions::grid(&mut panel, &shared);
+        acid_app::ui::actions::grid(&mut panel, &shared);
+        assert_eq!(shared.pattern().grid, Grid::EighthTriplet);
+        assert_eq!(panel.selected, 11, "the grid clamps the visible selection");
+        run_on(
+            &ctx,
+            &mut panel,
+            &shared,
+            vec![key_release(Key::A, plain), key_release(Key::D, plain)],
+        );
+        assert_eq!(
+            shared.pattern().note_count(),
+            0,
+            "a captured column outside the new bar cancels instead of writing hidden"
+        );
+        assert_eq!(panel.selected, 11, "a cancelled chord does not walk");
+        assert!(panel.roll_entry.is_none());
+    }
+}
+
+#[test]
+fn a_lost_focus_cancels_a_pending_roll_chord() {
+    let ctx = Context::default();
+    let (mut panel, shared) = showing(DeviceKind::PolySampler);
+    shared.set_pattern(Arc::new(Pattern::empty()));
+    open_roll(&ctx, &mut panel, &shared);
+    panel.step_mode = true;
+    panel.selected = 2;
+    let plain = Modifiers::default();
+    run_on(
+        &ctx,
+        &mut panel,
+        &shared,
+        vec![key_press(Key::A, plain), key_press(Key::D, plain)],
+    );
+    run_unfocused(
+        &ctx,
+        &mut panel,
+        &shared,
+        vec![key_release(Key::A, plain), key_release(Key::D, plain)],
+    );
+    assert!(panel.roll_entry.is_none());
+    run_on(&ctx, &mut panel, &shared, vec![]);
+    assert_eq!(shared.pattern().note_count(), 0);
+    assert_eq!(panel.selected, 2);
+}
+
+#[test]
+fn a_device_switch_keeps_each_devices_len_choice() {
+    let ctx = Context::default();
+    let (mut panel, shared) = showing(DeviceKind::PolySampler);
+    panel.strip.cells.push(StripCell {
+        name: "POLYSAMPLER 2".to_string(),
+        kind: DeviceKind::PolySampler,
+        number: 2,
+        scheme: Scheme::Black,
+        running: false,
+        muted: false,
+    });
+    shared.set_pattern(Arc::new(Pattern::empty()));
+    open_roll(&ctx, &mut panel, &shared);
+    let area = roll_area(&layout(screen()));
+    let s = scale(screen());
+    let len = roll::length_rects(area, s);
+
+    click(&ctx, &mut panel, &shared, len.up.center());
+    click(&ctx, &mut panel, &shared, len.up.center());
+    assert_eq!(panel.roll_step_length, 4);
+    panel.strip.selected = 1;
+    run_on(&ctx, &mut panel, &shared, vec![]);
+    assert_eq!(
+        panel.roll_step_length, 1,
+        "a fresh device starts at length one"
+    );
+    panel.roll = true;
+    run_on(&ctx, &mut panel, &shared, vec![]);
+    click(&ctx, &mut panel, &shared, len.up.center());
+    assert_eq!(panel.roll_step_length, 2);
+    panel.strip.selected = 0;
+    run_on(&ctx, &mut panel, &shared, vec![]);
+    assert_eq!(
+        panel.roll_step_length, 4,
+        "the first device keeps the length choice it left with"
     );
 }
 

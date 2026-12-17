@@ -52,7 +52,7 @@ fn build_sections_for(map: &PerformanceMap) -> Vec<(&'static str, Vec<String>)> 
                 "shift+up / down: tempo by 1 BPM",
                 "left / right: move the selection, on either face",
                 "up / down: note up or down; on drums, which voice",
-                "STEP: key down writes, key up walks on",
+                "STEP: key down writes, key up walks; roll waits for last release",
                 "backspace: rest, shift+note: write where you are",
                 "enter: note on or off; on drums write that voice; shift accents",
                 // The drum face's own two keys: the hit and the filter's three letters.

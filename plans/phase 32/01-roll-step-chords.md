@@ -225,3 +225,26 @@ existing length-1 behaviour and use the same chord writer with a one-note slice 
   - `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` (all green),
     and `./docs/guide/check.sh` pass. `cargo fmt` reflowed the new code and clippy's `collapsible_if` was fixed in
     `step_length_choices`; no behaviour changed in this task.
+
+### Branch review (fresh reviewer, `git diff main...HEAD`)
+
+- No Critical findings. Findings and actions:
+  - **Important — `roll_step_length` omitted from `PanelEdit`.** The editor contract in `ui/mod.rs` says every non-mirror
+    field is saved/restored per device, and `roll_step_length` is an editing preference like `step_mode`. Added
+    `roll_step_length` to `PanelEdit`, `save_edit` and `load_edit`; live test
+    `a_device_switch_keeps_each_devices_len_choice` proves a fresh device starts at 1 and the first device keeps its
+    choice on return.
+  - **Important — grid-change and lost-focus cancellation paths untested, plus the painted well value.** Added live tests
+    `a_grid_change_keeps_an_in_bar_pending_chord_and_cancels_an_out_of_bar_one` (both an in-bar surviving chord and an
+    out-of-bar captured column cancelling without a walk) and `a_lost_focus_cancels_a_pending_roll_chord`, using the
+    single harness's new `common::run_unfocused`; extended `the_len_selector_cycles_the_length_and_new_chord_notes_use_it`
+    to compare the seven-segment well's painted bars after cycling (`01` to `02`). `run_frame_at` now sets `focused:
+    true` explicitly so the harness is deterministic.
+  - **Minor — in-app `STEP` wording and a frame comment.** Updated `Control::Step`'s tip, the help card's `STEP` line to
+    `STEP: key down writes, key up walks; roll waits for last release` (64 characters, inside the line budget) and the
+    MIDI-drain comment's mono/roll distinction. Retook `help-card.png` on a fresh `Xvfb :105` (`2000 1400`, window
+    `1960x1340`) with `TAKKA_ACID_DATA_DIR=/tmp/takka-guide-32-help`, focused window, `F1`, pointer parked at
+    1990,1390, uncropped `import -window`, and updated the image README session/row.
+- After the fixes, all gates were re-run green: `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D
+  warnings`, `cargo test --workspace`, and `./docs/guide/check.sh`. The app and Xvfb processes were killed and verified
+  absent with `pgrep -x takka-acid` and `pgrep -a Xvfb`.

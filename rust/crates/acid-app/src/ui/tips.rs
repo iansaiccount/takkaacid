@@ -90,7 +90,7 @@ catalogue! {
     Clear => Tip { title: "CLEAR", what: "Empties the pattern on screen. Takes two clicks, because there is no undo.", shortcut: Some("shift+C: empty the pattern (twice)") },
     Save => Tip { title: "SAVE", what: "Writes the session now: patterns, knobs and the MIDI rig.", shortcut: Some("Ctrl+S: write the session now") },
     Banks => Tip { title: "BANKS", what: "Browse, load, save, copy, import, export or delete a bank. A bank is one device's patterns and knobs.", shortcut: Some("shift+B: open the bank browser") },
-    Step => Tip { title: "STEP", what: "Key down writes the selected step, key up walks to the next one.", shortcut: Some("shift+P: toggle step mode") },
+    Step => Tip { title: "STEP", what: "Key down writes the selected step, key up walks to the next one. On the roll a held chord waits for the last release, then writes once and walks once.", shortcut: Some("shift+P: toggle step mode") },
     Roll => Tip { title: "ROLL", what: "Opens the piano roll: click an empty cell to add a note, drag a note to move it, drag its right edge to resize it, double-click to delete it, Shift+click to accent it, and the wheel scrolls the pitches.", shortcut: Some("shift+O: toggle the piano roll") },
     RollLength => Tip { title: "LEN", what: "How many grid cells the next step-entered chord lasts in the roll. Click the arrows to step through the lengths the bar allows; notes added with the mouse stay length one.", shortcut: None },
     Mix => Tip { title: "MIX", what: "Swaps the knobs, the performance row and the step keys for the console: four strips and a master.", shortcut: Some("shift+M or Tab: toggle the mixer") },

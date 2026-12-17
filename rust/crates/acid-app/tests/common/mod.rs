@@ -73,6 +73,7 @@ pub fn run_frame_at(
     let input = RawInput {
         screen_rect: Some(screen_rect),
         time,
+        focused: true,
         events,
         ..Default::default()
     };
@@ -95,6 +96,23 @@ pub fn run_frame(
 /// One frame at `screen()`, its paint dropped: the frame most tests need.
 pub fn run_on(ctx: &Context, panel: &mut PanelState, shared: &SharedState, events: Vec<Event>) {
     drop(run_frame(ctx, screen(), panel, shared, events));
+}
+
+/// One frame at `screen()` with the window unfocused, for the lost-focus paths.
+pub fn run_unfocused(
+    ctx: &Context,
+    panel: &mut PanelState,
+    shared: &SharedState,
+    events: Vec<Event>,
+) {
+    let input = RawInput {
+        screen_rect: Some(screen()),
+        focused: false,
+        events,
+        ..Default::default()
+    };
+    let mut output = ctx.run_ui(input, |ui| draw_panel(panel, shared, ui));
+    output.textures_delta.clear();
 }
 
 /// One frame at `screen_rect`, its paint dropped: the shape a test uses when the window is its own variable rather than the

@@ -723,6 +723,7 @@ pub struct PanelEdit {
     pub roll: bool,
     pub roll_low: i32,
     pub roll_selected: Option<usize>,
+    pub roll_step_length: u8,
     pub placed: Vec<egui::Key>,
     pub last_pitch: Pitch,
     pub last_octave: i8,
@@ -750,6 +751,7 @@ impl PanelState {
             roll: self.roll,
             roll_low: self.roll_low,
             roll_selected: self.roll_selected,
+            roll_step_length: self.roll_step_length,
             placed: self.placed.clone(),
             last_pitch: self.last_pitch,
             last_octave: self.last_octave,
@@ -767,6 +769,7 @@ impl PanelState {
         self.roll = edit.roll;
         self.roll_low = edit.roll_low;
         self.roll_selected = edit.roll_selected;
+        self.roll_step_length = edit.roll_step_length;
         self.placed = edit.placed;
         self.last_pitch = edit.last_pitch;
         self.last_octave = edit.last_octave;
@@ -864,8 +867,8 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
     face::computer_keys(ui, state, shared, kind);
 
     // Every MIDI note still waiting while the panel is editing (step mode, or shift held) belongs to the selected
-    // step. The queue is drained rather than peeked: two notes inside one frame are two steps, each at its own
-    // velocity — one slot and a counter used to lose the first of them.
+    // step. The queue is drained rather than peeked: the mono editors place each note as its own step at its own
+    // velocity, while a roll face collects the frame's notes into the pending chord.
     // A card over the face is modal: a note that would land in a step nobody can see is drained and dropped, not placed.
     let editing =
         (state.step_mode || ui.input(|input| input.modifiers.shift)) && !state.a_card_is_up();
