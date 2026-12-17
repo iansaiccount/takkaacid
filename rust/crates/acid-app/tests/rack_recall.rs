@@ -46,7 +46,7 @@ fn a_saved_device(
             ..Knobs::default()
         },
         swing: 0.0,
-        cc_map: persist::default_cc_map(),
+        cc_map: Vec::new(),
         kit: kit.map(str::to_string),
         // A mix a default would not produce, so a recall that dropped it is caught rather than hidden by the defaults.
         mix: persist::Mix {
@@ -144,6 +144,7 @@ fn a_recall_replaces_the_machines_and_answers_what_is_left_to_do() {
             delay_pingpong: false,
             ..acid_app::persist::GlobalMix::default()
         },
+        performance: Default::default(),
     };
 
     let recalled = rack_recall::recall(&mut rack, &mut panel, &document, &["Port A".to_string()]);

@@ -229,10 +229,10 @@ reference for every shipped template and the template concept:
 
 ## Progress
 
-- [ ] Task 1: template catalogue types and tests.
-- [ ] Task 2: rack apply/clear, channel-aware resolution.
-- [ ] Task 3: settings template list and live tests.
-- [ ] Task 4: seven shipped data tables pinned.
-- [ ] Task 5: template guide page, links and pins.
-- [ ] Task 6: screenshots and image provenance.
-- [ ] Task 7: gates green.
+- [x] Task 1: template catalogue types and tests — `midi/templates.rs` (`ControllerTemplate`, `TemplateBinding`, `TemplateTarget`, `templates()`, `by_name`), catalogue uniqueness/port/note-focus tests.
+- [x] Task 2: rack apply/clear, channel-aware resolution — `Rack::apply_template` resolves `TrackAt` to device numbers (template or name), `clear_performance_map`, settings `ApplyTemplate`/`ClearPerformance` request path in `main` with dirty/notice; slot-resolution, channel and rack round-trip tests.
+- [x] Task 3: settings template list and live tests — `PERFORMANCE` card lists all seven templates first (visible at design size, scrollable at 0.65×/1×/1.6×), active `[x]`/`CUSTOM`, `NOTE FOCUS`, focus readback, action rows, `CLEAR`; `tests/performance_live.rs` covers the card and layout.
+- [x] Task 4: seven shipped data tables pinned — E-MU Xboard25, Korg nanoKONTROL2, Akai MPK mini, Akai APC40 Mk1 (channel-per-column grid), Akai APC40 Mk2 (sequential grid), Traktor Kontrol F1 (Controller Editor table), GENERIC 8K/8P; `tests/templates.rs` pins exact rows, APC40 generations, F1 rows and pad consumption.
+- [x] Task 5: template guide page, links and pins — `docs/guide/src/29-performance-templates.md` with applying, glossary, all seven sections, setup steps and unmapped lists; `SUMMARY.md`, `14-midi.md`, `13-settings.md`, `20-reference.md`, `README.md` cross-linked; `docs/guide/check.sh` pins all names, APC40 headings/protocols, F1 Controller Editor, `NOTE FOCUS`, `CUSTOM` and saved-map wording; `./docs/guide/check.sh` passes.
+- [x] Task 6: screenshots and image provenance — `settings-card.png` retaken for the PERFORMANCE header and `performance-card.png` added (open section with all seven templates), both recorded in `docs/guide/src/img/README.md` with the phase-31 session note; app and Xvfb stopped.
+- [x] Task 7: gates green — fmt, workspace tests, clippy and guide check pass. Branch review: pending fresh subagent dispatch before PR.

@@ -104,6 +104,7 @@ fn main() -> eframe::Result {
                 density: saved_density,
                 scale: saved_scale,
                 scale_knob: panel_ui::scale::scale_position(saved_scale),
+                performance: rack.performance_arc(),
                 ..Default::default()
             };
             // A newer file was refused: say which version, on the status line, where a notice lives.
@@ -231,6 +232,7 @@ impl eframe::App for TakkaApp {
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.poll_rig();
         self.drain_transport();
+        self.drain_performance();
         self.drain_keys(ctx);
         self.drain_clipboard(ctx);
         self.drain_pattern();
@@ -334,6 +336,110 @@ impl TakkaApp {
             if device.state.status() != status {
                 device.state.set_status(status.clone());
             }
+        }
+    }
+
+    /// Apply the one-shot requests the MIDI thread left on the performance state: transport, focus, pattern, transpose and
+    /// the panel mode toggles.
+    fn drain_performance(&mut self) {
+        let requests = self.rack.performance().take_requests();
+        if requests.play {
+            self.rack
+                .set_transport(acid_app::device::Transport::Playing);
+        }
+        if requests.pause && !panel_ui::transport::pause(&mut self.rack) {
+            self.panel.notify(panel_ui::transport::NOTHING_TO_PAUSE);
+        }
+        if requests.stop {
+            self.rack
+                .set_transport(acid_app::device::Transport::Stopped);
+        }
+        if requests.panic {
+            self.rack.panic();
+            self.panel.preview_note = None;
+            self.panel.pending_preview_release = None;
+            self.panel.notify("PANIC: STOPPED");
+        }
+        if let Some(slot) = requests.device_slot
+            && slot < self.rack.devices().len()
+            && self.rack.selected() != slot
+        {
+            self.rack.select(slot);
+            self.switched_device();
+        }
+        let focused_number = self.rack.performance().focus_device();
+        let focused_state = self
+            .rack
+            .devices()
+            .iter()
+            .find(|device| device.number == focused_number)
+            .map(|device| Arc::clone(&device.state));
+        if requests.reverse
+            && let Some(state) = &focused_state
+        {
+            state.set_reversed(!state.is_reversed());
+        }
+        if let Some(state) = &focused_state {
+            let mut moved = 0;
+            if requests.transpose_up {
+                moved += 1;
+            }
+            if requests.transpose_down {
+                moved -= 1;
+            }
+            if moved != 0 {
+                state.set_transpose((state.transpose() + moved).clamp(-12, 12));
+            }
+        }
+        if let Some(effect) = requests.effect {
+            self.rack.performance().set_effect_focus(effect);
+        }
+        if requests.step_mode {
+            self.panel.step_mode = !self.panel.step_mode;
+        }
+        if requests.roll_face {
+            let opening = !self.panel.roll;
+            self.panel.roll = opening;
+            if opening {
+                self.panel.mixer = false;
+            }
+            self.panel.end_roll_session();
+        }
+        if requests.mix_face {
+            let opening = !self.panel.mixer;
+            self.panel.mixer = opening;
+            if opening {
+                self.panel.roll = false;
+                self.panel.end_roll_session();
+            }
+        }
+        let current = self.rack.bank().current();
+        let bank_start =
+            current / acid_core::bank::PATTERNS_PER_BANK * acid_core::bank::PATTERNS_PER_BANK;
+        let slot_request = if let Some(slot) = requests.pattern_slot {
+            Some(bank_start + slot)
+        } else if requests.pattern_next {
+            Some(
+                bank_start
+                    + (current % acid_core::bank::PATTERNS_PER_BANK + 1)
+                        % acid_core::bank::PATTERNS_PER_BANK,
+            )
+        } else if requests.pattern_prev {
+            let slot = current % acid_core::bank::PATTERNS_PER_BANK;
+            let previous = if slot == 0 {
+                acid_core::bank::PATTERNS_PER_BANK - 1
+            } else {
+                slot - 1
+            };
+            Some(bank_start + previous)
+        } else {
+            None
+        };
+        if let Some(absolute) = slot_request {
+            self.rack
+                .state()
+                .pattern_request
+                .store(absolute as i32, std::sync::atomic::Ordering::Relaxed);
         }
     }
 
@@ -1066,6 +1172,10 @@ impl TakkaApp {
             .map(|device| Arc::clone(&device.state))
             .collect();
         self.panel.global = self.rack.global_arc();
+        self.panel.performance = self.rack.performance_arc();
+        self.rack
+            .performance()
+            .set_focus_device(self.rack.device().number);
     }
 }
 
@@ -1304,6 +1414,21 @@ impl TakkaApp {
                 }
             }
             Request::SoundOut(name) => self.panel.picker.output_choice = Some(name),
+            Request::ApplyTemplate(name) => match midi::templates::by_name(&name) {
+                Some(template) => {
+                    self.rack.apply_template(template);
+                    self.panel.performance = self.rack.performance_arc();
+                    self.panel.dirty = true;
+                    self.notice(format!("loaded the {} template", template.name));
+                }
+                None => self.notice(format!("no template named {name}")),
+            },
+            Request::ClearPerformance => {
+                self.rack.clear_performance_map();
+                self.panel.performance = self.rack.performance_arc();
+                self.panel.dirty = true;
+                self.notice("cleared the performance map".to_string());
+            }
         }
     }
 
@@ -1324,6 +1449,9 @@ impl TakkaApp {
     fn switched_device(&mut self) {
         self.cancel_patch_draft();
         panel_ui::pattern_swap::switched(&mut self.panel, self.rack.state(), self.rack.bank());
+        self.rack
+            .performance()
+            .set_focus_device(self.rack.device().number);
         self.pending_pattern = None;
     }
 
@@ -2489,6 +2617,7 @@ mod tests {
                     routes: Vec::new(),
                     global: Arc::new(acid_app::device::GlobalMix::default()),
                     numbers: Vec::new(),
+                    performance: Arc::new(acid_app::midi::performance::PerformanceState::new()),
                 },
             )),
         )

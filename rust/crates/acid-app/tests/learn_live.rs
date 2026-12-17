@@ -1,7 +1,12 @@
-//! MIDI learn: press LEARN, click a knob, move a controller — the controller is bound to that knob.
+//! MIDI learn: press LEARN, click a control, move a controller — the controller is bound to that control.
 
+use acid_app::device::GlobalMix;
 use acid_app::knobs::Knob;
-use acid_app::midi::cc::{self, CcTarget};
+use acid_app::midi::message::MidiEvent;
+use acid_app::midi::performance::{
+    self, DeviceScope, MidiInput, PerformanceState, PerformanceTarget,
+};
+use acid_app::midi::route::InputFilter;
 use acid_app::state::SharedState;
 use acid_app::ui::layout::layout;
 use acid_app::ui::learn::Step;
@@ -9,8 +14,8 @@ use acid_app::ui::perform;
 use acid_app::ui::switches;
 use acid_app::ui::transport;
 use acid_app::ui::{PanelState, panel};
-use eframe::egui::{Context, Event, Modifiers, Pos2};
-use std::sync::atomic::Ordering;
+use eframe::egui::{Context, Modifiers, Pos2};
+use std::sync::Arc;
 
 mod common;
 use common::*;
@@ -18,17 +23,14 @@ use common::*;
 // at it. The alias says so once, where the harness is named.
 use common::design_screen as screen;
 
-/// A primary click at `at`, over three frames at this file's window.
 fn click(ctx: &Context, panel: &mut PanelState, shared: &SharedState, at: Pos2) {
     click_in(ctx, screen(), panel, shared, at, Modifiers::default());
 }
 
-/// LEARN is the row's last cell, asked for by name rather than counted.
 fn learn_centre() -> Pos2 {
     transport::cell(layout(screen()).transport, transport::Cell::Learn).center()
 }
 
-/// The CUT OFF knob, found by its name in the knob catalogue rather than by its place in the row.
 fn cutoff_centre() -> Pos2 {
     layout(screen()).knobs.cells[Knob::Cutoff.index()].center()
 }
@@ -37,41 +39,82 @@ fn volume_centre() -> Pos2 {
     panel::volume_knob_rect(layout(screen()).top).center()
 }
 
-/// The BPM readout in the top strip, which a learn can teach.
 fn tempo_centre() -> Pos2 {
     panel::tempo_display_rect(layout(screen()).top).center()
 }
 
-/// The PATTERN readout in the top strip, beside the tempo display, which a learn can teach.
 fn pattern_centre() -> Pos2 {
     panel::pattern_display_rect(layout(screen()).top).center()
+}
+
+fn bus_for(
+    shared: &Arc<SharedState>,
+    performance: &Arc<PerformanceState>,
+) -> acid_app::device::BusState {
+    acid_app::device::BusState {
+        slots: vec![Arc::clone(shared)],
+        routes: vec![InputFilter::everything()],
+        global: Arc::new(GlobalMix::default()),
+        numbers: vec![1],
+        performance: Arc::clone(performance),
+    }
+}
+
+fn send_cc(shared: &Arc<SharedState>, performance: &Arc<PerformanceState>, cc: u8, value: u8) {
+    let bus = bus_for(shared, performance);
+    let _ = performance::apply(
+        performance,
+        &bus,
+        "test",
+        MidiEvent::ControlChange {
+            channel: 0,
+            cc,
+            value,
+        },
+    );
 }
 
 #[test]
 fn learn_then_a_knob_then_a_controller_binds_it() {
     let ctx = Context::default();
     let shared = SharedState::new();
-    let mut panel = PanelState::default();
+    let mut panel = PanelState {
+        performance: Arc::new(PerformanceState::new()),
+        ..PanelState::default()
+    };
+    let target = PerformanceTarget::Knob {
+        device: DeviceScope::Focused,
+        knob: Knob::Cutoff,
+    };
 
     click(&ctx, &mut panel, &shared, learn_centre());
-    assert_eq!(panel.learn, Step::Choosing, "LEARN asks which knob");
+    assert_eq!(panel.learn, Step::Choosing, "LEARN asks which control");
 
     click(&ctx, &mut panel, &shared, cutoff_centre());
-    assert_eq!(panel.learn, Step::Listening(CcTarget::Cutoff));
+    assert_eq!(panel.learn, Step::Listening(target));
     assert!(
-        shared.learn_active.load(Ordering::Relaxed),
+        panel.performance.learning(),
         "the MIDI side must be listening"
     );
 
     // A controller arrives on the MIDI thread: it is recorded, not applied.
-    shared.learn_cc.store(22, Ordering::Relaxed);
+    send_cc(&shared, &panel.performance, 22, 90);
     run_in(&ctx, screen(), &mut panel, &shared, vec![]);
 
     assert_eq!(panel.learn, Step::Idle, "the learn is finished");
-    assert!(!shared.learn_active.load(Ordering::Relaxed));
-    assert_eq!(cc::cc_for(&shared, CcTarget::Cutoff), Some(22));
+    assert!(!panel.performance.learning());
     assert_eq!(
-        cc::cc_target(&shared, 74),
+        panel.performance.map().input_for_target(target),
+        Some(MidiInput::Cc {
+            channel: Some(0),
+            cc: 22
+        })
+    );
+    assert_eq!(
+        panel.performance.map().target_for_input(MidiInput::Cc {
+            channel: None,
+            cc: 74
+        }),
         None,
         "the factory controller is released"
     );
@@ -87,8 +130,11 @@ fn the_volume_knob_can_be_taught_too() {
     click(&ctx, &mut panel, &shared, learn_centre());
     click(&ctx, &mut panel, &shared, volume_centre());
 
-    assert_eq!(panel.learn, Step::Listening(CcTarget::Volume));
-    assert!(shared.learn_active.load(Ordering::Relaxed));
+    let target = PerformanceTarget::Volume {
+        device: DeviceScope::Focused,
+    };
+    assert_eq!(panel.learn, Step::Listening(target));
+    assert!(panel.performance.learning());
 }
 
 #[test]
@@ -99,21 +145,15 @@ fn pressing_learn_again_gives_up() {
 
     click(&ctx, &mut panel, &shared, learn_centre());
     click(&ctx, &mut panel, &shared, cutoff_centre());
-    assert!(shared.learn_active.load(Ordering::Relaxed));
+    assert!(panel.performance.learning());
 
     click(&ctx, &mut panel, &shared, learn_centre());
     assert_eq!(panel.learn, Step::Idle);
-    assert!(
-        !shared.learn_active.load(Ordering::Relaxed),
-        "and stops listening"
-    );
+    assert!(!panel.performance.learning(), "and stops listening");
 }
 
 #[test]
 fn every_knob_in_the_row_can_be_taught_by_clicking_it() {
-    // Index 0 used to be refused; it is a slot like the others, and a controller snaps onto its four faces. Each cell is
-    // clicked while LEARN is asking, and the panel must start listening for *that* knob: the row and the learn map are
-    // both the catalogue's order, so a reordered catalogue shows up here rather than as a mislearned knob.
     for (cell, knob) in layout(screen()).knobs.cells.into_iter().zip(Knob::ALL) {
         let ctx = Context::default();
         let shared = SharedState::new();
@@ -125,15 +165,9 @@ fn every_knob_in_the_row_can_be_taught_by_clicking_it() {
             Step::Listening(knob.learn_target()),
             "{knob:?} did not answer its own cell"
         );
-        assert!(
-            cc::slot(knob.learn_target()).is_some(),
-            "{knob:?} teaches a slot the MIDI side does not know"
-        );
     }
 }
 
-/// The BPM and PATTERN readouts are learnable too — but only while a learn is choosing, so a stray click on the top strip
-/// never starts a binding that would swallow the next controller the player touches.
 #[test]
 fn the_tempo_and_pattern_readouts_can_be_taught() {
     let ctx = Context::default();
@@ -151,23 +185,18 @@ fn the_tempo_and_pattern_readouts_can_be_taught() {
     let mut panel = PanelState::default();
     click(&ctx, &mut panel, &shared, learn_centre());
     click(&ctx, &mut panel, &shared, tempo_centre());
-    assert_eq!(
-        panel.learn,
-        Step::Listening(CcTarget::Tempo),
-        "the BPM readout asks for a tempo fader"
-    );
+    assert_eq!(panel.learn, Step::Listening(PerformanceTarget::Tempo));
 
     let mut panel = PanelState::default();
     click(&ctx, &mut panel, &shared, learn_centre());
     click(&ctx, &mut panel, &shared, pattern_centre());
     assert_eq!(
         panel.learn,
-        Step::Listening(CcTarget::Pattern),
-        "the PATTERN readout asks for a pattern fader"
+        Step::Listening(PerformanceTarget::Pattern {
+            device: DeviceScope::Focused
+        })
     );
 
-    // The engraving that used to be the learn target no longer answers: the readout is the target, and a static silkscreen
-    // that still reports clicks is the bug this codebase keeps meeting.
     let mut panel = PanelState::default();
     click(&ctx, &mut panel, &shared, learn_centre());
     let engraving = switches::cell(
@@ -177,25 +206,17 @@ fn the_tempo_and_pattern_readouts_can_be_taught() {
     )
     .center();
     click(&ctx, &mut panel, &shared, engraving);
-    assert_eq!(
-        panel.learn,
-        Step::Choosing,
-        "the PATTERN engraving is not a learn target"
-    );
+    assert_eq!(panel.learn, Step::Choosing);
 }
 
 #[test]
 fn the_switches_row_has_no_reset_key() {
-    // RESET rewrote the whole map from a dark key beside LEARN; it was removed rather than moved, so none of the row's keys
-    // prints it. The row was seven, became eight with `MIX` in phase 10, and nine with `ROLL` in phase 21 (shown only on a
-    // poly sampler): a tenth has to be a decision, not a surprise.
     assert_eq!(switches::Switch::ALL.len(), 9);
     for switch in switches::Switch::ALL {
         assert_ne!(switch.label(), "RESET", "{switch:?} is back");
     }
 }
 
-/// The SHUFFLE knob is learnable, and while a learn is choosing a click picks it rather than turning it.
 #[test]
 fn clicking_the_shuffle_knob_while_choosing_asks_for_a_shuffle_fader() {
     let ctx = Context::default();
@@ -203,23 +224,21 @@ fn clicking_the_shuffle_knob_while_choosing_asks_for_a_shuffle_fader() {
     let mut panel = PanelState::default();
     let shuffle = perform::cell(layout(screen()).perform.area, perform::Perform::Shuffle).center();
 
-    // Outside a learn the knob is a knob: this click is a press-and-release with no drag, so nothing moves, and no
-    // binding starts.
     click(&ctx, &mut panel, &shared, shuffle);
     assert_eq!(panel.learn, Step::Idle);
 
     click(&ctx, &mut panel, &shared, learn_centre());
     click(&ctx, &mut panel, &shared, shuffle);
 
-    assert_eq!(panel.learn, Step::Listening(CcTarget::Swing));
+    assert_eq!(
+        panel.learn,
+        Step::Listening(PerformanceTarget::Swing {
+            device: DeviceScope::Focused
+        })
+    );
     assert_eq!(shared.swing.get(), 0.0, "picking a knob does not turn it");
 }
 
-/// The knob must stay on the panel while a learn is choosing.
-///
-/// A control that disappears when the player is asked to click it cannot be found, let alone clicked: the first cut of
-/// the learn pick skipped drawing the knob entirely and left an empty cell. Hovering is the cheapest way to see a widget
-/// from a headless frame — a knob asks for the vertical-drag cursor, an empty cell asks for nothing.
 #[test]
 fn the_shuffle_knob_stays_on_the_panel_while_a_learn_is_choosing() {
     let ctx = Context::default();
@@ -235,7 +254,7 @@ fn the_shuffle_knob_stays_on_the_panel_while_a_learn_is_choosing() {
         screen(),
         &mut panel,
         &shared,
-        vec![Event::PointerMoved(at)],
+        vec![eframe::egui::Event::PointerMoved(at)],
     );
 
     assert_eq!(
@@ -244,12 +263,12 @@ fn the_shuffle_knob_stays_on_the_panel_while_a_learn_is_choosing() {
         "the shuffle knob is not there to click"
     );
 
-    // The cursor only says *a* knob was under the pointer — the density and scale dials would satisfy it too. The binding is
-    // what the click was for, so that is what the test asserts.
     click(&ctx, &mut panel, &shared, at);
     assert_eq!(
         panel.learn,
-        Step::Listening(CcTarget::Swing),
+        Step::Listening(PerformanceTarget::Swing {
+            device: DeviceScope::Focused
+        }),
         "the shuffle knob is the target a click on it picks"
     );
 }

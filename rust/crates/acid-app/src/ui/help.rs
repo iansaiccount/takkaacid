@@ -96,7 +96,7 @@ fn midi_section() -> Vec<String> {
         "F2: MIDI IN in the settings card chooses the input port",
         "clock: tempo follows a 24 ppqn source",
     ]);
-    lines.extend(crate::midi::cc::mapping_lines(HELP_LINE_MAX));
+    lines.extend(crate::midi::performance::mapping_lines(HELP_LINE_MAX));
     lines
 }
 
@@ -232,7 +232,7 @@ mod tests {
             .find(|(heading, _)| *heading == "MIDI")
             .expect("the card has a MIDI section")
             .1;
-        for line in crate::midi::cc::mapping_lines(HELP_LINE_MAX) {
+        for line in crate::midi::performance::mapping_lines(HELP_LINE_MAX) {
             assert!(midi.contains(&line), "the card does not draw {line:?}");
         }
     }

@@ -23,6 +23,7 @@ pub(super) fn draw(
 ) {
     // The row is the catalogue, walked in drawing order: a knob's slot, caption, tooltip, learn target and the atomic it
     // drives all come from `Knob`, so this loop cannot disagree with the saved file or the learn map.
+    let performance = std::sync::Arc::clone(&state.performance);
     for (knob, cell) in Knob::ALL.iter().zip(l.knobs.cells.iter()) {
         let knob = *knob;
         let slot = knob.index();
@@ -72,7 +73,7 @@ pub(super) fn draw(
                 egui::Sense::click(),
             );
             if hit.clicked() {
-                state.learn = learn::choose(knob.learn_target(), shared);
+                state.learn = learn::choose(knob.learn_target(), &performance);
             }
             continue;
         }

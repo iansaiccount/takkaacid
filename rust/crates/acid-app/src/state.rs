@@ -220,6 +220,12 @@ impl Pickup {
         self.last.store(sent.to_bits(), Ordering::Relaxed);
         self.engaged.store(engaged, Ordering::Relaxed);
     }
+
+    /// Forget the controller's last position and engagement, so a replaced map waits for pickup again.
+    pub fn reset(&self) {
+        self.last.store(u32::MAX, Ordering::Relaxed);
+        self.engaged.store(false, Ordering::Relaxed);
+    }
 }
 
 impl Default for Pickup {
@@ -571,12 +577,6 @@ pub struct SharedState {
     pub midi_velocity: AtomicU32,
     /// The computer keyboard's octave offset, `-2..=2`.
     pub octave: AtomicI32,
-    /// The controller each learnable knob listens to, in `midi::cc::LEARNABLE` order; `-1` means unmapped.
-    pub cc_map: [AtomicI32; crate::midi::cc::LEARNABLE.len()],
-    /// True while the panel is waiting for a controller to learn.
-    pub learn_active: AtomicBool,
-    /// The controller the MIDI thread saw while learning; `-1` until one arrives.
-    pub learn_cc: AtomicI32,
     /// Which of the 64 patterns is playing, `0..64`. `main` owns the bank, so it keeps this in step; the MIDI thread
     /// only reads it, to know which bank a pattern message is pointing into.
     pub pattern_index: AtomicI32,
@@ -586,9 +586,6 @@ pub struct SharedState {
     /// A pattern a controller asked for, as an absolute number; `-1` when there is nothing to do. The MIDI thread may
     /// not touch the bank, so it leaves this and `main` drains it.
     pub pattern_request: AtomicI32,
-    /// Take-over state, one per learnable control, in `cc_map` slot order: a controller has to reach a knob before it
-    /// may turn it, so a fader parked somewhere else cannot slam the panel when a song loads.
-    pub pickup: [Pickup; crate::midi::cc::LEARNABLE.len()],
     /// The MIDI notes the panel has not placed yet, oldest first. A queue rather than one slot: two notes can land
     /// inside a single frame, and the later one must not overwrite the earlier one's pitch or velocity.
     pub waiting: NoteQueue,
@@ -720,16 +717,10 @@ impl SharedState {
             midi_accent: AtomicBool::new(false),
             midi_velocity: AtomicU32::new(u32::from(acid_core::pattern::DEFAULT_VELOCITY)),
             octave: AtomicI32::new(0),
-            cc_map: std::array::from_fn(|slot| {
-                AtomicI32::new(i32::from(crate::midi::cc::DEFAULT_CC[slot]))
-            }),
-            learn_active: AtomicBool::new(false),
-            learn_cc: AtomicI32::new(-1),
             pattern_index: AtomicI32::new(0),
             // Nothing is waiting for the bar, so the selection is the sound.
             pattern_selected: AtomicI32::new(-1),
             pattern_request: AtomicI32::new(-1),
-            pickup: std::array::from_fn(|_| Pickup::new()),
             waiting: NoteQueue::new(),
             status: Mutex::new(AudioStatus::Starting),
         })

@@ -1,7 +1,8 @@
 # MIDI
 
-takka-acid listens to one MIDI input, or to several at once. Each plays notes, and can be taught to drive almost every
-control on the face.
+takka-acid listens to one MIDI input, or to several at once. Each plays notes, and the rack has one **performance map**
+that can be taught to drive the face, mixer, effects, transport and selection. Seven shipped controller layouts can fill
+that map in one click ([`29-performance-templates`](29-performance-templates.md)).
 
 ## Choosing ports
 
@@ -22,8 +23,10 @@ to `ALL PORTS`, so it follows the real keyboard once the loopback is skipped; a 
 `ROLE` decides what a message on that channel does. `PLAY + CTRL` plays it and moves the knobs; `CTRL ONLY` answers with the
 knobs and ignores notes, which is what a box of faders on a channel of its own wants: moving a knob must not start a note.
 
-So one open port can feed four devices: give each a channel, or let two share one deliberately. Learn is per device too —
-the same controller number can drive a knob on two machines at once.
+So one open port can feed four devices: give each a channel, or let two share one deliberately. Controllers are answered by
+the rack's performance map before this filter: `NOTE FOCUS` sends a matching port's notes only to the focused machine and
+bypasses its own port/channel filter while still respecting its `ROLE`; when `NOTE FOCUS` is off, notes follow the filters
+above exactly.
 
 ## Playing notes in
 
@@ -41,20 +44,27 @@ the grid's, not the keyboard's.
 
 ## `LEARN`: teaching a control
 
-Eleven controls come factory-mapped ([`20-reference`](20-reference.md) has the list), and any of them — and every knob — can be re-taught:
+The rack's performance map is a list of MIDI inputs and what they drive — a focused machine's knobs, strip, sends, mute
+and pattern; the focused effect's three knobs, two switches and `ON` (or the three bands and `ON` of an EQ); the master and
+tempo; and every selection, transport, pattern and mode action. A new session starts with the eleven factory CCs
+([`20-reference`](20-reference.md) lists them). Any control can be re-taught, and a row in the settings card's
+`PERFORMANCE` section teaches an action that has no face key:
 
 1. Press **`LEARN`**. Its face changes to **`PICK`** — it is asking which control you mean.
-2. Click the knob, switch or readout you want the controller to drive. Its face changes to **`MOVE`**, and every control
-   that can be taught wears a border while it waits.
-3. Move a fader, knob or button on the controller. That controller number is now that control's.
+2. Click the face control you want the controller to drive, or click an action row in `PERFORMANCE`. Its face changes to
+   **`MOVE`**, and every control that can be taught wears a border while it waits.
+3. Move a fader, turn a knob, or press a button/pad on the controller. A dial accepts a CC only; a toggle or action accepts
+a CC or a Note. The rack remembers the input and the channel it arrived on, and the map becomes **`CUSTOM`**.
 
 What the controller does *not* do is jump the control the moment it is taught: **dials take pickup**. A fader parked
 somewhere else has to reach the knob before it may turn it, so loading a song — or picking up a controller mid-set — can
 never slam the patch. The wave switch is the exception: it is a choice rather than a position, so a fader pointed at the
-triangle means the triangle.
+triangle means the triangle. Buttons and actions fire on the press edge; a Note consumed by a button binding never plays a
+note or writes a step.
 
 `Escape` gives up on a learn in progress and leaves the mapping as it was. The control that is waiting wears a border, so
-you can see which one is about to be bound.
+you can see which one is about to be bound. A second click on a listening `PERFORMANCE` row also cancels it. Shipped
+templates and the exact input tables are in [`29-performance-templates`](29-performance-templates.md).
 
 ## The pattern selector
 

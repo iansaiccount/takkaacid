@@ -2,8 +2,7 @@
 
 use eframe::egui;
 
-use crate::midi;
-use crate::state::SharedState;
+use crate::midi::performance::{PerformanceState, PerformanceTarget};
 
 use super::{PanelState, learn, theme, tips, transport};
 
@@ -14,17 +13,17 @@ use super::{PanelState, learn, theme, tips, transport};
 pub(super) fn learn_pick(
     ui: &mut egui::Ui,
     state: &mut PanelState,
-    shared: &SharedState,
+    performance: &PerformanceState,
     id: &str,
     rect: egui::Rect,
-    control: midi::cc::CcTarget,
+    control: PerformanceTarget,
 ) {
     if state.learn != learn::Step::Choosing {
         return;
     }
     let hit = ui.interact(rect, ui.scope_id().with(id), egui::Sense::click());
     if hit.clicked() {
-        state.learn = learn::choose(control, shared);
+        state.learn = learn::choose(control, performance);
     }
 }
 /// A panel key, as a row describes it: what it says, whether it is lit, and the help that follows it.

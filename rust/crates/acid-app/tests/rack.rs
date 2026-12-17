@@ -784,7 +784,6 @@ fn a_duplicate_carries_everything_the_file_keeps_of_its_source() {
         source.knobs.cutoff = 0.31;
         source.knobs.volume = 0.42;
         source.swing = 0.37;
-        source.cc_map[0] = 64;
         source.bank.select(5);
     }
     let mut rack = Rack::from_saved(&document);

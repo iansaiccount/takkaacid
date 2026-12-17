@@ -22,6 +22,7 @@ pub mod modal;
 pub mod panel;
 pub mod pattern_swap;
 pub mod perform;
+pub mod performance;
 pub mod randomise;
 pub mod roll;
 pub mod row_knobs;
@@ -223,6 +224,8 @@ pub struct PanelState {
     /// The rack's one mix — the master fader and meter, and the global reverb's controls. The same `Arc` the audio thread
     /// reads, so the panel's master fader and the mixer's master gain are one cell, not two opinions.
     pub global: Arc<crate::device::GlobalMix>,
+    /// The rack-level performance map, focus and learn state, filled by `main` from the rack.
+    pub performance: Arc<crate::midi::performance::PerformanceState>,
     /// Whether the `MIX` face is up. The knob, performance and step bands give way to the mixer while it is, and the switch row
     /// and the bands above and below stay where they are.
     pub mixer: bool,
@@ -377,6 +380,7 @@ impl Default for PanelState {
             // its own until then, so the master fader has cells to move rather than a panic to avoid.
             states: Vec::new(),
             global: Arc::new(crate::device::GlobalMix::default()),
+            performance: Arc::new(crate::midi::performance::PerformanceState::new()),
             mixer: false,
             scheme: crate::device::Scheme::Black,
             device_request: None,
@@ -791,7 +795,7 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
         state.load_edit(arriving);
         // A learn belongs to the device it was started on: switching away cancels it rather than teaching the neighbour.
         state.learn = learn::Step::Idle;
-        learn::cancel(shared);
+        learn::cancel(&state.performance);
     }
     let window = ui.max_rect();
     // A focused text field owns the keyboard, and the panel's audition keys are not an exception: with the cursor in the
@@ -906,27 +910,31 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
     }
     // Both readouts wear the pick colour: while choosing, they are the answer to "which one?"; while a learn is
     // listening for one of them, that one keeps its border so the player can see what the controller will bind.
-    if learn::highlight(state.learn, midi::cc::CcTarget::Tempo) {
+    let performance = Arc::clone(&state.performance);
+    let pattern_target = midi::performance::PerformanceTarget::Pattern {
+        device: midi::performance::DeviceScope::Focused,
+    };
+    if learn::highlight(state.learn, midi::performance::PerformanceTarget::Tempo) {
         panel::learn_highlight(ui.painter(), panel::tempo_display_rect(l.top), s, p);
     }
-    if learn::highlight(state.learn, midi::cc::CcTarget::Pattern) {
+    if learn::highlight(state.learn, pattern_target) {
         panel::learn_highlight(ui.painter(), panel::pattern_display_rect(l.top), s, p);
     }
     learn_pick(
         ui,
         state,
-        shared,
+        &performance,
         "learn-tempo",
         panel::tempo_display_rect(l.top),
-        midi::cc::CcTarget::Tempo,
+        midi::performance::PerformanceTarget::Tempo,
     );
     learn_pick(
         ui,
         state,
-        shared,
+        &performance,
         "learn-pattern",
         panel::pattern_display_rect(l.top),
-        midi::cc::CcTarget::Pattern,
+        pattern_target,
     );
 
     // The tape deck and the tempo stepper, between the session name and the pattern readout. Its presses are *requests* for
@@ -1069,7 +1077,10 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
     }
     // The knob's learn ring and its learn target go with the knob: a control the console does not draw cannot be picked, and a
     // highlight on a rect nothing is painted in is a ring around bare face.
-    if !state.mixer && learn::highlight(state.learn, midi::cc::CcTarget::Volume) {
+    let volume_target = midi::performance::PerformanceTarget::Volume {
+        device: midi::performance::DeviceScope::Focused,
+    };
+    if !state.mixer && learn::highlight(state.learn, volume_target) {
         panel::learn_highlight(ui.painter(), volume_rect, s, p);
     }
     if choosing && !state.mixer {
@@ -1081,7 +1092,7 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
             )
             .clicked()
         {
-            state.learn = learn::choose(midi::cc::CcTarget::Volume, shared);
+            state.learn = learn::choose(volume_target, &performance);
         }
     } else if state.volume != volume_before {
         shared.volume.set(state.volume);
@@ -1090,10 +1101,10 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
 
     // A controller arrived while listening: bind it to the chosen control and stop listening.
     if let learn::Step::Listening(control) = state.learn
-        && let Some(cc) = learn::heard(shared)
+        && let Some(input) = learn::heard(&performance)
     {
-        midi::cc::set_cc(shared, control, cc);
-        learn::cancel(shared);
+        learn::bind(&performance, control, input);
+        learn::cancel(&performance);
         state.learn = learn::Step::Idle;
         state.dirty = true;
     }
@@ -1715,6 +1726,15 @@ fn draw_settings(
     // The shield dims the window, so it is registered before the card's own controls: a later widget wins a hit-test tie,
     // and a click on a fold header or a device row is the card's, not a dismissal. Only a click outside them closes.
     let shield = modal::shield(ui, window, "settings-shield");
+    let focus_device = state
+        .strip
+        .cells
+        .iter()
+        .find(|cell| cell.number == state.performance.focus_device())
+        .map(|cell| cell.name.clone())
+        .unwrap_or_else(|| format!("#{} ?", state.performance.focus_device()));
+    let focus_line = performance::focus_line(&focus_device, &state.performance);
+    let performance_state = Arc::clone(&state.performance);
     let mut request = settings::paint(
         ui,
         l.panel,
@@ -1723,6 +1743,9 @@ fn draw_settings(
         state.tooltips,
         state.autosave,
         state.eco,
+        &performance_state,
+        state.learn,
+        &focus_line,
     );
     if shield.clicked() {
         request = Some(settings::Click::Own(settings::Own::Close));
@@ -1735,8 +1758,25 @@ fn draw_settings(
         Some(settings::Click::Own(settings::Own::ToggleSound)) => {
             state.settings.sound_open = !state.settings.sound_open;
         }
+        Some(settings::Click::Own(settings::Own::TogglePerformance)) => {
+            state.settings.performance_open = !state.settings.performance_open;
+        }
         Some(settings::Click::Own(settings::Own::Close)) => state.settings_open = false,
         Some(settings::Click::Ask(request)) => state.settings_request = Some(request),
+        Some(settings::Click::Learn(target)) => {
+            if state.learn == learn::Step::Listening(target) {
+                state.learn = learn::Step::Idle;
+                learn::cancel(&performance_state);
+            } else {
+                state.learn = learn::choose(target, &performance_state);
+            }
+        }
+        Some(settings::Click::ToggleNoteFocus) => {
+            state
+                .performance
+                .set_note_focus(!state.performance.note_focus());
+            state.dirty = true;
+        }
         None => {}
     }
 }

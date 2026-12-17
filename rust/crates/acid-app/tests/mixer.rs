@@ -297,6 +297,7 @@ fn a_bus_of_the_same_length_with_a_different_device_is_not_treated_as_unchanged(
         routes,
         global: std::sync::Arc::new(acid_app::device::GlobalMix::default()),
         numbers: vec![1, 2],
+        performance: std::sync::Arc::new(acid_app::midi::performance::PerformanceState::new()),
     }));
     monaural(&mut mixer, &mut out);
 

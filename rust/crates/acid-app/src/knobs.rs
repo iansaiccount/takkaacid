@@ -5,7 +5,7 @@
 //! reordering a knob in one of them produced a silent or mislabelled knob instead of a compile error. This module is now
 //! the only place that knows what a knob is called, which atomic it drives, and whether it is a dial or a switch.
 
-use crate::midi::cc::CcTarget;
+use crate::midi::performance::{DeviceScope, PerformanceTarget};
 use crate::state::SharedState;
 
 /// One tone knob of the panel. Drawn left to right in [`Knob::ALL`] order.
@@ -74,16 +74,11 @@ impl Knob {
         }
     }
 
-    /// The MIDI-learn target this knob teaches. Every tone knob is learnable, so there is no `None` case to forget.
-    pub const fn learn_target(self) -> CcTarget {
-        match self {
-            Knob::Waveform => CcTarget::Waveform,
-            Knob::Tuning => CcTarget::Tuning,
-            Knob::Cutoff => CcTarget::Cutoff,
-            Knob::Resonance => CcTarget::Resonance,
-            Knob::EnvMod => CcTarget::EnvMod,
-            Knob::Decay => CcTarget::Decay,
-            Knob::Accent => CcTarget::Accent,
+    /// The performance-learn target this knob teaches, acting on the focused machine.
+    pub const fn learn_target(self) -> PerformanceTarget {
+        PerformanceTarget::Knob {
+            device: DeviceScope::Focused,
+            knob: self,
         }
     }
 
@@ -198,8 +193,11 @@ mod tests {
                 "{knob:?} wears another control's tip"
             );
             assert_eq!(
-                format!("{:?}", knob.learn_target()),
-                format!("{knob:?}"),
+                knob.learn_target(),
+                PerformanceTarget::Knob {
+                    device: DeviceScope::Focused,
+                    knob
+                },
                 "{knob:?} teaches another control's slot"
             );
         }
@@ -272,7 +270,8 @@ mod tests {
 
     #[test]
     fn every_knob_teaches_a_different_controller_slot() {
-        let mut targets: Vec<CcTarget> = Knob::ALL.iter().map(|knob| knob.learn_target()).collect();
+        let mut targets: Vec<PerformanceTarget> =
+            Knob::ALL.iter().map(|knob| knob.learn_target()).collect();
         let count = targets.len();
         targets.sort_by_key(|target| format!("{target:?}"));
         targets.dedup();

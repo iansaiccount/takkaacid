@@ -4,10 +4,12 @@
 //! Nothing here may panic or block when no interface is attached — that is the common case, and the app has
 //! to open and play without one.
 
-pub mod cc;
 pub mod gate;
 pub mod message;
+pub mod performance;
 pub mod ports;
 pub mod route;
 pub mod supervisor;
+/// Shipped controller templates: immutable data tables for the rack's performance map.
+pub mod templates;
 pub mod tempo;

@@ -10,9 +10,10 @@ use eframe::egui::{self, Align2, Pos2, Rect, Ui, UiBuilder};
 
 use crate::audio::status as audio_status;
 
-use super::theme;
-use super::tips;
-use super::transport;
+use crate::midi::performance::{PerformanceState, PerformanceTarget};
+use crate::ui::learn::Step;
+
+use super::{performance, theme, tips, transport};
 /// How many device rows an open section shows before it scrolls.
 const VISIBLE_ROWS: usize = 4;
 
@@ -45,6 +46,8 @@ pub struct Settings {
     pub midi_open: bool,
     /// Whether the sound panel is unfolded.
     pub sound_open: bool,
+    /// Whether the PERFORMANCE section is unfolded.
+    pub performance_open: bool,
 }
 
 /// What is happening to the two devices right now. `main` builds this every frame the card is open; the card only
@@ -129,6 +132,10 @@ pub enum Request {
     SoundOut(String),
     /// Ask the supervisor to probe again.
     Retry,
+    /// Apply the shipped controller template named.
+    ApplyTemplate(String),
+    /// Clear the performance map back to a custom, unbound state.
+    ClearPerformance,
 }
 
 /// What the card does to itself. These are panel state, so they never leave the panel — and because they are not
@@ -139,6 +146,8 @@ pub enum Own {
     ToggleMidi,
     /// Fold or unfold the sound panel.
     ToggleSound,
+    /// Fold or unfold the PERFORMANCE section.
+    TogglePerformance,
     Close,
 }
 
@@ -147,6 +156,8 @@ pub enum Own {
 pub enum Click {
     Ask(Request),
     Own(Own),
+    Learn(PerformanceTarget),
+    ToggleNoteFocus,
 }
 
 /// Where the fixed parts of the card sit. Rows live inside the two panels and are laid out by the scroll area, so a
@@ -156,6 +167,8 @@ pub struct Rows {
     pub autosave: Rect,
     /// The `ECO` switch, beside the other two: a choice about the machine, not about the mix.
     pub eco: Rect,
+    pub performance_header: Rect,
+    pub performance_panel: Rect,
     pub midi_header: Rect,
     pub midi_panel: Rect,
     /// One rect per port row, in the order the card paints them. Empty while the panel is folded, because a folded panel
@@ -203,6 +216,25 @@ pub fn rows(panel: Rect, scale: f32, settings: &Settings) -> Rows {
         switches.size(),
     );
     y += ROW * scale + PADDING * scale;
+
+    let performance_header = row(y, width * 0.60, HEADING);
+    y += HEADING * scale + CURRENT * scale;
+    let performance_rows = performance::rows().len();
+    let performance_height = if settings.performance_open {
+        performance_rows.clamp(1, performance::VISIBLE_ROWS) as f32 * (ROW + GAP) * scale
+    } else {
+        0.0
+    };
+    // Cap the open section against the card's bottom, leaving the CLOSE key its row.
+    let close_top = card.bottom() - PADDING * scale - ROW * scale;
+    let reserved_below = (HEADING + CURRENT + PADDING) * scale * 2.0;
+    let available = (close_top - y - reserved_below).max(0.0);
+    let performance_panel = row(y, width * 0.72, 0.0);
+    let performance_panel = Rect::from_min_size(
+        performance_panel.min,
+        egui::vec2(performance_panel.width(), performance_height.min(available)),
+    );
+    y += performance_panel.height();
 
     let midi_header = row(y, width * 0.60, HEADING);
     y += HEADING * scale + CURRENT * scale;
@@ -253,6 +285,8 @@ pub fn rows(panel: Rect, scale: f32, settings: &Settings) -> Rows {
         tooltips: switches,
         autosave,
         eco,
+        performance_header,
+        performance_panel,
         midi_header,
         midi_panel,
         ports,
@@ -278,6 +312,7 @@ fn row_bands(area: Rect, scale: f32, count: usize) -> Vec<Rect> {
 
 /// Paint the card and say what was clicked, if anything. Only one control can be clicked in a frame, so the last request
 /// set is the one that answers; every other control leaves it alone.
+#[allow(clippy::too_many_arguments)]
 pub fn paint(
     ui: &mut Ui,
     panel: Rect,
@@ -286,6 +321,9 @@ pub fn paint(
     tooltips: bool,
     autosave: bool,
     eco: bool,
+    performance_state: &PerformanceState,
+    learn_step: Step,
+    focus_line: &str,
 ) -> Option<Click> {
     let card = card_rect(panel, scale);
     {
@@ -334,6 +372,26 @@ pub fn paint(
     tips::hover(&eco_switch, tooltips, tips::Control::Eco);
     if eco_switch.clicked() {
         request = Some(Click::Ask(Request::Eco));
+    }
+
+    // PERFORMANCE: the rack's hit map, focus and template chooser.
+    if let Some(action) = performance::section(
+        ui,
+        rows.performance_header,
+        rows.performance_panel,
+        scale,
+        settings.performance_open,
+        performance_state,
+        learn_step,
+        focus_line,
+    ) {
+        request = Some(match action {
+            performance::Action::ToggleFold => Click::Own(Own::TogglePerformance),
+            performance::Action::ToggleNoteFocus => Click::ToggleNoteFocus,
+            performance::Action::Learn(target) => Click::Learn(target),
+            performance::Action::ApplyTemplate(name) => Click::Ask(Request::ApplyTemplate(name)),
+            performance::Action::Clear => Click::Ask(Request::ClearPerformance),
+        });
     }
 
     // MIDI IN: the fold, the device in use named above it, then the ports themselves, scrolling if there are many.

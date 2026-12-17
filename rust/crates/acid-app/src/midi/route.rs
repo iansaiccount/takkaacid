@@ -1,8 +1,7 @@
 //! Which device hears which controller.
 //!
-//! The filter is the *only* scope: whether a message reaches a device is decided here, and what it drives once it is there
-//! is the device's own learn map (`midi::cc`). One question per function, so a learned controller and a routed one cannot
-//! disagree about who owns CC 74.
+//! The filter is the scope for notes when the performance map's note focus is off; the rack-level performance map
+//! (`midi::performance`) handles controllers and button notes before legacy routing.
 
 use std::sync::Arc;
 
@@ -145,19 +144,31 @@ impl Router {
                     self.tempo.set(acid_core::timing::clamp_bpm(bpm));
                 }
             }
-            MidiEvent::ControlChange {
-                channel, cc, value, ..
-            } => {
-                for (slot, filter) in bus.slots.iter().zip(&bus.routes) {
-                    if filter.hears(&self.port, channel) {
-                        crate::midi::cc::apply_cc(slot, cc, value);
-                    }
-                }
+            MidiEvent::ControlChange { .. } => {
+                // The rack's performance map owns controllers now; an unmapped CC is ignored rather than falling back
+                // to a per-device path.
+                let _ = crate::midi::performance::apply(&bus.performance, bus, &self.port, event);
             }
             event if event.carries_notes() => {
+                // A button binding consumes its NoteOn/NoteOff before notes or step entry see it.
+                if crate::midi::performance::apply(&bus.performance, bus, &self.port, event) {
+                    return;
+                }
                 // One gate per port, shared by every device it reaches: a note already down is the same note delivered
                 // twice, not a second press, and it must not write a second step.
                 if !gate::passes(&mut self.gate, event) {
+                    return;
+                }
+                let focused =
+                    bus.performance.note_focus() && bus.performance.map().matches_port(&self.port);
+                if focused {
+                    let number = bus.performance.focus_device();
+                    if let Some(index) = bus.numbers.iter().position(|each| *each == number)
+                        && let Some(filter) = bus.routes.get(index)
+                        && filter.role == Role::PlayAndControl
+                    {
+                        message::handle(event, &bus.slots[index]);
+                    }
                     return;
                 }
                 for (slot, filter) in bus.slots.iter().zip(&bus.routes) {
@@ -212,6 +223,7 @@ mod tests {
             routes,
             global: Arc::new(crate::device::GlobalMix::default()),
             numbers,
+            performance: Arc::new(crate::midi::performance::PerformanceState::new()),
         }
     }
 
@@ -393,12 +405,23 @@ mod tests {
     /// controller writes the same cell.
     #[test]
     fn a_tempo_learned_onto_another_controller_still_reaches_the_rack() {
-        use crate::midi::cc::{CcTarget, set_cc};
+        use crate::midi::performance::{Binding, MidiInput, PerformanceMap, PerformanceTarget};
 
         let tempo = Arc::new(AtomicF32::new(130.0));
         let bus = bus_on(vec![InputFilter::everything()], &tempo);
         let mut router = Router::new("Launchkey MIDI", Arc::clone(&tempo));
-        set_cc(&bus.slots[0], CcTarget::Tempo, 22);
+        bus.performance.install(PerformanceMap {
+            template: None,
+            port_match: None,
+            note_focus: false,
+            bindings: vec![Binding {
+                input: MidiInput::Cc {
+                    channel: None,
+                    cc: 22,
+                },
+                target: PerformanceTarget::Tempo,
+            }],
+        });
 
         router.on_message(&bus, &[0xB0, 22, 0]);
         router.on_message(&bus, &[0xB0, 22, 127]);

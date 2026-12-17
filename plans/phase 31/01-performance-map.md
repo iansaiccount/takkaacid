@@ -258,11 +258,11 @@ map, and a v30 round trip.
 
 ## Progress
 
-- [ ] Task 1: target catalogue and map types.
-- [ ] Task 2: rack-owned `PerformanceState` and state removal.
-- [ ] Task 3: continuous targets, focus and CC routing.
-- [ ] Task 4: buttons, actions and note focus.
-- [ ] Task 5: generalized learn flow and face/mixer pickers.
-- [ ] Task 6: performance card, help derivation and layout tests.
-- [ ] Task 7: save version 30 and v29 migration.
-- [ ] Task 8: workspace gates green.
+- [x] Task 1: target catalogue and map types — `midi/performance.rs` with `MidiInput`, `DeviceScope`, `EffectFocus`, `PerformanceTarget`, `Binding`, `PerformanceMap`; catalogue/label/kind, pickup, channel-scoping, effect/EQ and button tests pass.
+- [x] Task 2: rack-owned `PerformanceState` and state removal — `BusState::performance`, `Rack::performance`/`performance_arc`, `SharedState` old `cc_map`/learn/pickup fields removed, `midi/cc.rs` deleted, `Knob::learn_target` returns `PerformanceTarget`.
+- [x] Task 3: continuous targets, focus and CC routing — focused device/effect resolution, pickup/reset, waveform/pattern snapping, track/mixer/effect/EQ/master/tempo atomics, `Router` routes CCs through `performance::apply`; route/performance tests green.
+- [x] Task 4: buttons, actions and note focus — press-edge CC/Note buttons, exhaustive toggle/trigger targets, request cells drained by `main`, `note_focus` port/device routing and note-focus off fallback; tests in `tests/performance.rs` and `tests/performance_live.rs`.
+- [x] Task 5: generalized learn flow and face/mixer pickers — `ui::learn` uses `PerformanceTarget`/`PerformanceState`; tone knobs, volume, tempo, pattern, shuffle, mixer strip controls, effect band controls and tape keys pickable; effect focus ring and focus-on-click/picker; live tests pass.
+- [x] Task 6: performance card, help derivation and layout tests — `ui/performance.rs` `PERFORMANCE` section with template chooser first, `NOTE FOCUS`, focus readback, action rows and scrolling; help mapping lines derive from the default map; live geometry tests at 0.65×/1×/1.6× pass.
+- [x] Task 7: save version 30 and v29 migration — `SavedPerformance`/`SavedBinding`/`SavedInput`/`SavedTarget`, v29 explicit-device migration with tempo collapse and channel carry, v30 legacy `cc_map` cleared, sanitize drops duplicates/out-of-range; v29/v30 persist tests pass and rack documents carry the map.
+- [x] Task 8: workspace gates green — `cargo fmt --check`, `cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D warnings` and `./docs/guide/check.sh` pass. Branch review: pending fresh subagent dispatch before PR.

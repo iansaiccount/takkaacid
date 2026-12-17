@@ -83,10 +83,10 @@ fn every_teachable_control_wears_the_pick_colour_while_choosing() {
     assert_eq!(panel.learn, acid_app::ui::learn::Step::Choosing);
 
     let output = run(&mut panel, &shared, vec![vec![]]);
-    // Seven tone knobs, VOLUME, the BPM readout, the PATTERN readout and SHUFFLE.
+    // Seven tone knobs, VOLUME, the BPM readout, the PATTERN readout, SHUFFLE and the four wired tape keys.
     assert_eq!(
         learn_strokes(&output),
-        11,
+        15,
         "expected every teachable control to be outlined"
     );
 }
@@ -103,7 +103,7 @@ fn the_picked_control_keeps_its_border_while_listening() {
     run(&mut panel, &shared, click(at));
     assert_eq!(
         panel.learn,
-        acid_app::ui::learn::Step::Listening(acid_app::midi::cc::CcTarget::Tempo)
+        acid_app::ui::learn::Step::Listening(acid_app::midi::performance::PerformanceTarget::Tempo)
     );
     let output = run(&mut panel, &shared, vec![vec![]]);
     assert_eq!(learn_strokes(&output), 1, "the target lost its border");
