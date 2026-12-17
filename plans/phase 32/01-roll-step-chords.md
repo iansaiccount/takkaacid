@@ -179,7 +179,12 @@ existing length-1 behaviour and use the same chord writer with a one-note slice 
 
 ## Progress
 
-- [ ] Task 1: note-off events in the queue and message handler.
+- [x] Task 1: note-off events in the queue and message handler.
+  - `WaitingNote.on`, `NoteQueue::push_release`, and `midi::message::handle` release pushes are in place; unit tests cover
+    on/off order, zero-velocity NoteOn, capacity for both event kinds, and pack round-trips. `draw_panel` drains and
+    ignores off events until Task 3 gives the roll chord state; the mono step editors keep placing on note-on. Existing
+    MIDI test helpers now publish both the on and off events. `cargo test -p acid-app --lib` and the targeted step-entry
+    live tests pass.
 - [ ] Task 2: pending chord and `place_step_chord`.
 - [ ] Task 3: frame flow, commit-once walk and cancellation.
 - [ ] Task 4: `LEN` selector and roll header.

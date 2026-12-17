@@ -843,6 +843,11 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
     let editing =
         (state.step_mode || ui.input(|input| input.modifiers.shift)) && !state.a_card_is_up();
     while let Some(waiting) = shared.waiting.pop() {
+        // A release is delivered with the note-on so the roll can wait for the last key; the mono step editors place on
+        // note-on and ignore it.
+        if !waiting.on {
+            continue;
+        }
         // The queue is drained for every kind — a note that arrived while a drum device was on the panel must not be placed
         // later — but only the 303 and samplers write it into a step. A drum device's MIDI notes are a later round.
         let writes_a_step = match kind {

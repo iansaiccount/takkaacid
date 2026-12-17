@@ -77,6 +77,11 @@ fn midi_note(shared: &SharedState, note: u8, velocity: u8) {
     );
     shared.notes.press(note);
     assert!(shared.waiting.push(note, velocity), "the queue has room");
+    shared.notes.release(note);
+    assert!(
+        shared.waiting.push_release(note),
+        "the queue has room for the release"
+    );
 }
 
 fn roll_geometry(panel: &PanelState) -> (roll::RollLayout, usize) {

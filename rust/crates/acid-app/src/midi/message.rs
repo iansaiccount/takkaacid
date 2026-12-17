@@ -116,6 +116,7 @@ pub fn handle(event: MidiEvent, state: &SharedState) -> bool {
             note, velocity: 0, ..
         } => {
             state.notes.release(note);
+            state.waiting.push_release(note);
             true
         }
         MidiEvent::NoteOn { note, velocity, .. } => {
@@ -379,6 +380,69 @@ mod tests {
             &s
         ));
         assert_eq!(s.notes.last(), Some(50));
+    }
+
+    #[test]
+    fn a_note_on_and_note_off_both_reach_the_panel_in_order_with_their_kind() {
+        let s = SharedState::new();
+        assert!(handle(
+            MidiEvent::NoteOn {
+                channel: 0,
+                note: 45,
+                velocity: 90
+            },
+            &s
+        ));
+        assert!(handle(
+            MidiEvent::NoteOff {
+                channel: 0,
+                note: 45
+            },
+            &s
+        ));
+        assert_eq!(
+            s.waiting.pop(),
+            Some(crate::notes::WaitingNote {
+                note: 45,
+                velocity: 90,
+                on: true
+            })
+        );
+        assert_eq!(
+            s.waiting.pop(),
+            Some(crate::notes::WaitingNote {
+                note: 45,
+                velocity: 0,
+                on: false
+            })
+        );
+        assert_eq!(s.waiting.pop(), None);
+
+        // The running-status form reaches the panel the same way.
+        assert!(handle(
+            MidiEvent::NoteOn {
+                channel: 0,
+                note: 50,
+                velocity: 80
+            },
+            &s
+        ));
+        assert!(handle(
+            MidiEvent::NoteOn {
+                channel: 0,
+                note: 50,
+                velocity: 0
+            },
+            &s
+        ));
+        assert_eq!(
+            s.waiting.pop().map(|w| (w.note, w.on)),
+            Some((50, true))
+        );
+        assert_eq!(
+            s.waiting.pop().map(|w| (w.note, w.on)),
+            Some((50, false))
+        );
     }
 
     #[test]

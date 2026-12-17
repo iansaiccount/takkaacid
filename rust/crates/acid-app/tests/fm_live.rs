@@ -590,6 +590,8 @@ fn fm_step_entry_records_the_dry_played_note_with_velocity_and_accent() {
     );
     shared.notes.press(36);
     assert!(shared.waiting.push(36, 110));
+    shared.notes.release(36);
+    assert!(shared.waiting.push_release(36));
     run_on(&ctx, &mut panel, &shared, vec![]);
     let note = *shared.pattern().notes().next().expect("note recorded");
     assert_eq!(
