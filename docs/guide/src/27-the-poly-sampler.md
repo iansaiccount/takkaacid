@@ -21,10 +21,16 @@ roll notes, whole-cell lengths and live keys feed them just as the 303's steps d
 
 ![The roll open on a chord with overlapping notes](img/poly-roll.png)
 
-The roll keeps the top strip, switches and transport row, and takes the five middle bands. It is a **two-octave pitch
-view** of the whole bar: the gutter names each visible pitch row, the bar runs across the full width with one column per
-grid cell, and the mouse wheel over the roll scrolls the pitch window up and down. The playhead wash follows the sounding
-column while the transport runs, in the same direction `REVERSE` sets. Clicking (or holding) a pitch name in the
+The roll keeps the top strip, switches and transport row, and takes the five middle bands. A compact **header row** sits
+above the pitch grid with the **`LEN`** selector at its right: two up/down keys and a seven-segment well showing the number
+of grid cells that newly step-entered chord notes receive. The allowed values are powers of two up to the bar plus the
+bar's own length when that is not a power of two, so a `1/16` bar offers `1`, `2`, `4`, `8`, `16` and a `1/8T` bar offers
+`1`, `2`, `4`, `8`, `12`; clicking the arrows wraps through them, and a grid change clamps the choice to a length the new
+bar allows. Hovering the selector names the value (`Value: 4 cells`). Notes added by clicking an empty cell, `enter` or
+the arrow keys stay length one; `LEN` shapes the next chord entered from a keyboard. The rest of the roll is a **two-octave
+pitch view** of the whole bar: the gutter names each visible pitch row, the bar runs across the full width with one column
+per grid cell, and the mouse wheel over the roll scrolls the pitch window up and down. The playhead wash follows the
+sounding column while the transport runs, in the same direction `REVERSE` sets. Clicking (or holding) a pitch name in the
 gutter previews that note through the selected machine; moving over the labels while held changes the pitch, and
 releasing lets it go without touching the pattern.
 
@@ -44,16 +50,22 @@ in the pattern but hidden in the two-octave view, so `OCT -` and `OCT +` can tak
 | double-click a note | remove it; the selection is cleared with it |
 | Shift+click a note | toggle its accent |
 | wheel over the roll | scroll the two-octave pitch window |
+| click `LEN`'s up/down keys | step the length new step-entered chord notes receive through the bar's allowed lengths, wrapping at the ends |
 | Ctrl+Z | undo the last edit made while the roll is open |
 
 The arrow keys work on the roll while it is open: `left` / `right` walk the selected column, `up` / `down` transpose the
 selected note (or the last pitch when no note is selected), `enter` toggles a length-1 note at the selected column, and
 `delete` / `backspace` removes the selected note. The computer keyboard still plays the machine as an instrument; it only
 writes into the roll when `STEP` is on or `shift` is held, the same rule as the mono step editor. **Step entry requires
-`ROLL` to be open**: a note arriving from a MIDI keyboard or the computer keyboard then lands at the selected column and
-the played pitch, carrying a MIDI note's velocity and accent (the computer keyboard keeps the note's existing shaping when
-it replaces one), and `STEP` walks the selection on to the next column while `shift` leaves it where it is. Outside the roll
-the mini preview is read-only and incoming notes are not written into a hidden pattern.
+`ROLL` to be open**: a note arriving from a MIDI keyboard or the computer keyboard is collected in a pending chord at the
+selected column and played pitch, and **the last note is released** before the whole chord is written there. Releasing one
+note of a held chord does not write a partial chord; the chord lands once, with one undo entry, and `STEP` walks the
+selection on to the next column once while `shift` leaves it where it is. Each new note takes the `LEN` length clipped to
+the cells left in the bar, a MIDI note's velocity and accent, or the computer keyboard's default velocity and no accent. An
+existing note at the captured column and pitch keeps its length; a computer key also keeps its velocity and accent while
+MIDI replaces them. A missing release — a card opened, the roll closed, a device or pattern changed, or window focus lost —
+drops the pending chord without writing anything. Outside the roll the mini preview is read-only and incoming notes are not
+written into a hidden pattern.
 
 `Ctrl+Z` undoes the last edit made while the roll has been open: every click, key, step entry and whole drag is one undo
 step, with no limit while the roll stays open. Saving with the roll still open keeps the history.
@@ -73,7 +85,8 @@ not the 303's monophonic glide.
 
 - **`GRID`** cycles the same three grids. A narrower grid **holds** the notes whose start column falls outside the new bar:
   they stay in the pattern and silent, and widening the grid plays them again. The status line counts those notes held for
-  a note face, exactly as it counts held steps for a step face ([`23-pattern-grids`](23-pattern-grids.md)).
+  a note face, exactly as it counts held steps for a step face, and `LEN` clamps to a length the new bar allows
+  ([`23-pattern-grids`](23-pattern-grids.md)).
 - **`RANDOM`** writes a chord progression from the density and scale dials: triads with smooth voice-leading, two,
   four or eight chords across the bar, at least one always landing, leaving the step half of the pattern untouched. `CLEAR` empties the notes as well as the steps and
   still asks twice; `OCT -` / `OCT +` transpose the notes with the rest of the pattern

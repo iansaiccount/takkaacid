@@ -755,7 +755,7 @@ fn draw_length_header(
     display::paint_display(
         painter,
         rects.display,
-        &format!("{:>2}", state.roll_step_length),
+        &format!("{:02}", state.roll_step_length),
         s,
         p,
     );

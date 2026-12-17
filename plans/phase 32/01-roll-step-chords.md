@@ -212,5 +212,13 @@ existing length-1 behaviour and use the same chord writer with a one-note slice 
     cover choices/clamping, header/selector geometry at 0.65x/1x/1.6x and row partitioning; a live test covers caption and
     tooltip value, arrow cycling, chord lengths (existing same-pitch length kept), undo, the 12-step clamp and fresh
     session default. Roll unit tests and the poly/FM live suites pass.
-- [ ] Task 5: guide, README and screenshot.
+- [x] Task 5: guide, README and screenshot.
+  - Updated `docs/guide/src/27-the-poly-sampler.md` (roll header, `LEN` values and tooltip, chord step entry waiting for
+    the last release, merge/undo/cancel rules, grid clamp), `15-keyboard.md` (roll chord editing keys), `28-the-fm-machine.md`
+    (shared roll chord entry and `LEN`), `20-reference.md` (roll/keyboard tables, `LEN` tooltip, PolySampler/FM face notes),
+    `check.sh` pins (`the last note is released`, `LEN`, chord-row wording) and `img/README.md` (phase-32 session plus the
+    retaken `poly-roll.png` state/command). The well prints two digits like `ALGO`/`ZONE` (`01`) so a fresh value is
+    legible. Retook `poly-roll.png` on a fresh `Xvfb :104` (`getdisplaygeometry` `2000 1400`, `getwindowgeometry`
+    `1960x1340`) with `TAKKA_ACID_DATA_DIR=/tmp/takka-guide-32` and the documented click/drag path; pointer parked at
+    1990,1390, uncropped `import -window`. `./docs/guide/check.sh` passes; the app and Xvfb were killed and verified gone.
 - [ ] Task 6: gates green.
