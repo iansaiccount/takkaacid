@@ -1706,6 +1706,123 @@ fn a_cancelled_card_roll_or_device_change_writes_no_partial_chord() {
 }
 
 #[test]
+fn the_len_selector_cycles_the_length_and_new_chord_notes_use_it() {
+    let ctx = Context::default();
+    let (mut panel, shared) = showing(DeviceKind::PolySampler);
+    let mut initial = Pattern::empty();
+    initial
+        .add_note(Note::new(Pitch::C, 2, 50, true, 1, 2))
+        .unwrap();
+    shared.set_pattern(Arc::new(initial));
+    open_roll(&ctx, &mut panel, &shared);
+    let area = roll_area(&layout(screen()));
+    let s = scale(screen());
+    let len = roll::length_rects(area, s);
+
+    let painted = painted_text(&paint(&ctx, &mut panel, &shared));
+    assert!(
+        painted.iter().any(|text| text == "LEN"),
+        "the roll header paints the LEN caption: {painted:?}"
+    );
+    let words = hover(&ctx, &mut panel, &shared, screen(), len.display.center());
+    assert!(
+        words.iter().any(|line| line.contains("LEN")),
+        "the LEN selector has help: {words:?}"
+    );
+    assert!(
+        words.iter().any(|line| line.contains("Value: 1 cell")),
+        "the tooltip shows the selected length: {words:?}"
+    );
+
+    click(&ctx, &mut panel, &shared, len.up.center());
+    assert_eq!(panel.roll_step_length, 2);
+    click(&ctx, &mut panel, &shared, len.up.center());
+    assert_eq!(panel.roll_step_length, 4);
+
+    panel.step_mode = true;
+    panel.selected = 1;
+    midi_press(&shared, 36, 110);
+    run_on(&ctx, &mut panel, &shared, vec![]);
+    midi_press(&shared, 40, 30);
+    run_on(&ctx, &mut panel, &shared, vec![]);
+    midi_release(&shared, 36);
+    run_on(&ctx, &mut panel, &shared, vec![]);
+    midi_release(&shared, 40);
+    run_on(&ctx, &mut panel, &shared, vec![]);
+    let chord = shared.pattern();
+    let existing = chord
+        .notes()
+        .find(|note| note.midi() == 36)
+        .copied()
+        .expect("the existing pitch is in the chord");
+    assert_eq!(
+        existing.length, 2,
+        "an existing same-pitch note keeps its length 2"
+    );
+    let added = chord
+        .notes()
+        .find(|note| note.midi() == 40)
+        .copied()
+        .expect("the new pitch is in the chord");
+    assert_eq!(added.length, 4, "a new MIDI chord note uses LEN 4");
+    assert_eq!(added.velocity, 30);
+    assert!(!added.accent);
+
+    press_ctrl_z(&mut panel, &shared);
+    assert_eq!(
+        *shared.pattern(),
+        initial,
+        "one undo restores the pre-chord pattern"
+    );
+
+    panel.step_mode = true;
+    panel.selected = 3;
+    let plain = Modifiers::default();
+    run_on(
+        &ctx,
+        &mut panel,
+        &shared,
+        vec![key_press(Key::A, plain), key_press(Key::D, plain)],
+    );
+    run_on(
+        &ctx,
+        &mut panel,
+        &shared,
+        vec![key_release(Key::A, plain), key_release(Key::D, plain)],
+    );
+    let computer: Vec<_> = shared
+        .pattern()
+        .notes()
+        .filter(|note| note.start == 3)
+        .copied()
+        .collect();
+    assert_eq!(computer.len(), 2, "the computer chord landed");
+    assert!(computer.iter().all(|note| {
+        note.length == 4 && note.velocity == DEFAULT_VELOCITY && !note.accent
+    }));
+
+    click(&ctx, &mut panel, &shared, len.up.center());
+    click(&ctx, &mut panel, &shared, len.up.center());
+    assert_eq!(panel.roll_step_length, 16);
+    acid_app::ui::actions::grid(&mut panel, &shared);
+    assert_eq!(shared.pattern().grid, Grid::ThirtySecond);
+    acid_app::ui::actions::grid(&mut panel, &shared);
+    assert_eq!(shared.pattern().grid, Grid::EighthTriplet);
+    assert_eq!(
+        panel.roll_step_length, 12,
+        "a 12-step bar clamps LEN 16 to the bar's own length"
+    );
+    let (choices, count) = roll::step_length_choices(shared.pattern().len());
+    assert_eq!(&choices[..count], &[1, 2, 4, 8, 12]);
+
+    let fresh = PanelState::default();
+    assert_eq!(
+        fresh.roll_step_length, 1,
+        "a fresh session starts with length one"
+    );
+}
+
+#[test]
 fn arrow_keys_toggle_and_delete_are_undoable() {
     let ctx = Context::default();
     let (mut panel, shared) = showing(DeviceKind::PolySampler);

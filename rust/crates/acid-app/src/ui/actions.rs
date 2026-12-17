@@ -66,6 +66,8 @@ pub fn grid(state: &mut PanelState, shared: &SharedState) {
     };
     shared.set_grid(next);
     state.pattern = shared.pattern();
+    state.roll_step_length =
+        super::roll::clamp_step_length(state.roll_step_length, state.pattern.len());
     // A grid change made while the roll is open is part of that roll session's edits.
     if state.roll && note_face {
         super::roll::remember_edit(state, *before, shared);

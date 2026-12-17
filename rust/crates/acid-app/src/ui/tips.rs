@@ -92,6 +92,7 @@ catalogue! {
     Banks => Tip { title: "BANKS", what: "Browse, load, save, copy, import, export or delete a bank. A bank is one device's patterns and knobs.", shortcut: Some("shift+B: open the bank browser") },
     Step => Tip { title: "STEP", what: "Key down writes the selected step, key up walks to the next one.", shortcut: Some("shift+P: toggle step mode") },
     Roll => Tip { title: "ROLL", what: "Opens the piano roll: click an empty cell to add a note, drag a note to move it, drag its right edge to resize it, double-click to delete it, Shift+click to accent it, and the wheel scrolls the pitches.", shortcut: Some("shift+O: toggle the piano roll") },
+    RollLength => Tip { title: "LEN", what: "How many grid cells the next step-entered chord lasts in the roll. Click the arrows to step through the lengths the bar allows; notes added with the mouse stay length one.", shortcut: None },
     Mix => Tip { title: "MIX", what: "Swaps the knobs, the performance row and the step keys for the console: four strips and a master.", shortcut: Some("shift+M or Tab: toggle the mixer") },
     Volume => Tip { title: "VOLUME", what: "The machine's own output level, before the strip fader and the master ceiling. Drag or wheel to set it.", shortcut: None },
     MixFader => Tip { title: "MIX FADER", what: "The machine's own VOLUME, seen from the console: drag up for louder, down for quieter.", shortcut: None },

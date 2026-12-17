@@ -9,7 +9,7 @@ use acid_core::sequencer::sounding_step;
 use crate::midi::message::is_accent;
 use crate::state::SharedState;
 
-use super::{PanelState, clear, drum_panel, edit, theme, tips};
+use super::{PanelState, clear, display, drum_panel, edit, stepper, theme, tips};
 
 /// The pitch rows the roll shows at once: two octaves, enough at 0.65x that a row is still > 10 screen px.
 pub const VISIBLE_ROWS: usize = 24;
@@ -20,6 +20,13 @@ pub const DEFAULT_ROLL_LOW: i32 = 24;
 const RESIZE_EDGE_OF_ROW: f32 = 6.0 / 17.0;
 const NOTE_CORNER: f32 = 2.0;
 const ROW_LABEL_SIZE: f32 = 8.5;
+/// The compact `LEN` header above the pitch grid, in design pixels.
+const HEADER_HEIGHT: f32 = 28.0;
+const LENGTH_CAPTION_W: f32 = 26.0;
+const LENGTH_KEY_W: f32 = 16.0;
+const LENGTH_DISPLAY_W: f32 = 30.0;
+const LENGTH_GAP: f32 = 3.0;
+const LENGTH_MARGIN: f32 = 6.0;
 
 /// Where the roll's gutter, grid and rows sit inside the area it is handed.
 #[derive(Copy, Clone, Debug, PartialEq)]
@@ -30,15 +37,97 @@ pub struct RollLayout {
     pub row_height: f32,
 }
 
-/// Split `area` into the pitch-label gutter and the whole-bar grid.
+/// The roll's header row above the pitch grid.
+pub fn header_rect(area: Rect, s: f32) -> Rect {
+    let height = (HEADER_HEIGHT * s).min(area.height()).max(0.0);
+    Rect::from_min_max(
+        area.min,
+        Pos2::new(area.right(), area.top() + height),
+    )
+}
+
+/// The rects of the compact `LEN` selector in the roll header: caption, up key, seven-segment well and down key.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub struct LengthRects {
+    pub caption: Rect,
+    pub up: Rect,
+    pub down: Rect,
+    pub display: Rect,
+}
+
+/// Lay the `LEN` selector into the right end of the roll header.
+pub fn length_rects(area: Rect, s: f32) -> LengthRects {
+    let header = header_rect(area, s);
+    let margin = (LENGTH_MARGIN * s).min(header.width() * 0.25).max(0.0);
+    let gap = (LENGTH_GAP * s).max(0.0);
+    let pad_y = (4.0 * s).min(header.height() * 0.5).max(0.0);
+    let height = (header.height() - 2.0 * pad_y).max(1.0);
+    let key_w = (LENGTH_KEY_W * s).min(height * 0.9).max(1.0);
+    let display_w = (LENGTH_DISPLAY_W * s).max(1.0);
+    let caption_w = (LENGTH_CAPTION_W * s).max(1.0);
+    let total = caption_w + gap + key_w + gap + display_w + gap + key_w;
+    let left = (header.right() - margin - total).max(header.left());
+    let y = header.center().y - height * 0.5;
+    let mut x = left;
+    let caption = Rect::from_min_size(Pos2::new(x, y), eframe::egui::vec2(caption_w, height));
+    x += caption_w + gap;
+    let up = Rect::from_min_size(Pos2::new(x, y), eframe::egui::vec2(key_w, height));
+    x += key_w + gap;
+    let display = Rect::from_min_size(Pos2::new(x, y), eframe::egui::vec2(display_w, height));
+    x += display_w + gap;
+    let down = Rect::from_min_size(Pos2::new(x, y), eframe::egui::vec2(key_w, height));
+    LengthRects {
+        caption,
+        up,
+        down,
+        display,
+    }
+}
+
+/// The allowed step lengths for a bar of `columns` grid cells: powers of two up to the bar, plus the bar length itself
+/// when it is not already a power of two.
+pub fn step_length_choices(columns: usize) -> ([u8; 7], usize) {
+    let columns = columns.max(1);
+    let mut values = [0u8; 7];
+    let mut count = 0;
+    for power in [1u8, 2, 4, 8, 16, 32] {
+        if usize::from(power) <= columns {
+            values[count] = power;
+            count += 1;
+        }
+    }
+    let bar = columns.min(usize::from(u8::MAX)) as u8;
+    if count == 0 || values[count - 1] != bar {
+        if count < values.len() {
+            values[count] = bar;
+            count += 1;
+        }
+    }
+    (values, count)
+}
+
+/// Land `current` on the nearest allowed length for a bar of `columns` cells; zero and omitted values land on one.
+pub fn clamp_step_length(current: u8, columns: usize) -> u8 {
+    let (choices, count) = step_length_choices(columns);
+    let target = i32::from(current);
+    choices[..count]
+        .iter()
+        .copied()
+        .min_by_key(|choice| (i32::from(*choice) - target).abs())
+        .unwrap_or(1)
+}
+
+/// Split `area` into the header, pitch-label gutter and the whole-bar grid below it.
 pub fn layout(area: Rect, columns: usize, s: f32) -> RollLayout {
     debug_assert!(columns > 0, "a bar always has at least one column");
+    let header = header_rect(area, s);
+    let body = Rect::from_min_max(Pos2::new(area.left(), header.bottom()), area.max);
     let gutter_width = (52.0 * s).min(area.width() * 0.25).max(0.0);
     let gutter = Rect::from_min_max(
-        area.min,
-        Pos2::new(area.left() + gutter_width, area.bottom()),
+        body.min,
+        Pos2::new(body.left() + gutter_width, body.bottom()),
     );
-    let grid = Rect::from_min_max(Pos2::new(gutter.right(), area.top()), area.max);
+    let grid = Rect::from_min_max(Pos2::new(gutter.right(), body.top()), body.max);
     let row_height = (grid.height() / VISIBLE_ROWS as f32).max(0.0);
     RollLayout {
         area,
@@ -253,27 +342,6 @@ pub fn settled_resize(orig: Note, dx_cells: i32, columns: usize) -> Note {
     }
 }
 
-/// The note a click on an empty cell makes: length 1, full velocity, unaccented, at `at`/`midi`.
-fn note_for_cell(at: usize, midi: i32) -> Note {
-    let (pitch, octave) = edit::from_midi_note(midi.clamp(NOTE_LOW, NOTE_HIGH) as u8);
-    Note::new(
-        pitch,
-        octave,
-        DEFAULT_VELOCITY,
-        false,
-        at.min(usize::from(u8::MAX)) as u8,
-        1,
-    )
-}
-
-/// Append a length-1 note at `at`/`midi` into the pattern's first free slot. `None` when the bar cannot hold it.
-pub fn add_note(pattern: &mut Pattern, at: usize, midi: i32) -> Option<usize> {
-    if at >= pattern.len() {
-        return None;
-    }
-    pattern.add_note(note_for_cell(at, midi))
-}
-
 /// Record the pattern as it was before one completed roll edit. A no-op edit leaves no undo entry.
 pub fn remember_edit(panel: &mut PanelState, before: Pattern, shared: &SharedState) {
     if before != *shared.pattern() {
@@ -482,27 +550,6 @@ pub fn place_step_chord(
     last_slot
 }
 
-/// Write a played single note into the roll at the selected column, keeping its length-1 behaviour through the chord
-/// writer.
-pub fn place_step_note(
-    panel: &mut PanelState,
-    shared: &SharedState,
-    pitch: acid_core::pitch::Pitch,
-    octave: i8,
-    velocity: Option<u8>,
-) -> Option<usize> {
-    let columns = shared.pattern().len().max(1);
-    let at = panel.selected.min(columns - 1);
-    let midi = step_midi(pitch, octave).clamp(NOTE_LOW, NOTE_HIGH) as u8;
-    place_step_chord(
-        panel,
-        shared,
-        at,
-        &[PendingNote { midi, velocity }],
-        1,
-    )
-}
-
 /// Apply one roll key action to the panel and pattern.
 pub fn apply_key(action: KeyAction, panel: &mut PanelState, shared: &SharedState) {
     let pattern = shared.pattern();
@@ -552,17 +599,18 @@ pub fn apply_key(action: KeyAction, panel: &mut PanelState, shared: &SharedState
                     panel.roll_selected = None;
                 }
             } else {
-                let note = Note::new(
-                    panel.last_pitch,
-                    panel.last_octave,
-                    DEFAULT_VELOCITY,
-                    false,
-                    index as u8,
+                let midi = midi.clamp(NOTE_LOW, NOTE_HIGH) as u8;
+                place_step_chord(
+                    panel,
+                    shared,
+                    index,
+                    &[PendingNote {
+                        midi,
+                        velocity: None,
+                    }],
                     1,
                 );
-                if let Some(slot) = shared.add_note(note) {
-                    panel.roll_selected = Some(slot);
-                }
+                return;
             }
             panel.pattern = shared.pattern();
             panel.dirty = true;
@@ -626,7 +674,94 @@ fn is_black_key(midi: i32) -> bool {
     matches!(midi.rem_euclid(12), 1 | 3 | 6 | 8 | 10)
 }
 
-/// Draw the roll into `area`: gutter labels, black/white row shading, beat columns, notes, selection and playhead.
+fn length_value_text(cells: u8) -> String {
+    if cells == 1 {
+        "1 cell".to_string()
+    } else {
+        format!("{cells} cells")
+    }
+}
+
+/// The compact `LEN` header and selector: caption, shape-drawn up/down keys and a seven-segment well.
+fn draw_length_header(
+    ui: &mut Ui,
+    state: &mut PanelState,
+    area: Rect,
+    s: f32,
+    p: &theme::Palette,
+    columns: usize,
+) {
+    state.roll_step_length = clamp_step_length(state.roll_step_length, columns);
+    let header = header_rect(area, s);
+    let rects = length_rects(area, s);
+    let (choices, count) = step_length_choices(columns);
+    let current = usize::from(state.roll_step_length);
+    let index = choices[..count]
+        .iter()
+        .position(|choice| usize::from(*choice) == current)
+        .unwrap_or(0);
+    let up = ui.interact(
+        rects.up,
+        ui.scope_id().with("roll-len-up"),
+        eframe::egui::Sense::click(),
+    );
+    let down = ui.interact(
+        rects.down,
+        ui.scope_id().with("roll-len-down"),
+        eframe::egui::Sense::click(),
+    );
+    let display_response = ui.interact(
+        rects.display,
+        ui.scope_id().with("roll-len-display"),
+        eframe::egui::Sense::hover(),
+    );
+    let caption_response = ui.interact(
+        rects.caption,
+        ui.scope_id().with("roll-len-caption"),
+        eframe::egui::Sense::hover(),
+    );
+    let help = state.help();
+    let shown = length_value_text(state.roll_step_length);
+    for response in [&up, &down, &display_response, &caption_response] {
+        tips::hover_value(response, help, tips::Control::RollLength, || {
+            shown.clone()
+        });
+    }
+    if up.clicked() || down.clicked() {
+        let delta = if up.clicked() { 1 } else { -1 };
+        let next = stepper::stepped(index, delta, count);
+        state.roll_step_length = choices[next];
+    }
+    if up.hovered() || down.hovered() {
+        ui.ctx().set_cursor_icon(eframe::egui::CursorIcon::PointingHand);
+    }
+    let painter = ui.painter();
+    painter.rect_filled(header, 0.0, p.well);
+    painter.text(
+        rects.caption.center(),
+        Align2::CENTER_CENTER,
+        "LEN",
+        theme::legend(ROW_LABEL_SIZE * s),
+        p.silkscreen,
+    );
+    for (response, rect, is_up) in [(&up, rects.up, true), (&down, rects.down, false)] {
+        let key_scale = super::transport::key_scale(rect);
+        theme::key_face(painter, rect, key_scale, false, p);
+        stepper::paint_arrow(painter, rect, is_up, p.silkscreen);
+        if response.hovered() {
+            theme::key_ring(painter, rect, key_scale, false, p);
+        }
+    }
+    display::paint_display(
+        painter,
+        rects.display,
+        &format!("{:>2}", state.roll_step_length),
+        s,
+        p,
+    );
+}
+
+/// Draw the roll into `area`: header, gutter labels, black/white row shading, beat columns, notes, selection and playhead.
 pub fn draw(
     state: &mut PanelState,
     shared: &SharedState,
@@ -653,6 +788,7 @@ pub fn draw(
         state.roll_selected = None;
     }
     let r = layout(area, columns, s);
+    draw_length_header(ui, state, area, s, p, columns);
     let grid_response = ui.interact(
         r.grid,
         ui.scope_id().with(("roll-grid",)),
@@ -798,19 +934,20 @@ pub fn draw(
         && let Some(pos) = grid_response.interact_pointer_pos()
         && let Some(Hit::Empty { at, midi }) = hit(&r, &state.pattern, state.roll_low, pos)
     {
-        let before = *state.pattern;
-        let mut next = *state.pattern;
-        if let Some(slot) = add_note(&mut next, at, midi) {
-            shared.set_pattern(std::sync::Arc::new(next));
-            let (pitch, octave) = edit::from_midi_note(midi.clamp(NOTE_LOW, NOTE_HIGH) as u8);
-            state.pattern = shared.pattern();
-            state.roll_selected = Some(slot);
+        let midi = midi.clamp(NOTE_LOW, NOTE_HIGH) as u8;
+        if place_step_chord(
+            state,
+            shared,
+            at,
+            &[PendingNote {
+                midi,
+                velocity: None,
+            }],
+            1,
+        )
+        .is_some()
+        {
             state.selected = at;
-            state.last_pitch = pitch;
-            state.last_octave = octave;
-            state.dirty = true;
-            clear::disarm(state);
-            remember_edit(state, before, shared);
         }
     }
 
@@ -992,6 +1129,7 @@ mod tests {
         for s in [1.0_f32, 0.65] {
             let area = area_at(s);
             let r = layout(area, 16, s);
+            let header = header_rect(area, s);
             assert_eq!(r.area, area);
             assert!(
                 (r.row_height - r.grid.height() / VISIBLE_ROWS as f32).abs() < 0.01,
@@ -1008,10 +1146,79 @@ mod tests {
                 r.gutter.right() <= r.grid.left() + 0.01,
                 "gutter and grid overlap"
             );
-            assert!((r.grid.top() - area.top()).abs() < 0.01);
+            assert!((r.grid.top() - header.bottom()).abs() < 0.01);
+            assert!((r.gutter.top() - header.bottom()).abs() < 0.01);
+            assert!((header.top() - area.top()).abs() < 0.01);
             assert!((r.grid.right() - area.right()).abs() < 0.01);
             assert!((r.grid.bottom() - area.bottom()).abs() < 0.01);
         }
+    }
+
+    #[test]
+    fn header_and_length_selector_stay_above_the_grid_at_every_scale() {
+        for s in [0.65_f32, 1.0, 1.6] {
+            let area = area_at(s);
+            let header = header_rect(area, s);
+            let r = layout(area, 16, s);
+            let selector = length_rects(area, s);
+            assert!(area.contains_rect(header));
+            assert!((header.height() - HEADER_HEIGHT * s).abs() < 0.01);
+            assert!((r.grid.top() - header.bottom()).abs() < 0.01);
+            assert!(
+                (r.grid.height() - (area.height() - header.height())).abs() < 0.01,
+                "the grid takes the area below the header"
+            );
+            for rect in [
+                selector.caption,
+                selector.up,
+                selector.down,
+                selector.display,
+            ] {
+                assert!(
+                    header.contains_rect(rect),
+                    "a selector rect escapes the header at {s}x: {rect:?} in {header:?}"
+                );
+            }
+            assert!(
+                selector.caption.left() > header.center().x,
+                "the LEN selector sits at the header's right at {s}x"
+            );
+            assert!(selector.up.right() <= selector.display.left() + 0.01);
+            assert!(selector.display.right() <= selector.down.left() + 0.01);
+            let mut total = 0.0;
+            for row in 0..VISIBLE_ROWS {
+                let rect = row_rect(&r, row);
+                assert!((rect.height() - r.row_height).abs() < 0.05);
+                total += rect.height();
+            }
+            assert!(
+                (total - r.grid.height()).abs() < 0.05,
+                "the 24 rows partition the remaining grid height at {s}x"
+            );
+        }
+    }
+
+    #[test]
+    fn length_choices_cover_powers_of_two_and_the_bar() {
+        for (columns, expected) in [
+            (16usize, vec![1u8, 2, 4, 8, 16]),
+            (12, vec![1, 2, 4, 8, 12]),
+            (32, vec![1, 2, 4, 8, 16, 32]),
+        ] {
+            let (choices, count) = step_length_choices(columns);
+            assert_eq!(&choices[..count], expected.as_slice(), "{columns} steps");
+        }
+        assert_eq!(clamp_step_length(0, 16), 1, "zero lands on one");
+        assert_eq!(clamp_step_length(1, 16), 1);
+        assert_eq!(clamp_step_length(3, 16), 2, "nearest allowed");
+        assert_eq!(clamp_step_length(5, 12), 4);
+        assert_eq!(clamp_step_length(7, 12), 8);
+        assert_eq!(
+            clamp_step_length(16, 12),
+            12,
+            "a grid change clamps onto the bar's own length"
+        );
+        assert_eq!(clamp_step_length(32, 12), 12);
     }
 
     #[test]
@@ -1189,11 +1396,16 @@ mod tests {
     }
 
     #[test]
-    fn add_note_uses_the_first_free_slot_and_refuses_at_the_cap() {
-        let mut pattern = Pattern::empty();
-        let slot = add_note(&mut pattern, 3, 60).expect("room for a note");
+    fn a_single_note_chord_uses_the_first_free_slot_and_default_shaping() {
+        let shared = SharedState::new();
+        let mut panel = PanelState::default();
+        let notes = [PendingNote {
+            midi: 60,
+            velocity: None,
+        }];
+        let slot = place_step_chord(&mut panel, &shared, 3, &notes, 1).expect("room for a note");
         assert_eq!(slot, 0);
-        let note = *pattern.notes().next().unwrap();
+        let note = *shared.pattern().notes().next().unwrap();
         assert_eq!(
             (
                 note.start,
@@ -1202,29 +1414,26 @@ mod tests {
                 note.velocity,
                 note.accent
             ),
-            (3, 1, 60, 127, false)
+            (3, 1, 60, DEFAULT_VELOCITY, false)
         );
 
+        let mut pattern = Pattern::empty();
         pattern
             .add_note(Note::new(Pitch::C, 2, 127, false, 1, 1))
             .unwrap();
-        pattern.remove_note(0);
+        shared.set_pattern(std::sync::Arc::new(pattern));
+        place_step_chord(&mut panel, &shared, 2, &notes, 1);
+        let reused = shared
+            .pattern()
+            .notes()
+            .find(|note| note.start == 2)
+            .copied()
+            .expect("the second single note lands");
+        assert_eq!(reused.midi(), 60);
         assert_eq!(
-            add_note(&mut pattern, 2, 67),
-            Some(0),
+            shared.pattern().note_count(),
+            2,
             "the first free slot is reused"
-        );
-
-        let mut full = Pattern::empty();
-        while full
-            .add_note(Note::new(Pitch::C, 2, 127, false, 0, 1))
-            .is_some()
-        {}
-        assert_eq!(full.note_count(), acid_core::pattern::MAX_NOTES);
-        assert_eq!(
-            add_note(&mut full, 3, 60),
-            None,
-            "a full table refuses another note"
         );
     }
 

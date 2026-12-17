@@ -228,7 +228,7 @@ fn take_arrows(ui: &mut Ui) -> (i8, bool) {
 }
 
 /// A small shape-drawn arrow, pointing up or down inside a key.
-fn paint_arrow(painter: &Painter, rect: Rect, up: bool, ink: egui::Color32) {
+pub fn paint_arrow(painter: &Painter, rect: Rect, up: bool, ink: egui::Color32) {
     let c = rect.center();
     let unit = rect.width().min(rect.height()) * 0.24;
     let points = if up {

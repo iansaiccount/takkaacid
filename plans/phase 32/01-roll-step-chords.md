@@ -203,6 +203,14 @@ existing length-1 behaviour and use the same chord writer with a one-note slice 
     change survives to commit where `place_step_chord` clamps or cancels an out-of-bar captured column. Added live tests
     for MIDI and computer chords waiting for the last release, shift-only no-walk, release-order independence and
     card/roll/device cancellation; updated the step-entry and FM tests to commit on release. Targeted live suites pass.
-- [ ] Task 4: `LEN` selector and roll header.
+- [x] Task 4: `LEN` selector and roll header.
+  - Added `roll::step_length_choices`/`clamp_step_length`, `header_rect`, `LengthRects`/`length_rects` and the compact
+    `LEN` header (caption, shape-drawn up/down keys, seven-segment well) with `Control::RollLength` tooltip; the header
+    reserves 28 design px and the 24 pitch rows partition the remaining grid. Clicking arrows wraps through the bar's
+    allowed choices via `stepper::stepped`, and grid changes clamp the stored length. `place_step_note`, `add_note` and
+    `note_for_cell` are gone: mouse clicks and Enter/arrow toggles write through one-note `place_step_chord`. Unit tests
+    cover choices/clamping, header/selector geometry at 0.65x/1x/1.6x and row partitioning; a live test covers caption and
+    tooltip value, arrow cycling, chord lengths (existing same-pitch length kept), undo, the 12-step clamp and fresh
+    session default. Roll unit tests and the poly/FM live suites pass.
 - [ ] Task 5: guide, README and screenshot.
 - [ ] Task 6: gates green.
