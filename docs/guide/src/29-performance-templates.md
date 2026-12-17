@@ -88,7 +88,8 @@ a NoteOn with velocity above zero, a NoteOff or zero-velocity NoteOn releasing i
 off. A note consumed by a button binding never plays a note or writes a step.
 
 The `PERFORMANCE` card lists every action target with its bound input or `--`. Clicking a row starts the sticky `LEARN`
-session for it; a second click or `Escape` cancels the pending pick. `MAPPINGS` opens the full browser of every binding,
+session for it; a second click cancels the pending pick, and `Escape` closes the card first (a second
+`Escape` cancels the pending pick). `MAPPINGS` opens the full browser of every binding,
 with `RE-LEARN INPUT`, `CHANGE TARGET` and `DELETE` ([`14-midi`](14-midi.md#the-mapping-browser)).
 
 ## `E-MU Xboard25`

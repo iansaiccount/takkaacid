@@ -32,7 +32,7 @@ use crate::midi::performance::{
     PerformanceMap, PerformanceTarget,
 };
 use crate::midi::route::{Channel, Ports, Role};
-use crate::state::{AtomicF32, EffectSlot, SharedState, a_live_source};
+use crate::state::{ALGO_COUNT, AtomicF32, EffectSlot, SharedState, a_live_source};
 
 /// Directory name under the data home.
 pub const APP_DIR: &str = "takka-acid";
@@ -2394,7 +2394,7 @@ fn sanitize_devices(state: &mut SavedState) {
         sanitize_map(&mut device.cc_map);
         // The sampler's half: a name nobody ships is the first patch, and a `ZONE` past the patch's count is the last one.
         sanitize_sampler(&mut device.sampler);
-        device.fm.algo = device.fm.algo.min(31);
+        device.fm.algo = device.fm.algo.min((ALGO_COUNT - 1) as u8);
         device.bank.normalise();
     }
     // Numbers before names: the default a blank name falls back to is built from the number, so the number has to be settled

@@ -524,10 +524,22 @@ otherwise act).
   (including `CLEAR?`), and updated the tip shortcut lines. Ruling: removed a duplicate `TRANS +`
   interaction block found while editing `row_transport` so one button has one action path. Targeted tests
   green.
-- **Task 7 docs and gates (review pending).** Updated the guide pages for routing/PORTS/CHANNEL,
+- **Task 7 docs, gates and branch review.** Updated the guide pages for routing/PORTS/CHANNEL,
   sticky learn, the mapping browser, selectors, Shift shortcuts/reveal and the new drum/sampler/FM/mixer/
   effect targets; retook `performance-card.png` and added `mapping-card.png` with the new phase-33
   session note in `img/README.md`; added new positive and stale-claim pins to `docs/guide/check.sh`.
   Fixed existing test warnings and one clippy bool comparison so the gates are clean. `cargo fmt --check`,
   `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` and
   `./docs/guide/check.sh` all pass. Branch review next.
+
+- **Branch review (fresh subagent against the plan).** Verdict: changes needed, two P1s and eight P2s; no disputed findings. Fixed:
+  - P1 `_` arms on the target catalogue in `selector_len` and `apply_selector_next`: both matches are now exhaustive over `PerformanceTarget`; `apply_selector_next` delegates to a new exhaustive `selector_next_index`, while LFO `Dest` uses `Dest::next_on` directly (also the P2 finding below).
+  - P1 `LEARN`/`Shift+L` during a card-level `RE-LEARN INPUT` listen: `actions::learn_toggle` now cancels `mapping_card.listen` (mirroring `mapping_card.change`) instead of leaving a hidden `Choosing` session and a stuck `MOVE A CONTROL`; added
+    `learn_toggle_cancels_a_card_listen_without_starting_a_hidden_face_session` live test.
+  - P2 missing MIDI-thread allocation test: added `the_performance_midi_path_never_allocates` in `tests/no_alloc.rs`, driving drum dial/filter/voice/hit/voice-mute, Algo/Zone/LFO/effect knob/ON, octave and pattern-next targets through `performance::apply` and asserting the kit mailboxes; the existing main unit test still pins `kit_dirty`.
+  - P2 tautological kind assertion and `==` on catalogue variants: removed the impossible `TargetKind` disjunction and replaced the `Tempo` and selector-kind comparisons with `matches!`.
+  - P2 repeated algorithm count: added shared `state::ALGO_COUNT` derived from `acid_core::fm::ALGORITHMS.len()` and used it in performance selectors, state clamping, persist sanitize and the FM face (removed the local `32`).
+  - P2 LFO 2 destination cycling: Note "next" now calls `Dest::next_on`; allowed-list helpers stay for absolute positioning only.
+  - P2 stale drum-face comment fixed; guide/tooltip Escape wording now says Escape closes a card first and a second Escape cancels the pending pick; dead `ui::learn::{heard,bind}` wrappers removed (`heard_capture` kept for the panel).
+  - P2 unreachable selector writes in `apply_dial` removed; selector mutations now live only in `apply_selector_index`.
+  - `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` and `./docs/guide/check.sh` all green after the fixes.

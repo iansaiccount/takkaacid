@@ -28,7 +28,8 @@ A folded section for the rack's one performance map. Its heading shows `MAP: <te
 focus (`FOCUS: DEVICE <name> / EFFECT <label>`). Unfold it for `NOTE FOCUS ON/OFF`, the `MAPPINGS` row, the template list,
 `CLEAR`, and one row per action target with its bound input or `--`. Clicking a template applies it; `MAPPINGS` opens the
 full mapping browser, with `RE-LEARN INPUT`, `CHANGE TARGET` and `DELETE` for every binding; clicking an action row starts
-the sticky `LEARN` session for that action, and clicking it again or pressing `Escape` cancels the pending pick. The seven
+the sticky `LEARN` session for that action; clicking it again cancels the pending pick, and `Escape` closes
+the card first (a second `Escape` cancels the pending pick). The seven
 shipped controllers and what each binds are in [`29-performance-templates`](29-performance-templates.md);
 [`14-midi`](14-midi.md) covers the mapping browser, learn and pickup.
 

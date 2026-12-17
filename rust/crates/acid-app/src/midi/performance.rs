@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, AtomicUsize, Ordering};
 
 use acid_core::bank::PATTERNS_PER_BANK;
 use acid_core::drums::{Drum, FilterKind};
-use acid_core::lfo::Shape;
+use acid_core::lfo::{Dest, Shape};
 use acid_core::sampler::LFOS;
 use acid_core::timing::{MAX_BPM, MIN_BPM, clamp_bpm};
 use arc_swap::ArcSwap;
@@ -20,7 +20,7 @@ use crate::drum_dial::Dial;
 use crate::knobs::Knob;
 use crate::lfo_control::{LfoControl, dest_at_on, dest_count_on, dest_position_on};
 use crate::midi::message::MidiEvent;
-use crate::state::{Pickup, SharedState};
+use crate::state::{ALGO_COUNT, Pickup, SharedState};
 
 /// The most bindings one map may hold. The lookup is a linear scan over at most this many entries on the MIDI thread.
 pub const MAX_BINDINGS: usize = 256;
@@ -1503,7 +1503,7 @@ fn selector_len(state: &PerformanceState, bus: &BusState, target: PerformanceTar
         PerformanceTarget::Zone { device } => resolve_device(state, bus, device)
             .map(zone_count)
             .unwrap_or(1),
-        PerformanceTarget::Algo { .. } => 32,
+        PerformanceTarget::Algo { .. } => ALGO_COUNT,
         PerformanceTarget::Lfo {
             control: LfoControl::Shape,
             ..
@@ -1513,7 +1513,51 @@ fn selector_len(state: &PerformanceState, bus: &BusState, target: PerformanceTar
             control: LfoControl::Dest,
             ..
         } => dest_count_on(usize::from(lfo).min(LFOS - 1)),
-        _ => 1,
+        PerformanceTarget::Knob { .. }
+        | PerformanceTarget::Volume { .. }
+        | PerformanceTarget::Swing { .. }
+        | PerformanceTarget::Pattern { .. }
+        | PerformanceTarget::Pan { .. }
+        | PerformanceTarget::Send { .. }
+        | PerformanceTarget::GlobalSend { .. }
+        | PerformanceTarget::SendPre { .. }
+        | PerformanceTarget::Mute { .. }
+        | PerformanceTarget::DrumDial { .. }
+        | PerformanceTarget::DrumHit { .. }
+        | PerformanceTarget::DrumVoiceMute { .. }
+        | PerformanceTarget::Lfo {
+            control: LfoControl::Rate | LfoControl::Depth | LfoControl::Retrig,
+            ..
+        }
+        | PerformanceTarget::EffectKnob { .. }
+        | PerformanceTarget::EffectSwitch { .. }
+        | PerformanceTarget::EffectOn { .. }
+        | PerformanceTarget::Tempo
+        | PerformanceTarget::TempoDown
+        | PerformanceTarget::TempoUp
+        | PerformanceTarget::MasterVolume
+        | PerformanceTarget::FocusDevice(_)
+        | PerformanceTarget::FocusNext
+        | PerformanceTarget::FocusPrev
+        | PerformanceTarget::FocusEffect(_)
+        | PerformanceTarget::EffectNext
+        | PerformanceTarget::EffectPrev
+        | PerformanceTarget::PatternNext { .. }
+        | PerformanceTarget::PatternPrev { .. }
+        | PerformanceTarget::PatternSlot { .. }
+        | PerformanceTarget::Play
+        | PerformanceTarget::Pause
+        | PerformanceTarget::Stop
+        | PerformanceTarget::Panic
+        | PerformanceTarget::Reverse { .. }
+        | PerformanceTarget::TransposeUp { .. }
+        | PerformanceTarget::TransposeDown { .. }
+        | PerformanceTarget::OctaveUp { .. }
+        | PerformanceTarget::OctaveDown { .. }
+        | PerformanceTarget::StepMode
+        | PerformanceTarget::RollFace
+        | PerformanceTarget::MixFace
+        | PerformanceTarget::NoteFocus => 1,
     }
 }
 
@@ -1576,7 +1620,7 @@ fn target_current(
             selector_zone(usize::from(shared.zone()).min(count - 1), count)
         }),
         PerformanceTarget::Algo { device } => resolve_device(state, bus, device)
-            .map(|shared| selector_zone(usize::from(shared.fm_algo()), 32)),
+            .map(|shared| selector_zone(usize::from(shared.fm_algo()), ALGO_COUNT)),
         PerformanceTarget::Lfo {
             device,
             lfo,
@@ -1781,6 +1825,8 @@ fn apply_dial(
     let knob = cc_value(value);
     let written = match target {
         PerformanceTarget::Pattern { .. } => pattern_zone(pattern_number(value)),
+        // Selector targets dispatch through `apply_selector_absolute`, never here; their arms are grouped with the
+        // continuous fallback only so this match stays exhaustive without duplicating selector rules.
         PerformanceTarget::DrumFilter { .. }
         | PerformanceTarget::DrumVoice { .. }
         | PerformanceTarget::Zone { .. }
@@ -1788,11 +1834,8 @@ fn apply_dial(
         | PerformanceTarget::Lfo {
             control: LfoControl::Shape | LfoControl::Dest,
             ..
-        } => {
-            let len = selector_len(state, bus, target);
-            selector_zone(selector_index(value, len), len)
         }
-        PerformanceTarget::Knob { .. }
+        | PerformanceTarget::Knob { .. }
         | PerformanceTarget::Volume { .. }
         | PerformanceTarget::Swing { .. }
         | PerformanceTarget::Pan { .. }
@@ -1899,17 +1942,6 @@ fn apply_dial(
                 shared.request_drum_dial(shared.drum_voice(), dial, knob);
             }
         }
-        PerformanceTarget::Zone { device } => {
-            if let Some(shared) = resolve_device(state, bus, device) {
-                let count = zone_count(shared);
-                shared.set_zone(selector_index(value, count) as u8);
-            }
-        }
-        PerformanceTarget::Algo { device } => {
-            if let Some(shared) = resolve_device(state, bus, device) {
-                shared.set_fm_algo(selector_index(value, 32) as u8);
-            }
-        }
         PerformanceTarget::Lfo {
             device,
             lfo,
@@ -1924,14 +1956,7 @@ fn apply_dial(
                         shared
                             .set_lfo_retrigger(lfo, acid_core::lfo::retrigger_from_position(knob));
                     }
-                    LfoControl::Shape => {
-                        let shape = Shape::from_index(selector_index(value, Shape::ALL.len()));
-                        shared.set_lfo_shape(lfo, shape);
-                    }
-                    LfoControl::Dest => {
-                        let dest = dest_at_on(lfo, selector_index(value, dest_count_on(lfo)));
-                        shared.set_lfo_dest(lfo, dest);
-                    }
+                    LfoControl::Shape | LfoControl::Dest => {}
                 }
             }
         }
@@ -1967,6 +1992,8 @@ fn apply_dial(
         PerformanceTarget::MasterVolume => bus.global.master.set(knob),
         PerformanceTarget::DrumFilter { .. }
         | PerformanceTarget::DrumVoice { .. }
+        | PerformanceTarget::Zone { .. }
+        | PerformanceTarget::Algo { .. }
         | PerformanceTarget::SendPre { .. }
         | PerformanceTarget::Mute { .. }
         | PerformanceTarget::DrumHit { .. }
@@ -2027,44 +2054,121 @@ fn apply_selector_absolute(
 
 /// A selector's Note press edge: move to the next entry in its catalogue.
 fn apply_selector_next(state: &PerformanceState, bus: &BusState, target: PerformanceTarget) {
-    let len = selector_len(state, bus, target);
-    if len == 0 {
+    if let PerformanceTarget::Lfo {
+        device,
+        lfo,
+        control: LfoControl::Dest,
+    } = target
+    {
+        if let Some(shared) = resolve_device(state, bus, device) {
+            let lfo_idx = usize::from(lfo).min(LFOS - 1);
+            let next = Dest::next_on(lfo_idx, shared.lfo(lfo_idx).dest);
+            shared.set_lfo_dest(lfo_idx, next);
+        }
         return;
     }
-    let current = match target {
-        PerformanceTarget::DrumFilter { device } => resolve_device(state, bus, device)
-            .and_then(|shared| {
-                let filter = shared.kit().voices[shared.drum_voice().index()].filter;
-                FilterKind::ALL.iter().position(|kind| *kind == filter)
-            })
-            .unwrap_or(0),
-        PerformanceTarget::DrumVoice { device } => resolve_device(state, bus, device)
-            .map(|shared| shared.drum_voice().index())
-            .unwrap_or(0),
-        PerformanceTarget::Zone { device } => resolve_device(state, bus, device)
-            .map(|shared| usize::from(shared.zone()).min(zone_count(shared) - 1))
-            .unwrap_or(0),
-        PerformanceTarget::Algo { device } => resolve_device(state, bus, device)
-            .map(|shared| usize::from(shared.fm_algo()))
-            .unwrap_or(0),
+    if let Some(index) = selector_next_index(state, bus, target) {
+        apply_selector_index(state, bus, target, index);
+    }
+}
+
+/// The next index for a selector target, or `None` for a target that is not a selector. The LFO destination's next
+/// entry is resolved in `apply_selector_next` through `Dest::next_on`, because its allowed list skips `Lfo2Rate`.
+fn selector_next_index(
+    state: &PerformanceState,
+    bus: &BusState,
+    target: PerformanceTarget,
+) -> Option<usize> {
+    let len = selector_len(state, bus, target);
+    match target {
+        PerformanceTarget::DrumFilter { device } => {
+            let current = resolve_device(state, bus, device)
+                .and_then(|shared| {
+                    let filter = shared.kit().voices[shared.drum_voice().index()].filter;
+                    FilterKind::ALL.iter().position(|kind| *kind == filter)
+                })
+                .unwrap_or(0);
+            Some((current + 1) % len)
+        }
+        PerformanceTarget::DrumVoice { device } => {
+            let current = resolve_device(state, bus, device)
+                .map(|shared| shared.drum_voice().index())
+                .unwrap_or(0);
+            Some((current + 1) % len)
+        }
+        PerformanceTarget::Zone { device } => {
+            let current = resolve_device(state, bus, device)
+                .map(|shared| usize::from(shared.zone()).min(zone_count(shared) - 1))
+                .unwrap_or(0);
+            Some((current + 1) % len)
+        }
+        PerformanceTarget::Algo { device } => {
+            let current = resolve_device(state, bus, device)
+                .map(|shared| usize::from(shared.fm_algo()).min(ALGO_COUNT - 1))
+                .unwrap_or(0);
+            Some((current + 1) % len)
+        }
         PerformanceTarget::Lfo {
             device,
             lfo,
-            control,
+            control: LfoControl::Shape,
         } => {
             let lfo_idx = usize::from(lfo).min(LFOS - 1);
-            let setting = resolve_device(state, bus, device)
-                .map(|shared| shared.lfo(lfo_idx))
-                .unwrap_or_default();
-            match control {
-                LfoControl::Shape => setting.shape.index(),
-                LfoControl::Dest => dest_position_on(lfo_idx, setting.dest),
-                LfoControl::Rate | LfoControl::Depth | LfoControl::Retrig => 0,
-            }
+            let current = resolve_device(state, bus, device)
+                .map(|shared| shared.lfo(lfo_idx).shape.index())
+                .unwrap_or(0);
+            Some((current + 1) % len)
         }
-        _ => 0,
-    };
-    apply_selector_index(state, bus, target, (current + 1) % len);
+        PerformanceTarget::Lfo {
+            control: LfoControl::Dest,
+            ..
+        }
+        | PerformanceTarget::Knob { .. }
+        | PerformanceTarget::Volume { .. }
+        | PerformanceTarget::Swing { .. }
+        | PerformanceTarget::Pattern { .. }
+        | PerformanceTarget::Pan { .. }
+        | PerformanceTarget::Send { .. }
+        | PerformanceTarget::GlobalSend { .. }
+        | PerformanceTarget::SendPre { .. }
+        | PerformanceTarget::Mute { .. }
+        | PerformanceTarget::DrumDial { .. }
+        | PerformanceTarget::DrumHit { .. }
+        | PerformanceTarget::DrumVoiceMute { .. }
+        | PerformanceTarget::Lfo {
+            control: LfoControl::Rate | LfoControl::Depth | LfoControl::Retrig,
+            ..
+        }
+        | PerformanceTarget::EffectKnob { .. }
+        | PerformanceTarget::EffectSwitch { .. }
+        | PerformanceTarget::EffectOn { .. }
+        | PerformanceTarget::Tempo
+        | PerformanceTarget::TempoDown
+        | PerformanceTarget::TempoUp
+        | PerformanceTarget::MasterVolume
+        | PerformanceTarget::FocusDevice(_)
+        | PerformanceTarget::FocusNext
+        | PerformanceTarget::FocusPrev
+        | PerformanceTarget::FocusEffect(_)
+        | PerformanceTarget::EffectNext
+        | PerformanceTarget::EffectPrev
+        | PerformanceTarget::PatternNext { .. }
+        | PerformanceTarget::PatternPrev { .. }
+        | PerformanceTarget::PatternSlot { .. }
+        | PerformanceTarget::Play
+        | PerformanceTarget::Pause
+        | PerformanceTarget::Stop
+        | PerformanceTarget::Panic
+        | PerformanceTarget::Reverse { .. }
+        | PerformanceTarget::TransposeUp { .. }
+        | PerformanceTarget::TransposeDown { .. }
+        | PerformanceTarget::OctaveUp { .. }
+        | PerformanceTarget::OctaveDown { .. }
+        | PerformanceTarget::StepMode
+        | PerformanceTarget::RollFace
+        | PerformanceTarget::MixFace
+        | PerformanceTarget::NoteFocus => None,
+    }
 }
 
 fn apply_selector_index(
@@ -2094,7 +2198,7 @@ fn apply_selector_index(
         }
         PerformanceTarget::Algo { device } => {
             if let Some(shared) = resolve_device(state, bus, device) {
-                shared.set_fm_algo(index.min(31) as u8);
+                shared.set_fm_algo(index.min(ALGO_COUNT - 1) as u8);
             }
         }
         PerformanceTarget::Lfo {
@@ -2506,14 +2610,6 @@ mod tests {
         }
         for target in &targets {
             let label = target.label();
-            assert!(
-                target.kind() == TargetKind::Selector
-                    || matches!(
-                        target.kind(),
-                        TargetKind::Dial | TargetKind::Toggle | TargetKind::Trigger
-                    ),
-                "every target has a kind"
-            );
             if matches!(
                 target,
                 PerformanceTarget::DrumFilter { .. }
@@ -2525,9 +2621,8 @@ mod tests {
                         ..
                     }
             ) {
-                assert_eq!(
-                    target.kind(),
-                    TargetKind::Selector,
+                assert!(
+                    matches!(target.kind(), TargetKind::Selector),
                     "{label} should be a Selector"
                 );
             }
@@ -3150,7 +3245,7 @@ mod tests {
             migrated
                 .bindings
                 .iter()
-                .filter(|b| b.target == PerformanceTarget::Tempo)
+                .filter(|b| matches!(b.target, PerformanceTarget::Tempo))
                 .count(),
             1,
             "four identical tempo maps collapse to one"

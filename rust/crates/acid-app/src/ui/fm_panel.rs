@@ -8,7 +8,7 @@ use acid_core::sampler::LFOS;
 use crate::fm_banks;
 use crate::fm_patches;
 use crate::knobs::{Knob, snap_to_detent};
-use crate::state::SharedState;
+use crate::state::{ALGO_COUNT, SharedState};
 
 use super::sampler_panel::{
     LfoControl, PADDING as CARD_PADDING, ROW as CARD_ROW, TITLE as CARD_TITLE, card_rect,
@@ -18,9 +18,6 @@ use super::sampler_panel::{
 use super::{
     PanelState, knob, layout, learn, panel, row_perform, stepper, text, theme, tips, transport,
 };
-
-/// Number of DX7 algorithms the `ALGO` selector chooses.
-pub const ALGO_COUNT: u8 = 32;
 
 /// The `ALGO` selector's stable interaction/focus id.
 pub const ALGO_SELECTOR_ID: &str = "fm-algo";
@@ -308,13 +305,7 @@ fn draw_algo(
             text: &text,
             control: tips::Control::FmAlgo,
         },
-        || {
-            format!(
-                "Algorithm {} of {}",
-                usize::from(before) + 1,
-                usize::from(ALGO_COUNT)
-            )
-        },
+        || format!("Algorithm {} of {}", usize::from(before) + 1, ALGO_COUNT),
     );
     if learn::highlight(state.learn, target) {
         panel::learn_highlight(ui.painter(), cell, s, p);
@@ -323,7 +314,7 @@ fn draw_algo(
         let performance = std::sync::Arc::clone(&state.performance);
         super::controls::learn_pick(ui, state, &performance, "learn-fm-algo", cell, target);
     } else if let Some(delta) = delta {
-        let next = stepper::stepped(usize::from(before), delta, usize::from(ALGO_COUNT)) as u8;
+        let next = stepper::stepped(usize::from(before), delta, ALGO_COUNT) as u8;
         shared.set_fm_algo(next);
         if next != before {
             state.dirty = true;

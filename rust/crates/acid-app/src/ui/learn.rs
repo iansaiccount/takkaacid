@@ -2,7 +2,7 @@
 //!
 //! The panel owns the flow; the MIDI thread only records the first eligible input while the performance state is
 //! listening. Nothing here touches the audio path: a learned input writes the same atomics the mouse writes.
-use crate::midi::performance::{LearnedInput, MidiInput, PerformanceState, PerformanceTarget};
+use crate::midi::performance::{LearnedInput, PerformanceState, PerformanceTarget};
 
 use super::PanelState;
 
@@ -94,19 +94,9 @@ pub fn pick(state: &mut PanelState, performance: &PerformanceState, target: Perf
     }
 }
 
-/// The first eligible MIDI input the MIDI thread has seen since listening began, if any.
-pub fn heard(performance: &PerformanceState) -> Option<MidiInput> {
-    performance.heard()
-}
-
 /// The captured input with whether the arriving port matched the map's old `port_match`.
 pub fn heard_capture(performance: &PerformanceState) -> Option<LearnedInput> {
     performance.heard_capture()
-}
-
-/// Bind `target` to `input` and mark the active map custom.
-pub fn bind(performance: &PerformanceState, target: PerformanceTarget, input: MidiInput) {
-    performance.bind(input, target);
 }
 
 /// Bind `target` to a captured input, applying the port-match ruling: a non-matching-port learn clears the old
@@ -123,7 +113,7 @@ pub fn bind_capture(
 mod tests {
     use super::*;
     use crate::knobs::Knob;
-    use crate::midi::performance::{Binding, DeviceScope, PerformanceMap};
+    use crate::midi::performance::{Binding, DeviceScope, MidiInput, PerformanceMap};
 
     #[test]
     fn the_key_says_what_it_is_waiting_for() {
@@ -191,11 +181,11 @@ mod tests {
         let step = choose(cutoff, &performance);
         assert_eq!(step, Step::Listening(cutoff));
         assert!(performance.learning());
-        assert_eq!(heard(&performance), None, "nothing has arrived yet");
+        assert_eq!(performance.heard(), None, "nothing has arrived yet");
 
         cancel(&performance);
         assert!(!performance.learning());
-        assert_eq!(heard(&performance), None);
+        assert_eq!(performance.heard(), None);
     }
 
     #[test]
@@ -213,13 +203,12 @@ mod tests {
                 target: PerformanceTarget::Tempo,
             }],
         });
-        bind(
-            &performance,
-            PerformanceTarget::Tempo,
+        performance.bind(
             MidiInput::Note {
                 channel: Some(0),
                 note: 36,
             },
+            PerformanceTarget::Tempo,
         );
         let map = performance.map();
         assert_eq!(map.template, None);

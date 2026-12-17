@@ -124,10 +124,14 @@ pub fn save(state: &mut PanelState) {
     state.save_requested = true;
 }
 
-/// LEARN: toggle the sticky learn session off and on, cancelling a pending card target pick first.
+/// LEARN: toggle the sticky learn session off and on, cancelling a pending card target pick or listen first.
 pub fn learn_toggle(state: &mut PanelState) {
     if state.mapping_card.change.is_some() {
         mapping_card::cancel_change(state);
+        return;
+    }
+    if state.mapping_card.listen.is_some() {
+        mapping_card::cancel_listen(state);
         return;
     }
     state.learn = match state.learn {

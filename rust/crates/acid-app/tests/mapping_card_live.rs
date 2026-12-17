@@ -20,7 +20,8 @@ use acid_app::ui::performance as card;
 use acid_app::ui::settings;
 use acid_app::ui::strip::StripCell;
 use acid_app::ui::{PanelState, dispatch, layout};
-use eframe::egui::{Context, Modifiers};
+use acid_core::bank::PatternBank;
+use eframe::egui::{Context, Key, Modifiers};
 
 fn strip_cell(number: usize, name: &str, kind: DeviceKind) -> StripCell {
     StripCell {
@@ -590,4 +591,86 @@ fn escape_cancels_a_card_listen_before_closing_the_card() {
 
     assert!(dispatch::escape(&mut panel, &shared));
     assert!(!panel.mapping_card.open, "the next Escape closes the card");
+}
+
+#[test]
+fn learn_toggle_cancels_a_card_listen_without_starting_a_hidden_face_session() {
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = PanelState::default();
+    let old = MidiInput::Cc {
+        channel: Some(0),
+        cc: 10,
+    };
+    panel.performance.install(PerformanceMap {
+        template: None,
+        port_match: None,
+        note_focus: false,
+        bindings: vec![Binding {
+            input: old,
+            target: PerformanceTarget::Tempo,
+        }],
+    });
+    open_with(&mut panel);
+    click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        rects().relearn(0).center(),
+        Modifiers::default(),
+    );
+    assert_eq!(panel.mapping_card.listen, Some(PerformanceTarget::Tempo));
+    assert!(panel.performance.learning());
+
+    let mut bank = PatternBank::factory();
+    let handled = dispatch::handle(
+        dispatch::KeyPress {
+            key: Key::L,
+            shift: true,
+            ctrl: false,
+        },
+        &mut panel,
+        &shared,
+        &mut bank,
+    );
+    assert_eq!(
+        handled,
+        dispatch::Handled::Shortcut(acid_app::ui::shortcuts::Shortcut::Learn)
+    );
+    assert!(
+        panel.mapping_card.open,
+        "LEARN cancels the card listen, not the card"
+    );
+    assert_eq!(panel.mapping_card.listen, None);
+    assert_eq!(
+        panel.learn,
+        Step::Idle,
+        "no hidden Choosing session is left behind"
+    );
+    assert!(!panel.performance.learning());
+    let texts = painted(&ctx, &mut panel, &shared);
+    assert!(!says(&texts, "MOVE A CONTROL"));
+
+    // The controller is no longer captured: a new CC leaves the old binding alone.
+    let performance = Arc::clone(&panel.performance);
+    let bus = bus_for(&shared, &performance, InputFilter::everything());
+    let _ = performance::apply(
+        &performance,
+        &bus,
+        "controller",
+        MidiEvent::ControlChange {
+            channel: 0,
+            cc: 50,
+            value: 100,
+        },
+    );
+    run_in(&ctx, design_screen(), &mut panel, &shared, vec![]);
+    assert_eq!(
+        panel
+            .performance
+            .map()
+            .input_for_target(PerformanceTarget::Tempo),
+        Some(old)
+    );
 }

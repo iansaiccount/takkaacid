@@ -27,6 +27,9 @@ use arc_swap::{ArcSwap, ArcSwapOption};
 /// Tempo used until the sequencer owns one (Phase 05's `timing` module takes this over).
 pub const DEFAULT_BPM: f32 = 130.0;
 
+/// How many DX7 algorithms the `ALGO` selector chooses, derived from the core's routing table.
+pub const ALGO_COUNT: usize = acid_core::fm::ALGORITHMS.len();
+
 /// Packs a drum edit mailbox: bit 63 valid, then the captured voice and the value/kind.
 const DRUM_REQUEST_VALID: u64 = 1 << 63;
 
@@ -955,14 +958,17 @@ impl SharedState {
             .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(voice);
     }
 
-    /// The FM `ALGO` selector value, `0..31`.
+    /// The FM `ALGO` selector value, `0..ALGO_COUNT`.
     pub fn fm_algo(&self) -> u8 {
-        self.fm_algo.load(Ordering::Relaxed).min(31)
+        self.fm_algo
+            .load(Ordering::Relaxed)
+            .min((ALGO_COUNT - 1) as u8)
     }
 
-    /// Set the FM `ALGO` selector, clamped to `0..31`.
+    /// Set the FM `ALGO` selector, clamped to `0..ALGO_COUNT`.
     pub fn set_fm_algo(&self, algo: u8) {
-        self.fm_algo.store(algo.min(31), Ordering::Relaxed);
+        self.fm_algo
+            .store(algo.min((ALGO_COUNT - 1) as u8), Ordering::Relaxed);
     }
 
     /// Publish a whole patch, and nothing else — the **reload** path, for the rate change that re-decodes every device's

@@ -517,8 +517,7 @@ fn draw_dials(
 
     // A learn in progress is picking a control, not turning one: the 303's dials stand still and a click picks instead
     // (`row_knobs`), and a drum dial that turned here would copy a factory kit under a new name because the hand meant to
-    // teach. There is no `PerformanceTarget` for a drum voice this phase, so there is nothing here to pick either — the dial
-    // holds its position and the kit is left alone.
+    // teach. The dial therefore holds its position and a click picks its `DrumDial` target instead.
     let choosing = learning;
     let kit = shared.kit();
     // The kit the machine is playing, at the other end of the caption line. A drum machine is born on the `Init` kit, which
