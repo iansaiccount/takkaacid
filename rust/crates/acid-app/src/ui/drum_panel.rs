@@ -43,12 +43,7 @@ const ROW_INSET: f32 = 0.10;
 /// decides whether the playhead hides the pattern or sits on it. The selected row's band is `led_accent` at 36.
 pub const PLAYHEAD_ALPHA: u8 = 44;
 
-/// The dials' ranges. A `KitVoice` holds the engine's units — milliseconds and semitones — and a knob is a position, so these
-/// are the one place the two meet. Task 6's listening pass sets the defaults; this sets what a hand can reach.
-const ATTACK_RANGE_MS: f32 = 200.0;
-const DECAY_RANGE_MS: f32 = 2_000.0;
-const RELEASE_RANGE_MS: f32 = 1_000.0;
-const TUNE_RANGE_SEMITONES: f32 = 12.0;
+pub use crate::drum_dial::{Dial, TUNE_RANGE_SEMITONES};
 
 /// Which voice the dials are editing. Panel state, not saved: the whole kit is in memory only this phase.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -162,6 +157,9 @@ pub fn strike_step(
     drum: Drum,
     accent: bool,
 ) {
+    if super::learn::active(state.learn) {
+        return;
+    }
     let index = step.min(shared.pattern().len() - 1);
     let updated = toggle_hit(shared.pattern().steps[index], drum, accent);
     shared.set_step(index, updated);
@@ -177,115 +175,16 @@ pub fn strike_step(
 /// `LEARN` in progress asks the player to pick a control, and a voice switched under a hand that meant to teach the controller
 /// would copy a factory kit for a move nobody asked for.
 pub fn set_filter(state: &mut PanelState, shared: &SharedState, kind: FilterKind) {
-    if state.learn == super::learn::Step::Choosing {
+    if super::learn::active(state.learn) {
         return;
     }
-    let drum = state.drum.selected;
+    let drum = shared.drum_voice();
+    state.drum.selected = drum;
     edit_voice(state, shared, drum, |voice| voice.filter = kind);
 }
 
-/// One of the seven dials, in the order the face draws them.
-///
-/// The 303's knob slots are repurposed, left to right, so the row reads `ATTACK DECAY SUSTAIN RELEASE CUT OFF RESONANCE TUNE`
-/// exactly where the 303 puts its seven. [`Dial::for_knob`] is the one mapping between the two catalogues; every arm is written
-/// out, so a knob added to `Knob::ALL` fails to compile here rather than silently wearing another dial's field.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub enum Dial {
-    Attack,
-    Decay,
-    Sustain,
-    Release,
-    Cutoff,
-    Resonance,
-    Tune,
-}
-
-impl Dial {
-    /// The dial a 303 knob's slot is repurposed as.
-    ///
-    /// This is the face's one order: there is no `Dial::ALL` beside `Knob::ALL`, because a second positional list is the bug
-    /// this repo has paid for twice. A test walks `Knob::ALL.map(Dial::for_knob)` instead.
-    pub fn for_knob(knob: Knob) -> Dial {
-        match knob {
-            Knob::Waveform => Dial::Attack,
-            Knob::Tuning => Dial::Decay,
-            Knob::Cutoff => Dial::Sustain,
-            Knob::Resonance => Dial::Release,
-            Knob::EnvMod => Dial::Cutoff,
-            Knob::Decay => Dial::Resonance,
-            Knob::Accent => Dial::Tune,
-        }
-    }
-
-    /// The silkscreen caption.
-    pub fn label(self) -> &'static str {
-        match self {
-            Dial::Attack => "ATTACK",
-            Dial::Decay => "DECAY",
-            Dial::Sustain => "SUSTAIN",
-            Dial::Release => "RELEASE",
-            Dial::Cutoff => "CUT OFF",
-            Dial::Resonance => "RESONANCE",
-            Dial::Tune => "TUNE",
-        }
-    }
-
-    /// The voice's value as a knob position.
-    pub fn read(self, voice: &KitVoice) -> f32 {
-        match self {
-            Dial::Attack => (voice.attack_ms / ATTACK_RANGE_MS).clamp(0.0, 1.0),
-            Dial::Decay => (voice.decay_ms / DECAY_RANGE_MS).clamp(0.0, 1.0),
-            Dial::Sustain => voice.sustain.clamp(0.0, 1.0),
-            Dial::Release => (voice.release_ms / RELEASE_RANGE_MS).clamp(0.0, 1.0),
-            Dial::Cutoff => voice.cutoff.clamp(0.0, 1.0),
-            Dial::Resonance => voice.resonance.clamp(0.0, 1.0),
-            Dial::Tune => ((voice.tune / TUNE_RANGE_SEMITONES) + 1.0) / 2.0,
-        }
-        .clamp(0.0, 1.0)
-    }
-
-    /// The dial's current value as its tooltip shows it, in the voice's own units.
-    pub fn value_text(self, position: f32) -> String {
-        let position = position.clamp(0.0, 1.0);
-        match self {
-            Dial::Attack => format!("{:.0} ms", position * ATTACK_RANGE_MS),
-            Dial::Decay => {
-                let ms = position * DECAY_RANGE_MS;
-                if ms >= 1000.0 {
-                    format!("{:.2} s", ms / 1000.0)
-                } else {
-                    format!("{ms:.0} ms")
-                }
-            }
-            Dial::Sustain => format!("{:.0}%", position * 100.0),
-            Dial::Release => {
-                let ms = position * RELEASE_RANGE_MS;
-                if ms >= 1000.0 {
-                    format!("{:.2} s", ms / 1000.0)
-                } else {
-                    format!("{ms:.0} ms")
-                }
-            }
-            Dial::Cutoff => format!("{:.0} Hz", acid_core::param::cutoff_hz(position)),
-            Dial::Resonance => format!("{:.0}%", position * 100.0),
-            Dial::Tune => format!("{:+.1} st", (position * 2.0 - 1.0) * TUNE_RANGE_SEMITONES),
-        }
-    }
-
-    /// Write one field of a voice from a knob position — the inverse of [`Dial::read`], and the only writer.
-    pub fn write(self, voice: &mut KitVoice, position: f32) {
-        let position = position.clamp(0.0, 1.0);
-        match self {
-            Dial::Attack => voice.attack_ms = position * ATTACK_RANGE_MS,
-            Dial::Decay => voice.decay_ms = position * DECAY_RANGE_MS,
-            Dial::Sustain => voice.sustain = position,
-            Dial::Release => voice.release_ms = position * RELEASE_RANGE_MS,
-            Dial::Cutoff => voice.cutoff = position,
-            Dial::Resonance => voice.resonance = position,
-            Dial::Tune => voice.tune = (position * 2.0 - 1.0) * TUNE_RANGE_SEMITONES,
-        }
-    }
-}
+// `Dial` lives in `crate::drum_dial` so the face, tips and performance map derive from one catalogue; re-exported here
+// for the callers and tests that already name it through the face.
 
 /// The three controls beside the dials: the filter key, the device's `SHUFFLE`, and `HIT`.
 ///
@@ -446,7 +345,13 @@ fn draw_grid(
     p: &theme::Palette,
 ) {
     let muted = shared.drum_mute.load(Ordering::Relaxed);
-    let selected = state.drum.selected;
+    let selected = shared.drum_voice();
+    state.drum.selected = selected;
+    let learning = super::learn::active(state.learn);
+    let device = state.face_device();
+    let performance = std::sync::Arc::clone(&state.performance);
+    let voice_target = crate::midi::performance::PerformanceTarget::DrumVoice { device };
+    let mute_target = crate::midi::performance::PerformanceTarget::DrumVoiceMute { device };
     let band = faint(p.led_accent, 36);
     let label_font = |row: Rect| theme::legend((row.height() * 0.72).max(6.0));
     // The columns are the bar: the count and the beat framing both come from the pattern's grid, so a thirty-second
@@ -479,19 +384,42 @@ fn draw_grid(
             },
         );
 
+        let voice_outline = super::learn::outline(state.learn, &state.performance, voice_target);
+        let mute_outline = super::learn::outline(state.learn, &state.performance, mute_target);
+        let outline = match (voice_outline, mute_outline) {
+            (Some(voice), Some(mute)) => {
+                if matches!(voice, super::learn::Outline::Mapped)
+                    || matches!(mute, super::learn::Outline::Mapped)
+                {
+                    Some(super::learn::Outline::Mapped)
+                } else {
+                    Some(super::learn::Outline::Pick)
+                }
+            }
+            (Some(outline), None) | (None, Some(outline)) => Some(outline),
+            (None, None) => None,
+        };
+        if let Some(outline) = outline {
+            super::panel::learn_highlight(ui.painter(), label, s, p, outline);
+        }
         let hit = ui.interact(
             label,
             ui.scope_id().with(("drum-label", drum.index())),
             egui::Sense::click(),
         );
+        super::learn::hover_details(&hit, state, &[voice_target, mute_target]);
         if hit.clicked() {
             let shift = ui.input(|input| input.modifiers.shift);
-            if shift {
+            if learning {
+                let target = if shift { mute_target } else { voice_target };
+                super::learn::pick(state, &performance, target);
+            } else if shift {
                 // The live mute is the state's mask, not the kit's flags: the kit's are the starting mask a load seeds, and
                 // rewriting them would let the panel's mute travel into a saved kit.
                 let bit = u32::from(drum.bit());
                 shared.drum_mute.store(muted ^ bit, Ordering::Relaxed);
             } else {
+                shared.set_drum_voice(drum);
                 state.drum.selected = drum;
                 // A selection is not a hit. The label picks the voice the dials edit; `HIT` is how it is heard, and a
                 // `SHIFT`-click is the mute — neither moves the pointer to the voice under it into a sound.
@@ -533,7 +461,7 @@ fn draw_grid(
                 ui.scope_id().with(("drum-cell", drum.index(), step)),
                 egui::Sense::click(),
             );
-            if response.clicked() {
+            if response.clicked() && !learning {
                 let shift = ui.input(|input| input.modifiers.shift);
                 strike_step(state, shared, step, drum, shift);
             }
@@ -586,7 +514,11 @@ fn draw_dials(
     s: f32,
     p: &theme::Palette,
 ) {
-    let selected = state.drum.selected;
+    let selected = shared.drum_voice();
+    state.drum.selected = selected;
+    let learning = super::learn::active(state.learn);
+    let device = state.face_device();
+    let performance = std::sync::Arc::clone(&state.performance);
     let area = dial_area(l);
     // The voice's name over its dials: what is being edited is readable at a glance.
     ui.painter().text(
@@ -599,9 +531,8 @@ fn draw_dials(
 
     // A learn in progress is picking a control, not turning one: the 303's dials stand still and a click picks instead
     // (`row_knobs`), and a drum dial that turned here would copy a factory kit under a new name because the hand meant to
-    // teach. There is no `PerformanceTarget` for a drum voice this phase, so there is nothing here to pick either — the dial
-    // holds its position and the kit is left alone.
-    let choosing = state.learn == super::learn::Step::Choosing;
+    // teach. The dial therefore holds its position and a click picks its `DrumDial` target instead.
+    let choosing = learning;
     let kit = shared.kit();
     // The kit the machine is playing, at the other end of the caption line. A drum machine is born on the `Init` kit, which
     // has no samples, so a face that never says the kit's name reads as a broken machine rather than as a kit with nothing in
@@ -645,21 +576,37 @@ fn draw_dials(
             p,
         );
         // One call, like `SHUFFLE` below: the tip is the table's, and the mapping from a dial to it is `for_dial`.
-        tips::hover_value(
+        let learn_target = crate::midi::performance::PerformanceTarget::DrumDial { device, dial };
+        super::learn::hover_value(
             &response,
-            state.help(),
+            state,
             tips::Control::for_dial(dial),
+            learn_target,
             || dial.value_text(value),
         );
+        if let Some(outline) = super::learn::outline(state.learn, &state.performance, learn_target)
+        {
+            super::panel::learn_highlight(ui.painter(), *cell, s, p, outline);
+        }
         value = value.clamp(0.0, 1.0);
         state.knobs[slot] = value;
-        if !choosing && (value - before).abs() > 1e-6 {
+        if choosing {
+            super::controls::learn_pick(
+                ui,
+                state,
+                &performance,
+                &format!("learn-drum-dial-{slot}"),
+                *cell,
+                learn_target,
+            );
+        } else if (value - before).abs() > 1e-6 {
             edit_voice(state, shared, selected, |voice| dial.write(voice, value));
         }
     }
 
     // The filter key: the 303's waveform switch, three faces, the current one lit.
     let current = shared.kit().voices[selected.index()].filter;
+    let filter_target = crate::midi::performance::PerformanceTarget::DrumFilter { device };
     for kind in FilterKind::ALL {
         let rect = filter_cell(l, kind);
         let lit = kind == current;
@@ -690,13 +637,22 @@ fn draw_dials(
             egui::Sense::click(),
         );
         // One tip for the three-way key, not one per segment: it is one control and its words name all three sides.
-        tips::hover(
+        super::learn::hover(
             &response,
-            state.help(),
+            state,
             tips::Control::for_drum_key(DrumKey::Filter),
+            filter_target,
         );
+        if let Some(outline) = super::learn::outline(state.learn, &state.performance, filter_target)
+        {
+            super::panel::learn_highlight(ui.painter(), rect, s, p, outline);
+        }
         if response.clicked() {
-            set_filter(state, shared, kind);
+            if learning {
+                super::learn::pick(state, &performance, filter_target);
+            } else {
+                set_filter(state, shared, kind);
+            }
         }
     }
 
@@ -718,17 +674,16 @@ fn draw_dials(
         diameter,
         p,
     );
-    tips::hover_value(
+    let swing_target = crate::midi::performance::PerformanceTarget::Swing { device };
+    super::learn::hover_value(
         &response,
-        state.help(),
+        state,
         tips::Control::for_drum_key(DrumKey::Shuffle),
+        swing_target,
         || format!("{:.0}%", value.clamp(0.0, 1.0) * 100.0),
     );
-    let swing_target = crate::midi::performance::PerformanceTarget::Swing {
-        device: crate::midi::performance::DeviceScope::Focused,
-    };
-    if super::learn::highlight(state.learn, swing_target) {
-        super::panel::learn_highlight(ui.painter(), cell, s, p);
+    if let Some(outline) = super::learn::outline(state.learn, &state.performance, swing_target) {
+        super::panel::learn_highlight(ui.painter(), cell, s, p, outline);
     }
     if choosing {
         // The swing is rack-wide and has a real target, so this dial is the one knob on the drum face a controller *can* be
@@ -749,22 +704,24 @@ fn draw_dials(
 
     // HIT auditions the selected voice, stopped or running, and `h` on the keyboard is the same hit — so the key says which
     // letter presses it.
-    let hit = transport::transport_button(
-        ui,
-        "drum-hit",
-        key_cell(l, DrumKey::Hit),
-        "HIT",
-        false,
-        p,
-        Some('H'),
-    );
-    tips::hover(
+    let hit_rect = key_cell(l, DrumKey::Hit);
+    let hit_target = crate::midi::performance::PerformanceTarget::DrumHit { device };
+    if let Some(outline) = super::learn::outline(state.learn, &state.performance, hit_target) {
+        super::panel::learn_highlight(ui.painter(), hit_rect, s, p, outline);
+    }
+    let hit = transport::transport_button(ui, "drum-hit", hit_rect, "HIT", false, p, Some('H'));
+    super::learn::hover(
         &hit,
-        state.help(),
+        state,
         tips::Control::for_drum_key(DrumKey::Hit),
+        hit_target,
     );
     if hit.clicked() {
-        shared.request_audition(selected);
+        if learning {
+            super::learn::pick(state, &performance, hit_target);
+        } else {
+            shared.request_audition(selected);
+        }
     }
 }
 

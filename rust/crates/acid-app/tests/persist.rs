@@ -12,8 +12,9 @@ use acid_app::persist::{
 };
 use acid_app::persist::{
     ENV_DATA_DIR, Knobs, SAVE_VERSION, SavedDevice, SavedInputs, SavedSlot, SavedState, data_dir,
-    load, load_or_default, open, performance_from_saved, rack_to_saved, sanitize, save,
-    saved_performance_from_map, saved_to_shared, shared_to_saved, unopened_ports, wanted_kits,
+    load, load_or_default, open, performance_from_saved, performance_layers_from_saved,
+    rack_to_saved, sanitize, save, saved_performance_from_map, saved_to_shared, shared_to_saved,
+    unopened_ports, wanted_kits,
 };
 use acid_core::bank::PatternBank;
 use acid_core::drums::Drum;
@@ -638,20 +639,267 @@ fn a_saved_file_names_its_version_and_an_old_one_upgrades_to_it() {
     assert_eq!(upgraded.version, SAVE_VERSION, "loading upgrades it");
 }
 
+#[test]
+fn a_v31_performance_block_loads_as_one_layer_and_multi_layers_round_trip() {
+    // A v31 file has no `extra_layers`; its primary fields are one layer, unchanged by the v32 reader.
+    let mut rack = Rack::from_saved(&SavedState::default());
+    rack.apply_template(acid_app::midi::templates::by_name("E-MU Xboard25").unwrap());
+    let saved = rack_to_saved(&rack);
+    let mut value = serde_json::to_value(&saved).unwrap();
+    value["version"] = serde_json::json!(31);
+    value["performance"]
+        .as_object_mut()
+        .unwrap()
+        .remove("extra_layers");
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("state.json"),
+        serde_json::to_vec(&value).unwrap(),
+    )
+    .unwrap();
+    let opened = open(dir.path()).state;
+    assert_eq!(opened.version, SAVE_VERSION, "a v31 file upgrades to 33");
+    assert!(opened.performance.extra_layers.is_empty());
+    let layers = performance_layers_from_saved(&opened.performance);
+    assert_eq!(layers.len(), 1);
+    assert_eq!(layers[0].template.as_deref(), Some("E-MU Xboard25"));
+    assert_eq!(layers[0].port_match.as_deref(), Some("Xboard25"));
+    assert!(!layers[0].bindings.is_empty());
+
+    // A multi-layer document must carry `extra_layers` through JSON serde, not only through the Rust struct.
+    let mut multi = Rack::from_saved(&SavedState::default());
+    multi.apply_template(acid_app::midi::templates::by_name("Akai APC40 Mk1").unwrap());
+    multi.apply_template(acid_app::midi::templates::by_name("E-MU Xboard25").unwrap());
+    let saved_multi = rack_to_saved(&multi);
+    assert_eq!(saved_multi.performance.extra_layers.len(), 2);
+    let dir = tempfile::tempdir().unwrap();
+    save(dir.path(), &saved_multi).unwrap();
+    let text = std::fs::read_to_string(dir.path().join("state.json")).unwrap();
+    assert!(text.contains("extra_layers"), "extra_layers is written");
+    assert!(text.contains("Akai APC40 Mk1") && text.contains("E-MU Xboard25"));
+    let loaded = load(dir.path()).unwrap().expect("multi-layer state loads");
+    let loaded_layers = performance_layers_from_saved(&loaded.performance);
+    assert_eq!(loaded_layers.len(), 2);
+    assert_eq!(
+        loaded_layers
+            .iter()
+            .map(|layer| layer.template.as_deref())
+            .collect::<Vec<_>>(),
+        vec![Some("Akai APC40 Mk1"), Some("E-MU Xboard25")]
+    );
+}
+
+#[test]
+fn sanitize_repairs_and_caps_extra_performance_layers() {
+    use acid_app::midi::performance::MAX_LAYERS;
+    use acid_app::persist::{
+        SavedBinding, SavedDeviceScope, SavedInput, SavedPerformance, SavedPerformanceLayer,
+        SavedTarget,
+    };
+    let duplicate = SavedBinding {
+        input: SavedInput::Cc {
+            channel: Some(0),
+            cc: 1,
+        },
+        target: SavedTarget::Tempo,
+        source: None,
+    };
+    let gone = SavedBinding {
+        input: SavedInput::Cc {
+            channel: Some(0),
+            cc: 2,
+        },
+        target: SavedTarget::Volume {
+            device: SavedDeviceScope::Device(99),
+        },
+        source: None,
+    };
+    let layer0 = SavedPerformanceLayer {
+        template: None,
+        port_match: Some("A".to_string()),
+        note_focus: false,
+        bindings: vec![gone, duplicate.clone(), duplicate.clone()],
+    };
+    let mut layer1 = SavedPerformanceLayer {
+        template: None,
+        port_match: Some("B".to_string()),
+        note_focus: false,
+        bindings: Vec::new(),
+    };
+    for index in 0..300u16 {
+        layer1.bindings.push(SavedBinding {
+            input: SavedInput::Cc {
+                channel: Some((index / 128) as u8),
+                cc: (index % 128) as u8,
+            },
+            target: SavedTarget::Tempo,
+            source: None,
+        });
+    }
+    let mut extra_layers = vec![layer0, layer1];
+    for _ in 0..20 {
+        extra_layers.push(SavedPerformanceLayer {
+            template: None,
+            port_match: None,
+            note_focus: false,
+            bindings: Vec::new(),
+        });
+    }
+    let mut state = SavedState {
+        performance: SavedPerformance {
+            extra_layers,
+            ..SavedPerformance::default()
+        },
+        ..Default::default()
+    };
+    sanitize(&mut state);
+    assert_eq!(
+        state.performance.extra_layers.len(),
+        MAX_LAYERS,
+        "a hand-edited layer list is capped"
+    );
+    let layers = &state.performance.extra_layers;
+    assert_eq!(
+        layers[0].bindings.len(),
+        1,
+        "gone device and duplicate dropped"
+    );
+    assert_eq!(layers[0].bindings[0], duplicate);
+    assert_eq!(layers[1].bindings.len(), 255, "remaining cap is 255");
+    let total: usize = layers.iter().map(|layer| layer.bindings.len()).sum();
+    assert_eq!(total, 256, "total bindings across layers stay capped");
+    assert!(
+        layers
+            .iter()
+            .flat_map(|layer| layer.bindings.iter())
+            .all(|binding| binding.target
+                != SavedTarget::Volume {
+                    device: SavedDeviceScope::Device(99)
+                }),
+        "the binding to the removed device is gone"
+    );
+}
+
+#[test]
+fn controller_sources_load_from_v32_without_one_and_round_trip_in_v33() {
+    let mut rack = Rack::from_saved(&SavedState::default());
+    rack.apply_template(acid_app::midi::templates::by_name("E-MU Xboard25").unwrap());
+    let saved = rack_to_saved(&rack);
+    assert_eq!(
+        saved.performance.bindings[0].source.as_deref(),
+        Some("E-MU Xboard25"),
+        "a template binding carries its controller source into the save"
+    );
+    let dir = tempfile::tempdir().unwrap();
+    save(dir.path(), &saved).unwrap();
+    let text = std::fs::read_to_string(dir.path().join("state.json")).unwrap();
+    assert!(
+        text.contains("\"source\": \"E-MU Xboard25\""),
+        "v33 writes the source field"
+    );
+    let loaded =
+        performance_layers_from_saved(&load(dir.path()).unwrap().expect("state loads").performance);
+    assert_eq!(
+        loaded[0].bindings[0].source.as_deref(),
+        Some("E-MU Xboard25")
+    );
+
+    // A v32 file has no per-binding source: it loads silently with None and the layer fallback still names the controller.
+    let mut value = serde_json::to_value(&saved).unwrap();
+    value["version"] = serde_json::json!(32);
+    if let Some(bindings) = value["performance"]["bindings"].as_array_mut() {
+        for binding in bindings {
+            binding.as_object_mut().unwrap().remove("source");
+        }
+    }
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("state.json"),
+        serde_json::to_vec(&value).unwrap(),
+    )
+    .unwrap();
+    let opened = open(dir.path()).state;
+    assert_eq!(opened.version, SAVE_VERSION, "v32 upgrades to 33");
+    let layers = performance_layers_from_saved(&opened.performance);
+    assert_eq!(layers.len(), 1);
+    assert_eq!(layers[0].template.as_deref(), Some("E-MU Xboard25"));
+    assert!(
+        layers[0]
+            .bindings
+            .iter()
+            .all(|binding| binding.source.is_none()),
+        "a v32 file has no stored source"
+    );
+    assert_eq!(
+        layers[0].bindings[0].source_label(&layers[0]),
+        "E-MU Xboard25",
+        "the card falls back to the layer's template for an old file"
+    );
+}
+
+#[test]
+fn sanitize_trims_bounds_and_deduplicates_binding_sources() {
+    use acid_app::persist::{SavedBinding, SavedInput, SavedPerformance, SavedTarget};
+    let long = format!("  {}  ", "X".repeat(80));
+    let mut state = SavedState {
+        performance: SavedPerformance {
+            bindings: vec![
+                SavedBinding {
+                    input: SavedInput::Cc {
+                        channel: Some(0),
+                        cc: 1,
+                    },
+                    target: SavedTarget::Tempo,
+                    source: Some(long),
+                },
+                SavedBinding {
+                    input: SavedInput::Cc {
+                        channel: Some(0),
+                        cc: 1,
+                    },
+                    target: SavedTarget::Tempo,
+                    source: Some("Other".to_string()),
+                },
+                SavedBinding {
+                    input: SavedInput::Cc {
+                        channel: Some(0),
+                        cc: 2,
+                    },
+                    target: SavedTarget::Tempo,
+                    source: Some("   ".to_string()),
+                },
+            ],
+            ..SavedPerformance::default()
+        },
+        ..Default::default()
+    };
+    sanitize(&mut state);
+    assert_eq!(state.performance.bindings.len(), 2);
+    assert_eq!(
+        state.performance.bindings[0].source.as_deref(),
+        Some("X".repeat(64).as_str()),
+        "an overlong source is bounded"
+    );
+    assert_eq!(
+        state.performance.bindings[1].source, None,
+        "a whitespace-only source becomes none"
+    );
+}
+
 /// The version number is part of the file's contract, not housekeeping: it is what a later build reads to know a document
 /// it cannot handle, and what a reader of a diff sees to know a migration was meant. Pinning the number here is what makes
 /// an accidental bump fail the suite instead of passing every test that compares a file against `SAVE_VERSION` itself.
 /// A newer version is refused by [`acid_app::persist::checked_version`] with its version number; this pin still moves with
 /// every migration.
 #[test]
-fn the_save_version_is_pinned_at_thirty() {
-    assert_eq!(SAVE_VERSION, 30, "a bump is a migration, not an edit");
+fn the_save_version_is_pinned_at_thirty_three() {
+    assert_eq!(SAVE_VERSION, 33, "a bump is a migration, not an edit");
 
     let dir = tempfile::tempdir().unwrap();
     save(dir.path(), &SavedState::default()).unwrap();
     let text = std::fs::read_to_string(dir.path().join("state.json")).unwrap();
     assert!(
-        text.contains("\"version\": 30"),
+        text.contains("\"version\": 33"),
         "the document names the version it was written in"
     );
     // `devices` is appended after every field a version-11 build knows, so its prefix — `kit` included — still reads.
@@ -794,7 +1042,7 @@ fn a_v25_document_opens_with_its_lfo_destinations_unchanged() {
     .unwrap();
 
     let opened = load_or_default(dir.path());
-    assert_eq!(opened.version, 30, "loading a v25 file upgrades it to 30");
+    assert_eq!(opened.version, 33, "loading a v25 file upgrades it to 33");
     let lfos = &opened.devices[index].sampler.lfos;
     assert_eq!(lfos[0].dest, Dest::Cutoff.index() as u8);
     assert_eq!(lfos[1].dest, Dest::Pan.index() as u8);

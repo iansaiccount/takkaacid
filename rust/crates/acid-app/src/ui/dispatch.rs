@@ -10,7 +10,9 @@ use acid_core::drums::Drum;
 
 use eframe::egui::{Event, Key};
 
-use super::{PanelState, drum_panel, kits, learn, selection, shortcuts, transport};
+use super::{
+    PanelState, actions, drum_panel, kits, learn, mapping_card, selection, shortcuts, transport,
+};
 use crate::device::{DeviceKind, MAX_DEVICES};
 use crate::state::SharedState;
 
@@ -67,7 +69,7 @@ pub fn is_panel_key(key: Key, kind: DeviceKind, roll: bool, shift: bool, ctrl: b
     if matches!(key, Key::Tab) {
         return true;
     }
-    if (ctrl && device_key(key).is_some()) || shortcuts::shortcut_for(key, shift).is_some() {
+    if (ctrl && device_key(key).is_some()) || shortcuts::shortcut_for(key, shift, ctrl).is_some() {
         return true;
     }
     // Each face chooses its own keys, written out so a third machine has to choose rather than inherit one of these. The
@@ -176,7 +178,7 @@ pub fn handle(
         if panel.a_card_is_up() {
             return Handled::Nothing;
         }
-        panel.mixer = !panel.mixer;
+        actions::mix(panel);
         return Handled::Face;
     }
     // The drum face owns its own keys: plain `left`/`right` move the step and `up`/`down` walk the voice, `enter` writes the
@@ -188,6 +190,9 @@ pub fn handle(
         // The sampler's face has the 303's step editor, so it answers the same keys through the same dispatch: one editor,
         // not a second one that would drift. The drum machine's grid is the fourth kind's and belongs to it alone.
         DeviceKind::Acid | DeviceKind::Sampler => {
+            if learn::active(panel.learn) && selection::edit_key(press.key, press.shift).is_some() {
+                return Handled::Refused;
+            }
             match selection::dispatch(press.key, press.shift, panel, shared) {
                 selection::Press::Applied => {
                     // An edit makes a pending CLEAR stale: it was armed against a pattern that no longer exists.
@@ -200,7 +205,7 @@ pub fn handle(
         }
         DeviceKind::PolySampler | DeviceKind::Fm => {
             if panel.roll && press.ctrl && matches!(press.key, Key::Z) {
-                if panel.a_card_is_up() {
+                if panel.a_card_is_up() || learn::active(panel.learn) {
                     return Handled::Refused;
                 }
                 if super::roll::undo(panel, shared) {
@@ -211,7 +216,7 @@ pub fn handle(
             if panel.roll
                 && let Some(action) = super::roll::edit_key(press.key, press.shift)
             {
-                if panel.a_card_is_up() {
+                if panel.a_card_is_up() || learn::active(panel.learn) {
                     return Handled::Refused;
                 }
                 super::roll::apply_key(action, panel, shared);
@@ -220,6 +225,9 @@ pub fn handle(
         }
         DeviceKind::Drums => {
             if let Some(face) = drum_panel::face_key(press.key, press.shift) {
+                if learn::active(panel.learn) {
+                    return Handled::Refused;
+                }
                 // A card is modal for everything that moves a selection or writes a step; a hit is a sound, and the 303's
                 // letters already audition through one. `HIT`'s button is unreachable behind a card; its key is not.
                 if panel.a_card_is_up() && !matches!(face, drum_panel::FaceKey::Hit) {
@@ -230,10 +238,11 @@ pub fn handle(
                         // `move_selection` clamps at both ends, so `up` on the first row stays on it rather than wrapping to
                         // the last — the same rule the 303's step border keeps.
                         let walked = selection::move_selection(
-                            panel.drum.selected.index(),
+                            shared.drum_voice().index(),
                             delta,
                             Drum::ALL.len(),
                         );
+                        shared.set_drum_voice(Drum::ALL[walked]);
                         panel.drum.selected = Drum::ALL[walked];
                         return Handled::Selection;
                     }
@@ -247,12 +256,12 @@ pub fn handle(
                     }
                     drum_panel::FaceKey::Write { accented } => {
                         let step = panel.selected;
-                        let drum = panel.drum.selected;
+                        let drum = shared.drum_voice();
                         drum_panel::strike_step(panel, shared, step, drum, accented);
                         return Handled::Selection;
                     }
                     drum_panel::FaceKey::Hit => {
-                        shared.request_audition(panel.drum.selected);
+                        shared.request_audition(shared.drum_voice());
                         return Handled::Hit;
                     }
                     drum_panel::FaceKey::Filter(kind) => {
@@ -265,73 +274,85 @@ pub fn handle(
             }
         }
     }
-    let Some(shortcut) = shortcuts::shortcut_for(press.key, press.shift) else {
+    let Some(shortcut) = shortcuts::shortcut_for(press.key, press.shift, press.ctrl) else {
         return Handled::Nothing;
     };
-    // The transport shortcuts are the rack's: they ask for a change rather than writing one device's atomic, which the next
-    // fan-out would undo. The three unwired keys are not the transport's yet, so they answer with a notice instead.
-    let transport = match shortcut {
-        // Space is play/pause, not play/stop: a deck's space bar does not rewind, and STOP has its own key.
-        shortcuts::Shortcut::PlayStop => Some(if shared.is_playing() {
-            transport::Request::Pause
-        } else {
-            transport::Request::Play
-        }),
-        shortcuts::Shortcut::TempoUp => Some(transport::Request::NudgeTempo(1)),
-        shortcuts::Shortcut::TempoDown => Some(transport::Request::NudgeTempo(-1)),
-        // The three keys with no feature behind them answer with the truth. A silent key reads as broken.
+    // Face and navigation shortcuts are refused while a card is up or a learn session is active, matching the controls
+    // they emulate. LEARN, Save and the global transport/pattern/card shortcuts keep their own rules.
+    if matches!(
+        shortcut,
+        shortcuts::Shortcut::Clear
+            | shortcuts::Shortcut::Randomise
+            | shortcuts::Shortcut::Grid
+            | shortcuts::Shortcut::Reverse
+            | shortcuts::Shortcut::Step
+            | shortcuts::Shortcut::Roll
+            | shortcuts::Shortcut::Mix
+            | shortcuts::Shortcut::Banks
+    ) && (panel.a_card_is_up() || learn::active(panel.learn))
+    {
+        return Handled::Refused;
+    }
+    match shortcut {
+        // The transport belongs to the rack, so these are requests the panel records and `main` drains; nothing here may
+        // write one device's atomic, or the next fan-out would undo it.
+        shortcuts::Shortcut::PlayStop => {
+            panel.transport_request = Some(if shared.is_playing() {
+                transport::Request::Pause
+            } else {
+                transport::Request::Play
+            });
+        }
+        shortcuts::Shortcut::TempoUp => {
+            panel.transport_request = Some(transport::Request::NudgeTempo(1));
+        }
+        shortcuts::Shortcut::TempoDown => {
+            panel.transport_request = Some(transport::Request::NudgeTempo(-1));
+        }
         shortcuts::Shortcut::SeekBack
         | shortcuts::Shortcut::SeekForward
         | shortcuts::Shortcut::Record => {
             if let Some(words) = not_wired(shortcut) {
                 panel.notify(words);
             }
-            return Handled::Shortcut(shortcut);
         }
-        shortcuts::Shortcut::NextPattern
-        | shortcuts::Shortcut::PrevPattern
-        | shortcuts::Shortcut::ToggleSettings
-        | shortcuts::Shortcut::ToggleHelp
-        | shortcuts::Shortcut::ToggleDeviceCard => None,
-    };
-    if let Some(request) = transport {
-        panel.transport_request = Some(request);
-        return Handled::Shortcut(shortcut);
-    }
-    shortcuts::apply(shortcut, shared, bank);
-    // The settings card is panel state too, and there is room for one card. Every other card goes through
-    // `put_cards_away`, which is the one spelling of the rule — a keyboard arm that lists the others by hand forgets the
-    // next card added, and the kit browser was that card.
-    if matches!(shortcut, shortcuts::Shortcut::ToggleSettings) {
-        let opening = !panel.settings_open;
-        panel.put_cards_away();
-        panel.settings_open = opening;
-    }
-    // The help card follows the same rule in the other direction: opening help puts every other card away, or help would
-    // paint over a card that is still open and Escape would close the one nobody can see first.
-    if matches!(shortcut, shortcuts::Shortcut::ToggleHelp) {
-        let opening = !panel.help_visible;
-        panel.put_cards_away();
-        panel.help_visible = opening;
-    }
-    // The device card is the topmost of the five inside the panel, so it is the second thing Escape gives up on and the
-    // one F3 toggles. Opening it puts the other four away — the kit browser among them, which is the card that opens from
-    // this one — because there is room for one card.
-    if matches!(shortcut, shortcuts::Shortcut::ToggleDeviceCard) {
-        if panel.device_card.open.is_some() {
-            panel.close_device_card();
-        } else {
-            let selected = panel.strip.selected;
-            panel.open_device_card(selected);
+        shortcuts::Shortcut::NextPattern | shortcuts::Shortcut::PrevPattern => {
+            shortcuts::apply(shortcut, shared, bank);
+            super::pattern_swap::adopt(panel, shared, bank);
         }
-    }
-    // The selection names a position in the pattern on screen and the display names the pattern itself, so a new pattern
-    // starts at its first step: one helper, shared with a learned controller's swap and a song load.
-    if matches!(
-        shortcut,
-        shortcuts::Shortcut::NextPattern | shortcuts::Shortcut::PrevPattern
-    ) {
-        super::pattern_swap::adopt(panel, shared, bank);
+        shortcuts::Shortcut::ToggleSettings => {
+            let opening = !panel.settings_open;
+            panel.put_cards_away();
+            panel.settings_open = opening;
+        }
+        shortcuts::Shortcut::ToggleHelp => {
+            let opening = !panel.help_visible;
+            panel.put_cards_away();
+            panel.help_visible = opening;
+        }
+        shortcuts::Shortcut::ToggleDeviceCard => {
+            if panel.device_card.open.is_some() {
+                panel.close_device_card();
+            } else {
+                let selected = panel.strip.selected;
+                panel.open_device_card(selected);
+            }
+        }
+        shortcuts::Shortcut::Clear => actions::clear(panel, shared, std::time::Instant::now()),
+        shortcuts::Shortcut::Randomise => actions::randomise(panel, shared),
+        shortcuts::Shortcut::Grid => actions::grid(panel, shared),
+        shortcuts::Shortcut::Reverse => actions::reverse(panel, shared),
+        shortcuts::Shortcut::Learn => actions::learn_toggle(panel),
+        shortcuts::Shortcut::Banks => actions::banks(panel),
+        shortcuts::Shortcut::Step => actions::step(panel),
+        shortcuts::Shortcut::Roll => {
+            if !panel.showing_kind().has_roll() {
+                return Handled::Nothing;
+            }
+            actions::roll(panel);
+        }
+        shortcuts::Shortcut::Mix => actions::mix(panel),
+        shortcuts::Shortcut::Save => actions::save(panel),
     }
     Handled::Shortcut(shortcut)
 }
@@ -401,11 +422,18 @@ pub fn escape(panel: &mut PanelState, _shared: &SharedState) -> bool {
         kits::close(panel);
         return true;
     }
-    // A row in the PERFORMANCE card is listening for a controller: Escape cancels that listen while the card stays up,
-    // because the row is the thing the player is pointing at. A choose-stage learn still gives up the cards first.
-    if matches!(panel.learn, learn::Step::Listening(_)) {
-        panel.learn = learn::Step::Idle;
-        learn::cancel(&panel.performance);
+    // The mapping card owns two transient modes before its own close: a card-level listen cancels without closing,
+    // and a face-pick CHANGE TARGET cancels and reopens the card unchanged.
+    if panel.mapping_card.change.is_some() {
+        mapping_card::cancel_change(panel);
+        return true;
+    }
+    if panel.mapping_card.open {
+        if panel.mapping_card.listen.is_some() {
+            mapping_card::cancel_listen(panel);
+        } else {
+            mapping_card::close(panel);
+        }
         return true;
     }
     if panel.settings_open {
@@ -551,11 +579,13 @@ pub fn clipboard(
                     pattern: *shared.pattern(),
                     from: Some(slot.clone()),
                 };
+                panel.clipboard_has_pattern = true;
                 panel.notice = Some((format!("copied {slot}"), std::time::Instant::now()));
                 out = Some(crate::clipboard::encode(&clip));
             }
             Event::Paste(text) => {
                 let slot = PatternBank::id_of(bank.current()).to_string();
+                panel.clipboard_has_pattern = crate::clipboard::is_pastable(text);
                 match crate::clipboard::decode(text) {
                     Some(crate::clipboard::Clip::Pattern { pattern, from }) => {
                         let before = *shared.pattern();
@@ -597,6 +627,7 @@ pub fn clipboard(
             // An image is a paste of something the instrument has no use for, so it says the same thing as text that is
             // not ours: silence would read as a broken app.
             Event::PasteImage(_) => {
+                panel.clipboard_has_pattern = false;
                 panel.notice = Some((
                     "the clipboard has no pattern".to_string(),
                     std::time::Instant::now(),

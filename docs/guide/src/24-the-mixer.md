@@ -144,9 +144,9 @@ position, so a rack reloaded in a different order ducks from the same machine.
 A song written before the console existed opens with every send shut, every pan centred and the master at unity — the
 sound it had — and one written before the picker opens on a room and an echo, which is the same sound again.
 
-Two things the console does not do yet: a machine's **drum voices** are not separately sendable — the whole machine is one
-strip — and no control here can be taught to a controller. Both are rounds of their own, recorded where the project keeps them.
-(A third one left this list: a track can choose which effects it runs now, two slots each, and the rack has two of its own.)
+One thing the console does not do yet: a machine's **drum voices** are not separately sendable — the whole machine is one
+strip. Two things left this list: a track can choose which effects it runs now, two slots each and the rack has two of its
+own, and the strip and band controls are controller-learnable.
 
 ## Elsewhere
 
@@ -156,4 +156,9 @@ strip — and no control here can be taught to a controller. Both are rounds of 
 - **`Escape`** gives the console up when there is no card to close first, exactly as `MIX` does.
 - **The meters repaint sixty times a second while the console is up** and five times a second otherwise, which is the one
   place on the panel where motion is the point.
+- **Learning a strip or band control.** Every strip control — fader, `PAN`, the four sends, `PRE`/`POST` and `MUTE` —
+  teaches that strip's explicit `Device(n)` target whichever strip is selected. A band knob, switch or `ON` teaches the
+  explicit `TRACK FX`, `TRACK EQ`, `GLOBAL FX` or `GLOBAL EQ` row you clicked; clicking a band heading still sets the
+  focused row for `FOCUSED` template and card bindings. EQ rows offer `ON` and its three knobs, with no switch targets
+  ([`14-midi`](14-midi.md)).
 - **Every control on this face explains itself on hover**, like the rest of the panel ([`13-settings`](13-settings.md)).

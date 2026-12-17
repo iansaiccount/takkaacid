@@ -2,9 +2,10 @@
 //! whether anything is unsaved.
 
 use acid_app::state::SharedState;
-use acid_app::ui::PanelState;
 use acid_app::ui::layout::layout;
 use acid_app::ui::switches::{self, Switch};
+use acid_app::ui::{PanelState, dispatch};
+use acid_core::bank::PatternBank;
 use eframe::egui::{Context, Pos2, Rect, vec2};
 
 mod common;
@@ -107,15 +108,12 @@ fn egui_help_dot(top: Rect) -> Rect {
 }
 
 /// The PASTE key does not paste itself: it asks egui for a paste, so the event path `Ctrl+V` uses does the work — including
-/// refusing while a text field has focus. This pins that it asks, because a key that silently did nothing would look wired.
-#[test]
-fn the_paste_key_asks_egui_for_a_paste() {
-    use acid_app::ui::switches::{self, Switch};
-
-    let shared = SharedState::new();
-    let mut panel = PanelState::default();
-    let ctx = Context::default();
-    let mut output = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+/// refusing while a text field has focus. It only answers while the clipboard holds a pattern this build can paste.
+fn click_paste(
+    ctx: &Context,
+    panel: &mut PanelState,
+    shared: &SharedState,
+) -> eframe::egui::FullOutput {
     let at = switches::cell(
         acid_app::device::DeviceKind::Acid,
         layout(screen()).switches,
@@ -128,20 +126,98 @@ fn the_paste_key_asks_egui_for_a_paste() {
         pressed,
         modifiers: eframe::egui::Modifiers::default(),
     };
+    let mut output = run_frame(ctx, screen(), panel, shared, vec![]);
     for events in [
         vec![eframe::egui::Event::PointerMoved(at)],
         vec![button(true)],
         vec![button(false)],
     ] {
-        output = run_frame(&ctx, screen(), &mut panel, &shared, events);
+        output = run_frame(ctx, screen(), panel, shared, events);
     }
-    let asked = output.viewport_output.values().any(|viewport| {
+    output
+}
+
+fn asked_for_paste(output: &eframe::egui::FullOutput) -> bool {
+    output.viewport_output.values().any(|viewport| {
         viewport
             .commands
             .contains(&eframe::egui::ViewportCommand::RequestPaste)
-    });
+    })
+}
+
+#[test]
+fn the_paste_key_asks_egui_for_a_paste() {
+    let shared = SharedState::new();
+    let mut panel = PanelState::default();
+    let mut bank = PatternBank::factory();
+    let ctx = Context::default();
+    dispatch::clipboard(
+        &[eframe::egui::Event::Copy],
+        false,
+        &mut panel,
+        &shared,
+        &mut bank,
+    );
+    let output = click_paste(&ctx, &mut panel, &shared);
     assert!(
-        asked,
+        asked_for_paste(&output),
         "the PASTE key must ask egui for a paste, not paste behind its back"
+    );
+}
+
+#[test]
+fn the_paste_key_is_disabled_until_the_clipboard_holds_a_pattern() {
+    let shared = SharedState::new();
+    let mut panel = PanelState::default();
+    let mut bank = PatternBank::factory();
+    let ctx = Context::default();
+
+    // An empty clipboard leaves PASTE disabled: a click asks for nothing.
+    let output = click_paste(&ctx, &mut panel, &shared);
+    assert!(
+        !asked_for_paste(&output),
+        "PASTE must be disabled while the clipboard has no pattern"
+    );
+
+    // Foreign text is not a pattern either.
+    dispatch::clipboard(
+        &[eframe::egui::Event::Paste("hello".to_string())],
+        false,
+        &mut panel,
+        &shared,
+        &mut bank,
+    );
+    let output = click_paste(&ctx, &mut panel, &shared);
+    assert!(
+        !asked_for_paste(&output),
+        "foreign clipboard text keeps PASTE disabled"
+    );
+
+    // A copied pattern enables it.
+    dispatch::clipboard(
+        &[eframe::egui::Event::Copy],
+        false,
+        &mut panel,
+        &shared,
+        &mut bank,
+    );
+    let output = click_paste(&ctx, &mut panel, &shared);
+    assert!(
+        asked_for_paste(&output),
+        "a copied pattern lights PASTE and lets it ask for a paste"
+    );
+
+    // A foreign paste turns it off again.
+    dispatch::clipboard(
+        &[eframe::egui::Event::Paste("hello".to_string())],
+        false,
+        &mut panel,
+        &shared,
+        &mut bank,
+    );
+    let output = click_paste(&ctx, &mut panel, &shared);
+    assert!(
+        !asked_for_paste(&output),
+        "a foreign paste disables PASTE again"
     );
 }

@@ -805,22 +805,69 @@ impl Rack {
             bindings.push(Binding {
                 input: row.input,
                 target,
+                source: Some(template.name.to_string()),
             });
         }
-        self.performance.install(PerformanceMap {
+        let layer = PerformanceMap {
             template: Some(template.name.to_string()),
             port_match: template.port_match.map(str::to_string),
             note_focus: template.note_focus,
             bindings,
-        });
+        };
+        let set = self.performance.layers();
+        let mut maps: Vec<PerformanceMap> = set.layers.iter().map(|map| (**map).clone()).collect();
+        let any_templates = maps.iter().any(|map| map.template.is_some());
+        if !any_templates {
+            maps = vec![layer];
+        } else if let Some(index) = maps
+            .iter()
+            .position(|map| map.template.as_deref() == Some(template.name))
+        {
+            maps[index] = layer;
+        } else {
+            maps.push(layer);
+        }
+        self.performance.install_layers(maps);
         true
     }
 
-    /// Clear the performance map back to a custom, unbound state.
+    /// Toggle a shipped template layer: apply it when absent, remove that layer when active. Returns whether the map
+    /// changed; an unknown name changes nothing and answers false.
+    pub fn toggle_template<S: TemplateSource>(&mut self, source: S) -> bool {
+        let Some(template) = source.controller_template() else {
+            return false;
+        };
+        if self.performance.template_active(template.name) {
+            let set = self.performance.layers();
+            let mut maps: Vec<PerformanceMap> = set
+                .layers
+                .iter()
+                .map(|map| (**map).clone())
+                .filter(|map| map.template.as_deref() != Some(template.name))
+                .collect();
+            if maps.is_empty() {
+                maps.push(PerformanceMap {
+                    template: None,
+                    port_match: None,
+                    note_focus: false,
+                    bindings: Vec::new(),
+                });
+            }
+            self.performance.install_layers(maps);
+            true
+        } else {
+            self.apply_template(template)
+        }
+    }
+
+    /// Clear the performance map back to a single custom, unbound layer.
     pub fn clear_performance_map(&mut self) {
-        let mut map = (*self.performance.map()).clone();
-        map.clear();
-        self.performance.install(map);
+        self.performance.install(PerformanceMap {
+            template: None,
+            port_match: None,
+            note_focus: false,
+            bindings: Vec::new(),
+        });
     }
 
     /// Publish the device list. Adding, removing or moving a device ends here; a selection does not, because nothing but the panel
@@ -882,6 +929,11 @@ impl Rack {
         &mut self.devices[index]
     }
 
+    /// One device by rack index, mutably: an unselected machine's kit or pattern edits drain through here without
+    /// moving the panel's selection.
+    pub fn device_mut_at(&mut self, index: usize) -> Option<&mut Device> {
+        self.devices.get_mut(index)
+    }
     pub fn state(&self) -> &SharedState {
         &self.device().state
     }
@@ -1132,12 +1184,17 @@ impl TemplateSource for &String {
 }
 
 fn install_saved_performance(state: &PerformanceState, saved: &crate::persist::SavedState) {
-    let map = if saved.version < 30 {
-        crate::persist::migrate_v29_performance(saved)
+    let layers = if saved.version < 30 {
+        vec![crate::persist::migrate_v29_performance(saved)]
     } else {
-        crate::persist::performance_from_saved(&saved.performance)
+        crate::persist::performance_layers_from_saved(&saved.performance)
     };
-    state.install(map);
+    let note_focus = if saved.version < 30 {
+        layers.iter().any(|layer| layer.note_focus)
+    } else {
+        saved.performance.note_focus
+    };
+    state.install_layers_with_note_focus(layers, note_focus);
 }
 
 /// Resolve a template target's focused scope to the device number a slot holds.
@@ -1154,10 +1211,28 @@ fn place_on_device(target: PerformanceTarget, number: usize) -> PerformanceTarge
         P::GlobalSend { slot, .. } => P::GlobalSend { device, slot },
         P::SendPre { .. } => P::SendPre { device },
         P::Mute { .. } => P::Mute { device },
-        P::EffectKnob(index) => P::EffectKnob(index),
-        P::EffectSwitch(index) => P::EffectSwitch(index),
-        P::EffectOn => P::EffectOn,
+        P::DrumDial { dial, .. } => P::DrumDial { device, dial },
+        P::DrumFilter { .. } => P::DrumFilter { device },
+        P::DrumHit { .. } => P::DrumHit { device },
+        P::DrumVoice { .. } => P::DrumVoice { device },
+        P::DrumVoiceMute { .. } => P::DrumVoiceMute { device },
+        P::Zone { .. } => P::Zone { device },
+        P::Algo { .. } => P::Algo { device },
+        P::Lfo {
+            device: _,
+            lfo,
+            control,
+        } => P::Lfo {
+            device,
+            lfo,
+            control,
+        },
+        P::EffectKnob { scope, index } => P::EffectKnob { scope, index },
+        P::EffectSwitch { scope, index } => P::EffectSwitch { scope, index },
+        P::EffectOn { scope } => P::EffectOn { scope },
         P::Tempo => P::Tempo,
+        P::TempoDown => P::TempoDown,
+        P::TempoUp => P::TempoUp,
         P::MasterVolume => P::MasterVolume,
         P::FocusDevice(slot) => P::FocusDevice(slot),
         P::FocusNext => P::FocusNext,
@@ -1165,16 +1240,18 @@ fn place_on_device(target: PerformanceTarget, number: usize) -> PerformanceTarge
         P::FocusEffect(focus) => P::FocusEffect(focus),
         P::EffectNext => P::EffectNext,
         P::EffectPrev => P::EffectPrev,
-        P::PatternNext => P::PatternNext,
-        P::PatternPrev => P::PatternPrev,
-        P::PatternSlot(slot) => P::PatternSlot(slot),
+        P::PatternNext { .. } => P::PatternNext { device },
+        P::PatternPrev { .. } => P::PatternPrev { device },
+        P::PatternSlot { slot, .. } => P::PatternSlot { device, slot },
         P::Play => P::Play,
         P::Pause => P::Pause,
         P::Stop => P::Stop,
         P::Panic => P::Panic,
-        P::Reverse => P::Reverse,
-        P::TransposeUp => P::TransposeUp,
-        P::TransposeDown => P::TransposeDown,
+        P::Reverse { .. } => P::Reverse { device },
+        P::TransposeUp { .. } => P::TransposeUp { device },
+        P::TransposeDown { .. } => P::TransposeDown { device },
+        P::OctaveUp { .. } => P::OctaveUp { device },
+        P::OctaveDown { .. } => P::OctaveDown { device },
         P::StepMode => P::StepMode,
         P::RollFace => P::RollFace,
         P::MixFace => P::MixFace,

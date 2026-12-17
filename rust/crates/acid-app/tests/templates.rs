@@ -2,7 +2,10 @@
 
 use acid_app::device::{DeviceKind, Rack};
 use acid_app::midi::message::MidiEvent;
-use acid_app::midi::performance::{self, DeviceScope, EffectFocus, MidiInput, PerformanceTarget};
+use acid_app::midi::performance::{
+    self, Binding, DeviceScope, EffectFocus, EffectScope, MidiInput, PerformanceMap,
+    PerformanceTarget,
+};
 use acid_app::midi::route::Router;
 use acid_app::midi::templates::{self, TemplateTarget};
 use acid_app::persist;
@@ -38,6 +41,9 @@ fn four_device_rack() -> Rack {
     while rack.devices().len() < 4 {
         rack.add(DeviceKind::Acid).unwrap();
     }
+    for index in 0..rack.devices().len() {
+        rack.set_inputs(index, acid_app::midi::route::InputFilter::everything());
+    }
     rack
 }
 
@@ -70,6 +76,11 @@ fn applying_a_template_resolves_track_slots_to_device_numbers() {
     assert!(
         target.is_some(),
         "fader 1 resolved to the first device number"
+    );
+    assert_eq!(
+        target.unwrap().source.as_deref(),
+        Some("Korg nanoKONTROL2"),
+        "a template binding carries its controller source"
     );
     assert!((rack.devices()[0].state.volume.get() - 1.0).abs() < 1e-3);
 
@@ -173,7 +184,7 @@ fn the_apc40_mk1_template_maps_channels_and_note_rows() {
         apply_on_port(&rack, "APC40", note_off(channel, 0x37));
         assert_eq!(
             rack.performance().take_requests().pattern_slot,
-            Some(channel as usize),
+            Some((DeviceScope::Focused, channel as usize)),
             "row 3 selects pattern slot {}",
             channel + 1
         );
@@ -253,15 +264,21 @@ fn the_apc40_mk1_template_maps_channels_and_note_rows() {
                 | ("Panic", TemplateTarget::Direct(PerformanceTarget::Panic))
                 | (
                     "PatternPrev",
-                    TemplateTarget::Direct(PerformanceTarget::PatternPrev)
+                    TemplateTarget::Direct(PerformanceTarget::PatternPrev {
+                        device: DeviceScope::Focused
+                    })
                 )
                 | (
                     "PatternNext",
-                    TemplateTarget::Direct(PerformanceTarget::PatternNext)
+                    TemplateTarget::Direct(PerformanceTarget::PatternNext {
+                        device: DeviceScope::Focused
+                    })
                 )
                 | (
                     "EffectOn",
-                    TemplateTarget::Direct(PerformanceTarget::EffectOn)
+                    TemplateTarget::Direct(PerformanceTarget::EffectOn {
+                        scope: EffectScope::Focused
+                    })
                 )
         ));
     }
@@ -281,7 +298,10 @@ fn the_apc40_mk2_template_keeps_its_sequential_grid_on_its_own_row() {
     for (index, note_number) in (0x10u8..=0x17).enumerate() {
         apply_on_port(&rack, "APC40 mkII", note(0, note_number, 127));
         apply_on_port(&rack, "APC40 mkII", note_off(0, note_number));
-        assert_eq!(rack.performance().take_requests().pattern_slot, Some(index));
+        assert_eq!(
+            rack.performance().take_requests().pattern_slot,
+            Some((DeviceScope::Focused, index))
+        );
     }
     for (number, flag) in [(0x5B, "play"), (0x5C, "stop"), (0x5D, "step")] {
         apply_on_port(&rack, "APC40 mkII", note(0, number, 127));
@@ -377,9 +397,27 @@ fn the_apc40_mk2_template_keeps_its_sequential_grid_on_its_own_row() {
         "0x24 is an unmapped grid pad"
     );
     for (cc_number, target) in [
-        (16, PerformanceTarget::EffectKnob(0)),
-        (17, PerformanceTarget::EffectKnob(1)),
-        (18, PerformanceTarget::EffectKnob(2)),
+        (
+            16,
+            PerformanceTarget::EffectKnob {
+                scope: EffectScope::Focused,
+                index: 0,
+            },
+        ),
+        (
+            17,
+            PerformanceTarget::EffectKnob {
+                scope: EffectScope::Focused,
+                index: 1,
+            },
+        ),
+        (
+            18,
+            PerformanceTarget::EffectKnob {
+                scope: EffectScope::Focused,
+                index: 2,
+            },
+        ),
         (
             19,
             PerformanceTarget::Knob {
@@ -535,9 +573,27 @@ fn the_nano_and_mpk_template_tables_are_pinned_in_full() {
                 slot: 1,
             },
         ),
-        (16, PerformanceTarget::EffectKnob(0)),
-        (17, PerformanceTarget::EffectKnob(1)),
-        (18, PerformanceTarget::EffectKnob(2)),
+        (
+            16,
+            PerformanceTarget::EffectKnob {
+                scope: EffectScope::Focused,
+                index: 0,
+            },
+        ),
+        (
+            17,
+            PerformanceTarget::EffectKnob {
+                scope: EffectScope::Focused,
+                index: 1,
+            },
+        ),
+        (
+            18,
+            PerformanceTarget::EffectKnob {
+                scope: EffectScope::Focused,
+                index: 2,
+            },
+        ),
         (
             19,
             PerformanceTarget::Knob {
@@ -581,8 +637,18 @@ fn the_nano_and_mpk_template_tables_are_pinned_in_full() {
         (64, PerformanceTarget::StepMode),
         (58, PerformanceTarget::FocusPrev),
         (59, PerformanceTarget::FocusNext),
-        (61, PerformanceTarget::PatternPrev),
-        (62, PerformanceTarget::PatternNext),
+        (
+            61,
+            PerformanceTarget::PatternPrev {
+                device: DeviceScope::Focused,
+            },
+        ),
+        (
+            62,
+            PerformanceTarget::PatternNext {
+                device: DeviceScope::Focused,
+            },
+        ),
     ] {
         assert_eq!(
             template_target(
@@ -596,8 +662,20 @@ fn the_nano_and_mpk_template_tables_are_pinned_in_full() {
         );
     }
     for (cc_number, target) in [
-        (70, PerformanceTarget::EffectKnob(0)),
-        (72, PerformanceTarget::EffectKnob(2)),
+        (
+            70,
+            PerformanceTarget::EffectKnob {
+                scope: EffectScope::Focused,
+                index: 0,
+            },
+        ),
+        (
+            72,
+            PerformanceTarget::EffectKnob {
+                scope: EffectScope::Focused,
+                index: 2,
+            },
+        ),
         (
             73,
             PerformanceTarget::Knob {
@@ -794,9 +872,18 @@ fn applying_and_clearing_a_template_names_the_map_custom_or_the_template() {
 #[test]
 fn every_remaining_shipped_row_is_pinned() {
     let mpk_knobs = [
-        PerformanceTarget::EffectKnob(0),
-        PerformanceTarget::EffectKnob(1),
-        PerformanceTarget::EffectKnob(2),
+        PerformanceTarget::EffectKnob {
+            scope: EffectScope::Focused,
+            index: 0,
+        },
+        PerformanceTarget::EffectKnob {
+            scope: EffectScope::Focused,
+            index: 1,
+        },
+        PerformanceTarget::EffectKnob {
+            scope: EffectScope::Focused,
+            index: 2,
+        },
         PerformanceTarget::Knob {
             device: DeviceScope::Focused,
             knob: acid_app::knobs::Knob::Cutoff,
@@ -836,7 +923,9 @@ fn every_remaining_shipped_row_is_pinned() {
         PerformanceTarget::FocusDevice(3),
         PerformanceTarget::EffectPrev,
         PerformanceTarget::EffectNext,
-        PerformanceTarget::EffectOn,
+        PerformanceTarget::EffectOn {
+            scope: EffectScope::Focused,
+        },
         PerformanceTarget::Panic,
     ];
     for (index, target) in mpk_pads.into_iter().enumerate() {
@@ -920,7 +1009,9 @@ fn every_remaining_shipped_row_is_pinned() {
         PerformanceTarget::FocusEffect(EffectFocus::GlobalFx1),
         PerformanceTarget::EffectPrev,
         PerformanceTarget::EffectNext,
-        PerformanceTarget::EffectOn,
+        PerformanceTarget::EffectOn {
+            scope: EffectScope::Focused,
+        },
         PerformanceTarget::StepMode,
         PerformanceTarget::Play,
         PerformanceTarget::Pause,
@@ -947,4 +1038,282 @@ fn the_xboard_template_uses_the_documented_sixteen_knobs_and_note_focus() {
     assert_eq!(template.port_match, Some("Xboard25"));
     assert!(template.note_focus);
     assert_eq!(template.bindings.len(), 16);
+}
+
+#[test]
+fn the_longer_port_match_wins_when_mk1_and_mk2_are_both_active() {
+    let mut rack = four_device_rack();
+    rack.apply_template(templates::by_name("Akai APC40 Mk1").unwrap());
+    rack.apply_template(templates::by_name("Akai APC40 Mk2").unwrap());
+    assert!(rack.performance().template_active("Akai APC40 Mk1"));
+    assert!(rack.performance().template_active("Akai APC40 Mk2"));
+    assert!(!rack.performance().note_focus());
+    // Both templates bind note 0x62 to NOTE FOCUS. The MkII port also contains "APC40", so without longest-match
+    // precedence both layers would fire and toggle twice; the longer match must win.
+    let consumed = apply_on_port(&rack, "APC40 mkII", note(0, 0x62, 127));
+    assert!(consumed, "the MkII layer consumes its NOTE FOCUS note");
+    assert!(
+        rack.performance().note_focus(),
+        "one NOTE FOCUS flip, not a double toggle from the overlapping Mk1 layer"
+    );
+    // A Mk1-only binding does not fire from a MkII port either.
+    let focus_before = rack.performance().focus_device();
+    let _ = apply_on_port(&rack, "APC40 mkII", note(0, 0x35, 127));
+    assert_eq!(
+        rack.performance().focus_device(),
+        focus_before,
+        "the MkI layer's FocusDevice pad is not reachable from an MkII port"
+    );
+}
+
+#[test]
+fn a_face_learn_from_an_unlisted_port_adds_a_custom_layer_without_touching_templates() {
+    let rack = four_device_rack();
+    let tempo = PerformanceTarget::Tempo;
+    rack.performance().install_layers(vec![
+        PerformanceMap {
+            template: Some("A".to_string()),
+            port_match: Some("APC40".to_string()),
+            note_focus: false,
+            bindings: vec![Binding {
+                input: MidiInput::Cc {
+                    channel: Some(0),
+                    cc: 1,
+                },
+                target: PerformanceTarget::Play,
+                source: None,
+            }],
+        },
+        PerformanceMap {
+            template: Some("B".to_string()),
+            port_match: Some("Xboard25".to_string()),
+            note_focus: false,
+            bindings: vec![Binding {
+                input: MidiInput::Cc {
+                    channel: Some(0),
+                    cc: 2,
+                },
+                target: tempo,
+                source: None,
+            }],
+        },
+    ]);
+    rack.performance().learn_start(tempo);
+    let _ = apply_on_port(&rack, "Other", cc(0, 30, 127));
+    let heard = rack.performance().heard_capture().expect("captured");
+    assert!(!heard.port_matched, "Other matches neither template layer");
+    assert!(heard.layer.is_none());
+    assert_eq!(heard.source.as_deref(), Some("Other"));
+    rack.performance().cancel_learn();
+    rack.performance()
+        .bind_capture(heard.input, tempo, heard.port_matched);
+    let set = rack.performance().layers();
+    assert_eq!(
+        set.layers.len(),
+        3,
+        "a custom layer was added instead of stripping a template layer"
+    );
+    assert_eq!(set.layers[0].template.as_deref(), Some("A"));
+    assert_eq!(set.layers[0].port_match.as_deref(), Some("APC40"));
+    assert_eq!(set.layers[1].template.as_deref(), Some("B"));
+    assert_eq!(set.layers[1].port_match.as_deref(), Some("Xboard25"));
+    assert_eq!(
+        set.layers[1].input_for_target(tempo),
+        Some(MidiInput::Cc {
+            channel: Some(0),
+            cc: 2
+        }),
+        "the template's own TEMPO binding is untouched"
+    );
+    assert_eq!(set.layers[2].template, None);
+    assert_eq!(set.layers[2].port_match, None);
+    assert_eq!(
+        set.layers[2].input_for_target(tempo),
+        Some(MidiInput::Cc {
+            channel: Some(0),
+            cc: 30
+        }),
+        "the new binding lives in the custom layer"
+    );
+    let before = rack.tempo_bpm();
+    let _ = apply_on_port(&rack, "Other", cc(0, 30, 0));
+    let _ = apply_on_port(&rack, "Other", cc(0, 30, 127));
+    assert_ne!(
+        rack.tempo_bpm(),
+        before,
+        "the custom layer's binding answers the unlisted port"
+    );
+}
+
+#[test]
+fn two_active_templates_route_only_their_own_ports_and_keep_both_layers() {
+    let mut rack = four_device_rack();
+    rack.apply_template(templates::by_name("Akai APC40 Mk1").unwrap());
+    rack.apply_template(templates::by_name("E-MU Xboard25").unwrap());
+    assert_eq!(
+        rack.performance().active_templates(),
+        vec!["Akai APC40 Mk1", "E-MU Xboard25"]
+    );
+    assert_eq!(rack.performance().layers().layers.len(), 2);
+    assert!(rack.performance().template_active("Akai APC40 Mk1"));
+    assert!(rack.performance().template_active("E-MU Xboard25"));
+
+    // The APC40 moves the mixer strip, and its CC 7 is not on the Xboard layer.
+    rack.devices()[0].state.volume.set(0.2);
+    sweep(&rack, "Xboard25", 0, 7);
+    assert!((rack.devices()[0].state.volume.get() - 0.2).abs() < 1e-3);
+    sweep(&rack, "APC40", 0, 7);
+    assert!((rack.devices()[0].state.volume.get() - 1.0).abs() < 1e-3);
+
+    // The Xboard moves the focused machine's CUT OFF; the APC40's CC 23 is ACCENT, not CUT OFF.
+    rack.devices()[0].state.cutoff.set(0.2);
+    sweep(&rack, "APC40", 0, 23);
+    assert!(
+        (rack.devices()[0].state.cutoff.get() - 0.2).abs() < 1e-3,
+        "the APC40 port must not drive the Xboard binding"
+    );
+    sweep(&rack, "Xboard25", 0, 23);
+    assert!((rack.devices()[0].state.cutoff.get() - 1.0).abs() < 1e-3);
+
+    // A rack tempo binding on the Xboard is not reached from the APC40 port.
+    let tempo = rack.tempo_bpm();
+    sweep(&rack, "APC40", 0, 36);
+    assert!((rack.tempo_bpm() - tempo).abs() < 1e-6);
+    sweep(&rack, "Xboard25", 0, 36);
+    assert!((rack.tempo_bpm() - acid_core::timing::MAX_BPM).abs() < 1e-6);
+}
+
+#[test]
+fn active_templates_toggle_individually_and_leave_one_custom_layer_when_all_go() {
+    let mut rack = four_device_rack();
+    rack.apply_template(templates::by_name("Akai APC40 Mk1").unwrap());
+    rack.apply_template(templates::by_name("E-MU Xboard25").unwrap());
+    assert!(rack.performance().note_focus());
+    assert!(rack.toggle_template("E-MU Xboard25"));
+    assert_eq!(
+        rack.performance().active_templates(),
+        vec!["Akai APC40 Mk1"]
+    );
+    assert_eq!(rack.performance().layers().layers.len(), 1);
+    assert_eq!(rack.performance().map().bindings.len(), 58);
+    assert!(
+        !rack.performance().note_focus(),
+        "removing the only focus-on template turns note focus off"
+    );
+    assert!(rack.toggle_template("Akai APC40 Mk1"));
+    assert!(rack.performance().active_templates().is_empty());
+    assert_eq!(rack.performance().layers().layers.len(), 1);
+    assert!(rack.performance().map().bindings.is_empty());
+
+    // CLEAR empties every layer, not just the first.
+    rack.apply_template(templates::by_name("Akai APC40 Mk1").unwrap());
+    rack.apply_template(templates::by_name("E-MU Xboard25").unwrap());
+    rack.clear_performance_map();
+    assert!(rack.performance().active_templates().is_empty());
+    assert_eq!(rack.performance().layers().layers.len(), 1);
+    assert!(rack.performance().map().bindings.is_empty());
+    assert!(rack.performance().map().port_match.is_none());
+    assert!(!rack.performance().note_focus());
+}
+
+#[test]
+fn cross_layer_duplicate_targets_stay_in_their_layers_and_route_by_their_ports() {
+    let rack = four_device_rack();
+    let tempo = PerformanceTarget::Tempo;
+    rack.performance().install_layers(vec![
+        PerformanceMap {
+            template: Some("A".to_string()),
+            port_match: Some("APC40".to_string()),
+            note_focus: false,
+            bindings: vec![Binding {
+                input: MidiInput::Cc {
+                    channel: Some(0),
+                    cc: 10,
+                },
+                target: tempo,
+                source: None,
+            }],
+        },
+        PerformanceMap {
+            template: Some("B".to_string()),
+            port_match: Some("Xboard25".to_string()),
+            note_focus: false,
+            bindings: vec![Binding {
+                input: MidiInput::Cc {
+                    channel: Some(0),
+                    cc: 20,
+                },
+                target: tempo,
+                source: None,
+            }],
+        },
+    ]);
+    assert_eq!(rack.performance().layers().binding_count(), 2);
+    let _ = apply_on_port(&rack, "APC40", cc(0, 10, 0));
+    let _ = apply_on_port(&rack, "APC40", cc(0, 10, 127));
+    let after_a = rack.tempo_bpm();
+    assert!(
+        (after_a - acid_core::timing::MAX_BPM).abs() < 1e-6,
+        "the APC layer drives TEMPO up"
+    );
+    // The Xboard slot is fresh: the first 127 engages pickup at the current top, the 0 then turns it down.
+    let _ = apply_on_port(&rack, "Xboard25", cc(0, 20, 127));
+    let _ = apply_on_port(&rack, "Xboard25", cc(0, 20, 0));
+    let after_b = rack.tempo_bpm();
+    assert_ne!(after_b, after_a, "both layers drive the same target");
+    assert!(
+        (after_b - acid_core::timing::MIN_BPM).abs() < 1e-6,
+        "the Xboard layer drives TEMPO down"
+    );
+    assert_eq!(
+        rack.performance().layers().layers[0].bindings.len(),
+        1,
+        "the APC layer keeps its binding"
+    );
+    assert_eq!(
+        rack.performance().layers().layers[1].bindings.len(),
+        1,
+        "the Xboard layer keeps its binding"
+    );
+}
+
+#[test]
+fn two_active_templates_survive_a_save_and_load_and_focus_only_the_keyboard_port() {
+    let mut rack = four_device_rack();
+    rack.apply_template(templates::by_name("Akai APC40 Mk1").unwrap());
+    rack.apply_template(templates::by_name("E-MU Xboard25").unwrap());
+    let saved = persist::rack_to_saved(&rack);
+    assert_eq!(saved.version, persist::SAVE_VERSION);
+    assert_eq!(saved.performance.extra_layers.len(), 2);
+    let loaded = Rack::from_saved(&saved);
+    assert_eq!(
+        loaded.performance().active_templates(),
+        vec!["Akai APC40 Mk1", "E-MU Xboard25"]
+    );
+    assert_eq!(loaded.performance().layers().layers.len(), 2);
+    assert_eq!(loaded.performance().map().bindings.len(), 74);
+
+    // The Xboard layer asks for note focus; the APC40 layer does not. The focused machine hears Xboard notes only;
+    // the APC40's unmapped notes still follow the devices' own filters.
+    loaded
+        .performance()
+        .set_focus_device(loaded.devices()[0].number);
+    let bus = loaded.hold();
+    let mut xboard = Router::new("Xboard25", loaded.tempo_cell());
+    let mut apc = Router::new("APC40", loaded.tempo_cell());
+    xboard.on_message(&bus, &[0x90, 60, 100]);
+    apc.on_message(&bus, &[0x90, 62, 100]);
+    assert_eq!(loaded.devices()[0].state.notes.last(), Some(62));
+    assert_eq!(
+        loaded.devices()[1].state.notes.last(),
+        Some(62),
+        "the APC40 note is not focused and reaches every device that hears it"
+    );
+    assert!(
+        !loaded.devices()[1]
+            .state
+            .notes
+            .iter()
+            .any(|note| note == 60)
+    );
 }

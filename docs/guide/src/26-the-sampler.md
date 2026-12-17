@@ -128,6 +128,13 @@ keeps length one. The PolySampler puts those same whole-cell lengths and chords 
 The computer keyboard plays it like the 303 ([`15-keyboard`](15-keyboard.md)), one note at a time; a MIDI controller plays the
 chords ([`14-midi`](14-midi.md)). Velocity and the step's accent reach the level and the filter, as they do on the acid.
 
+## Learning a control
+
+The six tone dials, `ZONE` and both LFO rows' five controls are learnable with `LEARN`. `RATE`, `DEPTH` and `RETRIG` are
+dials and accept a CC only; `ZONE`, `SHAPE` and `DEST` are selectors, so a CC chooses a position and a Note cycles to the
+next entry (LFO 2 destination cycles through its allowed list). Each binding names this machine's explicit device target
+([`14-midi`](14-midi.md)).
+
 ## The sixteen
 
 | Patch | What it is for |

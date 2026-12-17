@@ -56,9 +56,11 @@ Three tables and the files: every gesture, the factory controller map, and the w
 
 Every mixer strip control and every effect band control can be taught to the performance map ([`14-midi`](14-midi.md),
 [`29-performance-templates`](29-performance-templates.md)): the strip fader, `PAN`, the four sends, `PRE`/`POST`, `MUTE`,
-and the focused band's three knobs, two switches and `ON`. The sampler's and FM machine's tone dials are the acid's six, so
-a controller taught to `CUT OFF` moves either machine's too; their `ZONE`, `ALGO` and two LFOs take no controller this
-round.
+and the focused band's three knobs, two switches and `ON`, each either for the focused row or an explicit device/band
+(`DEV n <name>`, `TRACK FX 1`, `GLOBAL EQ` and so on). The face's tone dials, `SWING`, `PATTERN`, octave, transpose and
+`REVERSE`, the sampler's `ZONE`, the FM machine's `ALGO` and both LFOs' five controls, and the selected drum voice's
+dials, filter, hit and mute can all be taught too. A face pick names its current machine; a focused target follows the
+selected strip while an explicit `DEV n` target stays on that machine.
 **On a strip cell**
 
 | Gesture | What it does |
@@ -147,6 +149,16 @@ effect tails and sets the transport to stopped immediately; nothing needs dismis
 | `shift+left` / `shift+right` | previous / next pattern |
 | `up` / `down` | note up / down a step on an acid device; on a drum device, the previous / next voice, repeating while held |
 | `shift+up` / `shift+down` | tempo, one BPM (and they repeat while held) |
+| `shift+C` | clear the pattern: first press arms `CLEAR?`, second clears |
+| `shift+R` | reroll the pattern with the density and scale |
+| `shift+I` | cycle the grid |
+| `shift+V` | reverse the displayed device at the next bar |
+| `shift+L` | toggle the sticky `LEARN` session |
+| `shift+B` | open the bank browser |
+| `shift+P` | toggle `STEP` mode |
+| `shift+O` | toggle `ROLL`, on a roll face |
+| `shift+M` | toggle `MIX`, the same as `Tab` |
+| `Ctrl+S` | save the session |
 | `enter` | note on or off; on a drum device, write the selected voice into the step (`shift` accents it) |
 | `backspace` | empty the step to a rest, while editing |
 | `F1`, `shift+?`, or the `?` | the help card |
@@ -156,7 +168,7 @@ effect tails and sets the transport to stopped immediately; nothing needs dismis
 | `Ctrl+1` … `Ctrl+4` | put that device on the panel |
 | `Ctrl+C` / `Ctrl+V` | copy the pattern on the panel / paste one into it |
 | `Ctrl+Z` | undo the last edit made while the roll is open (cleared when the roll closes) |
-| `escape` | close the topmost card — the sidechain card, the effect picker, the device picker, the device card, the kit browser, settings, help, the bank browser — then give up on a `LEARN` |
+| `escape` | close the topmost card — the sidechain card, the effect picker, the device picker, the device card, the kit browser, the mapping card (cancelling its listen first), settings, help, the bank browser — then give up on a `LEARN` |
 
 **The panel's own keys:** `REVERSE`, `TRANS -`, the transpose's readout, `TRANS +`, `GRID` and the grid's readout, then `LEARN`, in the
 bottom row; `OCT -` [octave well] `OCT +` `CLEAR` `RANDOM` in the performance row's left cluster, with `SHUFFLE`, density and scale at its
@@ -200,10 +212,18 @@ and tempo wells at the right.
 
 | Word | Where | Meaning |
 |---|---|---|
-| `MAP: <template>` / `MAP: CUSTOM` | `PERFORMANCE` heading | the active performance map, or a custom one |
+| `MAP: <template>` / `MAP: <template> + <template>` / `MAP: <template> + CUSTOM` / `MAP: CUSTOM` | `PERFORMANCE` heading | the active controller layers joined with `+` (a custom layer with bindings joins as `CUSTOM`), or a custom map |
 | `FOCUS: DEVICE <name> / EFFECT <label>` | `PERFORMANCE` heading | the focused machine and effect/EQ row |
-| `NOTE FOCUS ON` / `NOTE FOCUS OFF` | `PERFORMANCE` row | matching-port notes play the focused machine, or follow device filters |
-| `[x] <template>` / `[ ] <template>` | `PERFORMANCE` template list | active / available shipped template |
+| `NOTE FOCUS ON` / `NOTE FOCUS OFF` | `PERFORMANCE` row | notes from a port whose layer asks for focus play the focused machine, or follow device filters |
+| `MAPPINGS` | `PERFORMANCE` row | open the full mapping browser |
+| `MAP: <template(s) or CUSTOM>` / `PORT MATCH: <match(es) or ANY>` / `NOTE FOCUS ON|OFF` / `bindings n / 256` | mapping card header | active layers, their port gates, note-focus switch and total map count |
+| `ALL MAPPINGS` / `DEVICE MAPPINGS` / `PATTERN MAPPINGS` / `MIXER MAPPINGS` / `TRANSPORT MAPPINGS` | mapping card title dropdown | the section filter; choosing one filters the rows and resets the scroll |
+| `SOURCE` / `INPUT` / `TARGET` | mapping card column headings | controller source, MIDI input and resolved target |
+| `CUSTOM / ANY` | mapping card `SOURCE` column | a binding with no stored controller, template or port match |
+| `RE-LEARN INPUT` / `CHANGE TARGET` / `DELETE` | a mapping card row | listen for a new input / close and pick a new target / remove the binding |
+| `MOVE A CONTROL` / `NO BINDINGS` | mapping card | waiting for a controller / no bindings in the map or chosen section |
+| `Mapped: <controller> (<input>)` | a learn-mode tooltip | the controller source(s) and inputs currently mapping that control |
+| `[x] <template>` / `[ ] <template>` | `PERFORMANCE` template list | active / available shipped template (several may be active) |
 | the song name's colour | after the `?` | amber: unsaved; plain silk: on disk |
 | `SONG <name>` | after the `?` | the session's name; `SONG` alone when it has none |
 | a notice | after the `?` | something just happened — `saved Acid 2`, `saved a copy as Acid 2`, `could not import: …` — for a few seconds, then the name returns |
@@ -218,7 +238,7 @@ and tempo wells at the right.
 | `SURE?` | `NEW`, while the session is unsaved |
 | `<name> - click again to replace` | a song row, while loading over unsaved work |
 | `SURE` | the `x` on a song row, after one click |
-| `PICK` | the `LEARN` key, waiting for you to click a control |
+| `PICK` | the `LEARN` key, waiting for you to click a control (and where it returns after each sticky bind) |
 | `MOVE` | the `LEARN` key, waiting for the controller |
 | `CONFIRM?` | `REMOVE` on a device card, after the first click |
 
@@ -231,7 +251,9 @@ machine's, and the name of the kit it plays), `MUTE OFF` / `MUTE ON`, `REMOVE`, 
 
 **The drum machine's face.** `DRUMS` is the device; its seven dials are the selected voice's — `ATTACK`, `DECAY`, `SUSTAIN`,
 `RELEASE`, `CUT OFF`, `RESONANCE`, `TUNE` — with the three-way key `LP | BP | HP` beside them, `HIT` to audition that voice,
-and `SHUFFLE` set apart from the seven because it is the device's swing. That voice's name is printed above the dials. The
+and `SHUFFLE` set apart from the seven because it is the device's swing. The dials, filter key, `HIT`, voice labels and voice
+mute are teachable targets for the selected voice; while `LEARN` is choosing, a label click picks `DRUM VOICE` and a
+`shift`-click picks `DRUM VOICE MUTE`. That voice's name is printed above the dials. The
 grid's sixteen rows are `KICK`, `SNR`, `RIM`, `CLAP`, `CHH`, `OHH`, `LOT`, `MID`, `HTOM`, `CRS`, `RDE`, `CWB`, `LCO`, `HCO`,
 `CLV`, `SHK`, one per voice top to bottom, and one cell per step: a click strikes, `SHIFT`-click accents, a click on the
 label selects the voice and `SHIFT`-click on the label mutes it. The letter that presses a control is underlined on it — `H`
@@ -319,6 +341,7 @@ before it.
 
 | Word | Meaning |
 |---|---|
+| `MAPPINGS` | open the full mapping browser |
 | `TOOLTIPS ON` / `TOOLTIPS OFF` | hover help |
 | `AUTOSAVE ON` / `AUTOSAVE OFF` | whether changes are written without `SAVE` |
 | `MIDI IN  [+]` / `[-]` | the input list, folded / unfolded |
@@ -351,7 +374,7 @@ and of a rack.
 | `$TAKKA_ACID_DATA_DIR` | the whole data directory, when that variable is set |
 | `$XDG_DATA_HOME/takka-acid` | otherwise, this |
 | `~/.local/share/takka-acid` | or this, when `XDG_DATA_HOME` is unset too |
-| `state.json` | the session: **every device** — its kind, name, colour, ports, channel, patterns, patch, kit and swing — plus the rack's tempo, the panel's switches, the MIDI choice, the **mix** — every machine's pan, sends and reverb, and the rack's master and shared reverb — and the rack's **performance map** (active template or `CUSTOM`, note focus, port match and resolved bindings). Device 1 is also written in the old flat fields, so an older build still opens it |
+| `state.json` | the session: **every device** — its kind, name, colour, ports, channel, patterns, patch, kit and swing — plus the rack's tempo, the panel's switches, the MIDI choice, the **mix** — every machine's pan, sends and reverb, and the rack's master and shared reverb — and the rack's **performance map** (active template layers or `CUSTOM`, note focus, each layer's port match and resolved bindings, with each binding's controller source). Device 1 is also written in the old flat fields, so an older build still opens it |
 | `songs/<name>.json` | one file per named song; the name is the file name |
 | `banks/<name>.json` | one file per saved pattern bank: its sixty-four patterns and the machine it was written from. That kind is a warning, not a check — a bank from another machine loads and plays nothing, and the status line says so |
 | `kits/<name>/` | a kit: its `kit.json` and one `<VOICE>.wav` per sampled voice. The three that ship are compiled into the app and have no folder here; a kit is written when a session that plays an edited one is saved |

@@ -132,6 +132,7 @@ version = "0.1.0"
 dependencies = [
  "acid-core",
  "anyhow",
+ "arboard",
  "arc-swap",
  "cpal",
  "eframe",

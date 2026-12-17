@@ -159,7 +159,7 @@ pub fn paint(
     s: f32,
 ) -> Option<Request> {
     let current = shared.kit();
-    let read_only = crate::kits::is_factory(&current.name);
+    let read_only = crate::kits::is_reserved(&current.name);
     let card = card_rect(panel, s);
     {
         let painter = ui.painter();
@@ -241,7 +241,7 @@ fn row_key(
     current: &str,
 ) -> bool {
     let key = format!("kit:{name}");
-    let read_only = crate::kits::is_factory(name);
+    let read_only = crate::kits::is_reserved(name);
     // Whether the kit that a load would replace has edits that are not on disk. The load lands on the selected device, so
     // the question is that device's, by number — another machine's owed write is not this row's to guard.
     let selected = state
@@ -249,7 +249,7 @@ fn row_key(
         .cells
         .get(state.strip.selected)
         .map(|cell| cell.number);
-    let dirty = state.kit_dirty.is_some() && state.kit_dirty == selected;
+    let dirty = selected.is_some_and(|number| state.kit_dirty.contains(&number));
     let armed = state.kits.load_armed.as_deref() == Some(key.as_str());
     // The card says what a row means before it is clicked: a factory kit is read-only, and a row that will replace unsaved
     // edits says so on its second click.
@@ -324,35 +324,76 @@ fn header(ui: &Ui, card: Rect, s: f32, current: &str, read_only: bool) {
 /// so a dial drag publishes one copy however many frames it lasts. The copy is written when the session is saved and named
 /// by `SavedState::kit`; nothing is ever written into the factory kits, which are in the binary and have no folder at all.
 pub fn edit(state: &mut PanelState, shared: &SharedState, edit: impl FnOnce(&mut Kit)) {
+    let number = state
+        .strip
+        .cells
+        .get(state.strip.selected)
+        .map(|cell| cell.number);
+    edit_with_number(state, shared, number, edit);
+}
+
+/// Edit one machine's kit by its stable device number: the seam the UI thread uses when an unselected drum machine's
+/// mailbox drains, so its `kit_dirty` names that device rather than the panel's selected one.
+pub fn edit_device(
+    state: &mut PanelState,
+    shared: &SharedState,
+    number: usize,
+    edit: impl FnOnce(&mut Kit),
+) {
+    edit_with_number(state, shared, Some(number), edit);
+}
+
+fn edit_with_number(
+    state: &mut PanelState,
+    shared: &SharedState,
+    number: Option<usize>,
+    edit: impl FnOnce(&mut Kit),
+) {
     let mut kit = (*shared.kit()).clone();
     let mut message = None;
-    if crate::kits::is_factory(&kit.name) {
+    let shared_with_another = number.is_some_and(|own| {
+        state
+            .kit_names
+            .iter()
+            .any(|(other, listed)| *other != own && listed == &kit.name)
+    });
+    let reserved = crate::kits::is_reserved(&kit.name);
+    if reserved || shared_with_another {
         let original = kit.name.clone();
-        // Both walls at once: a factory name, and anything the library already holds. `free_name` is the rule a song's copy
-        // uses, so a kit's `808 (2)` cannot land differently from a song's.
+        // Both walls at once: a factory or reserved name (and a name another rack machine already holds), and anything
+        // the library already holds. `free_name` is the rule a song's copy uses, so a kit's `808 (2)` cannot land
+        // differently from a song's.
         let copy = free_name(&original, |candidate| {
-            crate::kits::is_factory(candidate)
+            crate::kits::is_reserved(candidate)
                 || state.kits.names.iter().any(|listed| listed == candidate)
+                || state.kit_names.values().any(|listed| listed == candidate)
         });
         kit.name = copy.clone();
         state.kits.refresh = true;
-        message = Some(format!(
-            "{original} is read-only: this is {copy} now, saved with the session"
-        ));
+        message = Some(if reserved {
+            format!("{original} is read-only: this is {copy} now, saved with the session")
+        } else {
+            format!(
+                "{original} is used by another machine: this is {copy} now, saved with the session"
+            )
+        });
     }
     edit(&mut kit);
     shared.set_kit(Arc::new(kit));
+    // Keep the rack's name map current immediately: two drum machines can be edited in the same frame before `main` fills
+    // its mirrors again, and the second copy must not take the name the first one just claimed.
+    if let Some(number) = number {
+        state.kit_names.insert(number, shared.kit().name.clone());
+    }
     // A kit is part of the document twice over — its name is in the save file and its samples are a folder — so an edit is
     // unsaved work whichever of the two it changed.
     state.dirty = true;
     // ...and the folder is owed a write for the device that was edited, recorded by its **number** — the identity that
     // survives a removal, as `PanelState::focused` and `edit_slots` already use — because the device selected when the save
     // happens is not always the one that was edited, and a rack position shifts when a device before it goes.
-    state.kit_dirty = state
-        .strip
-        .cells
-        .get(state.strip.selected)
-        .map(|cell| cell.number);
+    if let Some(number) = number {
+        state.kit_dirty.insert(number);
+    }
     if let Some(message) = message {
         state.notify(message);
     }

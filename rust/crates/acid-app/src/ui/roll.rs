@@ -492,6 +492,11 @@ pub fn draw(
     s: f32,
     p: &theme::Palette,
 ) {
+    let learning = super::learn::active(state.learn);
+    if learning {
+        state.roll_drag = None;
+        state.roll_drag_before = None;
+    }
     let columns = state.pattern.len().max(1);
     state.roll_low = clamp_low(state.roll_low);
     if let Some(slot) = state.roll_selected
@@ -575,6 +580,9 @@ pub fn draw(
             ui.scope_id().with(("roll-note", slot)),
             eframe::egui::Sense::click_and_drag(),
         );
+        if learning {
+            continue;
+        }
         if response.drag_started() {
             handled_note = true;
             let origin = ui
@@ -643,6 +651,7 @@ pub fn draw(
     }
     if !handled_note
         && grid_response.clicked()
+        && !learning
         && let Some(pos) = grid_response.interact_pointer_pos()
         && let Some(Hit::Empty { at, midi }) = hit(&r, &state.pattern, state.roll_low, pos)
     {

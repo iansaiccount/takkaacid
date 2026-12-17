@@ -17,6 +17,7 @@ for page in src/*.md; do
   grep -qF "(${page#src/})" src/SUMMARY.md || { echo "not in SUMMARY: $page"; exit 1; }
 done
 
+[ -f src/img/mapping-card.png ] || { echo "missing mapping-card.png"; exit 1; }
 # 3. every image a page references exists
 #    (`|| true` because a book with no images yet is not a broken book, and pipefail would abort on grep's 1)
 { grep -rhoE 'img/[A-Za-z0-9._-]+\.png' src --include='*.md' || true; } | sort -u | while read -r img; do
@@ -216,7 +217,17 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             'channel-per-column and note-per-row' 'sequential note numbers' \
             'sixteen programmable knobs' 'Controller Editor' 'MIDI mode' \
             'crossfader (CC 15)' 'STOP ALL CLIPS' 'dual-function encoder' 'LED feedback' \
-            'track-select buttons may not transmit in generic Mode 0'; do
+            'track-select buttons may not transmit in generic Mode 0' \
+            'Several controllers at once' 'Each template is a controller layer' 'Programming the E-MU Xboard25' \
+            'press the **Edit**' 'Knob Bypass' 'leave `CHANNEL` at `CH ANY`' \
+            'selected drum voice' 'MAP: <template> + CUSTOM' 'the longer match wins' \
+            'ALL MAPPINGS' 'DEVICE MAPPINGS' 'PATTERN MAPPINGS' 'MIXER MAPPINGS' 'TRANSPORT MAPPINGS' \
+            'SOURCE' 'CUSTOM / ANY' 'updates the source to that' 'follows the moved row' \
+            'already-mapped control wears the mapped-outline colour' 'Mapped: <controller> (<input>)' \
+            'MAPPINGS' 'mapping browser' 'RE-LEARN INPUT' 'CHANGE TARGET' 'MOVE A CONTROL' \
+            'bindings n / 256' 'FOCUSED' 'DEV n <name>' 'selected voice' 'selector' \
+            'Shift+C' 'Shift+R' 'Shift+I' 'Shift+V' 'Shift+L' 'Shift+B' 'Shift+P' 'Shift+O' 'Shift+M' 'Ctrl+S' \
+            'reveals the `Ctrl` shortcut letter' 'greyed out and unclickable' 'scrollbar can be clicked or dragged'; do
   grep -rqF -- "$word" src || { echo "the guide never says: $word"; exit 1; }
 done
 gone_re 'seven kinds' "the guide counts the kinds short again"
@@ -232,6 +243,14 @@ gone 'at the demo'"'"'s tempo' "the guide says a drum bank brings its own tempo"
 gone 'Save version 28' "the guide keeps the old FM save version"
 gone 'four machines rather than one' "the guide counts the machine kinds short again"
 gone 'no control on it can be taught' "the guide says the mixer cannot be taught"
+gone 'LEARN has nothing to teach on the drum' "the guide says the drums cannot be taught"
+gone 'A drum voice takes no controller this round' "the guide says a drum voice takes no controller"
+gone 'MIDI pads and per-voice controllers are a later round' "the guide says drum controllers are not here"
+gone 'no control here can be taught to a controller' "the guide says the mixer controls cannot be taught"
+gone 'One active map' "the guide says only one controller template can be active"
+gone 'take no controller' "the guide says the sampler and FM controls cannot be taught"
+gone 'mouse-only for now' "the guide says the sampler and drum controls are mouse-only"
+gone 'for the first layer' "the guide says FOCUSED belongs to the first layer"
 for page in src/14-midi.md src/13-settings.md src/20-reference.md ../../README.md; do
   grep -qF '29-performance-templates' "$page" || { echo "$page does not link the templates page"; exit 1; }
 done

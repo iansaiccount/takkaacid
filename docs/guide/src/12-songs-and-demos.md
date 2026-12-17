@@ -111,7 +111,7 @@ A rack load brings the machines back as the file wrote them: every machine comes
 ## One song, the whole rack
 
 A song is the rack: every machine's kind, name, colour, ports, channel, role, patterns, patch, kit's name and shuffle, plus the
-rack's one performance map (active template or `CUSTOM`, note focus, port match and resolved bindings), with device 1 also
+rack's performance map (active template layers or `CUSTOM`, note focus, each layer's port match and resolved bindings), with device 1 also
 written in the older flat shape so a build from before the rack can still read it. A save therefore keeps a second, third or
 fourth machine as it keeps the first, and a restart brings all of them back in the order they were in
 ([`18-a-rack-of-devices`](18-a-rack-of-devices.md)).

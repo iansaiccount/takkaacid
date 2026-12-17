@@ -199,9 +199,8 @@ fn editing_a_factory_voice_copies_the_kit_under_a_free_name() {
         panel.dirty,
         "a kit whose name is in the save file makes the session unsaved"
     );
-    assert_eq!(
-        panel.kit_dirty,
-        Some(1),
+    assert!(
+        panel.kit_dirty.contains(&1),
         "and the folder the edited device lives in is owed a write, recorded as that device's number"
     );
     assert!(
@@ -392,7 +391,7 @@ fn loading_a_kit_over_an_unsaved_edit_takes_two_clicks() {
     // the answer. Same rule as loading over an unsaved song, and the same two-click guard the book describes for it.
     let (_library, names) = library_with_one_kit();
     let (mut panel, shared) = drum_panel_state(names.clone(), "My Kit");
-    panel.kit_dirty = Some(1);
+    panel.kit_dirty.insert(1);
 
     let ctx = Context::default();
     let s = scale(screen());
@@ -596,9 +595,8 @@ fn an_edit_records_which_device_is_owed_the_write() {
         vec![release(attack - vec2(0.0, 12.0))],
     );
 
-    assert_eq!(
-        panel.kit_dirty,
-        Some(2),
+    assert!(
+        panel.kit_dirty.contains(&2) && !panel.kit_dirty.contains(&1),
         "the write is owed for the device that was edited, by its number, not for the first one"
     );
 }

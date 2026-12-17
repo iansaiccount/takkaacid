@@ -185,15 +185,15 @@ fn the_deck_answers_on_the_keyboard_too() {
 
     // And the map itself: the three keys exist, and none of them is the pattern arrows' business.
     assert_eq!(
-        shortcuts::shortcut_for(Key::Comma, false),
+        shortcuts::shortcut_for(Key::Comma, false, false),
         Some(shortcuts::Shortcut::SeekBack)
     );
     assert_eq!(
-        shortcuts::shortcut_for(Key::Period, false),
+        shortcuts::shortcut_for(Key::Period, false, false),
         Some(shortcuts::Shortcut::SeekForward)
     );
     assert_eq!(
-        shortcuts::shortcut_for(Key::R, false),
+        shortcuts::shortcut_for(Key::R, false, false),
         Some(shortcuts::Shortcut::Record)
     );
 }

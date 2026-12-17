@@ -35,7 +35,7 @@ use crate::state::SharedState;
 use super::layout::{self, MixerAreas};
 use super::theme::{self, Palette};
 use super::tips;
-use super::{PanelState, SlotTarget, learn, text};
+use super::{PanelState, SlotTarget, learn, panel, text};
 
 /// One strip's furniture. Every rect is inside the strip it belongs to, so the painter and a click cannot disagree.
 pub struct StripRects {
@@ -315,6 +315,13 @@ fn draw_band(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, scale: f32, 
         .rect_filled(area, 0.0, palette.well.gamma_multiply(0.6));
     let rects = band_rects(area);
     let selected = state.strip.selected;
+    let track_number = state
+        .strip
+        .cells
+        .get(selected)
+        .map(|cell| cell.number)
+        .unwrap_or_else(|| state.performance.focus_device());
+    let learning = learn::active(state.learn);
     let name = state
         .strip
         .cells
@@ -376,6 +383,7 @@ fn draw_band(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, scale: f32, 
                     &rects[0],
                     track_slot,
                     Row::Track,
+                    effect_scope(Column::Slot(slot), Row::Track, track_number),
                     scale,
                     palette,
                 );
@@ -386,6 +394,7 @@ fn draw_band(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, scale: f32, 
                     &rects[1],
                     rack_slot,
                     Row::Global,
+                    effect_scope(Column::Slot(slot), Row::Global, track_number),
                     scale,
                     palette,
                 );
@@ -393,8 +402,26 @@ fn draw_band(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, scale: f32, 
             None => {
                 draw_row_heading(ui, Row::Track, "EQ", &rects[0], &name, scale, palette);
                 draw_row_heading(ui, Row::Global, "EQ", &rects[1], "", scale, palette);
-                draw_eq_row(ui, state, &rects[0], &*track, Row::Track, scale, palette);
-                draw_eq_row(ui, state, &rects[1], &*rack, Row::Global, scale, palette);
+                draw_eq_row(
+                    ui,
+                    state,
+                    &rects[0],
+                    &*track,
+                    Row::Track,
+                    effect_scope(Column::Eq, Row::Track, track_number),
+                    scale,
+                    palette,
+                );
+                draw_eq_row(
+                    ui,
+                    state,
+                    &rects[1],
+                    &*rack,
+                    Row::Global,
+                    effect_scope(Column::Eq, Row::Global, track_number),
+                    scale,
+                    palette,
+                );
             }
         }
     }
@@ -426,9 +453,9 @@ fn draw_band(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, scale: f32, 
             }
         }
     }
-    // While a learn is choosing, the effect band's three knobs, two spare keys and ON are pickable; picking one focuses
-    // that band row as well, so the hardware's effect controls immediately point at what was taught.
-    if state.learn == learn::Step::Choosing {
+    // Every effect-band control is pickable while a learn session is active, with its explicit track/global scope; picking
+    // one focuses the band row as well, so the hardware's focused template controls point at what was taught.
+    if learning {
         let performance = Arc::clone(&state.performance);
         let pick = |ui: &mut egui::Ui,
                     state: &mut PanelState,
@@ -439,7 +466,7 @@ fn draw_band(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, scale: f32, 
             let response = ui.interact(rect, egui::Id::unique(id), Sense::click());
             if response.clicked() {
                 state.performance.set_effect_focus(focus);
-                state.learn = learn::choose(target, &performance);
+                learn::pick(state, &performance, target);
             }
         };
         for column in Column::ALL {
@@ -447,32 +474,71 @@ fn draw_band(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, scale: f32, 
             for (row_index, row) in [Row::Track, Row::Global].into_iter().enumerate() {
                 let focus = row_focus(row, column);
                 let cell = &column_rects[row_index];
+                let scope = effect_scope(column, row, track_number);
                 for index in 0..3usize {
+                    let target = crate::midi::performance::PerformanceTarget::EffectKnob {
+                        scope,
+                        index: index as u8,
+                    };
+                    if let Some(outline) = learn::outline(state.learn, &state.performance, target) {
+                        panel::learn_highlight(
+                            ui.painter(),
+                            cell.knobs[index],
+                            scale,
+                            &palette,
+                            outline,
+                        );
+                    }
                     pick(
                         ui,
                         state,
                         format!("learn-mix-knob-{}-{row_index}-{index}", column.index()),
                         cell.knobs[index],
-                        crate::midi::performance::PerformanceTarget::EffectKnob(index as u8),
+                        target,
                         focus,
                     );
                 }
-                for index in 0..2usize {
-                    pick(
-                        ui,
-                        state,
-                        format!("learn-mix-switch-{}-{row_index}-{index}", column.index()),
-                        cell.extras[index],
-                        crate::midi::performance::PerformanceTarget::EffectSwitch(index as u8),
-                        focus,
-                    );
+                match column {
+                    Column::Eq => {}
+                    Column::Slot(_) => {
+                        for index in 0..2usize {
+                            let target =
+                                crate::midi::performance::PerformanceTarget::EffectSwitch {
+                                    scope,
+                                    index: index as u8,
+                                };
+                            if let Some(outline) =
+                                learn::outline(state.learn, &state.performance, target)
+                            {
+                                panel::learn_highlight(
+                                    ui.painter(),
+                                    cell.extras[index],
+                                    scale,
+                                    &palette,
+                                    outline,
+                                );
+                            }
+                            pick(
+                                ui,
+                                state,
+                                format!("learn-mix-switch-{}-{row_index}-{index}", column.index()),
+                                cell.extras[index],
+                                target,
+                                focus,
+                            );
+                        }
+                    }
+                }
+                let target = crate::midi::performance::PerformanceTarget::EffectOn { scope };
+                if let Some(outline) = learn::outline(state.learn, &state.performance, target) {
+                    panel::learn_highlight(ui.painter(), cell.on, scale, &palette, outline);
                 }
                 pick(
                     ui,
                     state,
                     format!("learn-mix-on-{}-{row_index}", column.index()),
                     cell.on,
-                    crate::midi::performance::PerformanceTarget::EffectOn,
+                    target,
                     focus,
                 );
             }
@@ -498,6 +564,7 @@ fn draw_slot_row(
     rects: &ColumnRects,
     effect: &crate::state::EffectSlot,
     row: Row,
+    scope: crate::midi::performance::EffectScope,
     scale: f32,
     palette: Palette,
 ) {
@@ -508,12 +575,12 @@ fn draw_slot_row(
     match effect.kind() {
         crate::effects::EffectKind::Reverb => {
             draw_verb_row(
-                ui, state, rects, &params, control, slot, row, scale, palette,
+                ui, state, rects, &params, control, slot, row, scope, scale, palette,
             );
         }
         crate::effects::EffectKind::Delay => {
             draw_delay_row(
-                ui, state, rects, &params, control, slot, row, scale, palette,
+                ui, state, rects, &params, control, slot, row, scope, scale, palette,
             );
         }
         // The four characters that are three knobs and an `ON` — no mode, no routing key — share one painter: the catalogue
@@ -530,13 +597,16 @@ fn draw_slot_row(
                 effect.kind(),
                 slot,
                 row,
+                scope,
                 control,
                 scale,
                 palette,
             );
         }
         crate::effects::EffectKind::Compressor => {
-            draw_compressor_row(ui, state, rects, effect, slot, row, control, scale, palette);
+            draw_compressor_row(
+                ui, state, rects, effect, slot, row, scope, control, scale, palette,
+            );
         }
         EffectKind::MidiDelay | EffectKind::Chord | EffectKind::Arpeggiator => {
             draw_midi_row(
@@ -547,6 +617,7 @@ fn draw_slot_row(
                 effect.kind(),
                 slot,
                 row,
+                scope,
                 control,
                 scale,
                 palette,
@@ -714,7 +785,7 @@ fn heading_door(
             tips::Control::MixSlotPicker,
             Some(&detail),
         );
-        if response.clicked() {
+        if response.clicked() && !learn::active(state.learn) {
             state.performance.set_effect_focus(row_focus(row, column));
             // One card at a time, and the same spelling every other opener uses.
             state.put_cards_away();
@@ -725,7 +796,7 @@ fn heading_door(
         }
     } else {
         tips::hover(&response, state.help(), row.tip(column));
-        if response.clicked() {
+        if response.clicked() && !learn::active(state.learn) {
             state.performance.set_effect_focus(row_focus(row, column));
         }
     }
@@ -737,6 +808,51 @@ fn row_focus(row: Row, column: Column) -> crate::midi::performance::EffectFocus 
     match column {
         Column::Slot(slot) => EffectFocus::for_slot(row == Row::Global, slot),
         Column::Eq => EffectFocus::for_eq(row == Row::Global),
+    }
+}
+fn effect_knob_target(
+    scope: crate::midi::performance::EffectScope,
+    index: usize,
+) -> crate::midi::performance::PerformanceTarget {
+    crate::midi::performance::PerformanceTarget::EffectKnob {
+        scope,
+        index: index as u8,
+    }
+}
+
+fn effect_switch_target(
+    scope: crate::midi::performance::EffectScope,
+    index: usize,
+) -> crate::midi::performance::PerformanceTarget {
+    crate::midi::performance::PerformanceTarget::EffectSwitch {
+        scope,
+        index: index as u8,
+    }
+}
+
+fn effect_on_target(
+    scope: crate::midi::performance::EffectScope,
+) -> crate::midi::performance::PerformanceTarget {
+    crate::midi::performance::PerformanceTarget::EffectOn { scope }
+}
+
+/// The explicit scope an effect-band row and column teach. Track rows name the selected strip's device number; global
+/// rows name the rack's slot/EQ.
+fn effect_scope(
+    column: Column,
+    row: Row,
+    track_number: usize,
+) -> crate::midi::performance::EffectScope {
+    use crate::midi::performance::{DeviceScope, EffectScope};
+    let device = DeviceScope::Device(track_number);
+    match (column, row) {
+        (Column::Slot(slot), Row::Track) => EffectScope::TrackFx {
+            device,
+            slot: slot as u8,
+        },
+        (Column::Slot(slot), Row::Global) => EffectScope::GlobalFx { slot: slot as u8 },
+        (Column::Eq, Row::Track) => EffectScope::TrackEq { device },
+        (Column::Eq, Row::Global) => EffectScope::GlobalEq,
     }
 }
 /// Which of the band's two rows a control belongs to.
@@ -941,13 +1057,14 @@ fn bool_key(
     caption: &str,
     lit: bool,
     control: tips::Control,
+    target: crate::midi::performance::PerformanceTarget,
     scale: f32,
     palette: Palette,
 ) -> bool {
     let response = ui.interact(rect, id, Sense::click());
     paint_key(ui.painter(), rect, caption, lit, scale, palette);
-    tips::hover(&response, state.help(), control);
-    response.clicked() && state.learn != learn::Step::Choosing
+    learn::hover(&response, state, control, target);
+    response.clicked() && !learn::active(state.learn)
 }
 
 /// One row of a slot whose kind is three knobs and an `ON` — `CHORUS`, and the three characters after it.
@@ -964,6 +1081,7 @@ fn draw_plain_row(
     kind: crate::effects::EffectKind,
     slot: usize,
     row: Row,
+    scope: crate::midi::performance::EffectScope,
     control: tips::Control,
     scale: f32,
     palette: Palette,
@@ -982,6 +1100,7 @@ fn draw_plain_row(
                 index,
             },
             control,
+            effect_knob_target(scope, index),
             None,
             scale,
             palette,
@@ -996,6 +1115,7 @@ fn draw_plain_row(
         if on { "ON" } else { "OFF" },
         on,
         control,
+        effect_on_target(scope),
         scale,
         palette,
     ) {
@@ -1014,6 +1134,7 @@ fn draw_midi_row(
     kind: EffectKind,
     slot: usize,
     row: Row,
+    scope: crate::midi::performance::EffectScope,
     control: tips::Control,
     scale: f32,
     palette: Palette,
@@ -1033,6 +1154,7 @@ fn draw_midi_row(
                 index,
             },
             control,
+            effect_knob_target(scope, index),
             None,
             scale,
             palette,
@@ -1051,6 +1173,7 @@ fn draw_midi_row(
             if lit { words.on } else { words.off },
             lit,
             control,
+            effect_switch_target(scope, index),
             scale,
             palette,
         ) {
@@ -1067,6 +1190,7 @@ fn draw_midi_row(
         if on { "ON" } else { "OFF" },
         on,
         control,
+        effect_on_target(scope),
         scale,
         palette,
     ) {
@@ -1108,6 +1232,7 @@ fn draw_compressor_row(
     effect: &crate::state::EffectSlot,
     slot: usize,
     row: Row,
+    scope: crate::midi::performance::EffectScope,
     control: tips::Control,
     scale: f32,
     palette: Palette,
@@ -1126,6 +1251,7 @@ fn draw_compressor_row(
                 index,
             },
             control,
+            effect_knob_target(scope, index),
             None,
             scale,
             palette,
@@ -1142,6 +1268,7 @@ fn draw_compressor_row(
         if fast { attack.on } else { attack.off },
         fast,
         tips::Control::MixCompAttack,
+        effect_switch_target(scope, 0),
         scale,
         palette,
     ) {
@@ -1168,13 +1295,14 @@ fn draw_compressor_row(
         .iter()
         .find(|cell| cell.number == effect.sidechain())
         .map(|cell| format!("Keyed from {}{tap}.", cell.name));
-    tips::hover_with(
+    learn::hover_with(
         &response,
-        state.help(),
+        state,
         tips::Control::MixCompSidechain,
+        effect_switch_target(scope, 1),
         keyed_by.as_deref(),
     );
-    if response.clicked() {
+    if response.clicked() && !learn::active(state.learn) {
         state.put_cards_away();
         state.sidechain_picker = Some(SlotTarget { slot, global });
     }
@@ -1187,6 +1315,7 @@ fn draw_compressor_row(
         if on { "ON" } else { "OFF" },
         on,
         control,
+        effect_on_target(scope),
         scale,
         palette,
     ) {
@@ -1205,6 +1334,7 @@ fn draw_delay_row(
     control: tips::Control,
     slot: usize,
     row: Row,
+    scope: crate::midi::performance::EffectScope,
     scale: f32,
     palette: Palette,
 ) {
@@ -1229,6 +1359,7 @@ fn draw_delay_row(
                 catalogue,
             },
             control,
+            effect_knob_target(scope, index),
             None,
             scale,
             palette,
@@ -1249,6 +1380,7 @@ fn draw_delay_row(
         if free { free_words.on } else { free_words.off },
         free,
         tips::Control::MixDelayFree,
+        effect_switch_target(scope, 0),
         scale,
         palette,
     ) {
@@ -1264,6 +1396,7 @@ fn draw_delay_row(
         ping_words.on,
         ping,
         tips::Control::MixDelayPing,
+        effect_switch_target(scope, 1),
         scale,
         palette,
     ) {
@@ -1279,6 +1412,7 @@ fn draw_delay_row(
         if on { "ON" } else { "OFF" },
         on,
         control,
+        effect_on_target(scope),
         scale,
         palette,
     ) {
@@ -1288,12 +1422,14 @@ fn draw_delay_row(
 }
 
 /// One row of the EQ column: `LOW`, `MID`, `HIGH` and `ON`. Each gain is centred at 0 dB.
+#[allow(clippy::too_many_arguments)]
 fn draw_eq_row(
     ui: &mut egui::Ui,
     state: &mut PanelState,
     rects: &ColumnRects,
     params: &dyn EqParams,
     row: Row,
+    scope: crate::midi::performance::EffectScope,
     scale: f32,
     palette: Palette,
 ) {
@@ -1307,6 +1443,7 @@ fn draw_eq_row(
             band.label(),
             &mut EqCell { params, band },
             control,
+            effect_knob_target(scope, index),
             None,
             scale,
             palette,
@@ -1321,6 +1458,7 @@ fn draw_eq_row(
         if on { "ON" } else { "OFF" },
         on,
         control,
+        effect_on_target(scope),
         scale,
         palette,
     ) {
@@ -1358,6 +1496,7 @@ fn draw_verb_row(
     control: tips::Control,
     slot: usize,
     row: Row,
+    scope: crate::midi::performance::EffectScope,
     scale: f32,
     palette: Palette,
 ) {
@@ -1372,6 +1511,7 @@ fn draw_verb_row(
             crate::effects::EffectKind::Reverb.knobs()[index],
             &mut VerbCell { params, knob },
             control,
+            effect_knob_target(scope, index),
             None,
             scale,
             palette,
@@ -1391,11 +1531,11 @@ fn draw_verb_row(
         scale,
         palette,
     );
-    if response.clicked() {
+    if response.clicked() && !learn::active(state.learn) {
         params.set_on(!on);
         state.dirty = true;
     }
-    tips::hover(&response, state.help(), control);
+    learn::hover(&response, state, control, effect_on_target(scope));
 }
 
 /// One channel strip: name, fader, meter, pan, mute.
@@ -1409,6 +1549,15 @@ fn draw_strip(
     palette: Palette,
 ) {
     let painter = ui.painter().clone();
+    let learning = learn::active(state.learn);
+    let performance = Arc::clone(&state.performance);
+    let device_number = state
+        .strip
+        .cells
+        .get(index)
+        .map(|cell| cell.number)
+        .unwrap_or_else(|| state.performance.focus_device());
+    let device = crate::midi::performance::DeviceScope::Device(device_number);
     // Clicking anywhere on a strip selects that device for the panel, which is the strip band's own `Select` request: the lit
     // cell above and the mixer cannot disagree about which device is showing.
     //
@@ -1421,7 +1570,7 @@ fn draw_strip(
         ui.scope_id().with(("mix-strip", index)),
         Sense::click(),
     );
-    if response.clicked() {
+    if response.clicked() && !learning {
         state.device_request = Some(crate::device::Request::Select(index));
     }
     let name = state
@@ -1437,7 +1586,7 @@ fn draw_strip(
         ui.scope_id().with(("mix-name", index)),
         Sense::click(),
     );
-    if named.clicked() {
+    if named.clicked() && !learning {
         state.device_request = Some(crate::device::Request::Select(index));
     }
     tips::hover(&named, state.help(), tips::Control::DeviceCell);
@@ -1453,7 +1602,16 @@ fn draw_strip(
         FontId::proportional(11.0 * scale),
         palette.silkscreen,
     );
-    fader(ui, state, shared, rects.fader, index, scale, palette);
+    fader(
+        ui,
+        state,
+        shared,
+        rects.fader,
+        index,
+        crate::midi::performance::PerformanceTarget::Volume { device },
+        scale,
+        palette,
+    );
     meter(&painter, rects.meter, shared.peak.get(), scale, palette);
     knob_cell(
         ui,
@@ -1463,6 +1621,7 @@ fn draw_strip(
         "PAN",
         &mut PanCell { shared },
         tips::Control::MixPan,
+        crate::midi::performance::PerformanceTarget::Pan { device },
         None,
         scale,
         palette,
@@ -1494,6 +1653,7 @@ fn draw_strip(
                          id: &'static str,
                          cell: &crate::state::AtomicF32,
                          control: tips::Control,
+                         target: crate::midi::performance::PerformanceTarget,
                          detail: Option<&str>,
                          rect: Rect| {
         knob_cell(
@@ -1504,6 +1664,7 @@ fn draw_strip(
             caption,
             &mut SendCell { cell },
             control,
+            target,
             detail,
             scale,
             palette,
@@ -1515,6 +1676,7 @@ fn draw_strip(
         "mix-verb",
         &shared.sends[0],
         tips::Control::MixVerbSend,
+        crate::midi::performance::PerformanceTarget::Send { device, slot: 0 },
         track_send_line(0, shared.slots[0].routing(), "first").as_deref(),
         rects.verb,
     );
@@ -1523,6 +1685,7 @@ fn draw_strip(
         "mix-global",
         &shared.global_sends[0],
         tips::Control::MixGlobalSend,
+        crate::midi::performance::PerformanceTarget::GlobalSend { device, slot: 0 },
         None,
         rects.verb_global,
     );
@@ -1531,6 +1694,7 @@ fn draw_strip(
         "mix-delay",
         &shared.sends[1],
         tips::Control::MixSendDelay,
+        crate::midi::performance::PerformanceTarget::Send { device, slot: 1 },
         track_send_line(1, shared.slots[1].routing(), "second").as_deref(),
         rects.delay,
     );
@@ -1539,6 +1703,7 @@ fn draw_strip(
         "mix-gdelay",
         &shared.global_sends[1],
         tips::Control::MixSendDelayGlobal,
+        crate::midi::performance::PerformanceTarget::GlobalSend { device, slot: 1 },
         None,
         rects.delay_global,
     );
@@ -1555,6 +1720,7 @@ fn draw_strip(
         "PRE",
         pre,
         true,
+        crate::midi::performance::PerformanceTarget::SendPre { device },
         scale,
         palette,
     );
@@ -1567,6 +1733,7 @@ fn draw_strip(
         "POST",
         !pre,
         false,
+        crate::midi::performance::PerformanceTarget::SendPre { device },
         scale,
         palette,
     );
@@ -1584,78 +1751,73 @@ fn draw_strip(
         scale,
         palette,
     );
-    if key.clicked() && state.learn != learn::Step::Choosing {
+    if key.clicked() && !learning {
         state.device_request = Some(crate::device::Request::SetMute(index, !muted));
     }
-    tips::hover(&key, state.help(), tips::Control::MixMute);
-    if state.learn == learn::Step::Choosing {
-        let performance = Arc::clone(&state.performance);
-        let focused = crate::midi::performance::DeviceScope::Focused;
+    learn::hover(
+        &key,
+        state,
+        tips::Control::MixMute,
+        crate::midi::performance::PerformanceTarget::Mute { device },
+    );
+    {
         let picks = [
             (
                 format!("learn-mix-fader-{index}"),
                 rects.fader,
-                crate::midi::performance::PerformanceTarget::Volume { device: focused },
+                crate::midi::performance::PerformanceTarget::Volume { device },
             ),
             (
                 format!("learn-mix-pan-{index}"),
                 rects.pan,
-                crate::midi::performance::PerformanceTarget::Pan { device: focused },
+                crate::midi::performance::PerformanceTarget::Pan { device },
             ),
             (
                 format!("learn-mix-send0-{index}"),
                 rects.verb,
-                crate::midi::performance::PerformanceTarget::Send {
-                    device: focused,
-                    slot: 0,
-                },
+                crate::midi::performance::PerformanceTarget::Send { device, slot: 0 },
             ),
             (
                 format!("learn-mix-global0-{index}"),
                 rects.verb_global,
-                crate::midi::performance::PerformanceTarget::GlobalSend {
-                    device: focused,
-                    slot: 0,
-                },
+                crate::midi::performance::PerformanceTarget::GlobalSend { device, slot: 0 },
             ),
             (
                 format!("learn-mix-send1-{index}"),
                 rects.delay,
-                crate::midi::performance::PerformanceTarget::Send {
-                    device: focused,
-                    slot: 1,
-                },
+                crate::midi::performance::PerformanceTarget::Send { device, slot: 1 },
             ),
             (
                 format!("learn-mix-global1-{index}"),
                 rects.delay_global,
-                crate::midi::performance::PerformanceTarget::GlobalSend {
-                    device: focused,
-                    slot: 1,
-                },
+                crate::midi::performance::PerformanceTarget::GlobalSend { device, slot: 1 },
             ),
             (
                 format!("learn-mix-pre-{index}"),
                 rects.pre,
-                crate::midi::performance::PerformanceTarget::SendPre { device: focused },
+                crate::midi::performance::PerformanceTarget::SendPre { device },
             ),
             (
                 format!("learn-mix-post-{index}"),
                 rects.post,
-                crate::midi::performance::PerformanceTarget::SendPre { device: focused },
+                crate::midi::performance::PerformanceTarget::SendPre { device },
             ),
             (
                 format!("learn-mix-mute-{index}"),
                 rects.mute,
-                crate::midi::performance::PerformanceTarget::Mute { device: focused },
+                crate::midi::performance::PerformanceTarget::Mute { device },
             ),
         ];
         for (id, rect, target) in picks {
-            if ui
-                .interact(rect, ui.scope_id().with(id), Sense::click())
-                .clicked()
+            if let Some(outline) = learn::outline(state.learn, &state.performance, target) {
+                panel::learn_highlight(ui.painter(), rect, scale, &palette, outline);
+            }
+            if learning
+                && ui
+                    .interact(rect, ui.scope_id().with(id), Sense::click())
+                    .clicked()
             {
-                state.learn = learn::choose(target, &performance);
+                learn::pick(state, &performance, target);
             }
         }
     }
@@ -1706,34 +1868,37 @@ fn tap_key(
     caption: &str,
     lit: bool,
     set_pre: bool,
+    target: crate::midi::performance::PerformanceTarget,
     scale: f32,
     palette: Palette,
 ) {
     let response = ui.interact(rect, id, Sense::click());
     paint_key(ui.painter(), rect, caption, lit, scale, palette);
-    if response.clicked() && state.learn != learn::Step::Choosing {
+    if response.clicked() && !learn::active(state.learn) {
         shared.sends_pre.store(set_pre, Ordering::Relaxed);
         state.dirty = true;
     }
-    tips::hover(&response, state.help(), tips::Control::MixSendsPre);
+    learn::hover(&response, state, tips::Control::MixSendsPre, target);
 }
 
 /// A fader: a vertical track, a cap, and a relative drag on `SharedState::volume` — the same atomic the `VOLUME` knob writes.
 ///
 /// The drag is relative because the value is read back from the atomic every frame: an absolute drag would jump the fader when
 /// a learned controller moved the same level between two frames.
+#[allow(clippy::too_many_arguments)]
 fn fader(
     ui: &mut egui::Ui,
     state: &mut PanelState,
     shared: &Arc<SharedState>,
     rect: Rect,
     index: usize,
+    target: crate::midi::performance::PerformanceTarget,
     scale: f32,
     palette: Palette,
 ) {
     let id = egui::Id::unique(("mix-fader", index));
     let response = ui.interact(rect, id, Sense::click_and_drag());
-    let choosing = state.learn == learn::Step::Choosing;
+    let choosing = learn::active(state.learn);
     let mut value = shared.volume.get();
     if response.dragged() && !choosing {
         // Up is louder. The whole travel is the full range, so the fader's own height sets its resolution.
@@ -1743,7 +1908,7 @@ fn fader(
         state.volume = value;
         state.dirty = true;
     }
-    tips::hover_value(&response, state.help(), tips::Control::MixFader, || {
+    learn::hover_value(&response, state, tips::Control::MixFader, target, || {
         format!("{:.0}%", value.clamp(0.0, 1.0) * 100.0)
     });
     let painter = ui.painter();
@@ -1895,6 +2060,7 @@ fn knob_cell(
     label: &str,
     source: &mut dyn KnobSource,
     control: tips::Control,
+    target: crate::midi::performance::PerformanceTarget,
     // One line the catalogue cannot write: what *this* knob does here, where the surface knows something the tip does not — a
     // send's second reading while its slot is inserted. `None` everywhere the `what` already says it.
     detail: Option<&str>,
@@ -1902,7 +2068,7 @@ fn knob_cell(
     palette: Palette,
 ) {
     let response = ui.interact(rect, id, Sense::click_and_drag());
-    let choosing = state.learn == learn::Step::Choosing;
+    let choosing = learn::active(state.learn);
     let (low, high) = source.range();
     let mut value = source.get();
     if response.dragged() && !choosing {
@@ -1941,7 +2107,7 @@ fn knob_cell(
         FontId::monospace(9.0 * scale),
         palette.silkscreen,
     );
-    tips::hover_with_value(&response, state.help(), control, detail, || {
+    learn::hover_with_value(&response, state, control, target, detail, || {
         source.value_text(value)
     });
 }
@@ -1986,7 +2152,7 @@ fn draw_master(
         egui::Id::unique("mix-master"),
         Sense::click_and_drag(),
     );
-    let choosing = state.learn == learn::Step::Choosing;
+    let choosing = learn::active(state.learn);
     if response.dragged() && !choosing {
         let travel = -response.drag_delta().y / fader_rect.height().max(1.0);
         global
@@ -1994,9 +2160,12 @@ fn draw_master(
             .set((global.master.get() + travel).clamp(0.0, 1.0));
         state.dirty = true;
     }
+    let target = crate::midi::performance::PerformanceTarget::MasterVolume;
+    if let Some(outline) = learn::outline(state.learn, &state.performance, target) {
+        panel::learn_highlight(ui.painter(), fader_rect, scale, &palette, outline);
+    }
     if choosing {
         let performance = Arc::clone(&state.performance);
-        let target = crate::midi::performance::PerformanceTarget::MasterVolume;
         if ui
             .interact(
                 fader_rect,
@@ -2005,10 +2174,10 @@ fn draw_master(
             )
             .clicked()
         {
-            state.learn = learn::choose(target, &performance);
+            learn::pick(state, &performance, target);
         }
     }
-    tips::hover_value(&response, state.help(), tips::Control::MixMaster, || {
+    learn::hover_value(&response, state, tips::Control::MixMaster, target, || {
         format!("{:.0}%", global.master.get().clamp(0.0, 1.0) * 100.0)
     });
     let track = Rect::from_center_size(

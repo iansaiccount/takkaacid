@@ -26,6 +26,21 @@ pub enum Clip {
     },
 }
 
+impl Clip {
+    /// Whether this payload can be pasted into a pattern slot. Written out, so a new clipboard variant has to say.
+    pub fn is_pastable(&self) -> bool {
+        match self {
+            Clip::Pattern { .. } => true,
+        }
+    }
+}
+
+/// Whether `text` is a clipboard payload this build can paste into a pattern slot: one parser for the PASTE key's
+/// enabled state and the paste handler.
+pub fn is_pastable(text: &str) -> bool {
+    decode(text).is_some_and(|clip| clip.is_pastable())
+}
+
 /// The clipboard text for `clip`: the magic line, then the payload.
 pub fn encode(clip: &Clip) -> String {
     let payload = serde_json::to_string(clip)
@@ -77,6 +92,29 @@ mod tests {
             length: 1,
         };
         Pattern::from_steps(steps)
+    }
+
+    #[test]
+    fn only_a_current_pattern_payload_is_pastable() {
+        let clip = encode(&Clip::Pattern {
+            pattern: Pattern::empty(),
+            from: None,
+        });
+        assert!(is_pastable(&clip));
+        assert!(
+            Clip::Pattern {
+                pattern: Pattern::empty(),
+                from: None,
+            }
+            .is_pastable()
+        );
+        for foreign in [
+            "",
+            "hello",
+            &clip.replacen("takka-acid 3", "takka-acid 2", 1),
+        ] {
+            assert!(!is_pastable(foreign));
+        }
     }
 
     #[test]

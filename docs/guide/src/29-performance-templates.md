@@ -5,36 +5,55 @@
 The rack has one **performance map**: a list of MIDI inputs and what each one drives. A shipped controller template is a
 ready-made map you can apply in one click; **`CUSTOM`** is a map you taught yourself. The settings card's
 **`PERFORMANCE`** section shows which map is active, what the keyboard focus is doing, and every action that has no face
-key.
+key. Its `MAPPINGS` row opens the full mapping browser ([`14-midi`](14-midi.md#the-mapping-browser)), where a binding can be
+re-learned, retargeted or deleted without typing a number.
 
 ## Applying a template
 
-Open `F2` and unfold **`PERFORMANCE  [+]`**. The section lists the seven shipped templates, marks the active one with
-`[x]`, and shows `CUSTOM` when no template is active. Click a template name to apply it.
+Open `F2` and unfold **`PERFORMANCE  [+]`**. The section lists the seven shipped templates and marks every active
+controller layer with `[x]`. Click an inactive template to add it; click an active `[x]` template to remove that layer.
 
-- **One active map.** Applying a template replaces the rack's map: you cannot run two templates at once. `CLEAR` empties
-  the map and returns it to `CUSTOM`.
+- **Several controllers at once.** Each template is a controller layer with its own port match, note-focus default and
+  bindings. Apply the APC40 for the mixer and effects and the E-MU Xboard25 for the focused machine and both stay active.
+  With no template active, applying one replaces the default/custom layer. `CLEAR` empties every layer and returns the map
+  to `CUSTOM`.
 - **Saved resolved bindings.** Saving a session writes the resolved bindings, not a pointer to the template table. A later
   change to a shipped template therefore cannot silently change an old song. Saving after applying a template keeps its
-  name; saving after teaching a control with `LEARN` saves the map as `CUSTOM`.
+  name; teaching a control with `LEARN` clears that layer's template name and saves it as `CUSTOM` beside the rest. Every
+  active layer is written and loaded.
 - **Port matching.** Every template except `GENERIC 8K/8P` names a case-insensitive substring of the open port name
-  (`Xboard25`, `nanoKONTROL2`, `MPK mini`, `APC40`, `APC40 mkII`, `Kontrol F1`). A binding only answers messages from a
-  matching port; another port keeps the normal per-device input routing for notes and has its controllers ignored.
-  `GENERIC 8K/8P` has no port match and answers every open port. No template applies automatically when a port opens.
-- **`NOTE FOCUS ON/OFF`.** The `NOTE FOCUS` key is the keyboard-focus switch. When it is **on**, notes from the matching
-  port play only the **focused machine** — the selected strip — even if that machine's own device card does not tick the
-  controller's port or channel. Its `ROLE` still decides whether it plays notes at all. When it is **off**, notes follow
-  each device's own `PORTS` and `CHANNEL` filters, exactly as before. Applying a template sets the template's default
-  (`E-MU Xboard25`, `Akai MPK mini` and `GENERIC 8K/8P` are on; the mixer surfaces are off), and you can switch it at any
-  time in the card.
-- **Overriding with `LEARN`.** Press `LEARN`, pick a control on the face or a row in the `PERFORMANCE` card, then move or
-  press a controller. The new binding replaces any binding with the same target or the same input, and the map becomes
-  `CUSTOM`. A dial accepts a CC only; a button or action accepts a CC or a Note. New binds keep the channel they arrived
-  on, so the APC40's eight faders can share CC 7 on different channels.
-- **Focus.** Focused-device controls act on the machine selected in the strip; focused-effect controls act on the focused
-  band row (`TRACK FX 1`, `TRACK FX 2`, `GLOBAL FX 1`, `GLOBAL FX 2`, `TRACK EQ`, `GLOBAL EQ`), which the card shows as
-  `FOCUS: DEVICE <name> / EFFECT <label>`. Clicking a mixer band heading or control focuses that row, and the focused row
-  wears a ring.
+  (`Xboard25`, `nanoKONTROL2`, `MPK mini`, `APC40`, `APC40 mkII`, `Kontrol F1`). A layer's bindings answer only messages
+  from a port matching that layer's name, so two controllers cannot drive each other's inputs even when they use the same
+  CC numbers. `GENERIC 8K/8P` has no port match and answers every open port. A mapping that names an explicit device also
+  obeys that machine's `PORTS` and `CHANNEL`; a `FOCUSED` mapping obeys the selected machine's filters, and rack/global
+  targets have no machine filter. **To let one machine answer two controllers** — APC40 faders for the mixer and Xboard
+  knobs for the device — tick both ports in that machine's `PORTS` (or tick `ALL PORTS`) and leave `CHANNEL` at `CH ANY`.
+  If two active layers name port matches that both match one port — for example `APC40` and `APC40 mkII` on an MkII —
+  the longer match wins and only that layer answers it. No template applies automatically when a port opens.
+- **`NOTE FOCUS ON/OFF`.** The `NOTE FOCUS` key is the keyboard-focus switch. When it is **on**, notes from a port whose
+  matching layer has note focus on play only the **focused machine** — the selected strip — even if that machine's own
+  device card does not tick the controller's port or channel. Its `ROLE` still decides whether it plays notes at all.
+  When it is **off**, notes follow each device's own `PORTS` and `CHANNEL` filters, exactly as before. Applying a template
+  sets that layer's default (`E-MU Xboard25`, `Akai MPK mini` and `GENERIC 8K/8P` are on; the mixer surfaces are off), and
+  you can switch the card's `NOTE FOCUS` for all layers at any time.
+- **Overriding with `LEARN`.** Press `LEARN` (or `Shift+L`), pick a control on the face, the mixer or a row in the
+  `PERFORMANCE` card, then move or press a controller. The session is sticky: after a binding the key returns to `PICK`
+  for the next control. The new binding edits the controller layer matching the port it arrived on: it replaces that
+  layer's binding for the same target in place, clears any other binding on the same input (that target is left unmapped),
+  and removes an overlapping channel-agnostic binding on a channel-specific learn. The edited layer becomes `CUSTOM`
+  while the other template layers stay active; a dial accepts a CC only, a toggle or action accepts a CC or a Note, and a
+  selector (`PATTERN`, `ZONE`, `ALGO`, drum filter/voice, LFO shape and destination) takes a CC as an absolute position
+  and a Note as the next entry. On a single-layer map, learning from a port the old `PORT MATCH` did not accept clears
+  that port match and template so the new binding works. New binds keep the channel they arrived on, so the APC40's
+  eight faders can share CC 7 on different channels. The mapping browser's `RE-LEARN INPUT`, `CHANGE TARGET` and `DELETE`
+  use the same rules; `DELETE` makes that layer `CUSTOM` and keeps `PORT MATCH`.
+- **Focus and scope.** Template and card controls use the focused layer: device targets act on the selected strip and
+  effect targets on the focused band row (`TRACK FX 1`, `TRACK FX 2`, `GLOBAL FX 1`, `GLOBAL FX 2`, `TRACK EQ`,
+  `GLOBAL EQ`), which the card shows as `FOCUS: DEVICE <name> / EFFECT <label>`. Face and mixer picks learn explicit
+  device and scope targets — `DEV n <name>`, `TRACK FX 1`, `GLOBAL EQ` and so on — that act on that machine without
+  selection and are gated by its `PORTS` and `CHANNEL`. The mapping browser shows `FOCUSED` for a target scoped to the selected machine and
+  `DEV n <name>` for an explicit device, on whichever layer holds it. Clicking a mixer band heading or control still
+  focuses that row, and the focused row wears a ring.
 - **Clearing.** `CLEAR` removes every binding, clears the template name and port match, and turns note focus off. The
   session is marked unsaved when a template is applied or cleared.
 
@@ -50,27 +69,78 @@ shared slots), `SEND PRE` (toggle between pre-fader and post-fader sends) and `M
 machine's strip. A track cued by position in a template (`TrackAt`) is resolved to the device number sitting in that rack
 slot when the template is applied, and that number is what the saved map keeps.
 
-**Focused effect or EQ.** `FX KNOB 1..3`, `FX SWITCH 1..2` and `FX ON` act on the focused row. On an effect slot they are
-its three knobs, its two switches and its on/off key. On `TRACK EQ` or `GLOBAL EQ` the three knobs are `LOW`, `MID` and
-`HIGH`, `FX ON` toggles the EQ, and the two switch targets are no-ops.
+**Effect or EQ.** `KNOB 1..3`, `SWITCH 1..2` and `ON` act on an explicit `TRACK FX 1/2`, `GLOBAL FX 1/2`, `TRACK EQ` or
+`GLOBAL EQ` row when learned from the band, or on the focused row through a template or card target. On an effect slot
+they are its three knobs, its two switches and its on/off key. On `TRACK EQ` or `GLOBAL EQ` the three knobs are `LOW`,
+`MID` and `HIGH`, `ON` toggles the EQ, and there are no switch targets. `FX SWITCH`/`FX ON` names remain in old saved
+maps and resolve through the focused row.
 
-**Rack.** `TEMPO` moves the shared tempo cell. `MASTER` moves the rack's master fader.
+**Rack.** `TEMPO` moves the shared tempo cell. `TEMPO -` and `TEMPO +` nudge it one BPM; `MASTER` moves the rack's master
+fader.
+
+**Drum selected voice.** `DRUM ATTACK` … `DRUM TUNE`, `DRUM FILTER`, `DRUM HIT`, `DRUM VOICE` and `DRUM VOICE MUTE` act
+on the target drum machine's currently selected voice. The voice selector is a selector over the sixteen voices; the
+mute toggles that voice's mute bit; `HIT` auditions it. A channel-routed controller on an unselected drum machine still
+reaches that machine's own selected voice.
+
+**Sampler and FM.** `ZONE` and `ALGO` are selectors over the patch's zones and over algorithms 0..=31; `LFO 1`/`LFO 2`
+follow both machines' `RATE` and `DEPTH` dials, `RETRIG`, and the `SHAPE`/`DEST` selectors (LFO 2's destination cycles
+through its allowed list). The six tone dials are the ordinary `Knob` targets.
 
 **Selection, transport and pattern actions.** `DEVICE 1..4`, `DEVICE PREV/NEXT` and `EFFECT PREV/NEXT` pick the focused
 machine or effect band row. `EFFECT TRACK FX 1` … `EFFECT GLOBAL EQ` choose a band row directly. `PATTERN 1..8` selects a
-slot in the current bank; `PATTERN PREV/NEXT` step within it. `PLAY`, `PAUSE`, `STOP`, `PANIC`, `REVERSE`, `TRANS +`,
-`TRANS -`, `STEP`, `ROLL`, `MIX` and `NOTE FOCUS` do what their face keys do. Buttons and actions fire on the press edge:
+slot in the current bank; `PATTERN PREV/NEXT` step within it. `OCT -/+`, `TRANS -/+`, `REVERSE` and the pattern actions
+take a device scope too, so a face or mixer pick addresses that machine without selecting it. `PLAY`, `PAUSE`, `STOP`,
+`PANIC`, `STEP`, `ROLL`, `MIX` and `NOTE FOCUS` do what their face keys do. Buttons and actions fire on the press edge:
 a NoteOn with velocity above zero, a NoteOff or zero-velocity NoteOn releasing it, or a CC at 64 and above on and below 64
 off. A note consumed by a button binding never plays a note or writes a step.
 
-The `PERFORMANCE` card lists every action target with its bound input or `--`. Clicking a row arms `LEARN` for it; a
-second click or `Escape` cancels.
+The `PERFORMANCE` card lists every action target with its bound input or `--`. Clicking a row starts the sticky `LEARN`
+session for it; a second click cancels the pending pick, and `Escape` closes the card first (a second
+`Escape` cancels the pending pick). `MAPPINGS` opens the full browser of every binding, split into device, pattern,
+mixer and transport sections by its dropdown and showing each row's controller in the `SOURCE` column, with `RE-LEARN INPUT`,
+`CHANGE TARGET` and `DELETE` ([`14-midi`](14-midi.md#the-mapping-browser)).
+
+## Setting up a controller
+
+A template is the input table takka-acid expects; the hardware still has to send those messages, and the machine has to
+accept the port they arrive on.
+
+1. Connect the controller. Open `F2`, unfold **`MIDI IN  [+]`** and tick its port (`[x]`). If it is not listed, press its
+   row once the system sees it; a missing port shows `(missing)` until it returns.
+2. Unfold **`PERFORMANCE  [+]`** and click the template name so it shows `[x]`. Apply more than one when you have more than
+   one controller — for example APC40 and E-MU Xboard25 together.
+3. Select the machine the controller should drive and open `F3` → **`PORTS`**: tick that controller's port, or `ALL
+   PORTS`; leave **`CHANNEL`** at `CH ANY` unless the controller sends on one channel you want to select. A machine added
+   with `+` starts with no ports ticked, so nothing reaches it until you tick one. For an APC40 mixer plus Xboard device,
+   tick both ports on every machine those two controllers should reach. **`ROLE`** is `PLAY + CTRL` for a keyboard and
+   `CTRL ONLY` for a fader surface so its knobs never start a note.
+4. For a keyboard template, keep `NOTE FOCUS ON` if its keys should play the selected machine without ticking its port on
+   every other machine. Template bindings still follow the selected machine's `PORTS`/`CHANNEL` gate.
+5. Check the input: the `MAPPINGS` card lists the expected `CC n`/`NOTE n` beside each target. Turn a knob or move a
+   fader — a dial takes **pickup**, so it only moves after crossing the current value; the first movement may just engage
+   it. If the card shows one input and the hardware sends another, reprogram the controller (below) or use `LEARN`.
+
+### Programming the E-MU Xboard25
+
+The Xboard's sixteen programmable knobs are stored **per patch**, and their factory numbers are not CC 21–36. Program them (or
+use the E-MU Xboard Control software) before applying the template:
+
+1. Leave **16 Channel Control mode** off — the 16 Channel button's LED must be dark. Press **MIDI Channel**, choose channel
+   `1` with the data slider or Octave `+/-` buttons, and press **Enter**.
+2. For each knob from 1 to 16: press the **Edit** button, move that knob, choose its CC with the **Data Slider** or **Octave +/-**
+   buttons, and press **Enter**. The display briefly shows the current value, `CC`, the assigned number and `CH`, the
+   channel. Use `KNOB 1` → `CC 21` through `KNOB 16` → `CC 36` in the table below.
+3. Store the patch: press **Store**, choose a patch slot from 1 to 16 with the Data Slider or Octave `+/-`, and press
+   **Enter**. An unstored edit is lost on recall or power-off.
+4. Check **Knob Bypass** is off — while it is on the Xboard stops sending knob messages. Turn a knob and read the display:
+   it should flash the `CC` number you assigned and the channel. If it still shows another CC, that knob was not stored.
 
 ## `E-MU Xboard25`
 
-- **Port match:** `Xboard25`. **Note focus:** on. **Input setup:** assign the Xboard's sixteen programmable knobs in the
-  controller's own Edit → knob → data → Enter sequence to CC 21–36, in the order below. Its keys play the focused machine
-  while `NOTE FOCUS` is on.
+- **Port match:** `Xboard25`. **Note focus:** on. **Input setup:** program the sixteen knobs to CC 21–36 in patch order
+  as described under *Programming the E-MU Xboard25* above (Edit → move knob → CC → Enter, then Store). Its keys play the
+  focused machine while `NOTE FOCUS` is on.
 
 | Physical control | MIDI input | Target |
 |---|---|---|
@@ -98,7 +168,9 @@ re-points them.
 ## `Korg nanoKONTROL2`
 
 - **Port match:** `nanoKONTROL2`. **Note focus:** off — a fader and knob surface with no keyboard. **Input setup:** none;
-  these are the factory CC-mode defaults on global MIDI channel 1, pinned here.
+  these are the factory CC-mode defaults on global MIDI channel 1, pinned here. If yours is in a DAW mode, switch it to
+  CC mode in KORG KONTROL Editor and set the global MIDI channel to 1; the template's bindings accept any channel, but the
+  machine's `CHANNEL` must match the one you choose.
 
 | Physical control | MIDI input | Target |
 |---|---|---|
@@ -128,7 +200,8 @@ is in a DAW mode rather than CC mode.
 ## `Akai MPK mini`
 
 - **Port match:** `MPK mini`. **Note focus:** on. **Input setup:** none; factory CC 70–77 for the knobs and notes 36–43
-  for the pads. Its keys play the focused machine when `NOTE FOCUS` is on.
+  for the pads on program 1. If a knob or pad sends something else, restore the factory program or reassign it in Akai's
+  MPK mini editor. Its keys play the focused machine when `NOTE FOCUS` is on.
 
 | Physical control | MIDI input | Target |
 |---|---|---|
@@ -147,7 +220,9 @@ consumed by a binding never plays a note or writes a step; unmapped pad notes fo
 ## `Akai APC40 Mk1`
 
 - **Port match:** `APC40`. **Note focus:** off. **Input setup:** none; this is the factory map from the
-  *Communications Protocol for Akai APC40 Controller, Rev 1 (May 1, 2009)*.
+  *Communications Protocol for Akai APC40 Controller, Rev 1 (May 1, 2009)*. Leave it in its generic Mode 0; the faders
+  and clip-stop buttons transmit on MIDI channels 1–8, so leave the driven machines' `CHANNEL` at `CH ANY` and tick the
+  APC40 port (or `ALL PORTS`) on each machine the mixer should reach.
   The Mk1 clip grid is **channel-per-column and note-per-row**: the column is the channel (wire channels 0–7, shown as MIDI
   channels 1–8 below), and a row is one note number repeated on those channels. The channel-aware input is what lets one
   template address the whole grid.
@@ -178,7 +253,8 @@ No unmapped note falls back to playing a note through this template.
 ## `Akai APC40 Mk2`
 
 - **Port match:** `APC40 mkII`. **Note focus:** off. **Input setup:** none; this is the factory map from the
-  *APC40 MkII Communications Protocol (v1.2)*.
+  *APC40 MkII Communications Protocol (v1.2)*. The Mk2 uses different note numbers from the Mk1: apply the MkII template
+  for a MkII, tick its port on each machine it should mix, and leave `CHANNEL` at `CH ANY` for its channel-fanned faders.
   Unlike the Mk1, the Mk2 clip grid uses **sequential note numbers**: each row has its own block of eight notes, and the
   note number itself names the column.
 
@@ -209,9 +285,9 @@ them.
 
 - **Port match:** `Kontrol F1` (which also matches ports named `Traktor Kontrol F1`). **Note focus:** off. It is a mixer
   sidecar beside the Xboard: four faders, four filter knobs and sixteen pads, limited to mixing and selection because the
-  Xboard covers playing and effect knobs. **Input setup:** put the F1 in MIDI mode (`SHIFT` + `BROWSE`) and program it once
-  in Native Instruments **Controller Editor** with this table: faders CC 21–24, knobs CC 25–28, mute/STOP notes 60–63, and
-  pads notes 36–51, all on MIDI channel 1.
+  Xboard covers playing and effect knobs. **Input setup:** put the F1 in MIDI mode (`SHIFT` + `BROWSE`), then in Native
+  Instruments **Controller Editor** assign and store this table: faders CC 21–24, knobs CC 25–28, mute/STOP notes 60–63,
+  and pads notes 36–51, all on MIDI channel 1. Leave it in MIDI mode when playing.
 
 | Physical control | MIDI input | Target |
 |---|---|---|
@@ -230,7 +306,8 @@ and selection, and no unmapped pad plays a note.
 ## `GENERIC 8K/8P`
 
 - **Port match:** none (answers every open port). **Note focus:** on. The fallback template for an unlisted controller with
-  the common eight-knob/eight-pad layout.
+  the common eight-knob/eight-pad layout. Program knobs 1–7 to CC 21–27, knob 8 to CC 28, and pads 1–8 to notes 36–43 on
+  MIDI channel 1 in the controller's editor or learn them with `LEARN`.
 
 | Physical control | MIDI input | Target |
 |---|---|---|

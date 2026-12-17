@@ -1,8 +1,9 @@
 # MIDI
 
-takka-acid listens to one MIDI input, or to several at once. Each plays notes, and the rack has one **performance map**
-that can be taught to drive the face, mixer, effects, transport and selection. Seven shipped controller layouts can fill
-that map in one click ([`29-performance-templates`](29-performance-templates.md)).
+takka-acid listens to one MIDI input, or to several at once. Each plays notes, and the rack has a **performance map**
+made of one or more controller layers that can be taught to drive the face, mixer, effects, transport and selection. Seven
+shipped controller layouts can fill layers in one click, and several templates can be active together — for example an
+APC40 for the mixer and effects and an E-MU Xboard25 for the focused machine ([`29-performance-templates`](29-performance-templates.md)).
 
 ## Choosing ports
 
@@ -23,10 +24,18 @@ to `ALL PORTS`, so it follows the real keyboard once the loopback is skipped; a 
 `ROLE` decides what a message on that channel does. `PLAY + CTRL` plays it and moves the knobs; `CTRL ONLY` answers with the
 knobs and ignores notes, which is what a box of faders on a channel of its own wants: moving a knob must not start a note.
 
-So one open port can feed four devices: give each a channel, or let two share one deliberately. Controllers are answered by
-the rack's performance map before this filter: `NOTE FOCUS` sends a matching port's notes only to the focused machine and
-bypasses its own port/channel filter while still respecting its `ROLE`; when `NOTE FOCUS` is off, notes follow the filters
-above exactly.
+The performance map follows the same machine route. A mapping that names a device explicitly — every face and mixer
+control learns one — acts on that machine without selecting it, and only while that machine's `PORTS` and `CHANNEL` both
+accept the message. A **`FOCUSED`** mapping resolves to the selected machine and is checked against that machine's filters.
+Rack and global mappings — tempo, master, transport and the rack effects — have no machine filter. `ROLE` stays about
+notes: a `CTRL ONLY` machine still hears controller and button mappings. `NOTE FOCUS` and ordinary note routing keep their
+own rules: with `NOTE FOCUS` on, notes from a matching port play only the focused machine; with it off, notes follow the
+filters above.
+
+So one open port can feed four devices: give each a channel, or let two share one deliberately. Each active performance
+layer has its own `PORT MATCH` gate on top of the device route; a layer only answers messages from a port matching that
+layer's name. To use two controllers with one machine, tick both ports on that machine's card (`PORTS`) or tick `ALL PORTS`,
+and leave its `CHANNEL` at `CH ANY` when they send on different channels.
 
 ## Playing notes in
 
@@ -44,17 +53,35 @@ the grid's, not the keyboard's.
 
 ## `LEARN`: teaching a control
 
-The rack's performance map is a list of MIDI inputs and what they drive — a focused machine's knobs, strip, sends, mute
-and pattern; the focused effect's three knobs, two switches and `ON` (or the three bands and `ON` of an EQ); the master and
-tempo; and every selection, transport, pattern and mode action. A new session starts with the eleven factory CCs
-([`20-reference`](20-reference.md) lists them). Any control can be re-taught, and a row in the settings card's
-`PERFORMANCE` section teaches an action that has no face key:
+The rack's performance map is a list of MIDI inputs and what they drive — a focused or explicit machine's knobs, strip,
+sends, mute, pattern, octave and transpose; the focused or explicit effect/EQ row's knobs, switches and `ON`; the master and
+tempo; the drum machine's selected-voice dials, filter, `HIT`, voice selector and voice mute; the sampler and FM machines'
+tone dials, `ZONE`, `ALGO` and both LFOs; and every selection, transport and mode action. A new session starts with the
+eleven factory CCs ([`20-reference`](20-reference.md) lists them). Any control can be re-taught, and a row in the settings
+card's `PERFORMANCE` section teaches an action that has no face key.
 
-1. Press **`LEARN`**. Its face changes to **`PICK`** — it is asking which control you mean.
-2. Click the face control you want the controller to drive, or click an action row in `PERFORMANCE`. Its face changes to
-   **`MOVE`**, and every control that can be taught wears a border while it waits.
+`LEARN` is a sticky session:
+
+1. Press **`LEARN`** (or **`Shift+L`**). Its face changes to **`PICK`** — it is asking which control you mean. Every
+   unmapped teachable control wears the pick outline; an already-mapped control wears the mapped-outline colour
+   instead, and hovering it adds a `Mapped: <controller> (<input>)` line to its tip for every controller layer that maps
+   it.
+2. Click any learnable face or mixer control, or click an action row in `PERFORMANCE`. Its face changes to **`MOVE`**, and
+   only that control keeps its outline (the mapped colour if it was already mapped) while it waits.
 3. Move a fader, turn a knob, or press a button/pad on the controller. A dial accepts a CC only; a toggle or action accepts
-a CC or a Note. The rack remembers the input and the channel it arrived on, and the map becomes **`CUSTOM`**.
+   a CC or a Note; a selector — `PATTERN`, `ZONE`, `ALGO`, drum filter/voice, LFO shape/destination — accepts either, with a
+   CC setting it by position and a Note cycling to the next entry. The rack remembers the input and the channel it arrived
+   on, and the layer that took it becomes **`CUSTOM`** (the heading shows `CUSTOM` beside any other active templates).
+
+After a binding the session returns to **`PICK`**, so you can click the next control without pressing `LEARN` again. The
+session survives changing device or face, and it ends when you press `LEARN`/`Shift+L` again, press `Escape` with no card
+up, apply a template, or clear the map.
+
+A learned binding edits the layer matching the port it arrived on; on a single-layer map, learning from a port the old
+`PORT MATCH` did not accept clears that port match (and the template name) so the new binding works. The new input replaces
+any binding for the same target in that layer in place, clears another binding already using the same input in that layer
+(leaving that target unmapped), and removes an overlapping channel-agnostic binding on a channel-specific learn. While
+`LEARN` is active, the face and mixer controls it guards cannot be turned or toggled accidentally.
 
 What the controller does *not* do is jump the control the moment it is taught: **dials take pickup**. A fader parked
 somewhere else has to reach the knob before it may turn it, so loading a song — or picking up a controller mid-set — can
@@ -62,9 +89,49 @@ never slam the patch. The wave switch is the exception: it is a choice rather th
 triangle means the triangle. Buttons and actions fire on the press edge; a Note consumed by a button binding never plays a
 note or writes a step.
 
-`Escape` gives up on a learn in progress and leaves the mapping as it was. The control that is waiting wears a border, so
-you can see which one is about to be bound. A second click on a listening `PERFORMANCE` row also cancels it. Shipped
-templates and the exact input tables are in [`29-performance-templates`](29-performance-templates.md).
+`Escape` gives up on a learn in progress and leaves the mapping as it was. A second click on a listening `PERFORMANCE` row
+also cancels it. Shipped templates and the exact input tables are in
+[`29-performance-templates`](29-performance-templates.md).
+
+## The mapping browser
+
+The **`MAPPINGS`** row at the top of `PERFORMANCE` opens a full scrolling card listing every binding from every active
+controller layer, in layer then map order. Its header shows `MAP: <template(s) or CUSTOM>`, `PORT MATCH: <match(es) or ANY>`,
+`NOTE FOCUS ON/OFF` and `bindings n / 256` (the map's total). Opening the card ends an active face learn session.
+
+![The mapping browser](img/mapping-card.png)
+
+The **section dropdown** in the title row works like the FM patch card's bank selector. Click it to choose `ALL MAPPINGS`,
+`DEVICE MAPPINGS`, `PATTERN MAPPINGS`, `MIXER MAPPINGS` or `TRANSPORT MAPPINGS`. Choosing a section filters the rows and
+resets the scroll to the top; a click outside the menu closes the menu, not the card. Device holds the machine's tone,
+drum, `ZONE`, `ALGO` and LFO controls; Pattern holds `PATTERN`, pattern slots/next/prev, `OCT`, `TRANS`, `REVERSE`, `STEP`
+and `SWING`; Mixer holds faders, pan, sends, pre/post, mute, master and effects; Transport holds play/pause/stop/panic,
+tempo, focus/selection, `NOTE FOCUS` and the `ROLL`/`MIX` face switches.
+
+Each row has a `SOURCE` controller column, then the input (`CC 74 CH 1`, `NOTE 36 CH 2`, or `ANY` for a channel-less
+input) and the target with its scope resolved — `FOCUSED` for a target scoped to the selected machine, or `DEV n <name>`
+for an explicit device. A template binding shows its template name in `SOURCE`. Re-mapping keeps the row's source
+controller, even when the template name is cleared; learning an input from another controller updates the source to that
+controller's port name, and an old or custom binding with no controller shows `CUSTOM / ANY`.
+
+Each row has three keys, and there is no typing on the card: input and target changes always come from the panel or a
+controller.
+
+- **`RE-LEARN INPUT`** arms a single-shot listen for that row's target. The card stays open and shows `MOVE A CONTROL`; the
+  next eligible controller input replaces that row's input in place under the same port-match and overlap rules. Any other
+  target already using that input is unmapped and its binding removed, and the row stays where it was. The `SOURCE` column
+  keeps the same controller, or updates to the new controller's port name if the input came from another one. `Escape`
+  cancels the listen without closing the card.
+- **`CHANGE TARGET`** closes the card and waits for a face or mixer pick while keeping the row's existing input. The
+  learnable controls highlight and normal edits are guarded; clicking one moves the input to that target and reopens the
+  card on the updated row, keeping its `SOURCE` controller. If the picked control belongs to another section, the dropdown
+  follows the moved row to that section so it stays visible. `Escape` cancels and reopens the card unchanged.
+- **`DELETE`** removes that one binding. That layer becomes `CUSTOM` (the map heading joins it as `CUSTOM` beside any other
+  templates); `PORT MATCH` is kept unless you clear the map or learn from a non-matching port. Help, save and the unsaved
+  lamp all follow the edit.
+
+`CLOSE`, `Escape` or a click outside closes the card; clicking its blank face does not. The wheel or trackpad
+scrolls the band, and the wider scrollbar can be clicked or dragged; the map holds up to 256 bindings.
 
 ## The pattern selector
 

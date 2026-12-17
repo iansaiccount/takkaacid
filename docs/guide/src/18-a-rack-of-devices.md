@@ -74,7 +74,7 @@ one's.
 ## What a restart keeps, and what it does not
 
 The session file holds **every machine in the rack**: each one's patterns, patch, kit, swing, ports, channel, name, colour and
-mute, plus the rack's one performance map and the first MIDI port the app had open. Four devices saved are four devices after a
+mute, plus the rack's performance map and the first MIDI port the app had open. Four devices saved are four devices after a
 restart, in the same order and with the same names.
 
 Two things each device forgets for itself — its `REVERSE` direction and its own transpose. Both are performance, not patch:

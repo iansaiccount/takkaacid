@@ -18,6 +18,13 @@ use std::sync::atomic::Ordering;
 use acid_app::audio::mixer::Mixer;
 use acid_app::audio::renderer::AudioRenderer;
 use acid_app::device::{DeviceKind, Rack};
+use acid_app::drum_dial::Dial;
+use acid_app::lfo_control::LfoControl;
+use acid_app::midi::message::MidiEvent;
+use acid_app::midi::performance::{
+    self, Binding, DeviceScope, EffectScope, MidiInput, PerformanceMap, PerformanceTarget,
+};
+use acid_app::midi::route::InputFilter;
 use acid_app::persist;
 use acid_app::state::SharedState;
 use acid_core::drums::{Drum, Kit, default_kit};
@@ -610,4 +617,177 @@ fn the_audio_path_never_allocates_an_fm_machine() {
         fm, 0,
         "an FM machine with MIDI effects allocated {fm} times in the mix path"
     );
+}
+
+/// The performance map's MIDI thread applies scoped targets, cycles selectors and leaves drum kit edits in lock-free
+/// mailboxes without allocating. The UI thread's kit seam is what later copies a kit and marks it dirty.
+#[test]
+fn the_performance_midi_path_never_allocates() {
+    let mut rack = Rack::from_saved(&persist::SavedState::default());
+    let drum_index = rack
+        .add(DeviceKind::Drums)
+        .expect("room for a drum machine");
+    for index in 0..rack.devices().len() {
+        rack.set_inputs(index, InputFilter::everything());
+    }
+    rack.publish();
+    let drum = Arc::clone(&rack.devices()[drum_index].state);
+    let drum_scope = DeviceScope::Device(rack.devices()[drum_index].number);
+    let acid_scope = DeviceScope::Device(rack.devices()[0].number);
+    let acid = Arc::clone(&rack.devices()[0].state);
+    let bind = |cc: u8, target: PerformanceTarget| Binding {
+        input: MidiInput::Cc {
+            channel: Some(0),
+            cc,
+        },
+        target,
+        source: None,
+    };
+    rack.performance().install(PerformanceMap {
+        template: None,
+        port_match: None,
+        note_focus: false,
+        bindings: vec![
+            bind(
+                20,
+                PerformanceTarget::DrumDial {
+                    device: drum_scope,
+                    dial: Dial::Cutoff,
+                },
+            ),
+            bind(21, PerformanceTarget::DrumFilter { device: drum_scope }),
+            bind(22, PerformanceTarget::DrumVoice { device: drum_scope }),
+            bind(23, PerformanceTarget::DrumHit { device: drum_scope }),
+            bind(24, PerformanceTarget::DrumVoiceMute { device: drum_scope }),
+            bind(25, PerformanceTarget::Algo { device: acid_scope }),
+            bind(26, PerformanceTarget::Zone { device: acid_scope }),
+            bind(
+                27,
+                PerformanceTarget::Lfo {
+                    device: acid_scope,
+                    lfo: 1,
+                    control: LfoControl::Dest,
+                },
+            ),
+            bind(
+                28,
+                PerformanceTarget::Lfo {
+                    device: acid_scope,
+                    lfo: 1,
+                    control: LfoControl::Rate,
+                },
+            ),
+            bind(
+                29,
+                PerformanceTarget::EffectKnob {
+                    scope: EffectScope::TrackFx {
+                        device: acid_scope,
+                        slot: 0,
+                    },
+                    index: 0,
+                },
+            ),
+            bind(
+                30,
+                PerformanceTarget::EffectOn {
+                    scope: EffectScope::GlobalEq,
+                },
+            ),
+            Binding {
+                input: MidiInput::Note {
+                    channel: Some(0),
+                    note: 36,
+                },
+                target: PerformanceTarget::OctaveUp { device: acid_scope },
+                source: None,
+            },
+            Binding {
+                input: MidiInput::Note {
+                    channel: Some(0),
+                    note: 37,
+                },
+                target: PerformanceTarget::PatternNext { device: acid_scope },
+                source: None,
+            },
+        ],
+    });
+    let bus = rack.hold();
+    let cc = |cc: u8, value: u8| MidiEvent::ControlChange {
+        channel: 0,
+        cc,
+        value,
+    };
+    let on = |note: u8| MidiEvent::NoteOn {
+        channel: 0,
+        note,
+        velocity: 100,
+    };
+    let events = [
+        cc(20, 127),
+        cc(21, 0),
+        cc(22, 127),
+        cc(23, 127),
+        cc(24, 127),
+        cc(25, 127),
+        cc(26, 127),
+        cc(27, 96),
+        cc(28, 96),
+        cc(29, 96),
+        cc(30, 127),
+        on(36),
+        on(37),
+    ];
+    let apply_all = || {
+        for event in events {
+            let _ = performance::apply(rack.performance(), &bus, "controller", event);
+        }
+    };
+    apply_all();
+    // Reset pickups, pressed edges and mailboxes before the measured window; the map itself is unchanged.
+    let map = (*rack.performance().map()).clone();
+    rack.performance().install(map);
+    let _ = drum.take_drum_dial(Dial::Cutoff);
+    let _ = drum.take_drum_filter();
+    let _ = drum.take_audition();
+    let _ = acid.take_octave_delta();
+    reset();
+    for _ in 0..100 {
+        apply_all();
+    }
+    let allocated = count();
+    assert_eq!(
+        allocated, 0,
+        "the performance MIDI path allocated {allocated} times"
+    );
+    assert!(
+        drum.take_drum_dial(Dial::Cutoff).is_some(),
+        "a learned drum dial reaches the UI's kit mailbox"
+    );
+    assert!(
+        drum.take_drum_filter().is_some(),
+        "a learned drum filter reaches the UI's kit mailbox"
+    );
+    assert_eq!(
+        drum.take_audition(),
+        Some(drum.drum_voice()),
+        "HIT auditions the selected voice"
+    );
+    assert_eq!(
+        acid.take_octave_delta(),
+        1,
+        "one press edge moved the pattern"
+    );
+
+    // Learn capture copies the controller port into its fixed atomic buffer; that path must not allocate either.
+    rack.performance().learn_start(PerformanceTarget::Tempo);
+    reset();
+    let _ = performance::apply(rack.performance(), &bus, "controller", cc(40, 127));
+    let capture_allocated = count();
+    assert_eq!(
+        capture_allocated, 0,
+        "the learn capture path allocated {capture_allocated} times"
+    );
+    let captured = rack.performance().heard_capture().expect("captured");
+    assert_eq!(captured.source.as_deref(), Some("controller"));
+    rack.performance().cancel_learn();
 }

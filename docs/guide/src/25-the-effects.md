@@ -483,6 +483,13 @@ A **version-27** document is the first to carry MIDI effect kinds in track slots
 existing audio kinds and indices 0..6 unchanged, and a hand-edited or saved MIDI kind on a `GLOBAL` slot or a `DRUMS` track
 slot is repaired to that slot's default audio kind. `SavedSlot` fields and order are unchanged.
 
+## Learning a control
+
+Every effect knob, switch and `ON` is learnable on the explicit row you click — `TRACK FX 1/2`, `GLOBAL FX 1/2`, or
+`TRACK EQ`/`GLOBAL EQ`. `KNOB 1..3` turn the three knobs, `SWITCH 1..2` toggle the two kind switches, and `ON` toggles the
+row; an EQ row uses its three knobs and `ON` with no switch targets. A template or card row uses the focused layer resolved
+through the band row in focus ([`14-midi`](14-midi.md), [`29-performance-templates`](29-performance-templates.md)).
+
 ## Elsewhere
 
 - **The strips, the sends and the master** ([`24-the-mixer`](24-the-mixer.md)).

@@ -3,14 +3,17 @@
 //! Everything here is either an atomic or a short-lived mutex the audio thread never touches, so the
 //! audio callback can never be blocked by the user moving a knob.
 
-use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU8, AtomicU32, AtomicUsize, Ordering};
+use std::sync::atomic::{
+    AtomicBool, AtomicI32, AtomicU8, AtomicU32, AtomicU64, AtomicUsize, Ordering,
+};
 use std::sync::{Arc, Mutex};
 
 use crate::device::DeviceKind;
+use crate::drum_dial::Dial;
 use crate::effects::{EffectKind, Routing};
 use crate::notes::NoteQueue;
 
-use acid_core::drums::{Drum, Kit, default_kit};
+use acid_core::drums::{Drum, FilterKind, Kit, default_kit};
 use acid_core::engine::DEFAULT_TUNING_KNOB;
 use acid_core::lfo::{Dest, Setting, Shape, clamp_retrigger};
 use acid_core::oscillator::Waveform;
@@ -23,6 +26,12 @@ use acid_core::voice::{
 use arc_swap::{ArcSwap, ArcSwapOption};
 /// Tempo used until the sequencer owns one (Phase 05's `timing` module takes this over).
 pub const DEFAULT_BPM: f32 = 130.0;
+
+/// How many DX7 algorithms the `ALGO` selector chooses, derived from the core's routing table.
+pub const ALGO_COUNT: usize = acid_core::fm::ALGORITHMS.len();
+
+/// Packs a drum edit mailbox: bit 63 valid, then the captured voice and the value/kind.
+const DRUM_REQUEST_VALID: u64 = 1 << 63;
 
 /// One effect slot: what it is, whether it is on, and the five controls every kind has a use for.
 ///
@@ -624,6 +633,16 @@ pub struct SharedState {
     /// Sixteen voices fit a `u16`, so the high half of this word is unused: the one bridge back narrows with `as u16` rather
     /// than masking bits by hand.
     pub drum_mute: AtomicU32,
+    /// This drum machine's selected voice, `Drum::index()` as a byte. A drum face reads and writes this atomic as the
+    /// one truth, so a channel-routed controller on an unselected drum machine changes the voice its dials target.
+    pub drum_voice: AtomicU8,
+    /// Latest-value drum dial edits from the MIDI thread, one mailbox per dial. Packed as valid bit, captured voice and
+    /// the `f32` value's bits; the UI thread drains them through `kits::edit` because the MIDI thread may not clone a kit.
+    pub drum_dial_requests: [AtomicU64; Dial::COUNT],
+    /// Latest-value drum filter edit from the MIDI thread, packed as valid bit, captured voice and filter index.
+    pub drum_filter_request: AtomicU64,
+    /// Signed octave steps a controller asked this device's pattern to move, drained by the UI thread once a frame.
+    pub octave_delta: AtomicI32,
     /// A voice the panel asked to hear with the transport stopped, as `Drum::index()`; `-1` when nothing is waiting. A request
     /// the renderer drains, not a voice that is sounding.
     pub audition: AtomicI32,
@@ -711,7 +730,11 @@ impl SharedState {
             // Flat, pitch-routed and no depth: a machine nobody has routed anything on is not modulated.
             lfos: std::array::from_fn(|_| LfoParams::new(Setting::default())),
             zone: AtomicU8::new(0),
+            drum_voice: AtomicU8::new(Drum::Kick.index() as u8),
             drum_mute,
+            drum_dial_requests: std::array::from_fn(|_| AtomicU64::new(0)),
+            drum_filter_request: AtomicU64::new(0),
+            octave_delta: AtomicI32::new(0),
             audition: AtomicI32::new(-1),
             notes: Notes::new(),
             midi_accent: AtomicBool::new(false),
@@ -935,14 +958,17 @@ impl SharedState {
             .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(voice);
     }
 
-    /// The FM `ALGO` selector value, `0..31`.
+    /// The FM `ALGO` selector value, `0..ALGO_COUNT`.
     pub fn fm_algo(&self) -> u8 {
-        self.fm_algo.load(Ordering::Relaxed).min(31)
+        self.fm_algo
+            .load(Ordering::Relaxed)
+            .min((ALGO_COUNT - 1) as u8)
     }
 
-    /// Set the FM `ALGO` selector, clamped to `0..31`.
+    /// Set the FM `ALGO` selector, clamped to `0..ALGO_COUNT`.
     pub fn set_fm_algo(&self, algo: u8) {
-        self.fm_algo.store(algo.min(31), Ordering::Relaxed);
+        self.fm_algo
+            .store(algo.min((ALGO_COUNT - 1) as u8), Ordering::Relaxed);
     }
 
     /// Publish a whole patch, and nothing else — the **reload** path, for the rate change that re-decodes every device's
@@ -989,6 +1015,44 @@ impl SharedState {
         self.lfos[index.min(LFOS - 1)].get()
     }
 
+    /// Point one field of one of the sampler's two LFOs, leaving the other four alone: a learned controller writes
+    /// only its own field, so a concurrent hand edit cannot be clobbered by a stale five-field snapshot.
+    pub fn set_lfo_rate(&self, index: usize, rate: f32) {
+        self.lfos[index.min(LFOS - 1)]
+            .rate
+            .set(rate.clamp(0.0, 1.0));
+    }
+
+    pub fn set_lfo_depth(&self, index: usize, depth: f32) {
+        self.lfos[index.min(LFOS - 1)]
+            .depth
+            .set(depth.clamp(0.0, 1.0));
+    }
+
+    pub fn set_lfo_shape(&self, index: usize, shape: Shape) {
+        self.lfos[index.min(LFOS - 1)]
+            .shape
+            .store(shape.index() as u8, Ordering::Relaxed);
+    }
+
+    pub fn set_lfo_dest(&self, index: usize, dest: Dest) {
+        let index = index.min(LFOS - 1);
+        let dest = if dest.allowed_on(index) {
+            dest
+        } else {
+            Dest::Pitch
+        };
+        self.lfos[index]
+            .dest
+            .store(dest.index() as u8, Ordering::Relaxed);
+    }
+
+    pub fn set_lfo_retrigger(&self, index: usize, steps: u8) {
+        self.lfos[index.min(LFOS - 1)]
+            .retrigger
+            .store(clamp_retrigger(steps), Ordering::Relaxed);
+    }
+
     /// Point one of the sampler's two LFOs. An index past the end writes the last.
     pub fn set_lfo(&self, index: usize, mut setting: Setting) {
         let index = index.min(LFOS - 1);
@@ -1006,6 +1070,65 @@ impl SharedState {
     /// Point the `ZONE` selector. A load's first caller: a document says which zone the selector was on.
     pub fn set_zone(&self, zone: u8) {
         self.zone.store(zone, Ordering::Relaxed);
+    }
+
+    /// This drum machine's selected voice.
+    pub fn drum_voice(&self) -> Drum {
+        Drum::ALL
+            .get(usize::from(self.drum_voice.load(Ordering::Relaxed)))
+            .copied()
+            .unwrap_or(Drum::Kick)
+    }
+
+    /// Select this drum machine's voice: the face and a learned `DrumVoice` selector read the same cell.
+    pub fn set_drum_voice(&self, drum: Drum) {
+        self.drum_voice.store(drum.index() as u8, Ordering::Relaxed);
+    }
+
+    /// Leave the latest dial value for the UI thread's kit edit seam, capturing the selected voice at message time.
+    pub fn request_drum_dial(&self, voice: Drum, dial: Dial, value: f32) {
+        let packed = DRUM_REQUEST_VALID
+            | ((voice.index() as u64) << 32)
+            | u64::from(value.clamp(0.0, 1.0).to_bits());
+        self.drum_dial_requests[dial.index()].store(packed, Ordering::Relaxed);
+    }
+
+    /// Take a pending drum dial edit, if any.
+    pub fn take_drum_dial(&self, dial: Dial) -> Option<(Drum, f32)> {
+        let packed = self.drum_dial_requests[dial.index()].swap(0, Ordering::Relaxed);
+        if packed & DRUM_REQUEST_VALID == 0 {
+            return None;
+        }
+        let voice = ((packed >> 32) & 0xFF) as usize;
+        let value = f32::from_bits((packed & 0xFFFF_FFFF) as u32);
+        Some((Drum::ALL.get(voice).copied()?, value))
+    }
+
+    /// Leave a pending drum filter edit for the UI thread, capturing the selected voice at message time.
+    pub fn request_drum_filter(&self, voice: Drum, kind: FilterKind) {
+        let packed = DRUM_REQUEST_VALID | ((voice.index() as u64) << 8) | kind.index() as u64;
+        self.drum_filter_request.store(packed, Ordering::Relaxed);
+    }
+
+    /// Take a pending drum filter edit, if any.
+    pub fn take_drum_filter(&self) -> Option<(Drum, FilterKind)> {
+        let packed = self.drum_filter_request.swap(0, Ordering::Relaxed);
+        if packed & DRUM_REQUEST_VALID == 0 {
+            return None;
+        }
+        let voice = ((packed >> 8) & 0xFF) as usize;
+        let kind = FilterKind::ALL.get((packed & 0xFF) as usize).copied()?;
+        Some((Drum::ALL.get(voice).copied()?, kind))
+    }
+
+    /// Accumulate a learned octave step (positive up, negative down) for this device's pattern.
+    pub fn add_octave_delta(&self, steps: i32) {
+        self.octave_delta.fetch_add(steps, Ordering::Relaxed);
+    }
+
+    /// Take the accumulated octave steps, if any.
+    pub fn take_octave_delta(&self) -> i32 {
+        self.octave_delta.swap(0, Ordering::Relaxed)
     }
 
     /// Ask for a voice to be heard, stopped or running. The renderer drains it at the next block.

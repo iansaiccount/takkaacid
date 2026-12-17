@@ -24,6 +24,8 @@ pub(super) fn draw(
     // The row is the catalogue, walked in drawing order: a knob's slot, caption, tooltip, learn target and the atomic it
     // drives all come from `Knob`, so this loop cannot disagree with the saved file or the learn map.
     let performance = std::sync::Arc::clone(&state.performance);
+    let device = state.face_device();
+    let learning = learn::active(state.learn);
     for (knob, cell) in Knob::ALL.iter().zip(l.knobs.cells.iter()) {
         let knob = *knob;
         let slot = knob.index();
@@ -34,7 +36,8 @@ pub(super) fn draw(
         let before = state.knobs[slot];
         // While choosing a knob to teach, the knobs stand back: a click picks the knob instead of turning it, and
         // the turn goes into a scratch value so a stray drag cannot move the patch either.
-        let choosing = state.learn == learn::Step::Choosing;
+        let choosing = learning;
+        let learn_target = knob.learn_target(device);
         let mut scratch = before;
         // The caption is read before the knob borrows its value: the switch names the wave it is on.
         let label = knob.label(shared);
@@ -51,30 +54,31 @@ pub(super) fn draw(
             diameter,
             p,
         );
-        tips::hover_value(
+        learn::hover_value(
             &response,
-            state.help(),
+            state,
             tips::Control::for_knob(knob),
+            learn_target,
             || knob.value_text(knob.read(shared)),
         );
         // A switch wears its detents, so the faces it may snap to are visible before the hand lets go.
         if knob.kind() == Kind::Switch && !choosing {
             waveform_detents(cell_ui.painter(), *cell, state.knobs[slot], s, p);
         }
-        if learn::highlight(state.learn, knob.learn_target()) {
+        if let Some(outline) = learn::outline(state.learn, &state.performance, learn_target) {
             // Choosing asks "which one?" of every knob; once one is picked only it keeps the border, because the turn of
             // the controller is about to bind to it.
-            panel::learn_highlight(ui.painter(), *cell, s, p);
+            panel::learn_highlight(ui.painter(), *cell, s, p, outline);
         }
         if choosing {
-            let hit = ui.interact(
+            super::controls::learn_pick(
+                ui,
+                state,
+                &performance,
+                &format!("learn-knob-{slot}"),
                 *cell,
-                ui.scope_id().with(("learn-knob", slot)),
-                egui::Sense::click(),
+                learn_target,
             );
-            if hit.clicked() {
-                state.learn = learn::choose(knob.learn_target(), &performance);
-            }
             continue;
         }
         // Publish straight away: the audio thread's next block picks it up, so the move is heard now.

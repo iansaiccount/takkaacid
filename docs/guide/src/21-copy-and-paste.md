@@ -4,6 +4,9 @@
 
 ![The status line saying "pasted A1 into A2"](img/clipboard-notice.png)
 
+The **`PASTE`** key in the switch row uses the same paste path: it is lit and clickable only while the clipboard holds a
+pattern this build can paste, and greyed out and unclickable when the clipboard is empty or holds something else.
+
 ## What a copy takes
 
 The whole bar as it is on screen — its steps, its notes, step lengths, grid and all — and the name of the slot they came from,

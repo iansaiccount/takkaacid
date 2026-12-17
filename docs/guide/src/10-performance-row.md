@@ -38,7 +38,8 @@ Two knobs and a key:
   steps sound.
 - **The right knob** prints the **scale** it is on, from `CHROM` to `MAJ PEN`, and snaps to one of six faces like the wave
   switch does: chromatic, major, minor, dorian, minor pentatonic, major pentatonic.
-- **`RANDOM`** fills the pattern with a fresh line drawn from those two settings.
+- **`RANDOM`** fills the pattern with a fresh line drawn from those two settings. From the keyboard, **`Shift+R`** rerolls it
+  with the same density and scale and disarms a pending `CLEAR`.
 
 What it keeps is the point: a reroll throws away the gates and the notes and **keeps each step's accent, slide and
 velocity**, so the phrasing you put in survives while the tune changes underneath it. It also guarantees at least one step
@@ -55,11 +56,14 @@ Every roll is a brand-new line, so there is no undo. Save first if what you have
 ## The row while the line runs
 
 All three groups work with the transport running, and that is how they are meant to be used: octave the second bar, roll
-a new line for the break, nudge the shuffle until the steps sit where you want them.
+a new line for the break, nudge the shuffle until the steps sit where you want them. Holding `shift` underlines the
+shortcut letter on every button that has one — `CLEAR` (`Shift+C`), `RANDOM` (`Shift+R`) and the transport row's keys
+([`15-keyboard`](15-keyboard.md)).
 ## `CLEAR`
 
 The row's only destructive key, and it asks twice: the first click arms it and the key itself says `CLEAR?`, the second
-empties the bar's steps — and on a PolySampler its notes with them. An arm goes stale after a couple of seconds, and anything
+empties the bar's steps — and on a PolySampler its notes with them. **`Shift+C`** is the same arm-then-clear key from the
+keyboard: the first press prints `CLEAR?` and the second empties the bar. An arm goes stale after a couple of seconds, and anything
 that changes the pattern — a step, an
 octave move, a `RANDOM`, a pattern switch — disarms it, so the second click always means the empty you were just asked about.
 [`08-writing-steps`](08-writing-steps.md) covers it beside the step keys, which is where it began.

@@ -28,6 +28,8 @@ pub enum Action {
     ApplyTemplate(String),
     /// Clear the map back to a custom, unbound state.
     Clear,
+    /// Open the full mapping browser card.
+    OpenMappings,
 }
 
 /// One row of the section, in order. Used by painting and by the live geometry tests.
@@ -37,11 +39,12 @@ pub enum Row {
     Target(PerformanceTarget),
     Template(&'static str),
     Clear,
+    Mappings,
 }
 
 /// Every row the open section scrolls through.
 pub fn rows() -> Vec<Row> {
-    let mut rows = vec![Row::NoteFocus];
+    let mut rows = vec![Row::NoteFocus, Row::Mappings];
     // The template chooser comes first: a player opening PERFORMANCE is looking for a controller, and the action rows
     // (which are long) scroll below it.
     rows.extend(templates::templates().iter().map(|t| Row::Template(t.name)));
@@ -64,11 +67,23 @@ pub fn row_rect(area: Rect, scale: f32, index: usize) -> Rect {
 
 /// The status line beside the fold: the active template name or `CUSTOM`.
 pub fn map_line(state: &PerformanceState) -> String {
-    let map = state.map();
-    match map.template.as_deref() {
-        Some(name) => format!("MAP: {name}"),
-        None => "MAP: CUSTOM".to_string(),
+    let set = state.layers();
+    let mut names: Vec<&str> = set
+        .layers
+        .iter()
+        .filter_map(|layer| layer.template.as_deref())
+        .collect();
+    let has_custom = set
+        .layers
+        .iter()
+        .any(|layer| layer.template.is_none() && !layer.bindings.is_empty());
+    if names.is_empty() {
+        return "MAP: CUSTOM".to_string();
     }
+    if has_custom {
+        names.push("CUSTOM");
+    }
+    format!("MAP: {}", names.join(" + "))
 }
 
 /// The focus readback: `DEVICE <name> / EFFECT <label>`.
@@ -133,7 +148,7 @@ pub fn paint(
                         )
                     }
                     Row::Template(name) => {
-                        let active = map.template.as_deref() == Some(*name);
+                        let active = state.template_active(name);
                         (
                             format!("[{}] {name}", if active { "x" } else { " " }),
                             active,
@@ -141,6 +156,7 @@ pub fn paint(
                         )
                     }
                     Row::Clear => ("CLEAR".to_string(), false, Action::Clear),
+                    Row::Mappings => ("MAPPINGS".to_string(), false, Action::OpenMappings),
                 };
                 let response = transport::card_button(
                     ui,
@@ -154,8 +170,19 @@ pub fn paint(
                     Row::Target(_) => tips::Control::PerformanceRow,
                     Row::Template(_) => tips::Control::PerformanceTemplate,
                     Row::Clear => tips::Control::PerformanceClear,
+                    Row::Mappings => tips::Control::PerformanceMappings,
                 };
-                tips::hover(&response, tooltips, tip);
+                let detail = match row {
+                    Row::Target(target) if crate::ui::learn::active(learn_step) && tooltips => {
+                        state.mapped_detail(*target)
+                    }
+                    Row::NoteFocus
+                    | Row::Target(_)
+                    | Row::Template(_)
+                    | Row::Clear
+                    | Row::Mappings => None,
+                };
+                tips::hover_with(&response, tooltips, tip, detail.as_deref());
                 if response.clicked() {
                     action = Some(ask);
                 }

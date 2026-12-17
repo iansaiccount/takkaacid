@@ -55,3 +55,7 @@ progression from the scale and density dials, clicking a pitch name in the roll 
 the MIDI effects can drive it ([`25-the-effects`](25-the-effects.md)). Eight voices sound at once; a ninth steals the quietest voice, oldest on a tie. The
 DX7 operator envelopes own the note lifetime, so a voice rings until its envelopes finish instead of being cut by a
 second sampler envelope. The rack's two LFOs add performance modulation on top.
+
+The six tone dials, `ALGO` and both LFO rows' five controls are learnable as explicit device targets. `ALGO` is a selector,
+so a CC chooses an algorithm and a Note cycles to the next one; the LFO controls follow the sampler's dial/selector rules
+([`14-midi`](14-midi.md)).

@@ -111,6 +111,10 @@ fn copying_notices_the_slot_and_returns_the_text() {
         "and what it hands back is the pattern the engine is playing, labelled with the slot on the panel"
     );
     assert!(!panel.dirty, "copying changes nothing to save");
+    assert!(
+        panel.clipboard_has_pattern,
+        "a copy puts a pastable pattern on the clipboard"
+    );
 }
 
 #[test]
@@ -233,6 +237,7 @@ fn an_image_on_the_clipboard_says_it_has_no_pattern() {
     );
 
     assert_eq!(notice(&panel), "the clipboard has no pattern");
+    assert!(!panel.clipboard_has_pattern, "an image is not pastable");
     assert_eq!(*shared.pattern(), left(), "and nothing was pasted");
     assert!(!panel.dirty);
 }

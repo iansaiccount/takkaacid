@@ -1,7 +1,9 @@
-//! Keyboard shortcuts: transport, tempo and pattern stepping, plus the way into the help card.
+//! Keyboard shortcuts: transport, tempo and pattern stepping, the face's Shift chords, and the way into the cards.
 //!
 //! Every shortcut is a pure mapping plus a function that changes shared state, so what a key does is testable
-//! without a window.
+//! Every shortcut is a pure mapping plus a function that changes shared state, so what a key does is testable
+//! without a window. The letter-shortcut table also supplies each button's mnemonic underline while its modifier is held,
+//! so the key handler, the Ctrl chords and the face cannot disagree about which letter presses which button.
 
 use std::sync::Arc;
 
@@ -11,6 +13,8 @@ use eframe::egui::Key;
 use crate::state::SharedState;
 
 use super::tape::TapeKey;
+use super::tips::Control;
+
 /// A keyboard shortcut the panel understands.
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub enum Shortcut {
@@ -30,6 +34,26 @@ pub enum Shortcut {
     /// The device card for the device on the panel: its name, its route and its removal.
     ToggleDeviceCard,
     ToggleHelp,
+    /// CLEAR's arm-then-clear path.
+    Clear,
+    /// RANDOM's reroll.
+    Randomise,
+    /// GRID's pattern-grid cycle.
+    Grid,
+    /// REVERSE's bar-line direction change on the displayed device.
+    Reverse,
+    /// Toggle the sticky MIDI-learn session.
+    Learn,
+    /// Toggle the bank browser.
+    Banks,
+    /// STEP's note-entry mode.
+    Step,
+    /// ROLL's face, on a machine that has one.
+    Roll,
+    /// MIX's console face.
+    Mix,
+    /// Write the session now.
+    Save,
 }
 
 impl Shortcut {
@@ -50,27 +74,175 @@ impl Shortcut {
             | Shortcut::PrevPattern
             | Shortcut::ToggleSettings
             | Shortcut::ToggleDeviceCard
-            | Shortcut::ToggleHelp => None,
+            | Shortcut::ToggleHelp
+            | Shortcut::Clear
+            | Shortcut::Randomise
+            | Shortcut::Grid
+            | Shortcut::Reverse
+            | Shortcut::Learn
+            | Shortcut::Banks
+            | Shortcut::Step
+            | Shortcut::Roll
+            | Shortcut::Mix
+            | Shortcut::Save => None,
         }
     }
 }
-/// Which shortcut a key press means. `shift` is the rack's: it picks the pattern out of `left` / `right` and the tempo out of
-/// `up` / `down`. The plain arrows are the face's — the step, the note, the voice — so they mean nothing to the transport.
-pub fn shortcut_for(key: Key, shift: bool) -> Option<Shortcut> {
-    match (key, shift) {
-        (Key::Space, _) => Some(Shortcut::PlayStop),
+
+/// Which modifier a face button's letter shortcut uses.
+#[derive(Copy, Clone, PartialEq, Eq, Debug)]
+pub enum ShortcutModifier {
+    Shift,
+    Ctrl,
+}
+
+impl ShortcutModifier {
+    /// Whether this modifier alone is held: holding both modifiers matches neither chord.
+    fn held(self, shift: bool, ctrl: bool) -> bool {
+        match self {
+            ShortcutModifier::Shift => shift && !ctrl,
+            ShortcutModifier::Ctrl => ctrl && !shift,
+        }
+    }
+}
+
+/// One face-button letter shortcut: the key handler and the held-modifier reveal both read this one table.
+///
+/// `shortcut` is `None` for chords `egui-winit` turns into clipboard events (`Ctrl+C`/`Ctrl+V`) rather than panel keys;
+/// those entries still give their button a letter to reveal while Ctrl is held.
+#[derive(Copy, Clone, PartialEq, Eq, Debug)]
+pub struct LetterShortcut {
+    pub modifier: ShortcutModifier,
+    pub shortcut: Option<Shortcut>,
+    pub control: Control,
+    pub key: Key,
+    pub letter: char,
+}
+
+/// Every face-button letter chord: the Shift shortcuts in the order the plan lists them, then the Ctrl shortcuts.
+/// Every Shift letter is disjoint from the keyboard's note keys (`A W S E D F T G Y H U J K`) and octave keys (`Z`/`X`).
+pub const LETTER_SHORTCUTS: [LetterShortcut; 12] = [
+    LetterShortcut {
+        modifier: ShortcutModifier::Shift,
+        shortcut: Some(Shortcut::Clear),
+        control: Control::Clear,
+        key: Key::C,
+        letter: 'C',
+    },
+    LetterShortcut {
+        modifier: ShortcutModifier::Shift,
+        shortcut: Some(Shortcut::Randomise),
+        control: Control::Randomise,
+        key: Key::R,
+        letter: 'R',
+    },
+    LetterShortcut {
+        modifier: ShortcutModifier::Shift,
+        shortcut: Some(Shortcut::Grid),
+        control: Control::Grid,
+        key: Key::I,
+        letter: 'I',
+    },
+    LetterShortcut {
+        modifier: ShortcutModifier::Shift,
+        shortcut: Some(Shortcut::Reverse),
+        control: Control::Reverse,
+        key: Key::V,
+        letter: 'V',
+    },
+    LetterShortcut {
+        modifier: ShortcutModifier::Shift,
+        shortcut: Some(Shortcut::Learn),
+        control: Control::Learn,
+        key: Key::L,
+        letter: 'L',
+    },
+    LetterShortcut {
+        modifier: ShortcutModifier::Shift,
+        shortcut: Some(Shortcut::Banks),
+        control: Control::Banks,
+        key: Key::B,
+        letter: 'B',
+    },
+    LetterShortcut {
+        modifier: ShortcutModifier::Shift,
+        shortcut: Some(Shortcut::Step),
+        control: Control::Step,
+        key: Key::P,
+        letter: 'P',
+    },
+    LetterShortcut {
+        modifier: ShortcutModifier::Shift,
+        shortcut: Some(Shortcut::Roll),
+        control: Control::Roll,
+        key: Key::O,
+        letter: 'O',
+    },
+    LetterShortcut {
+        modifier: ShortcutModifier::Shift,
+        shortcut: Some(Shortcut::Mix),
+        control: Control::Mix,
+        key: Key::M,
+        letter: 'M',
+    },
+    LetterShortcut {
+        modifier: ShortcutModifier::Ctrl,
+        shortcut: None,
+        control: Control::Copy,
+        key: Key::C,
+        letter: 'C',
+    },
+    LetterShortcut {
+        modifier: ShortcutModifier::Ctrl,
+        shortcut: None,
+        control: Control::Paste,
+        key: Key::V,
+        letter: 'V',
+    },
+    LetterShortcut {
+        modifier: ShortcutModifier::Ctrl,
+        shortcut: Some(Shortcut::Save),
+        control: Control::Save,
+        key: Key::S,
+        letter: 'S',
+    },
+];
+
+/// The letter a face button underlines while its shortcut modifier is held: Shift for the Shift chords, Ctrl for
+/// `Ctrl+C`/`Ctrl+V`/`Ctrl+S`. Holding both modifiers reveals neither, matching the chords that fire.
+pub fn mnemonic(control: Control, shift: bool, ctrl: bool) -> Option<char> {
+    LETTER_SHORTCUTS
+        .iter()
+        .find(|entry| entry.control == control && entry.modifier.held(shift, ctrl))
+        .map(|entry| entry.letter)
+}
+
+/// Which shortcut a key press means. The letter table carries the Shift chords and `Ctrl+S`; `Ctrl+C`/`Ctrl+V` are
+/// clipboard events (`egui-winit` turns them into events, not panel keys). `Ctrl+digit` device keys are handled beside this.
+/// The plain arrows are the face's — the step, the note, the voice — so they mean nothing to the transport.
+pub fn shortcut_for(key: Key, shift: bool, ctrl: bool) -> Option<Shortcut> {
+    for entry in &LETTER_SHORTCUTS {
+        if entry.key == key
+            && entry.modifier.held(shift, ctrl)
+            && let Some(shortcut) = entry.shortcut
+        {
+            return Some(shortcut);
+        }
+    }
+    match (key, shift, ctrl) {
+        (Key::Space, _, _) => Some(Shortcut::PlayStop),
         // The deck's three unwired keys still answer, because a key that does nothing reads as broken.
-        (Key::Comma, false) => Some(Shortcut::SeekBack),
-        (Key::Period, false) => Some(Shortcut::SeekForward),
-        (Key::R, false) => Some(Shortcut::Record),
-        (Key::ArrowUp, true) => Some(Shortcut::TempoUp),
-        (Key::ArrowDown, true) => Some(Shortcut::TempoDown),
-        (Key::ArrowRight, true) => Some(Shortcut::NextPattern),
-        (Key::ArrowLeft, true) => Some(Shortcut::PrevPattern),
-        (Key::F1, _) => Some(Shortcut::ToggleHelp),
-        (Key::F2, _) => Some(Shortcut::ToggleSettings),
-        (Key::F3, _) => Some(Shortcut::ToggleDeviceCard),
-        (Key::Questionmark, true) => Some(Shortcut::ToggleHelp),
+        (Key::Comma, false, false) => Some(Shortcut::SeekBack),
+        (Key::Period, false, false) => Some(Shortcut::SeekForward),
+        (Key::R, false, false) => Some(Shortcut::Record),
+        (Key::ArrowUp, true, false) => Some(Shortcut::TempoUp),
+        (Key::ArrowDown, true, false) => Some(Shortcut::TempoDown),
+        (Key::ArrowRight, true, false) => Some(Shortcut::NextPattern),
+        (Key::ArrowLeft, true, false) => Some(Shortcut::PrevPattern),
+        (Key::F1, _, _) => Some(Shortcut::ToggleHelp),
+        (Key::F2, _, _) => Some(Shortcut::ToggleSettings),
+        (Key::F3, _, _) => Some(Shortcut::ToggleDeviceCard),
+        (Key::Questionmark, true, false) => Some(Shortcut::ToggleHelp),
         _ => None,
     }
 }
@@ -99,7 +271,7 @@ pub fn select_pattern(state: &SharedState, bank: &mut PatternBank, index: usize)
 
 pub fn apply(shortcut: Shortcut, state: &SharedState, bank: &mut PatternBank) -> bool {
     match shortcut {
-        // The transport belongs to the rack, so these three are requests the panel records and `main` drains; nothing here
+        // The transport belongs to the rack, so these are requests the panel records and `main` drains; nothing here
         // may write one device's atomic, or the next fan-out would undo it.
         Shortcut::PlayStop
         | Shortcut::SeekBack
@@ -119,8 +291,20 @@ pub fn apply(shortcut: Shortcut, state: &SharedState, bank: &mut PatternBank) ->
             );
             true
         }
-        // Both cards are panel state, so `handle` toggles them; nothing here touches the shared state.
-        Shortcut::ToggleHelp | Shortcut::ToggleSettings | Shortcut::ToggleDeviceCard => false,
+        // Panel-owned shortcuts are applied in `dispatch`; nothing here touches shared state.
+        Shortcut::ToggleHelp
+        | Shortcut::ToggleSettings
+        | Shortcut::ToggleDeviceCard
+        | Shortcut::Clear
+        | Shortcut::Randomise
+        | Shortcut::Grid
+        | Shortcut::Reverse
+        | Shortcut::Learn
+        | Shortcut::Banks
+        | Shortcut::Step
+        | Shortcut::Roll
+        | Shortcut::Mix
+        | Shortcut::Save => false,
     }
 }
 
@@ -138,7 +322,10 @@ mod tests {
         let mut bank = PatternBank::factory();
         let before = s.tempo_bpm.get();
 
-        assert_eq!(shortcut_for(Key::Space, false), Some(Shortcut::PlayStop));
+        assert_eq!(
+            shortcut_for(Key::Space, false, false),
+            Some(Shortcut::PlayStop)
+        );
         assert!(!apply(Shortcut::PlayStop, &s, &mut bank));
         assert!(!s.is_playing(), "apply must not start the transport");
         assert!(!apply(Shortcut::TempoUp, &s, &mut bank));
@@ -202,35 +389,41 @@ mod tests {
 
     #[test]
     fn help_is_reachable_by_f1_and_by_question_mark() {
-        assert_eq!(shortcut_for(Key::F1, false), Some(Shortcut::ToggleHelp));
         assert_eq!(
-            shortcut_for(Key::Questionmark, true),
+            shortcut_for(Key::F1, false, false),
             Some(Shortcut::ToggleHelp)
         );
-        assert_eq!(shortcut_for(Key::B, false), None);
+        assert_eq!(
+            shortcut_for(Key::Questionmark, true, false),
+            Some(Shortcut::ToggleHelp)
+        );
+        assert_eq!(shortcut_for(Key::B, false, false), None);
     }
 
     #[test]
     fn the_arrows_split_at_the_modifier() {
         // `shift` is the rack's: the pattern on `left` / `right` and the tempo on `up` / `down`. The plain arrows belong to the
         // face — the step, the note, the voice — so the transport never sees them.
-        assert_eq!(shortcut_for(Key::ArrowUp, true), Some(Shortcut::TempoUp));
         assert_eq!(
-            shortcut_for(Key::ArrowDown, true),
+            shortcut_for(Key::ArrowUp, true, false),
+            Some(Shortcut::TempoUp)
+        );
+        assert_eq!(
+            shortcut_for(Key::ArrowDown, true, false),
             Some(Shortcut::TempoDown)
         );
-        assert_eq!(shortcut_for(Key::ArrowUp, false), None);
-        assert_eq!(shortcut_for(Key::ArrowDown, false), None);
+        assert_eq!(shortcut_for(Key::ArrowUp, false, false), None);
+        assert_eq!(shortcut_for(Key::ArrowDown, false, false), None);
         assert_eq!(
-            shortcut_for(Key::ArrowRight, true),
+            shortcut_for(Key::ArrowRight, true, false),
             Some(Shortcut::NextPattern)
         );
         assert_eq!(
-            shortcut_for(Key::ArrowLeft, true),
+            shortcut_for(Key::ArrowLeft, true, false),
             Some(Shortcut::PrevPattern)
         );
-        assert_eq!(shortcut_for(Key::ArrowRight, false), None);
-        assert_eq!(shortcut_for(Key::ArrowLeft, false), None);
+        assert_eq!(shortcut_for(Key::ArrowRight, false, false), None);
+        assert_eq!(shortcut_for(Key::ArrowLeft, false, false), None);
     }
 
     #[test]
@@ -242,5 +435,154 @@ mod tests {
         assert_eq!(Shortcut::Record.tape_key(), Some(TapeKey::Record));
         assert_eq!(Shortcut::PlayStop.tape_key(), None);
         assert_eq!(Shortcut::ToggleHelp.tape_key(), None);
+    }
+
+    #[test]
+    fn the_shift_letters_are_disjoint_from_the_note_and_octave_keys() {
+        let notes = [
+            Key::A,
+            Key::W,
+            Key::S,
+            Key::E,
+            Key::D,
+            Key::F,
+            Key::T,
+            Key::G,
+            Key::Y,
+            Key::H,
+            Key::U,
+            Key::J,
+            Key::K,
+        ];
+        let mut keys = Vec::new();
+        let mut letters = Vec::new();
+        let mut shortcuts = Vec::new();
+        for entry in LETTER_SHORTCUTS
+            .iter()
+            .filter(|entry| matches!(entry.modifier, ShortcutModifier::Shift))
+        {
+            let Some(shortcut) = entry.shortcut else {
+                panic!("every Shift chord fires a panel shortcut");
+            };
+            assert!(
+                !notes.contains(&entry.key),
+                "{:?} is a musical note key",
+                entry.key
+            );
+            assert!(
+                !matches!(entry.key, Key::Z | Key::X),
+                "{:?} is an octave key",
+                entry.key
+            );
+            assert!(!keys.contains(&entry.key), "two shortcuts share a key");
+            assert!(
+                !letters.contains(&entry.letter),
+                "two shortcuts share a letter"
+            );
+            assert!(
+                !shortcuts.contains(&shortcut),
+                "one shortcut has two Shift chords"
+            );
+            keys.push(entry.key);
+            letters.push(entry.letter);
+            shortcuts.push(shortcut);
+            assert_eq!(shortcut_for(entry.key, true, false), Some(shortcut));
+            assert_eq!(mnemonic(entry.control, true, false), Some(entry.letter));
+            assert!(
+                entry.control.tip().title.contains(entry.letter),
+                "{:?} is not in the label {:?}",
+                entry.letter,
+                entry.control.tip().title
+            );
+            if entry.key == Key::R {
+                assert_eq!(
+                    shortcut_for(entry.key, false, false),
+                    Some(Shortcut::Record),
+                    "plain R is the deck's RECORD key"
+                );
+            } else {
+                assert_eq!(
+                    shortcut_for(entry.key, false, false),
+                    None,
+                    "plain {:?} must stay unclaimed",
+                    entry.key
+                );
+            }
+        }
+        for key in notes {
+            assert_eq!(
+                shortcut_for(key, true, false),
+                None,
+                "{key:?} is a note key, not a shortcut"
+            );
+        }
+        for key in [Key::Z, Key::X] {
+            assert_eq!(
+                shortcut_for(key, true, false),
+                None,
+                "{key:?} is an octave key, not a shortcut"
+            );
+        }
+        assert_eq!(
+            mnemonic(Control::Save, true, false),
+            None,
+            "SAVE has no Shift letter"
+        );
+    }
+
+    #[test]
+    fn the_ctrl_letters_reveal_only_under_ctrl_and_drive_their_shortcuts() {
+        let ctrl: Vec<_> = LETTER_SHORTCUTS
+            .iter()
+            .filter(|entry| matches!(entry.modifier, ShortcutModifier::Ctrl))
+            .collect();
+        assert_eq!(ctrl.len(), 3, "COPY, PASTE and SAVE carry Ctrl letters");
+        let mut keys = Vec::new();
+        let mut letters = Vec::new();
+        let mut shortcuts = Vec::new();
+        for entry in ctrl {
+            assert!(!keys.contains(&entry.key), "two Ctrl chords share a key");
+            assert!(
+                !letters.contains(&entry.letter),
+                "two Ctrl chords share a letter"
+            );
+            keys.push(entry.key);
+            letters.push(entry.letter);
+            if let Some(shortcut) = entry.shortcut {
+                assert!(
+                    !shortcuts.contains(&shortcut),
+                    "one shortcut has two Ctrl chords"
+                );
+                shortcuts.push(shortcut);
+            }
+            assert_eq!(mnemonic(entry.control, false, true), Some(entry.letter));
+            assert_eq!(
+                mnemonic(entry.control, true, false),
+                None,
+                "{:?} has no Shift letter",
+                entry.control
+            );
+            assert_eq!(
+                mnemonic(entry.control, true, true),
+                None,
+                "{:?} has no chord with both modifiers",
+                entry.control
+            );
+            assert_eq!(shortcut_for(entry.key, false, true), entry.shortcut);
+            assert_eq!(shortcut_for(entry.key, true, true), None);
+        }
+        assert_eq!(shortcut_for(Key::S, false, true), Some(Shortcut::Save));
+        assert_eq!(shortcut_for(Key::S, false, false), None);
+        assert_eq!(shortcut_for(Key::S, true, false), None);
+        assert_eq!(
+            shortcut_for(Key::C, false, true),
+            None,
+            "Ctrl+C is a clipboard event, not a panel key"
+        );
+        assert_eq!(
+            shortcut_for(Key::V, false, true),
+            None,
+            "Ctrl+V is a clipboard event, not a panel key"
+        );
     }
 }

@@ -1,15 +1,16 @@
 //! Small controls two panel rows both draw: a teachable target, and a key that lights.
 
+use std::borrow::Cow;
+
 use eframe::egui;
 
 use crate::midi::performance::{PerformanceState, PerformanceTarget};
 
-use super::{PanelState, learn, theme, tips, transport};
+use super::{PanelState, learn, shortcuts, theme, tips, transport};
 
-/// A click on a control that can be taught, while a learn is choosing.
-///
-/// Guarded on `Choosing` rather than on the click alone: outside a learn these are the player's controls, and a stray
-/// click on the tempo readout must not start a binding that then swallows the next controller they touch.
+/// A click on a control that can be taught, while the learn session is active (choosing or listening): clicking another
+/// learnable control switches the pending target. Guarded on the session rather than on the click alone: outside a learn
+/// these are the player's controls, and a stray click must not start a binding that then swallows the next controller.
 pub(super) fn learn_pick(
     ui: &mut egui::Ui,
     state: &mut PanelState,
@@ -18,17 +19,17 @@ pub(super) fn learn_pick(
     rect: egui::Rect,
     control: PerformanceTarget,
 ) {
-    if state.learn != learn::Step::Choosing {
+    if !learn::active(state.learn) {
         return;
     }
     let hit = ui.interact(rect, ui.scope_id().with(id), egui::Sense::click());
     if hit.clicked() {
-        state.learn = learn::choose(control, performance);
+        learn::pick(state, performance, control);
     }
 }
 /// A panel key, as a row describes it: what it says, whether it is lit, and the help that follows it.
 ///
-/// A value because the caller that draws a key already knows these five things together, and passing them one at a time made
+/// A value because the caller that draws a key already knows these six things together, and passing them one at a time made
 /// this helper's signature longer than the row it serves.
 pub(super) struct Key<'a> {
     pub id: &'a str,
@@ -36,6 +37,8 @@ pub(super) struct Key<'a> {
     pub label: &'a str,
     pub lit: bool,
     pub control: tips::Control,
+    /// The performance target this key teaches, when it is learnable; `None` keeps the ordinary hover help.
+    pub target: Option<PerformanceTarget>,
 }
 
 /// A panel button with its hover help attached: draw it, explain it, and say whether it was clicked.
@@ -48,8 +51,28 @@ pub(super) fn switch_key(
     key: Key<'_>,
     p: &theme::Palette,
 ) -> bool {
-    let response = transport::transport_button(ui, key.id, key.rect, key.label, key.lit, p, None);
+    let (shift, ctrl) = ui.input(|input| (input.modifiers.shift, input.modifiers.ctrl));
+    let revealed = shortcuts::mnemonic(key.control, shift, ctrl);
+    let label = match revealed {
+        Some(letter) if !key.label.contains(letter) => {
+            Cow::Owned(format!("{} {}", key.label, letter))
+        }
+        _ => Cow::Borrowed(key.label),
+    };
+    let mnemonic = revealed.filter(|letter| label.as_ref().contains(*letter));
+    let response = transport::transport_button_revealed(
+        ui,
+        key.id,
+        key.rect,
+        label.as_ref(),
+        key.lit,
+        p,
+        mnemonic,
+    );
     let clicked = response.clicked();
-    tips::hover(&response, state.help(), key.control);
+    match key.target {
+        Some(target) => learn::hover(&response, state, key.control, target),
+        None => tips::hover(&response, state.help(), key.control),
+    }
     clicked
 }

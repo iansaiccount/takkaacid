@@ -7,7 +7,7 @@
 use egui::{Painter, Pos2, Rect};
 
 use super::layout::PanelLayout;
-use super::theme;
+use super::{learn, theme};
 
 /// The four corner screws, inset `MARGIN` from each corner, clockwise from top-left.
 ///
@@ -105,15 +105,26 @@ pub fn song_label_rect(top: Rect, scale: f32) -> Rect {
     )
 }
 
-/// Outline a control that a learn can pick, while a learn is choosing.
+/// Outline a control that a learn can pick, while a learn is choosing or listening.
 ///
-/// Drawn just outside the control's own rect so it never covers the face it is pointing at, in a colour no other light on
-/// the panel uses: the player is being asked "which one?", and the answer has to be visible at a glance.
-pub fn learn_highlight(painter: &Painter, rect: Rect, scale: f32, p: &theme::Palette) {
+/// Drawn just outside the control's own rect so it never covers the face it is pointing at. The pick cue is for an
+/// unmapped control and the mapped cue is for one that already has a binding, so the player can see which controls are
+/// already spoken for at a glance.
+pub fn learn_highlight(
+    painter: &Painter,
+    rect: Rect,
+    scale: f32,
+    p: &theme::Palette,
+    outline: learn::Outline,
+) {
+    let colour = match outline {
+        learn::Outline::Pick => p.learn_target,
+        learn::Outline::Mapped => p.learn_mapped,
+    };
     painter.rect_stroke(
         learn_highlight_bounds(rect, scale),
         6.0 * scale,
-        egui::Stroke::new(2.0 * scale, p.learn_target),
+        egui::Stroke::new(2.0 * scale, colour),
         egui::StrokeKind::Outside,
     );
 }

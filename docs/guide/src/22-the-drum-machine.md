@@ -129,18 +129,25 @@ A drum bank is patterns, not a song. The grooves last the session — a save wri
 ([`18-a-rack-of-devices`](18-a-rack-of-devices.md)) — and the session's tempo stays where the player left it, because the
 tempo is the whole rack's.
 
+## Learning a drum control
+
+`LEARN` teaches the selected voice's seven dials (`DRUM ATTACK` … `DRUM TUNE`), the three filter sides (`DRUM FILTER`),
+`HIT`, the voice selector (`DRUM VOICE`) and the voice mute (`DRUM VOICE MUTE`). All of them follow the machine's selected
+voice, and that selection is published per drum machine: a channel-routed controller can select and drive an unselected
+machine's own voice without changing the face. On the grid's voice labels a normal click selects the voice and `shift`-click
+toggles its mute; while `LEARN` is choosing, a label click picks `DRUM VOICE` and a `shift`-click picks `DRUM VOICE MUTE`
+instead. Grid cells and step selection stay pattern edits and are not taught. A factory kit still copies itself under a
+free name when a learned or clicked dial or filter moves ([`19-a-devices-card`](19-a-devices-card.md#the-kit)).
+
 ## What is not here
 
 - **No notes.** A drum machine takes no notes at all this round: no letter plays a note on it
   ([`15-keyboard`](15-keyboard.md)) — `h` strikes a voice, and nothing writes a pitch — a MIDI note on its channel is silent
   ([`14-midi`](14-midi.md)), and `STEP` lights and toggles while writing nothing. `up`/`down` move between its
   voices and `left`/`right` between its steps; `enter` writes that voice into that step and `shift+enter` accents it, and no
-  letter writes a note. MIDI pads and per-voice controllers are a later round.
+  letter writes a note. A controller teaches the selected voice's controls below; MIDI pads and fixed-voice targets are a
+  later round.
 - **No step row, no performance row.** The grid's columns are the steps, and `OCT`, `CLEAR`, `RANDOM`, the density and the
   scale are the 303's. `BANK`, `PATTERN`, `COPY`, `PASTE`, `SAVE`, `BANKS` and `STEP` keep their places on the switches row.
 - **No layering.** A second strike on the same voice retriggers it rather than stacking a second copy; beyond that, a hat's
   choke group — the closed hat cuts the open one — is how the pair sounds like one hi-hat.
-- **`LEARN` has nothing to teach on the drum's own controls.** A drum voice takes no controller this round, so on a drum face
-  `LEARN` can bind the shared controls — `VOLUME`, the tempo and pattern readouts, and the device's `SHUFFLE` — and nothing on
-  the voice's dials, the filter key or `HIT`. Those stand still while it is choosing a control, rather than turning the voice
-  under a hand that meant to teach it.
