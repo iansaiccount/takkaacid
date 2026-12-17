@@ -25,6 +25,7 @@ pub fn clear(state: &mut PanelState, shared: &SharedState, now: Instant) {
             let empty = Arc::new(Pattern::empty_in(shared.pattern().grid));
             shared.set_pattern(Arc::clone(&empty));
             state.pattern = empty;
+            super::roll::cancel_step_entry(state);
             state.dirty = true;
         }
     }
@@ -44,6 +45,7 @@ pub fn randomise(state: &mut PanelState, shared: &SharedState) {
     };
     state.pattern = Arc::new(rolled);
     shared.set_pattern(Arc::clone(&state.pattern));
+    super::roll::cancel_step_entry(state);
     state.dirty = true;
     // A roll changes the pattern, so an armed CLEAR is stale: the second click would empty the line that just landed
     // rather than the one the player armed it against.

@@ -194,7 +194,15 @@ existing length-1 behaviour and use the same chord writer with a one-note slice 
     `roll_selected`/`last_pitch`/`last_octave`/dirty/CLEAR. Pure tests cover merging/shaping/bar-end clamping, one
     publish/undo, capacity notice and pending capture/release; `place_step_note` delegates to the chord writer until
     Task 4 removes the old callers. `cargo test -p acid-app --lib ui::roll::tests` passes.
-- [ ] Task 3: frame flow, commit-once walk and cancellation.
+- [x] Task 3: frame flow, commit-once walk and cancellation.
+  - `draw_panel` drains MIDI note events in order: PolySampler/Fm roll step editing feeds `step_press`/`step_release` and
+    commits after both keyboard and MIDI input, walking once; Acid/Sampler keep placing on note-on and ignoring release;
+    Drums drain. `play_computer_keys` feeds `StepSource::Key` presses/releases into the same pending chord, follows the
+    focus flag, and leaves mono 303/sampler release walks unchanged. `end_roll_session` cancels pending entries on roll
+    close, device/pattern/session replacement, `actions::clear` and `actions::randomise` cancel them, and a pure grid
+    change survives to commit where `place_step_chord` clamps or cancels an out-of-bar captured column. Added live tests
+    for MIDI and computer chords waiting for the last release, shift-only no-walk, release-order independence and
+    card/roll/device cancellation; updated the step-entry and FM tests to commit on release. Targeted live suites pass.
 - [ ] Task 4: `LEN` selector and roll header.
 - [ ] Task 5: guide, README and screenshot.
 - [ ] Task 6: gates green.
