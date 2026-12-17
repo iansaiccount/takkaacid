@@ -110,7 +110,7 @@ mod tests {
     fn the_whole_knob_row_can_be_taught_from_the_catalogue() {
         for knob in Knob::ALL {
             assert!(matches!(
-                knob.learn_target(),
+                knob.learn_target(DeviceScope::Focused),
                 PerformanceTarget::Knob {
                     device: DeviceScope::Focused,
                     knob: target
@@ -118,7 +118,7 @@ mod tests {
             ));
         }
         assert_eq!(
-            Knob::Waveform.learn_target(),
+            Knob::Waveform.learn_target(DeviceScope::Focused),
             PerformanceTarget::Knob {
                 device: DeviceScope::Focused,
                 knob: Knob::Waveform

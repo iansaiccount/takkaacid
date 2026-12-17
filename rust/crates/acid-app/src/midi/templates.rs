@@ -124,6 +124,37 @@ const fn focused_global_send(slot: u8) -> PerformanceTarget {
     }
 }
 
+const fn focused_fx_knob(index: u8) -> PerformanceTarget {
+    PerformanceTarget::EffectKnob {
+        scope: crate::midi::performance::EffectScope::Focused,
+        index,
+    }
+}
+
+const fn focused_fx_on() -> PerformanceTarget {
+    PerformanceTarget::EffectOn {
+        scope: crate::midi::performance::EffectScope::Focused,
+    }
+}
+
+const fn focused_pattern_next() -> PerformanceTarget {
+    PerformanceTarget::PatternNext {
+        device: DeviceScope::Focused,
+    }
+}
+
+const fn focused_pattern_prev() -> PerformanceTarget {
+    PerformanceTarget::PatternPrev {
+        device: DeviceScope::Focused,
+    }
+}
+
+const fn focused_pattern_slot(slot: usize) -> PerformanceTarget {
+    PerformanceTarget::PatternSlot {
+        device: DeviceScope::Focused,
+        slot,
+    }
+}
 // 1. E-MU Xboard25 — programmable knobs assigned CC 21-36.
 static XBOARD25_BINDINGS: [TemplateBinding; 16] = [
     direct("KNOB 1", cc(21), focused_knob(Knob::Waveform)),
@@ -137,9 +168,9 @@ static XBOARD25_BINDINGS: [TemplateBinding; 16] = [
     direct("KNOB 9", cc(29), focused_pan()),
     direct("KNOB 10", cc(30), focused_send(0)),
     direct("KNOB 11", cc(31), focused_send(1)),
-    direct("KNOB 12", cc(32), PerformanceTarget::EffectKnob(0)),
-    direct("KNOB 13", cc(33), PerformanceTarget::EffectKnob(1)),
-    direct("KNOB 14", cc(34), PerformanceTarget::EffectKnob(2)),
+    direct("KNOB 12", cc(32), focused_fx_knob(0)),
+    direct("KNOB 13", cc(33), focused_fx_knob(1)),
+    direct("KNOB 14", cc(34), focused_fx_knob(2)),
     direct(
         "KNOB 15",
         cc(35),
@@ -160,9 +191,9 @@ static NANOKONTROL2_BINDINGS: [TemplateBinding; 34] = [
     direct("FADER 6", cc(5), focused_pan()),
     direct("FADER 7", cc(6), focused_send(0)),
     direct("FADER 8", cc(7), focused_send(1)),
-    direct("KNOB 1", cc(16), PerformanceTarget::EffectKnob(0)),
-    direct("KNOB 2", cc(17), PerformanceTarget::EffectKnob(1)),
-    direct("KNOB 3", cc(18), PerformanceTarget::EffectKnob(2)),
+    direct("KNOB 1", cc(16), focused_fx_knob(0)),
+    direct("KNOB 2", cc(17), focused_fx_knob(1)),
+    direct("KNOB 3", cc(18), focused_fx_knob(2)),
     direct("KNOB 4", cc(19), focused_knob(Knob::Cutoff)),
     direct("KNOB 5", cc(20), focused_knob(Knob::Resonance)),
     direct("KNOB 6", cc(21), focused_knob(Knob::EnvMod)),
@@ -184,15 +215,15 @@ static NANOKONTROL2_BINDINGS: [TemplateBinding; 34] = [
     direct("FF", cc(44), PerformanceTarget::Panic),
     direct("PREV TRACK", cc(58), PerformanceTarget::FocusPrev),
     direct("NEXT TRACK", cc(59), PerformanceTarget::FocusNext),
-    direct("PREV MARKER", cc(61), PerformanceTarget::PatternPrev),
-    direct("NEXT MARKER", cc(62), PerformanceTarget::PatternNext),
+    direct("PREV MARKER", cc(61), focused_pattern_prev()),
+    direct("NEXT MARKER", cc(62), focused_pattern_next()),
 ];
 
 // 3. Akai MPK mini — eight knobs CC 70-77 and eight pads notes 36-43.
 static MPK_MINI_BINDINGS: [TemplateBinding; 16] = [
-    direct("KNOB 1", cc(70), PerformanceTarget::EffectKnob(0)),
-    direct("KNOB 2", cc(71), PerformanceTarget::EffectKnob(1)),
-    direct("KNOB 3", cc(72), PerformanceTarget::EffectKnob(2)),
+    direct("KNOB 1", cc(70), focused_fx_knob(0)),
+    direct("KNOB 2", cc(71), focused_fx_knob(1)),
+    direct("KNOB 3", cc(72), focused_fx_knob(2)),
     direct("KNOB 4", cc(73), focused_knob(Knob::Cutoff)),
     direct("KNOB 5", cc(74), focused_knob(Knob::Resonance)),
     direct("KNOB 6", cc(75), focused_knob(Knob::EnvMod)),
@@ -204,7 +235,7 @@ static MPK_MINI_BINDINGS: [TemplateBinding; 16] = [
     direct("PAD 4", note(39), PerformanceTarget::FocusDevice(3)),
     direct("PAD 5", note(40), PerformanceTarget::EffectPrev),
     direct("PAD 6", note(41), PerformanceTarget::EffectNext),
-    direct("PAD 7", note(42), PerformanceTarget::EffectOn),
+    direct("PAD 7", note(42), focused_fx_on()),
     direct("PAD 8", note(43), PerformanceTarget::Panic),
 ];
 
@@ -222,9 +253,9 @@ static APC40_MK1_BINDINGS: [TemplateBinding; 58] = [
     direct("FADER 8", cc_on(7, 7), focused_global_send(1)),
     direct("MASTER FADER", cc(14), PerformanceTarget::MasterVolume),
     // Device knobs.
-    direct("KNOB 1", cc(16), PerformanceTarget::EffectKnob(0)),
-    direct("KNOB 2", cc(17), PerformanceTarget::EffectKnob(1)),
-    direct("KNOB 3", cc(18), PerformanceTarget::EffectKnob(2)),
+    direct("KNOB 1", cc(16), focused_fx_knob(0)),
+    direct("KNOB 2", cc(17), focused_fx_knob(1)),
+    direct("KNOB 3", cc(18), focused_fx_knob(2)),
     direct("KNOB 4", cc(19), focused_knob(Knob::Cutoff)),
     direct("KNOB 5", cc(20), focused_knob(Knob::Resonance)),
     direct("KNOB 6", cc(21), focused_knob(Knob::EnvMod)),
@@ -260,42 +291,42 @@ static APC40_MK1_BINDINGS: [TemplateBinding; 58] = [
     direct(
         "GRID ROW 3 COL 1",
         note_on(0, 0x37),
-        PerformanceTarget::PatternSlot(0),
+        focused_pattern_slot(0),
     ),
     direct(
         "GRID ROW 3 COL 2",
         note_on(1, 0x37),
-        PerformanceTarget::PatternSlot(1),
+        focused_pattern_slot(1),
     ),
     direct(
         "GRID ROW 3 COL 3",
         note_on(2, 0x37),
-        PerformanceTarget::PatternSlot(2),
+        focused_pattern_slot(2),
     ),
     direct(
         "GRID ROW 3 COL 4",
         note_on(3, 0x37),
-        PerformanceTarget::PatternSlot(3),
+        focused_pattern_slot(3),
     ),
     direct(
         "GRID ROW 3 COL 5",
         note_on(4, 0x37),
-        PerformanceTarget::PatternSlot(4),
+        focused_pattern_slot(4),
     ),
     direct(
         "GRID ROW 3 COL 6",
         note_on(5, 0x37),
-        PerformanceTarget::PatternSlot(5),
+        focused_pattern_slot(5),
     ),
     direct(
         "GRID ROW 3 COL 7",
         note_on(6, 0x37),
-        PerformanceTarget::PatternSlot(6),
+        focused_pattern_slot(6),
     ),
     direct(
         "GRID ROW 3 COL 8",
         note_on(7, 0x37),
-        PerformanceTarget::PatternSlot(7),
+        focused_pattern_slot(7),
     ),
     // Row 4 note 0x38 channels 0-3 -> effect transport.
     direct(
@@ -311,7 +342,7 @@ static APC40_MK1_BINDINGS: [TemplateBinding; 58] = [
     direct(
         "GRID ROW 4 COL 3",
         note_on(2, 0x38),
-        PerformanceTarget::EffectOn,
+        focused_fx_on(),
     ),
     direct(
         "GRID ROW 4 COL 4",
@@ -368,9 +399,9 @@ static APC40_MK1_BINDINGS: [TemplateBinding; 58] = [
     // Scene launches notes 0x52-0x56.
     direct("SCENE 1", note(0x52), PerformanceTarget::Pause),
     direct("SCENE 2", note(0x53), PerformanceTarget::Panic),
-    direct("SCENE 3", note(0x54), PerformanceTarget::PatternPrev),
-    direct("SCENE 4", note(0x55), PerformanceTarget::PatternNext),
-    direct("SCENE 5", note(0x56), PerformanceTarget::EffectOn),
+    direct("SCENE 3", note(0x54), focused_pattern_prev()),
+    direct("SCENE 4", note(0x55), focused_pattern_next()),
+    direct("SCENE 5", note(0x56), focused_fx_on()),
     // Transport Play/Stop/Record, Shift.
     direct("PLAY", note(0x5B), PerformanceTarget::Play),
     direct("STOP", note(0x5C), PerformanceTarget::Stop),
@@ -389,9 +420,9 @@ static APC40_MK2_BINDINGS: [TemplateBinding; 58] = [
     direct("FADER 7", cc_on(6, 7), focused_global_send(0)),
     direct("FADER 8", cc_on(7, 7), focused_global_send(1)),
     direct("MASTER FADER", cc(14), PerformanceTarget::MasterVolume),
-    direct("KNOB 1", cc(16), PerformanceTarget::EffectKnob(0)),
-    direct("KNOB 2", cc(17), PerformanceTarget::EffectKnob(1)),
-    direct("KNOB 3", cc(18), PerformanceTarget::EffectKnob(2)),
+    direct("KNOB 1", cc(16), focused_fx_knob(0)),
+    direct("KNOB 2", cc(17), focused_fx_knob(1)),
+    direct("KNOB 3", cc(18), focused_fx_knob(2)),
     direct("KNOB 4", cc(19), focused_knob(Knob::Cutoff)),
     direct("KNOB 5", cc(20), focused_knob(Knob::Resonance)),
     direct("KNOB 6", cc(21), focused_knob(Knob::EnvMod)),
@@ -405,17 +436,17 @@ static APC40_MK2_BINDINGS: [TemplateBinding; 58] = [
     track("PAD 0x09", note(0x09), 1, focused_mute()),
     track("PAD 0x0A", note(0x0A), 2, focused_mute()),
     track("PAD 0x0B", note(0x0B), 3, focused_mute()),
-    direct("PAD 0x10", note(0x10), PerformanceTarget::PatternSlot(0)),
-    direct("PAD 0x11", note(0x11), PerformanceTarget::PatternSlot(1)),
-    direct("PAD 0x12", note(0x12), PerformanceTarget::PatternSlot(2)),
-    direct("PAD 0x13", note(0x13), PerformanceTarget::PatternSlot(3)),
-    direct("PAD 0x14", note(0x14), PerformanceTarget::PatternSlot(4)),
-    direct("PAD 0x15", note(0x15), PerformanceTarget::PatternSlot(5)),
-    direct("PAD 0x16", note(0x16), PerformanceTarget::PatternSlot(6)),
-    direct("PAD 0x17", note(0x17), PerformanceTarget::PatternSlot(7)),
+    direct("PAD 0x10", note(0x10), focused_pattern_slot(0)),
+    direct("PAD 0x11", note(0x11), focused_pattern_slot(1)),
+    direct("PAD 0x12", note(0x12), focused_pattern_slot(2)),
+    direct("PAD 0x13", note(0x13), focused_pattern_slot(3)),
+    direct("PAD 0x14", note(0x14), focused_pattern_slot(4)),
+    direct("PAD 0x15", note(0x15), focused_pattern_slot(5)),
+    direct("PAD 0x16", note(0x16), focused_pattern_slot(6)),
+    direct("PAD 0x17", note(0x17), focused_pattern_slot(7)),
     direct("PAD 0x18", note(0x18), PerformanceTarget::EffectPrev),
     direct("PAD 0x19", note(0x19), PerformanceTarget::EffectNext),
-    direct("PAD 0x1A", note(0x1A), PerformanceTarget::EffectOn),
+    direct("PAD 0x1A", note(0x1A), focused_fx_on()),
     direct("PAD 0x1B", note(0x1B), PerformanceTarget::Panic),
     direct(
         "PAD 0x20",
@@ -463,9 +494,9 @@ static APC40_MK2_BINDINGS: [TemplateBinding; 58] = [
     track("CLIP STOP 4", note_on(3, 0x34), 3, focused_mute()),
     direct("SCENE 1", note(0x52), PerformanceTarget::Pause),
     direct("SCENE 2", note(0x53), PerformanceTarget::Panic),
-    direct("SCENE 3", note(0x54), PerformanceTarget::PatternPrev),
-    direct("SCENE 4", note(0x55), PerformanceTarget::PatternNext),
-    direct("SCENE 5", note(0x56), PerformanceTarget::EffectOn),
+    direct("SCENE 3", note(0x54), focused_pattern_prev()),
+    direct("SCENE 4", note(0x55), focused_pattern_next()),
+    direct("SCENE 5", note(0x56), focused_fx_on()),
     direct("PLAY", note(0x5B), PerformanceTarget::Play),
     direct("STOP", note(0x5C), PerformanceTarget::Stop),
     direct("RECORD", note(0x5D), PerformanceTarget::StepMode),
@@ -529,7 +560,7 @@ static KONTROL_F1_BINDINGS: [TemplateBinding; 28] = [
     ),
     direct("PAD ROW 3 COL 1", note(44), PerformanceTarget::EffectPrev),
     direct("PAD ROW 3 COL 2", note(45), PerformanceTarget::EffectNext),
-    direct("PAD ROW 3 COL 3", note(46), PerformanceTarget::EffectOn),
+    direct("PAD ROW 3 COL 3", note(46), focused_fx_on()),
     direct("PAD ROW 3 COL 4", note(47), PerformanceTarget::StepMode),
     direct("PAD ROW 4 COL 1", note(48), PerformanceTarget::Play),
     direct("PAD ROW 4 COL 2", note(49), PerformanceTarget::Pause),
@@ -554,7 +585,7 @@ static GENERIC_8K8P_BINDINGS: [TemplateBinding; 16] = [
     direct("PAD 4", note(39), PerformanceTarget::FocusDevice(3)),
     direct("PAD 5", note(40), PerformanceTarget::EffectPrev),
     direct("PAD 6", note(41), PerformanceTarget::EffectNext),
-    direct("PAD 7", note(42), PerformanceTarget::EffectOn),
+    direct("PAD 7", note(42), focused_fx_on()),
     direct("PAD 8", note(43), PerformanceTarget::Panic),
 ];
 
@@ -691,9 +722,9 @@ mod tests {
                 focused_pan(),
                 focused_send(0),
                 focused_send(1),
-                PerformanceTarget::EffectKnob(0),
-                PerformanceTarget::EffectKnob(1),
-                PerformanceTarget::EffectKnob(2),
+                focused_fx_knob(0),
+                focused_fx_knob(1),
+                focused_fx_knob(2),
                 PerformanceTarget::Swing {
                     device: DeviceScope::Focused,
                 },

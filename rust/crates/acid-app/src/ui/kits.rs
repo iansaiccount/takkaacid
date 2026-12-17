@@ -324,6 +324,31 @@ fn header(ui: &Ui, card: Rect, s: f32, current: &str, read_only: bool) {
 /// so a dial drag publishes one copy however many frames it lasts. The copy is written when the session is saved and named
 /// by `SavedState::kit`; nothing is ever written into the factory kits, which are in the binary and have no folder at all.
 pub fn edit(state: &mut PanelState, shared: &SharedState, edit: impl FnOnce(&mut Kit)) {
+    let number = state
+        .strip
+        .cells
+        .get(state.strip.selected)
+        .map(|cell| cell.number);
+    edit_with_number(state, shared, number, edit);
+}
+
+/// Edit one machine's kit by its stable device number: the seam the UI thread uses when an unselected drum machine's
+/// mailbox drains, so its `kit_dirty` names that device rather than the panel's selected one.
+pub fn edit_device(
+    state: &mut PanelState,
+    shared: &SharedState,
+    number: usize,
+    edit: impl FnOnce(&mut Kit),
+) {
+    edit_with_number(state, shared, Some(number), edit);
+}
+
+fn edit_with_number(
+    state: &mut PanelState,
+    shared: &SharedState,
+    number: Option<usize>,
+    edit: impl FnOnce(&mut Kit),
+) {
     let mut kit = (*shared.kit()).clone();
     let mut message = None;
     if crate::kits::is_factory(&kit.name) {
@@ -348,11 +373,7 @@ pub fn edit(state: &mut PanelState, shared: &SharedState, edit: impl FnOnce(&mut
     // ...and the folder is owed a write for the device that was edited, recorded by its **number** — the identity that
     // survives a removal, as `PanelState::focused` and `edit_slots` already use — because the device selected when the save
     // happens is not always the one that was edited, and a rack position shifts when a device before it goes.
-    state.kit_dirty = state
-        .strip
-        .cells
-        .get(state.strip.selected)
-        .map(|cell| cell.number);
+    state.kit_dirty = number;
     if let Some(message) = message {
         state.notify(message);
     }

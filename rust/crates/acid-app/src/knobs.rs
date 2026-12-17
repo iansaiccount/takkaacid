@@ -88,12 +88,10 @@ impl Knob {
         }
     }
 
-    /// The performance-learn target this knob teaches, acting on the focused machine.
-    pub const fn learn_target(self) -> PerformanceTarget {
-        PerformanceTarget::Knob {
-            device: DeviceScope::Focused,
-            knob: self,
-        }
+    /// The performance-learn target this knob teaches on `device`: a face pick passes its explicit device number, and
+    /// the card/templates pass `Focused`.
+    pub const fn learn_target(self, device: DeviceScope) -> PerformanceTarget {
+        PerformanceTarget::Knob { device, knob: self }
     }
 
     /// What the knob shows: the shared value, as a control position. The waveform's position comes from the switch.
@@ -207,7 +205,7 @@ mod tests {
                 "{knob:?} wears another control's tip"
             );
             assert_eq!(
-                knob.learn_target(),
+                knob.learn_target(DeviceScope::Focused),
                 PerformanceTarget::Knob {
                     device: DeviceScope::Focused,
                     knob
@@ -285,7 +283,7 @@ mod tests {
     #[test]
     fn every_knob_teaches_a_different_controller_slot() {
         let mut targets: Vec<PerformanceTarget> =
-            Knob::ALL.iter().map(|knob| knob.learn_target()).collect();
+            Knob::ALL.iter().map(|knob| knob.learn_target(DeviceScope::Focused)).collect();
         let count = targets.len();
         targets.sort_by_key(|target| format!("{target:?}"));
         targets.dedup();

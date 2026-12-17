@@ -882,6 +882,11 @@ impl Rack {
         &mut self.devices[index]
     }
 
+    /// One device by rack index, mutably: an unselected machine's kit or pattern edits drain through here without
+    /// moving the panel's selection.
+    pub fn device_mut_at(&mut self, index: usize) -> Option<&mut Device> {
+        self.devices.get_mut(index)
+    }
     pub fn state(&self) -> &SharedState {
         &self.device().state
     }
@@ -1154,10 +1159,28 @@ fn place_on_device(target: PerformanceTarget, number: usize) -> PerformanceTarge
         P::GlobalSend { slot, .. } => P::GlobalSend { device, slot },
         P::SendPre { .. } => P::SendPre { device },
         P::Mute { .. } => P::Mute { device },
-        P::EffectKnob(index) => P::EffectKnob(index),
-        P::EffectSwitch(index) => P::EffectSwitch(index),
-        P::EffectOn => P::EffectOn,
+        P::DrumDial { dial, .. } => P::DrumDial { device, dial },
+        P::DrumFilter { .. } => P::DrumFilter { device },
+        P::DrumHit { .. } => P::DrumHit { device },
+        P::DrumVoice { .. } => P::DrumVoice { device },
+        P::DrumVoiceMute { .. } => P::DrumVoiceMute { device },
+        P::Zone { .. } => P::Zone { device },
+        P::Algo { .. } => P::Algo { device },
+        P::Lfo {
+            device: _,
+            lfo,
+            control,
+        } => P::Lfo {
+            device,
+            lfo,
+            control,
+        },
+        P::EffectKnob { scope, index } => P::EffectKnob { scope, index },
+        P::EffectSwitch { scope, index } => P::EffectSwitch { scope, index },
+        P::EffectOn { scope } => P::EffectOn { scope },
         P::Tempo => P::Tempo,
+        P::TempoDown => P::TempoDown,
+        P::TempoUp => P::TempoUp,
         P::MasterVolume => P::MasterVolume,
         P::FocusDevice(slot) => P::FocusDevice(slot),
         P::FocusNext => P::FocusNext,
@@ -1165,16 +1188,18 @@ fn place_on_device(target: PerformanceTarget, number: usize) -> PerformanceTarge
         P::FocusEffect(focus) => P::FocusEffect(focus),
         P::EffectNext => P::EffectNext,
         P::EffectPrev => P::EffectPrev,
-        P::PatternNext => P::PatternNext,
-        P::PatternPrev => P::PatternPrev,
-        P::PatternSlot(slot) => P::PatternSlot(slot),
+        P::PatternNext { .. } => P::PatternNext { device },
+        P::PatternPrev { .. } => P::PatternPrev { device },
+        P::PatternSlot { slot, .. } => P::PatternSlot { device, slot },
         P::Play => P::Play,
         P::Pause => P::Pause,
         P::Stop => P::Stop,
         P::Panic => P::Panic,
-        P::Reverse => P::Reverse,
-        P::TransposeUp => P::TransposeUp,
-        P::TransposeDown => P::TransposeDown,
+        P::Reverse { .. } => P::Reverse { device },
+        P::TransposeUp { .. } => P::TransposeUp { device },
+        P::TransposeDown { .. } => P::TransposeDown { device },
+        P::OctaveUp { .. } => P::OctaveUp { device },
+        P::OctaveDown { .. } => P::OctaveDown { device },
         P::StepMode => P::StepMode,
         P::RollFace => P::RollFace,
         P::MixFace => P::MixFace,

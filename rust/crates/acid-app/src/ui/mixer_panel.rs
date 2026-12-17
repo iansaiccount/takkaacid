@@ -453,7 +453,10 @@ fn draw_band(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, scale: f32, 
                         state,
                         format!("learn-mix-knob-{}-{row_index}-{index}", column.index()),
                         cell.knobs[index],
-                        crate::midi::performance::PerformanceTarget::EffectKnob(index as u8),
+                        crate::midi::performance::PerformanceTarget::EffectKnob {
+                            scope: crate::midi::performance::EffectScope::Focused,
+                            index: index as u8,
+                        },
                         focus,
                     );
                 }
@@ -463,7 +466,10 @@ fn draw_band(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, scale: f32, 
                         state,
                         format!("learn-mix-switch-{}-{row_index}-{index}", column.index()),
                         cell.extras[index],
-                        crate::midi::performance::PerformanceTarget::EffectSwitch(index as u8),
+                        crate::midi::performance::PerformanceTarget::EffectSwitch {
+                            scope: crate::midi::performance::EffectScope::Focused,
+                            index: index as u8,
+                        },
                         focus,
                     );
                 }
@@ -472,7 +478,9 @@ fn draw_band(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, scale: f32, 
                     state,
                     format!("learn-mix-on-{}-{row_index}", column.index()),
                     cell.on,
-                    crate::midi::performance::PerformanceTarget::EffectOn,
+                    crate::midi::performance::PerformanceTarget::EffectOn {
+                        scope: crate::midi::performance::EffectScope::Focused,
+                    },
                     focus,
                 );
             }

@@ -462,3 +462,21 @@ otherwise act).
   (re-learn input, change target, delete; no typing); sticky learn returns to Choosing, LEARN/Escape/
   template/clear end it; shortcut catalogue `C/I/R/V/L/B/P/O/M` + `Ctrl+S` with Shift-held letter
   reveal and note-key disjointness; `MAX_BINDINGS = 256`; `SAVE_VERSION = 31`.
+- **Task 1 done (foundation).** Added `TargetKind::Selector`, `EffectScope`, all new
+  `PerformanceTarget` variants (drums/LFO/Zone/Algo/effects/tempo nudges/octave), shared `drum_dial` and
+  `lfo_control` catalogues, `Knob::learn_target(DeviceScope)`, `MAX_BINDINGS = 256`, `SAVE_VERSION = 31`
+  with backward-compatible v30 target deserialization and v29 migration, sanitize/clamp rules and
+  truncation tests. Ruling: v30 legacy target shapes (`EffectKnob(index)`, unit `EffectOn`, unscoped
+  `Reverse`/`Transpose*`/`Pattern*`) are accepted by a custom `SavedTarget` deserializer and converted to
+  explicit `Focused` scopes on load; the v29 migration still runs first. Added unit/persist tests for
+  the catalogue, v30->v31 conversion, round trip of every new target family, missing-device drops,
+  slot/index clamps and 256 truncation.
+- **Task 2 done (routing and MIDI-safe state).** `apply` now enforces each device's `PORTS`/`CHANNEL`
+  gate for explicit and `Focused` device targets while rack/global targets bypass machine filters;
+  `ControlOnly` still hears controllers/buttons. Learn capture uses the pending target's machine gate,
+  records `port_matched`, and `bind_capture` clears a non-matching `port_match`/template; channel-specific
+  learn removes overlapping channel-agnostic bindings. Added `add_octave_delta`/`take_octave_delta`,
+  per-machine `drum_voice`, drum dial/filter request mailboxes, LFO per-field setters, device-scoped
+  request cells, and `main` drains for device-resolved reverse/transpose/pattern/octave and drum edits
+  through `kits::edit_device`. Added routing, learn-gate, overlap, selector, drum, effect-scope,
+  per-device request/octave and unselected-device drain tests; all targeted tests green.

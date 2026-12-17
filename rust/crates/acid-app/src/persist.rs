@@ -28,8 +28,8 @@ use crate::effects::{EffectKind, Routing};
 use crate::fm_banks::{FmVoice, TAKKA_BANK};
 use crate::knobs::Knob;
 use crate::midi::performance::{
-    Binding, DeviceScope, EffectFocus, LegacySlot, MAX_BINDINGS, MidiInput, PerformanceMap,
-    PerformanceTarget,
+    Binding, DeviceScope, EffectFocus, EffectScope, LegacySlot, MAX_BINDINGS, MidiInput,
+    PerformanceMap, PerformanceTarget,
 };
 use crate::midi::route::{Channel, Ports, Role};
 use crate::state::{AtomicF32, EffectSlot, SharedState, a_live_source};
@@ -650,7 +650,7 @@ impl SavedDevice {
 /// other device exactly as it was. **20** added a slot's key tap (`SavedSlot::key_pre`): a version-19 document has one tap,
 /// the post-fader one, and an absent field opens there. **19** added the sidechain's source; **18** the routing; **17**
 /// `sends_pre` (with `verb_pre` still read as its alias).
-pub const SAVE_VERSION: u32 = 30;
+pub const SAVE_VERSION: u32 = 31;
 
 /// Everything that survives a restart.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -717,7 +717,6 @@ pub struct SavedState {
 
 /// The legacy factory MIDI mapping, in the old eleven-slot order: seven tone knobs, volume, tempo, pattern, swing.
 pub const LEGACY_FACTORY_CC: [u8; 11] = crate::midi::performance::legacy_factory_ccs();
-
 /// One machine or rack input, as the file stores it.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -733,8 +732,59 @@ pub enum SavedDeviceScope {
     Device(usize),
 }
 
-/// One performance target, serialized exhaustively.
+/// An effect scope as the file stores it.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SavedEffectScope {
+    Focused,
+    TrackFx {
+        device: SavedDeviceScope,
+        slot: u8,
+    },
+    TrackEq {
+        device: SavedDeviceScope,
+    },
+    GlobalFx {
+        slot: u8,
+    },
+    GlobalEq,
+}
+
+fn saved_effect_scope(scope: EffectScope) -> SavedEffectScope {
+    match scope {
+        EffectScope::Focused => SavedEffectScope::Focused,
+        EffectScope::TrackFx { device, slot } => SavedEffectScope::TrackFx {
+            device: saved_scope(device),
+            slot,
+        },
+        EffectScope::TrackEq { device } => SavedEffectScope::TrackEq {
+            device: saved_scope(device),
+        },
+        EffectScope::GlobalFx { slot } => SavedEffectScope::GlobalFx { slot },
+        EffectScope::GlobalEq => SavedEffectScope::GlobalEq,
+    }
+}
+
+fn live_effect_scope(scope: SavedEffectScope) -> EffectScope {
+    match scope {
+        SavedEffectScope::Focused => EffectScope::Focused,
+        SavedEffectScope::TrackFx { device, slot } => EffectScope::TrackFx {
+            device: live_scope(device),
+            slot: slot.min(1),
+        },
+        SavedEffectScope::TrackEq { device } => EffectScope::TrackEq {
+            device: live_scope(device),
+        },
+        SavedEffectScope::GlobalFx { slot } => EffectScope::GlobalFx {
+            slot: slot.min(1),
+        },
+        SavedEffectScope::GlobalEq => EffectScope::GlobalEq,
+    }
+}
+
+/// One performance target, serialized exhaustively. The v31 shape is what this build writes; a v30 file's old
+/// `EffectKnob(index)`, `EffectOn`, unscoped `Reverse`/`Transpose*`/`Pattern*` forms deserialize into the explicit
+/// `Focused` scope forms, so an old document opens without a migration table of its own.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize)]
 pub enum SavedTarget {
     Knob { device: SavedDeviceScope, knob: u8 },
     Volume { device: SavedDeviceScope },
@@ -745,10 +795,24 @@ pub enum SavedTarget {
     GlobalSend { device: SavedDeviceScope, slot: u8 },
     SendPre { device: SavedDeviceScope },
     Mute { device: SavedDeviceScope },
-    EffectKnob(u8),
-    EffectSwitch(u8),
-    EffectOn,
+    DrumDial { device: SavedDeviceScope, dial: u8 },
+    DrumFilter { device: SavedDeviceScope },
+    DrumHit { device: SavedDeviceScope },
+    DrumVoice { device: SavedDeviceScope },
+    DrumVoiceMute { device: SavedDeviceScope },
+    Zone { device: SavedDeviceScope },
+    Algo { device: SavedDeviceScope },
+    Lfo {
+        device: SavedDeviceScope,
+        lfo: u8,
+        control: u8,
+    },
+    EffectKnob { scope: SavedEffectScope, index: u8 },
+    EffectSwitch { scope: SavedEffectScope, index: u8 },
+    EffectOn { scope: SavedEffectScope },
     Tempo,
+    TempoDown,
+    TempoUp,
     MasterVolume,
     FocusDevice(usize),
     FocusNext,
@@ -756,20 +820,229 @@ pub enum SavedTarget {
     FocusEffect(u8),
     EffectNext,
     EffectPrev,
-    PatternNext,
-    PatternPrev,
-    PatternSlot(usize),
+    PatternNext { device: SavedDeviceScope },
+    PatternPrev { device: SavedDeviceScope },
+    PatternSlot { device: SavedDeviceScope, slot: usize },
     Play,
     Pause,
     Stop,
     Panic,
-    Reverse,
-    TransposeUp,
-    TransposeDown,
+    Reverse { device: SavedDeviceScope },
+    TransposeUp { device: SavedDeviceScope },
+    TransposeDown { device: SavedDeviceScope },
+    OctaveUp { device: SavedDeviceScope },
+    OctaveDown { device: SavedDeviceScope },
     StepMode,
     RollFace,
     MixFace,
     NoteFocus,
+}
+
+fn json_field<T: serde::de::DeserializeOwned>(
+    payload: &serde_json::Value,
+    key: &str,
+) -> std::result::Result<T, String> {
+    let got = payload
+        .get(key)
+        .ok_or_else(|| format!("missing field {key}"))?;
+    serde_json::from_value(got.clone()).map_err(|error| error.to_string())
+}
+
+fn saved_target_from_value(value: serde_json::Value) -> std::result::Result<SavedTarget, String> {
+    use SavedTarget as S;
+    match value {
+        serde_json::Value::String(name) => match name.as_str() {
+            "Tempo" => Ok(S::Tempo),
+            "TempoDown" => Ok(S::TempoDown),
+            "TempoUp" => Ok(S::TempoUp),
+            "MasterVolume" => Ok(S::MasterVolume),
+            "FocusNext" => Ok(S::FocusNext),
+            "FocusPrev" => Ok(S::FocusPrev),
+            "EffectNext" => Ok(S::EffectNext),
+            "EffectPrev" => Ok(S::EffectPrev),
+            "Play" => Ok(S::Play),
+            "Pause" => Ok(S::Pause),
+            "Stop" => Ok(S::Stop),
+            "Panic" => Ok(S::Panic),
+            // v30 unit forms became explicit `Focused` scopes in v31.
+            "Reverse" => Ok(S::Reverse {
+                device: SavedDeviceScope::Focused,
+            }),
+            "TransposeUp" => Ok(S::TransposeUp {
+                device: SavedDeviceScope::Focused,
+            }),
+            "TransposeDown" => Ok(S::TransposeDown {
+                device: SavedDeviceScope::Focused,
+            }),
+            "PatternNext" => Ok(S::PatternNext {
+                device: SavedDeviceScope::Focused,
+            }),
+            "PatternPrev" => Ok(S::PatternPrev {
+                device: SavedDeviceScope::Focused,
+            }),
+            "EffectOn" => Ok(S::EffectOn {
+                scope: SavedEffectScope::Focused,
+            }),
+            "StepMode" => Ok(S::StepMode),
+            "RollFace" => Ok(S::RollFace),
+            "MixFace" => Ok(S::MixFace),
+            "NoteFocus" => Ok(S::NoteFocus),
+            other => Err(format!("unknown saved target {other}")),
+        },
+        serde_json::Value::Object(map) if map.len() == 1 => {
+            let (name, payload) = map.into_iter().next().expect("one entry");
+            let device = |payload: &serde_json::Value| json_field::<SavedDeviceScope>(payload, "device");
+            match name.as_str() {
+                "Knob" => Ok(S::Knob {
+                    device: device(&payload)?,
+                    knob: json_field(&payload, "knob")?,
+                }),
+                "Volume" => Ok(S::Volume {
+                    device: device(&payload)?,
+                }),
+                "Swing" => Ok(S::Swing {
+                    device: device(&payload)?,
+                }),
+                "Pattern" => Ok(S::Pattern {
+                    device: device(&payload)?,
+                }),
+                "Pan" => Ok(S::Pan {
+                    device: device(&payload)?,
+                }),
+                "Send" => Ok(S::Send {
+                    device: device(&payload)?,
+                    slot: json_field(&payload, "slot")?,
+                }),
+                "GlobalSend" => Ok(S::GlobalSend {
+                    device: device(&payload)?,
+                    slot: json_field(&payload, "slot")?,
+                }),
+                "SendPre" => Ok(S::SendPre {
+                    device: device(&payload)?,
+                }),
+                "Mute" => Ok(S::Mute {
+                    device: device(&payload)?,
+                }),
+                "DrumDial" => Ok(S::DrumDial {
+                    device: device(&payload)?,
+                    dial: json_field(&payload, "dial")?,
+                }),
+                "DrumFilter" => Ok(S::DrumFilter {
+                    device: device(&payload)?,
+                }),
+                "DrumHit" => Ok(S::DrumHit {
+                    device: device(&payload)?,
+                }),
+                "DrumVoice" => Ok(S::DrumVoice {
+                    device: device(&payload)?,
+                }),
+                "DrumVoiceMute" => Ok(S::DrumVoiceMute {
+                    device: device(&payload)?,
+                }),
+                "Zone" => Ok(S::Zone {
+                    device: device(&payload)?,
+                }),
+                "Algo" => Ok(S::Algo {
+                    device: device(&payload)?,
+                }),
+                "Lfo" => Ok(S::Lfo {
+                    device: device(&payload)?,
+                    lfo: json_field(&payload, "lfo")?,
+                    control: json_field(&payload, "control")?,
+                }),
+                // v30 wrote a bare index; v31 writes `{scope, index}`.
+                "EffectKnob" => {
+                    if let Some(index) = payload.as_u64() {
+                        Ok(S::EffectKnob {
+                            scope: SavedEffectScope::Focused,
+                            index: index.min(255) as u8,
+                        })
+                    } else {
+                        Ok(S::EffectKnob {
+                            scope: json_field(&payload, "scope")?,
+                            index: json_field(&payload, "index")?,
+                        })
+                    }
+                }
+                "EffectSwitch" => {
+                    if let Some(index) = payload.as_u64() {
+                        Ok(S::EffectSwitch {
+                            scope: SavedEffectScope::Focused,
+                            index: index.min(255) as u8,
+                        })
+                    } else {
+                        Ok(S::EffectSwitch {
+                            scope: json_field(&payload, "scope")?,
+                            index: json_field(&payload, "index")?,
+                        })
+                    }
+                }
+                "EffectOn" => Ok(S::EffectOn {
+                    scope: json_field(&payload, "scope")?,
+                }),
+                "FocusDevice" => {
+                    if let Some(slot) = payload.as_u64() {
+                        Ok(S::FocusDevice(slot as usize))
+                    } else {
+                        Ok(S::FocusDevice(json_field(&payload, "slot")?))
+                    }
+                }
+                "FocusEffect" => {
+                    if let Some(index) = payload.as_u64() {
+                        Ok(S::FocusEffect(index.min(255) as u8))
+                    } else {
+                        Ok(S::FocusEffect(json_field(&payload, "index")?))
+                    }
+                }
+                "PatternNext" => Ok(S::PatternNext {
+                    device: device(&payload)?,
+                }),
+                "PatternPrev" => Ok(S::PatternPrev {
+                    device: device(&payload)?,
+                }),
+                "PatternSlot" => {
+                    if let Some(slot) = payload.as_u64() {
+                        Ok(S::PatternSlot {
+                            device: SavedDeviceScope::Focused,
+                            slot: slot as usize,
+                        })
+                    } else {
+                        Ok(S::PatternSlot {
+                            device: device(&payload)?,
+                            slot: json_field(&payload, "slot")?,
+                        })
+                    }
+                }
+                "Reverse" => Ok(S::Reverse {
+                    device: device(&payload)?,
+                }),
+                "TransposeUp" => Ok(S::TransposeUp {
+                    device: device(&payload)?,
+                }),
+                "TransposeDown" => Ok(S::TransposeDown {
+                    device: device(&payload)?,
+                }),
+                "OctaveUp" => Ok(S::OctaveUp {
+                    device: device(&payload)?,
+                }),
+                "OctaveDown" => Ok(S::OctaveDown {
+                    device: device(&payload)?,
+                }),
+                other => Err(format!("unknown saved target {other}")),
+            }
+        }
+        _ => Err("not a saved target".to_string()),
+    }
+}
+
+impl<'de> Deserialize<'de> for SavedTarget {
+    fn deserialize<D>(deserializer: D) -> std::result::Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        let value = serde_json::Value::deserialize(deserializer)?;
+        saved_target_from_value(value).map_err(serde::de::Error::custom)
+    }
 }
 
 /// One binding in the saved performance map.
@@ -794,7 +1067,7 @@ pub struct SavedPerformance {
 
 impl Default for SavedPerformance {
     /// A new session opens with the factory focused CC pairing. A v29 document missing this block is migrated by
-    /// `SavedState::upgraded` before anyone reads it as a v30 map.
+    /// `SavedState::upgraded` before anyone reads it as a v30+ map.
     fn default() -> Self {
         saved_performance_from_map(&PerformanceMap::default())
     }
@@ -868,10 +1141,51 @@ fn saved_target(target: PerformanceTarget) -> SavedTarget {
         P::Mute { device } => S::Mute {
             device: saved_scope(device),
         },
-        P::EffectKnob(index) => S::EffectKnob(index),
-        P::EffectSwitch(index) => S::EffectSwitch(index),
-        P::EffectOn => S::EffectOn,
+        P::DrumDial { device, dial } => S::DrumDial {
+            device: saved_scope(device),
+            dial: dial.index() as u8,
+        },
+        P::DrumFilter { device } => S::DrumFilter {
+            device: saved_scope(device),
+        },
+        P::DrumHit { device } => S::DrumHit {
+            device: saved_scope(device),
+        },
+        P::DrumVoice { device } => S::DrumVoice {
+            device: saved_scope(device),
+        },
+        P::DrumVoiceMute { device } => S::DrumVoiceMute {
+            device: saved_scope(device),
+        },
+        P::Zone { device } => S::Zone {
+            device: saved_scope(device),
+        },
+        P::Algo { device } => S::Algo {
+            device: saved_scope(device),
+        },
+        P::Lfo {
+            device,
+            lfo,
+            control,
+        } => S::Lfo {
+            device: saved_scope(device),
+            lfo,
+            control: control.index() as u8,
+        },
+        P::EffectKnob { scope, index } => S::EffectKnob {
+            scope: saved_effect_scope(scope),
+            index,
+        },
+        P::EffectSwitch { scope, index } => S::EffectSwitch {
+            scope: saved_effect_scope(scope),
+            index,
+        },
+        P::EffectOn { scope } => S::EffectOn {
+            scope: saved_effect_scope(scope),
+        },
         P::Tempo => S::Tempo,
+        P::TempoDown => S::TempoDown,
+        P::TempoUp => S::TempoUp,
         P::MasterVolume => S::MasterVolume,
         P::FocusDevice(slot) => S::FocusDevice(slot),
         P::FocusNext => S::FocusNext,
@@ -879,16 +1193,35 @@ fn saved_target(target: PerformanceTarget) -> SavedTarget {
         P::FocusEffect(focus) => S::FocusEffect(focus.index() as u8),
         P::EffectNext => S::EffectNext,
         P::EffectPrev => S::EffectPrev,
-        P::PatternNext => S::PatternNext,
-        P::PatternPrev => S::PatternPrev,
-        P::PatternSlot(slot) => S::PatternSlot(slot),
+        P::PatternNext { device } => S::PatternNext {
+            device: saved_scope(device),
+        },
+        P::PatternPrev { device } => S::PatternPrev {
+            device: saved_scope(device),
+        },
+        P::PatternSlot { device, slot } => S::PatternSlot {
+            device: saved_scope(device),
+            slot,
+        },
         P::Play => S::Play,
         P::Pause => S::Pause,
         P::Stop => S::Stop,
         P::Panic => S::Panic,
-        P::Reverse => S::Reverse,
-        P::TransposeUp => S::TransposeUp,
-        P::TransposeDown => S::TransposeDown,
+        P::Reverse { device } => S::Reverse {
+            device: saved_scope(device),
+        },
+        P::TransposeUp { device } => S::TransposeUp {
+            device: saved_scope(device),
+        },
+        P::TransposeDown { device } => S::TransposeDown {
+            device: saved_scope(device),
+        },
+        P::OctaveUp { device } => S::OctaveUp {
+            device: saved_scope(device),
+        },
+        P::OctaveDown { device } => S::OctaveDown {
+            device: saved_scope(device),
+        },
         P::StepMode => S::StepMode,
         P::RollFace => S::RollFace,
         P::MixFace => S::MixFace,
@@ -930,10 +1263,51 @@ fn live_target(target: SavedTarget) -> Option<PerformanceTarget> {
         S::Mute { device } => P::Mute {
             device: live_scope(device),
         },
-        S::EffectKnob(index) => P::EffectKnob(index.min(2)),
-        S::EffectSwitch(index) => P::EffectSwitch(index.min(1)),
-        S::EffectOn => P::EffectOn,
+        S::DrumDial { device, dial } => P::DrumDial {
+            device: live_scope(device),
+            dial: crate::drum_dial::Dial::from_index(usize::from(dial)),
+        },
+        S::DrumFilter { device } => P::DrumFilter {
+            device: live_scope(device),
+        },
+        S::DrumHit { device } => P::DrumHit {
+            device: live_scope(device),
+        },
+        S::DrumVoice { device } => P::DrumVoice {
+            device: live_scope(device),
+        },
+        S::DrumVoiceMute { device } => P::DrumVoiceMute {
+            device: live_scope(device),
+        },
+        S::Zone { device } => P::Zone {
+            device: live_scope(device),
+        },
+        S::Algo { device } => P::Algo {
+            device: live_scope(device),
+        },
+        S::Lfo {
+            device,
+            lfo,
+            control,
+        } => P::Lfo {
+            device: live_scope(device),
+            lfo: lfo.min((LFOS - 1) as u8),
+            control: crate::lfo_control::LfoControl::from_index(usize::from(control)),
+        },
+        S::EffectKnob { scope, index } => P::EffectKnob {
+            scope: live_effect_scope(scope),
+            index: index.min(2),
+        },
+        S::EffectSwitch { scope, index } => P::EffectSwitch {
+            scope: live_effect_scope(scope),
+            index: index.min(1),
+        },
+        S::EffectOn { scope } => P::EffectOn {
+            scope: live_effect_scope(scope),
+        },
         S::Tempo => P::Tempo,
+        S::TempoDown => P::TempoDown,
+        S::TempoUp => P::TempoUp,
         S::MasterVolume => P::MasterVolume,
         S::FocusDevice(slot) => P::FocusDevice(slot.min(3)),
         S::FocusNext => P::FocusNext,
@@ -941,16 +1315,35 @@ fn live_target(target: SavedTarget) -> Option<PerformanceTarget> {
         S::FocusEffect(index) => P::FocusEffect(EffectFocus::from_index(usize::from(index))),
         S::EffectNext => P::EffectNext,
         S::EffectPrev => P::EffectPrev,
-        S::PatternNext => P::PatternNext,
-        S::PatternPrev => P::PatternPrev,
-        S::PatternSlot(slot) => P::PatternSlot(slot % acid_core::bank::PATTERNS_PER_BANK),
+        S::PatternNext { device } => P::PatternNext {
+            device: live_scope(device),
+        },
+        S::PatternPrev { device } => P::PatternPrev {
+            device: live_scope(device),
+        },
+        S::PatternSlot { device, slot } => P::PatternSlot {
+            device: live_scope(device),
+            slot: slot % acid_core::bank::PATTERNS_PER_BANK,
+        },
         S::Play => P::Play,
         S::Pause => P::Pause,
         S::Stop => P::Stop,
         S::Panic => P::Panic,
-        S::Reverse => P::Reverse,
-        S::TransposeUp => P::TransposeUp,
-        S::TransposeDown => P::TransposeDown,
+        S::Reverse { device } => P::Reverse {
+            device: live_scope(device),
+        },
+        S::TransposeUp { device } => P::TransposeUp {
+            device: live_scope(device),
+        },
+        S::TransposeDown { device } => P::TransposeDown {
+            device: live_scope(device),
+        },
+        S::OctaveUp { device } => P::OctaveUp {
+            device: live_scope(device),
+        },
+        S::OctaveDown { device } => P::OctaveDown {
+            device: live_scope(device),
+        },
         S::StepMode => P::StepMode,
         S::RollFace => P::RollFace,
         S::MixFace => P::MixFace,
@@ -1867,45 +2260,9 @@ fn sanitize_map(map: &mut Vec<u8>) {
 
 /// The device a target names explicitly, if any. Used by `sanitize_performance` to drop bindings to devices that are gone.
 fn target_device(target: PerformanceTarget) -> Option<usize> {
-    let scope = match target {
-        PerformanceTarget::Knob { device, .. }
-        | PerformanceTarget::Volume { device }
-        | PerformanceTarget::Swing { device }
-        | PerformanceTarget::Pattern { device }
-        | PerformanceTarget::Pan { device }
-        | PerformanceTarget::Send { device, .. }
-        | PerformanceTarget::GlobalSend { device, .. }
-        | PerformanceTarget::SendPre { device }
-        | PerformanceTarget::Mute { device } => device,
-        PerformanceTarget::EffectKnob(_)
-        | PerformanceTarget::EffectSwitch(_)
-        | PerformanceTarget::EffectOn
-        | PerformanceTarget::Tempo
-        | PerformanceTarget::MasterVolume
-        | PerformanceTarget::FocusDevice(_)
-        | PerformanceTarget::FocusNext
-        | PerformanceTarget::FocusPrev
-        | PerformanceTarget::FocusEffect(_)
-        | PerformanceTarget::EffectNext
-        | PerformanceTarget::EffectPrev
-        | PerformanceTarget::PatternNext
-        | PerformanceTarget::PatternPrev
-        | PerformanceTarget::PatternSlot(_)
-        | PerformanceTarget::Play
-        | PerformanceTarget::Pause
-        | PerformanceTarget::Stop
-        | PerformanceTarget::Panic
-        | PerformanceTarget::Reverse
-        | PerformanceTarget::TransposeUp
-        | PerformanceTarget::TransposeDown
-        | PerformanceTarget::StepMode
-        | PerformanceTarget::RollFace
-        | PerformanceTarget::MixFace
-        | PerformanceTarget::NoteFocus => return None,
-    };
-    match scope {
-        DeviceScope::Focused => None,
-        DeviceScope::Device(number) => Some(number),
+    match target.device_scope(EffectFocus::TrackFx0) {
+        Some(DeviceScope::Device(number)) => Some(number),
+        Some(DeviceScope::Focused) | None => None,
     }
 }
 

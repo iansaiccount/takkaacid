@@ -61,7 +61,10 @@ pub(super) fn draw(
         if knob.kind() == Kind::Switch && !choosing {
             waveform_detents(cell_ui.painter(), *cell, state.knobs[slot], s, p);
         }
-        if learn::highlight(state.learn, knob.learn_target()) {
+        if learn::highlight(
+            state.learn,
+            knob.learn_target(crate::midi::performance::DeviceScope::Focused),
+        ) {
             // Choosing asks "which one?" of every knob; once one is picked only it keeps the border, because the turn of
             // the controller is about to bind to it.
             panel::learn_highlight(ui.painter(), *cell, s, p);
@@ -73,7 +76,10 @@ pub(super) fn draw(
                 egui::Sense::click(),
             );
             if hit.clicked() {
-                state.learn = learn::choose(knob.learn_target(), &performance);
+                state.learn = learn::choose(
+                    knob.learn_target(crate::midi::performance::DeviceScope::Focused),
+                    &performance,
+                );
             }
             continue;
         }

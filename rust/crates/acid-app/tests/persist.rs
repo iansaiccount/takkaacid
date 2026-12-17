@@ -644,14 +644,14 @@ fn a_saved_file_names_its_version_and_an_old_one_upgrades_to_it() {
 /// A newer version is refused by [`acid_app::persist::checked_version`] with its version number; this pin still moves with
 /// every migration.
 #[test]
-fn the_save_version_is_pinned_at_thirty() {
-    assert_eq!(SAVE_VERSION, 30, "a bump is a migration, not an edit");
+fn the_save_version_is_pinned_at_thirty_one() {
+    assert_eq!(SAVE_VERSION, 31, "a bump is a migration, not an edit");
 
     let dir = tempfile::tempdir().unwrap();
     save(dir.path(), &SavedState::default()).unwrap();
     let text = std::fs::read_to_string(dir.path().join("state.json")).unwrap();
     assert!(
-        text.contains("\"version\": 30"),
+        text.contains("\"version\": 31"),
         "the document names the version it was written in"
     );
     // `devices` is appended after every field a version-11 build knows, so its prefix — `kit` included — still reads.
@@ -794,7 +794,7 @@ fn a_v25_document_opens_with_its_lfo_destinations_unchanged() {
     .unwrap();
 
     let opened = load_or_default(dir.path());
-    assert_eq!(opened.version, 30, "loading a v25 file upgrades it to 30");
+    assert_eq!(opened.version, 31, "loading a v25 file upgrades it to 31");
     let lfos = &opened.devices[index].sampler.lfos;
     assert_eq!(lfos[0].dest, Dest::Cutoff.index() as u8);
     assert_eq!(lfos[1].dest, Dest::Pan.index() as u8);

@@ -8,7 +8,7 @@ use std::sync::Arc;
 use acid_app::device::{BusState, DeviceKind, GlobalMix, Rack};
 use acid_app::midi::message::MidiEvent;
 use acid_app::midi::performance::{
-    self, DeviceScope, EffectFocus, MidiInput, PerformanceState, PerformanceTarget,
+    self, DeviceScope, EffectFocus, EffectScope, MidiInput, PerformanceState, PerformanceTarget,
 };
 use acid_app::midi::route::{InputFilter, Router};
 use acid_app::midi::templates;
@@ -156,7 +156,7 @@ fn learn_a_mixer_fader_and_an_effect_knob_from_the_face() {
         knob_rect.center(),
         Modifiers::default(),
     );
-    let effect_target = PerformanceTarget::EffectKnob(0);
+    let effect_target = PerformanceTarget::EffectKnob { scope: EffectScope::Focused, index: 0 };
     assert_eq!(panel.learn, Step::Listening(effect_target));
     assert_eq!(panel.performance.effect_focus(), EffectFocus::TrackFx0);
 
@@ -224,7 +224,7 @@ fn the_performance_card_lists_actions_and_teaches_play() {
     let output = run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
     let texts = painted_text(&output);
     assert!(
-        texts.iter().any(|line| line == "PLAY  NOTE 36"),
+        texts.iter().any(|line| line == "PLAY  NOTE 36 CH 1"),
         "the action row shows its bound input: {texts:?}"
     );
 

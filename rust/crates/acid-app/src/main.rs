@@ -125,14 +125,24 @@ fn main() -> eframe::Result {
                 settings_was_open: false,
                 card_filled: None,
                 midi: Midi::new(midi_enabled, tempo_cell, midi_bus),
-                pending_pattern: None,
-                last_position: 0,
+                pending_patterns: Default::default(),
+                last_positions: Default::default(),
                 kit_rate: None,
                 kit_wanted: saved_kits,
                 patch_draft: None,
             }))
         }),
     )
+}
+
+/// The device index a performance request scope names, resolved by its stable number. `Focused` uses the focus
+/// device number the performance state tracks, not an index, so a removed device cannot shift the answer.
+fn request_device_index(rack: &device::Rack, scope: midi::performance::DeviceScope) -> Option<usize> {
+    let number = match scope {
+        midi::performance::DeviceScope::Focused => rack.performance().focus_device(),
+        midi::performance::DeviceScope::Device(number) => number,
+    };
+    rack.devices().iter().position(|device| device.number == number)
 }
 
 /// Apply the one-shot performance requests to the rack and panel. Answers whether the selected device changed, so the
@@ -159,6 +169,12 @@ fn apply_performance_requests(
         panel.pending_preview_release = None;
         panel.notify("PANIC: STOPPED");
     }
+    if requests.tempo_down {
+        panel.dirty |= panel_ui::transport::apply_nudge(rack, -1);
+    }
+    if requests.tempo_up {
+        panel.dirty |= panel_ui::transport::apply_nudge(rack, 1);
+    }
     if let Some(slot) = requests.device_slot
         && slot < rack.devices().len()
         && rack.selected() != slot
@@ -166,28 +182,23 @@ fn apply_performance_requests(
         rack.select(slot);
         switched = true;
     }
-    let focused_number = rack.performance().focus_device();
-    let focused_state = rack
-        .devices()
-        .iter()
-        .find(|device| device.number == focused_number)
-        .map(|device| Arc::clone(&device.state));
-    if requests.reverse
-        && let Some(state) = &focused_state
+    if let Some(scope) = requests.reverse
+        && let Some(index) = request_device_index(rack, scope)
     {
+        let state = &rack.devices()[index].state;
         state.set_reversed(!state.is_reversed());
     }
-    if let Some(state) = &focused_state {
-        let mut moved = 0;
-        if requests.transpose_up {
-            moved += 1;
-        }
-        if requests.transpose_down {
-            moved -= 1;
-        }
-        if moved != 0 {
-            state.set_transpose((state.transpose() + moved).clamp(-12, 12));
-        }
+    if let Some(scope) = requests.transpose_up
+        && let Some(index) = request_device_index(rack, scope)
+    {
+        let state = &rack.devices()[index].state;
+        state.set_transpose((state.transpose() + 1).clamp(-12, 12));
+    }
+    if let Some(scope) = requests.transpose_down
+        && let Some(index) = request_device_index(rack, scope)
+    {
+        let state = &rack.devices()[index].state;
+        state.set_transpose((state.transpose() - 1).clamp(-12, 12));
     }
     if let Some(effect) = requests.effect {
         rack.performance().set_effect_focus(effect);
@@ -211,34 +222,111 @@ fn apply_performance_requests(
             panel.end_roll_session();
         }
     }
-    let current = rack.bank().current();
-    let bank_start =
-        current / acid_core::bank::PATTERNS_PER_BANK * acid_core::bank::PATTERNS_PER_BANK;
-    let slot_request = if let Some(slot) = requests.pattern_slot {
-        Some(bank_start + slot)
-    } else if requests.pattern_next {
-        Some(
-            bank_start
-                + (current % acid_core::bank::PATTERNS_PER_BANK + 1)
-                    % acid_core::bank::PATTERNS_PER_BANK,
-        )
-    } else if requests.pattern_prev {
-        let slot = current % acid_core::bank::PATTERNS_PER_BANK;
-        let previous = if slot == 0 {
-            acid_core::bank::PATTERNS_PER_BANK - 1
-        } else {
-            slot - 1
+    // Pattern actions resolve their own target device's bank and leave the request on that device, so an unselected
+    // machine can switch at its own bar line independently of the panel's selected machine.
+    let apply_pattern = |scope: midi::performance::DeviceScope, choice: PatternChoice| {
+        let Some(index) = request_device_index(rack, scope) else {
+            return;
         };
-        Some(bank_start + previous)
-    } else {
-        None
-    };
-    if let Some(absolute) = slot_request {
-        rack.state()
+        let current = rack.devices()[index].bank.current();
+        let bank_start =
+            current / acid_core::bank::PATTERNS_PER_BANK * acid_core::bank::PATTERNS_PER_BANK;
+        let slot = current % acid_core::bank::PATTERNS_PER_BANK;
+        let absolute = match choice {
+            PatternChoice::Slot(slot) => bank_start + slot % acid_core::bank::PATTERNS_PER_BANK,
+            PatternChoice::Next => {
+                bank_start + (slot + 1) % acid_core::bank::PATTERNS_PER_BANK
+            }
+            PatternChoice::Prev => {
+                let previous = if slot == 0 {
+                    acid_core::bank::PATTERNS_PER_BANK - 1
+                } else {
+                    slot - 1
+                };
+                bank_start + previous
+            }
+        };
+        rack.devices()[index]
+            .state
             .pattern_request
             .store(absolute as i32, std::sync::atomic::Ordering::Relaxed);
+    };
+    if let Some((scope, slot)) = requests.pattern_slot {
+        apply_pattern(scope, PatternChoice::Slot(slot));
+    }
+    if let Some(scope) = requests.pattern_next {
+        apply_pattern(scope, PatternChoice::Next);
+    }
+    if let Some(scope) = requests.pattern_prev {
+        apply_pattern(scope, PatternChoice::Prev);
     }
     switched
+}
+
+enum PatternChoice {
+    Slot(usize),
+    Next,
+    Prev,
+}
+
+/// Transpose each device's pattern by its accumulated learned octave steps, mirroring and disarming the face when the
+/// edited machine is the selected one. Kept free so a test can drive the drain without an audio device or a window.
+fn apply_octave_deltas(rack: &mut device::Rack, panel: &mut panel_ui::PanelState) {
+    let selected_number = rack.device().number;
+    let count = rack.devices().len();
+    let mut any = false;
+    for index in 0..count {
+        let Some(device) = rack.device_mut_at(index) else {
+            continue;
+        };
+        let steps = device.state.take_octave_delta();
+        if steps == 0 {
+            continue;
+        }
+        let semitones = (steps * 12).clamp(i32::from(i8::MIN), i32::from(i8::MAX)) as i8;
+        let moved = Arc::new(device.state.pattern().transposed(semitones));
+        device.state.set_pattern(Arc::clone(&moved));
+        device.bank.replace(device.bank.current(), *moved);
+        any = true;
+        if device.number == selected_number {
+            panel.pattern = Arc::clone(&moved);
+            panel.selected = panel
+                .selected
+                .min(panel.pattern.len().saturating_sub(1));
+            panel_ui::clear::disarm(panel);
+        }
+    }
+    if any {
+        panel.dirty = true;
+    }
+}
+
+/// Apply the MIDI thread's drum dial/filter mailboxes to each device's kit on the UI thread, recording `kit_dirty` for
+/// the device that was actually edited (which may not be the selected one).
+fn apply_drum_edits(rack: &device::Rack, panel: &mut panel_ui::PanelState) {
+    let mut edits = Vec::new();
+    for device in rack.devices() {
+        let mut dials = Vec::new();
+        for dial in acid_app::knobs::Knob::ALL.map(acid_app::drum_dial::Dial::for_knob) {
+            if let Some((voice, value)) = device.state.take_drum_dial(dial) {
+                dials.push((dial, voice, value));
+            }
+        }
+        let filter = device.state.take_drum_filter();
+        if !dials.is_empty() || filter.is_some() {
+            edits.push((device.number, Arc::clone(&device.state), dials, filter));
+        }
+    }
+    for (number, state, dials, filter) in edits {
+        panel_ui::kits::edit_device(panel, &state, number, |kit| {
+            for (dial, voice, value) in dials {
+                dial.write(&mut kit.voices[voice.index()], value);
+            }
+            if let Some((voice, kind)) = filter {
+                kit.voices[voice.index()].filter = kind;
+            }
+        });
+    }
 }
 
 /// Apply a change of the eco flag — the panel's own and the one the mixer factory reads — and say whether the stream has to be
@@ -313,10 +401,10 @@ struct TakkaApp {
     /// frame from the rack, because a tick or a channel is the store's answer and must follow a click immediately.
     card_filled: Option<usize>,
     midi: Midi,
-    /// A pattern a learned controller asked for, waiting for the bar to come round.
-    pending_pattern: Option<usize>,
-    /// The transport step seen last frame, so a bar crossed between frames is still noticed.
-    last_position: usize,
+    /// Patterns learned controllers asked for, waiting for each device's own bar line, by stable device number.
+    pending_patterns: std::collections::BTreeMap<usize, usize>,
+    /// Each device's transport step seen last frame, by stable device number, so a bar crossing is noticed per machine.
+    last_positions: std::collections::BTreeMap<usize, usize>,
     /// The rate the kit was decoded at, or `None` before there was a running device to ask. A kit's samples are
     /// resampled to this rate when the kit loads, so it is also the answer to "has the rate changed since the last load?".
     kit_rate: Option<f32>,
@@ -339,6 +427,8 @@ impl eframe::App for TakkaApp {
         self.poll_rig();
         self.drain_transport();
         self.drain_performance();
+        self.drain_drum_edits();
+        self.drain_octaves();
         self.drain_keys(ctx);
         self.drain_clipboard(ctx);
         self.drain_pattern();
@@ -507,7 +597,8 @@ impl TakkaApp {
         }
         // The keyboard is deliberate and immediate: a move it made wins over a swap that was waiting for the bar.
         if self.rack.bank().current() != pattern_before {
-            self.pending_pattern = None;
+            let number = self.rack.device().number;
+            self.pending_patterns.remove(&number);
         }
     }
 
@@ -538,47 +629,76 @@ impl TakkaApp {
         }
     }
 
-    /// A pattern a controller asked for: the held selection, then the swap, which waits for the bar line.
+    /// Pattern requests from learned controllers, per device: the held selection, then a swap that waits for that
+    /// machine's own bar line. A pattern is a bar long, so cycling with the knob rides the groove instead of restarting
+    /// it, and an unselected machine switches independently of the panel's selected machine.
     fn drain_pattern(&mut self) {
-        // A learned pattern controller cannot move the bank from the MIDI thread, so it leaves a request and this is
-        // where it lands. A pattern is a bar long: the swap waits for the transport to come round, so cycling with the
-        // knob rides the groove instead of restarting it. The readout follows the held selection, so the player can see
-        // where they are going before it is heard.
-        if let Some(index) = self.rack.state().take_pattern_request() {
-            if index == self.rack.bank().current() {
+        let selected_number = self.rack.device().number;
+        let count = self.rack.devices().len();
+        for index in 0..count {
+            let number = self.rack.devices()[index].number;
+            let Some(requested) = self.rack.devices()[index].state.take_pattern_request() else {
+                continue;
+            };
+            let current = self.rack.devices()[index].bank.current();
+            if requested == current {
                 // A fader resting inside the zone it is already on asks for nothing; treating it as a swap would
                 // re-publish the pattern and mark the session unsaved every bar.
-                self.pending_pattern = None;
-                self.rack.state().clear_pattern_selected();
+                self.pending_patterns.remove(&number);
+                self.rack.devices()[index].state.clear_pattern_selected();
             } else {
                 // The selection is what the controller is holding from now on, even though the sound is still the old
                 // pattern: the pickup measures against this, or the next message would look like a hand on the knob.
-                self.rack.state().set_pattern_selected(index);
-                self.pending_pattern = Some(index);
-                self.panel.pattern_id = PatternBank::id_of(index);
+                self.rack.devices()[index]
+                    .state
+                    .set_pattern_selected(requested);
+                self.pending_patterns.insert(number, requested);
+                if number == selected_number {
+                    self.panel.pattern_id = PatternBank::id_of(requested);
+                }
             }
         }
-        let position = self
-            .state()
-            .position
-            .load(std::sync::atomic::Ordering::Relaxed);
-        if let Some(index) = self.pending_pattern
-            && panel_ui::pattern_swap::swap_now(
-                self.rack.state().is_playing(),
-                position,
-                self.last_position,
-                // The **playing** bar's count: `position` is that bar's published step, and a request held through
-                // a thirty-two-step bar must not be released on its sixteenth.
-                self.rack.state().pattern().len(),
-            )
-        {
-            let device = self.rack.device_mut();
-            panel_ui::shortcuts::select_pattern(&device.state, &mut device.bank, index);
-            panel_ui::pattern_swap::adopt(&mut self.panel, self.rack.state(), self.rack.bank());
-            self.panel.dirty = true;
-            self.pending_pattern = None;
+        for index in 0..count {
+            let number = self.rack.devices()[index].number;
+            let position = self.rack.devices()[index]
+                .state
+                .position
+                .load(std::sync::atomic::Ordering::Relaxed);
+            let last = *self.last_positions.get(&number).unwrap_or(&0);
+            if let Some(&pending) = self.pending_patterns.get(&number) {
+                let device = self.rack.device_mut_at(index).expect("index in range");
+                if panel_ui::pattern_swap::swap_now(
+                    device.state.is_playing(),
+                    position,
+                    last,
+                    // The **playing** bar's count: `position` is that bar's published step, and a request held through
+                    // a thirty-two-step bar must not be released on its sixteenth.
+                    device.state.pattern().len(),
+                ) {
+                    panel_ui::shortcuts::select_pattern(&device.state, &mut device.bank, pending);
+                    if number == selected_number {
+                        panel_ui::pattern_swap::adopt(
+                            &mut self.panel,
+                            &device.state,
+                            &device.bank,
+                        );
+                    }
+                    self.panel.dirty = true;
+                    self.pending_patterns.remove(&number);
+                }
+            }
+            self.last_positions.insert(number, position);
         }
-        self.last_position = position;
+    }
+
+    /// Drain the octave-step accumulators a learned controller wrote into each device.
+    fn drain_octaves(&mut self) {
+        apply_octave_deltas(&mut self.rack, &mut self.panel);
+    }
+
+    /// Drain the drum dial and filter mailboxes the MIDI thread wrote through the device-specific kit edit seam.
+    fn drain_drum_edits(&mut self) {
+        apply_drum_edits(&self.rack, &mut self.panel);
     }
 
     /// A SAVE asked for by the panel: `save` clears `dirty` when it works and says so when it does not.
@@ -676,7 +796,7 @@ impl TakkaApp {
                         self.rack.bank(),
                     );
                     // A held swap belongs to the song that was playing, not to this one.
-                    self.pending_pattern = None;
+                    self.pending_patterns.clear();
                     self.panel.songs.name = None;
                     self.panel.dirty = true;
                     if let Some(card) = self.panel.songs.card.as_mut() {
@@ -797,7 +917,7 @@ impl TakkaApp {
                                     self.rack.state(),
                                     self.rack.bank(),
                                 );
-                                self.pending_pattern = None;
+                                self.pending_patterns.clear();
                                 // A demo is not a file: it arrives as a new song under a name, and nothing of it is on
                                 // disk until the player renames and saves it.
                                 self.panel.songs.name = Some(demo::NEW_SONG.to_string());
@@ -828,7 +948,7 @@ impl TakkaApp {
                                     self.rack.state(),
                                     self.rack.bank(),
                                 );
-                                self.pending_pattern = None;
+                                self.pending_patterns.clear();
                                 self.panel.songs.card = None;
                                 self.panel.dirty = true;
                                 // The demo replaced this machine's whole bank, so the session is no longer on any bank file: a
@@ -1193,10 +1313,6 @@ impl TakkaApp {
 }
 
 impl TakkaApp {
-    /// The selected device's state, as the panel, the shortcuts and the save file want it.
-    fn state(&self) -> &state::SharedState {
-        self.rack.state()
-    }
 
     /// The rate the running audio device plays at, if there is one.
     ///
@@ -1465,7 +1581,7 @@ impl TakkaApp {
         self.rack
             .performance()
             .set_focus_device(self.rack.device().number);
-        self.pending_pattern = None;
+        self.pending_patterns.clear();
     }
 
     /// Throw away the open patch draft: remove its staged WAVs, restore the compiled original on its device when that
@@ -2084,7 +2200,7 @@ impl TakkaApp {
         // against slot 0, which is the one machine the file puts first.
         self.panel.close_device_card();
         panel_ui::pattern_swap::adopt(&mut self.panel, self.rack.state(), self.rack.bank());
-        self.pending_pattern = None;
+        self.pending_patterns.clear();
         self.panel.dirty = false;
         self.panel.songs.name = Some(name.to_string());
         self.panel.songs.file = Some(name.to_string());
@@ -2193,7 +2309,7 @@ impl TakkaApp {
         let open_ports = self.midi.enabled();
         let recalled = rack_recall::recall(&mut self.rack, &mut self.panel, &document, open_ports);
         // A held controller request belongs to the machines that were playing, and they are gone.
-        self.pending_pattern = None;
+        self.pending_patterns.clear();
         self.panel.songs.rack_file = Some(name.to_string());
         // Every drum machine's kit is a folder of WAVs, decoded at the rate the running device plays at; which machines want
         // one is `rack_recall`'s answer, and the decoding is this side's because it needs the device.
@@ -2261,7 +2377,7 @@ impl TakkaApp {
         // The panel was pointing into the bank that has just been replaced, so it re-reads the device's: a held swap belongs to
         // the patterns that are gone.
         panel_ui::pattern_swap::adopt(&mut self.panel, self.rack.state(), self.rack.bank());
-        self.pending_pattern = None;
+        self.pending_patterns.clear();
         self.panel.dirty = true;
         self.panel.songs.bank_file = Some(name.to_string());
         if let Some(card) = self.panel.songs.card.as_mut() {
@@ -2614,7 +2730,10 @@ mod tests {
         assert_eq!(rack.performance().focus_device(), rack.device().number);
 
         let pattern = acid_app::midi::performance::Requests {
-            pattern_slot: Some(3),
+            pattern_slot: Some((
+                acid_app::midi::performance::DeviceScope::Focused,
+                3,
+            )),
             ..Default::default()
         };
         let _ = apply_performance_requests(&mut rack, &mut panel, pattern);
@@ -2841,5 +2960,124 @@ mod tests {
         super::convert_demo_bank(&mut acid, DeviceKind::Acid);
         assert_eq!(*acid.get(0), before, "an acid bank is untouched");
         assert_eq!(acid.get(0).note_count(), 0);
+    }
+
+    #[test]
+    fn performance_request_scopes_resolve_unselected_devices() {
+        use acid_app::device::{DeviceKind, Rack};
+        use acid_app::midi::performance::{DeviceScope, Requests};
+        let mut rack = Rack::from_saved(&acid_app::persist::SavedState::default());
+        rack.add(DeviceKind::Acid).unwrap();
+        let second = rack.devices()[1].number;
+        let mut panel = acid_app::ui::PanelState::default();
+        let requests = Requests {
+            reverse: Some(DeviceScope::Device(second)),
+            transpose_up: Some(DeviceScope::Device(second)),
+            transpose_down: Some(DeviceScope::Device(second)),
+            pattern_slot: Some((DeviceScope::Device(second), 3)),
+            tempo_up: true,
+            ..Default::default()
+        };
+        let before_tempo = rack.tempo_bpm();
+        let _ = super::apply_performance_requests(&mut rack, &mut panel, requests);
+        assert!(rack.devices()[0].state.is_reversed() == false);
+        assert!(rack.devices()[1].state.is_reversed());
+        assert_eq!(rack.devices()[0].state.transpose(), 0);
+        assert_eq!(rack.devices()[1].state.transpose(), 0, "+1 and -1 cancel on the target");
+        assert_eq!(
+            rack.devices()[1].state.take_pattern_request(),
+            Some(3),
+            "the unselected machine gets its own pattern request"
+        );
+        assert_eq!(rack.state().take_pattern_request(), None);
+        assert_eq!(rack.tempo_bpm(), before_tempo + 1.0);
+
+        // Focused resolves the live focus device number, not the selected strip index.
+        rack.performance().set_focus_device(second);
+        let focused = Requests {
+            pattern_next: Some(DeviceScope::Focused),
+            reverse: Some(DeviceScope::Focused),
+            ..Default::default()
+        };
+        let _ = super::apply_performance_requests(&mut rack, &mut panel, focused);
+        assert_eq!(
+            rack.devices()[1].state.take_pattern_request(),
+            Some(1)
+        );
+        assert!(!rack.devices()[1].state.is_reversed(), "toggled back");
+        assert!(!rack.devices()[0].state.is_reversed());
+    }
+
+    #[test]
+    fn octave_deltas_transpose_the_target_and_mirror_disarm_the_selected_face() {
+        use acid_app::device::{DeviceKind, Rack};
+        let mut rack = Rack::from_saved(&acid_app::persist::SavedState::default());
+        rack.add(DeviceKind::Acid).unwrap();
+        let mut panel = acid_app::ui::PanelState {
+            clear_armed_at: Some(std::time::Instant::now()),
+            ..Default::default()
+        };
+        let selected_before = *rack.devices()[0].state.pattern();
+        let other_before = *rack.devices()[1].state.pattern();
+        rack.devices()[0].state.add_octave_delta(1);
+        rack.devices()[1].state.add_octave_delta(-1);
+        super::apply_octave_deltas(&mut rack, &mut panel);
+        assert_eq!(
+            *rack.devices()[0].state.pattern(),
+            selected_before.transposed(12)
+        );
+        assert_eq!(
+            *rack.devices()[1].state.pattern(),
+            other_before.transposed(-12)
+        );
+        assert_eq!(*panel.pattern, *rack.devices()[0].state.pattern());
+        assert!(panel.clear_armed_at.is_none(), "an octave move disarms CLEAR");
+        assert!(panel.dirty);
+        assert_eq!(*rack.devices()[1].bank.current_pattern(), *rack.devices()[1].state.pattern());
+    }
+
+    #[test]
+    fn drum_mailboxes_edit_the_unselected_machine_through_the_kit_seam() {
+        use acid_app::device::{DeviceKind, Rack};
+        use acid_app::drum_dial::Dial;
+        use acid_core::drums::{Drum, FilterKind};
+        let mut rack = Rack::from_saved(&acid_app::persist::SavedState::default());
+        rack.add(DeviceKind::Drums).unwrap();
+        let drum_number = rack.devices()[1].number;
+        let mut panel = acid_app::ui::PanelState {
+            strip: acid_app::ui::strip::Strip {
+                cells: vec![
+                    acid_app::ui::strip::StripCell {
+                        name: "ACID 1".into(),
+                        kind: DeviceKind::Acid,
+                        number: rack.devices()[0].number,
+                        scheme: acid_app::device::Scheme::Black,
+                        running: false,
+                        muted: false,
+                    },
+                    acid_app::ui::strip::StripCell {
+                        name: "DRUMS 2".into(),
+                        kind: DeviceKind::Drums,
+                        number: drum_number,
+                        scheme: acid_app::device::Scheme::Black,
+                        running: false,
+                        muted: false,
+                    },
+                ],
+                selected: 0,
+            },
+            ..Default::default()
+        };
+        let voice = Drum::ALL[2];
+        let state = rack.devices()[1].state.clone();
+        state.request_drum_dial(voice, Dial::Cutoff, 0.25);
+        state.request_drum_filter(voice, FilterKind::High);
+        super::apply_drum_edits(&rack, &mut panel);
+        assert!((state.kit().voices[voice.index()].cutoff - 0.25).abs() < 1e-6);
+        assert_eq!(state.kit().voices[voice.index()].filter, FilterKind::High);
+        assert_eq!(panel.kit_dirty, Some(drum_number));
+        assert!(panel.dirty);
+        // The MIDI-thread side never cloned or published a kit: the request mailbox was the only write.
+        assert!(state.take_drum_dial(Dial::Cutoff).is_none());
     }
 }

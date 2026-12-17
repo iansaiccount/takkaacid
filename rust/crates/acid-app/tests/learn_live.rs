@@ -162,7 +162,7 @@ fn every_knob_in_the_row_can_be_taught_by_clicking_it() {
         click(&ctx, &mut panel, &shared, cell.center());
         assert_eq!(
             panel.learn,
-            Step::Listening(knob.learn_target()),
+            Step::Listening(knob.learn_target(DeviceScope::Focused)),
             "{knob:?} did not answer its own cell"
         );
     }

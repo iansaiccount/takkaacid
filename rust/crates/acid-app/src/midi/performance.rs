@@ -9,16 +9,21 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, AtomicUsize, Ordering};
 
 use acid_core::bank::PATTERNS_PER_BANK;
+use acid_core::drums::{Drum, FilterKind};
+use acid_core::lfo::Shape;
+use acid_core::sampler::LFOS;
 use acid_core::timing::{MAX_BPM, MIN_BPM, clamp_bpm};
 use arc_swap::ArcSwap;
 
 use crate::device::{BusState, GlobalMix};
+use crate::drum_dial::Dial;
 use crate::knobs::Knob;
+use crate::lfo_control::{LfoControl, dest_at_on, dest_count_on, dest_position_on};
 use crate::midi::message::MidiEvent;
 use crate::state::{Pickup, SharedState};
 
 /// The most bindings one map may hold. The lookup is a linear scan over at most this many entries on the MIDI thread.
-pub const MAX_BINDINGS: usize = 64;
+pub const MAX_BINDINGS: usize = 256;
 
 /// How close a controller has to be to the knob to count as already on it: two and a half of its 128 steps.
 pub const PICKUP_TOLERANCE: f32 = 0.02;
@@ -43,16 +48,30 @@ impl MidiInput {
         }
     }
 
-    /// The message a binding follows, for the map card: `CC 74`, `NOTE 36`, and only a channel suffix when it is not the
-    /// first channel.
+    /// The message this input names, without a channel: what two bindings on the same controller message share.
+    fn message_key(self) -> (bool, u8) {
+        match self {
+            MidiInput::Cc { cc, .. } => (false, cc),
+            MidiInput::Note { note, .. } => (true, note),
+        }
+    }
+
+    /// The channel scope this input carries.
+    fn channel_scope(self) -> Option<u8> {
+        match self {
+            MidiInput::Cc { channel, .. } | MidiInput::Note { channel, .. } => channel,
+        }
+    }
+
+    /// The message a binding follows, for the map card: `CC 74 CH 1`, `NOTE 36 CH 2`, and `ANY` for a channel-less input.
     pub fn label(self) -> String {
         let (word, value, channel) = match self {
             MidiInput::Cc { channel, cc } => ("CC", cc, channel),
             MidiInput::Note { channel, note } => ("NOTE", note, channel),
         };
         match channel {
-            Some(channel) if channel != 0 => format!("{word} {value} CH {}", channel + 1),
-            _ => format!("{word} {value}"),
+            Some(channel) => format!("{word} {value} CH {}", channel + 1),
+            None => format!("{word} {value} ANY"),
         }
     }
 
@@ -102,17 +121,32 @@ impl MidiInput {
     }
 }
 
-/// Which device a focused-device target acts on.
+/// Which device a target acts on.
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub enum DeviceScope {
     /// The selected machine, resolved through the rack's published list of device numbers.
     Focused,
-    /// One device by its stable number, which is what a v29 per-device map migrates into and what a template's track
-    /// placement resolves to.
+    /// One device by its stable number, which is what a v29 per-device map migrates into, what a face or mixer pick
+    /// teaches, and what a template's track placement resolves to.
     Device(usize),
 }
 
-/// Which effect (or EQ) the six focused-effect controls act on.
+/// Which effect (or EQ) an effect target acts on.
+#[derive(Copy, Clone, PartialEq, Eq, Debug)]
+pub enum EffectScope {
+    /// The runtime `EffectFocus`, the v30/template/card behaviour.
+    Focused,
+    /// One device's effect slot (`0` or `1`).
+    TrackFx { device: DeviceScope, slot: u8 },
+    /// One device's three-band EQ.
+    TrackEq { device: DeviceScope },
+    /// The rack's effect slot (`0` or `1`).
+    GlobalFx { slot: u8 },
+    /// The rack's three-band EQ.
+    GlobalEq,
+}
+
+/// Which effect (or EQ) the focused-effect controls act on.
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub enum EffectFocus {
     TrackFx0,
@@ -209,6 +243,8 @@ impl EffectFocus {
 pub enum TargetKind {
     /// A continuous dial or fader, with takeover.
     Dial,
+    /// A discrete position with takeover: CC is absolute, Note cycles to the next entry.
+    Selector,
     /// A two-state control that toggles on the press edge.
     Toggle,
     /// A one-shot action that fires on the press edge.
@@ -228,11 +264,27 @@ pub enum PerformanceTarget {
     SendPre { device: DeviceScope },
     Mute { device: DeviceScope },
 
-    EffectKnob(u8),
-    EffectSwitch(u8),
-    EffectOn,
+    DrumDial { device: DeviceScope, dial: Dial },
+    DrumFilter { device: DeviceScope },
+    DrumHit { device: DeviceScope },
+    DrumVoice { device: DeviceScope },
+    DrumVoiceMute { device: DeviceScope },
+
+    Zone { device: DeviceScope },
+    Algo { device: DeviceScope },
+    Lfo {
+        device: DeviceScope,
+        lfo: u8,
+        control: LfoControl,
+    },
+
+    EffectKnob { scope: EffectScope, index: u8 },
+    EffectSwitch { scope: EffectScope, index: u8 },
+    EffectOn { scope: EffectScope },
 
     Tempo,
+    TempoDown,
+    TempoUp,
     MasterVolume,
 
     FocusDevice(usize),
@@ -241,16 +293,18 @@ pub enum PerformanceTarget {
     FocusEffect(EffectFocus),
     EffectNext,
     EffectPrev,
-    PatternNext,
-    PatternPrev,
-    PatternSlot(usize),
+    PatternNext { device: DeviceScope },
+    PatternPrev { device: DeviceScope },
+    PatternSlot { device: DeviceScope, slot: usize },
     Play,
     Pause,
     Stop,
     Panic,
-    Reverse,
-    TransposeUp,
-    TransposeDown,
+    Reverse { device: DeviceScope },
+    TransposeUp { device: DeviceScope },
+    TransposeDown { device: DeviceScope },
+    OctaveUp { device: DeviceScope },
+    OctaveDown { device: DeviceScope },
     StepMode,
     RollFace,
     MixFace,
@@ -258,16 +312,22 @@ pub enum PerformanceTarget {
 }
 
 impl PerformanceTarget {
-    /// The action targets that have no face key, in the order the PERFORMANCE card lists them.
+    /// The action targets that have no face key (or whose readout is the only way to reach them), in the order the
+    /// PERFORMANCE card lists them.
     pub fn action_targets() -> Vec<PerformanceTarget> {
+        let focused = DeviceScope::Focused;
         let mut targets = vec![
             PerformanceTarget::Play,
             PerformanceTarget::Pause,
             PerformanceTarget::Stop,
             PerformanceTarget::Panic,
-            PerformanceTarget::Reverse,
-            PerformanceTarget::TransposeDown,
-            PerformanceTarget::TransposeUp,
+            PerformanceTarget::TempoDown,
+            PerformanceTarget::TempoUp,
+            PerformanceTarget::Reverse { device: focused },
+            PerformanceTarget::TransposeDown { device: focused },
+            PerformanceTarget::TransposeUp { device: focused },
+            PerformanceTarget::OctaveDown { device: focused },
+            PerformanceTarget::OctaveUp { device: focused },
             PerformanceTarget::StepMode,
             PerformanceTarget::RollFace,
             PerformanceTarget::MixFace,
@@ -283,15 +343,18 @@ impl PerformanceTarget {
             targets.push(PerformanceTarget::FocusEffect(focus));
         }
         for slot in 0..PATTERNS_PER_BANK {
-            targets.push(PerformanceTarget::PatternSlot(slot));
+            targets.push(PerformanceTarget::PatternSlot {
+                device: focused,
+                slot,
+            });
         }
-        targets.push(PerformanceTarget::PatternPrev);
-        targets.push(PerformanceTarget::PatternNext);
+        targets.push(PerformanceTarget::PatternPrev { device: focused });
+        targets.push(PerformanceTarget::PatternNext { device: focused });
         targets.push(PerformanceTarget::NoteFocus);
         targets
     }
 
-    /// Whether this target is continuous (a dial), a toggle or a one-shot trigger.
+    /// Whether this target is a dial, a selector, a toggle or a one-shot trigger.
     pub fn kind(self) -> TargetKind {
         match self {
             PerformanceTarget::Knob { .. }
@@ -301,38 +364,69 @@ impl PerformanceTarget {
             | PerformanceTarget::Pan { .. }
             | PerformanceTarget::Send { .. }
             | PerformanceTarget::GlobalSend { .. }
-            | PerformanceTarget::EffectKnob(_)
+            | PerformanceTarget::DrumDial { .. }
+            | PerformanceTarget::Lfo {
+                control: LfoControl::Rate,
+                ..
+            }
+            | PerformanceTarget::Lfo {
+                control: LfoControl::Depth,
+                ..
+            }
+            | PerformanceTarget::Lfo {
+                control: LfoControl::Retrig,
+                ..
+            }
+            | PerformanceTarget::EffectKnob { .. }
             | PerformanceTarget::Tempo
             | PerformanceTarget::MasterVolume => TargetKind::Dial,
+            PerformanceTarget::DrumFilter { .. }
+            | PerformanceTarget::DrumVoice { .. }
+            | PerformanceTarget::Zone { .. }
+            | PerformanceTarget::Algo { .. }
+            | PerformanceTarget::Lfo {
+                control: LfoControl::Shape,
+                ..
+            }
+            | PerformanceTarget::Lfo {
+                control: LfoControl::Dest,
+                ..
+            } => TargetKind::Selector,
             PerformanceTarget::SendPre { .. }
             | PerformanceTarget::Mute { .. }
-            | PerformanceTarget::EffectSwitch(_)
-            | PerformanceTarget::EffectOn
+            | PerformanceTarget::DrumVoiceMute { .. }
+            | PerformanceTarget::EffectSwitch { .. }
+            | PerformanceTarget::EffectOn { .. }
             | PerformanceTarget::NoteFocus => TargetKind::Toggle,
-            PerformanceTarget::FocusDevice(_)
+            PerformanceTarget::DrumHit { .. }
+            | PerformanceTarget::TempoDown
+            | PerformanceTarget::TempoUp
+            | PerformanceTarget::FocusDevice(_)
             | PerformanceTarget::FocusNext
             | PerformanceTarget::FocusPrev
             | PerformanceTarget::FocusEffect(_)
             | PerformanceTarget::EffectNext
             | PerformanceTarget::EffectPrev
-            | PerformanceTarget::PatternNext
-            | PerformanceTarget::PatternPrev
-            | PerformanceTarget::PatternSlot(_)
+            | PerformanceTarget::PatternNext { .. }
+            | PerformanceTarget::PatternPrev { .. }
+            | PerformanceTarget::PatternSlot { .. }
             | PerformanceTarget::Play
             | PerformanceTarget::Pause
             | PerformanceTarget::Stop
             | PerformanceTarget::Panic
-            | PerformanceTarget::Reverse
-            | PerformanceTarget::TransposeUp
-            | PerformanceTarget::TransposeDown
+            | PerformanceTarget::Reverse { .. }
+            | PerformanceTarget::TransposeUp { .. }
+            | PerformanceTarget::TransposeDown { .. }
+            | PerformanceTarget::OctaveUp { .. }
+            | PerformanceTarget::OctaveDown { .. }
             | PerformanceTarget::StepMode
             | PerformanceTarget::RollFace
             | PerformanceTarget::MixFace => TargetKind::Trigger,
         }
     }
 
-    /// Whether a continuous target needs the pickup rule. Waveform snaps to a face and needs no pickup; every other dial
-    /// (including the pattern selector) follows the existing takeover rule.
+    /// Whether a continuous target needs the pickup rule. Waveform snaps to a face and needs no pickup; every other
+    /// dial and every selector follows the existing takeover rule.
     pub fn takes_pickup(self) -> bool {
         match self {
             PerformanceTarget::Knob {
@@ -346,33 +440,111 @@ impl PerformanceTarget {
             | PerformanceTarget::Pan { .. }
             | PerformanceTarget::Send { .. }
             | PerformanceTarget::GlobalSend { .. }
-            | PerformanceTarget::EffectKnob(_)
+            | PerformanceTarget::DrumDial { .. }
+            | PerformanceTarget::DrumFilter { .. }
+            | PerformanceTarget::DrumVoice { .. }
+            | PerformanceTarget::Zone { .. }
+            | PerformanceTarget::Algo { .. }
+            | PerformanceTarget::Lfo { .. }
+            | PerformanceTarget::EffectKnob { .. }
             | PerformanceTarget::Tempo
             | PerformanceTarget::MasterVolume => true,
             PerformanceTarget::SendPre { .. }
             | PerformanceTarget::Mute { .. }
-            | PerformanceTarget::EffectSwitch(_)
-            | PerformanceTarget::EffectOn
+            | PerformanceTarget::DrumHit { .. }
+            | PerformanceTarget::DrumVoiceMute { .. }
+            | PerformanceTarget::EffectSwitch { .. }
+            | PerformanceTarget::EffectOn { .. }
+            | PerformanceTarget::TempoDown
+            | PerformanceTarget::TempoUp
             | PerformanceTarget::FocusDevice(_)
             | PerformanceTarget::FocusNext
             | PerformanceTarget::FocusPrev
             | PerformanceTarget::FocusEffect(_)
             | PerformanceTarget::EffectNext
             | PerformanceTarget::EffectPrev
-            | PerformanceTarget::PatternNext
-            | PerformanceTarget::PatternPrev
-            | PerformanceTarget::PatternSlot(_)
+            | PerformanceTarget::PatternNext { .. }
+            | PerformanceTarget::PatternPrev { .. }
+            | PerformanceTarget::PatternSlot { .. }
             | PerformanceTarget::Play
             | PerformanceTarget::Pause
             | PerformanceTarget::Stop
             | PerformanceTarget::Panic
-            | PerformanceTarget::Reverse
-            | PerformanceTarget::TransposeUp
-            | PerformanceTarget::TransposeDown
+            | PerformanceTarget::Reverse { .. }
+            | PerformanceTarget::TransposeUp { .. }
+            | PerformanceTarget::TransposeDown { .. }
+            | PerformanceTarget::OctaveUp { .. }
+            | PerformanceTarget::OctaveDown { .. }
             | PerformanceTarget::StepMode
             | PerformanceTarget::RollFace
             | PerformanceTarget::MixFace
             | PerformanceTarget::NoteFocus => false,
+        }
+    }
+
+    /// The device scope this target carries explicitly or through its focused effect, for the mapping card and the
+    /// routing gate. Global/rack targets have none.
+    pub fn device_scope(self, effect_focus: EffectFocus) -> Option<DeviceScope> {
+        match self {
+            PerformanceTarget::Knob { device, .. }
+            | PerformanceTarget::Volume { device }
+            | PerformanceTarget::Swing { device }
+            | PerformanceTarget::Pattern { device }
+            | PerformanceTarget::Pan { device }
+            | PerformanceTarget::Send { device, .. }
+            | PerformanceTarget::GlobalSend { device, .. }
+            | PerformanceTarget::SendPre { device }
+            | PerformanceTarget::Mute { device }
+            | PerformanceTarget::DrumDial { device, .. }
+            | PerformanceTarget::DrumFilter { device }
+            | PerformanceTarget::DrumHit { device }
+            | PerformanceTarget::DrumVoice { device }
+            | PerformanceTarget::DrumVoiceMute { device }
+            | PerformanceTarget::Zone { device }
+            | PerformanceTarget::Algo { device }
+            | PerformanceTarget::Lfo { device, .. }
+            | PerformanceTarget::PatternNext { device }
+            | PerformanceTarget::PatternPrev { device }
+            | PerformanceTarget::PatternSlot { device, .. }
+            | PerformanceTarget::Reverse { device }
+            | PerformanceTarget::TransposeUp { device }
+            | PerformanceTarget::TransposeDown { device }
+            | PerformanceTarget::OctaveUp { device }
+            | PerformanceTarget::OctaveDown { device } => Some(device),
+            PerformanceTarget::EffectKnob { scope, .. }
+            | PerformanceTarget::EffectSwitch { scope, .. }
+            | PerformanceTarget::EffectOn { scope } => match scope {
+                EffectScope::Focused => match effect_focus {
+                    EffectFocus::TrackFx0
+                    | EffectFocus::TrackFx1
+                    | EffectFocus::TrackEq => Some(DeviceScope::Focused),
+                    EffectFocus::GlobalFx0
+                    | EffectFocus::GlobalFx1
+                    | EffectFocus::GlobalEq => None,
+                },
+                EffectScope::TrackFx { device, .. } | EffectScope::TrackEq { device } => {
+                    Some(device)
+                }
+                EffectScope::GlobalFx { .. } | EffectScope::GlobalEq => None,
+            },
+            PerformanceTarget::Tempo
+            | PerformanceTarget::TempoDown
+            | PerformanceTarget::TempoUp
+            | PerformanceTarget::MasterVolume
+            | PerformanceTarget::FocusDevice(_)
+            | PerformanceTarget::FocusNext
+            | PerformanceTarget::FocusPrev
+            | PerformanceTarget::FocusEffect(_)
+            | PerformanceTarget::EffectNext
+            | PerformanceTarget::EffectPrev
+            | PerformanceTarget::Play
+            | PerformanceTarget::Pause
+            | PerformanceTarget::Stop
+            | PerformanceTarget::Panic
+            | PerformanceTarget::StepMode
+            | PerformanceTarget::RollFace
+            | PerformanceTarget::MixFace
+            | PerformanceTarget::NoteFocus => None,
         }
     }
 
@@ -395,12 +567,30 @@ impl PerformanceTarget {
             }
             PerformanceTarget::SendPre { device } => scoped("SEND PRE", device),
             PerformanceTarget::Mute { device } => scoped("MUTE", device),
-            PerformanceTarget::EffectKnob(index) => format!("FX KNOB {}", usize::from(index) + 1),
-            PerformanceTarget::EffectSwitch(index) => {
-                format!("FX SWITCH {}", usize::from(index) + 1)
+            PerformanceTarget::DrumDial { device, dial } => {
+                scoped(&format!("DRUM {}", dial.label()), device)
             }
-            PerformanceTarget::EffectOn => "FX ON".to_string(),
+            PerformanceTarget::DrumFilter { device } => scoped("DRUM FILTER", device),
+            PerformanceTarget::DrumHit { device } => scoped("DRUM HIT", device),
+            PerformanceTarget::DrumVoice { device } => scoped("DRUM VOICE", device),
+            PerformanceTarget::DrumVoiceMute { device } => scoped("DRUM VOICE MUTE", device),
+            PerformanceTarget::Zone { device } => scoped("ZONE", device),
+            PerformanceTarget::Algo { device } => scoped("ALGO", device),
+            PerformanceTarget::Lfo {
+                device,
+                lfo,
+                control,
+            } => scoped(&format!("LFO {} {}", u16::from(lfo) + 1, control.label()), device),
+            PerformanceTarget::EffectKnob { scope, index } => {
+                effect_scope_label(scope, &format!("KNOB {}", usize::from(index) + 1))
+            }
+            PerformanceTarget::EffectSwitch { scope, index } => {
+                effect_scope_label(scope, &format!("SWITCH {}", usize::from(index) + 1))
+            }
+            PerformanceTarget::EffectOn { scope } => effect_scope_label(scope, "ON"),
             PerformanceTarget::Tempo => "TEMPO".to_string(),
+            PerformanceTarget::TempoDown => "TEMPO -".to_string(),
+            PerformanceTarget::TempoUp => "TEMPO +".to_string(),
             PerformanceTarget::MasterVolume => "MASTER".to_string(),
             PerformanceTarget::FocusDevice(slot) => format!("DEVICE {}", slot + 1),
             PerformanceTarget::FocusNext => "DEVICE NEXT".to_string(),
@@ -408,16 +598,20 @@ impl PerformanceTarget {
             PerformanceTarget::FocusEffect(focus) => format!("EFFECT {}", focus.label()),
             PerformanceTarget::EffectNext => "EFFECT NEXT".to_string(),
             PerformanceTarget::EffectPrev => "EFFECT PREV".to_string(),
-            PerformanceTarget::PatternNext => "PATTERN NEXT".to_string(),
-            PerformanceTarget::PatternPrev => "PATTERN PREV".to_string(),
-            PerformanceTarget::PatternSlot(slot) => format!("PATTERN {}", slot + 1),
+            PerformanceTarget::PatternNext { device } => scoped("PATTERN NEXT", device),
+            PerformanceTarget::PatternPrev { device } => scoped("PATTERN PREV", device),
+            PerformanceTarget::PatternSlot { device, slot } => {
+                scoped(&format!("PATTERN {}", slot + 1), device)
+            }
             PerformanceTarget::Play => "PLAY".to_string(),
             PerformanceTarget::Pause => "PAUSE".to_string(),
             PerformanceTarget::Stop => "STOP".to_string(),
             PerformanceTarget::Panic => "PANIC".to_string(),
-            PerformanceTarget::Reverse => "REVERSE".to_string(),
-            PerformanceTarget::TransposeUp => "TRANS +".to_string(),
-            PerformanceTarget::TransposeDown => "TRANS -".to_string(),
+            PerformanceTarget::Reverse { device } => scoped("REVERSE", device),
+            PerformanceTarget::TransposeUp { device } => scoped("TRANS +", device),
+            PerformanceTarget::TransposeDown { device } => scoped("TRANS -", device),
+            PerformanceTarget::OctaveUp { device } => scoped("OCT +", device),
+            PerformanceTarget::OctaveDown { device } => scoped("OCT -", device),
             PerformanceTarget::StepMode => "STEP".to_string(),
             PerformanceTarget::RollFace => "ROLL".to_string(),
             PerformanceTarget::MixFace => "MIX".to_string(),
@@ -430,6 +624,22 @@ fn scoped(word: &str, device: DeviceScope) -> String {
     match device {
         DeviceScope::Focused => word.to_string(),
         DeviceScope::Device(number) => format!("DEV {number} {word}"),
+    }
+}
+
+/// The words for one effect control on a scope. `Focused` keeps the v30 labels; an explicit scope names the track or
+/// the rack it belongs to, so two rows in the mapping card cannot read alike.
+fn effect_scope_label(scope: EffectScope, what: &str) -> String {
+    match scope {
+        EffectScope::Focused => format!("FX {what}"),
+        EffectScope::TrackFx { device, slot } => {
+            scoped(&format!("TRACK FX {} {what}", usize::from(slot) + 1), device)
+        }
+        EffectScope::TrackEq { device } => scoped(&format!("TRACK EQ {what}"), device),
+        EffectScope::GlobalFx { slot } => {
+            format!("GLOBAL FX {} {what}", usize::from(slot) + 1)
+        }
+        EffectScope::GlobalEq => format!("GLOBAL EQ {what}"),
     }
 }
 
@@ -581,16 +791,58 @@ impl PerformanceMap {
             .map(|binding| binding.target)
     }
 
-    /// Teach `target` to follow `input`, replacing any binding with the same target or the same input and marking the map
-    /// custom. Targets and inputs stay unique; exceeding `MAX_BINDINGS` drops the oldest binding.
+    /// Teach `target` to follow `input`, replacing any binding with the same target or the same input, overlapping a
+    /// channel-agnostic binding with a channel-specific one, and marking the map custom. Targets and inputs stay unique;
+    /// exceeding `MAX_BINDINGS` drops the oldest binding.
     pub fn bind(&mut self, input: MidiInput, target: PerformanceTarget) {
-        self.bindings
-            .retain(|binding| binding.input != input && binding.target != target);
+        self.bind_capture(input, target, true);
+    }
+
+    /// Teach `target` to follow `input`, recording whether the arriving port matched the map's old `port_match`. A
+    /// binding learned from a port the old map did not accept clears `port_match` so the new binding actually works;
+    /// binding from a matching port keeps it. Either way the map becomes custom.
+    pub fn bind_capture(&mut self, input: MidiInput, target: PerformanceTarget, port_matched: bool) {
+        let message = input.message_key();
+        let specific = input.channel_scope().is_some();
+        self.bindings.retain(|binding| {
+            if binding.input == input || binding.target == target {
+                return false;
+            }
+            // A channel-specific learn resolves the ambiguous overlap a template's channel-agnostic binding would create:
+            // both would match the same message, so the newly learned one wins.
+            if specific
+                && binding.input.channel_scope().is_none()
+                && binding.input.message_key() == message
+            {
+                return false;
+            }
+            true
+        });
         if self.bindings.len() >= MAX_BINDINGS {
             self.bindings.remove(0);
         }
         self.bindings.push(Binding { input, target });
         self.template = None;
+        if !port_matched {
+            self.port_match = None;
+        }
+    }
+
+    /// Remove one binding by its position in map order, marking the map custom. Keeps `port_match` unless the caller
+    /// clears it (which `CLEAR` and a non-matching-port learn do).
+    pub fn remove_at(&mut self, index: usize) -> bool {
+        if index >= self.bindings.len() {
+            return false;
+        }
+        self.bindings.remove(index);
+        self.template = None;
+        true
+    }
+
+    /// Move the existing binding on `input` to `target` through the same replacement rules `bind` uses. Used by the
+    /// mapping card's `CHANGE TARGET`: the input is already known, so no port-match ruling is applied.
+    pub fn retarget(&mut self, input: MidiInput, target: PerformanceTarget) {
+        self.bind(input, target);
     }
 
     /// Clear every binding and return the map to a custom, unbound state.
@@ -609,15 +861,17 @@ pub struct Requests {
     pub pause: bool,
     pub stop: bool,
     pub panic: bool,
-    pub reverse: bool,
-    pub transpose_up: bool,
-    pub transpose_down: bool,
+    pub tempo_down: bool,
+    pub tempo_up: bool,
+    pub reverse: Option<DeviceScope>,
+    pub transpose_up: Option<DeviceScope>,
+    pub transpose_down: Option<DeviceScope>,
     pub step_mode: bool,
     pub roll_face: bool,
     pub mix_face: bool,
-    pub pattern_next: bool,
-    pub pattern_prev: bool,
-    pub pattern_slot: Option<usize>,
+    pub pattern_next: Option<DeviceScope>,
+    pub pattern_prev: Option<DeviceScope>,
+    pub pattern_slot: Option<(DeviceScope, usize)>,
     pub device_slot: Option<usize>,
     pub effect: Option<EffectFocus>,
 }
@@ -626,21 +880,47 @@ const REQ_PLAY: u64 = 1 << 0;
 const REQ_PAUSE: u64 = 1 << 1;
 const REQ_STOP: u64 = 1 << 2;
 const REQ_PANIC: u64 = 1 << 3;
-const REQ_REVERSE: u64 = 1 << 4;
-const REQ_TRANSPOSE_UP: u64 = 1 << 5;
-const REQ_TRANSPOSE_DOWN: u64 = 1 << 6;
+const REQ_TEMPO_DOWN: u64 = 1 << 4;
+const REQ_TEMPO_UP: u64 = 1 << 5;
 const REQ_STEP_MODE: u64 = 1 << 7;
 const REQ_ROLL: u64 = 1 << 8;
 const REQ_MIX: u64 = 1 << 9;
-const REQ_PATTERN_NEXT: u64 = 1 << 10;
-const REQ_PATTERN_PREV: u64 = 1 << 11;
-const NO_SLOT: usize = usize::MAX;
+
+/// A slot/device cell that holds no request.
+const REQ_NONE: usize = usize::MAX;
+/// A request cell naming the selected device rather than a stable number.
+const REQ_FOCUSED: usize = usize::MAX - 1;
+const NO_SLOT: usize = REQ_NONE;
 
 const LEARN_OFF: u8 = 0;
 const LEARN_DIAL: u8 = 1;
 const LEARN_BUTTON: u8 = 2;
+const LEARN_SELECTOR: u8 = 3;
 
 const CAPTURE_VALID: u64 = 1 << 63;
+const CAPTURE_PORT_MATCHED: u64 = 1 << 14;
+
+/// One controller input captured while listening, with whether the arriving port matched the map's old `port_match`.
+#[derive(Copy, Clone, PartialEq, Eq, Debug)]
+pub struct LearnedInput {
+    pub input: MidiInput,
+    pub port_matched: bool,
+}
+
+fn encode_scope(scope: DeviceScope) -> usize {
+    match scope {
+        DeviceScope::Focused => REQ_FOCUSED,
+        DeviceScope::Device(number) => number,
+    }
+}
+
+fn decode_scope(cell: usize) -> Option<DeviceScope> {
+    match cell {
+        REQ_NONE => None,
+        REQ_FOCUSED => Some(DeviceScope::Focused),
+        number => Some(DeviceScope::Device(number)),
+    }
+}
 
 /// The shared performance surface: the map, pickups, button press state, focus, learn capture and one-shot requests.
 #[derive(Debug)]
@@ -649,12 +929,19 @@ pub struct PerformanceState {
     pickup: [Pickup; MAX_BINDINGS],
     pressed: [AtomicBool; MAX_BINDINGS],
     learn_mode: AtomicU8,
+    learn_gate: AtomicUsize,
     learn_capture: AtomicU64,
     focus_device: AtomicUsize,
     effect_focus: AtomicU8,
     note_focus: AtomicBool,
     requests: AtomicU64,
     device_slot_request: AtomicUsize,
+    reverse_request: AtomicUsize,
+    transpose_up_request: AtomicUsize,
+    transpose_down_request: AtomicUsize,
+    pattern_next_request: AtomicUsize,
+    pattern_prev_request: AtomicUsize,
+    pattern_slot_device_request: AtomicUsize,
     pattern_slot_request: AtomicUsize,
     effect_request: AtomicU8,
 }
@@ -672,12 +959,19 @@ impl PerformanceState {
             pickup: std::array::from_fn(|_| Pickup::new()),
             pressed: std::array::from_fn(|_| AtomicBool::new(false)),
             learn_mode: AtomicU8::new(LEARN_OFF),
+            learn_gate: AtomicUsize::new(REQ_NONE),
             learn_capture: AtomicU64::new(0),
             focus_device: AtomicUsize::new(1),
             effect_focus: AtomicU8::new(EffectFocus::TrackFx0.index() as u8),
             note_focus: AtomicBool::new(false),
             requests: AtomicU64::new(0),
             device_slot_request: AtomicUsize::new(NO_SLOT),
+            reverse_request: AtomicUsize::new(REQ_NONE),
+            transpose_up_request: AtomicUsize::new(REQ_NONE),
+            transpose_down_request: AtomicUsize::new(REQ_NONE),
+            pattern_next_request: AtomicUsize::new(REQ_NONE),
+            pattern_prev_request: AtomicUsize::new(REQ_NONE),
+            pattern_slot_device_request: AtomicUsize::new(REQ_NONE),
             pattern_slot_request: AtomicUsize::new(NO_SLOT),
             effect_request: AtomicU8::new(u8::MAX),
         }
@@ -701,26 +995,58 @@ impl PerformanceState {
         }
     }
 
-    /// Teach `target` to follow `input`, marking the active map custom.
+    /// Teach `target` to follow `input`, marking the active map custom. The port-match ruling is the matching-port one.
     pub fn bind(&self, input: MidiInput, target: PerformanceTarget) {
+        self.bind_capture(input, target, true);
+    }
+
+    /// Teach `target` to follow `input`, applying the learn port-match ruling: a binding learned from a port that did
+    /// not match the old `port_match` clears it so the binding works.
+    pub fn bind_capture(&self, input: MidiInput, target: PerformanceTarget, port_matched: bool) {
         let mut map = (*self.map.load_full()).clone();
-        map.bind(input, target);
+        map.bind_capture(input, target, port_matched);
         self.install(map);
     }
 
-    /// Start listening for a control of `target`'s kind. A dial accepts CC only; a toggle or trigger accepts CC or Note.
+    /// Remove one binding by map order, keeping `port_match` and marking the map custom.
+    pub fn remove_binding(&self, index: usize) -> bool {
+        let mut map = (*self.map.load_full()).clone();
+        if !map.remove_at(index) {
+            return false;
+        }
+        self.install(map);
+        true
+    }
+
+    /// Move an existing binding's input to a new target through the same map rules.
+    pub fn retarget(&self, input: MidiInput, target: PerformanceTarget) {
+        let mut map = (*self.map.load_full()).clone();
+        map.retarget(input, target);
+        self.install(map);
+    }
+
+    /// Start listening for a control of `target`'s kind. A dial accepts CC only; a selector/toggle/trigger accepts CC or
+    /// Note. The pending target's machine route is stored so learn capture follows the same `PORTS`/`CHANNEL` gate.
     pub fn learn_start(&self, target: PerformanceTarget) {
         let mode = match target.kind() {
             TargetKind::Dial => LEARN_DIAL,
+            TargetKind::Selector => LEARN_SELECTOR,
             TargetKind::Toggle | TargetKind::Trigger => LEARN_BUTTON,
         };
+        let gate = match target.device_scope(self.effect_focus()) {
+            None => REQ_NONE,
+            Some(DeviceScope::Focused) => REQ_FOCUSED,
+            Some(DeviceScope::Device(number)) => number,
+        };
         self.learn_capture.store(0, Ordering::Relaxed);
+        self.learn_gate.store(gate, Ordering::Relaxed);
         self.learn_mode.store(mode, Ordering::Relaxed);
     }
 
     /// Stop listening, dropping any captured input.
     pub fn cancel_learn(&self) {
         self.learn_mode.store(LEARN_OFF, Ordering::Relaxed);
+        self.learn_gate.store(REQ_NONE, Ordering::Relaxed);
         self.learn_capture.store(0, Ordering::Relaxed);
     }
 
@@ -731,6 +1057,12 @@ impl PerformanceState {
 
     /// The first eligible input captured since [`Self::learn_start`], if any.
     pub fn heard(&self) -> Option<MidiInput> {
+        self.heard_capture().map(|heard| heard.input)
+    }
+
+    /// The first eligible input captured since [`Self::learn_start`], with whether the arriving port matched the map's
+    /// old `port_match`.
+    pub fn heard_capture(&self) -> Option<LearnedInput> {
         let packed = self.learn_capture.load(Ordering::Relaxed);
         if packed & CAPTURE_VALID == 0 {
             return None;
@@ -738,7 +1070,8 @@ impl PerformanceState {
         let data = (packed & 0xFF) as u8;
         let channel = ((packed >> 8) & 0x0F) as u8;
         let is_note = (packed >> 15) & 1 == 1;
-        Some(if is_note {
+        let port_matched = packed & CAPTURE_PORT_MATCHED != 0;
+        let input = if is_note {
             MidiInput::Note {
                 channel: Some(channel),
                 note: data,
@@ -748,6 +1081,10 @@ impl PerformanceState {
                 channel: Some(channel),
                 cc: data,
             }
+        };
+        Some(LearnedInput {
+            input,
+            port_matched,
         })
     }
 
@@ -793,6 +1130,14 @@ impl PerformanceState {
     pub fn take_requests(&self) -> Requests {
         let bits = self.requests.swap(0, Ordering::Relaxed);
         let device_slot = self.device_slot_request.swap(NO_SLOT, Ordering::Relaxed);
+        let reverse = self.reverse_request.swap(REQ_NONE, Ordering::Relaxed);
+        let transpose_up = self.transpose_up_request.swap(REQ_NONE, Ordering::Relaxed);
+        let transpose_down = self.transpose_down_request.swap(REQ_NONE, Ordering::Relaxed);
+        let pattern_next = self.pattern_next_request.swap(REQ_NONE, Ordering::Relaxed);
+        let pattern_prev = self.pattern_prev_request.swap(REQ_NONE, Ordering::Relaxed);
+        let pattern_slot_device = self
+            .pattern_slot_device_request
+            .swap(REQ_NONE, Ordering::Relaxed);
         let pattern_slot = self.pattern_slot_request.swap(NO_SLOT, Ordering::Relaxed);
         let effect_index = self.effect_request.swap(u8::MAX, Ordering::Relaxed);
         Requests {
@@ -800,15 +1145,18 @@ impl PerformanceState {
             pause: bits & REQ_PAUSE != 0,
             stop: bits & REQ_STOP != 0,
             panic: bits & REQ_PANIC != 0,
-            reverse: bits & REQ_REVERSE != 0,
-            transpose_up: bits & REQ_TRANSPOSE_UP != 0,
-            transpose_down: bits & REQ_TRANSPOSE_DOWN != 0,
+            tempo_down: bits & REQ_TEMPO_DOWN != 0,
+            tempo_up: bits & REQ_TEMPO_UP != 0,
+            reverse: decode_scope(reverse),
+            transpose_up: decode_scope(transpose_up),
+            transpose_down: decode_scope(transpose_down),
             step_mode: bits & REQ_STEP_MODE != 0,
             roll_face: bits & REQ_ROLL != 0,
             mix_face: bits & REQ_MIX != 0,
-            pattern_next: bits & REQ_PATTERN_NEXT != 0,
-            pattern_prev: bits & REQ_PATTERN_PREV != 0,
-            pattern_slot: (pattern_slot != NO_SLOT).then_some(pattern_slot),
+            pattern_next: decode_scope(pattern_next),
+            pattern_prev: decode_scope(pattern_prev),
+            pattern_slot: decode_scope(pattern_slot_device)
+                .zip((pattern_slot != NO_SLOT).then_some(pattern_slot)),
             device_slot: (device_slot != NO_SLOT).then_some(device_slot),
             effect: (effect_index != u8::MAX)
                 .then(|| EffectFocus::from_index(usize::from(effect_index))),
@@ -823,8 +1171,15 @@ impl PerformanceState {
         self.device_slot_request.store(slot, Ordering::Relaxed);
     }
 
-    fn request_pattern_slot(&self, slot: usize) {
-        self.pattern_slot_request.store(slot, Ordering::Relaxed);
+    fn request_scope(cell: &AtomicUsize, scope: DeviceScope) {
+        cell.store(encode_scope(scope), Ordering::Relaxed);
+    }
+
+    fn request_pattern_slot(&self, scope: DeviceScope, slot: usize) {
+        self.pattern_slot_device_request
+            .store(encode_scope(scope), Ordering::Relaxed);
+        self.pattern_slot_request
+            .store(slot % PATTERNS_PER_BANK, Ordering::Relaxed);
     }
 
     fn request_effect(&self, focus: EffectFocus) {
@@ -846,6 +1201,42 @@ pub fn resolve_device<'a>(
     };
     let index = bus.numbers.iter().position(|each| *each == number)?;
     bus.slots.get(index).map(Arc::as_ref)
+}
+
+/// Whether the machine a scope names hears `port` on `channel`: its device `PORTS`/`CHANNEL` filter, with the role
+/// deliberately ignored because a `ControlOnly` machine still hears controllers and button triggers.
+fn device_hears(
+    state: &PerformanceState,
+    bus: &BusState,
+    scope: DeviceScope,
+    port: &str,
+    channel: u8,
+) -> bool {
+    let number = match scope {
+        DeviceScope::Focused => state.focus_device(),
+        DeviceScope::Device(number) => number,
+    };
+    let Some(index) = bus.numbers.iter().position(|each| *each == number) else {
+        return false;
+    };
+    bus.routes
+        .get(index)
+        .is_some_and(|filter| filter.hears(port, channel))
+}
+
+/// Whether a target may act on a message from `port` on `channel`. Rack/global targets always pass; device targets
+/// apply their machine's `PORTS`/`CHANNEL` filter; `Focused` applies the selected machine's filter.
+fn target_passes_gate(
+    state: &PerformanceState,
+    bus: &BusState,
+    port: &str,
+    channel: u8,
+    target: PerformanceTarget,
+) -> bool {
+    match target.device_scope(state.effect_focus()) {
+        None => true,
+        Some(scope) => device_hears(state, bus, scope, port, channel),
+    }
 }
 
 /// The focused slot's effect (or EQ), or the rack's for a global focus. Returned as a reference to the two pieces the
@@ -877,6 +1268,28 @@ pub fn resolve_effect<'a>(
     }
 }
 
+/// Resolve one effect scope to its slot or EQ, whether focused, an explicit track, or the rack.
+pub fn resolve_effect_scope<'a>(
+    state: &PerformanceState,
+    bus: &'a BusState,
+    scope: EffectScope,
+) -> Option<ResolvedEffect<'a>> {
+    match scope {
+        EffectScope::Focused => resolve_effect(state, bus, state.effect_focus()),
+        EffectScope::TrackFx { device, slot } => {
+            let shared = resolve_device(state, bus, device)?;
+            Some(ResolvedEffect::Slot(&shared.slots[usize::from(slot).min(1)]))
+        }
+        EffectScope::TrackEq { device } => {
+            Some(ResolvedEffect::TrackEq(resolve_device(state, bus, device)?))
+        }
+        EffectScope::GlobalFx { slot } => Some(ResolvedEffect::Slot(
+            &bus.global.slots[usize::from(slot).min(1)],
+        )),
+        EffectScope::GlobalEq => Some(ResolvedEffect::GlobalEq(&bus.global)),
+    }
+}
+
 /// How close a controller has to be to a knob to take it over, and whether it now owns the knob.
 pub fn takeover(last: Option<f32>, engaged: bool, sent: f32, current: f32) -> bool {
     if engaged {
@@ -897,21 +1310,72 @@ pub fn cc_value(value: u8) -> f32 {
     f32::from(value) / 127.0
 }
 
+fn selector_index(value: u8, len: usize) -> usize {
+    if len == 0 {
+        return 0;
+    }
+    (usize::from(value) * len / 128).min(len - 1)
+}
+
+fn selector_zone(index: usize, len: usize) -> f32 {
+    if len == 0 {
+        return 0.0;
+    }
+    (index as f32 + 0.5) / len as f32
+}
+
 fn pattern_number(value: u8) -> usize {
-    let zone = f32::from(value) / 128.0 * PATTERNS_PER_BANK as f32;
-    (zone as usize).min(PATTERNS_PER_BANK - 1)
+    selector_index(value, PATTERNS_PER_BANK)
 }
 
 fn pattern_zone(index: usize) -> f32 {
-    (pattern_number_of(index) as f32 + 0.5) / PATTERNS_PER_BANK as f32
+    selector_zone(pattern_number_of(index), PATTERNS_PER_BANK)
 }
 
 fn pattern_number_of(index: usize) -> usize {
     usize::from(acid_core::bank::PatternBank::id_of(index).number)
 }
 
+fn zone_count(shared: &SharedState) -> usize {
+    shared
+        .patch()
+        .map(|patch| patch.zones.len())
+        .unwrap_or(1)
+        .max(1)
+}
+
+fn selector_len(state: &PerformanceState, bus: &BusState, target: PerformanceTarget) -> usize {
+    match target {
+        PerformanceTarget::DrumFilter { .. } => FilterKind::ALL.len(),
+        PerformanceTarget::DrumVoice { .. } => Drum::ALL.len(),
+        PerformanceTarget::Zone { device } => {
+            resolve_device(state, bus, device).map(zone_count).unwrap_or(1)
+        }
+        PerformanceTarget::Algo { .. } => 32,
+        PerformanceTarget::Lfo {
+            control: LfoControl::Shape,
+            ..
+        } => Shape::ALL.len(),
+        PerformanceTarget::Lfo {
+            lfo,
+            control: LfoControl::Dest,
+            ..
+        } => dest_count_on(usize::from(lfo).min(LFOS - 1)),
+        _ => 1,
+    }
+}
+
 fn knob_position(shared: &SharedState, knob: Knob) -> f32 {
     knob.read(shared)
+}
+
+fn drum_filter_zone(shared: &SharedState) -> f32 {
+    let filter = shared.kit().voices[shared.drum_voice().index()].filter;
+    let index = FilterKind::ALL
+        .iter()
+        .position(|kind| *kind == filter)
+        .unwrap_or(0);
+    selector_zone(index, FilterKind::ALL.len())
 }
 
 fn target_current(
@@ -929,9 +1393,8 @@ fn target_current(
         PerformanceTarget::Swing { device } => {
             resolve_device(state, bus, device).map(|shared| shared.swing.get())
         }
-        PerformanceTarget::Pattern { device } => {
-            resolve_device(state, bus, device).map(|shared| pattern_zone(shared.pattern_selected()))
-        }
+        PerformanceTarget::Pattern { device } => resolve_device(state, bus, device)
+            .map(|shared| pattern_zone(shared.pattern_selected())),
         PerformanceTarget::Pan { device } => {
             resolve_device(state, bus, device).map(|shared| (shared.pan.get() + 1.0) * 0.5)
         }
@@ -944,9 +1407,47 @@ fn target_current(
                     .get(usize::from(slot))
                     .map(|cell| cell.get())
             }),
-        PerformanceTarget::EffectKnob(index) => {
+        PerformanceTarget::DrumDial { device, dial } => {
+            resolve_device(state, bus, device).map(|shared| {
+                let kit = shared.kit();
+                dial.read(&kit.voices[shared.drum_voice().index()])
+            })
+        }
+        PerformanceTarget::DrumFilter { device } => {
+            resolve_device(state, bus, device).map(drum_filter_zone)
+        }
+        PerformanceTarget::DrumVoice { device } => {
+            resolve_device(state, bus, device).map(|shared| {
+                selector_zone(shared.drum_voice().index(), Drum::ALL.len())
+            })
+        }
+        PerformanceTarget::Zone { device } => resolve_device(state, bus, device).map(|shared| {
+            let count = zone_count(shared);
+            selector_zone(usize::from(shared.zone()).min(count - 1), count)
+        }),
+        PerformanceTarget::Algo { device } => resolve_device(state, bus, device)
+            .map(|shared| selector_zone(usize::from(shared.fm_algo()), 32)),
+        PerformanceTarget::Lfo {
+            device,
+            lfo,
+            control,
+        } => resolve_device(state, bus, device).map(|shared| {
+            let lfo_idx = usize::from(lfo).min(LFOS - 1);
+            let setting = shared.lfo(lfo_idx);
+            match control {
+                LfoControl::Rate => setting.rate,
+                LfoControl::Depth => setting.depth,
+                LfoControl::Retrig => acid_core::lfo::retrigger_position(setting.retrigger),
+                LfoControl::Shape => selector_zone(setting.shape.index(), Shape::ALL.len()),
+                LfoControl::Dest => selector_zone(
+                    dest_position_on(lfo_idx, setting.dest),
+                    dest_count_on(lfo_idx),
+                ),
+            }
+        }),
+        PerformanceTarget::EffectKnob { scope, index } => {
             let index = usize::from(index).min(2);
-            match resolve_effect(state, bus, state.effect_focus())? {
+            match resolve_effect_scope(state, bus, scope)? {
                 ResolvedEffect::Slot(slot) => Some(slot.knob(index)),
                 ResolvedEffect::TrackEq(shared) => Some(match index {
                     0 => shared.eq_low.get(),
@@ -967,24 +1468,30 @@ fn target_current(
         PerformanceTarget::MasterVolume => Some(bus.global.master.get()),
         PerformanceTarget::SendPre { .. }
         | PerformanceTarget::Mute { .. }
-        | PerformanceTarget::EffectSwitch(_)
-        | PerformanceTarget::EffectOn
+        | PerformanceTarget::DrumHit { .. }
+        | PerformanceTarget::DrumVoiceMute { .. }
+        | PerformanceTarget::EffectSwitch { .. }
+        | PerformanceTarget::EffectOn { .. }
+        | PerformanceTarget::TempoDown
+        | PerformanceTarget::TempoUp
         | PerformanceTarget::FocusDevice(_)
         | PerformanceTarget::FocusNext
         | PerformanceTarget::FocusPrev
         | PerformanceTarget::FocusEffect(_)
         | PerformanceTarget::EffectNext
         | PerformanceTarget::EffectPrev
-        | PerformanceTarget::PatternNext
-        | PerformanceTarget::PatternPrev
-        | PerformanceTarget::PatternSlot(_)
+        | PerformanceTarget::PatternNext { .. }
+        | PerformanceTarget::PatternPrev { .. }
+        | PerformanceTarget::PatternSlot { .. }
         | PerformanceTarget::Play
         | PerformanceTarget::Pause
         | PerformanceTarget::Stop
         | PerformanceTarget::Panic
-        | PerformanceTarget::Reverse
-        | PerformanceTarget::TransposeUp
-        | PerformanceTarget::TransposeDown
+        | PerformanceTarget::Reverse { .. }
+        | PerformanceTarget::TransposeUp { .. }
+        | PerformanceTarget::TransposeDown { .. }
+        | PerformanceTarget::OctaveUp { .. }
+        | PerformanceTarget::OctaveDown { .. }
         | PerformanceTarget::StepMode
         | PerformanceTarget::RollFace
         | PerformanceTarget::MixFace
@@ -995,56 +1502,78 @@ fn target_current(
 /// Apply one MIDI event against the performance map. Returns true when the event was consumed by the performance surface
 /// (a matching CC, a button Note, or a learn capture); false leaves it for note routing or drops it.
 pub fn apply(state: &PerformanceState, bus: &BusState, port: &str, event: MidiEvent) -> bool {
-    // Learn captures the first eligible input and consumes it rather than applying it.
+    let map = state.map.load();
+    // Learn captures the first eligible input and consumes it rather than applying it. Capture does not require the
+    // map's old port_match; it records whether the port matched so the UI's bind can keep or clear it. The pending
+    // target's machine route still applies: a device with no ports hears nothing, so it cannot be taught either.
     if state.learning() {
         let mode = state.learn_mode.load(Ordering::Relaxed);
         let eligible = match event {
-            MidiEvent::ControlChange { .. } => true,
-            MidiEvent::NoteOn { .. } | MidiEvent::NoteOff { .. } => mode == LEARN_BUTTON,
+            MidiEvent::ControlChange { .. } => {
+                mode == LEARN_DIAL || mode == LEARN_BUTTON || mode == LEARN_SELECTOR
+            }
+            MidiEvent::NoteOn { .. } | MidiEvent::NoteOff { .. } => {
+                mode == LEARN_BUTTON || mode == LEARN_SELECTOR
+            }
             MidiEvent::Clock | MidiEvent::Start | MidiEvent::Stop | MidiEvent::Continue => false,
         };
         if eligible && let Some(input) = MidiInput::from_event(event) {
-            let packed = match input {
-                MidiInput::Cc { channel, cc } => {
-                    CAPTURE_VALID | (u64::from(channel.unwrap_or(0)) << 8) | u64::from(cc)
-                }
-                MidiInput::Note { channel, note } => {
-                    CAPTURE_VALID
-                        | (1 << 15)
-                        | (u64::from(channel.unwrap_or(0)) << 8)
-                        | u64::from(note)
-                }
+            let channel = event.channel().unwrap_or(0);
+            let gate = state.learn_gate.load(Ordering::Relaxed);
+            let gate_ok = match gate {
+                REQ_NONE => true,
+                REQ_FOCUSED => device_hears(state, bus, DeviceScope::Focused, port, channel),
+                number => device_hears(state, bus, DeviceScope::Device(number), port, channel),
             };
-            let _ = state.learn_capture.compare_exchange(
-                0,
-                packed,
-                Ordering::Relaxed,
-                Ordering::Relaxed,
-            );
-            return true;
-        }
-        // A dial learning only a CC ignores a note entirely, so the note still reaches its ordinary routing rather than
-        // triggering whatever note button the old map happened to hold.
-        if state.learning() {
-            return false;
+            if gate_ok {
+                let packed = match input {
+                    MidiInput::Cc { channel, cc } => {
+                        CAPTURE_VALID | (u64::from(channel.unwrap_or(0)) << 8) | u64::from(cc)
+                    }
+                    MidiInput::Note { channel, note } => {
+                        CAPTURE_VALID
+                            | (1 << 15)
+                            | (u64::from(channel.unwrap_or(0)) << 8)
+                            | u64::from(note)
+                    }
+                } | if map.matches_port(port) {
+                    CAPTURE_PORT_MATCHED
+                } else {
+                    0
+                };
+                let _ = state.learn_capture.compare_exchange(
+                    0,
+                    packed,
+                    Ordering::Relaxed,
+                    Ordering::Relaxed,
+                );
+                return true;
+            }
         }
     }
 
-    let map = state.map.load();
     if !map.matches_port(port) {
         return false;
     }
 
     match event {
-        MidiEvent::ControlChange { value, .. } => {
+        MidiEvent::ControlChange {
+            channel, value, ..
+        } => {
             let mut consumed = false;
             for (slot, binding) in map.bindings.iter().enumerate().take(MAX_BINDINGS) {
                 if !binding.input.matches_event(event) {
                     continue;
                 }
+                if !target_passes_gate(state, bus, port, channel, binding.target) {
+                    continue;
+                }
                 consumed = true;
                 match binding.target.kind() {
                     TargetKind::Dial => apply_dial(state, bus, slot, binding.target, value),
+                    TargetKind::Selector => {
+                        apply_selector_absolute(state, bus, slot, binding.target, value)
+                    }
                     TargetKind::Toggle | TargetKind::Trigger => {
                         let pressed = value >= 64;
                         let was = state.pressed[slot].swap(pressed, Ordering::Relaxed);
@@ -1062,9 +1591,13 @@ pub fn apply(state: &PerformanceState, bus: &BusState, port: &str, event: MidiEv
                 MidiEvent::NoteOff { .. } => false,
                 _ => false,
             };
+            let channel = event.channel().unwrap_or(0);
             let mut consumed = false;
             for (slot, binding) in map.bindings.iter().enumerate().take(MAX_BINDINGS) {
                 if !binding.input.matches_event(event) {
+                    continue;
+                }
+                if !target_passes_gate(state, bus, port, channel, binding.target) {
                     continue;
                 }
                 consumed = true;
@@ -1073,6 +1606,12 @@ pub fn apply(state: &PerformanceState, bus: &BusState, port: &str, event: MidiEv
                         let was = state.pressed[slot].swap(pressed, Ordering::Relaxed);
                         if pressed && !was {
                             apply_button(state, bus, binding.target);
+                        }
+                    }
+                    TargetKind::Selector => {
+                        let was = state.pressed[slot].swap(pressed, Ordering::Relaxed);
+                        if pressed && !was {
+                            apply_selector_next(state, bus, binding.target);
                         }
                     }
                     TargetKind::Dial => {}
@@ -1094,35 +1633,54 @@ fn apply_dial(
     let knob = cc_value(value);
     let written = match target {
         PerformanceTarget::Pattern { .. } => pattern_zone(pattern_number(value)),
+        PerformanceTarget::DrumFilter { .. }
+        | PerformanceTarget::DrumVoice { .. }
+        | PerformanceTarget::Zone { .. }
+        | PerformanceTarget::Algo { .. }
+        | PerformanceTarget::Lfo {
+            control: LfoControl::Shape | LfoControl::Dest,
+            ..
+        } => {
+            let len = selector_len(state, bus, target);
+            selector_zone(selector_index(value, len), len)
+        }
         PerformanceTarget::Knob { .. }
         | PerformanceTarget::Volume { .. }
         | PerformanceTarget::Swing { .. }
         | PerformanceTarget::Pan { .. }
         | PerformanceTarget::Send { .. }
         | PerformanceTarget::GlobalSend { .. }
-        | PerformanceTarget::EffectKnob(_)
+        | PerformanceTarget::DrumDial { .. }
+        | PerformanceTarget::Lfo { .. }
+        | PerformanceTarget::EffectKnob { .. }
         | PerformanceTarget::Tempo
         | PerformanceTarget::MasterVolume
         | PerformanceTarget::SendPre { .. }
         | PerformanceTarget::Mute { .. }
-        | PerformanceTarget::EffectSwitch(_)
-        | PerformanceTarget::EffectOn
+        | PerformanceTarget::DrumHit { .. }
+        | PerformanceTarget::DrumVoiceMute { .. }
+        | PerformanceTarget::EffectSwitch { .. }
+        | PerformanceTarget::EffectOn { .. }
+        | PerformanceTarget::TempoDown
+        | PerformanceTarget::TempoUp
         | PerformanceTarget::FocusDevice(_)
         | PerformanceTarget::FocusNext
         | PerformanceTarget::FocusPrev
         | PerformanceTarget::FocusEffect(_)
         | PerformanceTarget::EffectNext
         | PerformanceTarget::EffectPrev
-        | PerformanceTarget::PatternNext
-        | PerformanceTarget::PatternPrev
-        | PerformanceTarget::PatternSlot(_)
+        | PerformanceTarget::PatternNext { .. }
+        | PerformanceTarget::PatternPrev { .. }
+        | PerformanceTarget::PatternSlot { .. }
         | PerformanceTarget::Play
         | PerformanceTarget::Pause
         | PerformanceTarget::Stop
         | PerformanceTarget::Panic
-        | PerformanceTarget::Reverse
-        | PerformanceTarget::TransposeUp
-        | PerformanceTarget::TransposeDown
+        | PerformanceTarget::Reverse { .. }
+        | PerformanceTarget::TransposeUp { .. }
+        | PerformanceTarget::TransposeDown { .. }
+        | PerformanceTarget::OctaveUp { .. }
+        | PerformanceTarget::OctaveDown { .. }
         | PerformanceTarget::StepMode
         | PerformanceTarget::RollFace
         | PerformanceTarget::MixFace
@@ -1187,9 +1745,50 @@ fn apply_dial(
                 cell.set(knob);
             }
         }
-        PerformanceTarget::EffectKnob(index) => {
+        PerformanceTarget::DrumDial { device, dial } => {
+            if let Some(shared) = resolve_device(state, bus, device) {
+                // MIDI thread: no kit clone. Leave the captured selected voice and value for the UI thread's edit seam.
+                shared.request_drum_dial(shared.drum_voice(), dial, knob);
+            }
+        }
+        PerformanceTarget::Zone { device } => {
+            if let Some(shared) = resolve_device(state, bus, device) {
+                let count = zone_count(shared);
+                shared.set_zone(selector_index(value, count) as u8);
+            }
+        }
+        PerformanceTarget::Algo { device } => {
+            if let Some(shared) = resolve_device(state, bus, device) {
+                shared.set_fm_algo(selector_index(value, 32) as u8);
+            }
+        }
+        PerformanceTarget::Lfo {
+            device,
+            lfo,
+            control,
+        } => {
+            if let Some(shared) = resolve_device(state, bus, device) {
+                let lfo = usize::from(lfo).min(LFOS - 1);
+                match control {
+                    LfoControl::Rate => shared.set_lfo_rate(lfo, knob),
+                    LfoControl::Depth => shared.set_lfo_depth(lfo, knob),
+                    LfoControl::Retrig => {
+                        shared.set_lfo_retrigger(lfo, acid_core::lfo::retrigger_from_position(knob));
+                    }
+                    LfoControl::Shape => {
+                        let shape = Shape::from_index(selector_index(value, Shape::ALL.len()));
+                        shared.set_lfo_shape(lfo, shape);
+                    }
+                    LfoControl::Dest => {
+                        let dest = dest_at_on(lfo, selector_index(value, dest_count_on(lfo)));
+                        shared.set_lfo_dest(lfo, dest);
+                    }
+                }
+            }
+        }
+        PerformanceTarget::EffectKnob { scope, index } => {
             let index = usize::from(index).min(2);
-            match resolve_effect(state, bus, state.effect_focus()) {
+            match resolve_effect_scope(state, bus, scope) {
                 Some(ResolvedEffect::Slot(slot)) => slot.set_knob(index, knob),
                 Some(ResolvedEffect::TrackEq(shared)) => match index {
                     0 => shared.eq_low.set(knob),
@@ -1217,26 +1816,195 @@ fn apply_dial(
             }
         }
         PerformanceTarget::MasterVolume => bus.global.master.set(knob),
-        PerformanceTarget::SendPre { .. }
+        PerformanceTarget::DrumFilter { .. }
+        | PerformanceTarget::DrumVoice { .. }
+        | PerformanceTarget::SendPre { .. }
         | PerformanceTarget::Mute { .. }
-        | PerformanceTarget::EffectSwitch(_)
-        | PerformanceTarget::EffectOn
+        | PerformanceTarget::DrumHit { .. }
+        | PerformanceTarget::DrumVoiceMute { .. }
+        | PerformanceTarget::EffectSwitch { .. }
+        | PerformanceTarget::EffectOn { .. }
+        | PerformanceTarget::TempoDown
+        | PerformanceTarget::TempoUp
         | PerformanceTarget::FocusDevice(_)
         | PerformanceTarget::FocusNext
         | PerformanceTarget::FocusPrev
         | PerformanceTarget::FocusEffect(_)
         | PerformanceTarget::EffectNext
         | PerformanceTarget::EffectPrev
-        | PerformanceTarget::PatternNext
-        | PerformanceTarget::PatternPrev
-        | PerformanceTarget::PatternSlot(_)
+        | PerformanceTarget::PatternNext { .. }
+        | PerformanceTarget::PatternPrev { .. }
+        | PerformanceTarget::PatternSlot { .. }
         | PerformanceTarget::Play
         | PerformanceTarget::Pause
         | PerformanceTarget::Stop
         | PerformanceTarget::Panic
-        | PerformanceTarget::Reverse
-        | PerformanceTarget::TransposeUp
-        | PerformanceTarget::TransposeDown
+        | PerformanceTarget::Reverse { .. }
+        | PerformanceTarget::TransposeUp { .. }
+        | PerformanceTarget::TransposeDown { .. }
+        | PerformanceTarget::OctaveUp { .. }
+        | PerformanceTarget::OctaveDown { .. }
+        | PerformanceTarget::StepMode
+        | PerformanceTarget::RollFace
+        | PerformanceTarget::MixFace
+        | PerformanceTarget::NoteFocus => {}
+    }
+}
+
+/// A selector's CC position: absolute selection with the same pickup rule as a dial, using the `(index + 0.5) / len`
+/// zone the pattern selector already uses.
+fn apply_selector_absolute(
+    state: &PerformanceState,
+    bus: &BusState,
+    slot: usize,
+    target: PerformanceTarget,
+    value: u8,
+) {
+    let len = selector_len(state, bus, target);
+    let index = selector_index(value, len);
+    let written = selector_zone(index, len);
+    if target.takes_pickup()
+        && let Some(current) = target_current(state, bus, target)
+    {
+        let pickup = &state.pickup[slot.min(MAX_BINDINGS - 1)];
+        let engaged = takeover(pickup.last(), pickup.engaged(), written, current);
+        pickup.record(written, engaged);
+        if !engaged {
+            return;
+        }
+    }
+    apply_selector_index(state, bus, target, index);
+}
+
+/// A selector's Note press edge: move to the next entry in its catalogue.
+fn apply_selector_next(state: &PerformanceState, bus: &BusState, target: PerformanceTarget) {
+    let len = selector_len(state, bus, target);
+    if len == 0 {
+        return;
+    }
+    let current = match target {
+        PerformanceTarget::DrumFilter { device } => resolve_device(state, bus, device)
+            .and_then(|shared| {
+                let filter = shared.kit().voices[shared.drum_voice().index()].filter;
+                FilterKind::ALL.iter().position(|kind| *kind == filter)
+            })
+            .unwrap_or(0),
+        PerformanceTarget::DrumVoice { device } => resolve_device(state, bus, device)
+            .map(|shared| shared.drum_voice().index())
+            .unwrap_or(0),
+        PerformanceTarget::Zone { device } => resolve_device(state, bus, device)
+            .map(|shared| usize::from(shared.zone()).min(zone_count(shared) - 1))
+            .unwrap_or(0),
+        PerformanceTarget::Algo { device } => resolve_device(state, bus, device)
+            .map(|shared| usize::from(shared.fm_algo()))
+            .unwrap_or(0),
+        PerformanceTarget::Lfo {
+            device,
+            lfo,
+            control,
+        } => {
+            let lfo_idx = usize::from(lfo).min(LFOS - 1);
+            let setting = resolve_device(state, bus, device)
+                .map(|shared| shared.lfo(lfo_idx))
+                .unwrap_or_default();
+            match control {
+                LfoControl::Shape => setting.shape.index(),
+                LfoControl::Dest => dest_position_on(lfo_idx, setting.dest),
+                LfoControl::Rate | LfoControl::Depth | LfoControl::Retrig => 0,
+            }
+        }
+        _ => 0,
+    };
+    apply_selector_index(state, bus, target, (current + 1) % len);
+}
+
+fn apply_selector_index(
+    state: &PerformanceState,
+    bus: &BusState,
+    target: PerformanceTarget,
+    index: usize,
+) {
+    match target {
+        PerformanceTarget::DrumFilter { device } => {
+            if let Some(shared) = resolve_device(state, bus, device) {
+                let kind = FilterKind::ALL[index.min(FilterKind::ALL.len() - 1)];
+                shared.request_drum_filter(shared.drum_voice(), kind);
+            }
+        }
+        PerformanceTarget::DrumVoice { device } => {
+            if let Some(shared) = resolve_device(state, bus, device) {
+                let drum = Drum::ALL[index.min(Drum::ALL.len() - 1)];
+                shared.set_drum_voice(drum);
+            }
+        }
+        PerformanceTarget::Zone { device } => {
+            if let Some(shared) = resolve_device(state, bus, device) {
+                let count = zone_count(shared);
+                shared.set_zone(index.min(count - 1) as u8);
+            }
+        }
+        PerformanceTarget::Algo { device } => {
+            if let Some(shared) = resolve_device(state, bus, device) {
+                shared.set_fm_algo(index.min(31) as u8);
+            }
+        }
+        PerformanceTarget::Lfo {
+            device,
+            lfo,
+            control,
+        } => {
+            if let Some(shared) = resolve_device(state, bus, device) {
+                let lfo_idx = usize::from(lfo).min(LFOS - 1);
+                match control {
+                    LfoControl::Shape => {
+                        let shape = Shape::from_index(index.min(Shape::ALL.len() - 1));
+                        shared.set_lfo_shape(lfo_idx, shape);
+                    }
+                    LfoControl::Dest => {
+                        let dest = dest_at_on(lfo_idx, index);
+                        shared.set_lfo_dest(lfo_idx, dest);
+                    }
+                    LfoControl::Rate | LfoControl::Depth | LfoControl::Retrig => {}
+                }
+            }
+        }
+        PerformanceTarget::Knob { .. }
+        | PerformanceTarget::Volume { .. }
+        | PerformanceTarget::Swing { .. }
+        | PerformanceTarget::Pattern { .. }
+        | PerformanceTarget::Pan { .. }
+        | PerformanceTarget::Send { .. }
+        | PerformanceTarget::GlobalSend { .. }
+        | PerformanceTarget::SendPre { .. }
+        | PerformanceTarget::Mute { .. }
+        | PerformanceTarget::DrumDial { .. }
+        | PerformanceTarget::DrumHit { .. }
+        | PerformanceTarget::DrumVoiceMute { .. }
+        | PerformanceTarget::EffectKnob { .. }
+        | PerformanceTarget::EffectSwitch { .. }
+        | PerformanceTarget::EffectOn { .. }
+        | PerformanceTarget::Tempo
+        | PerformanceTarget::TempoDown
+        | PerformanceTarget::TempoUp
+        | PerformanceTarget::MasterVolume
+        | PerformanceTarget::FocusDevice(_)
+        | PerformanceTarget::FocusNext
+        | PerformanceTarget::FocusPrev
+        | PerformanceTarget::FocusEffect(_)
+        | PerformanceTarget::EffectNext
+        | PerformanceTarget::EffectPrev
+        | PerformanceTarget::PatternNext { .. }
+        | PerformanceTarget::PatternPrev { .. }
+        | PerformanceTarget::PatternSlot { .. }
+        | PerformanceTarget::Play
+        | PerformanceTarget::Pause
+        | PerformanceTarget::Stop
+        | PerformanceTarget::Panic
+        | PerformanceTarget::Reverse { .. }
+        | PerformanceTarget::TransposeUp { .. }
+        | PerformanceTarget::TransposeDown { .. }
+        | PerformanceTarget::OctaveUp { .. }
+        | PerformanceTarget::OctaveDown { .. }
         | PerformanceTarget::StepMode
         | PerformanceTarget::RollFace
         | PerformanceTarget::MixFace
@@ -1258,16 +2026,26 @@ fn apply_button(state: &PerformanceState, bus: &BusState, target: PerformanceTar
                 shared.set_mute(!now);
             }
         }
-        PerformanceTarget::EffectSwitch(index) => {
+        PerformanceTarget::DrumHit { device } => {
+            if let Some(shared) = resolve_device(state, bus, device) {
+                shared.request_audition(shared.drum_voice());
+            }
+        }
+        PerformanceTarget::DrumVoiceMute { device } => {
+            if let Some(shared) = resolve_device(state, bus, device) {
+                let bit = u32::from(shared.drum_voice().bit());
+                let now = shared.drum_mute.load(Ordering::Relaxed);
+                shared.drum_mute.store(now ^ bit, Ordering::Relaxed);
+            }
+        }
+        PerformanceTarget::EffectSwitch { scope, index } => {
             let index = usize::from(index).min(1);
-            if let Some(ResolvedEffect::Slot(slot)) =
-                resolve_effect(state, bus, state.effect_focus())
-            {
+            if let Some(ResolvedEffect::Slot(slot)) = resolve_effect_scope(state, bus, scope) {
                 let now = slot.switch(index);
                 slot.set_switch(index, !now);
             }
         }
-        PerformanceTarget::EffectOn => match resolve_effect(state, bus, state.effect_focus()) {
+        PerformanceTarget::EffectOn { scope } => match resolve_effect_scope(state, bus, scope) {
             Some(ResolvedEffect::Slot(slot)) => {
                 let now = slot.is_on();
                 slot.set_on(!now);
@@ -1342,22 +2120,44 @@ fn apply_button(state: &PerformanceState, bus: &BusState, target: PerformanceTar
             state.set_effect_focus(focus);
             state.request_effect(focus);
         }
-        PerformanceTarget::PatternNext => state.request(REQ_PATTERN_NEXT),
-        PerformanceTarget::PatternPrev => state.request(REQ_PATTERN_PREV),
-        PerformanceTarget::PatternSlot(slot) => {
-            state.request_pattern_slot(slot % PATTERNS_PER_BANK)
+        PerformanceTarget::PatternNext { device } => {
+            PerformanceState::request_scope(&state.pattern_next_request, device)
+        }
+        PerformanceTarget::PatternPrev { device } => {
+            PerformanceState::request_scope(&state.pattern_prev_request, device)
+        }
+        PerformanceTarget::PatternSlot { device, slot } => {
+            state.request_pattern_slot(device, slot)
         }
         PerformanceTarget::Play => state.request(REQ_PLAY),
         PerformanceTarget::Pause => state.request(REQ_PAUSE),
         PerformanceTarget::Stop => state.request(REQ_STOP),
         PerformanceTarget::Panic => state.request(REQ_PANIC),
-        PerformanceTarget::Reverse => state.request(REQ_REVERSE),
-        PerformanceTarget::TransposeUp => state.request(REQ_TRANSPOSE_UP),
-        PerformanceTarget::TransposeDown => state.request(REQ_TRANSPOSE_DOWN),
+        PerformanceTarget::TempoDown => state.request(REQ_TEMPO_DOWN),
+        PerformanceTarget::TempoUp => state.request(REQ_TEMPO_UP),
+        PerformanceTarget::Reverse { device } => {
+            PerformanceState::request_scope(&state.reverse_request, device)
+        }
+        PerformanceTarget::TransposeUp { device } => {
+            PerformanceState::request_scope(&state.transpose_up_request, device)
+        }
+        PerformanceTarget::TransposeDown { device } => {
+            PerformanceState::request_scope(&state.transpose_down_request, device)
+        }
+        PerformanceTarget::OctaveUp { device } => {
+            if let Some(shared) = resolve_device(state, bus, device) {
+                shared.add_octave_delta(1);
+            }
+        }
+        PerformanceTarget::OctaveDown { device } => {
+            if let Some(shared) = resolve_device(state, bus, device) {
+                shared.add_octave_delta(-1);
+            }
+        }
         PerformanceTarget::StepMode => state.request(REQ_STEP_MODE),
         PerformanceTarget::RollFace => state.request(REQ_ROLL),
         PerformanceTarget::MixFace => state.request(REQ_MIX),
-        // Dials are not buttons; a Note or CC press edge on a dial is ignored rather than pretending to be an action.
+        // Dials and selectors are not buttons; a press edge on one takes its own path in `apply`.
         PerformanceTarget::Knob { .. }
         | PerformanceTarget::Volume { .. }
         | PerformanceTarget::Swing { .. }
@@ -1365,7 +2165,13 @@ fn apply_button(state: &PerformanceState, bus: &BusState, target: PerformanceTar
         | PerformanceTarget::Pan { .. }
         | PerformanceTarget::Send { .. }
         | PerformanceTarget::GlobalSend { .. }
-        | PerformanceTarget::EffectKnob(_)
+        | PerformanceTarget::DrumDial { .. }
+        | PerformanceTarget::DrumFilter { .. }
+        | PerformanceTarget::DrumVoice { .. }
+        | PerformanceTarget::Zone { .. }
+        | PerformanceTarget::Algo { .. }
+        | PerformanceTarget::Lfo { .. }
+        | PerformanceTarget::EffectKnob { .. }
         | PerformanceTarget::Tempo
         | PerformanceTarget::MasterVolume => {}
     }
@@ -1471,15 +2277,97 @@ mod tests {
             PerformanceTarget::Mute {
                 device: DeviceScope::Focused,
             },
-            PerformanceTarget::EffectKnob(0),
-            PerformanceTarget::EffectKnob(1),
-            PerformanceTarget::EffectKnob(2),
-            PerformanceTarget::EffectSwitch(0),
-            PerformanceTarget::EffectSwitch(1),
-            PerformanceTarget::EffectOn,
+            PerformanceTarget::EffectKnob { scope: EffectScope::Focused, index: 0 },
+            PerformanceTarget::EffectKnob { scope: EffectScope::Focused, index: 1 },
+            PerformanceTarget::EffectKnob { scope: EffectScope::Focused, index: 2 },
+            PerformanceTarget::EffectSwitch { scope: EffectScope::Focused, index: 0 },
+            PerformanceTarget::EffectSwitch { scope: EffectScope::Focused, index: 1 },
+            PerformanceTarget::EffectOn { scope: EffectScope::Focused },
             PerformanceTarget::Tempo,
             PerformanceTarget::MasterVolume,
         ]);
+        for dial in Knob::ALL.map(Dial::for_knob) {
+            targets.push(PerformanceTarget::DrumDial {
+                device: DeviceScope::Focused,
+                dial,
+            });
+        }
+        targets.extend([
+            PerformanceTarget::DrumFilter {
+                device: DeviceScope::Focused,
+            },
+            PerformanceTarget::DrumHit {
+                device: DeviceScope::Focused,
+            },
+            PerformanceTarget::DrumVoice {
+                device: DeviceScope::Focused,
+            },
+            PerformanceTarget::DrumVoiceMute {
+                device: DeviceScope::Focused,
+            },
+            PerformanceTarget::Zone {
+                device: DeviceScope::Focused,
+            },
+            PerformanceTarget::Algo {
+                device: DeviceScope::Focused,
+            },
+            PerformanceTarget::EffectKnob {
+                scope: EffectScope::TrackFx {
+                    device: DeviceScope::Device(1),
+                    slot: 1,
+                },
+                index: 1,
+            },
+            PerformanceTarget::EffectSwitch {
+                scope: EffectScope::GlobalFx { slot: 1 },
+                index: 0,
+            },
+            PerformanceTarget::EffectOn {
+                scope: EffectScope::TrackEq {
+                    device: DeviceScope::Device(1),
+                },
+            },
+            PerformanceTarget::EffectOn {
+                scope: EffectScope::GlobalEq,
+            },
+        ]);
+        for lfo in 0..LFOS as u8 {
+            for control in LfoControl::ALL {
+                targets.push(PerformanceTarget::Lfo {
+                    device: DeviceScope::Focused,
+                    lfo,
+                    control,
+                });
+            }
+        }
+        for target in &targets {
+            let label = target.label();
+            assert!(
+                target.kind() == TargetKind::Selector
+                    || matches!(
+                        target.kind(),
+                        TargetKind::Dial | TargetKind::Toggle | TargetKind::Trigger
+                    ),
+                "every target has a kind"
+            );
+            if matches!(
+                target,
+                PerformanceTarget::DrumFilter { .. }
+                    | PerformanceTarget::DrumVoice { .. }
+                    | PerformanceTarget::Zone { .. }
+                    | PerformanceTarget::Algo { .. }
+                    | PerformanceTarget::Lfo {
+                        control: LfoControl::Shape | LfoControl::Dest,
+                        ..
+                    }
+            ) {
+                assert_eq!(
+                    target.kind(),
+                    TargetKind::Selector,
+                    "{label} should be a Selector"
+                );
+            }
+        }
         targets.extend(PerformanceTarget::action_targets());
         let mut labels = Vec::new();
         for target in &targets {
@@ -1799,21 +2687,21 @@ mod tests {
                     channel: None,
                     cc: 10,
                 },
-                target: PerformanceTarget::EffectKnob(0),
+                target: PerformanceTarget::EffectKnob { scope: EffectScope::Focused, index: 0 },
             },
             Binding {
                 input: MidiInput::Cc {
                     channel: None,
                     cc: 11,
                 },
-                target: PerformanceTarget::EffectSwitch(0),
+                target: PerformanceTarget::EffectSwitch { scope: EffectScope::Focused, index: 0 },
             },
             Binding {
                 input: MidiInput::Cc {
                     channel: None,
                     cc: 12,
                 },
-                target: PerformanceTarget::EffectOn,
+                target: PerformanceTarget::EffectOn { scope: EffectScope::Focused },
             },
         ];
         perf.install(PerformanceMap {
@@ -1851,21 +2739,21 @@ mod tests {
                         channel: None,
                         cc: 10,
                     },
-                    target: PerformanceTarget::EffectKnob(1),
+                    target: PerformanceTarget::EffectKnob { scope: EffectScope::Focused, index: 1 },
                 },
                 Binding {
                     input: MidiInput::Cc {
                         channel: None,
                         cc: 11,
                     },
-                    target: PerformanceTarget::EffectSwitch(0),
+                    target: PerformanceTarget::EffectSwitch { scope: EffectScope::Focused, index: 0 },
                 },
                 Binding {
                     input: MidiInput::Cc {
                         channel: None,
                         cc: 12,
                     },
-                    target: PerformanceTarget::EffectOn,
+                    target: PerformanceTarget::EffectOn { scope: EffectScope::Focused },
                 },
             ],
         });

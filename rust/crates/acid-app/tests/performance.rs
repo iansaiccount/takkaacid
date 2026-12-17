@@ -1,9 +1,13 @@
 //! The rack-level performance map, seen through the router and the save file.
 
 use acid_app::device::{DeviceKind, Rack};
+use acid_core::drums::{Drum, FilterKind};
+use acid_core::lfo::{Dest, Shape};
+use acid_app::lfo_control::LfoControl;
 use acid_app::midi::message::MidiEvent;
 use acid_app::midi::performance::{
-    self, Binding, DeviceScope, MidiInput, PerformanceMap, PerformanceState, PerformanceTarget,
+    self, Binding, DeviceScope, EffectScope, MidiInput, PerformanceMap, PerformanceState,
+    PerformanceTarget,
 };
 use acid_app::midi::route::{Channel, Ports, Role};
 use acid_app::midi::route::{InputFilter, Router};
@@ -117,23 +121,29 @@ fn the_performance_map_sanitizes_duplicates_missing_devices_and_bounds() {
         ..Default::default()
     };
     let mut bindings = Vec::new();
-    for index in 0..70u8 {
+    for index in 0..260u16 {
         bindings.push(SavedBinding {
             input: SavedInput::Cc {
-                channel: None,
-                cc: index,
+                channel: Some((index / 128) as u8),
+                cc: (index % 128) as u8,
             },
-            target: SavedTarget::PatternSlot(0),
+            target: SavedTarget::PatternSlot {
+                device: persist::SavedDeviceScope::Focused,
+                slot: 0,
+            },
         });
     }
     // An exact duplicate binding drops; a distinct input sharing a target survives (the APC40 grid and its
     // track-select or clip-stop row do exactly this).
     bindings.push(SavedBinding {
         input: SavedInput::Cc {
-            channel: None,
+            channel: Some(0),
             cc: 0,
         },
-        target: SavedTarget::PatternSlot(0),
+        target: SavedTarget::PatternSlot {
+            device: persist::SavedDeviceScope::Focused,
+            slot: 0,
+        },
     });
     bindings.push(SavedBinding {
         input: SavedInput::Cc {
@@ -178,21 +188,21 @@ fn the_performance_map_sanitizes_duplicates_missing_devices_and_bounds() {
                 channel: None,
                 cc: 80,
             },
-            target: SavedTarget::EffectKnob(0),
+            target: SavedTarget::EffectKnob { scope: persist::SavedEffectScope::Focused, index: 0 },
         },
         SavedBinding {
             input: SavedInput::Cc {
                 channel: None,
                 cc: 81,
             },
-            target: SavedTarget::EffectKnob(0),
+            target: SavedTarget::EffectKnob { scope: persist::SavedEffectScope::Focused, index: 0 },
         },
         SavedBinding {
             input: SavedInput::Cc {
                 channel: None,
                 cc: 80,
             },
-            target: SavedTarget::EffectKnob(0),
+            target: SavedTarget::EffectKnob { scope: persist::SavedEffectScope::Focused, index: 0 },
         },
     ];
     persist::sanitize(&mut state);
@@ -205,7 +215,7 @@ fn the_performance_map_sanitizes_duplicates_missing_devices_and_bounds() {
     assert_eq!(
         map.bindings
             .iter()
-            .filter(|binding| matches!(binding.target, PerformanceTarget::EffectKnob(0)))
+            .filter(|binding| matches!(binding.target, PerformanceTarget::EffectKnob { scope: EffectScope::Focused, index: 0 }))
             .count(),
         2,
         "distinct inputs sharing a target survive"
@@ -374,9 +384,9 @@ fn v29_maps_migrate_and_a_v30_map_round_trips_every_target() {
         PerformanceTarget::Mute {
             device: DeviceScope::Focused,
         },
-        PerformanceTarget::EffectKnob(2),
-        PerformanceTarget::EffectSwitch(1),
-        PerformanceTarget::EffectOn,
+        PerformanceTarget::EffectKnob { scope: EffectScope::Focused, index: 2 },
+        PerformanceTarget::EffectSwitch { scope: EffectScope::Focused, index: 1 },
+        PerformanceTarget::EffectOn { scope: EffectScope::Focused },
         PerformanceTarget::Tempo,
         PerformanceTarget::MasterVolume,
         PerformanceTarget::FocusDevice(3),
@@ -385,20 +395,79 @@ fn v29_maps_migrate_and_a_v30_map_round_trips_every_target() {
         PerformanceTarget::FocusEffect(acid_app::midi::performance::EffectFocus::GlobalEq),
         PerformanceTarget::EffectNext,
         PerformanceTarget::EffectPrev,
-        PerformanceTarget::PatternNext,
-        PerformanceTarget::PatternPrev,
-        PerformanceTarget::PatternSlot(7),
+        PerformanceTarget::PatternNext { device: DeviceScope::Focused },
+        PerformanceTarget::PatternPrev { device: DeviceScope::Focused },
+        PerformanceTarget::PatternSlot { device: DeviceScope::Focused, slot: 7 },
         PerformanceTarget::Play,
         PerformanceTarget::Pause,
         PerformanceTarget::Stop,
         PerformanceTarget::Panic,
-        PerformanceTarget::Reverse,
-        PerformanceTarget::TransposeUp,
-        PerformanceTarget::TransposeDown,
+        PerformanceTarget::Reverse { device: DeviceScope::Focused },
+        PerformanceTarget::TransposeUp { device: DeviceScope::Focused },
+        PerformanceTarget::TransposeDown { device: DeviceScope::Focused },
         PerformanceTarget::StepMode,
         PerformanceTarget::RollFace,
         PerformanceTarget::MixFace,
         PerformanceTarget::NoteFocus,
+        PerformanceTarget::DrumDial {
+            device: DeviceScope::Device(2),
+            dial: acid_app::drum_dial::Dial::Cutoff,
+        },
+        PerformanceTarget::DrumFilter {
+            device: DeviceScope::Device(2),
+        },
+        PerformanceTarget::DrumHit {
+            device: DeviceScope::Focused,
+        },
+        PerformanceTarget::DrumVoice {
+            device: DeviceScope::Focused,
+        },
+        PerformanceTarget::DrumVoiceMute {
+            device: DeviceScope::Device(2),
+        },
+        PerformanceTarget::Zone {
+            device: DeviceScope::Focused,
+        },
+        PerformanceTarget::Algo {
+            device: DeviceScope::Device(2),
+        },
+        PerformanceTarget::Lfo {
+            device: DeviceScope::Focused,
+            lfo: 1,
+            control: acid_app::lfo_control::LfoControl::Shape,
+        },
+        PerformanceTarget::Lfo {
+            device: DeviceScope::Device(2),
+            lfo: 0,
+            control: acid_app::lfo_control::LfoControl::Dest,
+        },
+        PerformanceTarget::EffectKnob {
+            scope: EffectScope::TrackFx {
+                device: DeviceScope::Device(2),
+                slot: 1,
+            },
+            index: 1,
+        },
+        PerformanceTarget::EffectSwitch {
+            scope: EffectScope::GlobalFx { slot: 1 },
+            index: 0,
+        },
+        PerformanceTarget::EffectOn {
+            scope: EffectScope::TrackEq {
+                device: DeviceScope::Device(2),
+            },
+        },
+        PerformanceTarget::EffectOn {
+            scope: EffectScope::GlobalEq,
+        },
+        PerformanceTarget::TempoDown,
+        PerformanceTarget::TempoUp,
+        PerformanceTarget::OctaveUp {
+            device: DeviceScope::Focused,
+        },
+        PerformanceTarget::OctaveDown {
+            device: DeviceScope::Device(2),
+        },
     ];
     let map = PerformanceMap {
         template: Some("test".to_string()),
@@ -430,6 +499,220 @@ fn v29_maps_migrate_and_a_v30_map_round_trips_every_target() {
 }
 
 #[test]
+fn a_v30_saved_target_converts_to_v31_focused_scopes() {
+    // The JSON a v30 build wrote: bare EffectKnob/EffectSwitch indexes, unit EffectOn, unscoped Reverse/Transpose/
+    // PatternNext/PatternPrev/PatternSlot. They must open as the explicit `Focused` scope forms without a panic.
+    let json = r#"
+        [
+          {"input":{"kind":"cc","channel":null,"cc":1},"target":{"EffectKnob":2}},
+          {"input":{"kind":"cc","channel":null,"cc":2},"target":{"EffectSwitch":1}},
+          {"input":{"kind":"cc","channel":null,"cc":3},"target":"EffectOn"},
+          {"input":{"kind":"cc","channel":null,"cc":4},"target":"Reverse"},
+          {"input":{"kind":"cc","channel":null,"cc":5},"target":"TransposeUp"},
+          {"input":{"kind":"cc","channel":null,"cc":6},"target":"TransposeDown"},
+          {"input":{"kind":"cc","channel":null,"cc":7},"target":"PatternNext"},
+          {"input":{"kind":"cc","channel":null,"cc":8},"target":"PatternPrev"},
+          {"input":{"kind":"cc","channel":null,"cc":9},"target":{"PatternSlot":6}}
+        ]
+    "#;
+    let bindings: Vec<SavedBinding> = serde_json::from_str(json).unwrap();
+    let saved = SavedPerformance {
+        template: Some("old".to_string()),
+        port_match: None,
+        note_focus: false,
+        bindings,
+    };
+    let map = persist::performance_from_saved(&saved);
+    let targets: Vec<PerformanceTarget> = map
+        .bindings
+        .iter()
+        .map(|binding| binding.target)
+        .collect();
+    assert_eq!(
+        targets,
+        vec![
+            PerformanceTarget::EffectKnob {
+                scope: EffectScope::Focused,
+                index: 2
+            },
+            PerformanceTarget::EffectSwitch {
+                scope: EffectScope::Focused,
+                index: 1
+            },
+            PerformanceTarget::EffectOn {
+                scope: EffectScope::Focused
+            },
+            PerformanceTarget::Reverse {
+                device: DeviceScope::Focused
+            },
+            PerformanceTarget::TransposeUp {
+                device: DeviceScope::Focused
+            },
+            PerformanceTarget::TransposeDown {
+                device: DeviceScope::Focused
+            },
+            PerformanceTarget::PatternNext {
+                device: DeviceScope::Focused
+            },
+            PerformanceTarget::PatternPrev {
+                device: DeviceScope::Focused
+            },
+            PerformanceTarget::PatternSlot {
+                device: DeviceScope::Focused,
+                slot: 6
+            },
+        ]
+    );
+
+    let mut state = SavedState {
+        version: 30,
+        performance: persist::saved_performance_from_map(&map),
+        ..Default::default()
+    };
+    let upgraded = state.clone().upgraded();
+    assert_eq!(upgraded.version, persist::SAVE_VERSION);
+    assert_eq!(upgraded.version, 31);
+    let round = persist::performance_from_saved(&upgraded.performance);
+    assert_eq!(round.bindings, map.bindings);
+    let _ = state.performance.bindings.len();
+}
+
+#[test]
+fn sanitize_clamps_new_scopes_and_drops_missing_explicit_devices() {
+    let mut state = SavedState {
+        devices: vec![persist::SavedDevice {
+            number: 1,
+            name: "ONE".to_string(),
+            kind: "ACID".to_string(),
+            scheme: "BLACK".to_string(),
+            inputs: persist::SavedInputs::everything(),
+            bank: acid_core::bank::PatternBank::factory(),
+            knobs: persist::Knobs::default(),
+            swing: 0.0,
+            cc_map: Vec::new(),
+            kit: None,
+            mix: Default::default(),
+            sampler: Default::default(),
+            muted: false,
+            fm: Default::default(),
+        }],
+        ..Default::default()
+    };
+    let bind = |cc, target| SavedBinding {
+        input: SavedInput::Cc {
+            channel: None,
+            cc,
+        },
+        target,
+    };
+    state.performance.bindings = vec![
+        bind(
+            1,
+            SavedTarget::EffectKnob {
+                scope: persist::SavedEffectScope::TrackFx {
+                    device: persist::SavedDeviceScope::Device(1),
+                    slot: 99,
+                },
+                index: 99,
+            },
+        ),
+        bind(
+            2,
+            SavedTarget::EffectKnob {
+                scope: persist::SavedEffectScope::TrackFx {
+                    device: persist::SavedDeviceScope::Device(99),
+                    slot: 0,
+                },
+                index: 0,
+            },
+        ),
+        bind(
+            3,
+            SavedTarget::Lfo {
+                device: persist::SavedDeviceScope::Device(1),
+                lfo: 99,
+                control: 99,
+            },
+        ),
+        bind(
+            4,
+            SavedTarget::DrumDial {
+                device: persist::SavedDeviceScope::Focused,
+                dial: 99,
+            },
+        ),
+        bind(
+            5,
+            SavedTarget::PatternSlot {
+                device: persist::SavedDeviceScope::Focused,
+                slot: 999,
+            },
+        ),
+        bind(
+            6,
+            SavedTarget::DrumFilter {
+                device: persist::SavedDeviceScope::Device(99),
+            },
+        ),
+    ];
+    persist::sanitize(&mut state);
+    let map = persist::performance_from_saved(&state.performance);
+    assert_eq!(map.bindings.len(), 4, "targets naming a missing device drop");
+    let knob = map
+        .bindings
+        .iter()
+        .find(|binding| binding.input == MidiInput::Cc { channel: None, cc: 1 })
+        .unwrap();
+    assert_eq!(
+        knob.target,
+        PerformanceTarget::EffectKnob {
+            scope: EffectScope::TrackFx {
+                device: DeviceScope::Device(1),
+                slot: 1,
+            },
+            index: 2,
+        }
+    );
+    let lfo = map
+        .bindings
+        .iter()
+        .find(|binding| binding.input == MidiInput::Cc { channel: None, cc: 3 })
+        .unwrap();
+    assert_eq!(
+        lfo.target,
+        PerformanceTarget::Lfo {
+            device: DeviceScope::Device(1),
+            lfo: 1,
+            control: acid_app::lfo_control::LfoControl::Retrig,
+        }
+    );
+    let dial = map
+        .bindings
+        .iter()
+        .find(|binding| binding.input == MidiInput::Cc { channel: None, cc: 4 })
+        .unwrap();
+    assert_eq!(
+        dial.target,
+        PerformanceTarget::DrumDial {
+            device: DeviceScope::Focused,
+            dial: acid_app::drum_dial::Dial::Tune,
+        }
+    );
+    let slot = map
+        .bindings
+        .iter()
+        .find(|binding| binding.input == MidiInput::Cc { channel: None, cc: 5 })
+        .unwrap();
+    assert_eq!(
+        slot.target,
+        PerformanceTarget::PatternSlot {
+            device: DeviceScope::Focused,
+            slot: 999 % acid_core::bank::PATTERNS_PER_BANK,
+        }
+    );
+}
+
+#[test]
 fn eq_effect_knobs_take_pickup_and_clamp_out_of_range_indices() {
     let rack = Rack::from_saved(&SavedState::default());
     let device = rack.devices()[0].number;
@@ -443,14 +726,14 @@ fn eq_effect_knobs_take_pickup_and_clamp_out_of_range_indices() {
                     channel: None,
                     cc: 1,
                 },
-                target: PerformanceTarget::EffectKnob(1),
+                target: PerformanceTarget::EffectKnob { scope: EffectScope::Focused, index: 1 },
             },
             Binding {
                 input: MidiInput::Cc {
                     channel: None,
                     cc: 2,
                 },
-                target: PerformanceTarget::EffectKnob(99),
+                target: PerformanceTarget::EffectKnob { scope: EffectScope::Focused, index: 99 },
             },
         ],
     });
@@ -541,5 +824,452 @@ fn v29_flat_maps_migrate_through_upgrade_and_direct_rack_load() {
             cc: 22
         }),
         "Rack::from_saved migrates a v29 document that was not upgraded first"
+    );
+}
+
+fn filtered_rack(filters: [InputFilter; 2]) -> Rack {
+    let mut rack = Rack::from_saved(&SavedState::default());
+    rack.add(DeviceKind::Acid).unwrap();
+    for (index, filter) in filters.into_iter().enumerate() {
+        rack.set_inputs(index, filter);
+    }
+    rack
+}
+
+fn cc_map(rack: &Rack, entries: Vec<(u8, PerformanceTarget)>) {
+    rack.performance().install(PerformanceMap {
+        template: None,
+        port_match: None,
+        note_focus: false,
+        bindings: entries
+            .into_iter()
+            .map(|(cc, target)| Binding {
+                input: MidiInput::Cc {
+                    channel: None,
+                    cc,
+                },
+                target,
+            })
+            .collect(),
+    });
+}
+
+fn apply_cc(rack: &Rack, port: &str, channel: u8, cc: u8, value: u8) -> bool {
+    let bus = rack.hold();
+    performance::apply(
+        rack.performance(),
+        &bus,
+        port,
+        MidiEvent::ControlChange { channel, cc, value },
+    )
+}
+
+#[test]
+fn explicit_targets_are_direct_and_gated_by_the_machines_ports_and_channel() {
+    let channel_two = InputFilter {
+        ports: Ports::Named(vec!["ctrl".into()]),
+        channel: Channel::One(2),
+        role: Role::PlayAndControl,
+    };
+    let mut rack = filtered_rack([channel_two, InputFilter::silent()]);
+    let first = rack.devices()[0].number;
+    let second = rack.devices()[1].number;
+    // Focus the second machine: an explicit target on the first must still act, unselected.
+    rack.performance().set_focus_device(second);
+    cc_map(
+        &rack,
+        vec![
+            (1, PerformanceTarget::Volume { device: DeviceScope::Device(first) }),
+            (2, PerformanceTarget::Volume { device: DeviceScope::Device(second) }),
+        ],
+    );
+    let sweep = |rack: &Rack, port: &str, channel: u8, cc: u8| {
+        let _ = apply_cc(rack, port, channel, cc, 0);
+        let _ = apply_cc(rack, port, channel, cc, 127);
+    };
+    sweep(&rack, "ctrl", 2, 1);
+    assert!((rack.devices()[0].state.volume.get() - 1.0).abs() < 1e-3);
+    // Wrong channel for the explicit device: blocked.
+    rack.devices()[0].state.volume.set(0.2);
+    sweep(&rack, "ctrl", 3, 1);
+    assert!((rack.devices()[0].state.volume.get() - 0.2).abs() < 1e-3);
+    // Wrong port: blocked.
+    sweep(&rack, "other", 2, 1);
+    assert!((rack.devices()[0].state.volume.get() - 0.2).abs() < 1e-3);
+    // A silent device has empty ports and hears nothing, even from the right port and channel.
+    rack.set_inputs(1, InputFilter { ports: Ports::Named(vec![]), channel: Channel::All, role: Role::PlayAndControl });
+    sweep(&rack, "ctrl", 2, 2);
+    assert!((rack.devices()[1].state.volume.get() - 1.0).abs() > 1e-3);
+
+    // CHANNEL ALL and ROLE ControlOnly: any channel still reaches a controller binding, selection irrelevant.
+    rack.set_inputs(1, InputFilter {
+        ports: Ports::Named(vec!["ctrl".into()]),
+        channel: Channel::All,
+        role: Role::ControlOnly,
+    });
+    sweep(&rack, "ctrl", 9, 2);
+    assert!((rack.devices()[1].state.volume.get() - 1.0).abs() < 1e-3);
+}
+
+#[test]
+fn focused_targets_apply_the_selected_machines_filters_and_rack_targets_ignore_them() {
+    let mut rack = filtered_rack([
+        InputFilter {
+            ports: Ports::Named(vec!["ctrl".into()]),
+            channel: Channel::One(2),
+            role: Role::PlayAndControl,
+        },
+        InputFilter::silent(),
+    ]);
+    let first = rack.devices()[0].number;
+    rack.performance().set_focus_device(first);
+    cc_map(
+        &rack,
+        vec![
+            (1, PerformanceTarget::Knob {
+                device: DeviceScope::Focused,
+                knob: acid_app::knobs::Knob::Cutoff,
+            }),
+            (2, PerformanceTarget::Tempo),
+        ],
+    );
+    let sweep = |rack: &Rack, port: &str, channel: u8, cc: u8| {
+        let _ = apply_cc(rack, port, channel, cc, 0);
+        let _ = apply_cc(rack, port, channel, cc, 127);
+    };
+    sweep(&rack, "ctrl", 3, 1);
+    assert!((rack.devices()[0].state.cutoff.get() - 0.2).abs() > 1e-3);
+    sweep(&rack, "ctrl", 2, 1);
+    assert!((rack.devices()[0].state.cutoff.get() - 1.0).abs() < 1e-3, "focused target on its channel");
+    // Rack/global target ignores machine ports and channel completely.
+    let before = rack.tempo_bpm();
+    sweep(&rack, "other", 9, 2);
+    assert!(rack.tempo_bpm() > before, "tempo is a rack/global target");
+}
+
+#[test]
+fn learn_capture_follows_machine_filters_and_records_port_match() {
+    let mut rack = filtered_rack([
+        InputFilter {
+            ports: Ports::Named(vec!["ctrl".into()]),
+            channel: Channel::One(2),
+            role: Role::PlayAndControl,
+        },
+        InputFilter::everything(),
+    ]);
+    let first = rack.devices()[0].number;
+    rack.performance().set_focus_device(first);
+    rack.performance().install(PerformanceMap {
+        template: Some("T".to_string()),
+        port_match: Some("Xboard".to_string()),
+        note_focus: false,
+        bindings: Vec::new(),
+    });
+    let target = PerformanceTarget::Knob {
+        device: DeviceScope::Device(first),
+        knob: acid_app::knobs::Knob::Cutoff,
+    };
+    rack.performance().learn_start(target);
+    // Wrong port, wrong channel, or a note for a dial are not captured.
+    assert!(!apply_cc(&rack, "other", 2, 22, 100));
+    assert_eq!(rack.performance().heard(), None);
+    assert!(!apply_cc(&rack, "ctrl", 3, 22, 100));
+    assert_eq!(rack.performance().heard(), None);
+    let bus = rack.hold();
+    assert!(!performance::apply(
+        rack.performance(),
+        &bus,
+        "ctrl",
+        MidiEvent::NoteOn { channel: 2, note: 36, velocity: 100 }
+    ));
+    assert_eq!(rack.performance().heard(), None);
+    // Right port and channel: captured, with port_matched=false because the map's old port_match was Xboard.
+    assert!(apply_cc(&rack, "ctrl", 2, 22, 100));
+    let heard = rack.performance().heard_capture().expect("captured");
+    assert_eq!(heard.input, MidiInput::Cc { channel: Some(2), cc: 22 });
+    assert!(!heard.port_matched);
+    rack.performance().cancel_learn();
+    rack.performance().bind_capture(heard.input, target, heard.port_matched);
+    let map = rack.performance().map();
+    assert_eq!(map.template, None);
+    assert_eq!(map.port_match, None, "a non-matching-port learn clears the old port_match");
+
+    // A learn from the matching port keeps port_match.
+    rack.performance().install(PerformanceMap {
+        template: Some("Korg nanoKONTROL2".to_string()),
+        port_match: Some("nanoKONTROL2".to_string()),
+        note_focus: false,
+        bindings: Vec::new(),
+    });
+    rack.set_inputs(0, InputFilter::everything());
+    let target2 = PerformanceTarget::Knob {
+        device: DeviceScope::Device(first),
+        knob: acid_app::knobs::Knob::Resonance,
+    };
+    rack.performance().learn_start(target2);
+    assert!(apply_cc(&rack, "nanoKONTROL2", 0, 23, 100));
+    let heard = rack.performance().heard_capture().expect("captured");
+    assert!(heard.port_matched);
+    rack.performance().cancel_learn();
+    rack.performance().bind_capture(heard.input, target2, heard.port_matched);
+    let map = rack.performance().map();
+    assert_eq!(map.template, None);
+    assert_eq!(map.port_match.as_deref(), Some("nanoKONTROL2"));
+}
+
+#[test]
+fn a_channel_specific_bind_removes_the_overlapping_channel_agnostic_binding() {
+    let mut map = PerformanceMap {
+        template: None,
+        port_match: None,
+        note_focus: false,
+        bindings: vec![
+            Binding {
+                input: MidiInput::Cc { channel: None, cc: 7 },
+                target: PerformanceTarget::Volume { device: DeviceScope::Device(1) },
+            },
+            Binding {
+                input: MidiInput::Cc { channel: Some(1), cc: 7 },
+                target: PerformanceTarget::Volume { device: DeviceScope::Device(2) },
+            },
+            Binding {
+                input: MidiInput::Cc { channel: None, cc: 8 },
+                target: PerformanceTarget::Tempo,
+            },
+        ],
+    };
+    map.bind(
+        MidiInput::Cc { channel: Some(0), cc: 7 },
+        PerformanceTarget::Pan { device: DeviceScope::Device(1) },
+    );
+    assert_eq!(
+        map.bindings
+            .iter()
+            .filter(|binding| matches!(binding.input, MidiInput::Cc { cc: 7, .. }))
+            .count(),
+        2,
+        "the channel-agnostic CC 7 went; the other channel and other CC stay"
+    );
+    assert!(map.bindings.iter().any(|binding| binding.input == MidiInput::Cc { channel: None, cc: 8 }));
+    assert!(map.bindings.iter().any(|binding| binding.input == MidiInput::Cc { channel: Some(1), cc: 7 }));
+}
+
+#[test]
+fn selectors_are_absolute_on_cc_and_cycle_on_note_and_drive_their_state() {
+    let mut rack = filtered_rack([InputFilter::everything(), InputFilter::everything()]);
+    let first = rack.devices()[0].number;
+    let shared = rack.devices()[0].state.clone();
+    let initial_voice = Drum::ALL[1];
+    shared.set_drum_voice(initial_voice);
+    let bind = |cc, target| Binding {
+        input: MidiInput::Cc { channel: None, cc },
+        target,
+    };
+    let lfo = |control| PerformanceTarget::Lfo {
+        device: DeviceScope::Device(first),
+        lfo: 0,
+        control,
+    };
+    rack.performance().install(PerformanceMap {
+        template: None,
+        port_match: None,
+        note_focus: false,
+        bindings: vec![
+            bind(1, PerformanceTarget::DrumVoice { device: DeviceScope::Device(first) }),
+            bind(2, PerformanceTarget::DrumFilter { device: DeviceScope::Device(first) }),
+            bind(3, PerformanceTarget::Algo { device: DeviceScope::Device(first) }),
+            bind(4, lfo(LfoControl::Shape)),
+            bind(5, lfo(LfoControl::Dest)),
+            bind(6, lfo(LfoControl::Rate)),
+            bind(7, lfo(LfoControl::Depth)),
+            bind(8, lfo(LfoControl::Retrig)),
+            bind(9, PerformanceTarget::DrumDial {
+                device: DeviceScope::Device(first),
+                dial: acid_app::drum_dial::Dial::Cutoff,
+            }),
+            Binding {
+                input: MidiInput::Note { channel: None, note: 36 },
+                target: PerformanceTarget::DrumVoice { device: DeviceScope::Device(first) },
+            },
+        ],
+    });
+    let sweep = |cc| {
+        let _ = apply_cc(&rack, "p", 0, cc, 0);
+        let _ = apply_cc(&rack, "p", 0, cc, 127);
+    };
+    sweep(1);
+    assert_eq!(shared.drum_voice(), *Drum::ALL.last().unwrap());
+    sweep(2);
+    let selected_after_voice = shared.drum_voice();
+    assert_eq!(
+        shared.take_drum_filter(),
+        Some((selected_after_voice, FilterKind::High)),
+        "the filter selector captured the voice selected at message time"
+    );
+    sweep(3);
+    assert_eq!(shared.fm_algo(), 31);
+    sweep(4);
+    assert_eq!(shared.lfo(0).shape, Shape::Saw);
+    sweep(5);
+    assert_eq!(shared.lfo(0).dest, Dest::Lfo2Rate);
+    sweep(6);
+    assert!((shared.lfo(0).rate - 1.0).abs() < 1e-3);
+    sweep(7);
+    assert!((shared.lfo(0).depth - 1.0).abs() < 1e-3);
+    sweep(8);
+    assert_eq!(shared.lfo(0).retrigger, acid_core::lfo::RETRIGGER_MAX);
+    sweep(9);
+    assert_eq!(
+        shared
+            .take_drum_dial(acid_app::drum_dial::Dial::Cutoff)
+            .map(|(v, value)| (v, (value - 1.0).abs() < 1e-3)),
+        Some((shared.drum_voice(), true)),
+        "the dial mailbox coalesces the latest value on the captured voice"
+    );
+
+    // Note press edge cycles the selector, not absolute; release does nothing.
+    let bus = rack.hold();
+    assert!(performance::apply(
+        rack.performance(),
+        &bus,
+        "p",
+        MidiEvent::NoteOn { channel: 0, note: 36, velocity: 100 }
+    ));
+    assert_eq!(shared.drum_voice(), Drum::ALL[0], "cycles past the last back to the first");
+    assert!(performance::apply(
+        rack.performance(),
+        &bus,
+        "p",
+        MidiEvent::NoteOff { channel: 0, note: 36 }
+    ));
+    assert_eq!(shared.drum_voice(), Drum::ALL[0]);
+}
+
+#[test]
+fn drum_hit_and_voice_mute_follow_the_selected_voice() {
+    let rack = filtered_rack([InputFilter::everything(), InputFilter::everything()]);
+    let first = rack.devices()[0].number;
+    let shared = rack.devices()[0].state.clone();
+    let voice = Drum::ALL[2];
+    shared.set_drum_voice(voice);
+    cc_map(
+        &rack,
+        vec![
+            (1, PerformanceTarget::DrumHit { device: DeviceScope::Device(first) }),
+            (2, PerformanceTarget::DrumVoiceMute { device: DeviceScope::Device(first) }),
+        ],
+    );
+    assert!(apply_cc(&rack, "p", 0, 1, 127));
+    assert_eq!(shared.take_audition(), Some(voice));
+    let bit = u32::from(voice.bit());
+    let before = shared.drum_mute.load(std::sync::atomic::Ordering::Relaxed);
+    assert!(apply_cc(&rack, "p", 0, 2, 127));
+    let after = shared.drum_mute.load(std::sync::atomic::Ordering::Relaxed);
+    assert_eq!(after, before ^ bit);
+    assert!(apply_cc(&rack, "p", 0, 2, 0));
+    assert!(apply_cc(&rack, "p", 0, 2, 127));
+    assert_eq!(shared.drum_mute.load(std::sync::atomic::Ordering::Relaxed), before);
+}
+
+#[test]
+fn explicit_effect_scopes_act_on_their_own_track_or_the_rack() {
+    let mut rack = filtered_rack([InputFilter::everything(), InputFilter::everything()]);
+    let first = rack.devices()[0].number;
+    rack.performance().set_focus_device(rack.devices()[1].number);
+    cc_map(
+        &rack,
+        vec![
+            (1, PerformanceTarget::EffectKnob {
+                scope: EffectScope::TrackFx { device: DeviceScope::Device(first), slot: 1 },
+                index: 0,
+            }),
+            (2, PerformanceTarget::EffectOn {
+                scope: EffectScope::TrackEq { device: DeviceScope::Device(first) },
+            }),
+            (3, PerformanceTarget::EffectSwitch {
+                scope: EffectScope::GlobalFx { slot: 1 },
+                index: 0,
+            }),
+            (4, PerformanceTarget::EffectOn { scope: EffectScope::GlobalEq }),
+        ],
+    );
+    let sweep = |cc| {
+        let _ = apply_cc(&rack, "p", 0, cc, 0);
+        let _ = apply_cc(&rack, "p", 0, cc, 127);
+    };
+    sweep(1);
+    assert!((rack.devices()[0].state.slots[1].knob(0) - 1.0).abs() < 1e-3);
+    assert!((rack.devices()[1].state.slots[1].knob(0) - 0.0).abs() > 1e-3);
+    sweep(2);
+    assert!(rack.devices()[0].state.eq_on.load(std::sync::atomic::Ordering::Relaxed));
+    sweep(3);
+    assert!(rack.global_arc().slots[1].switch(0));
+    sweep(4);
+    assert!(rack.global_arc().eq_on.load(std::sync::atomic::Ordering::Relaxed));
+}
+
+#[test]
+fn per_device_actions_carry_their_scope_and_octave_accumulates_on_the_target() {
+    let mut rack = filtered_rack([InputFilter::everything(), InputFilter::everything()]);
+    let second = rack.devices()[1].number;
+    rack.performance().set_focus_device(rack.devices()[0].number);
+    cc_map(
+        &rack,
+        vec![
+            (1, PerformanceTarget::Reverse { device: DeviceScope::Device(second) }),
+            (2, PerformanceTarget::TransposeUp { device: DeviceScope::Device(second) }),
+            (3, PerformanceTarget::PatternSlot { device: DeviceScope::Device(second), slot: 3 }),
+            (4, PerformanceTarget::OctaveUp { device: DeviceScope::Device(second) }),
+            (5, PerformanceTarget::TempoUp),
+        ],
+    );
+    for cc_number in 1..=5 {
+        assert!(apply_cc(&rack, "p", 0, cc_number, 127));
+        assert!(apply_cc(&rack, "p", 0, cc_number, 0));
+    }
+    let requests = rack.performance().take_requests();
+    assert_eq!(requests.reverse, Some(DeviceScope::Device(second)));
+    assert_eq!(requests.transpose_up, Some(DeviceScope::Device(second)));
+    assert_eq!(requests.pattern_slot, Some((DeviceScope::Device(second), 3)));
+    assert!(requests.tempo_up);
+    assert_eq!(rack.devices()[1].state.take_octave_delta(), 1);
+    assert_eq!(rack.devices()[0].state.take_octave_delta(), 0);
+}
+
+#[test]
+fn max_bindings_truncates_at_256_and_keeps_the_newest() {
+    let mut map = PerformanceMap {
+        template: None,
+        port_match: None,
+        note_focus: false,
+        bindings: Vec::new(),
+    };
+    for cc in 0..=255u8 {
+        map.bind(
+            MidiInput::Cc { channel: Some(0), cc },
+            PerformanceTarget::Volume {
+                device: DeviceScope::Device(usize::from(cc) + 1000),
+            },
+        );
+    }
+    assert_eq!(map.bindings.len(), 256);
+    assert_eq!(map.bindings[0].input, MidiInput::Cc { channel: Some(0), cc: 0 });
+    map.bind(
+        MidiInput::Cc { channel: Some(1), cc: 0 },
+        PerformanceTarget::Tempo,
+    );
+    assert_eq!(map.bindings.len(), 256);
+    assert_eq!(map.bindings.last().unwrap().target, PerformanceTarget::Tempo);
+    assert!(
+        !map.bindings
+            .iter()
+            .any(|binding| binding.input == MidiInput::Cc { channel: Some(0), cc: 0 }),
+        "the oldest binding was dropped at the 256 cap"
+    );
+    assert!(
+        map.bindings
+            .iter()
+            .any(|binding| binding.input == MidiInput::Cc { channel: Some(0), cc: 1 }),
+        "the rest stay"
     );
 }

@@ -1,4 +1,5 @@
 //! The sampler's face: the six tone dials and `ZONE`, the two LFOs' row, and the patch heading that opens the card.
+//! Its LFO controls come from the shared `lfo_control` catalogue.
 //!
 //! The 303's rows are not reused. `row_knobs` is the *acid's* — it walks `Knob::ALL` and draws the `WAVEFORM` switch, which a
 //! machine whose source is a recording has no control for — and its performance row is the pattern's (octave, clear, random,
@@ -30,73 +31,9 @@ use super::randomise::Rng;
 /// The `ZONE` selector's stable interaction/focus id.
 pub const ZONE_SELECTOR_ID: &str = "sampler-zone";
 
-/// One control of one LFO, in the order the row draws them.
-///
-/// A catalogue, with its order derived and every `match` over it written out: a sixth control would fail to compile in the two
-/// places that decide what it is — whether it is a dial and what its help says. Each variant's discriminant is its stable
-/// egui id suffix, kept from the row's first order so moving cells does not rename a drag's id; `ALL` is the visual order.
-#[derive(Copy, Clone, PartialEq, Eq, Debug)]
-pub enum LfoControl {
-    /// The shape key: a click cycles `lfo::Shape::ALL`.
-    Shape = 2,
-    /// The destination key: a click takes `Dest::next_on`, skipping what this LFO cannot choose.
-    Dest = 0,
-    /// The rate dial, the `RATE` knob position.
-    Rate = 1,
-    /// The depth dial, the `DEPTH` knob position.
-    Depth = 3,
-    /// The retrigger detent dial: `OFF` or `1..=RETRIGGER_MAX` clock steps.
-    Retrig = 4,
-}
-
-impl LfoControl {
-    /// Every control of one LFO, in the order the row draws them.
-    pub const ALL: [LfoControl; 5] = [
-        LfoControl::Shape,
-        LfoControl::Dest,
-        LfoControl::Rate,
-        LfoControl::Depth,
-        LfoControl::Retrig,
-    ];
-
-    /// Where this control sits inside an LFO's five cells.
-    pub fn index(self) -> usize {
-        Self::ALL
-            .iter()
-            .position(|control| *control == self)
-            .expect("every control is in ALL")
-    }
-
-    /// The caption printed under the cell: the row's five words, the same for both LFOs.
-    pub fn label(self) -> &'static str {
-        match self {
-            LfoControl::Shape => "SHAPE",
-            LfoControl::Dest => "DEST",
-            LfoControl::Rate => "RATE",
-            LfoControl::Depth => "DEPTH",
-            LfoControl::Retrig => "RETRIG",
-        }
-    }
-
-    /// Whether this control is a dial. Written out, so a control added here says what it is.
-    pub fn is_dial(self) -> bool {
-        match self {
-            LfoControl::Dest | LfoControl::Shape => false,
-            LfoControl::Rate | LfoControl::Depth | LfoControl::Retrig => true,
-        }
-    }
-
-    /// Its hover help.
-    pub fn tip(self) -> tips::Control {
-        match self {
-            LfoControl::Shape => tips::Control::SamplerLfoShape,
-            LfoControl::Dest => tips::Control::SamplerLfoDest,
-            LfoControl::Rate => tips::Control::SamplerLfoRate,
-            LfoControl::Depth => tips::Control::SamplerLfoDepth,
-            LfoControl::Retrig => tips::Control::SamplerLfoRetrig,
-        }
-    }
-}
+// `LfoControl` lives in `crate::lfo_control` so both faces, tips and the performance map derive from one catalogue;
+// re-exported here for the callers and tests that name it through the face.
+pub use crate::lfo_control::LfoControl;
 
 /// How many cells the LFO row has: the patch heading, then one LFO's five controls for each of them.
 pub fn lfo_row_len() -> usize {

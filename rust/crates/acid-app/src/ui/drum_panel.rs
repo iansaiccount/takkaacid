@@ -43,12 +43,7 @@ const ROW_INSET: f32 = 0.10;
 /// decides whether the playhead hides the pattern or sits on it. The selected row's band is `led_accent` at 36.
 pub const PLAYHEAD_ALPHA: u8 = 44;
 
-/// The dials' ranges. A `KitVoice` holds the engine's units — milliseconds and semitones — and a knob is a position, so these
-/// are the one place the two meet. Task 6's listening pass sets the defaults; this sets what a hand can reach.
-const ATTACK_RANGE_MS: f32 = 200.0;
-const DECAY_RANGE_MS: f32 = 2_000.0;
-const RELEASE_RANGE_MS: f32 = 1_000.0;
-const TUNE_RANGE_SEMITONES: f32 = 12.0;
+pub use crate::drum_dial::{Dial, TUNE_RANGE_SEMITONES};
 
 /// Which voice the dials are editing. Panel state, not saved: the whole kit is in memory only this phase.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -184,108 +179,8 @@ pub fn set_filter(state: &mut PanelState, shared: &SharedState, kind: FilterKind
     edit_voice(state, shared, drum, |voice| voice.filter = kind);
 }
 
-/// One of the seven dials, in the order the face draws them.
-///
-/// The 303's knob slots are repurposed, left to right, so the row reads `ATTACK DECAY SUSTAIN RELEASE CUT OFF RESONANCE TUNE`
-/// exactly where the 303 puts its seven. [`Dial::for_knob`] is the one mapping between the two catalogues; every arm is written
-/// out, so a knob added to `Knob::ALL` fails to compile here rather than silently wearing another dial's field.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub enum Dial {
-    Attack,
-    Decay,
-    Sustain,
-    Release,
-    Cutoff,
-    Resonance,
-    Tune,
-}
-
-impl Dial {
-    /// The dial a 303 knob's slot is repurposed as.
-    ///
-    /// This is the face's one order: there is no `Dial::ALL` beside `Knob::ALL`, because a second positional list is the bug
-    /// this repo has paid for twice. A test walks `Knob::ALL.map(Dial::for_knob)` instead.
-    pub fn for_knob(knob: Knob) -> Dial {
-        match knob {
-            Knob::Waveform => Dial::Attack,
-            Knob::Tuning => Dial::Decay,
-            Knob::Cutoff => Dial::Sustain,
-            Knob::Resonance => Dial::Release,
-            Knob::EnvMod => Dial::Cutoff,
-            Knob::Decay => Dial::Resonance,
-            Knob::Accent => Dial::Tune,
-        }
-    }
-
-    /// The silkscreen caption.
-    pub fn label(self) -> &'static str {
-        match self {
-            Dial::Attack => "ATTACK",
-            Dial::Decay => "DECAY",
-            Dial::Sustain => "SUSTAIN",
-            Dial::Release => "RELEASE",
-            Dial::Cutoff => "CUT OFF",
-            Dial::Resonance => "RESONANCE",
-            Dial::Tune => "TUNE",
-        }
-    }
-
-    /// The voice's value as a knob position.
-    pub fn read(self, voice: &KitVoice) -> f32 {
-        match self {
-            Dial::Attack => (voice.attack_ms / ATTACK_RANGE_MS).clamp(0.0, 1.0),
-            Dial::Decay => (voice.decay_ms / DECAY_RANGE_MS).clamp(0.0, 1.0),
-            Dial::Sustain => voice.sustain.clamp(0.0, 1.0),
-            Dial::Release => (voice.release_ms / RELEASE_RANGE_MS).clamp(0.0, 1.0),
-            Dial::Cutoff => voice.cutoff.clamp(0.0, 1.0),
-            Dial::Resonance => voice.resonance.clamp(0.0, 1.0),
-            Dial::Tune => ((voice.tune / TUNE_RANGE_SEMITONES) + 1.0) / 2.0,
-        }
-        .clamp(0.0, 1.0)
-    }
-
-    /// The dial's current value as its tooltip shows it, in the voice's own units.
-    pub fn value_text(self, position: f32) -> String {
-        let position = position.clamp(0.0, 1.0);
-        match self {
-            Dial::Attack => format!("{:.0} ms", position * ATTACK_RANGE_MS),
-            Dial::Decay => {
-                let ms = position * DECAY_RANGE_MS;
-                if ms >= 1000.0 {
-                    format!("{:.2} s", ms / 1000.0)
-                } else {
-                    format!("{ms:.0} ms")
-                }
-            }
-            Dial::Sustain => format!("{:.0}%", position * 100.0),
-            Dial::Release => {
-                let ms = position * RELEASE_RANGE_MS;
-                if ms >= 1000.0 {
-                    format!("{:.2} s", ms / 1000.0)
-                } else {
-                    format!("{ms:.0} ms")
-                }
-            }
-            Dial::Cutoff => format!("{:.0} Hz", acid_core::param::cutoff_hz(position)),
-            Dial::Resonance => format!("{:.0}%", position * 100.0),
-            Dial::Tune => format!("{:+.1} st", (position * 2.0 - 1.0) * TUNE_RANGE_SEMITONES),
-        }
-    }
-
-    /// Write one field of a voice from a knob position — the inverse of [`Dial::read`], and the only writer.
-    pub fn write(self, voice: &mut KitVoice, position: f32) {
-        let position = position.clamp(0.0, 1.0);
-        match self {
-            Dial::Attack => voice.attack_ms = position * ATTACK_RANGE_MS,
-            Dial::Decay => voice.decay_ms = position * DECAY_RANGE_MS,
-            Dial::Sustain => voice.sustain = position,
-            Dial::Release => voice.release_ms = position * RELEASE_RANGE_MS,
-            Dial::Cutoff => voice.cutoff = position,
-            Dial::Resonance => voice.resonance = position,
-            Dial::Tune => voice.tune = (position * 2.0 - 1.0) * TUNE_RANGE_SEMITONES,
-        }
-    }
-}
+// `Dial` lives in `crate::drum_dial` so the face, tips and performance map derive from one catalogue; re-exported here
+// for the callers and tests that already name it through the face.
 
 /// The three controls beside the dials: the filter key, the device's `SHUFFLE`, and `HIT`.
 ///

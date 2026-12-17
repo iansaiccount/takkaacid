@@ -4,11 +4,13 @@ pub mod decoder;
 pub mod demo;
 pub mod demo_render;
 pub mod device;
+pub mod drum_dial;
 pub mod effects;
 pub mod fm_banks;
 pub mod fm_patches;
 pub mod kits;
 pub mod knobs;
+pub mod lfo_control;
 pub mod midi;
 pub mod notes;
 pub mod patch_library;
@@ -20,3 +22,4 @@ pub mod state;
 pub mod trace;
 pub mod ui;
 pub mod wav;
+
