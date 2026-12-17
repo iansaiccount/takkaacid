@@ -599,8 +599,8 @@ fn draw_dials(
 
     // A learn in progress is picking a control, not turning one: the 303's dials stand still and a click picks instead
     // (`row_knobs`), and a drum dial that turned here would copy a factory kit under a new name because the hand meant to
-    // teach. There is no `CcTarget` for a drum voice this phase, so there is nothing here to pick either — the dial holds
-    // its position and the kit is left alone.
+    // teach. There is no `PerformanceTarget` for a drum voice this phase, so there is nothing here to pick either — the dial
+    // holds its position and the kit is left alone.
     let choosing = state.learn == super::learn::Step::Choosing;
     let kit = shared.kit();
     // The kit the machine is playing, at the other end of the caption line. A drum machine is born on the `Init` kit, which
@@ -724,19 +724,23 @@ fn draw_dials(
         tips::Control::for_drum_key(DrumKey::Shuffle),
         || format!("{:.0}%", value.clamp(0.0, 1.0) * 100.0),
     );
-    if super::learn::highlight(state.learn, crate::midi::cc::CcTarget::Swing) {
+    let swing_target = crate::midi::performance::PerformanceTarget::Swing {
+        device: crate::midi::performance::DeviceScope::Focused,
+    };
+    if super::learn::highlight(state.learn, swing_target) {
         super::panel::learn_highlight(ui.painter(), cell, s, p);
     }
     if choosing {
         // The swing is rack-wide and has a real target, so this dial is the one knob on the drum face a controller *can* be
         // taught — the 303's `SHUFFLE` behaves the same way, and the two write the same atomic.
+        let performance = state.performance.clone();
         super::controls::learn_pick(
             ui,
             state,
-            shared,
+            &performance,
             "learn-drum-shuffle",
             cell,
-            crate::midi::cc::CcTarget::Swing,
+            swing_target,
         );
     } else if (value - before).abs() > 1e-6 {
         shared.swing.set(value.clamp(0.0, 1.0));

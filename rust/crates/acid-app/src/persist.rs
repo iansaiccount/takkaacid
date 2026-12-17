@@ -27,6 +27,10 @@ use crate::device::{Device, DeviceKind, MAX_DEVICES, Rack, Scheme};
 use crate::effects::{EffectKind, Routing};
 use crate::fm_banks::{FmVoice, TAKKA_BANK};
 use crate::knobs::Knob;
+use crate::midi::performance::{
+    Binding, DeviceScope, EffectFocus, LegacySlot, MAX_BINDINGS, MidiInput, PerformanceMap,
+    PerformanceTarget,
+};
 use crate::midi::route::{Channel, Ports, Role};
 use crate::state::{AtomicF32, EffectSlot, SharedState, a_live_source};
 
@@ -111,7 +115,8 @@ impl Knobs {
 /// One machine of a rack, as the file stores it.
 ///
 /// Every field is something the strip, the face or the sound would otherwise forget: a name and a colour live only in
-/// memory, and a bank, a patch, a shuffle, a learned rig, a set of ports and a kit are each their own thing to that machine.
+/// memory, and a bank, a patch, a shuffle, a set of ports and a kit are each their own thing to that machine. The learned
+/// controllers are the rack's performance map, not a device's.
 /// A device's **kind** is a caption rather than an index — `DeviceKind::name()` written down — because a reader of the file
 /// should be able to see which machine it is, and because `from_name` derives the mapping from the catalogue instead of
 /// spelling the variants a second time.
@@ -127,7 +132,8 @@ pub struct SavedDevice {
     pub knobs: Knobs,
     /// The panel's `SHUFFLE`, which is each machine's own.
     pub swing: f32,
-    /// The controllers this machine has been taught, in `midi::cc::LEARNABLE` order.
+    /// The legacy per-device controller map, kept only so v29 files deserialize. A v30 save writes it empty.
+    #[serde(default)]
     pub cc_map: Vec<u8>,
     /// The kit a drum machine plays, by name. `None` is the default kit, which is what an acid device always holds.
     pub kit: Option<String>,
@@ -600,6 +606,7 @@ impl SavedDevice {
             knobs: state.knobs,
             swing: state.swing,
             cc_map: state.cc_map.clone(),
+            // The flat mirror is device 1's legacy map only for a pre-v30 document; v30 writes the rack map.
             kit: state.kit.clone(),
             // The flat mirror a version-11 file writes has no mix, so a device rebuilt from it arrives where the mixer's
             // defaults put it. A file that carries a device list carries its mix on the device.
@@ -623,6 +630,9 @@ impl SavedDevice {
 /// (with an imported voice still found by name for compatibility). **28** added the FM machine's `SavedDevice::fm`
 /// block: a version-27 document opens with no FM devices and every
 /// existing device unchanged.
+/// **30** added the rack-level `SavedState::performance` map and a `SAVE_VERSION = 30` migration from v29's per-device
+/// eleven-CC maps; the legacy `cc_map` fields remain for reading older files and are written empty. A v30 document also
+/// carries the map in a rack document.
 /// **27** added the three MIDI effect kinds in track slots: a version-26 document keeps its audio kinds and their indices
 /// 0..6 unchanged, and a MIDI kind saved on a `GLOBAL` slot or a `DRUMS` track slot is repaired to that slot's default
 /// audio kind.
@@ -640,7 +650,7 @@ impl SavedDevice {
 /// other device exactly as it was. **20** added a slot's key tap (`SavedSlot::key_pre`): a version-19 document has one tap,
 /// the post-fader one, and an absent field opens there. **19** added the sidechain's source; **18** the routing; **17**
 /// `sends_pre` (with `verb_pre` still read as its alias).
-pub const SAVE_VERSION: u32 = 29;
+pub const SAVE_VERSION: u32 = 30;
 
 /// Everything that survives a restart.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -660,9 +670,8 @@ pub struct SavedState {
     /// The named song this session is working on, if any; `None` until it is first saved by name.
     #[serde(default)]
     pub song: Option<String>,
-    /// The controller each learnable knob listens to, in `midi::cc::LEARNABLE` order; learned MIDI mappings, so a
-    /// performance rig survives a restart. Absent means the factory pairing.
-    #[serde(default = "default_cc_map")]
+    /// The legacy flat controller map, kept only so v29 files deserialize. A v30 save writes it empty.
+    #[serde(default)]
     pub cc_map: Vec<u8>,
     /// Whether hovering a control explains it. On for a file that predates the field: help should not have to be found.
     #[serde(default = "default_true")]
@@ -700,11 +709,352 @@ pub struct SavedState {
     /// defaults — master at unity and the shared reverb off — which is the rack a song written before the mixer opened on.
     #[serde(default)]
     pub global: GlobalMix,
+    /// The rack-level performance map. Appended after `global`; a v29 file has no block and is migrated by
+    /// `SavedState::upgraded`.
+    #[serde(default)]
+    pub performance: SavedPerformance,
 }
 
-/// The factory MIDI mapping, for a file that predates the field.
-pub fn default_cc_map() -> Vec<u8> {
-    crate::midi::cc::DEFAULT_CC.to_vec()
+/// The legacy factory MIDI mapping, in the old eleven-slot order: seven tone knobs, volume, tempo, pattern, swing.
+pub const LEGACY_FACTORY_CC: [u8; 11] = crate::midi::performance::legacy_factory_ccs();
+
+/// One machine or rack input, as the file stores it.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum SavedInput {
+    Cc { channel: Option<u8>, cc: u8 },
+    Note { channel: Option<u8>, note: u8 },
+}
+
+/// A device scope as the file stores it.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SavedDeviceScope {
+    Focused,
+    Device(usize),
+}
+
+/// One performance target, serialized exhaustively.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SavedTarget {
+    Knob { device: SavedDeviceScope, knob: u8 },
+    Volume { device: SavedDeviceScope },
+    Swing { device: SavedDeviceScope },
+    Pattern { device: SavedDeviceScope },
+    Pan { device: SavedDeviceScope },
+    Send { device: SavedDeviceScope, slot: u8 },
+    GlobalSend { device: SavedDeviceScope, slot: u8 },
+    SendPre { device: SavedDeviceScope },
+    Mute { device: SavedDeviceScope },
+    EffectKnob(u8),
+    EffectSwitch(u8),
+    EffectOn,
+    Tempo,
+    MasterVolume,
+    FocusDevice(usize),
+    FocusNext,
+    FocusPrev,
+    FocusEffect(u8),
+    EffectNext,
+    EffectPrev,
+    PatternNext,
+    PatternPrev,
+    PatternSlot(usize),
+    Play,
+    Pause,
+    Stop,
+    Panic,
+    Reverse,
+    TransposeUp,
+    TransposeDown,
+    StepMode,
+    RollFace,
+    MixFace,
+    NoteFocus,
+}
+
+/// One binding in the saved performance map.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SavedBinding {
+    pub input: SavedInput,
+    pub target: SavedTarget,
+}
+
+/// The rack's performance map as the file stores it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SavedPerformance {
+    #[serde(default)]
+    pub template: Option<String>,
+    #[serde(default)]
+    pub port_match: Option<String>,
+    #[serde(default)]
+    pub note_focus: bool,
+    #[serde(default)]
+    pub bindings: Vec<SavedBinding>,
+}
+
+impl Default for SavedPerformance {
+    /// A new session opens with the factory focused CC pairing. A v29 document missing this block is migrated by
+    /// `SavedState::upgraded` before anyone reads it as a v30 map.
+    fn default() -> Self {
+        saved_performance_from_map(&PerformanceMap::default())
+    }
+}
+
+fn saved_scope(scope: DeviceScope) -> SavedDeviceScope {
+    match scope {
+        DeviceScope::Focused => SavedDeviceScope::Focused,
+        DeviceScope::Device(number) => SavedDeviceScope::Device(number),
+    }
+}
+
+fn live_scope(scope: SavedDeviceScope) -> DeviceScope {
+    match scope {
+        SavedDeviceScope::Focused => DeviceScope::Focused,
+        SavedDeviceScope::Device(number) => DeviceScope::Device(number),
+    }
+}
+
+fn saved_input(input: MidiInput) -> SavedInput {
+    match input {
+        MidiInput::Cc { channel, cc } => SavedInput::Cc { channel, cc },
+        MidiInput::Note { channel, note } => SavedInput::Note { channel, note },
+    }
+}
+
+fn live_input(input: SavedInput) -> MidiInput {
+    match input {
+        SavedInput::Cc { channel, cc } => MidiInput::Cc {
+            channel: channel.filter(|channel| *channel <= 15),
+            cc: cc.min(127),
+        },
+        SavedInput::Note { channel, note } => MidiInput::Note {
+            channel: channel.filter(|channel| *channel <= 15),
+            note: note.min(127),
+        },
+    }
+}
+
+fn saved_target(target: PerformanceTarget) -> SavedTarget {
+    use PerformanceTarget as P;
+    use SavedTarget as S;
+    match target {
+        P::Knob { device, knob } => S::Knob {
+            device: saved_scope(device),
+            knob: knob.index() as u8,
+        },
+        P::Volume { device } => S::Volume {
+            device: saved_scope(device),
+        },
+        P::Swing { device } => S::Swing {
+            device: saved_scope(device),
+        },
+        P::Pattern { device } => S::Pattern {
+            device: saved_scope(device),
+        },
+        P::Pan { device } => S::Pan {
+            device: saved_scope(device),
+        },
+        P::Send { device, slot } => S::Send {
+            device: saved_scope(device),
+            slot,
+        },
+        P::GlobalSend { device, slot } => S::GlobalSend {
+            device: saved_scope(device),
+            slot,
+        },
+        P::SendPre { device } => S::SendPre {
+            device: saved_scope(device),
+        },
+        P::Mute { device } => S::Mute {
+            device: saved_scope(device),
+        },
+        P::EffectKnob(index) => S::EffectKnob(index),
+        P::EffectSwitch(index) => S::EffectSwitch(index),
+        P::EffectOn => S::EffectOn,
+        P::Tempo => S::Tempo,
+        P::MasterVolume => S::MasterVolume,
+        P::FocusDevice(slot) => S::FocusDevice(slot),
+        P::FocusNext => S::FocusNext,
+        P::FocusPrev => S::FocusPrev,
+        P::FocusEffect(focus) => S::FocusEffect(focus.index() as u8),
+        P::EffectNext => S::EffectNext,
+        P::EffectPrev => S::EffectPrev,
+        P::PatternNext => S::PatternNext,
+        P::PatternPrev => S::PatternPrev,
+        P::PatternSlot(slot) => S::PatternSlot(slot),
+        P::Play => S::Play,
+        P::Pause => S::Pause,
+        P::Stop => S::Stop,
+        P::Panic => S::Panic,
+        P::Reverse => S::Reverse,
+        P::TransposeUp => S::TransposeUp,
+        P::TransposeDown => S::TransposeDown,
+        P::StepMode => S::StepMode,
+        P::RollFace => S::RollFace,
+        P::MixFace => S::MixFace,
+        P::NoteFocus => S::NoteFocus,
+    }
+}
+
+fn live_target(target: SavedTarget) -> Option<PerformanceTarget> {
+    use PerformanceTarget as P;
+    use SavedTarget as S;
+    Some(match target {
+        S::Knob { device, knob } => P::Knob {
+            device: live_scope(device),
+            knob: *Knob::ALL.get(usize::from(knob))?,
+        },
+        S::Volume { device } => P::Volume {
+            device: live_scope(device),
+        },
+        S::Swing { device } => P::Swing {
+            device: live_scope(device),
+        },
+        S::Pattern { device } => P::Pattern {
+            device: live_scope(device),
+        },
+        S::Pan { device } => P::Pan {
+            device: live_scope(device),
+        },
+        S::Send { device, slot } => P::Send {
+            device: live_scope(device),
+            slot: slot.min(1),
+        },
+        S::GlobalSend { device, slot } => P::GlobalSend {
+            device: live_scope(device),
+            slot: slot.min(1),
+        },
+        S::SendPre { device } => P::SendPre {
+            device: live_scope(device),
+        },
+        S::Mute { device } => P::Mute {
+            device: live_scope(device),
+        },
+        S::EffectKnob(index) => P::EffectKnob(index.min(2)),
+        S::EffectSwitch(index) => P::EffectSwitch(index.min(1)),
+        S::EffectOn => P::EffectOn,
+        S::Tempo => P::Tempo,
+        S::MasterVolume => P::MasterVolume,
+        S::FocusDevice(slot) => P::FocusDevice(slot.min(3)),
+        S::FocusNext => P::FocusNext,
+        S::FocusPrev => P::FocusPrev,
+        S::FocusEffect(index) => P::FocusEffect(EffectFocus::from_index(usize::from(index))),
+        S::EffectNext => P::EffectNext,
+        S::EffectPrev => P::EffectPrev,
+        S::PatternNext => P::PatternNext,
+        S::PatternPrev => P::PatternPrev,
+        S::PatternSlot(slot) => P::PatternSlot(slot % acid_core::bank::PATTERNS_PER_BANK),
+        S::Play => P::Play,
+        S::Pause => P::Pause,
+        S::Stop => P::Stop,
+        S::Panic => P::Panic,
+        S::Reverse => P::Reverse,
+        S::TransposeUp => P::TransposeUp,
+        S::TransposeDown => P::TransposeDown,
+        S::StepMode => P::StepMode,
+        S::RollFace => P::RollFace,
+        S::MixFace => P::MixFace,
+        S::NoteFocus => P::NoteFocus,
+    })
+}
+
+/// A live performance map as the file stores it.
+pub fn saved_performance_from_map(map: &PerformanceMap) -> SavedPerformance {
+    SavedPerformance {
+        template: map.template.clone(),
+        port_match: map.port_match.clone(),
+        note_focus: map.note_focus,
+        bindings: map
+            .bindings
+            .iter()
+            .take(MAX_BINDINGS)
+            .map(|binding| SavedBinding {
+                input: saved_input(binding.input),
+                target: saved_target(binding.target),
+            })
+            .collect(),
+    }
+}
+
+/// The live map a saved performance block describes. Invalid targets and duplicate exact bindings are dropped.
+pub fn performance_from_saved(saved: &SavedPerformance) -> PerformanceMap {
+    let mut bindings = Vec::new();
+    for binding in saved.bindings.iter().take(MAX_BINDINGS) {
+        let Some(target) = live_target(binding.target) else {
+            continue;
+        };
+        let input = live_input(binding.input);
+        if bindings
+            .iter()
+            .any(|held: &Binding| held.input == input && held.target == target)
+        {
+            continue;
+        }
+        bindings.push(Binding { input, target });
+    }
+    PerformanceMap {
+        template: saved.template.clone(),
+        port_match: saved.port_match.clone(),
+        note_focus: saved.note_focus,
+        bindings,
+    }
+}
+
+/// Migrate a v29 per-device map into one rack-level map.
+///
+/// Knobs, volume, swing and pattern become explicit-device targets for each device that had a map; tempo becomes one
+/// rack binding; duplicate tempo inputs from identical default maps collapse to one. A single-channel device filter's
+/// channel travels as the binding's channel, otherwise the binding matches any channel.
+pub fn migrate_v29_performance(saved: &SavedState) -> PerformanceMap {
+    let mirror;
+    let devices: &[SavedDevice] = if saved.devices.is_empty() {
+        mirror = SavedDevice::from_mirror(saved);
+        std::slice::from_ref(&mirror)
+    } else {
+        &saved.devices
+    };
+    let mut map = PerformanceMap {
+        template: None,
+        port_match: None,
+        note_focus: false,
+        bindings: Vec::new(),
+    };
+    let mut tempo_seen = false;
+    for device in devices {
+        let legacy = if device.cc_map.is_empty() {
+            LEGACY_FACTORY_CC.to_vec()
+        } else {
+            device.cc_map.clone()
+        };
+        let channel = match device.inputs.channel {
+            Channel::All => None,
+            Channel::One(one) => Some(one),
+        };
+        let scope = DeviceScope::Device(device.number);
+        for (slot, cc) in legacy.iter().take(LEGACY_FACTORY_CC.len()).enumerate() {
+            let Some(kind) = LegacySlot::ALL.get(slot) else {
+                continue;
+            };
+            let target = kind.target(scope);
+            if matches!(target, PerformanceTarget::Tempo) {
+                if tempo_seen {
+                    continue;
+                }
+                tempo_seen = true;
+            }
+            map.bindings.push(Binding {
+                input: MidiInput::Cc {
+                    channel,
+                    cc: (*cc).min(127),
+                },
+                target,
+            });
+            if map.bindings.len() >= MAX_BINDINGS {
+                return map;
+            }
+        }
+    }
+    map
 }
 
 /// Hover help defaults on: a player should not have to find the switch to be told what things do.
@@ -727,7 +1077,8 @@ impl Default for SavedState {
             swing: 0.0,
             midi_input: None,
             song: None,
-            cc_map: crate::midi::cc::DEFAULT_CC.to_vec(),
+            cc_map: Vec::new(),
+            performance: SavedPerformance::default(),
             tooltips: true,
             density: default_density(),
             scale: 0,
@@ -753,19 +1104,35 @@ impl SavedState {
     /// before a voice existed should say — nothing struck. A bump with nothing to rewrite still bumps, because a build that
     /// knows 9 must not read a 10 as its own.
     pub fn upgraded(mut self) -> Self {
+        let original = self.version;
         if self.version < 3 {
             self.bank.map_patterns(|pattern| pattern.transposed(21));
         }
-        // Version 4 and older were written before the waveform knob could be taught: its controller goes at the front of
-        // the map, and every learned fader keeps the slot — and the knob — it had.
-        if self.version < 5 {
-            self.cc_map.insert(0, crate::midi::cc::DEFAULT_CC[0]);
-        }
-        // Version 5 and older predate the pattern selector and the learnable tempo. Both are appended, in slot order, so
-        // again nothing that already had a slot moves.
-        while self.cc_map.len() < crate::midi::cc::LEARNABLE.len() {
-            let slot = self.cc_map.len();
-            self.cc_map.push(crate::midi::cc::DEFAULT_CC[slot]);
+        // Version 29 and older had one eleven-CC map per device. Version 30 collapses that into the rack's one
+        // performance map and leaves the legacy fields empty on the way out.
+        if self.version < 30 {
+            // Version 4 and older were written before the waveform knob could be taught: its controller goes at the front
+            // of the map, and every learned fader keeps the slot — and the knob — it had.
+            if self.version < 5 {
+                self.cc_map.insert(0, LEGACY_FACTORY_CC[0]);
+            }
+            // Version 5 and older predate the pattern selector and the learnable tempo. Both are appended, in slot order,
+            // so again nothing that already had a slot moves.
+            while self.cc_map.len() < LEGACY_FACTORY_CC.len() {
+                let slot = self.cc_map.len();
+                self.cc_map.push(LEGACY_FACTORY_CC[slot]);
+            }
+            // A flat pre-rack document's mirror device was built from this map before the slot upgrades above; bring it
+            // forward so v29 migration reads the repaired pairing rather than the pre-upgrade copy.
+            if original < 12 && !self.devices.is_empty() {
+                self.devices[0].cc_map.clone_from(&self.cc_map);
+            }
+            let map = migrate_v29_performance(&self);
+            self.performance = saved_performance_from_map(&map);
+            self.cc_map.clear();
+            for device in &mut self.devices {
+                device.cc_map.clear();
+            }
         }
         // Version 12 is the rack document. A file written before it has no `devices`, which `sanitize` has already rebuilt
         // from the mirror, and a file written since carries the mirror too. Nothing to rewrite — the bump exists so that a
@@ -920,7 +1287,7 @@ pub fn apply_saved(state: &SavedState, shared: &SharedState, bank: &mut PatternB
     publish_pattern(bank, shared);
 }
 
-/// One device's own half of a pour: its patch, its shuffle and its learned rig.
+/// One device's own half of a pour: its patch and its shuffle.
 fn apply_device(saved: &SavedDevice, shared: &SharedState) {
     // The tone knobs load through the catalogue, so the file's field order cannot disagree with the panel's.
     for (knob, position) in Knob::ALL.iter().zip(saved.knobs.positions()) {
@@ -928,18 +1295,6 @@ fn apply_device(saved: &SavedDevice, shared: &SharedState) {
     }
     shared.volume.set(saved.knobs.volume);
     shared.swing.set(saved.swing.clamp(0.0, 1.0));
-    // The learned mapping travels with the machine, so a rig saved in a song comes back with it.
-    for (slot, cc) in saved.cc_map.iter().enumerate().take(shared.cc_map.len()) {
-        shared.cc_map[slot].store(i32::from(*cc), std::sync::atomic::Ordering::Relaxed);
-    }
-    // A file written by an older build may have fewer slots than this one: fill the rest from the factory pairing, so a
-    // control the file never knew about cannot inherit whatever the last session taught it.
-    for slot in saved.cc_map.len()..shared.cc_map.len() {
-        shared.cc_map[slot].store(
-            i32::from(crate::midi::cc::DEFAULT_CC[slot]),
-            std::sync::atomic::Ordering::Relaxed,
-        );
-    }
     // The sampler's half: the patch it is meant to play (a name, resolved where the rate is known), its `ZONE` and both LFOs.
     // A machine of another kind reads none of them, and the defaults are what it gets.
     apply_sampler(&saved.sampler, shared);
@@ -956,22 +1311,13 @@ fn publish_pattern(bank: &PatternBank, shared: &SharedState) {
     shared.set_pattern_index(bank.current());
 }
 
-/// The parts of a document a machine owns: its patch, its shuffle and its learned rig.
-fn saved_fields(shared: &SharedState) -> (Knobs, f32, Vec<u8>) {
+/// The parts of a document a machine owns: its knobs and its shuffle. The performance map is the rack's.
+fn saved_fields(shared: &SharedState) -> (Knobs, f32) {
     let knobs = Knobs {
         volume: shared.volume.get(),
         ..Knobs::from_positions(&Knob::ALL.map(|knob| knob.read(shared)))
     };
-    let cc_map = shared
-        .cc_map
-        .iter()
-        .map(|mapped| {
-            mapped
-                .load(std::sync::atomic::Ordering::Relaxed)
-                .clamp(0, 127) as u8
-        })
-        .collect();
-    (knobs, shared.swing.get(), cc_map)
+    (knobs, shared.swing.get())
 }
 
 /// One machine's place in the mix, read off the atomics the mixer reads.
@@ -1073,7 +1419,7 @@ pub fn apply_global(saved: &GlobalMix, global: &crate::device::GlobalMix) {
 
 /// One machine, as the file stores it.
 pub fn saved_device_from(device: &Device) -> SavedDevice {
-    let (knobs, swing, cc_map) = saved_fields(&device.state);
+    let (knobs, swing) = saved_fields(&device.state);
     SavedDevice {
         number: device.number,
         name: device.name.clone(),
@@ -1088,7 +1434,7 @@ pub fn saved_device_from(device: &Device) -> SavedDevice {
         bank: bank_with_live_pattern(&device.bank, &device.state),
         knobs,
         swing,
-        cc_map,
+        cc_map: Vec::new(),
         // A device still on the default kit has no name to write, and an absent field is what "the default kit" means.
         kit: Some(device.state.kit().name.clone())
             .filter(|name| name != acid_core::drums::DEFAULT_KIT_NAME),
@@ -1182,7 +1528,7 @@ fn bank_with_live_pattern(bank: &PatternBank, shared: &SharedState) -> PatternBa
 /// A **one-device** document: the flat fields are the machine and `devices` is empty, which `sanitize` turns back into a
 /// list. A whole rack comes from [`rack_to_saved`], and that is what `main` saves.
 pub fn shared_to_saved(shared: &SharedState, bank: PatternBank) -> SavedState {
-    let (knobs, swing, cc_map) = saved_fields(shared);
+    let (knobs, swing) = saved_fields(shared);
     let bank = bank_with_live_pattern(&bank, shared);
     SavedState {
         version: SAVE_VERSION,
@@ -1194,7 +1540,8 @@ pub fn shared_to_saved(shared: &SharedState, bank: PatternBank) -> SavedState {
         midi_input: None,
         // Which named song is loaded; `main` fills it in, like the MIDI choice.
         song: None,
-        cc_map,
+        cc_map: Vec::new(),
+        performance: SavedPerformance::default(),
         // The hover-help switch and the randomise dials live with the panel, not the shared state; `main` fills them in
         // like the MIDI choice.
         tooltips: true,
@@ -1261,11 +1608,13 @@ pub fn rack_to_saved(rack: &Rack) -> SavedState {
         devices: rack.devices().iter().map(saved_device_from).collect(),
         // The rack's own mix: one master fader and one shared reverb, read off the cells the mixer reads.
         global: global_mix_from(&rack.global_arc()),
+        performance: saved_performance_from_map(&rack.performance().map()),
         ..SavedState::default()
     };
     // One rule for the mirror: a document leaving this build is repaired by the same function as one arriving.
     sanitize(&mut saved);
     saved.bpm = rack.tempo_bpm();
+    saved.performance.note_focus = rack.performance().note_focus();
     saved
 }
 
@@ -1360,6 +1709,14 @@ pub fn sanitize(state: &mut SavedState) {
     state.bank.normalise();
     sanitize_global_mix(&mut state.global);
     sanitize_devices(state);
+    if state.version >= 30 {
+        state.cc_map.clear();
+        for device in &mut state.devices {
+            device.cc_map.clear();
+        }
+    }
+    let numbers: Vec<usize> = state.devices.iter().map(|device| device.number).collect();
+    sanitize_performance(&mut state.performance, &numbers);
     // The sidechain's source is a device number and a document may name one it no longer has — or itself. `a_live_source` is the one
     // rule, and this is the pass that puts its answer in the file. **After** `sanitize_devices`, because that is where numbers are
     // de-duplicated and floored: a document with duplicate numbers would otherwise repair the wrong slot.
@@ -1499,13 +1856,87 @@ fn sanitize_knobs(knobs: &mut Knobs) {
 /// A map written by a build with more learnable knobs than this one cannot be honoured slot for slot, and guessing which
 /// controller belonged to which knob would be worse than the factory pairing.
 fn sanitize_map(map: &mut Vec<u8>) {
-    if map.len() > crate::midi::cc::LEARNABLE.len() {
-        *map = crate::midi::cc::DEFAULT_CC.to_vec();
+    if map.len() > LEGACY_FACTORY_CC.len() {
+        *map = LEGACY_FACTORY_CC.to_vec();
     }
 
     for cc in map.iter_mut() {
         *cc = (*cc).min(127);
     }
+}
+
+/// The device a target names explicitly, if any. Used by `sanitize_performance` to drop bindings to devices that are gone.
+fn target_device(target: PerformanceTarget) -> Option<usize> {
+    let scope = match target {
+        PerformanceTarget::Knob { device, .. }
+        | PerformanceTarget::Volume { device }
+        | PerformanceTarget::Swing { device }
+        | PerformanceTarget::Pattern { device }
+        | PerformanceTarget::Pan { device }
+        | PerformanceTarget::Send { device, .. }
+        | PerformanceTarget::GlobalSend { device, .. }
+        | PerformanceTarget::SendPre { device }
+        | PerformanceTarget::Mute { device } => device,
+        PerformanceTarget::EffectKnob(_)
+        | PerformanceTarget::EffectSwitch(_)
+        | PerformanceTarget::EffectOn
+        | PerformanceTarget::Tempo
+        | PerformanceTarget::MasterVolume
+        | PerformanceTarget::FocusDevice(_)
+        | PerformanceTarget::FocusNext
+        | PerformanceTarget::FocusPrev
+        | PerformanceTarget::FocusEffect(_)
+        | PerformanceTarget::EffectNext
+        | PerformanceTarget::EffectPrev
+        | PerformanceTarget::PatternNext
+        | PerformanceTarget::PatternPrev
+        | PerformanceTarget::PatternSlot(_)
+        | PerformanceTarget::Play
+        | PerformanceTarget::Pause
+        | PerformanceTarget::Stop
+        | PerformanceTarget::Panic
+        | PerformanceTarget::Reverse
+        | PerformanceTarget::TransposeUp
+        | PerformanceTarget::TransposeDown
+        | PerformanceTarget::StepMode
+        | PerformanceTarget::RollFace
+        | PerformanceTarget::MixFace
+        | PerformanceTarget::NoteFocus => return None,
+    };
+    match scope {
+        DeviceScope::Focused => None,
+        DeviceScope::Device(number) => Some(number),
+    }
+}
+
+/// Repair the rack's performance map: unknown targets and duplicate exact bindings drop, `MAX_BINDINGS` truncates, effect
+/// focus and slots clamp, and explicit device numbers that no longer exist are dropped. Distinct inputs may share a target
+/// because the APC40 grid and its track-select/clip-stop rows do.
+fn sanitize_performance(performance: &mut SavedPerformance, numbers: &[usize]) {
+    let mut kept: Vec<SavedBinding> = Vec::new();
+    for binding in &performance.bindings {
+        let Some(target) = live_target(binding.target) else {
+            continue;
+        };
+        if let Some(number) = target_device(target)
+            && !numbers.contains(&number)
+        {
+            continue;
+        }
+        let input = live_input(binding.input);
+        let saved_binding = SavedBinding {
+            input: saved_input(input),
+            target: saved_target(target),
+        };
+        if kept.contains(&saved_binding) {
+            continue;
+        }
+        kept.push(saved_binding);
+        if kept.len() >= MAX_BINDINGS {
+            break;
+        }
+    }
+    performance.bindings = kept;
 }
 
 /// A sampler's half, repaired where a hand-edited file or a build from the future could get it wrong.
@@ -1967,6 +2398,9 @@ pub struct RackDocument {
     /// the same two mixes a song does; absent means the defaults, which is where a rack saved before the mixer opens.
     #[serde(default)]
     pub global: GlobalMix,
+    /// The rack-level performance map, so a recalled rack keeps its controller layout.
+    #[serde(default)]
+    pub performance: SavedPerformance,
 }
 
 impl RackDocument {
@@ -1988,6 +2422,7 @@ impl RackDocument {
                 })
                 .collect(),
             global: saved.global,
+            performance: saved.performance,
         }
     }
 
@@ -2005,6 +2440,7 @@ impl RackDocument {
             },
             // The rack's mix travels with it: a load that forgot the master would reopen every rack at unity.
             global: self.global,
+            performance: self.performance.clone(),
             ..SavedState::default()
         };
         sanitize(&mut state);
@@ -2036,8 +2472,17 @@ pub fn load_rack(dir: &Path, name: &str) -> std::result::Result<RackDocument, Lo
     let mut document: RackDocument = serde_json::from_slice(&bytes)
         .with_context(|| format!("parsing {}", path.display()))
         .map_err(LoadError::Other)?;
-    // A rack has nothing to migrate yet, and the number is still stamped: a bump with nothing to rewrite still bumps, so a
-    // build that knows the next version does not read this one as its own.
+    let original = document.version;
+    if original < 30 {
+        let legacy = SavedState {
+            version: original,
+            devices: document.devices.clone(),
+            ..SavedState::default()
+        };
+        document.performance = saved_performance_from_map(&migrate_v29_performance(&legacy));
+    }
+    // The number is still stamped: a bump with nothing to rewrite still bumps, so a build that knows the next version
+    // does not read this one as its own.
     document.version = SAVE_VERSION;
     Ok(document)
 }

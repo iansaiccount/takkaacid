@@ -103,17 +103,6 @@ ramped gains) and produce the dry sum and a send sum, or render the voices into 
 per drum device (in the mix, not in the kit: a kit is a sound library, a send is a mix), and the mixer face grows a voice page — sixteen send
 knobs, or a row per voice with the voice's own pre/post, which is the sane simplification to one switch per machine.
 
-### Teaching the mixer to a controller
-
-Faders, pans and sends learnable the way the seven knobs are, so a box with real faders can mix instead of a mouse. Not in round 1 of
-`plans/phase 10/01-the-track-mixer.md`, which keeps the mixer mouse-only: the learn map is built for eleven controls and sixteen more would
-reshape it for a round that is meant to be about the console.
-
-**What would have to move.** `midi::cc::factory_cc` answers a `u8` for every `CcTarget`, and `LEARNABLE` (eleven) plus `SharedState::cc_map`
-are sized from it and saved. Four faders, four pans and eight sends are sixteen more targets, so `factory_cc` has to become an `Option<u8>` —
-a learn target with no factory number is a new idea — and `LEARNABLE`, `OUTSIDE_THE_ROW`, `DEFAULT_CC` and every saved `cc_map` change shape
-with it. `cc::mapped()` and `mapping_lines()` generate the help card from that pairing, and would then have to draw a control that has no
-number yet.
 
 ## The machine
 

@@ -136,17 +136,21 @@ pub(super) fn draw(
     tips::hover_value(&response, state.help(), tips::Control::Shuffle, || {
         format!("{:.0}%", swing.clamp(0.0, 1.0) * 100.0)
     });
-    if learn::highlight(state.learn, midi::cc::CcTarget::Swing) {
+    let swing_target = midi::performance::PerformanceTarget::Swing {
+        device: midi::performance::DeviceScope::Focused,
+    };
+    if learn::highlight(state.learn, swing_target) {
         panel::learn_highlight(ui.painter(), shuffle_cell, s, p);
     }
     if choosing {
+        let performance = state.performance.clone();
         learn_pick(
             ui,
             state,
-            shared,
+            &performance,
             "learn-shuffle",
             shuffle_cell,
-            midi::cc::CcTarget::Swing,
+            swing_target,
         );
     } else if swing != before_swing {
         shared.swing.set(swing.clamp(0.0, 1.0));

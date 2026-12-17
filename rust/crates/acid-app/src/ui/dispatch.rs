@@ -345,7 +345,7 @@ pub fn handle(
 /// it. The console is last because it is a face rather than a card: everything laid over it, and every gesture half-done in
 /// front of it, goes before it (`plans/phase 10/01-the-track-mixer.md`, *The face* → Leaving). It lives here rather than in
 /// `main` because the order is the behaviour, and `main` is a binary no test can call.
-pub fn escape(panel: &mut PanelState, shared: &SharedState) -> bool {
+pub fn escape(panel: &mut PanelState, _shared: &SharedState) -> bool {
     // The effect picker is painted after even the device picker — the band is the bottom of the console and the card stands over
     // it — so it is the first rung: one Escape for it, the next for whatever it covered.
     // The sidechain card is painted over the band, like the effect picker, and it was opened from a row rather than the heading: it is
@@ -401,6 +401,13 @@ pub fn escape(panel: &mut PanelState, shared: &SharedState) -> bool {
         kits::close(panel);
         return true;
     }
+    // A row in the PERFORMANCE card is listening for a controller: Escape cancels that listen while the card stays up,
+    // because the row is the thing the player is pointing at. A choose-stage learn still gives up the cards first.
+    if matches!(panel.learn, learn::Step::Listening(_)) {
+        panel.learn = learn::Step::Idle;
+        learn::cancel(&panel.performance);
+        return true;
+    }
     if panel.settings_open {
         panel.settings_open = false;
         return true;
@@ -415,7 +422,7 @@ pub fn escape(panel: &mut PanelState, shared: &SharedState) -> bool {
     if panel.learn != learn::Step::Idle {
         // Escape gives up on a learn in progress; the shared flag must fall with it, or the controller stays bound.
         panel.learn = learn::Step::Idle;
-        learn::cancel(shared);
+        learn::cancel(&panel.performance);
         return true;
     }
     // The mixer is the **last** thing Escape gives up, below a waiting learn: it is a face rather than a card, so everything laid

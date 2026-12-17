@@ -54,9 +54,11 @@ Three tables and the files: every gesture, the factory controller map, and the w
 | click `PING` | throw the repeats across the image |
 | drag `LOW`, `MID`, `HIGH` | the EQ's three bands, flat at the centre and 15 dB either side |
 
-The console is mouse-only this round: no control on it can be taught to a controller ([`14-midi`](14-midi.md)). The sampler's and
-FM machine's tone dials are the acid's six, so a controller taught to `CUT OFF` moves either machine's too; their `ZONE`,
-`ALGO` and two LFOs take no controller this round.
+Every mixer strip control and every effect band control can be taught to the performance map ([`14-midi`](14-midi.md),
+[`29-performance-templates`](29-performance-templates.md)): the strip fader, `PAN`, the four sends, `PRE`/`POST`, `MUTE`,
+and the focused band's three knobs, two switches and `ON`. The sampler's and FM machine's tone dials are the acid's six, so
+a controller taught to `CUT OFF` moves either machine's too; their `ZONE`, `ALGO` and two LFOs take no controller this
+round.
 **On a strip cell**
 
 | Gesture | What it does |
@@ -165,7 +167,9 @@ and `+` at the right end adds one.
 
 ## The factory controller map
 
-Eleven controls ship taught to a controller. Any of them can be re-taught with `LEARN` ([`14-midi`](14-midi.md)).
+A new session ships with these eleven focused-device CCs in its performance map. Any of them — and every other face,
+mixer, effect, transport and selection target — can be re-taught with `LEARN`, or replaced by one of the seven shipped
+templates ([`14-midi`](14-midi.md), [`29-performance-templates`](29-performance-templates.md)).
 
 | Control | CC |
 |---|---|
@@ -196,6 +200,10 @@ and tempo wells at the right.
 
 | Word | Where | Meaning |
 |---|---|---|
+| `MAP: <template>` / `MAP: CUSTOM` | `PERFORMANCE` heading | the active performance map, or a custom one |
+| `FOCUS: DEVICE <name> / EFFECT <label>` | `PERFORMANCE` heading | the focused machine and effect/EQ row |
+| `NOTE FOCUS ON` / `NOTE FOCUS OFF` | `PERFORMANCE` row | matching-port notes play the focused machine, or follow device filters |
+| `[x] <template>` / `[ ] <template>` | `PERFORMANCE` template list | active / available shipped template |
 | the song name's colour | after the `?` | amber: unsaved; plain silk: on disk |
 | `SONG <name>` | after the `?` | the session's name; `SONG` alone when it has none |
 | a notice | after the `?` | something just happened — `saved Acid 2`, `saved a copy as Acid 2`, `could not import: …` — for a few seconds, then the name returns |
@@ -343,7 +351,7 @@ and of a rack.
 | `$TAKKA_ACID_DATA_DIR` | the whole data directory, when that variable is set |
 | `$XDG_DATA_HOME/takka-acid` | otherwise, this |
 | `~/.local/share/takka-acid` | or this, when `XDG_DATA_HOME` is unset too |
-| `state.json` | the session: **every device** — its kind, name, colour, ports, channel, patterns, patch, kit, swing and learned controllers — plus the rack's tempo, the panel's switches, the MIDI choice and the **mix** — every machine's pan, sends and reverb, and the rack's master and shared reverb. Device 1 is also written in the old flat fields, so an older build still opens it |
+| `state.json` | the session: **every device** — its kind, name, colour, ports, channel, patterns, patch, kit and swing — plus the rack's tempo, the panel's switches, the MIDI choice, the **mix** — every machine's pan, sends and reverb, and the rack's master and shared reverb — and the rack's **performance map** (active template or `CUSTOM`, note focus, port match and resolved bindings). Device 1 is also written in the old flat fields, so an older build still opens it |
 | `songs/<name>.json` | one file per named song; the name is the file name |
 | `banks/<name>.json` | one file per saved pattern bank: its sixty-four patterns and the machine it was written from. That kind is a warning, not a check — a bank from another machine loads and plays nothing, and the status line says so |
 | `kits/<name>/` | a kit: its `kit.json` and one `<VOICE>.wav` per sampled voice. The three that ship are compiled into the app and have no folder here; a kit is written when a session that plays an edited one is saved |

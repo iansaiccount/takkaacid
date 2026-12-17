@@ -35,6 +35,7 @@
 - [Songs and demos](12-songs-and-demos.md)
 - [Settings](13-settings.md)
 - [MIDI](14-midi.md)
+- [Performance templates](29-performance-templates.md)
 - [The computer keyboard](15-keyboard.md)
 
 # Part V — Getting good

@@ -205,7 +205,18 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             'MIDI effects live in track slots only' 'Step entry and recording write the dry note you played' \
             '`ON` key is its bypass' 'Stopping or pausing flushes' 'A MIDI slot has no audio send' \
             'the tempo the session already has' \
-            'is not a WAV, MP3 or FLAC file this build can read'; do
+            'is not a WAV, MP3 or FLAC file this build can read' \
+            'E-MU Xboard25' 'Korg nanoKONTROL2' 'Akai MPK mini' 'Akai APC40 Mk1' 'Akai APC40 Mk2' \
+            'Traktor Kontrol F1' 'GENERIC 8K/8P' \
+            '## `Akai APC40 Mk1`' '## `Akai APC40 Mk2`' \
+            'NOTE FOCUS' 'CUSTOM' 'PERFORMANCE' 'Saved resolved bindings' \
+            'Saving a session writes the resolved bindings, not a pointer to the template table' \
+            'Communications Protocol for Akai APC40 Controller, Rev 1 (May 1, 2009)' \
+            'APC40 MkII Communications Protocol (v1.2)' \
+            'channel-per-column and note-per-row' 'sequential note numbers' \
+            'sixteen programmable knobs' 'Controller Editor' 'MIDI mode' \
+            'crossfader (CC 15)' 'STOP ALL CLIPS' 'dual-function encoder' 'LED feedback' \
+            'track-select buttons may not transmit in generic Mode 0'; do
   grep -rqF -- "$word" src || { echo "the guide never says: $word"; exit 1; }
 done
 gone_re 'seven kinds' "the guide counts the kinds short again"
@@ -220,4 +231,11 @@ gone 'retunes the 303s beside it' "the guide says a drum bank retunes the other 
 gone 'at the demo'"'"'s tempo' "the guide says a drum bank brings its own tempo"
 gone 'Save version 28' "the guide keeps the old FM save version"
 gone 'four machines rather than one' "the guide counts the machine kinds short again"
+gone 'no control on it can be taught' "the guide says the mixer cannot be taught"
+for page in src/14-midi.md src/13-settings.md src/20-reference.md ../../README.md; do
+  grep -qF '29-performance-templates' "$page" || { echo "$page does not link the templates page"; exit 1; }
+done
+for heading in 'E-MU Xboard25' 'Korg nanoKONTROL2' 'Akai MPK mini' 'Akai APC40 Mk1' 'Akai APC40 Mk2' 'Traktor Kontrol F1' 'GENERIC 8K/8P'; do
+  grep -qF -- "## \`$heading\`" src/29-performance-templates.md || { echo "templates page lost section: $heading"; exit 1; }
+done
 echo "guide: ok"

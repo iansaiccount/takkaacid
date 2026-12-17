@@ -136,12 +136,13 @@ that adds one.
   while the transport is running waits for the bar line and comes in with everyone at the top of it, rather than starting on
   whatever step the rack happens to be on. Swing and the performance
   row are per device.
-- **MIDI learn is per device**, so the same controller number can drive a knob on two devices at once, and each device has
-  its own ports and channel.
+- **One rack-level performance map** (or one of seven shipped controller templates) drives the focused machine, effect,
+  mixer, transport and selection; `NOTE FOCUS` routes a matching controller's notes to the focused machine. Each device
+  still has its own ports and channel for ordinary notes when `NOTE FOCUS` is off.
 - **What a restart keeps, and what it forgets.** Every machine's kind, name, colour, ports, channel, patterns, patch, kit, swing,
-  learned controllers, place in the mix and **mute** are written with the session and with a named song, so a restart brings them
-  back. A restart forgets the performance state: each device's `REVERSE` direction and `TRANS` transpose, and which device was on
-  the panel. A **rack recall** deliberately starts every machine unmuted, running forwards and in tune
+  place in the mix and **mute**, plus the rack's one performance map, are written with the session and with a named song, so a
+  restart brings them back. A restart forgets the performance state: each device's `REVERSE` direction and `TRANS` transpose,
+  and which device was on the panel. A **rack recall** deliberately starts every machine unmuted, running forwards and in tune
   ([`18-a-rack-of-devices`](docs/guide/src/18-a-rack-of-devices.md)).
 
 ## Features
@@ -185,9 +186,11 @@ and a scale.
 **Transport.** Run/stop, tempo in 40–300 BPM, swing, and a step LED that chases the audio rather than the wall clock.
 
 **MIDI.** Which ports are open is the settings card's; which of them a device hears, and on what channel, is on that
-device's card; notes with velocity; most controls learnable — the tone knobs, transport and performance controls — with pickup
-on the dials; a pattern selector that waits for the bar; and an external clock for the tempo. The mixer, the sampler's `ZONE`
-and LFOs, and the drum voice controls are mouse-only for now.
+device's card; notes with velocity; one rack-level performance map teachable on every knob, mixer strip, effect band,
+transport and selection control (with pickup on the dials and a pattern selector that waits for the bar); seven shipped
+controller templates from `E-MU Xboard25` to the two APC40 generations and the Kontrol F1
+([the templates](docs/guide/src/29-performance-templates.md)); a `NOTE FOCUS` keyboard mode that plays the selected machine;
+and an external clock for the tempo. The sampler's `ZONE` and LFOs, and the drum voice controls, are mouse-only for now.
 
 **Keeping your work.** A session file and a library of named songs, pattern banks and racks, with a browser to save, copy,
 import, export, load and delete them.
@@ -245,8 +248,8 @@ like acid is a judgement only your ears make — including how to render the voi
 
 ## The player's guide
 
-Playing the instrument — installing it, the face, the knobs, writing a line, songs, MIDI, and what to do when it makes no
-sound — is `docs/guide`, an mdBook with screenshots of the real panel. `mdbook serve docs/guide` reads it in a browser,
+Playing the instrument — installing it, the face, the knobs, writing a line, songs, MIDI, performance templates, and what
+to do when it makes no sound — is `docs/guide`, an mdBook with screenshots of the real panel. `mdbook serve docs/guide` reads it in a browser,
 `mdbook build docs/guide` writes the site into `docs/guide/book/`, and `bash docs/guide/check.sh` is its test: the book
 builds, every page is reachable from the table of contents, every image and every cross-reference points at something that
 exists, and the facts that must not drift are still in it.

@@ -391,8 +391,25 @@ fn a_tempo_a_controller_moves_marks_the_session_unsaved() {
 
     // The tempo fader picks up before it turns: a fader parked elsewhere is not an instruction to jump, so the controller has
     // to reach the knob's position before anything moves. Sweeping the whole span does that whatever the launch tempo is.
+    let performance = std::sync::Arc::new(acid_app::midi::performance::PerformanceState::new());
+    let bus = acid_app::device::BusState {
+        slots: vec![std::sync::Arc::clone(&shared)],
+        routes: vec![acid_app::midi::route::InputFilter::everything()],
+        global: std::sync::Arc::new(acid_app::device::GlobalMix::default()),
+        numbers: vec![1],
+        performance: std::sync::Arc::clone(&performance),
+    };
     for value in [0u8, 127, 0, 127] {
-        acid_app::midi::cc::apply_cc(&shared, 72, value);
+        let _ = acid_app::midi::performance::apply(
+            &performance,
+            &bus,
+            "test",
+            acid_app::midi::message::MidiEvent::ControlChange {
+                channel: 0,
+                cc: 72,
+                value,
+            },
+        );
     }
     let moved = shared.tempo_bpm.get();
     frame(&ctx, &mut panel, &shared, vec![]);

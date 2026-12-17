@@ -14,6 +14,9 @@ use arc_swap::ArcSwap;
 use acid_core::bank::PatternBank;
 
 use crate::effects::EffectKind;
+use crate::midi::performance::{
+    Binding, DeviceScope, PerformanceMap, PerformanceState, PerformanceTarget,
+};
 use crate::state::{AtomicF32, EffectSlot, SharedState};
 
 /// The most devices a rack may hold.
@@ -284,7 +287,7 @@ impl Scheme {
 pub struct Device {
     /// The kind is not a field here: the state carries it, and [`Device::kind`] reads it, so a device's face and its sound
     /// cannot disagree about which machine it is.
-    /// The engine state this device's thread pair shares: its knobs, its pattern, its mute, its learn map, its position.
+    /// The engine state this device's thread pair shares: its knobs, its pattern, its mute, its position.
     pub state: Arc<SharedState>,
     /// The sixty-four patterns this device is working through.
     pub bank: PatternBank,
@@ -458,6 +461,8 @@ pub struct BusState {
     /// Derived from the devices on every publish rather than stored twice: `Device::number` is the one home of the fact, and this is
     /// the list the mixer resolves a slot's key against.
     pub numbers: Vec<usize>,
+    /// The rack's one performance map, focus and learn capture. Shared by the MIDI handlers and the panel.
+    pub performance: Arc<PerformanceState>,
 }
 
 /// The rack refused to take another device.
@@ -625,6 +630,8 @@ pub struct Rack {
     bus: Arc<ArcSwap<BusState>>,
     /// The rack's one mix. Owned here and cloned into the bus at publish; the panel holds the same `Arc`.
     global: Arc<GlobalMix>,
+    /// The rack-level performance map, shared with the panel and the MIDI handlers.
+    performance: Arc<PerformanceState>,
 }
 
 impl Rack {
@@ -644,6 +651,11 @@ impl Rack {
         // session opened at half master opens at half master rather than ramping down from unity.
         let global = Arc::new(GlobalMix::default());
         crate::persist::apply_global(&saved.global, &global);
+        let performance = Arc::new(PerformanceState::new());
+        install_saved_performance(&performance, saved);
+        if let Some(first) = devices.first() {
+            performance.set_focus_device(first.number);
+        }
         let rack = Self {
             devices,
             selected: 0,
@@ -655,8 +667,10 @@ impl Rack {
                 routes: Vec::new(),
                 global: Arc::clone(&global),
                 numbers: Vec::new(),
+                performance: Arc::clone(&performance),
             })),
             global,
+            performance,
         };
         rack.sync_transport();
         rack.publish();
@@ -682,6 +696,10 @@ impl Rack {
             .max()
             .unwrap_or(0)
             + 1;
+        install_saved_performance(&self.performance, saved);
+        if let Some(first) = self.devices.first() {
+            self.performance.set_focus_device(first.number);
+        }
         self.sync_transport();
         self.publish();
     }
@@ -753,6 +771,58 @@ impl Rack {
         Arc::clone(&self.global)
     }
 
+    /// The rack-level performance state, for the panel and for `main`.
+    pub fn performance(&self) -> &PerformanceState {
+        &self.performance
+    }
+
+    /// The same performance state as an `Arc`, for `PanelState`.
+    pub fn performance_arc(&self) -> Arc<PerformanceState> {
+        Arc::clone(&self.performance)
+    }
+
+    /// Install a shipped template, resolving its `TrackAt` placements to the device numbers currently in those rack slots.
+    /// The selected machine and focused effect stay where the player left them. Accepts the template or its shipped name;
+    /// an unknown name changes nothing and answers false.
+    pub fn apply_template<S: TemplateSource>(&mut self, source: S) -> bool {
+        let Some(template) = source.controller_template() else {
+            return false;
+        };
+        let mut bindings = Vec::new();
+        for row in template.bindings {
+            let target = match row.target {
+                crate::midi::templates::TemplateTarget::Direct(target) => target,
+                crate::midi::templates::TemplateTarget::TrackAt { slot, target } => {
+                    let Some(device) = self.devices.get(slot) else {
+                        continue;
+                    };
+                    place_on_device(target, device.number)
+                }
+            };
+            if bindings.len() >= crate::midi::performance::MAX_BINDINGS {
+                break;
+            }
+            bindings.push(Binding {
+                input: row.input,
+                target,
+            });
+        }
+        self.performance.install(PerformanceMap {
+            template: Some(template.name.to_string()),
+            port_match: template.port_match.map(str::to_string),
+            note_focus: template.note_focus,
+            bindings,
+        });
+        true
+    }
+
+    /// Clear the performance map back to a custom, unbound state.
+    pub fn clear_performance_map(&mut self) {
+        let mut map = (*self.performance.map()).clone();
+        map.clear();
+        self.performance.install(map);
+    }
+
     /// Publish the device list. Adding, removing or moving a device ends here; a selection does not, because nothing but the panel
     /// draws one. An `ArcSwap::store` never blocks a reader.
     pub fn publish(&self) {
@@ -770,6 +840,7 @@ impl Rack {
             routes,
             global: Arc::clone(&self.global),
             numbers,
+            performance: Arc::clone(&self.performance),
         }));
     }
 
@@ -792,6 +863,8 @@ impl Rack {
             return false;
         }
         self.selected = index;
+        self.performance
+            .set_focus_device(self.devices[index].number);
         true
     }
 
@@ -846,7 +919,8 @@ impl Rack {
     }
 
     /// Another machine of the source's kind, carrying everything the file would keep of it — bank, patch, kit, colour,
-    /// routes, shuffle, learned controllers — under a name made distinct by the rule every named thing in this app uses.
+    /// routes and shuffle — under a name made distinct by the rule every named thing in this app uses. The rack's one
+    /// performance map is not a device's and is not copied.
     ///
     /// The copy is the file's own description of a machine, put through [`Self::device_from_saved`] — the one mapping from a
     /// document to a device — so a field the file gains arrives here without being named a second time. Numbered from the
@@ -908,6 +982,8 @@ impl Rack {
         if self.selected >= self.devices.len() {
             self.selected = self.devices.len() - 1;
         }
+        self.performance
+            .set_focus_device(self.devices[self.selected].number);
         self.publish();
         Ok(())
     }
@@ -1023,6 +1099,86 @@ impl Rack {
         for device in &self.devices {
             device.state.set_transport(transport);
         }
+    }
+}
+
+/// A template may be passed by its shipped table or by its name, so callers in `main` and in tests do not need two paths.
+pub trait TemplateSource {
+    fn controller_template(&self) -> Option<&'static crate::midi::templates::ControllerTemplate>;
+}
+
+impl TemplateSource for &'static crate::midi::templates::ControllerTemplate {
+    fn controller_template(&self) -> Option<&'static crate::midi::templates::ControllerTemplate> {
+        Some(*self)
+    }
+}
+
+impl TemplateSource for &str {
+    fn controller_template(&self) -> Option<&'static crate::midi::templates::ControllerTemplate> {
+        crate::midi::templates::by_name(self)
+    }
+}
+
+impl TemplateSource for String {
+    fn controller_template(&self) -> Option<&'static crate::midi::templates::ControllerTemplate> {
+        crate::midi::templates::by_name(self)
+    }
+}
+
+impl TemplateSource for &String {
+    fn controller_template(&self) -> Option<&'static crate::midi::templates::ControllerTemplate> {
+        crate::midi::templates::by_name(self)
+    }
+}
+
+fn install_saved_performance(state: &PerformanceState, saved: &crate::persist::SavedState) {
+    let map = if saved.version < 30 {
+        crate::persist::migrate_v29_performance(saved)
+    } else {
+        crate::persist::performance_from_saved(&saved.performance)
+    };
+    state.install(map);
+}
+
+/// Resolve a template target's focused scope to the device number a slot holds.
+fn place_on_device(target: PerformanceTarget, number: usize) -> PerformanceTarget {
+    use PerformanceTarget as P;
+    let device = DeviceScope::Device(number);
+    match target {
+        P::Knob { knob, .. } => P::Knob { device, knob },
+        P::Volume { .. } => P::Volume { device },
+        P::Swing { .. } => P::Swing { device },
+        P::Pattern { .. } => P::Pattern { device },
+        P::Pan { .. } => P::Pan { device },
+        P::Send { slot, .. } => P::Send { device, slot },
+        P::GlobalSend { slot, .. } => P::GlobalSend { device, slot },
+        P::SendPre { .. } => P::SendPre { device },
+        P::Mute { .. } => P::Mute { device },
+        P::EffectKnob(index) => P::EffectKnob(index),
+        P::EffectSwitch(index) => P::EffectSwitch(index),
+        P::EffectOn => P::EffectOn,
+        P::Tempo => P::Tempo,
+        P::MasterVolume => P::MasterVolume,
+        P::FocusDevice(slot) => P::FocusDevice(slot),
+        P::FocusNext => P::FocusNext,
+        P::FocusPrev => P::FocusPrev,
+        P::FocusEffect(focus) => P::FocusEffect(focus),
+        P::EffectNext => P::EffectNext,
+        P::EffectPrev => P::EffectPrev,
+        P::PatternNext => P::PatternNext,
+        P::PatternPrev => P::PatternPrev,
+        P::PatternSlot(slot) => P::PatternSlot(slot),
+        P::Play => P::Play,
+        P::Pause => P::Pause,
+        P::Stop => P::Stop,
+        P::Panic => P::Panic,
+        P::Reverse => P::Reverse,
+        P::TransposeUp => P::TransposeUp,
+        P::TransposeDown => P::TransposeDown,
+        P::StepMode => P::StepMode,
+        P::RollFace => P::RollFace,
+        P::MixFace => P::MixFace,
+        P::NoteFocus => P::NoteFocus,
     }
 }
 

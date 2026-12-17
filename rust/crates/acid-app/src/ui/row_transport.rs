@@ -194,6 +194,6 @@ pub(super) fn draw(
             learn::Step::Idle => learn::Step::Choosing,
             _ => learn::Step::Idle,
         };
-        learn::cancel(shared);
+        learn::cancel(&state.performance);
     }
 }

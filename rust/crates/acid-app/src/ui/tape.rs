@@ -7,7 +7,8 @@
 
 use eframe::egui::{self, Pos2, Rect, Shape, Stroke, StrokeKind};
 
-use super::{panel, theme, tips, transport};
+use super::{learn, panel, theme, tips, transport};
+use crate::midi::performance::PerformanceTarget;
 use crate::state::SharedState;
 use eframe::egui::Ui;
 
@@ -75,6 +76,17 @@ impl TapeKey {
         }
     }
 
+    /// The performance target a wired key teaches while LEARN is choosing, if any.
+    pub fn performance_target(self) -> Option<PerformanceTarget> {
+        match self {
+            TapeKey::Play => Some(PerformanceTarget::Play),
+            TapeKey::Pause => Some(PerformanceTarget::Pause),
+            TapeKey::Stop => Some(PerformanceTarget::Stop),
+            TapeKey::Panic => Some(PerformanceTarget::Panic),
+            TapeKey::Back | TapeKey::Forward | TapeKey::Record => None,
+        }
+    }
+
     /// What a press says when it asks for nothing, or `None` for a key that is wired.
     ///
     /// `None` is the honest answer for a wired key: its notice never comes from here, and the alternative — a third string for
@@ -101,9 +113,20 @@ pub fn draw(
 ) -> Option<transport::Request> {
     let mut asked = None;
     let transport = shared.transport();
+    let choosing = state.learn == learn::Step::Choosing;
+    let performance = std::sync::Arc::clone(&state.performance);
     for (key, rect) in TapeKey::ALL.iter().zip(panel::tape_cells(top)) {
         let response = key_key(ui, *key, rect, scale, p, transport, shared);
         tips::hover(&response, state.help(), key.tip());
+        if let Some(target) = key.performance_target() {
+            if learn::highlight(state.learn, target) {
+                panel::learn_highlight(ui.painter(), rect, scale, p);
+            }
+            if choosing && response.clicked() {
+                state.learn = learn::choose(target, &performance);
+                continue;
+            }
+        }
         if response.clicked() {
             asked = key.request();
             // A key with nothing behind it still answers: a silent key reads as broken, and the notice is the promise being

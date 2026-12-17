@@ -760,7 +760,7 @@ fn turning_attack_edits_the_selected_voice() {
 
 #[test]
 fn a_learn_in_progress_turns_no_drum_dial() {
-    // `LEARN` is on every face and asks the player to click a control. The drum face has no `CcTarget` for a voice this
+    // `LEARN` is on every face and asks the player to click a control. The drum face has no `PerformanceTarget` for a voice this
     // phase, so there is nothing there to teach — but the dial must also not *turn*: on a factory kit an edit copies the
     // kit under a new name, and a hand that meant to learn must not end up with `808 (2)` and an unsaved session.
     let ctx = Context::default();

@@ -2,8 +2,8 @@
 
 ![The settings card](img/settings-card.png)
 
-`F2`, or the gear beside the `?`, opens the settings card. It is four things: two switches, and two device lists folded
-behind their headings.
+`F2`, or the gear beside the `?`, opens the settings card. It holds the three switches, the `PERFORMANCE` section,
+and the two device lists folded behind their headings.
 
 ## The two switches
 
@@ -21,6 +21,14 @@ close the app, and `SAVE` is what keeps them current as you go. Nothing here can
 exploring, leave it off and watch the lamp.
 
 Both switches print their own state, so there is never a switch that always says `ON`.
+
+## `PERFORMANCE  [+]`
+
+A folded section for the rack's one performance map. Its heading shows `MAP: <template>` or `MAP: CUSTOM` and the current
+focus (`FOCUS: DEVICE <name> / EFFECT <label>`). Unfold it for the `NOTE FOCUS ON/OFF` key, the template list, `CLEAR`, and
+one row per action target with its bound input or `--`. Clicking a template applies it; clicking an action row arms `LEARN`
+for that action, and a second click or `Escape` cancels. The seven shipped controllers and what each binds are in
+[`29-performance-templates`](29-performance-templates.md); [`14-midi`](14-midi.md) covers learn and pickup.
 
 ## `MIDI IN  [+]`
 
@@ -56,4 +64,5 @@ stream needs a device to land on.
 Bottom right, and `Escape` and a click outside the card do the same. The card has no other exit: the folds and the device
 rows stay as you left them until the app closes.
 
-[`14-midi`](14-midi.md) picks up where the `MIDI IN` list leaves off.
+[`14-midi`](14-midi.md) picks up where the `MIDI IN` list leaves off, and
+[`29-performance-templates`](29-performance-templates.md) names every shipped controller template.

@@ -2,7 +2,6 @@
 
 use acid_app::device::{DeviceKind, MAX_DEVICES, Rack, Scheme};
 use acid_app::effects::{EffectKind, Routing};
-use acid_app::midi::cc::LEARNABLE;
 use acid_app::midi::route::{Channel, InputFilter, Ports, Role};
 use acid_app::persist::{
     BankDocument, RackDocument, SaveTarget, bank_kind_notice, bank_path, checked_version,
@@ -13,8 +12,8 @@ use acid_app::persist::{
 };
 use acid_app::persist::{
     ENV_DATA_DIR, Knobs, SAVE_VERSION, SavedDevice, SavedInputs, SavedSlot, SavedState, data_dir,
-    load, load_or_default, open, rack_to_saved, sanitize, save, saved_to_shared, shared_to_saved,
-    unopened_ports, wanted_kits,
+    load, load_or_default, open, performance_from_saved, rack_to_saved, sanitize, save,
+    saved_performance_from_map, saved_to_shared, shared_to_saved, unopened_ports, wanted_kits,
 };
 use acid_core::bank::PatternBank;
 use acid_core::drums::Drum;
@@ -192,32 +191,122 @@ fn a_free_name_is_the_wanted_one_or_a_numbered_neighbour() {
 }
 
 #[test]
-fn the_learned_midi_mapping_round_trips_and_an_old_file_gets_the_factory_one() {
+fn the_performance_map_round_trips_and_legacy_cc_map_writes_empty() {
+    use acid_app::midi::performance::{DeviceScope, MidiInput, PerformanceTarget};
+
     let dir = tempfile::tempdir().unwrap();
-    let saved = SavedState {
-        cc_map: vec![10, 11, 12, 13, 14, 15, 16, 17],
-        ..Default::default()
-    };
+    let mut saved = SavedState::default();
+    let mut map = performance_from_saved(&saved.performance);
+    map.bind(
+        MidiInput::Cc {
+            channel: Some(2),
+            cc: 22,
+        },
+        PerformanceTarget::Knob {
+            device: DeviceScope::Focused,
+            knob: acid_app::knobs::Knob::Cutoff,
+        },
+    );
+    saved.performance = saved_performance_from_map(&map);
     save(dir.path(), &saved).unwrap();
+    let loaded = load(dir.path()).unwrap().unwrap();
+    let map = performance_from_saved(&loaded.performance);
     assert_eq!(
-        load(dir.path()).unwrap().unwrap().cc_map,
-        vec![10, 11, 12, 13, 14, 15, 16, 17],
+        map.input_for_target(PerformanceTarget::Knob {
+            device: DeviceScope::Focused,
+            knob: acid_app::knobs::Knob::Cutoff,
+        }),
+        Some(MidiInput::Cc {
+            channel: Some(2),
+            cc: 22
+        }),
         "a learned rig survives a restart"
     );
-
-    // A file from before the field: the factory pairing, not silence.
-    let text = std::fs::read_to_string(dir.path().join("state.json")).unwrap();
-    let mut legacy: serde_json::Value = serde_json::from_str(&text).unwrap();
-    legacy.as_object_mut().unwrap().remove("cc_map");
-    std::fs::write(
-        dir.path().join("state.json"),
-        serde_json::to_vec(&legacy).unwrap(),
-    )
-    .unwrap();
-    assert_eq!(
-        load(dir.path()).unwrap().unwrap().cc_map,
-        acid_app::midi::cc::DEFAULT_CC.to_vec()
+    assert!(
+        loaded.cc_map.is_empty(),
+        "v30 writes the legacy flat map empty"
     );
+
+    // A v29 file with a learned value migrates to explicit device targets and keeps the learned CC.
+    let mut legacy = SavedState::default();
+    legacy.version = 29;
+    legacy.devices = vec![acid_app::persist::SavedDevice {
+        number: 1,
+        name: "ACID 1".to_string(),
+        kind: "ACID".to_string(),
+        scheme: "BLACK".to_string(),
+        inputs: SavedInputs::everything(),
+        bank: PatternBank::factory(),
+        knobs: Knobs::default(),
+        swing: 0.0,
+        cc_map: vec![20, 3, 22, 71, 76, 75, 5, 7, 72, 21, 73],
+        kit: None,
+        mix: Default::default(),
+        sampler: Default::default(),
+        muted: false,
+        fm: Default::default(),
+    }];
+    legacy.cc_map = legacy.devices[0].cc_map.clone();
+    save(dir.path(), &legacy).unwrap();
+    let mut loaded = load(dir.path()).unwrap().unwrap();
+    sanitize(&mut loaded);
+    let loaded = loaded.upgraded();
+    let map = performance_from_saved(&loaded.performance);
+    assert_eq!(
+        map.input_for_target(PerformanceTarget::Knob {
+            device: DeviceScope::Device(1),
+            knob: acid_app::knobs::Knob::Cutoff,
+        }),
+        Some(MidiInput::Cc {
+            channel: None,
+            cc: 22
+        }),
+        "a v29 learned value keeps its CC"
+    );
+    assert_eq!(
+        loaded
+            .performance
+            .bindings
+            .iter()
+            .filter(|binding| binding.target == acid_app::persist::SavedTarget::Tempo)
+            .count(),
+        1,
+        "the tempo map collapses to one rack binding"
+    );
+}
+
+#[test]
+fn a_map_learned_after_a_template_saves_and_reloads_as_custom() {
+    use acid_app::midi::performance::{MidiInput, PerformanceTarget};
+
+    let dir = tempfile::tempdir().unwrap();
+    let mut rack = Rack::from_saved(&SavedState::default());
+    rack.apply_template("E-MU Xboard25");
+    rack.performance().bind(
+        MidiInput::Cc {
+            channel: Some(0),
+            cc: 30,
+        },
+        PerformanceTarget::Play,
+    );
+    let saved = rack_to_saved(&rack);
+    assert_eq!(saved.performance.template, None);
+    save(dir.path(), &saved).unwrap();
+    let loaded = sanitize_and_upgrade(load(dir.path()).unwrap().unwrap());
+    assert_eq!(loaded.performance.template, None);
+    let map = performance_from_saved(&loaded.performance);
+    assert_eq!(
+        map.input_for_target(PerformanceTarget::Play),
+        Some(MidiInput::Cc {
+            channel: Some(0),
+            cc: 30
+        })
+    );
+}
+
+fn sanitize_and_upgrade(mut state: SavedState) -> SavedState {
+    sanitize(&mut state);
+    state.upgraded()
 }
 
 #[test]
@@ -242,22 +331,29 @@ fn a_map_from_before_the_waveform_knob_keeps_every_fader_it_had() {
 
     // `load_or_default` is what the app runs at startup, and it is where the migration happens.
     let loaded = acid_app::persist::load_or_default(dir.path());
+    assert!(loaded.cc_map.is_empty(), "v30 saves the legacy map empty");
+    let map = performance_from_saved(&loaded.performance);
+    let input = |knob| {
+        map.input_for_target(acid_app::midi::performance::PerformanceTarget::Knob {
+            device: acid_app::midi::performance::DeviceScope::Device(1),
+            knob,
+        })
+    };
     assert_eq!(
-        loaded.cc_map,
-        vec![
-            acid_app::midi::cc::DEFAULT_CC[0],
-            10,
-            11,
-            12,
-            13,
-            14,
-            15,
-            16,
-            acid_app::midi::cc::DEFAULT_CC[8],
-            acid_app::midi::cc::DEFAULT_CC[9],
-            acid_app::midi::cc::DEFAULT_CC[10]
-        ],
-        "the switch gains its controller; every learned fader keeps its slot"
+        input(acid_app::knobs::Knob::Waveform),
+        Some(acid_app::midi::performance::MidiInput::Cc {
+            channel: None,
+            cc: 20
+        }),
+        "the switch gains its controller"
+    );
+    assert_eq!(
+        input(acid_app::knobs::Knob::Cutoff),
+        Some(acid_app::midi::performance::MidiInput::Cc {
+            channel: None,
+            cc: 11
+        }),
+        "the learned cutoff keeps its slot"
     );
     assert_eq!(loaded.version, SAVE_VERSION);
 }
@@ -283,10 +379,25 @@ fn a_map_from_before_the_pattern_selector_keeps_every_learned_fader() {
     .unwrap();
 
     let loaded = acid_app::persist::load_or_default(dir.path());
+    let map = performance_from_saved(&loaded.performance);
     assert_eq!(
-        loaded.cc_map,
-        vec![30, 31, 32, 33, 34, 35, 36, 37, 72, 21, 73],
-        "the eight learned faders stay put; tempo, pattern and swing are appended"
+        map.input_for_target(acid_app::midi::performance::PerformanceTarget::Tempo),
+        Some(acid_app::midi::performance::MidiInput::Cc {
+            channel: None,
+            cc: 72
+        }),
+        "tempo is appended and reaches the rack"
+    );
+    assert_eq!(
+        map.input_for_target(acid_app::midi::performance::PerformanceTarget::Knob {
+            device: acid_app::midi::performance::DeviceScope::Device(1),
+            knob: acid_app::knobs::Knob::Cutoff,
+        }),
+        Some(acid_app::midi::performance::MidiInput::Cc {
+            channel: None,
+            cc: 32
+        }),
+        "the eight learned faders stay put"
     );
     assert_eq!(loaded.version, SAVE_VERSION);
 }
@@ -312,10 +423,27 @@ fn a_map_from_before_the_shuffle_knob_keeps_every_fader_it_had() {
     .unwrap();
 
     let loaded = acid_app::persist::load_or_default(dir.path());
+    let map = performance_from_saved(&loaded.performance);
     assert_eq!(
-        loaded.cc_map,
-        vec![40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 73],
-        "the shuffle gains its controller; every learned fader keeps its slot"
+        map.input_for_target(acid_app::midi::performance::PerformanceTarget::Swing {
+            device: acid_app::midi::performance::DeviceScope::Device(1),
+        }),
+        Some(acid_app::midi::performance::MidiInput::Cc {
+            channel: None,
+            cc: 73
+        }),
+        "the shuffle gains its controller"
+    );
+    assert_eq!(
+        map.input_for_target(acid_app::midi::performance::PerformanceTarget::Knob {
+            device: acid_app::midi::performance::DeviceScope::Device(1),
+            knob: acid_app::knobs::Knob::Accent,
+        }),
+        Some(acid_app::midi::performance::MidiInput::Cc {
+            channel: None,
+            cc: 46
+        }),
+        "every learned fader keeps its slot"
     );
     assert_eq!(loaded.version, SAVE_VERSION);
 }
@@ -516,14 +644,14 @@ fn a_saved_file_names_its_version_and_an_old_one_upgrades_to_it() {
 /// A newer version is refused by [`acid_app::persist::checked_version`] with its version number; this pin still moves with
 /// every migration.
 #[test]
-fn the_save_version_is_pinned_at_twenty_nine() {
-    assert_eq!(SAVE_VERSION, 29, "a bump is a migration, not an edit");
+fn the_save_version_is_pinned_at_thirty() {
+    assert_eq!(SAVE_VERSION, 30, "a bump is a migration, not an edit");
 
     let dir = tempfile::tempdir().unwrap();
     save(dir.path(), &SavedState::default()).unwrap();
     let text = std::fs::read_to_string(dir.path().join("state.json")).unwrap();
     assert!(
-        text.contains("\"version\": 29"),
+        text.contains("\"version\": 30"),
         "the document names the version it was written in"
     );
     // `devices` is appended after every field a version-11 build knows, so its prefix — `kit` included — still reads.
@@ -535,7 +663,11 @@ fn the_save_version_is_pinned_at_twenty_nine() {
     // them and a version-15 file is its own prefix plus one field.
     assert!(
         text.find("\"devices\"").unwrap() < text.find("\"global\"").unwrap(),
-        "the rack's mix is the last field of the document"
+        "the rack's mix comes after the device list"
+    );
+    assert!(
+        text.find("\"global\"").unwrap() < text.find("\"performance\"").unwrap(),
+        "the rack's performance map is appended after the rack's mix"
     );
     assert!(
         text.contains("\"devices\": []"),
@@ -543,7 +675,7 @@ fn the_save_version_is_pinned_at_twenty_nine() {
     );
 }
 
-/// A version-24 document has no `retrigger` field on either LFO. It opens at version 29 with every retrigger `OFF`.
+/// A version-24 document has no `retrigger` field on either LFO. It opens at the current version with every retrigger `OFF`.
 #[test]
 fn a_v24_document_opens_with_lfo_retrigger_off() {
     use acid_app::device::DeviceKind;
@@ -624,7 +756,7 @@ fn an_over_large_saved_retrigger_clamps_to_sixty_four() {
     );
 }
 
-/// A version-25 document saved the four original destination indices. Opening it at version 29 keeps each byte's meaning.
+/// A version-25 document saved the four original destination indices. Opening it at the current version keeps each byte's meaning.
 #[test]
 fn a_v25_document_opens_with_its_lfo_destinations_unchanged() {
     use acid_app::device::DeviceKind;
@@ -662,7 +794,7 @@ fn a_v25_document_opens_with_its_lfo_destinations_unchanged() {
     .unwrap();
 
     let opened = load_or_default(dir.path());
-    assert_eq!(opened.version, 29, "loading a v25 file upgrades it to 29");
+    assert_eq!(opened.version, 30, "loading a v25 file upgrades it to 30");
     let lfos = &opened.devices[index].sampler.lfos;
     assert_eq!(lfos[0].dest, Dest::Cutoff.index() as u8);
     assert_eq!(lfos[1].dest, Dest::Pan.index() as u8);
@@ -816,7 +948,7 @@ fn a_saved_second_lfo_on_lfo_two_falls_back_to_pitch() {
     );
 }
 
-/// A version-23 document has neither `Pattern.notes` nor `Step.length`. It opens at version 29 with no notes and every
+/// A version-23 document has neither `Pattern.notes` nor `Step.length`. It opens at the current version with no notes and every
 /// step length one.
 #[test]
 fn a_v23_document_opens_with_no_notes_and_length_one() {
@@ -1575,9 +1707,11 @@ fn a_version_nine_file_upgrades_with_empty_drum_masks() {
             );
         }
     }
+    let mut expected = written.clone();
+    expected.performance = loaded.performance.clone();
     assert_eq!(
         serde_json::to_vec(&loaded).unwrap(),
-        serde_json::to_vec(&written).unwrap(),
+        serde_json::to_vec(&expected).unwrap(),
         "the 303's steps come back byte for byte"
     );
 }
@@ -1613,9 +1747,11 @@ fn a_drum_step_survives_the_save_file() {
 
     let later = loaded.bank.get(0).steps[7];
     assert!(later.is_hit(Drum::Cowbell) && later.is_accented(Drum::Cowbell));
+    let mut expected = written.clone();
+    expected.performance = loaded.performance.clone();
     assert_eq!(
         serde_json::to_vec(&loaded).unwrap(),
-        serde_json::to_vec(&written).unwrap(),
+        serde_json::to_vec(&expected).unwrap(),
         "the masks come back byte for byte"
     );
 }
@@ -2033,7 +2169,7 @@ fn a_saved_device(number: usize, name: &str, kind: &str) -> SavedDevice {
             ..Knobs::default()
         },
         swing: 0.1 * number as f32,
-        cc_map: vec![number as u8 + 10; LEARNABLE.len()],
+        cc_map: Vec::new(),
         kit: (kind == "DRUMS").then(|| "808".to_string()),
         fm: Default::default(),
         mix: acid_app::persist::Mix {
@@ -2108,7 +2244,7 @@ fn a_three_device_song_round_trips_every_field() {
     state.bank = PatternBank::new_empty();
     state.knobs.cutoff = 0.9;
     state.swing = 0.9;
-    state.cc_map = vec![1u8; LEARNABLE.len()];
+    state.cc_map = Vec::new();
     state.kit = Some("909".to_string());
     save(dir.path(), &state).unwrap();
     let mut loaded = load(dir.path()).unwrap().unwrap();
@@ -2225,7 +2361,10 @@ fn sanitize_repairs_a_devices_list() {
         "an unknown theme is BLACK"
     );
     assert_eq!(state.devices[0].swing, 1.0, "swing is a 0..=1 position");
-    assert_eq!(state.devices[0].cc_map.len(), LEARNABLE.len());
+    assert!(
+        state.devices[0].cc_map.is_empty(),
+        "a v30 document writes the legacy per-device map empty"
+    );
     let numbers: Vec<usize> = state.devices.iter().map(|one| one.number).collect();
     let mut distinct = numbers.clone();
     distinct.sort_unstable();
@@ -2238,9 +2377,8 @@ fn a_rack_of_two_devices_snapshots_both_and_mirrors_the_first() {
     let mut rack = Rack::from_saved(&SavedState::default());
     rack.rename(0, "BASS");
     rack.set_scheme(0, Scheme::VinylNoir);
-    // A shuffle and a learned controller of its own, so a field dropped on the way out is caught rather than defaulted.
+    // A shuffle of its own, so a field dropped on the way out is caught rather than defaulted.
     rack.device_mut().state.swing.set(0.4);
-    rack.device_mut().state.cc_map[0].store(74, std::sync::atomic::Ordering::Relaxed);
     let kit = rack.add(DeviceKind::Drums).unwrap();
     rack.rename(kit, "KIT");
     rack.set_scheme(kit, Scheme::FestivalCitrus);
@@ -2256,9 +2394,9 @@ fn a_rack_of_two_devices_snapshots_both_and_mirrors_the_first() {
         saved.devices[0].swing, 0.4,
         "a machine's shuffle is its own"
     );
-    assert_eq!(
-        saved.devices[0].cc_map[0], 74,
-        "a machine's learned rig is its own"
+    assert!(
+        saved.devices[0].cc_map.is_empty(),
+        "a v30 device has no legacy per-device map"
     );
     assert_eq!(saved.devices[1].name, "KIT");
     assert_eq!(saved.devices[1].kind, "DRUMS");
@@ -2646,6 +2784,7 @@ fn a_rack_document(devices: Vec<SavedDevice>) -> RackDocument {
             delay_pingpong: false,
             ..acid_app::persist::GlobalMix::default()
         },
+        performance: Default::default(),
     }
 }
 
@@ -2702,8 +2841,35 @@ fn a_rack_file_holds_the_machines_and_nothing_else() {
     keys.sort_unstable();
     assert_eq!(
         keys,
-        ["devices", "global", "version"],
-        "a rack document is the machines, the rack's own mix, and the format: no tempo, song or panel state"
+        ["devices", "global", "performance", "version"],
+        "a rack document is the machines, the rack's own mix, its performance map and the format: no tempo, song or panel state"
+    );
+}
+
+#[test]
+fn a_version_29_rack_document_migrates_its_legacy_cc_map() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut device = a_saved_device(1, "BASS", "ACID");
+    device.cc_map = vec![20, 3, 22, 71, 76, 75, 5, 7, 72, 21, 73];
+    let mut document = a_rack_document(vec![device]);
+    document.version = 29;
+    document.performance = Default::default();
+    save_rack(dir.path(), "Old", &document).unwrap();
+    let loaded = load_rack(dir.path(), "Old").unwrap();
+    let saved = loaded.into_saved();
+    let rack = Rack::from_saved(&saved);
+    assert_eq!(
+        rack.performance().map().input_for_target(
+            acid_app::midi::performance::PerformanceTarget::Knob {
+                device: acid_app::midi::performance::DeviceScope::Device(1),
+                knob: acid_app::knobs::Knob::Cutoff,
+            }
+        ),
+        Some(acid_app::midi::performance::MidiInput::Cc {
+            channel: Some(1),
+            cc: 22,
+        }),
+        "a pre-v30 rack file keeps its learned controller on migration"
     );
 }
 
