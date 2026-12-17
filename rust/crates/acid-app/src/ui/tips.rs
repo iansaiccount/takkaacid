@@ -131,6 +131,7 @@ catalogue! {
     PerformanceRow => Tip { title: "PERFORMANCE ACTION", what: "An action with no face key. Click it to arm LEARN, then press or move a controller; click it again or press Escape to cancel.", shortcut: None },
     PerformanceTemplate => Tip { title: "CONTROLLER TEMPLATE", what: "Click to apply this shipped controller layout to the rack's performance map. It replaces the current map and marks the session unsaved.", shortcut: None },
     PerformanceClear => Tip { title: "CLEAR PERFORMANCE MAP", what: "Removes every binding, clears the template name and port match, and turns note focus off.", shortcut: None },
+    PerformanceMappings => Tip { title: "MAPPINGS", what: "Lists every binding in the performance map. Re-learn an input from a controller, change a target by picking a face or mixer control, or delete one binding.", shortcut: None },
     Tooltips => Tip { title: "TOOLTIPS", what: "Turns these hover hints on and off. They are on unless you say otherwise.", shortcut: None },
     OctaveDown => Tip { title: "OCT -", what: "Moves the whole pattern an octave down. Notes below the range play as rests.", shortcut: None },
     OctaveUp => Tip { title: "OCT +", what: "Moves the whole pattern an octave up. Notes above the range play as rests.", shortcut: None },

@@ -398,7 +398,7 @@ fn draw_grid(
             let shift = ui.input(|input| input.modifiers.shift);
             if learning {
                 let target = if shift { mute_target } else { voice_target };
-                state.learn = super::learn::choose(target, &performance);
+                super::learn::pick(state, &performance, target);
             } else if shift {
                 // The live mute is the state's mask, not the kit's flags: the kit's are the starting mask a load seeds, and
                 // rewriting them would let the panel's mute travel into a saved kit.
@@ -632,7 +632,7 @@ fn draw_dials(
         }
         if response.clicked() {
             if learning {
-                state.learn = super::learn::choose(filter_target, &performance);
+                super::learn::pick(state, &performance, filter_target);
             } else {
                 set_filter(state, shared, kind);
             }
@@ -699,7 +699,7 @@ fn draw_dials(
     );
     if hit.clicked() {
         if learning {
-            state.learn = super::learn::choose(hit_target, &performance);
+            super::learn::pick(state, &performance, hit_target);
         } else {
             shared.request_audition(selected);
         }

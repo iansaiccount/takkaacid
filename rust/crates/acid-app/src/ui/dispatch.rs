@@ -10,7 +10,7 @@ use acid_core::drums::Drum;
 
 use eframe::egui::{Event, Key};
 
-use super::{PanelState, drum_panel, kits, learn, selection, shortcuts, transport};
+use super::{PanelState, drum_panel, kits, learn, mapping_card, selection, shortcuts, transport};
 use crate::device::{DeviceKind, MAX_DEVICES};
 use crate::state::SharedState;
 
@@ -406,6 +406,20 @@ pub fn escape(panel: &mut PanelState, _shared: &SharedState) -> bool {
         // The kit browser is the device card's sibling, opened from it and painted over the panel: Escape puts it away
         // before the card that opened it, which is the same order they are painted in.
         kits::close(panel);
+        return true;
+    }
+    // The mapping card owns two transient modes before its own close: a card-level listen cancels without closing,
+    // and a face-pick CHANGE TARGET cancels and reopens the card unchanged.
+    if panel.mapping_card.change.is_some() {
+        mapping_card::cancel_change(panel);
+        return true;
+    }
+    if panel.mapping_card.open {
+        if panel.mapping_card.listen.is_some() {
+            mapping_card::cancel_listen(panel);
+        } else {
+            mapping_card::close(panel);
+        }
         return true;
     }
     if panel.settings_open {

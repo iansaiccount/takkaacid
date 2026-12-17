@@ -148,6 +148,8 @@ pub enum Own {
     ToggleSound,
     /// Fold or unfold the PERFORMANCE section.
     TogglePerformance,
+    /// Open the full mapping browser card.
+    OpenMappings,
     Close,
 }
 
@@ -392,6 +394,7 @@ pub fn paint(
             performance::Action::Learn(target) => Click::Learn(target),
             performance::Action::ApplyTemplate(name) => Click::Ask(Request::ApplyTemplate(name)),
             performance::Action::Clear => Click::Ask(Request::ClearPerformance),
+            performance::Action::OpenMappings => Click::Own(Own::OpenMappings),
         });
     }
 

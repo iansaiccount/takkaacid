@@ -124,7 +124,7 @@ pub fn draw(
             }
             if response.clicked() {
                 if learning {
-                    state.learn = learn::choose(target, &performance);
+                    learn::pick(state, &performance, target);
                 } else {
                     asked = key.request();
                 }
@@ -206,7 +206,7 @@ pub fn draw(
         }
         if response.clicked() {
             if learning {
-                state.learn = learn::choose(target, &performance);
+                learn::pick(state, &performance, target);
             } else {
                 asked = Some(transport::Request::NudgeTempo(if which == 0 {
                     -1

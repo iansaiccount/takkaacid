@@ -17,6 +17,7 @@ pub mod kits;
 pub mod knob;
 pub mod layout;
 pub mod learn;
+pub mod mapping_card;
 pub mod mixer_panel;
 pub mod modal;
 pub mod panel;
@@ -158,6 +159,8 @@ pub struct PanelState {
     pub songs: SongState,
     /// Where the MIDI-learn flow is: idle, waiting for a knob, or waiting for a controller.
     pub learn: learn::Step,
+    /// The mapping browser card: open state, scroll position, and its card-level listen and face-pick modes.
+    pub mapping_card: mapping_card::Card,
     /// Step mode: a note typed on a keyboard writes the selected step and walks to the next one.
     pub step_mode: bool,
     /// Whether the PolySampler's `ROLL` face is up over the middle bands.
@@ -353,6 +356,7 @@ impl Default for PanelState {
             transport_request: None,
             songs: SongState::default(),
             learn: learn::Step::Idle,
+            mapping_card: mapping_card::Card::default(),
             step_mode: false,
             roll: false,
             roll_low: roll::DEFAULT_ROLL_LOW,
@@ -491,6 +495,7 @@ impl PanelState {
         self.fm_card = false;
         let had_edit_card = self.sampler_edit.is_some();
         self.close_edit_card();
+        mapping_card::close(self);
         had_edit_card
     }
 
@@ -520,6 +525,7 @@ impl PanelState {
             || self.sampler_card
             || self.fm_card
             || self.sampler_edit.is_some()
+            || self.mapping_card.open
     }
 
     /// Show the picker, and put every other card away: there is room for one, and this is the one that adds a device.
@@ -1112,7 +1118,7 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
             )
             .clicked()
         {
-            state.learn = learn::choose(volume_target, &performance);
+            learn::pick(state, &performance, volume_target);
         }
     } else if state.volume != volume_before {
         shared.volume.set(state.volume);
@@ -1121,6 +1127,16 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
 
     // A controller arrived while listening: bind it, applying the port-match ruling, stop MIDI capture until the
     // next pick, and return to Choosing so the sticky session stays active for another control.
+    // A card-level re-learn listen stays on the mapping card; a face listen belongs to the sticky face session.
+    if let Some(control) = state.mapping_card.listen
+        && let Some(learned) = learn::heard_capture(&performance)
+    {
+        learn::bind_capture(&performance, control, learned);
+        learn::cancel(&performance);
+        state.mapping_card.listen = None;
+        state.dirty = true;
+        state.notify(format!("learned {}", control.label().to_ascii_lowercase()));
+    }
     if let learn::Step::Listening(control) = state.learn
         && let Some(learned) = learn::heard_capture(&performance)
     {
@@ -1283,8 +1299,11 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
             p,
         ) {
             if learning {
-                state.learn =
-                    learn::choose(midi::performance::PerformanceTarget::StepMode, &performance);
+                learn::pick(
+                    state,
+                    &performance,
+                    midi::performance::PerformanceTarget::StepMode,
+                );
             } else {
                 state.step_mode = !state.step_mode;
             }
@@ -1309,8 +1328,11 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
             p,
         ) {
             if learning {
-                state.learn =
-                    learn::choose(midi::performance::PerformanceTarget::RollFace, &performance);
+                learn::pick(
+                    state,
+                    &performance,
+                    midi::performance::PerformanceTarget::RollFace,
+                );
             } else {
                 let opening = !state.roll;
                 state.roll = opening;
@@ -1342,8 +1364,11 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
             p,
         ) {
             if learning {
-                state.learn =
-                    learn::choose(midi::performance::PerformanceTarget::MixFace, &performance);
+                learn::pick(
+                    state,
+                    &performance,
+                    midi::performance::PerformanceTarget::MixFace,
+                );
             } else {
                 let opening = !state.mixer;
                 state.mixer = opening;
@@ -1406,6 +1431,15 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
 
     draw_settings(ui, state, &l, s, window);
 
+    if state.mapping_card.open {
+        let shield = modal::shield(ui, window, "mapping-card-shield");
+        let action = mapping_card::paint(ui, state, l.panel, s);
+        if shield.clicked() {
+            mapping_card::close(state);
+        } else if let Some(action) = action {
+            mapping_card::apply(state, action);
+        }
+    }
     // The songs card sits over everything, so its shield is registered before the card's own controls: a click on
     // a row or the text field is theirs, a click anywhere else dismisses.
     if state.songs.card.is_some() {
@@ -1817,6 +1851,9 @@ fn draw_settings(
         Some(settings::Click::Own(settings::Own::TogglePerformance)) => {
             state.settings.performance_open = !state.settings.performance_open;
         }
+        Some(settings::Click::Own(settings::Own::OpenMappings)) => {
+            mapping_card::open(state);
+        }
         Some(settings::Click::Own(settings::Own::Close)) => state.settings_open = false,
         Some(settings::Click::Ask(request)) => {
             if matches!(
@@ -1833,7 +1870,7 @@ fn draw_settings(
                 state.learn = learn::Step::Choosing;
                 learn::cancel(&performance_state);
             } else {
-                state.learn = learn::choose(target, &performance_state);
+                learn::pick(state, &performance_state, target);
             }
         }
         Some(settings::Click::ToggleNoteFocus) => {

@@ -92,7 +92,7 @@ pub(super) fn draw(
             p,
         ) {
             if learning {
-                state.learn = learn::choose(target, &performance);
+                learn::pick(state, &performance, target);
             } else {
                 let moved = state.pattern.transposed(12 * octaves);
                 state.pattern = Arc::new(moved);

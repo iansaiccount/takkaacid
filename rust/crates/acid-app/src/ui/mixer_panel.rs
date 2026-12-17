@@ -446,7 +446,7 @@ fn draw_band(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, scale: f32, 
             let response = ui.interact(rect, egui::Id::unique(id), Sense::click());
             if response.clicked() {
                 state.performance.set_effect_focus(focus);
-                state.learn = learn::choose(target, &performance);
+                learn::pick(state, &performance, target);
             }
         };
         for column in Column::ALL {
@@ -1710,7 +1710,7 @@ fn draw_strip(
                     .interact(rect, ui.scope_id().with(id), Sense::click())
                     .clicked()
             {
-                state.learn = learn::choose(target, &performance);
+                learn::pick(state, &performance, target);
             }
         }
     }
@@ -2063,7 +2063,7 @@ fn draw_master(
             )
             .clicked()
         {
-            state.learn = learn::choose(target, &performance);
+            learn::pick(state, &performance, target);
         }
     }
     tips::hover_value(&response, state.help(), tips::Control::MixMaster, || {

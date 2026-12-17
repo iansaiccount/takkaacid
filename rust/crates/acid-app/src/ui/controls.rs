@@ -22,7 +22,7 @@ pub(super) fn learn_pick(
     }
     let hit = ui.interact(rect, ui.scope_id().with(id), egui::Sense::click());
     if hit.clicked() {
-        state.learn = learn::choose(control, performance);
+        learn::pick(state, performance, control);
     }
 }
 /// A panel key, as a row describes it: what it says, whether it is lit, and the help that follows it.

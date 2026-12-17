@@ -28,6 +28,8 @@ pub enum Action {
     ApplyTemplate(String),
     /// Clear the map back to a custom, unbound state.
     Clear,
+    /// Open the full mapping browser card.
+    OpenMappings,
 }
 
 /// One row of the section, in order. Used by painting and by the live geometry tests.
@@ -37,11 +39,12 @@ pub enum Row {
     Target(PerformanceTarget),
     Template(&'static str),
     Clear,
+    Mappings,
 }
 
 /// Every row the open section scrolls through.
 pub fn rows() -> Vec<Row> {
-    let mut rows = vec![Row::NoteFocus];
+    let mut rows = vec![Row::NoteFocus, Row::Mappings];
     // The template chooser comes first: a player opening PERFORMANCE is looking for a controller, and the action rows
     // (which are long) scroll below it.
     rows.extend(templates::templates().iter().map(|t| Row::Template(t.name)));
@@ -141,6 +144,7 @@ pub fn paint(
                         )
                     }
                     Row::Clear => ("CLEAR".to_string(), false, Action::Clear),
+                    Row::Mappings => ("MAPPINGS".to_string(), false, Action::OpenMappings),
                 };
                 let response = transport::card_button(
                     ui,
@@ -154,6 +158,7 @@ pub fn paint(
                     Row::Target(_) => tips::Control::PerformanceRow,
                     Row::Template(_) => tips::Control::PerformanceTemplate,
                     Row::Clear => tips::Control::PerformanceClear,
+                    Row::Mappings => tips::Control::PerformanceMappings,
                 };
                 tips::hover(&response, tooltips, tip);
                 if response.clicked() {

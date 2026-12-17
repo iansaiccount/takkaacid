@@ -2,8 +2,9 @@
 //!
 //! The panel owns the flow; the MIDI thread only records the first eligible input while the performance state is
 //! listening. Nothing here touches the audio path: a learned input writes the same atomics the mouse writes.
-
 use crate::midi::performance::{LearnedInput, MidiInput, PerformanceState, PerformanceTarget};
+
+use super::PanelState;
 
 /// Where the learn flow is.
 #[derive(Copy, Clone, PartialEq, Eq, Debug, Default)]
@@ -59,6 +60,38 @@ pub fn cancel(performance: &PerformanceState) {
 pub fn choose(target: PerformanceTarget, performance: &PerformanceState) -> Step {
     performance.learn_start(target);
     Step::Listening(target)
+}
+
+/// Start a single-shot card listen: the mapping card stays open while the next eligible input replaces its target's input.
+pub fn start_listen(target: PerformanceTarget, performance: &PerformanceState) {
+    performance.learn_start(target);
+}
+
+/// Pick a target for the active learn flow. A mapping-card `CHANGE TARGET` carries the row's existing input and retargets
+/// it at once, reopening the card; any other pick starts the normal face listen.
+pub fn pick(state: &mut PanelState, performance: &PerformanceState, target: PerformanceTarget) {
+    if let Some(input) = state.mapping_card.change.take() {
+        performance.retarget(input, target);
+        state.mapping_card.open = true;
+        state.mapping_card.listen = None;
+        state.learn = Step::Idle;
+        cancel(performance);
+        state.dirty = true;
+        if let Some(index) = performance
+            .map()
+            .bindings
+            .iter()
+            .position(|binding| binding.target == target)
+        {
+            state.mapping_card.top = index;
+        }
+        state.notify(format!(
+            "changed target to {}",
+            target.label().to_ascii_lowercase()
+        ));
+    } else {
+        state.learn = choose(target, performance);
+    }
 }
 
 /// The first eligible MIDI input the MIDI thread has seen since listening began, if any.

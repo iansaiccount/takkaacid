@@ -256,7 +256,7 @@ pub(super) fn draw(
             let response = transport::transport_button_fitted(ui, &id, cell, caption, lit, p, None);
             if response.clicked() {
                 if learning {
-                    state.learn = learn::choose(target, &performance);
+                    learn::pick(state, &performance, target);
                 } else {
                     match which {
                         LfoControl::Dest => {

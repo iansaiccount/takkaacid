@@ -501,3 +501,15 @@ otherwise act).
   consecutive binds without pressing LEARN again, device/face/card survival, Escape card precedence,
   non-matching-port bind clearing `port_match`/template, guards across the session, and template/clear
   ending the session. Targeted tests green.
+- **Task 5 done (mapping browser card).** Added `ui/mapping_card.rs` with a full scrolling card opened
+  from a new `MAPPINGS` row in the settings PERFORMANCE section: header/status (`MAP`, `PORT MATCH`,
+  `NOTE FOCUS`, `bindings n / 256`), map-order rows with resolved `FOCUSED`/`DEV n <name>` labels, and
+  `RE-LEARN INPUT`, `CHANGE TARGET`, `DELETE` actions. Card-level re-learn uses `PerformanceState`'s
+  capture gate and `bind_capture` (port-match and overlap rules); `CHANGE TARGET` closes the card into
+  a one-shot face-pick mode with all learnable controls highlighted/guarded and retargets through
+  `learn::pick` (all face/mixer pick sites routed through it); `DELETE` uses the map helper and marks the
+  session dirty. Opening ends an active face session, Escape cancels a card listen before closing and
+  reopens the card after cancelling a target pick, and edits refresh help/save via the shared map.
+  Added `tests/mapping_card_live.rs` (status/binding list, MAPPINGS entry, scrolling/delete action,
+  channel/port re-learn rules, change-target/pick/reopen, Escape rules, delete/help/save/dirty) and added
+  the card to `tests/modal_live.rs`. Targeted tests green.

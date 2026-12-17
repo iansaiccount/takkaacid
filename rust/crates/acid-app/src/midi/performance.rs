@@ -680,8 +680,88 @@ impl PerformanceTarget {
             PerformanceTarget::NoteFocus => "NOTE FOCUS".to_string(),
         }
     }
-}
 
+    /// The label the mapping browser shows: a focused target says so, and an explicit device resolves to its name when the
+    /// panel knows one. Effect, track, drum, LFO and selector labels come from [`Self::label`] so there is one caption per
+    /// target.
+    pub fn mapping_label(self, name_of: impl Fn(usize) -> Option<String>) -> String {
+        let base = self.label();
+        let (focused, explicit) = match self {
+            PerformanceTarget::Knob { device, .. }
+            | PerformanceTarget::Volume { device }
+            | PerformanceTarget::Swing { device }
+            | PerformanceTarget::Pattern { device }
+            | PerformanceTarget::Pan { device }
+            | PerformanceTarget::Send { device, .. }
+            | PerformanceTarget::GlobalSend { device, .. }
+            | PerformanceTarget::SendPre { device }
+            | PerformanceTarget::Mute { device }
+            | PerformanceTarget::DrumDial { device, .. }
+            | PerformanceTarget::DrumFilter { device }
+            | PerformanceTarget::DrumHit { device }
+            | PerformanceTarget::DrumVoice { device }
+            | PerformanceTarget::DrumVoiceMute { device }
+            | PerformanceTarget::Zone { device }
+            | PerformanceTarget::Algo { device }
+            | PerformanceTarget::Lfo { device, .. }
+            | PerformanceTarget::PatternNext { device }
+            | PerformanceTarget::PatternPrev { device }
+            | PerformanceTarget::PatternSlot { device, .. }
+            | PerformanceTarget::Reverse { device }
+            | PerformanceTarget::TransposeUp { device }
+            | PerformanceTarget::TransposeDown { device }
+            | PerformanceTarget::OctaveUp { device }
+            | PerformanceTarget::OctaveDown { device } => match device {
+                DeviceScope::Focused => (true, None),
+                DeviceScope::Device(number) => (false, Some(number)),
+            },
+            PerformanceTarget::EffectKnob { scope, .. }
+            | PerformanceTarget::EffectSwitch { scope, .. }
+            | PerformanceTarget::EffectOn { scope } => match scope {
+                EffectScope::Focused => (true, None),
+                EffectScope::TrackFx { device, .. } | EffectScope::TrackEq { device } => {
+                    match device {
+                        DeviceScope::Focused => (true, None),
+                        DeviceScope::Device(number) => (false, Some(number)),
+                    }
+                }
+                EffectScope::GlobalFx { .. } | EffectScope::GlobalEq => (false, None),
+            },
+            PerformanceTarget::Tempo
+            | PerformanceTarget::TempoDown
+            | PerformanceTarget::TempoUp
+            | PerformanceTarget::MasterVolume
+            | PerformanceTarget::FocusDevice(_)
+            | PerformanceTarget::FocusNext
+            | PerformanceTarget::FocusPrev
+            | PerformanceTarget::FocusEffect(_)
+            | PerformanceTarget::EffectNext
+            | PerformanceTarget::EffectPrev
+            | PerformanceTarget::Play
+            | PerformanceTarget::Pause
+            | PerformanceTarget::Stop
+            | PerformanceTarget::Panic
+            | PerformanceTarget::StepMode
+            | PerformanceTarget::RollFace
+            | PerformanceTarget::MixFace
+            | PerformanceTarget::NoteFocus => (false, None),
+        };
+        if let Some(number) = explicit {
+            if let Some(name) = name_of(number) {
+                let prefix = format!("DEV {number}");
+                if let Some(rest) = base.strip_prefix(&prefix) {
+                    return format!("{prefix} {name}{rest}");
+                }
+            }
+            return base;
+        }
+        if focused {
+            format!("FOCUSED {base}")
+        } else {
+            base
+        }
+    }
+}
 fn scoped(word: &str, device: DeviceScope) -> String {
     match device {
         DeviceScope::Focused => word.to_string(),

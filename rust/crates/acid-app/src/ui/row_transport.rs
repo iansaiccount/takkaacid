@@ -53,7 +53,7 @@ pub(super) fn draw(
         p,
     ) {
         if learning {
-            state.learn = learn::choose(reverse_target, &performance);
+            learn::pick(state, &performance, reverse_target);
         } else {
             // Not `dirty`: the direction lives in `SharedState` and no save file has a field for it. The transpose keys
             // beside it do not dirty for the same reason, and one of them dirtying is a file written for nothing.
@@ -79,7 +79,7 @@ pub(super) fn draw(
         p,
     ) {
         if learning {
-            state.learn = learn::choose(transpose_down_target, &performance);
+            learn::pick(state, &performance, transpose_down_target);
         } else {
             state.transport_request = Some(transport::Request::Transpose(-1));
         }
@@ -101,7 +101,7 @@ pub(super) fn draw(
         p,
     ) {
         if learning {
-            state.learn = learn::choose(transpose_up_target, &performance);
+            learn::pick(state, &performance, transpose_up_target);
         } else {
             state.transport_request = Some(transport::Request::Transpose(1));
         }
@@ -234,10 +234,14 @@ pub(super) fn draw(
         },
         p,
     ) {
-        state.learn = match state.learn {
-            learn::Step::Idle => learn::Step::Choosing,
-            _ => learn::Step::Idle,
-        };
-        learn::cancel(&state.performance);
+        if state.mapping_card.change.is_some() {
+            super::mapping_card::cancel_change(state);
+        } else {
+            state.learn = match state.learn {
+                learn::Step::Idle => learn::Step::Choosing,
+                learn::Step::Choosing | learn::Step::Listening(_) => learn::Step::Idle,
+            };
+            learn::cancel(&state.performance);
+        }
     }
 }

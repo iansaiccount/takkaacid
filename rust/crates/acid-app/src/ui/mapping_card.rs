@@ -1,0 +1,482 @@
+//! The performance mapping browser: every binding in the active map, in map order, with controller-only edits.
+//!
+//! The card is painted over the panel like the banks and kit cards. It is a pure painter plus a small action enum; the
+//! mutations go through `PerformanceState` (`install` resets pickups and pressed state) and the panel marks the session
+//! dirty. No text field lives here: an input is re-learned from a controller and a target is changed by picking a face or
+//! mixer control.
+
+use eframe::egui::{self, Align2, Pos2, Rect, Ui};
+
+use crate::midi::performance::{MAX_BINDINGS, MidiInput, PerformanceTarget};
+
+use super::banks::{CARD_PADDING, CARD_TRACK};
+use super::{PanelState, learn, text, theme, transport};
+
+/// The card's own row height and gap: a row holds its input/target words and three action keys, so it is a little taller
+/// than a one-word list row. Exactly twelve rows fit in the card at the design size; longer maps scroll.
+const ROW: f32 = 36.0;
+const GAP: f32 = 4.0;
+const TITLE: f32 = 18.0;
+const STATUS: f32 = 14.0;
+/// Input, target and the three action columns in design pixels.
+const INPUT_WIDTH: f32 = 106.0;
+const RELEARN_WIDTH: f32 = 118.0;
+const CHANGE_WIDTH: f32 = 106.0;
+const DELETE_WIDTH: f32 = 64.0;
+const ACTION_GAP: f32 = 4.0;
+/// The scroll track's reserved column at the band's right edge, plus the air between it and the action keys.
+const TRACK_RESERVE: f32 = CARD_TRACK + 4.0;
+
+/// The card's state: whether it is open, which row is at the top of the window, and its two single-shot modes.
+///
+/// `listen` is the card's `RE-LEARN INPUT` mode: the card stays open while the next eligible controller input replaces the
+/// target's input. `change` is the `CHANGE TARGET` mode: the card is closed and the face is picking a new target while the
+/// row's input is retained. They are mutually exclusive.
+#[derive(Clone, Debug, Default)]
+pub struct Card {
+    pub open: bool,
+    pub top: usize,
+    pub listen: Option<PerformanceTarget>,
+    pub change: Option<MidiInput>,
+}
+
+/// What a click on the mapping card asked for. The caller applies it through the map helpers.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Action {
+    Close,
+    Relearn(PerformanceTarget),
+    ChangeTarget(MidiInput),
+    Delete(usize),
+}
+
+/// The card's rect inside `panel`: the whole panel less its margin, like the banks and kit cards.
+pub fn card_rect(panel: Rect, scale: f32) -> Rect {
+    panel.shrink(theme::MARGIN * scale)
+}
+
+/// Where the fixed parts of the card sit, in design pixels times `scale`.
+pub struct Rects {
+    pub card: Rect,
+    /// The scrolling list band: rows live here and nothing outside it is drawn or hit-tested.
+    pub band: Rect,
+    pub close: Rect,
+    scale: f32,
+}
+
+impl Rects {
+    fn step(&self) -> f32 {
+        (ROW + GAP) * self.scale
+    }
+
+    /// The full row rect of visible slot `n`, bounds reserved for the scroll track.
+    pub fn row(&self, n: usize) -> Rect {
+        let width = (self.band.width() - TRACK_RESERVE * self.scale).max(0.0);
+        Rect::from_min_size(
+            Pos2::new(self.band.left(), self.band.top() + n as f32 * self.step()),
+            egui::vec2(width, ROW * self.scale),
+        )
+    }
+
+    pub fn input(&self, n: usize) -> Rect {
+        let row = self.row(n);
+        Rect::from_min_size(row.min, egui::vec2(INPUT_WIDTH * self.scale, row.height()))
+    }
+
+    pub fn target(&self, n: usize) -> Rect {
+        let row = self.row(n);
+        let input = self.input(n);
+        let relearn = self.relearn(n);
+        let left = input.right() + ACTION_GAP * self.scale;
+        let right = relearn.left() - ACTION_GAP * self.scale;
+        Rect::from_min_max(
+            Pos2::new(left, row.top()),
+            Pos2::new(right.max(left), row.bottom()),
+        )
+    }
+
+    pub fn relearn(&self, n: usize) -> Rect {
+        let row = self.row(n);
+        let change = self.change(n);
+        Rect::from_min_size(
+            Pos2::new(
+                change.left() - (RELEARN_WIDTH + ACTION_GAP) * self.scale,
+                row.top(),
+            ),
+            egui::vec2(RELEARN_WIDTH * self.scale, row.height()),
+        )
+    }
+
+    pub fn change(&self, n: usize) -> Rect {
+        let row = self.row(n);
+        let delete = self.delete(n);
+        Rect::from_min_size(
+            Pos2::new(
+                delete.left() - (CHANGE_WIDTH + ACTION_GAP) * self.scale,
+                row.top(),
+            ),
+            egui::vec2(CHANGE_WIDTH * self.scale, row.height()),
+        )
+    }
+
+    pub fn delete(&self, n: usize) -> Rect {
+        let row = self.row(n);
+        Rect::from_min_size(
+            Pos2::new(row.right() - DELETE_WIDTH * self.scale, row.top()),
+            egui::vec2(DELETE_WIDTH * self.scale, row.height()),
+        )
+    }
+}
+
+/// Place every fixed rect of the card inside `panel`. Pure arithmetic, so tests click the same places the painter draws.
+pub fn card_rects(panel: Rect, scale: f32) -> Rects {
+    let card = card_rect(panel, scale);
+    let padding = CARD_PADDING * scale;
+    let left = card.left() + padding;
+    let width = card.width() - padding * 2.0;
+    let title_y = card.top() + padding;
+    let status1_y = title_y + TITLE * scale;
+    let status2_y = status1_y + STATUS * scale;
+    let band_top = status2_y + STATUS * scale + padding;
+    let row_height = ROW * scale;
+    let bottom = card.bottom() - padding - row_height;
+    let close = Rect::from_min_size(
+        Pos2::new(card.right() - padding - 90.0 * scale, bottom),
+        egui::vec2(90.0 * scale, row_height),
+    );
+    let band_bottom = (bottom - padding).max(band_top);
+    let band = Rect::from_min_size(
+        Pos2::new(left, band_top),
+        egui::vec2(width, band_bottom - band_top),
+    );
+    Rects {
+        card,
+        band,
+        close,
+        scale,
+    }
+}
+
+/// The rows the band can show, and the window's first row after clamping `top` into it.
+pub fn window(band: Rect, scale: f32, count: usize, top: usize) -> (usize, usize) {
+    let step = (ROW + GAP) * scale;
+    let visible = ((band.height() + GAP * scale) / step).floor().max(0.0) as usize;
+    let visible = visible.min(count);
+    (visible, top.min(count.saturating_sub(visible)))
+}
+
+struct Thumb {
+    track: Rect,
+    thumb: Rect,
+}
+
+fn thumb(band: Rect, scale: f32, count: usize, visible: usize, top: usize) -> Option<Thumb> {
+    if count <= visible {
+        return None;
+    }
+    let width = CARD_TRACK * scale;
+    let track = Rect::from_min_max(
+        Pos2::new(band.right() - width, band.top()),
+        band.right_bottom(),
+    );
+    let height = track.height() * (visible as f32 / count as f32);
+    let travel = track.height() - height;
+    let last = count.saturating_sub(visible) as f32;
+    let at = if last == 0.0 { 0.0 } else { top as f32 / last };
+    let thumb = Rect::from_min_size(
+        Pos2::new(track.left(), track.top() + travel * at),
+        egui::vec2(width, height),
+    );
+    Some(Thumb { track, thumb })
+}
+
+/// Open the mapping card: one card at a time, and an active face learn session ends when the browser takes over.
+pub fn open(state: &mut PanelState) {
+    state.learn = learn::Step::Idle;
+    learn::cancel(&state.performance);
+    state.put_cards_away();
+    state.mapping_card = Card {
+        open: true,
+        ..Card::default()
+    };
+}
+
+/// Close the card, cancelling any card-level listen or face-pick mode it owned.
+pub fn close(state: &mut PanelState) {
+    let listening = state.mapping_card.listen.is_some();
+    let changing = state.mapping_card.change.is_some();
+    state.mapping_card = Card::default();
+    if listening || changing {
+        learn::cancel(&state.performance);
+    }
+    if changing {
+        state.learn = learn::Step::Idle;
+    }
+}
+
+/// Cancel a card-level listen without closing the card.
+pub fn cancel_listen(state: &mut PanelState) {
+    if state.mapping_card.listen.take().is_some() {
+        learn::cancel(&state.performance);
+    }
+}
+
+/// Cancel the face-pick `CHANGE TARGET` mode and reopen the card unchanged.
+pub fn cancel_change(state: &mut PanelState) {
+    if state.mapping_card.change.take().is_some() {
+        state.learn = learn::Step::Idle;
+        learn::cancel(&state.performance);
+        state.mapping_card.open = true;
+    }
+}
+
+/// Apply a row action through the map helpers, marking the session dirty when the map changed.
+pub fn apply(state: &mut PanelState, action: Action) {
+    let performance = std::sync::Arc::clone(&state.performance);
+    match action {
+        Action::Close => close(state),
+        Action::Relearn(target) => {
+            state.learn = learn::Step::Idle;
+            learn::cancel(&performance);
+            state.mapping_card.change = None;
+            state.mapping_card.listen = Some(target);
+            learn::start_listen(target, &performance);
+        }
+        Action::ChangeTarget(input) => {
+            learn::cancel(&performance);
+            state.mapping_card.listen = None;
+            state.mapping_card.open = false;
+            state.mapping_card.change = Some(input);
+            state.learn = learn::Step::Choosing;
+        }
+        Action::Delete(index) => {
+            cancel_listen(state);
+            if performance.remove_binding(index) {
+                state.dirty = true;
+            }
+        }
+    }
+}
+
+/// Paint the card and answer what was clicked, if anything.
+pub fn paint(ui: &mut Ui, state: &mut PanelState, panel: Rect, scale: f32) -> Option<Action> {
+    if !state.mapping_card.open {
+        return None;
+    }
+    let rects = card_rects(panel, scale);
+    theme::raised_face(ui.painter(), rects.card, theme::CARD_CORNER, scale);
+
+    let map = state.performance.map();
+    let padding = CARD_PADDING * scale;
+    let left = rects.card.left() + padding;
+    let right = rects.card.right() - padding;
+    let title_y = rects.card.top() + padding;
+    let status1_y = title_y + TITLE * scale;
+    let status2_y = status1_y + STATUS * scale;
+
+    let painter = ui.painter();
+    painter.text(
+        Pos2::new(left, title_y),
+        Align2::LEFT_TOP,
+        "MAPPINGS",
+        theme::legend(13.0 * scale),
+        theme::BLACK.silkscreen,
+    );
+    painter.text(
+        Pos2::new(left, status1_y),
+        Align2::LEFT_TOP,
+        super::performance::map_line(&state.performance),
+        theme::legend(10.0 * scale),
+        theme::BLACK.silkscreen_dim,
+    );
+    painter.text(
+        Pos2::new(right, status1_y),
+        Align2::RIGHT_TOP,
+        format!("PORT MATCH: {}", map.port_match.as_deref().unwrap_or("ANY")),
+        theme::legend(10.0 * scale),
+        theme::BLACK.silkscreen_dim,
+    );
+    painter.text(
+        Pos2::new(left, status2_y),
+        Align2::LEFT_TOP,
+        format!("NOTE FOCUS {}", if map.note_focus { "ON" } else { "OFF" }),
+        theme::legend(10.0 * scale),
+        theme::BLACK.silkscreen_dim,
+    );
+    painter.text(
+        Pos2::new(right, status2_y),
+        Align2::RIGHT_TOP,
+        format!("bindings {} / {MAX_BINDINGS}", map.bindings.len()),
+        theme::legend(10.0 * scale),
+        theme::BLACK.silkscreen_dim,
+    );
+
+    // The wheel scrolls the list while the pointer is over the band; the footer and header stay put.
+    let over = ui
+        .input(|input| input.pointer.hover_pos())
+        .is_some_and(|at| rects.band.contains(at));
+    if over {
+        let scrolled = ui.input(|input| input.smooth_scroll_delta.y);
+        if scrolled != 0.0 {
+            let step = (scrolled / ((ROW + GAP) * scale)).round() as i64;
+            state.mapping_card.top = (state.mapping_card.top as i64 - step).max(0) as usize;
+        }
+    }
+    let count = map.bindings.len();
+    let (visible, top) = window(rects.band, scale, count, state.mapping_card.top);
+    state.mapping_card.top = top;
+
+    if let Some(mark) = thumb(rects.band, scale, count, visible, top) {
+        let painter = ui.painter();
+        painter.rect_filled(mark.track, 2.0 * scale, theme::BLACK.well);
+        painter.rect_filled(mark.thumb, 2.0 * scale, theme::BLACK.silkscreen_dim);
+    }
+    if count == 0 {
+        ui.painter().text(
+            rects.band.center(),
+            Align2::CENTER_CENTER,
+            "NO BINDINGS",
+            theme::legend(10.0 * scale),
+            theme::BLACK.silkscreen_dim,
+        );
+    }
+
+    let names: Vec<(usize, String)> = state
+        .strip
+        .cells
+        .iter()
+        .map(|cell| (cell.number, cell.name.clone()))
+        .collect();
+    let font = theme::legend(10.0 * scale);
+    let mut action = None;
+
+    for slot in 0..visible {
+        let index = top + slot;
+        let Some(binding) = map.bindings.get(index) else {
+            break;
+        };
+        let input_rect = rects.input(slot);
+        let target_rect = rects.target(slot);
+        let input_label = text::fit(
+            ui.painter(),
+            &binding.input.label(),
+            font.clone(),
+            (input_rect.width() - 4.0 * scale).max(0.0),
+        );
+        ui.painter().text(
+            Pos2::new(input_rect.left() + 2.0 * scale, input_rect.center().y),
+            Align2::LEFT_CENTER,
+            input_label,
+            font.clone(),
+            theme::BLACK.silkscreen,
+        );
+        let target_label = binding.target.mapping_label(|number| {
+            names
+                .iter()
+                .find(|(owned, _)| *owned == number)
+                .map(|(_, name)| name.clone())
+        });
+        let target_label = text::fit(
+            ui.painter(),
+            &target_label,
+            font.clone(),
+            (target_rect.width() - 4.0 * scale).max(0.0),
+        );
+        ui.painter().text(
+            Pos2::new(target_rect.left() + 2.0 * scale, target_rect.center().y),
+            Align2::LEFT_CENTER,
+            target_label,
+            font.clone(),
+            theme::BLACK.silkscreen,
+        );
+
+        let lit = state.mapping_card.listen == Some(binding.target);
+        let relearn = transport::transport_button_fitted(
+            ui,
+            &format!("mapping-relearn-{index}"),
+            rects.relearn(slot),
+            "RE-LEARN INPUT",
+            lit,
+            &theme::BLACK,
+            None,
+        );
+        if relearn.clicked() {
+            action = Some(Action::Relearn(binding.target));
+        }
+        let change = transport::transport_button_fitted(
+            ui,
+            &format!("mapping-change-{index}"),
+            rects.change(slot),
+            "CHANGE TARGET",
+            false,
+            &theme::BLACK,
+            None,
+        );
+        if change.clicked() {
+            action = Some(Action::ChangeTarget(binding.input));
+        }
+        let delete = transport::transport_button_fitted(
+            ui,
+            &format!("mapping-delete-{index}"),
+            rects.delete(slot),
+            "DELETE",
+            false,
+            &theme::BLACK,
+            None,
+        );
+        if delete.clicked() {
+            action = Some(Action::Delete(index));
+        }
+    }
+
+    if transport::card_button(ui, "mapping-close", rects.close, "CLOSE", false).clicked() {
+        action = Some(Action::Close);
+    }
+    if state.mapping_card.listen.is_some() {
+        ui.painter().text(
+            Pos2::new(rects.close.left() - padding, rects.close.center().y),
+            Align2::RIGHT_CENTER,
+            "MOVE A CONTROL",
+            theme::legend(10.0 * scale),
+            theme::BLACK.led_accent,
+        );
+    }
+    action
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_card_shows_twelve_rows_at_the_design_size_and_scrolls_beyond_them() {
+        let panel = Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE);
+        let rects = card_rects(panel, 1.0);
+        let (visible, top) = window(rects.band, 1.0, 30, 0);
+        assert_eq!(visible, 12);
+        assert_eq!(top, 0);
+        let (visible, top) = window(rects.band, 1.0, 30, 100);
+        assert_eq!(visible, 12);
+        assert_eq!(top, 18);
+    }
+
+    #[test]
+    fn the_row_actions_sit_inside_the_row_without_overlapping() {
+        let panel = Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE);
+        let rects = card_rects(panel, 1.0);
+        for n in 0..12 {
+            let row = rects.row(n);
+            let input = rects.input(n);
+            let target = rects.target(n);
+            let relearn = rects.relearn(n);
+            let change = rects.change(n);
+            let delete = rects.delete(n);
+            assert!(input.left() >= row.left() - 0.01);
+            assert!(input.right() <= target.left() + 0.01);
+            assert!(target.right() <= relearn.left() + 0.01);
+            assert!(relearn.right() <= change.left() + 0.01);
+            assert!(change.right() <= delete.left() + 0.01);
+            assert!(delete.right() <= row.right() + 0.01);
+            assert!(row.bottom() <= rects.band.bottom() + 0.01);
+        }
+    }
+}

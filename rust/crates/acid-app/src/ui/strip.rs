@@ -277,7 +277,7 @@ pub fn paint(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, s: f32, p: &
         }
         if response.clicked() || named.clicked() {
             if learning {
-                state.learn = learn::choose(focus_target, &performance);
+                learn::pick(state, &performance, focus_target);
             } else {
                 state.device_request = Some(Request::Select(index));
             }
@@ -295,7 +295,7 @@ pub fn paint(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, s: f32, p: &
         tips::hover(&mute, state.help(), tips::Control::DeviceMute);
         if mute.clicked() {
             if learning {
-                state.learn = learn::choose(mute_target, &performance);
+                learn::pick(state, &performance, mute_target);
             } else {
                 // The index it was drawn for, not the selected one: muting the device on the panel when another was clicked
                 // is the bug this carries the index to avoid.
