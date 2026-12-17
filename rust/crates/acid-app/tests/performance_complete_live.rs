@@ -14,21 +14,23 @@ use acid_app::midi::route::InputFilter;
 use acid_app::persist::SavedState;
 use acid_app::state::SharedState;
 use acid_app::ui::drum_panel::{self, Dial};
+use acid_app::ui::fm_panel;
 use acid_app::ui::learn::Step;
 use acid_app::ui::mixer_panel::{self, Column};
 use acid_app::ui::performance as card;
-use acid_app::ui::strip::StripCell;
-use acid_app::ui::{
-    PanelState, dispatch, layout, settings, tape, theme, transport,
-};
-use acid_app::ui::fm_panel;
 use acid_app::ui::sampler_panel;
+use acid_app::ui::strip::StripCell;
+use acid_app::ui::{PanelState, dispatch, layout, settings, tape, theme, transport};
 use acid_core::drums::{Drum, FilterKind};
 use acid_core::lfo::{Dest, Shape};
 use eframe::egui::{Context, Key, Modifiers, Pos2};
 
 fn learn_cell() -> Pos2 {
-    transport::cell(layout::layout(design_screen()).transport, transport::Cell::Learn).center()
+    transport::cell(
+        layout::layout(design_screen()).transport,
+        transport::Cell::Learn,
+    )
+    .center()
 }
 
 fn bus_for(shared: &Arc<SharedState>, performance: &Arc<PerformanceState>) -> BusState {
@@ -54,7 +56,6 @@ fn face_panel(kind: DeviceKind, number: usize) -> PanelState {
     panel.strip.selected = 0;
     panel
 }
-
 
 fn learn_strokes(output: &eframe::egui::FullOutput) -> usize {
     let colour = theme::BLACK.learn_target;
@@ -126,7 +127,8 @@ fn sampler_face_highlights_and_learns_dials_zone_and_lfo_controls() {
     );
 
     // A learned LFO control drives only its field.
-    let lfo_rate = sampler_panel::lfo_cell(l.perform_top, 0, acid_app::lfo_control::LfoControl::Rate);
+    let lfo_rate =
+        sampler_panel::lfo_cell(l.perform_top, 0, acid_app::lfo_control::LfoControl::Rate);
     click_in(
         &ctx,
         design_screen(),
@@ -152,7 +154,7 @@ fn sampler_face_highlights_and_learns_dials_zone_and_lfo_controls() {
         },
     );
     run_in(&ctx, design_screen(), &mut panel, &shared, vec![]);
-    assert_eq!(panel.learn, Step::Idle, "current one-shot learn"); // Task 4 flips this to Choosing
+    assert_eq!(panel.learn, Step::Choosing, "sticky session stays live");
     let _ = performance::apply(
         &performance,
         &bus,
@@ -211,16 +213,10 @@ fn fm_face_learns_algo_and_lfo_shape_and_dest() {
         })
     );
 
-    let shape_cell = sampler_panel::lfo_cell(
-        l.perform_top,
-        1,
-        acid_app::lfo_control::LfoControl::Shape,
-    );
-    let dest_cell = sampler_panel::lfo_cell(
-        l.perform_top,
-        0,
-        acid_app::lfo_control::LfoControl::Dest,
-    );
+    let shape_cell =
+        sampler_panel::lfo_cell(l.perform_top, 1, acid_app::lfo_control::LfoControl::Shape);
+    let dest_cell =
+        sampler_panel::lfo_cell(l.perform_top, 0, acid_app::lfo_control::LfoControl::Dest);
     click_in(
         &ctx,
         design_screen(),
@@ -265,7 +261,11 @@ fn drum_face_learns_selected_voice_controls_and_syncs_the_shared_voice() {
     let mut panel = face_panel(DeviceKind::Drums, 1);
     let l = layout::layout(design_screen());
     run_in(&ctx, design_screen(), &mut panel, &shared, vec![]);
-    assert_eq!(panel.drum.selected, Drum::Snare, "face follows the shared voice");
+    assert_eq!(
+        panel.drum.selected,
+        Drum::Snare,
+        "face follows the shared voice"
+    );
 
     click_in(
         &ctx,
@@ -337,14 +337,7 @@ fn drum_face_learns_selected_voice_controls_and_syncs_the_shared_voice() {
         ..Modifiers::default()
     };
     let before_mute = shared.drum_mute.load(std::sync::atomic::Ordering::Relaxed);
-    click_in(
-        &ctx,
-        design_screen(),
-        &mut panel,
-        &shared,
-        label,
-        shift,
-    );
+    click_in(&ctx, design_screen(), &mut panel, &shared, label, shift);
     assert_eq!(
         panel.learn,
         Step::Listening(PerformanceTarget::DrumVoiceMute {
@@ -418,7 +411,8 @@ fn unpicked_second_drum_machine_hears_a_channel_routed_voice_selector() {
             role: acid_app::midi::route::Role::PlayAndControl,
         },
     );
-    rack.performance().set_focus_device(rack.devices()[0].number);
+    rack.performance()
+        .set_focus_device(rack.devices()[0].number);
     rack.performance().install(PerformanceMap {
         template: None,
         port_match: None,
@@ -447,7 +441,10 @@ fn unpicked_second_drum_machine_hears_a_channel_routed_voice_selector() {
         );
     }
     assert_eq!(rack.devices()[0].state.drum_voice(), Drum::Kick);
-    assert_eq!(rack.devices()[1].state.drum_voice(), *Drum::ALL.last().unwrap());
+    assert_eq!(
+        rack.devices()[1].state.drum_voice(),
+        *Drum::ALL.last().unwrap()
+    );
 }
 
 fn two_device_mixer() -> PanelState {
@@ -515,7 +512,10 @@ fn mixer_strip_and_band_teach_explicit_device_and_scope_targets() {
         "clicking strip 2 teaches strip 2, not the selected strip 1"
     );
     let output = run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
-    assert!(learn_strokes(&output) > 0, "mixer controls wear the learn ring");
+    assert!(
+        learn_strokes(&output) > 0,
+        "mixer controls wear the learn ring"
+    );
 
     // Band controls carry explicit track/global scopes for the selected strip's device.
     let columns = mixer_panel::band_rects(band);
@@ -597,7 +597,10 @@ fn mixer_strip_and_band_teach_explicit_device_and_scope_targets() {
             device: DeviceScope::Device(1),
         })
     );
-    assert!(panel.device_request.is_none(), "picking does not toggle MUTE");
+    assert!(
+        panel.device_request.is_none(),
+        "picking does not toggle MUTE"
+    );
 }
 
 #[test]
@@ -710,10 +713,7 @@ fn top_strip_switches_and_transport_teach_their_explicit_targets() {
         step,
         Modifiers::default(),
     );
-    assert_eq!(
-        panel.learn,
-        Step::Listening(PerformanceTarget::StepMode)
-    );
+    assert_eq!(panel.learn, Step::Listening(PerformanceTarget::StepMode));
     let mix = acid_app::ui::switches::cell(
         DeviceKind::Acid,
         l.switches,
@@ -741,10 +741,7 @@ fn top_strip_switches_and_transport_teach_their_explicit_targets() {
         stepper[0].center(),
         Modifiers::default(),
     );
-    assert_eq!(
-        panel.learn,
-        Step::Listening(PerformanceTarget::TempoDown)
-    );
+    assert_eq!(panel.learn, Step::Listening(PerformanceTarget::TempoDown));
     click_in(
         &ctx,
         design_screen(),
@@ -769,16 +766,22 @@ fn top_strip_switches_and_transport_teach_their_explicit_targets() {
 
 #[test]
 fn the_settings_performance_rows_remain_action_targets_with_new_rows() {
-    assert!(card::rows().iter().any(|row| matches!(
-        row,
-        card::Row::Target(PerformanceTarget::TempoUp)
-    )));
-    assert!(card::rows().iter().any(|row| matches!(
-        row,
-        card::Row::Target(PerformanceTarget::TempoDown)
-    )));
+    assert!(
+        card::rows()
+            .iter()
+            .any(|row| matches!(row, card::Row::Target(PerformanceTarget::TempoUp)))
+    );
+    assert!(
+        card::rows()
+            .iter()
+            .any(|row| matches!(row, card::Row::Target(PerformanceTarget::TempoDown)))
+    );
     let _ = tape::TapeKey::Play;
-    let _ = (settings::Request::ClearPerformance, Dest::Pitch, MixOverrideMarker);
+    let _ = (
+        settings::Request::ClearPerformance,
+        Dest::Pitch,
+        MixOverrideMarker,
+    );
 }
 
 /// A marker to keep the imports honest only if a future test needs them; not used on the face.

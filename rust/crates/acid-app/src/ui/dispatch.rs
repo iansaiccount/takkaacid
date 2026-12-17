@@ -188,9 +188,7 @@ pub fn handle(
         // The sampler's face has the 303's step editor, so it answers the same keys through the same dispatch: one editor,
         // not a second one that would drift. The drum machine's grid is the fourth kind's and belongs to it alone.
         DeviceKind::Acid | DeviceKind::Sampler => {
-            if learn::active(panel.learn)
-                && selection::edit_key(press.key, press.shift).is_some()
-            {
+            if learn::active(panel.learn) && selection::edit_key(press.key, press.shift).is_some() {
                 return Handled::Refused;
             }
             match selection::dispatch(press.key, press.shift, panel, shared) {
@@ -408,13 +406,6 @@ pub fn escape(panel: &mut PanelState, _shared: &SharedState) -> bool {
         // The kit browser is the device card's sibling, opened from it and painted over the panel: Escape puts it away
         // before the card that opened it, which is the same order they are painted in.
         kits::close(panel);
-        return true;
-    }
-    // A row in the PERFORMANCE card is listening for a controller: Escape cancels that listen while the card stays up,
-    // because the row is the thing the player is pointing at. A choose-stage learn still gives up the cards first.
-    if matches!(panel.learn, learn::Step::Listening(_)) {
-        panel.learn = learn::Step::Idle;
-        learn::cancel(&panel.performance);
         return true;
     }
     if panel.settings_open {

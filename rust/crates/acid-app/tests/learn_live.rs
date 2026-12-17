@@ -101,8 +101,15 @@ fn learn_then_a_knob_then_a_controller_binds_it() {
     send_cc(&shared, &panel.performance, 22, 90);
     run_in(&ctx, screen(), &mut panel, &shared, vec![]);
 
-    assert_eq!(panel.learn, Step::Idle, "the learn is finished");
-    assert!(!panel.performance.learning());
+    assert_eq!(
+        panel.learn,
+        Step::Choosing,
+        "the sticky session returns to Choosing after a bind"
+    );
+    assert!(
+        !panel.performance.learning(),
+        "MIDI capture stops until the next pick"
+    );
     assert_eq!(
         panel.performance.map().input_for_target(target),
         Some(MidiInput::Cc {

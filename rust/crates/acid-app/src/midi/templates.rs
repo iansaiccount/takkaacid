@@ -339,11 +339,7 @@ static APC40_MK1_BINDINGS: [TemplateBinding; 58] = [
         note_on(1, 0x38),
         PerformanceTarget::EffectNext,
     ),
-    direct(
-        "GRID ROW 4 COL 3",
-        note_on(2, 0x38),
-        focused_fx_on(),
-    ),
+    direct("GRID ROW 4 COL 3", note_on(2, 0x38), focused_fx_on()),
     direct(
         "GRID ROW 4 COL 4",
         note_on(3, 0x38),

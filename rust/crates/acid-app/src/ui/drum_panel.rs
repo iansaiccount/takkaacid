@@ -569,10 +569,7 @@ fn draw_dials(
             tips::Control::for_dial(dial),
             || dial.value_text(value),
         );
-        let learn_target = crate::midi::performance::PerformanceTarget::DrumDial {
-            device,
-            dial,
-        };
+        let learn_target = crate::midi::performance::PerformanceTarget::DrumDial { device, dial };
         if super::learn::highlight(state.learn, learn_target) {
             super::panel::learn_highlight(ui.painter(), *cell, s, p);
         }
@@ -694,15 +691,7 @@ fn draw_dials(
     if super::learn::highlight(state.learn, hit_target) {
         super::panel::learn_highlight(ui.painter(), hit_rect, s, p);
     }
-    let hit = transport::transport_button(
-        ui,
-        "drum-hit",
-        hit_rect,
-        "HIT",
-        false,
-        p,
-        Some('H'),
-    );
+    let hit = transport::transport_button(ui, "drum-hit", hit_rect, "HIT", false, p, Some('H'));
     tips::hover(
         &hit,
         state.help(),

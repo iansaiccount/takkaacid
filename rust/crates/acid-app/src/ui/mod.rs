@@ -679,10 +679,7 @@ impl PanelState {
                     .selected
                     .min(self.strip.cells.len().saturating_sub(1)),
             )
-            .map_or_else(
-                || self.performance.focus_device(),
-                |cell| cell.number,
-            )
+            .map_or_else(|| self.performance.focus_device(), |cell| cell.number)
     }
 
     /// The explicit device scope a face control learns on.
@@ -815,9 +812,6 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
             },
         };
         state.load_edit(arriving);
-        // A learn belongs to the device it was started on: switching away cancels it rather than teaching the neighbour.
-        state.learn = learn::Step::Idle;
-        learn::cancel(&state.performance);
     }
     let window = ui.max_rect();
     // A focused text field owns the keyboard, and the panel's audition keys are not an exception: with the cursor in the
@@ -1125,15 +1119,16 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
         state.dirty = true;
     }
 
-    // A controller arrived while listening: bind it to the chosen control and stop listening.
-    // A controller arrived while listening: bind it to the chosen control and stop listening.
+    // A controller arrived while listening: bind it, applying the port-match ruling, stop MIDI capture until the
+    // next pick, and return to Choosing so the sticky session stays active for another control.
     if let learn::Step::Listening(control) = state.learn
-        && let Some(input) = learn::heard(&performance)
+        && let Some(learned) = learn::heard_capture(&performance)
     {
-        learn::bind(&performance, control, input);
+        learn::bind_capture(&performance, control, learned);
         learn::cancel(&performance);
-        state.learn = learn::Step::Idle;
+        state.learn = learn::Step::Choosing;
         state.dirty = true;
+        state.notify(format!("learned {}", control.label().to_ascii_lowercase()));
     }
 
     // The face's editor is the machine's: the 303 has a step row, a drum machine its grid. Which is which is `ui::face`'s to
@@ -1288,10 +1283,8 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
             p,
         ) {
             if learning {
-                state.learn = learn::choose(
-                    midi::performance::PerformanceTarget::StepMode,
-                    &performance,
-                );
+                state.learn =
+                    learn::choose(midi::performance::PerformanceTarget::StepMode, &performance);
             } else {
                 state.step_mode = !state.step_mode;
             }
@@ -1316,10 +1309,8 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
             p,
         ) {
             if learning {
-                state.learn = learn::choose(
-                    midi::performance::PerformanceTarget::RollFace,
-                    &performance,
-                );
+                state.learn =
+                    learn::choose(midi::performance::PerformanceTarget::RollFace, &performance);
             } else {
                 let opening = !state.roll;
                 state.roll = opening;
@@ -1351,10 +1342,8 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
             p,
         ) {
             if learning {
-                state.learn = learn::choose(
-                    midi::performance::PerformanceTarget::MixFace,
-                    &performance,
-                );
+                state.learn =
+                    learn::choose(midi::performance::PerformanceTarget::MixFace, &performance);
             } else {
                 let opening = !state.mixer;
                 state.mixer = opening;
@@ -1829,10 +1818,19 @@ fn draw_settings(
             state.settings.performance_open = !state.settings.performance_open;
         }
         Some(settings::Click::Own(settings::Own::Close)) => state.settings_open = false,
-        Some(settings::Click::Ask(request)) => state.settings_request = Some(request),
+        Some(settings::Click::Ask(request)) => {
+            if matches!(
+                request,
+                settings::Request::ApplyTemplate(_) | settings::Request::ClearPerformance
+            ) {
+                state.learn = learn::Step::Idle;
+                learn::cancel(&performance_state);
+            }
+            state.settings_request = Some(request);
+        }
         Some(settings::Click::Learn(target)) => {
             if state.learn == learn::Step::Listening(target) {
-                state.learn = learn::Step::Idle;
+                state.learn = learn::Step::Choosing;
                 learn::cancel(&performance_state);
             } else {
                 state.learn = learn::choose(target, &performance_state);

@@ -461,12 +461,7 @@ fn draw_band(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, scale: f32, 
                         index: index as u8,
                     };
                     if learn::highlight(state.learn, target) {
-                        panel::learn_highlight(
-                            ui.painter(),
-                            cell.knobs[index],
-                            scale,
-                            &palette,
-                        );
+                        panel::learn_highlight(ui.painter(), cell.knobs[index], scale, &palette);
                     }
                     pick(
                         ui,
@@ -497,10 +492,7 @@ fn draw_band(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, scale: f32, 
                             pick(
                                 ui,
                                 state,
-                                format!(
-                                    "learn-mix-switch-{}-{row_index}-{index}",
-                                    column.index()
-                                ),
+                                format!("learn-mix-switch-{}-{row_index}-{index}", column.index()),
                                 cell.extras[index],
                                 target,
                                 focus,

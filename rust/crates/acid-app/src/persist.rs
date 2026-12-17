@@ -736,16 +736,9 @@ pub enum SavedDeviceScope {
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SavedEffectScope {
     Focused,
-    TrackFx {
-        device: SavedDeviceScope,
-        slot: u8,
-    },
-    TrackEq {
-        device: SavedDeviceScope,
-    },
-    GlobalFx {
-        slot: u8,
-    },
+    TrackFx { device: SavedDeviceScope, slot: u8 },
+    TrackEq { device: SavedDeviceScope },
+    GlobalFx { slot: u8 },
     GlobalEq,
 }
 
@@ -774,9 +767,7 @@ fn live_effect_scope(scope: SavedEffectScope) -> EffectScope {
         SavedEffectScope::TrackEq { device } => EffectScope::TrackEq {
             device: live_scope(device),
         },
-        SavedEffectScope::GlobalFx { slot } => EffectScope::GlobalFx {
-            slot: slot.min(1),
-        },
+        SavedEffectScope::GlobalFx { slot } => EffectScope::GlobalFx { slot: slot.min(1) },
         SavedEffectScope::GlobalEq => EffectScope::GlobalEq,
     }
 }
@@ -786,30 +777,74 @@ fn live_effect_scope(scope: SavedEffectScope) -> EffectScope {
 /// `Focused` scope forms, so an old document opens without a migration table of its own.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize)]
 pub enum SavedTarget {
-    Knob { device: SavedDeviceScope, knob: u8 },
-    Volume { device: SavedDeviceScope },
-    Swing { device: SavedDeviceScope },
-    Pattern { device: SavedDeviceScope },
-    Pan { device: SavedDeviceScope },
-    Send { device: SavedDeviceScope, slot: u8 },
-    GlobalSend { device: SavedDeviceScope, slot: u8 },
-    SendPre { device: SavedDeviceScope },
-    Mute { device: SavedDeviceScope },
-    DrumDial { device: SavedDeviceScope, dial: u8 },
-    DrumFilter { device: SavedDeviceScope },
-    DrumHit { device: SavedDeviceScope },
-    DrumVoice { device: SavedDeviceScope },
-    DrumVoiceMute { device: SavedDeviceScope },
-    Zone { device: SavedDeviceScope },
-    Algo { device: SavedDeviceScope },
+    Knob {
+        device: SavedDeviceScope,
+        knob: u8,
+    },
+    Volume {
+        device: SavedDeviceScope,
+    },
+    Swing {
+        device: SavedDeviceScope,
+    },
+    Pattern {
+        device: SavedDeviceScope,
+    },
+    Pan {
+        device: SavedDeviceScope,
+    },
+    Send {
+        device: SavedDeviceScope,
+        slot: u8,
+    },
+    GlobalSend {
+        device: SavedDeviceScope,
+        slot: u8,
+    },
+    SendPre {
+        device: SavedDeviceScope,
+    },
+    Mute {
+        device: SavedDeviceScope,
+    },
+    DrumDial {
+        device: SavedDeviceScope,
+        dial: u8,
+    },
+    DrumFilter {
+        device: SavedDeviceScope,
+    },
+    DrumHit {
+        device: SavedDeviceScope,
+    },
+    DrumVoice {
+        device: SavedDeviceScope,
+    },
+    DrumVoiceMute {
+        device: SavedDeviceScope,
+    },
+    Zone {
+        device: SavedDeviceScope,
+    },
+    Algo {
+        device: SavedDeviceScope,
+    },
     Lfo {
         device: SavedDeviceScope,
         lfo: u8,
         control: u8,
     },
-    EffectKnob { scope: SavedEffectScope, index: u8 },
-    EffectSwitch { scope: SavedEffectScope, index: u8 },
-    EffectOn { scope: SavedEffectScope },
+    EffectKnob {
+        scope: SavedEffectScope,
+        index: u8,
+    },
+    EffectSwitch {
+        scope: SavedEffectScope,
+        index: u8,
+    },
+    EffectOn {
+        scope: SavedEffectScope,
+    },
     Tempo,
     TempoDown,
     TempoUp,
@@ -820,18 +855,35 @@ pub enum SavedTarget {
     FocusEffect(u8),
     EffectNext,
     EffectPrev,
-    PatternNext { device: SavedDeviceScope },
-    PatternPrev { device: SavedDeviceScope },
-    PatternSlot { device: SavedDeviceScope, slot: usize },
+    PatternNext {
+        device: SavedDeviceScope,
+    },
+    PatternPrev {
+        device: SavedDeviceScope,
+    },
+    PatternSlot {
+        device: SavedDeviceScope,
+        slot: usize,
+    },
     Play,
     Pause,
     Stop,
     Panic,
-    Reverse { device: SavedDeviceScope },
-    TransposeUp { device: SavedDeviceScope },
-    TransposeDown { device: SavedDeviceScope },
-    OctaveUp { device: SavedDeviceScope },
-    OctaveDown { device: SavedDeviceScope },
+    Reverse {
+        device: SavedDeviceScope,
+    },
+    TransposeUp {
+        device: SavedDeviceScope,
+    },
+    TransposeDown {
+        device: SavedDeviceScope,
+    },
+    OctaveUp {
+        device: SavedDeviceScope,
+    },
+    OctaveDown {
+        device: SavedDeviceScope,
+    },
     StepMode,
     RollFace,
     MixFace,
@@ -891,7 +943,8 @@ fn saved_target_from_value(value: serde_json::Value) -> std::result::Result<Save
         },
         serde_json::Value::Object(map) if map.len() == 1 => {
             let (name, payload) = map.into_iter().next().expect("one entry");
-            let device = |payload: &serde_json::Value| json_field::<SavedDeviceScope>(payload, "device");
+            let device =
+                |payload: &serde_json::Value| json_field::<SavedDeviceScope>(payload, "device");
             match name.as_str() {
                 "Knob" => Ok(S::Knob {
                     device: device(&payload)?,

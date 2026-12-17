@@ -3,7 +3,7 @@
 //! The panel owns the flow; the MIDI thread only records the first eligible input while the performance state is
 //! listening. Nothing here touches the audio path: a learned input writes the same atomics the mouse writes.
 
-use crate::midi::performance::{MidiInput, PerformanceState, PerformanceTarget};
+use crate::midi::performance::{LearnedInput, MidiInput, PerformanceState, PerformanceTarget};
 
 /// Where the learn flow is.
 #[derive(Copy, Clone, PartialEq, Eq, Debug, Default)]
@@ -66,9 +66,24 @@ pub fn heard(performance: &PerformanceState) -> Option<MidiInput> {
     performance.heard()
 }
 
+/// The captured input with whether the arriving port matched the map's old `port_match`.
+pub fn heard_capture(performance: &PerformanceState) -> Option<LearnedInput> {
+    performance.heard_capture()
+}
+
 /// Bind `target` to `input` and mark the active map custom.
 pub fn bind(performance: &PerformanceState, target: PerformanceTarget, input: MidiInput) {
     performance.bind(input, target);
+}
+
+/// Bind `target` to a captured input, applying the port-match ruling: a non-matching-port learn clears the old
+/// `port_match` and template so the new binding works.
+pub fn bind_capture(
+    performance: &PerformanceState,
+    target: PerformanceTarget,
+    learned: LearnedInput,
+) {
+    performance.bind_capture(learned.input, target, learned.port_matched);
 }
 
 #[cfg(test)]

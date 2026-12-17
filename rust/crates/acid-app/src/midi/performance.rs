@@ -254,33 +254,77 @@ pub enum TargetKind {
 /// Everything the rack's performance surface can be bound to.
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub enum PerformanceTarget {
-    Knob { device: DeviceScope, knob: Knob },
-    Volume { device: DeviceScope },
-    Swing { device: DeviceScope },
-    Pattern { device: DeviceScope },
-    Pan { device: DeviceScope },
-    Send { device: DeviceScope, slot: u8 },
-    GlobalSend { device: DeviceScope, slot: u8 },
-    SendPre { device: DeviceScope },
-    Mute { device: DeviceScope },
+    Knob {
+        device: DeviceScope,
+        knob: Knob,
+    },
+    Volume {
+        device: DeviceScope,
+    },
+    Swing {
+        device: DeviceScope,
+    },
+    Pattern {
+        device: DeviceScope,
+    },
+    Pan {
+        device: DeviceScope,
+    },
+    Send {
+        device: DeviceScope,
+        slot: u8,
+    },
+    GlobalSend {
+        device: DeviceScope,
+        slot: u8,
+    },
+    SendPre {
+        device: DeviceScope,
+    },
+    Mute {
+        device: DeviceScope,
+    },
 
-    DrumDial { device: DeviceScope, dial: Dial },
-    DrumFilter { device: DeviceScope },
-    DrumHit { device: DeviceScope },
-    DrumVoice { device: DeviceScope },
-    DrumVoiceMute { device: DeviceScope },
+    DrumDial {
+        device: DeviceScope,
+        dial: Dial,
+    },
+    DrumFilter {
+        device: DeviceScope,
+    },
+    DrumHit {
+        device: DeviceScope,
+    },
+    DrumVoice {
+        device: DeviceScope,
+    },
+    DrumVoiceMute {
+        device: DeviceScope,
+    },
 
-    Zone { device: DeviceScope },
-    Algo { device: DeviceScope },
+    Zone {
+        device: DeviceScope,
+    },
+    Algo {
+        device: DeviceScope,
+    },
     Lfo {
         device: DeviceScope,
         lfo: u8,
         control: LfoControl,
     },
 
-    EffectKnob { scope: EffectScope, index: u8 },
-    EffectSwitch { scope: EffectScope, index: u8 },
-    EffectOn { scope: EffectScope },
+    EffectKnob {
+        scope: EffectScope,
+        index: u8,
+    },
+    EffectSwitch {
+        scope: EffectScope,
+        index: u8,
+    },
+    EffectOn {
+        scope: EffectScope,
+    },
 
     Tempo,
     TempoDown,
@@ -293,18 +337,35 @@ pub enum PerformanceTarget {
     FocusEffect(EffectFocus),
     EffectNext,
     EffectPrev,
-    PatternNext { device: DeviceScope },
-    PatternPrev { device: DeviceScope },
-    PatternSlot { device: DeviceScope, slot: usize },
+    PatternNext {
+        device: DeviceScope,
+    },
+    PatternPrev {
+        device: DeviceScope,
+    },
+    PatternSlot {
+        device: DeviceScope,
+        slot: usize,
+    },
     Play,
     Pause,
     Stop,
     Panic,
-    Reverse { device: DeviceScope },
-    TransposeUp { device: DeviceScope },
-    TransposeDown { device: DeviceScope },
-    OctaveUp { device: DeviceScope },
-    OctaveDown { device: DeviceScope },
+    Reverse {
+        device: DeviceScope,
+    },
+    TransposeUp {
+        device: DeviceScope,
+    },
+    TransposeDown {
+        device: DeviceScope,
+    },
+    OctaveUp {
+        device: DeviceScope,
+    },
+    OctaveDown {
+        device: DeviceScope,
+    },
     StepMode,
     RollFace,
     MixFace,
@@ -515,12 +576,10 @@ impl PerformanceTarget {
             | PerformanceTarget::EffectSwitch { scope, .. }
             | PerformanceTarget::EffectOn { scope } => match scope {
                 EffectScope::Focused => match effect_focus {
-                    EffectFocus::TrackFx0
-                    | EffectFocus::TrackFx1
-                    | EffectFocus::TrackEq => Some(DeviceScope::Focused),
-                    EffectFocus::GlobalFx0
-                    | EffectFocus::GlobalFx1
-                    | EffectFocus::GlobalEq => None,
+                    EffectFocus::TrackFx0 | EffectFocus::TrackFx1 | EffectFocus::TrackEq => {
+                        Some(DeviceScope::Focused)
+                    }
+                    EffectFocus::GlobalFx0 | EffectFocus::GlobalFx1 | EffectFocus::GlobalEq => None,
                 },
                 EffectScope::TrackFx { device, .. } | EffectScope::TrackEq { device } => {
                     Some(device)
@@ -580,7 +639,10 @@ impl PerformanceTarget {
                 device,
                 lfo,
                 control,
-            } => scoped(&format!("LFO {} {}", u16::from(lfo) + 1, control.label()), device),
+            } => scoped(
+                &format!("LFO {} {}", u16::from(lfo) + 1, control.label()),
+                device,
+            ),
             PerformanceTarget::EffectKnob { scope, index } => {
                 effect_scope_label(scope, &format!("KNOB {}", usize::from(index) + 1))
             }
@@ -632,9 +694,10 @@ fn scoped(word: &str, device: DeviceScope) -> String {
 fn effect_scope_label(scope: EffectScope, what: &str) -> String {
     match scope {
         EffectScope::Focused => format!("FX {what}"),
-        EffectScope::TrackFx { device, slot } => {
-            scoped(&format!("TRACK FX {} {what}", usize::from(slot) + 1), device)
-        }
+        EffectScope::TrackFx { device, slot } => scoped(
+            &format!("TRACK FX {} {what}", usize::from(slot) + 1),
+            device,
+        ),
         EffectScope::TrackEq { device } => scoped(&format!("TRACK EQ {what}"), device),
         EffectScope::GlobalFx { slot } => {
             format!("GLOBAL FX {} {what}", usize::from(slot) + 1)
@@ -801,7 +864,12 @@ impl PerformanceMap {
     /// Teach `target` to follow `input`, recording whether the arriving port matched the map's old `port_match`. A
     /// binding learned from a port the old map did not accept clears `port_match` so the new binding actually works;
     /// binding from a matching port keeps it. Either way the map becomes custom.
-    pub fn bind_capture(&mut self, input: MidiInput, target: PerformanceTarget, port_matched: bool) {
+    pub fn bind_capture(
+        &mut self,
+        input: MidiInput,
+        target: PerformanceTarget,
+        port_matched: bool,
+    ) {
         let message = input.message_key();
         let specific = input.channel_scope().is_some();
         self.bindings.retain(|binding| {
@@ -1132,7 +1200,9 @@ impl PerformanceState {
         let device_slot = self.device_slot_request.swap(NO_SLOT, Ordering::Relaxed);
         let reverse = self.reverse_request.swap(REQ_NONE, Ordering::Relaxed);
         let transpose_up = self.transpose_up_request.swap(REQ_NONE, Ordering::Relaxed);
-        let transpose_down = self.transpose_down_request.swap(REQ_NONE, Ordering::Relaxed);
+        let transpose_down = self
+            .transpose_down_request
+            .swap(REQ_NONE, Ordering::Relaxed);
         let pattern_next = self.pattern_next_request.swap(REQ_NONE, Ordering::Relaxed);
         let pattern_prev = self.pattern_prev_request.swap(REQ_NONE, Ordering::Relaxed);
         let pattern_slot_device = self
@@ -1278,7 +1348,9 @@ pub fn resolve_effect_scope<'a>(
         EffectScope::Focused => resolve_effect(state, bus, state.effect_focus()),
         EffectScope::TrackFx { device, slot } => {
             let shared = resolve_device(state, bus, device)?;
-            Some(ResolvedEffect::Slot(&shared.slots[usize::from(slot).min(1)]))
+            Some(ResolvedEffect::Slot(
+                &shared.slots[usize::from(slot).min(1)],
+            ))
         }
         EffectScope::TrackEq { device } => {
             Some(ResolvedEffect::TrackEq(resolve_device(state, bus, device)?))
@@ -1348,9 +1420,9 @@ fn selector_len(state: &PerformanceState, bus: &BusState, target: PerformanceTar
     match target {
         PerformanceTarget::DrumFilter { .. } => FilterKind::ALL.len(),
         PerformanceTarget::DrumVoice { .. } => Drum::ALL.len(),
-        PerformanceTarget::Zone { device } => {
-            resolve_device(state, bus, device).map(zone_count).unwrap_or(1)
-        }
+        PerformanceTarget::Zone { device } => resolve_device(state, bus, device)
+            .map(zone_count)
+            .unwrap_or(1),
         PerformanceTarget::Algo { .. } => 32,
         PerformanceTarget::Lfo {
             control: LfoControl::Shape,
@@ -1393,8 +1465,9 @@ fn target_current(
         PerformanceTarget::Swing { device } => {
             resolve_device(state, bus, device).map(|shared| shared.swing.get())
         }
-        PerformanceTarget::Pattern { device } => resolve_device(state, bus, device)
-            .map(|shared| pattern_zone(shared.pattern_selected())),
+        PerformanceTarget::Pattern { device } => {
+            resolve_device(state, bus, device).map(|shared| pattern_zone(shared.pattern_selected()))
+        }
         PerformanceTarget::Pan { device } => {
             resolve_device(state, bus, device).map(|shared| (shared.pan.get() + 1.0) * 0.5)
         }
@@ -1416,11 +1489,8 @@ fn target_current(
         PerformanceTarget::DrumFilter { device } => {
             resolve_device(state, bus, device).map(drum_filter_zone)
         }
-        PerformanceTarget::DrumVoice { device } => {
-            resolve_device(state, bus, device).map(|shared| {
-                selector_zone(shared.drum_voice().index(), Drum::ALL.len())
-            })
-        }
+        PerformanceTarget::DrumVoice { device } => resolve_device(state, bus, device)
+            .map(|shared| selector_zone(shared.drum_voice().index(), Drum::ALL.len())),
         PerformanceTarget::Zone { device } => resolve_device(state, bus, device).map(|shared| {
             let count = zone_count(shared);
             selector_zone(usize::from(shared.zone()).min(count - 1), count)
@@ -1557,9 +1627,7 @@ pub fn apply(state: &PerformanceState, bus: &BusState, port: &str, event: MidiEv
     }
 
     match event {
-        MidiEvent::ControlChange {
-            channel, value, ..
-        } => {
+        MidiEvent::ControlChange { channel, value, .. } => {
             let mut consumed = false;
             for (slot, binding) in map.bindings.iter().enumerate().take(MAX_BINDINGS) {
                 if !binding.input.matches_event(event) {
@@ -1773,7 +1841,8 @@ fn apply_dial(
                     LfoControl::Rate => shared.set_lfo_rate(lfo, knob),
                     LfoControl::Depth => shared.set_lfo_depth(lfo, knob),
                     LfoControl::Retrig => {
-                        shared.set_lfo_retrigger(lfo, acid_core::lfo::retrigger_from_position(knob));
+                        shared
+                            .set_lfo_retrigger(lfo, acid_core::lfo::retrigger_from_position(knob));
                     }
                     LfoControl::Shape => {
                         let shape = Shape::from_index(selector_index(value, Shape::ALL.len()));
@@ -2126,9 +2195,7 @@ fn apply_button(state: &PerformanceState, bus: &BusState, target: PerformanceTar
         PerformanceTarget::PatternPrev { device } => {
             PerformanceState::request_scope(&state.pattern_prev_request, device)
         }
-        PerformanceTarget::PatternSlot { device, slot } => {
-            state.request_pattern_slot(device, slot)
-        }
+        PerformanceTarget::PatternSlot { device, slot } => state.request_pattern_slot(device, slot),
         PerformanceTarget::Play => state.request(REQ_PLAY),
         PerformanceTarget::Pause => state.request(REQ_PAUSE),
         PerformanceTarget::Stop => state.request(REQ_STOP),
@@ -2277,12 +2344,29 @@ mod tests {
             PerformanceTarget::Mute {
                 device: DeviceScope::Focused,
             },
-            PerformanceTarget::EffectKnob { scope: EffectScope::Focused, index: 0 },
-            PerformanceTarget::EffectKnob { scope: EffectScope::Focused, index: 1 },
-            PerformanceTarget::EffectKnob { scope: EffectScope::Focused, index: 2 },
-            PerformanceTarget::EffectSwitch { scope: EffectScope::Focused, index: 0 },
-            PerformanceTarget::EffectSwitch { scope: EffectScope::Focused, index: 1 },
-            PerformanceTarget::EffectOn { scope: EffectScope::Focused },
+            PerformanceTarget::EffectKnob {
+                scope: EffectScope::Focused,
+                index: 0,
+            },
+            PerformanceTarget::EffectKnob {
+                scope: EffectScope::Focused,
+                index: 1,
+            },
+            PerformanceTarget::EffectKnob {
+                scope: EffectScope::Focused,
+                index: 2,
+            },
+            PerformanceTarget::EffectSwitch {
+                scope: EffectScope::Focused,
+                index: 0,
+            },
+            PerformanceTarget::EffectSwitch {
+                scope: EffectScope::Focused,
+                index: 1,
+            },
+            PerformanceTarget::EffectOn {
+                scope: EffectScope::Focused,
+            },
             PerformanceTarget::Tempo,
             PerformanceTarget::MasterVolume,
         ]);
@@ -2687,21 +2771,29 @@ mod tests {
                     channel: None,
                     cc: 10,
                 },
-                target: PerformanceTarget::EffectKnob { scope: EffectScope::Focused, index: 0 },
+                target: PerformanceTarget::EffectKnob {
+                    scope: EffectScope::Focused,
+                    index: 0,
+                },
             },
             Binding {
                 input: MidiInput::Cc {
                     channel: None,
                     cc: 11,
                 },
-                target: PerformanceTarget::EffectSwitch { scope: EffectScope::Focused, index: 0 },
+                target: PerformanceTarget::EffectSwitch {
+                    scope: EffectScope::Focused,
+                    index: 0,
+                },
             },
             Binding {
                 input: MidiInput::Cc {
                     channel: None,
                     cc: 12,
                 },
-                target: PerformanceTarget::EffectOn { scope: EffectScope::Focused },
+                target: PerformanceTarget::EffectOn {
+                    scope: EffectScope::Focused,
+                },
             },
         ];
         perf.install(PerformanceMap {
@@ -2739,21 +2831,29 @@ mod tests {
                         channel: None,
                         cc: 10,
                     },
-                    target: PerformanceTarget::EffectKnob { scope: EffectScope::Focused, index: 1 },
+                    target: PerformanceTarget::EffectKnob {
+                        scope: EffectScope::Focused,
+                        index: 1,
+                    },
                 },
                 Binding {
                     input: MidiInput::Cc {
                         channel: None,
                         cc: 11,
                     },
-                    target: PerformanceTarget::EffectSwitch { scope: EffectScope::Focused, index: 0 },
+                    target: PerformanceTarget::EffectSwitch {
+                        scope: EffectScope::Focused,
+                        index: 0,
+                    },
                 },
                 Binding {
                     input: MidiInput::Cc {
                         channel: None,
                         cc: 12,
                     },
-                    target: PerformanceTarget::EffectOn { scope: EffectScope::Focused },
+                    target: PerformanceTarget::EffectOn {
+                        scope: EffectScope::Focused,
+                    },
                 },
             ],
         });

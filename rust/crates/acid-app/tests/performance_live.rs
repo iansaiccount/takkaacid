@@ -119,7 +119,7 @@ fn learn_a_mixer_fader_and_an_effect_knob_from_the_face() {
 
     let _ = send(&performance_state, &bus, "controller", cc_event(0, 40, 127));
     run_in(&ctx, design_screen(), &mut panel, &shared, vec![]);
-    assert_eq!(panel.learn, Step::Idle);
+    assert_eq!(panel.learn, Step::Choosing, "the sticky session stays live");
     assert_eq!(
         panel.performance.map().input_for_target(volume_target),
         Some(MidiInput::Cc {
@@ -138,14 +138,6 @@ fn learn_a_mixer_fader_and_an_effect_knob_from_the_face() {
     );
 
     // Effect knob: pick the track slot 1 knob 1 from the band.
-    click_in(
-        &ctx,
-        design_screen(),
-        &mut panel,
-        &shared,
-        learn_cell,
-        Modifiers::default(),
-    );
     let band = mixer_panel::band_rects(band_area());
     let knob_rect = band.columns[Column::Slot(0).index()][0].knobs[0];
     click_in(
@@ -168,7 +160,7 @@ fn learn_a_mixer_fader_and_an_effect_knob_from_the_face() {
 
     let _ = send(&performance_state, &bus, "controller", cc_event(0, 41, 127));
     run_in(&ctx, design_screen(), &mut panel, &shared, vec![]);
-    assert_eq!(panel.learn, Step::Idle);
+    assert_eq!(panel.learn, Step::Choosing);
     assert_eq!(
         panel.performance.map().input_for_target(effect_target),
         Some(MidiInput::Cc {
@@ -226,7 +218,11 @@ fn the_performance_card_lists_actions_and_teaches_play() {
         },
     );
     run_in(&ctx, design_screen(), &mut panel, &shared, vec![]);
-    assert_eq!(panel.learn, Step::Idle);
+    assert_eq!(
+        panel.learn,
+        Step::Choosing,
+        "the card row binds and stays in the session"
+    );
     let output = run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
     let texts = painted_text(&output);
     assert!(
@@ -273,7 +269,21 @@ fn the_performance_card_lists_actions_and_teaches_play() {
     );
     assert_eq!(panel.learn, Step::Listening(PerformanceTarget::Pause));
     assert!(dispatch::escape(&mut panel, &shared));
-    assert_eq!(panel.learn, Step::Idle);
+    assert!(
+        !panel.settings_open,
+        "the card closes before the learn session"
+    );
+    assert_eq!(
+        panel.learn,
+        Step::Listening(PerformanceTarget::Pause),
+        "the session is still listening behind the card"
+    );
+    assert!(dispatch::escape(&mut panel, &shared));
+    assert_eq!(
+        panel.learn,
+        Step::Idle,
+        "the next Escape ends the learn session"
+    );
     assert!(!panel.performance.learning());
 }
 

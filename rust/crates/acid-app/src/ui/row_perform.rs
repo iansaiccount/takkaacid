@@ -128,8 +128,7 @@ pub(super) fn draw(
                 super::clear::disarm(state);
                 // CLEAR empties the bar without leaving it: a key a player meets in the first minute must not
                 // silently turn thirty-two keys into sixteen.
-                let empty =
-                    Arc::new(acid_core::pattern::Pattern::empty_in(shared.pattern().grid));
+                let empty = Arc::new(acid_core::pattern::Pattern::empty_in(shared.pattern().grid));
                 shared.set_pattern(Arc::clone(&empty));
                 state.pattern = empty;
                 state.dirty = true;

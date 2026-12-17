@@ -2,9 +2,7 @@
 
 use eframe::egui::{Rect, Ui};
 
-use acid_core::lfo::{
-    Dest, RETRIGGER_OFF, Shape, retrigger_from_position, retrigger_position,
-};
+use acid_core::lfo::{Dest, RETRIGGER_OFF, Shape, retrigger_from_position, retrigger_position};
 use acid_core::sampler::LFOS;
 
 use crate::fm_banks;
@@ -266,10 +264,7 @@ pub(super) fn draw(
                             state.dirty = true;
                         }
                         LfoControl::Shape => {
-                            shared.set_lfo_shape(
-                                lfo,
-                                next(&Shape::ALL, setting.shape.index()),
-                            );
+                            shared.set_lfo_shape(lfo, next(&Shape::ALL, setting.shape.index()));
                             state.dirty = true;
                         }
                         LfoControl::Rate | LfoControl::Depth | LfoControl::Retrig => {}
@@ -326,17 +321,9 @@ fn draw_algo(
     }
     if learning {
         let performance = std::sync::Arc::clone(&state.performance);
-        super::controls::learn_pick(
-            ui,
-            state,
-            &performance,
-            "learn-fm-algo",
-            cell,
-            target,
-        );
+        super::controls::learn_pick(ui, state, &performance, "learn-fm-algo", cell, target);
     } else if let Some(delta) = delta {
-        let next =
-            stepper::stepped(usize::from(before), delta, usize::from(ALGO_COUNT)) as u8;
+        let next = stepper::stepped(usize::from(before), delta, usize::from(ALGO_COUNT)) as u8;
         shared.set_fm_algo(next);
         if next != before {
             state.dirty = true;

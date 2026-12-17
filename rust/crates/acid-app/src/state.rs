@@ -4,7 +4,7 @@
 //! audio callback can never be blocked by the user moving a knob.
 
 use std::sync::atomic::{
-    AtomicBool, AtomicI32, AtomicU32, AtomicU64, AtomicU8, AtomicUsize, Ordering,
+    AtomicBool, AtomicI32, AtomicU8, AtomicU32, AtomicU64, AtomicUsize, Ordering,
 };
 use std::sync::{Arc, Mutex};
 
@@ -1101,9 +1101,7 @@ impl SharedState {
 
     /// Leave a pending drum filter edit for the UI thread, capturing the selected voice at message time.
     pub fn request_drum_filter(&self, voice: Drum, kind: FilterKind) {
-        let packed = DRUM_REQUEST_VALID
-            | ((voice.index() as u64) << 8)
-            | kind.index() as u64;
+        let packed = DRUM_REQUEST_VALID | ((voice.index() as u64) << 8) | kind.index() as u64;
         self.drum_filter_request.store(packed, Ordering::Relaxed);
     }
 

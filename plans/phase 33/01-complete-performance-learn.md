@@ -492,3 +492,12 @@ otherwise act).
   targets were updated to the explicit `Device(n)` model. Added `performance_complete_live.rs` covering sampler,
   FM, drum, unselected channel-routed drum, mixer strip/band, top strip/switch/transport, guards while
   listening and the new action rows; targeted tests green.
+- **Task 4 done (sticky learn).** Binding now returns to `Choosing` instead of `Idle`; the panel
+  arrival handler applies `bind_capture`, stops capture and posts a `learned <control>` notice, and
+  `Step::Choosing` stays live across device/face changes and non-mapping cards. `Click::Learn` toggles
+  a `Listening` pick back to `Choosing` and `Click::Ask(ApplyTemplate|ClearPerformance)` ends the
+  session; Escape closes the topmost card/help/songs first and ends the learn last. Updated existing
+  live tests for the sticky post-bind state; added `tests/sticky_learn_live.rs` covering two
+  consecutive binds without pressing LEARN again, device/face/card survival, Escape card precedence,
+  non-matching-port bind clearing `port_match`/template, guards across the session, and template/clear
+  ending the session. Targeted tests green.

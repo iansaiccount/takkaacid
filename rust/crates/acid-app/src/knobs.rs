@@ -282,8 +282,10 @@ mod tests {
 
     #[test]
     fn every_knob_teaches_a_different_controller_slot() {
-        let mut targets: Vec<PerformanceTarget> =
-            Knob::ALL.iter().map(|knob| knob.learn_target(DeviceScope::Focused)).collect();
+        let mut targets: Vec<PerformanceTarget> = Knob::ALL
+            .iter()
+            .map(|knob| knob.learn_target(DeviceScope::Focused))
+            .collect();
         let count = targets.len();
         targets.sort_by_key(|target| format!("{target:?}"));
         targets.dedup();

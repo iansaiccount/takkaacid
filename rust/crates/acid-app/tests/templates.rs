@@ -258,15 +258,21 @@ fn the_apc40_mk1_template_maps_channels_and_note_rows() {
                 | ("Panic", TemplateTarget::Direct(PerformanceTarget::Panic))
                 | (
                     "PatternPrev",
-                    TemplateTarget::Direct(PerformanceTarget::PatternPrev { device: DeviceScope::Focused })
+                    TemplateTarget::Direct(PerformanceTarget::PatternPrev {
+                        device: DeviceScope::Focused
+                    })
                 )
                 | (
                     "PatternNext",
-                    TemplateTarget::Direct(PerformanceTarget::PatternNext { device: DeviceScope::Focused })
+                    TemplateTarget::Direct(PerformanceTarget::PatternNext {
+                        device: DeviceScope::Focused
+                    })
                 )
                 | (
                     "EffectOn",
-                    TemplateTarget::Direct(PerformanceTarget::EffectOn { scope: EffectScope::Focused })
+                    TemplateTarget::Direct(PerformanceTarget::EffectOn {
+                        scope: EffectScope::Focused
+                    })
                 )
         ));
     }
@@ -385,9 +391,27 @@ fn the_apc40_mk2_template_keeps_its_sequential_grid_on_its_own_row() {
         "0x24 is an unmapped grid pad"
     );
     for (cc_number, target) in [
-        (16, PerformanceTarget::EffectKnob { scope: EffectScope::Focused, index: 0 }),
-        (17, PerformanceTarget::EffectKnob { scope: EffectScope::Focused, index: 1 }),
-        (18, PerformanceTarget::EffectKnob { scope: EffectScope::Focused, index: 2 }),
+        (
+            16,
+            PerformanceTarget::EffectKnob {
+                scope: EffectScope::Focused,
+                index: 0,
+            },
+        ),
+        (
+            17,
+            PerformanceTarget::EffectKnob {
+                scope: EffectScope::Focused,
+                index: 1,
+            },
+        ),
+        (
+            18,
+            PerformanceTarget::EffectKnob {
+                scope: EffectScope::Focused,
+                index: 2,
+            },
+        ),
         (
             19,
             PerformanceTarget::Knob {
@@ -543,9 +567,27 @@ fn the_nano_and_mpk_template_tables_are_pinned_in_full() {
                 slot: 1,
             },
         ),
-        (16, PerformanceTarget::EffectKnob { scope: EffectScope::Focused, index: 0 }),
-        (17, PerformanceTarget::EffectKnob { scope: EffectScope::Focused, index: 1 }),
-        (18, PerformanceTarget::EffectKnob { scope: EffectScope::Focused, index: 2 }),
+        (
+            16,
+            PerformanceTarget::EffectKnob {
+                scope: EffectScope::Focused,
+                index: 0,
+            },
+        ),
+        (
+            17,
+            PerformanceTarget::EffectKnob {
+                scope: EffectScope::Focused,
+                index: 1,
+            },
+        ),
+        (
+            18,
+            PerformanceTarget::EffectKnob {
+                scope: EffectScope::Focused,
+                index: 2,
+            },
+        ),
         (
             19,
             PerformanceTarget::Knob {
@@ -589,8 +631,18 @@ fn the_nano_and_mpk_template_tables_are_pinned_in_full() {
         (64, PerformanceTarget::StepMode),
         (58, PerformanceTarget::FocusPrev),
         (59, PerformanceTarget::FocusNext),
-        (61, PerformanceTarget::PatternPrev { device: DeviceScope::Focused }),
-        (62, PerformanceTarget::PatternNext { device: DeviceScope::Focused }),
+        (
+            61,
+            PerformanceTarget::PatternPrev {
+                device: DeviceScope::Focused,
+            },
+        ),
+        (
+            62,
+            PerformanceTarget::PatternNext {
+                device: DeviceScope::Focused,
+            },
+        ),
     ] {
         assert_eq!(
             template_target(
@@ -604,8 +656,20 @@ fn the_nano_and_mpk_template_tables_are_pinned_in_full() {
         );
     }
     for (cc_number, target) in [
-        (70, PerformanceTarget::EffectKnob { scope: EffectScope::Focused, index: 0 }),
-        (72, PerformanceTarget::EffectKnob { scope: EffectScope::Focused, index: 2 }),
+        (
+            70,
+            PerformanceTarget::EffectKnob {
+                scope: EffectScope::Focused,
+                index: 0,
+            },
+        ),
+        (
+            72,
+            PerformanceTarget::EffectKnob {
+                scope: EffectScope::Focused,
+                index: 2,
+            },
+        ),
         (
             73,
             PerformanceTarget::Knob {
@@ -802,9 +866,18 @@ fn applying_and_clearing_a_template_names_the_map_custom_or_the_template() {
 #[test]
 fn every_remaining_shipped_row_is_pinned() {
     let mpk_knobs = [
-        PerformanceTarget::EffectKnob { scope: EffectScope::Focused, index: 0 },
-        PerformanceTarget::EffectKnob { scope: EffectScope::Focused, index: 1 },
-        PerformanceTarget::EffectKnob { scope: EffectScope::Focused, index: 2 },
+        PerformanceTarget::EffectKnob {
+            scope: EffectScope::Focused,
+            index: 0,
+        },
+        PerformanceTarget::EffectKnob {
+            scope: EffectScope::Focused,
+            index: 1,
+        },
+        PerformanceTarget::EffectKnob {
+            scope: EffectScope::Focused,
+            index: 2,
+        },
         PerformanceTarget::Knob {
             device: DeviceScope::Focused,
             knob: acid_app::knobs::Knob::Cutoff,
@@ -844,7 +917,9 @@ fn every_remaining_shipped_row_is_pinned() {
         PerformanceTarget::FocusDevice(3),
         PerformanceTarget::EffectPrev,
         PerformanceTarget::EffectNext,
-        PerformanceTarget::EffectOn { scope: EffectScope::Focused },
+        PerformanceTarget::EffectOn {
+            scope: EffectScope::Focused,
+        },
         PerformanceTarget::Panic,
     ];
     for (index, target) in mpk_pads.into_iter().enumerate() {
@@ -928,7 +1003,9 @@ fn every_remaining_shipped_row_is_pinned() {
         PerformanceTarget::FocusEffect(EffectFocus::GlobalFx1),
         PerformanceTarget::EffectPrev,
         PerformanceTarget::EffectNext,
-        PerformanceTarget::EffectOn { scope: EffectScope::Focused },
+        PerformanceTarget::EffectOn {
+            scope: EffectScope::Focused,
+        },
         PerformanceTarget::StepMode,
         PerformanceTarget::Play,
         PerformanceTarget::Pause,

@@ -14,9 +14,7 @@
 
 use eframe::egui::{Rect, Ui};
 
-use acid_core::lfo::{
-    Dest, RETRIGGER_OFF, Shape, retrigger_from_position, retrigger_position,
-};
+use acid_core::lfo::{Dest, RETRIGGER_OFF, Shape, retrigger_from_position, retrigger_position};
 use acid_core::sampler::{LFOS, Loop, Region};
 
 use crate::knobs::{Kind, Knob, snap_to_detent};
@@ -963,10 +961,7 @@ pub(super) fn draw(
                             state.dirty = true;
                         }
                         LfoControl::Shape => {
-                            shared.set_lfo_shape(
-                                lfo,
-                                next(&Shape::ALL, setting.shape.index()),
-                            );
+                            shared.set_lfo_shape(lfo, next(&Shape::ALL, setting.shape.index()));
                             state.dirty = true;
                         }
                         LfoControl::Rate | LfoControl::Depth | LfoControl::Retrig => {}
@@ -1028,14 +1023,7 @@ fn draw_zone(
     }
     if learning {
         let performance = std::sync::Arc::clone(&state.performance);
-        super::controls::learn_pick(
-            ui,
-            state,
-            &performance,
-            "learn-sampler-zone",
-            cell,
-            target,
-        );
+        super::controls::learn_pick(ui, state, &performance, "learn-sampler-zone", cell, target);
     } else if let Some(delta) = delta {
         let next = stepper::stepped(before, delta, count);
         shared.set_zone(next as u8);

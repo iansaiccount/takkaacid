@@ -137,12 +137,17 @@ fn main() -> eframe::Result {
 
 /// The device index a performance request scope names, resolved by its stable number. `Focused` uses the focus
 /// device number the performance state tracks, not an index, so a removed device cannot shift the answer.
-fn request_device_index(rack: &device::Rack, scope: midi::performance::DeviceScope) -> Option<usize> {
+fn request_device_index(
+    rack: &device::Rack,
+    scope: midi::performance::DeviceScope,
+) -> Option<usize> {
     let number = match scope {
         midi::performance::DeviceScope::Focused => rack.performance().focus_device(),
         midi::performance::DeviceScope::Device(number) => number,
     };
-    rack.devices().iter().position(|device| device.number == number)
+    rack.devices()
+        .iter()
+        .position(|device| device.number == number)
 }
 
 /// Apply the one-shot performance requests to the rack and panel. Answers whether the selected device changed, so the
@@ -234,9 +239,7 @@ fn apply_performance_requests(
         let slot = current % acid_core::bank::PATTERNS_PER_BANK;
         let absolute = match choice {
             PatternChoice::Slot(slot) => bank_start + slot % acid_core::bank::PATTERNS_PER_BANK,
-            PatternChoice::Next => {
-                bank_start + (slot + 1) % acid_core::bank::PATTERNS_PER_BANK
-            }
+            PatternChoice::Next => bank_start + (slot + 1) % acid_core::bank::PATTERNS_PER_BANK,
             PatternChoice::Prev => {
                 let previous = if slot == 0 {
                     acid_core::bank::PATTERNS_PER_BANK - 1
@@ -290,9 +293,7 @@ fn apply_octave_deltas(rack: &mut device::Rack, panel: &mut panel_ui::PanelState
         any = true;
         if device.number == selected_number {
             panel.pattern = Arc::clone(&moved);
-            panel.selected = panel
-                .selected
-                .min(panel.pattern.len().saturating_sub(1));
+            panel.selected = panel.selected.min(panel.pattern.len().saturating_sub(1));
             panel_ui::clear::disarm(panel);
         }
     }
@@ -677,11 +678,7 @@ impl TakkaApp {
                 ) {
                     panel_ui::shortcuts::select_pattern(&device.state, &mut device.bank, pending);
                     if number == selected_number {
-                        panel_ui::pattern_swap::adopt(
-                            &mut self.panel,
-                            &device.state,
-                            &device.bank,
-                        );
+                        panel_ui::pattern_swap::adopt(&mut self.panel, &device.state, &device.bank);
                     }
                     self.panel.dirty = true;
                     self.pending_patterns.remove(&number);
@@ -1313,7 +1310,6 @@ impl TakkaApp {
 }
 
 impl TakkaApp {
-
     /// The rate the running audio device plays at, if there is one.
     ///
     /// A kit is decoded at this rate and never at a default: a voice decoded at the wrong rate plays at the wrong pitch, and
@@ -2730,10 +2726,7 @@ mod tests {
         assert_eq!(rack.performance().focus_device(), rack.device().number);
 
         let pattern = acid_app::midi::performance::Requests {
-            pattern_slot: Some((
-                acid_app::midi::performance::DeviceScope::Focused,
-                3,
-            )),
+            pattern_slot: Some((acid_app::midi::performance::DeviceScope::Focused, 3)),
             ..Default::default()
         };
         let _ = apply_performance_requests(&mut rack, &mut panel, pattern);
@@ -2983,7 +2976,11 @@ mod tests {
         assert!(rack.devices()[0].state.is_reversed() == false);
         assert!(rack.devices()[1].state.is_reversed());
         assert_eq!(rack.devices()[0].state.transpose(), 0);
-        assert_eq!(rack.devices()[1].state.transpose(), 0, "+1 and -1 cancel on the target");
+        assert_eq!(
+            rack.devices()[1].state.transpose(),
+            0,
+            "+1 and -1 cancel on the target"
+        );
         assert_eq!(
             rack.devices()[1].state.take_pattern_request(),
             Some(3),
@@ -3000,10 +2997,7 @@ mod tests {
             ..Default::default()
         };
         let _ = super::apply_performance_requests(&mut rack, &mut panel, focused);
-        assert_eq!(
-            rack.devices()[1].state.take_pattern_request(),
-            Some(1)
-        );
+        assert_eq!(rack.devices()[1].state.take_pattern_request(), Some(1));
         assert!(!rack.devices()[1].state.is_reversed(), "toggled back");
         assert!(!rack.devices()[0].state.is_reversed());
     }
@@ -3031,9 +3025,15 @@ mod tests {
             other_before.transposed(-12)
         );
         assert_eq!(*panel.pattern, *rack.devices()[0].state.pattern());
-        assert!(panel.clear_armed_at.is_none(), "an octave move disarms CLEAR");
+        assert!(
+            panel.clear_armed_at.is_none(),
+            "an octave move disarms CLEAR"
+        );
         assert!(panel.dirty);
-        assert_eq!(*rack.devices()[1].bank.current_pattern(), *rack.devices()[1].state.pattern());
+        assert_eq!(
+            *rack.devices()[1].bank.current_pattern(),
+            *rack.devices()[1].state.pattern()
+        );
     }
 
     #[test]
