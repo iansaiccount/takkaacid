@@ -1523,6 +1523,148 @@ fn a_cross_section_change_target_follows_the_moved_row_and_keeps_its_source() {
 }
 
 #[test]
+fn change_target_scrolls_to_the_rows_own_layer_when_targets_repeat() {
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = PanelState::default();
+    panel.strip.cells = vec![strip_cell(1, "ACID 1", DeviceKind::Acid)];
+    let repeated = PerformanceTarget::Knob {
+        device: DeviceScope::Device(1),
+        knob: Knob::Cutoff,
+    };
+    let other = PerformanceTarget::Knob {
+        device: DeviceScope::Device(1),
+        knob: Knob::Resonance,
+    };
+    let mut apc = Vec::new();
+    for index in 0..14u8 {
+        apc.push(Binding {
+            input: MidiInput::Cc {
+                channel: Some(0),
+                cc: 60 + index,
+            },
+            target: if index == 0 { repeated } else { other },
+            source: Some("Akai APC40 Mk1".to_string()),
+        });
+    }
+    panel.performance.install_layers(vec![
+        PerformanceMap {
+            template: Some("Akai APC40 Mk1".to_string()),
+            port_match: Some("APC40".to_string()),
+            note_focus: false,
+            bindings: apc,
+        },
+        PerformanceMap {
+            template: Some("E-MU Xboard25".to_string()),
+            port_match: Some("Xboard25".to_string()),
+            note_focus: false,
+            bindings: vec![Binding {
+                input: MidiInput::Cc {
+                    channel: Some(0),
+                    cc: 50,
+                },
+                target: PerformanceTarget::PatternSlot {
+                    device: DeviceScope::Focused,
+                    slot: 0,
+                },
+                source: Some("Xboard25".to_string()),
+            }],
+        },
+    ]);
+    open_with(&mut panel);
+    choose_section(&ctx, &mut panel, &shared, 2); // PATTERN MAPPINGS
+    click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        rects().change(0).center(),
+        Modifiers::default(),
+    );
+    let l = layout::layout(design_screen());
+    let knob = Knob::ALL
+        .iter()
+        .position(|knob| *knob == Knob::Cutoff)
+        .expect("cutoff is in the knob catalogue");
+    click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        l.knobs.cells[knob].center(),
+        Modifiers::default(),
+    );
+    assert!(panel.mapping_card.open);
+    assert!(matches!(
+        panel.mapping_card.section,
+        Some(MappingSection::Device)
+    ));
+    let texts = painted(&ctx, &mut panel, &shared);
+    assert!(
+        panel.mapping_card.top > 0,
+        "the window scrolled to the layer-1 row rather than the layer-0 duplicate"
+    );
+    assert!(
+        says(&texts, "CC 50 CH 1"),
+        "the moved layer-1 row is visible: {texts:?}"
+    );
+}
+
+#[test]
+fn change_target_on_all_mappings_keeps_all_and_shows_the_moved_row() {
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = PanelState::default();
+    panel.strip.cells = vec![strip_cell(1, "ACID 1", DeviceKind::Acid)];
+    let input = MidiInput::Cc {
+        channel: Some(0),
+        cc: 50,
+    };
+    panel.performance.install(PerformanceMap {
+        template: None,
+        port_match: None,
+        note_focus: false,
+        bindings: vec![Binding {
+            input,
+            target: PerformanceTarget::Tempo,
+            source: Some("Xboard25".to_string()),
+        }],
+    });
+    open_with(&mut panel);
+    assert!(panel.mapping_card.section.is_none());
+    click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        rects().change(0).center(),
+        Modifiers::default(),
+    );
+    let l = layout::layout(design_screen());
+    let knob = Knob::ALL
+        .iter()
+        .position(|knob| *knob == Knob::Cutoff)
+        .expect("cutoff is in the knob catalogue");
+    click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        l.knobs.cells[knob].center(),
+        Modifiers::default(),
+    );
+    assert!(panel.mapping_card.open);
+    assert!(
+        panel.mapping_card.section.is_none(),
+        "ALL MAPPINGS stays selected after a retarget"
+    );
+    let texts = painted(&ctx, &mut panel, &shared);
+    assert!(says(&texts, "ALL MAPPINGS"));
+    assert!(says(&texts, "DEV 1 ACID 1 CUT OFF"));
+    assert!(says(&texts, "Xboard25"));
+}
+
+#[test]
 fn delete_in_a_filtered_section_removes_the_underlying_binding() {
     let ctx = Context::default();
     let shared = SharedState::new();
@@ -1577,6 +1719,7 @@ fn delete_in_a_filtered_section_removes_the_underlying_binding() {
     let texts = painted(&ctx, &mut panel, &shared);
     assert!(says(&texts, "CC 10 ANY"));
     assert!(says(&texts, "CC 30 ANY"));
+    assert!(says(&texts, "CUSTOM / ANY"));
     assert!(!says(&texts, "CC 20 ANY"));
     // Row 1 of the filtered list is the second device row, whose underlying index is 2.
     click_in(
@@ -1681,6 +1824,37 @@ fn an_empty_section_says_no_bindings_and_a_filtered_list_still_scrolls() {
     assert!(
         panel.mapping_card.top > 0,
         "the filtered device list scrolls"
+    );
+    // The scrollbar also counts only the filtered list and jumps to its last page.
+    panel.mapping_card.top = 0;
+    panel.mapping_card.scroll = 0.0;
+    let output = run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
+    let palette = theme::palette(Scheme::Black);
+    let track = painted_rects(&output)
+        .into_iter()
+        .filter(|(rect, fill)| {
+            *fill == palette.well
+                && (rect.height() - band.height()).abs() < 0.5
+                && (rect.right() - band.right()).abs() < 0.5
+        })
+        .max_by(|a, b| {
+            a.0.width()
+                .partial_cmp(&b.0.width())
+                .expect("finite widths")
+        })
+        .expect("the filtered scrollbar track is painted");
+    let x = band.right() - track.0.width() / 2.0;
+    click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        Pos2::new(x, band.bottom() - 1.0),
+        Modifiers::default(),
+    );
+    assert_eq!(
+        panel.mapping_card.top, 8,
+        "the filtered scrollbar jumps to the last page of 20 device rows"
     );
 }
 

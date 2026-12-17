@@ -1,4 +1,5 @@
-//! The performance mapping browser: every binding in the active map, in map order, with controller-only edits.
+//! The performance mapping browser: the bindings of the active map, in layer then map order, filtered by the section
+//! dropdown, with controller-only edits.
 //!
 //! The card is painted over the panel like the banks and kit cards. It is a pure painter plus a small action enum; the
 //! mutations go through `PerformanceState` (`install` resets pickups and pressed state) and the panel marks the session
@@ -36,7 +37,8 @@ pub const SCROLL_TRACK: f32 = 12.0;
 const TRACK_AIR: f32 = 4.0;
 const TRACK_RESERVE: f32 = SCROLL_TRACK + TRACK_AIR;
 
-/// The card's state: whether it is open, which row is at the top of the window, and its two single-shot modes.
+/// The card's state: whether it is open, which row is at the top of the window, the chosen section and whether its menu
+/// is open, and the two single-shot modes.
 ///
 /// `listen` is the card's `RE-LEARN INPUT` mode: the card stays open while the next eligible controller input replaces the
 /// target's input. `change` is the `CHANGE TARGET` mode: the card is closed and the face is picking a new target while the
@@ -352,7 +354,8 @@ pub fn apply(state: &mut PanelState, action: Action) {
 
 /// Make the section containing `target` visible and put its row at the top of the band. Used after `CHANGE TARGET`
 /// reopens the card: if the moved row left the selected section, the dropdown follows it; on `ALL MAPPINGS` it stays.
-pub fn reveal_target(state: &mut PanelState, target: PerformanceTarget) {
+/// `layer` is the row's own controller layer, so a target another layer also binds does not scroll to the wrong row.
+pub fn reveal_target(state: &mut PanelState, layer: Option<usize>, target: PerformanceTarget) {
     let target_section = target.section();
     let hidden = match state.mapping_card.section {
         Some(selected) => !selected.same(target_section),
@@ -365,8 +368,9 @@ pub fn reveal_target(state: &mut PanelState, target: PerformanceTarget) {
     let set = state.performance.layers();
     let mut shown = 0usize;
     let mut flat = 0usize;
-    for layer in &set.layers {
-        for binding in &layer.bindings {
+    let mut fallback = None;
+    for (layer_index, controller) in set.layers.iter().enumerate() {
+        for binding in &controller.bindings {
             if flat >= MAX_BINDINGS {
                 break;
             }
@@ -377,15 +381,22 @@ pub fn reveal_target(state: &mut PanelState, target: PerformanceTarget) {
             };
             if visible {
                 if binding.target == target {
-                    state.mapping_card.top = shown;
-                    state.mapping_card.scroll = 0.0;
-                    return;
+                    if layer.is_none_or(|wanted| wanted == layer_index) {
+                        state.mapping_card.top = shown;
+                        state.mapping_card.scroll = 0.0;
+                        return;
+                    }
+                    fallback.get_or_insert(shown);
                 }
                 shown += 1;
             }
         }
     }
-    state.mapping_card.top = 0;
+    if let Some(top) = fallback {
+        state.mapping_card.top = top;
+    } else {
+        state.mapping_card.top = 0;
+    }
     state.mapping_card.scroll = 0.0;
 }
 
@@ -768,11 +779,12 @@ pub fn paint(ui: &mut Ui, state: &mut PanelState, panel: Rect, scale: f32) -> Op
         options.extend(MappingSection::ALL.into_iter().map(Some));
         for (slot, option) in options.iter().enumerate() {
             let label = option.map(MappingSection::label).unwrap_or("ALL MAPPINGS");
-            let lit = match (state.mapping_card.section, *option) {
-                (None, None) => true,
-                (Some(selected), Some(candidate)) => selected.same(candidate),
-                _ => false,
-            };
+            let lit = matches!((state.mapping_card.section, *option), (None, None))
+                || state
+                    .mapping_card
+                    .section
+                    .zip(*option)
+                    .is_some_and(|(selected, candidate)| selected.same(candidate));
             let key = transport::card_button(
                 ui,
                 &format!("mapping-section-{slot}"),

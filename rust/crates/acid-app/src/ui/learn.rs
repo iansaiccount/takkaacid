@@ -84,7 +84,7 @@ pub fn pick(state: &mut PanelState, performance: &PerformanceState, target: Perf
         state.learn = Step::Idle;
         cancel(performance);
         state.dirty = true;
-        super::mapping_card::reveal_target(state, target);
+        super::mapping_card::reveal_target(state, layer, target);
         state.notify(format!(
             "changed target to {}",
             target.label().to_ascii_lowercase()

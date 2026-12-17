@@ -777,4 +777,17 @@ fn the_performance_midi_path_never_allocates() {
         1,
         "one press edge moved the pattern"
     );
+
+    // Learn capture copies the controller port into its fixed atomic buffer; that path must not allocate either.
+    rack.performance().learn_start(PerformanceTarget::Tempo);
+    reset();
+    let _ = performance::apply(rack.performance(), &bus, "controller", cc(40, 127));
+    let capture_allocated = count();
+    assert_eq!(
+        capture_allocated, 0,
+        "the learn capture path allocated {capture_allocated} times"
+    );
+    let captured = rack.performance().heard_capture().expect("captured");
+    assert_eq!(captured.source.as_deref(), Some("controller"));
+    rack.performance().cancel_learn();
 }

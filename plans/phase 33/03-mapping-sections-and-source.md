@@ -91,7 +91,7 @@ trims/normalises empty or overlong sources and keeps the existing per-input/targ
 - Modify `rust/crates/acid-app/src/ui/mapping_card.rs`: `Card.section: Option<MappingSection>`,
   `Card.section_open: bool`; `Action::SelectSection(Option<MappingSection>)`; `Rects::source`/`section`;
   `section_menu_rect`/`section_option_rect`; filtered entries with original flattened index; source column; column
-  headings; menu/shield; `pub fn reveal_target(state: &mut PanelState, target: PerformanceTarget)`.
+  headings; menu/shield; `pub fn reveal_target(state: &mut PanelState, layer: Option<usize>, target: PerformanceTarget)`.
 - Modify `rust/crates/acid-app/src/ui/mod.rs`: arrival handler uses captured source; layout call unchanged.
 - Modify `rust/crates/acid-app/src/persist.rs`: `SAVE_VERSION = 33`, `SavedBinding.source`, saved/live/sanitize changes.
 - Modify `README.md` only if it describes the mapping browser row contents.
@@ -166,4 +166,23 @@ trims/normalises empty or overlong sources and keeps the existing per-input/targ
   1960x1340 window, app and Xvfb killed afterwards).
 - **Gates:** `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`,
   `cargo test --workspace` and `./docs/guide/check.sh` (`guide: ok`) all pass.
-- **Branch review:** pending fresh reviewer subagent.
+- **Branch review:** fresh reviewer subagent read the feature patch (`5704dcd..HEAD`) and plan; it
+  verified the section catalogue, source/label fallback, capture ordering/no-allocation, persistence,
+  card layout/menu/filtered indices, guide/pins and no dead public functions, and found 2 P1 + 4 P2
+  items. All acted on:
+  - P1 `reveal_target` matched only the target, so duplicate targets across layers could scroll to the
+    wrong layer's row; it now takes `layer: Option<usize>` and prefers the row's own layer, with test
+    `change_target_scrolls_to_the_rows_own_layer_when_targets_repeat`.
+  - P1 no-allocation suite did not exercise learn capture; added a measured `learn_start` + capture
+    block to `the_performance_midi_path_never_allocates` asserting zero allocations and the captured
+    port source.
+  - P2s: live card asserts `CUSTOM / ANY`, covers `ALL MAPPINGS` staying selected after `CHANGE TARGET`,
+    and clicks the filtered scrollbar to its last page; removed the `_` arm in the section-menu lit
+    match; refreshed the mapping-card module/Card comments.
+  - Noted residual race (accepted, not a regression): a UI-thread cancel/restart can overlap an
+    in-flight MIDI-thread capture's byte copy and leave a stale capture for the new listen; it is the
+    same class as before and does not affect a single listen or allocation properties. No behaviour
+    fix was attempted without a lock-free generation protocol.
+  - Gates re-run after the fixes: `cargo fmt --check`,
+    `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` and
+    `./docs/guide/check.sh` (`guide: ok`) all pass.
