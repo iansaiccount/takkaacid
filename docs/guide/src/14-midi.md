@@ -62,9 +62,12 @@ card's `PERFORMANCE` section teaches an action that has no face key.
 
 `LEARN` is a sticky session:
 
-1. Press **`LEARN`** (or **`Shift+L`**). Its face changes to **`PICK`** — it is asking which control you mean.
+1. Press **`LEARN`** (or **`Shift+L`**). Its face changes to **`PICK`** — it is asking which control you mean. Every
+   unmapped teachable control wears the blue/cyan pick outline; an already-mapped control wears the mapped-outline colour
+   instead, and hovering it adds a `Mapped: <controller> (<input>)` line to its tip for every controller layer that maps
+   it.
 2. Click any learnable face or mixer control, or click an action row in `PERFORMANCE`. Its face changes to **`MOVE`**, and
-   only that control keeps the pick border while it waits.
+   only that control keeps its outline (the mapped colour if it was already mapped) while it waits.
 3. Move a fader, turn a knob, or press a button/pad on the controller. A dial accepts a CC only; a toggle or action accepts
    a CC or a Note; a selector — `PATTERN`, `ZONE`, `ALGO`, drum filter/voice, LFO shape/destination — accepts either, with a
    CC setting it by position and a Note cycling to the next entry. The rack remembers the input and the channel it arrived

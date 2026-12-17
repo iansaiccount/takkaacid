@@ -58,10 +58,11 @@ fn face_panel(kind: DeviceKind, number: usize) -> PanelState {
 }
 
 fn learn_strokes(output: &eframe::egui::FullOutput) -> usize {
-    let colour = theme::BLACK.learn_target;
     painted_strokes(output)
         .into_iter()
-        .filter(|(_, stroke)| stroke.color == colour)
+        .filter(|(_, stroke)| {
+            stroke.color == theme::BLACK.learn_target || stroke.color == theme::BLACK.learn_mapped
+        })
         .count()
 }
 

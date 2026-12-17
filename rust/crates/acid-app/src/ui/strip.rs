@@ -150,11 +150,11 @@ pub fn paint(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, s: f32, p: &
         let mute_target = crate::midi::performance::PerformanceTarget::Mute {
             device: crate::midi::performance::DeviceScope::Device(cell.number),
         };
-        if learn::highlight(state.learn, focus_target) {
-            panel::learn_highlight(ui.painter(), cell_rect, s, p);
+        if let Some(outline) = learn::outline(state.learn, &state.performance, focus_target) {
+            panel::learn_highlight(ui.painter(), cell_rect, s, p, outline);
         }
-        if learn::highlight(state.learn, mute_target) {
-            panel::learn_highlight(ui.painter(), mute_rect(cell_rect), s, p);
+        if let Some(outline) = learn::outline(state.learn, &state.performance, mute_target) {
+            panel::learn_highlight(ui.painter(), mute_rect(cell_rect), s, p, outline);
         }
         // This cell's own palette: a cell wears its device's colours, so an amber machine is amber in the strip even while
         // the panel below shows a black one. The shelf above is the face's, because it is part of the face.
@@ -216,7 +216,7 @@ pub fn paint(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, s: f32, p: &
             ui.scope_id().with(format!("device-name-{index}")),
             Sense::click(),
         );
-        tips::hover(&named, state.help(), tips::Control::DeviceCell);
+        learn::hover(&named, state, tips::Control::DeviceCell, focus_target);
         if response.drag_stopped() {
             // Where the hand let go, read from this frame's cells: a release above or below the strip keeps the last cell it
             // was over, and a release on the machine's own slot asks nothing at all.
@@ -292,7 +292,7 @@ pub fn paint(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, s: f32, p: &
             p,
             None,
         );
-        tips::hover(&mute, state.help(), tips::Control::DeviceMute);
+        learn::hover(&mute, state, tips::Control::DeviceMute, mute_target);
         if mute.clicked() {
             if learning {
                 learn::pick(state, &performance, mute_target);

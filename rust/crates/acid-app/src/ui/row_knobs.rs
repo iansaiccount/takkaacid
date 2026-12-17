@@ -54,20 +54,21 @@ pub(super) fn draw(
             diameter,
             p,
         );
-        tips::hover_value(
+        learn::hover_value(
             &response,
-            state.help(),
+            state,
             tips::Control::for_knob(knob),
+            learn_target,
             || knob.value_text(knob.read(shared)),
         );
         // A switch wears its detents, so the faces it may snap to are visible before the hand lets go.
         if knob.kind() == Kind::Switch && !choosing {
             waveform_detents(cell_ui.painter(), *cell, state.knobs[slot], s, p);
         }
-        if learn::highlight(state.learn, learn_target) {
+        if let Some(outline) = learn::outline(state.learn, &state.performance, learn_target) {
             // Choosing asks "which one?" of every knob; once one is picked only it keeps the border, because the turn of
             // the controller is about to bind to it.
-            panel::learn_highlight(ui.painter(), *cell, s, p);
+            panel::learn_highlight(ui.painter(), *cell, s, p, outline);
         }
         if choosing {
             super::controls::learn_pick(

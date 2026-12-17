@@ -73,3 +73,28 @@
 
 - No changes to what can be taught, mapping conflict resolution, save file format or MIDI-thread routing.
 - No changes to tooltip wording for controls that are not mapped or when learn is idle.
+
+## Progress
+
+- **Task 1 — mapped palette cue.** Done. Added `Palette::learn_mapped` and `Tune::learn_mapped` with
+  `learn_mapped_cue` (a palette colour clear of the pick cue/lights, or the fixed magenta blended away from
+  the face until it clears 3:1) and `panel::learn_highlight(..., Outline)` selecting `learn_target` for
+  `Pick` and `learn_mapped` for `Mapped`. Theme tests assert every scheme's mapped cue differs from the pick
+  cue and lights and clears contrast; `BLACK.learn_mapped` is separated from the blue/cyan pick cue.
+- **Task 2 — mapped lookup and tooltips.** Done. `PerformanceState::{is_mapped, mapped_detail}` resolve
+  `DeviceScope::Focused`/`EffectScope::Focused` against the live focus device and effect focus and list
+  every active layer's source/input (`Mapped: <source> (<input>)`, joined with `; `). `learn::{Outline,
+  outline, mapped_detail, hover, hover_with, hover_value, hover_with_value, hover_detail}` centralise the
+  mapped outline and the learn-only tip detail; `controls::Key` carries an optional learn target; all
+  face, top-strip, tape, strip, mixer, drum, sampler and FM call sites use the wrappers (including mixed
+  surface detail + mapped detail on mixer knobs/SC key and a detail-only hover on the drum voice label).
+- **Task 3 — tests.** Done. `tests/performance.rs` covers focused/explicit/effect-focus resolution and
+  multi-layer detail; `tests/learn_highlight_live.rs` covers the 11 mapped vs 13 pick outlines on the
+  factory map, mapped/unmapped listening borders, mapped key + knob hover tooltips with two layers,
+  unmapped/non-learn/tooltips-off omissions, and mapped/pick colour separation; `performance_complete_live`
+  counts both outline cues.
+- **Task 4 — guide/pins.** Done. `14-midi.md` explains the mapped outline colour and `Mapped: <controller>
+  (<input>)` tip detail; `20-reference.md` lists the tooltip line; `docs/guide/check.sh` pins both facts.
+- **Gates:** `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`,
+  `cargo test --workspace` and `./docs/guide/check.sh` (`guide: ok`) all pass.
+- **Branch review:** pending fresh reviewer subagent.

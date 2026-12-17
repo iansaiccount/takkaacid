@@ -1186,6 +1186,172 @@ impl PerformanceMap {
     }
 }
 
+/// Resolve one device scope against the live focused device number.
+fn concrete_device(device: DeviceScope, focused: usize) -> DeviceScope {
+    match device {
+        DeviceScope::Focused => DeviceScope::Device(focused),
+        DeviceScope::Device(number) => DeviceScope::Device(number),
+    }
+}
+
+/// Resolve one effect scope against the live focused device and effect focus.
+fn concrete_effect_scope(scope: EffectScope, focused: usize, focus: EffectFocus) -> EffectScope {
+    match scope {
+        EffectScope::Focused => match focus {
+            EffectFocus::TrackFx0 => EffectScope::TrackFx {
+                device: DeviceScope::Device(focused),
+                slot: 0,
+            },
+            EffectFocus::TrackFx1 => EffectScope::TrackFx {
+                device: DeviceScope::Device(focused),
+                slot: 1,
+            },
+            EffectFocus::GlobalFx0 => EffectScope::GlobalFx { slot: 0 },
+            EffectFocus::GlobalFx1 => EffectScope::GlobalFx { slot: 1 },
+            EffectFocus::TrackEq => EffectScope::TrackEq {
+                device: DeviceScope::Device(focused),
+            },
+            EffectFocus::GlobalEq => EffectScope::GlobalEq,
+        },
+        EffectScope::TrackFx { device, slot } => EffectScope::TrackFx {
+            device: concrete_device(device, focused),
+            slot,
+        },
+        EffectScope::TrackEq { device } => EffectScope::TrackEq {
+            device: concrete_device(device, focused),
+        },
+        EffectScope::GlobalFx { slot } => EffectScope::GlobalFx { slot },
+        EffectScope::GlobalEq => EffectScope::GlobalEq,
+    }
+}
+
+/// Turn every live-focus scope in a target into the concrete device/scope it currently names, so a focused factory
+/// binding and an explicit `DEV n` face or mixer target can be compared as the same control.
+fn concrete_target(
+    target: PerformanceTarget,
+    focused: usize,
+    focus: EffectFocus,
+) -> PerformanceTarget {
+    use PerformanceTarget as P;
+    match target {
+        P::Knob { device, knob } => P::Knob {
+            device: concrete_device(device, focused),
+            knob,
+        },
+        P::Volume { device } => P::Volume {
+            device: concrete_device(device, focused),
+        },
+        P::Swing { device } => P::Swing {
+            device: concrete_device(device, focused),
+        },
+        P::Pattern { device } => P::Pattern {
+            device: concrete_device(device, focused),
+        },
+        P::Pan { device } => P::Pan {
+            device: concrete_device(device, focused),
+        },
+        P::Send { device, slot } => P::Send {
+            device: concrete_device(device, focused),
+            slot,
+        },
+        P::GlobalSend { device, slot } => P::GlobalSend {
+            device: concrete_device(device, focused),
+            slot,
+        },
+        P::SendPre { device } => P::SendPre {
+            device: concrete_device(device, focused),
+        },
+        P::Mute { device } => P::Mute {
+            device: concrete_device(device, focused),
+        },
+        P::DrumDial { device, dial } => P::DrumDial {
+            device: concrete_device(device, focused),
+            dial,
+        },
+        P::DrumFilter { device } => P::DrumFilter {
+            device: concrete_device(device, focused),
+        },
+        P::DrumHit { device } => P::DrumHit {
+            device: concrete_device(device, focused),
+        },
+        P::DrumVoice { device } => P::DrumVoice {
+            device: concrete_device(device, focused),
+        },
+        P::DrumVoiceMute { device } => P::DrumVoiceMute {
+            device: concrete_device(device, focused),
+        },
+        P::Zone { device } => P::Zone {
+            device: concrete_device(device, focused),
+        },
+        P::Algo { device } => P::Algo {
+            device: concrete_device(device, focused),
+        },
+        P::Lfo {
+            device,
+            lfo,
+            control,
+        } => P::Lfo {
+            device: concrete_device(device, focused),
+            lfo,
+            control,
+        },
+        P::EffectKnob { scope, index } => P::EffectKnob {
+            scope: concrete_effect_scope(scope, focused, focus),
+            index,
+        },
+        P::EffectSwitch { scope, index } => P::EffectSwitch {
+            scope: concrete_effect_scope(scope, focused, focus),
+            index,
+        },
+        P::EffectOn { scope } => P::EffectOn {
+            scope: concrete_effect_scope(scope, focused, focus),
+        },
+        P::PatternNext { device } => P::PatternNext {
+            device: concrete_device(device, focused),
+        },
+        P::PatternPrev { device } => P::PatternPrev {
+            device: concrete_device(device, focused),
+        },
+        P::PatternSlot { device, slot } => P::PatternSlot {
+            device: concrete_device(device, focused),
+            slot,
+        },
+        P::Reverse { device } => P::Reverse {
+            device: concrete_device(device, focused),
+        },
+        P::TransposeUp { device } => P::TransposeUp {
+            device: concrete_device(device, focused),
+        },
+        P::TransposeDown { device } => P::TransposeDown {
+            device: concrete_device(device, focused),
+        },
+        P::OctaveUp { device } => P::OctaveUp {
+            device: concrete_device(device, focused),
+        },
+        P::OctaveDown { device } => P::OctaveDown {
+            device: concrete_device(device, focused),
+        },
+        P::Tempo
+        | P::TempoDown
+        | P::TempoUp
+        | P::MasterVolume
+        | P::FocusDevice(_)
+        | P::FocusNext
+        | P::FocusPrev
+        | P::FocusEffect(_)
+        | P::EffectNext
+        | P::EffectPrev
+        | P::Play
+        | P::Pause
+        | P::Stop
+        | P::Panic
+        | P::StepMode
+        | P::RollFace
+        | P::MixFace
+        | P::NoteFocus => target,
+    }
+}
+
 /// The rack's active controller layers. One layer is a custom map or one shipped template; several layers let a rack
 /// listen to more than one controller at once, each with its own port match and bindings.
 /// The longest non-empty `port_match` that matches `port`, if any specific layer matches it. Untagged layers
@@ -1469,6 +1635,41 @@ impl PerformanceState {
     /// Whether the named template is active in one of the layers.
     pub fn template_active(&self, name: &str) -> bool {
         self.maps.load().has_template(name)
+    }
+
+    /// Whether any active layer maps `target`, resolving focused device and effect scopes against the live focus.
+    pub fn is_mapped(&self, target: PerformanceTarget) -> bool {
+        let focused = self.focus_device();
+        let focus = self.effect_focus();
+        let wanted = concrete_target(target, focused, focus);
+        let set = self.maps.load();
+        set.layers.iter().any(|layer| {
+            layer
+                .bindings
+                .iter()
+                .any(|binding| concrete_target(binding.target, focused, focus) == wanted)
+        })
+    }
+
+    /// Every active binding that maps `target`, rendered for a learn-mode tooltip. Empty when unmapped.
+    pub fn mapped_detail(&self, target: PerformanceTarget) -> Option<String> {
+        let focused = self.focus_device();
+        let focus = self.effect_focus();
+        let wanted = concrete_target(target, focused, focus);
+        let set = self.maps.load();
+        let mut entries = Vec::new();
+        for layer in &set.layers {
+            for binding in &layer.bindings {
+                if concrete_target(binding.target, focused, focus) == wanted {
+                    entries.push(format!(
+                        "{} ({})",
+                        binding.source_label(layer),
+                        binding.input.label()
+                    ));
+                }
+            }
+        }
+        (!entries.is_empty()).then(|| format!("Mapped: {}", entries.join("; ")))
     }
 
     /// The flattened position of a target in layer order, for the mapping card's scroll window.

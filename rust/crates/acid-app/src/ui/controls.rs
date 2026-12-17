@@ -37,6 +37,8 @@ pub(super) struct Key<'a> {
     pub label: &'a str,
     pub lit: bool,
     pub control: tips::Control,
+    /// The performance target this key teaches, when it is learnable; `None` keeps the ordinary hover help.
+    pub target: Option<PerformanceTarget>,
 }
 
 /// A panel button with its hover help attached: draw it, explain it, and say whether it was clicked.
@@ -68,6 +70,9 @@ pub(super) fn switch_key(
         mnemonic,
     );
     let clicked = response.clicked();
-    tips::hover(&response, state.help(), key.control);
+    match key.target {
+        Some(target) => learn::hover(&response, state, key.control, target),
+        None => tips::hover(&response, state.help(), key.control),
+    }
     clicked
 }

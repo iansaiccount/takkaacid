@@ -4,8 +4,8 @@ use acid_app::device::{DeviceKind, Rack};
 use acid_app::lfo_control::LfoControl;
 use acid_app::midi::message::MidiEvent;
 use acid_app::midi::performance::{
-    self, Binding, DeviceScope, EffectScope, MappingSection, MidiInput, PerformanceMap,
-    PerformanceState, PerformanceTarget,
+    self, Binding, DeviceScope, EffectFocus, EffectScope, MappingSection, MidiInput,
+    PerformanceMap, PerformanceState, PerformanceTarget,
 };
 use acid_app::midi::route::{Channel, Ports, Role};
 use acid_app::midi::route::{InputFilter, Router};
@@ -1303,6 +1303,106 @@ fn learn_capture_follows_machine_filters_and_records_port_match() {
     let map = rack.performance().map();
     assert_eq!(map.template, None);
     assert_eq!(map.port_match.as_deref(), Some("nanoKONTROL2"));
+}
+
+#[test]
+fn mapped_details_resolve_focused_scopes_and_list_every_controller() {
+    let state = PerformanceState::new();
+    state.install_layers(vec![
+        PerformanceMap {
+            template: Some("E-MU Xboard25".to_string()),
+            port_match: Some("Xboard25".to_string()),
+            note_focus: false,
+            bindings: vec![Binding {
+                input: MidiInput::Cc {
+                    channel: None,
+                    cc: 23,
+                },
+                target: PerformanceTarget::Knob {
+                    device: DeviceScope::Focused,
+                    knob: acid_app::knobs::Knob::Cutoff,
+                },
+                source: None,
+            }],
+        },
+        PerformanceMap {
+            template: Some("Akai APC40 Mk1".to_string()),
+            port_match: Some("APC40".to_string()),
+            note_focus: false,
+            bindings: vec![Binding {
+                input: MidiInput::Cc {
+                    channel: Some(0),
+                    cc: 7,
+                },
+                target: PerformanceTarget::Knob {
+                    device: DeviceScope::Device(1),
+                    knob: acid_app::knobs::Knob::Cutoff,
+                },
+                source: None,
+            }],
+        },
+    ]);
+    let cutoff = PerformanceTarget::Knob {
+        device: DeviceScope::Device(1),
+        knob: acid_app::knobs::Knob::Cutoff,
+    };
+    assert!(state.is_mapped(cutoff));
+    assert_eq!(
+        state.mapped_detail(cutoff).as_deref(),
+        Some("Mapped: E-MU Xboard25 (CC 23 ANY); Akai APC40 Mk1 (CC 7 CH 1)")
+    );
+    // A different device is not mapped by the focused binding nor by the explicit device-1 one.
+    let device_two = PerformanceTarget::Knob {
+        device: DeviceScope::Device(2),
+        knob: acid_app::knobs::Knob::Cutoff,
+    };
+    assert!(!state.is_mapped(device_two));
+    assert_eq!(state.mapped_detail(device_two), None);
+    // Making device 2 focused makes the Focused binding match it, but not the explicit device-1 one.
+    state.set_focus_device(2);
+    assert_eq!(
+        state.mapped_detail(device_two).as_deref(),
+        Some("Mapped: E-MU Xboard25 (CC 23 ANY)")
+    );
+
+    // A focused effect binding resolves through the live effect focus to the explicit band target.
+    state.install_layers(vec![PerformanceMap {
+        template: Some("Mix".to_string()),
+        port_match: None,
+        note_focus: false,
+        bindings: vec![Binding {
+            input: MidiInput::Cc {
+                channel: None,
+                cc: 9,
+            },
+            target: PerformanceTarget::EffectKnob {
+                scope: EffectScope::Focused,
+                index: 1,
+            },
+            source: Some("Mix".to_string()),
+        }],
+    }]);
+    state.set_focus_device(1);
+    state.set_effect_focus(EffectFocus::TrackFx0);
+    let track_fx0 = PerformanceTarget::EffectKnob {
+        scope: EffectScope::TrackFx {
+            device: DeviceScope::Device(1),
+            slot: 0,
+        },
+        index: 1,
+    };
+    assert_eq!(
+        state.mapped_detail(track_fx0).as_deref(),
+        Some("Mapped: Mix (CC 9 ANY)")
+    );
+    let track_fx1 = PerformanceTarget::EffectKnob {
+        scope: EffectScope::TrackFx {
+            device: DeviceScope::Device(1),
+            slot: 1,
+        },
+        index: 1,
+    };
+    assert_eq!(state.mapped_detail(track_fx1), None);
 }
 
 #[test]

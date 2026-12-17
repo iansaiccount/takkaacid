@@ -37,8 +37,8 @@ pub(super) fn draw(
     // it at the bar line, so the key may be lit for a bar before the line turns.
     let reversed = shared.is_reversed();
     let reverse_target = midi::performance::PerformanceTarget::Reverse { device };
-    if learn::highlight(state.learn, reverse_target) {
-        panel::learn_highlight(ui.painter(), reverse_cell, s, p);
+    if let Some(outline) = learn::outline(state.learn, &state.performance, reverse_target) {
+        panel::learn_highlight(ui.painter(), reverse_cell, s, p, outline);
     }
     if switch_key(
         ui,
@@ -49,6 +49,7 @@ pub(super) fn draw(
             label: "REVERSE",
             lit: reversed,
             control: tips::Control::Reverse,
+            target: Some(reverse_target),
         },
         p,
     ) {
@@ -63,8 +64,8 @@ pub(super) fn draw(
     // The transpose pair: this device, a semitone at a time, as performance and never as the patch. The readout and both keys'
     // litness read `shared`, the device on the panel, so the row shows exactly the cell the keys write.
     let transpose_down_target = midi::performance::PerformanceTarget::TransposeDown { device };
-    if learn::highlight(state.learn, transpose_down_target) {
-        panel::learn_highlight(ui.painter(), transpose_down, s, p);
+    if let Some(outline) = learn::outline(state.learn, &state.performance, transpose_down_target) {
+        panel::learn_highlight(ui.painter(), transpose_down, s, p, outline);
     }
     if switch_key(
         ui,
@@ -75,6 +76,7 @@ pub(super) fn draw(
             label: "TRANS -",
             lit: shared.transpose() < 0,
             control: tips::Control::TransposeDown,
+            target: Some(transpose_down_target),
         },
         p,
     ) {
@@ -85,8 +87,8 @@ pub(super) fn draw(
         }
     }
     let transpose_up_target = midi::performance::PerformanceTarget::TransposeUp { device };
-    if learn::highlight(state.learn, transpose_up_target) {
-        panel::learn_highlight(ui.painter(), transpose_up, s, p);
+    if let Some(outline) = learn::outline(state.learn, &state.performance, transpose_up_target) {
+        panel::learn_highlight(ui.painter(), transpose_up, s, p, outline);
     }
     if switch_key(
         ui,
@@ -97,6 +99,7 @@ pub(super) fn draw(
             label: "TRANS +",
             lit: shared.transpose() > 0,
             control: tips::Control::TransposeUp,
+            target: Some(transpose_up_target),
         },
         p,
     ) {
@@ -148,6 +151,7 @@ pub(super) fn draw(
             label: "GRID",
             lit: false,
             control: tips::Control::Grid,
+            target: None,
         },
         p,
     ) && !learning
@@ -193,6 +197,7 @@ pub(super) fn draw(
             label: learn::label(state.learn),
             lit: state.learn != learn::Step::Idle,
             control: tips::Control::Learn,
+            target: None,
         },
         p,
     ) {

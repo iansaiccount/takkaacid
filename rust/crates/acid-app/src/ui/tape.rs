@@ -117,10 +117,14 @@ pub fn draw(
     let performance = std::sync::Arc::clone(&state.performance);
     for (key, rect) in TapeKey::ALL.iter().zip(panel::tape_cells(top)) {
         let response = key_key(ui, *key, rect, scale, p, transport, shared);
-        tips::hover(&response, state.help(), key.tip());
         if let Some(target) = key.performance_target() {
-            if learn::highlight(state.learn, target) {
-                panel::learn_highlight(ui.painter(), rect, scale, p);
+            learn::hover(&response, state, key.tip(), target);
+        } else {
+            tips::hover(&response, state.help(), key.tip());
+        }
+        if let Some(target) = key.performance_target() {
+            if let Some(outline) = learn::outline(state.learn, &state.performance, target) {
+                panel::learn_highlight(ui.painter(), rect, scale, p, outline);
             }
             if response.clicked() {
                 if learning {
@@ -187,22 +191,23 @@ pub fn draw(
             theme::key_ring(painter, rect, scale, false, p);
             ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
         }
-        tips::hover(
-            &response,
-            state.help(),
-            if which == 0 {
-                tips::Control::TempoDown
-            } else {
-                tips::Control::TempoUp
-            },
-        );
         let target = if which == 0 {
             PerformanceTarget::TempoDown
         } else {
             PerformanceTarget::TempoUp
         };
-        if learn::highlight(state.learn, target) {
-            panel::learn_highlight(ui.painter(), rect, scale, p);
+        learn::hover(
+            &response,
+            state,
+            if which == 0 {
+                tips::Control::TempoDown
+            } else {
+                tips::Control::TempoUp
+            },
+            target,
+        );
+        if let Some(outline) = learn::outline(state.learn, &state.performance, target) {
+            panel::learn_highlight(ui.painter(), rect, scale, p, outline);
         }
         if response.clicked() {
             if learning {

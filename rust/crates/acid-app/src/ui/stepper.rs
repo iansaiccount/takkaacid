@@ -79,6 +79,8 @@ pub struct Selector<'a> {
     pub caption: &'a str,
     pub text: &'a str,
     pub control: tips::Control,
+    /// The performance target this selector teaches, when it is learnable.
+    pub target: Option<crate::midi::performance::PerformanceTarget>,
 }
 
 /// What a click asked for: `+1` or `-1`.
@@ -97,14 +99,18 @@ pub fn draw(
         caption,
         text,
         control,
+        target,
     } = selector;
     let focus = focus_id(id);
     let focused = ui.memory(|memory| memory.has_focus(focus));
     let shown = state.help().then(&value);
-    let hover = |response: &egui::Response| {
-        tips::hover_value(response, state.help(), control, || {
+    let hover = |response: &egui::Response| match target {
+        Some(target) => super::learn::hover_value(response, state, control, target, || {
             shown.clone().unwrap_or_default()
-        });
+        }),
+        None => tips::hover_value(response, state.help(), control, || {
+            shown.clone().unwrap_or_default()
+        }),
     };
     let painter = ui.painter();
     display::paint_display(painter, l.display, text, s, p);

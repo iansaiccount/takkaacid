@@ -931,32 +931,51 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
     );
     // Both readouts answer the pointer, so a player who does not know what "A1" or "128" means can ask: a display is
     // still a control, and it is teachable besides.
-    for (name, rect, control) in [
+    let performance = Arc::clone(&state.performance);
+    let pattern_target = midi::performance::PerformanceTarget::Pattern {
+        device: state.face_device(),
+    };
+    let tempo_target = midi::performance::PerformanceTarget::Tempo;
+    for (name, rect, control, target) in [
         (
             "hover-pattern",
             panel::pattern_display_rect(l.top),
             tips::Control::Pattern,
+            pattern_target,
         ),
         (
             "hover-tempo",
             panel::tempo_display_rect(l.top),
             tips::Control::Tempo,
+            tempo_target,
         ),
     ] {
         let response = ui.interact(rect, ui.scope_id().with(name), egui::Sense::hover());
-        tips::hover(&response, state.help(), control);
+        learn::hover(&response, state, control, target);
     }
     // Both readouts wear the pick colour: while choosing, they are the answer to "which one?"; while a learn is
     // listening for one of them, that one keeps its border so the player can see what the controller will bind.
-    let performance = Arc::clone(&state.performance);
-    let pattern_target = midi::performance::PerformanceTarget::Pattern {
-        device: state.face_device(),
-    };
-    if learn::highlight(state.learn, midi::performance::PerformanceTarget::Tempo) {
-        panel::learn_highlight(ui.painter(), panel::tempo_display_rect(l.top), s, p);
+    if let Some(outline) = learn::outline(
+        state.learn,
+        &state.performance,
+        midi::performance::PerformanceTarget::Tempo,
+    ) {
+        panel::learn_highlight(
+            ui.painter(),
+            panel::tempo_display_rect(l.top),
+            s,
+            p,
+            outline,
+        );
     }
-    if learn::highlight(state.learn, pattern_target) {
-        panel::learn_highlight(ui.painter(), panel::pattern_display_rect(l.top), s, p);
+    if let Some(outline) = learn::outline(state.learn, &state.performance, pattern_target) {
+        panel::learn_highlight(
+            ui.painter(),
+            panel::pattern_display_rect(l.top),
+            s,
+            p,
+            outline,
+        );
     }
     learn_pick(
         ui,
@@ -1088,6 +1107,9 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
     let mut volume_ui = ui.new_child(egui::UiBuilder::new().max_rect(volume_rect));
     volume_ui.set_clip_rect(volume_rect);
     let volume_before = state.volume;
+    let volume_learn_target = midi::performance::PerformanceTarget::Volume {
+        device: state.face_device(),
+    };
     let learning = learn::active(state.learn);
     let choosing = learning;
     let mut volume_scratch = state.volume;
@@ -1110,17 +1132,20 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
             p,
         );
         let shown = state.volume;
-        tips::hover_value(&response, state.help(), tips::Control::Volume, || {
-            format!("{:.0}%", shown.clamp(0.0, 1.0) * 100.0)
-        });
+        learn::hover_value(
+            &response,
+            state,
+            tips::Control::Volume,
+            volume_learn_target,
+            || format!("{:.0}%", shown.clamp(0.0, 1.0) * 100.0),
+        );
     }
     // The knob's learn ring and its learn target go with the knob: a control the console does not draw cannot be picked, and a
     // highlight on a rect nothing is painted in is a ring around bare face.
-    let volume_target = midi::performance::PerformanceTarget::Volume {
-        device: state.face_device(),
-    };
-    if !state.mixer && learn::highlight(state.learn, volume_target) {
-        panel::learn_highlight(ui.painter(), volume_rect, s, p);
+    if !state.mixer
+        && let Some(outline) = learn::outline(state.learn, &state.performance, volume_learn_target)
+    {
+        panel::learn_highlight(ui.painter(), volume_rect, s, p, outline);
     }
     if choosing && !state.mixer {
         if ui
@@ -1131,7 +1156,7 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
             )
             .clicked()
         {
-            learn::pick(state, &performance, volume_target);
+            learn::pick(state, &performance, volume_learn_target);
         }
     } else if state.volume != volume_before {
         shared.volume.set(state.volume);
@@ -1213,6 +1238,7 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
                 label: "COPY",
                 lit: false,
                 control: tips::Control::Copy,
+                target: None,
             },
             p,
         );
@@ -1261,6 +1287,7 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
                 label: switches::Switch::Paste.label(),
                 lit: true,
                 control: tips::Control::Paste,
+                target: None,
             },
             p,
         ) && !learning
@@ -1281,6 +1308,7 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
                 label: "SAVE",
                 lit: false,
                 control: tips::Control::Save,
+                target: None,
             },
             p,
         ) && !learning
@@ -1301,6 +1329,7 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
                 label: "BANKS",
                 lit: state.songs.card.is_some(),
                 control: tips::Control::Banks,
+                target: None,
             },
             p,
         ) && !learning
@@ -1311,8 +1340,12 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
     {
         let step_cell = switches::cell(kind, l.switches, switches::Switch::Step);
         // STEP mode: a note typed on a keyboard writes the selected step, then walks to the next one.
-        if learn::highlight(state.learn, midi::performance::PerformanceTarget::StepMode) {
-            panel::learn_highlight(ui.painter(), step_cell, s, p);
+        if let Some(outline) = learn::outline(
+            state.learn,
+            &state.performance,
+            midi::performance::PerformanceTarget::StepMode,
+        ) {
+            panel::learn_highlight(ui.painter(), step_cell, s, p, outline);
         }
         if switch_key(
             ui,
@@ -1323,6 +1356,7 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
                 label: "STEP",
                 lit: state.step_mode,
                 control: tips::Control::Step,
+                target: Some(midi::performance::PerformanceTarget::StepMode),
             },
             p,
         ) {
@@ -1340,8 +1374,12 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
     if kind.has_roll() {
         let roll_cell = switches::cell(kind, l.switches, switches::Switch::Roll);
         // ROLL is a face like MIX: it swaps the five middle bands for the roll, and the same key brings the control face back.
-        if learn::highlight(state.learn, midi::performance::PerformanceTarget::RollFace) {
-            panel::learn_highlight(ui.painter(), roll_cell, s, p);
+        if let Some(outline) = learn::outline(
+            state.learn,
+            &state.performance,
+            midi::performance::PerformanceTarget::RollFace,
+        ) {
+            panel::learn_highlight(ui.painter(), roll_cell, s, p, outline);
         }
         if switch_key(
             ui,
@@ -1352,6 +1390,7 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
                 label: "ROLL",
                 lit: state.roll,
                 control: tips::Control::Roll,
+                target: Some(midi::performance::PerformanceTarget::RollFace),
             },
             p,
         ) {
@@ -1370,8 +1409,12 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
         let mix_cell = switches::cell(kind, l.switches, switches::Switch::Mix);
         // The mixer is a face, not a card: MIX swaps the three middle bands for the console and leaves everything above and
         // below it where it is. Lit while it is up, so the way back is the key that opened it.
-        if learn::highlight(state.learn, midi::performance::PerformanceTarget::MixFace) {
-            panel::learn_highlight(ui.painter(), mix_cell, s, p);
+        if let Some(outline) = learn::outline(
+            state.learn,
+            &state.performance,
+            midi::performance::PerformanceTarget::MixFace,
+        ) {
+            panel::learn_highlight(ui.painter(), mix_cell, s, p, outline);
         }
         // below it where it is. Lit while it is up, so the way back is the key that opened it.
         if switch_key(
@@ -1383,6 +1426,7 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
                 label: "MIX",
                 lit: state.mixer,
                 control: tips::Control::Mix,
+                target: Some(midi::performance::PerformanceTarget::MixFace),
             },
             p,
         ) {

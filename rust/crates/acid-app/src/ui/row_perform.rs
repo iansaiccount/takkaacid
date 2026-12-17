@@ -74,8 +74,8 @@ pub(super) fn draw(
         } else {
             midi::performance::PerformanceTarget::OctaveUp { device }
         };
-        if learn::highlight(state.learn, target) {
-            panel::learn_highlight(ui.painter(), rect, s, p);
+        if let Some(outline) = learn::outline(state.learn, &state.performance, target) {
+            panel::learn_highlight(ui.painter(), rect, s, p, outline);
         }
         if switch_key(
             ui,
@@ -86,6 +86,7 @@ pub(super) fn draw(
                 label,
                 lit: false,
                 control,
+                target: Some(target),
             },
             p,
         ) {
@@ -116,6 +117,7 @@ pub(super) fn draw(
             label: if armed { "CLEAR?" } else { "CLEAR" },
             lit: armed,
             control: tips::Control::Clear,
+            target: None,
         },
         p,
     ) && !learning
@@ -132,16 +134,20 @@ pub(super) fn draw(
     let before_swing = shared.swing.get();
     let mut swing = before_swing;
     let mut scratch = before_swing;
+    let swing_target = midi::performance::PerformanceTarget::Swing { device };
     let response = {
         let value = if choosing { &mut scratch } else { &mut swing };
         perform_knob(ui, shuffle_cell, "shuffle", "SHUFFLE", value, p)
     };
-    tips::hover_value(&response, state.help(), tips::Control::Shuffle, || {
-        format!("{:.0}%", swing.clamp(0.0, 1.0) * 100.0)
-    });
-    let swing_target = midi::performance::PerformanceTarget::Swing { device };
-    if learn::highlight(state.learn, swing_target) {
-        panel::learn_highlight(ui.painter(), shuffle_cell, s, p);
+    learn::hover_value(
+        &response,
+        state,
+        tips::Control::Shuffle,
+        swing_target,
+        || format!("{:.0}%", swing.clamp(0.0, 1.0) * 100.0),
+    );
+    if let Some(outline) = learn::outline(state.learn, &state.performance, swing_target) {
+        panel::learn_highlight(ui.painter(), shuffle_cell, s, p, outline);
     }
     if choosing {
         learn_pick(
@@ -212,6 +218,7 @@ pub(super) fn draw(
             label: "RANDOM",
             lit: false,
             control: tips::Control::Randomise,
+            target: None,
         },
         p,
     ) && !learning

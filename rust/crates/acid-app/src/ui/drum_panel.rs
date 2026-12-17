@@ -387,13 +387,26 @@ fn draw_grid(
         if super::learn::highlight(state.learn, voice_target)
             || super::learn::highlight(state.learn, mute_target)
         {
-            super::panel::learn_highlight(ui.painter(), label, s, p);
+            let outline = if state.performance.is_mapped(voice_target)
+                || state.performance.is_mapped(mute_target)
+            {
+                super::learn::Outline::Mapped
+            } else {
+                super::learn::Outline::Pick
+            };
+            super::panel::learn_highlight(ui.painter(), label, s, p, outline);
         }
         let hit = ui.interact(
             label,
             ui.scope_id().with(("drum-label", drum.index())),
             egui::Sense::click(),
         );
+        let hover_target = if ui.input(|input| input.modifiers.shift) {
+            mute_target
+        } else {
+            voice_target
+        };
+        super::learn::hover_detail(&hit, state, hover_target);
         if hit.clicked() {
             let shift = ui.input(|input| input.modifiers.shift);
             if learning {
@@ -562,15 +575,17 @@ fn draw_dials(
             p,
         );
         // One call, like `SHUFFLE` below: the tip is the table's, and the mapping from a dial to it is `for_dial`.
-        tips::hover_value(
+        let learn_target = crate::midi::performance::PerformanceTarget::DrumDial { device, dial };
+        super::learn::hover_value(
             &response,
-            state.help(),
+            state,
             tips::Control::for_dial(dial),
+            learn_target,
             || dial.value_text(value),
         );
-        let learn_target = crate::midi::performance::PerformanceTarget::DrumDial { device, dial };
-        if super::learn::highlight(state.learn, learn_target) {
-            super::panel::learn_highlight(ui.painter(), *cell, s, p);
+        if let Some(outline) = super::learn::outline(state.learn, &state.performance, learn_target)
+        {
+            super::panel::learn_highlight(ui.painter(), *cell, s, p, outline);
         }
         value = value.clamp(0.0, 1.0);
         state.knobs[slot] = value;
@@ -621,13 +636,15 @@ fn draw_dials(
             egui::Sense::click(),
         );
         // One tip for the three-way key, not one per segment: it is one control and its words name all three sides.
-        tips::hover(
+        super::learn::hover(
             &response,
-            state.help(),
+            state,
             tips::Control::for_drum_key(DrumKey::Filter),
+            filter_target,
         );
-        if super::learn::highlight(state.learn, filter_target) {
-            super::panel::learn_highlight(ui.painter(), rect, s, p);
+        if let Some(outline) = super::learn::outline(state.learn, &state.performance, filter_target)
+        {
+            super::panel::learn_highlight(ui.painter(), rect, s, p, outline);
         }
         if response.clicked() {
             if learning {
@@ -656,15 +673,16 @@ fn draw_dials(
         diameter,
         p,
     );
-    tips::hover_value(
+    let swing_target = crate::midi::performance::PerformanceTarget::Swing { device };
+    super::learn::hover_value(
         &response,
-        state.help(),
+        state,
         tips::Control::for_drum_key(DrumKey::Shuffle),
+        swing_target,
         || format!("{:.0}%", value.clamp(0.0, 1.0) * 100.0),
     );
-    let swing_target = crate::midi::performance::PerformanceTarget::Swing { device };
-    if super::learn::highlight(state.learn, swing_target) {
-        super::panel::learn_highlight(ui.painter(), cell, s, p);
+    if let Some(outline) = super::learn::outline(state.learn, &state.performance, swing_target) {
+        super::panel::learn_highlight(ui.painter(), cell, s, p, outline);
     }
     if choosing {
         // The swing is rack-wide and has a real target, so this dial is the one knob on the drum face a controller *can* be
@@ -687,14 +705,15 @@ fn draw_dials(
     // letter presses it.
     let hit_rect = key_cell(l, DrumKey::Hit);
     let hit_target = crate::midi::performance::PerformanceTarget::DrumHit { device };
-    if super::learn::highlight(state.learn, hit_target) {
-        super::panel::learn_highlight(ui.painter(), hit_rect, s, p);
+    if let Some(outline) = super::learn::outline(state.learn, &state.performance, hit_target) {
+        super::panel::learn_highlight(ui.painter(), hit_rect, s, p, outline);
     }
     let hit = transport::transport_button(ui, "drum-hit", hit_rect, "HIT", false, p, Some('H'));
-    tips::hover(
+    super::learn::hover(
         &hit,
-        state.help(),
+        state,
         tips::Control::for_drum_key(DrumKey::Hit),
+        hit_target,
     );
     if hit.clicked() {
         if learning {

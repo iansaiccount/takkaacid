@@ -72,14 +72,15 @@ pub(super) fn draw(
             diameter,
             p,
         );
-        tips::hover_value(
+        learn::hover_value(
             &response,
-            state.help(),
+            state,
             tips::Control::for_knob(knob_of),
+            target,
             || knob_of.value_text(knob_of.read(shared)),
         );
-        if learn::highlight(state.learn, target) {
-            panel::learn_highlight(ui.painter(), cell, s, p);
+        if let Some(outline) = learn::outline(state.learn, &state.performance, target) {
+            panel::learn_highlight(ui.painter(), cell, s, p, outline);
         }
         if learning {
             super::controls::learn_pick(
@@ -113,8 +114,8 @@ pub(super) fn draw(
                 lfo: lfo as u8,
                 control: which,
             };
-            if learn::highlight(state.learn, target) {
-                panel::learn_highlight(ui.painter(), cell, s, p);
+            if let Some(outline) = learn::outline(state.learn, &state.performance, target) {
+                panel::learn_highlight(ui.painter(), cell, s, p, outline);
             }
             if which.is_dial() {
                 match which {
@@ -122,7 +123,7 @@ pub(super) fn draw(
                         let before = setting.rate;
                         let mut value = setting.rate;
                         let response = row_knob(ui, cell, &id, which.label(), &mut value, p);
-                        tips::hover_value(&response, state.help(), which.tip(), || {
+                        learn::hover_value(&response, state, which.tip(), target, || {
                             format!("{:.0}%", value.clamp(0.0, 1.0) * 100.0)
                         });
                         if learning {
@@ -146,7 +147,7 @@ pub(super) fn draw(
                         let before = setting.depth;
                         let mut value = setting.depth;
                         let response = row_knob(ui, cell, &id, which.label(), &mut value, p);
-                        tips::hover_value(&response, state.help(), which.tip(), || {
+                        learn::hover_value(&response, state, which.tip(), target, || {
                             format!("{:.0}%", value.clamp(0.0, 1.0) * 100.0)
                         });
                         if learning {
@@ -180,7 +181,7 @@ pub(super) fn draw(
                             format!("RETRIG {shown}")
                         };
                         let response = row_knob(ui, cell, &id, &caption, &mut position, p);
-                        tips::hover_value(&response, state.help(), which.tip(), || {
+                        learn::hover_value(&response, state, which.tip(), target, || {
                             if shown == RETRIGGER_OFF {
                                 "Free".to_string()
                             } else {
@@ -268,7 +269,7 @@ pub(super) fn draw(
                     }
                 }
             }
-            tips::hover(&response, state.help(), which.tip());
+            learn::hover(&response, state, which.tip(), target);
         }
     }
 
@@ -304,11 +305,12 @@ fn draw_algo(
             caption: "ALGO",
             text: &text,
             control: tips::Control::FmAlgo,
+            target: Some(target),
         },
         || format!("Algorithm {} of {}", usize::from(before) + 1, ALGO_COUNT),
     );
-    if learn::highlight(state.learn, target) {
-        panel::learn_highlight(ui.painter(), cell, s, p);
+    if let Some(outline) = learn::outline(state.learn, &state.performance, target) {
+        panel::learn_highlight(ui.painter(), cell, s, p, outline);
     }
     if learning {
         let performance = std::sync::Arc::clone(&state.performance);

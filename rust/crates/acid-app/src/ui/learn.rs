@@ -4,7 +4,7 @@
 //! listening. Nothing here touches the audio path: a learned input writes the same atomics the mouse writes.
 use crate::midi::performance::{LearnedInput, PerformanceState, PerformanceTarget};
 
-use super::PanelState;
+use super::{PanelState, tips};
 
 /// Where the learn flow is.
 #[derive(Copy, Clone, PartialEq, Eq, Debug, Default)]
@@ -42,13 +42,117 @@ pub fn active(step: Step) -> bool {
     }
 }
 
-/// Whether a teachable control wears the pick colour this frame.
+/// Whether a teachable control wears a learn outline this frame.
 pub fn highlight(step: Step, control: PerformanceTarget) -> bool {
     match step {
         Step::Idle => false,
         Step::Choosing => true,
         Step::Listening(target) => target == control,
     }
+}
+
+/// The outline a teachable control wears in a learn session: the ordinary pick cue when it is unmapped, the mapped cue
+/// when a layer already binds it.
+#[derive(Copy, Clone, PartialEq, Eq, Debug)]
+pub enum Outline {
+    Pick,
+    Mapped,
+}
+
+/// The outline `control` wears this frame, or `None` when no learn outline belongs on it.
+pub fn outline(
+    step: Step,
+    performance: &PerformanceState,
+    control: PerformanceTarget,
+) -> Option<Outline> {
+    if !highlight(step, control) {
+        return None;
+    }
+    Some(if performance.is_mapped(control) {
+        Outline::Mapped
+    } else {
+        Outline::Pick
+    })
+}
+
+/// The mapping detail line for a learn-mode tooltip: only while a learn session is active and the control is mapped.
+pub fn mapped_detail(state: &PanelState, target: PerformanceTarget) -> Option<String> {
+    if !active(state.learn) {
+        return None;
+    }
+    state.performance.mapped_detail(target)
+}
+
+/// Join a surface's own detail line and the learn-mode mapped detail, keeping whichever are present.
+fn joined_detail(surface: Option<&str>, mapped: Option<String>) -> Option<String> {
+    match (
+        surface.filter(|detail| !detail.is_empty()),
+        mapped.filter(|detail| !detail.is_empty()),
+    ) {
+        (Some(surface), Some(mapped)) => Some(format!("{surface}\n{mapped}")),
+        (Some(surface), None) => Some(surface.to_string()),
+        (None, Some(mapped)) => Some(mapped),
+        (None, None) => None,
+    }
+}
+
+/// Attach only the mapped-controller detail line while a learn is running, for a control that has no ordinary tip of its
+/// own (the drum voice label).
+pub fn hover_detail(
+    response: &eframe::egui::Response,
+    state: &PanelState,
+    target: PerformanceTarget,
+) {
+    if let Some(detail) = mapped_detail(state, target) {
+        response.clone().on_hover_text(detail);
+    }
+}
+
+/// Attach a teachable control's help with its mapped-controller detail, when a learn is running, plus an optional
+/// surface-specific detail line.
+pub fn hover_with(
+    response: &eframe::egui::Response,
+    state: &PanelState,
+    control: tips::Control,
+    target: PerformanceTarget,
+    surface: Option<&str>,
+) {
+    let detail = joined_detail(surface, mapped_detail(state, target));
+    tips::hover_with(response, state.help(), control, detail.as_deref());
+}
+
+/// Attach a teachable control's help with its mapped-controller detail, when a learn is running.
+pub fn hover(
+    response: &eframe::egui::Response,
+    state: &PanelState,
+    control: tips::Control,
+    target: PerformanceTarget,
+) {
+    hover_with(response, state, control, target, None);
+}
+
+/// A knob's help with its value and, during learn, the mapped-controller detail, plus an optional surface detail line.
+pub fn hover_with_value(
+    response: &eframe::egui::Response,
+    state: &PanelState,
+    control: tips::Control,
+    target: PerformanceTarget,
+    surface: Option<&str>,
+    value: impl FnOnce() -> String,
+) {
+    let detail = joined_detail(surface, mapped_detail(state, target));
+    tips::hover_with_value(response, state.help(), control, detail.as_deref(), value);
+}
+
+/// A knob's help with its value and, during learn, the mapped-controller detail.
+pub fn hover_value(
+    response: &eframe::egui::Response,
+    state: &PanelState,
+    control: tips::Control,
+    target: PerformanceTarget,
+    value: impl FnOnce() -> String,
+) {
+    hover_with_value(response, state, control, target, None, value);
 }
 
 /// Stop listening. The performance state must be told too, or the MIDI thread keeps swallowing inputs.

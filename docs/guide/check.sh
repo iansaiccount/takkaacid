@@ -223,6 +223,7 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             'selected drum voice' 'MAP: <template> + CUSTOM' 'the longer match wins' \
             'ALL MAPPINGS' 'DEVICE MAPPINGS' 'PATTERN MAPPINGS' 'MIXER MAPPINGS' 'TRANSPORT MAPPINGS' \
             'SOURCE' 'CUSTOM / ANY' 'updates the source to that' 'follows the moved row' \
+            'already-mapped control wears the mapped-outline colour' 'Mapped: <controller> (<input>)' \
             'MAPPINGS' 'mapping browser' 'RE-LEARN INPUT' 'CHANGE TARGET' 'MOVE A CONTROL' \
             'bindings n / 256' 'FOCUSED' 'DEV n <name>' 'selected voice' 'selector' \
             'Shift+C' 'Shift+R' 'Shift+I' 'Shift+V' 'Shift+L' 'Shift+B' 'Shift+P' 'Shift+O' 'Shift+M' 'Ctrl+S' \

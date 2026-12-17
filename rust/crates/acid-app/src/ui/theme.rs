@@ -76,6 +76,11 @@ pub struct Palette {
     /// amber face a cyan would be a hue difference with almost no luminance step (1.8:1, too weak for a cue). Each scheme
     /// therefore carries its own: cyan on the near-black face, a deep teal on the gold one.
     pub learn_target: Color32,
+    /// The second learn cue: a control that is already mapped.
+    ///
+    /// A different hue from [`Self::learn_target`] so a player can tell an assigned control from an empty one at a
+    /// glance while choosing; still a cue, not one of the panel's lights, and clear of the face.
+    pub learn_mapped: Color32,
 }
 
 impl Palette {
@@ -166,6 +171,7 @@ pub const BLACK: Palette = Palette {
     keycap_ink: Color32::from_rgb(0x0B, 0x0B, 0x0B),
     shade: Color32::from_black_alpha(90),
     learn_target: Color32::from_rgb(0x3D, 0xE8, 0xF0),
+    learn_mapped: Color32::from_rgb(0xE8, 0x5C, 0xA8),
 };
 
 /// Which end of its palette a theme's face is taken from.
@@ -195,6 +201,7 @@ pub struct Tune {
     pub led_on: Option<Color32>,
     pub led_accent: Option<Color32>,
     pub learn_target: Option<Color32>,
+    pub learn_mapped: Option<Color32>,
     pub raised_ink: Option<Color32>,
     pub lit_ink: Option<Color32>,
 }
@@ -530,6 +537,7 @@ impl Tune {
         led_on: None,
         led_accent: None,
         learn_target: None,
+        learn_mapped: None,
         raised_ink: None,
         lit_ink: None,
     };
@@ -707,6 +715,39 @@ fn learn_cue(
     mix(lit, panel, 0.5)
 }
 
+/// The second learn cue: a mapped control's outline. Prefer a palette colour the first cue and the panel lights did not
+/// take; when a theme has no spare chromatic colour, tint the fixed mapped hue away from the face until it reads.
+fn learn_mapped_cue(
+    colours: &[Color32; 5],
+    panel: Color32,
+    learn_target: Color32,
+    lit: Color32,
+    loud: Color32,
+    silkscreen: Color32,
+) -> Color32 {
+    let clears = |c: Color32| {
+        contrast(panel, c) >= 3.0 && c != learn_target && c != lit && c != loud && c != silkscreen
+    };
+    let mut left: Vec<Color32> = colours.iter().copied().filter(|c| clears(*c)).collect();
+    left.sort_by_key(|c| std::cmp::Reverse(chroma(*c)));
+    if let Some(c) = left.first() {
+        return *c;
+    }
+    let fallback = Color32::from_rgb(0xE8, 0x5C, 0xA8);
+    let away = away_from(panel);
+    for step in 0..=10 {
+        let candidate = if step == 0 {
+            fallback
+        } else {
+            mix(fallback, away, step as f32 * 0.1)
+        };
+        if clears(candidate) {
+            return candidate;
+        }
+    }
+    mix(fallback, away, 0.8)
+}
+
 /// One row of the table, turned into a face.
 pub fn derive(row: &Row) -> Palette {
     let mut sorted = row.colours;
@@ -748,6 +789,9 @@ pub fn derive(row: &Row) -> Palette {
         .tune
         .learn_target
         .unwrap_or_else(|| learn_cue(&sorted, panel, led_on, led_accent, silkscreen));
+    let learn_mapped = row.tune.learn_mapped.unwrap_or_else(|| {
+        learn_mapped_cue(&sorted, panel, learn_target, led_on, led_accent, silkscreen)
+    });
     let raised_ink = row
         .tune
         .raised_ink
@@ -776,6 +820,7 @@ pub fn derive(row: &Row) -> Palette {
         keycap_ink: KEYCAP_INK,
         shade: SCRIM,
         learn_target,
+        learn_mapped,
     }
 }
 
@@ -933,6 +978,13 @@ mod tests {
             assert!(
                 contrast(p.panel, p.learn_target) >= 3.0,
                 "{scheme:?}: the learn outline is a cue, not text, but it must still be seen on the face"
+            );
+            assert_ne!(p.learn_mapped, p.learn_target);
+            assert_ne!(p.learn_mapped, p.silkscreen);
+            assert_ne!(p.learn_mapped, p.led_on);
+            assert!(
+                contrast(p.panel, p.learn_mapped) >= 3.0,
+                "{scheme:?}: the mapped learn outline must be seen on the face"
             );
             // UNSAVED is the one that has to catch the eye, so the dirty colour is the louder of the two labels.
             assert!(

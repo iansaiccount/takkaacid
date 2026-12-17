@@ -222,6 +222,7 @@ and tempo wells at the right.
 | `CUSTOM / ANY` | mapping card `SOURCE` column | a binding with no stored controller, template or port match |
 | `RE-LEARN INPUT` / `CHANGE TARGET` / `DELETE` | a mapping card row | listen for a new input / close and pick a new target / remove the binding |
 | `MOVE A CONTROL` / `NO BINDINGS` | mapping card | waiting for a controller / no bindings in the map or chosen section |
+| `Mapped: <controller> (<input>)` | a learn-mode tooltip | the controller source(s) and inputs currently mapping that control |
 | `[x] <template>` / `[ ] <template>` | `PERFORMANCE` template list | active / available shipped template (several may be active) |
 | the song name's colour | after the `?` | amber: unsaved; plain silk: on disk |
 | `SONG <name>` | after the `?` | the session's name; `SONG` alone when it has none |
