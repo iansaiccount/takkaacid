@@ -682,6 +682,25 @@ pub struct Rack {
 }
 
 impl Rack {
+    /// Publish the current bank slot's clip envelopes to every device's shared state. One writer
+    /// for every envelope edit, record pass and song load, so no path can update storage and miss
+    /// the atomics the audio callback and panel read.
+    pub fn publish_clip_envelopes(&self) {
+        for device in &self.devices {
+            let slot = device.bank.current();
+            let envelopes = device.clip_envelopes(slot);
+            if device.state.clip_envelopes().as_slice() != envelopes {
+                device.state.set_clip_envelopes(envelopes.to_vec());
+            }
+        }
+    }
+
+    /// Compile the current arrangement against the live rack and publish it to the song runtime.
+    pub fn compile_song(&self) {
+        let compiled = crate::arrangement::compile(self.arrangement(), self);
+        self.song_runtime().publish_compiled(compiled);
+    }
+
     /// The session's rack: every machine the file carries, at the tempo it was saved at. A document that has not been through
     /// `sanitize` — a default one, or a test's — describes its single machine in the flat fields, which is the one device
     /// `SavedDevice::from_mirror` builds.
@@ -1102,6 +1121,14 @@ impl Rack {
         });
         saved.number = self.next_number;
         self.next_number += 1;
+        for entry in &mut saved.clip_automation {
+            for envelope in &mut entry.envelopes {
+                envelope.target = envelope
+                    .target
+                    .with_device(saved.number)
+                    .unwrap_or(crate::automation::AutomationTarget::Unknown);
+            }
+        }
         let copy = Self::device_from_saved(&saved, &self.tempo_bpm, &self.song_runtime);
         // The kit's samples are not in the file's mapping — they need a sample rate, so the file keeps only the name — but the
         // source's decoded table is right here. `adopt_kit` is the load path's seam, and it seeds the copy's mute mask from the

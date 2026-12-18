@@ -230,3 +230,15 @@ stated; allocated owned ids are `max existing ClipId + 1`):
   Ruling recorded: the plan's "reset to `session_base`" sentence for Replace is satisfied by restoring
   `session_base` on loop-returning passes while non-loop Replace clears each touched bar/session at
   first write, matching the approved spec.
+
+- Final review mop-up (blockers): clip recording is gated on `targets.clip` (`clip_devices`,
+  snapshot/reset/publish) and a separate `clip_wrote` flag prevents song-only, auto-only and
+  pattern-switch-only Replace passes from publishing empty clip patterns and wiping the bank; song
+  pattern switches, loop Replace launch clearing, song-target replacement first-touch and
+  `owned_bar_with_envelopes` preservation are covered by new tests in `tests/song_record.rs`
+  (20 tests). `reset_after_document_load` (stop transport, record.reset, sync, clear finished, seek
+  start bar) and `clear_song_data` (clear envelopes + arrangement) are lib helpers used by every
+  New/demo/song/rack load and covered by tests. `tests/song_record.rs` now also proves a song-only
+  Replace, auto-only Replace, both-armed pattern-switch Replace, loop launch clearing, linked clip
+  envelope copy and load reset; `tests/song_playback.rs::owned_clips...` now uses an audible live
+  pattern so an empty bar's silence is actually proven.

@@ -41,6 +41,21 @@ pub(super) struct Key<'a> {
     pub target: Option<PerformanceTarget>,
 }
 
+/// As [`switch_key`], but a disabled key draws greyed out and cannot be pressed.
+pub(super) fn switch_key_enabled(
+    ui: &mut egui::Ui,
+    state: &PanelState,
+    key: Key<'_>,
+    p: &theme::Palette,
+    enabled: bool,
+) -> bool {
+    if !enabled {
+        transport::transport_button_disabled(ui, key.rect, key.label, p);
+        return false;
+    }
+    switch_key(ui, state, key, p)
+}
+
 /// A panel button with its hover help attached: draw it, explain it, and say whether it was clicked.
 ///
 /// One helper for every button, so the tip follows the control that was actually drawn — the CLEAR key reads `CLEAR?`

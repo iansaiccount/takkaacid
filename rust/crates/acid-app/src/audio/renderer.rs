@@ -509,6 +509,29 @@ impl AudioRenderer {
         self.device_number = Some(number);
     }
 
+    /// The song bar this renderer is currently on.
+    pub fn song_bar(&self) -> u32 {
+        self.song_bar
+    }
+
+    /// Start this renderer on `bar` of the song at a sample offset inside this block, for a device
+    /// joining a playing song rack at the reference device's bar line.
+    pub fn start_song_bar(&mut self, step: usize, silence: usize, bar: u32) {
+        let pattern = {
+            let compiled = self.song.compiled_guard();
+            self.song_pattern_for(&compiled, bar)
+        };
+        self.song_bar = bar;
+        self.pattern = Arc::clone(&pattern);
+        self.machine.set_pattern(pattern);
+        self.machine.start_later(step, silence);
+        self.song_pending_seek = None;
+        self.song_pending_start = None;
+        self.song_next = None;
+        self.song_finished = false;
+        self.transport = crate::device::Transport::Playing;
+    }
+
     /// Ask this renderer to move the song playhead to `tick` at its next block.
     pub fn song_seek(&mut self, tick: u64) {
         self.song_pending_seek = Some(tick);
@@ -516,7 +539,7 @@ impl AudioRenderer {
 
     /// The song tick this device last rendered to, while it is playing the song.
     pub fn song_tick(&self) -> Option<u64> {
-        if self.song.source() != PlaybackSource::Song
+        if !matches!(self.song.source(), PlaybackSource::Song)
             || self.transport != crate::device::Transport::Playing
         {
             return None;
@@ -529,7 +552,7 @@ impl AudioRenderer {
 
     /// Whether an unlooped song reached its end.
     pub fn song_finished(&self) -> bool {
-        self.song_finished && self.song.source() == PlaybackSource::Song
+        self.song_finished && matches!(self.song.source(), PlaybackSource::Song)
     }
 
     fn song_pattern_for(
@@ -698,7 +721,7 @@ impl AudioRenderer {
             }
         }
         self.push(&params);
-        if source == PlaybackSource::Song {
+        if matches!(source, PlaybackSource::Song) {
             if let Some(tick) = self.song_pending_seek.take() {
                 self.apply_song_seek(tick, params.transport);
             }
@@ -725,7 +748,7 @@ impl AudioRenderer {
 
         // A device that joined a running rack starts where it was told to. After the parameters, because those are what start
         // a machine whose transport has just begun.
-        if source == PlaybackSource::Pattern
+        if matches!(source, PlaybackSource::Pattern)
             && let Some((step, silence)) = self.pending_start.take()
         {
             if params.transport == crate::device::Transport::Stopped {
@@ -747,7 +770,7 @@ impl AudioRenderer {
         self.service_note();
 
         let position_before = self.machine.position();
-        if source == PlaybackSource::Pattern {
+        if matches!(source, PlaybackSource::Pattern) {
             let latest = self.state.pattern();
             if !Arc::ptr_eq(&latest, &self.pattern) {
                 self.pattern = latest;
@@ -781,7 +804,7 @@ impl AudioRenderer {
             }
             offset += take;
         }
-        if source == PlaybackSource::Song
+        if matches!(source, PlaybackSource::Song)
             && params.transport == crate::device::Transport::Playing
             && self.machine.bar_line().is_some()
             && position_before != 0

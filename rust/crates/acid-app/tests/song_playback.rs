@@ -133,6 +133,7 @@ fn a_recorded_linked_launch_is_audible_from_its_bar() {
 #[test]
 fn owned_clips_play_and_an_empty_bar_is_silent_then_sound_returns() {
     let mut rack = rack_with_silent_current_audible_slot();
+    rack.device_mut().state.set_pattern(Arc::new(audible()));
     let mut arrangement = Arrangement::default();
     arrangement.track_mut_or_insert(1).clips.push(OwnedClip {
         id: ClipId(7),
@@ -356,7 +357,7 @@ fn switching_back_to_pattern_source_plays_the_live_pattern_bit_identically() {
     let control = Rack::from_saved(&SavedState::default());
     control.set_tempo_bpm(BPM);
     let mut control_mixer = Mixer::new(RATE, BLOCK, control.bus(), false);
-    let _ = render(&control, &mut control_mixer, 1_024 + BLOCK);
+    render(&control, &mut control_mixer, 1_024 + BLOCK);
     control.set_transport(Transport::Playing);
     let expected = render(&control, &mut control_mixer, 4_096);
 
@@ -373,12 +374,11 @@ fn switching_back_to_pattern_source_plays_the_live_pattern_bit_identically() {
     runtime.set_source(PlaybackSource::Pattern);
     runtime.request_seek(0);
     runtime.set_finished(false);
-    let _ = render(&rack, &mut mixer, BLOCK);
+    render(&rack, &mut mixer, BLOCK);
     rack.set_transport(Transport::Playing);
     let actual = render(&rack, &mut mixer, 4_096);
     assert_eq!(
         actual, expected,
         "pattern source is unchanged and bit-identical"
     );
-    let _ = ClipRef::Bank(id(0, 0));
 }

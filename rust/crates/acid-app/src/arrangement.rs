@@ -504,6 +504,17 @@ impl Arrangement {
     /// Give `bar` a one-bar owned clip seeded with `seed`, returning its id. A bar that is already a
     /// unique one-bar owned clip keeps its id (and its existing pattern).
     pub fn owned_bar(&mut self, device: usize, bar: u32, seed: Pattern) -> ClipId {
+        self.owned_bar_with_envelopes(device, bar, seed, Vec::new())
+    }
+
+    /// As [`Self::owned_bar`], but a newly created owned clip copies `envelopes` from the clip it split.
+    pub fn owned_bar_with_envelopes(
+        &mut self,
+        device: usize,
+        bar: u32,
+        seed: Pattern,
+        envelopes: Vec<crate::automation::ClipEnvelope>,
+    ) -> ClipId {
         self.isolate_bar(device, bar);
         let existing_unique = self.track(device).and_then(|track| {
             let (_, p) = track
@@ -539,7 +550,7 @@ impl Arrangement {
         track.clips.push(OwnedClip {
             id,
             pattern: seed,
-            envelopes: Vec::new(),
+            envelopes,
         });
         if let Some(placement) = track
             .placements

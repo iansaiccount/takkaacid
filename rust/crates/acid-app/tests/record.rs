@@ -560,22 +560,24 @@ fn record_tick_follows_position_and_song_playhead() {
 #[test]
 fn a_manual_edit_after_a_record_pass_clears_record_undo() {
     let (mut rack, mut panel, mut controller) = armed_acid();
+    controller.check_manual(&rack, &mut panel);
     start(&mut rack, &mut panel, &mut controller);
     note_on(&rack, 48, 100, 1);
     note_off(&rack, 48, 3);
     controller.pump(&mut rack, &mut panel);
-    controller.request_record(&mut rack, &mut panel);
-    assert_eq!(controller.undo_depth(), 1);
-    let mut edit = acid_app::song_edit::SongEdit::new();
-    let request = acid_app::ui::timeline::Request::Place { device: 1, bar: 0 };
-    assert!(edit.apply_clip(&mut rack, &mut panel, &request));
+    controller.check_manual(&rack, &mut panel);
     assert_eq!(
         controller.undo_depth(),
         1,
-        "a timeline edit does not clear the record stack by itself"
+        "the controller's own pattern write is not a manual edit"
     );
-    controller.note_manual_edit(&mut panel);
+    controller.request_record(&mut rack, &mut panel);
+    // A panel step edit replaces the live pattern without going through the recorder.
+    let edited = Arc::new(Pattern::empty_in(Grid::Sixteenth));
+    rack.state().set_pattern(edited);
+    controller.check_manual(&rack, &mut panel);
     assert_eq!(controller.undo_depth(), 0);
+    assert!(!panel.record.undo_available);
     assert!(!controller.undo_last_record(&mut rack, &mut panel));
 }
 
@@ -600,4 +602,118 @@ fn clip_automation_latch_holds_without_a_release_point() {
         "latch holds the last value without a release point"
     );
     assert!((envs[0].points[0].value - 0.9).abs() < 1e-4);
+}
+
+#[test]
+fn poly_overflow_records_a_notice_once() {
+    let mut rack = rack();
+    let index = rack
+        .add(DeviceKind::PolySampler)
+        .expect("room for a poly device");
+    let number = rack.devices()[index].number;
+    let mut panel = PanelState::default();
+    panel.record.targets.song = true;
+    panel.record.arms_mut(number).note = true;
+    let mut full = Pattern::empty_in(Grid::Sixteenth);
+    for slot in full.notes.iter_mut() {
+        *slot = Some(acid_core::pattern::Note::new(Pitch::A, 0, 100, false, 0, 1));
+    }
+    let mut arrangement = acid_app::arrangement::Arrangement::default();
+    let id = acid_app::arrangement::ClipId(1);
+    arrangement
+        .track_mut_or_insert(number)
+        .clips
+        .push(acid_app::arrangement::OwnedClip {
+            id,
+            pattern: full,
+            envelopes: Vec::new(),
+        });
+    arrangement
+        .track_mut_or_insert(number)
+        .placements
+        .push(acid_app::arrangement::Placement {
+            start_bar: 0,
+            bars: 1,
+            clip: acid_app::arrangement::ClipRef::Owned(id),
+        });
+    *rack.arrangement_mut() = arrangement;
+    let mut sync = acid_app::song::SongSync::new();
+    sync.mark_dirty();
+    sync.sync(&rack);
+    rack.song_runtime()
+        .set_source(acid_app::song::PlaybackSource::Song);
+    let mut controller = Controller::new();
+    rack.song_runtime().publish_playhead(0);
+    controller.request_record(&mut rack, &mut panel);
+    controller.pump(&mut rack, &mut panel);
+    assert_eq!(panel.record.phase, Phase::Recording);
+    rack.song_runtime().publish_playhead(12);
+    handle(
+        MidiEvent::NoteOn {
+            channel: 0,
+            note: 60,
+            velocity: 100,
+        },
+        &rack.devices()[index].state,
+    );
+    controller.pump(&mut rack, &mut panel);
+    assert_eq!(
+        panel.notice.as_ref().map(|n| n.0.as_str()),
+        Some("NOTE TABLE FULL")
+    );
+    panel.notice = None;
+    rack.song_runtime().publish_playhead(24);
+    handle(
+        MidiEvent::NoteOn {
+            channel: 0,
+            note: 62,
+            velocity: 100,
+        },
+        &rack.devices()[index].state,
+    );
+    controller.pump(&mut rack, &mut panel);
+    assert!(
+        panel.notice.is_none(),
+        "the overflow notice is not repeated every event"
+    );
+}
+
+#[test]
+fn controller_song_automation_touch_release_and_manual_clear() {
+    let (mut rack, mut panel, mut controller) = armed_acid();
+    panel.record.targets.clip = false;
+    panel.record.targets.song = true;
+    panel.record.arms_mut(1).note = false;
+    panel.record.arms_mut(1).auto = true;
+    rack.song_runtime()
+        .set_source(acid_app::song::PlaybackSource::Song);
+    controller.check_manual(&rack, &mut panel);
+    rack.song_runtime().publish_playhead(0);
+    controller.request_record(&mut rack, &mut panel);
+    controller.pump(&mut rack, &mut panel);
+    assert_eq!(panel.record.phase, Phase::Recording);
+    shared_cutoff(&rack, 0.9);
+    rack.song_runtime().publish_playhead(12);
+    controller.pump(&mut rack, &mut panel);
+    rack.song_runtime().publish_playhead(24);
+    controller.pump(&mut rack, &mut panel);
+    controller.request_record(&mut rack, &mut panel);
+    let lane = rack
+        .arrangement()
+        .track(1)
+        .and_then(|t| t.automation.first())
+        .expect("automation lane recorded");
+    assert!(
+        lane.points.len() >= 2,
+        "touch release writes a return point"
+    );
+    assert_eq!(controller.undo_depth(), 1);
+    let edited = Arc::new(Pattern::empty_in(Grid::Sixteenth));
+    rack.state().set_pattern(edited);
+    controller.check_manual(&rack, &mut panel);
+    assert_eq!(controller.undo_depth(), 0);
+}
+
+fn shared_cutoff(rack: &Rack, value: f32) {
+    rack.devices()[0].state.cutoff.set(value);
 }

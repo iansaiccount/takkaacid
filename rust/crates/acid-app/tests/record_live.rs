@@ -1,6 +1,6 @@
 //! The record controls on the timeline face and the deck.
 
-use acid_app::device::{DeviceKind, Rack};
+use acid_app::device::Rack;
 use acid_app::persist::SavedState;
 use acid_app::record::{Phase, RecordMode};
 use acid_app::ui::layout;
@@ -137,6 +137,20 @@ fn clip_target_mode_undo_and_lane_arms_click_through_the_face() {
         undo,
         Modifiers::default(),
     );
+    assert_eq!(
+        panel.timeline_request.take(),
+        None,
+        "UNDO REC is disabled without a recorded pass"
+    );
+    panel.record.undo_available = true;
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        undo,
+        Modifiers::default(),
+    );
     assert_eq!(panel.timeline_request.take(), Some(Request::UndoRecord));
 
     let lane = timeline::lane_rect(a, scale, 0, panel.timeline_view.lanes.len().max(1));
@@ -172,8 +186,11 @@ fn the_deck_record_key_and_r_shortcut_request_record() {
     // Clicking the painted record key sets the transport request and no notice.
     let l = layout::layout(screen());
     let cells = acid_app::ui::panel::tape_cells(l.top);
-    // The record key is the sixth of seven deck keys.
-    let record = cells[5].center();
+    let record_index = acid_app::ui::tape::TapeKey::ALL
+        .iter()
+        .position(|key| *key == acid_app::ui::tape::TapeKey::Record)
+        .expect("RECORD is in the deck catalogue");
+    let record = cells[record_index].center();
     click_in(
         &ctx,
         screen(),
@@ -205,6 +222,20 @@ fn the_deck_record_key_and_r_shortcut_request_record() {
     assert_eq!(
         panel.transport_request.take(),
         Some(transport::Request::Record)
+    );
+    let handled = dispatch::handle(
+        KeyPress {
+            key: eframe::egui::Key::Backspace,
+            shift: false,
+            ctrl: true,
+        },
+        &mut panel,
+        &shared,
+        &mut bank,
+    );
+    assert_eq!(
+        handled,
+        dispatch::Handled::Shortcut(acid_app::ui::shortcuts::Shortcut::UndoRecord)
     );
 }
 
@@ -241,12 +272,67 @@ fn record_tips_exist_and_are_ascii() {
     assert!(!tips::Control::TapeRecord.tip().what.contains("Not wired"));
 }
 
+fn record_lamp_colour(
+    output: &eframe::egui::FullOutput,
+    rect: Rect,
+) -> Option<eframe::egui::Color32> {
+    fn walk(shape: &eframe::egui::Shape, rect: Rect, found: &mut Vec<eframe::egui::Color32>) {
+        match shape {
+            eframe::egui::Shape::Circle(circle)
+                if rect.contains(circle.center) && circle.radius > 0.0 =>
+            {
+                found.push(circle.fill);
+            }
+            eframe::egui::Shape::Vec(shapes) => {
+                for shape in shapes {
+                    walk(shape, rect, found);
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut found = Vec::new();
+    for clipped in &output.shapes {
+        walk(&clipped.shape, rect, &mut found);
+    }
+    found.last().copied()
+}
+
 #[test]
-fn the_deck_record_key_does_not_cancel_a_live_pass() {
-    // The face's lamp state is mirrored on `PanelState::record.phase`.
-    let mut panel = PanelState::default();
-    assert_eq!(panel.record.phase, Phase::Idle);
-    panel.record.phase = Phase::Recording;
-    assert_eq!(panel.record.phase, Phase::Recording);
-    let _ = (DeviceKind::Acid, rack());
+fn the_deck_record_lamp_lights_for_armed_and_recording_with_distinct_faces() {
+    let rack = rack();
+    let shared = rack.state_arc();
+    let ctx = Context::default();
+    let l = layout::layout(screen());
+    let cells = acid_app::ui::panel::tape_cells(l.top);
+    let index = acid_app::ui::tape::TapeKey::ALL
+        .iter()
+        .position(|key| *key == acid_app::ui::tape::TapeKey::Record)
+        .expect("RECORD is in the deck catalogue");
+    let record_rect = cells[index];
+    let mut colours = Vec::new();
+    for phase in [Phase::Idle, Phase::Armed, Phase::Recording] {
+        let mut panel = PanelState::default();
+        panel.record.phase = phase;
+        let output = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+        let colour = record_lamp_colour(&output, record_rect)
+            .unwrap_or_else(|| panic!("{phase:?}: record symbol was not painted"));
+        colours.push(colour);
+    }
+    assert_ne!(colours[0], colours[1], "armed differs from idle");
+    assert_ne!(colours[1], colours[2], "recording differs from armed");
+    assert_eq!(
+        colours[1],
+        acid_app::ui::theme::BLACK.led_accent,
+        "armed is a dim lamp"
+    );
+    assert_eq!(
+        colours[2],
+        acid_app::ui::theme::BLACK.led_on,
+        "recording is a solid lit lamp"
+    );
+    assert!(
+        tips::Control::UndoRecord.tip().shortcut.is_some(),
+        "UNDO REC advertises its Ctrl+Backspace shortcut"
+    );
 }

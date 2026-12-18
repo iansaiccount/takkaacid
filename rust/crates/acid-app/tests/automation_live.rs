@@ -3,12 +3,10 @@ use std::sync::Arc;
 use acid_app::automation::{AutomationLane, AutomationTarget, Curve};
 use acid_app::device::Rack;
 use acid_app::persist::SavedState;
-use acid_app::song::SongSync;
 use acid_app::song_edit::SongEdit;
 use acid_app::ui::PanelState;
 use acid_app::ui::layout;
 use acid_app::ui::timeline::{self, Request};
-use acid_core::bank::PatternBank;
 use eframe::egui::{Context, Modifiers, Pos2, Rect, vec2};
 
 mod common;
@@ -214,7 +212,4 @@ fn snap_mode_rack_auto_picker_and_point_editing_work_through_the_face() {
         value: 0.5,
         curve: Curve::Hold,
     });
-    let _ = PatternBank::id_of(0);
-    let _ = SongSync::new();
-    let _ = Pos2::ZERO;
 }

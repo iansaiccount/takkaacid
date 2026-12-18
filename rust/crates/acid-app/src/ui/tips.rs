@@ -276,7 +276,7 @@ catalogue! {
     TimelinePlace => Tip { title: "PLACE CLIP", what: "Places the selected device's current bank pattern as a one-bar clip at the selected bar on the timeline.", shortcut: None },
     TimelineEdit => Tip { title: "EDIT BAR", what: "Opens the selected bar in the machine's own editor; left and right move to another covered bar.", shortcut: Some("double-click") },
     TimelineSplit => Tip { title: "SPLIT CLIP", what: "Splits the selected clip at the selected bar into two placements sharing its pattern.", shortcut: None },
-    TimelineDuplicate => Tip { title: "DUPLICATE CLIP", what: "Copies the selected clip into the first free slot after it.", shortcut: None },
+    TimelineDuplicate => Tip { title: "DUPLICATE CLIP", what: "Copies the selected clip at its immediate end, or refuses when that bar is occupied.", shortcut: None },
     TimelineMakeUnique => Tip { title: "MAKE UNIQUE", what: "Gives the selected bar its own owned copy so editing it leaves linked or repeated bars alone.", shortcut: None },
     TimelineCapture => Tip { title: "CAPTURE PATTERN", what: "Writes the selected bar's pattern into the device's selected bank slot.", shortcut: None },
     TimelineUndoEdit => Tip { title: "UNDO EDIT", what: "Undoes the last timeline or bar edit.", shortcut: Some("Ctrl+Z") },
@@ -291,7 +291,7 @@ catalogue! {
     RecordClip => Tip { title: "CLIP RECORD TARGET", what: "Arms recording into each armed track's selected bank pattern, folded to its one bar.", shortcut: None },
     RecordSong => Tip { title: "SONG RECORD TARGET", what: "Arms recording onto the arrangement timeline: notes become owned clips over bars and pattern switches become linked clips. Requires SONG playback source.", shortcut: None },
     RecordMode => Tip { title: "RECORD MODE", what: "Cycles OVERDUB and REPLACE for the next record pass. Replace clears the target on the pass's first event; a pass that writes nothing changes nothing.", shortcut: None },
-    UndoRecord => Tip { title: "UNDO REC", what: "Drops the last recorded pass, notes and automation together; during a pass it cancels the pass. A manual edit clears this stack.", shortcut: None },
+    UndoRecord => Tip { title: "UNDO REC", what: "Drops the last recorded pass, notes and automation together; during a pass it cancels the pass. A manual edit clears this stack.", shortcut: Some("Ctrl+Backspace") },
     RecordNoteArm => Tip { title: "RECORD NOTE ARM", what: "Arms this track to record notes into the clip or song target.", shortcut: None },
     RecordAutoArm => Tip { title: "RECORD AUTO ARM", what: "Arms this track to record automation alongside notes.", shortcut: None },
 }

@@ -1,12 +1,14 @@
 //! Song recording: notes become owned arrangement clips, pattern switches become linked launches,
 //! both targets can record one pass, and loop record passes walk back through undo.
 
+use std::sync::Arc;
+
 use acid_app::arrangement::{Arrangement, ClipRef, Placement};
 use acid_app::device::Rack;
 use acid_app::midi::message::{MidiEvent, handle};
 use acid_app::persist::SavedState;
 use acid_app::record::{Controller, Phase, RecordMode};
-use acid_app::song::{PlaybackSource, SongSync};
+use acid_app::song::{PlaybackSource, SongSync, clear_song_data, reset_after_document_load};
 use acid_app::ui::PanelState;
 use acid_core::pattern::{Grid, Pattern, PatternId, Step};
 use acid_core::pitch::Pitch;
@@ -333,11 +335,6 @@ fn song_record_requires_note_arm_and_song_source() {
     controller.request_record(&mut rack, &mut panel);
     assert_eq!(panel.record.phase, Phase::Idle);
     assert!(panel.notice.as_ref().unwrap().0 == "ARM A TRACK");
-    let _ = Placement {
-        start_bar: 0,
-        bars: 1,
-        clip: ClipRef::Bank(id(0, 0)),
-    };
 }
 
 #[test]
@@ -454,4 +451,203 @@ fn loop_replace_resets_clip_envelopes_from_session_base_and_undo_walks_back() {
     );
     assert!(controller.undo_last_record(&mut rack, &mut panel));
     assert!(rack.device().clip_envelopes(0).is_empty());
+}
+
+#[test]
+fn song_only_replace_leaves_the_bank_pattern_untouched() {
+    let (mut rack, mut panel, mut controller) = armed_song();
+    panel.record.mode = RecordMode::Replace;
+    let mut initial = Pattern::empty_in(Grid::Sixteenth);
+    initial.steps[0] = Step::note(Pitch::D, 0);
+    rack.devices()[0].state.set_pattern(Arc::new(initial));
+    let before = *rack.devices()[0].state.pattern();
+    start(&mut rack, &mut panel, &mut controller);
+    note_on(&rack, 12, 48, 100);
+    controller.pump(&mut rack, &mut panel);
+    assert_eq!(
+        *rack.devices()[0].state.pattern(),
+        before,
+        "song-only Replace never clears the clip pattern"
+    );
+    let bar0 = *rack.arrangement().placement_at(1, 0).unwrap().1;
+    let ClipRef::Owned(clip) = bar0.clip else {
+        panic!("song copy is an owned clip");
+    };
+    assert!(rack.arrangement().owned_pattern(1, clip).unwrap().steps[2].on);
+    controller.request_record(&mut rack, &mut panel);
+    assert_eq!(*rack.devices()[0].state.pattern(), before);
+}
+
+#[test]
+fn auto_only_song_replace_leaves_the_bank_pattern_untouched() {
+    let (mut rack, mut panel, mut controller) = armed_song();
+    panel.record.mode = RecordMode::Replace;
+    panel.record.arms_mut(1).note = false;
+    panel.record.arms_mut(1).auto = true;
+    let mut initial = Pattern::empty_in(Grid::Sixteenth);
+    initial.steps[0] = Step::note(Pitch::D, 0);
+    rack.devices()[0].state.set_pattern(Arc::new(initial));
+    let before = *rack.devices()[0].state.pattern();
+    start(&mut rack, &mut panel, &mut controller);
+    tick(&rack, 12);
+    rack.devices()[0].state.cutoff.set(0.8);
+    controller.pump(&mut rack, &mut panel);
+    assert_eq!(
+        *rack.devices()[0].state.pattern(),
+        before,
+        "auto-only Replace never clears the clip pattern"
+    );
+    let lanes = rack
+        .arrangement()
+        .track(1)
+        .map(|t| t.automation.len())
+        .unwrap_or(0);
+    assert!(lanes > 0, "the automation recorded");
+    controller.request_record(&mut rack, &mut panel);
+    assert_eq!(*rack.devices()[0].state.pattern(), before);
+}
+
+#[test]
+fn both_targets_replace_with_only_a_pattern_switch_keeps_the_clip_pattern() {
+    let (mut rack, mut panel, mut controller) = armed_song();
+    panel.record.targets.clip = true;
+    panel.record.mode = RecordMode::Replace;
+    let mut initial = Pattern::empty_in(Grid::Sixteenth);
+    initial.steps[0] = Step::note(Pitch::D, 0);
+    rack.devices()[0].state.set_pattern(Arc::new(initial));
+    let before = *rack.devices()[0].state.pattern();
+    start(&mut rack, &mut panel, &mut controller);
+    rack.device_mut().bank.select(2);
+    tick(&rack, 12);
+    controller.pump(&mut rack, &mut panel);
+    assert_eq!(
+        *rack.devices()[0].state.pattern(),
+        before,
+        "a song-only pattern switch does not reset clip notes"
+    );
+    controller.request_record(&mut rack, &mut panel);
+    assert_eq!(*rack.devices()[0].state.pattern(), before);
+}
+
+#[test]
+fn loop_replace_does_not_carry_a_pass_one_pattern_launch_into_pass_two() {
+    let (mut rack, mut panel, mut controller) = armed_song();
+    panel.record.mode = RecordMode::Replace;
+    let arrangement = Arrangement {
+        loop_in: 0,
+        loop_out: 1,
+        loop_on: true,
+        ..Arrangement::default()
+    };
+    *rack.arrangement_mut() = arrangement;
+    let mut sync = SongSync::new();
+    sync.mark_dirty();
+    sync.sync(&rack);
+    start(&mut rack, &mut panel, &mut controller);
+    // Pass 1 switches pattern mid-bar, recording a launch at bar 1.
+    rack.device_mut().bank.select(2);
+    tick(&rack, 12);
+    controller.pump(&mut rack, &mut panel);
+    assert!(rack.arrangement().placement_at(1, 1).is_some());
+    // Wrap starts pass 2 with no new pattern switch.
+    tick(&rack, 0);
+    controller.pump(&mut rack, &mut panel);
+    tick(&rack, 12);
+    controller.pump(&mut rack, &mut panel);
+    let placements = rack
+        .arrangement()
+        .track(1)
+        .map(|t| t.placements.clone())
+        .unwrap_or_default();
+    assert!(
+        placements.iter().all(|p| p.start_bar <= 1),
+        "the pass-1 launch is not re-recorded into a later bar: {placements:?}"
+    );
+}
+
+#[test]
+fn reset_after_document_load_stops_and_clears_record_state() {
+    let (mut rack, mut panel, mut controller) = armed_song();
+    panel.record.mode = RecordMode::Replace;
+    start(&mut rack, &mut panel, &mut controller);
+    note_on(&rack, 12, 48, 100);
+    controller.pump(&mut rack, &mut panel);
+    controller.request_record(&mut rack, &mut panel);
+    note_on(&rack, 24, 50, 100);
+    controller.pump(&mut rack, &mut panel);
+    controller.request_record(&mut rack, &mut panel);
+    assert!(controller.undo_depth() > 0);
+    rack.song_runtime().set_finished(true);
+    let start_bar = if rack.arrangement().loop_on {
+        rack.arrangement().loop_in
+    } else {
+        0
+    };
+    let mut sync = SongSync::new();
+    reset_after_document_load(&mut rack, &mut panel, &mut controller, &mut sync);
+    assert_eq!(rack.transport(), acid_app::device::Transport::Stopped);
+    assert!(!rack.song_runtime().finished());
+    assert_eq!(panel.record.phase, Phase::Idle);
+    assert_eq!(controller.undo_depth(), 0);
+    assert_eq!(
+        rack.song_runtime().playhead_tick(),
+        u64::from(start_bar) * u64::from(acid_app::arrangement::TICKS_PER_BAR)
+    );
+}
+
+#[test]
+fn clear_song_data_removes_clip_envelopes_and_the_arrangement() {
+    let mut rack = rack();
+    let mut env =
+        acid_app::automation::ClipEnvelope::new(acid_app::automation::AutomationTarget::Knob {
+            device: 1,
+            knob: acid_app::knobs::Knob::Cutoff,
+        });
+    env.points.push(acid_app::automation::AutomationPoint {
+        tick: 0,
+        value: 0.7,
+        curve: acid_app::automation::Curve::Hold,
+    });
+    rack.device_mut().set_clip_envelopes(0, vec![env]);
+    rack.publish_clip_envelopes();
+    rack.arrangement_mut().place_bank(1, 0, id(0, 0));
+    clear_song_data(&mut rack);
+    assert!(rack.arrangement().tracks.is_empty());
+    assert!(rack.device().clip_automation.is_empty());
+    assert!(rack.device().state.clip_envelopes().is_empty());
+}
+
+#[test]
+fn song_record_over_a_linked_clip_copies_its_clip_envelopes() {
+    let (mut rack, mut panel, mut controller) = armed_song();
+    let mut env =
+        acid_app::automation::ClipEnvelope::new(acid_app::automation::AutomationTarget::Volume {
+            device: 1,
+        });
+    env.points.push(acid_app::automation::AutomationPoint {
+        tick: 0,
+        value: 0.4,
+        curve: acid_app::automation::Curve::Hold,
+    });
+    rack.device_mut().set_clip_envelopes(0, vec![env]);
+    let mut arrangement = Arrangement::default();
+    arrangement.place_bank(1, 0, id(0, 0));
+    *rack.arrangement_mut() = arrangement;
+    let mut sync = SongSync::new();
+    sync.mark_dirty();
+    sync.sync(&rack);
+    start(&mut rack, &mut panel, &mut controller);
+    note_on(&rack, 12, 48, 100);
+    controller.pump(&mut rack, &mut panel);
+    let placement = *rack.arrangement().placement_at(1, 0).unwrap().1;
+    let ClipRef::Owned(clip) = placement.clip else {
+        panic!("the recorded bar becomes an owned clip");
+    };
+    let owned = rack
+        .arrangement()
+        .track(1)
+        .and_then(|t| t.clips.iter().find(|c| c.id == clip))
+        .expect("owned clip");
+    assert_eq!(owned.envelopes.len(), 1);
+    assert_eq!(owned.envelopes[0].points[0].value, 0.4);
 }

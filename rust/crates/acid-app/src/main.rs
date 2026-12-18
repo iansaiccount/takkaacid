@@ -221,6 +221,7 @@ fn apply_performance_requests(
         panel.roll = opening;
         if opening {
             panel.mixer = false;
+            panel.timeline = false;
         }
         panel.end_roll_session();
     }
@@ -229,6 +230,7 @@ fn apply_performance_requests(
         panel.mixer = opening;
         if opening {
             panel.roll = false;
+            panel.timeline = false;
             panel.end_roll_session();
         }
     }
@@ -500,6 +502,7 @@ impl eframe::App for TakkaApp {
         }
         self.drain_timeline();
         self.record.pump(&mut self.rack, &mut self.panel);
+        self.record.check_manual(&self.rack, &mut self.panel);
         self.drain_save();
         self.drain_songs_card();
         self.drain_settings();
@@ -539,6 +542,18 @@ impl eframe::App for TakkaApp {
 /// The frame's drains, one method per question: `logic` is the order they run in, and these are the answers.
 impl TakkaApp {
     /// Ask the audio rig what it has to say, before anything reads it: the status fan-out below is the rig's answer, not the state's.
+    /// Common reset after replacing the session's devices from a document or demo: stop the
+    /// transport, clear record undo/pass state, settle the song runtime on the new arrangement and
+    /// start its playhead at the arranged start bar.
+    fn after_document_load(&mut self) {
+        acid_app::song::reset_after_document_load(
+            &mut self.rack,
+            &mut self.panel,
+            &mut self.record,
+            &mut self.song_sync,
+        );
+    }
+
     /// Bring the compiled song snapshot up to date and handle the end of an unlooped song.
     fn drain_song(&mut self) {
         let runtime = self.rack.song_runtime_arc();
@@ -567,6 +582,7 @@ impl TakkaApp {
                 panel_ui::transport::Request::Play => {
                     self.rack
                         .set_transport(acid_app::device::Transport::Playing);
+                    self.rack.song_runtime().set_finished(false);
                 }
                 panel_ui::transport::Request::Pause => {
                     // A pause with nothing to pause says so: the rack refuses it (the engine keeps its step through a stop),
@@ -767,12 +783,37 @@ impl TakkaApp {
                 }
             }
             panel_ui::timeline::Request::OpenBar { device, bar } => {
+                let current = self
+                    .panel
+                    .bar_edit
+                    .map(|edit| edit.device)
+                    .unwrap_or_else(|| self.rack.device().number);
+                if current != device {
+                    self.song_edit.cancel(&mut self.rack, &mut self.panel);
+                    self.cancel_patch_draft();
+                    self.pending_patterns.clear();
+                    panel_ui::pattern_swap::switched(
+                        &mut self.panel,
+                        self.rack.state(),
+                        self.rack.bank(),
+                    );
+                    self.panel.songs.bank_file = None;
+                }
                 let _ = self
                     .song_edit
                     .open_bar(&mut self.rack, &mut self.panel, device, bar);
             }
             panel_ui::timeline::Request::CloseBar => {
+                let bar_device = self.panel.bar_edit.map(|edit| edit.device);
+                let before = self.rack.device().number;
                 self.song_edit.close(&mut self.rack, &mut self.panel);
+                if bar_device.is_some_and(|device| device != self.rack.device().number)
+                    || before != self.rack.device().number
+                {
+                    self.cancel_patch_draft();
+                    self.pending_patterns.clear();
+                    self.panel.songs.bank_file = None;
+                }
             }
             panel_ui::timeline::Request::NavigateBar(delta) => {
                 let _ = self
@@ -1009,6 +1050,7 @@ impl TakkaApp {
                     let device = self.rack.device_mut();
                     persist::apply_saved(&saved, &device.state, &mut device.bank);
                     self.rack.set_tempo_bpm(saved.bpm);
+                    acid_app::song::clear_song_data(&mut self.rack);
                     panel_ui::pattern_swap::adopt(
                         &mut self.panel,
                         self.rack.state(),
@@ -1016,6 +1058,7 @@ impl TakkaApp {
                     );
                     // A held swap belongs to the song that was playing, not to this one.
                     self.pending_patterns.clear();
+                    self.after_document_load();
                     self.panel.songs.name = None;
                     self.panel.dirty = true;
                     if let Some(card) = self.panel.songs.card.as_mut() {
@@ -1122,15 +1165,22 @@ impl TakkaApp {
                                 self.song_edit.cancel(&mut self.rack, &mut self.panel);
                                 self.cancel_patch_draft();
                                 self.save();
-                                let device = self.rack.device_mut();
-                                persist::apply_saved(&demo.state, &device.state, &mut device.bank);
-                                if device.state.kind.has_roll() {
-                                    convert_demo_bank(&mut device.bank, device.state.kind);
-                                    device
-                                        .state
-                                        .set_pattern(Arc::new(*device.bank.current_pattern()));
-                                    device.state.set_pattern_index(device.bank.current());
+                                {
+                                    let device = self.rack.device_mut();
+                                    persist::apply_saved(
+                                        &demo.state,
+                                        &device.state,
+                                        &mut device.bank,
+                                    );
+                                    if device.state.kind.has_roll() {
+                                        convert_demo_bank(&mut device.bank, device.state.kind);
+                                        device
+                                            .state
+                                            .set_pattern(Arc::new(*device.bank.current_pattern()));
+                                        device.state.set_pattern_index(device.bank.current());
+                                    }
                                 }
+                                acid_app::song::clear_song_data(&mut self.rack);
                                 self.rack.set_tempo_bpm(demo.state.bpm);
                                 panel_ui::pattern_swap::adopt(
                                     &mut self.panel,
@@ -1138,6 +1188,7 @@ impl TakkaApp {
                                     self.rack.bank(),
                                 );
                                 self.pending_patterns.clear();
+                                self.after_document_load();
                                 // A demo is not a file: it arrives as a new song under a name, and nothing of it is on
                                 // disk until the player renames and saves it.
                                 self.panel.songs.name = Some(demo::NEW_SONG.to_string());
@@ -1164,12 +1215,14 @@ impl TakkaApp {
                             self.cancel_patch_draft();
                             self.save();
                             if let Some(name) = demo::load_drum_bank(&mut self.rack, index) {
+                                acid_app::song::clear_song_data(&mut self.rack);
                                 panel_ui::pattern_swap::adopt(
                                     &mut self.panel,
                                     self.rack.state(),
                                     self.rack.bank(),
                                 );
                                 self.pending_patterns.clear();
+                                self.after_document_load();
                                 self.panel.songs.card = None;
                                 self.panel.dirty = true;
                                 // The demo replaced this machine's whole bank, so the session is no longer on any bank file: a
@@ -1532,7 +1585,9 @@ impl TakkaApp {
             .collect();
         self.panel.global = self.rack.global_arc();
         self.panel.performance = self.rack.performance_arc();
-        panel_ui::timeline::mirror(&self.rack, &mut self.panel.timeline_view);
+        if self.panel.timeline || self.panel.bar_edit.is_some() {
+            panel_ui::timeline::mirror(&self.rack, &mut self.panel.timeline_view);
+        }
         self.panel.performance.publish_note_focus();
         self.rack
             .performance()
@@ -2284,12 +2339,26 @@ impl TakkaApp {
             }
             // The last device cannot go, and the panel cannot see the rack, so the refusal is said here.
             device::Request::ConfirmRemove(index) => {
+                let removed_info = self.rack.devices().get(index).map(|device| {
+                    (
+                        device.name.clone(),
+                        self.rack.arrangement().track(device.number).is_some(),
+                    )
+                });
+                self.song_edit.cancel(&mut self.rack, &mut self.panel);
                 self.cancel_patch_draft();
                 match self.rack.remove(index) {
                     Ok(()) => {
                         // The session file holds every device, so losing any of them changes what a save would write: the
                         // survivors keep their numbers and their names, and the one that went is the whole difference.
                         self.panel.dirty = true;
+                        self.song_sync.mark_dirty();
+                        self.record.reset(&mut self.panel);
+                        if let Some((name, had_lane)) = removed_info
+                            && had_lane
+                        {
+                            self.notice(format!("removed {name} and its song lane"));
+                        }
                         // The card was about a device that is gone — and so is its mirror, which has to go with it or the next
                         // frame paints a name, a route and a removal for an index that is not there.
                         self.panel.close_device_card();
@@ -2414,6 +2483,7 @@ impl TakkaApp {
         self.panel.close_device_card();
         panel_ui::pattern_swap::adopt(&mut self.panel, self.rack.state(), self.rack.bank());
         self.pending_patterns.clear();
+        self.after_document_load();
         self.panel.dirty = false;
         self.panel.songs.name = Some(name.to_string());
         self.panel.songs.file = Some(name.to_string());
@@ -2524,6 +2594,7 @@ impl TakkaApp {
         let recalled = rack_recall::recall(&mut self.rack, &mut self.panel, &document, open_ports);
         // A held controller request belongs to the machines that were playing, and they are gone.
         self.pending_patterns.clear();
+        self.after_document_load();
         self.panel.songs.rack_file = Some(name.to_string());
         // Every drum machine's kit is a folder of WAVs, decoded at the rate the running device plays at; which machines want
         // one is `rack_recall`'s answer, and the decoding is this side's because it needs the device.
@@ -2615,7 +2686,7 @@ impl TakkaApp {
         // the patterns that are gone.
         panel_ui::pattern_swap::adopt(&mut self.panel, self.rack.state(), self.rack.bank());
         self.pending_patterns.clear();
-        self.song_sync.mark_dirty();
+        self.after_document_load();
         self.panel.dirty = true;
         self.panel.songs.bank_file = Some(name.to_string());
         if let Some(card) = self.panel.songs.card.as_mut() {

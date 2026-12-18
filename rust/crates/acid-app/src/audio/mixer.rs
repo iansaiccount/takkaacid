@@ -24,6 +24,7 @@ use arc_swap::ArcSwap;
 use super::renderer::AudioRenderer;
 use crate::device::{BusState, GlobalMix, MAX_DEVICES, Transport};
 use crate::effects::{EffectKind, Routing};
+use crate::song::PlaybackSource;
 use crate::state::{EffectSlot, SharedState, a_live_source};
 /// The time a delay's `TIME` knob means, in seconds: a detent of the divisions the line can hold when it is synced, a free
 /// time when `FREE` is on. One function for a strip's delay and the rack's, so the two faces cannot disagree about what a
@@ -451,6 +452,7 @@ fn resolve_slot(slot: &EffectSlot, ov: crate::automation::SlotOverrides) -> Reso
 fn resolve_strip(
     state: &SharedState,
     song: Option<&crate::arrangement::CompiledSong>,
+    source: PlaybackSource,
     number: usize,
     tick: Option<u32>,
 ) -> ResolvedStrip {
@@ -465,7 +467,7 @@ fn resolve_strip(
             };
             crate::automation::strip_overrides(Some(song), &clip, number, tick)
         }
-        (None, _) if state.is_playing() => {
+        (None, _) if matches!(source, PlaybackSource::Pattern) && state.is_playing() => {
             let envelopes = state.clip_envelopes.load();
             let clip_tick = crate::arrangement::tick_of_step(
                 state.position.load(Ordering::Relaxed),
@@ -1153,7 +1155,9 @@ impl Mixer {
                     .numbers
                     .first()
                     .copied()
-                    .map(|number| resolve_strip(&reference.state, song_opt, number, auto_tick))
+                    .map(|number| {
+                        resolve_strip(&reference.state, song_opt, source, number, auto_tick)
+                    })
                     .unwrap_or_default();
                 let peak = render_slot(
                     reference,
@@ -1170,11 +1174,16 @@ impl Mixer {
                     *held = held.max(peak);
                 }
                 let bar = reference.renderer.bar_line();
+                let reference_song_bar = reference.renderer.song_bar();
                 for (index, slot) in rest.iter_mut().enumerate() {
                     if slot.waiting {
                         match bar {
                             Some(at) => {
-                                slot.renderer.start_later(0, at);
+                                if matches!(source, PlaybackSource::Song) {
+                                    slot.renderer.start_song_bar(0, at, reference_song_bar);
+                                } else {
+                                    slot.renderer.start_later(0, at);
+                                }
                                 slot.waiting = false;
                             }
                             // No bar line in this block: it keeps waiting, and keeps making no sound.
@@ -1185,7 +1194,9 @@ impl Mixer {
                         .numbers
                         .get(index + 1)
                         .copied()
-                        .map(|number| resolve_strip(&slot.state, song_opt, number, auto_tick))
+                        .map(|number| {
+                            resolve_strip(&slot.state, song_opt, source, number, auto_tick)
+                        })
                         .unwrap_or_default();
                     let peak = render_slot(
                         slot,

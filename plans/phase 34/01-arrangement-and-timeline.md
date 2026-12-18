@@ -297,3 +297,12 @@
   `persist.rs`, and recorded the remaining finding: the device-removal "and its song lane" notice
   (`Rack::remove` currently does not report whether a lane was dropped) is still open. Screenshots
   (`switches.png`/timeline) remain deferred to the docs pass and the stale image row is still open.
+
+- Final review mop-up (fresh subagent, `.superpowers/review-34-final.md`):
+  device removal now cancels an open bar edit, resets record state, marks SongSync dirty, and prints
+  `removed <name> and its song lane` when the lane existed (`main::ConfirmRemove`); timeline lane rows
+  are click-selectable and ruler clicks no longer reset the selected device; all header cells share a
+  derived offset chain with an all-keys non-overlap test at 0.65/1/1.6; clip blocks label owned clips
+  `OWNED` with a distinct fill; `DUP` docs/tip now state immediate-end/refuse; guide 15-keyboard was
+  repaired and `check.sh` gained negative guards for the old record/switch claims plus `Ctrl+Backspace`.
+  Screenshots remain deferred to the docs pass (no page references a missing image).

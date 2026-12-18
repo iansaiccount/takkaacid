@@ -81,11 +81,37 @@ fn target_serde_round_trips_every_variant_and_unknowns_drop() {
         let back: AutomationTarget = serde_json::from_value(json).unwrap();
         assert_eq!(back, target);
         assert!(!target.param_label().is_empty());
-        assert!(
-            target.value_kind() == ValueKind::Switch
-                || target.value_kind() == ValueKind::Continuous
+        assert!(matches!(
+            target.value_kind(),
+            ValueKind::Switch | ValueKind::Continuous
+        ));
+    }
+    for target in AutomationTarget::catalogue(Some(1)) {
+        assert_ne!(
+            target,
+            AutomationTarget::Knob {
+                device: 1,
+                knob: acid_app::knobs::Knob::Waveform,
+            },
+            "Waveform is categorical and not automatable"
         );
     }
+    assert!(
+        automation::read_base(
+            AutomationTarget::Knob {
+                device: 1,
+                knob: acid_app::knobs::Knob::Waveform,
+            },
+            &Rack::from_saved(&SavedState::default()),
+        )
+        .is_none()
+    );
+    let mut waveform_lane = vec![AutomationLane::new(AutomationTarget::Knob {
+        device: 1,
+        knob: acid_app::knobs::Knob::Waveform,
+    })];
+    automation::sanitize_lanes(&mut waveform_lane, Some(1), &[1]);
+    assert!(waveform_lane.is_empty());
     let unknown: AutomationTarget =
         serde_json::from_value(serde_json::json!({"control":"nope"})).unwrap();
     assert_eq!(unknown, AutomationTarget::Unknown);
@@ -158,7 +184,40 @@ fn read_base_and_overrides_route_every_target() {
     let dev = automation::device_overrides(Some(&song), &clip, 1, 0);
     let strip = automation::strip_overrides(Some(&song), &clip, 1, 0);
     let rack_ov = automation::rack_overrides(Some(&song), 0);
-    let _ = (dev, strip, rack_ov);
+    assert_eq!(dev.swing, Some(1.0));
+    for knob in acid_app::knobs::Knob::ALL
+        .iter()
+        .filter(|knob| matches!(knob.kind(), acid_app::knobs::Kind::Dial))
+    {
+        assert_eq!(dev.knob(*knob), Some(1.0), "{knob:?}");
+    }
+    assert_eq!(strip.volume, Some(1.0));
+    assert_eq!(strip.pan, Some(1.0));
+    assert_eq!(strip.mute, Some(1.0));
+    assert_eq!(strip.sends_pre, Some(1.0));
+    assert_eq!(strip.sends, [Some(1.0), Some(1.0)]);
+    assert_eq!(strip.global_sends, [Some(1.0), Some(1.0)]);
+    assert_eq!(strip.eq_on, Some(1.0));
+    assert_eq!(strip.eq, [Some(1.0); automation::EqBand::ALL.len()]);
+    for slot in &strip.slots {
+        assert_eq!(slot.on, Some(1.0));
+        assert_eq!(slot.knobs, [Some(1.0); acid_app::state::FX_KNOBS]);
+        assert_eq!(slot.switches, [Some(1.0); acid_app::state::FX_SWITCHES]);
+    }
+    assert_eq!(rack_ov.master, Some(1.0));
+    assert_eq!(rack_ov.eq_on, Some(1.0));
+    assert_eq!(rack_ov.eq, [Some(1.0); automation::EqBand::ALL.len()]);
+    for slot in &rack_ov.slots {
+        assert_eq!(slot.on, Some(1.0));
+        assert_eq!(slot.knobs, [Some(1.0); acid_app::state::FX_KNOBS]);
+        assert_eq!(slot.switches, [Some(1.0); acid_app::state::FX_SWITCHES]);
+    }
+    let none_dev = automation::device_overrides(None, &clip, 1, 0);
+    assert_eq!(none_dev, automation::DeviceOverrides::default());
+    let none_strip = automation::strip_overrides(None, &clip, 1, 0);
+    assert_eq!(none_strip, automation::StripOverrides::default());
+    let none_rack = automation::rack_overrides(None, 0);
+    assert_eq!(none_rack, automation::RackOverrides::default());
     assert_eq!(
         automation::playback_tick(PlaybackSource::Song, true, 5),
         Some(5)
@@ -221,6 +280,36 @@ fn recorder_touch_latch_snap_and_replace_basics() {
     rack.global_arc().master.set(0.25);
     assert!(recorder.sample(&rack, &mut arrangement, &controls, 6, &[1]));
     assert!(!arrangement.rack_automation.is_empty());
+
+    // Replace clears the lane on its first touch in the pass, then keeps later touches.
+    controls.auto_mode = AutoMode::Touch;
+    controls.mode = acid_app::record::RecordMode::Replace;
+    controls.arms_mut(1).auto = true;
+    controls.rack_auto = false;
+    let mut old_lane = AutomationLane::new(AutomationTarget::Knob {
+        device: 1,
+        knob: acid_app::knobs::Knob::Cutoff,
+    });
+    old_lane.points.push(point(0, 0.1, Curve::Linear));
+    old_lane.points.push(point(60, 0.2, Curve::Linear));
+    arrangement.track_mut_or_insert(1).automation = vec![old_lane];
+    let mut recorder = Recorder::default();
+    recorder.begin(&rack);
+    rack.state().cutoff.set(0.7);
+    assert!(recorder.sample(&rack, &mut arrangement, &controls, 12, &[1]));
+    let lane = &arrangement.track(1).unwrap().automation[0];
+    assert_eq!(
+        lane.points.iter().map(|p| p.tick).collect::<Vec<_>>(),
+        vec![12],
+        "first touch in Replace drops the old points"
+    );
+    rack.state().cutoff.set(0.8);
+    assert!(recorder.sample(&rack, &mut arrangement, &controls, 18, &[1]));
+    let lane = &arrangement.track(1).unwrap().automation[0];
+    assert!(
+        lane.points.iter().all(|p| p.tick == 12 || p.tick == 18),
+        "later touches keep the pass's new points"
+    );
 }
 
 #[test]
@@ -269,6 +358,44 @@ fn audio_overrides_change_renderer_and_mixer_only_while_song_plays() {
     let with_lane = make(true);
     let without = make(false);
     assert_ne!(with_lane, without, "cutoff lane changes the rendered block");
+    // Paused/Pattern source ignores song lanes.
+    let make_stopped = |source: PlaybackSource, playing: bool| {
+        let mut r = Rack::from_saved(&SavedState::default());
+        r.set_tempo_bpm(300.0);
+        r.device_mut().state.set_pattern(Arc::new(pattern));
+        let mut a = arrangement.clone();
+        let mut lane = AutomationLane::new(AutomationTarget::Knob {
+            device: 1,
+            knob: acid_app::knobs::Knob::Cutoff,
+        });
+        automation::set_point(&mut lane.points, 0, 0.05, Curve::Hold);
+        a.track_mut(1).unwrap().automation.push(lane);
+        *r.arrangement_mut() = a;
+        let mut s = SongSync::new();
+        s.mark_dirty();
+        s.sync(&r);
+        r.song_runtime().set_source(source);
+        r.song_runtime().publish_playhead(0);
+        if playing {
+            r.set_transport(Transport::Playing);
+        }
+        let state = r.state_arc();
+        let mut renderer = AudioRenderer::new(48_000.0, 1, state, 2_048);
+        renderer.set_device_number(1);
+        let mut buf = vec![0.0f32; 4_096];
+        renderer.render_mono(&mut buf);
+        buf
+    };
+    assert_eq!(
+        make_stopped(PlaybackSource::Song, false),
+        make_stopped(PlaybackSource::Pattern, false),
+        "a stopped transport ignores lanes"
+    );
+    assert_ne!(
+        make_stopped(PlaybackSource::Song, true),
+        make_stopped(PlaybackSource::Pattern, true),
+        "pattern source ignores the song lane"
+    );
 
     // Mixer volume lane changes gain while the manual atomic stays put.
     let mut rack = Rack::from_saved(&SavedState::default());
@@ -303,5 +430,4 @@ fn audio_overrides_change_renderer_and_mixer_only_while_song_plays() {
     );
     let peak = left.iter().fold(0.0f32, |m, s| m.max(s.abs()));
     assert!(peak > 0.0);
-    let _ = rack;
 }

@@ -6,7 +6,7 @@ use acid_core::bank::PatternBank;
 use acid_core::pattern::Pattern;
 
 use crate::arrangement::{Arrangement, ClipId, ClipRef};
-use crate::device::{DeviceKind, Rack};
+use crate::device::Rack;
 use crate::record::BankSnapshot;
 use crate::ui::{PanelEdit, PanelState, shortcuts, timeline};
 
@@ -35,8 +35,6 @@ pub struct BarEdit {
     pub source: EditSource,
     previous_device: usize,
     previous_bank_slot: usize,
-    previous_roll: bool,
-    previous_timeline: bool,
     last_pattern: Arc<Pattern>,
 }
 
@@ -154,16 +152,33 @@ impl SongEdit {
     }
 
     fn publish(rack: &mut Rack, panel: &mut PanelState) {
-        for index in 0..rack.devices().len() {
-            let slot = rack.devices()[index].bank.current();
-            let envelopes = rack.devices()[index].clip_envelopes(slot).to_vec();
-            let dev = rack.device_mut_at(index).expect("index in range");
-            dev.state.set_clip_envelopes(envelopes);
-        }
-        let compiled = crate::arrangement::compile(rack.arrangement(), rack);
-        rack.song_runtime().publish_compiled(compiled);
+        rack.publish_clip_envelopes();
+        rack.compile_song();
         timeline::mirror(rack, &mut panel.timeline_view);
         panel.dirty = true;
+    }
+
+    fn resolve_envelopes(
+        rack: &Rack,
+        device: usize,
+        bar: u32,
+    ) -> Option<Vec<crate::automation::ClipEnvelope>> {
+        let clip = rack.arrangement().clip_ref_at(device, bar)?;
+        Some(match clip {
+            ClipRef::Bank(id) => {
+                let index = Self::device_index(rack, device)?;
+                let slot = PatternBank::index_of(id);
+                rack.devices()[index].clip_envelopes(slot).to_vec()
+            }
+            ClipRef::Owned(id) => rack
+                .arrangement()
+                .track(device)?
+                .clips
+                .iter()
+                .find(|c| c.id == id)?
+                .envelopes
+                .clone(),
+        })
     }
 
     fn resolve_pattern(rack: &Rack, device: usize, bar: u32) -> Option<Pattern> {
@@ -289,7 +304,9 @@ impl SongEdit {
                 let Some(seed) = Self::resolve_pattern(rack, device, bar) else {
                     return false;
                 };
-                rack.arrangement_mut().owned_bar(device, bar, seed);
+                let envelopes = Self::resolve_envelopes(rack, device, bar).unwrap_or_default();
+                rack.arrangement_mut()
+                    .owned_bar_with_envelopes(device, bar, seed, envelopes);
                 panel.timeline_view.selected_device = Some(device);
                 panel.timeline_view.selected_bar = bar;
                 panel.timeline_view.selected_placement = rack
@@ -302,6 +319,9 @@ impl SongEdit {
                 let Some(pattern) = Self::resolve_pattern(rack, device, bar) else {
                     return false;
                 };
+                let Some(envelopes) = Self::resolve_envelopes(rack, device, bar) else {
+                    return false;
+                };
                 let Some(index) = Self::device_index(rack, device) else {
                     return false;
                 };
@@ -309,6 +329,7 @@ impl SongEdit {
                 let arc = Arc::new(pattern);
                 let dev = rack.device_mut_at(index).expect("index in range");
                 dev.bank.replace(slot, pattern);
+                dev.set_clip_envelopes(slot, envelopes);
                 dev.state.set_pattern(Arc::clone(&arc));
                 dev.state.set_pattern_index(slot);
                 if rack.selected() == index {
@@ -324,7 +345,32 @@ impl SongEdit {
                 panel.timeline_view.selected_bar = bar;
                 okay = true;
             }
-            _ => return false,
+            timeline::Request::Seek(_)
+            | timeline::Request::SetSource(_)
+            | timeline::Request::ToggleLoop
+            | timeline::Request::SetLoop { .. }
+            | timeline::Request::UndoRecord
+            | timeline::Request::UndoEdit
+            | timeline::Request::OpenBar { .. }
+            | timeline::Request::CloseBar
+            | timeline::Request::NavigateBar(_)
+            | timeline::Request::AddLane { .. }
+            | timeline::Request::DeleteLane { .. }
+            | timeline::Request::ToggleLane { .. }
+            | timeline::Request::AddPoint { .. }
+            | timeline::Request::MovePoint { .. }
+            | timeline::Request::DeletePoint { .. }
+            | timeline::Request::CycleCurve { .. }
+            | timeline::Request::SetAutoMode(_)
+            | timeline::Request::SetSnap(_)
+            | timeline::Request::AddClipLane { .. }
+            | timeline::Request::DeleteClipLane { .. }
+            | timeline::Request::ToggleClipLane { .. }
+            | timeline::Request::AddClipPoint { .. }
+            | timeline::Request::MoveClipPoint { .. }
+            | timeline::Request::DeleteClipPoint { .. }
+            | timeline::Request::CycleClipCurve { .. }
+            | timeline::Request::SetClipEnvView(_) => return false,
         }
         if !okay {
             return false;
@@ -462,9 +508,7 @@ impl SongEdit {
                 bar,
                 target,
             } => {
-                if target.device() != Some(device)
-                    || matches!(target, crate::automation::AutomationTarget::Unknown)
-                {
+                if target.device() != Some(device) || !target.is_automatable() {
                     return false;
                 }
                 let present = rack
@@ -497,7 +541,6 @@ impl SongEdit {
                     envelopes.push(crate::automation::ClipEnvelope::new(target));
                     true
                 });
-                panel.timeline_view.env_lane = 0;
                 panel.timeline_view.env_point = None;
             }
             timeline::Request::DeleteClipLane { device, bar, index } => {
@@ -509,8 +552,12 @@ impl SongEdit {
                         false
                     }
                 });
-                panel.timeline_view.env_lane = 0;
-                panel.timeline_view.env_point = None;
+                if okay {
+                    if index < panel.timeline_view.env_lane {
+                        panel.timeline_view.env_lane -= 1;
+                    }
+                    panel.timeline_view.env_point = None;
+                }
             }
             timeline::Request::ToggleClipLane { .. } => {
                 // Clip envelopes have no enabled flag: an empty envelope is the off state.
@@ -661,7 +708,33 @@ impl SongEdit {
                     true
                 });
             }
-            _ => return false,
+            timeline::Request::Seek(_)
+            | timeline::Request::SetSource(_)
+            | timeline::Request::ToggleLoop
+            | timeline::Request::SetLoop { .. }
+            | timeline::Request::Place { .. }
+            | timeline::Request::Move { .. }
+            | timeline::Request::Resize { .. }
+            | timeline::Request::Delete { .. }
+            | timeline::Request::UndoRecord
+            | timeline::Request::UndoEdit
+            | timeline::Request::OpenBar { .. }
+            | timeline::Request::CloseBar
+            | timeline::Request::NavigateBar(_)
+            | timeline::Request::Split { .. }
+            | timeline::Request::Duplicate { .. }
+            | timeline::Request::MakeUnique { .. }
+            | timeline::Request::CapturePattern { .. }
+            | timeline::Request::AddLane { .. }
+            | timeline::Request::DeleteLane { .. }
+            | timeline::Request::ToggleLane { .. }
+            | timeline::Request::AddPoint { .. }
+            | timeline::Request::MovePoint { .. }
+            | timeline::Request::DeletePoint { .. }
+            | timeline::Request::CycleCurve { .. }
+            | timeline::Request::SetAutoMode(_)
+            | timeline::Request::SetSnap(_)
+            | timeline::Request::SetClipEnvView(_) => return false,
         }
         if !okay {
             return false;
@@ -704,7 +777,9 @@ impl SongEdit {
                 };
                 if index < lanes.len() {
                     lanes.remove(index);
-                    panel.timeline_view.selected_lane = 0;
+                    if index < panel.timeline_view.selected_lane {
+                        panel.timeline_view.selected_lane -= 1;
+                    }
                     panel.timeline_view.selected_point = None;
                     okay = true;
                 }
@@ -736,8 +811,10 @@ impl SongEdit {
                     None => &mut arrangement.rack_automation,
                 };
                 if let Some(lane_ref) = lanes.get_mut(lane) {
-                    let is_switch =
-                        lane_ref.target.value_kind() == crate::automation::ValueKind::Switch;
+                    let is_switch = matches!(
+                        lane_ref.target.value_kind(),
+                        crate::automation::ValueKind::Switch
+                    );
                     let v = if is_switch {
                         if value >= 0.5 { 1.0 } else { 0.0 }
                     } else {
@@ -747,7 +824,11 @@ impl SongEdit {
                         &mut lane_ref.points,
                         tick,
                         v,
-                        crate::automation::Curve::Linear,
+                        if is_switch {
+                            crate::automation::Curve::Hold
+                        } else {
+                            crate::automation::Curve::Linear
+                        },
                     );
                     panel.timeline_view.selected_lane = lane;
                     panel.timeline_view.selected_point =
@@ -770,8 +851,10 @@ impl SongEdit {
                     None => &mut arrangement.rack_automation,
                 };
                 if let Some(lane_ref) = lanes.get_mut(lane) {
-                    let is_switch =
-                        lane_ref.target.value_kind() == crate::automation::ValueKind::Switch;
+                    let is_switch = matches!(
+                        lane_ref.target.value_kind(),
+                        crate::automation::ValueKind::Switch
+                    );
                     let v = if is_switch {
                         if value >= 0.5 { 1.0 } else { 0.0 }
                     } else {
@@ -779,6 +862,11 @@ impl SongEdit {
                     };
                     if point < lane_ref.points.len() {
                         crate::automation::move_point(&mut lane_ref.points, point, tick, v);
+                        if let Some(moved) = lane_ref.points.iter_mut().find(|p| p.tick == tick)
+                            && is_switch
+                        {
+                            moved.curve = crate::automation::Curve::Hold;
+                        }
                         panel.timeline_view.selected_point =
                             lane_ref.points.iter().position(|p| p.tick == tick);
                         okay = true;
@@ -824,7 +912,33 @@ impl SongEdit {
                     okay = true;
                 }
             }
-            _ => return false,
+            timeline::Request::Seek(_)
+            | timeline::Request::SetSource(_)
+            | timeline::Request::ToggleLoop
+            | timeline::Request::SetLoop { .. }
+            | timeline::Request::Place { .. }
+            | timeline::Request::Move { .. }
+            | timeline::Request::Resize { .. }
+            | timeline::Request::Delete { .. }
+            | timeline::Request::UndoRecord
+            | timeline::Request::UndoEdit
+            | timeline::Request::OpenBar { .. }
+            | timeline::Request::CloseBar
+            | timeline::Request::NavigateBar(_)
+            | timeline::Request::Split { .. }
+            | timeline::Request::Duplicate { .. }
+            | timeline::Request::MakeUnique { .. }
+            | timeline::Request::CapturePattern { .. }
+            | timeline::Request::SetAutoMode(_)
+            | timeline::Request::SetSnap(_)
+            | timeline::Request::AddClipLane { .. }
+            | timeline::Request::DeleteClipLane { .. }
+            | timeline::Request::ToggleClipLane { .. }
+            | timeline::Request::AddClipPoint { .. }
+            | timeline::Request::MoveClipPoint { .. }
+            | timeline::Request::DeleteClipPoint { .. }
+            | timeline::Request::CycleClipCurve { .. }
+            | timeline::Request::SetClipEnvView(_) => return false,
         }
         if !okay {
             return false;
@@ -861,8 +975,6 @@ impl SongEdit {
         let kind = rack.devices()[index].kind();
         let previous_device = rack.devices()[rack.selected()].number;
         let previous_bank_slot = rack.devices()[rack.selected()].bank.current();
-        let previous_roll = panel.roll;
-        let previous_timeline = panel.timeline;
 
         if let Some(focused) = panel.focused {
             let edit = panel.save_edit();
@@ -927,8 +1039,6 @@ impl SongEdit {
             source,
             previous_device,
             previous_bank_slot,
-            previous_roll,
-            previous_timeline,
             last_pattern,
         });
         true
@@ -971,8 +1081,6 @@ impl SongEdit {
         let Some(session) = self.session.take() else {
             return;
         };
-        let _ = session.previous_roll;
-        let _ = session.previous_timeline;
         let device = session.device;
         let Some(index) = Self::device_index(rack, device) else {
             panel.bar_edit = None;
@@ -1107,12 +1215,5 @@ impl SongEdit {
         panel.timeline = true;
         panel.mixer = false;
         panel.roll = false;
-    }
-
-    /// Kind check helper for callers/tests that want the device kind of an open bar.
-    pub fn open_kind(&self, rack: &Rack) -> Option<DeviceKind> {
-        let session = self.session.as_ref()?;
-        let index = Self::device_index(rack, session.device)?;
-        Some(rack.devices()[index].kind())
     }
 }

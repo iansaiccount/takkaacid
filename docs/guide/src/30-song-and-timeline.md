@@ -6,7 +6,7 @@ The face has a **source** key showing `PATTERN` or `SONG`, a **LOOP** key, a `BA
 
 ## Placing clips
 
-A clip is a one-bar pattern from the device's bank, placed on its lane at a bar. Choosing a lane and a bar and pressing `PLACE` places the device's current bank pattern there as a linked clip. A linked clip follows the bank slot: edit the pattern and every clip that links it changes. The clip block reads its slot (`A1`, `B3`) and repeats (`x2`) when it is longer than a bar.
+A clip is a one-bar pattern from the device's bank, placed on its lane at a bar. Choosing a lane and a bar — clicking a lane's empty row selects that device and bar — and pressing `PLACE` places the device's current bank pattern there as a linked clip. A linked clip follows the bank slot: edit the pattern and every clip that links it changes. The clip block reads its slot (`A1`, `B3`) and repeats (`x2`) when it is longer than a bar.
 
 Drag a clip to move it. Drag its right edge to repeat or shorten it; a placement never overlaps its neighbour on the lane. `DELETE` removes the selected clip from the lane; the bank pattern itself stays where it is. The wheel scrolls the visible bar window.
 
@@ -37,7 +37,7 @@ Each loop traversal is a new pass and its own take: `REPLACE` starts the arrange
 
 Select a clip and click `EDIT` (or double-click the block) to open that bar in the machine's own editor: the step row for `ACID` and `SAMPLER`, the grid for `DRUMS`, the roll for `POLYSAMPLER` and `FM`. A slim `BAR nn` strip with `BACK` sits over the editor. `BACK` or Escape returns to the timeline with the selection and scroll kept; `left` / `right` move to the neighbouring bar when a placement covers it. Editing an owned clip changes only that clip, while editing a linked clip edits its bank slot and every bar linking it follows.
 
-`SPLIT` splits the selected clip at the selected bar, `DUP` copies the selected placement into the first free slot after it, `MAKE UNIQUE` gives a linked or repeated bar its own owned copy, and `CAPTURE` writes the selected bar's pattern into the device's selected bank slot, saying which bar and slot in the notice. `DELETE` removes the selected clip. `UNDO` (or `Ctrl+Z` on the timeline or in the bar editor) undoes the last timeline edit; this is a separate stack from `UNDO REC`, and a manual edit clears the record undo stack.
+`SPLIT` splits the selected clip at the selected bar, `DUP` copies the selected placement at its immediate end, refusing when that bar is occupied, `MAKE UNIQUE` gives a linked or repeated bar its own owned copy, and `CAPTURE` writes the selected bar's pattern into the device's selected bank slot, saying which bar and slot in the notice. `DELETE` removes the selected clip. `UNDO` (or `Ctrl+Z` on the timeline or in the bar editor) undoes the last timeline edit; this is a separate stack from `UNDO REC`, and a manual edit clears the record undo stack.
 
 ## Automation
 

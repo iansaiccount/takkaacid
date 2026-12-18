@@ -228,7 +228,7 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             'already-mapped control wears the mapped-outline colour' 'Mapped: <controller> (<input>)' \
             'MAPPINGS' 'mapping browser' 'RE-LEARN INPUT' 'CHANGE TARGET' 'MOVE A CONTROL' \
             'bindings n / 256' 'FOCUSED' 'DEV n <name>' 'selected voice' 'selector' \
-            'Shift+C' 'Shift+R' 'Shift+I' 'Shift+V' 'Shift+L' 'Shift+B' 'Shift+P' 'Shift+O' 'Shift+M' 'Ctrl+S' \
+            'Shift+C' 'Shift+R' 'Shift+I' 'Shift+V' 'Shift+L' 'Shift+B' 'Shift+P' 'Shift+O' 'Shift+M' 'Ctrl+S' 'Ctrl+Backspace' \
             'reveals the `Ctrl` shortcut letter' 'greyed out and unclickable' 'scrollbar can be clicked or dragged' \
             'The song timeline' 'PATTERN' 'LOOP' 'PLACE' 'DELETE' 'bar ruler' 'loop markers' \
             'CLIP' 'OVERDUB' 'REPLACE' 'UNDO REC' 'RECORD' 'NOTE' 'AUTO' \
@@ -239,6 +239,10 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
   grep -rqF -- "$word" src || { echo "the guide never says: $word"; exit 1; }
 done
 gone_re 'seven kinds' "the guide counts the kinds short again"
+gone 'RECORD IS NOT WIRED YET' "the guide still says the deck record key is unwired"
+gone 'Eight keys. Six of them work today' "the guide restores the old eight-key switch-row count"
+gone_re 'Eight keys' "the guide restores the old eight-key switch-row count"
+
 gone '`TRIM`' "the guide names the retired TRIM row"
 gone 'trim card' "the guide names the retired trim card"
 gone 'Every change commits on the gesture that made it' "the guide says each edit writes the document on the gesture"

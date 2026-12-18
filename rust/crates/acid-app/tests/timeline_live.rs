@@ -6,6 +6,7 @@ use acid_app::arrangement::{Arrangement, ClipRef, Placement};
 use acid_app::device::{DeviceKind, Rack};
 use acid_app::persist::SavedState;
 use acid_app::song::{PlaybackSource, SongSync};
+use acid_app::song_edit::SongEdit;
 use acid_app::state::SharedState;
 use acid_app::ui::layout;
 use acid_app::ui::switches::{self, Switch};
@@ -378,10 +379,11 @@ fn clips_select_place_move_resize_and_delete_through_the_face() {
             index: 0
         })
     );
-    assert!(timeline::apply(
+    let mut edit = SongEdit::default();
+    assert!(edit.apply_clip(
         &mut rack,
         &mut panel,
-        Request::Delete {
+        &Request::Delete {
             device: 1,
             index: 0
         }
@@ -405,11 +407,7 @@ fn clips_select_place_move_resize_and_delete_through_the_face() {
         panel.timeline_request.take(),
         Some(Request::Place { device: 1, bar: 3 })
     );
-    assert!(timeline::apply(
-        &mut rack,
-        &mut panel,
-        Request::Place { device: 1, bar: 3 }
-    ));
+    assert!(edit.apply_clip(&mut rack, &mut panel, &Request::Place { device: 1, bar: 3 }));
     assert!(rack.arrangement().placement_at(1, 3).is_some());
 
     // Drag the bar-3 clip one bar right, then drag its right edge to repeat it.
@@ -431,10 +429,10 @@ fn clips_select_place_move_resize_and_delete_through_the_face() {
             to_bar: 4
         })
     );
-    assert!(timeline::apply(
+    assert!(edit.apply_clip(
         &mut rack,
         &mut panel,
-        Request::Move {
+        &Request::Move {
             device: 1,
             index: 1,
             to_bar: 4
@@ -458,10 +456,10 @@ fn clips_select_place_move_resize_and_delete_through_the_face() {
             bars: 2
         })
     );
-    assert!(timeline::apply(
+    assert!(edit.apply_clip(
         &mut rack,
         &mut panel,
-        Request::Resize {
+        &Request::Resize {
             device: 1,
             index: 1,
             bars: 2
@@ -477,24 +475,21 @@ fn a_refused_request_leaves_the_arrangement_and_dirty_untouched() {
     open_timeline(&rack, &mut panel);
     panel.dirty = false;
     let before = rack.arrangement().clone();
-    assert!(!timeline::apply(
+    let mut edit = SongEdit::default();
+    assert!(!edit.apply_clip(&mut rack, &mut panel, &Request::Place { device: 1, bar: 0 }));
+    assert!(!edit.apply_clip(
         &mut rack,
         &mut panel,
-        Request::Place { device: 1, bar: 0 }
-    ));
-    assert!(!timeline::apply(
-        &mut rack,
-        &mut panel,
-        Request::Move {
+        &Request::Move {
             device: 1,
             index: 0,
             to_bar: 2
         }
     ));
-    assert!(!timeline::apply(
+    assert!(!edit.apply_clip(
         &mut rack,
         &mut panel,
-        Request::Delete {
+        &Request::Delete {
             device: 1,
             index: 9
         }
@@ -563,4 +558,158 @@ fn opening_the_timeline_keeps_roll_and_mixer_closed_and_switches_do_not_dirty() 
     assert!(!panel.roll && !panel.mixer);
     assert!(!panel.dirty, "opening a face is not an edit");
     let _ = (draw_panel, Arc::new(0));
+}
+
+#[test]
+fn all_header_keys_fit_without_overlap_at_every_scale() {
+    for scale in [0.65f32, 1.0, 1.6] {
+        let area = Rect::from_min_size(Pos2::ZERO, vec2(980.0 * scale, 406.0 * scale));
+        let header = timeline::header_rect(area, scale);
+        let mut keys = vec![
+            ("source", timeline::source_cell(area, scale)),
+            ("loop", timeline::loop_cell(area, scale)),
+            ("readout", timeline::bar_readout(area, scale)),
+            ("edit", timeline::edit_cell(area, scale)),
+            ("undo_rec", timeline::undo_rec_cell(area, scale)),
+            ("mode", timeline::mode_cell(area, scale)),
+            ("clip", timeline::clip_cell(area, scale)),
+            ("song", timeline::song_cell(area, scale)),
+            ("snap", timeline::snap_cell(area, scale)),
+            ("touch", timeline::touch_cell(area, scale)),
+            ("lane", timeline::lane_cell(area, scale)),
+            ("env", timeline::env_cell(area, scale)),
+        ];
+        for (name, rect) in &keys {
+            assert!(
+                header.contains_rect(*rect),
+                "{scale}: {name} outside header: {rect:?} vs {header:?}"
+            );
+        }
+        keys.sort_by(|a, b| a.1.left().total_cmp(&b.1.left()));
+        for pair in keys.windows(2) {
+            assert!(
+                pair[0].1.right() <= pair[1].1.left() + 0.01,
+                "{scale}: {} overlaps {}: {:?} vs {:?}",
+                pair[0].0,
+                pair[1].0,
+                pair[0].1,
+                pair[1].1
+            );
+        }
+    }
+}
+
+#[test]
+fn clicking_a_second_lane_selects_it_and_the_ruler_keeps_it() {
+    let mut rack = rack_with_lanes();
+    rack.duplicate(0).expect("room for a second device");
+    let mut arrangement = rack.arrangement().clone();
+    arrangement.place_bank(2, 0, id(0, 0));
+    arrangement.tidy();
+    *rack.arrangement_mut() = arrangement;
+    let mut sync = SongSync::new();
+    sync.mark_dirty();
+    sync.sync(&rack);
+    let shared = rack.state_arc();
+    let ctx = Context::default();
+    let mut panel = PanelState::default();
+    open_timeline(&rack, &mut panel);
+    let a = area();
+    let scale = s();
+    assert_eq!(panel.timeline_view.lanes.len(), 2);
+    let lane2 = timeline::lane_rect(a, scale, 1, 2);
+    let empty_bar = Pos2::new(
+        timeline::bar_x(a, scale, 3, 0) + timeline::bar_width(scale) * 0.5,
+        lane2.center().y,
+    );
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        empty_bar,
+        Modifiers::default(),
+    );
+    assert_eq!(panel.timeline_view.selected_device, Some(2));
+    assert_eq!(panel.timeline_view.selected_bar, 3);
+    assert!(!panel.timeline_view.selected_rack);
+    assert_eq!(panel.strip.selected, 1);
+
+    let ruler = timeline::ruler_rect(a, scale);
+    let bar_one = Pos2::new(
+        timeline::bar_x(a, scale, 1, 0) + timeline::bar_width(scale) * 0.5,
+        ruler.center().y,
+    );
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        bar_one,
+        Modifiers::default(),
+    );
+    assert_eq!(panel.timeline_view.selected_bar, 1);
+    assert_eq!(
+        panel.timeline_view.selected_device,
+        Some(2),
+        "a ruler click keeps the selected lane"
+    );
+}
+
+#[test]
+fn delete_in_env_view_is_consumed_when_no_envelope_point_is_selected() {
+    let rack = rack_with_lanes();
+    let shared = rack.state_arc();
+    let mut panel = PanelState::default();
+    open_timeline(&rack, &mut panel);
+    panel.timeline_view.env_view = true;
+    panel.timeline_view.selected_point = Some(0);
+    panel.timeline_view.selected_placement = Some((1, 0));
+    panel.timeline_view.env_point = None;
+    let mut bank = acid_core::bank::PatternBank::factory();
+    let handled = acid_app::ui::dispatch::handle(
+        acid_app::ui::dispatch::KeyPress {
+            key: eframe::egui::Key::Delete,
+            shift: false,
+            ctrl: false,
+        },
+        &mut panel,
+        &shared,
+        &mut bank,
+    );
+    assert_eq!(handled, acid_app::ui::dispatch::Handled::Face);
+    assert_eq!(panel.timeline_request, None);
+}
+
+#[test]
+fn opening_roll_or_mix_closes_the_timeline_face() {
+    let mut rack = Rack::from_saved(&SavedState::default());
+    let poly = rack
+        .add(DeviceKind::PolySampler)
+        .expect("room for a roll device");
+    rack.select(poly);
+    let mut panel = PanelState::default();
+    panel.strip.selected = rack.selected();
+    panel.strip.cells = rack
+        .devices()
+        .iter()
+        .map(|device| acid_app::ui::strip::StripCell {
+            name: device.name.clone(),
+            kind: device.kind(),
+            number: device.number,
+            scheme: device.scheme,
+            running: false,
+            muted: false,
+        })
+        .collect();
+    panel.timeline = true;
+    acid_app::ui::actions::roll(&mut panel);
+    assert!(panel.roll);
+    assert!(!panel.timeline);
+    acid_app::ui::actions::timeline(&mut panel);
+    assert!(panel.timeline);
+    assert!(!panel.roll);
+    acid_app::ui::actions::mix(&mut panel);
+    assert!(panel.mixer);
+    assert!(!panel.timeline);
 }

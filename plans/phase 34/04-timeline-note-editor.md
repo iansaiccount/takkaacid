@@ -218,8 +218,13 @@
   `timeline_live` 10, `record_live` 6, guide check ok. Full workspace gates at phase end.
 
 - Branch review (fresh subagent): fixed `main::drain_timeline` so `Seek`/`SetSource` no longer clear
-  the record-undo stack (only edits that remember a `SongEdit` snapshot do). Open from the review:
-  `timeline::apply` still carries duplicate clip-operation arms alongside `SongEdit::apply_clip`
-  (two hand-kept mappings, and `tests/timeline_live.rs` drives those rather than production), and
-  some dead public/state items (`open_kind`, unused `previous_roll`/`previous_timeline`, fake
-  `_transport_request_type`) remain for cleanup.
+  the record-undo stack (only edits that remember a `SongEdit` snapshot do).
+- Final review mop-up: `timeline::apply` no longer duplicates clip arms (they refuse; production and
+  tests use `SongEdit::apply_clip`); dead `open_kind`, `previous_roll`/`previous_timeline`,
+  `_transport_request_type`, `auto_drag`, `wrote_recently`, `record_tick_for` and padded `let _`
+  code are removed; `SongEdit` open/close device switches go through main's draft/pending/bank-file
+  cleanup and `ConfirmRemove` cancels a bar edit; `CapturePattern`/`MakeUnique`/record `owned_bar`
+  copy clip envelopes; manually added/moved switch points use Hold; lane selection/ruler clicks and
+  selection clamping after delete/undo/mirror are fixed and tested; `mirror` and `SongSync` avoid
+  per-frame allocations; tests/song_edit now has 9 tests and timeline_live 14.
+

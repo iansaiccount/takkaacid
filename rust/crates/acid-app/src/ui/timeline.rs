@@ -5,11 +5,11 @@ use std::sync::Arc;
 
 use eframe::egui::{Align2, Pos2, Rect, Sense, Stroke, StrokeKind, Ui, vec2};
 
-use crate::arrangement::{Arrangement, Placement, TICKS_PER_BAR, compile};
+use crate::arrangement::{Arrangement, Placement, TICKS_PER_BAR, ticks_per_cell};
 use crate::device::Rack;
 use crate::song::PlaybackSource;
 
-use super::{PanelState, layout, text, theme, tips, transport};
+use super::{PanelState, layout, text, theme, tips};
 
 const HEADER_H: f32 = 46.0;
 const RULER_H: f32 = 20.0;
@@ -32,19 +32,27 @@ const UNDO_EDIT_W: f32 = 52.0;
 const EDIT_W: f32 = 48.0;
 const BACK_W: f32 = 56.0;
 const STRIP_H: f32 = 26.0;
-const BAND_KEY_OFFSET: f32 = DELETE_W
-    + KEY_GAP
-    + PLACE_W
-    + KEY_GAP
-    + CAPTURE_W
-    + KEY_GAP
-    + UNIQUE_W
-    + KEY_GAP
-    + DUP_W
-    + KEY_GAP
-    + SPLIT_W
-    + KEY_GAP
-    + UNDO_EDIT_W;
+const PLACE_OFFSET: f32 = DELETE_W + KEY_GAP;
+const CAPTURE_OFFSET: f32 = PLACE_OFFSET + PLACE_W + KEY_GAP;
+const UNIQUE_OFFSET: f32 = CAPTURE_OFFSET + CAPTURE_W + KEY_GAP;
+const DUP_OFFSET: f32 = UNIQUE_OFFSET + UNIQUE_W + KEY_GAP;
+const SPLIT_OFFSET: f32 = DUP_OFFSET + DUP_W + KEY_GAP;
+const UNDO_EDIT_OFFSET: f32 = SPLIT_OFFSET + SPLIT_W + KEY_GAP;
+const UNDO_REC_W: f32 = 78.0;
+const MODE_W: f32 = 68.0;
+const CLIP_W: f32 = 52.0;
+const SONG_W: f32 = 52.0;
+const SNAP_W: f32 = 52.0;
+const TOUCH_W: f32 = 64.0;
+const LANE_W: f32 = 50.0;
+const ENV_W: f32 = 48.0;
+const MODE_OFFSET: f32 = UNDO_REC_W + KEY_GAP;
+const CLIP_OFFSET: f32 = MODE_OFFSET + MODE_W + KEY_GAP;
+const SONG_OFFSET: f32 = CLIP_OFFSET + CLIP_W + KEY_GAP;
+const SNAP_OFFSET: f32 = SONG_OFFSET + SONG_W + KEY_GAP;
+const TOUCH_OFFSET: f32 = SNAP_OFFSET + SNAP_W + KEY_GAP;
+const LANE_OFFSET: f32 = TOUCH_OFFSET + TOUCH_W + KEY_GAP;
+const ENV_OFFSET: f32 = LANE_OFFSET + LANE_W + KEY_GAP;
 
 /// One device row on the timeline face, filled by `main` from the rack.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -89,7 +97,6 @@ pub struct View {
     pub selected_lane: usize,
     pub selected_point: Option<usize>,
     pub picker_open: bool,
-    pub auto_drag: Option<(usize, usize)>,
     pub env_view: bool,
     pub env_lane: usize,
     pub env_point: Option<usize>,
@@ -244,7 +251,9 @@ pub enum Request {
 /// Copy the rack's arrangement, source, playhead and lane list into the panel view without
 /// clobbering the panel's selection, scroll or dragging state.
 pub fn mirror(rack: &Rack, view: &mut View) {
-    view.arrangement = Arc::new(rack.arrangement().clone());
+    if view.arrangement.as_ref() != rack.arrangement() {
+        view.arrangement = Arc::new(rack.arrangement().clone());
+    }
     view.source = rack.song_runtime().source();
     view.playing = rack.transport().is_playing();
     view.playhead_tick = rack.song_runtime().playhead_tick();
@@ -294,16 +303,57 @@ pub fn mirror(rack: &Rack, view: &mut View) {
             }
         }
     }
-    let before = view.scroll_bar;
     if view.selected_bar < view.scroll_bar {
         view.scroll_bar = view.selected_bar;
     }
-    let _ = before;
+    if let Some((device, index)) = view.selected_placement
+        && rack
+            .arrangement()
+            .track(device)
+            .is_none_or(|track| index >= track.placements.len())
+    {
+        view.selected_placement = None;
+    }
+    let owner = if view.selected_rack {
+        None
+    } else {
+        view.selected_device
+    };
+    let lanes = match owner {
+        Some(device) => rack
+            .arrangement()
+            .track(device)
+            .map(|track| track.automation.as_slice())
+            .unwrap_or(&[]),
+        None => rack.arrangement().rack_automation.as_slice(),
+    };
+    if lanes.is_empty() {
+        view.selected_lane = 0;
+        view.selected_point = None;
+    } else {
+        view.selected_lane = view.selected_lane.min(lanes.len() - 1);
+        if let Some(point) = view.selected_point
+            && point >= lanes[view.selected_lane].points.len()
+        {
+            view.selected_point = None;
+        }
+    }
+    if view.clip_envs.is_empty() {
+        view.env_lane = 0;
+        view.env_point = None;
+    } else {
+        view.env_lane = view.env_lane.min(view.clip_envs.len() - 1);
+        if let Some(point) = view.env_point
+            && point >= view.clip_envs[view.env_lane].points.len()
+        {
+            view.env_point = None;
+        }
+    }
 }
 
 fn publish(rack: &mut Rack, panel: &mut PanelState) {
-    let compiled = compile(rack.arrangement(), rack);
-    rack.song_runtime().publish_compiled(compiled);
+    rack.publish_clip_envelopes();
+    rack.compile_song();
     mirror(rack, &mut panel.timeline_view);
     panel.dirty = true;
 }
@@ -349,62 +399,12 @@ pub fn apply(rack: &mut Rack, panel: &mut PanelState, request: Request) -> bool 
             publish(rack, panel);
             true
         }
-        Request::Place { device, bar } => {
-            let Some((number, id)) = rack.devices().iter().find(|d| d.number == device).map(|d| {
-                (
-                    d.number,
-                    acid_core::bank::PatternBank::id_of(d.bank.current()),
-                )
-            }) else {
-                return false;
-            };
-            if rack.arrangement_mut().place_bank(number, bar, id) {
-                panel.timeline_view.selected_device = Some(number);
-                panel.timeline_view.selected_bar = bar;
-                publish(rack, panel);
-                true
-            } else {
-                false
-            }
-        }
-        Request::Move {
-            device,
-            index,
-            to_bar,
-        } => {
-            if rack.arrangement_mut().move_placement(device, index, to_bar) {
-                panel.timeline_view.selected_bar = to_bar;
-                panel.timeline_view.selected_device = Some(device);
-                panel.timeline_view.selected_placement = Some((device, index));
-                publish(rack, panel);
-                true
-            } else {
-                false
-            }
-        }
-        Request::Resize {
-            device,
-            index,
-            bars,
-        } => {
-            if rack.arrangement_mut().resize_placement(device, index, bars) {
-                panel.timeline_view.selected_device = Some(device);
-                panel.timeline_view.selected_placement = Some((device, index));
-                publish(rack, panel);
-                true
-            } else {
-                false
-            }
-        }
-        Request::Delete { device, index } => {
-            if rack.arrangement_mut().remove_placement(device, index) {
-                panel.timeline_view.selected_placement = None;
-                publish(rack, panel);
-                true
-            } else {
-                false
-            }
-        }
+        // Clip operations live in `SongEdit::apply_clip`, which owns their undo snapshots. A
+        // caller that bypasses `SongEdit` gets a refusal here rather than a second implementation.
+        Request::Place { .. }
+        | Request::Move { .. }
+        | Request::Resize { .. }
+        | Request::Delete { .. } => false,
         Request::UndoRecord => false,
         Request::UndoEdit
         | Request::OpenBar { .. }
@@ -524,67 +524,27 @@ pub fn delete_cell(area: Rect, s: f32) -> Rect {
 }
 
 pub fn place_cell(area: Rect, s: f32) -> Rect {
-    band_key(area, s, DELETE_W + KEY_GAP, PLACE_W)
+    band_key(area, s, PLACE_OFFSET, PLACE_W)
 }
 
 pub fn capture_cell(area: Rect, s: f32) -> Rect {
-    band_key(area, s, DELETE_W + KEY_GAP + PLACE_W + KEY_GAP, CAPTURE_W)
+    band_key(area, s, CAPTURE_OFFSET, CAPTURE_W)
 }
 
 pub fn make_unique_cell(area: Rect, s: f32) -> Rect {
-    band_key(
-        area,
-        s,
-        DELETE_W + KEY_GAP + PLACE_W + KEY_GAP + CAPTURE_W + KEY_GAP,
-        UNIQUE_W,
-    )
+    band_key(area, s, UNIQUE_OFFSET, UNIQUE_W)
 }
 
 pub fn duplicate_cell(area: Rect, s: f32) -> Rect {
-    band_key(
-        area,
-        s,
-        DELETE_W + KEY_GAP + PLACE_W + KEY_GAP + CAPTURE_W + KEY_GAP + UNIQUE_W + KEY_GAP,
-        DUP_W,
-    )
+    band_key(area, s, DUP_OFFSET, DUP_W)
 }
 
 pub fn split_cell(area: Rect, s: f32) -> Rect {
-    band_key(
-        area,
-        s,
-        DELETE_W
-            + KEY_GAP
-            + PLACE_W
-            + KEY_GAP
-            + CAPTURE_W
-            + KEY_GAP
-            + UNIQUE_W
-            + KEY_GAP
-            + DUP_W
-            + KEY_GAP,
-        SPLIT_W,
-    )
+    band_key(area, s, SPLIT_OFFSET, SPLIT_W)
 }
 
 pub fn undo_edit_cell(area: Rect, s: f32) -> Rect {
-    band_key(
-        area,
-        s,
-        DELETE_W
-            + KEY_GAP
-            + PLACE_W
-            + KEY_GAP
-            + CAPTURE_W
-            + KEY_GAP
-            + UNIQUE_W
-            + KEY_GAP
-            + DUP_W
-            + KEY_GAP
-            + SPLIT_W
-            + KEY_GAP,
-        UNDO_EDIT_W,
-    )
+    band_key(area, s, UNDO_EDIT_OFFSET, UNDO_EDIT_W)
 }
 
 pub fn edit_cell(area: Rect, s: f32) -> Rect {
@@ -614,45 +574,35 @@ fn right_header_key(header: Rect, s: f32, offset: f32, width: f32) -> Rect {
 }
 
 pub fn undo_rec_cell(area: Rect, s: f32) -> Rect {
-    right_header_key(header_rect(area, s), s, 0.0, 78.0)
+    right_header_key(header_rect(area, s), s, 0.0, UNDO_REC_W)
 }
 
 pub fn mode_cell(area: Rect, s: f32) -> Rect {
-    right_header_key(header_rect(area, s), s, 78.0 + KEY_GAP, 68.0)
+    right_header_key(header_rect(area, s), s, MODE_OFFSET, MODE_W)
 }
 
 pub fn clip_cell(area: Rect, s: f32) -> Rect {
-    right_header_key(
-        header_rect(area, s),
-        s,
-        78.0 + KEY_GAP + 68.0 + KEY_GAP,
-        52.0,
-    )
+    right_header_key(header_rect(area, s), s, CLIP_OFFSET, CLIP_W)
 }
 
 pub fn song_cell(area: Rect, s: f32) -> Rect {
-    right_header_key(
-        header_rect(area, s),
-        s,
-        78.0 + KEY_GAP + 68.0 + KEY_GAP + 52.0 + KEY_GAP,
-        52.0,
-    )
+    right_header_key(header_rect(area, s), s, SONG_OFFSET, SONG_W)
 }
 
 pub fn snap_cell(area: Rect, s: f32) -> Rect {
-    right_header_key(header_rect(area, s), s, 266.0, 52.0)
+    right_header_key(header_rect(area, s), s, SNAP_OFFSET, SNAP_W)
 }
 
 pub fn touch_cell(area: Rect, s: f32) -> Rect {
-    right_header_key(header_rect(area, s), s, 322.0, 64.0)
+    right_header_key(header_rect(area, s), s, TOUCH_OFFSET, TOUCH_W)
 }
 
 pub fn lane_cell(area: Rect, s: f32) -> Rect {
-    right_header_key(header_rect(area, s), s, 390.0, 50.0)
+    right_header_key(header_rect(area, s), s, LANE_OFFSET, LANE_W)
 }
 
 pub fn env_cell(area: Rect, s: f32) -> Rect {
-    right_header_key(header_rect(area, s), s, 444.0, 48.0)
+    right_header_key(header_rect(area, s), s, ENV_OFFSET, ENV_W)
 }
 
 pub fn rack_row_rect(area: Rect, s: f32) -> Rect {
@@ -886,7 +836,6 @@ pub fn draw(
     let view = panel_view(state).clone();
     let arrangement = Arc::clone(&view.arrangement);
     let source = view.source;
-    let playing = view.playing;
     let playhead_tick = view.playhead_tick;
     let scroll = view.scroll_bar;
     let visible = visible_bars(area, s);
@@ -921,7 +870,7 @@ pub fn draw(
             id: "timeline-source",
             rect: source_rect,
             label: source.label(),
-            lit: source == PlaybackSource::Song,
+            lit: matches!(source, PlaybackSource::Song),
             control: tips::Control::TimelineSource,
             target: None,
         },
@@ -988,7 +937,7 @@ pub fn draw(
             id: "timeline-record-mode",
             rect: mode_rect,
             label: mode_label,
-            lit: state.record.mode == crate::record::RecordMode::Replace,
+            lit: matches!(state.record.mode, crate::record::RecordMode::Replace),
             control: tips::Control::RecordMode,
             target: None,
         },
@@ -997,7 +946,7 @@ pub fn draw(
         state.record.mode = state.record.mode.toggle();
     }
     let undo_rect = undo_rec_cell(area, s);
-    if super::controls::switch_key(
+    if super::controls::switch_key_enabled(
         ui,
         state,
         super::controls::Key {
@@ -1009,6 +958,7 @@ pub fn draw(
             target: None,
         },
         p,
+        state.record.undo_available,
     ) {
         state.timeline_request = Some(Request::UndoRecord);
     }
@@ -1064,7 +1014,7 @@ pub fn draw(
             id: "timeline-auto-mode",
             rect: touch_rect,
             label: state.record.auto_mode.label(),
-            lit: state.record.auto_mode == crate::automation::AutoMode::Latch,
+            lit: matches!(state.record.auto_mode, crate::automation::AutoMode::Latch),
             control: tips::Control::TimelineAutoMode,
             target: None,
         },
@@ -1216,8 +1166,6 @@ pub fn draw(
             } else if ruler_resp.clicked() {
                 let bar = bar_at(area, s, pos.x, scroll);
                 panel_view_mut(state).selected_bar = bar;
-                panel_view_mut(state).selected_device =
-                    arrangement.tracks.first().map(|t| t.device);
                 state.timeline_request =
                     Some(Request::Seek(u64::from(bar) * u64::from(TICKS_PER_BAR)));
             }
@@ -1245,7 +1193,7 @@ pub fn draw(
 
     // Lanes and clip blocks.
     let lane_count = view.lanes.len();
-    let mut block_texts: Vec<(Rect, String, bool)> = Vec::new();
+    let mut block_texts: Vec<(Rect, String, bool, bool)> = Vec::new();
     for (lane_index, lane) in view.lanes.iter().enumerate() {
         let rect = lane_rect(area, s, lane_index, lane_count);
         let selected = panel_view(state).selected_device == Some(lane.device);
@@ -1264,6 +1212,22 @@ pub fn draw(
         );
         let note_rect = lane_note_cell(rect, s);
         let auto_rect = lane_auto_cell(rect, s);
+        let background = Rect::from_min_max(Pos2::new(run_left(area, s), rect.top()), rect.max);
+        let background_resp = ui.interact(
+            background,
+            ui.scope_id().with(("timeline-lane", lane.device)),
+            Sense::click(),
+        );
+        if background_resp.clicked()
+            && let Some(pos) = background_resp.interact_pointer_pos()
+        {
+            let view = panel_view_mut(state);
+            view.selected_rack = false;
+            view.selected_device = Some(lane.device);
+            view.selected_bar = bar_at(area, s, pos.x, scroll);
+            view.selected_placement = None;
+            state.strip.selected = lane_index;
+        }
         let label = format!("{} {}", lane.name, lane.current);
         let label_rect = Rect::from_min_max(
             rect.min,
@@ -1396,23 +1360,26 @@ pub fn draw(
                 }
             }
             let selected_clip = panel_view(state).selected_placement == Some((lane.device, index));
-            let label = match placement.clip {
-                crate::arrangement::ClipRef::Bank(id) => id.to_string(),
-                crate::arrangement::ClipRef::Owned(_) => "OWN".to_string(),
+            let (label, owned) = match placement.clip {
+                crate::arrangement::ClipRef::Bank(id) => (id.to_string(), false),
+                crate::arrangement::ClipRef::Owned(_) => ("OWNED".to_string(), true),
             };
             let label = if placement.bars > 1 {
                 format!("{label} x{}", placement.bars)
             } else {
                 label
             };
-            block_texts.push((full_rect, label, selected_clip));
+            block_texts.push((full_rect, label, selected_clip, owned));
         }
     }
     // Paint the blocks after the interactions so their labels sit above the lane rules.
-    for (rect, label, selected) in block_texts {
-        let fill = match panel_view(state).selected_placement {
-            Some(_) if selected => p.key_face,
-            _ => p.panel_raised,
+    for (rect, label, selected, owned) in block_texts {
+        let fill = if selected && panel_view(state).selected_placement.is_some() {
+            p.key_face
+        } else if owned {
+            p.well
+        } else {
+            p.panel_raised
         };
         painter.rect_filled(rect, 2.0 * s, fill);
         painter.rect_stroke(
@@ -1630,8 +1597,15 @@ pub fn draw(
             });
         }
         let mut action = None;
-        for (index, lane) in lanes_vec.iter().enumerate().take(8) {
-            let row = auto_lane_row_rect(area, s, index);
+        let lane_start = selected_lane_idx.saturating_sub(7);
+        for (slot, (index, lane)) in lanes_vec
+            .iter()
+            .enumerate()
+            .skip(lane_start)
+            .take(8)
+            .enumerate()
+        {
+            let row = auto_lane_row_rect(area, s, slot);
             let selected = index == selected_lane_idx;
             painter.rect_filled(
                 row,
@@ -1648,7 +1622,7 @@ pub fn draw(
                 v.selected_lane = index;
                 v.selected_point = None;
             }
-            let on_rect = auto_lane_on_cell(area, s, index);
+            let on_rect = auto_lane_on_cell(area, s, slot);
             let on_id = format!("timeline-auto-on-{}", index);
             if super::controls::switch_key(
                 ui,
@@ -1668,7 +1642,7 @@ pub fn draw(
                     index,
                 });
             }
-            let del_rect = auto_lane_delete_cell(area, s, index);
+            let del_rect = auto_lane_delete_cell(area, s, slot);
             let del_id = format!("timeline-auto-del-{}", index);
             if super::controls::switch_key(
                 ui,
@@ -1828,7 +1802,10 @@ pub fn draw(
         {
             let tick = snapped(auto_tick_from_x(area, s, pos.x, max_tick));
             let mut value = auto_value_from_y(area, s, pos.y);
-            if lane.target.value_kind() == crate::automation::ValueKind::Switch {
+            if matches!(
+                lane.target.value_kind(),
+                crate::automation::ValueKind::Switch
+            ) {
                 value = if value >= 0.5 { 1.0 } else { 0.0 };
             }
             state.timeline_request = Some(Request::AddPoint {
@@ -1957,8 +1934,11 @@ pub fn draw(
                     });
                 }
                 let mut action = None;
-                for (index, envelope) in envs.iter().enumerate().take(8) {
-                    let row = auto_lane_row_rect(area, s, index);
+                let env_start = selected_lane.saturating_sub(7);
+                for (slot, (index, envelope)) in
+                    envs.iter().enumerate().skip(env_start).take(8).enumerate()
+                {
+                    let row = auto_lane_row_rect(area, s, slot);
                     let selected = index == selected_lane;
                     painter.rect_filled(
                         row,
@@ -1975,7 +1955,7 @@ pub fn draw(
                         v.env_lane = index;
                         v.env_point = None;
                     }
-                    let del_cell = auto_lane_delete_cell(area, s, index);
+                    let del_cell = auto_lane_delete_cell(area, s, slot);
                     let del_id = format!("timeline-env-del-{}", index);
                     if super::controls::switch_key(
                         ui,
@@ -2054,7 +2034,7 @@ pub fn draw(
                 let grid = view
                     .clip_grid
                     .unwrap_or(acid_core::pattern::Grid::Sixteenth);
-                let cell_ticks = TICKS_PER_BAR / grid.steps_per_bar() as u32;
+                let cell_ticks = ticks_per_cell(grid);
                 let snap_on = state.record.snap;
                 let snapped = |tick: u32| -> u32 {
                     let tick = tick % TICKS_PER_BAR;
@@ -2308,7 +2288,6 @@ pub fn draw(
     if clicked_delete && let Some((device, index)) = panel_view(state).selected_placement {
         state.timeline_request = Some(Request::Delete { device, index });
     }
-    let _ = (playing, visible, BAND_KEY_OFFSET);
 }
 
 fn panel_view(state: &PanelState) -> &View {
@@ -2358,9 +2337,3 @@ pub fn draw_bar_strip(ui: &mut Ui, state: &mut PanelState, area: Rect, s: f32, p
 fn panel_view_mut(state: &mut PanelState) -> &mut View {
     &mut state.timeline_view
 }
-
-// A transport request type alias keeps the unused import visible to docs while the face's keys are
-// driven by `super::controls::switch_key`; the timeline's own transport requests go through
-// `Request::SetSource` / `Request::Seek`.
-#[allow(dead_code)]
-fn _transport_request_type(_: transport::Request) {}

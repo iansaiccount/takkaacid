@@ -24,8 +24,10 @@ pub enum Shortcut {
     SeekBack,
     /// The deck's FORWARD key: not wired, and says so.
     SeekForward,
-    /// The deck's RECORD key: nothing to record into yet.
+    /// The deck's RECORD key: arms, cancels or ends a record pass on the song timeline.
     Record,
+    /// Pop the last recorded pass (or cancel the pass in flight) from the timeline face.
+    UndoRecord,
     TempoUp,
     TempoDown,
     NextPattern,
@@ -68,6 +70,7 @@ impl Shortcut {
             Shortcut::SeekForward => Some(TapeKey::Forward),
             Shortcut::Record => Some(TapeKey::Record),
             Shortcut::PlayStop
+            | Shortcut::UndoRecord
             | Shortcut::TempoUp
             | Shortcut::TempoDown
             | Shortcut::NextPattern
@@ -235,6 +238,7 @@ pub fn shortcut_for(key: Key, shift: bool, ctrl: bool) -> Option<Shortcut> {
         (Key::Comma, false, false) => Some(Shortcut::SeekBack),
         (Key::Period, false, false) => Some(Shortcut::SeekForward),
         (Key::R, false, false) => Some(Shortcut::Record),
+        (Key::Backspace, false, true) => Some(Shortcut::UndoRecord),
         (Key::ArrowUp, true, false) => Some(Shortcut::TempoUp),
         (Key::ArrowDown, true, false) => Some(Shortcut::TempoDown),
         (Key::ArrowRight, true, false) => Some(Shortcut::NextPattern),
@@ -277,6 +281,7 @@ pub fn apply(shortcut: Shortcut, state: &SharedState, bank: &mut PatternBank) ->
         | Shortcut::SeekBack
         | Shortcut::SeekForward
         | Shortcut::Record
+        | Shortcut::UndoRecord
         | Shortcut::TempoUp
         | Shortcut::TempoDown => false,
         Shortcut::NextPattern => {

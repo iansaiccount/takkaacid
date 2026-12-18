@@ -287,9 +287,15 @@
   `owned-clip`). Screenshot deferred to the phase docs pass; no page references a missing image.
   Full gates run after this plan's commit.
 
-- Branch review (fresh subagent): the partial 34.06 commit (`175e880`, clip envelope storage and
-  dead stubs) wrote `OwnedClip.envelopes` into the save file without the v36 bump and added an
-  allocating clip resolver; it was reverted in `567a3a1` so the branch's save contract is clean at
-  v35. 34.06 is not started as a finished round: envelope types/storage/compile, playback in both
-  sources, recording/undo, persistence v36/bank remap, `ENV` view and tests remain to be implemented
-  together. The plan's earlier partial-progress claim was withdrawn with the revert.
+- Final review mop-up: the earlier partial commit (`175e880`) was reverted in `567a3a1` and the full
+  34.06 round then landed in `dedb979` at `SAVE_VERSION = 36`. Review fixes: `Rack::duplicate` remaps
+  copied envelopes to the new device; `MakeUnique`/`CapturePattern`/record `owned_bar` carry clip
+  envelopes; one `Rack::publish_clip_envelopes`/`compile_song` helper replaces five duplicate publish
+  loops; `SongSync` and timeline mirror compare without per-frame allocation; mixer uses the playback
+  source rather than `is_playing()` to pick pattern envelopes; renderer `start_song_bar` joins a
+  playing song at the reference bar; `DELETE` in ENV view is consumed even with no selected point;
+  selection is clamped after undo/delete/mirror; `RecordSnapshot`/Replace first-touch and
+  `SongSync` publish preserve envelopes. Tests added for duplicate remap, MakeUnique/Capture envelope
+  copy, rack/bank persistence round-trip, song join, paused/pattern mixer base, loop Replace envelope
+  reset, linked-clip envelope copy and song-placement audio; `no_alloc` stays allocation-free.
+  Screenshot remains deferred per the docs ruling (no page references a missing image).

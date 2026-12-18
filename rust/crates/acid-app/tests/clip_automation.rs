@@ -10,7 +10,9 @@ use acid_app::automation::{
 };
 use acid_app::device::{Rack, Transport};
 use acid_app::knobs::Knob;
-use acid_app::persist::{self, BankDocument, SAVE_VERSION, SavedClipEnvelopes, SavedState};
+use acid_app::persist::{
+    self, BankDocument, RackDocument, SAVE_VERSION, SavedClipEnvelopes, SavedState,
+};
 use acid_app::song::{PlaybackSource, SongSync};
 use acid_core::bank::PatternBank;
 use acid_core::pattern::{Grid, Pattern, Step};
@@ -519,4 +521,218 @@ fn malformed_document_clip_envelopes_are_repaired() {
             .iter()
             .all(|p| p.tick < TICKS_PER_BAR && p.value <= 1.0)
     );
+}
+
+#[test]
+fn duplicate_remaps_copied_clip_envelopes_to_the_new_device() {
+    let mut rack = Rack::from_saved(&SavedState::default());
+    rack.device_mut().set_clip_envelopes(
+        0,
+        vec![envelope(
+            AutomationTarget::Volume { device: 1 },
+            vec![point(0, 0.5, Curve::Hold)],
+        )],
+    );
+    let copy = rack.duplicate(0).expect("room for a copy");
+    let number = rack.devices()[copy].number;
+    let envelopes = rack.devices()[copy].clip_envelopes(0);
+    assert_eq!(envelopes.len(), 1);
+    assert_eq!(
+        envelopes[0].target,
+        AutomationTarget::Volume { device: number },
+        "the copy's envelopes point at the copy, not the original"
+    );
+}
+
+#[test]
+fn make_unique_and_capture_carry_clip_envelopes() {
+    let mut rack = Rack::from_saved(&SavedState::default());
+    rack.device_mut().state.set_pattern(Arc::new(audible()));
+    rack.device_mut().set_clip_envelopes(
+        0,
+        vec![envelope(
+            AutomationTarget::Volume { device: 1 },
+            vec![point(12, 0.4, Curve::Hold)],
+        )],
+    );
+    let mut arrangement = Arrangement::default();
+    arrangement.place_bank(1, 0, PatternBank::id_of(0));
+    *rack.arrangement_mut() = arrangement;
+    let mut panel = acid_app::ui::PanelState::default();
+    let mut edit = acid_app::song_edit::SongEdit::new();
+    assert!(edit.apply_clip(
+        &mut rack,
+        &mut panel,
+        &acid_app::ui::timeline::Request::MakeUnique { device: 1, bar: 0 }
+    ));
+    let bit = rack
+        .arrangement()
+        .placement_at(1, 0)
+        .expect("placement")
+        .1
+        .clip;
+    let ClipRef::Owned(id) = bit else {
+        panic!("MakeUnique creates an owned clip");
+    };
+    let owned = rack
+        .arrangement()
+        .track(1)
+        .and_then(|t| t.clips.iter().find(|c| c.id == id))
+        .expect("owned clip");
+    assert_eq!(owned.envelopes.len(), 1);
+    assert_eq!(owned.envelopes[0].points[0].tick, 12);
+
+    rack.device_mut().bank.select(2);
+    assert!(edit.apply_clip(
+        &mut rack,
+        &mut panel,
+        &acid_app::ui::timeline::Request::CapturePattern { device: 1, bar: 0 }
+    ));
+    let captured = rack.device().clip_envelopes(2);
+    assert_eq!(captured.len(), 1);
+    assert_eq!(captured[0].target, AutomationTarget::Volume { device: 1 });
+    assert_eq!(captured[0].points[0].value, 0.4);
+}
+
+#[test]
+fn rack_document_and_bank_load_round_trip_clip_envelopes() {
+    let mut rack = Rack::from_saved(&SavedState::default());
+    rack.device_mut().set_clip_envelopes(
+        0,
+        vec![envelope(
+            AutomationTarget::Pan { device: 1 },
+            vec![point(24, 0.35, Curve::Linear)],
+        )],
+    );
+    let document = RackDocument::of(&rack);
+    let dir = tempfile::tempdir().unwrap();
+    persist::save_rack(dir.path(), "Env Rack", &document).unwrap();
+    let loaded = persist::load_rack(dir.path(), "Env Rack").unwrap();
+    assert_eq!(loaded.devices[0].clip_automation.len(), 1);
+    assert_eq!(loaded.devices[0].clip_automation[0].slot, 0);
+    assert_eq!(
+        loaded.devices[0].clip_automation[0].envelopes[0].target,
+        AutomationTarget::Pan { device: 1 }
+    );
+    let bank = PatternBank::factory();
+    let bank_doc = BankDocument::of(
+        &bank,
+        acid_app::device::DeviceKind::Acid,
+        loaded.devices[0].clip_automation.clone(),
+    );
+    let bank_dir = tempfile::tempdir().unwrap();
+    persist::save_bank(bank_dir.path(), "Env", &bank_doc).unwrap();
+    let loaded_bank = persist::load_bank(bank_dir.path(), "Env").unwrap();
+    assert_eq!(
+        loaded_bank.clip_automation[0].envelopes[0].points[0].tick,
+        24
+    );
+}
+
+#[test]
+fn stopped_pattern_source_ignores_clip_envelopes_in_the_mixer() {
+    let render_mixer = |with_envelope: bool| {
+        let rack = pattern_rack(with_envelope, 0);
+        rack.set_transport(Transport::Stopped);
+        let mut mixer = Mixer::new(48_000.0, 256, rack.bus(), false);
+        let mut left = vec![0.0f32; 4_096];
+        let mut right = vec![0.0f32; 4_096];
+        mixer.render(&mut left, &mut right);
+        (left, right)
+    };
+    assert_eq!(
+        render_mixer(true),
+        render_mixer(false),
+        "a stopped pattern-source mixer ignores clip envelopes"
+    );
+}
+
+#[test]
+fn song_source_placement_envelope_changes_render_but_paused_is_base() {
+    let render = |with_envelope: bool, playing: bool| {
+        let mut rack = Rack::from_saved(&SavedState::default());
+        rack.set_tempo_bpm(300.0);
+        let pattern = audible();
+        rack.device_mut().state.set_pattern(Arc::new(pattern));
+        let mut arrangement = Arrangement::default();
+        arrangement
+            .track_mut_or_insert(1)
+            .placements
+            .push(acid_app::arrangement::Placement {
+                start_bar: 0,
+                bars: 1,
+                clip: ClipRef::Owned(acid_app::arrangement::ClipId(1)),
+            });
+        arrangement.track_mut_or_insert(1).clips.push(OwnedClip {
+            id: acid_app::arrangement::ClipId(1),
+            pattern,
+            envelopes: if with_envelope {
+                vec![envelope(
+                    AutomationTarget::Knob {
+                        device: 1,
+                        knob: Knob::Cutoff,
+                    },
+                    vec![point(0, 0.05, Curve::Hold)],
+                )]
+            } else {
+                Vec::new()
+            },
+        });
+        arrangement.tidy();
+        *rack.arrangement_mut() = arrangement;
+        let mut sync = SongSync::new();
+        sync.mark_dirty();
+        sync.sync(&rack);
+        rack.song_runtime().set_source(PlaybackSource::Song);
+        rack.song_runtime().publish_playhead(0);
+        if playing {
+            rack.set_transport(Transport::Playing);
+        }
+        renderer_block(&rack, true).0
+    };
+    assert_eq!(
+        render(true, false),
+        render(false, false),
+        "paused song source is the manual base"
+    );
+    assert_ne!(
+        render(true, true),
+        render(false, true),
+        "song placement envelope changes playback"
+    );
+}
+
+#[test]
+fn renderer_starting_on_a_song_bar_plays_that_bars_pattern() {
+    let mut rack = Rack::from_saved(&SavedState::default());
+    rack.set_tempo_bpm(300.0);
+    let silent = Pattern::from_steps_in(Grid::Sixteenth, [Step::rest(); 16]);
+    let audible = audible();
+    {
+        let dev = rack.device_mut();
+        dev.state.set_pattern(Arc::new(silent));
+        dev.bank.replace(1, audible);
+    }
+    let mut arrangement = Arrangement::default();
+    arrangement.place_bank(1, 1, PatternBank::id_of(1));
+    arrangement.tidy();
+    *rack.arrangement_mut() = arrangement;
+    let mut sync = SongSync::new();
+    sync.mark_dirty();
+    sync.sync(&rack);
+    rack.song_runtime().set_source(PlaybackSource::Song);
+    rack.song_runtime().publish_playhead(TICKS_PER_BAR as u64);
+    rack.set_transport(Transport::Playing);
+    let state = rack.state_arc();
+    let mut renderer = AudioRenderer::new(48_000.0, 1, state, 2_048);
+    renderer.set_device_number(1);
+    renderer.start_song_bar(0, 0, 1);
+    assert_eq!(renderer.song_bar(), 1);
+    let mut buf = vec![0.0f32; 4_096];
+    renderer.render_mono(&mut buf);
+    assert!(
+        buf.iter().any(|s| s.abs() > 1e-4),
+        "starting at bar 1 plays the pattern placed there"
+    );
+    assert_eq!(renderer.song_bar(), 1);
 }

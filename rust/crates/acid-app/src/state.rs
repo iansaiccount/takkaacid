@@ -33,6 +33,13 @@ pub const ALGO_COUNT: usize = acid_core::fm::ALGORITHMS.len();
 /// Packs a drum edit mailbox: bit 63 valid, then the captured voice and the value/kind.
 const DRUM_REQUEST_VALID: u64 = 1 << 63;
 
+/// Number of effect slots on a device or the rack mixer.
+pub const FX_SLOTS: usize = 2;
+/// Knob positions every effect slot offers, whatever its kind.
+pub const FX_KNOBS: usize = 3;
+/// Switch positions every effect slot offers.
+pub const FX_SWITCHES: usize = 2;
+
 /// One effect slot: what it is, whether it is on, and the five controls every kind has a use for.
 ///
 /// One shape for all seven kinds is the point of the round. A slot always offers three knob positions and two switches, so
@@ -56,8 +63,8 @@ pub struct EffectSlot {
     /// default), `true` is **before** the fader and after the mute — so a ducked track keeps pumping with the source's fader down.
     key_pre: AtomicBool,
     on: AtomicBool,
-    knobs: [AtomicF32; 3],
-    switches: [AtomicBool; 2],
+    knobs: [AtomicF32; FX_KNOBS],
+    switches: [AtomicBool; FX_SWITCHES],
 }
 
 impl EffectSlot {
@@ -282,7 +289,9 @@ impl Parameters {
     /// Apply automated overrides over the manual snapshot, leaving every absent field alone.
     pub fn apply_overrides(&mut self, overrides: &crate::automation::DeviceOverrides) {
         for knob in crate::knobs::Knob::ALL {
-            if let Some(value) = overrides.knob(knob) {
+            if matches!(knob.kind(), crate::knobs::Kind::Dial)
+                && let Some(value) = overrides.knob(knob)
+            {
                 knob.apply_parameter(self, value);
             }
         }

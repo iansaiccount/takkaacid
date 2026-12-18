@@ -3,14 +3,13 @@
 
 use std::sync::Arc;
 
-use acid_app::arrangement::{Arrangement, ClipRef, Placement, TICKS_PER_BAR};
+use acid_app::arrangement::{Arrangement, ClipRef, Placement};
 use acid_app::device::{DeviceKind, Rack};
 use acid_app::persist::SavedState;
 use acid_app::song::SongSync;
 use acid_app::song_edit::{EditSource, SongEdit};
 use acid_app::ui::PanelState;
 use acid_app::ui::timeline;
-use acid_core::bank::PatternBank;
 use acid_core::drums::Drum;
 use acid_core::pattern::{Grid, Note, Pattern, PatternId, Step};
 use acid_core::pitch::Pitch;
@@ -213,7 +212,6 @@ fn capture_writes_the_selected_slot_and_updates_the_live_pattern() {
         b,
         "a linked placement of the selected slot now plays the captured pattern"
     );
-    let _ = compiled;
     // Undo restores the selected slot and live pattern.
     assert!(edit.undo(&mut rack, &mut panel));
     assert_eq!(*rack.bank().get(0), a);
@@ -421,7 +419,6 @@ fn bar_edit_works_for_every_device_kind() {
             Some(&seed),
             "{kind:?} undo restores seed"
         );
-        let _ = number;
     }
 }
 
@@ -443,11 +440,82 @@ fn remember_and_loop_flags_are_left_alone_by_clip_ops() {
     assert_eq!(rack.arrangement().loop_in, 1);
     assert_eq!(rack.arrangement().loop_out, 3);
     assert!(rack.arrangement().loop_on);
-    let _ = TICKS_PER_BAR;
-    let _ = PatternBank::id_of(0);
-    let _ = Placement {
-        start_bar: 0,
-        bars: 1,
-        clip: ClipRef::Bank(id(0, 0)),
-    };
+}
+
+#[test]
+fn switch_lanes_add_and_move_points_with_hold_curve() {
+    let mut rack = Rack::from_saved(&SavedState::default());
+    let mut panel = PanelState::default();
+    let mut edit = SongEdit::new();
+    assert!(edit.apply_automation(
+        &mut rack,
+        &mut panel,
+        &acid_app::ui::timeline::Request::AddLane {
+            device: Some(1),
+            target: acid_app::automation::AutomationTarget::Mute { device: 1 },
+        }
+    ));
+    assert!(edit.apply_automation(
+        &mut rack,
+        &mut panel,
+        &acid_app::ui::timeline::Request::AddPoint {
+            device: Some(1),
+            lane: 0,
+            tick: 12,
+            value: 0.4,
+        }
+    ));
+    let lane = &rack.arrangement().track(1).unwrap().automation[0];
+    assert_eq!(lane.points[0].value, 0.0);
+    assert_eq!(lane.points[0].curve, acid_app::automation::Curve::Hold);
+    assert!(edit.apply_automation(
+        &mut rack,
+        &mut panel,
+        &acid_app::ui::timeline::Request::MovePoint {
+            device: Some(1),
+            lane: 0,
+            point: 0,
+            tick: 24,
+            value: 0.7,
+        }
+    ));
+    let lane = &rack.arrangement().track(1).unwrap().automation[0];
+    assert_eq!(lane.points[0].tick, 24);
+    assert_eq!(lane.points[0].value, 1.0);
+    assert_eq!(lane.points[0].curve, acid_app::automation::Curve::Hold);
+}
+
+#[test]
+fn deleting_a_lane_keeps_the_selection_in_range_after_undo() {
+    let mut rack = Rack::from_saved(&SavedState::default());
+    let mut panel = PanelState::default();
+    let mut edit = SongEdit::new();
+    for target in [
+        acid_app::automation::AutomationTarget::Volume { device: 1 },
+        acid_app::automation::AutomationTarget::Pan { device: 1 },
+    ] {
+        assert!(edit.apply_automation(
+            &mut rack,
+            &mut panel,
+            &acid_app::ui::timeline::Request::AddLane {
+                device: Some(1),
+                target,
+            }
+        ));
+    }
+    panel.timeline_view.selected_lane = 1;
+    assert!(edit.apply_automation(
+        &mut rack,
+        &mut panel,
+        &acid_app::ui::timeline::Request::DeleteLane {
+            device: Some(1),
+            index: 0,
+        }
+    ));
+    assert_eq!(panel.timeline_view.selected_lane, 0);
+    assert!(edit.undo(&mut rack, &mut panel));
+    assert_eq!(panel.timeline_view.selected_lane, 0);
+    assert!(
+        panel.timeline_view.selected_lane < rack.arrangement().track(1).unwrap().automation.len()
+    );
 }

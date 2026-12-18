@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
 use acid_core::pattern::Pattern;
 use arc_swap::{ArcSwap, Guard};
 
-use crate::arrangement::{CompiledSong, compile};
+use crate::arrangement::CompiledSong;
 use crate::device::Rack;
 
 /// Which time line the transport plays: the selected patterns, or the song arrangement.
@@ -142,6 +142,38 @@ impl SongRuntime {
     }
 }
 
+/// Clear the song arrangement and every device's clip-envelope storage and published envelopes.
+/// Used by New and demo loads so no clip automation from the previous song survives.
+pub fn clear_song_data(rack: &mut Rack) {
+    for index in 0..rack.devices().len() {
+        let device = rack.device_mut_at(index).expect("index in range");
+        device.clip_automation.clear();
+        device.state.set_clip_envelopes(Vec::new());
+    }
+    *rack.arrangement_mut() = crate::arrangement::Arrangement::default();
+}
+
+/// Settle the session after loading a document or starting a New/demo song: stop the transport,
+/// drop record state and undo, compile the new arrangement, clear `finished`, and move the song
+/// playhead to the compiled start bar.
+pub fn reset_after_document_load(
+    rack: &mut Rack,
+    panel: &mut crate::ui::PanelState,
+    record: &mut crate::record::Controller,
+    sync: &mut SongSync,
+) {
+    record.reset(panel);
+    rack.set_transport(crate::device::Transport::Stopped);
+    sync.mark_dirty();
+    sync.sync(rack);
+    let runtime = rack.song_runtime_arc();
+    runtime.set_finished(false);
+    let tick = u64::from(runtime.compiled_snapshot().start_bar())
+        * u64::from(crate::arrangement::TICKS_PER_BAR);
+    runtime.request_seek(tick);
+    runtime.publish_playhead(tick);
+}
+
 /// Keeps the compiled song snapshot in step with the rack's arrangement and live patterns.
 ///
 /// Owned by `main`; its `sync` runs once a frame before rendering. A bank load, paste or other bank
@@ -175,9 +207,7 @@ impl SongSync {
     /// Publish a fresh compiled song when the arrangement changed, a live pattern changed or a writer
     /// marked the song dirty. Answers whether a publication happened.
     pub fn sync(&mut self, rack: &Rack) -> bool {
-        let mut current = BTreeMap::new();
-        let mut live_changed = false;
-        let mut current_envelopes = BTreeMap::new();
+        let mut live_changed = rack.devices().len() != self.last_patterns.len();
         for device in rack.devices() {
             let pattern = device.state.pattern();
             if self
@@ -187,27 +217,36 @@ impl SongSync {
             {
                 live_changed = true;
             }
-            current.insert(device.number, pattern);
-            let envelopes = Arc::new(device.clip_envelopes(device.bank.current()).to_vec());
+            let envelopes = device.clip_envelopes(device.bank.current());
             if self
                 .last_envelopes
                 .get(&device.number)
-                .is_none_or(|last| last != &envelopes)
+                .is_none_or(|last| last.as_slice() != envelopes)
             {
                 live_changed = true;
-                device.state.set_clip_envelopes(envelopes.as_ref().clone());
+                device.state.set_clip_envelopes(envelopes.to_vec());
             }
-            current_envelopes.insert(device.number, envelopes);
         }
-        let removed_device = current.len() != self.last_patterns.len();
-        if !(self.dirty || live_changed || removed_device) {
+        if !(self.dirty || live_changed) {
             return false;
         }
-        let compiled = compile(rack.arrangement(), rack);
-        rack.song_runtime().publish_compiled(compiled);
+        rack.compile_song();
         self.dirty = false;
-        self.last_patterns = current;
-        self.last_envelopes = current_envelopes;
+        self.last_patterns = rack
+            .devices()
+            .iter()
+            .map(|device| (device.number, device.state.pattern()))
+            .collect();
+        self.last_envelopes = rack
+            .devices()
+            .iter()
+            .map(|device| {
+                (
+                    device.number,
+                    Arc::new(device.clip_envelopes(device.bank.current()).to_vec()),
+                )
+            })
+            .collect();
         true
     }
 }

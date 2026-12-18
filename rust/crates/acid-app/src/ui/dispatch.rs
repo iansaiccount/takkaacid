@@ -221,18 +221,19 @@ pub fn handle(
         }
     }
     if panel.timeline && !panel.a_card_is_up() && matches!(press.key, Key::Delete) {
-        if panel.timeline_view.env_view
-            && let (Some(point), Some(device)) = (
+        if panel.timeline_view.env_view {
+            if let (Some(point), Some(device)) = (
                 panel.timeline_view.env_point,
                 panel.timeline_view.selected_device,
-            )
-        {
-            panel.timeline_request = Some(super::timeline::Request::DeleteClipPoint {
-                device,
-                bar: panel.timeline_view.selected_bar,
-                lane: panel.timeline_view.env_lane,
-                point,
-            });
+            ) {
+                panel.timeline_request = Some(super::timeline::Request::DeleteClipPoint {
+                    device,
+                    bar: panel.timeline_view.selected_bar,
+                    lane: panel.timeline_view.env_lane,
+                    point,
+                });
+            }
+            return Handled::Face;
         } else if let Some(point) = panel.timeline_view.selected_point {
             let device = if panel.timeline_view.selected_rack {
                 None
@@ -392,6 +393,11 @@ pub fn handle(
         }
         shortcuts::Shortcut::Record => {
             panel.transport_request = Some(transport::Request::Record);
+        }
+        shortcuts::Shortcut::UndoRecord => {
+            if panel.timeline {
+                panel.timeline_request = Some(super::timeline::Request::UndoRecord);
+            }
         }
         shortcuts::Shortcut::SeekBack | shortcuts::Shortcut::SeekForward => {
             if let Some(words) = not_wired(shortcut) {

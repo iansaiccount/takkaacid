@@ -10,7 +10,7 @@ use acid_app::ui::layout;
 use acid_app::ui::timeline::{self, Request};
 use acid_app::ui::{PanelState, tips};
 use acid_core::pattern::{Grid, Pattern, PatternId};
-use eframe::egui::{Context, Event, Key, Modifiers, PointerButton, Pos2, Rect, vec2};
+use eframe::egui::{Context, Event, Modifiers, PointerButton, Pos2, Rect, vec2};
 
 mod common;
 use common::design_screen as screen;
@@ -376,7 +376,6 @@ fn env_view_edits_linked_and_owned_envelopes_with_undo() {
             index: 0
         })
     );
-    let _ = Key::Escape;
 }
 
 #[test]

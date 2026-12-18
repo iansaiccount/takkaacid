@@ -10,7 +10,6 @@ use acid_core::pitch::Pitch;
 use crate::arrangement::{Arrangement, TICKS_PER_BAR, cell_of_tick, ticks_per_cell};
 use crate::device::{DeviceKind, Rack};
 use crate::notes::RecordEvent;
-use crate::state::SharedState;
 use crate::ui::PanelState;
 
 pub const RECORD_UNDO_LIMIT: usize = 32;
@@ -152,6 +151,27 @@ fn held_cells(start_tick: u32, end_tick: u32, grid: Grid, start_cell: usize) -> 
     length.min(cells.saturating_sub(start_cell)).max(1)
 }
 
+fn poly_existing_slot(pattern: &Pattern, cell: usize, pitch: Pitch, octave: i8) -> Option<usize> {
+    pattern.notes.iter().enumerate().find_map(|(slot, note)| {
+        note.is_some_and(|note| {
+            note.start as usize == cell && note.pitch == pitch && note.octave_offset == octave
+        })
+        .then_some(slot)
+    })
+}
+
+/// Whether a poly note event has room in the table, either because it updates a matching slot or
+/// because a free slot exists. Ignored for non-poly kinds and releases.
+fn poly_note_fits(kind: DeviceKind, pattern: &Pattern, event: RecordEvent) -> bool {
+    if !event.on || !matches!(kind, DeviceKind::PolySampler | DeviceKind::Fm) {
+        return true;
+    }
+    let cell = cell_of_tick(event.tick % TICKS_PER_BAR, pattern.grid);
+    let (pitch, octave) = pitch_pair(event.note);
+    poly_existing_slot(pattern, cell, pitch, octave).is_some()
+        || pattern.notes.iter().any(Option::is_none)
+}
+
 /// Apply one recorded note event to a pattern for the machine's kind. Answers whether the pattern changed.
 pub fn apply_note_event(
     kind: DeviceKind,
@@ -195,14 +215,7 @@ pub fn apply_note_event(
             }
             DeviceKind::PolySampler | DeviceKind::Fm => {
                 let (pitch, octave) = pitch_pair(event.note);
-                let existing = pattern.notes.iter().enumerate().find(|(_, slot)| {
-                    slot.is_some_and(|note| {
-                        note.start as usize == cell
-                            && note.pitch == pitch
-                            && note.octave_offset == octave
-                    })
-                });
-                let slot = if let Some((slot, _)) = existing {
+                let slot = if let Some(slot) = poly_existing_slot(pattern, cell, pitch, octave) {
                     let mut note = pattern.notes[slot].expect("matched live note");
                     note.velocity = event.velocity.min(127);
                     note.accent = accent;
@@ -313,6 +326,7 @@ pub struct Controller {
     pass_snapshot: Option<RecordSnapshot>,
     pass_pushed: bool,
     wrote: bool,
+    clip_wrote: bool,
     working: BTreeMap<usize, WorkingClip>,
     pending: BTreeMap<usize, PendingNotes>,
     was_playing: bool,
@@ -328,6 +342,9 @@ pub struct Controller {
     pending_song_bar: BTreeMap<(usize, u8), u32>,
     cleared_song_bars: BTreeMap<(usize, u32), ()>,
     recorder: crate::automation::Recorder,
+    seen_patterns: BTreeMap<usize, std::sync::Arc<Pattern>>,
+    published_patterns: BTreeMap<usize, std::sync::Arc<Pattern>>,
+    full_notified: BTreeMap<usize, ()>,
 }
 
 impl Default for Controller {
@@ -344,6 +361,7 @@ impl Controller {
             pass_snapshot: None,
             pass_pushed: false,
             wrote: false,
+            clip_wrote: false,
             working: BTreeMap::new(),
             pending: BTreeMap::new(),
             was_playing: false,
@@ -358,6 +376,9 @@ impl Controller {
             pending_song_bar: BTreeMap::new(),
             cleared_song_bars: BTreeMap::new(),
             recorder: crate::automation::Recorder::default(),
+            seen_patterns: BTreeMap::new(),
+            published_patterns: BTreeMap::new(),
+            full_notified: BTreeMap::new(),
         }
     }
 
@@ -365,14 +386,15 @@ impl Controller {
         self.undo.len()
     }
 
-    /// True just after a recording write, for a caller checking whether a pattern change was manual.
-    pub fn wrote_recently(&self) -> bool {
-        self.quiet
-            .is_some_and(|at| at.elapsed() < std::time::Duration::from_millis(50))
-    }
-
     fn notice(&self, panel: &mut PanelState, words: &str) {
         panel.notify(words);
+    }
+
+    fn full_note_notice(&mut self, panel: &mut PanelState, number: usize) {
+        if !self.full_notified.contains_key(&number) {
+            self.notice(panel, "NOTE TABLE FULL");
+            self.full_notified.insert(number, ());
+        }
     }
 
     fn armed_devices(&self, rack: &Rack, panel: &PanelState) -> Vec<usize> {
@@ -388,6 +410,71 @@ impl Controller {
             })
             .map(|device| device.number)
             .collect()
+    }
+
+    /// Devices whose bank pattern this pass writes: CLIP target and NOTE arm only.
+    fn clip_devices(&self, rack: &Rack, panel: &PanelState) -> Vec<usize> {
+        if !panel.record.targets.clip {
+            return Vec::new();
+        }
+        rack.devices()
+            .iter()
+            .filter(|device| panel.record.arms_for(device.number).note)
+            .map(|device| device.number)
+            .collect()
+    }
+
+    /// Clear the record-undo stack and abort any in-flight pass on a document load or device removal.
+    pub fn reset(&mut self, panel: &mut PanelState) {
+        self.undo.clear();
+        self.session_base = None;
+        self.pass_snapshot = None;
+        self.pass_pushed = false;
+        self.wrote = false;
+        self.clip_wrote = false;
+        self.working.clear();
+        self.pending.clear();
+        self.song_pending.clear();
+        self.pending_song_bar.clear();
+        self.song_launch.clear();
+        self.cleared_song_bars.clear();
+        self.last_song_bank.clear();
+        self.passes = 0;
+        self.seen_patterns.clear();
+        self.published_patterns.clear();
+        self.full_notified.clear();
+        panel.record.phase = Phase::Idle;
+        panel.record.undo_available = false;
+    }
+
+    /// Observe pattern changes made outside recording: a manual edit clears the record-undo stack;
+    /// a pattern the controller itself published is adopted without clearing it.
+    pub fn check_manual(&mut self, rack: &Rack, panel: &mut PanelState) {
+        let mut manual = false;
+        for device in rack.devices() {
+            let current = device.state.pattern();
+            match self.seen_patterns.get(&device.number) {
+                Some(seen) if !std::sync::Arc::ptr_eq(seen, &current) => {
+                    let published = self
+                        .published_patterns
+                        .get(&device.number)
+                        .is_some_and(|pattern| std::sync::Arc::ptr_eq(pattern, &current));
+                    if published {
+                        self.published_patterns.remove(&device.number);
+                    } else {
+                        manual = true;
+                    }
+                }
+                None => {
+                    self.published_patterns.remove(&device.number);
+                }
+                _ => {}
+            }
+            self.seen_patterns.insert(device.number, current);
+        }
+        if manual {
+            self.note_manual_edit(panel);
+        }
     }
 
     fn snapshot_banks(&self, rack: &Rack, devices: &[usize]) -> RecordSnapshot {
@@ -469,14 +556,8 @@ impl Controller {
     }
 
     fn publish_clip_envelopes(rack: &mut Rack, panel: &mut PanelState) {
-        for index in 0..rack.devices().len() {
-            let slot = rack.devices()[index].bank.current();
-            let envelopes = rack.devices()[index].clip_envelopes(slot).to_vec();
-            let dev = rack.device_mut_at(index).expect("index in range");
-            dev.state.set_clip_envelopes(envelopes);
-        }
-        let compiled = crate::arrangement::compile(rack.arrangement(), rack);
-        rack.song_runtime().publish_compiled(compiled);
+        rack.publish_clip_envelopes();
+        rack.compile_song();
         panel.dirty = true;
     }
 
@@ -491,7 +572,7 @@ impl Controller {
         }
         let numbers: Vec<usize> = rack.devices().iter().map(|d| d.number).collect();
         let mut clip_maps = BTreeMap::new();
-        if panel.record.mode == RecordMode::Replace
+        if matches!(panel.record.mode, RecordMode::Replace)
             && self.passes > 0
             && !self.wrote
             && let Some(base) = self.session_base.as_ref()
@@ -556,7 +637,7 @@ impl Controller {
                     return;
                 }
                 let source = rack.song_runtime().source();
-                if targets.song && source == crate::song::PlaybackSource::Pattern {
+                if targets.song && matches!(source, crate::song::PlaybackSource::Pattern) {
                     self.notice(panel, "SONG RECORD NEEDS SONG MODE");
                     return;
                 }
@@ -589,18 +670,21 @@ impl Controller {
             panel.record.phase = Phase::Idle;
             return;
         }
-        let mut base = self.snapshot_banks(rack, &devices);
+        let clip_devices = self.clip_devices(rack, panel);
+        let all_numbers: Vec<usize> = rack.devices().iter().map(|d| d.number).collect();
+        let mut base = self.snapshot_banks(rack, &clip_devices);
         if panel.record.targets.song {
             base.arrangement = Some(rack.arrangement().clone());
         }
         base.clip_envelopes =
-            Self::snapshot_clip_envelopes(rack, &devices, panel.record.targets.clip);
+            Self::snapshot_clip_envelopes(rack, &all_numbers, panel.record.targets.clip);
         if self.session_base.is_none() {
             self.session_base = Some(base.clone());
         }
         self.pass_snapshot = Some(base.clone());
         self.pass_pushed = false;
         self.wrote = false;
+        self.clip_wrote = false;
         self.passes = 0;
         self.pending.clear();
         self.song_pending.clear();
@@ -612,6 +696,7 @@ impl Controller {
         }
         self.song_launch.clear();
         self.cleared_song_bars.clear();
+        self.full_notified.clear();
         self.last_song_tick = rack.song_runtime().playhead_tick();
         self.last_song_bar = (self.last_song_tick / u64::from(TICKS_PER_BAR)) as u32;
         self.pass_pushed = false;
@@ -650,8 +735,9 @@ impl Controller {
         } else {
             None
         };
+        let all_numbers: Vec<usize> = rack.devices().iter().map(|d| d.number).collect();
         let clip_envelopes =
-            Self::snapshot_clip_envelopes(rack, &devices, panel.record.targets.clip);
+            Self::snapshot_clip_envelopes(rack, &all_numbers, panel.record.targets.clip);
         self.pass_snapshot = Some(RecordSnapshot {
             banks,
             arrangement,
@@ -659,8 +745,10 @@ impl Controller {
         });
         self.pass_pushed = false;
         self.wrote = false;
+        self.clip_wrote = false;
         self.pending.clear();
         self.cleared_song_bars.clear();
+        self.full_notified.clear();
     }
 
     fn begin_write(&mut self, panel: &PanelState, rack: &mut Rack) {
@@ -674,9 +762,11 @@ impl Controller {
             self.undo.push(snapshot);
         }
         self.pass_pushed = true;
-        if panel.record.mode == RecordMode::Replace {
-            for working in self.working.values_mut() {
-                working.pattern = Pattern::empty_in(working.pattern.grid);
+        if matches!(panel.record.mode, RecordMode::Replace) {
+            if panel.record.targets.clip {
+                for working in self.working.values_mut() {
+                    working.pattern = Pattern::empty_in(working.pattern.grid);
+                }
             }
             if panel.record.targets.song
                 && self.passes > 0
@@ -709,8 +799,9 @@ impl Controller {
             let device = rack.device_mut_at(index).expect("index in range");
             device.state.set_pattern(std::sync::Arc::clone(&arc));
             if selected == index {
-                panel.pattern = arc;
+                panel.pattern = std::sync::Arc::clone(&arc);
             }
+            self.published_patterns.insert(number, arc);
             any = true;
         }
         if any {
@@ -722,22 +813,25 @@ impl Controller {
 
     fn end_pass(&mut self, rack: &mut Rack, panel: &mut PanelState, end_tick: u32) {
         if panel.record.phase == Phase::Recording {
-            for number in self.working.keys().copied().collect::<Vec<_>>() {
-                let Some(working) = self.working.get_mut(&number) else {
-                    continue;
-                };
-                let Some(device) = rack.device_by_number(number) else {
-                    continue;
-                };
-                let kind = device.kind();
-                if let Some(pending) = self.pending.get_mut(&number)
-                    && close_pending(kind, &mut working.pattern, pending, end_tick)
-                {
-                    self.wrote = true;
+            if panel.record.targets.clip {
+                for number in self.working.keys().copied().collect::<Vec<_>>() {
+                    let Some(working) = self.working.get_mut(&number) else {
+                        continue;
+                    };
+                    let Some(device) = rack.device_by_number(number) else {
+                        continue;
+                    };
+                    let kind = device.kind();
+                    if let Some(pending) = self.pending.get_mut(&number)
+                        && close_pending(kind, &mut working.pattern, pending, end_tick)
+                    {
+                        self.wrote = true;
+                        self.clip_wrote = true;
+                    }
                 }
-            }
-            if self.wrote {
-                self.publish_working(rack, panel);
+                if self.clip_wrote {
+                    self.publish_working(rack, panel);
+                }
             }
             if panel.record.targets.song {
                 self.song_close_pending(rack, panel, self.last_song_bar, end_tick);
@@ -754,6 +848,7 @@ impl Controller {
         self.session_base = None;
         self.pass_pushed = false;
         self.wrote = false;
+        self.clip_wrote = false;
         self.passes = 0;
         panel.record.phase = Phase::Idle;
         panel.record.undo_available = !self.undo.is_empty();
@@ -796,14 +891,25 @@ impl Controller {
                 }
                 let mut folded = event;
                 folded.tick %= TICKS_PER_BAR;
-                let changed_now = if let Some(working) = self.working.get_mut(&number) {
-                    let pending = self.pending.entry(number).or_default();
-                    apply_note_event(kind, &mut working.pattern, pending, folded)
+                let (changed_now, full) = if let Some(working) = self.working.get_mut(&number) {
+                    if !poly_note_fits(kind, &working.pattern, folded) {
+                        (false, true)
+                    } else {
+                        let pending = self.pending.entry(number).or_default();
+                        (
+                            apply_note_event(kind, &mut working.pattern, pending, folded),
+                            false,
+                        )
+                    }
                 } else {
-                    false
+                    (false, false)
                 };
+                if full {
+                    self.full_note_notice(panel, number);
+                }
                 if changed_now {
                     changed = true;
+                    self.clip_wrote = true;
                 }
             }
         }
@@ -883,9 +989,10 @@ impl Controller {
                                         )
                                     {
                                         self.wrote = true;
+                                        self.clip_wrote = true;
                                     }
                                 }
-                                if self.wrote {
+                                if self.clip_wrote {
                                     self.publish_working(rack, panel);
                                 }
                                 self.begin_next_pass(rack, panel);
@@ -943,16 +1050,18 @@ impl Controller {
         bar: u32,
         replace: bool,
     ) -> Option<(crate::arrangement::ClipId, Pattern)> {
-        let (grid, existing) = {
+        let (grid, existing, existing_envelopes) = {
             let dev = rack.device_by_number(device)?;
             let current = *dev.state.pattern();
             let grid = current.grid;
+            let mut existing_envelopes = None;
             let existing = rack
                 .arrangement()
                 .placement_at(device, bar)
                 .and_then(|(_, p)| match p.clip {
                     crate::arrangement::ClipRef::Bank(id) => {
                         let index = acid_core::bank::PatternBank::index_of(id);
+                        existing_envelopes = Some(dev.clip_envelopes(index).to_vec());
                         if dev.bank.current() == index {
                             Some(current)
                         } else {
@@ -960,10 +1069,15 @@ impl Controller {
                         }
                     }
                     crate::arrangement::ClipRef::Owned(id) => {
-                        rack.arrangement().owned_pattern(device, id).copied()
+                        let clip = rack
+                            .arrangement()
+                            .track(device)
+                            .and_then(|track| track.clips.iter().find(|c| c.id == id));
+                        existing_envelopes = clip.map(|c| c.envelopes.clone());
+                        clip.map(|c| c.pattern)
                     }
                 });
-            (grid, existing)
+            (grid, existing, existing_envelopes)
         };
         let first_replace = replace && !self.cleared_song_bars.contains_key(&(device, bar));
         let (id, pattern) = if first_replace {
@@ -974,7 +1088,12 @@ impl Controller {
             (id, seed)
         } else {
             let seed = existing.unwrap_or_else(|| Pattern::empty_in(grid));
-            let id = rack.arrangement_mut().owned_bar(device, bar, seed);
+            let id = rack.arrangement_mut().owned_bar_with_envelopes(
+                device,
+                bar,
+                seed,
+                existing_envelopes.unwrap_or_default(),
+            );
             let pattern = rack
                 .arrangement()
                 .owned_pattern(device, id)
@@ -1023,7 +1142,6 @@ impl Controller {
                     self.write_song_pattern(rack, panel, number, id, pattern);
                 }
             }
-            let _ = pending;
         }
         self.pending_song_bar.retain(|_, b| *b != bar);
     }
@@ -1047,9 +1165,10 @@ impl Controller {
                         )
                     {
                         self.wrote = true;
+                        self.clip_wrote = true;
                     }
                 }
-                if self.wrote {
+                if self.clip_wrote {
                     self.publish_working(rack, panel);
                 }
             }
@@ -1059,19 +1178,24 @@ impl Controller {
             if wrapped {
                 self.begin_next_pass(rack, panel);
                 self.passes = self.passes.saturating_add(1);
-            }
-            let active: Vec<(usize, PatternId)> = self
-                .song_launch
-                .iter()
-                .map(|(device, (id, _))| (*device, *id))
-                .collect();
-            for (device, id) in active {
-                if !self.wrote {
-                    self.begin_write(panel, rack);
-                    self.wrote = true;
+                if matches!(panel.record.mode, RecordMode::Replace) {
+                    self.song_launch.clear();
                 }
-                rack.arrangement_mut().record_launch(device, bar, id);
-                self.publish_song(rack, panel);
+            }
+            if panel.record.targets.song {
+                let active: Vec<(usize, PatternId)> = self
+                    .song_launch
+                    .iter()
+                    .map(|(device, (id, _))| (*device, *id))
+                    .collect();
+                for (device, id) in active {
+                    if !self.wrote {
+                        self.begin_write(panel, rack);
+                        self.wrote = true;
+                    }
+                    rack.arrangement_mut().record_launch(device, bar, id);
+                    self.publish_song(rack, panel);
+                }
             }
         }
         // Pattern switches during song record become linked launches at the next bar.
@@ -1129,13 +1253,24 @@ impl Controller {
                     if self.wrote || will {
                         let mut folded = event;
                         folded.tick %= TICKS_PER_BAR;
-                        let changed = if let Some(working) = self.working.get_mut(&number) {
-                            let pending = self.pending.entry(number).or_default();
-                            apply_note_event(kind, &mut working.pattern, pending, folded)
+                        let (changed, full) = if let Some(working) = self.working.get_mut(&number) {
+                            if !poly_note_fits(kind, &working.pattern, folded) {
+                                (false, true)
+                            } else {
+                                let pending = self.pending.entry(number).or_default();
+                                (
+                                    apply_note_event(kind, &mut working.pattern, pending, folded),
+                                    false,
+                                )
+                            }
                         } else {
-                            false
+                            (false, false)
                         };
+                        if full {
+                            self.full_note_notice(panel, number);
+                        }
                         if changed {
+                            self.clip_wrote = true;
                             self.publish_working(rack, panel);
                         }
                     }
@@ -1147,13 +1282,16 @@ impl Controller {
                             self.begin_write(panel, rack);
                             self.wrote = true;
                         }
-                        let replace = panel.record.mode == RecordMode::Replace;
+                        let replace = matches!(panel.record.mode, RecordMode::Replace);
                         if let Some((id, mut pattern)) =
                             self.song_ensure_bar(rack, number, event_bar, replace)
                         {
                             let mut folded = event;
                             folded.tick %= TICKS_PER_BAR;
-                            let changed = {
+                            let changed = if !poly_note_fits(kind, &pattern, folded) {
+                                self.full_note_notice(panel, number);
+                                false
+                            } else {
                                 let pending = self.song_pending.entry(number).or_default();
                                 apply_note_event(kind, &mut pattern, pending, folded)
                             };
@@ -1191,10 +1329,13 @@ impl Controller {
                                 .unwrap_or_else(|| {
                                     Pattern::empty_in(rack.devices()[index].state.pattern().grid)
                                 });
-                            let changed = {
+                            let mut folded = event;
+                            folded.tick %= TICKS_PER_BAR;
+                            let changed = if !poly_note_fits(kind, &pattern, folded) {
+                                self.full_note_notice(panel, number);
+                                false
+                            } else {
                                 let pending = self.song_pending.entry(number).or_default();
-                                let mut folded = event;
-                                folded.tick %= TICKS_PER_BAR;
                                 apply_note_event(kind, &mut pattern, pending, folded)
                             };
                             if changed {
@@ -1208,7 +1349,7 @@ impl Controller {
         }
         let numbers: Vec<usize> = rack.devices().iter().map(|d| d.number).collect();
         let mut arrangement =
-            if panel.record.mode == RecordMode::Replace && self.passes > 0 && !self.wrote {
+            if matches!(panel.record.mode, RecordMode::Replace) && self.passes > 0 && !self.wrote {
                 self.session_base
                     .as_ref()
                     .and_then(|s| s.arrangement.clone())
@@ -1252,8 +1393,9 @@ impl Controller {
                 let arc = std::sync::Arc::new(bank.pattern);
                 device.state.set_pattern(std::sync::Arc::clone(&arc));
                 if selected == index {
-                    panel.pattern = arc;
+                    panel.pattern = std::sync::Arc::clone(&arc);
                 }
+                self.published_patterns.insert(bank.device, arc);
             }
         }
         if let Some(arrangement) = &snapshot.arrangement {
@@ -1262,14 +1404,8 @@ impl Controller {
             rack.arrangement_mut().sanitize(&numbers);
         }
         Self::restore_clip_snapshot(&snapshot.clip_envelopes, rack);
-        let compiled = crate::arrangement::compile(rack.arrangement(), rack);
-        rack.song_runtime().publish_compiled(compiled);
-        for index in 0..rack.devices().len() {
-            let slot = rack.devices()[index].bank.current();
-            let envelopes = rack.devices()[index].clip_envelopes(slot).to_vec();
-            let dev = rack.device_mut_at(index).expect("index in range");
-            dev.state.set_clip_envelopes(envelopes);
-        }
+        rack.compile_song();
+        rack.publish_clip_envelopes();
         panel.dirty = true;
         self.quiet = Some(std::time::Instant::now());
     }
@@ -1321,10 +1457,4 @@ impl Controller {
         self.undo.clear();
         panel.record.undo_available = false;
     }
-}
-
-// Keep the `SharedState` helper visible to callers that want to know the recording tick rule.
-#[allow(dead_code)]
-fn record_tick_for(state: &SharedState) -> u32 {
-    state.record_tick()
 }

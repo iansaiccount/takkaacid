@@ -2,7 +2,6 @@ use acid_app::arrangement::{
     Arrangement, ClipId, ClipRef, OwnedClip, Placement, TICKS_PER_BAR, TrackArrangement,
     cell_of_tick, tick_of_step, ticks_per_cell,
 };
-use acid_core::bank::PatternBank;
 use acid_core::pattern::{Grid, Pattern, PatternId};
 
 fn id(bank: u8, number: u8) -> PatternId {
@@ -223,7 +222,6 @@ fn default_arrangement_is_empty_and_unlooped() {
     assert_eq!(a.end_bar(), 0);
     assert_eq!((a.loop_in, a.loop_out, a.loop_on), (0, 1, false));
     assert!(a.placement_at(1, 0).is_none());
-    let _ = PatternBank::new_empty();
 }
 
 #[test]
@@ -541,7 +539,6 @@ fn split_duplicate_and_make_unique_follow_their_bar_rules() {
         ClipRef::Bank(id(0, 0))
     );
     assert_eq!(c.owned_bar(1, 1, seed), unique, "already unique is a no-op");
-    let _ = seed;
     assert!(!b.split_placement(1, 0), "missing lane refuses");
 }
 

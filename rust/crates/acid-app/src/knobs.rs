@@ -276,7 +276,10 @@ mod tests {
     #[test]
     fn the_waveform_is_the_only_switch() {
         assert_eq!(Knob::Waveform.kind(), Kind::Switch);
-        for knob in Knob::ALL.iter().filter(|knob| **knob != Knob::Waveform) {
+        for knob in Knob::ALL
+            .iter()
+            .filter(|knob| !matches!(**knob, Knob::Waveform))
+        {
             assert_eq!(knob.kind(), Kind::Dial, "{knob:?} should be a dial");
         }
         // A switch snaps to the nearest face, and an exact tie rounds up: 0.4 is nearer the second face, 0.5 is the tie

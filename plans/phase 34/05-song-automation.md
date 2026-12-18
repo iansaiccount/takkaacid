@@ -326,3 +326,15 @@
   automation tests, v35 persistence lane tests, most lane-editor drag/curve/boolean live tests and
   rack-master/paused/bit-identical audio tests (S4), and several dead `let _` helpers/fields remain.
   Automation-specific `no_alloc` cases remain deferred to the phase-end note.
+
+- Final review mop-up: `Knob::Waveform` is excluded from automation (`is_automatable`, read/routing,
+  sanitise and overrides), `read_rack_base` and the `SongEdit` request matches are exhaustive, and the
+  routing test asserts every override field plus empty override defaults; `Recorder` Replace clears a
+  lane's old points on first touch and controller-level touch/release/replace/undo/manual-clear tests
+  cover the planned seam; EQ override arrays use `EqBand::ALL.len()` and effect arrays use the shared
+  `FX_SLOTS`/`FX_KNOBS`/`FX_SWITCHES` catalogue constants; `ticks_per_cell` replaces the second tick
+  arithmetic; automation lane rows keep the selected lane visible past eight and switch lanes stay
+  Hold; audio tests cover paused/pattern ignoring lanes; midi face switches close the timeline; the
+  New/demo/load lifecycle helpers and clip-envelope publish helper are shared. Rulings: lane-list
+  shows a window of eight around the selected lane (no scrollbar added); screenshots remain deferred.
+  `automation` 7, `automation_live` 2, `record` 18 tests green.

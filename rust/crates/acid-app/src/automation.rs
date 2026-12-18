@@ -211,6 +211,35 @@ impl AutomationTarget {
         }
     }
 
+    /// Whether this target is a control automation may record and edit. The waveform is a
+    /// categorical face switch, not a continuous or on/off parameter.
+    pub fn is_automatable(self) -> bool {
+        match self {
+            AutomationTarget::Knob { knob, .. } => {
+                matches!(knob.kind(), crate::knobs::Kind::Dial)
+            }
+            AutomationTarget::Unknown => false,
+            AutomationTarget::Volume { .. }
+            | AutomationTarget::Pan { .. }
+            | AutomationTarget::Swing { .. }
+            | AutomationTarget::Mute { .. }
+            | AutomationTarget::Send { .. }
+            | AutomationTarget::GlobalSend { .. }
+            | AutomationTarget::SendsPre { .. }
+            | AutomationTarget::EqBand { .. }
+            | AutomationTarget::EqOn { .. }
+            | AutomationTarget::EffectKnob { .. }
+            | AutomationTarget::EffectSwitch { .. }
+            | AutomationTarget::EffectOn { .. }
+            | AutomationTarget::Master
+            | AutomationTarget::RackEqBand { .. }
+            | AutomationTarget::RackEqOn
+            | AutomationTarget::RackEffectKnob { .. }
+            | AutomationTarget::RackEffectSwitch { .. }
+            | AutomationTarget::RackEffectOn { .. } => true,
+        }
+    }
+
     pub fn device(self) -> Option<usize> {
         match self {
             AutomationTarget::Knob { device, .. }
@@ -275,7 +304,10 @@ impl AutomationTarget {
             Some(device) => {
                 let mut out = Vec::new();
                 for knob in Knob::ALL {
-                    out.push(AutomationTarget::Knob { device, knob });
+                    let target = AutomationTarget::Knob { device, knob };
+                    if target.is_automatable() {
+                        out.push(target);
+                    }
                 }
                 out.push(AutomationTarget::Volume { device });
                 out.push(AutomationTarget::Pan { device });
@@ -426,9 +458,7 @@ impl AutomationTarget {
 pub fn sanitize_envelopes_for_bank(envelopes: &mut Vec<ClipEnvelope>) {
     let mut seen: Vec<AutomationTarget> = Vec::new();
     envelopes.retain_mut(|envelope| {
-        if matches!(envelope.target, AutomationTarget::Unknown)
-            || envelope.target.device().is_none()
-        {
+        if !envelope.target.is_automatable() || envelope.target.device().is_none() {
             return false;
         }
         if seen.contains(&envelope.target) {
@@ -447,7 +477,10 @@ pub fn sanitize_envelopes(
 ) {
     let mut seen: Vec<AutomationTarget> = Vec::new();
     envelopes.retain_mut(|envelope| {
-        if envelope.target.device() != Some(device) || !live_numbers.contains(&device) {
+        if !envelope.target.is_automatable()
+            || envelope.target.device() != Some(device)
+            || !live_numbers.contains(&device)
+        {
             return false;
         }
         if seen.contains(&envelope.target) {
@@ -798,7 +831,7 @@ pub fn sanitize_lanes(
     let mut seen: Vec<AutomationTarget> = Vec::new();
     lanes.retain_mut(|lane| {
         let target = lane.target;
-        if matches!(target, AutomationTarget::Unknown) {
+        if !target.is_automatable() {
             return false;
         }
         let valid = match device {
@@ -852,6 +885,9 @@ pub fn remove_points_between(points: &mut Vec<AutomationPoint>, from: u32, to: u
 
 /// The value a lane's target currently has in the manual atomics.
 pub fn read_base(target: AutomationTarget, rack: &Rack) -> Option<f32> {
+    if !target.is_automatable() {
+        return None;
+    }
     let device = rack.device_by_number(target.device()?)?;
     let state = &device.state;
     let value = match target {
@@ -868,14 +904,14 @@ pub fn read_base(target: AutomationTarget, rack: &Rack) -> Option<f32> {
         }
         AutomationTarget::Send { slot, .. } => {
             let slot = slot as usize;
-            if slot >= 2 {
+            if slot >= crate::state::FX_SLOTS {
                 return None;
             }
             state.sends[slot].get()
         }
         AutomationTarget::GlobalSend { slot, .. } => {
             let slot = slot as usize;
-            if slot >= 2 {
+            if slot >= crate::state::FX_SLOTS {
                 return None;
             }
             state.global_sends[slot].get()
@@ -901,14 +937,14 @@ pub fn read_base(target: AutomationTarget, rack: &Rack) -> Option<f32> {
         }
         AutomationTarget::EffectKnob { slot, knob, .. } => {
             let (slot, knob) = (slot as usize, knob as usize);
-            if slot >= 2 || knob >= 3 {
+            if slot >= crate::state::FX_SLOTS || knob >= crate::state::FX_KNOBS {
                 return None;
             }
             state.slots[slot].knob(knob)
         }
         AutomationTarget::EffectSwitch { slot, which, .. } => {
             let (slot, which) = (slot as usize, which as usize);
-            if slot >= 2 || which >= 2 {
+            if slot >= crate::state::FX_SLOTS || which >= crate::state::FX_SWITCHES {
                 return None;
             }
             if state.slots[slot].switch(which) {
@@ -919,7 +955,7 @@ pub fn read_base(target: AutomationTarget, rack: &Rack) -> Option<f32> {
         }
         AutomationTarget::EffectOn { slot, .. } => {
             let slot = slot as usize;
-            if slot >= 2 {
+            if slot >= crate::state::FX_SLOTS {
                 return None;
             }
             if state.slots[slot].is_on() { 1.0 } else { 0.0 }
@@ -953,14 +989,14 @@ pub fn read_rack_base(target: AutomationTarget, rack: &Rack) -> Option<f32> {
         }
         AutomationTarget::RackEffectKnob { slot, knob } => {
             let (slot, knob) = (slot as usize, knob as usize);
-            if slot >= 2 || knob >= 3 {
+            if slot >= crate::state::FX_SLOTS || knob >= crate::state::FX_KNOBS {
                 return None;
             }
             global.slots[slot].knob(knob)
         }
         AutomationTarget::RackEffectSwitch { slot, which } => {
             let (slot, which) = (slot as usize, which as usize);
-            if slot >= 2 || which >= 2 {
+            if slot >= crate::state::FX_SLOTS || which >= crate::state::FX_SWITCHES {
                 return None;
             }
             if global.slots[slot].switch(which) {
@@ -971,12 +1007,25 @@ pub fn read_rack_base(target: AutomationTarget, rack: &Rack) -> Option<f32> {
         }
         AutomationTarget::RackEffectOn { slot } => {
             let slot = slot as usize;
-            if slot >= 2 {
+            if slot >= crate::state::FX_SLOTS {
                 return None;
             }
             if global.slots[slot].is_on() { 1.0 } else { 0.0 }
         }
-        _ => return None,
+        AutomationTarget::Knob { .. }
+        | AutomationTarget::Volume { .. }
+        | AutomationTarget::Pan { .. }
+        | AutomationTarget::Swing { .. }
+        | AutomationTarget::Mute { .. }
+        | AutomationTarget::Send { .. }
+        | AutomationTarget::GlobalSend { .. }
+        | AutomationTarget::SendsPre { .. }
+        | AutomationTarget::EqBand { .. }
+        | AutomationTarget::EqOn { .. }
+        | AutomationTarget::EffectKnob { .. }
+        | AutomationTarget::EffectSwitch { .. }
+        | AutomationTarget::EffectOn { .. }
+        | AutomationTarget::Unknown => return None,
     };
     Some(value)
 }
@@ -996,8 +1045,8 @@ impl DeviceOverrides {
 #[derive(Copy, Clone, Debug, Default, PartialEq)]
 pub struct SlotOverrides {
     pub on: Option<f32>,
-    pub knobs: [Option<f32>; 3],
-    pub switches: [Option<f32>; 2],
+    pub knobs: [Option<f32>; crate::state::FX_KNOBS],
+    pub switches: [Option<f32>; crate::state::FX_SWITCHES],
 }
 
 #[derive(Copy, Clone, Debug, Default, PartialEq)]
@@ -1006,19 +1055,19 @@ pub struct StripOverrides {
     pub pan: Option<f32>,
     pub mute: Option<f32>,
     pub sends_pre: Option<f32>,
-    pub sends: [Option<f32>; 2],
-    pub global_sends: [Option<f32>; 2],
+    pub sends: [Option<f32>; crate::state::FX_SLOTS],
+    pub global_sends: [Option<f32>; crate::state::FX_SLOTS],
     pub eq_on: Option<f32>,
-    pub eq: [Option<f32>; 3],
-    pub slots: [SlotOverrides; 2],
+    pub eq: [Option<f32>; EqBand::ALL.len()],
+    pub slots: [SlotOverrides; crate::state::FX_SLOTS],
 }
 
 #[derive(Copy, Clone, Debug, Default, PartialEq)]
 pub struct RackOverrides {
     pub master: Option<f32>,
     pub eq_on: Option<f32>,
-    pub eq: [Option<f32>; 3],
-    pub slots: [SlotOverrides; 2],
+    pub eq: [Option<f32>; EqBand::ALL.len()],
+    pub slots: [SlotOverrides; crate::state::FX_SLOTS],
 }
 
 fn switch_value(v: f32) -> f32 {
@@ -1032,7 +1081,9 @@ fn apply_device_routing(
     out: &mut DeviceOverrides,
 ) {
     match target {
-        AutomationTarget::Knob { device: d, knob } if d == device => {
+        AutomationTarget::Knob { device: d, knob }
+            if d == device && matches!(knob.kind(), crate::knobs::Kind::Dial) =>
+        {
             out.knobs[knob.index()] = Some(value);
         }
         AutomationTarget::Swing { device: d } if d == device => out.swing = Some(value),
@@ -1074,10 +1125,14 @@ fn apply_strip_routing(
         AutomationTarget::SendsPre { device: d } if d == device => {
             out.sends_pre = Some(switch_value(value));
         }
-        AutomationTarget::Send { device: d, slot } if d == device && (slot as usize) < 2 => {
+        AutomationTarget::Send { device: d, slot }
+            if d == device && (slot as usize) < crate::state::FX_SLOTS =>
+        {
             out.sends[slot as usize] = Some(value);
         }
-        AutomationTarget::GlobalSend { device: d, slot } if d == device && (slot as usize) < 2 => {
+        AutomationTarget::GlobalSend { device: d, slot }
+            if d == device && (slot as usize) < crate::state::FX_SLOTS =>
+        {
             out.global_sends[slot as usize] = Some(value);
         }
         AutomationTarget::EqBand { device: d, band } if d == device => {
@@ -1090,17 +1145,25 @@ fn apply_strip_routing(
             device: d,
             slot,
             knob,
-        } if d == device && (slot as usize) < 2 && (knob as usize) < 3 => {
+        } if d == device
+            && (slot as usize) < crate::state::FX_SLOTS
+            && (knob as usize) < crate::state::FX_KNOBS =>
+        {
             out.slots[slot as usize].knobs[knob as usize] = Some(value);
         }
         AutomationTarget::EffectSwitch {
             device: d,
             slot,
             which,
-        } if d == device && (slot as usize) < 2 && (which as usize) < 2 => {
+        } if d == device
+            && (slot as usize) < crate::state::FX_SLOTS
+            && (which as usize) < crate::state::FX_SWITCHES =>
+        {
             out.slots[slot as usize].switches[which as usize] = Some(switch_value(value));
         }
-        AutomationTarget::EffectOn { device: d, slot } if d == device && (slot as usize) < 2 => {
+        AutomationTarget::EffectOn { device: d, slot }
+            if d == device && (slot as usize) < crate::state::FX_SLOTS =>
+        {
             out.slots[slot as usize].on = Some(switch_value(value));
         }
         AutomationTarget::Knob { .. }
@@ -1132,16 +1195,18 @@ fn apply_rack_routing(target: AutomationTarget, value: f32, out: &mut RackOverri
         AutomationTarget::RackEqBand { band } => out.eq[band.index()] = Some(value),
         AutomationTarget::RackEqOn => out.eq_on = Some(switch_value(value)),
         AutomationTarget::RackEffectKnob { slot, knob }
-            if (slot as usize) < 2 && (knob as usize) < 3 =>
+            if (slot as usize) < crate::state::FX_SLOTS
+                && (knob as usize) < crate::state::FX_KNOBS =>
         {
             out.slots[slot as usize].knobs[knob as usize] = Some(value);
         }
         AutomationTarget::RackEffectSwitch { slot, which }
-            if (slot as usize) < 2 && (which as usize) < 2 =>
+            if (slot as usize) < crate::state::FX_SLOTS
+                && (which as usize) < crate::state::FX_SWITCHES =>
         {
             out.slots[slot as usize].switches[which as usize] = Some(switch_value(value));
         }
-        AutomationTarget::RackEffectOn { slot } if (slot as usize) < 2 => {
+        AutomationTarget::RackEffectOn { slot } if (slot as usize) < crate::state::FX_SLOTS => {
             out.slots[slot as usize].on = Some(switch_value(value));
         }
         AutomationTarget::Knob { .. }
@@ -1293,6 +1358,8 @@ pub struct Recorder {
     clip_last: BTreeMap<(usize, AutomationTarget), f32>,
     clip_touch: BTreeMap<(usize, AutomationTarget), TouchState>,
     clip_latch: BTreeMap<(usize, AutomationTarget), f32>,
+    replaced_song: BTreeMap<AutomationTarget, ()>,
+    replaced_clip: BTreeMap<(usize, AutomationTarget), ()>,
 }
 
 impl Recorder {
@@ -1303,6 +1370,8 @@ impl Recorder {
         self.clip_last.clear();
         self.clip_touch.clear();
         self.clip_latch.clear();
+        self.replaced_song.clear();
+        self.replaced_clip.clear();
         for device in rack.devices() {
             for target in AutomationTarget::catalogue(Some(device.number)) {
                 if let Some(value) = read_base(target, rack) {
@@ -1393,6 +1462,12 @@ impl Recorder {
                     lanes.last_mut().expect("just pushed")
                 }
             };
+            if matches!(controls.mode, crate::record::RecordMode::Replace)
+                && !self.replaced_song.contains_key(&target)
+            {
+                lane.points.clear();
+                self.replaced_song.insert(target, ());
+            }
             if matches!(controls.auto_mode, AutoMode::Latch) {
                 set_point(&mut lane.points, at, write_value, curve);
                 self.latch.insert(target, write_value);
@@ -1489,7 +1564,7 @@ impl Recorder {
             };
             let slot = device.bank.current();
             let grid = device.state.pattern().grid;
-            let cell_ticks = TICKS_PER_BAR / grid.steps_per_bar() as u32;
+            let cell_ticks = crate::arrangement::ticks_per_cell(grid);
             let snap_tick = |tick: u32| -> u32 {
                 let bar_tick = tick % TICKS_PER_BAR;
                 let snapped = if controls.snap && cell_ticks > 0 {
@@ -1535,6 +1610,12 @@ impl Recorder {
                         envelopes.last_mut().expect("just pushed")
                     }
                 };
+                if matches!(controls.mode, crate::record::RecordMode::Replace)
+                    && !self.replaced_clip.contains_key(&key)
+                {
+                    envelope.points.clear();
+                    self.replaced_clip.insert(key, ());
+                }
                 if matches!(controls.auto_mode, AutoMode::Latch) {
                     set_point(
                         &mut envelope.points,

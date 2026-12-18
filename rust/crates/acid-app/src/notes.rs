@@ -123,7 +123,7 @@ pub struct RecordEvent {
 /// How many record events can wait between the MIDI thread and the panel.
 pub const RECORD_QUEUE_CAPACITY: usize = 64;
 
-/// A lock-free bounded ring of recorded note events, one per device.
+/// A bounded queue of recorded note events, one per device. Producers share a mutex; the audio path never touches it.
 pub struct RecordQueue {
     slots: [std::sync::atomic::AtomicU64; RECORD_QUEUE_CAPACITY],
     head: AtomicU32,

@@ -114,9 +114,10 @@ pub fn draw(
     let mut asked = None;
     let transport = shared.transport();
     let learning = learn::active(state.learn);
+    let phase = state.record.phase;
     let performance = std::sync::Arc::clone(&state.performance);
     for (key, rect) in TapeKey::ALL.iter().zip(panel::tape_cells(top)) {
-        let response = key_key(ui, *key, rect, scale, p, transport, shared);
+        let response = key_key(ui, *key, rect, scale, p, transport, phase);
         if let Some(target) = key.performance_target() {
             learn::hover(&response, state, key.tip(), target);
         } else {
@@ -233,21 +234,26 @@ fn key_key(
     scale: f32,
     p: &theme::Palette,
     transport: crate::device::Transport,
-    _shared: &SharedState,
+    phase: crate::record::Phase,
 ) -> egui::Response {
     let id = format!("tape-{key:?}").to_lowercase();
     let response = ui.interact(rect, ui.scope_id().with(id), egui::Sense::click());
+    let armed = matches!(phase, crate::record::Phase::Armed);
+    let recording = matches!(phase, crate::record::Phase::Recording);
     let lit = match key {
-        TapeKey::Play => transport == crate::device::Transport::Playing,
-        TapeKey::Pause => transport == crate::device::Transport::Paused,
-        // Four light nothing: `STOP` is where the transport is not, and the three that are not wired have no transport to
+        TapeKey::Play => matches!(transport, crate::device::Transport::Playing),
+        TapeKey::Pause => matches!(transport, crate::device::Transport::Paused),
+        TapeKey::Record => armed || recording,
+        // The rest light nothing: `STOP` is where the transport is not, and the two unwired keys have no transport to
         // light from. A key lit by a state it does not drive would be the face telling the player it did something.
-        TapeKey::Stop | TapeKey::Back | TapeKey::Forward | TapeKey::Record | TapeKey::Panic => {
-            false
-        }
+        TapeKey::Stop | TapeKey::Back | TapeKey::Forward | TapeKey::Panic => false,
     };
     let ink = if !key.wired() {
         p.silkscreen_dim
+    } else if matches!(key, TapeKey::Record) && armed {
+        p.led_accent
+    } else if matches!(key, TapeKey::Record) && recording {
+        p.led_on
     } else if lit {
         p.lit_ink
     } else {

@@ -283,3 +283,11 @@
   overflow still drops silently, and the Progress claims for those items were overstated.
 - Full gate run also fixed the stale `tests/tape_symbols_live.rs` expectation that `R` was unwired: it
   now asserts `R` requests a record pass while `,`/`.` still say they are unwired.
+
+- Final review mop-up: `Ctrl+Backspace` `Shortcut::UndoRecord` is dispatched and advertised by the
+  `UNDO REC` tip; the deck record lamp lights for Armed (dim accent) and Recording (solid `led_on`);
+  `UNDO REC` is disabled/greyed when no undo is available; the vacuous record-live test was replaced by
+  a painted lamp-state test and the deck key is found through `TapeKey::ALL`. Poly note overflow now
+  raises one `NOTE TABLE FULL` notice per pass. Record undo clearing is wired into main's
+  `check_manual` after `record.pump`, tested through the real pattern-change path. Counts now:
+  `record` 18, `record_live` 6, `timeline_live` 14.
