@@ -1,3 +1,4 @@
+pub mod arrangement;
 pub mod audio;
 pub mod clipboard;
 pub mod decoder;
