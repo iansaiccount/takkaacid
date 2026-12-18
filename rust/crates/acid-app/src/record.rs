@@ -1108,8 +1108,10 @@ impl Controller {
             self.was_playing = playing;
         }
         self.last_position = position;
-        self.last_song_tick = song_tick;
-        self.last_song_bar = song_bar;
+        if !paused_pass {
+            self.last_song_tick = song_tick;
+            self.last_song_bar = song_bar;
+        }
         rack.song_runtime().set_record_extend(
             panel.record.targets.song
                 && matches!(panel.record.phase, Phase::Armed | Phase::Recording),
@@ -1367,6 +1369,12 @@ impl Controller {
                         self.wrote = true;
                     }
                     let id = acid_core::bank::PatternBank::id_of(current);
+                    let end_bar = rack
+                        .arrangement()
+                        .end_bar()
+                        .max(target_bar.saturating_add(1));
+                    rack.arrangement_mut()
+                        .clear_bars(number, target_bar, end_bar);
                     rack.arrangement_mut().record_launch(number, target_bar, id);
                     self.song_launch.insert(
                         number,
@@ -1501,15 +1509,7 @@ impl Controller {
             }
         }
         let numbers: Vec<usize> = rack.devices().iter().map(|d| d.number).collect();
-        let mut arrangement =
-            if matches!(panel.record.mode, RecordMode::Replace) && self.passes > 0 && !self.wrote {
-                self.session_base
-                    .as_ref()
-                    .and_then(|s| s.arrangement.clone())
-                    .unwrap_or_else(|| rack.arrangement().clone())
-            } else {
-                rack.arrangement().clone()
-            };
+        let mut arrangement = rack.arrangement().clone();
         let auto_changed = self.recorder.sample(
             rack,
             &mut arrangement,
@@ -1583,6 +1583,7 @@ impl Controller {
             self.session_base = None;
             self.pass_pushed = false;
             self.wrote = false;
+            Self::clear_song_fill(rack, panel);
             panel.record.phase = Phase::Idle;
             if let Some(snapshot) = snapshot {
                 self.restore(&snapshot, rack, panel);

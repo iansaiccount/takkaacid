@@ -290,7 +290,7 @@ catalogue! {
     TimelineDeletePoint => Tip { title: "DELETE POINT", what: "Removes the selected automation point from its lane.", shortcut: None },
     RecordClip => Tip { title: "CLIP RECORD TARGET", what: "Arms recording into each armed track's selected bank pattern, folded to its one bar.", shortcut: None },
     RecordSong => Tip { title: "SONG RECORD TARGET", what: "RECORD captures the arrangement timeline; the pattern plays wherever the timeline is empty", shortcut: None },
-    RecordMode => Tip { title: "RECORD MODE", what: "Cycles OVERDUB and REPLACE for the next record pass. Replace clears the target on the pass's first event; a pass that writes nothing changes nothing.", shortcut: None },
+    RecordMode => Tip { title: "RECORD MODE", what: "Cycles OVERDUB and REPLACE for the next record pass. Replace replaces notes in a bar when it is touched (and clears a clip target on its first event); a pass that writes nothing changes nothing.", shortcut: None },
     UndoRecord => Tip { title: "UNDO REC", what: "Drops the last recorded pass, notes and automation together; during a pass it cancels the pass. A manual edit clears this stack.", shortcut: Some("Ctrl+Backspace") },
     RecordNoteArm => Tip { title: "RECORD NOTE ARM", what: "Arms this track to record notes into the clip or song target.", shortcut: Some("Shift+F9") },
     RecordAutoArm => Tip { title: "RECORD AUTO ARM", what: "Arms this track to record automation alongside notes.", shortcut: Some("Ctrl+Shift+F9") },
