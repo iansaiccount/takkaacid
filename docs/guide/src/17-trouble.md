@@ -69,8 +69,8 @@ imported. All three are read at startup: a run with a different `TAKKA_ACID_DATA
 default one.
 
 **And the warning worth repeating:** saving is manual by default. With `AUTOSAVE` off, nothing is written to
-`state.json` or your song while you work or when you close: closing with unsaved changes asks whether to save, and
-**No** discards them. If the app crashes instead, the next launch offers to recover the unsaved session from its
+`state.json` or your song while you work or when you close: closing with unsaved changes asks whether to save,
+discard or cancel — **No** discards them and **Cancel** returns to the song. If the app crashes instead, the next launch offers to recover the unsaved session from its
 crash-recovery snapshot. `AUTOSAVE ON` opts into writing two seconds after a change, and
 [`13-settings`](13-settings.md) is where the switch lives.
 

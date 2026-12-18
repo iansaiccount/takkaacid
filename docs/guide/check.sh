@@ -239,7 +239,7 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             'ARM NOTE' 'ARM AUTO' 'BAR BACK' 'BAR FORWARD' 'F9' 'Shift+F9' 'Ctrl+Shift+F9' \
             'owned clip' 'linked launch' 'loop traversal' 'takes over' 'only what you change' 'fills the gaps' \
             'keeps the transport rolling through empty bars' 'needs no track arm' 'each unmuted device' \
-            'crash-recovery snapshot' 'asks whether to save' 'recovery snapshot' 'the `Delete` key' \
+            'crash-recovery snapshot' 'asks whether to save' 'returns to the song' 'recovery snapshot' 'the `Delete` key' \
             'vertical wheel and a horizontal wheel' \
             'EDIT' 'SPLIT' 'DUP' 'MAKE UNIQUE' 'CAPTURE' "machine's own editor" 'BAR nn' \
             'separate stack' 'Automation' 'SNAP' 'TOUCH' 'LATCH' 'RACK' 'LANE' 'HOLD' 'LINEAR' 'SMOOTH' \
@@ -249,6 +249,7 @@ done
 gone 'recording requires `SONG` playback source' "the guide says SONG recording requires SONG playback source"
 gone 'SONG recording requires SONG playback source' "the guide says SONG recording requires SONG playback source"
 gone 'pre-loop state' "the guide still describes the REPLACE pre-loop reset"
+gone '**Yes** writes and **No** discards them' "the guide leaves no Cancel on the quit save prompt"
 gone_re 'seven kinds' "the guide counts the kinds short again"
 gone 'RECORD IS NOT WIRED YET' "the guide still says the deck record key is unwired"
 gone 'BACK IS NOT WIRED YET' "the guide still says the deck back key is unwired"

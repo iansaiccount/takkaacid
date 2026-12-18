@@ -29,5 +29,8 @@ Implements the design [`docs/superpowers/specs/2026-12-18-record-arm-icons-and-b
   Ableton-style recording: patterns keep playing while you record, the timeline takes over
   seamlessly, and only manual changes overwrite recorded material.
 
+- [`07-cancel-quit-save.md`](07-cancel-quit-save.md) — **the current follow-up.** Give the quit save
+  dialog a Cancel button that returns to the song.
+
 **State:** 01 implemented and merged; 02, 03, 04 and 05 implemented on the follow-up branch;
-06 implemented on `phase-35-ableton-song-record`.
+06 implemented on `phase-35-ableton-song-record`; 07 in flight on `phase-35-ableton-song-record`.

@@ -127,8 +127,9 @@ load, so it reopens with the same machines silent. A rack recall still starts ev
 
 This is the part worth reading twice, because it is where work is kept or lost. **Saving is manual by default** — the
 name stays amber until you do it. With `AUTOSAVE` off, nothing writes `state.json` or a song in the background, on
-quit, or before New/load; closing with unsaved changes asks **Save changes?** and **No** discards them, while a crash
-keeps a separate crash-recovery snapshot offered on the next launch. `AUTOSAVE ON` opts into writing two seconds after
+quit, or before New/load; closing with unsaved changes asks whether to save, discard or cancel: **Yes** writes,
+**No** discards them, and **Cancel** returns to the song, while a crash keeps a separate crash-recovery snapshot
+offered on the next launch. `AUTOSAVE ON` opts into writing two seconds after
 a change. What a save writes depends entirely on the name field.
 
 | The name field holds | What `SAVE` does |

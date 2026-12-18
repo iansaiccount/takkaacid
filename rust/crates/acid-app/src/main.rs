@@ -59,23 +59,32 @@ fn timed_action(dirty: bool, autosave: bool, refused: bool) -> TimedAction {
 }
 
 /// Ask the player whether to save unsaved changes: `Some(true)` saves, `Some(false)` discards, `None` cancels.
-fn prompt_save_changes(description: &str, cancellable: bool) -> Option<bool> {
-    let buttons = if cancellable {
-        rfd::MessageButtons::YesNoCancel
-    } else {
-        rfd::MessageButtons::YesNo
-    };
+fn prompt_save_changes(description: &str) -> Option<bool> {
     match rfd::MessageDialog::new()
         .set_title("Save changes?")
         .set_description(description)
-        .set_buttons(buttons)
+        .set_buttons(rfd::MessageButtons::YesNoCancel)
         .show()
     {
         rfd::MessageDialogResult::Yes => Some(true),
         rfd::MessageDialogResult::No => Some(false),
         rfd::MessageDialogResult::Ok => Some(true),
-        _ if cancellable => None,
-        _ => Some(false),
+        _ => None,
+    }
+}
+
+/// What the quit prompt's answer does: Yes and No close, Cancel leaves the song open.
+#[derive(Copy, Clone, PartialEq, Eq, Debug)]
+enum CloseSettle {
+    Close,
+    Stay,
+}
+
+fn close_settle(response: Option<bool>) -> CloseSettle {
+    if response.is_some() {
+        CloseSettle::Close
+    } else {
+        CloseSettle::Stay
     }
 }
 
@@ -232,6 +241,7 @@ fn main() -> eframe::Result {
                 song_sync: acid_app::song::SongSync::new(),
                 record: acid_app::record::Controller::new(),
                 song_edit: acid_app::song_edit::SongEdit::new(),
+                quit_settled: false,
             }))
         }),
     )
@@ -559,6 +569,8 @@ struct TakkaApp {
     record: acid_app::record::Controller,
     /// Timeline clip edit history and the open bar-editor session.
     song_edit: acid_app::song_edit::SongEdit,
+    /// Whether a window close already ran the quit settlement, so `on_exit` does not repeat it.
+    quit_settled: bool,
 }
 
 /// How often the OS clipboard is polled for the PASTE key's enabled state while other windows own it.
@@ -636,43 +648,14 @@ impl eframe::App for TakkaApp {
         self.poll_midi();
         self.keep_the_session(ctx);
         self.fill_mirrors();
+        self.handle_close_request(ctx);
     }
 
-    /// Closing the window is one last chance to keep whatever the user just did: autosave saves silently, manual
-    /// saving asks, and a discard clears the crash snapshot.
+    /// Closing the window is settled on the close-request frame in `handle_close_request`, where Cancel can
+    /// veto the close; this is the fallback for an exit that never delivered one.
     fn on_exit(&mut self) {
-        // A draft lives only in memory: discarding it on exit removes staged WAVs and restores the patch the session
-        // will name, so the file can never point at a provisional rename.
-        self.cancel_patch_draft();
-        // A session that refused a newer document must not write on the way out either: closing the window is the most
-        // likely thing a player does after reading the notice, and one write here would destroy what it could not read.
-        if self.refused_version.is_some() {
-            if self.panel.dirty {
-                self.write_recovery();
-            }
-            return;
-        }
-        let dir = persist::data_dir();
-        match settle_action(self.panel.dirty, self.panel.autosave) {
-            Settle::Nothing => {
-                if let Err(error) = persist::clear_recovery(&dir) {
-                    eprintln!("takka-acid: could not clear recovery snapshot: {error}");
-                }
-            }
-            Settle::Save => {
-                self.save();
-            }
-            Settle::Ask => {
-                let save = matches!(
-                    prompt_save_changes("Save changes before closing?", false),
-                    Some(true)
-                );
-                if save {
-                    self.save();
-                } else if let Err(error) = persist::clear_recovery(&dir) {
-                    eprintln!("takka-acid: could not clear recovery snapshot: {error}");
-                }
-            }
+        if !self.quit_settled {
+            self.settle_for_close();
         }
     }
 
@@ -693,6 +676,56 @@ impl eframe::App for TakkaApp {
 
 /// The frame's drains, one method per question: `logic` is the order they run in, and these are the answers.
 impl TakkaApp {
+    /// Settle unsaved changes for a window close; false means the player chose Cancel and stays in the song.
+    fn settle_for_close(&mut self) -> bool {
+        if self.refused_version.is_some() {
+            self.cancel_patch_draft();
+            if self.panel.dirty {
+                self.write_recovery();
+            }
+            return true;
+        }
+        let dir = persist::data_dir();
+        match settle_action(self.panel.dirty, self.panel.autosave) {
+            Settle::Nothing => {
+                self.cancel_patch_draft();
+                if let Err(error) = persist::clear_recovery(&dir) {
+                    eprintln!("takka-acid: could not clear recovery snapshot: {error}");
+                }
+                true
+            }
+            Settle::Save => {
+                self.cancel_patch_draft();
+                self.save();
+                true
+            }
+            Settle::Ask => {
+                let response = prompt_save_changes("Save changes before closing?");
+                if close_settle(response) == CloseSettle::Stay {
+                    return false;
+                }
+                self.cancel_patch_draft();
+                if response == Some(true) {
+                    self.save();
+                } else if let Err(error) = persist::clear_recovery(&dir) {
+                    eprintln!("takka-acid: could not clear recovery snapshot: {error}");
+                }
+                true
+            }
+        }
+    }
+
+    /// Run the quit settle on the frame the window asks to close, so Cancel can veto the close.
+    fn handle_close_request(&mut self, ctx: &egui::Context) {
+        if self.quit_settled || !ctx.input(|input| input.viewport().close_requested()) {
+            return;
+        }
+        if self.settle_for_close() {
+            self.quit_settled = true;
+        } else {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+        }
+    }
     /// Ask the audio rig what it has to say, before anything reads it: the status fan-out below is the rig's answer, not the state's.
     /// Common reset after replacing the session's devices from a document or demo: stop the
     /// transport, clear record undo/pass state, settle the song runtime on the new arrangement and
@@ -2642,16 +2675,14 @@ impl TakkaApp {
         match settle_action(self.panel.dirty, self.panel.autosave) {
             Settle::Nothing => true,
             Settle::Save => self.save(),
-            Settle::Ask => {
-                match prompt_save_changes(&format!("Save changes before {action}?"), true) {
-                    Some(true) => self.save(),
-                    Some(false) => {
-                        self.discard_unsaved();
-                        true
-                    }
-                    None => false,
+            Settle::Ask => match prompt_save_changes(&format!("Save changes before {action}?")) {
+                Some(true) => self.save(),
+                Some(false) => {
+                    self.discard_unsaved();
+                    true
                 }
-            }
+                None => false,
+            },
         }
     }
 
@@ -3646,6 +3677,14 @@ mod tests {
         assert_eq!(settle_action(false, true), Settle::Nothing);
         assert_eq!(settle_action(true, true), Settle::Save);
         assert_eq!(settle_action(true, false), Settle::Ask);
+    }
+
+    #[test]
+    fn close_settle_keeps_the_song_open_on_cancel_and_closes_on_yes_or_no() {
+        use super::{CloseSettle, close_settle};
+        assert_eq!(close_settle(Some(true)), CloseSettle::Close);
+        assert_eq!(close_settle(Some(false)), CloseSettle::Close);
+        assert_eq!(close_settle(None), CloseSettle::Stay);
     }
 
     #[test]
