@@ -790,20 +790,15 @@ impl Controller {
                 if muted {
                     continue;
                 }
+                if rack.arrangement().placement_at(number, bar).is_some() {
+                    continue;
+                }
                 if !self.wrote {
                     self.begin_write(panel, rack);
                     self.wrote = true;
                 }
                 let id = acid_core::bank::PatternBank::id_of(current);
                 rack.arrangement_mut().record_launch(number, bar, id);
-                self.song_launch.insert(
-                    number,
-                    SongLaunch {
-                        id,
-                        target_bar: bar,
-                        eager: false,
-                    },
-                );
                 wrote_any = true;
             }
             if wrote_any {
@@ -1324,6 +1319,24 @@ impl Controller {
                         launch.target_bar = bar;
                         launch.eager = false;
                     }
+                    self.publish_song(rack, panel);
+                }
+                for index in 0..rack.devices().len() {
+                    let number = rack.devices()[index].number;
+                    let current = rack.devices()[index].bank.current();
+                    let muted = rack.devices()[index].state.is_muted();
+                    if muted || self.song_launch.contains_key(&number) {
+                        continue;
+                    }
+                    if rack.arrangement().placement_at(number, bar).is_some() {
+                        continue;
+                    }
+                    if !self.wrote {
+                        self.begin_write(panel, rack);
+                        self.wrote = true;
+                    }
+                    let id = acid_core::bank::PatternBank::id_of(current);
+                    rack.arrangement_mut().record_launch(number, bar, id);
                     self.publish_song(rack, panel);
                 }
             }
