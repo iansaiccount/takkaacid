@@ -12,8 +12,9 @@ Everything on it is about that one device, and every row acts on it immediately:
   lands as `BASS (2)`, so two cells can never read the same.
 - **`ROLE`** — `PLAY + CTRL` or `CTRL ONLY`. Controller-only is for a box of knobs on a channel of its own: it will not start
   a note just because a message arrived ([`14-midi`](14-midi.md)).
-- **`PORTS`** — `ALL PORTS`, then one row per port the machine reports. A ticked row is a port this device hears; unticked,
-  and it ignores that port even though the app has it open. Which ports are *open at all* is the settings card's.
+- **`PORTS`** — `ALL PORTS`, then one row per port the machine reports. Every device starts on `ALL PORTS`, so it hears
+  every open input; ticking individual rows narrows it, and an unticked row is ignored even though the app has it open.
+  Which ports are *open at all* is the settings card's.
 - **`CHANNEL`** — `CH ANY`, or one channel of sixteen.
 - **`COLOUR`** — the theme this device wears. A click opens the list of them.
 - **`KIT`** — on a drum machine's card only: the name of the kit the device is playing, and a click opens the kit browser

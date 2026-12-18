@@ -671,8 +671,21 @@ impl SavedDevice {
 /// `Arrangement.rack_automation`); a version-34 file opens with no lanes, and rack documents write the default empty arrangement.
 /// **36** added clip envelopes on `SavedDevice`/`BankDocument` and `OwnedClip::envelopes`; a v35 file
 /// opens with no clip automation.
-pub const SAVE_VERSION: u32 = 36;
+/// **37** made a machine hear every open port by default; a version-36 device whose `PORTS` was the old empty
+/// default upgrades to `PORTS: All`, while a version-37 empty list stays an explicit silence.
+pub const SAVE_VERSION: u32 = 37;
 
+/// Version 37 changed the default filter: in older files an empty `PORTS` list meant "a device just added", which
+/// now hears every port. Turn those old empty lists into `Ports::All`; a version 37 empty list stays explicit silence.
+fn upgrade_midi_inputs(version: u32, devices: &mut [SavedDevice]) {
+    if version < 37 {
+        for device in devices {
+            if matches!(&device.inputs.ports, Ports::Named(names) if names.is_empty()) {
+                device.inputs.ports = Ports::All;
+            }
+        }
+    }
+}
 /// Everything that survives a restart.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SavedState {
@@ -1772,6 +1785,7 @@ impl SavedState {
         // Version 12 is the rack document. A file written before it has no `devices`, which `sanitize` has already rebuilt
         // from the mirror, and a file written since carries the mirror too. Nothing to rewrite — the bump exists so that a
         // build which knows 11 does not read a 12 as its own.
+        upgrade_midi_inputs(original, &mut self.devices);
         self.version = SAVE_VERSION;
         self
     }
@@ -3232,6 +3246,7 @@ pub fn load_rack(dir: &Path, name: &str) -> std::result::Result<RackDocument, Lo
     }
     // The number is still stamped: a bump with nothing to rewrite still bumps, so a build that knows the next version
     // does not read this one as its own.
+    upgrade_midi_inputs(original, &mut document.devices);
     document.version = SAVE_VERSION;
     Ok(document)
 }

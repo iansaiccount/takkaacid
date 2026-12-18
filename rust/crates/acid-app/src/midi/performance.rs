@@ -2202,8 +2202,17 @@ fn device_hears(
         .is_some_and(|filter| filter.hears(port, channel))
 }
 
-/// Whether a target may act on a message from `port` on `channel`. Rack/global targets always pass; device targets
-/// apply their machine's `PORTS`/`CHANNEL` filter; `Focused` applies the selected machine's filter.
+/// Whether `scope` names the selected machine, which always accepts the focused performance layer.
+fn scope_is_focused(state: &PerformanceState, scope: DeviceScope) -> bool {
+    match scope {
+        DeviceScope::Focused => true,
+        DeviceScope::Device(number) => number == state.focus_device(),
+    }
+}
+
+/// Whether a target may act on a message from `port` on `channel`. Rack/global targets always pass; a target on the
+/// selected machine passes without its device filter; an explicit target on an unselected machine applies its
+/// `PORTS`/`CHANNEL` filter.
 fn target_passes_gate(
     state: &PerformanceState,
     bus: &BusState,
@@ -2213,6 +2222,7 @@ fn target_passes_gate(
 ) -> bool {
     match target.device_scope(state.effect_focus()) {
         None => true,
+        Some(scope) if scope_is_focused(state, scope) => true,
         Some(scope) => device_hears(state, bus, scope, port, channel),
     }
 }
@@ -2536,8 +2546,8 @@ fn target_current(
 pub fn apply(state: &PerformanceState, bus: &BusState, port: &str, event: MidiEvent) -> bool {
     let set = state.maps.load();
     // Learn captures the first eligible input and consumes it rather than applying it. Capture does not require the
-    // map's old port_match; it records whether the port matched so the UI's bind can keep or clear it. The pending
-    // target's machine route still applies: a device with no ports hears nothing, so it cannot be taught either.
+    // map's old port_match; it records whether the port matched so the UI's bind can keep or clear it. The selected
+    // machine always captures; an unselected explicit device still follows its `PORTS`/`CHANNEL` filter.
     if state.learning() {
         let mode = state.learn_mode.load(Ordering::Relaxed);
         let eligible = match event {
@@ -2554,8 +2564,11 @@ pub fn apply(state: &PerformanceState, bus: &BusState, port: &str, event: MidiEv
             let gate = state.learn_gate.load(Ordering::Relaxed);
             let gate_ok = match gate {
                 REQ_NONE => true,
-                REQ_FOCUSED => device_hears(state, bus, DeviceScope::Focused, port, channel),
-                number => device_hears(state, bus, DeviceScope::Device(number), port, channel),
+                REQ_FOCUSED => true,
+                number => {
+                    number == state.focus_device()
+                        || device_hears(state, bus, DeviceScope::Device(number), port, channel)
+                }
             };
             if gate_ok {
                 if state

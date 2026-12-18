@@ -294,7 +294,8 @@ pub struct Device {
     /// The sixty-four patterns this device is working through.
     pub bank: PatternBank,
     /// What this device hears: which ports, which channel, and whether it plays notes or only answers controllers. A device
-    /// that has just been added hears nothing until it is given a port.
+    /// What this device hears: which ports, which channel, and whether it plays notes or only answers controllers. A device
+    /// hears every open port unless its `PORTS` or `CHANNEL` is narrowed.
     pub inputs: crate::midi::route::InputFilter,
     /// Stable for the device's life: taken from the rack's counter when it is created, never reused and never renumbered.
     pub number: usize,
@@ -338,10 +339,7 @@ impl Device {
         }
         let mut bank = PatternBank::new_empty();
         bank.replace(0, starter);
-        let mut device = Self::adopted(number, state, bank);
-        // A device that arrives hearing nothing cannot be layered under a keyboard that is already playing.
-        device.inputs = crate::midi::route::InputFilter::silent();
-        device
+        Self::adopted(number, state, bank)
     }
 
     /// A device wrapped around state and patterns that already exist — what a session loads. Its kind is the state's.

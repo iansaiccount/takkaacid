@@ -954,7 +954,7 @@ fn apply_cc(rack: &Rack, port: &str, channel: u8, cc: u8, value: u8) -> bool {
 }
 
 #[test]
-fn explicit_targets_are_direct_and_gated_by_the_machines_ports_and_channel() {
+fn explicit_targets_gate_unselected_machines_and_the_selected_machine_always_accepts_them() {
     let channel_two = InputFilter {
         ports: Ports::Named(vec!["ctrl".into()]),
         channel: Channel::One(2),
@@ -988,26 +988,25 @@ fn explicit_targets_are_direct_and_gated_by_the_machines_ports_and_channel() {
     };
     sweep(&rack, "ctrl", 2, 1);
     assert!((rack.devices()[0].state.volume.get() - 1.0).abs() < 1e-3);
-    // Wrong channel for the explicit device: blocked.
+    // Wrong channel for the unselected explicit device: blocked.
     rack.devices()[0].state.volume.set(0.2);
     sweep(&rack, "ctrl", 3, 1);
     assert!((rack.devices()[0].state.volume.get() - 0.2).abs() < 1e-3);
     // Wrong port: blocked.
     sweep(&rack, "other", 2, 1);
     assert!((rack.devices()[0].state.volume.get() - 0.2).abs() < 1e-3);
-    // A silent device has empty ports and hears nothing, even from the right port and channel.
-    rack.set_inputs(
-        1,
-        InputFilter {
-            ports: Ports::Named(vec![]),
-            channel: Channel::All,
-            role: Role::PlayAndControl,
-        },
-    );
-    sweep(&rack, "ctrl", 2, 2);
-    assert!((rack.devices()[1].state.volume.get() - 1.0).abs() > 1e-3);
+    // The selected machine accepts its explicit mapping despite its empty ports and wrong channel.
+    rack.devices()[1].state.volume.set(0.2);
+    sweep(&rack, "other", 9, 2);
+    assert!((rack.devices()[1].state.volume.get() - 1.0).abs() < 1e-3);
 
-    // CHANNEL ALL and ROLE ControlOnly: any channel still reaches a controller binding, selection irrelevant.
+    // Once second is no longer selected, its explicit mapping obeys its filter again.
+    rack.performance().set_focus_device(first);
+    rack.devices()[1].state.volume.set(0.2);
+    sweep(&rack, "ctrl", 2, 2);
+    assert!((rack.devices()[1].state.volume.get() - 0.2).abs() < 1e-3);
+
+    // CHANNEL ALL and ROLE ControlOnly: any channel still reaches an unselected controller binding.
     rack.set_inputs(
         1,
         InputFilter {
@@ -1021,7 +1020,7 @@ fn explicit_targets_are_direct_and_gated_by_the_machines_ports_and_channel() {
 }
 
 #[test]
-fn focused_targets_apply_the_selected_machines_filters_and_rack_targets_ignore_them() {
+fn focused_targets_ignore_the_selected_machines_filters_and_rack_targets_ignore_them() {
     let rack = filtered_rack([
         InputFilter {
             ports: Ports::Named(vec!["ctrl".into()]),
@@ -1049,12 +1048,10 @@ fn focused_targets_apply_the_selected_machines_filters_and_rack_targets_ignore_t
         let _ = apply_cc(rack, port, channel, cc, 0);
         let _ = apply_cc(rack, port, channel, cc, 127);
     };
-    sweep(&rack, "ctrl", 3, 1);
-    assert!((rack.devices()[0].state.cutoff.get() - 0.2).abs() > 1e-3);
-    sweep(&rack, "ctrl", 2, 1);
+    sweep(&rack, "other", 9, 1);
     assert!(
         (rack.devices()[0].state.cutoff.get() - 1.0).abs() < 1e-3,
-        "focused target on its channel"
+        "a focused target ignores the selected machine's ports and channel"
     );
     // Rack/global target ignores machine ports and channel completely.
     let before = rack.tempo_bpm();
@@ -1241,7 +1238,8 @@ fn learn_capture_follows_machine_filters_and_records_port_match() {
         InputFilter::everything(),
     ]);
     let first = rack.devices()[0].number;
-    rack.performance().set_focus_device(first);
+    rack.performance()
+        .set_focus_device(rack.devices()[1].number);
     rack.performance().install(PerformanceMap {
         template: Some("T".to_string()),
         port_match: Some("Xboard".to_string()),
@@ -1975,5 +1973,50 @@ fn max_bindings_truncates_at_256_and_keeps_the_newest() {
                 cc: 1
             }),
         "the rest stay"
+    );
+}
+
+#[test]
+fn a_template_knob_targets_the_selected_machine_without_its_ports() {
+    let mut rack = Rack::from_saved(&SavedState::default());
+    rack.set_inputs(0, InputFilter::silent());
+    rack.apply_template(templates::by_name("E-MU Xboard25").unwrap());
+    let tempo = rack.tempo_cell();
+    let mut router = Router::new("E-MU Xboard25:E-MU Xboard25 MIDI 1 16:0", tempo);
+    send(&rack, &mut router, &[0x90, 60, 100]);
+    assert_eq!(rack.devices()[0].state.notes.last(), Some(60));
+    send(&rack, &mut router, &[0xB0, 23, 0]);
+    send(&rack, &mut router, &[0xB0, 23, 127]);
+    assert!(
+        (rack.devices()[0].state.cutoff.get() - 1.0).abs() < 1e-3,
+        "the focused template knob moves the selected machine despite its empty ports"
+    );
+}
+
+#[test]
+fn learn_capture_on_the_selected_machine_ignores_its_ports_and_unselected_still_obeys_them() {
+    let rack = filtered_rack([InputFilter::silent(), InputFilter::silent()]);
+    let first = rack.devices()[0].number;
+    let second = rack.devices()[1].number;
+    rack.performance().set_focus_device(first);
+    let selected = PerformanceTarget::Knob {
+        device: DeviceScope::Device(first),
+        knob: acid_app::knobs::Knob::Cutoff,
+    };
+    rack.performance().learn_start(selected);
+    assert!(
+        apply_cc(&rack, "any", 5, 23, 100),
+        "the selected machine captures regardless of its ports and channel"
+    );
+    rack.performance().cancel_learn();
+    rack.performance().set_focus_device(second);
+    let unselected = PerformanceTarget::Knob {
+        device: DeviceScope::Device(first),
+        knob: acid_app::knobs::Knob::Resonance,
+    };
+    rack.performance().learn_start(unselected);
+    assert!(
+        !apply_cc(&rack, "any", 5, 24, 100),
+        "an unselected machine still obeys its filter"
     );
 }

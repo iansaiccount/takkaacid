@@ -184,7 +184,7 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             '`PANIC`' \
             'chord progression' 'Value:' 'octave well' \
             'pitch name in the gutter' \
-            'Midi Through' 'ALL PORTS' \
+            'Midi Through' 'ALL PORTS' 'hears every connected input' \
             'digital `ZONE`' 'wrapping at the ends' 'cycle the zones' 'caption baseline' \
             'click an empty cell' 'drag a note' 'drag its right edge' 'double-click a note' \
             'Shift+click a note' 'wheel over the roll' 'whole grid cells' \
@@ -282,6 +282,9 @@ gone 'One active map' "the guide says only one controller template can be active
 gone 'take no controller' "the guide says the sampler and FM controls cannot be taught"
 gone 'mouse-only for now' "the guide says the sampler and drum controls are mouse-only"
 gone 'for the first layer' "the guide says FOCUSED belongs to the first layer"
+gone 'starts with no ports ticked' "the guide says a new device starts silent"
+gone 'Template bindings still follow the selected machine' "the guide gates template bindings on the selected machine"
+gone 'a `FOCUSED` mapping obeys the selected machine' "the guide gates FOCUSED maps on the selected machine"
 for page in src/14-midi.md src/13-settings.md src/20-reference.md ../../README.md; do
   grep -qF '29-performance-templates' "$page" || { echo "$page does not link the templates page"; exit 1; }
 done

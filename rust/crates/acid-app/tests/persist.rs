@@ -894,14 +894,14 @@ fn sanitize_trims_bounds_and_deduplicates_binding_sources() {
 /// A newer version is refused by [`acid_app::persist::checked_version`] with its version number; this pin still moves with
 /// every migration.
 #[test]
-fn the_save_version_is_pinned_at_thirty_six() {
-    assert_eq!(SAVE_VERSION, 36, "a bump is a migration, not an edit");
+fn the_save_version_is_pinned_at_thirty_seven() {
+    assert_eq!(SAVE_VERSION, 37, "a bump is a migration, not an edit");
 
     let dir = tempfile::tempdir().unwrap();
     save(dir.path(), &SavedState::default()).unwrap();
     let text = std::fs::read_to_string(dir.path().join("state.json")).unwrap();
     assert!(
-        text.contains("\"version\": 36"),
+        text.contains("\"version\": 37"),
         "the document names the version it was written in"
     );
     // `devices` is appended after every field a version-11 build knows, so its prefix — `kit` included — still reads.
@@ -923,6 +923,52 @@ fn the_save_version_is_pinned_at_thirty_six() {
         text.contains("\"devices\": []"),
         "one device is the empty list: the mirror above is the machine, and `sanitize` builds it back from there"
     );
+}
+
+#[test]
+fn a_v36_device_with_an_empty_port_list_upgrades_to_all_ports() {
+    use acid_app::midi::route::{Channel, Ports, Role};
+    let mut state = SavedState::default();
+    state.version = 36;
+    let mut empty = SavedDevice::from_mirror(&state);
+    empty.inputs = SavedInputs {
+        ports: Ports::Named(Vec::new()),
+        channel: Channel::All,
+        role: Role::PlayAndControl,
+    };
+    let mut named = empty.clone();
+    named.number = 2;
+    named.inputs.ports = Ports::Named(vec!["Xboard".into()]);
+    state.devices = vec![empty, named];
+    let upgraded = state.upgraded();
+    assert_eq!(upgraded.version, SAVE_VERSION);
+    assert_eq!(upgraded.devices[0].inputs.ports, Ports::All);
+    assert_eq!(
+        upgraded.devices[1].inputs.ports,
+        Ports::Named(vec!["Xboard".into()])
+    );
+
+    // A current-version explicit empty list stays silent.
+    let mut current = SavedState::default();
+    current.version = SAVE_VERSION;
+    let mut silent = SavedDevice::from_mirror(&current);
+    silent.inputs.ports = Ports::Named(Vec::new());
+    current.devices = vec![silent];
+    let upgraded = current.upgraded();
+    assert_eq!(upgraded.devices[0].inputs.ports, Ports::Named(Vec::new()));
+}
+
+#[test]
+fn a_v36_rack_document_upgrades_its_empty_ports_to_all() {
+    let rack = Rack::from_saved(&SavedState::default());
+    let mut document = RackDocument::of(&rack);
+    document.version = 36;
+    document.devices[0].inputs.ports = Ports::Named(Vec::new());
+    let dir = tempfile::tempdir().unwrap();
+    save_rack(dir.path(), "Old Rack", &document).unwrap();
+    let loaded = load_rack(dir.path(), "Old Rack").unwrap();
+    assert_eq!(loaded.version, SAVE_VERSION);
+    assert_eq!(loaded.devices[0].inputs.ports, Ports::All);
 }
 
 /// A version-24 document has no `retrigger` field on either LFO. It opens at the current version with every retrigger `OFF`.
