@@ -60,6 +60,12 @@ selected step instead of the voice.
 - With `STEP` on, a key **down** writes and the key **up** walks the selection on by one: good for typing a phrase left to
   right.
 
+On a `POLYSAMPLER` or `FM` roll, the same editing keys collect a held chord: press every note of the chord, and the whole
+chord is written at the captured column when the last note is released, with `LEN`'s length and one walk of `STEP` if
+`STEP` is on. Releasing a chord key early does not write a partial chord; a card opened, the roll closed, a device or
+pattern changed, or window focus lost cancels the pending chord without writing it. Mouse-added roll notes stay length
+one.
+
 The four keys that do the editing, in the order you will meet them:
 
 - `left` / `right` move the selection one step.

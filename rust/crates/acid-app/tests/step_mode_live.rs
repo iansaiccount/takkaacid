@@ -166,7 +166,7 @@ fn a_midi_note_writes_the_step_when_the_panel_is_editing() {
     assert_eq!(shared.pattern().steps, after);
 }
 
-/// Publish a MIDI note the way the MIDI thread does: the audition side first, then the note for the panel to place.
+/// Publish a MIDI note the way the MIDI thread does: the audition side first, then the note and its release for the panel.
 fn midi_note(shared: &SharedState, note: u8, velocity: u8) {
     // The real predicate, so a change to the accent threshold is felt here rather than silently duplicated.
     shared.midi_accent.store(
@@ -175,6 +175,11 @@ fn midi_note(shared: &SharedState, note: u8, velocity: u8) {
     );
     shared.notes.press(note);
     assert!(shared.waiting.push(note, velocity), "the queue has room");
+    shared.notes.release(note);
+    assert!(
+        shared.waiting.push_release(note),
+        "the queue has room for the release"
+    );
 }
 
 #[test]

@@ -118,18 +118,20 @@ selected strip while an explicit `DEV n` target stays on that machine.
 | double-click a note | delete it and clear the selection |
 | Shift+click a note | toggle its accent |
 | wheel over the roll | scroll the two-octave pitch window |
+| click `LEN`'s up/down keys | step the length new step-entered roll chord notes receive through the bar's allowed lengths, wrapping at the ends and clamping on a grid change |
 | hold a pitch name in the gutter | preview that note while held; release to stop |
 | `left` / `right` | walk the selected column |
 | `up` / `down` | transpose the selected note, or the last pitch when none is selected |
 | `enter` | toggle a length-1 note at the selected column and last pitch |
 | `delete` / `backspace` | remove the selected note |
+| MIDI or computer keys with `shift` or `STEP` (roll open) | collect a held chord at the captured column; write it once when the last note is released, then `STEP` walks once |
 | `Ctrl+Z` | undo the last edit made while the roll is open; closing the roll clears the history |
 
 **On the computer keyboard**
 
 | Key | What it does |
 |---|---|
-| `A W S E D F T G Y H U J K` | play a chromatic scale, auditioning the published draft while an edit card is open and no field is focused; with `shift` or `STEP`, write the note to the selected step |
+| `A W S E D F T G Y H U J K` | play a chromatic scale, auditioning the published draft while an edit card is open and no field is focused; with `shift` or `STEP`, write the note to the selected step, and on a roll collect a held chord until the last key is released |
 | `h` | on a drum device, strike the selected voice — `HIT`'s key |
 | `l` / `b` / `p` | on a drum device, the low, band or high side of the selected voice's filter |
 | `Z` / `X` | octave down / up, two either way |
@@ -137,8 +139,9 @@ selected strip while an explicit `DEV n` target stays on that machine.
 
 **Knob tooltips** each end with a `Value:` line: volume as a percentage, `ALGO` as `Algorithm n of 32`, `ZONE` as
 `Zone n of m` with its keys, root and level, cutoff in hertz, tuning in semitones, decay in seconds, LFO rates and depths
-as percentages, retrigger in steps (or Free), and the drum/mixer dials in their own units. The octave well between `OCT -`
-and `OCT +` shows the pattern's current octave and is read-only, like the transpose well.
+as percentages, retrigger in steps (or Free), the roll's `LEN` as the number of cells (`Value: 4 cells`), and the
+drum/mixer dials in their own units. The octave well between `OCT -` and `OCT +` shows the pattern's current octave and is
+read-only, like the transpose well.
 
 **The deck's PANIC key** has a warning triangle and exclamation mark and stops every machine, drops held/queued notes, clears
 effect tails and sets the transport to stopped immediately; nothing needs dismissing and Play starts a clean bar.
@@ -284,12 +287,14 @@ device card carries no `KIT` row.
 
 **The PolySampler's face.** `POLYSAMPLER` is the fourth kind: the sampler's dials, patch box, LFOs, performance row and
 mixer strip, with a mini preview of the bar's notes in place of the step row and a **`ROLL`** key in the switch row. `ROLL`
-swaps the five middle bands for the roll — a 24-row, two-octave pitch view of the whole bar, with a gutter of note names,
-whole-cell note blocks, a right-edge resize handle, a playhead wash and the gestures listed above. `ROLL` and `MIX` are
-mutually exclusive faces; clicking the mini preview also opens the roll. A note lasts its length in whole grid cells; notes
-are held past a narrower grid and counted on the `GRID` status line; `RANDOM` rolls length-1 notes and leaves the step half
-alone. Step entry needs `ROLL` open. `Ctrl+Z` undoes the last edit in the current roll session; closing the roll clears that
-history.
+swaps the five middle bands for the roll — a 24-row, two-octave pitch view of the whole bar below a compact header with
+the `LEN` selector, a gutter of note names, whole-cell note blocks, a right-edge resize handle, a playhead wash and the
+gestures listed above. `ROLL` and `MIX` are mutually exclusive faces; clicking the mini preview also opens the roll. A note
+lasts its length in whole grid cells; notes are held past a narrower grid and counted on the `GRID` status line; `RANDOM`
+rolls length-1 notes and leaves the step half alone. Step entry needs `ROLL` open: a held chord waits for the last note to
+be released and writes once at the captured column, with `LEN`'s length clipped to the bar and one walk of `STEP` if `STEP`
+is on; a card, closing the roll, a device or pattern change, or focus lost cancels the pending chord. `Ctrl+Z` undoes the
+last edit in the current roll session; closing the roll clears that history.
 
 **The FM machine's face.** `FM` is the fifth kind: the six tone dials (`TUNING`, `CUT OFF`, `RESONANCE`, `ENV MOD`, `DECAY`,
 `ACCENT`) and `ALGO` in the seventh cell as a digital display with up/down keys choosing one of the thirty-two algorithms (click the display or its keys, then `up`/`down` cycle them); the patch heading (`FM INIT` at
@@ -301,8 +306,9 @@ lists `TakkaAcid`, `Master (EU/JP)`, `Keyboard & Plucked`, `Orchestral & Percuss
 choosing a bank keeps the card open and resets to page 1, while choosing a voice sends `SetFmPatch` with its bank, and
 `IMPORT SYSEX` opens a `.syx` file picker. When imported banks overflow the menu, the menu pages with its own `PREV`/`NEXT`,
 `PAGE n / m` and wheel. There
-is no `ZONE`, sample, waveform or trim control on FM. The piano roll, mini preview, `STEP` entry, `RANDOM`, `GRID`, copy
-and paste, MIDI effects and mixer strip work as on a `POLYSAMPLER` (above). `ALGO`'s up and down keys explain themselves;
+is no `ZONE`, sample, waveform or trim control on FM. The piano roll (including its `LEN` header and wait-for-last-release
+chord step entry), mini preview, `STEP` entry, `RANDOM`, `GRID`, copy and paste, MIDI effects and mixer strip work as on a
+`POLYSAMPLER` (above). `ALGO`'s up and down keys explain themselves;
 the patch heading, bank selector and card rows explain themselves as `FM PATCH`, `FM BANK` and `IMPORT SYSEX`. The eight
 factory banks are CC0 1.0 Universal data credited to Yamaha Black Boxes.
 

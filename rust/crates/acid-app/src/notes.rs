@@ -11,11 +11,12 @@ use std::sync::atomic::{AtomicU32, Ordering};
 /// can play inside one frame.
 pub const NOTE_CAPACITY: usize = 32;
 
-/// One waiting note: its number, and the velocity it was struck with.
+/// One waiting note: its number, the velocity it was struck with, and whether it starts or stops the note.
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub struct WaitingNote {
     pub note: u8,
     pub velocity: u8,
+    pub on: bool,
 }
 
 /// A ring of waiting notes. Lock-free and allocation-free, so the MIDI thread may push from anywhere.
@@ -41,16 +42,25 @@ impl NoteQueue {
         }
     }
 
-    /// Publish a note for the panel. `false` means the queue was full and the note was dropped: a full queue must
+    /// Publish a note-on for the panel. `false` means the queue was full and the note was dropped: a full queue must
     /// never stall the MIDI thread, and a dropped note is better than a held-up one.
     pub fn push(&self, note: u8, velocity: u8) -> bool {
+        self.enqueue(note, velocity, true)
+    }
+
+    /// Publish a note-off for the panel, with the same full-queue rule as [`NoteQueue::push`].
+    pub fn push_release(&self, note: u8) -> bool {
+        self.enqueue(note, 0, false)
+    }
+
+    fn enqueue(&self, note: u8, velocity: u8, on: bool) -> bool {
         let head = self.head.load(Ordering::Relaxed);
         let tail = self.tail.load(Ordering::Acquire);
         if head.wrapping_sub(tail) as usize >= NOTE_CAPACITY {
             return false;
         }
         self.slot(head)
-            .store(pack(note, velocity), Ordering::Relaxed);
+            .store(pack(note, velocity, on), Ordering::Relaxed);
         self.head.store(head.wrapping_add(1), Ordering::Release);
         true
     }
@@ -101,15 +111,16 @@ impl Default for NoteQueue {
     }
 }
 
-/// One word per note: velocity in the high byte, number in the low one.
-fn pack(note: u8, velocity: u8) -> u32 {
-    (u32::from(velocity) << 8) | u32::from(note)
+/// One word per event: velocity in the high byte, number in the low one, and the on/off bit above them.
+fn pack(note: u8, velocity: u8, on: bool) -> u32 {
+    (u32::from(on) << 16) | (u32::from(velocity) << 8) | u32::from(note)
 }
 
 fn unpack(packed: u32) -> WaitingNote {
     WaitingNote {
         note: (packed & 0xff) as u8,
         velocity: ((packed >> 8) & 0xff) as u8,
+        on: packed & (1 << 16) != 0,
     }
 }
 
@@ -130,18 +141,44 @@ mod tests {
             queue.pop(),
             Some(WaitingNote {
                 note: 36,
-                velocity: 110
+                velocity: 110,
+                on: true
             })
         );
         assert_eq!(
             queue.pop(),
             Some(WaitingNote {
                 note: 40,
-                velocity: 20
+                velocity: 20,
+                on: true
             })
         );
         assert_eq!(queue.pop(), None);
         assert!(queue.is_empty());
+    }
+
+    #[test]
+    fn a_release_waits_in_order_with_its_kind() {
+        let queue = NoteQueue::new();
+        assert!(queue.push(36, 110));
+        assert!(queue.push_release(36));
+        assert_eq!(
+            queue.pop(),
+            Some(WaitingNote {
+                note: 36,
+                velocity: 110,
+                on: true
+            })
+        );
+        assert_eq!(
+            queue.pop(),
+            Some(WaitingNote {
+                note: 36,
+                velocity: 0,
+                on: false
+            })
+        );
+        assert_eq!(queue.pop(), None);
     }
 
     #[test]
@@ -151,6 +188,7 @@ mod tests {
             assert!(queue.push(index as u8, 100), "{index} should fit");
         }
         assert!(!queue.push(99, 100), "the queue is full");
+        assert!(!queue.push_release(99), "a release is dropped too");
         assert_eq!(queue.len(), NOTE_CAPACITY);
 
         // The notes that made it are untouched and still in order.
@@ -170,6 +208,7 @@ mod tests {
             assert!(queue.push(note, (round % 127) as u8 + 1));
             let waited = queue.pop().expect("what was just pushed");
             assert_eq!(waited.note, note, "round {round}");
+            assert!(waited.on, "round {round}");
         }
         assert!(queue.is_empty());
     }
@@ -178,7 +217,12 @@ mod tests {
     fn every_byte_survives_the_pack() {
         for note in [0u8, 1, 60, 127, 255] {
             for velocity in [0u8, 1, 64, 100, 127, 255] {
-                assert_eq!(unpack(pack(note, velocity)), WaitingNote { note, velocity });
+                for on in [true, false] {
+                    assert_eq!(
+                        unpack(pack(note, velocity, on)),
+                        WaitingNote { note, velocity, on }
+                    );
+                }
             }
         }
     }

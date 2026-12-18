@@ -70,13 +70,26 @@ fn drag_at(
     run_on(ctx, panel, shared, vec![release(to)]);
 }
 
-fn midi_note(shared: &SharedState, note: u8, velocity: u8) {
+fn midi_press(shared: &SharedState, note: u8, velocity: u8) {
     shared.midi_accent.store(
         acid_app::midi::message::is_accent(velocity),
         std::sync::atomic::Ordering::Relaxed,
     );
     shared.notes.press(note);
     assert!(shared.waiting.push(note, velocity), "the queue has room");
+}
+
+fn midi_release(shared: &SharedState, note: u8) {
+    shared.notes.release(note);
+    assert!(
+        shared.waiting.push_release(note),
+        "the queue has room for the release"
+    );
+}
+
+fn midi_note(shared: &SharedState, note: u8, velocity: u8) {
+    midi_press(shared, note, velocity);
+    midi_release(shared, note);
 }
 
 fn roll_geometry(panel: &PanelState) -> (roll::RollLayout, usize) {
@@ -575,7 +588,15 @@ fn step_entry_writes_a_note_only_while_the_roll_is_open_and_walks() {
     assert_eq!(panel.selected, 1, "nothing was written and nothing walked");
 
     panel.roll = true;
-    midi_note(&shared, 36, 110);
+    midi_press(&shared, 36, 110);
+    run_on(&ctx, &mut panel, &shared, vec![]);
+    assert_eq!(
+        shared.pattern().note_count(),
+        0,
+        "the note waits for its release"
+    );
+    assert_eq!(panel.selected, 1);
+    midi_release(&shared, 36);
     run_on(&ctx, &mut panel, &shared, vec![]);
     let pattern = shared.pattern();
     assert_eq!(pattern.note_count(), 1);
@@ -587,7 +608,15 @@ fn step_entry_writes_a_note_only_while_the_roll_is_open_and_walks() {
     assert_eq!(panel.roll_selected, Some(0));
     assert_eq!(panel.selected, 2, "step mode walks the column right");
 
-    midi_note(&shared, 40, 30);
+    midi_press(&shared, 40, 30);
+    run_on(&ctx, &mut panel, &shared, vec![]);
+    assert_eq!(
+        shared.pattern().note_count(),
+        1,
+        "the second note waits for its release too"
+    );
+    assert_eq!(panel.selected, 2);
+    midi_release(&shared, 40);
     run_on(&ctx, &mut panel, &shared, vec![]);
     let soft = shared
         .pattern()
@@ -599,24 +628,27 @@ fn step_entry_writes_a_note_only_while_the_roll_is_open_and_walks() {
     assert!(!soft.accent, "a soft hit does not accent");
     assert_eq!(panel.selected, 3);
 
-    // The computer keyboard's step entry uses the same column, length and pitch.
+    // The computer keyboard's step entry uses the same column, length and pitch, and commits on release.
     panel.step_mode = true;
     panel.selected = 4;
-    let press_a = Event::Key {
-        key: Key::A,
-        physical_key: None,
-        pressed: true,
-        repeat: false,
-        modifiers: Modifiers::default(),
-    };
-    let release_a = Event::Key {
-        key: Key::A,
-        physical_key: None,
-        pressed: false,
-        repeat: false,
-        modifiers: Modifiers::default(),
-    };
-    run_on(&ctx, &mut panel, &shared, vec![press_a, release_a]);
+    run_on(
+        &ctx,
+        &mut panel,
+        &shared,
+        vec![key_press(Key::A, Modifiers::default())],
+    );
+    assert_eq!(
+        shared.pattern().note_count(),
+        2,
+        "the key waits for release"
+    );
+    assert_eq!(panel.selected, 4);
+    run_on(
+        &ctx,
+        &mut panel,
+        &shared,
+        vec![key_release(Key::A, Modifiers::default())],
+    );
     let typed = shared
         .pattern()
         .notes()
@@ -643,7 +675,13 @@ fn typing_the_same_pitch_keeps_the_notes_velocity_accent_and_length() {
         repeat: false,
         modifiers: Modifiers::default(),
     };
-    run_on(&ctx, &mut panel, &shared, vec![key_a(true), key_a(false)]);
+    run_on(&ctx, &mut panel, &shared, vec![key_a(true)]);
+    assert_eq!(
+        shared.pattern().note_count(),
+        0,
+        "the key waits for its release"
+    );
+    run_on(&ctx, &mut panel, &shared, vec![key_a(false)]);
     let typed = *shared
         .pattern()
         .notes()
@@ -1364,7 +1402,10 @@ fn step_entry_is_one_undo_entry() {
     open_roll(&ctx, &mut panel, &shared);
     panel.step_mode = true;
     panel.selected = 1;
-    midi_note(&shared, 36, 110);
+    midi_press(&shared, 36, 110);
+    run_on(&ctx, &mut panel, &shared, vec![]);
+    assert_eq!(shared.pattern().note_count(), 0);
+    midi_release(&shared, 36);
     run_on(&ctx, &mut panel, &shared, vec![]);
     assert_eq!(shared.pattern().note_count(), 1);
     press_ctrl_z(&mut panel, &shared);
@@ -1383,13 +1424,527 @@ fn step_entry_is_one_undo_entry() {
         repeat: false,
         modifiers: Modifiers::default(),
     };
-    run_on(&ctx, &mut panel, &shared, vec![key_a(true), key_a(false)]);
+    run_on(&ctx, &mut panel, &shared, vec![key_a(true)]);
+    assert_eq!(shared.pattern().note_count(), 0);
+    run_on(&ctx, &mut panel, &shared, vec![key_a(false)]);
     assert_eq!(shared.pattern().note_count(), 1);
     press_ctrl_z(&mut panel, &shared);
     assert_eq!(
         shared.pattern().note_count(),
         0,
         "one undo removes the computer-key note"
+    );
+}
+
+#[test]
+fn a_midi_chord_waits_for_the_last_release_and_lands_on_one_step() {
+    let ctx = Context::default();
+    let (mut panel, shared) = showing(DeviceKind::PolySampler);
+    shared.set_pattern(Arc::new(Pattern::empty()));
+    open_roll(&ctx, &mut panel, &shared);
+    panel.step_mode = true;
+    panel.selected = 1;
+
+    midi_press(&shared, 36, 110);
+    run_on(&ctx, &mut panel, &shared, vec![]);
+    midi_press(&shared, 40, 30);
+    run_on(&ctx, &mut panel, &shared, vec![]);
+    midi_release(&shared, 36);
+    run_on(&ctx, &mut panel, &shared, vec![]);
+    midi_press(&shared, 43, 120);
+    run_on(&ctx, &mut panel, &shared, vec![]);
+    midi_release(&shared, 40);
+    run_on(&ctx, &mut panel, &shared, vec![]);
+    assert_eq!(
+        shared.pattern().note_count(),
+        0,
+        "a note still held keeps the whole chord pending"
+    );
+    assert_eq!(panel.selected, 1, "holding the chord does not walk");
+
+    midi_release(&shared, 43);
+    run_on(&ctx, &mut panel, &shared, vec![]);
+    let pattern = shared.pattern();
+    assert_eq!(pattern.note_count(), 3);
+    let notes: Vec<_> = pattern
+        .notes()
+        .map(|note| {
+            (
+                note.start,
+                note.midi(),
+                note.velocity,
+                note.accent,
+                note.length,
+            )
+        })
+        .collect();
+    assert_eq!(
+        notes,
+        vec![
+            (1, 36, 110, true, 1),
+            (1, 40, 30, false, 1),
+            (1, 43, 120, true, 1),
+        ],
+        "the chord lands at the captured column with each note's velocity and accent"
+    );
+    assert_eq!(panel.selected, 2, "the chord walks the column once");
+    assert_eq!(panel.roll_selected, Some(2));
+
+    let after = shared.pattern();
+    run_on(&ctx, &mut panel, &shared, vec![]);
+    assert_eq!(shared.pattern(), after);
+    assert_eq!(panel.selected, 2, "a second frame writes and walks nothing");
+}
+
+#[test]
+fn a_computer_key_chord_waits_for_the_last_release_and_walks_once() {
+    let ctx = Context::default();
+    let (mut panel, shared) = showing(DeviceKind::PolySampler);
+    shared.set_pattern(Arc::new(Pattern::empty()));
+    open_roll(&ctx, &mut panel, &shared);
+    panel.step_mode = true;
+    panel.selected = 1;
+    let plain = Modifiers::default();
+    let octave = shared.octave.load(std::sync::atomic::Ordering::Relaxed);
+
+    run_on(&ctx, &mut panel, &shared, vec![key_press(Key::A, plain)]);
+    run_on(&ctx, &mut panel, &shared, vec![key_press(Key::D, plain)]);
+    assert_eq!(shared.pattern().note_count(), 0);
+    run_on(&ctx, &mut panel, &shared, vec![key_release(Key::A, plain)]);
+    assert_eq!(shared.pattern().note_count(), 0);
+    assert_eq!(panel.selected, 1);
+    run_on(&ctx, &mut panel, &shared, vec![key_release(Key::D, plain)]);
+    let notes: Vec<_> = shared
+        .pattern()
+        .notes()
+        .map(|note| {
+            (
+                note.start,
+                note.midi(),
+                note.length,
+                note.velocity,
+                note.accent,
+            )
+        })
+        .collect();
+    assert_eq!(
+        notes,
+        vec![
+            (
+                1u8,
+                i32::from(acid_app::ui::keys::key_midi(Pitch::C, octave)),
+                1u8,
+                DEFAULT_VELOCITY,
+                false,
+            ),
+            (
+                1u8,
+                i32::from(acid_app::ui::keys::key_midi(Pitch::E, octave)),
+                1u8,
+                DEFAULT_VELOCITY,
+                false,
+            ),
+        ]
+    );
+    assert_eq!(panel.selected, 2, "one walk after the last release");
+    let after = shared.pattern();
+    run_on(&ctx, &mut panel, &shared, vec![]);
+    assert_eq!(shared.pattern(), after);
+
+    // Shift-only: the chord writes at the captured column and does not walk. The release order is reversed.
+    panel.step_mode = false;
+    panel.selected = 4;
+    shared.set_pattern(Arc::new(Pattern::empty()));
+    let shift = Modifiers {
+        shift: true,
+        ..Modifiers::default()
+    };
+    run_on(&ctx, &mut panel, &shared, vec![key_press(Key::D, shift)]);
+    run_on(&ctx, &mut panel, &shared, vec![key_press(Key::A, shift)]);
+    run_on(&ctx, &mut panel, &shared, vec![key_release(Key::D, plain)]);
+    assert_eq!(shared.pattern().note_count(), 0);
+    run_on(&ctx, &mut panel, &shared, vec![key_release(Key::A, plain)]);
+    assert_eq!(shared.pattern().note_count(), 2);
+    assert!(
+        shared
+            .pattern()
+            .notes()
+            .all(|note| note.start == 4 && note.length == 1),
+        "both notes landed at the captured column"
+    );
+    assert_eq!(panel.selected, 4, "shift-only does not walk");
+}
+
+#[test]
+fn a_cancelled_card_roll_or_device_change_writes_no_partial_chord() {
+    let plain = Modifiers::default();
+
+    // A card opens over the face while the chord is held.
+    {
+        let ctx = Context::default();
+        let (mut panel, shared) = showing(DeviceKind::PolySampler);
+        shared.set_pattern(Arc::new(Pattern::empty()));
+        open_roll(&ctx, &mut panel, &shared);
+        panel.step_mode = true;
+        panel.selected = 2;
+        run_on(
+            &ctx,
+            &mut panel,
+            &shared,
+            vec![key_press(Key::A, plain), key_press(Key::D, plain)],
+        );
+        panel.help_visible = true;
+        run_on(&ctx, &mut panel, &shared, vec![]);
+        run_on(
+            &ctx,
+            &mut panel,
+            &shared,
+            vec![key_release(Key::A, plain), key_release(Key::D, plain)],
+        );
+        panel.help_visible = false;
+        run_on(&ctx, &mut panel, &shared, vec![]);
+        assert_eq!(shared.pattern().note_count(), 0);
+        assert_eq!(panel.selected, 2);
+        assert!(panel.roll_entry.is_none());
+    }
+
+    // The roll closes while the chord is held.
+    {
+        let ctx = Context::default();
+        let (mut panel, shared) = showing(DeviceKind::PolySampler);
+        shared.set_pattern(Arc::new(Pattern::empty()));
+        open_roll(&ctx, &mut panel, &shared);
+        panel.step_mode = true;
+        panel.selected = 2;
+        run_on(
+            &ctx,
+            &mut panel,
+            &shared,
+            vec![key_press(Key::A, plain), key_press(Key::D, plain)],
+        );
+        let roll_at = switches::cell(
+            DeviceKind::PolySampler,
+            layout(screen()).switches,
+            Switch::Roll,
+        )
+        .center();
+        click(&ctx, &mut panel, &shared, roll_at);
+        assert!(!panel.roll);
+        run_on(
+            &ctx,
+            &mut panel,
+            &shared,
+            vec![key_release(Key::A, plain), key_release(Key::D, plain)],
+        );
+        panel.roll = true;
+        run_on(&ctx, &mut panel, &shared, vec![]);
+        assert_eq!(shared.pattern().note_count(), 0);
+        assert_eq!(panel.selected, 2);
+        assert!(panel.roll_entry.is_none());
+    }
+
+    // Another device is selected while the chord is held.
+    {
+        let ctx = Context::default();
+        let (mut panel, shared) = showing(DeviceKind::PolySampler);
+        panel.strip.cells.push(StripCell {
+            name: "POLYSAMPLER 2".to_string(),
+            kind: DeviceKind::PolySampler,
+            number: 2,
+            scheme: Scheme::Black,
+            running: false,
+            muted: false,
+        });
+        shared.set_pattern(Arc::new(Pattern::empty()));
+        open_roll(&ctx, &mut panel, &shared);
+        panel.step_mode = true;
+        panel.selected = 2;
+        run_on(
+            &ctx,
+            &mut panel,
+            &shared,
+            vec![key_press(Key::A, plain), key_press(Key::D, plain)],
+        );
+        panel.strip.selected = 1;
+        run_on(&ctx, &mut panel, &shared, vec![]);
+        run_on(
+            &ctx,
+            &mut panel,
+            &shared,
+            vec![key_release(Key::A, plain), key_release(Key::D, plain)],
+        );
+        panel.strip.selected = 0;
+        run_on(&ctx, &mut panel, &shared, vec![]);
+        assert_eq!(shared.pattern().note_count(), 0);
+        assert_eq!(panel.selected, 2);
+        assert!(panel.roll_entry.is_none());
+    }
+}
+
+#[test]
+fn the_len_selector_cycles_the_length_and_new_chord_notes_use_it() {
+    let ctx = Context::default();
+    let (mut panel, shared) = showing(DeviceKind::PolySampler);
+    let mut initial = Pattern::empty();
+    initial
+        .add_note(Note::new(Pitch::C, 2, 50, true, 1, 2))
+        .unwrap();
+    shared.set_pattern(Arc::new(initial));
+    open_roll(&ctx, &mut panel, &shared);
+    let area = roll_area(&layout(screen()));
+    let s = scale(screen());
+    let len = roll::length_rects(area, s);
+
+    let first = paint(&ctx, &mut panel, &shared);
+    let painted = painted_text(&first);
+    assert!(
+        painted.iter().any(|text| text == "LEN"),
+        "the roll header paints the LEN caption: {painted:?}"
+    );
+    let well_bars = |output: &FullOutput| {
+        painted_rects(output)
+            .into_iter()
+            .filter(|(rect, _)| len.display.contains(rect.center()))
+            .count()
+    };
+    let bars_one = well_bars(&first);
+    let words = hover(&ctx, &mut panel, &shared, screen(), len.display.center());
+    assert!(
+        words.iter().any(|line| line.contains("LEN")),
+        "the LEN selector has help: {words:?}"
+    );
+    assert!(
+        words.iter().any(|line| line.contains("Value: 1 cell")),
+        "the tooltip shows the selected length: {words:?}"
+    );
+
+    click(&ctx, &mut panel, &shared, len.up.center());
+    assert_eq!(panel.roll_step_length, 2);
+    let second = paint(&ctx, &mut panel, &shared);
+    assert_ne!(
+        bars_one,
+        well_bars(&second),
+        "the seven-segment well repaints when LEN changes"
+    );
+    click(&ctx, &mut panel, &shared, len.up.center());
+    assert_eq!(panel.roll_step_length, 4);
+
+    panel.step_mode = true;
+    panel.selected = 1;
+    midi_press(&shared, 36, 110);
+    run_on(&ctx, &mut panel, &shared, vec![]);
+    midi_press(&shared, 40, 30);
+    run_on(&ctx, &mut panel, &shared, vec![]);
+    midi_release(&shared, 36);
+    run_on(&ctx, &mut panel, &shared, vec![]);
+    midi_release(&shared, 40);
+    run_on(&ctx, &mut panel, &shared, vec![]);
+    let chord = shared.pattern();
+    let existing = chord
+        .notes()
+        .find(|note| note.midi() == 36)
+        .copied()
+        .expect("the existing pitch is in the chord");
+    assert_eq!(
+        existing.length, 2,
+        "an existing same-pitch note keeps its length 2"
+    );
+    let added = chord
+        .notes()
+        .find(|note| note.midi() == 40)
+        .copied()
+        .expect("the new pitch is in the chord");
+    assert_eq!(added.length, 4, "a new MIDI chord note uses LEN 4");
+    assert_eq!(added.velocity, 30);
+    assert!(!added.accent);
+
+    press_ctrl_z(&mut panel, &shared);
+    assert_eq!(
+        *shared.pattern(),
+        initial,
+        "one undo restores the pre-chord pattern"
+    );
+
+    panel.step_mode = true;
+    panel.selected = 3;
+    let plain = Modifiers::default();
+    run_on(
+        &ctx,
+        &mut panel,
+        &shared,
+        vec![key_press(Key::A, plain), key_press(Key::D, plain)],
+    );
+    run_on(
+        &ctx,
+        &mut panel,
+        &shared,
+        vec![key_release(Key::A, plain), key_release(Key::D, plain)],
+    );
+    let computer: Vec<_> = shared
+        .pattern()
+        .notes()
+        .filter(|note| note.start == 3)
+        .copied()
+        .collect();
+    assert_eq!(computer.len(), 2, "the computer chord landed");
+    assert!(
+        computer
+            .iter()
+            .all(|note| { note.length == 4 && note.velocity == DEFAULT_VELOCITY && !note.accent })
+    );
+
+    click(&ctx, &mut panel, &shared, len.up.center());
+    click(&ctx, &mut panel, &shared, len.up.center());
+    assert_eq!(panel.roll_step_length, 16);
+    acid_app::ui::actions::grid(&mut panel, &shared);
+    assert_eq!(shared.pattern().grid, Grid::ThirtySecond);
+    acid_app::ui::actions::grid(&mut panel, &shared);
+    assert_eq!(shared.pattern().grid, Grid::EighthTriplet);
+    assert_eq!(
+        panel.roll_step_length, 12,
+        "a 12-step bar clamps LEN 16 to the bar's own length"
+    );
+    let (choices, count) = roll::step_length_choices(shared.pattern().len());
+    assert_eq!(&choices[..count], &[1, 2, 4, 8, 12]);
+
+    let fresh = PanelState::default();
+    assert_eq!(
+        fresh.roll_step_length, 1,
+        "a fresh session starts with length one"
+    );
+}
+
+#[test]
+fn a_grid_change_keeps_an_in_bar_pending_chord_and_cancels_an_out_of_bar_one() {
+    let plain = Modifiers::default();
+
+    {
+        let ctx = Context::default();
+        let (mut panel, shared) = showing(DeviceKind::PolySampler);
+        shared.set_pattern(Arc::new(Pattern::empty()));
+        open_roll(&ctx, &mut panel, &shared);
+        panel.step_mode = true;
+        panel.selected = 3;
+        run_on(
+            &ctx,
+            &mut panel,
+            &shared,
+            vec![key_press(Key::A, plain), key_press(Key::D, plain)],
+        );
+        acid_app::ui::actions::grid(&mut panel, &shared);
+        acid_app::ui::actions::grid(&mut panel, &shared);
+        assert_eq!(shared.pattern().grid, Grid::EighthTriplet);
+        assert_eq!(
+            panel.selected, 3,
+            "a grid change keeps a captured column still inside the bar"
+        );
+        run_on(
+            &ctx,
+            &mut panel,
+            &shared,
+            vec![key_release(Key::A, plain), key_release(Key::D, plain)],
+        );
+        assert_eq!(shared.pattern().note_count(), 2);
+        assert!(shared.pattern().notes().all(|note| note.start == 3));
+        assert_eq!(panel.selected, 4, "the surviving chord walks once");
+    }
+
+    {
+        let ctx = Context::default();
+        let (mut panel, shared) = showing(DeviceKind::PolySampler);
+        shared.set_pattern(Arc::new(Pattern::empty()));
+        open_roll(&ctx, &mut panel, &shared);
+        panel.step_mode = true;
+        panel.selected = 14;
+        run_on(
+            &ctx,
+            &mut panel,
+            &shared,
+            vec![key_press(Key::A, plain), key_press(Key::D, plain)],
+        );
+        acid_app::ui::actions::grid(&mut panel, &shared);
+        acid_app::ui::actions::grid(&mut panel, &shared);
+        assert_eq!(shared.pattern().grid, Grid::EighthTriplet);
+        assert_eq!(panel.selected, 11, "the grid clamps the visible selection");
+        run_on(
+            &ctx,
+            &mut panel,
+            &shared,
+            vec![key_release(Key::A, plain), key_release(Key::D, plain)],
+        );
+        assert_eq!(
+            shared.pattern().note_count(),
+            0,
+            "a captured column outside the new bar cancels instead of writing hidden"
+        );
+        assert_eq!(panel.selected, 11, "a cancelled chord does not walk");
+        assert!(panel.roll_entry.is_none());
+    }
+}
+
+#[test]
+fn a_lost_focus_cancels_a_pending_roll_chord() {
+    let ctx = Context::default();
+    let (mut panel, shared) = showing(DeviceKind::PolySampler);
+    shared.set_pattern(Arc::new(Pattern::empty()));
+    open_roll(&ctx, &mut panel, &shared);
+    panel.step_mode = true;
+    panel.selected = 2;
+    let plain = Modifiers::default();
+    run_on(
+        &ctx,
+        &mut panel,
+        &shared,
+        vec![key_press(Key::A, plain), key_press(Key::D, plain)],
+    );
+    run_unfocused(
+        &ctx,
+        &mut panel,
+        &shared,
+        vec![key_release(Key::A, plain), key_release(Key::D, plain)],
+    );
+    assert!(panel.roll_entry.is_none());
+    run_on(&ctx, &mut panel, &shared, vec![]);
+    assert_eq!(shared.pattern().note_count(), 0);
+    assert_eq!(panel.selected, 2);
+}
+
+#[test]
+fn a_device_switch_keeps_each_devices_len_choice() {
+    let ctx = Context::default();
+    let (mut panel, shared) = showing(DeviceKind::PolySampler);
+    panel.strip.cells.push(StripCell {
+        name: "POLYSAMPLER 2".to_string(),
+        kind: DeviceKind::PolySampler,
+        number: 2,
+        scheme: Scheme::Black,
+        running: false,
+        muted: false,
+    });
+    shared.set_pattern(Arc::new(Pattern::empty()));
+    open_roll(&ctx, &mut panel, &shared);
+    let area = roll_area(&layout(screen()));
+    let s = scale(screen());
+    let len = roll::length_rects(area, s);
+
+    click(&ctx, &mut panel, &shared, len.up.center());
+    click(&ctx, &mut panel, &shared, len.up.center());
+    assert_eq!(panel.roll_step_length, 4);
+    panel.strip.selected = 1;
+    run_on(&ctx, &mut panel, &shared, vec![]);
+    assert_eq!(
+        panel.roll_step_length, 1,
+        "a fresh device starts at length one"
+    );
+    panel.roll = true;
+    run_on(&ctx, &mut panel, &shared, vec![]);
+    click(&ctx, &mut panel, &shared, len.up.center());
+    assert_eq!(panel.roll_step_length, 2);
+    panel.strip.selected = 0;
+    run_on(&ctx, &mut panel, &shared, vec![]);
+    assert_eq!(
+        panel.roll_step_length, 4,
+        "the first device keeps the length choice it left with"
     );
 }
 

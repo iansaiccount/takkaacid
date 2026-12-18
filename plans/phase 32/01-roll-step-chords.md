@@ -179,9 +179,72 @@ existing length-1 behaviour and use the same chord writer with a one-note slice 
 
 ## Progress
 
-- [ ] Task 1: note-off events in the queue and message handler.
-- [ ] Task 2: pending chord and `place_step_chord`.
-- [ ] Task 3: frame flow, commit-once walk and cancellation.
-- [ ] Task 4: `LEN` selector and roll header.
-- [ ] Task 5: guide, README and screenshot.
-- [ ] Task 6: gates green.
+- [x] Task 1: note-off events in the queue and message handler.
+  - `WaitingNote.on`, `NoteQueue::push_release`, and `midi::message::handle` release pushes are in place; unit tests cover
+    on/off order, zero-velocity NoteOn, capacity for both event kinds, and pack round-trips. `draw_panel` drains and
+    ignores off events until Task 3 gives the roll chord state; the mono step editors keep placing on note-on. Existing
+    MIDI test helpers now publish both the on and off events. `cargo test -p acid-app --lib` and the targeted step-entry
+    live tests pass.
+- [x] Task 2: pending chord and `place_step_chord`.
+  - `roll::PendingNote`/`StepSource`/`StepEntryNote`/`StepEntry`, `step_press`/`step_release`/`cancel_step_entry`,
+    `commit_step_entry` and `place_step_chord` are in place, with `PanelState::roll_entry` and the default-1
+    `roll_step_length` (the writer needs the selected length; Task 4 owns its selector and helpers). `place_step_chord`
+    merges existing pitches, preserves their shape (MIDI replaces velocity/accent, key keeps both), clamps new-note length
+    to the bar end, consumes at most one publish and one undo entry, stops at note capacity with a notice, and updates
+    `roll_selected`/`last_pitch`/`last_octave`/dirty/CLEAR. Pure tests cover merging/shaping/bar-end clamping, one
+    publish/undo, capacity notice and pending capture/release; `place_step_note` delegates to the chord writer until
+    Task 4 removes the old callers. `cargo test -p acid-app --lib ui::roll::tests` passes.
+- [x] Task 3: frame flow, commit-once walk and cancellation.
+  - `draw_panel` drains MIDI note events in order: PolySampler/Fm roll step editing feeds `step_press`/`step_release` and
+    commits after both keyboard and MIDI input, walking once; Acid/Sampler keep placing on note-on and ignoring release;
+    Drums drain. `play_computer_keys` feeds `StepSource::Key` presses/releases into the same pending chord, follows the
+    focus flag, and leaves mono 303/sampler release walks unchanged. `end_roll_session` cancels pending entries on roll
+    close, device/pattern/session replacement, `actions::clear` and `actions::randomise` cancel them, and a pure grid
+    change survives to commit where `place_step_chord` clamps or cancels an out-of-bar captured column. Added live tests
+    for MIDI and computer chords waiting for the last release, shift-only no-walk, release-order independence and
+    card/roll/device cancellation; updated the step-entry and FM tests to commit on release. Targeted live suites pass.
+- [x] Task 4: `LEN` selector and roll header.
+  - Added `roll::step_length_choices`/`clamp_step_length`, `header_rect`, `LengthRects`/`length_rects` and the compact
+    `LEN` header (caption, shape-drawn up/down keys, seven-segment well) with `Control::RollLength` tooltip; the header
+    reserves 28 design px and the 24 pitch rows partition the remaining grid. Clicking arrows wraps through the bar's
+    allowed choices via `stepper::stepped`, and grid changes clamp the stored length. `place_step_note`, `add_note` and
+    `note_for_cell` are gone: mouse clicks and Enter/arrow toggles write through one-note `place_step_chord`. Unit tests
+    cover choices/clamping, header/selector geometry at 0.65x/1x/1.6x and row partitioning; a live test covers caption and
+    tooltip value, arrow cycling, chord lengths (existing same-pitch length kept), undo, the 12-step clamp and fresh
+    session default. Roll unit tests and the poly/FM live suites pass.
+- [x] Task 5: guide, README and screenshot.
+  - Updated `docs/guide/src/27-the-poly-sampler.md` (roll header, `LEN` values and tooltip, chord step entry waiting for
+    the last release, merge/undo/cancel rules, grid clamp), `15-keyboard.md` (roll chord editing keys), `28-the-fm-machine.md`
+    (shared roll chord entry and `LEN`), `20-reference.md` (roll/keyboard tables, `LEN` tooltip, PolySampler/FM face notes),
+    `check.sh` pins (`the last note is released`, `LEN`, chord-row wording) and `img/README.md` (phase-32 session plus the
+    retaken `poly-roll.png` state/command). The well prints two digits like `ALGO`/`ZONE` (`01`) so a fresh value is
+    legible. Retook `poly-roll.png` on a fresh `Xvfb :104` (`getdisplaygeometry` `2000 1400`, `getwindowgeometry`
+    `1960x1340`) with `TAKKA_ACID_DATA_DIR=/tmp/takka-guide-32` and the documented click/drag path; pointer parked at
+    1990,1390, uncropped `import -window`. `./docs/guide/check.sh` passes; the app and Xvfb were killed and verified gone.
+- [x] Task 6: gates green.
+  - `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` (all green),
+    and `./docs/guide/check.sh` pass. `cargo fmt` reflowed the new code and clippy's `collapsible_if` was fixed in
+    `step_length_choices`; no behaviour changed in this task.
+
+### Branch review (fresh reviewer, `git diff main...HEAD`)
+
+- No Critical findings. Findings and actions:
+  - **Important — `roll_step_length` omitted from `PanelEdit`.** The editor contract in `ui/mod.rs` says every non-mirror
+    field is saved/restored per device, and `roll_step_length` is an editing preference like `step_mode`. Added
+    `roll_step_length` to `PanelEdit`, `save_edit` and `load_edit`; live test
+    `a_device_switch_keeps_each_devices_len_choice` proves a fresh device starts at 1 and the first device keeps its
+    choice on return.
+  - **Important — grid-change and lost-focus cancellation paths untested, plus the painted well value.** Added live tests
+    `a_grid_change_keeps_an_in_bar_pending_chord_and_cancels_an_out_of_bar_one` (both an in-bar surviving chord and an
+    out-of-bar captured column cancelling without a walk) and `a_lost_focus_cancels_a_pending_roll_chord`, using the
+    single harness's new `common::run_unfocused`; extended `the_len_selector_cycles_the_length_and_new_chord_notes_use_it`
+    to compare the seven-segment well's painted bars after cycling (`01` to `02`). `run_frame_at` now sets `focused:
+    true` explicitly so the harness is deterministic.
+  - **Minor — in-app `STEP` wording and a frame comment.** Updated `Control::Step`'s tip, the help card's `STEP` line to
+    `STEP: key down writes, key up walks; roll waits for last release` (64 characters, inside the line budget) and the
+    MIDI-drain comment's mono/roll distinction. Retook `help-card.png` on a fresh `Xvfb :105` (`2000 1400`, window
+    `1960x1340`) with `TAKKA_ACID_DATA_DIR=/tmp/takka-guide-32-help`, focused window, `F1`, pointer parked at
+    1990,1390, uncropped `import -window`, and updated the image README session/row.
+- After the fixes, all gates were re-run green: `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D
+  warnings`, `cargo test --workspace`, and `./docs/guide/check.sh`. The app and Xvfb processes were killed and verified
+  absent with `pgrep -x takka-acid` and `pgrep -a Xvfb`.

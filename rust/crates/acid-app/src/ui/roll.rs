@@ -9,7 +9,7 @@ use acid_core::sequencer::sounding_step;
 use crate::midi::message::is_accent;
 use crate::state::SharedState;
 
-use super::{PanelState, clear, drum_panel, edit, theme, tips};
+use super::{PanelState, clear, display, drum_panel, edit, stepper, theme, tips};
 
 /// The pitch rows the roll shows at once: two octaves, enough at 0.65x that a row is still > 10 screen px.
 pub const VISIBLE_ROWS: usize = 24;
@@ -20,6 +20,13 @@ pub const DEFAULT_ROLL_LOW: i32 = 24;
 const RESIZE_EDGE_OF_ROW: f32 = 6.0 / 17.0;
 const NOTE_CORNER: f32 = 2.0;
 const ROW_LABEL_SIZE: f32 = 8.5;
+/// The compact `LEN` header above the pitch grid, in design pixels.
+const HEADER_HEIGHT: f32 = 28.0;
+const LENGTH_CAPTION_W: f32 = 26.0;
+const LENGTH_KEY_W: f32 = 16.0;
+const LENGTH_DISPLAY_W: f32 = 30.0;
+const LENGTH_GAP: f32 = 3.0;
+const LENGTH_MARGIN: f32 = 6.0;
 
 /// Where the roll's gutter, grid and rows sit inside the area it is handed.
 #[derive(Copy, Clone, Debug, PartialEq)]
@@ -30,15 +37,92 @@ pub struct RollLayout {
     pub row_height: f32,
 }
 
-/// Split `area` into the pitch-label gutter and the whole-bar grid.
+/// The roll's header row above the pitch grid.
+pub fn header_rect(area: Rect, s: f32) -> Rect {
+    let height = (HEADER_HEIGHT * s).min(area.height()).max(0.0);
+    Rect::from_min_max(area.min, Pos2::new(area.right(), area.top() + height))
+}
+
+/// The rects of the compact `LEN` selector in the roll header: caption, up key, seven-segment well and down key.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub struct LengthRects {
+    pub caption: Rect,
+    pub up: Rect,
+    pub down: Rect,
+    pub display: Rect,
+}
+
+/// Lay the `LEN` selector into the right end of the roll header.
+pub fn length_rects(area: Rect, s: f32) -> LengthRects {
+    let header = header_rect(area, s);
+    let margin = (LENGTH_MARGIN * s).min(header.width() * 0.25).max(0.0);
+    let gap = (LENGTH_GAP * s).max(0.0);
+    let pad_y = (4.0 * s).min(header.height() * 0.5).max(0.0);
+    let height = (header.height() - 2.0 * pad_y).max(1.0);
+    let key_w = (LENGTH_KEY_W * s).min(height * 0.9).max(1.0);
+    let display_w = (LENGTH_DISPLAY_W * s).max(1.0);
+    let caption_w = (LENGTH_CAPTION_W * s).max(1.0);
+    let total = caption_w + gap + key_w + gap + display_w + gap + key_w;
+    let left = (header.right() - margin - total).max(header.left());
+    let y = header.center().y - height * 0.5;
+    let mut x = left;
+    let caption = Rect::from_min_size(Pos2::new(x, y), eframe::egui::vec2(caption_w, height));
+    x += caption_w + gap;
+    let up = Rect::from_min_size(Pos2::new(x, y), eframe::egui::vec2(key_w, height));
+    x += key_w + gap;
+    let display = Rect::from_min_size(Pos2::new(x, y), eframe::egui::vec2(display_w, height));
+    x += display_w + gap;
+    let down = Rect::from_min_size(Pos2::new(x, y), eframe::egui::vec2(key_w, height));
+    LengthRects {
+        caption,
+        up,
+        down,
+        display,
+    }
+}
+
+/// The allowed step lengths for a bar of `columns` grid cells: powers of two up to the bar, plus the bar length itself
+/// when it is not already a power of two.
+pub fn step_length_choices(columns: usize) -> ([u8; 7], usize) {
+    let columns = columns.max(1);
+    let mut values = [0u8; 7];
+    let mut count = 0;
+    for power in [1u8, 2, 4, 8, 16, 32] {
+        if usize::from(power) <= columns {
+            values[count] = power;
+            count += 1;
+        }
+    }
+    let bar = columns.min(usize::from(u8::MAX)) as u8;
+    if (count == 0 || values[count - 1] != bar) && count < values.len() {
+        values[count] = bar;
+        count += 1;
+    }
+    (values, count)
+}
+
+/// Land `current` on the nearest allowed length for a bar of `columns` cells; zero and omitted values land on one.
+pub fn clamp_step_length(current: u8, columns: usize) -> u8 {
+    let (choices, count) = step_length_choices(columns);
+    let target = i32::from(current);
+    choices[..count]
+        .iter()
+        .copied()
+        .min_by_key(|choice| (i32::from(*choice) - target).abs())
+        .unwrap_or(1)
+}
+
+/// Split `area` into the header, pitch-label gutter and the whole-bar grid below it.
 pub fn layout(area: Rect, columns: usize, s: f32) -> RollLayout {
     debug_assert!(columns > 0, "a bar always has at least one column");
+    let header = header_rect(area, s);
+    let body = Rect::from_min_max(Pos2::new(area.left(), header.bottom()), area.max);
     let gutter_width = (52.0 * s).min(area.width() * 0.25).max(0.0);
     let gutter = Rect::from_min_max(
-        area.min,
-        Pos2::new(area.left() + gutter_width, area.bottom()),
+        body.min,
+        Pos2::new(body.left() + gutter_width, body.bottom()),
     );
-    let grid = Rect::from_min_max(Pos2::new(gutter.right(), area.top()), area.max);
+    let grid = Rect::from_min_max(Pos2::new(gutter.right(), body.top()), body.max);
     let row_height = (grid.height() / VISIBLE_ROWS as f32).max(0.0);
     RollLayout {
         area,
@@ -253,27 +337,6 @@ pub fn settled_resize(orig: Note, dx_cells: i32, columns: usize) -> Note {
     }
 }
 
-/// The note a click on an empty cell makes: length 1, full velocity, unaccented, at `at`/`midi`.
-fn note_for_cell(at: usize, midi: i32) -> Note {
-    let (pitch, octave) = edit::from_midi_note(midi.clamp(NOTE_LOW, NOTE_HIGH) as u8);
-    Note::new(
-        pitch,
-        octave,
-        DEFAULT_VELOCITY,
-        false,
-        at.min(usize::from(u8::MAX)) as u8,
-        1,
-    )
-}
-
-/// Append a length-1 note at `at`/`midi` into the pattern's first free slot. `None` when the bar cannot hold it.
-pub fn add_note(pattern: &mut Pattern, at: usize, midi: i32) -> Option<usize> {
-    if at >= pattern.len() {
-        return None;
-    }
-    pattern.add_note(note_for_cell(at, midi))
-}
-
 /// Record the pattern as it was before one completed roll edit. A no-op edit leaves no undo entry.
 pub fn remember_edit(panel: &mut PanelState, before: Pattern, shared: &SharedState) {
     if before != *shared.pattern() {
@@ -305,59 +368,173 @@ pub fn undo(panel: &mut PanelState, shared: &SharedState) -> bool {
     true
 }
 
-/// Write a played note into the roll at the selected column, replacing a note at that column and pitch (keeping its
-/// length) or adding one, with the incoming velocity and accent. Other notes in the column stay.
-pub fn place_step_note(
+/// One note waiting in a roll step chord.
+#[derive(Copy, Clone, PartialEq, Eq, Debug)]
+pub struct PendingNote {
+    pub midi: u8,
+    pub velocity: Option<u8>,
+}
+
+/// Which input owns a pending note and will release it.
+#[derive(Copy, Clone, PartialEq, Eq, Debug)]
+pub enum StepSource {
+    Midi(u8),
+    Key(Key),
+}
+
+/// One pitch in a pending step-entry chord.
+#[derive(Copy, Clone, PartialEq, Eq, Debug)]
+pub struct StepEntryNote {
+    pub note: PendingNote,
+    pub held: bool,
+    pub source: StepSource,
+}
+
+/// A held chord waiting for its last release before it is written to the roll.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct StepEntry {
+    pub at: usize,
+    pub notes: Vec<StepEntryNote>,
+}
+
+/// Add a pressed note to the pending roll chord, or re-arm it if it is already present.
+pub fn step_press(panel: &mut PanelState, source: StepSource, midi: u8, velocity: Option<u8>) {
+    if panel.roll_entry.is_none() {
+        let at = panel.selected;
+        panel.roll_entry = Some(StepEntry {
+            at,
+            notes: vec![StepEntryNote {
+                note: PendingNote { midi, velocity },
+                held: true,
+                source,
+            }],
+        });
+        return;
+    }
+    let entry = panel.roll_entry.as_mut().expect("checked above");
+    if let Some(existing) = entry.notes.iter_mut().find(|note| note.source == source) {
+        existing.held = true;
+        return;
+    }
+    entry.notes.push(StepEntryNote {
+        note: PendingNote { midi, velocity },
+        held: true,
+        source,
+    });
+}
+
+/// Mark the matching pending note released; other notes in the chord stay held.
+pub fn step_release(panel: &mut PanelState, source: StepSource) {
+    if let Some(entry) = panel.roll_entry.as_mut()
+        && let Some(note) = entry.notes.iter_mut().find(|note| note.source == source)
+    {
+        note.held = false;
+    }
+}
+
+/// Throw the pending chord away without writing anything.
+pub fn cancel_step_entry(panel: &mut PanelState) {
+    panel.roll_entry = None;
+}
+
+/// Write the pending chord once its last note has been released, then walk once if step mode is on.
+pub fn commit_step_entry(panel: &mut PanelState, shared: &SharedState) {
+    let Some(entry) = panel.roll_entry.as_ref() else {
+        return;
+    };
+    if entry.notes.iter().any(|note| note.held) {
+        return;
+    }
+    let entry = panel.roll_entry.take().expect("checked above");
+    let notes: Vec<PendingNote> = entry.notes.iter().map(|note| note.note).collect();
+    let length = panel.roll_step_length;
+    if place_step_chord(panel, shared, entry.at, &notes, length).is_some() && panel.step_mode {
+        let count = panel.pattern.len();
+        super::selection::walk(panel, count);
+    }
+}
+
+/// Write a played chord into the roll at `at`: merge existing pitches keeping their length (and their velocity/accent
+/// for computer-key entries), add new ones with `length` clamped to the bar, publish one pattern and record one undo
+/// entry. Other notes in the column stay untouched.
+pub fn place_step_chord(
     panel: &mut PanelState,
     shared: &SharedState,
-    pitch: acid_core::pitch::Pitch,
-    octave: i8,
-    velocity: Option<u8>,
+    at: usize,
+    notes: &[PendingNote],
+    length: u8,
 ) -> Option<usize> {
     let pattern = shared.pattern();
-    let before = *pattern;
     let columns = pattern.len().max(1);
-    let at = panel.selected.min(columns - 1);
-    let midi = step_midi(pitch, octave).clamp(NOTE_LOW, NOTE_HIGH);
-    let (pitch, octave) = edit::from_midi_note(midi as u8);
-    let existing = pattern
-        .notes
-        .iter()
-        .enumerate()
-        .find_map(|(slot, slot_note)| {
+    if notes.is_empty() || at >= columns {
+        return None;
+    }
+    let before = *pattern;
+    let mut next = before;
+    let mut last_slot = None;
+    let mut last_midi = None;
+    let mut overflow = false;
+    for pending in notes {
+        let midi = i32::from(pending.midi).clamp(NOTE_LOW, NOTE_HIGH) as u8;
+        let (pitch, octave) = edit::from_midi_note(midi);
+        let existing = next.notes.iter().enumerate().find_map(|(slot, slot_note)| {
             let note = (*slot_note)?;
-            (usize::from(note.start) == at && note.midi() == midi).then_some((slot, note))
+            (usize::from(note.start) == at && note.midi() == i32::from(midi))
+                .then_some((slot, note))
         });
-    let slot = match existing {
-        Some((slot, old)) => {
-            let updated = Note::new(
-                pitch,
-                octave,
-                velocity.unwrap_or(old.velocity),
-                velocity.map(is_accent).unwrap_or(old.accent),
-                at as u8,
-                old.length,
-            );
-            shared.set_note(slot, Some(updated));
-            slot
+        let slot = match existing {
+            Some((slot, old)) => {
+                let updated = Note::new(
+                    pitch,
+                    octave,
+                    pending.velocity.unwrap_or(old.velocity),
+                    pending.velocity.map(is_accent).unwrap_or(old.accent),
+                    at as u8,
+                    old.length,
+                );
+                next.set_note(slot, Some(updated));
+                slot
+            }
+            None => {
+                let available = columns - at;
+                let clamped = usize::from(length.max(1)).min(available).max(1) as u8;
+                let note = Note::new(
+                    pitch,
+                    octave,
+                    pending.velocity.unwrap_or(DEFAULT_VELOCITY),
+                    pending.velocity.is_some_and(is_accent),
+                    at as u8,
+                    clamped,
+                );
+                match next.add_note(note) {
+                    Some(slot) => slot,
+                    None => {
+                        overflow = true;
+                        break;
+                    }
+                }
+            }
+        };
+        last_slot = Some(slot);
+        last_midi = Some(midi);
+    }
+    if let Some(slot) = last_slot {
+        shared.set_pattern(std::sync::Arc::new(next));
+        panel.pattern = shared.pattern();
+        panel.roll_selected = Some(slot);
+        if let Some(midi) = last_midi {
+            let (pitch, octave) = edit::from_midi_note(midi);
+            panel.last_pitch = pitch;
+            panel.last_octave = octave;
         }
-        None => shared.add_note(Note::new(
-            pitch,
-            octave,
-            velocity.unwrap_or(DEFAULT_VELOCITY),
-            velocity.is_some_and(is_accent),
-            at as u8,
-            1,
-        ))?,
-    };
-    panel.pattern = shared.pattern();
-    panel.roll_selected = Some(slot);
-    panel.last_pitch = pitch;
-    panel.last_octave = octave;
-    panel.dirty = true;
-    clear::disarm(panel);
-    remember_edit(panel, before, shared);
-    Some(slot)
+        panel.dirty = true;
+        clear::disarm(panel);
+        remember_edit(panel, before, shared);
+    }
+    if overflow {
+        panel.notify("the roll is full: the chord stopped at the note limit");
+    }
+    last_slot
 }
 
 /// Apply one roll key action to the panel and pattern.
@@ -409,17 +586,18 @@ pub fn apply_key(action: KeyAction, panel: &mut PanelState, shared: &SharedState
                     panel.roll_selected = None;
                 }
             } else {
-                let note = Note::new(
-                    panel.last_pitch,
-                    panel.last_octave,
-                    DEFAULT_VELOCITY,
-                    false,
-                    index as u8,
+                let midi = midi.clamp(NOTE_LOW, NOTE_HIGH) as u8;
+                place_step_chord(
+                    panel,
+                    shared,
+                    index,
+                    &[PendingNote {
+                        midi,
+                        velocity: None,
+                    }],
                     1,
                 );
-                if let Some(slot) = shared.add_note(note) {
-                    panel.roll_selected = Some(slot);
-                }
+                return;
             }
             panel.pattern = shared.pattern();
             panel.dirty = true;
@@ -483,7 +661,93 @@ fn is_black_key(midi: i32) -> bool {
     matches!(midi.rem_euclid(12), 1 | 3 | 6 | 8 | 10)
 }
 
-/// Draw the roll into `area`: gutter labels, black/white row shading, beat columns, notes, selection and playhead.
+fn length_value_text(cells: u8) -> String {
+    if cells == 1 {
+        "1 cell".to_string()
+    } else {
+        format!("{cells} cells")
+    }
+}
+
+/// The compact `LEN` header and selector: caption, shape-drawn up/down keys and a seven-segment well.
+fn draw_length_header(
+    ui: &mut Ui,
+    state: &mut PanelState,
+    area: Rect,
+    s: f32,
+    p: &theme::Palette,
+    columns: usize,
+) {
+    state.roll_step_length = clamp_step_length(state.roll_step_length, columns);
+    let header = header_rect(area, s);
+    let rects = length_rects(area, s);
+    let (choices, count) = step_length_choices(columns);
+    let current = usize::from(state.roll_step_length);
+    let index = choices[..count]
+        .iter()
+        .position(|choice| usize::from(*choice) == current)
+        .unwrap_or(0);
+    let up = ui.interact(
+        rects.up,
+        ui.scope_id().with("roll-len-up"),
+        eframe::egui::Sense::click(),
+    );
+    let down = ui.interact(
+        rects.down,
+        ui.scope_id().with("roll-len-down"),
+        eframe::egui::Sense::click(),
+    );
+    let display_response = ui.interact(
+        rects.display,
+        ui.scope_id().with("roll-len-display"),
+        eframe::egui::Sense::hover(),
+    );
+    let caption_response = ui.interact(
+        rects.caption,
+        ui.scope_id().with("roll-len-caption"),
+        eframe::egui::Sense::hover(),
+    );
+    let help = state.help();
+    let shown = length_value_text(state.roll_step_length);
+    for response in [&up, &down, &display_response, &caption_response] {
+        tips::hover_value(response, help, tips::Control::RollLength, || shown.clone());
+    }
+    if up.clicked() || down.clicked() {
+        let delta = if up.clicked() { 1 } else { -1 };
+        let next = stepper::stepped(index, delta, count);
+        state.roll_step_length = choices[next];
+    }
+    if up.hovered() || down.hovered() {
+        ui.ctx()
+            .set_cursor_icon(eframe::egui::CursorIcon::PointingHand);
+    }
+    let painter = ui.painter();
+    painter.rect_filled(header, 0.0, p.well);
+    painter.text(
+        rects.caption.center(),
+        Align2::CENTER_CENTER,
+        "LEN",
+        theme::legend(ROW_LABEL_SIZE * s),
+        p.silkscreen,
+    );
+    for (response, rect, is_up) in [(&up, rects.up, true), (&down, rects.down, false)] {
+        let key_scale = super::transport::key_scale(rect);
+        theme::key_face(painter, rect, key_scale, false, p);
+        stepper::paint_arrow(painter, rect, is_up, p.silkscreen);
+        if response.hovered() {
+            theme::key_ring(painter, rect, key_scale, false, p);
+        }
+    }
+    display::paint_display(
+        painter,
+        rects.display,
+        &format!("{:02}", state.roll_step_length),
+        s,
+        p,
+    );
+}
+
+/// Draw the roll into `area`: header, gutter labels, black/white row shading, beat columns, notes, selection and playhead.
 pub fn draw(
     state: &mut PanelState,
     shared: &SharedState,
@@ -510,6 +774,7 @@ pub fn draw(
         state.roll_selected = None;
     }
     let r = layout(area, columns, s);
+    draw_length_header(ui, state, area, s, p, columns);
     let grid_response = ui.interact(
         r.grid,
         ui.scope_id().with(("roll-grid",)),
@@ -655,19 +920,20 @@ pub fn draw(
         && let Some(pos) = grid_response.interact_pointer_pos()
         && let Some(Hit::Empty { at, midi }) = hit(&r, &state.pattern, state.roll_low, pos)
     {
-        let before = *state.pattern;
-        let mut next = *state.pattern;
-        if let Some(slot) = add_note(&mut next, at, midi) {
-            shared.set_pattern(std::sync::Arc::new(next));
-            let (pitch, octave) = edit::from_midi_note(midi.clamp(NOTE_LOW, NOTE_HIGH) as u8);
-            state.pattern = shared.pattern();
-            state.roll_selected = Some(slot);
+        let midi = midi.clamp(NOTE_LOW, NOTE_HIGH) as u8;
+        if place_step_chord(
+            state,
+            shared,
+            at,
+            &[PendingNote {
+                midi,
+                velocity: None,
+            }],
+            1,
+        )
+        .is_some()
+        {
             state.selected = at;
-            state.last_pitch = pitch;
-            state.last_octave = octave;
-            state.dirty = true;
-            clear::disarm(state);
-            remember_edit(state, before, shared);
         }
     }
 
@@ -849,6 +1115,7 @@ mod tests {
         for s in [1.0_f32, 0.65] {
             let area = area_at(s);
             let r = layout(area, 16, s);
+            let header = header_rect(area, s);
             assert_eq!(r.area, area);
             assert!(
                 (r.row_height - r.grid.height() / VISIBLE_ROWS as f32).abs() < 0.01,
@@ -865,10 +1132,79 @@ mod tests {
                 r.gutter.right() <= r.grid.left() + 0.01,
                 "gutter and grid overlap"
             );
-            assert!((r.grid.top() - area.top()).abs() < 0.01);
+            assert!((r.grid.top() - header.bottom()).abs() < 0.01);
+            assert!((r.gutter.top() - header.bottom()).abs() < 0.01);
+            assert!((header.top() - area.top()).abs() < 0.01);
             assert!((r.grid.right() - area.right()).abs() < 0.01);
             assert!((r.grid.bottom() - area.bottom()).abs() < 0.01);
         }
+    }
+
+    #[test]
+    fn header_and_length_selector_stay_above_the_grid_at_every_scale() {
+        for s in [0.65_f32, 1.0, 1.6] {
+            let area = area_at(s);
+            let header = header_rect(area, s);
+            let r = layout(area, 16, s);
+            let selector = length_rects(area, s);
+            assert!(area.contains_rect(header));
+            assert!((header.height() - HEADER_HEIGHT * s).abs() < 0.01);
+            assert!((r.grid.top() - header.bottom()).abs() < 0.01);
+            assert!(
+                (r.grid.height() - (area.height() - header.height())).abs() < 0.01,
+                "the grid takes the area below the header"
+            );
+            for rect in [
+                selector.caption,
+                selector.up,
+                selector.down,
+                selector.display,
+            ] {
+                assert!(
+                    header.contains_rect(rect),
+                    "a selector rect escapes the header at {s}x: {rect:?} in {header:?}"
+                );
+            }
+            assert!(
+                selector.caption.left() > header.center().x,
+                "the LEN selector sits at the header's right at {s}x"
+            );
+            assert!(selector.up.right() <= selector.display.left() + 0.01);
+            assert!(selector.display.right() <= selector.down.left() + 0.01);
+            let mut total = 0.0;
+            for row in 0..VISIBLE_ROWS {
+                let rect = row_rect(&r, row);
+                assert!((rect.height() - r.row_height).abs() < 0.05);
+                total += rect.height();
+            }
+            assert!(
+                (total - r.grid.height()).abs() < 0.05,
+                "the 24 rows partition the remaining grid height at {s}x"
+            );
+        }
+    }
+
+    #[test]
+    fn length_choices_cover_powers_of_two_and_the_bar() {
+        for (columns, expected) in [
+            (16usize, vec![1u8, 2, 4, 8, 16]),
+            (12, vec![1, 2, 4, 8, 12]),
+            (32, vec![1, 2, 4, 8, 16, 32]),
+        ] {
+            let (choices, count) = step_length_choices(columns);
+            assert_eq!(&choices[..count], expected.as_slice(), "{columns} steps");
+        }
+        assert_eq!(clamp_step_length(0, 16), 1, "zero lands on one");
+        assert_eq!(clamp_step_length(1, 16), 1);
+        assert_eq!(clamp_step_length(3, 16), 2, "nearest allowed");
+        assert_eq!(clamp_step_length(5, 12), 4);
+        assert_eq!(clamp_step_length(7, 12), 8);
+        assert_eq!(
+            clamp_step_length(16, 12),
+            12,
+            "a grid change clamps onto the bar's own length"
+        );
+        assert_eq!(clamp_step_length(32, 12), 12);
     }
 
     #[test]
@@ -1046,11 +1382,16 @@ mod tests {
     }
 
     #[test]
-    fn add_note_uses_the_first_free_slot_and_refuses_at_the_cap() {
-        let mut pattern = Pattern::empty();
-        let slot = add_note(&mut pattern, 3, 60).expect("room for a note");
+    fn a_single_note_chord_uses_the_first_free_slot_and_default_shaping() {
+        let shared = SharedState::new();
+        let mut panel = PanelState::default();
+        let notes = [PendingNote {
+            midi: 60,
+            velocity: None,
+        }];
+        let slot = place_step_chord(&mut panel, &shared, 3, &notes, 1).expect("room for a note");
         assert_eq!(slot, 0);
-        let note = *pattern.notes().next().unwrap();
+        let note = *shared.pattern().notes().next().unwrap();
         assert_eq!(
             (
                 note.start,
@@ -1059,30 +1400,204 @@ mod tests {
                 note.velocity,
                 note.accent
             ),
-            (3, 1, 60, 127, false)
+            (3, 1, 60, DEFAULT_VELOCITY, false)
         );
 
+        let mut pattern = Pattern::empty();
         pattern
             .add_note(Note::new(Pitch::C, 2, 127, false, 1, 1))
             .unwrap();
-        pattern.remove_note(0);
+        shared.set_pattern(std::sync::Arc::new(pattern));
+        place_step_chord(&mut panel, &shared, 2, &notes, 1);
+        let reused = shared
+            .pattern()
+            .notes()
+            .find(|note| note.start == 2)
+            .copied()
+            .expect("the second single note lands");
+        assert_eq!(reused.midi(), 60);
         assert_eq!(
-            add_note(&mut pattern, 2, 67),
-            Some(0),
+            shared.pattern().note_count(),
+            2,
             "the first free slot is reused"
         );
+    }
 
+    #[test]
+    fn placing_a_chord_merges_existing_pitches_and_keeps_their_shaping() {
+        let shared = SharedState::new();
+        let mut pattern = Pattern::empty();
+        pattern
+            .add_note(Note::new(Pitch::C, 2, 50, true, 2, 2))
+            .unwrap();
+        pattern
+            .add_note(Note::new(Pitch::E, 2, 77, false, 2, 3))
+            .unwrap();
+        pattern
+            .add_note(Note::new(Pitch::G, 2, 77, false, 2, 3))
+            .unwrap();
+        shared.set_pattern(std::sync::Arc::new(pattern));
+        let mut panel = PanelState::default();
+
+        let notes = [
+            PendingNote {
+                midi: 36,
+                velocity: None,
+            },
+            PendingNote {
+                midi: 40,
+                velocity: Some(110),
+            },
+            PendingNote {
+                midi: 48,
+                velocity: Some(30),
+            },
+        ];
+        let last = place_step_chord(&mut panel, &shared, 2, &notes, 4).expect("the chord lands");
+        let after = shared.pattern();
+        let first = after.notes[0].unwrap();
+        assert_eq!(
+            (first.length, first.velocity, first.accent),
+            (2, 50, true),
+            "a computer-entry chord keeps the existing note's length, velocity and accent"
+        );
+        let second = after.notes[1].unwrap();
+        assert_eq!(
+            (second.length, second.velocity, second.accent),
+            (3, 110, true),
+            "a MIDI chord replaces velocity and accent and keeps the existing length"
+        );
+        let other = after.notes[2].unwrap();
+        assert_eq!(
+            (other.length, other.velocity, other.accent),
+            (3, 77, false),
+            "another note on the column stays untouched"
+        );
+        let added = after.notes[3].unwrap();
+        assert_eq!(
+            (
+                added.start,
+                added.length,
+                added.midi(),
+                added.velocity,
+                added.accent
+            ),
+            (2, 4, 48, 30, false),
+            "a new note takes the selected length and MIDI shaping"
+        );
+        assert_eq!(panel.roll_selected, Some(last));
+        assert_eq!(panel.roll_selected, Some(3));
+        assert_eq!(
+            (panel.last_pitch, panel.last_octave),
+            edit::from_midi_note(48)
+        );
+
+        // Bar-end length clamps to the cells left in the bar.
+        let shared = SharedState::new();
+        let mut panel = PanelState::default();
+        let bar_end = [PendingNote {
+            midi: 60,
+            velocity: Some(100),
+        }];
+        place_step_chord(&mut panel, &shared, 14, &bar_end, 4).expect("the bar-end note lands");
+        let clamped = *shared.pattern().notes().next().unwrap();
+        assert_eq!((clamped.start, clamped.length), (14, 2));
+    }
+
+    #[test]
+    fn a_chord_is_one_pattern_publish_and_one_undo_entry() {
+        let shared = SharedState::new();
+        let before = Pattern::empty();
+        let before_arc = std::sync::Arc::new(before);
+        shared.set_pattern(before_arc.clone());
+        let mut panel = PanelState::default();
+        let notes = [
+            PendingNote {
+                midi: 36,
+                velocity: Some(100),
+            },
+            PendingNote {
+                midi: 40,
+                velocity: Some(80),
+            },
+            PendingNote {
+                midi: 43,
+                velocity: None,
+            },
+        ];
+
+        let last = place_step_chord(&mut panel, &shared, 1, &notes, 1).expect("the chord lands");
+        let after = shared.pattern();
+        assert!(!std::sync::Arc::ptr_eq(&before_arc, &after));
+        assert_eq!(after.note_count(), 3);
+        assert_eq!(
+            panel.roll_undo,
+            vec![before],
+            "one undo entry for the chord"
+        );
+        assert_eq!(panel.roll_selected, Some(last));
+        assert!(panel.dirty);
+    }
+
+    #[test]
+    fn a_chord_stops_at_note_capacity_with_a_notice() {
+        let shared = SharedState::new();
         let mut full = Pattern::empty();
         while full
             .add_note(Note::new(Pitch::C, 2, 127, false, 0, 1))
             .is_some()
         {}
-        assert_eq!(full.note_count(), acid_core::pattern::MAX_NOTES);
-        assert_eq!(
-            add_note(&mut full, 3, 60),
-            None,
-            "a full table refuses another note"
+        shared.set_pattern(std::sync::Arc::new(full));
+        let mut panel = PanelState::default();
+        let notes = [PendingNote {
+            midi: 60,
+            velocity: Some(100),
+        }];
+
+        assert_eq!(place_step_chord(&mut panel, &shared, 5, &notes, 1), None);
+        assert_eq!(shared.pattern().note_count(), acid_core::pattern::MAX_NOTES);
+        assert!(panel.notice.is_some(), "a full table says so");
+    }
+
+    #[test]
+    fn a_pending_chord_captures_the_column_and_waits_for_every_release() {
+        let mut panel = PanelState {
+            selected: 3,
+            ..PanelState::default()
+        };
+        step_press(&mut panel, StepSource::Midi(36), 36, Some(100));
+        step_press(&mut panel, StepSource::Midi(40), 40, Some(110));
+        let entry = panel.roll_entry.as_ref().expect("a chord is pending");
+        assert_eq!(entry.at, 3);
+        assert_eq!(entry.notes.len(), 2);
+        assert!(entry.notes.iter().all(|note| note.held));
+
+        // A duplicate NoteOn re-arms nothing and keeps the first velocity.
+        step_press(&mut panel, StepSource::Midi(36), 36, Some(20));
+        let entry = panel.roll_entry.as_ref().unwrap();
+        assert_eq!(entry.notes.len(), 2);
+        assert_eq!(entry.notes[0].note.velocity, Some(100));
+
+        step_press(&mut panel, StepSource::Key(Key::A), 45, None);
+        step_release(&mut panel, StepSource::Midi(36));
+        let entry = panel.roll_entry.as_ref().unwrap();
+        assert!(!entry.notes[0].held);
+        assert!(entry.notes[1].held);
+        assert!(entry.notes[2].held);
+        step_release(&mut panel, StepSource::Midi(40));
+        step_release(&mut panel, StepSource::Key(Key::A));
+        assert!(
+            panel
+                .roll_entry
+                .as_ref()
+                .unwrap()
+                .notes
+                .iter()
+                .all(|note| !note.held)
         );
+
+        cancel_step_entry(&mut panel);
+        assert!(panel.roll_entry.is_none());
     }
 
     #[test]

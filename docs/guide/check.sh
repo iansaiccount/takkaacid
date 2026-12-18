@@ -186,6 +186,8 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             'Shift+click a note' 'wheel over the roll' 'whole grid cells' \
             'notes held past a narrower grid' 'drag a lit step sideways' 'the sampler'"'"'s own swing' \
             'Ctrl+Z' 'Closing the roll accepts the edits and clears the undo history.' \
+            'the last note is released' '`LEN`' 'click `LEN`' \
+            'collect a held chord at the captured column' 'write it once when the last note is released' \
             'RETRIG' 'RETRIG OFF' 'RETRIG 4' \
             'A retrigger count longer than the pattern keeps going across a pattern change and can restart partway into the next pattern.' \
             'in the same place' 'space kept for a later round' \
