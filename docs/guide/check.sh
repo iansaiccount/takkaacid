@@ -234,7 +234,7 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             'CLIP' 'OVERDUB' 'REPLACE' 'UNDO REC' 'RECORD' 'NOTE' 'AUTO' \
             'ARM NOTE' 'ARM AUTO' 'BAR BACK' 'BAR FORWARD' 'F9' 'Shift+F9' 'Ctrl+Shift+F9' \
             'owned clip' 'linked launch' 'loop traversal' 'pre-loop state' \
-            'keeps the transport rolling through empty bars' \
+            'keeps the transport rolling through empty bars' 'needs no track arm' 'each unmuted device' \
             'EDIT' 'SPLIT' 'DUP' 'MAKE UNIQUE' 'CAPTURE' "machine's own editor" 'BAR nn' \
             'separate stack' 'Automation' 'SNAP' 'TOUCH' 'LATCH' 'RACK' 'LANE' 'HOLD' 'LINEAR' 'SMOOTH' \
             'manual base' 'ENV' 'CLIP ENVELOPE' 'clip envelope' 'remaps' 'owned-clip'; do

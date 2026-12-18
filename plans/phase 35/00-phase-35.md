@@ -10,4 +10,9 @@ Implements the design [`docs/superpowers/specs/2026-12-18-record-arm-icons-and-b
   in flight.** Performance targets and requests for record/arm/bar step, learnable icons on the
   timeline and deck, keyboard shortcuts, corrected MIDI templates, and guide/gate updates.
 
-**State:** plan reviewed and approved for Native execution in a fresh session. No code has moved yet.
+- [`02-pattern-performance-capture`](02-pattern-performance-capture.md) — **the current follow-up.**
+  Ableton-style pattern performance capture: no track arm needed for a `SONG` pass and the active
+  pattern of every unmuted device becomes a linked clip from the record-start bar, switching and
+  honouring mute/unmute during the pass.
+
+**State:** 01 implemented and under review; 02 implemented on the same branch.
