@@ -149,7 +149,7 @@ BarForward,
 
 ## Progress
 
-- [ ] Task 1: targets and request plumbing — pending.
+- [x] Task 1: targets and request plumbing — done. Added `Record`/`ArmNote`/`ArmAuto`/`BarBack`/`BarForward` to `PerformanceTarget` (labels/kinds/sections/scopes/action rows, request bits and scope cells, `apply_button`, `place_on_device`, `main::apply_performance_requests`) and `SavedTarget` so new bindings round-trip with no new save fields and `SAVE_VERSION` still 36. Ruling: added `transport::Request::StepBar(i8)` in Task 1 because `bar_back`/`bar_forward` map to it, with a temporary no-op arm in `drain_transport` until Task 2; cost if wrong is a one-line move in Task 2. Tests: `record_arm_and_bar_targets_carry_their_kind_section_and_scope`, `record_arm_and_bar_targets_raise_their_one_shot_requests`, `record_bar_and_arm_requests_reach_the_panel_and_the_selected_device`, `place_on_device_resolves_arm_scopes_and_leaves_transport_targets_alone`; full workspace gates green.
 - [ ] Task 2: bar stepping — pending.
 - [ ] Task 3: icons, learning and keyboard — pending.
 - [ ] Task 4: templates, guide, progress and gates — pending.

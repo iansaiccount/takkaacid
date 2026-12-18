@@ -387,6 +387,15 @@ pub enum PerformanceTarget {
     Pause,
     Stop,
     Panic,
+    Record,
+    ArmNote {
+        device: DeviceScope,
+    },
+    ArmAuto {
+        device: DeviceScope,
+    },
+    BarBack,
+    BarForward,
     Reverse {
         device: DeviceScope,
     },
@@ -418,6 +427,11 @@ impl PerformanceTarget {
             PerformanceTarget::Pause,
             PerformanceTarget::Stop,
             PerformanceTarget::Panic,
+            PerformanceTarget::Record,
+            PerformanceTarget::BarBack,
+            PerformanceTarget::BarForward,
+            PerformanceTarget::ArmNote { device: focused },
+            PerformanceTarget::ArmAuto { device: focused },
             PerformanceTarget::TempoDown,
             PerformanceTarget::TempoUp,
             PerformanceTarget::Reverse { device: focused },
@@ -497,6 +511,11 @@ impl PerformanceTarget {
             | PerformanceTarget::Pause
             | PerformanceTarget::Stop
             | PerformanceTarget::Panic
+            | PerformanceTarget::Record
+            | PerformanceTarget::ArmNote { .. }
+            | PerformanceTarget::ArmAuto { .. }
+            | PerformanceTarget::BarBack
+            | PerformanceTarget::BarForward
             | PerformanceTarget::RollFace
             | PerformanceTarget::MixFace
             | PerformanceTarget::NoteFocus => MappingSection::Transport,
@@ -546,6 +565,8 @@ impl PerformanceTarget {
             | PerformanceTarget::DrumVoiceMute { .. }
             | PerformanceTarget::EffectSwitch { .. }
             | PerformanceTarget::EffectOn { .. }
+            | PerformanceTarget::ArmNote { .. }
+            | PerformanceTarget::ArmAuto { .. }
             | PerformanceTarget::NoteFocus => TargetKind::Toggle,
             PerformanceTarget::DrumHit { .. }
             | PerformanceTarget::TempoDown
@@ -570,7 +591,10 @@ impl PerformanceTarget {
             | PerformanceTarget::OctaveDown { .. }
             | PerformanceTarget::StepMode
             | PerformanceTarget::RollFace
-            | PerformanceTarget::MixFace => TargetKind::Trigger,
+            | PerformanceTarget::MixFace
+            | PerformanceTarget::Record
+            | PerformanceTarget::BarBack
+            | PerformanceTarget::BarForward => TargetKind::Trigger,
         }
     }
 
@@ -627,6 +651,11 @@ impl PerformanceTarget {
             | PerformanceTarget::StepMode
             | PerformanceTarget::RollFace
             | PerformanceTarget::MixFace
+            | PerformanceTarget::Record
+            | PerformanceTarget::ArmNote { .. }
+            | PerformanceTarget::ArmAuto { .. }
+            | PerformanceTarget::BarBack
+            | PerformanceTarget::BarForward
             | PerformanceTarget::NoteFocus => false,
         }
     }
@@ -659,7 +688,9 @@ impl PerformanceTarget {
             | PerformanceTarget::TransposeUp { device }
             | PerformanceTarget::TransposeDown { device }
             | PerformanceTarget::OctaveUp { device }
-            | PerformanceTarget::OctaveDown { device } => Some(device),
+            | PerformanceTarget::OctaveDown { device }
+            | PerformanceTarget::ArmNote { device }
+            | PerformanceTarget::ArmAuto { device } => Some(device),
             PerformanceTarget::EffectKnob { scope, .. }
             | PerformanceTarget::EffectSwitch { scope, .. }
             | PerformanceTarget::EffectOn { scope } => match scope {
@@ -691,6 +722,9 @@ impl PerformanceTarget {
             | PerformanceTarget::StepMode
             | PerformanceTarget::RollFace
             | PerformanceTarget::MixFace
+            | PerformanceTarget::Record
+            | PerformanceTarget::BarBack
+            | PerformanceTarget::BarForward
             | PerformanceTarget::NoteFocus => None,
         }
     }
@@ -757,6 +791,11 @@ impl PerformanceTarget {
             PerformanceTarget::Pause => "PAUSE".to_string(),
             PerformanceTarget::Stop => "STOP".to_string(),
             PerformanceTarget::Panic => "PANIC".to_string(),
+            PerformanceTarget::Record => "RECORD".to_string(),
+            PerformanceTarget::ArmNote { device } => scoped("ARM NOTE", device),
+            PerformanceTarget::ArmAuto { device } => scoped("ARM AUTO", device),
+            PerformanceTarget::BarBack => "BAR BACK".to_string(),
+            PerformanceTarget::BarForward => "BAR FORWARD".to_string(),
             PerformanceTarget::Reverse { device } => scoped("REVERSE", device),
             PerformanceTarget::TransposeUp { device } => scoped("TRANS +", device),
             PerformanceTarget::TransposeDown { device } => scoped("TRANS -", device),
@@ -799,7 +838,9 @@ impl PerformanceTarget {
             | PerformanceTarget::TransposeUp { device }
             | PerformanceTarget::TransposeDown { device }
             | PerformanceTarget::OctaveUp { device }
-            | PerformanceTarget::OctaveDown { device } => match device {
+            | PerformanceTarget::OctaveDown { device }
+            | PerformanceTarget::ArmNote { device }
+            | PerformanceTarget::ArmAuto { device } => match device {
                 DeviceScope::Focused => (true, None),
                 DeviceScope::Device(number) => (false, Some(number)),
             },
@@ -832,6 +873,9 @@ impl PerformanceTarget {
             | PerformanceTarget::StepMode
             | PerformanceTarget::RollFace
             | PerformanceTarget::MixFace
+            | PerformanceTarget::Record
+            | PerformanceTarget::BarBack
+            | PerformanceTarget::BarForward
             | PerformanceTarget::NoteFocus => (false, None),
         };
         if let Some(number) = explicit {
@@ -1331,6 +1375,12 @@ fn concrete_target(
         P::OctaveDown { device } => P::OctaveDown {
             device: concrete_device(device, focused),
         },
+        P::ArmNote { device } => P::ArmNote {
+            device: concrete_device(device, focused),
+        },
+        P::ArmAuto { device } => P::ArmAuto {
+            device: concrete_device(device, focused),
+        },
         P::Tempo
         | P::TempoDown
         | P::TempoUp
@@ -1348,6 +1398,9 @@ fn concrete_target(
         | P::StepMode
         | P::RollFace
         | P::MixFace
+        | P::Record
+        | P::BarBack
+        | P::BarForward
         | P::NoteFocus => target,
     }
 }
@@ -1471,6 +1524,11 @@ pub struct Requests {
     pub pattern_slot: Option<(DeviceScope, usize)>,
     pub device_slot: Option<usize>,
     pub effect: Option<EffectFocus>,
+    pub record: bool,
+    pub bar_back: bool,
+    pub bar_forward: bool,
+    pub arm_note: Option<DeviceScope>,
+    pub arm_auto: Option<DeviceScope>,
 }
 
 const REQ_PLAY: u64 = 1 << 0;
@@ -1482,6 +1540,9 @@ const REQ_TEMPO_UP: u64 = 1 << 5;
 const REQ_STEP_MODE: u64 = 1 << 7;
 const REQ_ROLL: u64 = 1 << 8;
 const REQ_MIX: u64 = 1 << 9;
+const REQ_RECORD: u64 = 1 << 10;
+const REQ_BAR_BACK: u64 = 1 << 11;
+const REQ_BAR_FORWARD: u64 = 1 << 12;
 
 /// A slot/device cell that holds no request.
 const REQ_NONE: usize = usize::MAX;
@@ -1577,6 +1638,8 @@ pub struct PerformanceState {
     pattern_prev_request: AtomicUsize,
     pattern_slot_request: AtomicUsize,
     effect_request: AtomicU8,
+    arm_note_request: AtomicUsize,
+    arm_auto_request: AtomicUsize,
 }
 
 impl Default for PerformanceState {
@@ -1610,6 +1673,8 @@ impl PerformanceState {
             pattern_prev_request: AtomicUsize::new(REQ_NONE),
             pattern_slot_request: AtomicUsize::new(PATTERN_SLOT_NONE),
             effect_request: AtomicU8::new(u8::MAX),
+            arm_note_request: AtomicUsize::new(REQ_NONE),
+            arm_auto_request: AtomicUsize::new(REQ_NONE),
         }
     }
 
@@ -2049,6 +2114,8 @@ impl PerformanceState {
             .pattern_slot_request
             .swap(PATTERN_SLOT_NONE, Ordering::Relaxed);
         let effect_index = self.effect_request.swap(u8::MAX, Ordering::Relaxed);
+        let arm_note = self.arm_note_request.swap(REQ_NONE, Ordering::Relaxed);
+        let arm_auto = self.arm_auto_request.swap(REQ_NONE, Ordering::Relaxed);
         Requests {
             play: bits & REQ_PLAY != 0,
             pause: bits & REQ_PAUSE != 0,
@@ -2068,6 +2135,11 @@ impl PerformanceState {
             device_slot: (device_slot != NO_SLOT).then_some(device_slot),
             effect: (effect_index != u8::MAX)
                 .then(|| EffectFocus::from_index(usize::from(effect_index))),
+            record: bits & REQ_RECORD != 0,
+            bar_back: bits & REQ_BAR_BACK != 0,
+            bar_forward: bits & REQ_BAR_FORWARD != 0,
+            arm_note: decode_scope(arm_note),
+            arm_auto: decode_scope(arm_auto),
         }
     }
 
@@ -2313,6 +2385,11 @@ fn selector_len(state: &PerformanceState, bus: &BusState, target: PerformanceTar
         | PerformanceTarget::StepMode
         | PerformanceTarget::RollFace
         | PerformanceTarget::MixFace
+        | PerformanceTarget::Record
+        | PerformanceTarget::ArmNote { .. }
+        | PerformanceTarget::ArmAuto { .. }
+        | PerformanceTarget::BarBack
+        | PerformanceTarget::BarForward
         | PerformanceTarget::NoteFocus => 1,
     }
 }
@@ -2445,6 +2522,11 @@ fn target_current(
         | PerformanceTarget::StepMode
         | PerformanceTarget::RollFace
         | PerformanceTarget::MixFace
+        | PerformanceTarget::Record
+        | PerformanceTarget::ArmNote { .. }
+        | PerformanceTarget::ArmAuto { .. }
+        | PerformanceTarget::BarBack
+        | PerformanceTarget::BarForward
         | PerformanceTarget::NoteFocus => None,
     }
 }
@@ -2681,6 +2763,11 @@ fn apply_dial(
         | PerformanceTarget::StepMode
         | PerformanceTarget::RollFace
         | PerformanceTarget::MixFace
+        | PerformanceTarget::Record
+        | PerformanceTarget::ArmNote { .. }
+        | PerformanceTarget::ArmAuto { .. }
+        | PerformanceTarget::BarBack
+        | PerformanceTarget::BarForward
         | PerformanceTarget::NoteFocus => knob,
     };
     if target.takes_pickup()
@@ -2829,6 +2916,11 @@ fn apply_dial(
         | PerformanceTarget::StepMode
         | PerformanceTarget::RollFace
         | PerformanceTarget::MixFace
+        | PerformanceTarget::Record
+        | PerformanceTarget::ArmNote { .. }
+        | PerformanceTarget::ArmAuto { .. }
+        | PerformanceTarget::BarBack
+        | PerformanceTarget::BarForward
         | PerformanceTarget::NoteFocus => {}
     }
 }
@@ -2973,6 +3065,11 @@ fn selector_next_index(
         | PerformanceTarget::StepMode
         | PerformanceTarget::RollFace
         | PerformanceTarget::MixFace
+        | PerformanceTarget::Record
+        | PerformanceTarget::ArmNote { .. }
+        | PerformanceTarget::ArmAuto { .. }
+        | PerformanceTarget::BarBack
+        | PerformanceTarget::BarForward
         | PerformanceTarget::NoteFocus => None,
     }
 }
@@ -3067,6 +3164,11 @@ fn apply_selector_index(
         | PerformanceTarget::StepMode
         | PerformanceTarget::RollFace
         | PerformanceTarget::MixFace
+        | PerformanceTarget::Record
+        | PerformanceTarget::ArmNote { .. }
+        | PerformanceTarget::ArmAuto { .. }
+        | PerformanceTarget::BarBack
+        | PerformanceTarget::BarForward
         | PerformanceTarget::NoteFocus => {}
     }
 }
@@ -3214,6 +3316,15 @@ fn apply_button(state: &PerformanceState, bus: &BusState, target: PerformanceTar
         PerformanceTarget::StepMode => state.request(REQ_STEP_MODE),
         PerformanceTarget::RollFace => state.request(REQ_ROLL),
         PerformanceTarget::MixFace => state.request(REQ_MIX),
+        PerformanceTarget::Record => state.request(REQ_RECORD),
+        PerformanceTarget::BarBack => state.request(REQ_BAR_BACK),
+        PerformanceTarget::BarForward => state.request(REQ_BAR_FORWARD),
+        PerformanceTarget::ArmNote { device } => {
+            PerformanceState::request_scope(&state.arm_note_request, device)
+        }
+        PerformanceTarget::ArmAuto { device } => {
+            PerformanceState::request_scope(&state.arm_auto_request, device)
+        }
         // Dials and selectors are not buttons; a press edge on one takes its own path in `apply`.
         PerformanceTarget::Knob { .. }
         | PerformanceTarget::Volume { .. }
@@ -3460,6 +3571,67 @@ mod tests {
         }
     }
 
+    #[test]
+    fn record_arm_and_bar_targets_carry_their_kind_section_and_scope() {
+        let cases = [
+            (
+                PerformanceTarget::Record,
+                "RECORD",
+                TargetKind::Trigger,
+                None,
+            ),
+            (
+                PerformanceTarget::BarBack,
+                "BAR BACK",
+                TargetKind::Trigger,
+                None,
+            ),
+            (
+                PerformanceTarget::BarForward,
+                "BAR FORWARD",
+                TargetKind::Trigger,
+                None,
+            ),
+            (
+                PerformanceTarget::ArmNote {
+                    device: DeviceScope::Focused,
+                },
+                "ARM NOTE",
+                TargetKind::Toggle,
+                Some(DeviceScope::Focused),
+            ),
+            (
+                PerformanceTarget::ArmAuto {
+                    device: DeviceScope::Focused,
+                },
+                "ARM AUTO",
+                TargetKind::Toggle,
+                Some(DeviceScope::Focused),
+            ),
+        ];
+        for (target, label, kind, scope) in cases {
+            assert_eq!(target.label(), label);
+            assert_eq!(target.section(), MappingSection::Transport);
+            assert_eq!(target.kind(), kind);
+            assert_eq!(target.device_scope(EffectFocus::TrackFx0), scope);
+            assert!(!target.takes_pickup());
+        }
+        assert_eq!(
+            PerformanceTarget::ArmNote {
+                device: DeviceScope::Device(2)
+            }
+            .device_scope(EffectFocus::TrackFx0),
+            Some(DeviceScope::Device(2)),
+            "an explicit arm target keeps its device"
+        );
+        let actions = PerformanceTarget::action_targets();
+        for target in cases.map(|case| case.0) {
+            assert!(
+                actions.contains(&target),
+                "{target:?} is listed in the PERFORMANCE card and target picker"
+            );
+        }
+    }
     #[test]
     fn a_cc_moves_the_focused_machine_and_leaves_its_neighbour_alone() {
         let bus = bus_with(2);
@@ -3985,6 +4157,87 @@ mod tests {
                 velocity: 100
             }
         ));
+    }
+
+    #[test]
+    fn record_arm_and_bar_targets_raise_their_one_shot_requests() {
+        let bus = bus_with(1);
+        let perf = PerformanceState::new();
+        perf.set_focus_device(bus.numbers[0]);
+        perf.install(PerformanceMap {
+            template: None,
+            port_match: None,
+            note_focus: false,
+            bindings: vec![
+                Binding {
+                    input: MidiInput::Cc {
+                        channel: None,
+                        cc: 20,
+                    },
+                    target: PerformanceTarget::Record,
+                    source: None,
+                },
+                Binding {
+                    input: MidiInput::Cc {
+                        channel: None,
+                        cc: 21,
+                    },
+                    target: PerformanceTarget::BarBack,
+                    source: None,
+                },
+                Binding {
+                    input: MidiInput::Cc {
+                        channel: None,
+                        cc: 22,
+                    },
+                    target: PerformanceTarget::BarForward,
+                    source: None,
+                },
+                Binding {
+                    input: MidiInput::Cc {
+                        channel: None,
+                        cc: 23,
+                    },
+                    target: PerformanceTarget::ArmNote {
+                        device: DeviceScope::Focused,
+                    },
+                    source: None,
+                },
+                Binding {
+                    input: MidiInput::Cc {
+                        channel: None,
+                        cc: 24,
+                    },
+                    target: PerformanceTarget::ArmAuto {
+                        device: DeviceScope::Device(1),
+                    },
+                    source: None,
+                },
+            ],
+        });
+        assert!(apply(&perf, &bus, "p", cc(0, 20, 127)));
+        let requests = perf.take_requests();
+        assert!(requests.record);
+        assert!(!requests.bar_back && !requests.bar_forward);
+        assert_eq!((requests.arm_note, requests.arm_auto), (None, None));
+
+        assert!(apply(&perf, &bus, "p", cc(0, 21, 127)));
+        assert!(perf.take_requests().bar_back);
+        assert!(apply(&perf, &bus, "p", cc(0, 22, 127)));
+        assert!(perf.take_requests().bar_forward);
+
+        assert!(apply(&perf, &bus, "p", cc(0, 23, 127)));
+        assert_eq!(perf.take_requests().arm_note, Some(DeviceScope::Focused));
+        assert!(apply(&perf, &bus, "p", cc(0, 24, 127)));
+        assert_eq!(perf.take_requests().arm_auto, Some(DeviceScope::Device(1)));
+        assert_eq!(
+            perf.take_requests(),
+            Requests::default(),
+            "the drain clears every new request cell"
+        );
+        // Releases do not re-fire the one-shot triggers.
+        assert!(apply(&perf, &bus, "p", cc(0, 20, 0)));
+        assert!(!perf.take_requests().record);
     }
 
     #[test]

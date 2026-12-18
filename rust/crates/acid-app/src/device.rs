@@ -1385,6 +1385,11 @@ fn place_on_device(target: PerformanceTarget, number: usize) -> PerformanceTarge
         P::Pause => P::Pause,
         P::Stop => P::Stop,
         P::Panic => P::Panic,
+        P::Record => P::Record,
+        P::ArmNote { .. } => P::ArmNote { device },
+        P::ArmAuto { .. } => P::ArmAuto { device },
+        P::BarBack => P::BarBack,
+        P::BarForward => P::BarForward,
         P::Reverse { .. } => P::Reverse { device },
         P::TransposeUp { .. } => P::TransposeUp { device },
         P::TransposeDown { .. } => P::TransposeDown { device },
@@ -1419,5 +1424,44 @@ impl Rack {
         if let Some(device) = self.devices.get_mut(index) {
             device.scheme = scheme;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn place_on_device_resolves_arm_scopes_and_leaves_transport_targets_alone() {
+        assert_eq!(
+            place_on_device(
+                PerformanceTarget::ArmNote {
+                    device: DeviceScope::Focused,
+                },
+                3,
+            ),
+            PerformanceTarget::ArmNote {
+                device: DeviceScope::Device(3),
+            }
+        );
+        assert_eq!(
+            place_on_device(
+                PerformanceTarget::ArmAuto {
+                    device: DeviceScope::Focused,
+                },
+                2,
+            ),
+            PerformanceTarget::ArmAuto {
+                device: DeviceScope::Device(2),
+            }
+        );
+        assert_eq!(
+            place_on_device(PerformanceTarget::Record, 2),
+            PerformanceTarget::Record
+        );
+        assert_eq!(
+            place_on_device(PerformanceTarget::BarBack, 2),
+            PerformanceTarget::BarBack
+        );
     }
 }

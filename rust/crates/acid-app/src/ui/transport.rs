@@ -28,6 +28,8 @@ pub enum Request {
     NudgeTempo(i8),
     /// Start, cancel or end a recording pass (the deck's RECORD key).
     Record,
+    /// Step the song playhead one bar back or forward.
+    StepBar(i8),
 }
 
 /// One BPM up or down, clamped to the panel's tempo range.

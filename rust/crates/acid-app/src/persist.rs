@@ -912,6 +912,15 @@ pub enum SavedTarget {
     RollFace,
     MixFace,
     NoteFocus,
+    Record,
+    ArmNote {
+        device: SavedDeviceScope,
+    },
+    ArmAuto {
+        device: SavedDeviceScope,
+    },
+    BarBack,
+    BarForward,
 }
 
 fn json_field<T: serde::de::DeserializeOwned>(
@@ -963,6 +972,9 @@ fn saved_target_from_value(value: serde_json::Value) -> std::result::Result<Save
             "RollFace" => Ok(S::RollFace),
             "MixFace" => Ok(S::MixFace),
             "NoteFocus" => Ok(S::NoteFocus),
+            "Record" => Ok(S::Record),
+            "BarBack" => Ok(S::BarBack),
+            "BarForward" => Ok(S::BarForward),
             other => Err(format!("unknown saved target {other}")),
         },
         serde_json::Value::Object(map) if map.len() == 1 => {
@@ -1103,6 +1115,12 @@ fn saved_target_from_value(value: serde_json::Value) -> std::result::Result<Save
                     device: device(&payload)?,
                 }),
                 "OctaveDown" => Ok(S::OctaveDown {
+                    device: device(&payload)?,
+                }),
+                "ArmNote" => Ok(S::ArmNote {
+                    device: device(&payload)?,
+                }),
+                "ArmAuto" => Ok(S::ArmAuto {
                     device: device(&payload)?,
                 }),
                 other => Err(format!("unknown saved target {other}")),
@@ -1323,6 +1341,15 @@ fn saved_target(target: PerformanceTarget) -> SavedTarget {
         P::StepMode => S::StepMode,
         P::RollFace => S::RollFace,
         P::MixFace => S::MixFace,
+        P::Record => S::Record,
+        P::ArmNote { device } => S::ArmNote {
+            device: saved_scope(device),
+        },
+        P::ArmAuto { device } => S::ArmAuto {
+            device: saved_scope(device),
+        },
+        P::BarBack => S::BarBack,
+        P::BarForward => S::BarForward,
         P::NoteFocus => S::NoteFocus,
     }
 }
@@ -1445,6 +1472,15 @@ fn live_target(target: SavedTarget) -> Option<PerformanceTarget> {
         S::StepMode => P::StepMode,
         S::RollFace => P::RollFace,
         S::MixFace => P::MixFace,
+        S::Record => P::Record,
+        S::ArmNote { device } => P::ArmNote {
+            device: live_scope(device),
+        },
+        S::ArmAuto { device } => P::ArmAuto {
+            device: live_scope(device),
+        },
+        S::BarBack => P::BarBack,
+        S::BarForward => P::BarForward,
         S::NoteFocus => P::NoteFocus,
     })
 }

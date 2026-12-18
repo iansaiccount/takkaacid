@@ -192,6 +192,35 @@ fn apply_performance_requests(
         rack.select(slot);
         switched = true;
     }
+    if requests.record {
+        panel.transport_request = Some(panel_ui::transport::Request::Record);
+    }
+    if requests.bar_back {
+        panel.transport_request = Some(panel_ui::transport::Request::StepBar(-1));
+    }
+    if requests.bar_forward {
+        panel.transport_request = Some(panel_ui::transport::Request::StepBar(1));
+    }
+    let arm_number = |scope: midi::performance::DeviceScope| match scope {
+        midi::performance::DeviceScope::Focused => Some(rack.device().number),
+        midi::performance::DeviceScope::Device(number) => rack
+            .devices()
+            .iter()
+            .any(|device| device.number == number)
+            .then_some(number),
+    };
+    if let Some(scope) = requests.arm_note
+        && let Some(number) = arm_number(scope)
+    {
+        let arms = panel.record.arms_mut(number);
+        arms.note = !arms.note;
+    }
+    if let Some(scope) = requests.arm_auto
+        && let Some(number) = arm_number(scope)
+    {
+        let arms = panel.record.arms_mut(number);
+        arms.auto = !arms.auto;
+    }
     if let Some(scope) = requests.reverse
         && let Some(index) = request_device_index(rack, scope)
     {
@@ -594,6 +623,7 @@ impl TakkaApp {
                 panel_ui::transport::Request::Record => {
                     self.record.request_record(&mut self.rack, &mut self.panel);
                 }
+                panel_ui::transport::Request::StepBar(_) => {}
                 panel_ui::transport::Request::Stop => {
                     self.rack
                         .set_transport(acid_app::device::Transport::Stopped);
@@ -3315,6 +3345,83 @@ mod tests {
         assert_eq!(rack.devices()[1].state.take_pattern_request(), Some(1));
         assert!(!rack.devices()[1].state.is_reversed(), "toggled back");
         assert!(!rack.devices()[0].state.is_reversed());
+    }
+
+    #[test]
+    fn record_bar_and_arm_requests_reach_the_panel_and_the_selected_device() {
+        use acid_app::device::{DeviceKind, Rack};
+        use acid_app::midi::performance::{DeviceScope, Requests};
+        use acid_app::ui::transport;
+        let mut rack = Rack::from_saved(&acid_app::persist::SavedState::default());
+        rack.add(DeviceKind::Acid).unwrap();
+        let first = rack.devices()[0].number;
+        let second = rack.devices()[1].number;
+        let mut panel = acid_app::ui::PanelState::default();
+
+        let _ = super::apply_performance_requests(
+            &mut rack,
+            &mut panel,
+            Requests {
+                record: true,
+                ..Default::default()
+            },
+        );
+        assert_eq!(
+            panel.transport_request.take(),
+            Some(transport::Request::Record)
+        );
+        let _ = super::apply_performance_requests(
+            &mut rack,
+            &mut panel,
+            Requests {
+                bar_back: true,
+                bar_forward: true,
+                ..Default::default()
+            },
+        );
+        assert_eq!(
+            panel.transport_request.take(),
+            Some(transport::Request::StepBar(1)),
+            "forward is the last bar request the frame drained"
+        );
+
+        let arms = Requests {
+            device_slot: Some(1),
+            arm_note: Some(DeviceScope::Focused),
+            arm_auto: Some(DeviceScope::Device(first)),
+            ..Default::default()
+        };
+        let _ = super::apply_performance_requests(&mut rack, &mut panel, arms.clone());
+        assert!(
+            panel.record.arms_for(second).note,
+            "Focused resolves the selected rack device after the device_slot switch"
+        );
+        assert!(!panel.record.arms_for(first).note);
+        assert!(
+            panel.record.arms_for(first).auto,
+            "an explicit arm scope toggles that device"
+        );
+        assert!(!panel.record.arms_for(second).auto);
+        let _ = super::apply_performance_requests(&mut rack, &mut panel, arms);
+        assert!(
+            !panel.record.arms_for(second).note,
+            "a second press disarms"
+        );
+        assert!(!panel.record.arms_for(first).auto);
+
+        let _ = super::apply_performance_requests(
+            &mut rack,
+            &mut panel,
+            Requests {
+                arm_note: Some(DeviceScope::Device(999)),
+                arm_auto: Some(DeviceScope::Device(999)),
+                ..Default::default()
+            },
+        );
+        assert!(!panel.record.arms_for(first).note);
+        assert!(!panel.record.arms_for(second).note);
+        assert!(!panel.record.arms_for(first).auto);
+        assert!(!panel.record.arms_for(second).auto);
     }
 
     #[test]
