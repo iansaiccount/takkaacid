@@ -22,4 +22,7 @@ Implements the design [`docs/superpowers/specs/2026-12-18-record-arm-icons-and-b
   Keep `AUTOSAVE` off by default; with it off, stop automatic state/song writes, ask before quitting with
   unsaved changes, and offer a separate crash-recovery snapshot on the next launch.
 
-**State:** 01 implemented and merged; 02, 03 and 04 implemented on the follow-up branch.
+- [`05-timeline-scroll.md`](05-timeline-scroll.md) — **the current follow-up.** Make the timeline
+  view respond to vertical and horizontal wheel/trackpad scrolling over the lanes and clips.
+
+**State:** 01 implemented and merged; 02, 03, 04 and 05 implemented on the follow-up branch.

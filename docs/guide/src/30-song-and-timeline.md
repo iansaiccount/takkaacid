@@ -9,7 +9,7 @@ automation envelope for automation — both teachable in `LEARN` as `ARM NOTE` a
 
 A clip is a one-bar pattern from the device's bank, placed on its lane at a bar. Choosing a lane and a bar — clicking a lane's empty row selects that device and bar — and pressing `PLACE` places the device's current bank pattern there as a linked clip. A linked clip follows the bank slot: edit the pattern and every clip that links it changes. The clip block reads its slot (`A1`, `B3`) and repeats (`x2`) when it is longer than a bar.
 
-Drag a clip to move it. Drag its right edge to repeat or shorten it; a placement never overlaps its neighbour on the lane. `DELETE` removes the selected clip from the lane; the bank pattern itself stays where it is. The wheel scrolls the visible bar window.
+Drag a clip to move it. Drag its right edge to repeat or shorten it; a placement never overlaps its neighbour on the lane. `DELETE` removes the selected clip from the lane; the bank pattern itself stays where it is. The vertical wheel and a horizontal wheel or trackpad both scroll the visible bar window; small trackpad steps accumulate.
 
 ## Playing the song
 

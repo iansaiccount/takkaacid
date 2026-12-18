@@ -582,6 +582,96 @@ fn mirroring_keeps_the_panels_selection_and_scroll() {
     assert!(panel.timeline_view.arrangement.placement_at(1, 5).is_some());
 }
 
+fn wheel_at_point(
+    ctx: &Context,
+    panel: &mut PanelState,
+    shared: &SharedState,
+    at: Pos2,
+    delta: eframe::egui::Vec2,
+) {
+    drop(frame_events(
+        ctx,
+        panel,
+        shared,
+        vec![Event::PointerMoved(at)],
+    ));
+    drop(frame_events(
+        ctx,
+        panel,
+        shared,
+        vec![Event::MouseWheel {
+            unit: eframe::egui::MouseWheelUnit::Point,
+            delta,
+            phase: eframe::egui::TouchPhase::Move,
+            source: eframe::egui::MouseWheelSource::Wheel,
+            modifiers: Modifiers::default(),
+        }],
+    ));
+    // egui smooths a point wheel over several frames; let the whole delta arrive before asserting.
+    for _ in 0..30 {
+        drop(frame_events(ctx, panel, shared, Vec::new()));
+    }
+}
+
+#[test]
+fn timeline_wheel_scrolls_bars_on_both_axes_and_accumulates_small_steps() {
+    let rack = rack_with_lanes();
+    let shared = rack.state_arc();
+    let ctx = Context::default();
+    let mut panel = PanelState::default();
+    open_timeline(&rack, &mut panel);
+    let a = area();
+    let scale = s();
+    let lane = timeline::lane_rect(a, scale, 0, panel.timeline_view.lanes.len().max(1));
+    let clip = timeline::clip_rect(
+        a,
+        scale,
+        &rack.arrangement().track(1).unwrap().placements[0],
+        0,
+    );
+    let over_clip = Pos2::new(clip.left() + 12.0 * scale, lane.center().y);
+    let step = timeline::bar_width(scale);
+
+    wheel_at_point(&ctx, &mut panel, &shared, over_clip, vec2(0.0, -step * 2.0));
+    assert_eq!(
+        panel.timeline_view.scroll_bar, 2,
+        "a vertical wheel over a clip scrolls the bars"
+    );
+
+    panel.timeline_view.scroll_bar = 0;
+    panel.timeline_view.scroll_accum = 0.0;
+    wheel_at_point(&ctx, &mut panel, &shared, over_clip, vec2(-step * 1.1, 0.0));
+    assert_eq!(
+        panel.timeline_view.scroll_bar, 1,
+        "a horizontal wheel or trackpad delta scrolls the bars"
+    );
+
+    panel.timeline_view.scroll_bar = 0;
+    panel.timeline_view.scroll_accum = 0.0;
+    wheel_at_point(&ctx, &mut panel, &shared, over_clip, vec2(-step * 0.3, 0.0));
+    assert_eq!(
+        panel.timeline_view.scroll_bar, 0,
+        "a sub-half-bar smooth delta is carried rather than lost"
+    );
+    wheel_at_point(&ctx, &mut panel, &shared, over_clip, vec2(-step * 0.3, 0.0));
+    assert_eq!(panel.timeline_view.scroll_bar, 1);
+
+    panel.timeline_view.scroll_bar = 0;
+    panel.timeline_view.scroll_accum = 0.0;
+    wheel_at_point(&ctx, &mut panel, &shared, over_clip, vec2(0.0, step * 4.0));
+    assert_eq!(
+        panel.timeline_view.scroll_bar, 0,
+        "scrolling back clamps at zero"
+    );
+
+    panel.settings_open = true;
+    wheel_at_point(&ctx, &mut panel, &shared, over_clip, vec2(0.0, -step * 2.0));
+    assert_eq!(
+        panel.timeline_view.scroll_bar, 0,
+        "an open card leaves the timeline behind it still"
+    );
+}
+
 #[test]
 fn timeline_tips_exist_and_are_ascii() {
     use acid_app::ui::tips::Control;
