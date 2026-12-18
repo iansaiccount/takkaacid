@@ -15,4 +15,7 @@ Implements the design [`docs/superpowers/specs/2026-12-18-record-arm-icons-and-b
   pattern of every unmuted device becomes a linked clip from the record-start bar, switching and
   honouring mute/unmute during the pass.
 
-**State:** 01 implemented and under review; 02 implemented on the same branch.
+- [`03-timeline-delete-key`](03-timeline-delete-key.md) — **the current follow-up.** Make the Delete key
+  delete the selected timeline clip (or automation point), as the bottom `DELETE` button already does.
+
+**State:** 01 implemented and merged; 02 and 03 implemented on the follow-up branch.

@@ -723,11 +723,13 @@ impl TakkaApp {
             }),
             device::DeviceKind::Acid | device::DeviceKind::Drums => false,
         } && !self.panel.a_card_is_up();
+        let timeline = self.panel.timeline;
         let presses = ctx.input_mut(|input| {
-            panel_ui::dispatch::take_presses(
+            panel_ui::dispatch::take_presses_at(
                 &mut input.events,
                 kind,
                 roll,
+                timeline,
                 typing,
                 selector_focused,
             )

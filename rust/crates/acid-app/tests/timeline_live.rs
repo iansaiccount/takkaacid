@@ -469,6 +469,72 @@ fn clips_select_place_move_resize_and_delete_through_the_face() {
 }
 
 #[test]
+fn delete_key_removes_the_selected_clip_from_the_timeline() {
+    let mut rack = rack_with_lanes();
+    let shared = rack.state_arc();
+    let ctx = Context::default();
+    let mut panel = PanelState::default();
+    open_timeline(&rack, &mut panel);
+    let a = area();
+    let scale = s();
+    let lanes = timeline::lanes_rect(a, scale);
+    let lane = timeline::lane_rect(a, scale, 0, panel.timeline_view.lanes.len().max(1));
+    let clip = timeline::clip_rect(
+        a,
+        scale,
+        &rack.arrangement().track(1).unwrap().placements[0],
+        0,
+    );
+    let inside = Pos2::new(clip.left() + 12.0 * scale, lane.center().y);
+    assert!(lanes.contains(inside));
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        inside,
+        Modifiers::default(),
+    );
+    assert_eq!(panel.timeline_view.selected_placement, Some((1, 0)));
+
+    let mut events = vec![key_press(eframe::egui::Key::Delete, Modifiers::default())];
+    let presses = acid_app::ui::dispatch::take_presses_at(
+        &mut events,
+        DeviceKind::Acid,
+        false,
+        panel.timeline,
+        false,
+        false,
+    );
+    assert_eq!(
+        presses.len(),
+        1,
+        "Delete is claimed while the timeline is open"
+    );
+    assert!(events.is_empty(), "Delete is taken from the frame");
+    let mut bank = acid_core::bank::PatternBank::factory();
+    let handled = acid_app::ui::dispatch::handle(presses[0], &mut panel, &shared, &mut bank);
+    assert_eq!(handled, acid_app::ui::dispatch::Handled::Face);
+    assert_eq!(
+        panel.timeline_request.take(),
+        Some(Request::Delete {
+            device: 1,
+            index: 0
+        })
+    );
+    let mut edit = SongEdit::default();
+    assert!(edit.apply_clip(
+        &mut rack,
+        &mut panel,
+        &Request::Delete {
+            device: 1,
+            index: 0
+        }
+    ));
+    assert!(rack.arrangement().placement_at(1, 0).is_none());
+}
+
+#[test]
 fn a_refused_request_leaves_the_arrangement_and_dirty_untouched() {
     let mut rack = rack_with_lanes();
     let mut panel = PanelState::default();

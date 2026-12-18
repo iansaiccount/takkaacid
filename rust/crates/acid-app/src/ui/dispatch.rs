@@ -63,6 +63,21 @@ fn repeats_allowed(key: Key) -> bool {
 /// did not ask would either steal the note or leave the hit unrouted. What both faces share — a `Ctrl` digit, the transport
 /// and the pattern keys — is answered first.
 pub fn is_panel_key(key: Key, kind: DeviceKind, roll: bool, shift: bool, ctrl: bool) -> bool {
+    is_panel_key_at(key, kind, roll, false, shift, ctrl)
+}
+
+fn is_panel_key_at(
+    key: Key,
+    kind: DeviceKind,
+    roll: bool,
+    timeline: bool,
+    shift: bool,
+    ctrl: bool,
+) -> bool {
+    // The timeline owns Delete while its face is open (clip, automation point or clip-envelope point).
+    if timeline && matches!(key, Key::Delete) {
+        return true;
+    }
     // `Tab` is the console's own key and belongs to no face, so it is asked before either machine's list. It is claimed here —
     // out of the frame's events, by `take_presses` — so egui's focus traversal never sees it; there is no focusable widget on the
     // face outside the cards, and a card refuses the key, so a press can only swap the console.
@@ -111,7 +126,7 @@ pub fn device_key(key: Key) -> Option<usize> {
 pub fn presses(events: &[Event], kind: DeviceKind, roll: bool) -> Vec<KeyPress> {
     events
         .iter()
-        .filter_map(|event| as_press(event, kind, roll, false))
+        .filter_map(|event| as_press(event, kind, roll, false, false))
         .collect()
 }
 
@@ -121,6 +136,7 @@ fn as_press(
     event: &Event,
     kind: DeviceKind,
     roll: bool,
+    timeline: bool,
     selector_focused: bool,
 ) -> Option<KeyPress> {
     match event {
@@ -139,7 +155,7 @@ fn as_press(
                 && matches!(key, Key::ArrowUp | Key::ArrowDown);
             (allowed
                 && !selector_arrow
-                && is_panel_key(*key, kind, roll, modifiers.shift, modifiers.ctrl))
+                && is_panel_key_at(*key, kind, roll, timeline, modifiers.shift, modifiers.ctrl))
             .then_some(KeyPress {
                 key: *key,
                 shift: modifiers.shift,
@@ -583,13 +599,25 @@ pub fn take_presses(
     typing: bool,
     selector_focused: bool,
 ) -> Vec<KeyPress> {
+    take_presses_at(events, kind, roll, false, typing, selector_focused)
+}
+
+/// As [`take_presses`], with whether the timeline face is open so its Delete key is claimed there.
+pub fn take_presses_at(
+    events: &mut Vec<Event>,
+    kind: DeviceKind,
+    roll: bool,
+    timeline: bool,
+    typing: bool,
+    selector_focused: bool,
+) -> Vec<KeyPress> {
     // A focused text field's keys are the field's: its space bar is a space, not the transport.
     if typing {
         return Vec::new();
     }
     let mut taken = Vec::new();
     events.retain(
-        |event| match as_press(event, kind, roll, selector_focused) {
+        |event| match as_press(event, kind, roll, timeline, selector_focused) {
             Some(press) => {
                 taken.push(press);
                 false
