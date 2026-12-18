@@ -18,6 +18,7 @@ const LIMIT: usize = 32;
 pub struct EditSnapshot {
     pub arrangement: Arrangement,
     pub banks: Vec<BankSnapshot>,
+    pub clip_envelopes: Vec<crate::automation::ClipEnvelopeSnapshot>,
 }
 
 /// Which pattern source a bar editor is editing.
@@ -95,9 +96,48 @@ impl SongEdit {
                 }
             })
             .collect();
+        let mut clip_envelopes = Vec::new();
+        for dev in rack.devices() {
+            if dev.clip_automation.is_empty() {
+                clip_envelopes.push(crate::automation::ClipEnvelopeSnapshot {
+                    device: dev.number,
+                    slot: dev.bank.current() as u8,
+                    envelopes: Vec::new(),
+                });
+            } else {
+                for (slot, envelopes) in &dev.clip_automation {
+                    clip_envelopes.push(crate::automation::ClipEnvelopeSnapshot {
+                        device: dev.number,
+                        slot: *slot as u8,
+                        envelopes: envelopes.clone(),
+                    });
+                }
+            }
+        }
         EditSnapshot {
             arrangement: rack.arrangement().clone(),
             banks,
+            clip_envelopes,
+        }
+    }
+
+    fn restore_clip_envelopes(
+        snapshot: &[crate::automation::ClipEnvelopeSnapshot],
+        rack: &mut Rack,
+    ) {
+        for index in 0..rack.devices().len() {
+            let dev = rack.device_mut_at(index).expect("index in range");
+            dev.clip_automation.clear();
+        }
+        for entry in snapshot {
+            if entry.envelopes.is_empty() {
+                continue;
+            }
+            if let Some(index) = Self::device_index(rack, entry.device) {
+                let dev = rack.device_mut_at(index).expect("index in range");
+                dev.clip_automation
+                    .insert(usize::from(entry.slot), entry.envelopes.clone());
+            }
         }
     }
 
@@ -114,6 +154,12 @@ impl SongEdit {
     }
 
     fn publish(rack: &mut Rack, panel: &mut PanelState) {
+        for index in 0..rack.devices().len() {
+            let slot = rack.devices()[index].bank.current();
+            let envelopes = rack.devices()[index].clip_envelopes(slot).to_vec();
+            let dev = rack.device_mut_at(index).expect("index in range");
+            dev.state.set_clip_envelopes(envelopes);
+        }
         let compiled = crate::arrangement::compile(rack.arrangement(), rack);
         rack.song_runtime().publish_compiled(compiled);
         timeline::mirror(rack, &mut panel.timeline_view);
@@ -290,6 +336,7 @@ impl SongEdit {
 
     fn restore(&mut self, snapshot: EditSnapshot, rack: &mut Rack, panel: &mut PanelState) {
         *rack.arrangement_mut() = snapshot.arrangement;
+        Self::restore_clip_envelopes(&snapshot.clip_envelopes, rack);
         let numbers: Vec<usize> = rack.devices().iter().map(|d| d.number).collect();
         rack.arrangement_mut().sanitize(&numbers);
         let selected_index = rack.selected();
@@ -361,6 +408,266 @@ impl SongEdit {
             return false;
         };
         self.restore(snapshot, rack, panel);
+        true
+    }
+
+    fn edit_clip_envelopes(
+        rack: &mut Rack,
+        device: usize,
+        bar: u32,
+        change: impl FnOnce(&mut Vec<crate::automation::ClipEnvelope>) -> bool,
+    ) -> bool {
+        let Some(clip) = rack.arrangement().clip_ref_at(device, bar) else {
+            return false;
+        };
+        let live: Vec<usize> = rack.devices().iter().map(|d| d.number).collect();
+        match clip {
+            ClipRef::Bank(id) => {
+                let Some(index) = Self::device_index(rack, device) else {
+                    return false;
+                };
+                let slot = PatternBank::index_of(id);
+                let dev = rack.device_mut_at(index).expect("index in range");
+                let envelopes = dev.clip_envelopes_mut(slot);
+                let changed = change(envelopes);
+                crate::automation::sanitize_envelopes(envelopes, device, &live);
+                changed
+            }
+            ClipRef::Owned(id) => {
+                let Some(track) = rack.arrangement_mut().track_mut(device) else {
+                    return false;
+                };
+                let Some(owned) = track.clips.iter_mut().find(|clip| clip.id == id) else {
+                    return false;
+                };
+                let changed = change(&mut owned.envelopes);
+                crate::automation::sanitize_envelopes(&mut owned.envelopes, device, &live);
+                changed
+            }
+        }
+    }
+
+    /// Apply one clip-envelope request with history.
+    pub fn apply_clip_envelope(
+        &mut self,
+        rack: &mut Rack,
+        panel: &mut PanelState,
+        request: &timeline::Request,
+    ) -> bool {
+        let snapshot = self.snapshot(rack);
+        let okay;
+        match *request {
+            timeline::Request::AddClipLane {
+                device,
+                bar,
+                target,
+            } => {
+                if target.device() != Some(device)
+                    || matches!(target, crate::automation::AutomationTarget::Unknown)
+                {
+                    return false;
+                }
+                let present = rack
+                    .arrangement()
+                    .clip_ref_at(device, bar)
+                    .is_some_and(|clip| match clip {
+                        ClipRef::Bank(id) => {
+                            Self::device_index(rack, device).is_some_and(|index| {
+                                let slot = PatternBank::index_of(id);
+                                rack.devices()[index]
+                                    .clip_envelopes(slot)
+                                    .iter()
+                                    .any(|envelope| envelope.target == target)
+                            })
+                        }
+                        ClipRef::Owned(id) => rack
+                            .arrangement()
+                            .track(device)
+                            .and_then(|track| track.clips.iter().find(|c| c.id == id))
+                            .is_some_and(|clip| {
+                                clip.envelopes
+                                    .iter()
+                                    .any(|envelope| envelope.target == target)
+                            }),
+                    });
+                if present {
+                    return false;
+                }
+                okay = Self::edit_clip_envelopes(rack, device, bar, |envelopes| {
+                    envelopes.push(crate::automation::ClipEnvelope::new(target));
+                    true
+                });
+                panel.timeline_view.env_lane = 0;
+                panel.timeline_view.env_point = None;
+            }
+            timeline::Request::DeleteClipLane { device, bar, index } => {
+                okay = Self::edit_clip_envelopes(rack, device, bar, |envelopes| {
+                    if index < envelopes.len() {
+                        envelopes.remove(index);
+                        true
+                    } else {
+                        false
+                    }
+                });
+                panel.timeline_view.env_lane = 0;
+                panel.timeline_view.env_point = None;
+            }
+            timeline::Request::ToggleClipLane { .. } => {
+                // Clip envelopes have no enabled flag: an empty envelope is the off state.
+                return false;
+            }
+            timeline::Request::AddClipPoint {
+                device,
+                bar,
+                lane,
+                tick,
+                value,
+            } => {
+                okay = Self::edit_clip_envelopes(rack, device, bar, |envelopes| {
+                    let Some(envelope) = envelopes.get_mut(lane) else {
+                        return false;
+                    };
+                    let is_switch = matches!(
+                        envelope.target.value_kind(),
+                        crate::automation::ValueKind::Switch
+                    );
+                    let v = if is_switch {
+                        if value >= 0.5 { 1.0 } else { 0.0 }
+                    } else {
+                        value.clamp(0.0, 1.0)
+                    };
+                    crate::automation::set_point(
+                        &mut envelope.points,
+                        tick % crate::arrangement::TICKS_PER_BAR,
+                        v,
+                        if is_switch {
+                            crate::automation::Curve::Hold
+                        } else {
+                            crate::automation::Curve::Linear
+                        },
+                    );
+                    true
+                });
+                if okay {
+                    panel.timeline_view.env_lane = lane;
+                    let tick = tick % crate::arrangement::TICKS_PER_BAR;
+                    panel.timeline_view.env_point = rack
+                        .arrangement()
+                        .clip_ref_at(device, bar)
+                        .and_then(|clip| match clip {
+                            ClipRef::Bank(id) => {
+                                Self::device_index(rack, device).and_then(|index| {
+                                    let slot = PatternBank::index_of(id);
+                                    rack.devices()[index]
+                                        .clip_envelopes(slot)
+                                        .get(lane)
+                                        .and_then(|e| e.points.iter().position(|p| p.tick == tick))
+                                })
+                            }
+                            ClipRef::Owned(id) => rack
+                                .arrangement()
+                                .track(device)
+                                .and_then(|track| track.clips.iter().find(|c| c.id == id))
+                                .and_then(|clip| clip.envelopes.get(lane))
+                                .and_then(|e| e.points.iter().position(|p| p.tick == tick)),
+                        });
+                }
+            }
+            timeline::Request::MoveClipPoint {
+                device,
+                bar,
+                lane,
+                point,
+                tick,
+                value,
+            } => {
+                let tick = tick % crate::arrangement::TICKS_PER_BAR;
+                okay = Self::edit_clip_envelopes(rack, device, bar, |envelopes| {
+                    let Some(envelope) = envelopes.get_mut(lane) else {
+                        return false;
+                    };
+                    if point >= envelope.points.len() {
+                        return false;
+                    }
+                    let is_switch = matches!(
+                        envelope.target.value_kind(),
+                        crate::automation::ValueKind::Switch
+                    );
+                    let v = if is_switch {
+                        if value >= 0.5 { 1.0 } else { 0.0 }
+                    } else {
+                        value.clamp(0.0, 1.0)
+                    };
+                    crate::automation::move_point(&mut envelope.points, point, tick, v);
+                    true
+                });
+                if okay {
+                    panel.timeline_view.env_point = rack
+                        .arrangement()
+                        .clip_ref_at(device, bar)
+                        .and_then(|clip| match clip {
+                            ClipRef::Bank(id) => {
+                                Self::device_index(rack, device).and_then(|index| {
+                                    let slot = PatternBank::index_of(id);
+                                    rack.devices()[index]
+                                        .clip_envelopes(slot)
+                                        .get(lane)
+                                        .and_then(|e| e.points.iter().position(|p| p.tick == tick))
+                                })
+                            }
+                            ClipRef::Owned(id) => rack
+                                .arrangement()
+                                .track(device)
+                                .and_then(|track| track.clips.iter().find(|c| c.id == id))
+                                .and_then(|clip| clip.envelopes.get(lane))
+                                .and_then(|e| e.points.iter().position(|p| p.tick == tick)),
+                        });
+                }
+            }
+            timeline::Request::DeleteClipPoint {
+                device,
+                bar,
+                lane,
+                point,
+            } => {
+                okay = Self::edit_clip_envelopes(rack, device, bar, |envelopes| {
+                    let Some(envelope) = envelopes.get_mut(lane) else {
+                        return false;
+                    };
+                    if point >= envelope.points.len() {
+                        return false;
+                    }
+                    crate::automation::remove_point(&mut envelope.points, point);
+                    true
+                });
+                if okay {
+                    panel.timeline_view.env_point = None;
+                }
+            }
+            timeline::Request::CycleClipCurve {
+                device,
+                bar,
+                lane,
+                point,
+            } => {
+                okay = Self::edit_clip_envelopes(rack, device, bar, |envelopes| {
+                    let Some(envelope) = envelopes.get_mut(lane) else {
+                        return false;
+                    };
+                    let Some(point_ref) = envelope.points.get_mut(point) else {
+                        return false;
+                    };
+                    point_ref.curve = point_ref.curve.next();
+                    true
+                });
+            }
+            _ => return false,
+        }
+        if !okay {
+            return false;
+        }
+        self.push(snapshot);
+        Self::publish(rack, panel);
         true
     }
 

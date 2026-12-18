@@ -176,7 +176,7 @@ effect tails and sets the transport to stopped immediately; nothing needs dismis
 **The panel's own keys:** `REVERSE`, `TRANS -`, the transpose's readout, `TRANS +`, `GRID` and the grid's readout, then `LEARN`, in the
 bottom row; `OCT -` [octave well] `OCT +` `CLEAR` `RANDOM` in the performance row's left cluster, with `SHUFFLE`, density and scale at its
 right; `SAVE` `BANKS` `STEP` `COPY` `PASTE` `ROLL` `MIX` in the switch row (`BANK` and `PATTERN` are engraved and do nothing yet;
-`ROLL` appears on a `POLYSAMPLER` and an `FM` machine).
+`ROLL` appears on a `POLYSAMPLER` and an `FM` machine). The timeline's `SNAP`, `TOUCH`/`LATCH`, `LANE` and `ENV` keys open its automation lane editor and clip-envelope view.
 **The strip above the panel:** a click on a cell selects that device, its `M` mutes it, dragging a cell moves it in the rack,
 and `+` at the right end adds one.
 

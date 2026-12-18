@@ -1,0 +1,461 @@
+use std::sync::Arc;
+
+use acid_app::arrangement::{Arrangement, ClipRef};
+use acid_app::automation::{AutomationTarget, Curve};
+use acid_app::device::Rack;
+use acid_app::knobs::Knob;
+use acid_app::persist::SavedState;
+use acid_app::song_edit::SongEdit;
+use acid_app::ui::layout;
+use acid_app::ui::timeline::{self, Request};
+use acid_app::ui::{PanelState, tips};
+use acid_core::pattern::{Grid, Pattern, PatternId};
+use eframe::egui::{Context, Event, Key, Modifiers, PointerButton, Pos2, Rect, vec2};
+
+mod common;
+use common::design_screen as screen;
+use common::*;
+
+fn s() -> f32 {
+    layout::scale(screen())
+}
+fn area() -> Rect {
+    timeline::timeline_area(&layout::layout(screen()))
+}
+fn id(bank: u8, number: u8) -> PatternId {
+    PatternId { bank, number }
+}
+
+fn fill(rack: &Rack, panel: &mut PanelState) {
+    panel.kit_names = rack
+        .devices()
+        .iter()
+        .map(|d| (d.number, d.state.kit().name.clone()))
+        .collect();
+    panel.strip.cells = rack
+        .devices()
+        .iter()
+        .map(|d| acid_app::ui::strip::StripCell {
+            name: d.name.clone(),
+            kind: d.kind(),
+            number: d.number,
+            scheme: d.scheme,
+            running: d.state.is_playing(),
+            muted: d.state.is_muted(),
+        })
+        .collect();
+    panel.strip.selected = rack.selected();
+    panel.scheme = rack.device().scheme;
+    panel.states = rack
+        .devices()
+        .iter()
+        .map(|d| Arc::clone(&d.state))
+        .collect();
+    panel.global = rack.global_arc();
+    panel.performance = rack.performance_arc();
+    timeline::mirror(rack, &mut panel.timeline_view);
+}
+
+fn env_setup() -> (Rack, PanelState, Context, SongEdit) {
+    let mut rack = Rack::from_saved(&SavedState::default());
+    let mut arrangement = Arrangement::default();
+    assert!(arrangement.place_bank(1, 0, id(0, 0)));
+    arrangement.owned_bar(1, 1, Pattern::empty_in(Grid::Sixteenth));
+    arrangement.tidy();
+    *rack.arrangement_mut() = arrangement;
+    let mut panel = PanelState {
+        timeline: true,
+        ..PanelState::default()
+    };
+    fill(&rack, &mut panel);
+    panel.timeline_view.selected_device = Some(1);
+    panel.timeline_view.selected_bar = 0;
+    panel.timeline_view.selected_placement = Some((1, 0));
+    fill(&rack, &mut panel);
+    (rack, panel, Context::default(), SongEdit::new())
+}
+
+fn drag_from_to(
+    ctx: &Context,
+    panel: &mut PanelState,
+    shared: &acid_app::state::SharedState,
+    from: Pos2,
+    to: Pos2,
+) {
+    for events in [
+        vec![Event::PointerMoved(from)],
+        vec![Event::PointerButton {
+            pos: from,
+            button: PointerButton::Primary,
+            pressed: true,
+            modifiers: Modifiers::default(),
+        }],
+        vec![Event::PointerMoved(to)],
+        vec![
+            Event::PointerMoved(to),
+            Event::PointerButton {
+                pos: to,
+                button: PointerButton::Primary,
+                pressed: false,
+                modifiers: Modifiers::default(),
+            },
+        ],
+    ] {
+        drop(run_frame(ctx, screen(), panel, shared, events));
+    }
+}
+
+#[test]
+fn envelope_geometry_and_tips() {
+    for scale in [0.65f32, 1.0, 1.6] {
+        let a = Rect::from_min_size(Pos2::ZERO, vec2(980.0 * scale, 406.0 * scale));
+        let header = timeline::header_rect(a, scale);
+        let env = timeline::env_cell(a, scale);
+        let lane = timeline::lane_cell(a, scale);
+        assert!(header.contains_rect(env));
+        assert!(env.right() <= lane.left() + 0.01);
+        assert!(
+            timeline::auto_panel_rect(a, scale).contains_rect(timeline::auto_strip_rect(a, scale))
+        );
+    }
+    let tip = tips::Control::TimelineClipEnv.tip();
+    assert!(!tip.title.is_empty() && tip.title.is_ascii());
+    assert!(!tip.what.is_empty() && tip.what.is_ascii());
+}
+
+#[test]
+fn env_view_edits_linked_and_owned_envelopes_with_undo() {
+    let (mut rack, mut panel, ctx, mut edit) = env_setup();
+    let shared = rack.state_arc();
+    let a = area();
+    let scale = s();
+
+    let env_key = timeline::env_cell(a, scale).center();
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        env_key,
+        Modifiers::default(),
+    );
+    assert!(panel.timeline_view.env_view);
+    assert_eq!(
+        panel.timeline_request.take(),
+        Some(Request::SetClipEnvView(true))
+    );
+    fill(&rack, &mut panel);
+    let out = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    let texts = painted_text(&out).join(" | ");
+    assert!(texts.contains("CLIP ENVELOPE"), "{texts}");
+
+    // Linked bar: add a Cutoff lane from the picker.
+    let lane_key = timeline::lane_cell(a, scale).center();
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        lane_key,
+        Modifiers::default(),
+    );
+    assert!(panel.timeline_view.env_picker_open);
+    fill(&rack, &mut panel);
+    let target = AutomationTarget::Knob {
+        device: 1,
+        knob: Knob::Cutoff,
+    };
+    let targets = AutomationTarget::catalogue(Some(1));
+    let index = targets.iter().position(|t| *t == target).unwrap();
+    let pick = timeline::auto_picker_key(a, scale, index, targets.len()).center();
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        pick,
+        Modifiers::default(),
+    );
+    let request = panel.timeline_request.take().unwrap();
+    assert_eq!(
+        request,
+        Request::AddClipLane {
+            device: 1,
+            bar: 0,
+            target
+        }
+    );
+    assert!(edit.apply_clip_envelope(&mut rack, &mut panel, &request));
+    assert_eq!(rack.device().clip_envelopes(0).len(), 1);
+    assert_eq!(rack.device().clip_envelopes(0)[0].points.len(), 0);
+
+    // Clicking the strip adds a snapped point; click at tick 50 snaps to 48.
+    fill(&rack, &mut panel);
+    let click_pos = timeline::auto_strip_pos(a, scale, 50, 96, 0.5);
+    run_frame(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        vec![Event::PointerMoved(click_pos)],
+    );
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        click_pos,
+        Modifiers::default(),
+    );
+    let request = panel.timeline_request.take().unwrap();
+    match request {
+        Request::AddClipPoint {
+            device,
+            bar,
+            lane,
+            tick,
+            ..
+        } => {
+            assert_eq!((device, bar, lane), (1, 0, 0));
+            assert_eq!(tick, 48, "SNAP rounds to the pattern's cell grid");
+        }
+        other => panic!("expected AddClipPoint, got {other:?}"),
+    }
+    assert!(edit.apply_clip_envelope(&mut rack, &mut panel, &request));
+    let point = rack.device().clip_envelopes(0)[0].points[0];
+    assert_eq!(point.tick, 48);
+    assert_eq!(point.curve, Curve::Linear);
+
+    // Curve cycles LINEAR -> SMOOTH.
+    fill(&rack, &mut panel);
+    let curve = timeline::auto_curve_cell(a, scale).center();
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        curve,
+        Modifiers::default(),
+    );
+    let request = panel.timeline_request.take().unwrap();
+    assert!(matches!(request, Request::CycleClipCurve { point: 0, .. }));
+    assert!(edit.apply_clip_envelope(&mut rack, &mut panel, &request));
+    assert_eq!(
+        rack.device().clip_envelopes(0)[0].points[0].curve,
+        Curve::Smooth
+    );
+
+    // Drag the point to tick 24 / value 0.25.
+    let from = timeline::auto_strip_pos(a, scale, 48, 96, 0.5);
+    let to = timeline::auto_strip_pos(a, scale, 24, 96, 0.25);
+    drag_from_to(&ctx, &mut panel, &shared, from, to);
+    let request = panel.timeline_request.take().unwrap();
+    match request {
+        Request::MoveClipPoint {
+            device,
+            bar,
+            lane,
+            point,
+            ..
+        } => assert_eq!((device, bar, lane, point), (1, 0, 0, 0)),
+        other => panic!("expected MoveClipPoint, got {other:?}"),
+    }
+    assert!(edit.apply_clip_envelope(&mut rack, &mut panel, &request));
+    let moved = rack.device().clip_envelopes(0)[0].points[0];
+    assert_eq!(moved.tick, 24);
+    assert!((moved.value - 0.25).abs() < 0.02);
+
+    // DEL PT deletes and undo restores it.
+    fill(&rack, &mut panel);
+    let del = timeline::auto_delete_point_cell(a, scale).center();
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        del,
+        Modifiers::default(),
+    );
+    let request = panel.timeline_request.take().unwrap();
+    assert!(matches!(request, Request::DeleteClipPoint { point: 0, .. }));
+    assert!(edit.apply_clip_envelope(&mut rack, &mut panel, &request));
+    assert!(rack.device().clip_envelopes(0)[0].points.is_empty());
+    assert!(edit.undo(&mut rack, &mut panel));
+    assert_eq!(rack.device().clip_envelopes(0)[0].points[0].tick, 24);
+    assert_eq!(
+        rack.device().clip_envelopes(0)[0].points[0].curve,
+        Curve::Smooth
+    );
+
+    // Owned bar: its own envelope is edited, not the bank slot.
+    panel.timeline_view.selected_bar = 1;
+    panel.timeline_view.selected_placement = None;
+    fill(&rack, &mut panel);
+    let lane_key = timeline::lane_cell(a, scale).center();
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        lane_key,
+        Modifiers::default(),
+    );
+    assert!(panel.timeline_view.env_picker_open);
+    fill(&rack, &mut panel);
+    let target = AutomationTarget::Volume { device: 1 };
+    let index = targets.iter().position(|t| *t == target).unwrap();
+    let pick = timeline::auto_picker_key(a, scale, index, targets.len()).center();
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        pick,
+        Modifiers::default(),
+    );
+    let request = panel.timeline_request.take().unwrap();
+    assert_eq!(
+        request,
+        Request::AddClipLane {
+            device: 1,
+            bar: 1,
+            target
+        }
+    );
+    assert!(edit.apply_clip_envelope(&mut rack, &mut panel, &request));
+    let ClipRef::Owned(clip) = rack.arrangement().clip_ref_at(1, 1).unwrap() else {
+        panic!("owned clip expected");
+    };
+    assert_eq!(
+        rack.arrangement()
+            .track(1)
+            .unwrap()
+            .clips
+            .iter()
+            .find(|c| c.id == clip)
+            .unwrap()
+            .envelopes
+            .len(),
+        1
+    );
+    assert_eq!(
+        rack.device().clip_envelopes(0).len(),
+        1,
+        "linked slot untouched"
+    );
+    assert!(edit.undo(&mut rack, &mut panel));
+    assert!(
+        rack.arrangement()
+            .track(1)
+            .unwrap()
+            .clips
+            .iter()
+            .find(|c| c.id == clip)
+            .unwrap()
+            .envelopes
+            .is_empty()
+    );
+
+    // Delete lane button on the face requests DeleteClipLane.
+    assert!(edit.apply_clip_envelope(&mut rack, &mut panel, &request));
+    fill(&rack, &mut panel);
+    let del_lane = timeline::auto_lane_delete_cell(a, scale, 0).center();
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        del_lane,
+        Modifiers::default(),
+    );
+    assert_eq!(
+        panel.timeline_request.take(),
+        Some(Request::DeleteClipLane {
+            device: 1,
+            bar: 1,
+            index: 0
+        })
+    );
+    let _ = Key::Escape;
+}
+
+#[test]
+fn snap_off_allows_any_tick() {
+    let (mut rack, mut panel, ctx, mut edit) = env_setup();
+    let shared = rack.state_arc();
+    let a = area();
+    let scale = s();
+    let env_key = timeline::env_cell(a, scale).center();
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        env_key,
+        Modifiers::default(),
+    );
+    panel.timeline_request = None;
+    let lane_key = timeline::lane_cell(a, scale).center();
+    fill(&rack, &mut panel);
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        lane_key,
+        Modifiers::default(),
+    );
+    fill(&rack, &mut panel);
+    let target = AutomationTarget::Knob {
+        device: 1,
+        knob: Knob::Cutoff,
+    };
+    let targets = AutomationTarget::catalogue(Some(1));
+    let index = targets.iter().position(|t| *t == target).unwrap();
+    let pick = timeline::auto_picker_key(a, scale, index, targets.len()).center();
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        pick,
+        Modifiers::default(),
+    );
+    let request = panel.timeline_request.take().unwrap();
+    assert!(edit.apply_clip_envelope(&mut rack, &mut panel, &request));
+    // SNAP is on by default; turn it off.
+    let snap = timeline::snap_cell(a, scale).center();
+    fill(&rack, &mut panel);
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        snap,
+        Modifiers::default(),
+    );
+    assert!(!panel.record.snap);
+    panel.timeline_request = None;
+    fill(&rack, &mut panel);
+    let click_pos = timeline::auto_strip_pos(a, scale, 50, 96, 0.5);
+    run_frame(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        vec![Event::PointerMoved(click_pos)],
+    );
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        click_pos,
+        Modifiers::default(),
+    );
+    let request = panel.timeline_request.take().unwrap();
+    match request {
+        Request::AddClipPoint { tick, .. } => assert_eq!(tick, 50),
+        other => panic!("expected AddClipPoint, got {other:?}"),
+    }
+}

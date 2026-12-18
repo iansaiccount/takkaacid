@@ -117,6 +117,7 @@ pub struct BankSnapshot {
 pub struct RecordSnapshot {
     pub banks: Vec<BankSnapshot>,
     pub arrangement: Option<Arrangement>,
+    pub clip_envelopes: Vec<crate::automation::ClipEnvelopeSnapshot>,
 }
 
 /// Pending held notes for one device, keyed by MIDI note.
@@ -403,7 +404,147 @@ impl Controller {
         RecordSnapshot {
             banks,
             arrangement: None,
+            clip_envelopes: Vec::new(),
         }
+    }
+
+    fn snapshot_clip_envelopes(
+        rack: &Rack,
+        devices: &[usize],
+        enabled: bool,
+    ) -> Vec<crate::automation::ClipEnvelopeSnapshot> {
+        if !enabled {
+            return Vec::new();
+        }
+        let mut out = Vec::new();
+        for &number in devices {
+            let Some(device) = rack.device_by_number(number) else {
+                continue;
+            };
+            if device.clip_automation.is_empty() {
+                out.push(crate::automation::ClipEnvelopeSnapshot {
+                    device: number,
+                    slot: device.bank.current() as u8,
+                    envelopes: Vec::new(),
+                });
+            } else {
+                for (slot, envelopes) in &device.clip_automation {
+                    out.push(crate::automation::ClipEnvelopeSnapshot {
+                        device: number,
+                        slot: *slot as u8,
+                        envelopes: envelopes.clone(),
+                    });
+                }
+            }
+        }
+        out
+    }
+
+    fn restore_clip_snapshot(
+        snapshot: &[crate::automation::ClipEnvelopeSnapshot],
+        rack: &mut Rack,
+    ) {
+        let mut cleared: Vec<usize> = Vec::new();
+        for entry in snapshot {
+            if !cleared.contains(&entry.device) {
+                cleared.push(entry.device);
+            }
+        }
+        for number in cleared {
+            if let Some(index) = rack.devices().iter().position(|d| d.number == number) {
+                let dev = rack.device_mut_at(index).expect("index in range");
+                dev.clip_automation.clear();
+            }
+        }
+        for entry in snapshot {
+            if entry.envelopes.is_empty() {
+                continue;
+            }
+            if let Some(index) = rack.devices().iter().position(|d| d.number == entry.device) {
+                let dev = rack.device_mut_at(index).expect("index in range");
+                dev.clip_automation
+                    .insert(usize::from(entry.slot), entry.envelopes.clone());
+            }
+        }
+    }
+
+    fn publish_clip_envelopes(rack: &mut Rack, panel: &mut PanelState) {
+        for index in 0..rack.devices().len() {
+            let slot = rack.devices()[index].bank.current();
+            let envelopes = rack.devices()[index].clip_envelopes(slot).to_vec();
+            let dev = rack.device_mut_at(index).expect("index in range");
+            dev.state.set_clip_envelopes(envelopes);
+        }
+        let compiled = crate::arrangement::compile(rack.arrangement(), rack);
+        rack.song_runtime().publish_compiled(compiled);
+        panel.dirty = true;
+    }
+
+    fn sample_clip_automation(
+        &mut self,
+        rack: &mut Rack,
+        panel: &mut PanelState,
+        clock: Option<u32>,
+    ) -> bool {
+        if !panel.record.targets.clip {
+            return false;
+        }
+        let numbers: Vec<usize> = rack.devices().iter().map(|d| d.number).collect();
+        let mut clip_maps = BTreeMap::new();
+        if panel.record.mode == RecordMode::Replace
+            && self.passes > 0
+            && !self.wrote
+            && let Some(base) = self.session_base.as_ref()
+        {
+            for entry in &base.clip_envelopes {
+                clip_maps.insert(
+                    (entry.device, usize::from(entry.slot)),
+                    entry.envelopes.clone(),
+                );
+            }
+        } else {
+            for device in rack.devices() {
+                for (slot, envelopes) in &device.clip_automation {
+                    clip_maps.insert((device.number, *slot), envelopes.clone());
+                }
+            }
+        }
+        let mut changed_devices = Vec::new();
+        let changed = self.recorder.sample_clip(
+            rack,
+            &panel.record,
+            clock,
+            &numbers,
+            &mut clip_maps,
+            &mut changed_devices,
+        );
+        if !changed {
+            return false;
+        }
+        if !self.wrote {
+            self.begin_write(panel, rack);
+            self.wrote = true;
+        }
+        for number in changed_devices {
+            let Some(index) = rack.devices().iter().position(|d| d.number == number) else {
+                continue;
+            };
+            let entries: Vec<(usize, Vec<crate::automation::ClipEnvelope>)> = clip_maps
+                .iter()
+                .filter(|((device, _), _)| *device == number)
+                .map(|((_, slot), envelopes)| (*slot, envelopes.clone()))
+                .collect();
+            let dev = rack.device_mut_at(index).expect("index in range");
+            dev.clip_automation.clear();
+            for (slot, envelopes) in entries {
+                if !envelopes.is_empty() {
+                    dev.clip_automation.insert(slot, envelopes);
+                }
+            }
+        }
+        Self::publish_clip_envelopes(rack, panel);
+        self.quiet = Some(std::time::Instant::now());
+        true
     }
 
     pub fn request_record(&mut self, rack: &mut Rack, panel: &mut PanelState) {
@@ -452,6 +593,8 @@ impl Controller {
         if panel.record.targets.song {
             base.arrangement = Some(rack.arrangement().clone());
         }
+        base.clip_envelopes =
+            Self::snapshot_clip_envelopes(rack, &devices, panel.record.targets.clip);
         if self.session_base.is_none() {
             self.session_base = Some(base.clone());
         }
@@ -507,7 +650,13 @@ impl Controller {
         } else {
             None
         };
-        self.pass_snapshot = Some(RecordSnapshot { banks, arrangement });
+        let clip_envelopes =
+            Self::snapshot_clip_envelopes(rack, &devices, panel.record.targets.clip);
+        self.pass_snapshot = Some(RecordSnapshot {
+            banks,
+            arrangement,
+            clip_envelopes,
+        });
         self.pass_pushed = false;
         self.wrote = false;
         self.pending.clear();
@@ -539,6 +688,11 @@ impl Controller {
                 *rack.arrangement_mut() = base;
                 let numbers: Vec<usize> = rack.devices().iter().map(|d| d.number).collect();
                 rack.arrangement_mut().sanitize(&numbers);
+            }
+            if panel.record.targets.clip
+                && let Some(base) = self.session_base.as_ref()
+            {
+                Self::restore_clip_snapshot(&base.clip_envelopes, rack);
             }
         }
     }
@@ -737,6 +891,7 @@ impl Controller {
                                 self.begin_next_pass(rack, panel);
                             }
                             self.apply_events(rack, panel);
+                            self.sample_clip_automation(rack, panel, None);
                         }
                         crate::song::PlaybackSource::Song => {
                             self.pump_song(rack, panel, song_tick, song_bar);
@@ -1077,6 +1232,7 @@ impl Controller {
             rack.arrangement_mut().sanitize(&numbers);
             self.publish_song(rack, panel);
         }
+        self.sample_clip_automation(rack, panel, Some(song_tick as u32));
     }
 
     fn restore(&mut self, snapshot: &RecordSnapshot, rack: &mut Rack, panel: &mut PanelState) {
@@ -1105,8 +1261,15 @@ impl Controller {
             let numbers: Vec<usize> = rack.devices().iter().map(|d| d.number).collect();
             rack.arrangement_mut().sanitize(&numbers);
         }
+        Self::restore_clip_snapshot(&snapshot.clip_envelopes, rack);
         let compiled = crate::arrangement::compile(rack.arrangement(), rack);
         rack.song_runtime().publish_compiled(compiled);
+        for index in 0..rack.devices().len() {
+            let slot = rack.devices()[index].bank.current();
+            let envelopes = rack.devices()[index].clip_envelopes(slot).to_vec();
+            let dev = rack.device_mut_at(index).expect("index in range");
+            dev.state.set_clip_envelopes(envelopes);
+        }
         panel.dirty = true;
         self.quiet = Some(std::time::Instant::now());
     }

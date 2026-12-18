@@ -810,6 +810,22 @@ impl TakkaApp {
                     self.song_sync.mark_dirty();
                 }
             }
+            panel_ui::timeline::Request::AddClipLane { .. }
+            | panel_ui::timeline::Request::DeleteClipLane { .. }
+            | panel_ui::timeline::Request::ToggleClipLane { .. }
+            | panel_ui::timeline::Request::AddClipPoint { .. }
+            | panel_ui::timeline::Request::MoveClipPoint { .. }
+            | panel_ui::timeline::Request::DeleteClipPoint { .. }
+            | panel_ui::timeline::Request::CycleClipCurve { .. } => {
+                if self
+                    .song_edit
+                    .apply_clip_envelope(&mut self.rack, &mut self.panel, &request)
+                {
+                    self.record.note_manual_edit(&mut self.panel);
+                    self.song_sync.mark_dirty();
+                }
+            }
+            panel_ui::timeline::Request::SetClipEnvView(_) => {}
             panel_ui::timeline::Request::SetAutoMode(mode) => {
                 self.panel.record.auto_mode = mode;
             }
@@ -2544,7 +2560,21 @@ impl TakkaApp {
         ) else {
             return;
         };
-        let document = persist::BankDocument::of(self.rack.bank(), self.rack.device().kind());
+        let envelope_entries = self
+            .rack
+            .device()
+            .clip_automation
+            .iter()
+            .map(|(slot, envelopes)| persist::SavedClipEnvelopes {
+                slot: *slot as u8,
+                envelopes: envelopes.clone(),
+            })
+            .collect();
+        let document = persist::BankDocument::of(
+            self.rack.bank(),
+            self.rack.device().kind(),
+            envelope_entries,
+        );
         match persist::save_bank(dir, &name, &document) {
             Ok(()) => {
                 self.panel.songs.bank_file = Some(name.clone());
@@ -2572,11 +2602,20 @@ impl TakkaApp {
         };
         self.song_edit.cancel(&mut self.rack, &mut self.panel);
         self.save();
-        self.rack.device_mut().load_bank(document.bank);
+        let destination_number = self.rack.device().number;
+        let remapped = persist::clip_envelopes_for_device(
+            &document.clip_automation,
+            destination_number,
+            &[destination_number],
+        );
+        self.rack
+            .device_mut()
+            .load_bank_with_envelopes(document.bank, remapped);
         // The panel was pointing into the bank that has just been replaced, so it re-reads the device's: a held swap belongs to
         // the patterns that are gone.
         panel_ui::pattern_swap::adopt(&mut self.panel, self.rack.state(), self.rack.bank());
         self.pending_patterns.clear();
+        self.song_sync.mark_dirty();
         self.panel.dirty = true;
         self.panel.songs.bank_file = Some(name.to_string());
         if let Some(card) = self.panel.songs.card.as_mut() {

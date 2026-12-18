@@ -149,6 +149,7 @@ impl SongRuntime {
 /// noticed by the pointer compare.
 pub struct SongSync {
     last_patterns: BTreeMap<usize, Arc<Pattern>>,
+    last_envelopes: BTreeMap<usize, Arc<Vec<crate::automation::ClipEnvelope>>>,
     dirty: bool,
 }
 
@@ -162,6 +163,7 @@ impl SongSync {
     pub fn new() -> Self {
         Self {
             last_patterns: BTreeMap::new(),
+            last_envelopes: BTreeMap::new(),
             dirty: true,
         }
     }
@@ -175,6 +177,7 @@ impl SongSync {
     pub fn sync(&mut self, rack: &Rack) -> bool {
         let mut current = BTreeMap::new();
         let mut live_changed = false;
+        let mut current_envelopes = BTreeMap::new();
         for device in rack.devices() {
             let pattern = device.state.pattern();
             if self
@@ -185,6 +188,16 @@ impl SongSync {
                 live_changed = true;
             }
             current.insert(device.number, pattern);
+            let envelopes = Arc::new(device.clip_envelopes(device.bank.current()).to_vec());
+            if self
+                .last_envelopes
+                .get(&device.number)
+                .is_none_or(|last| last != &envelopes)
+            {
+                live_changed = true;
+                device.state.set_clip_envelopes(envelopes.as_ref().clone());
+            }
+            current_envelopes.insert(device.number, envelopes);
         }
         let removed_device = current.len() != self.last_patterns.len();
         if !(self.dirty || live_changed || removed_device) {
@@ -194,6 +207,7 @@ impl SongSync {
         rack.song_runtime().publish_compiled(compiled);
         self.dirty = false;
         self.last_patterns = current;
+        self.last_envelopes = current_envelopes;
         true
     }
 }

@@ -120,6 +120,15 @@ impl Knobs {
 /// A device's **kind** is a caption rather than an index — `DeviceKind::name()` written down — because a reader of the file
 /// should be able to see which machine it is, and because `from_name` derives the mapping from the catalogue instead of
 /// spelling the variants a second time.
+/// A bank slot's clip envelopes as a document stores them.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct SavedClipEnvelopes {
+    #[serde(default)]
+    pub slot: u8,
+    #[serde(default)]
+    pub envelopes: Vec<crate::automation::ClipEnvelope>,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SavedDevice {
     /// Stable for the device's life, and never reused; the rack's next number is one above the highest it reads.
@@ -155,6 +164,9 @@ pub struct SavedDevice {
     /// The FM machine's own half: selected DX7 voice name and `ALGO` override.
     #[serde(default)]
     pub fm: SavedFm,
+    /// One-bar clip envelopes per bank slot; absent in v35 files, which open with none.
+    #[serde(default)]
+    pub clip_automation: Vec<SavedClipEnvelopes>,
 }
 
 /// An FM machine's own half of a document.
@@ -616,6 +628,7 @@ impl SavedDevice {
             fm: SavedFm::default(),
             // A version-11 file predates the mute field too, and an absent bool is false.
             muted: false,
+            clip_automation: Vec::new(),
         }
     }
 }
@@ -656,7 +669,9 @@ impl SavedDevice {
 /// **34** added `SavedState::arrangement`: a version-33 file opens with an empty arrangement.
 /// **35** added song and rack automation lanes (`TrackArrangement.automation`,
 /// `Arrangement.rack_automation`); a version-34 file opens with no lanes, and rack documents write the default empty arrangement.
-pub const SAVE_VERSION: u32 = 35;
+/// **36** added clip envelopes on `SavedDevice`/`BankDocument` and `OwnedClip::envelopes`; a v35 file
+/// opens with no clip automation.
+pub const SAVE_VERSION: u32 = 36;
 
 /// Everything that survives a restart.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -2037,6 +2052,14 @@ pub fn saved_device_from(device: &Device) -> SavedDevice {
         sampler: saved_sampler(&device.state),
         muted: device.state.is_muted(),
         fm: saved_fm(&device.state),
+        clip_automation: device
+            .clip_automation
+            .iter()
+            .map(|(slot, envelopes)| SavedClipEnvelopes {
+                slot: *slot as u8,
+                envelopes: envelopes.clone(),
+            })
+            .collect(),
     }
 }
 
@@ -2313,6 +2336,20 @@ pub fn sanitize(state: &mut SavedState) {
         for device in &mut state.devices {
             device.cc_map.clear();
         }
+    }
+    for device in &mut state.devices {
+        let live = [device.number];
+        device
+            .clip_automation
+            .retain(|entry| usize::from(entry.slot) < acid_core::bank::TOTAL_PATTERNS);
+        device.clip_automation.sort_by_key(|entry| entry.slot);
+        device.clip_automation.dedup_by_key(|entry| entry.slot);
+        for entry in &mut device.clip_automation {
+            crate::automation::sanitize_envelopes(&mut entry.envelopes, device.number, &live);
+        }
+        device
+            .clip_automation
+            .retain(|entry| !entry.envelopes.is_empty());
     }
     let numbers: Vec<usize> = state.devices.iter().map(|device| device.number).collect();
     sanitize_performance(&mut state.performance, &numbers);
@@ -2861,18 +2898,52 @@ pub struct BankDocument {
     pub version: u32,
     pub kind: String,
     pub bank: PatternBank,
+    #[serde(default)]
+    pub clip_automation: Vec<SavedClipEnvelopes>,
 }
 
 impl BankDocument {
     /// The bank a device is playing now, stamped with the caption of the machine it is played on. The one place a bank document
     /// is built, so `kind` cannot be forgotten at one call site and written at another.
-    pub fn of(bank: &PatternBank, kind: DeviceKind) -> Self {
+    pub fn of(
+        bank: &PatternBank,
+        kind: DeviceKind,
+        clip_automation: Vec<SavedClipEnvelopes>,
+    ) -> Self {
         Self {
             version: SAVE_VERSION,
             kind: kind.name().to_string(),
             bank: bank.clone(),
+            clip_automation,
         }
     }
+}
+
+/// Remap a saved bank's clip envelopes onto `destination`'s stable device number.
+pub fn clip_envelopes_for_device(
+    entries: &[SavedClipEnvelopes],
+    destination: usize,
+    live_numbers: &[usize],
+) -> std::collections::BTreeMap<usize, Vec<crate::automation::ClipEnvelope>> {
+    let mut map = std::collections::BTreeMap::new();
+    for entry in entries {
+        let slot = usize::from(entry.slot);
+        if slot >= acid_core::bank::TOTAL_PATTERNS {
+            continue;
+        }
+        let mut envelopes = entry.envelopes.clone();
+        for envelope in &mut envelopes {
+            envelope.target = envelope
+                .target
+                .with_device(destination)
+                .unwrap_or(crate::automation::AutomationTarget::Unknown);
+        }
+        crate::automation::sanitize_envelopes(&mut envelopes, destination, live_numbers);
+        if !envelopes.is_empty() {
+            map.insert(slot, envelopes);
+        }
+    }
+    map
 }
 
 /// The file a named bank lives in. [`Library`] owns the pattern; what is left here is which library.
@@ -2898,6 +2969,14 @@ pub fn load_bank(dir: &Path, name: &str) -> Result<BankDocument> {
     // Progress for step 7.
     let mut document: BankDocument = Library::BANKS.load(dir, name)?;
     document.bank.normalise();
+    document
+        .clip_automation
+        .retain(|entry| usize::from(entry.slot) < acid_core::bank::TOTAL_PATTERNS);
+    document.clip_automation.sort_by_key(|entry| entry.slot);
+    document.clip_automation.dedup_by_key(|entry| entry.slot);
+    for entry in &mut document.clip_automation {
+        crate::automation::sanitize_envelopes_for_bank(&mut entry.envelopes);
+    }
     document.version = SAVE_VERSION;
     Ok(document)
 }

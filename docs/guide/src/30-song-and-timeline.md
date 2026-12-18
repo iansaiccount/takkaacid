@@ -46,3 +46,9 @@ Select a clip and click `EDIT` (or double-click the block) to open that bar in t
 `LANE` opens the target picker for the selected track or `RACK` row, listing valid targets that do not already have a lane. A lane row has `ON` / `OFF` and `X` to toggle or delete it; clicking the strip adds a point, dragging a point moves it, `DEL PT` or `DELETE` removes the selected point, and `CURVE` cycles `HOLD`, `LINEAR` and `SMOOTH`. Switch lanes such as `MUTE` and `EQ ON` draw and edit as steps between 0 and 1.
 
 Automation plays over the manual base without writing the knobs or faders, so stopping, saving and loading keep the manual values. Recording needs the `SONG` target and the matching `AUTO` arm; `UNDO REC` restores recorded lanes and `UNDO` (or `Ctrl+Z`) restores lane edits.
+
+## Clip envelopes
+
+`ENV` opens the selected bar's `CLIP ENVELOPE` view. A clip envelope is one bar long and loops with its clip, in both `PATTERN` and `SONG` playback: a linked clip edits its bank slot's envelope map, while an owned clip carries its own envelopes. `LANE` opens the target picker for that device's own controls (no rack targets and no duplicates); `SNAP` snaps point edits to the pattern's cell grid, and clicking the strip adds a point, dragging moves it, `DEL PT` or `DELETE` removes the selected point, `CURVE` cycles `HOLD`, `LINEAR` and `SMOOTH`, and each lane row's `X` deletes the lane. Switch targets stay on 0 and 1.
+
+Playback resolves a song lane first, then the playing clip's envelope, then the manual control value; when a clip has no envelope for a target the manual value returns with no restore step. Recording into `CLIP` with an `AUTO` arm writes control moves into the selected bank slot's envelope, folded to one bar; with `SONG` also armed the same move writes both the song lane and the clip envelope under one `UNDO REC` entry.

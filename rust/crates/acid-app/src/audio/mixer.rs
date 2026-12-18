@@ -450,13 +450,35 @@ fn resolve_slot(slot: &EffectSlot, ov: crate::automation::SlotOverrides) -> Reso
 
 fn resolve_strip(
     state: &SharedState,
-    song: &crate::arrangement::CompiledSong,
+    song: Option<&crate::arrangement::CompiledSong>,
     number: usize,
     tick: Option<u32>,
 ) -> ResolvedStrip {
-    let ov = tick
-        .map(|tick| crate::automation::strip_overrides(song, number, tick))
-        .unwrap_or_default();
+    let ov = match (song, tick) {
+        (Some(song), Some(tick)) => {
+            let placement = song.placement_at(number, tick / crate::arrangement::TICKS_PER_BAR);
+            let clip = crate::automation::ClipContext {
+                envelopes: placement
+                    .map(|placement| placement.envelopes.as_slice())
+                    .unwrap_or(&[]),
+                tick: tick % crate::arrangement::TICKS_PER_BAR,
+            };
+            crate::automation::strip_overrides(Some(song), &clip, number, tick)
+        }
+        (None, _) if state.is_playing() => {
+            let envelopes = state.clip_envelopes.load();
+            let clip_tick = crate::arrangement::tick_of_step(
+                state.position.load(Ordering::Relaxed),
+                state.pattern().grid,
+            );
+            let clip = crate::automation::ClipContext {
+                envelopes: &envelopes[..],
+                tick: clip_tick,
+            };
+            crate::automation::strip_overrides(None, &clip, number, clip_tick)
+        }
+        _ => crate::automation::StripOverrides::default(),
+    };
     let pick = |o: Option<f32>, base: f32| o.unwrap_or(base);
     ResolvedStrip {
         volume: pick(ov.volume, state.volume.get()),
@@ -507,12 +529,13 @@ fn resolve_strip(
 
 fn resolve_rack(
     global: &GlobalMix,
-    song: &crate::arrangement::CompiledSong,
+    song: Option<&crate::arrangement::CompiledSong>,
     tick: Option<u32>,
 ) -> ResolvedRack {
-    let ov = tick
-        .map(|tick| crate::automation::rack_overrides(song, tick))
-        .unwrap_or_default();
+    let ov = match (song, tick) {
+        (Some(song), Some(tick)) => crate::automation::rack_overrides(Some(song), tick),
+        _ => crate::automation::RackOverrides::default(),
+    };
     let pick = |o: Option<f32>, base: f32| o.unwrap_or(base);
     ResolvedRack {
         master: pick(ov.master, global.master.get()),
@@ -1059,12 +1082,19 @@ impl Mixer {
     pub fn render(&mut self, left: &mut [f32], right: &mut [f32]) {
         let published = self.bus.load();
         let compiled = published.song.compiled_guard();
+        let source = published.song.source();
         let auto_tick = crate::automation::playback_tick(
-            published.song.source(),
+            source,
             published.slots.first().is_some_and(|s| s.is_playing()),
             published.song.playhead_tick(),
         );
-        let rack_resolved = resolve_rack(&published.global, &compiled, auto_tick);
+        let song_ref: &crate::arrangement::CompiledSong = &compiled;
+        let song_opt = if auto_tick.is_some() {
+            Some(song_ref)
+        } else {
+            None
+        };
+        let rack_resolved = resolve_rack(&published.global, song_opt, auto_tick);
         let epoch = published.global.panic_epoch();
         if epoch != self.panic_seen {
             self.panic_seen = epoch;
@@ -1123,7 +1153,7 @@ impl Mixer {
                     .numbers
                     .first()
                     .copied()
-                    .map(|number| resolve_strip(&reference.state, &compiled, number, auto_tick))
+                    .map(|number| resolve_strip(&reference.state, song_opt, number, auto_tick))
                     .unwrap_or_default();
                 let peak = render_slot(
                     reference,
@@ -1155,7 +1185,7 @@ impl Mixer {
                         .numbers
                         .get(index + 1)
                         .copied()
-                        .map(|number| resolve_strip(&slot.state, &compiled, number, auto_tick))
+                        .map(|number| resolve_strip(&slot.state, song_opt, number, auto_tick))
                         .unwrap_or_default();
                     let peak = render_slot(
                         slot,

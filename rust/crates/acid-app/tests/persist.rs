@@ -247,6 +247,7 @@ fn the_performance_map_round_trips_and_legacy_cc_map_writes_empty() {
         sampler: Default::default(),
         muted: false,
         fm: Default::default(),
+        clip_automation: Vec::new(),
     }];
     legacy.cc_map = legacy.devices[0].cc_map.clone();
     save(dir.path(), &legacy).unwrap();
@@ -893,14 +894,14 @@ fn sanitize_trims_bounds_and_deduplicates_binding_sources() {
 /// A newer version is refused by [`acid_app::persist::checked_version`] with its version number; this pin still moves with
 /// every migration.
 #[test]
-fn the_save_version_is_pinned_at_thirty_five() {
-    assert_eq!(SAVE_VERSION, 35, "a bump is a migration, not an edit");
+fn the_save_version_is_pinned_at_thirty_six() {
+    assert_eq!(SAVE_VERSION, 36, "a bump is a migration, not an edit");
 
     let dir = tempfile::tempdir().unwrap();
     save(dir.path(), &SavedState::default()).unwrap();
     let text = std::fs::read_to_string(dir.path().join("state.json")).unwrap();
     assert!(
-        text.contains("\"version\": 35"),
+        text.contains("\"version\": 36"),
         "the document names the version it was written in"
     );
     // `devices` is appended after every field a version-11 build knows, so its prefix — `kit` included — still reads.
@@ -1386,7 +1387,11 @@ fn a_poly_sampler_song_rack_and_bank_round_trip() {
     assert_eq!(rack_back.devices[poly].bank.get(0).notes().count(), 2);
     assert_eq!(rack_back.devices[poly].bank.get(0).steps[0].length, 3);
 
-    let bank_document = BankDocument::of(&saved.devices[poly].bank, DeviceKind::PolySampler);
+    let bank_document = BankDocument::of(
+        &saved.devices[poly].bank,
+        DeviceKind::PolySampler,
+        Vec::new(),
+    );
     assert_eq!(bank_document.kind, "POLYSAMPLER");
     save_bank(dir.path(), "Poly Bank", &bank_document).unwrap();
     let bank_back = load_bank(dir.path(), "Poly Bank").unwrap();
@@ -2424,6 +2429,7 @@ fn a_saved_device(number: usize, name: &str, kind: &str) -> SavedDevice {
         cc_map: Vec::new(),
         kit: (kind == "DRUMS").then(|| "808".to_string()),
         fm: Default::default(),
+        clip_automation: Vec::new(),
         mix: acid_app::persist::Mix {
             pan: -0.25 * number as f32,
             slots: [
@@ -2716,7 +2722,7 @@ fn a_song_from_another_machine_names_ports_this_one_has_not_got() {
 #[test]
 fn a_bank_document_round_trips() {
     let dir = tempfile::tempdir().unwrap();
-    let document = BankDocument::of(&PatternBank::factory(), DeviceKind::Drums);
+    let document = BankDocument::of(&PatternBank::factory(), DeviceKind::Drums, Vec::new());
     save_bank(dir.path(), "Easy", &document).unwrap();
 
     assert_eq!(list_banks(dir.path()), vec!["Easy".to_string()]);
@@ -2733,7 +2739,7 @@ fn a_bank_document_round_trips() {
 #[test]
 fn a_bank_without_a_usable_name_is_refused_and_a_taken_one_lands_beside_it() {
     let dir = tempfile::tempdir().unwrap();
-    let document = BankDocument::of(&PatternBank::factory(), DeviceKind::Acid);
+    let document = BankDocument::of(&PatternBank::factory(), DeviceKind::Acid, Vec::new());
     for bad in ["", "../escape", "a/b", "   "] {
         assert!(
             save_bank(dir.path(), bad, &document).is_err(),
@@ -2748,7 +2754,7 @@ fn a_bank_without_a_usable_name_is_refused_and_a_taken_one_lands_beside_it() {
 #[test]
 fn deleting_a_bank_removes_its_file_and_refuses_a_bad_name() {
     let dir = tempfile::tempdir().unwrap();
-    let document = BankDocument::of(&PatternBank::factory(), DeviceKind::Acid);
+    let document = BankDocument::of(&PatternBank::factory(), DeviceKind::Acid, Vec::new());
     save_bank(dir.path(), "Easy", &document).unwrap();
     delete_bank(dir.path(), "Easy").unwrap();
     assert!(list_banks(dir.path()).is_empty());
@@ -2762,7 +2768,7 @@ fn deleting_a_bank_removes_its_file_and_refuses_a_bad_name() {
 #[test]
 fn saving_a_bank_twice_under_its_own_name_rewrites_one_file() {
     let dir = tempfile::tempdir().unwrap();
-    let first = BankDocument::of(&PatternBank::factory(), DeviceKind::Acid);
+    let first = BankDocument::of(&PatternBank::factory(), DeviceKind::Acid, Vec::new());
     save_bank(dir.path(), "Easy", &first).unwrap();
 
     let mut second = first.clone();
@@ -2814,7 +2820,7 @@ fn a_bank_from_another_kind_is_a_notice_naming_it() {
 #[test]
 fn a_bank_file_with_fewer_patterns_opens_as_sixty_four() {
     let dir = tempfile::tempdir().unwrap();
-    let document = BankDocument::of(&PatternBank::factory(), DeviceKind::Drums);
+    let document = BankDocument::of(&PatternBank::factory(), DeviceKind::Drums, Vec::new());
     save_bank(dir.path(), "Easy", &document).unwrap();
 
     let text = std::fs::read_to_string(bank_path(dir.path(), "Easy")).unwrap();
@@ -3585,7 +3591,7 @@ fn the_files_defaults_are_the_launch_position() {
 fn a_bank_carries_no_mix() {
     // A bank is one machine's patterns and the machine they were written for. The mix is the rack's, so a bank document has no
     // field for it — and its bytes stay the shape they were, which is what an older build reading this one depends on.
-    let document = BankDocument::of(&PatternBank::factory(), DeviceKind::Acid);
+    let document = BankDocument::of(&PatternBank::factory(), DeviceKind::Acid, Vec::new());
     let json = serde_json::to_string(&document).unwrap();
     assert!(
         !json.contains("mix"),
@@ -4529,6 +4535,7 @@ fn a_v33_file_opens_with_an_empty_arrangement_and_arrangement_round_trips() {
         .clips
         .push(acid_app::arrangement::OwnedClip {
             id: acid_app::arrangement::ClipId(2),
+            envelopes: Vec::new(),
             pattern: Pattern::empty_in(Grid::ThirtySecond),
         });
     arrangement

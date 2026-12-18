@@ -154,9 +154,10 @@ fn read_base_and_overrides_route_every_target() {
         automation::set_point(&mut lane.points, 0, 1.0, Curve::Hold);
         song.rack_automation.push(lane);
     }
-    let dev = automation::device_overrides(&song, 1, 0);
-    let strip = automation::strip_overrides(&song, 1, 0);
-    let rack_ov = automation::rack_overrides(&song, 0);
+    let clip = automation::ClipContext::default();
+    let dev = automation::device_overrides(Some(&song), &clip, 1, 0);
+    let strip = automation::strip_overrides(Some(&song), &clip, 1, 0);
+    let rack_ov = automation::rack_overrides(Some(&song), 0);
     let _ = (dev, strip, rack_ov);
     assert_eq!(
         automation::playback_tick(PlaybackSource::Song, true, 5),

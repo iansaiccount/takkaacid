@@ -578,3 +578,26 @@ fn a_manual_edit_after_a_record_pass_clears_record_undo() {
     assert_eq!(controller.undo_depth(), 0);
     assert!(!controller.undo_last_record(&mut rack, &mut panel));
 }
+
+#[test]
+fn clip_automation_latch_holds_without_a_release_point() {
+    let (mut rack, mut panel, mut controller) = armed_acid();
+    panel.record.arms_mut(1).auto = true;
+    panel.record.auto_mode = acid_app::automation::AutoMode::Latch;
+    start(&mut rack, &mut panel, &mut controller);
+    rack.device().state.position.store(2, Ordering::Relaxed);
+    rack.device().state.cutoff.set(0.9);
+    controller.pump(&mut rack, &mut panel);
+    rack.device().state.position.store(4, Ordering::Relaxed);
+    controller.pump(&mut rack, &mut panel);
+    rack.device().state.position.store(6, Ordering::Relaxed);
+    controller.pump(&mut rack, &mut panel);
+    let envs = rack.device().clip_envelopes(0);
+    assert_eq!(envs.len(), 1);
+    assert_eq!(
+        envs[0].points.len(),
+        1,
+        "latch holds the last value without a release point"
+    );
+    assert!((envs[0].points[0].value - 0.9).abs() < 1e-4);
+}

@@ -823,4 +823,65 @@ fn the_performance_midi_path_never_allocates() {
             "song playback allocated {song_allocated} times in the render path"
         );
     }
+
+    // Clip envelopes in both sources: pattern source and song source allocate nothing in the render path.
+    {
+        let make = |source: acid_app::song::PlaybackSource| {
+            let mut rack = Rack::from_saved(&persist::SavedState::default());
+            rack.set_tempo_bpm(300.0);
+            rack.device_mut()
+                .state
+                .set_pattern(Arc::new(Pattern::from_steps_in(
+                    acid_core::pattern::Grid::Sixteenth,
+                    [Step::note(Pitch::A, 0); 16],
+                )));
+            rack.device_mut().set_clip_envelopes(
+                0,
+                vec![acid_app::automation::ClipEnvelope {
+                    target: acid_app::automation::AutomationTarget::Knob {
+                        device: 1,
+                        knob: acid_app::knobs::Knob::Cutoff,
+                    },
+                    points: vec![acid_app::automation::AutomationPoint {
+                        tick: 0,
+                        value: 0.05,
+                        curve: acid_app::automation::Curve::Hold,
+                    }],
+                }],
+            );
+            let mut arrangement = acid_app::arrangement::Arrangement::default();
+            assert!(arrangement.place_bank(
+                1,
+                0,
+                acid_core::pattern::PatternId { bank: 0, number: 0 }
+            ));
+            *rack.arrangement_mut() = arrangement;
+            let mut sync = acid_app::song::SongSync::new();
+            sync.mark_dirty();
+            sync.sync(&rack);
+            rack.song_runtime().set_source(source);
+            rack.song_runtime().publish_playhead(0);
+            rack.set_transport(acid_app::device::Transport::Playing);
+            rack
+        };
+        for source in [
+            acid_app::song::PlaybackSource::Pattern,
+            acid_app::song::PlaybackSource::Song,
+        ] {
+            let rack = make(source);
+            let mut mixer = Mixer::new(48_000.0, 2_048, rack.bus(), false);
+            let mut left = vec![0.0f32; 2_048];
+            let mut right = vec![0.0f32; 2_048];
+            mixer.render(&mut left, &mut right);
+            reset();
+            for _ in 0..60 {
+                mixer.render(&mut left, &mut right);
+            }
+            let allocated = count();
+            assert_eq!(
+                allocated, 0,
+                "clip-envelope playback ({source:?}) allocated {allocated} times"
+            );
+        }
+    }
 }

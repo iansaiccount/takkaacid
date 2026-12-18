@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 // (Pattern is used through Arrangement's lanes in this module's callers.)
 use serde::{Deserialize, Serialize};
 
-use crate::arrangement::{Arrangement, CompiledSong};
+use crate::arrangement::{Arrangement, CompiledSong, TICKS_PER_BAR};
 use crate::device::Rack;
 use crate::knobs::Knob;
 use crate::record;
@@ -351,6 +351,114 @@ impl AutomationLane {
     }
 }
 
+/// A one-bar looping automation envelope carried by a clip (bank slot or owned clip).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ClipEnvelope {
+    #[serde(flatten)]
+    pub target: AutomationTarget,
+    #[serde(default)]
+    pub points: Vec<AutomationPoint>,
+}
+
+impl ClipEnvelope {
+    pub fn new(target: AutomationTarget) -> Self {
+        Self {
+            target,
+            points: Vec::new(),
+        }
+    }
+}
+
+/// A device slot's serialized/recorded clip envelope snapshot.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ClipEnvelopeSnapshot {
+    pub device: usize,
+    pub slot: u8,
+    pub envelopes: Vec<ClipEnvelope>,
+}
+
+/// The clip playing a device at a moment: its envelopes and the bar-relative tick.
+#[derive(Copy, Clone, Default, Debug)]
+pub struct ClipContext<'a> {
+    pub envelopes: &'a [ClipEnvelope],
+    pub tick: u32,
+}
+
+impl AutomationTarget {
+    /// The same device control re-addressed to `device`; rack targets have no device.
+    pub fn with_device(self, device: usize) -> Option<AutomationTarget> {
+        Some(match self {
+            AutomationTarget::Knob { knob, .. } => AutomationTarget::Knob { device, knob },
+            AutomationTarget::Volume { .. } => AutomationTarget::Volume { device },
+            AutomationTarget::Pan { .. } => AutomationTarget::Pan { device },
+            AutomationTarget::Swing { .. } => AutomationTarget::Swing { device },
+            AutomationTarget::Mute { .. } => AutomationTarget::Mute { device },
+            AutomationTarget::Send { slot, .. } => AutomationTarget::Send { device, slot },
+            AutomationTarget::GlobalSend { slot, .. } => {
+                AutomationTarget::GlobalSend { device, slot }
+            }
+            AutomationTarget::SendsPre { .. } => AutomationTarget::SendsPre { device },
+            AutomationTarget::EqBand { band, .. } => AutomationTarget::EqBand { device, band },
+            AutomationTarget::EqOn { .. } => AutomationTarget::EqOn { device },
+            AutomationTarget::EffectKnob { slot, knob, .. } => {
+                AutomationTarget::EffectKnob { device, slot, knob }
+            }
+            AutomationTarget::EffectSwitch { slot, which, .. } => AutomationTarget::EffectSwitch {
+                device,
+                slot,
+                which,
+            },
+            AutomationTarget::EffectOn { slot, .. } => AutomationTarget::EffectOn { device, slot },
+            AutomationTarget::Master
+            | AutomationTarget::RackEqBand { .. }
+            | AutomationTarget::RackEqOn
+            | AutomationTarget::RackEffectKnob { .. }
+            | AutomationTarget::RackEffectSwitch { .. }
+            | AutomationTarget::RackEffectOn { .. }
+            | AutomationTarget::Unknown => return None,
+        })
+    }
+}
+
+/// Sanitise one device's clip envelopes: device-local targets only, first duplicate wins,
+/// bar-relative ticks (wrapped modulo 96), clean points.
+/// Sanitise envelopes kept in a portable bank document (device numbers are remapped on load).
+pub fn sanitize_envelopes_for_bank(envelopes: &mut Vec<ClipEnvelope>) {
+    let mut seen: Vec<AutomationTarget> = Vec::new();
+    envelopes.retain_mut(|envelope| {
+        if matches!(envelope.target, AutomationTarget::Unknown)
+            || envelope.target.device().is_none()
+        {
+            return false;
+        }
+        if seen.contains(&envelope.target) {
+            return false;
+        }
+        seen.push(envelope.target);
+        clean_points_with(&mut envelope.points, Some(TICKS_PER_BAR));
+        true
+    });
+}
+
+pub fn sanitize_envelopes(
+    envelopes: &mut Vec<ClipEnvelope>,
+    device: usize,
+    live_numbers: &[usize],
+) {
+    let mut seen: Vec<AutomationTarget> = Vec::new();
+    envelopes.retain_mut(|envelope| {
+        if envelope.target.device() != Some(device) || !live_numbers.contains(&device) {
+            return false;
+        }
+        if seen.contains(&envelope.target) {
+            return false;
+        }
+        seen.push(envelope.target);
+        clean_points_with(&mut envelope.points, Some(TICKS_PER_BAR));
+        true
+    });
+}
+
 #[derive(Copy, Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct PointWire {
     pub tick: u32,
@@ -655,9 +763,12 @@ pub fn evaluate(points: &[AutomationPoint], tick: u32) -> f32 {
     last.value.clamp(0.0, 1.0)
 }
 
-fn clean_points(points: &mut Vec<AutomationPoint>) {
+fn clean_points_with(points: &mut Vec<AutomationPoint>, wrap: Option<u32>) {
     points.retain(|point| point.value.is_finite());
     for point in points.iter_mut() {
+        if let Some(wrap) = wrap {
+            point.tick %= wrap;
+        }
         point.value = point.value.clamp(0.0, 1.0);
     }
     points.sort_by_key(|point| point.tick);
@@ -672,6 +783,10 @@ fn clean_points(points: &mut Vec<AutomationPoint>) {
         }
     }
     *points = deduped;
+}
+
+fn clean_points(points: &mut Vec<AutomationPoint>) {
+    clean_points_with(points, None);
 }
 
 /// Drop lanes that do not belong to their owner, duplicate targets, and clean point lists.
@@ -910,113 +1025,244 @@ fn switch_value(v: f32) -> f32 {
     if v >= 0.5 { 1.0 } else { 0.0 }
 }
 
-fn point_field(v: Option<f32>) -> Option<f32> {
-    v
+fn apply_device_routing(
+    target: AutomationTarget,
+    value: f32,
+    device: usize,
+    out: &mut DeviceOverrides,
+) {
+    match target {
+        AutomationTarget::Knob { device: d, knob } if d == device => {
+            out.knobs[knob.index()] = Some(value);
+        }
+        AutomationTarget::Swing { device: d } if d == device => out.swing = Some(value),
+        AutomationTarget::Knob { .. }
+        | AutomationTarget::Swing { .. }
+        | AutomationTarget::Volume { .. }
+        | AutomationTarget::Pan { .. }
+        | AutomationTarget::Mute { .. }
+        | AutomationTarget::Send { .. }
+        | AutomationTarget::GlobalSend { .. }
+        | AutomationTarget::SendsPre { .. }
+        | AutomationTarget::EqBand { .. }
+        | AutomationTarget::EqOn { .. }
+        | AutomationTarget::EffectKnob { .. }
+        | AutomationTarget::EffectSwitch { .. }
+        | AutomationTarget::EffectOn { .. }
+        | AutomationTarget::Master
+        | AutomationTarget::RackEqBand { .. }
+        | AutomationTarget::RackEqOn
+        | AutomationTarget::RackEffectKnob { .. }
+        | AutomationTarget::RackEffectSwitch { .. }
+        | AutomationTarget::RackEffectOn { .. }
+        | AutomationTarget::Unknown => {}
+    }
 }
 
-pub fn device_overrides(song: &CompiledSong, device: usize, tick: u32) -> DeviceOverrides {
+fn apply_strip_routing(
+    target: AutomationTarget,
+    value: f32,
+    device: usize,
+    out: &mut StripOverrides,
+) {
+    match target {
+        AutomationTarget::Volume { device: d } if d == device => out.volume = Some(value),
+        AutomationTarget::Pan { device: d } if d == device => out.pan = Some(value),
+        AutomationTarget::Mute { device: d } if d == device => {
+            out.mute = Some(switch_value(value));
+        }
+        AutomationTarget::SendsPre { device: d } if d == device => {
+            out.sends_pre = Some(switch_value(value));
+        }
+        AutomationTarget::Send { device: d, slot } if d == device && (slot as usize) < 2 => {
+            out.sends[slot as usize] = Some(value);
+        }
+        AutomationTarget::GlobalSend { device: d, slot } if d == device && (slot as usize) < 2 => {
+            out.global_sends[slot as usize] = Some(value);
+        }
+        AutomationTarget::EqBand { device: d, band } if d == device => {
+            out.eq[band.index()] = Some(value);
+        }
+        AutomationTarget::EqOn { device: d } if d == device => {
+            out.eq_on = Some(switch_value(value));
+        }
+        AutomationTarget::EffectKnob {
+            device: d,
+            slot,
+            knob,
+        } if d == device && (slot as usize) < 2 && (knob as usize) < 3 => {
+            out.slots[slot as usize].knobs[knob as usize] = Some(value);
+        }
+        AutomationTarget::EffectSwitch {
+            device: d,
+            slot,
+            which,
+        } if d == device && (slot as usize) < 2 && (which as usize) < 2 => {
+            out.slots[slot as usize].switches[which as usize] = Some(switch_value(value));
+        }
+        AutomationTarget::EffectOn { device: d, slot } if d == device && (slot as usize) < 2 => {
+            out.slots[slot as usize].on = Some(switch_value(value));
+        }
+        AutomationTarget::Knob { .. }
+        | AutomationTarget::Swing { .. }
+        | AutomationTarget::Volume { .. }
+        | AutomationTarget::Pan { .. }
+        | AutomationTarget::Mute { .. }
+        | AutomationTarget::Send { .. }
+        | AutomationTarget::GlobalSend { .. }
+        | AutomationTarget::SendsPre { .. }
+        | AutomationTarget::EqBand { .. }
+        | AutomationTarget::EqOn { .. }
+        | AutomationTarget::EffectKnob { .. }
+        | AutomationTarget::EffectSwitch { .. }
+        | AutomationTarget::EffectOn { .. }
+        | AutomationTarget::Master
+        | AutomationTarget::RackEqBand { .. }
+        | AutomationTarget::RackEqOn
+        | AutomationTarget::RackEffectKnob { .. }
+        | AutomationTarget::RackEffectSwitch { .. }
+        | AutomationTarget::RackEffectOn { .. }
+        | AutomationTarget::Unknown => {}
+    }
+}
+
+fn apply_rack_routing(target: AutomationTarget, value: f32, out: &mut RackOverrides) {
+    match target {
+        AutomationTarget::Master => out.master = Some(value),
+        AutomationTarget::RackEqBand { band } => out.eq[band.index()] = Some(value),
+        AutomationTarget::RackEqOn => out.eq_on = Some(switch_value(value)),
+        AutomationTarget::RackEffectKnob { slot, knob }
+            if (slot as usize) < 2 && (knob as usize) < 3 =>
+        {
+            out.slots[slot as usize].knobs[knob as usize] = Some(value);
+        }
+        AutomationTarget::RackEffectSwitch { slot, which }
+            if (slot as usize) < 2 && (which as usize) < 2 =>
+        {
+            out.slots[slot as usize].switches[which as usize] = Some(switch_value(value));
+        }
+        AutomationTarget::RackEffectOn { slot } if (slot as usize) < 2 => {
+            out.slots[slot as usize].on = Some(switch_value(value));
+        }
+        AutomationTarget::Knob { .. }
+        | AutomationTarget::Volume { .. }
+        | AutomationTarget::Pan { .. }
+        | AutomationTarget::Swing { .. }
+        | AutomationTarget::Mute { .. }
+        | AutomationTarget::Send { .. }
+        | AutomationTarget::GlobalSend { .. }
+        | AutomationTarget::SendsPre { .. }
+        | AutomationTarget::EqBand { .. }
+        | AutomationTarget::EqOn { .. }
+        | AutomationTarget::EffectKnob { .. }
+        | AutomationTarget::EffectSwitch { .. }
+        | AutomationTarget::EffectOn { .. }
+        | AutomationTarget::RackEffectKnob { .. }
+        | AutomationTarget::RackEffectSwitch { .. }
+        | AutomationTarget::RackEffectOn { .. }
+        | AutomationTarget::Unknown => {}
+    }
+}
+
+fn envelope_value(envelope: &ClipEnvelope, bar_tick: u32) -> Option<f32> {
+    if envelope.points.is_empty() {
+        None
+    } else {
+        Some(evaluate(&envelope.points, bar_tick))
+    }
+}
+
+fn song_has_target(
+    song: &CompiledSong,
+    device: usize,
+    target: AutomationTarget,
+    tick: u32,
+) -> bool {
+    song.tracks
+        .iter()
+        .filter(|track| track.device == device)
+        .flat_map(|track| track.automation.iter())
+        .any(|lane| lane.target == target && lane_value(lane, tick).is_some())
+}
+
+/// Song lanes win over clip envelopes; each falls back to `None` (the manual atomic).
+pub fn device_overrides(
+    song: Option<&CompiledSong>,
+    clip: &ClipContext<'_>,
+    device: usize,
+    tick: u32,
+) -> DeviceOverrides {
     let mut out = DeviceOverrides::default();
-    for lane in song
-        .tracks
-        .iter()
-        .filter(|track| track.device == device)
-        .flat_map(|t| t.automation.iter())
-    {
-        let Some(value) = point_field(lane_value(lane, tick)) else {
+    if let Some(song) = song {
+        for lane in song
+            .tracks
+            .iter()
+            .filter(|track| track.device == device)
+            .flat_map(|track| track.automation.iter())
+        {
+            if let Some(value) = lane_value(lane, tick) {
+                apply_device_routing(lane.target, value, device, &mut out);
+            }
+        }
+    }
+    let bar_tick = clip.tick % TICKS_PER_BAR;
+    for envelope in clip.envelopes {
+        if let Some(song) = song
+            && song_has_target(song, device, envelope.target, tick)
+        {
+            continue;
+        }
+        let Some(value) = envelope_value(envelope, bar_tick) else {
             continue;
         };
-        match lane.target {
-            AutomationTarget::Knob { knob, .. } => out.knobs[knob.index()] = Some(value),
-            AutomationTarget::Swing { device: d, .. } if d == device => out.swing = Some(value),
-            _ => {}
-        }
+        apply_device_routing(envelope.target, value, device, &mut out);
     }
     out
 }
 
-pub fn strip_overrides(song: &CompiledSong, device: usize, tick: u32) -> StripOverrides {
+/// Song lanes win over clip envelopes; each falls back to `None` (the manual atomic).
+pub fn strip_overrides(
+    song: Option<&CompiledSong>,
+    clip: &ClipContext<'_>,
+    device: usize,
+    tick: u32,
+) -> StripOverrides {
     let mut out = StripOverrides::default();
-    for lane in song
-        .tracks
-        .iter()
-        .filter(|track| track.device == device)
-        .flat_map(|t| t.automation.iter())
-    {
-        let Some(value) = lane_value(lane, tick) else {
+    if let Some(song) = song {
+        for lane in song
+            .tracks
+            .iter()
+            .filter(|track| track.device == device)
+            .flat_map(|track| track.automation.iter())
+        {
+            if let Some(value) = lane_value(lane, tick) {
+                apply_strip_routing(lane.target, value, device, &mut out);
+            }
+        }
+    }
+    let bar_tick = clip.tick % TICKS_PER_BAR;
+    for envelope in clip.envelopes {
+        if let Some(song) = song
+            && song_has_target(song, device, envelope.target, tick)
+        {
+            continue;
+        }
+        let Some(value) = envelope_value(envelope, bar_tick) else {
             continue;
         };
-        match lane.target {
-            AutomationTarget::Volume { device: d } if d == device => out.volume = Some(value),
-            AutomationTarget::Pan { device: d } if d == device => out.pan = Some(value),
-            AutomationTarget::Mute { device: d } if d == device => {
-                out.mute = Some(switch_value(value))
-            }
-            AutomationTarget::SendsPre { device: d } if d == device => {
-                out.sends_pre = Some(switch_value(value))
-            }
-            AutomationTarget::Send { device: d, slot } if d == device && (slot as usize) < 2 => {
-                out.sends[slot as usize] = Some(value);
-            }
-            AutomationTarget::GlobalSend { device: d, slot }
-                if d == device && (slot as usize) < 2 =>
-            {
-                out.global_sends[slot as usize] = Some(value);
-            }
-            AutomationTarget::EqBand { device: d, band } if d == device => {
-                out.eq[band.index()] = Some(value);
-            }
-            AutomationTarget::EqOn { device: d } if d == device => {
-                out.eq_on = Some(switch_value(value));
-            }
-            AutomationTarget::EffectKnob {
-                device: d,
-                slot,
-                knob,
-            } if d == device && (slot as usize) < 2 && (knob as usize) < 3 => {
-                out.slots[slot as usize].knobs[knob as usize] = Some(value);
-            }
-            AutomationTarget::EffectSwitch {
-                device: d,
-                slot,
-                which,
-            } if d == device && (slot as usize) < 2 && (which as usize) < 2 => {
-                out.slots[slot as usize].switches[which as usize] = Some(switch_value(value));
-            }
-            AutomationTarget::EffectOn { device: d, slot }
-                if d == device && (slot as usize) < 2 =>
-            {
-                out.slots[slot as usize].on = Some(switch_value(value));
-            }
-            _ => {}
-        }
+        apply_strip_routing(envelope.target, value, device, &mut out);
     }
     out
 }
 
-pub fn rack_overrides(song: &CompiledSong, tick: u32) -> RackOverrides {
+pub fn rack_overrides(song: Option<&CompiledSong>, tick: u32) -> RackOverrides {
     let mut out = RackOverrides::default();
+    let Some(song) = song else {
+        return out;
+    };
     for lane in &song.rack_automation {
-        let Some(value) = lane_value(lane, tick) else {
-            continue;
-        };
-        match lane.target {
-            AutomationTarget::Master => out.master = Some(value),
-            AutomationTarget::RackEqBand { band } => out.eq[band.index()] = Some(value),
-            AutomationTarget::RackEqOn => out.eq_on = Some(switch_value(value)),
-            AutomationTarget::RackEffectKnob { slot, knob }
-                if (slot as usize) < 2 && (knob as usize) < 3 =>
-            {
-                out.slots[slot as usize].knobs[knob as usize] = Some(value);
-            }
-            AutomationTarget::RackEffectSwitch { slot, which }
-                if (slot as usize) < 2 && (which as usize) < 2 =>
-            {
-                out.slots[slot as usize].switches[which as usize] = Some(switch_value(value));
-            }
-            AutomationTarget::RackEffectOn { slot } if (slot as usize) < 2 => {
-                out.slots[slot as usize].on = Some(switch_value(value));
-            }
-            _ => {}
+        if let Some(value) = lane_value(lane, tick) {
+            apply_rack_routing(lane.target, value, &mut out);
         }
     }
     out
@@ -1024,10 +1270,9 @@ pub fn rack_overrides(song: &CompiledSong, tick: u32) -> RackOverrides {
 
 /// Reference song tick for mixer playback automation: `None` when stopped or in pattern source.
 pub fn playback_tick(source: PlaybackSource, playing: bool, tick: u64) -> Option<u32> {
-    if source == PlaybackSource::Song && playing {
-        Some(tick.min(u64::from(u32::MAX)) as u32)
-    } else {
-        None
+    match source {
+        PlaybackSource::Song if playing => Some(tick.min(u64::from(u32::MAX)) as u32),
+        PlaybackSource::Song | PlaybackSource::Pattern => None,
     }
 }
 
@@ -1045,6 +1290,9 @@ pub struct Recorder {
     last: BTreeMap<AutomationTarget, f32>,
     touch: BTreeMap<AutomationTarget, TouchState>,
     latch: BTreeMap<AutomationTarget, f32>,
+    clip_last: BTreeMap<(usize, AutomationTarget), f32>,
+    clip_touch: BTreeMap<(usize, AutomationTarget), TouchState>,
+    clip_latch: BTreeMap<(usize, AutomationTarget), f32>,
 }
 
 impl Recorder {
@@ -1052,14 +1300,17 @@ impl Recorder {
         self.last.clear();
         self.touch.clear();
         self.latch.clear();
+        self.clip_last.clear();
+        self.clip_touch.clear();
+        self.clip_latch.clear();
         for device in rack.devices() {
             for target in AutomationTarget::catalogue(Some(device.number)) {
                 if let Some(value) = read_base(target, rack) {
                     self.last.insert(target, value);
+                    self.clip_last.insert((device.number, target), value);
                 }
             }
         }
-        let _ = rack;
         for target in AutomationTarget::catalogue(None) {
             if let Some(value) = read_rack_base(target, rack) {
                 self.last.insert(target, value);
@@ -1115,7 +1366,7 @@ impl Recorder {
             }
             self.last.insert(target, value);
             let at = snap_tick(tick);
-            let is_switch = target.value_kind() == ValueKind::Switch;
+            let is_switch = matches!(target.value_kind(), ValueKind::Switch);
             let curve = if is_switch {
                 Curve::Hold
             } else {
@@ -1142,9 +1393,7 @@ impl Recorder {
                     lanes.last_mut().expect("just pushed")
                 }
             };
-            if controls.auto_mode == AutoMode::Latch {
-                let release = self.latch.get(&target).copied().unwrap_or(previous);
-                let _ = release;
+            if matches!(controls.auto_mode, AutoMode::Latch) {
                 set_point(&mut lane.points, at, write_value, curve);
                 self.latch.insert(target, write_value);
                 changed = true;
@@ -1155,8 +1404,6 @@ impl Recorder {
                     self.touch.remove(&target);
                     changed = true;
                 } else if let Some(mut touch) = state {
-                    let release_value = touch.release_value;
-                    let _ = release_value;
                     remove_points_between(&mut lane.points, touch.start, at);
                     set_point(&mut lane.points, at, write_value, Curve::Linear);
                     touch.last_tick = at;
@@ -1211,6 +1458,159 @@ impl Recorder {
                     Curve::Linear,
                 );
                 changed = true;
+            }
+        }
+        changed
+    }
+}
+
+impl Recorder {
+    /// Sample clip-targeted automation into `(device, selected bank slot) -> envelopes`.
+    /// `clock` is the playback tick in either source; each point is folded into `0..TICKS_PER_BAR`.
+    pub fn sample_clip(
+        &mut self,
+        rack: &Rack,
+        controls: &record::Controls,
+        clock: Option<u32>,
+        device_numbers: &[usize],
+        clip_maps: &mut BTreeMap<(usize, usize), Vec<ClipEnvelope>>,
+        changed_devices: &mut Vec<usize>,
+    ) -> bool {
+        if !controls.targets.clip {
+            return false;
+        }
+        let mut changed = false;
+        for number in device_numbers {
+            if !controls.arms_for(*number).auto {
+                continue;
+            }
+            let Some(device) = rack.device_by_number(*number) else {
+                continue;
+            };
+            let slot = device.bank.current();
+            let grid = device.state.pattern().grid;
+            let cell_ticks = TICKS_PER_BAR / grid.steps_per_bar() as u32;
+            let snap_tick = |tick: u32| -> u32 {
+                let bar_tick = tick % TICKS_PER_BAR;
+                let snapped = if controls.snap && cell_ticks > 0 {
+                    bar_tick - bar_tick % cell_ticks
+                } else {
+                    bar_tick
+                };
+                snapped % TICKS_PER_BAR
+            };
+            let device_clock = clock.unwrap_or_else(|| {
+                crate::arrangement::tick_of_step(
+                    device
+                        .state
+                        .position
+                        .load(std::sync::atomic::Ordering::Relaxed),
+                    grid,
+                )
+            });
+            let mut any_device = false;
+            for target in AutomationTarget::catalogue(Some(*number)) {
+                let Some(value) = read_base(target, rack) else {
+                    continue;
+                };
+                let value = value.clamp(0.0, 1.0);
+                let key = (*number, target);
+                let previous = self.clip_last.get(&key).copied().unwrap_or(value);
+                if (value - previous).abs() <= 1e-5 {
+                    continue;
+                }
+                self.clip_last.insert(key, value);
+                let at = snap_tick(device_clock);
+                let is_switch = matches!(target.value_kind(), ValueKind::Switch);
+                let write_value = if is_switch {
+                    switch_value(value)
+                } else {
+                    value
+                };
+                let envelopes = clip_maps.entry((*number, slot)).or_default();
+                let envelope = match envelopes.iter_mut().find(|e| e.target == target) {
+                    Some(envelope) => envelope,
+                    None => {
+                        envelopes.push(ClipEnvelope::new(target));
+                        envelopes.last_mut().expect("just pushed")
+                    }
+                };
+                if matches!(controls.auto_mode, AutoMode::Latch) {
+                    set_point(
+                        &mut envelope.points,
+                        at,
+                        write_value,
+                        if is_switch {
+                            Curve::Hold
+                        } else {
+                            Curve::Linear
+                        },
+                    );
+                    self.clip_latch.insert(key, write_value);
+                    any_device = true;
+                } else if is_switch {
+                    set_point(&mut envelope.points, at, write_value, Curve::Hold);
+                    self.clip_touch.remove(&key);
+                    any_device = true;
+                } else if let Some(mut touch) = self.clip_touch.get(&key).copied() {
+                    remove_points_between(&mut envelope.points, touch.start, at);
+                    set_point(&mut envelope.points, at, write_value, Curve::Linear);
+                    touch.last_tick = device_clock;
+                    touch.last_value = write_value;
+                    self.clip_touch.insert(key, touch);
+                    any_device = true;
+                } else {
+                    let release_value = envelope
+                        .points
+                        .iter()
+                        .rev()
+                        .find(|p| p.tick < at)
+                        .map(|p| p.value)
+                        .unwrap_or(previous);
+                    remove_points_between(&mut envelope.points, at, at);
+                    set_point(&mut envelope.points, at, write_value, Curve::Linear);
+                    self.clip_touch.insert(
+                        key,
+                        TouchState {
+                            start: at,
+                            last_tick: device_clock,
+                            last_value: write_value,
+                            release_value,
+                        },
+                    );
+                    any_device = true;
+                }
+            }
+            // Touch release for this device's active clip touches.
+            let released: Vec<(usize, AutomationTarget)> = self
+                .clip_touch
+                .iter()
+                .filter(|((dev, _), touch)| {
+                    *dev == *number
+                        && device_clock.saturating_sub(touch.last_tick) >= TOUCH_HOLD_TICKS
+                })
+                .map(|(key, _)| *key)
+                .collect();
+            for key in released {
+                let Some(touch) = self.clip_touch.remove(&key) else {
+                    continue;
+                };
+                let envelopes = clip_maps.entry((*number, slot)).or_default();
+                if let Some(envelope) = envelopes.iter_mut().find(|e| e.target == key.1) {
+                    set_point(
+                        &mut envelope.points,
+                        snap_tick(device_clock),
+                        touch.release_value,
+                        Curve::Linear,
+                    );
+                    any_device = true;
+                }
+            }
+            if any_device {
+                changed = true;
+                if !changed_devices.contains(number) {
+                    changed_devices.push(*number);
+                }
             }
         }
         changed

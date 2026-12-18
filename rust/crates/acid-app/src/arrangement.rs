@@ -84,6 +84,8 @@ impl<'de> Deserialize<'de> for ClipRef {
 pub struct OwnedClip {
     pub id: ClipId,
     pub pattern: Pattern,
+    #[serde(default)]
+    pub envelopes: Vec<crate::automation::ClipEnvelope>,
 }
 
 /// One placement on a track's lane: a one-bar clip repeated for `bars` bars from `start_bar`.
@@ -200,6 +202,9 @@ impl Arrangement {
         for track in &mut self.tracks {
             let device = track.device;
             crate::automation::sanitize_lanes(&mut track.automation, Some(device), live_numbers);
+            for clip in &mut track.clips {
+                crate::automation::sanitize_envelopes(&mut clip.envelopes, device, live_numbers);
+            }
         }
         crate::automation::sanitize_lanes(&mut self.rack_automation, None, live_numbers);
         self.tidy();
@@ -531,7 +536,11 @@ impl Arrangement {
                 .unwrap_or(0)
                 .saturating_add(1),
         );
-        track.clips.push(OwnedClip { id, pattern: seed });
+        track.clips.push(OwnedClip {
+            id,
+            pattern: seed,
+            envelopes: Vec::new(),
+        });
         if let Some(placement) = track
             .placements
             .iter_mut()
@@ -618,6 +627,7 @@ pub struct CompiledPlacement {
     pub end_bar: u32,
     pub pattern: Arc<Pattern>,
     pub clip: ClipRef,
+    pub envelopes: Arc<Vec<crate::automation::ClipEnvelope>>,
 }
 
 impl CompiledSong {
@@ -679,11 +689,26 @@ pub fn compile(arrangement: &Arrangement, rack: &Rack) -> CompiledSong {
                     None => continue,
                 },
             };
+            let envelopes = match p.clip {
+                ClipRef::Bank(id) => {
+                    let slot = PatternBank::index_of(id);
+                    Arc::new(device.clip_envelopes(slot).to_vec())
+                }
+                ClipRef::Owned(id) => Arc::new(
+                    track
+                        .clips
+                        .iter()
+                        .find(|c| c.id == id)
+                        .map(|c| c.envelopes.clone())
+                        .unwrap_or_default(),
+                ),
+            };
             placements.push(CompiledPlacement {
                 start_bar: p.start_bar,
                 end_bar: p.end_bar(),
                 pattern,
                 clip: p.clip,
+                envelopes,
             });
         }
         placements.sort_by_key(|p| p.start_bar);

@@ -281,6 +281,7 @@ catalogue! {
     TimelineCapture => Tip { title: "CAPTURE PATTERN", what: "Writes the selected bar's pattern into the device's selected bank slot.", shortcut: None },
     TimelineUndoEdit => Tip { title: "UNDO EDIT", what: "Undoes the last timeline or bar edit.", shortcut: Some("Ctrl+Z") },
     TimelineBack => Tip { title: "BACK TO TIMELINE", what: "Returns from the bar editor to the song timeline, keeping the selection and scroll.", shortcut: Some("Escape") },
+    TimelineClipEnv => Tip { title: "CLIP ENVELOPE", what: "Opens or edits the selected bar clip's one-bar looping automation envelopes in pattern and song playback.", shortcut: None },
     TimelineSnap => Tip { title: "AUTO SNAP", what: "Snaps automation point edits and record points to sixteenth-note ticks; off allows any tick.", shortcut: None },
     TimelineAutoMode => Tip { title: "AUTO MODE", what: "Chooses TOUCH: notes return to the lane after release; or LATCH: the last value holds.", shortcut: None },
     TimelineAutomation => Tip { title: "AUTOMATION LANE", what: "Opens the target picker or edits a lane's points and switches.", shortcut: None },

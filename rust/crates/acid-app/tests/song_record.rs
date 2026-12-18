@@ -404,3 +404,54 @@ fn automation_only_track_survives_sanitise() {
     assert!(arrangement.track(1).is_some());
     assert_eq!(arrangement.track(1).unwrap().automation.len(), 1);
 }
+
+#[test]
+fn loop_replace_resets_clip_envelopes_from_session_base_and_undo_walks_back() {
+    let (mut rack, mut panel, mut controller) = armed_song();
+    panel.record.targets.song = false;
+    panel.record.targets.clip = true;
+    panel.record.arms_mut(1).auto = true;
+    panel.record.mode = RecordMode::Replace;
+    let arrangement = Arrangement {
+        loop_in: 0,
+        loop_out: 1,
+        loop_on: true,
+        ..Arrangement::default()
+    };
+    *rack.arrangement_mut() = arrangement;
+    start(&mut rack, &mut panel, &mut controller);
+    // Pass 1 writes cutoff 0.9.
+    tick(&rack, 12);
+    rack.devices()[0].state.cutoff.set(0.9);
+    controller.pump(&mut rack, &mut panel);
+    assert!(
+        rack.device()
+            .clip_envelopes(0)
+            .iter()
+            .any(|e| e.points.iter().any(|p| (p.value - 0.9).abs() < 1e-4))
+    );
+    // Loop wrap starts pass 2; Replace starts from the pre-loop empty envelope.
+    tick(&rack, 0);
+    controller.pump(&mut rack, &mut panel);
+    tick(&rack, 12);
+    rack.devices()[0].state.cutoff.set(0.2);
+    controller.pump(&mut rack, &mut panel);
+    let envs = rack.device().clip_envelopes(0);
+    assert_eq!(envs.len(), 1);
+    assert_eq!(
+        envs[0].points.len(),
+        1,
+        "replace pass does not keep pass 1 points"
+    );
+    assert!((envs[0].points[0].value - 0.2).abs() < 1e-4);
+    controller.request_record(&mut rack, &mut panel);
+    assert!(controller.undo_last_record(&mut rack, &mut panel));
+    assert!(
+        rack.device()
+            .clip_envelopes(0)
+            .iter()
+            .any(|e| e.points.iter().any(|p| (p.value - 0.9).abs() < 1e-4))
+    );
+    assert!(controller.undo_last_record(&mut rack, &mut panel));
+    assert!(rack.device().clip_envelopes(0).is_empty());
+}

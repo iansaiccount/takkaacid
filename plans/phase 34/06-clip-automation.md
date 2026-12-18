@@ -248,13 +248,44 @@
 
 ## Progress
 
-- [ ] Task 1: envelope types, sanitise and precedence — pending.
-- [ ] Task 2: storage and compile — pending.
-- [ ] Task 3: playback in both sources — pending.
-- [ ] Task 4: recording and undo — pending.
-- [ ] Task 5: persistence v36 and bank documents — pending.
-- [ ] Task 6: envelope view and face — pending.
-- [ ] Task 7: guide and gates — pending.
+- [x] Task 1: `ClipEnvelope`/`ClipContext`/`ClipEnvelopeSnapshot`, `AutomationTarget::with_device`,
+  `sanitize_envelopes`, exhaustive routing helpers and clip-aware resolver signatures (`Option<&CompiledSong>`
+  + `ClipContext`, song lane > clip envelope > base, no allocation in the audio path). Tests in
+  `tests/clip_automation.rs` cover wrapping/evaluation, remap, precedence and empty envelopes.
+- [x] Task 2: `Device.clip_automation` + accessors/`load_bank_with_envelopes`, `OwnedClip.envelopes`,
+  `CompiledPlacement.envelopes` resolved at compile, `SharedState.clip_envelopes` published by
+  `SongSync::sync` for every device's current slot, owned-envelope sanitise. Existing tests updated
+  for the new fields; bank remap uses the tested `persist::clip_envelopes_for_device` helper.
+- [x] Task 3: renderer resolves `device_overrides` from the compiled placement's envelopes in song
+  source and from `SharedState.clip_envelopes` at the pattern's grid tick in pattern source; mixer
+  resolves `ResolvedStrip`/`ResolvedRack` from the placement/pattern clip context and song lanes.
+  Audio tests cover pattern-source cutoff envelope, slot-switch fallback, song lane precedence, and
+  mixer volume envelope with unchanged manual atomic; `no_alloc` gained pattern- and song-source
+  clip-envelope render cases.
+- [x] Task 4: `Recorder::sample_clip` samples armed `CLIP` passes in either source (bar-folded,
+  snapped to the pattern grid cell or any tick), touch/latch/switch rules, selected bank slot map;
+  `Controller` takes `RecordSnapshot.clip_envelopes`, restores it in `undo_last_record` and Replace
+  resets, writes both targets in one pass and publishes `SharedState.clip_envelopes`. `SongEdit`
+  snapshots and restores device envelope maps and has `apply_clip_envelope` with undo for linked
+  slot maps and owned clips. Tests: clip target record/touch/zero-pass, latch, loop Replace/undo,
+  both-target single undo, and live linked/owned edit/undo.
+- [x] Task 5: `SavedClipEnvelopes` on `SavedDevice` and `BankDocument`, `SAVE_VERSION = 36`,
+  migration note, state sanitise (drops out-of-range/mismatched/duplicate slots, wraps and cleans
+  points), song/rack round-trip including `OwnedClip.envelopes`, bank document round-trip and
+  device-2-to-1 remap, v35 document opening with no clip automation. `BankDocument::of` callers updated;
+  main saves/loads the selected device's map and remaps on bank load.
+- [x] Task 6: `ENV` header key, `CLIP ENVELOPE` overlay reusing the automation list/strip geometry,
+  device-only target picker (excludes existing), row `X` delete, curve/delete-point keys, click add,
+  drag move, snap to the clip pattern's cell grid, switch 0/1 rounding; `Request` clip-envelope
+  variants routed through `SongEdit`; dispatch `DELETE` removes a selected envelope point; ENV tip
+  added. Ruling: `ClipEnvelope` deliberately has no `enabled` flag (per design), so the request
+  catalogue's `ToggleClipLane` is a documented no-op and the face shows delete rather than ON/OFF.
+  Tests: `tests/clip_automation_live.rs` geometry/tips, linked+owned picker/point/curve/drag/delete/
+  undo, snap-off tick, plus audio/persist/record tests above.
+- [x] Task 7: guide page 30 "Clip envelopes", page 11 bank remap, page 12 song persistence,
+  page 20 key note and `docs/guide/check.sh` pins (`ENV`, `CLIP ENVELOPE`, `clip envelope`, `remaps`,
+  `owned-clip`). Screenshot deferred to the phase docs pass; no page references a missing image.
+  Full gates run after this plan's commit.
 
 - Branch review (fresh subagent): the partial 34.06 commit (`175e880`, clip envelope storage and
   dead stubs) wrote `OwnedClip.envelopes` into the save file without the v36 bump and added an

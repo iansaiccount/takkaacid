@@ -657,15 +657,45 @@ impl AudioRenderer {
     pub fn render_mono(&mut self, out: &mut [f32]) {
         let source = self.song.source();
         let mut params = self.state.snapshot();
-        if source == PlaybackSource::Song
-            && params.transport == crate::device::Transport::Playing
+        if params.transport == crate::device::Transport::Playing
             && let Some(number) = self.device_number
         {
-            let tick = u64::from(self.song_bar) * u64::from(TICKS_PER_BAR)
-                + u64::from(tick_of_step(self.machine.position(), self.pattern.grid));
-            let compiled = self.song.compiled_guard();
-            let overrides = crate::automation::device_overrides(&compiled, number, tick as u32);
-            params.apply_overrides(&overrides);
+            match source {
+                PlaybackSource::Song => {
+                    let tick = u64::from(self.song_bar) * u64::from(TICKS_PER_BAR)
+                        + u64::from(tick_of_step(self.machine.position(), self.pattern.grid));
+                    let compiled = self.song.compiled_guard();
+                    let envelopes = compiled
+                        .placement_at(number, self.song_bar)
+                        .map(|placement| placement.envelopes.as_slice())
+                        .unwrap_or(&[]);
+                    let clip = crate::automation::ClipContext {
+                        envelopes,
+                        tick: (tick % u64::from(TICKS_PER_BAR)) as u32,
+                    };
+                    let song_ref: &crate::arrangement::CompiledSong = &compiled;
+                    let overrides = crate::automation::device_overrides(
+                        Some(song_ref),
+                        &clip,
+                        number,
+                        tick as u32,
+                    );
+                    params.apply_overrides(&overrides);
+                }
+                PlaybackSource::Pattern => {
+                    let envelopes = self.state.clip_envelopes.load();
+                    if !envelopes.is_empty() {
+                        let clip_tick = tick_of_step(self.machine.position(), self.pattern.grid);
+                        let clip = crate::automation::ClipContext {
+                            envelopes: &envelopes[..],
+                            tick: clip_tick,
+                        };
+                        let overrides =
+                            crate::automation::device_overrides(None, &clip, number, clip_tick);
+                        params.apply_overrides(&overrides);
+                    }
+                }
+            }
         }
         self.push(&params);
         if source == PlaybackSource::Song {

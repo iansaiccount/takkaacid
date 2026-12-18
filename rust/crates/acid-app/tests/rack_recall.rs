@@ -99,6 +99,7 @@ fn a_saved_device(
         },
         muted: false,
         fm: Default::default(),
+        clip_automation: Vec::new(),
     }
 }
 

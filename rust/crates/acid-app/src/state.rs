@@ -615,6 +615,8 @@ pub struct SharedState {
     /// The note events waiting for a recorder: on/off with the tick they arrived at.
     pub record_events: crate::notes::RecordQueue,
     pub pattern: ArcSwap<Pattern>,
+    /// Clip envelopes for the selected bank slot: what pattern-source playback reads.
+    pub clip_envelopes: ArcSwap<Vec<crate::automation::ClipEnvelope>>,
     /// The kit this device plays. A whole kit is swapped at once, so the audio thread reads one kit or the next and never a
     /// voice table with half of a load applied to it.
     pub kit: ArcSwap<Kit>,
@@ -743,6 +745,7 @@ impl SharedState {
             // back from the top, so a repeat is audible the moment the send is opened. The keepers of these numbers are
             // `persist::Mix::default`, which `the_files_defaults_are_the_launch_position` holds to this list.
             pattern: ArcSwap::from_pointee(Pattern::empty()),
+            clip_envelopes: ArcSwap::from_pointee(Vec::new()),
             kit: ArcSwap::from(kit),
             // A sampler's patch, empty until the frame that knows the rate compiles one: a state cannot decode a WAV, so a
             // device added from the picker arrives silent and `sampler_patches::fill_if_silent` is the half that fills it.
@@ -891,6 +894,15 @@ impl SharedState {
     /// Publish a whole pattern. The audio thread sees either the old or the new one, never a half-built one.
     pub fn set_pattern(&self, pattern: Arc<Pattern>) {
         self.pattern.store(pattern);
+    }
+
+    /// Publish the selected slot's clip envelopes for pattern-source playback.
+    pub fn set_clip_envelopes(&self, envelopes: Vec<crate::automation::ClipEnvelope>) {
+        self.clip_envelopes.store(Arc::new(envelopes));
+    }
+
+    pub fn clip_envelopes(&self) -> Arc<Vec<crate::automation::ClipEnvelope>> {
+        self.clip_envelopes.load_full()
     }
     pub fn pattern(&self) -> Arc<Pattern> {
         self.pattern.load_full()
