@@ -646,6 +646,8 @@ pub struct SharedState {
     /// A voice the panel asked to hear with the transport stopped, as `Drum::index()`; `-1` when nothing is waiting. A request
     /// the renderer drains, not a voice that is sounding.
     pub audition: AtomicI32,
+    /// The rack's song runtime: the compiled arrangement snapshot, playback source and song playhead.
+    pub song: Arc<crate::song::SongRuntime>,
     pub status: Mutex<AudioStatus>,
 }
 
@@ -675,6 +677,15 @@ impl SharedState {
 
     /// A state for a device of `kind` sharing the rack's tempo cell — how a device joins a rack.
     pub fn with_tempo_for(kind: DeviceKind, tempo: Arc<AtomicF32>) -> Arc<Self> {
+        Self::with_tempo_song_for(kind, tempo, crate::song::SongRuntime::new())
+    }
+
+    /// A state for a device of `kind` sharing the rack's tempo cell and its song runtime.
+    pub fn with_tempo_song_for(
+        kind: DeviceKind,
+        tempo: Arc<AtomicF32>,
+        song: Arc<crate::song::SongRuntime>,
+    ) -> Arc<Self> {
         // The kit this device holds and the mask it starts muted by are the same kit, packed here once so that a test and the
         // app cannot disagree about which kit a fresh device has.
         let kit = Arc::new(default_kit());
@@ -745,6 +756,7 @@ impl SharedState {
             pattern_selected: AtomicI32::new(-1),
             pattern_request: AtomicI32::new(-1),
             waiting: NoteQueue::new(),
+            song,
             status: Mutex::new(AudioStatus::Starting),
         })
     }

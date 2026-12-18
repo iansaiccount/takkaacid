@@ -4104,6 +4104,7 @@ pub(crate) mod rule_tests {
             global: Arc::new(GlobalMix::default()),
             numbers: (1..=count).collect(),
             performance: Arc::new(PerformanceState::new()),
+            song: crate::song::SongRuntime::new(),
         }
     }
 }

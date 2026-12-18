@@ -1844,9 +1844,18 @@ pub fn saved_to_shared(state: &SavedState) -> Arc<SharedState> {
 
 /// One device's machine, built from its saved half.
 pub fn saved_device_to_shared(saved: &SavedDevice, tempo: Arc<AtomicF32>) -> Arc<SharedState> {
+    saved_device_to_shared_with_song(saved, tempo, crate::song::SongRuntime::new())
+}
+
+/// As `saved_device_to_shared`, on the rack's shared song runtime.
+pub fn saved_device_to_shared_with_song(
+    saved: &SavedDevice,
+    tempo: Arc<AtomicF32>,
+    song: Arc<crate::song::SongRuntime>,
+) -> Arc<SharedState> {
     let kind = DeviceKind::from_name(&saved.kind).unwrap_or(DeviceKind::Acid);
     // The tempo cell is the rack's, so a machine loaded from a file follows the same clock every other one does.
-    let shared = SharedState::with_tempo_for(kind, tempo);
+    let shared = SharedState::with_tempo_song_for(kind, tempo, song);
     apply_device(saved, &shared);
     publish_pattern(&saved.bank, &shared);
     shared

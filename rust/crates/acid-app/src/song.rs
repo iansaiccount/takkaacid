@@ -65,6 +65,16 @@ pub struct SongRuntime {
     finished: AtomicBool,
 }
 
+impl std::fmt::Debug for SongRuntime {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SongRuntime")
+            .field("source", &self.source())
+            .field("playhead_tick", &self.playhead_tick())
+            .field("finished", &self.finished())
+            .finish()
+    }
+}
+
 impl SongRuntime {
     pub fn new() -> Arc<Self> {
         Arc::new(Self {

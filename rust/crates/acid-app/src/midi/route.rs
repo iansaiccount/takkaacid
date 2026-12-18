@@ -223,6 +223,7 @@ mod tests {
             global: Arc::new(crate::device::GlobalMix::default()),
             numbers,
             performance: Arc::new(crate::midi::performance::PerformanceState::new()),
+            song: crate::song::SongRuntime::new(),
         }
     }
 

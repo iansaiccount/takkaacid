@@ -790,4 +790,44 @@ fn the_performance_midi_path_never_allocates() {
     let captured = rack.performance().heard_capture().expect("captured");
     assert_eq!(captured.source.as_deref(), Some("controller"));
     rack.performance().cancel_learn();
+    // Song playback: compiled-arrangement bar scheduling, bar swaps and a loop wrap allocate nothing
+    // in the render path.
+    let song_rack = Rack::from_saved(&persist::SavedState::default());
+    let mut arrangement = acid_app::arrangement::Arrangement::default();
+    assert!(arrangement.place_bank(
+        1,
+        0,
+        acid_core::pattern::PatternId {
+            bank: 0,
+            number: 0,
+        }
+    ));
+    arrangement.loop_in = 0;
+    arrangement.loop_out = 1;
+    arrangement.loop_on = true;
+    {
+        // The rack is immutable above; publish the compiled song from a mutable clone-like build.
+        let mut song_rack = song_rack;
+        *song_rack.arrangement_mut() = arrangement;
+        song_rack
+            .song_runtime()
+            .set_source(acid_app::song::PlaybackSource::Song);
+        let mut sync = acid_app::song::SongSync::new();
+        sync.mark_dirty();
+        sync.sync(&song_rack);
+        song_rack.set_transport(acid_app::device::Transport::Playing);
+        let mut song_mix = vec![0.0f32; 2_048];
+        let mut song_mix_r = vec![0.0f32; 2_048];
+        let mut song_mixer = Mixer::new(48_000.0, 2_048, song_rack.bus(), false);
+        song_mixer.render(&mut song_mix, &mut song_mix_r); // warm-up builds slots and starts the song
+        reset();
+        for _ in 0..120 {
+            song_mixer.render(&mut song_mix, &mut song_mix_r);
+        }
+        let song_allocated = count();
+        assert_eq!(
+            song_allocated, 0,
+            "song playback allocated {song_allocated} times in the render path"
+        );
+    }
 }

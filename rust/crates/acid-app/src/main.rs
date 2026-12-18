@@ -132,6 +132,7 @@ fn main() -> eframe::Result {
                 patch_draft: None,
                 clipboard: arboard::Clipboard::new().ok(),
                 clipboard_checked: None,
+                song_sync: acid_app::song::SongSync::new(),
             }))
         }),
     )
@@ -422,6 +423,8 @@ struct TakkaApp {
     clipboard: Option<arboard::Clipboard>,
     /// When the OS clipboard was last polled, so reading it stays off every 60 fps mixer frame.
     clipboard_checked: Option<std::time::Instant>,
+    /// Keeps the compiled song snapshot in step with the rack and the live patterns.
+    song_sync: acid_app::song::SongSync,
 }
 
 /// How often the OS clipboard is polled for the PASTE key's enabled state while other windows own it.
@@ -477,6 +480,7 @@ impl eframe::App for TakkaApp {
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.poll_rig();
         self.drain_transport();
+        self.drain_song();
         self.drain_performance();
         self.drain_drum_edits();
         self.drain_octaves();
@@ -523,6 +527,21 @@ impl eframe::App for TakkaApp {
 /// The frame's drains, one method per question: `logic` is the order they run in, and these are the answers.
 impl TakkaApp {
     /// Ask the audio rig what it has to say, before anything reads it: the status fan-out below is the rig's answer, not the state's.
+    /// Bring the compiled song snapshot up to date and handle the end of an unlooped song.
+    fn drain_song(&mut self) {
+        let runtime = self.rack.song_runtime_arc();
+        if runtime.finished() && self.rack.transport().is_playing() {
+            self.rack
+                .set_transport(acid_app::device::Transport::Stopped);
+            let tick = u64::from(runtime.compiled_snapshot().start_bar())
+                * u64::from(acid_app::arrangement::TICKS_PER_BAR);
+            runtime.request_seek(tick);
+            runtime.publish_playhead(tick);
+            runtime.set_finished(false);
+        }
+        self.song_sync.sync(&self.rack);
+    }
+
     fn poll_rig(&mut self) {
         self.rig.poll();
     }
@@ -547,6 +566,14 @@ impl TakkaApp {
                 panel_ui::transport::Request::Stop => {
                     self.rack
                         .set_transport(acid_app::device::Transport::Stopped);
+                    let runtime = self.rack.song_runtime_arc();
+                    if runtime.source() == acid_app::song::PlaybackSource::Song {
+                        let tick = u64::from(runtime.compiled_snapshot().start_bar())
+                            * u64::from(acid_app::arrangement::TICKS_PER_BAR);
+                        runtime.request_seek(tick);
+                        runtime.publish_playhead(tick);
+                        runtime.set_finished(false);
+                    }
                 }
                 panel_ui::transport::Request::Panic => {
                     self.rack.panic();
@@ -2840,6 +2867,7 @@ mod tests {
                     global: Arc::new(acid_app::device::GlobalMix::default()),
                     numbers: Vec::new(),
                     performance: Arc::new(acid_app::midi::performance::PerformanceState::new()),
+                    song: acid_app::song::SongRuntime::new(),
                 },
             )),
         )

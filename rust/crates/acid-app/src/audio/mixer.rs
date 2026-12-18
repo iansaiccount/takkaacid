@@ -928,6 +928,12 @@ impl Mixer {
             self.apply_panic();
         }
         self.reconcile(&published);
+        if let Some(tick) = published.song.take_seek() {
+            for slot in &mut self.slots {
+                slot.renderer.song_seek(tick);
+            }
+            published.song.publish_playhead(tick);
+        }
 
         // The meters are the block's peak, not its last chunk's, so they are accumulated here and published once at the end.
         self.peaks.fill(0.0);
@@ -1121,6 +1127,14 @@ impl Mixer {
             slot.state.peak.set(*peak);
         }
         published.global.master_peak.set(master_peak);
+        if let Some(first) = self.slots.first() {
+            if let Some(tick) = first.renderer.song_tick() {
+                published.song.publish_playhead(tick);
+            }
+            if first.renderer.song_finished() {
+                published.song.set_finished(true);
+            }
+        }
     }
 
     /// Apply a panic generation: cut every slot's machine, every effect engine and the master limiter to silence now.
@@ -1289,6 +1303,9 @@ impl Mixer {
     fn sync_engines(&mut self, published: &BusState) {
         let rate = self.sample_rate;
         for (index, slot) in self.slots.iter_mut().enumerate() {
+            if let Some(&number) = published.numbers.get(index) {
+                slot.renderer.set_device_number(number);
+            }
             let state = &published.slots[index];
             for (which, effect) in slot.effects.iter_mut().enumerate() {
                 let kind = state.slots[which].kind();

@@ -22,10 +22,12 @@ use std::sync::atomic::Ordering;
 use acid_core::drums::{Drums, Kit};
 use acid_core::engine::Engine;
 use acid_core::lfo::Setting;
-use acid_core::pattern::Pattern;
+use acid_core::pattern::{Grid, Pattern};
 use acid_core::sampler::{Patch, PolySampler, Sampler, Tone};
 
 use crate::device::DeviceKind;
+use crate::arrangement::{TICKS_PER_BAR, cell_of_tick, tick_of_step};
+use crate::song::{PlaybackSource, SongRuntime};
 use crate::state::{NOTE_SLOTS, Parameters, SharedState};
 
 #[derive(Copy, Clone)]
@@ -169,6 +171,15 @@ impl Machine {
             Machine::Sampler { sampler, .. } => sampler.set_pattern(pattern),
             Machine::PolySampler { sampler, .. } => sampler.set_pattern(pattern),
             Machine::Fm { fm, .. } => fm.set_pattern(pattern),
+        }
+    }
+    fn set_pattern_at_bar(&mut self, pattern: Arc<Pattern>) {
+        match self {
+            Machine::Acid(engine) => engine.set_pattern_at_bar(pattern),
+            Machine::Drums { drums, .. } => drums.set_pattern_at_bar(pattern),
+            Machine::Sampler { sampler, .. } => sampler.set_pattern_at_bar(pattern),
+            Machine::PolySampler { sampler, .. } => sampler.set_pattern_at_bar(pattern),
+            Machine::Fm { fm, .. } => fm.set_pattern_at_bar(pattern),
         }
     }
 
@@ -403,6 +414,16 @@ pub struct AudioRenderer {
     fx_prev: [LiveNote; NOTE_SLOTS],
     fx_prev_len: usize,
     fx_live_stale: bool,
+    /// Song playback state: the shared runtime, this device's number, the current bar and the pending
+    /// seek/start/next-bar values.
+    song: Arc<SongRuntime>,
+    device_number: Option<usize>,
+    empty_pattern: Arc<Pattern>,
+    song_bar: u32,
+    song_pending_seek: Option<u64>,
+    song_pending_start: Option<u64>,
+    song_next: Option<(Option<u32>, Arc<Pattern>)>,
+    song_finished: bool,
 }
 
 impl AudioRenderer {
@@ -413,6 +434,8 @@ impl AudioRenderer {
         max_block: usize,
     ) -> Self {
         let pattern = state.pattern();
+        let song = Arc::clone(&state.song);
+        let empty_pattern = Arc::new(Pattern::empty_in(Grid::Sixteenth));
         let machine = Machine::of(sample_rate, &state, Arc::clone(&pattern));
         Self {
             machine,
@@ -437,6 +460,14 @@ impl AudioRenderer {
             fx_prev: [EMPTY_LIVE_NOTE; NOTE_SLOTS],
             fx_prev_len: 0,
             fx_live_stale: false,
+            song,
+            device_number: None,
+            empty_pattern,
+            song_bar: 0,
+            song_pending_seek: None,
+            song_pending_start: None,
+            song_next: None,
+            song_finished: false,
         }
     }
 
@@ -464,6 +495,129 @@ impl AudioRenderer {
     /// put back rather than dropped, and the mixer re-marks that slot `waiting` when it sees this.
     pub fn has_pending_start(&self) -> bool {
         self.pending_start.is_some()
+    }
+
+    /// The device's stable number, used to find its track in the compiled song.
+    pub fn set_device_number(&mut self, number: usize) {
+        self.device_number = Some(number);
+    }
+
+    /// Ask this renderer to move the song playhead to `tick` at its next block.
+    pub fn song_seek(&mut self, tick: u64) {
+        self.song_pending_seek = Some(tick);
+    }
+
+    /// The song tick this device last rendered to, while it is playing the song.
+    pub fn song_tick(&self) -> Option<u64> {
+        if self.song.source() != PlaybackSource::Song
+            || self.transport != crate::device::Transport::Playing
+        {
+            return None;
+        }
+        Some(
+            u64::from(self.song_bar) * u64::from(TICKS_PER_BAR)
+                + u64::from(tick_of_step(self.machine.position(), self.pattern.grid)),
+        )
+    }
+
+    /// Whether an unlooped song reached its end.
+    pub fn song_finished(&self) -> bool {
+        self.song_finished && self.song.source() == PlaybackSource::Song
+    }
+
+    fn song_pattern_for(
+        &self,
+        compiled: &crate::arrangement::CompiledSong,
+        bar: u32,
+    ) -> Arc<Pattern> {
+        if let Some(number) = self.device_number
+            && let Some(placement) = compiled.placement_at(number, bar)
+        {
+            return Arc::clone(&placement.pattern);
+        }
+        Arc::clone(&self.empty_pattern)
+    }
+
+    fn apply_song_seek(&mut self, tick: u64, transport: crate::device::Transport) {
+        let bar = (tick / u64::from(TICKS_PER_BAR)) as u32;
+        let in_bar = (tick % u64::from(TICKS_PER_BAR)) as u32;
+        self.song_finished = false;
+        if transport == crate::device::Transport::Playing
+            && self.transport == crate::device::Transport::Playing
+        {
+            let pattern = {
+                let compiled = self.song.compiled_guard();
+                self.song_pattern_for(&compiled, bar)
+            };
+            let step = cell_of_tick(in_bar, pattern.grid);
+            self.song_bar = bar;
+            self.pattern = Arc::clone(&pattern);
+            self.machine.set_pattern(pattern);
+            self.machine.start_later(step, 0);
+            self.song_next = None;
+        } else {
+            self.song_bar = bar;
+            self.song_pending_start = Some(tick);
+        }
+    }
+
+    fn settle_transport_song(&mut self, transport: crate::device::Transport) {
+        if transport == self.transport {
+            return;
+        }
+        match transport {
+            crate::device::Transport::Playing => match self.transport {
+                crate::device::Transport::Paused => {
+                    if let Some(tick) = self.song_pending_start.take() {
+                        let bar = (tick / u64::from(TICKS_PER_BAR)) as u32;
+                        let in_bar = (tick % u64::from(TICKS_PER_BAR)) as u32;
+                        let pattern = {
+                            let compiled = self.song.compiled_guard();
+                            self.song_pattern_for(&compiled, bar)
+                        };
+                        let step = cell_of_tick(in_bar, pattern.grid);
+                        self.song_bar = bar;
+                        self.pattern = Arc::clone(&pattern);
+                        self.machine.set_pattern(pattern);
+                        self.machine.start_later(step, 0);
+                    } else {
+                        self.machine.resume();
+                    }
+                    self.song_next = None;
+                }
+                crate::device::Transport::Stopped
+                | crate::device::Transport::Playing => {
+                    let tick = self
+                        .song_pending_start
+                        .take()
+                        .unwrap_or_else(|| self.song.playhead_tick());
+                    let bar = (tick / u64::from(TICKS_PER_BAR)) as u32;
+                    let in_bar = (tick % u64::from(TICKS_PER_BAR)) as u32;
+                    let pattern = {
+                        let compiled = self.song.compiled_guard();
+                        self.song_pattern_for(&compiled, bar)
+                    };
+                    let step = cell_of_tick(in_bar, pattern.grid);
+                    self.song_bar = bar;
+                    self.pattern = Arc::clone(&pattern);
+                    self.machine.set_pattern(pattern);
+                    self.machine.start_later(step, 0);
+                    self.song_finished = false;
+                    self.song_next = None;
+                }
+            },
+            crate::device::Transport::Paused => self.machine.pause(),
+            crate::device::Transport::Stopped => {
+                self.machine.stop();
+                self.song_next = None;
+            }
+        }
+        if self.fx_active {
+            self.fx_prev_len = 0;
+            self.fx_live_stale = true;
+            self.note_playing = None;
+        }
+        self.transport = transport;
     }
 
     /// Whether nothing would sound if this device rendered now — see [`Machine::is_quiet`].
@@ -495,9 +649,18 @@ impl AudioRenderer {
 
     /// Render one mono block: parameters first, then the pattern if it changed, then the machine.
     pub fn render_mono(&mut self, out: &mut [f32]) {
+        let source = self.song.source();
         let params = self.state.snapshot();
         self.push(&params);
-        self.settle_transport(params.transport);
+        if source == PlaybackSource::Song {
+            if let Some(tick) = self.song_pending_seek.take() {
+                self.apply_song_seek(tick, params.transport);
+            }
+            self.settle_transport_song(params.transport);
+            self.pending_start = None;
+        } else {
+            self.settle_transport(params.transport);
+        }
         self.service_midi_fx(&params);
         // The performers: a direction the sequencer applies at the bar line, and a transpose the voice hears at once.
         if params.reversed != self.reversed {
@@ -516,7 +679,9 @@ impl AudioRenderer {
 
         // A device that joined a running rack starts where it was told to. After the parameters, because those are what start
         // a machine whose transport has just begun.
-        if let Some((step, silence)) = self.pending_start.take() {
+        if source == PlaybackSource::Pattern
+            && let Some((step, silence)) = self.pending_start.take()
+        {
             if params.transport == crate::device::Transport::Stopped {
                 // A release that arrives as the rack stops is not dropped: it goes back, so the mixer can keep the slot
                 // waiting and it joins on the next bar line. Dropped, the device would play from step 0 under a rack that
@@ -535,10 +700,26 @@ impl AudioRenderer {
 
         self.service_note();
 
-        let latest = self.state.pattern();
-        if !Arc::ptr_eq(&latest, &self.pattern) {
-            self.pattern = latest;
-            self.machine.set_pattern(Arc::clone(&self.pattern));
+        let position_before = self.machine.position();
+        if source == PlaybackSource::Pattern {
+            let latest = self.state.pattern();
+            if !Arc::ptr_eq(&latest, &self.pattern) {
+                self.pattern = latest;
+                self.machine.set_pattern(Arc::clone(&self.pattern));
+            }
+        } else if params.transport == crate::device::Transport::Playing {
+            let next_and_pattern = {
+                let compiled = self.song.compiled_guard();
+                let next = compiled.advance_bar(self.song_bar);
+                let pattern = match next {
+                    Some(bar) => self.song_pattern_for(&compiled, bar),
+                    None => Arc::clone(&self.empty_pattern),
+                };
+                (next, pattern)
+            };
+            self.machine
+                .set_pattern_at_bar(Arc::clone(&next_and_pattern.1));
+            self.song_next = Some(next_and_pattern);
         }
 
         let mut offset = 0;
@@ -553,6 +734,19 @@ impl AudioRenderer {
                 Machine::Fm { fm, .. } => fm.render(chunk),
             }
             offset += take;
+        }
+        if source == PlaybackSource::Song
+            && params.transport == crate::device::Transport::Playing
+            && self.machine.bar_line().is_some()
+            && position_before != 0
+            && self.machine.position() == 0
+            && let Some((next, pattern)) = self.song_next.take()
+        {
+            self.pattern = pattern;
+            match next {
+                Some(bar) => self.song_bar = bar,
+                None => self.song_finished = true,
+            }
         }
         // Publish the step so the panel's LEDs can chase the audio rather than the wall clock.
         self.state

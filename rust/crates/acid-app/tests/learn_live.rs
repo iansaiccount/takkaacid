@@ -57,6 +57,7 @@ fn bus_for(
         global: Arc::new(GlobalMix::default()),
         numbers: vec![1],
         performance: Arc::clone(performance),
+        song: acid_app::song::SongRuntime::new(),
     }
 }
 

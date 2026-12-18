@@ -36,6 +36,7 @@ fn a_fader_that_has_not_reached_the_knob_leaves_the_face_alone() {
         global: Arc::new(GlobalMix::default()),
         numbers: vec![1],
         performance: Arc::clone(&panel.performance),
+        song: acid_app::song::SongRuntime::new(),
     };
     let performance = Arc::clone(&panel.performance);
     let send = |cc: u8, value: u8| {

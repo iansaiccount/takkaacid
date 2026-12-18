@@ -398,6 +398,7 @@ fn a_tempo_a_controller_moves_marks_the_session_unsaved() {
         global: std::sync::Arc::new(acid_app::device::GlobalMix::default()),
         numbers: vec![1],
         performance: std::sync::Arc::clone(&performance),
+        song: acid_app::song::SongRuntime::new(),
     };
     for value in [0u8, 127, 0, 127] {
         let _ = acid_app::midi::performance::apply(

@@ -465,6 +465,8 @@ pub struct BusState {
     pub numbers: Vec<usize>,
     /// The rack's one performance map, focus and learn capture. Shared by the MIDI handlers and the panel.
     pub performance: Arc<PerformanceState>,
+    /// The rack's song runtime: shared with the mixer for seek, playhead and finished, and with automation.
+    pub song: Arc<SongRuntime>,
 }
 
 /// The rack refused to take another device.
@@ -646,7 +648,8 @@ impl Rack {
     /// `SavedDevice::from_mirror` builds.
     pub fn from_saved(saved: &crate::persist::SavedState) -> Self {
         let tempo_bpm = Arc::new(AtomicF32::new(clamp_bpm(saved.bpm)));
-        let devices = Self::devices_for(saved, &tempo_bpm);
+        let song_runtime = SongRuntime::new();
+        let devices = Self::devices_for(saved, &tempo_bpm, &song_runtime);
         let next_number = devices
             .iter()
             .map(|device| device.number)
@@ -677,11 +680,12 @@ impl Rack {
                 global: Arc::clone(&global),
                 numbers: Vec::new(),
                 performance: Arc::clone(&performance),
+                song: Arc::clone(&song_runtime),
             })),
             global,
             performance,
             arrangement,
-            song_runtime: SongRuntime::new(),
+            song_runtime,
         };
         rack.sync_transport();
         rack.publish();
@@ -695,7 +699,7 @@ impl Rack {
     /// The document's own `bpm` is **not** read. This is the seam a document with no clock goes through — a rack file — and a
     /// song's load adds its tempo on top, in [`Self::replace_from_saved`].
     pub fn replace_devices_from(&mut self, saved: &crate::persist::SavedState) {
-        self.devices = Self::devices_for(saved, &self.tempo_bpm);
+        self.devices = Self::devices_for(saved, &self.tempo_bpm, &self.song_runtime);
         let numbers: Vec<usize> = self.devices.iter().map(|device| device.number).collect();
         self.arrangement.sanitize(&numbers);
         // The rack's mix travels with the machines: a load that forgot the master would leave the console's one big fader
@@ -729,7 +733,11 @@ impl Rack {
 
     /// Every machine a document describes, each holding `tempo` — the rack's one cell, so a tempo written by the panel or the
     /// MIDI thread is heard by every engine without a fan-out.
-    fn devices_for(saved: &crate::persist::SavedState, tempo: &Arc<AtomicF32>) -> Vec<Device> {
+    fn devices_for(
+        saved: &crate::persist::SavedState,
+        tempo: &Arc<AtomicF32>,
+        song: &Arc<SongRuntime>,
+    ) -> Vec<Device> {
         let mirror;
         let described: &[crate::persist::SavedDevice] = if saved.devices.is_empty() {
             mirror = crate::persist::SavedDevice::from_mirror(saved);
@@ -739,7 +747,7 @@ impl Rack {
         };
         described
             .iter()
-            .map(|one| Self::device_from_saved(one, tempo))
+            .map(|one| Self::device_from_saved(one, tempo, song))
             .collect()
     }
 
@@ -747,10 +755,18 @@ impl Rack {
     ///
     /// The one place a document becomes a device: a session load, a recall and a duplicate all arrive here, so a field the
     /// file keeps cannot be remembered by one caller and forgotten by another.
-    fn device_from_saved(saved: &crate::persist::SavedDevice, tempo: &Arc<AtomicF32>) -> Device {
+    fn device_from_saved(
+        saved: &crate::persist::SavedDevice,
+        tempo: &Arc<AtomicF32>,
+        song: &Arc<SongRuntime>,
+    ) -> Device {
         let mut device = Device::adopted(
             saved.number,
-            crate::persist::saved_device_to_shared(saved, Arc::clone(tempo)),
+            crate::persist::saved_device_to_shared_with_song(
+                saved,
+                Arc::clone(tempo),
+                Arc::clone(song),
+            ),
             saved.bank.clone(),
         );
         device.name = saved.name.clone();
@@ -904,6 +920,7 @@ impl Rack {
             global: Arc::clone(&self.global),
             numbers,
             performance: Arc::clone(&self.performance),
+            song: Arc::clone(&self.song_runtime),
         }));
     }
 
@@ -998,7 +1015,11 @@ impl Rack {
         // Built on the rack's own tempo cell, so the new device's engine follows the tempo without being told it.
         self.devices.push(Device::on(
             number,
-            SharedState::with_tempo_for(kind, Arc::clone(&self.tempo_bpm)),
+            SharedState::with_tempo_song_for(
+                kind,
+                Arc::clone(&self.tempo_bpm),
+                Arc::clone(&self.song_runtime),
+            ),
         ));
         // A device that arrives while the rack is playing joins the transport rather than sitting silent.
         self.sync_transport();
@@ -1029,7 +1050,7 @@ impl Rack {
         });
         saved.number = self.next_number;
         self.next_number += 1;
-        let copy = Self::device_from_saved(&saved, &self.tempo_bpm);
+        let copy = Self::device_from_saved(&saved, &self.tempo_bpm, &self.song_runtime);
         // The kit's samples are not in the file's mapping — they need a sample rate, so the file keeps only the name — but the
         // source's decoded table is right here. `adopt_kit` is the load path's seam, and it seeds the copy's mute mask from the
         // kit's own flags; the clone is one machine's table, not a share, so editing either device's kit swaps its own.

@@ -27,6 +27,7 @@ fn bus_for(slots: Vec<Arc<SharedState>>, performance: &Arc<PerformanceState>) ->
         global: Arc::new(GlobalMix::default()),
         numbers: (1..=count).collect(),
         performance: Arc::clone(performance),
+        song: acid_app::song::SongRuntime::new(),
     }
 }
 
