@@ -14,10 +14,19 @@ use crate::ui::PanelState;
 
 pub const RECORD_UNDO_LIMIT: usize = 32;
 
-#[derive(Copy, Clone, PartialEq, Eq, Debug, Default)]
+#[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub struct RecordTargets {
     pub clip: bool,
     pub song: bool,
+}
+
+impl Default for RecordTargets {
+    fn default() -> Self {
+        Self {
+            clip: false,
+            song: true,
+        }
+    }
 }
 
 impl RecordTargets {
@@ -638,19 +647,44 @@ impl Controller {
         true
     }
 
+    /// Build and publish the compile-time fill for an armed or running song pass: every unmuted
+    /// device's live pattern fills the timeline gaps from the current song bar to the compile
+    /// horizon. Returns whether the fill changed (and the compiled song was republished).
+    pub fn set_song_fill(&mut self, rack: &mut Rack, _panel: &PanelState) -> bool {
+        let start_bar = (rack.song_runtime().playhead_tick() / u64::from(TICKS_PER_BAR)) as u32;
+        let patterns = rack
+            .devices()
+            .iter()
+            .filter(|device| !device.state.is_muted())
+            .map(|device| (device.number, device.state.pattern()))
+            .collect();
+        let fill = crate::arrangement::RecordFill {
+            start_bar,
+            patterns,
+        };
+        if rack.record_fill() == Some(&fill) {
+            return false;
+        }
+        rack.set_record_fill(Some(fill));
+        rack.compile_song();
+        true
+    }
+
+    fn clear_song_fill(rack: &mut Rack, panel: &mut PanelState) {
+        if rack.record_fill().is_some() {
+            rack.set_record_fill(None);
+            rack.compile_song();
+            panel.dirty = true;
+        }
+    }
+
     pub fn request_record(&mut self, rack: &mut Rack, panel: &mut PanelState) {
         match panel.record.phase {
             Phase::Idle => {
+                if !panel.record.targets.any() {
+                    panel.record.targets.song = true;
+                }
                 let targets = panel.record.targets;
-                if !targets.any() {
-                    self.notice(panel, "ARM CLIP OR SONG");
-                    return;
-                }
-                let source = rack.song_runtime().source();
-                if targets.song && matches!(source, crate::song::PlaybackSource::Pattern) {
-                    self.notice(panel, "SET SOURCE SONG");
-                    return;
-                }
                 let armed = self.armed_devices(rack, panel);
                 if armed.is_empty() && !targets.song {
                     self.notice(panel, "ARM A TRACK");
@@ -662,9 +696,13 @@ impl Controller {
                     rack.set_transport(crate::device::Transport::Playing);
                     self.was_playing = false;
                 }
+                if targets.song {
+                    self.set_song_fill(rack, panel);
+                }
             }
             Phase::Armed => {
                 panel.record.phase = Phase::Idle;
+                Self::clear_song_fill(rack, panel);
                 self.notice(panel, "RECORD CANCELLED");
             }
             Phase::Recording => {
@@ -672,6 +710,16 @@ impl Controller {
                 panel.record.phase = Phase::Idle;
             }
         }
+    }
+
+    /// Flip the playback source to Song at the pass-start bar and make the renderer pick the new
+    /// source up at that exact tick: a same-transport flip alone leaves its song clock stale.
+    fn take_over_to_song(rack: &Rack, song_bar: u32) {
+        let tick = u64::from(song_bar) * u64::from(TICKS_PER_BAR);
+        let runtime = rack.song_runtime();
+        runtime.set_source(crate::song::PlaybackSource::Song);
+        runtime.request_seek(tick);
+        runtime.publish_playhead(tick);
     }
 
     fn start_pass(&mut self, rack: &mut Rack, panel: &mut PanelState) {
@@ -898,6 +946,7 @@ impl Controller {
         self.wrote = false;
         self.clip_wrote = false;
         self.passes = 0;
+        Self::clear_song_fill(rack, panel);
         panel.record.phase = Phase::Idle;
         panel.record.undo_available = !self.undo.is_empty();
     }
@@ -983,8 +1032,16 @@ impl Controller {
         let song_tick = rack.song_runtime().playhead_tick();
         let song_bar = (song_tick / u64::from(TICKS_PER_BAR)) as u32;
 
+        if panel.record.targets.song
+            && matches!(panel.record.phase, Phase::Armed | Phase::Recording)
+        {
+            self.set_song_fill(rack, panel);
+        }
+
         match panel.record.phase {
-            Phase::Idle => {}
+            Phase::Idle => {
+                Self::clear_song_fill(rack, panel);
+            }
             Phase::Armed => {
                 for device in rack.devices() {
                     while device.state.record_events.pop().is_some() {}
@@ -992,6 +1049,7 @@ impl Controller {
                 if !playing {
                     if self.was_playing {
                         panel.record.phase = Phase::Idle;
+                        Self::clear_song_fill(rack, panel);
                     }
                 } else {
                     match source {
@@ -1000,6 +1058,9 @@ impl Controller {
                             let bar_wrap =
                                 self.was_playing && position == 0 && self.last_position > 0;
                             if fresh_start || bar_wrap {
+                                if panel.record.targets.song {
+                                    Self::take_over_to_song(rack, song_bar);
+                                }
                                 self.start_pass(rack, panel);
                             }
                         }

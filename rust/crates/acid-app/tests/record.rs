@@ -25,7 +25,10 @@ fn rack() -> Rack {
 fn armed_acid() -> (Rack, PanelState, Controller) {
     let rack = rack();
     let mut panel = PanelState::default();
-    panel.record.targets.clip = true;
+    panel.record.targets = RecordTargets {
+        clip: true,
+        song: false,
+    };
     panel.record.arms_mut(1).note = true;
     let controller = Controller::new();
     (rack, panel, controller)
@@ -406,30 +409,31 @@ fn record_undo_is_cleared_by_a_manual_edit() {
 #[test]
 fn request_refusals_say_why_and_toggle_cancel() {
     let (mut rack, mut panel, mut controller) = armed_acid();
-    panel.record.targets = RecordTargets::default();
-    controller.request_record(&mut rack, &mut panel);
-    assert_eq!(panel.record.phase, Phase::Idle);
-    assert!(panel.notice.as_ref().unwrap().0 == "ARM CLIP OR SONG");
-
-    panel.record.targets.clip = true;
-    panel.record.arms.clear();
-    controller.request_record(&mut rack, &mut panel);
-    assert_eq!(panel.record.phase, Phase::Idle);
-    assert!(panel.notice.as_ref().unwrap().0 == "ARM A TRACK");
-
-    panel.record.arms_mut(1).note = true;
     panel.record.targets = RecordTargets {
         clip: false,
-        song: true,
+        song: false,
     };
+    panel.record.arms.clear();
     controller.request_record(&mut rack, &mut panel);
-    assert_eq!(panel.record.phase, Phase::Idle);
-    assert!(panel.notice.as_ref().unwrap().0 == "SET SOURCE SONG");
+    assert_eq!(
+        panel.record.phase,
+        Phase::Armed,
+        "no target lit defaults to song capture"
+    );
+    assert!(panel.record.targets.song);
+    controller.request_record(&mut rack, &mut panel);
+    assert_eq!(panel.record.phase, Phase::Idle, "second RECORD cancels arm");
+    assert!(panel.notice.as_ref().unwrap().0 == "RECORD CANCELLED");
 
     panel.record.targets = RecordTargets {
         clip: true,
         song: false,
     };
+    controller.request_record(&mut rack, &mut panel);
+    assert_eq!(panel.record.phase, Phase::Idle);
+    assert!(panel.notice.as_ref().unwrap().0 == "ARM A TRACK");
+
+    panel.record.arms_mut(1).note = true;
     controller.request_record(&mut rack, &mut panel);
     assert_eq!(panel.record.phase, Phase::Armed);
     controller.request_record(&mut rack, &mut panel);
@@ -456,7 +460,10 @@ fn recording_a_drum_track_maps_gm_notes_and_writes_hits() {
     let index = rack.add(DeviceKind::Drums).expect("second device");
     let number = rack.devices()[index].number;
     let mut panel = PanelState::default();
-    panel.record.targets.clip = true;
+    panel.record.targets = RecordTargets {
+        clip: true,
+        song: false,
+    };
     panel.record.arms_mut(number).note = true;
     let mut controller = Controller::new();
 
@@ -488,7 +495,10 @@ fn non_selected_armed_device_is_written_without_clobbering_the_panel() {
     let number = rack.devices()[index].number;
     let mut panel = PanelState::default();
     panel.pattern = rack.state().pattern();
-    panel.record.targets.clip = true;
+    panel.record.targets = RecordTargets {
+        clip: true,
+        song: false,
+    };
     panel.record.arms_mut(number).note = true;
     let mut controller = Controller::new();
     start(&mut rack, &mut panel, &mut controller);

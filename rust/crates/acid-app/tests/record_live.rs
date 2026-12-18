@@ -75,6 +75,7 @@ fn clip_target_mode_undo_and_lane_arms_click_through_the_face() {
     let ctx = Context::default();
     let mut panel = PanelState::default();
     open(&rack, &mut panel);
+    assert!(panel.record.targets.song, "SONG starts lit");
     let a = area();
     let scale = scale();
 
@@ -98,7 +99,7 @@ fn clip_target_mode_undo_and_lane_arms_click_through_the_face() {
         song,
         Modifiers::default(),
     );
-    assert!(panel.record.targets.song);
+    assert!(!panel.record.targets.song);
     click_in(
         &ctx,
         screen(),
@@ -107,7 +108,7 @@ fn clip_target_mode_undo_and_lane_arms_click_through_the_face() {
         song,
         Modifiers::default(),
     );
-    assert!(!panel.record.targets.song);
+    assert!(panel.record.targets.song);
     let mode = timeline::mode_cell(a, scale).center();
     click_in(
         &ctx,

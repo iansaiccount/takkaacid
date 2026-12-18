@@ -7,7 +7,7 @@ use acid_app::arrangement::{Arrangement, ClipRef, Placement};
 use acid_app::device::Rack;
 use acid_app::midi::message::{MidiEvent, handle};
 use acid_app::persist::SavedState;
-use acid_app::record::{Controller, Phase, RecordMode};
+use acid_app::record::{Controller, Phase, RecordMode, RecordTargets};
 use acid_app::song::{PlaybackSource, SongSync, clear_song_data, reset_after_document_load};
 use acid_app::ui::PanelState;
 use acid_core::pattern::{Grid, Pattern, PatternId, Step};
@@ -329,14 +329,8 @@ fn loop_record_keeps_a_pass_per_loop_traversal_and_undo_walks_back_takes() {
 }
 
 #[test]
-fn song_record_requires_song_source_and_captures_the_current_pattern_without_arms() {
+fn song_record_captures_the_current_pattern_without_arms() {
     let (mut rack, mut panel, mut controller) = armed_song();
-    // Pattern source refuses song target.
-    rack.song_runtime().set_source(PlaybackSource::Pattern);
-    controller.request_record(&mut rack, &mut panel);
-    assert_eq!(panel.record.phase, Phase::Idle);
-    assert!(panel.notice.as_ref().unwrap().0 == "SET SOURCE SONG");
-    rack.song_runtime().set_source(PlaybackSource::Song);
     panel.record.arms.clear();
     tick(&rack, 0);
     controller.request_record(&mut rack, &mut panel);
@@ -820,4 +814,121 @@ fn song_record_over_a_linked_clip_copies_its_clip_envelopes() {
         .expect("owned clip");
     assert_eq!(owned.envelopes.len(), 1);
     assert_eq!(owned.envelopes[0].points[0].value, 0.4);
+}
+
+#[test]
+fn record_defaults_to_song_capture_when_no_target_is_lit() {
+    let defaults = RecordTargets::default();
+    assert!(!defaults.clip);
+    assert!(defaults.song, "SONG is the default capture target");
+
+    let (mut rack, mut panel, mut controller) = armed_song();
+    panel.record.arms.clear();
+    panel.record.targets = RecordTargets {
+        clip: false,
+        song: false,
+    };
+    controller.request_record(&mut rack, &mut panel);
+    assert_eq!(panel.record.phase, Phase::Armed);
+    assert!(panel.record.targets.song, "RECORD re-lights SONG");
+    assert!(panel.notice.is_none(), "no ARM CLIP OR SONG refusal");
+}
+
+#[test]
+fn song_record_starts_a_takeover_pass_from_pattern_source_at_the_chosen_bar() {
+    let rack = Rack::from_saved(&SavedState::default());
+    rack.set_tempo_bpm(120.0);
+    let mut sync = SongSync::new();
+    sync.sync(&rack);
+    let mut rack = rack;
+    assert_eq!(rack.song_runtime().source(), PlaybackSource::Pattern);
+    let mut panel = PanelState::default();
+    let mut controller = Controller::new();
+    for _ in 0..3 {
+        acid_app::ui::transport::step_song_bar(&mut rack, &mut panel, 1);
+    }
+    assert_eq!(rack.song_runtime().playhead_tick(), 3 * 96);
+    controller.request_record(&mut rack, &mut panel);
+    assert_eq!(panel.record.phase, Phase::Armed);
+    assert!(panel.notice.is_none(), "pattern source is not refused");
+    rack.devices()[0]
+        .state
+        .position
+        .store(5, std::sync::atomic::Ordering::Relaxed);
+    controller.pump(&mut rack, &mut panel);
+    rack.devices()[0]
+        .state
+        .position
+        .store(0, std::sync::atomic::Ordering::Relaxed);
+    controller.pump(&mut rack, &mut panel);
+    assert_eq!(rack.song_runtime().source(), PlaybackSource::Song);
+    assert_eq!(rack.song_runtime().playhead_tick(), 3 * 96);
+    assert_eq!(panel.record.phase, Phase::Recording);
+    for bar in 0..3 {
+        assert!(
+            rack.arrangement().placement_at(1, bar).is_none(),
+            "bar {bar} stays untouched"
+        );
+    }
+    let bar3 = *rack
+        .arrangement()
+        .placement_at(1, 3)
+        .expect("the pass starts at the chosen bar")
+        .1;
+    assert_eq!(bar3.clip, ClipRef::Bank(id(0, 0)));
+    let snapshot = rack.song_runtime().compiled_snapshot();
+    let filled = snapshot
+        .placement_at(1, 4)
+        .expect("the filled compile covers bars after the pass start");
+    assert_eq!(*filled.pattern, *rack.devices()[0].state.pattern());
+}
+
+#[test]
+fn the_filled_compile_covers_gap_bars_past_the_song_end_while_armed() {
+    let (mut rack, mut panel, mut controller) = armed_song();
+    panel.record.arms.clear();
+    assert!(rack.arrangement_mut().place_bank(1, 0, id(0, 0)));
+    tick(&rack, 0);
+    controller.request_record(&mut rack, &mut panel);
+    assert_eq!(panel.record.phase, Phase::Armed);
+    assert!(
+        rack.song_runtime()
+            .compiled_snapshot()
+            .placement_at(1, 5)
+            .is_some(),
+        "the fill covers gaps past end_bar while armed"
+    );
+    controller.pump(&mut rack, &mut panel);
+    assert_eq!(panel.record.phase, Phase::Recording);
+    controller.request_record(&mut rack, &mut panel);
+    assert_eq!(panel.record.phase, Phase::Idle);
+    assert!(
+        rack.song_runtime()
+            .compiled_snapshot()
+            .placement_at(1, 5)
+            .is_none(),
+        "the fill clears when the pass ends"
+    );
+}
+
+#[test]
+fn a_song_sync_republish_keeps_the_fill() {
+    let (mut rack, mut panel, mut controller) = armed_song();
+    panel.record.arms.clear();
+    tick(&rack, 0);
+    controller.request_record(&mut rack, &mut panel);
+    assert_eq!(panel.record.phase, Phase::Armed);
+    let new_pattern = Arc::new(Pattern::empty_in(Grid::ThirtySecond));
+    rack.device_mut()
+        .state
+        .set_pattern(Arc::clone(&new_pattern));
+    let mut sync = SongSync::new();
+    sync.sync(&rack);
+    assert!(
+        rack.song_runtime()
+            .compiled_snapshot()
+            .placement_at(1, 5)
+            .is_some(),
+        "a SongSync republish keeps the fill"
+    );
 }
