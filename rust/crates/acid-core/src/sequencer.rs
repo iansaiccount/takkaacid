@@ -77,6 +77,8 @@ pub struct Sequencer {
     /// A start that waits out a number of samples first: `(step, samples still to wait)`. Set by
     /// [`Sequencer::start_later`], and the only way to begin a step part-way through a block.
     pending_later: Option<(usize, usize)>,
+    /// A pattern asked for while running: applied at the next wrap to step 0, before its step sounds.
+    pending_pattern: Option<Arc<Pattern>>,
 }
 
 impl Sequencer {
@@ -92,6 +94,7 @@ impl Sequencer {
             gate_close_pending: false,
             bar_line: None,
             pending_later: None,
+            pending_pattern: None,
         }
     }
 
@@ -107,6 +110,21 @@ impl Sequencer {
     /// its bar line up to one bar away from where absolute-position arithmetic would put it.
     /// `tests/engine_transport.rs::a_swap_into_a_longer_bar_keeps_the_step_it_was_on` pins the choice.
     pub fn set_pattern(&mut self, pattern: Arc<Pattern>) {
+        self.pending_pattern = None;
+        self.apply_pattern(pattern);
+    }
+
+    /// Swap the playing pattern at the next bar line. Running, it waits for the wrap to step 0; stopped, it
+    /// applies through `set_pattern` at once.
+    pub fn set_pattern_at_bar(&mut self, pattern: Arc<Pattern>) {
+        if self.running {
+            self.pending_pattern = Some(pattern);
+        } else {
+            self.set_pattern(pattern);
+        }
+    }
+
+    fn apply_pattern(&mut self, pattern: Arc<Pattern>) {
         // The grid is the pattern's and the clock divides the bar by it: a grid change rescales the step in flight, as a tempo
         // change does, so the current step is never restarted. The wrap is the shorter bar's safety.
         self.clock.set_steps_per_bar(pattern.grid.steps_per_bar());
@@ -139,6 +157,7 @@ impl Sequencer {
     /// clock is put back on a boundary and the step it lands on sounds, so a seek is never a silent restart. `step` wraps:
     /// callers may hand a long-running count, not an index.
     pub fn start_at(&mut self, step: usize) {
+        self.pending_pattern = None;
         self.position = step % self.pattern.len();
         self.arm();
     }
@@ -212,6 +231,7 @@ impl Sequencer {
         // A start that was waiting out part of a block goes with the stop: `start_later` has already put `running` down, so
         // the guard below would leave it to fire into the next render.
         self.pending_later = None;
+        self.pending_pattern = None;
         if self.running {
             self.running = false;
             self.trigger_pending = false;
@@ -335,8 +355,108 @@ impl Sequencer {
                 {
                     self.reverse = next;
                 }
+                if self.position == 0
+                    && let Some(next) = self.pending_pattern.take()
+                {
+                    self.apply_pattern(next);
+                }
                 self.deliver(performer, self.position);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::pattern::Grid;
+
+    /// Records every delivered step's index and pattern grid.
+    #[derive(Default)]
+    struct Capture {
+        steps: Vec<(usize, Grid)>,
+    }
+
+    impl Performer for Capture {
+        fn step(&mut self, at: usize, pattern: &Pattern) {
+            self.steps.push((at, pattern.grid));
+        }
+        fn release(&mut self) {}
+        fn render(&mut self, _out: &mut [f32]) {}
+        fn arm(&mut self) {}
+    }
+
+    fn render_until(seq: &mut Sequencer, perf: &mut Capture, steps: usize) {
+        let mut block = [0f32; 256];
+        let mut guard = 0;
+        while perf.steps.len() < steps && guard < 100_000 {
+            seq.render(perf, &mut block);
+            guard += 1;
+        }
+        assert!(perf.steps.len() >= steps, "clock did not advance enough");
+    }
+
+    #[test]
+    fn a_pending_pattern_swap_lands_on_the_bar_line() {
+        let old = Arc::new(Pattern::empty_in(Grid::Sixteenth));
+        let new = Arc::new(Pattern::empty_in(Grid::ThirtySecond));
+        let mut seq = Sequencer::new(48_000.0);
+        seq.set_pattern(Arc::clone(&old));
+        let mut perf = Capture::default();
+        seq.start();
+        render_until(&mut seq, &mut perf, 5);
+        seq.set_pattern_at_bar(Arc::clone(&new));
+        render_until(&mut seq, &mut perf, 18);
+
+        for (index, (at, grid)) in perf.steps.iter().enumerate().take(16) {
+            assert_eq!((index, *at, *grid), (index, index, Grid::Sixteenth),
+                "old pattern kept through the wrap at step {index}");
+        }
+        assert_eq!(perf.steps[16], (0, Grid::ThirtySecond), "new pattern starts on step 0");
+        assert_eq!(
+            seq.pattern().grid,
+            Grid::ThirtySecond,
+            "the sequencer holds the swapped pattern after the bar"
+        );
+    }
+
+    #[test]
+    fn a_pending_grid_change_rescales_at_the_bar() {
+        let old = Arc::new(Pattern::empty_in(Grid::Sixteenth));
+        let new = Arc::new(Pattern::empty_in(Grid::EighthTriplet));
+        let mut seq = Sequencer::new(48_000.0);
+        seq.set_pattern(Arc::clone(&old));
+        let mut perf = Capture::default();
+        seq.start();
+        render_until(&mut seq, &mut perf, 3);
+        seq.set_pattern_at_bar(Arc::clone(&new));
+        render_until(&mut seq, &mut perf, 17);
+        assert!(perf.steps[..16].iter().all(|(_, grid)| *grid == Grid::Sixteenth));
+        assert_eq!(
+            perf.steps[16],
+            (0, Grid::EighthTriplet),
+            "the twelve-step grid begins at the bar line"
+        );
+        // And the next wrap happens after twelve steps, not sixteen.
+        render_until(&mut seq, &mut perf, 29);
+        assert_eq!(perf.steps[28], (0, Grid::EighthTriplet), "the new bar wraps at 12 steps");
+    }
+
+    #[test]
+    fn stop_and_start_clear_a_pending_swap() {
+        let old = Arc::new(Pattern::empty_in(Grid::Sixteenth));
+        let new = Arc::new(Pattern::empty_in(Grid::ThirtySecond));
+        let mut seq = Sequencer::new(48_000.0);
+        seq.set_pattern(Arc::clone(&old));
+        let mut perf = Capture::default();
+        seq.start();
+        seq.set_pattern_at_bar(Arc::clone(&new));
+        seq.stop();
+        seq.start();
+        render_until(&mut seq, &mut perf, 17);
+        assert!(
+            perf.steps.iter().all(|(_, grid)| *grid == Grid::Sixteenth),
+            "a stop/start drops the pending swap"
+        );
     }
 }
