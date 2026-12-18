@@ -1,4 +1,5 @@
 pub mod arrangement;
+pub mod record;
 pub mod song;
 pub mod audio;
 pub mod clipboard;

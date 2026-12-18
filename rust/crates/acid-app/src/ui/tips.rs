@@ -161,7 +161,7 @@ catalogue! {
     /// The deck's FORWARD key: a seek forwards.
     TapeForward => Tip { title: "FORWARD", what: "Step the playhead on a bar. Not wired yet: the key is drawn so its place is settled.", shortcut: Some(".") },
     /// The deck's RECORD key: nothing to record into yet, and its tip says so.
-    TapeRecord => Tip { title: "RECORD", what: "Record what the instrument plays. Not wired yet: nothing exists to record into.", shortcut: Some("R") },
+    TapeRecord => Tip { title: "RECORD", what: "Arms recording into the armed clip or song target; recording begins at the next bar line. Press again or STOP to finish the pass, and UNDO REC drops the last pass.", shortcut: Some("R") },
     /// The deck's PLAY key. The transport row's `RUN` is a different key with a different job, so it has its own words; the
     /// deck's STOP is the same key's job as the row's and shares its row.
     TapePlay => Tip { title: "PLAY", what: "Start the bar again from a stop, or carry on from the step a pause kept.", shortcut: Some("SPACE: play or pause, same as PLAY / PAUSE") },
@@ -269,11 +269,16 @@ catalogue! {
     /// The song timeline face and its controls.
     Timeline => Tip { title: "SONG", what: "Opens the song timeline: lanes of one-bar pattern clips over bars, with a ruler, loop region and playhead.", shortcut: None },
     TimelineSource => Tip { title: "TIMELINE SOURCE", what: "Chooses what PLAY runs: PATTERN plays the bank patterns, SONG plays the arrangement.", shortcut: None },
-    TimelineLoop => Tip { title: "LOOP", what: "Loops the loop markers on the ruler while the SONG source plays.", shortcut: None },
+    TimelineLoop => Tip { title: "SONG LOOP", what: "Loops the loop markers on the ruler while the SONG source plays.", shortcut: None },
     TimelineSeek => Tip { title: "SEEK", what: "Click the ruler to move the song playhead to that bar; drag the loop markers to set the loop region.", shortcut: None },
     TimelineClip => Tip { title: "TIMELINE CLIP", what: "A one-bar pattern placed on a lane. Drag it to move it, drag its right edge to repeat it, or DELETE the selected clip.", shortcut: None },
     TimelineDelete => Tip { title: "DELETE CLIP", what: "Removes the selected clip from its lane. The bank pattern it links to stays where it is.", shortcut: None },
     TimelinePlace => Tip { title: "PLACE CLIP", what: "Places the selected device's current bank pattern as a one-bar clip at the selected bar on the timeline.", shortcut: None },
+    RecordClip => Tip { title: "CLIP RECORD TARGET", what: "Arms recording into each armed track's selected bank pattern, folded to its one bar.", shortcut: None },
+    RecordMode => Tip { title: "RECORD MODE", what: "Cycles OVERDUB and REPLACE for the next record pass. Replace clears the target on the pass's first event; a pass that writes nothing changes nothing.", shortcut: None },
+    UndoRecord => Tip { title: "UNDO REC", what: "Drops the last recorded pass, notes and automation together; during a pass it cancels the pass. A manual edit clears this stack.", shortcut: None },
+    RecordNoteArm => Tip { title: "RECORD NOTE ARM", what: "Arms this track to record notes into the clip or song target.", shortcut: None },
+    RecordAutoArm => Tip { title: "RECORD AUTO ARM", what: "Arms this track to record automation alongside notes.", shortcut: None },
 }
 
 impl Control {

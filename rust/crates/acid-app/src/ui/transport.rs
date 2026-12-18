@@ -26,6 +26,8 @@ pub enum Request {
     Panic,
     /// One BPM, in the direction of the key.
     NudgeTempo(i8),
+    /// Start, cancel or end a recording pass (the deck's RECORD key).
+    Record,
 }
 
 /// One BPM up or down, clamped to the panel's tempo range.
@@ -380,9 +382,9 @@ mod tests {
         // discover it from a pixel.
         assert_eq!(
             crate::ui::switches::shown(crate::device::DeviceKind::Acid).len(),
-            Cell::ALL.len() + 1
+            Cell::ALL.len() + 2
         );
-        assert_eq!(Switch::ALL.len(), Cell::ALL.len() + 2);
+        assert_eq!(Switch::ALL.len(), Cell::ALL.len() + 3);
         assert_eq!(
             Cell::ALL.len(),
             7,

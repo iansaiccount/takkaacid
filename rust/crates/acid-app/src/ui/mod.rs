@@ -57,6 +57,7 @@ use acid_core::timing::DEFAULT_BPM;
 use crate::knobs::Knob;
 use crate::midi;
 use crate::state::SharedState;
+use crate::record;
 
 use self::controls::{Key, learn_pick, switch_key};
 
@@ -250,6 +251,8 @@ pub struct PanelState {
     pub timeline_view: timeline::View,
     /// The timeline face's request for `main`, consumed on the next frame.
     pub timeline_request: Option<timeline::Request>,
+    /// The record controls the timeline face owns: targets, arms, mode and lamps.
+    pub record: record::Controls,
     /// Which way round to paint the face: the selected device's scheme, filled by `main` every frame the way the strip is.
     /// The cards ignore it — they are furniture, and stay black whatever the face does. Every surface laid over the panel is a
     /// card and is furniture too.
@@ -411,6 +414,7 @@ impl Default for PanelState {
             timeline: false,
             timeline_view: timeline::View::default(),
             timeline_request: None,
+            record: record::Controls::default(),
             scheme: crate::device::Scheme::Black,
             device_request: None,
             device_card: device_card::Card::default(),
@@ -1834,6 +1838,12 @@ fn play_computer_keys(shared: &SharedState, ui: &egui::Ui, state: &mut PanelStat
                             }
                         } else {
                             shared.notes.press(keys::key_midi(pitch, octave));
+                            shared.record_events.push(crate::notes::RecordEvent {
+                                note: keys::key_midi(pitch, octave),
+                                velocity: acid_core::pattern::DEFAULT_VELOCITY,
+                                on: true,
+                                tick: shared.record_tick(),
+                            });
                             shared.midi_accent.store(false, Ordering::Relaxed);
                         }
                     }
@@ -1863,6 +1873,12 @@ fn play_computer_keys(shared: &SharedState, ui: &egui::Ui, state: &mut PanelStat
                     // nothing.
                     if let Some(pitch) = keys::pitch_for(key) {
                         shared.notes.release(keys::key_midi(pitch, octave));
+                        shared.record_events.push(crate::notes::RecordEvent {
+                            note: keys::key_midi(pitch, octave),
+                            velocity: 0,
+                            on: false,
+                            tick: shared.record_tick(),
+                        });
                     }
                     // Only a key this panel wrote with is ours: an auditioned note is not an edit, and a release with no
                     // press behind it (a lost frame, a stuck key) moves nothing.
@@ -1902,6 +1918,12 @@ fn play_computer_keys(shared: &SharedState, ui: &egui::Ui, state: &mut PanelStat
                 state.placed.remove(index);
                 if let Some(pitch) = keys::pitch_for(key) {
                     shared.notes.release(keys::key_midi(pitch, octave));
+                    shared.record_events.push(crate::notes::RecordEvent {
+                        note: keys::key_midi(pitch, octave),
+                        velocity: 0,
+                        on: false,
+                        tick: shared.record_tick(),
+                    });
                 }
                 if kind.has_roll() && state.roll && !state.mixer && !state.a_card_is_up() {
                     roll::step_release(state, roll::StepSource::Key(key));

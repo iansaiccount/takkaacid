@@ -133,6 +133,7 @@ fn main() -> eframe::Result {
                 clipboard: arboard::Clipboard::new().ok(),
                 clipboard_checked: None,
                 song_sync: acid_app::song::SongSync::new(),
+                record: acid_app::record::Controller::new(),
             }))
         }),
     )
@@ -425,6 +426,8 @@ struct TakkaApp {
     clipboard_checked: Option<std::time::Instant>,
     /// Keeps the compiled song snapshot in step with the rack and the live patterns.
     song_sync: acid_app::song::SongSync,
+    /// The live record controller: arms, passes, clip writes and the record-undo stack.
+    record: acid_app::record::Controller,
 }
 
 /// How often the OS clipboard is polled for the PASTE key's enabled state while other windows own it.
@@ -489,6 +492,7 @@ impl eframe::App for TakkaApp {
         self.drain_clipboard(ctx);
         self.drain_pattern();
         self.drain_timeline();
+        self.record.pump(&mut self.rack, &mut self.panel);
         self.drain_save();
         self.drain_songs_card();
         self.drain_settings();
@@ -563,6 +567,10 @@ impl TakkaApp {
                     if !panel_ui::transport::pause(&mut self.rack) {
                         self.panel.notify(panel_ui::transport::NOTHING_TO_PAUSE);
                     }
+                }
+                panel_ui::transport::Request::Record => {
+                    self.record
+                        .request_record(&mut self.rack, &mut self.panel);
                 }
                 panel_ui::transport::Request::Stop => {
                     self.rack
@@ -738,10 +746,14 @@ impl TakkaApp {
     /// it, and an unselected machine switches independently of the panel's selected machine.
     /// The timeline face's one request: apply it to the rack and keep the compiled song in step.
     fn drain_timeline(&mut self) {
-        if let Some(request) = self.panel.timeline_request.take()
-            && panel_ui::timeline::apply(&mut self.rack, &mut self.panel, request)
-        {
-            self.song_sync.mark_dirty();
+        if let Some(request) = self.panel.timeline_request.take() {
+            if matches!(request, panel_ui::timeline::Request::UndoRecord) {
+                self.record
+                    .undo_last_record(&mut self.rack, &mut self.panel);
+            } else if panel_ui::timeline::apply(&mut self.rack, &mut self.panel, request) {
+                self.record.note_manual_edit(&mut self.panel);
+                self.song_sync.mark_dirty();
+            }
         }
     }
 

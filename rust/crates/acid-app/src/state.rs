@@ -598,6 +598,8 @@ pub struct SharedState {
     /// The MIDI notes the panel has not placed yet, oldest first. A queue rather than one slot: two notes can land
     /// inside a single frame, and the later one must not overwrite the earlier one's pitch or velocity.
     pub waiting: NoteQueue,
+    /// The note events waiting for a recorder: on/off with the tick they arrived at.
+    pub record_events: crate::notes::RecordQueue,
     pub pattern: ArcSwap<Pattern>,
     /// The kit this device plays. A whole kit is swapped at once, so the audio thread reads one kit or the next and never a
     /// voice table with half of a load applied to it.
@@ -756,6 +758,7 @@ impl SharedState {
             pattern_selected: AtomicI32::new(-1),
             pattern_request: AtomicI32::new(-1),
             waiting: NoteQueue::new(),
+            record_events: crate::notes::RecordQueue::new(),
             song,
             status: Mutex::new(AudioStatus::Starting),
         })
@@ -856,6 +859,19 @@ impl SharedState {
 
     pub fn waveform(&self) -> Waveform {
         Waveform::from_index(self.waveform.load(Ordering::Relaxed))
+    }
+
+    /// The tick a live note event is stamped with for recording: absolute song ticks in Song
+    /// source, or the current bar step's tick in Pattern source.
+    pub fn record_tick(&self) -> u32 {
+        if self.song.source() == crate::song::PlaybackSource::Song {
+            self.song.playhead_tick().min(u64::from(u32::MAX)) as u32
+        } else {
+            crate::arrangement::tick_of_step(
+                self.position.load(Ordering::Relaxed),
+                self.pattern().grid,
+            )
+        }
     }
 
     /// Publish a whole pattern. The audio thread sees either the old or the new one, never a half-built one.

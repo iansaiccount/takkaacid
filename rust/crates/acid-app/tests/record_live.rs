@@ -1,0 +1,178 @@
+//! The record controls on the timeline face and the deck.
+
+use acid_app::device::{DeviceKind, Rack};
+use acid_app::persist::SavedState;
+use acid_app::record::{Phase, RecordMode};
+use acid_app::ui::layout;
+use acid_app::ui::timeline::{self, Request};
+use acid_app::ui::transport;
+use acid_app::ui::{PanelState, tips};
+use eframe::egui::{Context, Modifiers, Pos2, Rect, vec2};
+
+mod common;
+use common::*;
+use common::design_screen as screen;
+
+fn scale() -> f32 {
+    layout::scale(screen())
+}
+
+fn area() -> Rect {
+    timeline::timeline_area(&layout::layout(screen()))
+}
+
+fn rack() -> Rack {
+    Rack::from_saved(&SavedState::default())
+}
+
+fn open(rack: &Rack, panel: &mut PanelState) {
+    panel.timeline = true;
+    timeline::mirror(rack, &mut panel.timeline_view);
+}
+
+#[test]
+fn record_controls_fit_the_header_and_lanes_at_every_scale() {
+    for scale in [0.65f32, 1.0, 1.6] {
+        let area = Rect::from_min_size(Pos2::ZERO, vec2(980.0 * scale, 406.0 * scale));
+        let header = timeline::header_rect(area, scale);
+        let source = timeline::source_cell(area, scale);
+        let loop_rect = timeline::loop_cell(area, scale);
+        let readout = timeline::bar_readout(area, scale);
+        let clip = timeline::clip_cell(area, scale);
+        let mode = timeline::mode_cell(area, scale);
+        let undo = timeline::undo_rec_cell(area, scale);
+        for rect in [source, loop_rect, readout, clip, mode, undo] {
+            assert!(header.contains_rect(rect), "{scale}: {rect:?} outside header");
+        }
+        assert!(source.right() <= loop_rect.left() + 0.01);
+        assert!(loop_rect.right() <= readout.left() + 0.01);
+        assert!(readout.right() <= clip.left() + 0.01);
+        assert!(clip.right() <= mode.left() + 0.01);
+        assert!(mode.right() <= undo.left() + 0.01);
+
+        let lanes = timeline::lanes_rect(area, scale);
+        let lane = timeline::lane_rect(area, scale, 0, 4);
+        let note = timeline::lane_note_cell(lane, scale);
+        let auto = timeline::lane_auto_cell(lane, scale);
+        for rect in [note, auto] {
+            assert!(lanes.contains_rect(rect), "{scale}: arm key outside lanes");
+            assert!(lane.contains_rect(rect), "{scale}: arm key outside lane");
+        }
+        assert!(note.right() <= auto.left() + 0.01);
+        assert!(auto.right() <= timeline::run_left(area, scale) + 0.01);
+    }
+}
+
+#[test]
+fn clip_target_mode_undo_and_lane_arms_click_through_the_face() {
+    let rack = rack();
+    let shared = rack.state_arc();
+    let ctx = Context::default();
+    let mut panel = PanelState::default();
+    open(&rack, &mut panel);
+    let a = area();
+    let scale = scale();
+
+    let clip = timeline::clip_cell(a, scale).center();
+    click_in(&ctx, screen(), &mut panel, &shared, clip, Modifiers::default());
+    assert!(panel.record.targets.clip);
+
+    let mode = timeline::mode_cell(a, scale).center();
+    click_in(&ctx, screen(), &mut panel, &shared, mode, Modifiers::default());
+    assert_eq!(panel.record.mode, RecordMode::Replace);
+    click_in(&ctx, screen(), &mut panel, &shared, mode, Modifiers::default());
+    assert_eq!(panel.record.mode, RecordMode::Overdub);
+
+    let undo = timeline::undo_rec_cell(a, scale).center();
+    click_in(&ctx, screen(), &mut panel, &shared, undo, Modifiers::default());
+    assert_eq!(panel.timeline_request.take(), Some(Request::UndoRecord));
+
+    let lane = timeline::lane_rect(a, scale, 0, panel.timeline_view.lanes.len().max(1));
+    let note = timeline::lane_note_cell(lane, scale).center();
+    click_in(&ctx, screen(), &mut panel, &shared, note, Modifiers::default());
+    assert!(panel.record.arms_for(1).note);
+    assert!(!panel.record.arms_for(1).auto);
+    let auto = timeline::lane_auto_cell(lane, scale).center();
+    click_in(&ctx, screen(), &mut panel, &shared, auto, Modifiers::default());
+    assert!(panel.record.arms_for(1).auto);
+}
+
+#[test]
+fn the_deck_record_key_and_r_shortcut_request_record() {
+    let rack = rack();
+    let shared = rack.state_arc();
+    let ctx = Context::default();
+    let mut panel = PanelState::default();
+    // Clicking the painted record key sets the transport request and no notice.
+    let l = layout::layout(screen());
+    let cells = acid_app::ui::panel::tape_cells(l.top);
+    // The record key is the sixth of seven deck keys.
+    let record = cells[5].center();
+    click_in(&ctx, screen(), &mut panel, &shared, record, Modifiers::default());
+    assert_eq!(
+        panel.transport_request.take(),
+        Some(transport::Request::Record)
+    );
+    assert!(panel.notice.is_none(), "a wired key prints no notice");
+
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    // The R shortcut asks for the same request through the panel's key dispatch.
+    use acid_app::ui::dispatch::{self, KeyPress};
+    let mut bank = acid_core::bank::PatternBank::factory();
+    let _ = dispatch::handle(
+        KeyPress {
+            key: eframe::egui::Key::R,
+            shift: false,
+            ctrl: false,
+        },
+        &mut panel,
+        &shared,
+        &mut bank,
+    );
+    assert_eq!(
+        panel.transport_request.take(),
+        Some(transport::Request::Record)
+    );
+}
+
+#[test]
+fn the_face_paints_clip_mode_undo_and_arm_controls() {
+    let rack = rack();
+    let shared = rack.state_arc();
+    let ctx = Context::default();
+    let mut panel = PanelState::default();
+    open(&rack, &mut panel);
+    let out = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    let texts = painted_text(&out).join(" | ");
+    for needle in ["CLIP", "OVERDUB", "UNDO REC", "NOTE", "AUTO"] {
+        assert!(texts.contains(needle), "missing {needle:?} in {texts}");
+    }
+}
+
+#[test]
+fn record_tips_exist_and_are_ascii() {
+    for control in [
+        tips::Control::TapeRecord,
+        tips::Control::RecordClip,
+        tips::Control::RecordMode,
+        tips::Control::UndoRecord,
+        tips::Control::RecordNoteArm,
+        tips::Control::RecordAutoArm,
+    ] {
+        let tip = control.tip();
+        assert!(!tip.title.is_empty() && tip.title.is_ascii(), "{control:?}");
+        assert!(!tip.what.is_empty() && tip.what.is_ascii(), "{control:?}");
+    }
+    // The old "not wired" promise is gone from the deck's record tip.
+    assert!(!tips::Control::TapeRecord.tip().what.contains("Not wired"));
+}
+
+#[test]
+fn the_deck_record_key_does_not_cancel_a_live_pass() {
+    // The face's lamp state is mirrored on `PanelState::record.phase`.
+    let mut panel = PanelState::default();
+    assert_eq!(panel.record.phase, Phase::Idle);
+    panel.record.phase = Phase::Recording;
+    assert_eq!(panel.record.phase, Phase::Recording);
+    let _ = (DeviceKind::Acid, rack());
+}

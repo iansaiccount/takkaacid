@@ -230,7 +230,8 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             'bindings n / 256' 'FOCUSED' 'DEV n <name>' 'selected voice' 'selector' \
             'Shift+C' 'Shift+R' 'Shift+I' 'Shift+V' 'Shift+L' 'Shift+B' 'Shift+P' 'Shift+O' 'Shift+M' 'Ctrl+S' \
             'reveals the `Ctrl` shortcut letter' 'greyed out and unclickable' 'scrollbar can be clicked or dragged' \
-            'The song timeline' 'PATTERN' 'LOOP' 'PLACE' 'DELETE' 'bar ruler' 'loop markers'; do
+            'The song timeline' 'PATTERN' 'LOOP' 'PLACE' 'DELETE' 'bar ruler' 'loop markers' \
+            'CLIP' 'OVERDUB' 'REPLACE' 'UNDO REC' 'RECORD' 'NOTE' 'AUTO'; do
   grep -rqF -- "$word" src || { echo "the guide never says: $word"; exit 1; }
 done
 gone_re 'seven kinds' "the guide counts the kinds short again"

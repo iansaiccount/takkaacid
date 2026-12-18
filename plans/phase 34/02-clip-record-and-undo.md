@@ -268,9 +268,9 @@
 
 ## Progress
 
-- [ ] Task 1: record queue and tick stamping — pending.
-- [ ] Task 2: drum MIDI map and live monitoring — pending.
-- [ ] Task 3: record controller core — pending.
-- [ ] Task 4: clip target writes and undo — pending.
-- [ ] Task 5: face, deck and shortcuts — pending.
-- [ ] Task 6: guide and gates — pending.
+- [x] Task 1: record queue and tick stamping — `RecordEvent`/`RecordQueue`, `SharedState::record_events`/`record_tick`, MIDI + computer-key pushes; record queue tests.
+- [x] Task 2: drum MIDI map and live monitoring — `Drum::midi_note`/`from_midi_note`, `Drums::midi_note_on`, renderer drum held-note edges; record tests cover GM 36 kick.
+- [x] Task 3: record controller core — `record.rs` controls/phase machine/snapshots/write helpers; tests.
+- [x] Task 4: clip target writes and undo — live `SharedState` publish, lazy Overdub/Replace, pass takes, undo/cancel, manual-edit clearing; `record` tests 14/14.
+- [x] Task 5: face, deck and shortcuts — `CLIP`/mode/`UNDO REC`/lane arms, wired RECORD/R, transport Request::Record, main controller drain/pump; `record_live` 6/6, `tape_live`/`timeline_live` green.
+- [x] Task 6: guide and gates — page 30 recording section and check.sh pins; guide check ok; targeted suites green, full workspace gates at phase close.

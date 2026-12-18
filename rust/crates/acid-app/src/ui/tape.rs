@@ -20,7 +20,7 @@ use super::PanelState;
 /// copies of a sentence drift, and the one nobody pins is the one that rots.
 pub const BACK_NOT_WIRED: &str = "BACK IS NOT WIRED YET";
 pub const FORWARD_NOT_WIRED: &str = "FORWARD IS NOT WIRED YET";
-pub const RECORD_NOT_WIRED: &str = "RECORD IS NOT WIRED YET";
+
 
 /// The deck's keys, left to right, the way a tape deck reads.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -72,7 +72,8 @@ impl TapeKey {
             TapeKey::Pause => Some(transport::Request::Pause),
             TapeKey::Stop => Some(transport::Request::Stop),
             TapeKey::Panic => Some(transport::Request::Panic),
-            TapeKey::Back | TapeKey::Forward | TapeKey::Record => None,
+            TapeKey::Record => Some(transport::Request::Record),
+            TapeKey::Back | TapeKey::Forward => None,
         }
     }
 
@@ -96,7 +97,7 @@ impl TapeKey {
         match self {
             TapeKey::Back => Some(BACK_NOT_WIRED),
             TapeKey::Forward => Some(FORWARD_NOT_WIRED),
-            TapeKey::Record => Some(RECORD_NOT_WIRED),
+            TapeKey::Record => None,
             TapeKey::Play | TapeKey::Pause | TapeKey::Stop | TapeKey::Panic => None,
         }
     }
@@ -348,11 +349,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_three_unwired_keys_answer_with_their_words() {
+    fn the_two_unwired_keys_answer_with_their_words() {
         assert_eq!(TapeKey::Back.notice(), Some(BACK_NOT_WIRED));
         assert_eq!(TapeKey::Forward.notice(), Some(FORWARD_NOT_WIRED));
-        assert_eq!(TapeKey::Record.notice(), Some(RECORD_NOT_WIRED));
-        for words in [BACK_NOT_WIRED, FORWARD_NOT_WIRED, RECORD_NOT_WIRED] {
+        assert_eq!(TapeKey::Record.notice(), None, "RECORD is wired now");
+        for words in [BACK_NOT_WIRED, FORWARD_NOT_WIRED] {
             assert!(words.is_ascii(), "the face may not print a glyph");
         }
     }

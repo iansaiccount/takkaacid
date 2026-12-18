@@ -348,7 +348,9 @@ impl Machine {
     fn midi_note_on(&mut self, note: u8, velocity: u8, accent: bool) {
         match self {
             Machine::Acid(engine) => engine.midi_note_on(note, velocity, accent),
-            Machine::Drums { .. } => {}
+            Machine::Drums { drums, .. } => {
+                drums.midi_note_on(note, accent);
+            }
             Machine::Sampler { sampler, .. } => sampler.midi_note_on(note, velocity, accent),
             Machine::PolySampler { sampler, .. } => {
                 sampler.midi_note_on(note, velocity, accent);
@@ -413,6 +415,9 @@ pub struct AudioRenderer {
     /// The live notes last sent into the active MIDI-effect chain, for press/release edge diffing.
     fx_prev: [LiveNote; NOTE_SLOTS],
     fx_prev_len: usize,
+    /// The held note set at the last block, for edge-triggering the drum machine.
+    drum_notes: [u8; NOTE_SLOTS],
+    drum_notes_len: usize,
     fx_live_stale: bool,
     /// Song playback state: the shared runtime, this device's number, the current bar and the pending
     /// seek/start/next-bar values.
@@ -459,6 +464,8 @@ impl AudioRenderer {
             fx_active: false,
             fx_prev: [EMPTY_LIVE_NOTE; NOTE_SLOTS],
             fx_prev_len: 0,
+            drum_notes: [0; NOTE_SLOTS],
+            drum_notes_len: 0,
             fx_live_stale: false,
             song,
             device_number: None,
@@ -914,7 +921,19 @@ impl AudioRenderer {
                 }
                 self.note_playing = wanted_note;
             }
-            Machine::Drums { .. } => {}
+            Machine::Drums { drums, .. } => {
+                let mut current = [0u8; NOTE_SLOTS];
+                let mut len = 0;
+                for (note, _velocity) in self.state.notes.iter_with_velocity() {
+                    if !self.drum_notes[..self.drum_notes_len].contains(&note) {
+                        drums.midi_note_on(note, self.state.notes.accent(note));
+                    }
+                    current[len] = note;
+                    len += 1;
+                }
+                self.drum_notes = current;
+                self.drum_notes_len = len;
+            }
             // Every held key is a voice — that is what polyphonic means here — so the same fixed-size key set and the
             // same wiring serve both sampler kinds.
             Machine::Sampler { sampler, .. } => {

@@ -17,3 +17,10 @@ The **source** key chooses what `PLAY` runs: `PATTERN` plays each device's selec
 Click the **ruler** to move the playhead to that bar. The **loop markers** on the ruler set the loop region: drag either marker to a bar, or turn `LOOP` on and off. With `LOOP` on and `SONG` selected, playback wraps from the loop's end back to its start; without it, the song plays to the last clip and stops.
 
 A bar with no clip on a lane is silent for that device. The playhead line crosses the ruler and lanes at the song's tick position, and the `BAR` readout shows the bar it is on.
+
+
+## Recording a clip
+
+`CLIP` is the clip record target: it writes the performance into each armed track's selected bank pattern, folded to one bar. A track is armed from its lane's `NOTE` and `AUTO` keys. `RECORD` on the deck (or `R`) arms recording — starting the transport if it is stopped — and the pass begins at the next bar line. Pressing `RECORD` again cancels an arm or ends the pass; `STOP` also ends it. A pass that records nothing changes nothing.
+
+`OVERDUB` keeps existing notes and merges new ones; `REPLACE` clears the target pattern on the pass's first event. Each pass across a bar line is its own take. `UNDO REC` drops the last recorded pass — or cancels the pass in flight — and repeated presses walk back through earlier passes. Any manual edit clears the record undo stack, so `UNDO REC` never restores over later edits. The `NOTE` and `AUTO` arm keys live on each lane; `AUTO` is the automation arm.

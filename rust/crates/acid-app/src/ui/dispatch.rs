@@ -320,9 +320,11 @@ pub fn handle(
         shortcuts::Shortcut::TempoDown => {
             panel.transport_request = Some(transport::Request::NudgeTempo(-1));
         }
+        shortcuts::Shortcut::Record => {
+            panel.transport_request = Some(transport::Request::Record);
+        }
         shortcuts::Shortcut::SeekBack
-        | shortcuts::Shortcut::SeekForward
-        | shortcuts::Shortcut::Record => {
+        | shortcuts::Shortcut::SeekForward => {
             if let Some(words) = not_wired(shortcut) {
                 panel.notify(words);
             }
@@ -1139,13 +1141,13 @@ mod tests {
     }
 
     #[test]
-    fn only_the_three_unwired_shortcuts_answer_with_words() {
+    fn only_the_two_unwired_shortcuts_answer_with_words() {
         // The `None` half is what keeps a wired key from printing a notice as well as acting. No keystroke can reach it today,
         // so nothing but this test says it.
         for shortcut in [
             shortcuts::Shortcut::SeekBack,
             shortcuts::Shortcut::SeekForward,
-            shortcuts::Shortcut::Record,
+
         ] {
             assert!(not_wired(shortcut).is_some(), "{shortcut:?} is not wired");
         }

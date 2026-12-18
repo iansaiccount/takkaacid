@@ -76,6 +76,8 @@ pub enum Request {
     Move { device: usize, index: usize, to_bar: u32 },
     Resize { device: usize, index: usize, bars: u32 },
     Delete { device: usize, index: usize },
+    /// Pop the last record pass (main owns the controller).
+    UndoRecord,
 }
 
 /// Copy the rack's arrangement, source, playhead and lane list into the panel view without
@@ -216,6 +218,7 @@ pub fn apply(rack: &mut Rack, panel: &mut PanelState, request: Request) -> bool 
                 false
             }
         }
+        Request::UndoRecord => false,
     }
 }
 
@@ -312,6 +315,48 @@ pub fn place_cell(area: Rect, s: f32) -> Rect {
         Pos2::new((delete.left() - KEY_GAP * s - width).max(inner(area, s).left()), delete.top()),
         Pos2::new(delete.left() - KEY_GAP * s, delete.bottom()),
     )
+}
+
+
+fn right_header_key(header: Rect, s: f32, offset: f32, width: f32) -> Rect {
+    let right = header.right() - offset * s;
+    key_rect(right - width * s, header, s, width)
+}
+
+pub fn undo_rec_cell(area: Rect, s: f32) -> Rect {
+    right_header_key(header_rect(area, s), s, 0.0, 78.0)
+}
+
+pub fn mode_cell(area: Rect, s: f32) -> Rect {
+    right_header_key(header_rect(area, s), s, 78.0 + KEY_GAP, 68.0)
+}
+
+pub fn clip_cell(area: Rect, s: f32) -> Rect {
+    right_header_key(
+        header_rect(area, s),
+        s,
+        78.0 + KEY_GAP + 68.0 + KEY_GAP,
+        52.0,
+    )
+}
+
+fn lane_arm_width() -> f32 {
+    32.0
+}
+
+pub fn lane_note_cell(lane: Rect, s: f32) -> Rect {
+    let w = lane_arm_width() * s;
+    let h = (lane.height() - 4.0 * s).max(1.0);
+    let auto = lane_auto_cell(lane, s);
+    let left = auto.left() - KEY_GAP * s - w;
+    Rect::from_min_size(Pos2::new(left, lane.center().y - h * 0.5), vec2(w, h))
+}
+
+pub fn lane_auto_cell(lane: Rect, s: f32) -> Rect {
+    let w = lane_arm_width() * s;
+    let h = (lane.height() - 4.0 * s).max(1.0);
+    let right = lane.left() + label_width(s) - 2.0 * s;
+    Rect::from_min_size(Pos2::new(right - w, lane.center().y - h * 0.5), vec2(w, h))
 }
 
 pub fn label_width(s: f32) -> f32 {
@@ -444,6 +489,55 @@ pub fn draw(
     );
     if clicked_loop {
         state.timeline_request = Some(Request::ToggleLoop);
+    }
+    let clip_target_rect = clip_cell(area, s);
+    if super::controls::switch_key(
+        ui,
+        state,
+        super::controls::Key {
+            id: "timeline-clip-target",
+            rect: clip_target_rect,
+            label: "CLIP",
+            lit: state.record.targets.clip,
+            control: tips::Control::RecordClip,
+            target: None,
+        },
+        p,
+    ) {
+        state.record.targets.clip = !state.record.targets.clip;
+    }
+    let mode_rect = mode_cell(area, s);
+    let mode_label = state.record.mode.label();
+    if super::controls::switch_key(
+        ui,
+        state,
+        super::controls::Key {
+            id: "timeline-record-mode",
+            rect: mode_rect,
+            label: mode_label,
+            lit: state.record.mode == crate::record::RecordMode::Replace,
+            control: tips::Control::RecordMode,
+            target: None,
+        },
+        p,
+    ) {
+        state.record.mode = state.record.mode.toggle();
+    }
+    let undo_rect = undo_rec_cell(area, s);
+    if super::controls::switch_key(
+        ui,
+        state,
+        super::controls::Key {
+            id: "timeline-undo-rec",
+            rect: undo_rect,
+            label: "UNDO REC",
+            lit: false,
+            control: tips::Control::UndoRecord,
+            target: None,
+        },
+        p,
+    ) {
+        state.timeline_request = Some(Request::UndoRecord);
     }
     let painter = ui.painter().with_clip_rect(area);
     let readout = bar_readout(area, s);
@@ -601,10 +695,12 @@ pub fn draw(
             ),
             StrokeKind::Inside,
         );
+        let note_rect = lane_note_cell(rect, s);
+        let auto_rect = lane_auto_cell(rect, s);
         let label = format!("{} {}", lane.name, lane.current);
         let label_rect = Rect::from_min_max(
             rect.min,
-            Pos2::new(run_left(area, s) - 4.0 * s, rect.bottom()),
+            Pos2::new(note_rect.left() - 2.0 * s, rect.bottom()),
         );
         let line = text::fit(
             &painter,
@@ -619,6 +715,39 @@ pub fn draw(
             theme::legend(8.5 * s),
             if selected { p.silkscreen } else { p.silkscreen_dim },
         );
+        let arms = state.record.arms_for(lane.device);
+        let note_id = format!("timeline-note-{}", lane.device);
+        if super::controls::switch_key(
+            ui,
+            state,
+            super::controls::Key {
+                id: &note_id,
+                rect: note_rect,
+                label: "NOTE",
+                lit: arms.note,
+                control: tips::Control::RecordNoteArm,
+                target: None,
+            },
+            p,
+        ) {
+            state.record.arms_mut(lane.device).note = !arms.note;
+        }
+        let auto_id = format!("timeline-auto-{}", lane.device);
+        if super::controls::switch_key(
+            ui,
+            state,
+            super::controls::Key {
+                id: &auto_id,
+                rect: auto_rect,
+                label: "AUTO",
+                lit: arms.auto,
+                control: tips::Control::RecordAutoArm,
+                target: None,
+            },
+            p,
+        ) {
+            state.record.arms_mut(lane.device).auto = !arms.auto;
+        }
         let Some(track) = arrangement.track(lane.device) else {
             continue;
         };
