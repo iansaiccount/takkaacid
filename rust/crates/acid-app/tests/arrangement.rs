@@ -213,3 +213,129 @@ fn default_arrangement_is_empty_and_unlooped() {
     assert!(a.placement_at(1, 0).is_none());
     let _ = PatternBank::new_empty();
 }
+
+#[test]
+fn compile_resolves_linked_owned_and_the_live_current_pattern() {
+    use acid_app::arrangement::compile;
+    use acid_app::device::Rack;
+    use acid_app::persist::SavedState;
+    use std::sync::Arc;
+
+    let mut rack = Rack::from_saved(&SavedState::default());
+    let live = Pattern::empty_in(Grid::Sixteenth);
+    let other = Pattern::empty_in(Grid::ThirtySecond);
+    let owned = Pattern::empty_in(Grid::EighthTriplet);
+    {
+        let d = rack.device_mut();
+        d.bank.replace(2, other);
+        d.bank.select(0);
+        d.state.set_pattern(Arc::new(live));
+    }
+    let mut a = Arrangement::default();
+    assert!(a.place_bank(1, 0, id(0, 0)));
+    a.track_mut_or_insert(1).placements.push(Placement {
+        start_bar: 2,
+        bars: 1,
+        clip: ClipRef::Bank(id(0, 2)),
+    });
+    a.track_mut_or_insert(1).clips.push(OwnedClip {
+        id: ClipId(5),
+        pattern: owned,
+    });
+    a.track_mut_or_insert(1).placements.push(Placement {
+        start_bar: 3,
+        bars: 1,
+        clip: ClipRef::Owned(ClipId(5)),
+    });
+    a.tidy();
+    assert_eq!(a.end_bar(), 4);
+
+    let compiled = compile(&a, &rack);
+    let track = compiled.track(1).expect("track");
+    assert_eq!(track.placements.len(), 3);
+    assert_eq!(
+        *track.placements[0].pattern, live,
+        "the bank's current slot follows the live edited pattern"
+    );
+    assert_eq!(*track.placements[1].pattern, other, "other slots read the bank");
+    assert_eq!(*track.placements[2].pattern, owned, "owned clips read the pool");
+    assert_eq!(compiled.end_bar, 4);
+    assert_eq!(
+        compiled.placement_at(1, 3).unwrap().pattern.as_ref(),
+        &owned
+    );
+    assert!(compiled.placement_at(1, 4).is_none());
+
+    let edited = Pattern::empty_in(Grid::EighthTriplet);
+    rack.device_mut().state.set_pattern(Arc::new(edited));
+    let compiled = compile(&a, &rack);
+    assert_eq!(
+        *compiled.track(1).unwrap().placements[0].pattern, edited,
+        "a live pattern edit is what the current slot compiles"
+    );
+}
+
+#[test]
+fn sync_republishes_on_arrangement_bank_and_live_pattern_changes() {
+    use acid_app::device::Rack;
+    use acid_app::persist::SavedState;
+    use acid_app::song::SongSync;
+    use std::sync::Arc;
+
+    let mut rack = Rack::from_saved(&SavedState::default());
+    let mut sync = SongSync::new();
+    assert!(sync.sync(&rack), "first sync publishes");
+    assert!(!sync.sync(&rack), "nothing moved");
+
+    assert!(rack.arrangement_mut().place_bank(1, 0, id(0, 0)));
+    sync.mark_dirty();
+    assert!(sync.sync(&rack));
+    assert!(!sync.sync(&rack));
+    assert!(
+        rack.song_runtime()
+            .compiled_snapshot()
+            .track(1)
+            .unwrap()
+            .placements
+            .iter()
+            .any(|p| p.start_bar == 0)
+    );
+
+    let edited = Pattern::empty_in(Grid::ThirtySecond);
+    rack.device_mut().state.set_pattern(Arc::new(edited));
+    assert!(sync.sync(&rack), "a live pattern edit republishes");
+    assert_eq!(
+        *rack.song_runtime()
+            .compiled_snapshot()
+            .track(1)
+            .unwrap()
+            .placements[0]
+            .pattern,
+        edited
+    );
+
+    rack.bank_mut().replace(0, Pattern::empty_in(Grid::EighthTriplet));
+    sync.mark_dirty();
+    assert!(sync.sync(&rack));
+}
+
+#[test]
+fn arrangement_lives_on_the_rack_and_prunes_with_devices() {
+    use acid_app::device::{DeviceKind, Rack};
+    use acid_app::persist::SavedState;
+
+    let mut rack = Rack::from_saved(&SavedState::default());
+    assert!(rack.arrangement_mut().place_bank(1, 0, id(0, 0)));
+    let added = rack.add(DeviceKind::Drums).expect("second device");
+    let second = rack.devices()[added].number;
+    assert!(rack.arrangement_mut().place_bank(second, 0, id(0, 0)));
+    rack.remove(0).expect("remove first device");
+    assert!(rack.arrangement().track(1).is_none(), "lane leaves with its device");
+    assert!(rack.arrangement().track(second).is_some());
+
+    rack.replace_devices_from(&SavedState::default());
+    assert!(
+        rack.arrangement().track(second).is_none(),
+        "a rack load prunes lanes for missing devices"
+    );
+}

@@ -19,6 +19,8 @@ use crate::midi::performance::{
 };
 use crate::state::{AtomicF32, EffectSlot, SharedState};
 
+use crate::arrangement::Arrangement;
+use crate::song::SongRuntime;
 /// The most devices a rack may hold.
 ///
 /// A strip of four cells fills the panel's width, and four acid lines is already a lot of voice. A hard cap rather than a
@@ -632,6 +634,10 @@ pub struct Rack {
     global: Arc<GlobalMix>,
     /// The rack-level performance map, shared with the panel and the MIDI handlers.
     performance: Arc<PerformanceState>,
+    /// The song arrangement: per-device lanes of clips over bars.
+    arrangement: Arrangement,
+    /// The compiled-arrangement snapshot and playback source shared with the song playback path.
+    song_runtime: Arc<SongRuntime>,
 }
 
 impl Rack {
@@ -671,6 +677,8 @@ impl Rack {
             })),
             global,
             performance,
+            arrangement: Arrangement::default(),
+            song_runtime: SongRuntime::new(),
         };
         rack.sync_transport();
         rack.publish();
@@ -685,6 +693,8 @@ impl Rack {
     /// song's load adds its tempo on top, in [`Self::replace_from_saved`].
     pub fn replace_devices_from(&mut self, saved: &crate::persist::SavedState) {
         self.devices = Self::devices_for(saved, &self.tempo_bpm);
+        let numbers: Vec<usize> = self.devices.iter().map(|device| device.number).collect();
+        self.arrangement.sanitize(&numbers);
         // The rack's mix travels with the machines: a load that forgot the master would leave the console's one big fader
         // showing a number nothing on disk agreed with. The meter is not written — it is the last block's peak.
         crate::persist::apply_global(&saved.global, &self.global);
@@ -951,6 +961,26 @@ impl Rack {
         &mut self.devices[index].bank
     }
 
+    pub fn arrangement(&self) -> &Arrangement {
+        &self.arrangement
+    }
+
+    pub fn arrangement_mut(&mut self) -> &mut Arrangement {
+        &mut self.arrangement
+    }
+
+    pub fn song_runtime(&self) -> &Arc<SongRuntime> {
+        &self.song_runtime
+    }
+
+    pub fn song_runtime_arc(&self) -> Arc<SongRuntime> {
+        Arc::clone(&self.song_runtime)
+    }
+
+    pub fn device_by_number(&self, number: usize) -> Option<&Device> {
+        self.devices.iter().find(|device| device.number == number)
+    }
+
     /// A new device, numbered from the high-water mark, placed last and published. It does not take the selection: that is
     /// the panel's request to make, so the rack never moves under a hand that was not asking.
     pub fn add(&mut self, kind: DeviceKind) -> Result<usize, AddError> {
@@ -1014,7 +1044,9 @@ impl Rack {
         if self.devices.len() == 1 {
             return Err(RemoveError::LastDevice);
         }
+        let removed_number = self.devices[index].number;
         self.devices.remove(index);
+        self.arrangement.take_device(removed_number);
         // A sidechain that named the device that just went is no key: the same rule the file uses, so the live session and the next save
         // agree without a restart. One function, `a_live_source`, and the light follows the byte, so the `SC` key goes out with the track.
         let numbers: Vec<usize> = self.devices.iter().map(|device| device.number).collect();
