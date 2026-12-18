@@ -123,6 +123,14 @@ pub fn mix(state: &mut PanelState) {
 /// BANKS: toggle the bank browser, reading the libraries on the rising edge.
 /// SONG: toggle the timeline face, closing MIX and ROLL and ending the roll session when it opens.
 pub fn timeline(state: &mut PanelState) {
+    if state.bar_edit.is_some() {
+        state.timeline_request = Some(super::timeline::Request::CloseBar);
+        state.timeline = true;
+        state.mixer = false;
+        state.roll = false;
+        state.end_roll_session();
+        return;
+    }
     let opening = !state.timeline;
     state.timeline = opening;
     if opening {

@@ -80,6 +80,8 @@ control is underlined on it, so the face says its own keys. Nothing is written a
 after a write.
 
 `R` is the deck's `RECORD` key: it arms, cancels or ends a record pass on the song timeline, and `UNDO REC` there walks
+While a timeline bar is open in the machine's own editor, `left` / `right` step to the neighbouring covered bar, `Ctrl+Z`
+undoes the timeline edit, and `Escape` goes back to the timeline.
 back through passes. Everything else — the transport, the tempo, `shift+left` / `shift+right` for the next pattern, `Ctrl+1`…`Ctrl+4` for the
 device on the panel, `F3` for its card, `Ctrl+C` / `Ctrl+V` for the pattern, and the cards themselves — is on one table in
 [`20-reference`](20-reference.md), so there is only one list to keep right.

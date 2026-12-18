@@ -187,8 +187,32 @@
 
 ## Progress
 
-- [ ] Task 1: arrangement clip ops — pending.
-- [ ] Task 2: SongEdit history and clip operations — pending.
-- [ ] Task 3: bar editor sessions — pending.
-- [ ] Task 4: timeline face keys and undo routing — pending.
-- [ ] Task 5: guide and gates — pending.
+- [x] Task 1: arrangement clip ops — `split_placement`, `duplicate_placement`, `clip_ref_at` beside the
+  existing `owned_pattern`/`owned_bar`, with `split_duplicate_and_make_unique_follow_their_bar_rules`
+  and `pattern_at_reads_owned_and_bank_slots` in `tests/arrangement.rs` (14 total). Ruling:
+  `duplicate_placement` places at the placement's immediate end and refuses an occupied slot rather
+  than scanning past it; make-unique remains `owned_bar` with a resolved seed and refuses an already
+  unique one-bar owned bar with no history entry.
+- [x] Task 2: SongEdit history and clip operations — `src/song_edit.rs` with `EditSnapshot`, `SongEdit`,
+  `BarEdit`, `EditSource`; `apply_clip` covers Place/Move/Resize/Delete/Split/Duplicate/MakeUnique/
+  CapturePattern; `remember`/`undo`/`restore` snapshot arrangement plus per-device authoritative bank
+  patterns; refusals push nothing; limit 32; `NOTHING TO UNDO`. `tests/song_edit.rs` covers the full
+  operation set, exact undo, capture/notice/live pattern/linked slot following, and record-undo
+  separation (`tests/record.rs::a_manual_edit_after_a_record_pass_clears_record_undo`).
+- [x] Task 3: bar editor sessions — `open_bar`/`sync`/`close`/`navigate`/`cancel` implemented for linked
+  and owned clips with `PanelEdit` slot switching, `panel.bar_edit` mirror, roll face opening for roll
+  kinds, undo while a bar is open, and kind-by-kind edits for Acid/Sampler/Drums/PolySampler/FM in
+  `tests/song_edit.rs`.
+- [x] Task 4: timeline face keys and undo routing — timeline header `EDIT` cell, band keys `UNDO`,
+  `SPLIT`, `DUP`, `MAKE UNIQUE`, `CAPTURE`, `PLACE`, `DELETE`, `BAR nn`/`BACK` overlay, double-click
+  clip open, and new tips; dispatch routes `Ctrl+Z`, `Enter`, `Escape`, Left/Right navigation; actions
+  closes a bar edit when `SONG` is pressed; main owns `SongEdit`, syncs after pattern drains, routes
+  requests, clears record undo on manual edits, and cancels an open bar on song/rack/bank/demo/device
+  changes. `tests/bar_edit_live.rs` (7 tests) covers geometry, requests, every machine kind, undo
+  routing, double-click, tips and cancel; `tests/timeline_live.rs` 10 still green.
+- [x] Task 5: guide and gates — page 30 gained "Editing a clip", keyboard page 15 and reference page 20
+  document bar-editor keys and `Ctrl+Z`/`Escape`, and `docs/guide/check.sh` pins the new face words and
+  claims. `21-copy-and-paste.md` needed no change (pattern clipboard semantics unchanged). Screenshot
+  deferred to the phase docs pass, consistent with 34.01/34.03; page 30 has no image reference.
+  Targeted tests green: `arrangement` 14, `record` 15, `song_edit` 7, `bar_edit_live` 7,
+  `timeline_live` 10, `record_live` 6, guide check ok. Full workspace gates at phase end.

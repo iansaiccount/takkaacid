@@ -170,8 +170,8 @@ effect tails and sets the transport to stopped immediately; nothing needs dismis
 | `Tab` | the console up or down — the same as `MIX`, and it does nothing while a card is up |
 | `Ctrl+1` … `Ctrl+4` | put that device on the panel |
 | `Ctrl+C` / `Ctrl+V` | copy the pattern on the panel / paste one into it |
-| `Ctrl+Z` | undo the last edit made while the roll is open (cleared when the roll closes) |
-| `escape` | close the topmost card — the sidechain card, the effect picker, the device picker, the device card, the kit browser, the mapping card (cancelling its listen first), settings, help, the bank browser — then give up on a `LEARN` |
+| `Ctrl+Z` | undo the last edit made while the roll is open (cleared when the roll closes), or the last timeline edit while the timeline or its bar editor is focused |
+| `escape` | close the bar editor back to the timeline, the topmost card — the sidechain card, the effect picker, the device picker, the device card, the kit browser, the mapping card (cancelling its listen first), settings, help, the bank browser — then give up on a `LEARN` |
 
 **The panel's own keys:** `REVERSE`, `TRANS -`, the transpose's readout, `TRANS +`, `GRID` and the grid's readout, then `LEARN`, in the
 bottom row; `OCT -` [octave well] `OCT +` `CLEAR` `RANDOM` in the performance row's left cluster, with `SHUFFLE`, density and scale at its

@@ -474,3 +474,76 @@ fn record_launch_replaces_only_its_bar_and_extends_contiguous_same_id() {
     assert!(b.record_launch(1, 1, id(0, 0)));
     assert_eq!(b.placement_at(1, 0).unwrap().1.bars, 2);
 }
+
+#[test]
+fn split_duplicate_and_make_unique_follow_their_bar_rules() {
+    let seed = Pattern::empty_in(Grid::Sixteenth);
+    let mut a = Arrangement::default();
+    assert!(a.place_bank(1, 0, id(0, 0)));
+    assert!(a.resize_placement(1, 0, 4));
+    assert!(a.split_placement(1, 2));
+    let ranges: Vec<(u32, u32)> = a
+        .track(1)
+        .unwrap()
+        .placements
+        .iter()
+        .map(|p| (p.start_bar, p.bars))
+        .collect();
+    assert_eq!(ranges, vec![(0, 2), (2, 2)]);
+    assert!(
+        a.track(1)
+            .unwrap()
+            .placements
+            .iter()
+            .all(|p| p.clip == ClipRef::Bank(id(0, 0)))
+    );
+    assert!(!a.split_placement(1, 2), "a boundary bar cannot split");
+    assert_eq!(a.clip_ref_at(1, 3), Some(ClipRef::Bank(id(0, 0))));
+    assert_eq!(a.clip_ref_at(1, 9), None);
+
+    // Duplicate lands after the placement and refuses an occupied slot.
+    let mut b = Arrangement::default();
+    assert!(b.place_bank(1, 0, id(0, 0)));
+    assert_eq!(b.duplicate_placement(1, 0), Some(1));
+    assert_eq!(
+        b.placement_at(1, 1).unwrap().1.clip,
+        ClipRef::Bank(id(0, 0))
+    );
+    assert_eq!(b.duplicate_placement(1, 1), Some(2));
+    assert_eq!(
+        b.duplicate_placement(1, 1),
+        None,
+        "the next slot is occupied"
+    );
+    assert_eq!(b.duplicate_placement(1, 9), None);
+    // Make-unique isolates only the selected bar and copies shared owned repeats.
+    let mut c = Arrangement::default();
+    assert!(c.place_bank(1, 0, id(0, 0)));
+    assert!(c.resize_placement(1, 0, 3));
+    let unique = c.owned_bar(1, 1, seed);
+    assert_eq!(
+        c.placement_at(1, 0).unwrap().1.clip,
+        ClipRef::Bank(id(0, 0))
+    );
+    assert_eq!(c.placement_at(1, 1).unwrap().1.clip, ClipRef::Owned(unique));
+    assert_eq!(
+        c.placement_at(1, 2).unwrap().1.clip,
+        ClipRef::Bank(id(0, 0))
+    );
+    assert_eq!(c.owned_bar(1, 1, seed), unique, "already unique is a no-op");
+    let _ = seed;
+    assert!(!b.split_placement(1, 0), "missing lane refuses");
+}
+
+#[test]
+fn pattern_at_reads_owned_and_bank_slots() {
+    let seed = Pattern::empty_in(Grid::Sixteenth);
+    let mut a = Arrangement::default();
+    let clip = a.owned_bar(1, 2, seed);
+    assert_eq!(a.clip_ref_at(1, 2), Some(ClipRef::Owned(clip)));
+    assert_eq!(a.owned_pattern(1, clip), Some(&seed));
+    assert_eq!(a.owned_pattern(1, ClipId(99)), None);
+    assert!(a.place_bank(1, 4, id(0, 3)));
+    assert_eq!(a.clip_ref_at(1, 4), Some(ClipRef::Bank(id(0, 3))));
+    assert_eq!(a.owned_pattern(1, clip), Some(&seed));
+}

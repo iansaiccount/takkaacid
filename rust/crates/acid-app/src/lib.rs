@@ -21,6 +21,7 @@ pub mod rack_recall;
 pub mod record;
 pub mod sampler_patches;
 pub mod song;
+pub mod song_edit;
 pub mod state;
 pub mod trace;
 pub mod ui;

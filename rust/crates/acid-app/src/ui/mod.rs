@@ -251,6 +251,9 @@ pub struct PanelState {
     pub timeline_view: timeline::View,
     /// The timeline face's request for `main`, consumed on the next frame.
     pub timeline_request: Option<timeline::Request>,
+    /// Set while a timeline bar is open in the machine editor: the slim `BAR n` / `BACK` strip
+    /// the face paints over the editor.
+    pub bar_edit: Option<timeline::BarEditView>,
     /// The record controls the timeline face owns: targets, arms, mode and lamps.
     pub record: record::Controls,
     /// Which way round to paint the face: the selected device's scheme, filled by `main` every frame the way the strip is.
@@ -414,6 +417,7 @@ impl Default for PanelState {
             timeline: false,
             timeline_view: timeline::View::default(),
             timeline_request: None,
+            bar_edit: None,
             record: record::Controls::default(),
             scheme: crate::device::Scheme::Black,
             device_request: None,
@@ -1734,6 +1738,9 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
         // A row is the answer: the source's device number, or `0` for `SELF` — one byte, which is also the `SC` key's light.
         slot.set_sidechain(source);
         state.dirty = true;
+    }
+    if state.bar_edit.is_some() {
+        timeline::draw_bar_strip(ui, state, layout::roll_area(&l), s, p);
     }
     state.tick_preview(shared);
     // A roll session lives only while the roll face shows: closing it, opening MIX or a face swap spends its history, so

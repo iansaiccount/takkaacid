@@ -2,7 +2,7 @@
 
 The `SONG` key in the switches row opens the song timeline: a rack-level face that arranges the rack's one-bar patterns over bars. It is not tied to the selected device — every machine in the rack has its own lane.
 
-The face has a **source** key showing `PATTERN` or `SONG`, a **LOOP** key, a `BAR` readout, a **bar ruler**, one **lane** per device, a bottom band with `PLACE` and `DELETE`, and the record controls `CLIP`, `SONG`, the `OVERDUB`/`REPLACE` mode key, `UNDO REC`, and each lane's `NOTE` and `AUTO` arm keys.
+The face has a **source** key showing `PATTERN` or `SONG`, a **LOOP** key, a `BAR` readout, an `EDIT` key, a **bar ruler**, one **lane** per device, a bottom band with `UNDO`, `SPLIT`, `DUP`, `MAKE UNIQUE`, `CAPTURE`, `PLACE` and `DELETE`, and the record controls `CLIP`, `SONG`, the `OVERDUB`/`REPLACE` mode key, `UNDO REC`, and each lane's `NOTE` and `AUTO` arm keys.
 
 ## Placing clips
 
@@ -32,3 +32,9 @@ A bar with no clip on a lane is silent for that device. The playhead line crosse
 With `SONG` armed, pattern switches during a pass become linked launches at the next bar line and extend through the bars that follow while the switch stays active. Both `CLIP` and `SONG` may be lit at once; a single pass then writes both the bank pattern and the arrangement and is undone by one `UNDO REC` press. `SONG` recording requires `SONG` playback source; `CLIP` works in either source.
 
 Each loop traversal is a new pass and its own take: `REPLACE` starts the arrangement from the pre-loop state on the first event of the returning pass, and `UNDO REC` walks back through the takes to the arrangement before the first pass. `OVERDUB` keeps notes already in a bar and merges new ones.
+
+## Editing a clip
+
+Select a clip and click `EDIT` (or double-click the block) to open that bar in the machine's own editor: the step row for `ACID` and `SAMPLER`, the grid for `DRUMS`, the roll for `POLYSAMPLER` and `FM`. A slim `BAR nn` strip with `BACK` sits over the editor. `BACK` or Escape returns to the timeline with the selection and scroll kept; `left` / `right` move to the neighbouring bar when a placement covers it. Editing an owned clip changes only that clip, while editing a linked clip edits its bank slot and every bar linking it follows.
+
+`SPLIT` splits the selected clip at the selected bar, `DUP` copies the selected placement into the first free slot after it, `MAKE UNIQUE` gives a linked or repeated bar its own owned copy, and `CAPTURE` writes the selected bar's pattern into the device's selected bank slot, saying which bar and slot in the notice. `DELETE` removes the selected clip. `UNDO` (or `Ctrl+Z` on the timeline or in the bar editor) undoes the last timeline edit; this is a separate stack from `UNDO REC`, and a manual edit clears the record undo stack.

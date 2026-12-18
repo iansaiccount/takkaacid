@@ -555,3 +555,25 @@ fn record_tick_follows_position_and_song_playhead() {
     panel.record.arms.insert(1, arms);
     controller.request_record(&mut rack, &mut panel);
 }
+
+#[test]
+fn a_manual_edit_after_a_record_pass_clears_record_undo() {
+    let (mut rack, mut panel, mut controller) = armed_acid();
+    start(&mut rack, &mut panel, &mut controller);
+    note_on(&rack, 48, 100, 1);
+    note_off(&rack, 48, 3);
+    controller.pump(&mut rack, &mut panel);
+    controller.request_record(&mut rack, &mut panel);
+    assert_eq!(controller.undo_depth(), 1);
+    let mut edit = acid_app::song_edit::SongEdit::new();
+    let request = acid_app::ui::timeline::Request::Place { device: 1, bar: 0 };
+    assert!(edit.apply_clip(&mut rack, &mut panel, &request));
+    assert_eq!(
+        controller.undo_depth(),
+        1,
+        "a timeline edit does not clear the record stack by itself"
+    );
+    controller.note_manual_edit(&mut panel);
+    assert_eq!(controller.undo_depth(), 0);
+    assert!(!controller.undo_last_record(&mut rack, &mut panel));
+}

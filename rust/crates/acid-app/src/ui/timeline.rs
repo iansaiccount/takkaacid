@@ -22,7 +22,29 @@ const KEY_PAD: f32 = 3.0;
 const SOURCE_W: f32 = 86.0;
 const LOOP_W: f32 = 62.0;
 const READOUT_W: f32 = 110.0;
-const DELETE_W: f32 = 86.0;
+const DELETE_W: f32 = 70.0;
+const PLACE_W: f32 = 70.0;
+const CAPTURE_W: f32 = 68.0;
+const UNIQUE_W: f32 = 92.0;
+const DUP_W: f32 = 50.0;
+const SPLIT_W: f32 = 58.0;
+const UNDO_EDIT_W: f32 = 52.0;
+const EDIT_W: f32 = 48.0;
+const BACK_W: f32 = 56.0;
+const STRIP_H: f32 = 26.0;
+const BAND_KEY_OFFSET: f32 = DELETE_W
+    + KEY_GAP
+    + PLACE_W
+    + KEY_GAP
+    + CAPTURE_W
+    + KEY_GAP
+    + UNIQUE_W
+    + KEY_GAP
+    + DUP_W
+    + KEY_GAP
+    + SPLIT_W
+    + KEY_GAP
+    + UNDO_EDIT_W;
 
 /// One device row on the timeline face, filled by `main` from the rack.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -65,6 +87,14 @@ pub struct View {
     pub clip_drag: Option<ClipDrag>,
 }
 
+/// The bar editor strip's small mirror for the face: which bar is open while the machine's
+/// editor is in front.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+pub struct BarEditView {
+    pub device: usize,
+    pub bar: u32,
+}
+
 /// What the timeline face asks `main` to do.
 #[derive(Clone, PartialEq, Debug)]
 pub enum Request {
@@ -95,6 +125,29 @@ pub enum Request {
     },
     /// Pop the last record pass (main owns the controller).
     UndoRecord,
+    UndoEdit,
+    OpenBar {
+        device: usize,
+        bar: u32,
+    },
+    CloseBar,
+    NavigateBar(i8),
+    Split {
+        device: usize,
+        bar: u32,
+    },
+    Duplicate {
+        device: usize,
+        index: usize,
+    },
+    MakeUnique {
+        device: usize,
+        bar: u32,
+    },
+    CapturePattern {
+        device: usize,
+        bar: u32,
+    },
 }
 
 /// Copy the rack's arrangement, source, playhead and lane list into the panel view without
@@ -234,6 +287,14 @@ pub fn apply(rack: &mut Rack, panel: &mut PanelState, request: Request) -> bool 
             }
         }
         Request::UndoRecord => false,
+        Request::UndoEdit
+        | Request::OpenBar { .. }
+        | Request::CloseBar
+        | Request::NavigateBar(_)
+        | Request::Split { .. }
+        | Request::Duplicate { .. }
+        | Request::MakeUnique { .. }
+        | Request::CapturePattern { .. } => false,
     }
 }
 
@@ -312,26 +373,102 @@ pub fn bar_readout(area: Rect, s: f32) -> Rect {
     )
 }
 
-pub fn delete_cell(area: Rect, s: f32) -> Rect {
+fn band_key(area: Rect, s: f32, offset: f32, width: f32) -> Rect {
     let band = band_rect(area, s);
-    let width = (DELETE_W * s).min(band.width());
-    key_rect(
-        band.right() - width,
-        band.shrink2(vec2(0.0, KEY_PAD * s * 0.5)),
-        s,
-        width / s,
+    let height = (band.height() - 2.0 * KEY_PAD * s).max(1.0);
+    let right = band.right() - offset * s;
+    Rect::from_min_size(
+        Pos2::new(right - width * s, band.top() + KEY_PAD * s),
+        vec2(width * s, height),
     )
 }
 
+pub fn delete_cell(area: Rect, s: f32) -> Rect {
+    band_key(area, s, 0.0, DELETE_W)
+}
+
 pub fn place_cell(area: Rect, s: f32) -> Rect {
-    let delete = delete_cell(area, s);
-    let width = delete.width().min(DELETE_W * s);
+    band_key(area, s, DELETE_W + KEY_GAP, PLACE_W)
+}
+
+pub fn capture_cell(area: Rect, s: f32) -> Rect {
+    band_key(area, s, DELETE_W + KEY_GAP + PLACE_W + KEY_GAP, CAPTURE_W)
+}
+
+pub fn make_unique_cell(area: Rect, s: f32) -> Rect {
+    band_key(
+        area,
+        s,
+        DELETE_W + KEY_GAP + PLACE_W + KEY_GAP + CAPTURE_W + KEY_GAP,
+        UNIQUE_W,
+    )
+}
+
+pub fn duplicate_cell(area: Rect, s: f32) -> Rect {
+    band_key(
+        area,
+        s,
+        DELETE_W + KEY_GAP + PLACE_W + KEY_GAP + CAPTURE_W + KEY_GAP + UNIQUE_W + KEY_GAP,
+        DUP_W,
+    )
+}
+
+pub fn split_cell(area: Rect, s: f32) -> Rect {
+    band_key(
+        area,
+        s,
+        DELETE_W
+            + KEY_GAP
+            + PLACE_W
+            + KEY_GAP
+            + CAPTURE_W
+            + KEY_GAP
+            + UNIQUE_W
+            + KEY_GAP
+            + DUP_W
+            + KEY_GAP,
+        SPLIT_W,
+    )
+}
+
+pub fn undo_edit_cell(area: Rect, s: f32) -> Rect {
+    band_key(
+        area,
+        s,
+        DELETE_W
+            + KEY_GAP
+            + PLACE_W
+            + KEY_GAP
+            + CAPTURE_W
+            + KEY_GAP
+            + UNIQUE_W
+            + KEY_GAP
+            + DUP_W
+            + KEY_GAP
+            + SPLIT_W
+            + KEY_GAP,
+        UNDO_EDIT_W,
+    )
+}
+
+pub fn edit_cell(area: Rect, s: f32) -> Rect {
+    let header = header_rect(area, s);
+    let readout = bar_readout(area, s);
+    key_rect(readout.right() + KEY_GAP * s, header, s, EDIT_W)
+}
+
+pub fn bar_strip_rect(area: Rect, s: f32) -> Rect {
+    let inner = inner(area, s);
+    let height = (STRIP_H * s).min(inner.height() * 0.2).max(0.0);
+    Rect::from_min_max(inner.min, Pos2::new(inner.right(), inner.top() + height))
+}
+
+pub fn back_cell(area: Rect, s: f32) -> Rect {
+    let strip = bar_strip_rect(area, s);
+    let width = (BACK_W * s).min(strip.width());
     Rect::from_min_max(
-        Pos2::new(
-            (delete.left() - KEY_GAP * s - width).max(inner(area, s).left()),
-            delete.top(),
-        ),
-        Pos2::new(delete.left() - KEY_GAP * s, delete.bottom()),
+        Pos2::new(strip.right() - width, strip.top() + KEY_PAD * s),
+        Pos2::new(strip.right(), strip.bottom() - KEY_PAD * s),
     )
 }
 
@@ -581,6 +718,33 @@ pub fn draw(
     ) {
         state.timeline_request = Some(Request::UndoRecord);
     }
+    let edit_rect = edit_cell(area, s);
+    let clicked_edit = super::controls::switch_key(
+        ui,
+        state,
+        super::controls::Key {
+            id: "timeline-edit",
+            rect: edit_rect,
+            label: "EDIT",
+            lit: false,
+            control: tips::Control::TimelineEdit,
+            target: None,
+        },
+        p,
+    );
+    if clicked_edit {
+        let selected = panel_view(state).selected_device.or_else(|| {
+            panel_view(state)
+                .selected_placement
+                .map(|(device, _)| device)
+        });
+        if let Some(device) = selected {
+            let bar = panel_view(state).selected_bar;
+            if arrangement.placement_at(device, bar).is_some() {
+                state.timeline_request = Some(Request::OpenBar { device, bar });
+            }
+        }
+    }
     let painter = ui.painter().with_clip_rect(area);
     let readout = bar_readout(area, s);
     painter.rect_filled(readout, 2.0 * s, p.well);
@@ -804,11 +968,23 @@ pub fn draw(
                 Sense::click_and_drag(),
             );
             tips::hover(&resp, state.help(), tips::Control::TimelineClip);
-            if resp.clicked() || resp.drag_started() {
+            let click_bar = resp
+                .interact_pointer_pos()
+                .map(|pos| bar_at(area, s, pos.x, scroll))
+                .unwrap_or(placement.start_bar);
+            let click_bar =
+                click_bar.clamp(placement.start_bar, placement.end_bar().saturating_sub(1));
+            if resp.clicked() || resp.drag_started() || resp.double_clicked() {
                 let view = panel_view_mut(state);
                 view.selected_device = Some(lane.device);
-                view.selected_bar = placement.start_bar;
+                view.selected_bar = click_bar;
                 view.selected_placement = Some((lane.device, index));
+            }
+            if resp.double_clicked() {
+                state.timeline_request = Some(Request::OpenBar {
+                    device: lane.device,
+                    bar: click_bar,
+                });
             }
             if resp.drag_started() {
                 let origin = ui
@@ -938,13 +1114,119 @@ pub fn draw(
             .unwrap_or_else(|| "NO CLIP SELECTED".to_string()),
         None => "NO CLIP SELECTED".to_string(),
     };
+    let keys_left = undo_edit_cell(area, s).left();
+    let selected_line = text::fit(
+        &painter,
+        &selected_text,
+        theme::legend(8.5 * s),
+        (keys_left - band.left() - 12.0 * s).max(1.0),
+    );
     painter.text(
         Pos2::new(band.left() + 6.0 * s, band.center().y),
         Align2::LEFT_CENTER,
-        selected_text,
+        selected_line,
         theme::legend(8.5 * s),
         p.silkscreen,
     );
+    let selected_device = panel_view(state).selected_device.or_else(|| {
+        panel_view(state)
+            .selected_placement
+            .map(|(device, _)| device)
+    });
+    let selected_bar = panel_view(state).selected_bar;
+    let undo_edit_rect = undo_edit_cell(area, s);
+    if super::controls::switch_key(
+        ui,
+        state,
+        super::controls::Key {
+            id: "timeline-undo-edit",
+            rect: undo_edit_rect,
+            label: "UNDO",
+            lit: false,
+            control: tips::Control::TimelineUndoEdit,
+            target: None,
+        },
+        p,
+    ) {
+        state.timeline_request = Some(Request::UndoEdit);
+    }
+    let split_rect = split_cell(area, s);
+    let clicked_split = super::controls::switch_key(
+        ui,
+        state,
+        super::controls::Key {
+            id: "timeline-split",
+            rect: split_rect,
+            label: "SPLIT",
+            lit: false,
+            control: tips::Control::TimelineSplit,
+            target: None,
+        },
+        p,
+    );
+    if clicked_split && let Some(device) = selected_device {
+        state.timeline_request = Some(Request::Split {
+            device,
+            bar: selected_bar,
+        });
+    }
+    let dup_rect = duplicate_cell(area, s);
+    let clicked_dup = super::controls::switch_key(
+        ui,
+        state,
+        super::controls::Key {
+            id: "timeline-duplicate",
+            rect: dup_rect,
+            label: "DUP",
+            lit: false,
+            control: tips::Control::TimelineDuplicate,
+            target: None,
+        },
+        p,
+    );
+    if clicked_dup && let Some((device, index)) = panel_view(state).selected_placement {
+        state.timeline_request = Some(Request::Duplicate { device, index });
+    }
+    let unique_rect = make_unique_cell(area, s);
+    let clicked_unique = super::controls::switch_key(
+        ui,
+        state,
+        super::controls::Key {
+            id: "timeline-make-unique",
+            rect: unique_rect,
+            label: "MAKE UNIQUE",
+            lit: false,
+            control: tips::Control::TimelineMakeUnique,
+            target: None,
+        },
+        p,
+    );
+    if clicked_unique && let Some(device) = selected_device {
+        state.timeline_request = Some(Request::MakeUnique {
+            device,
+            bar: selected_bar,
+        });
+    }
+    let capture_rect = capture_cell(area, s);
+    let clicked_capture = super::controls::switch_key(
+        ui,
+        state,
+        super::controls::Key {
+            id: "timeline-capture",
+            rect: capture_rect,
+            label: "CAPTURE",
+            lit: false,
+            control: tips::Control::TimelineCapture,
+            target: None,
+        },
+        p,
+    );
+    if clicked_capture && let Some(device) = selected_device {
+        state.timeline_request = Some(Request::CapturePattern {
+            device,
+            bar: selected_bar,
+        });
+    }
     let place_rect = place_cell(area, s);
     let clicked_place = super::controls::switch_key(
         ui,
@@ -959,9 +1241,11 @@ pub fn draw(
         },
         p,
     );
-    if clicked_place && let Some(device) = panel_view(state).selected_device {
-        let bar = panel_view(state).selected_bar;
-        state.timeline_request = Some(Request::Place { device, bar });
+    if clicked_place && let Some(device) = selected_device {
+        state.timeline_request = Some(Request::Place {
+            device,
+            bar: selected_bar,
+        });
     }
     let delete_rect = delete_cell(area, s);
     let clicked_delete = super::controls::switch_key(
@@ -980,11 +1264,51 @@ pub fn draw(
     if clicked_delete && let Some((device, index)) = panel_view(state).selected_placement {
         state.timeline_request = Some(Request::Delete { device, index });
     }
-    let _ = (playing, visible);
+    let _ = (playing, visible, BAND_KEY_OFFSET);
 }
 
 fn panel_view(state: &PanelState) -> &View {
     &state.timeline_view
+}
+
+/// Paint the slim bar-editor strip over the machine editor: `BAR n` on the left and `BACK` on
+/// the right. The machine's own editor still draws and handles edits underneath.
+pub fn draw_bar_strip(ui: &mut Ui, state: &mut PanelState, area: Rect, s: f32, p: &theme::Palette) {
+    let Some(bar) = state.bar_edit else {
+        return;
+    };
+    let strip = bar_strip_rect(area, s);
+    let painter = ui.painter().with_clip_rect(area);
+    painter.rect_filled(strip, 2.0 * s, p.well);
+    painter.rect_stroke(
+        strip,
+        2.0 * s,
+        Stroke::new(1.0 * s, p.led_accent),
+        StrokeKind::Inside,
+    );
+    painter.text(
+        Pos2::new(strip.left() + 6.0 * s, strip.center().y),
+        Align2::LEFT_CENTER,
+        format!("BAR {:02}", bar.bar + 1),
+        theme::legend(9.0 * s),
+        p.silkscreen,
+    );
+    let back = back_cell(area, s);
+    if super::controls::switch_key(
+        ui,
+        state,
+        super::controls::Key {
+            id: "timeline-back",
+            rect: back,
+            label: "BACK",
+            lit: false,
+            control: tips::Control::TimelineBack,
+            target: None,
+        },
+        p,
+    ) {
+        state.timeline_request = Some(Request::CloseBar);
+    }
 }
 
 fn panel_view_mut(state: &mut PanelState) -> &mut View {

@@ -343,6 +343,59 @@ impl Arrangement {
         true
     }
 
+    /// Split the placement spanning interior `bar` into two placements sharing its `ClipRef`.
+    pub fn split_placement(&mut self, device: usize, bar: u32) -> bool {
+        let Some(track) = self.track_mut(device) else {
+            return false;
+        };
+        let Some(index) = track
+            .placements
+            .iter()
+            .position(|p| p.start_bar < bar && bar < p.end_bar())
+        else {
+            return false;
+        };
+        let placement = track.placements[index];
+        let right_bars = placement.end_bar() - bar;
+        let left_bars = bar - placement.start_bar;
+        track.placements[index].bars = left_bars;
+        track.placements.push(Placement {
+            start_bar: bar,
+            bars: right_bars,
+            clip: placement.clip,
+        });
+        self.tidy();
+        true
+    }
+
+    /// Copy the placement at `index` to the first free slot of its own length at or after its end.
+    /// Returns the new `start_bar`, or `None` when the slot is occupied or out of bars.
+    pub fn duplicate_placement(&mut self, device: usize, index: usize) -> Option<u32> {
+        let track = self.track(device)?;
+        let placement = *track.placements.get(index)?;
+        let start = placement.end_bar();
+        let end = start.checked_add(placement.bars)?;
+        let occupied = track
+            .placements
+            .iter()
+            .any(|q| q.start_bar < end && start < q.end_bar());
+        if occupied {
+            return None;
+        }
+        self.track_mut(device)?.placements.push(Placement {
+            start_bar: start,
+            bars: placement.bars,
+            clip: placement.clip,
+        });
+        self.tidy();
+        Some(start)
+    }
+
+    /// The clip source of the placement covering `bar`, if any.
+    pub fn clip_ref_at(&self, device: usize, bar: u32) -> Option<ClipRef> {
+        self.placement_at(device, bar).map(|(_, p)| p.clip)
+    }
+
     /// Ensure `bar` is covered by its own one-bar placement, splitting a longer/repeated one around it.
     pub fn isolate_bar(&mut self, device: usize, bar: u32) -> bool {
         let Some(track) = self.track_mut(device) else {

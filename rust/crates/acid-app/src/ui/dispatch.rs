@@ -174,6 +174,52 @@ pub fn handle(
     // `Tab` swaps the console for the machine and back. It is a panel key rather than a `Shortcut` because `shortcuts::apply`
     // has no `PanelState` and this press changes which *face* is up; the `Escape` precedent, kept here so it is testable without
     // a window. A card takes it first, like every other key that would change what a player sees behind the card.
+    if !panel.a_card_is_up() && panel.bar_edit.is_some() {
+        if press.ctrl && matches!(press.key, Key::Z) {
+            panel.timeline_request = Some(super::timeline::Request::UndoEdit);
+            return Handled::Face;
+        }
+        if !press.shift && !press.ctrl {
+            match press.key {
+                Key::ArrowLeft => {
+                    panel.timeline_request = Some(super::timeline::Request::NavigateBar(-1));
+                    return Handled::Face;
+                }
+                Key::ArrowRight => {
+                    panel.timeline_request = Some(super::timeline::Request::NavigateBar(1));
+                    return Handled::Face;
+                }
+                _ => {}
+            }
+        }
+    }
+    if !panel.a_card_is_up() && panel.timeline {
+        if press.ctrl && matches!(press.key, Key::Z) {
+            panel.timeline_request = Some(super::timeline::Request::UndoEdit);
+            return Handled::Face;
+        }
+        if matches!(press.key, Key::Enter) && !press.shift && !press.ctrl {
+            let selected = panel.timeline_view.selected_device.or_else(|| {
+                panel
+                    .timeline_view
+                    .selected_placement
+                    .map(|(device, _)| device)
+            });
+            if let Some(device) = selected {
+                let bar = panel.timeline_view.selected_bar;
+                if panel
+                    .timeline_view
+                    .arrangement
+                    .placement_at(device, bar)
+                    .is_some()
+                {
+                    panel.timeline_request =
+                        Some(super::timeline::Request::OpenBar { device, bar });
+                    return Handled::Face;
+                }
+            }
+        }
+    }
     if panel.timeline && !panel.a_card_is_up() && matches!(press.key, Key::Delete) {
         if let Some((device, index)) = panel.timeline_view.selected_placement {
             panel.timeline_request = Some(super::timeline::Request::Delete { device, index });
@@ -464,6 +510,10 @@ pub fn escape(panel: &mut PanelState, _shared: &SharedState) -> bool {
     // The mixer is the **last** thing Escape gives up, below a waiting learn: it is a face rather than a card, so everything laid
     // over it — and every gesture half-done in front of it — goes first, and only then does Escape take the player back to the
     // machine. The design pinned this rung (`plans/phase 10/01-the-track-mixer.md`, *The face* → Leaving).
+    if panel.bar_edit.is_some() {
+        panel.timeline_request = Some(super::timeline::Request::CloseBar);
+        return true;
+    }
     if panel.mixer {
         panel.mixer = false;
         return true;

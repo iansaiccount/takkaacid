@@ -1,0 +1,647 @@
+//! Timeline clip editing history and bar-editor sessions.
+
+use std::sync::Arc;
+
+use acid_core::bank::PatternBank;
+use acid_core::pattern::Pattern;
+
+use crate::arrangement::{Arrangement, ClipId, ClipRef};
+use crate::device::{DeviceKind, Rack};
+use crate::record::BankSnapshot;
+use crate::ui::{PanelEdit, PanelState, shortcuts, timeline};
+
+const LIMIT: usize = 32;
+
+/// Everything a timeline edit can restore: the whole arrangement and each device's current
+/// bank slot pattern.
+#[derive(Clone, Debug)]
+pub struct EditSnapshot {
+    pub arrangement: Arrangement,
+    pub banks: Vec<BankSnapshot>,
+}
+
+/// Which pattern source a bar editor is editing.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum EditSource {
+    Bank(acid_core::pattern::PatternId),
+    Owned(ClipId),
+}
+
+/// An open bar in the machine's existing editor.
+pub struct BarEdit {
+    pub device: usize,
+    pub bar: u32,
+    pub source: EditSource,
+    previous_device: usize,
+    previous_bank_slot: usize,
+    previous_roll: bool,
+    previous_timeline: bool,
+    last_pattern: Arc<Pattern>,
+}
+
+/// Timeline editing history plus the optional bar-edit session.
+pub struct SongEdit {
+    undo: Vec<EditSnapshot>,
+    session: Option<BarEdit>,
+}
+
+impl Default for SongEdit {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl SongEdit {
+    pub fn new() -> Self {
+        Self {
+            undo: Vec::new(),
+            session: None,
+        }
+    }
+
+    pub fn undo_depth(&self) -> usize {
+        self.undo.len()
+    }
+
+    pub fn active(&self) -> Option<&BarEdit> {
+        self.session.as_ref()
+    }
+
+    pub fn bar(&self) -> Option<(usize, u32)> {
+        self.session.as_ref().map(|s| (s.device, s.bar))
+    }
+
+    fn device_index(rack: &Rack, number: usize) -> Option<usize> {
+        rack.devices().iter().position(|d| d.number == number)
+    }
+
+    fn snapshot(&self, rack: &Rack) -> EditSnapshot {
+        let active = self.session.as_ref();
+        let banks = rack
+            .devices()
+            .iter()
+            .map(|dev| {
+                let (slot, pattern) = match active {
+                    Some(s) if s.device == dev.number => match s.source {
+                        EditSource::Bank(id) => (PatternBank::index_of(id), *s.last_pattern),
+                        EditSource::Owned(_) => (dev.bank.current(), *dev.bank.current_pattern()),
+                    },
+                    _ => (dev.bank.current(), *dev.state.pattern()),
+                };
+                BankSnapshot {
+                    device: dev.number,
+                    slot,
+                    pattern,
+                }
+            })
+            .collect();
+        EditSnapshot {
+            arrangement: rack.arrangement().clone(),
+            banks,
+        }
+    }
+
+    fn push(&mut self, snapshot: EditSnapshot) {
+        if self.undo.len() >= LIMIT {
+            self.undo.remove(0);
+        }
+        self.undo.push(snapshot);
+    }
+
+    pub fn remember(&mut self, rack: &Rack) {
+        let snapshot = self.snapshot(rack);
+        self.push(snapshot);
+    }
+
+    fn publish(rack: &mut Rack, panel: &mut PanelState) {
+        let compiled = crate::arrangement::compile(rack.arrangement(), rack);
+        rack.song_runtime().publish_compiled(compiled);
+        timeline::mirror(rack, &mut panel.timeline_view);
+        panel.dirty = true;
+    }
+
+    fn resolve_pattern(rack: &Rack, device: usize, bar: u32) -> Option<Pattern> {
+        let clip = rack.arrangement().clip_ref_at(device, bar)?;
+        match clip {
+            ClipRef::Bank(id) => {
+                let index = Self::device_index(rack, device)?;
+                let dev = &rack.devices()[index];
+                let slot = PatternBank::index_of(id);
+                if dev.bank.current() == slot {
+                    Some(*dev.state.pattern())
+                } else {
+                    Some(*dev.bank.get(slot))
+                }
+            }
+            ClipRef::Owned(id) => rack.arrangement().owned_pattern(device, id).copied(),
+        }
+    }
+
+    /// Apply one clip/arrangement edit request with an undo snapshot. A refusal leaves history and
+    /// state unchanged.
+    pub fn apply_clip(
+        &mut self,
+        rack: &mut Rack,
+        panel: &mut PanelState,
+        request: &timeline::Request,
+    ) -> bool {
+        let snapshot = self.snapshot(rack);
+        let mut okay = false;
+        match *request {
+            timeline::Request::Place { device, bar } => {
+                let Some(index) = Self::device_index(rack, device) else {
+                    return false;
+                };
+                let id = PatternBank::id_of(rack.devices()[index].bank.current());
+                if rack.arrangement_mut().place_bank(device, bar, id) {
+                    panel.timeline_view.selected_device = Some(device);
+                    panel.timeline_view.selected_bar = bar;
+                    panel.timeline_view.selected_placement = rack
+                        .arrangement()
+                        .placement_at(device, bar)
+                        .map(|(i, _)| (device, i));
+                    okay = true;
+                }
+            }
+            timeline::Request::Move {
+                device,
+                index,
+                to_bar,
+            } => {
+                if rack.arrangement_mut().move_placement(device, index, to_bar) {
+                    panel.timeline_view.selected_device = Some(device);
+                    panel.timeline_view.selected_bar = to_bar;
+                    panel.timeline_view.selected_placement = rack
+                        .arrangement()
+                        .placement_at(device, to_bar)
+                        .map(|(i, _)| (device, i));
+                    okay = true;
+                }
+            }
+            timeline::Request::Resize {
+                device,
+                index,
+                bars,
+            } => {
+                if rack.arrangement_mut().resize_placement(device, index, bars) {
+                    panel.timeline_view.selected_device = Some(device);
+                    panel.timeline_view.selected_placement = Some((device, index));
+                    okay = true;
+                }
+            }
+            timeline::Request::Delete { device, index } => {
+                if rack.arrangement_mut().remove_placement(device, index) {
+                    panel.timeline_view.selected_placement = None;
+                    okay = true;
+                }
+            }
+            timeline::Request::Split { device, bar } => {
+                if rack.arrangement_mut().split_placement(device, bar) {
+                    panel.timeline_view.selected_device = Some(device);
+                    panel.timeline_view.selected_bar = bar;
+                    panel.timeline_view.selected_placement = rack
+                        .arrangement()
+                        .placement_at(device, bar)
+                        .map(|(i, _)| (device, i));
+                    okay = true;
+                }
+            }
+            timeline::Request::Duplicate { device, index } => {
+                if let Some(new_bar) = rack.arrangement_mut().duplicate_placement(device, index) {
+                    panel.timeline_view.selected_device = Some(device);
+                    panel.timeline_view.selected_bar = new_bar;
+                    panel.timeline_view.selected_placement = rack
+                        .arrangement()
+                        .placement_at(device, new_bar)
+                        .map(|(i, _)| (device, i));
+                    okay = true;
+                }
+            }
+            timeline::Request::MakeUnique { device, bar } => {
+                let Some(clip) = rack.arrangement().clip_ref_at(device, bar) else {
+                    return false;
+                };
+                if let ClipRef::Owned(id) = clip
+                    && let Some((_, placement)) = rack.arrangement().placement_at(device, bar)
+                    && placement.bars == 1
+                {
+                    let uses = rack
+                        .arrangement()
+                        .track(device)
+                        .map(|track| {
+                            track
+                                .placements
+                                .iter()
+                                .filter(|p| p.clip == ClipRef::Owned(id))
+                                .count()
+                        })
+                        .unwrap_or(0);
+                    if uses == 1 {
+                        return false;
+                    }
+                }
+                let Some(seed) = Self::resolve_pattern(rack, device, bar) else {
+                    return false;
+                };
+                rack.arrangement_mut().owned_bar(device, bar, seed);
+                panel.timeline_view.selected_device = Some(device);
+                panel.timeline_view.selected_bar = bar;
+                panel.timeline_view.selected_placement = rack
+                    .arrangement()
+                    .placement_at(device, bar)
+                    .map(|(i, _)| (device, i));
+                okay = true;
+            }
+            timeline::Request::CapturePattern { device, bar } => {
+                let Some(pattern) = Self::resolve_pattern(rack, device, bar) else {
+                    return false;
+                };
+                let Some(index) = Self::device_index(rack, device) else {
+                    return false;
+                };
+                let slot = rack.devices()[index].bank.current();
+                let arc = Arc::new(pattern);
+                let dev = rack.device_mut_at(index).expect("index in range");
+                dev.bank.replace(slot, pattern);
+                dev.state.set_pattern(Arc::clone(&arc));
+                dev.state.set_pattern_index(slot);
+                if rack.selected() == index {
+                    panel.pattern = Arc::clone(&arc);
+                    panel.pattern_id = PatternBank::id_of(slot);
+                }
+                panel.notify(format!(
+                    "captured bar {} into {}",
+                    bar + 1,
+                    PatternBank::id_of(slot)
+                ));
+                panel.timeline_view.selected_device = Some(device);
+                panel.timeline_view.selected_bar = bar;
+                okay = true;
+            }
+            _ => return false,
+        }
+        if !okay {
+            return false;
+        }
+        self.push(snapshot);
+        Self::publish(rack, panel);
+        true
+    }
+
+    fn restore(&mut self, snapshot: EditSnapshot, rack: &mut Rack, panel: &mut PanelState) {
+        *rack.arrangement_mut() = snapshot.arrangement;
+        let numbers: Vec<usize> = rack.devices().iter().map(|d| d.number).collect();
+        rack.arrangement_mut().sanitize(&numbers);
+        let selected_index = rack.selected();
+        for bank in snapshot.banks {
+            let Some(index) = Self::device_index(rack, bank.device) else {
+                continue;
+            };
+            let dev = rack.device_mut_at(index).expect("index in range");
+            dev.bank.replace(bank.slot, bank.pattern);
+            if dev.bank.current() == bank.slot {
+                dev.state.set_pattern(Arc::new(bank.pattern));
+                dev.state.set_pattern_index(bank.slot);
+                if index == selected_index {
+                    panel.pattern = Arc::new(bank.pattern);
+                    panel.pattern_id = PatternBank::id_of(bank.slot);
+                }
+            }
+        }
+        if let Some(session) = self.session.as_ref() {
+            let device = session.device;
+            let source = session.source;
+            if let Some(index) = Self::device_index(rack, device) {
+                let live = match source {
+                    EditSource::Bank(id) => {
+                        let slot = PatternBank::index_of(id);
+                        let dev = rack.device_mut_at(index).expect("index in range");
+                        if dev.bank.current() != slot {
+                            shortcuts::select_pattern(&dev.state, &mut dev.bank, slot);
+                        } else {
+                            let pattern = *dev.bank.current_pattern();
+                            dev.state.set_pattern(Arc::new(pattern));
+                            dev.state.set_pattern_index(slot);
+                        }
+                        rack.devices()[index].state.pattern()
+                    }
+                    EditSource::Owned(id) => {
+                        if let Some(pattern) = rack.arrangement().owned_pattern(device, id).copied()
+                        {
+                            let arc = Arc::new(pattern);
+                            let dev = rack.device_mut_at(index).expect("index in range");
+                            dev.state.set_pattern(Arc::clone(&arc));
+                            arc
+                        } else {
+                            rack.devices()[index].state.pattern()
+                        }
+                    }
+                };
+                if let Some(session) = self.session.as_mut() {
+                    session.last_pattern = Arc::clone(&live);
+                }
+                if index == rack.selected() {
+                    panel.pattern = live;
+                    panel.pattern_id = PatternBank::id_of(rack.devices()[index].bank.current());
+                }
+            }
+        } else {
+            let index = rack.selected();
+            if index < rack.devices().len() {
+                panel.pattern = rack.devices()[index].state.pattern();
+                panel.pattern_id = PatternBank::id_of(rack.devices()[index].bank.current());
+            }
+        }
+        Self::publish(rack, panel);
+    }
+
+    pub fn undo(&mut self, rack: &mut Rack, panel: &mut PanelState) -> bool {
+        let Some(snapshot) = self.undo.pop() else {
+            panel.notify("NOTHING TO UNDO");
+            return false;
+        };
+        self.restore(snapshot, rack, panel);
+        true
+    }
+
+    /// Open `bar` on `device` in the machine's own editor.
+    pub fn open_bar(
+        &mut self,
+        rack: &mut Rack,
+        panel: &mut PanelState,
+        device: usize,
+        bar: u32,
+    ) -> bool {
+        if let Some(session) = &self.session
+            && session.device == device
+            && session.bar == bar
+        {
+            return true;
+        }
+        if self.session.is_some() {
+            self.close(rack, panel);
+        }
+        let Some(clip) = rack.arrangement().clip_ref_at(device, bar) else {
+            return false;
+        };
+        let Some(index) = Self::device_index(rack, device) else {
+            return false;
+        };
+        let kind = rack.devices()[index].kind();
+        let previous_device = rack.devices()[rack.selected()].number;
+        let previous_bank_slot = rack.devices()[rack.selected()].bank.current();
+        let previous_roll = panel.roll;
+        let previous_timeline = panel.timeline;
+
+        if let Some(focused) = panel.focused {
+            let edit = panel.save_edit();
+            panel.edit_slots.insert(focused, edit);
+        }
+        if rack.selected() != index {
+            rack.select(index);
+        }
+        let (source, last_pattern, bank_slot) = match clip {
+            ClipRef::Bank(id) => {
+                let slot = PatternBank::index_of(id);
+                let live = {
+                    let dev = rack.device_mut_at(index).expect("index in range");
+                    shortcuts::select_pattern(&dev.state, &mut dev.bank, slot);
+                    dev.state.pattern()
+                };
+                (EditSource::Bank(id), live, slot)
+            }
+            ClipRef::Owned(id) => {
+                let Some(pattern) = rack.arrangement().owned_pattern(device, id).copied() else {
+                    return false;
+                };
+                let arc = Arc::new(pattern);
+                let current = {
+                    let dev = rack.device_mut_at(index).expect("index in range");
+                    let current = dev.bank.current();
+                    let stashed = *dev.state.pattern();
+                    dev.bank.replace(current, stashed);
+                    dev.state.set_pattern(Arc::clone(&arc));
+                    dev.state.set_pattern_index(current);
+                    current
+                };
+                (EditSource::Owned(id), arc, current)
+            }
+        };
+        let cells = last_pattern.len().max(1);
+        panel.selected = panel.selected.min(cells.saturating_sub(1));
+        let mut edit = panel
+            .edit_slots
+            .get(&device)
+            .cloned()
+            .unwrap_or_else(PanelEdit::of_defaults);
+        edit.pattern_id = PatternBank::id_of(bank_slot);
+        edit.roll = kind.has_roll();
+        edit.selected = panel.selected;
+        if kind.has_roll() {
+            edit.roll_selected = None;
+        }
+        panel.edit_slots.insert(device, edit.clone());
+        panel.load_edit(edit);
+        panel.focused = Some(device);
+        panel.pattern = Arc::clone(&last_pattern);
+        panel.timeline = false;
+        panel.mixer = false;
+        panel.end_roll_session();
+        panel.roll = kind.has_roll();
+        panel.selected = panel.selected.min(cells.saturating_sub(1));
+        panel.bar_edit = Some(timeline::BarEditView { device, bar });
+        self.session = Some(BarEdit {
+            device,
+            bar,
+            source,
+            previous_device,
+            previous_bank_slot,
+            previous_roll,
+            previous_timeline,
+            last_pattern,
+        });
+        true
+    }
+
+    /// Compare the shared pattern against the open bar's last seen pattern; an editor edit becomes
+    /// an undo entry and, for an owned clip, is written back into the arrangement.
+    pub fn sync(&mut self, rack: &mut Rack, panel: &mut PanelState) -> bool {
+        let Some(session) = self.session.as_ref() else {
+            return false;
+        };
+        let device = session.device;
+        let source = session.source;
+        let Some(index) = Self::device_index(rack, device) else {
+            return false;
+        };
+        let live = rack.devices()[index].state.pattern();
+        if Arc::ptr_eq(&live, &session.last_pattern) {
+            return false;
+        }
+        let snapshot = self.snapshot(rack);
+        self.push(snapshot);
+        if let EditSource::Owned(id) = source {
+            rack.arrangement_mut().set_owned_pattern(device, id, *live);
+        }
+        if let Some(session) = self.session.as_mut() {
+            session.last_pattern = Arc::clone(&live);
+        }
+        if rack.selected() == index {
+            panel.pattern = Arc::clone(&live);
+        }
+        Self::publish(rack, panel);
+        true
+    }
+
+    /// Close the open bar, saving a linked edit into its bank slot and restoring the previous
+    /// device, bank slot and face.
+    pub fn close(&mut self, rack: &mut Rack, panel: &mut PanelState) {
+        self.sync(rack, panel);
+        let Some(session) = self.session.take() else {
+            return;
+        };
+        let _ = session.previous_roll;
+        let _ = session.previous_timeline;
+        let device = session.device;
+        let Some(index) = Self::device_index(rack, device) else {
+            panel.bar_edit = None;
+            panel.timeline = true;
+            return;
+        };
+        match session.source {
+            EditSource::Bank(id) => {
+                let live = *rack.devices()[index].state.pattern();
+                let slot = PatternBank::index_of(id);
+                let dev = rack.device_mut_at(index).expect("index in range");
+                dev.bank.replace(slot, live);
+            }
+            EditSource::Owned(_) => {
+                let slot = rack.devices()[index].bank.current();
+                let bank_pattern = *rack.devices()[index].bank.current_pattern();
+                let dev = rack.device_mut_at(index).expect("index in range");
+                dev.state.set_pattern(Arc::new(bank_pattern));
+                dev.state.set_pattern_index(slot);
+            }
+        }
+        let previous_index = Self::device_index(rack, session.previous_device);
+        if let Some(prev_index) = previous_index {
+            if rack.selected() != prev_index {
+                rack.select(prev_index);
+            }
+            if session.previous_device == device {
+                match session.source {
+                    EditSource::Bank(_) => {
+                        let dev = rack.device_mut_at(prev_index).expect("index in range");
+                        shortcuts::select_pattern(
+                            &dev.state,
+                            &mut dev.bank,
+                            session.previous_bank_slot,
+                        );
+                    }
+                    EditSource::Owned(_) => {
+                        let slot = rack.devices()[prev_index].bank.current();
+                        let dev = rack.device_mut_at(prev_index).expect("index in range");
+                        if slot != session.previous_bank_slot {
+                            shortcuts::select_pattern(
+                                &dev.state,
+                                &mut dev.bank,
+                                session.previous_bank_slot,
+                            );
+                        } else {
+                            let pattern = *dev.bank.current_pattern();
+                            dev.state.set_pattern(Arc::new(pattern));
+                        }
+                    }
+                }
+            } else if rack.devices()[prev_index].bank.current() != session.previous_bank_slot {
+                let dev = rack.device_mut_at(prev_index).expect("index in range");
+                shortcuts::select_pattern(&dev.state, &mut dev.bank, session.previous_bank_slot);
+            }
+        }
+        let current_edit = panel.save_edit();
+        panel.edit_slots.insert(device, current_edit);
+        if let Some(prev_index) = previous_index {
+            let prev_number = rack.devices()[prev_index].number;
+            let mut edit = panel
+                .edit_slots
+                .get(&prev_number)
+                .cloned()
+                .unwrap_or_else(PanelEdit::of_defaults);
+            edit.pattern_id = PatternBank::id_of(rack.devices()[prev_index].bank.current());
+            edit.roll = false;
+            panel.load_edit(edit);
+            panel.focused = Some(prev_number);
+        }
+        panel.timeline = true;
+        panel.mixer = false;
+        panel.roll = false;
+        panel.bar_edit = None;
+        let selected = rack.selected();
+        if selected < rack.devices().len() {
+            panel.pattern = rack.devices()[selected].state.pattern();
+            panel.pattern_id = PatternBank::id_of(rack.devices()[selected].bank.current());
+        }
+    }
+
+    /// Move to the neighbouring bar on the same device when that bar is covered by a placement.
+    pub fn navigate(&mut self, rack: &mut Rack, panel: &mut PanelState, delta: i8) -> bool {
+        let Some((device, bar)) = self.bar() else {
+            return false;
+        };
+        let target = i64::from(bar) + i64::from(delta);
+        if target < 0 {
+            return false;
+        }
+        let target = target as u32;
+        if rack.arrangement().placement_at(device, target).is_none() {
+            return false;
+        }
+        self.close(rack, panel);
+        self.open_bar(rack, panel, device, target)
+    }
+
+    /// Discard an open bar edit on a device switch or song/rack load without changing which device
+    /// the rack shows: sync and flush the edited bar, then clear the session and return the face to
+    /// the timeline.
+    pub fn cancel(&mut self, rack: &mut Rack, panel: &mut PanelState) {
+        if self.session.is_none() {
+            return;
+        }
+        self.sync(rack, panel);
+        let Some(session) = self.session.take() else {
+            return;
+        };
+        if let Some(index) = Self::device_index(rack, session.device) {
+            match session.source {
+                EditSource::Bank(id) => {
+                    let live = *rack.devices()[index].state.pattern();
+                    let slot = PatternBank::index_of(id);
+                    let dev = rack.device_mut_at(index).expect("index in range");
+                    dev.bank.replace(slot, live);
+                }
+                EditSource::Owned(_) => {
+                    let slot = rack.devices()[index].bank.current();
+                    let bank_pattern = *rack.devices()[index].bank.current_pattern();
+                    let dev = rack.device_mut_at(index).expect("index in range");
+                    dev.state.set_pattern(Arc::new(bank_pattern));
+                    dev.state.set_pattern_index(slot);
+                }
+            }
+            if rack.selected() == index {
+                panel.pattern = rack.devices()[index].state.pattern();
+                panel.pattern_id = PatternBank::id_of(rack.devices()[index].bank.current());
+            }
+        }
+        panel.bar_edit = None;
+        panel.timeline = true;
+        panel.mixer = false;
+        panel.roll = false;
+    }
+
+    /// Kind check helper for callers/tests that want the device kind of an open bar.
+    pub fn open_kind(&self, rack: &Rack) -> Option<DeviceKind> {
+        let session = self.session.as_ref()?;
+        let index = Self::device_index(rack, session.device)?;
+        Some(rack.devices()[index].kind())
+    }
+}
