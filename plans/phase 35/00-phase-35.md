@@ -30,4 +30,4 @@ Implements the design [`docs/superpowers/specs/2026-12-18-record-arm-icons-and-b
   seamlessly, and only manual changes overwrite recorded material.
 
 **State:** 01 implemented and merged; 02, 03, 04 and 05 implemented on the follow-up branch;
-06 planned, not started.
+06 implemented on `phase-35-ableton-song-record`.

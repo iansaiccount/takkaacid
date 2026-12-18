@@ -1010,3 +1010,117 @@ fn lane_arm_icons_toggle_paint_shapes_and_are_learnable() {
     );
     assert!(!panel_state.record.arms_for(1).auto);
 }
+
+#[test]
+fn the_song_target_defaults_lit_and_recording_needs_no_target_arming() {
+    use acid_app::device::Scheme;
+    use acid_app::record::{Controller, Phase};
+    use acid_app::ui::tape::TapeKey;
+    use acid_app::ui::{panel, theme};
+
+    let mut rack = rack_with_lanes();
+    let shared = rack.state_arc();
+    let ctx = Context::default();
+    let mut panel = PanelState::default();
+    assert!(panel.record.targets.song, "SONG defaults lit");
+    assert!(!panel.record.targets.clip, "CLIP defaults unlit");
+    open_timeline(&rack, &mut panel);
+    let palette = theme::palette(Scheme::Black);
+    let a = area();
+    let scale = s();
+    let song = timeline::song_cell(a, scale);
+    let song_face = |out: &eframe::egui::FullOutput| {
+        painted_rects(out)
+            .into_iter()
+            .rev()
+            .find(|(rect, fill)| {
+                *fill != eframe::egui::Color32::TRANSPARENT
+                    && rect.contains(song.center())
+                    && (rect.width() - song.width()).abs() < 0.01
+                    && (rect.height() - song.height()).abs() < 0.01
+            })
+            .expect("SONG key face")
+            .1
+    };
+
+    let out = frame_events(&ctx, &mut panel, &shared, vec![]);
+    assert_eq!(
+        song_face(&out),
+        palette.panel_raised,
+        "SONG starts painted lit"
+    );
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        song.center(),
+        Modifiers::default(),
+    );
+    assert!(!panel.record.targets.song, "clicking SONG turns it off");
+    let out = frame_events(&ctx, &mut panel, &shared, vec![]);
+    assert_eq!(song_face(&out), palette.key_face, "SONG paints unlit off");
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        song.center(),
+        Modifiers::default(),
+    );
+    assert!(panel.record.targets.song, "clicking SONG turns it back on");
+
+    // Leave both targets off before pressing RECORD.
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        song.center(),
+        Modifiers::default(),
+    );
+    assert!(!panel.record.targets.song);
+    if panel.record.targets.clip {
+        let clip = timeline::clip_cell(a, scale).center();
+        click_in(
+            &ctx,
+            screen(),
+            &mut panel,
+            &shared,
+            clip,
+            Modifiers::default(),
+        );
+    }
+    assert!(!panel.record.targets.clip);
+    let l = layout::layout(screen());
+    let cells = panel::tape_cells(l.top);
+    let record_index = TapeKey::ALL
+        .iter()
+        .position(|key| *key == TapeKey::Record)
+        .expect("RECORD is in the deck catalogue");
+    let record = cells[record_index].center();
+    panel.transport_request = None;
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        record,
+        Modifiers::default(),
+    );
+    assert_eq!(
+        panel.transport_request.take(),
+        Some(acid_app::ui::transport::Request::Record),
+        "the deck RECORD key asks to record"
+    );
+    let mut controller = Controller::new();
+    controller.request_record(&mut rack, &mut panel);
+    assert_eq!(panel.record.phase, Phase::Armed);
+    assert!(panel.record.targets.song, "RECORD re-lights SONG");
+    let out = frame_events(&ctx, &mut panel, &shared, vec![]);
+    assert_eq!(
+        song_face(&out),
+        palette.panel_raised,
+        "SONG paints lit after RECORD re-lights it"
+    );
+}

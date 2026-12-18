@@ -831,7 +831,7 @@ fn record_defaults_to_song_capture_when_no_target_is_lit() {
     controller.request_record(&mut rack, &mut panel);
     assert_eq!(panel.record.phase, Phase::Armed);
     assert!(panel.record.targets.song, "RECORD re-lights SONG");
-    assert!(panel.notice.is_none(), "no ARM CLIP OR SONG refusal");
+    assert!(panel.notice.is_none(), "no refusal notice");
 }
 
 #[test]

@@ -237,7 +237,7 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             'The song timeline' 'PATTERN' 'LOOP' 'PLACE' 'DELETE' 'bar ruler' 'loop markers' \
             'CLIP' 'OVERDUB' 'REPLACE' 'UNDO REC' 'RECORD' 'NOTE' 'AUTO' \
             'ARM NOTE' 'ARM AUTO' 'BAR BACK' 'BAR FORWARD' 'F9' 'Shift+F9' 'Ctrl+Shift+F9' \
-            'owned clip' 'linked launch' 'loop traversal' 'pre-loop state' \
+            'owned clip' 'linked launch' 'loop traversal' 'takes over' 'only what you change' 'fills the gaps' \
             'keeps the transport rolling through empty bars' 'needs no track arm' 'each unmuted device' \
             'crash-recovery snapshot' 'asks whether to save' 'recovery snapshot' 'the `Delete` key' \
             'vertical wheel and a horizontal wheel' \
@@ -246,6 +246,9 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             'manual base' 'ENV' 'CLIP ENVELOPE' 'clip envelope' 'remaps' 'owned-clip'; do
   grep -rqF -- "$word" src || { echo "the guide never says: $word"; exit 1; }
 done
+gone 'recording requires `SONG` playback source' "the guide says SONG recording requires SONG playback source"
+gone 'SONG recording requires SONG playback source' "the guide says SONG recording requires SONG playback source"
+gone 'pre-loop state' "the guide still describes the REPLACE pre-loop reset"
 gone_re 'seven kinds' "the guide counts the kinds short again"
 gone 'RECORD IS NOT WIRED YET' "the guide still says the deck record key is unwired"
 gone 'BACK IS NOT WIRED YET' "the guide still says the deck back key is unwired"

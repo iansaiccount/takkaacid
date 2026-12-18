@@ -289,7 +289,7 @@ catalogue! {
     TimelineCurve => Tip { title: "CURVE", what: "Cycles the selected automation point's curve between HOLD, LINEAR and SMOOTH.", shortcut: None },
     TimelineDeletePoint => Tip { title: "DELETE POINT", what: "Removes the selected automation point from its lane.", shortcut: None },
     RecordClip => Tip { title: "CLIP RECORD TARGET", what: "Arms recording into each armed track's selected bank pattern, folded to its one bar.", shortcut: None },
-    RecordSong => Tip { title: "SONG RECORD TARGET", what: "Arms recording onto the arrangement timeline: notes become owned clips over bars and pattern switches become linked clips. Requires SONG playback source.", shortcut: None },
+    RecordSong => Tip { title: "SONG RECORD TARGET", what: "RECORD captures the arrangement timeline; the pattern plays wherever the timeline is empty", shortcut: None },
     RecordMode => Tip { title: "RECORD MODE", what: "Cycles OVERDUB and REPLACE for the next record pass. Replace clears the target on the pass's first event; a pass that writes nothing changes nothing.", shortcut: None },
     UndoRecord => Tip { title: "UNDO REC", what: "Drops the last recorded pass, notes and automation together; during a pass it cancels the pass. A manual edit clears this stack.", shortcut: Some("Ctrl+Backspace") },
     RecordNoteArm => Tip { title: "RECORD NOTE ARM", what: "Arms this track to record notes into the clip or song target.", shortcut: Some("Shift+F9") },
