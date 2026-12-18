@@ -779,7 +779,11 @@ impl AudioRenderer {
         } else if params.transport == crate::device::Transport::Playing {
             let next_and_pattern = {
                 let compiled = self.song.compiled_guard();
-                let next = compiled.advance_bar(self.song_bar);
+                let next = compiled.advance_bar(self.song_bar).or_else(|| {
+                    (self.song.record_extend()
+                        && params.transport == crate::device::Transport::Playing)
+                        .then(|| self.song_bar.saturating_add(1))
+                });
                 let pattern = match next {
                     Some(bar) => self.song_pattern_for(&compiled, bar),
                     None => Arc::clone(&self.empty_pattern),

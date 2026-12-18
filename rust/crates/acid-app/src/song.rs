@@ -63,6 +63,7 @@ pub struct SongRuntime {
     seek_gen: AtomicU64,
     seek_seen: AtomicU64,
     finished: AtomicBool,
+    record_extend: AtomicBool,
 }
 
 impl std::fmt::Debug for SongRuntime {
@@ -85,6 +86,7 @@ impl SongRuntime {
             seek_gen: AtomicU64::new(0),
             seek_seen: AtomicU64::new(0),
             finished: AtomicBool::new(false),
+            record_extend: AtomicBool::new(false),
         })
     }
 
@@ -140,6 +142,15 @@ impl SongRuntime {
     pub fn set_finished(&self, value: bool) {
         self.finished.store(value, Ordering::Relaxed);
     }
+
+    /// Whether an active song record pass should keep an unlooped song rolling past its current end.
+    pub fn record_extend(&self) -> bool {
+        self.record_extend.load(Ordering::Relaxed)
+    }
+
+    pub fn set_record_extend(&self, value: bool) {
+        self.record_extend.store(value, Ordering::Relaxed);
+    }
 }
 
 /// Clear the song arrangement and every device's clip-envelope storage and published envelopes.
@@ -168,6 +179,7 @@ pub fn reset_after_document_load(
     sync.sync(rack);
     let runtime = rack.song_runtime_arc();
     runtime.set_finished(false);
+    runtime.set_record_extend(false);
     let tick = u64::from(runtime.compiled_snapshot().start_bar())
         * u64::from(crate::arrangement::TICKS_PER_BAR);
     runtime.request_seek(tick);

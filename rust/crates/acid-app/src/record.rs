@@ -638,7 +638,7 @@ impl Controller {
                 }
                 let source = rack.song_runtime().source();
                 if targets.song && matches!(source, crate::song::PlaybackSource::Pattern) {
-                    self.notice(panel, "SONG RECORD NEEDS SONG MODE");
+                    self.notice(panel, "SET SOURCE SONG");
                     return;
                 }
                 let armed = self.armed_devices(rack, panel);
@@ -1011,6 +1011,10 @@ impl Controller {
         self.last_position = position;
         self.last_song_tick = song_tick;
         self.last_song_bar = song_bar;
+        rack.song_runtime().set_record_extend(
+            panel.record.targets.song
+                && matches!(panel.record.phase, Phase::Armed | Phase::Recording),
+        );
         panel.record.undo_available = !self.undo.is_empty();
         if self
             .quiet

@@ -30,7 +30,7 @@ A bar with no clip on a lane is silent for that device. The playhead line crosse
 
 `SONG` is the song record target: in `SONG` playback source it writes what you play onto the arrangement as owned clips, one per recorded bar. A bar that already holds a linked or repeated clip is made unique for the bars that receive notes, while untouched bars stay linked. Notes held across a bar line stop at the end of the bar they started in.
 
-With `SONG` armed, pattern switches during a pass become linked launches at the next bar line and extend through the bars that follow while the switch stays active. Both `CLIP` and `SONG` may be lit at once; a single pass then writes both the bank pattern and the arrangement and is undone by one `UNDO REC` press. `SONG` recording requires `SONG` playback source; `CLIP` works in either source.
+With `SONG` armed, pattern switches during a pass become linked launches at the next bar line and extend through the bars that follow while the switch stays active. A song-target pass keeps the transport rolling through empty bars past the current end of the arrangement, so it can extend a new song while it records; pressing `RECORD` again or `STOP` ends the pass. Both `CLIP` and `SONG` may be lit at once; a single pass then writes both the bank pattern and the arrangement and is undone by one `UNDO REC` press. `SONG` recording requires `SONG` playback source; `CLIP` works in either source.
 
 Each loop traversal is a new pass and its own take: `REPLACE` starts the arrangement from the pre-loop state on the first event of the returning pass, and `UNDO REC` walks back through the takes to the arrangement before the first pass. `OVERDUB` keeps notes already in a bar and merges new ones.
 

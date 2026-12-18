@@ -424,7 +424,7 @@ fn request_refusals_say_why_and_toggle_cancel() {
     };
     controller.request_record(&mut rack, &mut panel);
     assert_eq!(panel.record.phase, Phase::Idle);
-    assert!(panel.notice.as_ref().unwrap().0 == "SONG RECORD NEEDS SONG MODE");
+    assert!(panel.notice.as_ref().unwrap().0 == "SET SOURCE SONG");
 
     panel.record.targets = RecordTargets {
         clip: true,

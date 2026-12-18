@@ -329,12 +329,29 @@ fn song_record_requires_note_arm_and_song_source() {
     rack.song_runtime().set_source(PlaybackSource::Pattern);
     controller.request_record(&mut rack, &mut panel);
     assert_eq!(panel.record.phase, Phase::Idle);
-    assert!(panel.notice.as_ref().unwrap().0 == "SONG RECORD NEEDS SONG MODE");
+    assert!(panel.notice.as_ref().unwrap().0 == "SET SOURCE SONG");
     rack.song_runtime().set_source(PlaybackSource::Song);
     panel.record.arms.clear();
     controller.request_record(&mut rack, &mut panel);
     assert_eq!(panel.record.phase, Phase::Idle);
     assert!(panel.notice.as_ref().unwrap().0 == "ARM A TRACK");
+}
+
+#[test]
+fn song_record_keeps_rolling_on_an_empty_song_until_the_pass_ends() {
+    let (mut rack, mut panel, mut controller) = armed_song();
+    start(&mut rack, &mut panel, &mut controller);
+    assert!(
+        rack.song_runtime().record_extend(),
+        "an active song pass tells the renderer to roll past the song's end"
+    );
+    controller.request_record(&mut rack, &mut panel);
+    controller.pump(&mut rack, &mut panel);
+    assert_eq!(panel.record.phase, Phase::Idle);
+    assert!(
+        !rack.song_runtime().record_extend(),
+        "ending the pass releases the song back to its arrangement end"
+    );
 }
 
 #[test]

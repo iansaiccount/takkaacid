@@ -235,6 +235,34 @@ fn unlooped_song_releases_and_sets_finished_at_end_bar() {
 }
 
 #[test]
+fn a_song_record_pass_keeps_an_empty_unlooped_song_running_past_its_end() {
+    let rack = Rack::from_saved(&SavedState::default());
+    rack.set_tempo_bpm(BPM);
+    let runtime = rack.song_runtime_arc();
+    runtime.set_source(PlaybackSource::Song);
+    runtime.set_record_extend(true);
+    runtime.publish_playhead(0);
+    rack.set_transport(Transport::Playing);
+    let mut mixer = Mixer::new(RATE, BLOCK, rack.bus(), false);
+    render(&rack, &mut mixer, BAR + 5_000);
+    assert!(
+        !runtime.finished(),
+        "recording must not stop at the empty song's end"
+    );
+    assert!(
+        runtime.playhead_tick() >= u64::from(TICKS_PER_BAR),
+        "the playhead advances into the next bar"
+    );
+
+    runtime.set_record_extend(false);
+    render(&rack, &mut mixer, BAR + 5_000);
+    assert!(
+        runtime.finished(),
+        "the unlooped song ends once the record pass is over"
+    );
+}
+
+#[test]
 fn seek_while_stopped_starts_on_the_requested_bar() {
     let mut rack = rack_with_silent_current_audible_slot();
     let mut arrangement = Arrangement::default();
