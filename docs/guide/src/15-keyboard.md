@@ -40,6 +40,10 @@ shortcuts are:
 | `Shift+O` | `ROLL`, on a roll face only |
 | `Shift+M` | `MIX`, the same as `Tab` |
 | `Ctrl+S` | save the session |
+| `F9` | `RECORD` — arm, cancel or end a record pass |
+| `Shift+F9` | arm or disarm the selected device's note record arm |
+| `Ctrl+Shift+F9` | arm or disarm the selected device's automation record arm |
+| `,` / `.` | step the song playhead back / forward one bar |
 
 No shortcut uses a musical note key or an octave key: the note letters and `Z`/`X` still play, write or move the
 keyboard's octave as above. Face and navigation shortcuts are refused while a card is up or a learn session is active,
@@ -79,8 +83,9 @@ accents it. `l` / `b` / `p` choose the low, band or high side of the selected vo
 control is underlined on it, so the face says its own keys. Nothing is written as a note, and the selection does not walk on
 after a write.
 
-`R` is the deck's `RECORD` key: it arms, cancels or ends a record pass on the song timeline, and `Ctrl+Backspace` is the
-keyboard shortcut for `UNDO REC`, which walks back through recorded passes. While a timeline bar is open in the machine's own
+`R` or `F9` is the deck's `RECORD` key: it arms, cancels or ends a record pass on the song timeline, `Shift+F9` and
+`Ctrl+Shift+F9` toggle the selected device's note and automation record arms, and `Ctrl+Backspace` is the keyboard shortcut
+for `UNDO REC`, which walks back through recorded passes. `,` and `.` step the song playhead back and forward one bar. While a timeline bar is open in the machine's own
 editor, `left` / `right` step to the neighbouring covered bar, `Ctrl+Z` undoes the timeline edit, and `Escape` goes back to
 the timeline. Everything else — the transport, the tempo, `shift+left` / `shift+right` for the next pattern, `Ctrl+1`…`Ctrl+4` for the
 device on the panel, `F3` for its card, `Ctrl+C` / `Ctrl+V` for the pattern, and the cards themselves — is on one table in

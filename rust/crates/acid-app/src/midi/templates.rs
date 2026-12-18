@@ -155,6 +155,12 @@ const fn focused_pattern_slot(slot: usize) -> PerformanceTarget {
         slot,
     }
 }
+
+const fn focused_arm_note() -> PerformanceTarget {
+    PerformanceTarget::ArmNote {
+        device: DeviceScope::Focused,
+    }
+}
 // 1. E-MU Xboard25 — programmable knobs assigned CC 21-36.
 static XBOARD25_BINDINGS: [TemplateBinding; 16] = [
     direct("KNOB 1", cc(21), focused_knob(Knob::Waveform)),
@@ -182,7 +188,7 @@ static XBOARD25_BINDINGS: [TemplateBinding; 16] = [
 ];
 
 // 2. Korg nanoKONTROL2 — factory CC layout, CC mode, global channel 1.
-static NANOKONTROL2_BINDINGS: [TemplateBinding; 34] = [
+static NANOKONTROL2_BINDINGS: [TemplateBinding; 39] = [
     track("FADER 1", cc(0), 0, focused_volume()),
     track("FADER 2", cc(1), 1, focused_volume()),
     track("FADER 3", cc(2), 2, focused_volume()),
@@ -208,11 +214,16 @@ static NANOKONTROL2_BINDINGS: [TemplateBinding; 34] = [
     track("MUTE 3", cc(50), 2, focused_mute()),
     track("MUTE 4", cc(51), 3, focused_mute()),
     direct("MUTE 5", cc(52), focused_mute()),
-    direct("REC 1", cc(64), PerformanceTarget::StepMode),
+    track("REC 1", cc(64), 0, focused_arm_note()),
+    track("REC 2", cc(65), 1, focused_arm_note()),
+    track("REC 3", cc(66), 2, focused_arm_note()),
+    track("REC 4", cc(67), 3, focused_arm_note()),
+    direct("REW", cc(43), PerformanceTarget::BarBack),
+    direct("FF", cc(44), PerformanceTarget::BarForward),
+    direct("REC", cc(45), PerformanceTarget::Record),
     direct("PLAY", cc(41), PerformanceTarget::Play),
     direct("STOP", cc(42), PerformanceTarget::Stop),
     direct("CYCLE", cc(46), PerformanceTarget::Pause),
-    direct("FF", cc(44), PerformanceTarget::Panic),
     direct("PREV TRACK", cc(58), PerformanceTarget::FocusPrev),
     direct("NEXT TRACK", cc(59), PerformanceTarget::FocusNext),
     direct("PREV MARKER", cc(61), focused_pattern_prev()),
@@ -240,7 +251,7 @@ static MPK_MINI_BINDINGS: [TemplateBinding; 16] = [
 ];
 
 // 4. Akai APC40 Mk1 — Communications Protocol Rev 1 (May 1, 2009). Channel-per-column clip grid.
-static APC40_MK1_BINDINGS: [TemplateBinding; 58] = [
+static APC40_MK1_BINDINGS: [TemplateBinding; 62] = [
     // Faders 1-4 (CC 7, channels 0-3) -> rack strip volumes 1-4.
     track("FADER 1", cc_on(0, 7), 0, focused_volume()),
     track("FADER 2", cc_on(1, 7), 1, focused_volume()),
@@ -387,6 +398,11 @@ static APC40_MK1_BINDINGS: [TemplateBinding; 58] = [
         note_on(3, 0x33),
         PerformanceTarget::FocusDevice(3),
     ),
+    // Record-arm row note 0x30 channels 0-3 -> rack strip note arms slots 1-4.
+    track("RECORD ARM 1", note_on(0, 0x30), 0, focused_arm_note()),
+    track("RECORD ARM 2", note_on(1, 0x30), 1, focused_arm_note()),
+    track("RECORD ARM 3", note_on(2, 0x30), 2, focused_arm_note()),
+    track("RECORD ARM 4", note_on(3, 0x30), 3, focused_arm_note()),
     // Clip-stop buttons note 0x34 channels 0-3 -> track mutes.
     track("CLIP STOP 1", note_on(0, 0x34), 0, focused_mute()),
     track("CLIP STOP 2", note_on(1, 0x34), 1, focused_mute()),
@@ -401,12 +417,12 @@ static APC40_MK1_BINDINGS: [TemplateBinding; 58] = [
     // Transport Play/Stop/Record, Shift.
     direct("PLAY", note(0x5B), PerformanceTarget::Play),
     direct("STOP", note(0x5C), PerformanceTarget::Stop),
-    direct("RECORD", note(0x5D), PerformanceTarget::StepMode),
+    direct("RECORD", note(0x5D), PerformanceTarget::Record),
     direct("SHIFT", note(0x62), PerformanceTarget::NoteFocus),
 ];
 
 // 5. Akai APC40 Mk2 — APC40 MkII Communications Protocol v1.2. Sequential grid notes.
-static APC40_MK2_BINDINGS: [TemplateBinding; 58] = [
+static APC40_MK2_BINDINGS: [TemplateBinding; 62] = [
     track("FADER 1", cc_on(0, 7), 0, focused_volume()),
     track("FADER 2", cc_on(1, 7), 1, focused_volume()),
     track("FADER 3", cc_on(2, 7), 2, focused_volume()),
@@ -484,6 +500,11 @@ static APC40_MK2_BINDINGS: [TemplateBinding; 58] = [
         note_on(3, 0x33),
         PerformanceTarget::FocusDevice(3),
     ),
+    // Record-arm row note 0x30 channels 0-3 (protocol v1.2 RECORD ARM = 0x30, channels 0-7) -> rack strip note arms.
+    track("RECORD ARM 1", note_on(0, 0x30), 0, focused_arm_note()),
+    track("RECORD ARM 2", note_on(1, 0x30), 1, focused_arm_note()),
+    track("RECORD ARM 3", note_on(2, 0x30), 2, focused_arm_note()),
+    track("RECORD ARM 4", note_on(3, 0x30), 3, focused_arm_note()),
     track("CLIP STOP 1", note_on(0, 0x34), 0, focused_mute()),
     track("CLIP STOP 2", note_on(1, 0x34), 1, focused_mute()),
     track("CLIP STOP 3", note_on(2, 0x34), 2, focused_mute()),
@@ -495,7 +516,7 @@ static APC40_MK2_BINDINGS: [TemplateBinding; 58] = [
     direct("SCENE 5", note(0x56), focused_fx_on()),
     direct("PLAY", note(0x5B), PerformanceTarget::Play),
     direct("STOP", note(0x5C), PerformanceTarget::Stop),
-    direct("RECORD", note(0x5D), PerformanceTarget::StepMode),
+    direct("RECORD", note(0x5D), PerformanceTarget::Record),
     direct("SHIFT", note(0x62), PerformanceTarget::NoteFocus),
 ];
 

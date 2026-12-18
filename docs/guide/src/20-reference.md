@@ -59,8 +59,10 @@ Every mixer strip control and every effect band control can be taught to the per
 and the focused band's three knobs, two switches and `ON`, each either for the focused row or an explicit device/band
 (`DEV n <name>`, `TRACK FX 1`, `GLOBAL EQ` and so on). The face's tone dials, `SWING`, `PATTERN`, octave, transpose and
 `REVERSE`, the sampler's `ZONE`, the FM machine's `ALGO` and both LFOs' five controls, and the selected drum voice's
-dials, filter, hit and mute can all be taught too. A face pick names its current machine; a focused target follows the
-selected strip while an explicit `DEV n` target stays on that machine.
+dials, filter, hit and mute can all be taught too. The timeline's drawn lane arm icons, the deck's `RECORD`, `BACK` and
+`FWD` keys, and the `PERFORMANCE` rows for `RECORD`, `ARM NOTE`, `ARM AUTO`, `BAR BACK` and `BAR FORWARD` can be taught too.
+A face pick names its current machine; a focused target follows the selected strip while an explicit `DEV n` target stays
+on that machine.
 **On a strip cell**
 
 | Gesture | What it does |
@@ -144,10 +146,13 @@ drum/mixer dials in their own units. The octave well between `OCT -` and `OCT +`
 read-only, like the transpose well.
 
 **The deck's PANIC key** has a warning triangle and exclamation mark and stops every machine, drops held/queued notes, clears
-effect tails and sets the transport to stopped immediately; nothing needs dismissing and Play starts a clean bar.
-| `,` | step the playhead back a bar (drawn, not wired yet) |
-| `.` | step the playhead on a bar (drawn, not wired yet) |
-| `R` | record: arm, cancel or end a pass, same as `RECORD` on the deck |
+effect tails and sets the transport to stopped immediately; nothing needs dismissing and Play starts a clean bar. `BACK`,
+`FWD` and `RECORD` are wired keys: they step the song playhead by a bar and arm or end a record pass.
+| `,` | step the song playhead back a bar |
+| `.` | step the song playhead on a bar |
+| `R` / `F9` | record: arm, cancel or end a pass, same as `RECORD` on the deck |
+| `Shift+F9` | toggle the selected device's note record arm |
+| `Ctrl+Shift+F9` | toggle the selected device's automation record arm |
 | `left` / `right` | move the selection one step, on either face |
 | `shift+left` / `shift+right` | previous / next pattern |
 | `up` / `down` | note up / down a step on an acid device; on a drum device, the previous / next voice, repeating while held |
