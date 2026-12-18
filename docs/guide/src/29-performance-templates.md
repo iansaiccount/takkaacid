@@ -91,7 +91,8 @@ through its allowed list). The six tone dials are the ordinary `Knob` targets.
 machine or effect band row. `EFFECT TRACK FX 1` … `EFFECT GLOBAL EQ` choose a band row directly. `PATTERN 1..8` selects a
 slot in the current bank; `PATTERN PREV/NEXT` step within it. `OCT -/+`, `TRANS -/+`, `REVERSE` and the pattern actions
 take a device scope too, so a face or mixer pick addresses that machine without selecting it. `PLAY`, `PAUSE`, `STOP`,
-`PANIC`, `STEP`, `ROLL`, `MIX` and `NOTE FOCUS` do what their face keys do. Buttons and actions fire on the press edge:
+`PANIC`, `RECORD`, `ARM NOTE`, `ARM AUTO`, `BAR BACK`, `BAR FORWARD`, `STEP`, `ROLL`, `MIX` and `NOTE FOCUS` do what
+their face keys do. Buttons and actions fire on the press edge:
 a NoteOn with velocity above zero, a NoteOff or zero-velocity NoteOn releasing it, or a CC at 64 and above on and below 64
 off. A note consumed by a button binding never plays a note or writes a step.
 
@@ -185,17 +186,18 @@ re-points them.
 | `SOLO 1`–`SOLO 4` | CC 32–35 | `DEVICE 1`–`DEVICE 4` |
 | `MUTE 1`–`MUTE 4` | CC 48–51 | Rack strip mutes, slots 1–4 (`TrackAt`) |
 | `MUTE 5` | CC 52 | Focused `MUTE` |
-| `REC 1` | CC 64 | `STEP` |
+| `REC 1`–`REC 4` | CC 64–67 | Rack strip note arms, slots 1–4 (`TrackAt`, `ARM NOTE`) |
+| `REW` | CC 43 | `BAR BACK` |
+| `FF` | CC 44 | `BAR FORWARD` |
+| `REC` | CC 45 | `RECORD` |
 | `PLAY` | CC 41 | `PLAY` |
 | `STOP` | CC 42 | `STOP` |
 | `CYCLE` | CC 46 | `PAUSE` |
-| `FF` | CC 44 | `PANIC` |
 | `PREV TRACK` / `NEXT TRACK` | CC 58 / 59 | `DEVICE PREV` / `DEVICE NEXT` |
 | `PREV MARKER` / `NEXT MARKER` | CC 61 / 62 | `PATTERN PREV` / `PATTERN NEXT` |
 
-**Unmapped:** `SOLO 5`–`SOLO 8` (CC 36–39), `MUTE 6`–`MUTE 8` (CC 53–55), `REC 2`–`REC 8` (CC 65–71), `REW` (CC 43),
-transport `REC` (CC 45), `SET MARKER` (CC 60), and LED feedback. Change the control mode in KORG KONTROL Editor if the unit
-is in a DAW mode rather than CC mode.
+**Unmapped:** `SOLO 5`–`SOLO 8` (CC 36–39), `MUTE 6`–`MUTE 8` (CC 53–55), `REC 5`–`REC 8` (CC 68–71), `SET MARKER`
+(CC 60), and LED feedback. Change the control mode in KORG KONTROL Editor if the unit is in a DAW mode rather than CC mode.
 
 ## `Akai MPK mini`
 
@@ -242,13 +244,14 @@ consumed by a binding never plays a note or writes a step; unmapped pad notes fo
 | Grid row 4, columns 1–4 | Note 0x38, channels 1–4 | `EFFECT PREV`, `EFFECT NEXT`, `FX ON`, `PANIC` |
 | Grid row 5, columns 1–4 | Note 0x39, channels 1–4 | `EFFECT TRACK FX 1`, `EFFECT TRACK FX 2`, `EFFECT GLOBAL FX 1`, `EFFECT GLOBAL FX 2` |
 | Scene launch 1–5 | Notes 0x52–0x56 | `PAUSE`, `PANIC`, `PATTERN PREV`, `PATTERN NEXT`, `FX ON` |
-| `PLAY` / `STOP` / `RECORD` | Notes 0x5B / 0x5C / 0x5D | `PLAY` / `STOP` / `STEP` |
+| Record-arm `1`–`4` | Note 0x30, channels 1–4 | Rack strip note arms, slots 1–4 (`TrackAt`, `ARM NOTE`) |
+| `PLAY` / `STOP` / `RECORD` | Notes 0x5B / 0x5C / 0x5D | `PLAY` / `STOP` / `RECORD` |
 | `SHIFT` | Note 0x62 | `NOTE FOCUS` |
 
 **Documented Mk1 caveats:** the track-select buttons may not transmit in generic Mode 0 on some firmware; the grid's
 note-0x35 row provides the same `DEVICE 1`–`DEVICE 4` focus. **Unmapped:** the crossfader (CC 15), the `PAN` / `SEND A–C`
-buttons, record-arm, solo, activator, clip-track, device-bank, navigation, tap-tempo, footswitch controls, and LED output.
-No unmapped note falls back to playing a note through this template.
+buttons, record-arm columns 5–8, solo, activator, clip-track, device-bank, navigation, tap-tempo, footswitch controls, and
+LED output. No unmapped note falls back to playing a note through this template.
 
 ## `Akai APC40 Mk2`
 
@@ -273,13 +276,14 @@ No unmapped note falls back to playing a note through this template.
 | Track-select `1`–`4` | Note 0x33, channels 1–4 | `DEVICE 1`–`DEVICE 4` |
 | Clip-stop `1`–`4` | Note 0x34, channels 1–4 | Rack strip mutes, slots 1–4 (`TrackAt`) |
 | Scene launch 1–5 | Notes 0x52–0x56 | `PAUSE`, `PANIC`, `PATTERN PREV`, `PATTERN NEXT`, `FX ON` |
-| `PLAY` / `STOP` / `RECORD` | Notes 0x5B / 0x5C / 0x5D | `PLAY` / `STOP` / `STEP` |
+| Record-arm `1`–`4` | Note 0x30, channels 1–4 | Rack strip note arms, slots 1–4 (`TrackAt`, `ARM NOTE`) |
+| `PLAY` / `STOP` / `RECORD` | Notes 0x5B / 0x5C / 0x5D | `PLAY` / `STOP` / `RECORD` |
 | `SHIFT` | Note 0x62 | `NOTE FOCUS` |
 
-**Unmapped:** the remaining grid pads (including unused notes in the 0x00–0x27 block), columns 5–8 of the row mutes and
-focus rows, `STOP ALL CLIPS`, the Master button, detail view, and LED output. No hidden fallback plays any unmapped grid
-note as a note. The faders and knobs act on focused targets, so selecting another machine or effect band row re-points
-them.
+**Unmapped:** the remaining grid pads (including unused notes in the 0x00–0x27 block), columns 5–8 of the record-arm,
+row mute and focus rows, `STOP ALL CLIPS`, the Master button, detail view, and LED output. No hidden fallback plays any
+unmapped grid note as a note. The faders and knobs act on focused targets, so selecting another machine or effect band row
+re-points them.
 
 ## `Traktor Kontrol F1`
 

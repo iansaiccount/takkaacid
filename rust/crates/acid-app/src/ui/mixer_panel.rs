@@ -901,25 +901,7 @@ impl DelayKnob {
     const ALL: [DelayKnob; 3] = [DelayKnob::Time, DelayKnob::Feedback, DelayKnob::Tone];
 }
 
-/// One of the EQ's three bands, in the order the column draws them — and the order `acid_core::eq` filters them in.
-#[derive(Copy, Clone, PartialEq, Eq)]
-enum EqBand {
-    Low,
-    Mid,
-    High,
-}
-
-impl EqBand {
-    const ALL: [EqBand; 3] = [EqBand::Low, EqBand::Mid, EqBand::High];
-
-    fn label(self) -> &'static str {
-        match self {
-            EqBand::Low => "LOW",
-            EqBand::Mid => "MID",
-            EqBand::High => "HIGH",
-        }
-    }
-}
+use crate::automation::EqBand;
 
 /// A delay's controls, whichever delay it is: a strip's own lives on its `SharedState`, the rack's on `GlobalMix`.
 trait DelayParams {

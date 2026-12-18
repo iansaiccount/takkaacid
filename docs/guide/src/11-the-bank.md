@@ -37,3 +37,5 @@ pickup rule in [`14-midi`](14-midi.md), there to stop a message from the control
 Moving with the keys is immediate: the keyboard is a decision, and the readout follows it at once.
 
 [`12-songs-and-demos`](12-songs-and-demos.md) is what happens when you want to keep all this.
+
+A saved bank also carries each slot's clip envelopes. Loading a bank onto a device remaps those envelopes to the destination device's stable number, so a saved bank's automation follows its patterns to another machine.

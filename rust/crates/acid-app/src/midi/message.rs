@@ -117,6 +117,12 @@ pub fn handle(event: MidiEvent, state: &SharedState) -> bool {
         } => {
             state.notes.release(note);
             state.waiting.push_release(note);
+            state.record_events.push(crate::notes::RecordEvent {
+                note,
+                velocity: 0,
+                on: false,
+                tick: state.record_tick(),
+            });
             true
         }
         MidiEvent::NoteOn { note, velocity, .. } => {
@@ -134,6 +140,12 @@ pub fn handle(event: MidiEvent, state: &SharedState) -> bool {
             // held): the MIDI thread only says that a note arrived, which one, and how hard it was struck.
             state.notes.press_with_velocity(note, velocity);
             state.waiting.push(note, velocity);
+            state.record_events.push(crate::notes::RecordEvent {
+                note,
+                velocity,
+                on: true,
+                tick: state.record_tick(),
+            });
             true
         }
         MidiEvent::ControlChange { .. }

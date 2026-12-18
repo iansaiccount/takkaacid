@@ -111,6 +111,105 @@ impl Default for NoteQueue {
     }
 }
 
+/// One recorded note event: what happened, how hard, and the tick it happened at.
+#[derive(Copy, Clone, PartialEq, Eq, Debug)]
+pub struct RecordEvent {
+    pub note: u8,
+    pub velocity: u8,
+    pub on: bool,
+    pub tick: u32,
+}
+
+/// How many record events can wait between the MIDI thread and the panel.
+pub const RECORD_QUEUE_CAPACITY: usize = 64;
+
+/// A bounded queue of recorded note events, one per device. Producers share a mutex; the audio path never touches it.
+pub struct RecordQueue {
+    slots: [std::sync::atomic::AtomicU64; RECORD_QUEUE_CAPACITY],
+    head: AtomicU32,
+    tail: AtomicU32,
+    /// Both the MIDI thread and the UI thread push here; this lock serialises the ring arithmetic (never taken on the audio path).
+    lock: std::sync::Mutex<()>,
+}
+
+impl RecordQueue {
+    pub fn new() -> Self {
+        Self {
+            slots: std::array::from_fn(|_| std::sync::atomic::AtomicU64::new(0)),
+            head: AtomicU32::new(0),
+            tail: AtomicU32::new(0),
+            lock: std::sync::Mutex::new(()),
+        }
+    }
+
+    pub fn push(&self, event: RecordEvent) -> bool {
+        let Ok(_guard) = self.lock.lock() else {
+            return false;
+        };
+        let head = self.head.load(Ordering::Relaxed);
+        let tail = self.tail.load(Ordering::Acquire);
+        if head.wrapping_sub(tail) as usize >= RECORD_QUEUE_CAPACITY {
+            return false;
+        }
+        let packed = u64::from(event.tick)
+            | (u64::from(event.note) << 32)
+            | (u64::from(event.velocity) << 40)
+            | (u64::from(event.on) << 48);
+        self.slots[(head as usize) % RECORD_QUEUE_CAPACITY].store(packed, Ordering::Relaxed);
+        self.head.store(head.wrapping_add(1), Ordering::Release);
+        true
+    }
+
+    pub fn pop(&self) -> Option<RecordEvent> {
+        let Ok(_guard) = self.lock.lock() else {
+            return None;
+        };
+        let tail = self.tail.load(Ordering::Relaxed);
+        let head = self.head.load(Ordering::Acquire);
+        if tail == head {
+            return None;
+        }
+        let packed = self.slots[(tail as usize) % RECORD_QUEUE_CAPACITY].load(Ordering::Relaxed);
+        self.tail.store(tail.wrapping_add(1), Ordering::Release);
+        Some(RecordEvent {
+            tick: packed as u32,
+            note: ((packed >> 32) & 0xff) as u8,
+            velocity: ((packed >> 40) & 0xff) as u8,
+            on: (packed >> 48) & 1 != 0,
+        })
+    }
+
+    pub fn clear(&self) {
+        let Ok(_guard) = self.lock.lock() else {
+            return;
+        };
+        let head = self.head.load(Ordering::Acquire);
+        self.tail.store(head, Ordering::Release);
+    }
+
+    pub fn len(&self) -> usize {
+        let head = self.head.load(Ordering::Acquire);
+        let tail = self.tail.load(Ordering::Acquire);
+        head.wrapping_sub(tail) as usize
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+}
+
+impl Default for RecordQueue {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl std::fmt::Debug for RecordQueue {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "RecordQueue({} waiting)", self.len())
+    }
+}
+
 /// One word per event: velocity in the high byte, number in the low one, and the on/off bit above them.
 fn pack(note: u8, velocity: u8, on: bool) -> u32 {
     (u32::from(on) << 16) | (u32::from(velocity) << 8) | u32::from(note)

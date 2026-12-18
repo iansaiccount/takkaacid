@@ -1,0 +1,55 @@
+# The song timeline
+
+The `SONG` key in the switches row opens the song timeline: a rack-level face that arranges the rack's one-bar patterns over bars. It is not tied to the selected device — every machine in the rack has its own lane.
+
+The face has a **source** key showing `PATTERN` or `SONG`, a **LOOP** key, a `BAR` readout, an `EDIT` key, a **bar ruler**, one **lane** per device, a bottom band with `UNDO`, `SPLIT`, `DUP`, `MAKE UNIQUE`, `CAPTURE`, `PLACE` and `DELETE`, and the record controls `CLIP`, `SONG`, the `OVERDUB`/`REPLACE` mode key, `UNDO REC`, and each lane's two drawn arm icons — a musical note for notes and an
+automation envelope for automation — both teachable in `LEARN` as `ARM NOTE` and `ARM AUTO`.
+
+## Placing clips
+
+A clip is a one-bar pattern from the device's bank, placed on its lane at a bar. Choosing a lane and a bar — clicking a lane's empty row selects that device and bar — and pressing `PLACE` places the device's current bank pattern there as a linked clip. A linked clip follows the bank slot: edit the pattern and every clip that links it changes. The clip block reads its slot (`A1`, `B3`) and repeats (`x2`) when it is longer than a bar.
+
+Drag a clip to move it. Drag its right edge to repeat or shorten it; a placement never overlaps its neighbour on the lane. `DELETE` removes the selected clip from the lane; the bank pattern itself stays where it is. The wheel scrolls the visible bar window.
+
+## Playing the song
+
+The **source** key chooses what `PLAY` runs: `PATTERN` plays each device's selected bank pattern as before, and `SONG` plays the arrangement lane by lane. The source change stops the transport. In song source the transport starts at the song playhead, `PAUSE` keeps it, and `STOP` returns it to the start bar.
+
+Click the **ruler** to move the playhead to that bar. The **loop markers** on the ruler set the loop region: drag either marker to a bar, or turn `LOOP` on and off. With `LOOP` on and `SONG` selected, playback wraps from the loop's end back to its start; without it, the song plays to the last clip and stops.
+
+A bar with no clip on a lane is silent for that device. The playhead line crosses the ruler and lanes at the song's tick position, and the `BAR` readout shows the bar it is on. The deck's `BACK` / `FWD` keys, and `,` / `.`, step the song playhead one bar back or forward without interrupting Pattern playback; backward stops at bar zero.
+
+
+## Recording a clip
+
+`CLIP` is the clip record target: it writes the performance into each armed track's selected bank pattern, folded to one bar. A track is armed from its lane's note-arm icon (the musical note) or automation-arm icon (the envelope). `RECORD` on the deck (or `R` / `F9`) arms recording — starting the transport if it is stopped — and the pass begins at the next bar line. Pressing `RECORD` again cancels an arm or ends the pass; `STOP` also ends it. A pass that records nothing changes nothing.
+
+`OVERDUB` keeps existing notes and merges new ones; `REPLACE` clears the target pattern on the pass's first event. Each pass across a bar line is its own take. `UNDO REC` drops the last recorded pass — or cancels the pass in flight — and repeated presses walk back through earlier passes. Any manual edit clears the record undo stack, so `UNDO REC` never restores over later edits. The note-arm and automation-arm icons live on each lane; the note icon is the note record arm and the envelope is the automation arm. `Shift+F9` and `Ctrl+Shift+F9` toggle the selected device's note and automation arms from the keyboard.
+
+## Recording into the song
+
+`SONG` is the song record target: in `SONG` playback source it writes what you play onto the arrangement as owned clips, one per recorded bar. A bar that already holds a linked or repeated clip is made unique for the bars that receive notes, while untouched bars stay linked. Notes held across a bar line stop at the end of the bar they started in.
+
+With `SONG` armed, pattern switches during a pass become linked launches at the next bar line and extend through the bars that follow while the switch stays active. A song-target pass keeps the transport rolling through empty bars past the current end of the arrangement, so it can extend a new song while it records; pressing `RECORD` again or `STOP` ends the pass. Both `CLIP` and `SONG` may be lit at once; a single pass then writes both the bank pattern and the arrangement and is undone by one `UNDO REC` press. `SONG` recording requires `SONG` playback source; `CLIP` works in either source.
+
+Each loop traversal is a new pass and its own take: `REPLACE` starts the arrangement from the pre-loop state on the first event of the returning pass, and `UNDO REC` walks back through the takes to the arrangement before the first pass. `OVERDUB` keeps notes already in a bar and merges new ones.
+
+## Editing a clip
+
+Select a clip and click `EDIT` (or double-click the block) to open that bar in the machine's own editor: the step row for `ACID` and `SAMPLER`, the grid for `DRUMS`, the roll for `POLYSAMPLER` and `FM`. A slim `BAR nn` strip with `BACK` sits over the editor. `BACK` or Escape returns to the timeline with the selection and scroll kept; `left` / `right` move to the neighbouring bar when a placement covers it. Editing an owned clip changes only that clip, while editing a linked clip edits its bank slot and every bar linking it follows.
+
+`SPLIT` splits the selected clip at the selected bar, `DUP` copies the selected placement at its immediate end, refusing when that bar is occupied, `MAKE UNIQUE` gives a linked or repeated bar its own owned copy, and `CAPTURE` writes the selected bar's pattern into the device's selected bank slot, saying which bar and slot in the notice. `DELETE` removes the selected clip. `UNDO` (or `Ctrl+Z` on the timeline or in the bar editor) undoes the last timeline edit; this is a separate stack from `UNDO REC`, and a manual edit clears the record undo stack.
+
+## Automation
+
+`SNAP` snaps automation point edits and recorded points to 1/16 ticks; off allows any tick. `TOUCH` / `LATCH` is the automation record mode: `TOUCH` rejoins the lane after release, while `LATCH` holds the last value. The `RACK` row below the lanes has its own `AUTO` arm for rack targets (master, rack EQ and effects); each device lane's automation-arm icon records that track's controls.
+
+`LANE` opens the target picker for the selected track or `RACK` row, listing valid targets that do not already have a lane. A lane row has `ON` / `OFF` and `X` to toggle or delete it; clicking the strip adds a point, dragging a point moves it, `DEL PT` or `DELETE` removes the selected point, and `CURVE` cycles `HOLD`, `LINEAR` and `SMOOTH`. Switch lanes such as `MUTE` and `EQ ON` draw and edit as steps between 0 and 1.
+
+Automation plays over the manual base without writing the knobs or faders, so stopping, saving and loading keep the manual values. Recording needs the `SONG` target and the matching automation-arm icon (or `Ctrl+Shift+F9`); `UNDO REC` restores recorded lanes and `UNDO` (or `Ctrl+Z`) restores lane edits.
+
+## Clip envelopes
+
+`ENV` opens the selected bar's `CLIP ENVELOPE` view. A clip envelope is one bar long and loops with its clip, in both `PATTERN` and `SONG` playback: a linked clip edits its bank slot's envelope map, while an owned clip carries its own envelopes. `LANE` opens the target picker for that device's own controls (no rack targets and no duplicates); `SNAP` snaps point edits to the pattern's cell grid, and clicking the strip adds a point, dragging moves it, `DEL PT` or `DELETE` removes the selected point, `CURVE` cycles `HOLD`, `LINEAR` and `SMOOTH`, and each lane row's `X` deletes the lane. Switch targets stay on 0 and 1.
+
+Playback resolves a song lane first, then the playing clip's envelope, then the manual control value; when a clip has no envelope for a target the manual value returns with no restore step. Recording into `CLIP` with an automation arm writes control moves into the selected bank slot's envelope, folded to one bar; with `SONG` also armed the same move writes both the song lane and the clip envelope under one `UNDO REC` entry.

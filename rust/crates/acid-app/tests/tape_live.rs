@@ -23,8 +23,7 @@ fn click(ctx: &Context, panel: &mut PanelState, shared: &SharedState, at: Pos2) 
 
 /// Every key of the deck is where `panel::tape_cells` says it is, and pressing it asks for what it promises.
 ///
-/// The three that are drawn but not wired ask for nothing: a key that quietly dispatched something would be worse than a key
-/// that does nothing, because the notice task has no chance to say why.
+/// Every key of the deck is where `panel::tape_cells` says it is, and pressing it asks for what it promises.
 #[test]
 fn the_deck_answers_where_the_layout_puts_it() {
     let shared = SharedState::new();
@@ -45,7 +44,9 @@ fn the_deck_answers_where_the_layout_puts_it() {
             tape::TapeKey::Pause => Some(transport::Request::Pause),
             tape::TapeKey::Stop => Some(transport::Request::Stop),
             tape::TapeKey::Panic => Some(transport::Request::Panic),
-            tape::TapeKey::Back | tape::TapeKey::Forward | tape::TapeKey::Record => None,
+            tape::TapeKey::Record => Some(transport::Request::Record),
+            tape::TapeKey::Back => Some(transport::Request::StepBar(-1)),
+            tape::TapeKey::Forward => Some(transport::Request::StepBar(1)),
         };
         let mut panel = PanelState::default();
         let ctx = Context::default();
@@ -71,6 +72,26 @@ fn the_deck_answers_where_the_layout_puts_it() {
             "the tempo stepper at {rect:?}"
         );
     }
+}
+
+/// The stepping keys are wired and say what they do; the old "not wired yet" promise is gone.
+#[test]
+fn the_deck_stepping_tips_say_what_they_do() {
+    use acid_app::ui::tips;
+    for control in [tips::Control::TapeBack, tips::Control::TapeForward] {
+        let tip = control.tip();
+        assert!(
+            !tip.what.contains("Not wired"),
+            "{control:?} still promises it is unwired: {:?}",
+            tip.what
+        );
+        assert!(
+            tip.what.contains("song playhead"),
+            "{control:?} names the playhead"
+        );
+    }
+    assert_eq!(tips::Control::TapeBack.tip().shortcut, Some(","));
+    assert_eq!(tips::Control::TapeForward.tip().shortcut, Some("."));
 }
 
 /// The deck is shapes, not characters: this face may not use a font glyph, and a glyph from a system font renders as a box on

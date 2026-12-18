@@ -23,8 +23,9 @@ another. [`18-a-rack-of-devices`](18-a-rack-of-devices.md) is that page.
 - **The gear** and the **`?`** — the two round keys that open the settings card and the help card.
 - **The tape deck**, seven keys drawn as shapes rather than letters and grouped close together: `BACK`, `PLAY`, `PAUSE`,
   `STOP`, `FWD` and `REC`, then **`PANIC`** with a warning triangle and exclamation mark. `PLAY` and `PAUSE` light from the
-  transport, the three that are not wired stay dim, and `PANIC` cuts every machine and effect tail to silence at once and
-  stops the transport. [`09-playing`](09-playing.md) is the page for them.
+  transport, `REC` lights when armed or recording, `BACK` and `FWD` step the song playhead one bar back or forward, and
+  `PANIC` cuts every machine and effect tail to silence at once and stops the transport. [`09-playing`](09-playing.md) is
+  the page for them.
 - **The tempo stepper** beside the pattern readout: a small `-` and `+` stacked at the number's left, a BPM at a press.
 - **Two readouts** at the right: the pattern that is playing (`A1` … `H8`), and the tempo in BPM. Both are seven-segment
   displays, and both answer the pointer: hover one and it says what it is.
@@ -65,12 +66,13 @@ nothing for it to glide into.
 
 ![The switches](img/switches.png)
 
-Eight keys. Six of them work today: **`COPY`** and **`PASTE`** move the pattern through the clipboard
-([`21-copy-and-paste`](21-copy-and-paste.md)), **`SAVE`** writes the session to disk, **`BANKS`** opens the bank browser,
-**`STEP`** turns on the mode where the computer keyboard types a line instead of playing it, and **`MIX`** swaps the knobs,
-the performance row and the step keys for the mixing console ([`24-the-mixer`](24-the-mixer.md)). The other two — **`BANK`**
-and **`PATTERN`** — are engraved and silent: there is nothing behind them yet, and the bank is moved from the keyboard or a
-learned controller instead ([`11-the-bank`](11-the-bank.md)).
+The switches row has ten entries (`SONG` between `ROLL` and `MIX`; `ROLL` shows only on a roll machine). **`COPY`** and
+**`PASTE`** move the pattern through the clipboard ([`21-copy-and-paste`](21-copy-and-paste.md)), **`SAVE`** writes the
+session to disk, **`BANKS`** opens the bank browser, **`STEP`** turns on the mode where the computer keyboard types a line
+instead of playing it, **`SONG`** opens the timeline ([`30-song-and-timeline`](30-song-and-timeline.md)), and **`MIX`** swaps
+the knobs, the performance row and the step keys for the mixing console ([`24-the-mixer`](24-the-mixer.md)). **`BANK`** and
+**`PATTERN`** remain engraved and silent; the bank is moved from the keyboard or a learned controller instead
+([`11-the-bank`](11-the-bank.md)).
 
 ## The transport
 

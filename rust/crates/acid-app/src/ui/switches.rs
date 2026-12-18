@@ -21,13 +21,15 @@ pub enum Switch {
     Step,
     /// The piano roll: a face over the middle bands, shown only on a machine that has one.
     Roll,
+    /// The song timeline: a rack-level face over the same middle bands as MIX and ROLL.
+    Song,
     /// The mixer: one face over the four the row already has, which is why it is here and not a band of its own.
     Mix,
 }
 
 impl Switch {
     /// Every key, in drawing order.
-    pub const ALL: [Switch; 9] = [
+    pub const ALL: [Switch; 10] = [
         Switch::Bank,
         Switch::Pattern,
         Switch::Copy,
@@ -36,6 +38,7 @@ impl Switch {
         Switch::Banks,
         Switch::Step,
         Switch::Roll,
+        Switch::Song,
         Switch::Mix,
     ];
 
@@ -50,6 +53,7 @@ impl Switch {
             Switch::Banks => "BANKS",
             Switch::Step => "STEP",
             Switch::Roll => "ROLL",
+            Switch::Song => "SONG",
             Switch::Mix => "MIX",
         }
     }
@@ -71,6 +75,7 @@ impl Switch {
             | Switch::Save
             | Switch::Banks
             | Switch::Step
+            | Switch::Song
             | Switch::Mix => true,
         }
     }
@@ -148,6 +153,7 @@ mod tests {
                     | Switch::Save
                     | Switch::Banks
                     | Switch::Step
+                    | Switch::Song
                     | Switch::Mix => true,
                 };
                 if shared {
@@ -176,6 +182,7 @@ mod tests {
                 Switch::Save,
                 Switch::Banks,
                 Switch::Step,
+                Switch::Song,
                 Switch::Mix,
             ]
         );
@@ -192,6 +199,7 @@ mod tests {
                 | Switch::Save
                 | Switch::Banks
                 | Switch::Step
+                | Switch::Song
                 | Switch::Mix => true,
             })
             .collect();
@@ -218,11 +226,11 @@ mod tests {
     }
 
     #[test]
-    fn a_ninth_key_is_a_decision_not_a_surprise() {
+    fn a_tenth_key_is_a_decision_not_a_surprise() {
         assert_eq!(
             Switch::ALL.len(),
-            9,
-            "ROLL joined the eight shared keys in phase 21 and is shown only on a poly sampler"
+            10,
+            "SONG joined the switches row in phase 34 and is shared by every face"
         );
     }
 }

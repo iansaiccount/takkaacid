@@ -42,6 +42,7 @@ fn bus_for(shared: &Arc<SharedState>, performance: &Arc<PerformanceState>) -> Bu
         global: Arc::new(GlobalMix::default()),
         numbers: vec![1],
         performance: Arc::clone(performance),
+        song: acid_app::song::SongRuntime::new(),
     }
 }
 

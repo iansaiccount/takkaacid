@@ -174,6 +174,88 @@ pub fn handle(
     // `Tab` swaps the console for the machine and back. It is a panel key rather than a `Shortcut` because `shortcuts::apply`
     // has no `PanelState` and this press changes which *face* is up; the `Escape` precedent, kept here so it is testable without
     // a window. A card takes it first, like every other key that would change what a player sees behind the card.
+    if !panel.a_card_is_up() && panel.bar_edit.is_some() {
+        if press.ctrl && matches!(press.key, Key::Z) {
+            panel.timeline_request = Some(super::timeline::Request::UndoEdit);
+            return Handled::Face;
+        }
+        if !press.shift && !press.ctrl {
+            match press.key {
+                Key::ArrowLeft => {
+                    panel.timeline_request = Some(super::timeline::Request::NavigateBar(-1));
+                    return Handled::Face;
+                }
+                Key::ArrowRight => {
+                    panel.timeline_request = Some(super::timeline::Request::NavigateBar(1));
+                    return Handled::Face;
+                }
+                _ => {}
+            }
+        }
+    }
+    if !panel.a_card_is_up() && panel.timeline {
+        if press.ctrl && matches!(press.key, Key::Z) {
+            panel.timeline_request = Some(super::timeline::Request::UndoEdit);
+            return Handled::Face;
+        }
+        if matches!(press.key, Key::Enter) && !press.shift && !press.ctrl {
+            let selected = panel.timeline_view.selected_device.or_else(|| {
+                panel
+                    .timeline_view
+                    .selected_placement
+                    .map(|(device, _)| device)
+            });
+            if let Some(device) = selected {
+                let bar = panel.timeline_view.selected_bar;
+                if panel
+                    .timeline_view
+                    .arrangement
+                    .placement_at(device, bar)
+                    .is_some()
+                {
+                    panel.timeline_request =
+                        Some(super::timeline::Request::OpenBar { device, bar });
+                    return Handled::Face;
+                }
+            }
+        }
+    }
+    if panel.timeline && !panel.a_card_is_up() && matches!(press.key, Key::Delete) {
+        if panel.timeline_view.env_view {
+            if let (Some(point), Some(device)) = (
+                panel.timeline_view.env_point,
+                panel.timeline_view.selected_device,
+            ) {
+                panel.timeline_request = Some(super::timeline::Request::DeleteClipPoint {
+                    device,
+                    bar: panel.timeline_view.selected_bar,
+                    lane: panel.timeline_view.env_lane,
+                    point,
+                });
+            }
+            return Handled::Face;
+        } else if let Some(point) = panel.timeline_view.selected_point {
+            let device = if panel.timeline_view.selected_rack {
+                None
+            } else {
+                panel.timeline_view.selected_device.or_else(|| {
+                    panel
+                        .timeline_view
+                        .selected_placement
+                        .map(|(device, _)| device)
+                })
+            };
+            panel.timeline_request = Some(super::timeline::Request::DeletePoint {
+                device,
+                lane: panel.timeline_view.selected_lane,
+                point,
+            });
+        } else if let Some((device, index)) = panel.timeline_view.selected_placement {
+            panel.timeline_request = Some(super::timeline::Request::Delete { device, index });
+        }
+        return Handled::Face;
+    }
+
     if matches!(press.key, Key::Tab) {
         if panel.a_card_is_up() {
             return Handled::Nothing;
@@ -309,12 +391,21 @@ pub fn handle(
         shortcuts::Shortcut::TempoDown => {
             panel.transport_request = Some(transport::Request::NudgeTempo(-1));
         }
-        shortcuts::Shortcut::SeekBack
-        | shortcuts::Shortcut::SeekForward
-        | shortcuts::Shortcut::Record => {
-            if let Some(words) = not_wired(shortcut) {
-                panel.notify(words);
+        shortcuts::Shortcut::Record => {
+            panel.transport_request = Some(transport::Request::Record);
+        }
+        shortcuts::Shortcut::ArmNote => toggle_arm(panel, true),
+        shortcuts::Shortcut::ArmAuto => toggle_arm(panel, false),
+        shortcuts::Shortcut::UndoRecord => {
+            if panel.timeline {
+                panel.timeline_request = Some(super::timeline::Request::UndoRecord);
             }
+        }
+        shortcuts::Shortcut::SeekBack => {
+            panel.transport_request = Some(transport::Request::StepBar(-1));
+        }
+        shortcuts::Shortcut::SeekForward => {
+            panel.transport_request = Some(transport::Request::StepBar(1));
         }
         shortcuts::Shortcut::NextPattern | shortcuts::Shortcut::PrevPattern => {
             shortcuts::apply(shortcut, shared, bank);
@@ -355,6 +446,21 @@ pub fn handle(
         shortcuts::Shortcut::Save => actions::save(panel),
     }
     Handled::Shortcut(shortcut)
+}
+
+/// Toggle one record arm on the device the face shows, when that device is on the rack; with no device there is nothing to
+/// latch.
+fn toggle_arm(panel: &mut PanelState, note: bool) {
+    let number = panel.face_device_number();
+    if !panel.strip.cells.iter().any(|cell| cell.number == number) {
+        return;
+    }
+    let arms = panel.record.arms_mut(number);
+    if note {
+        arms.note = !arms.note;
+    } else {
+        arms.auto = !arms.auto;
+    }
 }
 
 /// Escape gives up on one thing at a time: the sidechain card (painted last, and opened from a band row rather than the face), then the
@@ -456,6 +562,10 @@ pub fn escape(panel: &mut PanelState, _shared: &SharedState) -> bool {
     // The mixer is the **last** thing Escape gives up, below a waiting learn: it is a face rather than a card, so everything laid
     // over it — and every gesture half-done in front of it — goes first, and only then does Escape take the player back to the
     // machine. The design pinned this rung (`plans/phase 10/01-the-track-mixer.md`, *The face* → Leaving).
+    if panel.bar_edit.is_some() {
+        panel.timeline_request = Some(super::timeline::Request::CloseBar);
+        return true;
+    }
     if panel.mixer {
         panel.mixer = false;
         return true;
@@ -637,15 +747,6 @@ pub fn clipboard(
         }
     }
     out
-}
-
-/// What an unwired deck shortcut says when it is pressed, or `None` for a shortcut that is wired.
-///
-/// The words are the deck's own (`ui::tape`), so the key and the shortcut answer with one sentence rather than two that can
-/// drift. `None` is the honest answer for a wired shortcut: its notice never comes from here, and the arm it replaced said
-/// `"NOTHING TO DO"` — a string no keystroke could ever produce.
-fn not_wired(shortcut: shortcuts::Shortcut) -> Option<&'static str> {
-    shortcut.tape_key().and_then(|key| key.notice())
 }
 
 #[cfg(test)]
@@ -1128,27 +1229,26 @@ mod tests {
     }
 
     #[test]
-    fn only_the_three_unwired_shortcuts_answer_with_words() {
-        // The `None` half is what keeps a wired key from printing a notice as well as acting. No keystroke can reach it today,
-        // so nothing but this test says it.
-        for shortcut in [
-            shortcuts::Shortcut::SeekBack,
-            shortcuts::Shortcut::SeekForward,
-            shortcuts::Shortcut::Record,
-        ] {
-            assert!(not_wired(shortcut).is_some(), "{shortcut:?} is not wired");
-        }
-        for shortcut in [
-            shortcuts::Shortcut::PlayStop,
-            shortcuts::Shortcut::TempoUp,
-            shortcuts::Shortcut::TempoDown,
-            shortcuts::Shortcut::NextPattern,
-            shortcuts::Shortcut::PrevPattern,
-            shortcuts::Shortcut::ToggleSettings,
-            shortcuts::Shortcut::ToggleHelp,
-            shortcuts::Shortcut::ToggleDeviceCard,
-        ] {
-            assert!(not_wired(shortcut).is_none(), "{shortcut:?} is wired");
+    fn seek_back_and_forward_dispatch_bar_steps_without_a_notice() {
+        let shared = lit_shared();
+        for (key, direction) in [(Key::Comma, -1i8), (Key::Period, 1i8)] {
+            let mut panel = PanelState::default();
+            let handled = handle(
+                KeyPress {
+                    key,
+                    shift: false,
+                    ctrl: false,
+                },
+                &mut panel,
+                &shared,
+                &mut PatternBank::factory(),
+            );
+            assert!(matches!(handled, Handled::Shortcut(_)));
+            assert_eq!(
+                panel.transport_request,
+                Some(transport::Request::StepBar(direction))
+            );
+            assert_eq!(panel.notice, None, "a wired key prints no notice");
         }
     }
 }

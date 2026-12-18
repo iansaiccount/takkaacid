@@ -855,6 +855,10 @@ impl Fm {
         self.sequencer.set_pattern(pattern);
     }
 
+    pub fn set_pattern_at_bar(&mut self, pattern: Arc<Pattern>) {
+        self.sequencer.set_pattern_at_bar(pattern);
+    }
+
     pub fn set_bpm(&mut self, bpm: f32) {
         self.sequencer.set_bpm(bpm);
         let bpm = self.sequencer.clock().bpm();

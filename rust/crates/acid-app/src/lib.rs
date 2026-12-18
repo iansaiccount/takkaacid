@@ -1,4 +1,6 @@
+pub mod arrangement;
 pub mod audio;
+pub mod automation;
 pub mod clipboard;
 pub mod decoder;
 pub mod demo;
@@ -17,7 +19,10 @@ pub mod patch_library;
 pub mod persist;
 pub mod pitch;
 pub mod rack_recall;
+pub mod record;
 pub mod sampler_patches;
+pub mod song;
+pub mod song_edit;
 pub mod state;
 pub mod trace;
 pub mod ui;

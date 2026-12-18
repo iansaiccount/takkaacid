@@ -228,11 +228,30 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             'already-mapped control wears the mapped-outline colour' 'Mapped: <controller> (<input>)' \
             'MAPPINGS' 'mapping browser' 'RE-LEARN INPUT' 'CHANGE TARGET' 'MOVE A CONTROL' \
             'bindings n / 256' 'FOCUSED' 'DEV n <name>' 'selected voice' 'selector' \
-            'Shift+C' 'Shift+R' 'Shift+I' 'Shift+V' 'Shift+L' 'Shift+B' 'Shift+P' 'Shift+O' 'Shift+M' 'Ctrl+S' \
-            'reveals the `Ctrl` shortcut letter' 'greyed out and unclickable' 'scrollbar can be clicked or dragged'; do
+            'Shift+C' 'Shift+R' 'Shift+I' 'Shift+V' 'Shift+L' 'Shift+B' 'Shift+P' 'Shift+O' 'Shift+M' 'Ctrl+S' 'Ctrl+Backspace' \
+            'reveals the `Ctrl` shortcut letter' 'greyed out and unclickable' 'scrollbar can be clicked or dragged' \
+            'The song timeline' 'PATTERN' 'LOOP' 'PLACE' 'DELETE' 'bar ruler' 'loop markers' \
+            'CLIP' 'OVERDUB' 'REPLACE' 'UNDO REC' 'RECORD' 'NOTE' 'AUTO' \
+            'ARM NOTE' 'ARM AUTO' 'BAR BACK' 'BAR FORWARD' 'F9' 'Shift+F9' 'Ctrl+Shift+F9' \
+            'owned clip' 'linked launch' 'loop traversal' 'pre-loop state' \
+            'keeps the transport rolling through empty bars' \
+            'EDIT' 'SPLIT' 'DUP' 'MAKE UNIQUE' 'CAPTURE' "machine's own editor" 'BAR nn' \
+            'separate stack' 'Automation' 'SNAP' 'TOUCH' 'LATCH' 'RACK' 'LANE' 'HOLD' 'LINEAR' 'SMOOTH' \
+            'manual base' 'ENV' 'CLIP ENVELOPE' 'clip envelope' 'remaps' 'owned-clip'; do
   grep -rqF -- "$word" src || { echo "the guide never says: $word"; exit 1; }
 done
 gone_re 'seven kinds' "the guide counts the kinds short again"
+gone 'RECORD IS NOT WIRED YET' "the guide still says the deck record key is unwired"
+gone 'BACK IS NOT WIRED YET' "the guide still says the deck back key is unwired"
+gone 'FORWARD IS NOT WIRED YET' "the guide still says the deck forward key is unwired"
+gone 'the three that are not wired' "the guide says the deck keys are unwired"
+gone 'drawn, not wired yet' "the guide still says the playhead keys are unwired"
+gone '`REC 1` | CC 64 | `STEP`' "the guide restores the old REC 1 to STEP mapping"
+gone '| Notes 0x5B / 0x5C / 0x5D | `PLAY` / `STOP` / `STEP` |' "the guide restores the old transport RECORD to STEP mapping"
+gone '`NOTE` and `AUTO` arm keys' "the guide calls the lane arm icons words again"
+gone 'Eight keys. Six of them work today' "the guide restores the old eight-key switch-row count"
+gone_re 'Eight keys' "the guide restores the old eight-key switch-row count"
+
 gone '`TRIM`' "the guide names the retired TRIM row"
 gone 'trim card' "the guide names the retired trim card"
 gone 'Every change commits on the gesture that made it' "the guide says each edit writes the document on the gesture"

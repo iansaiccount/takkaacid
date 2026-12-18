@@ -19,6 +19,8 @@ use crate::midi::performance::{
 };
 use crate::state::{AtomicF32, EffectSlot, SharedState};
 
+use crate::arrangement::Arrangement;
+use crate::song::SongRuntime;
 /// The most devices a rack may hold.
 ///
 /// A strip of four cells fills the panel's width, and four acid lines is already a lot of voice. A hard cap rather than a
@@ -301,6 +303,8 @@ pub struct Device {
     /// Which way round this device paints its face. In memory only, like the name: the save file is frozen at 9 this phase,
     /// so a colour is gone on restart until the round that saves the whole rack.
     pub scheme: Scheme,
+    /// One-bar clip envelopes per flat bank slot, keyed by `PatternBank::index_of`.
+    pub clip_automation: std::collections::BTreeMap<usize, Vec<crate::automation::ClipEnvelope>>,
 }
 
 impl Device {
@@ -351,6 +355,7 @@ impl Device {
             inputs: crate::midi::route::InputFilter::everything(),
             state,
             bank,
+            clip_automation: std::collections::BTreeMap::new(),
         };
         device.publish_pattern();
         device
@@ -365,7 +370,43 @@ impl Device {
     pub fn load_bank(&mut self, bank: PatternBank) {
         self.bank = bank;
         self.bank.select(0);
+        self.clip_automation.clear();
         self.publish_pattern();
+    }
+
+    /// Load a bank together with its remapped slot envelopes, replacing the old map.
+    pub fn load_bank_with_envelopes(
+        &mut self,
+        bank: PatternBank,
+        envelopes: std::collections::BTreeMap<usize, Vec<crate::automation::ClipEnvelope>>,
+    ) {
+        self.bank = bank;
+        self.bank.select(0);
+        self.clip_automation = envelopes;
+        self.publish_pattern();
+    }
+
+    pub fn clip_envelopes(&self, slot: usize) -> &[crate::automation::ClipEnvelope] {
+        self.clip_automation
+            .get(&slot)
+            .map(Vec::as_slice)
+            .unwrap_or(&[])
+    }
+
+    pub fn set_clip_envelopes(
+        &mut self,
+        slot: usize,
+        envelopes: Vec<crate::automation::ClipEnvelope>,
+    ) {
+        if envelopes.is_empty() {
+            self.clip_automation.remove(&slot);
+        } else {
+            self.clip_automation.insert(slot, envelopes);
+        }
+    }
+
+    pub fn clip_envelopes_mut(&mut self, slot: usize) -> &mut Vec<crate::automation::ClipEnvelope> {
+        self.clip_automation.entry(slot).or_default()
     }
 
     /// The engine plays what `SharedState` holds, not what the bank holds: say which pattern the bank is on. A device
@@ -463,6 +504,8 @@ pub struct BusState {
     pub numbers: Vec<usize>,
     /// The rack's one performance map, focus and learn capture. Shared by the MIDI handlers and the panel.
     pub performance: Arc<PerformanceState>,
+    /// The rack's song runtime: shared with the mixer for seek, playhead and finished, and with automation.
+    pub song: Arc<SongRuntime>,
 }
 
 /// The rack refused to take another device.
@@ -632,15 +675,39 @@ pub struct Rack {
     global: Arc<GlobalMix>,
     /// The rack-level performance map, shared with the panel and the MIDI handlers.
     performance: Arc<PerformanceState>,
+    /// The song arrangement: per-device lanes of clips over bars.
+    arrangement: Arrangement,
+    /// The compiled-arrangement snapshot and playback source shared with the song playback path.
+    song_runtime: Arc<SongRuntime>,
 }
 
 impl Rack {
+    /// Publish the current bank slot's clip envelopes to every device's shared state. One writer
+    /// for every envelope edit, record pass and song load, so no path can update storage and miss
+    /// the atomics the audio callback and panel read.
+    pub fn publish_clip_envelopes(&self) {
+        for device in &self.devices {
+            let slot = device.bank.current();
+            let envelopes = device.clip_envelopes(slot);
+            if device.state.clip_envelopes().as_slice() != envelopes {
+                device.state.set_clip_envelopes(envelopes.to_vec());
+            }
+        }
+    }
+
+    /// Compile the current arrangement against the live rack and publish it to the song runtime.
+    pub fn compile_song(&self) {
+        let compiled = crate::arrangement::compile(self.arrangement(), self);
+        self.song_runtime().publish_compiled(compiled);
+    }
+
     /// The session's rack: every machine the file carries, at the tempo it was saved at. A document that has not been through
     /// `sanitize` — a default one, or a test's — describes its single machine in the flat fields, which is the one device
     /// `SavedDevice::from_mirror` builds.
     pub fn from_saved(saved: &crate::persist::SavedState) -> Self {
         let tempo_bpm = Arc::new(AtomicF32::new(clamp_bpm(saved.bpm)));
-        let devices = Self::devices_for(saved, &tempo_bpm);
+        let song_runtime = SongRuntime::new();
+        let devices = Self::devices_for(saved, &tempo_bpm, &song_runtime);
         let next_number = devices
             .iter()
             .map(|device| device.number)
@@ -656,6 +723,9 @@ impl Rack {
         if let Some(first) = devices.first() {
             performance.set_focus_device(first.number);
         }
+        let mut arrangement = saved.arrangement.clone();
+        let numbers: Vec<usize> = devices.iter().map(|device| device.number).collect();
+        arrangement.sanitize(&numbers);
         let rack = Self {
             devices,
             selected: 0,
@@ -668,9 +738,12 @@ impl Rack {
                 global: Arc::clone(&global),
                 numbers: Vec::new(),
                 performance: Arc::clone(&performance),
+                song: Arc::clone(&song_runtime),
             })),
             global,
             performance,
+            arrangement,
+            song_runtime,
         };
         rack.sync_transport();
         rack.publish();
@@ -684,7 +757,9 @@ impl Rack {
     /// The document's own `bpm` is **not** read. This is the seam a document with no clock goes through — a rack file — and a
     /// song's load adds its tempo on top, in [`Self::replace_from_saved`].
     pub fn replace_devices_from(&mut self, saved: &crate::persist::SavedState) {
-        self.devices = Self::devices_for(saved, &self.tempo_bpm);
+        self.devices = Self::devices_for(saved, &self.tempo_bpm, &self.song_runtime);
+        let numbers: Vec<usize> = self.devices.iter().map(|device| device.number).collect();
+        self.arrangement.sanitize(&numbers);
         // The rack's mix travels with the machines: a load that forgot the master would leave the console's one big fader
         // showing a number nothing on disk agreed with. The meter is not written — it is the last block's peak.
         crate::persist::apply_global(&saved.global, &self.global);
@@ -709,11 +784,18 @@ impl Rack {
     pub fn replace_from_saved(&mut self, saved: &crate::persist::SavedState) {
         self.set_tempo_bpm(saved.bpm);
         self.replace_devices_from(saved);
+        self.arrangement = saved.arrangement.clone();
+        let numbers: Vec<usize> = self.devices.iter().map(|device| device.number).collect();
+        self.arrangement.sanitize(&numbers);
     }
 
     /// Every machine a document describes, each holding `tempo` — the rack's one cell, so a tempo written by the panel or the
     /// MIDI thread is heard by every engine without a fan-out.
-    fn devices_for(saved: &crate::persist::SavedState, tempo: &Arc<AtomicF32>) -> Vec<Device> {
+    fn devices_for(
+        saved: &crate::persist::SavedState,
+        tempo: &Arc<AtomicF32>,
+        song: &Arc<SongRuntime>,
+    ) -> Vec<Device> {
         let mirror;
         let described: &[crate::persist::SavedDevice] = if saved.devices.is_empty() {
             mirror = crate::persist::SavedDevice::from_mirror(saved);
@@ -723,7 +805,7 @@ impl Rack {
         };
         described
             .iter()
-            .map(|one| Self::device_from_saved(one, tempo))
+            .map(|one| Self::device_from_saved(one, tempo, song))
             .collect()
     }
 
@@ -731,10 +813,18 @@ impl Rack {
     ///
     /// The one place a document becomes a device: a session load, a recall and a duplicate all arrive here, so a field the
     /// file keeps cannot be remembered by one caller and forgotten by another.
-    fn device_from_saved(saved: &crate::persist::SavedDevice, tempo: &Arc<AtomicF32>) -> Device {
+    fn device_from_saved(
+        saved: &crate::persist::SavedDevice,
+        tempo: &Arc<AtomicF32>,
+        song: &Arc<SongRuntime>,
+    ) -> Device {
         let mut device = Device::adopted(
             saved.number,
-            crate::persist::saved_device_to_shared(saved, Arc::clone(tempo)),
+            crate::persist::saved_device_to_shared_with_song(
+                saved,
+                Arc::clone(tempo),
+                Arc::clone(song),
+            ),
             saved.bank.clone(),
         );
         device.name = saved.name.clone();
@@ -757,6 +847,19 @@ impl Rack {
             channel: saved.inputs.channel,
             role: saved.inputs.role,
         };
+        device.clip_automation.clear();
+        let live = [saved.number];
+        for saved_env in &saved.clip_automation {
+            let slot = usize::from(saved_env.slot);
+            if slot >= acid_core::bank::TOTAL_PATTERNS {
+                continue;
+            }
+            let mut envelopes = saved_env.envelopes.clone();
+            crate::automation::sanitize_envelopes(&mut envelopes, saved.number, &live);
+            if !envelopes.is_empty() {
+                device.clip_automation.insert(slot, envelopes);
+            }
+        }
         device
     }
 
@@ -888,6 +991,7 @@ impl Rack {
             global: Arc::clone(&self.global),
             numbers,
             performance: Arc::clone(&self.performance),
+            song: Arc::clone(&self.song_runtime),
         }));
     }
 
@@ -951,6 +1055,26 @@ impl Rack {
         &mut self.devices[index].bank
     }
 
+    pub fn arrangement(&self) -> &Arrangement {
+        &self.arrangement
+    }
+
+    pub fn arrangement_mut(&mut self) -> &mut Arrangement {
+        &mut self.arrangement
+    }
+
+    pub fn song_runtime(&self) -> &Arc<SongRuntime> {
+        &self.song_runtime
+    }
+
+    pub fn song_runtime_arc(&self) -> Arc<SongRuntime> {
+        Arc::clone(&self.song_runtime)
+    }
+
+    pub fn device_by_number(&self, number: usize) -> Option<&Device> {
+        self.devices.iter().find(|device| device.number == number)
+    }
+
     /// A new device, numbered from the high-water mark, placed last and published. It does not take the selection: that is
     /// the panel's request to make, so the rack never moves under a hand that was not asking.
     pub fn add(&mut self, kind: DeviceKind) -> Result<usize, AddError> {
@@ -962,7 +1086,11 @@ impl Rack {
         // Built on the rack's own tempo cell, so the new device's engine follows the tempo without being told it.
         self.devices.push(Device::on(
             number,
-            SharedState::with_tempo_for(kind, Arc::clone(&self.tempo_bpm)),
+            SharedState::with_tempo_song_for(
+                kind,
+                Arc::clone(&self.tempo_bpm),
+                Arc::clone(&self.song_runtime),
+            ),
         ));
         // A device that arrives while the rack is playing joins the transport rather than sitting silent.
         self.sync_transport();
@@ -993,7 +1121,15 @@ impl Rack {
         });
         saved.number = self.next_number;
         self.next_number += 1;
-        let copy = Self::device_from_saved(&saved, &self.tempo_bpm);
+        for entry in &mut saved.clip_automation {
+            for envelope in &mut entry.envelopes {
+                envelope.target = envelope
+                    .target
+                    .with_device(saved.number)
+                    .unwrap_or(crate::automation::AutomationTarget::Unknown);
+            }
+        }
+        let copy = Self::device_from_saved(&saved, &self.tempo_bpm, &self.song_runtime);
         // The kit's samples are not in the file's mapping — they need a sample rate, so the file keeps only the name — but the
         // source's decoded table is right here. `adopt_kit` is the load path's seam, and it seeds the copy's mute mask from the
         // kit's own flags; the clone is one machine's table, not a share, so editing either device's kit swaps its own.
@@ -1014,7 +1150,9 @@ impl Rack {
         if self.devices.len() == 1 {
             return Err(RemoveError::LastDevice);
         }
+        let removed_number = self.devices[index].number;
         self.devices.remove(index);
+        self.arrangement.take_device(removed_number);
         // A sidechain that named the device that just went is no key: the same rule the file uses, so the live session and the next save
         // agree without a restart. One function, `a_live_source`, and the light follows the byte, so the `SC` key goes out with the track.
         let numbers: Vec<usize> = self.devices.iter().map(|device| device.number).collect();
@@ -1247,6 +1385,11 @@ fn place_on_device(target: PerformanceTarget, number: usize) -> PerformanceTarge
         P::Pause => P::Pause,
         P::Stop => P::Stop,
         P::Panic => P::Panic,
+        P::Record => P::Record,
+        P::ArmNote { .. } => P::ArmNote { device },
+        P::ArmAuto { .. } => P::ArmAuto { device },
+        P::BarBack => P::BarBack,
+        P::BarForward => P::BarForward,
         P::Reverse { .. } => P::Reverse { device },
         P::TransposeUp { .. } => P::TransposeUp { device },
         P::TransposeDown { .. } => P::TransposeDown { device },
@@ -1281,5 +1424,44 @@ impl Rack {
         if let Some(device) = self.devices.get_mut(index) {
             device.scheme = scheme;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn place_on_device_resolves_arm_scopes_and_leaves_transport_targets_alone() {
+        assert_eq!(
+            place_on_device(
+                PerformanceTarget::ArmNote {
+                    device: DeviceScope::Focused,
+                },
+                3,
+            ),
+            PerformanceTarget::ArmNote {
+                device: DeviceScope::Device(3),
+            }
+        );
+        assert_eq!(
+            place_on_device(
+                PerformanceTarget::ArmAuto {
+                    device: DeviceScope::Focused,
+                },
+                2,
+            ),
+            PerformanceTarget::ArmAuto {
+                device: DeviceScope::Device(2),
+            }
+        );
+        assert_eq!(
+            place_on_device(PerformanceTarget::Record, 2),
+            PerformanceTarget::Record
+        );
+        assert_eq!(
+            place_on_device(PerformanceTarget::BarBack, 2),
+            PerformanceTarget::BarBack
+        );
     }
 }

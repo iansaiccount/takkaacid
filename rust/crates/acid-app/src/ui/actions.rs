@@ -104,6 +104,7 @@ pub fn roll(state: &mut PanelState) {
     state.roll = opening;
     if opening {
         state.mixer = false;
+        state.timeline = false;
     }
     state.end_roll_session();
 }
@@ -114,11 +115,31 @@ pub fn mix(state: &mut PanelState) {
     state.mixer = opening;
     if opening {
         state.roll = false;
+        state.timeline = false;
         state.end_roll_session();
     }
 }
 
 /// BANKS: toggle the bank browser, reading the libraries on the rising edge.
+/// SONG: toggle the timeline face, closing MIX and ROLL and ending the roll session when it opens.
+pub fn timeline(state: &mut PanelState) {
+    if state.bar_edit.is_some() {
+        state.timeline_request = Some(super::timeline::Request::CloseBar);
+        state.timeline = true;
+        state.mixer = false;
+        state.roll = false;
+        state.end_roll_session();
+        return;
+    }
+    let opening = !state.timeline;
+    state.timeline = opening;
+    if opening {
+        state.mixer = false;
+        state.roll = false;
+        state.end_roll_session();
+    }
+}
+
 pub fn banks(state: &mut PanelState) {
     super::open_banks(state);
 }

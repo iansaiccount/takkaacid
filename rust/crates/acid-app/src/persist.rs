@@ -120,6 +120,15 @@ impl Knobs {
 /// A device's **kind** is a caption rather than an index — `DeviceKind::name()` written down — because a reader of the file
 /// should be able to see which machine it is, and because `from_name` derives the mapping from the catalogue instead of
 /// spelling the variants a second time.
+/// A bank slot's clip envelopes as a document stores them.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct SavedClipEnvelopes {
+    #[serde(default)]
+    pub slot: u8,
+    #[serde(default)]
+    pub envelopes: Vec<crate::automation::ClipEnvelope>,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SavedDevice {
     /// Stable for the device's life, and never reused; the rack's next number is one above the highest it reads.
@@ -155,6 +164,9 @@ pub struct SavedDevice {
     /// The FM machine's own half: selected DX7 voice name and `ALGO` override.
     #[serde(default)]
     pub fm: SavedFm,
+    /// One-bar clip envelopes per bank slot; absent in v35 files, which open with none.
+    #[serde(default)]
+    pub clip_automation: Vec<SavedClipEnvelopes>,
 }
 
 /// An FM machine's own half of a document.
@@ -616,6 +628,7 @@ impl SavedDevice {
             fm: SavedFm::default(),
             // A version-11 file predates the mute field too, and an absent bool is false.
             muted: false,
+            clip_automation: Vec::new(),
         }
     }
 }
@@ -653,7 +666,12 @@ impl SavedDevice {
 /// other device exactly as it was. **20** added a slot's key tap (`SavedSlot::key_pre`): a version-19 document has one tap,
 /// the post-fader one, and an absent field opens there. **19** added the sidechain's source; **18** the routing; **17**
 /// `sends_pre` (with `verb_pre` still read as its alias).
-pub const SAVE_VERSION: u32 = 33;
+/// **34** added `SavedState::arrangement`: a version-33 file opens with an empty arrangement.
+/// **35** added song and rack automation lanes (`TrackArrangement.automation`,
+/// `Arrangement.rack_automation`); a version-34 file opens with no lanes, and rack documents write the default empty arrangement.
+/// **36** added clip envelopes on `SavedDevice`/`BankDocument` and `OwnedClip::envelopes`; a v35 file
+/// opens with no clip automation.
+pub const SAVE_VERSION: u32 = 36;
 
 /// Everything that survives a restart.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -716,6 +734,9 @@ pub struct SavedState {
     /// `SavedState::upgraded`.
     #[serde(default)]
     pub performance: SavedPerformance,
+    /// The song arrangement: per-device clip lanes and the loop region. Absent in a version-33 file.
+    #[serde(default)]
+    pub arrangement: crate::arrangement::Arrangement,
 }
 
 /// The legacy factory MIDI mapping, in the old eleven-slot order: seven tone knobs, volume, tempo, pattern, swing.
@@ -891,6 +912,15 @@ pub enum SavedTarget {
     RollFace,
     MixFace,
     NoteFocus,
+    Record,
+    ArmNote {
+        device: SavedDeviceScope,
+    },
+    ArmAuto {
+        device: SavedDeviceScope,
+    },
+    BarBack,
+    BarForward,
 }
 
 fn json_field<T: serde::de::DeserializeOwned>(
@@ -942,6 +972,9 @@ fn saved_target_from_value(value: serde_json::Value) -> std::result::Result<Save
             "RollFace" => Ok(S::RollFace),
             "MixFace" => Ok(S::MixFace),
             "NoteFocus" => Ok(S::NoteFocus),
+            "Record" => Ok(S::Record),
+            "BarBack" => Ok(S::BarBack),
+            "BarForward" => Ok(S::BarForward),
             other => Err(format!("unknown saved target {other}")),
         },
         serde_json::Value::Object(map) if map.len() == 1 => {
@@ -1082,6 +1115,12 @@ fn saved_target_from_value(value: serde_json::Value) -> std::result::Result<Save
                     device: device(&payload)?,
                 }),
                 "OctaveDown" => Ok(S::OctaveDown {
+                    device: device(&payload)?,
+                }),
+                "ArmNote" => Ok(S::ArmNote {
+                    device: device(&payload)?,
+                }),
+                "ArmAuto" => Ok(S::ArmAuto {
                     device: device(&payload)?,
                 }),
                 other => Err(format!("unknown saved target {other}")),
@@ -1302,6 +1341,15 @@ fn saved_target(target: PerformanceTarget) -> SavedTarget {
         P::StepMode => S::StepMode,
         P::RollFace => S::RollFace,
         P::MixFace => S::MixFace,
+        P::Record => S::Record,
+        P::ArmNote { device } => S::ArmNote {
+            device: saved_scope(device),
+        },
+        P::ArmAuto { device } => S::ArmAuto {
+            device: saved_scope(device),
+        },
+        P::BarBack => S::BarBack,
+        P::BarForward => S::BarForward,
         P::NoteFocus => S::NoteFocus,
     }
 }
@@ -1424,6 +1472,15 @@ fn live_target(target: SavedTarget) -> Option<PerformanceTarget> {
         S::StepMode => P::StepMode,
         S::RollFace => P::RollFace,
         S::MixFace => P::MixFace,
+        S::Record => P::Record,
+        S::ArmNote { device } => P::ArmNote {
+            device: live_scope(device),
+        },
+        S::ArmAuto { device } => P::ArmAuto {
+            device: live_scope(device),
+        },
+        S::BarBack => P::BarBack,
+        S::BarForward => P::BarForward,
         S::NoteFocus => P::NoteFocus,
     })
 }
@@ -1656,6 +1713,7 @@ impl Default for SavedState {
             song: None,
             cc_map: Vec::new(),
             performance: SavedPerformance::default(),
+            arrangement: crate::arrangement::Arrangement::default(),
             tooltips: true,
             density: default_density(),
             scale: 0,
@@ -1839,9 +1897,18 @@ pub fn saved_to_shared(state: &SavedState) -> Arc<SharedState> {
 
 /// One device's machine, built from its saved half.
 pub fn saved_device_to_shared(saved: &SavedDevice, tempo: Arc<AtomicF32>) -> Arc<SharedState> {
+    saved_device_to_shared_with_song(saved, tempo, crate::song::SongRuntime::new())
+}
+
+/// As `saved_device_to_shared`, on the rack's shared song runtime.
+pub fn saved_device_to_shared_with_song(
+    saved: &SavedDevice,
+    tempo: Arc<AtomicF32>,
+    song: Arc<crate::song::SongRuntime>,
+) -> Arc<SharedState> {
     let kind = DeviceKind::from_name(&saved.kind).unwrap_or(DeviceKind::Acid);
     // The tempo cell is the rack's, so a machine loaded from a file follows the same clock every other one does.
-    let shared = SharedState::with_tempo_for(kind, tempo);
+    let shared = SharedState::with_tempo_song_for(kind, tempo, song);
     apply_device(saved, &shared);
     publish_pattern(&saved.bank, &shared);
     shared
@@ -2021,6 +2088,14 @@ pub fn saved_device_from(device: &Device) -> SavedDevice {
         sampler: saved_sampler(&device.state),
         muted: device.state.is_muted(),
         fm: saved_fm(&device.state),
+        clip_automation: device
+            .clip_automation
+            .iter()
+            .map(|(slot, envelopes)| SavedClipEnvelopes {
+                slot: *slot as u8,
+                envelopes: envelopes.clone(),
+            })
+            .collect(),
     }
 }
 
@@ -2119,6 +2194,7 @@ pub fn shared_to_saved(shared: &SharedState, bank: PatternBank) -> SavedState {
         song: None,
         cc_map: Vec::new(),
         performance: SavedPerformance::default(),
+        arrangement: crate::arrangement::Arrangement::default(),
         // The hover-help switch and the randomise dials live with the panel, not the shared state; `main` fills them in
         // like the MIDI choice.
         tooltips: true,
@@ -2288,11 +2364,28 @@ pub fn sanitize(state: &mut SavedState) {
     state.bank.normalise();
     sanitize_global_mix(&mut state.global);
     sanitize_devices(state);
+    let arrangement_numbers: Vec<usize> =
+        state.devices.iter().map(|device| device.number).collect();
+    state.arrangement.sanitize(&arrangement_numbers);
     if state.version >= 30 {
         state.cc_map.clear();
         for device in &mut state.devices {
             device.cc_map.clear();
         }
+    }
+    for device in &mut state.devices {
+        let live = [device.number];
+        device
+            .clip_automation
+            .retain(|entry| usize::from(entry.slot) < acid_core::bank::TOTAL_PATTERNS);
+        device.clip_automation.sort_by_key(|entry| entry.slot);
+        device.clip_automation.dedup_by_key(|entry| entry.slot);
+        for entry in &mut device.clip_automation {
+            crate::automation::sanitize_envelopes(&mut entry.envelopes, device.number, &live);
+        }
+        device
+            .clip_automation
+            .retain(|entry| !entry.envelopes.is_empty());
     }
     let numbers: Vec<usize> = state.devices.iter().map(|device| device.number).collect();
     sanitize_performance(&mut state.performance, &numbers);
@@ -2841,18 +2934,52 @@ pub struct BankDocument {
     pub version: u32,
     pub kind: String,
     pub bank: PatternBank,
+    #[serde(default)]
+    pub clip_automation: Vec<SavedClipEnvelopes>,
 }
 
 impl BankDocument {
     /// The bank a device is playing now, stamped with the caption of the machine it is played on. The one place a bank document
     /// is built, so `kind` cannot be forgotten at one call site and written at another.
-    pub fn of(bank: &PatternBank, kind: DeviceKind) -> Self {
+    pub fn of(
+        bank: &PatternBank,
+        kind: DeviceKind,
+        clip_automation: Vec<SavedClipEnvelopes>,
+    ) -> Self {
         Self {
             version: SAVE_VERSION,
             kind: kind.name().to_string(),
             bank: bank.clone(),
+            clip_automation,
         }
     }
+}
+
+/// Remap a saved bank's clip envelopes onto `destination`'s stable device number.
+pub fn clip_envelopes_for_device(
+    entries: &[SavedClipEnvelopes],
+    destination: usize,
+    live_numbers: &[usize],
+) -> std::collections::BTreeMap<usize, Vec<crate::automation::ClipEnvelope>> {
+    let mut map = std::collections::BTreeMap::new();
+    for entry in entries {
+        let slot = usize::from(entry.slot);
+        if slot >= acid_core::bank::TOTAL_PATTERNS {
+            continue;
+        }
+        let mut envelopes = entry.envelopes.clone();
+        for envelope in &mut envelopes {
+            envelope.target = envelope
+                .target
+                .with_device(destination)
+                .unwrap_or(crate::automation::AutomationTarget::Unknown);
+        }
+        crate::automation::sanitize_envelopes(&mut envelopes, destination, live_numbers);
+        if !envelopes.is_empty() {
+            map.insert(slot, envelopes);
+        }
+    }
+    map
 }
 
 /// The file a named bank lives in. [`Library`] owns the pattern; what is left here is which library.
@@ -2878,6 +3005,14 @@ pub fn load_bank(dir: &Path, name: &str) -> Result<BankDocument> {
     // Progress for step 7.
     let mut document: BankDocument = Library::BANKS.load(dir, name)?;
     document.bank.normalise();
+    document
+        .clip_automation
+        .retain(|entry| usize::from(entry.slot) < acid_core::bank::TOTAL_PATTERNS);
+    document.clip_automation.sort_by_key(|entry| entry.slot);
+    document.clip_automation.dedup_by_key(|entry| entry.slot);
+    for entry in &mut document.clip_automation {
+        crate::automation::sanitize_envelopes_for_bank(&mut entry.envelopes);
+    }
     document.version = SAVE_VERSION;
     Ok(document)
 }

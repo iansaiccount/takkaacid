@@ -117,6 +117,7 @@ fn the_performance_map_sanitizes_duplicates_missing_devices_and_bounds() {
             sampler: Default::default(),
             muted: false,
             fm: Default::default(),
+            clip_automation: Vec::new(),
         }],
         ..Default::default()
     };
@@ -322,6 +323,7 @@ fn v29_maps_migrate_and_a_v30_map_round_trips_every_target() {
                 sampler: Default::default(),
                 muted: false,
                 fm: Default::default(),
+                clip_automation: Vec::new(),
             },
             persist::SavedDevice {
                 number: 2,
@@ -338,6 +340,7 @@ fn v29_maps_migrate_and_a_v30_map_round_trips_every_target() {
                 sampler: Default::default(),
                 muted: false,
                 fm: Default::default(),
+                clip_automation: Vec::new(),
             },
         ],
         ..Default::default()
@@ -442,6 +445,15 @@ fn v29_maps_migrate_and_a_v30_map_round_trips_every_target() {
         PerformanceTarget::Pause,
         PerformanceTarget::Stop,
         PerformanceTarget::Panic,
+        PerformanceTarget::Record,
+        PerformanceTarget::ArmNote {
+            device: DeviceScope::Focused,
+        },
+        PerformanceTarget::ArmAuto {
+            device: DeviceScope::Device(2),
+        },
+        PerformanceTarget::BarBack,
+        PerformanceTarget::BarForward,
         PerformanceTarget::Reverse {
             device: DeviceScope::Focused,
         },
@@ -616,7 +628,6 @@ fn a_v30_saved_target_converts_to_v31_focused_scopes() {
     };
     let upgraded = state.clone().upgraded();
     assert_eq!(upgraded.version, persist::SAVE_VERSION);
-    assert_eq!(upgraded.version, 33);
     let round = persist::performance_from_saved(&upgraded.performance);
     assert_eq!(round.bindings, map.bindings);
     let _ = state.performance.bindings.len();
@@ -640,6 +651,7 @@ fn sanitize_clamps_new_scopes_and_drops_missing_explicit_devices() {
             sampler: Default::default(),
             muted: false,
             fm: Default::default(),
+            clip_automation: Vec::new(),
         }],
         ..Default::default()
     };

@@ -450,7 +450,7 @@ fn a_saved_bank_is_a_row_the_card_lists_and_loads() {
     // The card lists what `main` puts in `bank_names`, and `main` fills that from `list_banks`. So a bank saved through one
     // door is a row at the other, and a click on it asks for that bank by name.
     let dir = tempfile::tempdir().unwrap();
-    let written = BankDocument::of(&PatternBank::factory(), DeviceKind::Acid);
+    let written = BankDocument::of(&PatternBank::factory(), DeviceKind::Acid, Vec::new());
     save_bank(dir.path(), "Easy", &written).unwrap();
 
     let ctx = Context::default();
@@ -484,7 +484,7 @@ fn loading_a_bank_gives_the_device_all_sixty_four_patterns() {
     save_bank(
         dir.path(),
         "Easy",
-        &BankDocument::of(&written, DeviceKind::Acid),
+        &BankDocument::of(&written, DeviceKind::Acid, Vec::new()),
     )
     .unwrap();
 

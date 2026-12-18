@@ -1,3 +1,4 @@
+#![allow(clippy::field_reassign_with_default)]
 //! The save file: round-trip, atomicity, and the two conversions between disk and running state.
 
 use acid_app::device::{DeviceKind, MAX_DEVICES, Rack, Scheme};
@@ -246,6 +247,7 @@ fn the_performance_map_round_trips_and_legacy_cc_map_writes_empty() {
         sampler: Default::default(),
         muted: false,
         fm: Default::default(),
+        clip_automation: Vec::new(),
     }];
     legacy.cc_map = legacy.devices[0].cc_map.clone();
     save(dir.path(), &legacy).unwrap();
@@ -892,14 +894,14 @@ fn sanitize_trims_bounds_and_deduplicates_binding_sources() {
 /// A newer version is refused by [`acid_app::persist::checked_version`] with its version number; this pin still moves with
 /// every migration.
 #[test]
-fn the_save_version_is_pinned_at_thirty_three() {
-    assert_eq!(SAVE_VERSION, 33, "a bump is a migration, not an edit");
+fn the_save_version_is_pinned_at_thirty_six() {
+    assert_eq!(SAVE_VERSION, 36, "a bump is a migration, not an edit");
 
     let dir = tempfile::tempdir().unwrap();
     save(dir.path(), &SavedState::default()).unwrap();
     let text = std::fs::read_to_string(dir.path().join("state.json")).unwrap();
     assert!(
-        text.contains("\"version\": 33"),
+        text.contains("\"version\": 36"),
         "the document names the version it was written in"
     );
     // `devices` is appended after every field a version-11 build knows, so its prefix — `kit` included — still reads.
@@ -1042,7 +1044,10 @@ fn a_v25_document_opens_with_its_lfo_destinations_unchanged() {
     .unwrap();
 
     let opened = load_or_default(dir.path());
-    assert_eq!(opened.version, 33, "loading a v25 file upgrades it to 33");
+    assert_eq!(
+        opened.version, SAVE_VERSION,
+        "loading a v25 file upgrades to the current version"
+    );
     let lfos = &opened.devices[index].sampler.lfos;
     assert_eq!(lfos[0].dest, Dest::Cutoff.index() as u8);
     assert_eq!(lfos[1].dest, Dest::Pan.index() as u8);
@@ -1382,7 +1387,11 @@ fn a_poly_sampler_song_rack_and_bank_round_trip() {
     assert_eq!(rack_back.devices[poly].bank.get(0).notes().count(), 2);
     assert_eq!(rack_back.devices[poly].bank.get(0).steps[0].length, 3);
 
-    let bank_document = BankDocument::of(&saved.devices[poly].bank, DeviceKind::PolySampler);
+    let bank_document = BankDocument::of(
+        &saved.devices[poly].bank,
+        DeviceKind::PolySampler,
+        Vec::new(),
+    );
     assert_eq!(bank_document.kind, "POLYSAMPLER");
     save_bank(dir.path(), "Poly Bank", &bank_document).unwrap();
     let bank_back = load_bank(dir.path(), "Poly Bank").unwrap();
@@ -2420,6 +2429,7 @@ fn a_saved_device(number: usize, name: &str, kind: &str) -> SavedDevice {
         cc_map: Vec::new(),
         kit: (kind == "DRUMS").then(|| "808".to_string()),
         fm: Default::default(),
+        clip_automation: Vec::new(),
         mix: acid_app::persist::Mix {
             pan: -0.25 * number as f32,
             slots: [
@@ -2712,7 +2722,7 @@ fn a_song_from_another_machine_names_ports_this_one_has_not_got() {
 #[test]
 fn a_bank_document_round_trips() {
     let dir = tempfile::tempdir().unwrap();
-    let document = BankDocument::of(&PatternBank::factory(), DeviceKind::Drums);
+    let document = BankDocument::of(&PatternBank::factory(), DeviceKind::Drums, Vec::new());
     save_bank(dir.path(), "Easy", &document).unwrap();
 
     assert_eq!(list_banks(dir.path()), vec!["Easy".to_string()]);
@@ -2729,7 +2739,7 @@ fn a_bank_document_round_trips() {
 #[test]
 fn a_bank_without_a_usable_name_is_refused_and_a_taken_one_lands_beside_it() {
     let dir = tempfile::tempdir().unwrap();
-    let document = BankDocument::of(&PatternBank::factory(), DeviceKind::Acid);
+    let document = BankDocument::of(&PatternBank::factory(), DeviceKind::Acid, Vec::new());
     for bad in ["", "../escape", "a/b", "   "] {
         assert!(
             save_bank(dir.path(), bad, &document).is_err(),
@@ -2744,7 +2754,7 @@ fn a_bank_without_a_usable_name_is_refused_and_a_taken_one_lands_beside_it() {
 #[test]
 fn deleting_a_bank_removes_its_file_and_refuses_a_bad_name() {
     let dir = tempfile::tempdir().unwrap();
-    let document = BankDocument::of(&PatternBank::factory(), DeviceKind::Acid);
+    let document = BankDocument::of(&PatternBank::factory(), DeviceKind::Acid, Vec::new());
     save_bank(dir.path(), "Easy", &document).unwrap();
     delete_bank(dir.path(), "Easy").unwrap();
     assert!(list_banks(dir.path()).is_empty());
@@ -2758,7 +2768,7 @@ fn deleting_a_bank_removes_its_file_and_refuses_a_bad_name() {
 #[test]
 fn saving_a_bank_twice_under_its_own_name_rewrites_one_file() {
     let dir = tempfile::tempdir().unwrap();
-    let first = BankDocument::of(&PatternBank::factory(), DeviceKind::Acid);
+    let first = BankDocument::of(&PatternBank::factory(), DeviceKind::Acid, Vec::new());
     save_bank(dir.path(), "Easy", &first).unwrap();
 
     let mut second = first.clone();
@@ -2810,7 +2820,7 @@ fn a_bank_from_another_kind_is_a_notice_naming_it() {
 #[test]
 fn a_bank_file_with_fewer_patterns_opens_as_sixty_four() {
     let dir = tempfile::tempdir().unwrap();
-    let document = BankDocument::of(&PatternBank::factory(), DeviceKind::Drums);
+    let document = BankDocument::of(&PatternBank::factory(), DeviceKind::Drums, Vec::new());
     save_bank(dir.path(), "Easy", &document).unwrap();
 
     let text = std::fs::read_to_string(bank_path(dir.path(), "Easy")).unwrap();
@@ -3581,7 +3591,7 @@ fn the_files_defaults_are_the_launch_position() {
 fn a_bank_carries_no_mix() {
     // A bank is one machine's patterns and the machine they were written for. The mix is the rack's, so a bank document has no
     // field for it — and its bytes stay the shape they were, which is what an older build reading this one depends on.
-    let document = BankDocument::of(&PatternBank::factory(), DeviceKind::Acid);
+    let document = BankDocument::of(&PatternBank::factory(), DeviceKind::Acid, Vec::new());
     let json = serde_json::to_string(&document).unwrap();
     assert!(
         !json.contains("mix"),
@@ -4497,4 +4507,113 @@ fn a_version_28_imported_voice_resolves_by_name_through_a_rack_load() {
     assert_eq!(state.state.want_fm_patch(), Some(normalized));
     assert_eq!(state.state.fm_patch().unwrap().name, "USER VOICE");
     assert_eq!(state.state.fm_algo(), 12);
+}
+
+#[test]
+fn a_v33_file_opens_with_an_empty_arrangement_and_arrangement_round_trips() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut value = serde_json::to_value(SavedState::default()).unwrap();
+    value["version"] = serde_json::json!(33);
+    value.as_object_mut().unwrap().remove("arrangement");
+    std::fs::write(
+        dir.path().join("state.json"),
+        serde_json::to_vec(&value).unwrap(),
+    )
+    .unwrap();
+    let loaded = load_or_default(dir.path());
+    assert_eq!(loaded.version, SAVE_VERSION);
+    assert_eq!(
+        loaded.arrangement,
+        acid_app::arrangement::Arrangement::default()
+    );
+
+    let mut saved = SavedState::default();
+    let mut arrangement = acid_app::arrangement::Arrangement::default();
+    assert!(arrangement.place_bank(1, 0, acid_core::pattern::PatternId { bank: 0, number: 1 }));
+    arrangement
+        .track_mut_or_insert(1)
+        .clips
+        .push(acid_app::arrangement::OwnedClip {
+            id: acid_app::arrangement::ClipId(2),
+            envelopes: Vec::new(),
+            pattern: Pattern::empty_in(Grid::ThirtySecond),
+        });
+    arrangement
+        .track_mut_or_insert(1)
+        .placements
+        .push(acid_app::arrangement::Placement {
+            start_bar: 1,
+            bars: 2,
+            clip: acid_app::arrangement::ClipRef::Owned(acid_app::arrangement::ClipId(2)),
+        });
+    arrangement.tidy();
+    saved.arrangement = arrangement.clone();
+    save_song(dir.path(), "Arranged", &saved).unwrap();
+    let back = load_song(dir.path(), "Arranged").unwrap();
+    assert_eq!(back.arrangement, arrangement);
+    save(dir.path(), &saved).unwrap();
+    let loaded = load_or_default(dir.path());
+    assert_eq!(loaded.arrangement, arrangement);
+}
+
+#[test]
+fn a_malformed_arrangement_is_sanitised_on_load() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut value = serde_json::to_value(SavedState::default()).unwrap();
+    value["version"] = serde_json::json!(SAVE_VERSION);
+    value["arrangement"] = serde_json::json!({
+        "tracks": [
+            {
+                "device": 99,
+                "placements": [{"start_bar": 0, "bars": 1, "clip": {"kind": "bank", "bank": 0, "number": 0}}],
+                "clips": []
+            },
+            {
+                "device": 1,
+                "placements": [
+                    {"start_bar": 0, "bars": 3, "clip": {"kind": "bank", "bank": 0, "number": 0}},
+                    {"start_bar": 2, "bars": 1, "clip": {"kind": "bank", "bank": 0, "number": 1}}
+                ],
+                "clips": []
+            }
+        ],
+        "loop_in": 5,
+        "loop_out": 2,
+        "loop_on": true
+    });
+    std::fs::write(
+        dir.path().join("state.json"),
+        serde_json::to_vec(&value).unwrap(),
+    )
+    .unwrap();
+    let loaded = load_or_default(dir.path());
+    assert_eq!(
+        loaded.arrangement.tracks.len(),
+        1,
+        "missing device lane dropped"
+    );
+    assert_eq!(loaded.arrangement.tracks[0].device, 1);
+    assert_eq!(loaded.arrangement.tracks[0].placements.len(), 1);
+    assert_eq!(loaded.arrangement.tracks[0].placements[0].start_bar, 0);
+    assert_eq!(loaded.arrangement.tracks[0].placements[0].bars, 3);
+    assert!(loaded.arrangement.loop_out > loaded.arrangement.loop_in);
+}
+
+#[test]
+fn a_rack_document_writes_an_empty_arrangement_and_a_song_load_restores_it() {
+    let mut arrangement = acid_app::arrangement::Arrangement::default();
+    assert!(arrangement.place_bank(1, 0, acid_core::pattern::PatternId { bank: 0, number: 1 }));
+    let mut saved = SavedState::default();
+    saved.arrangement = arrangement.clone();
+
+    let rack = Rack::from_saved(&saved);
+    assert_eq!(rack.arrangement(), &arrangement);
+    assert_eq!(
+        rack_to_saved(&rack).arrangement,
+        acid_app::arrangement::Arrangement::default(),
+        "a rack document belongs to no song"
+    );
+    let mut reloaded = Rack::from_saved(&SavedState::default());
+    reloaded.replace_from_saved(&saved);
+    assert_eq!(reloaded.arrangement(), &arrangement);
 }

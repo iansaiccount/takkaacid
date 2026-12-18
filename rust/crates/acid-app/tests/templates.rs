@@ -227,9 +227,21 @@ fn the_apc40_mk1_template_maps_channels_and_note_rows() {
     apply_on_port(&rack, "APC40", note(0, 0x5C, 127));
     assert!(rack.performance().take_requests().stop);
     apply_on_port(&rack, "APC40", note(0, 0x5D, 127));
-    assert!(rack.performance().take_requests().step_mode);
+    assert!(rack.performance().take_requests().record);
     apply_on_port(&rack, "APC40", note(0, 0x62, 127));
     assert!(rack.performance().note_focus());
+    for channel in 0..4u8 {
+        apply_on_port(&rack, "APC40", note(channel, 0x30, 127));
+        apply_on_port(&rack, "APC40", note_off(channel, 0x30));
+        let number = rack.devices()[channel as usize].number;
+        assert_eq!(
+            rack.performance().take_requests().arm_note,
+            Some(DeviceScope::Device(number)),
+            "record-arm {} arms slot {}",
+            channel + 1,
+            channel + 1
+        );
+    }
 
     // Clip-stop 0x34 and scene 0x52-0x56 are pinned in the table too.
     for channel in 0..4u8 {
@@ -282,9 +294,9 @@ fn the_apc40_mk1_template_maps_channels_and_note_rows() {
                 )
         ));
     }
-    // Unmapped control: crossfader CC 15 and note 0x30 are not consumed.
+    // Unmapped control: crossfader CC 15 and record-arm columns 5-8 are not consumed.
     assert!(!apply_on_port(&rack, "APC40", cc(0, 15, 100)));
-    assert!(!apply_on_port(&rack, "APC40", note(0, 0x30, 100)));
+    assert!(!apply_on_port(&rack, "APC40", note(4, 0x30, 100)));
 }
 
 #[test]
@@ -303,18 +315,30 @@ fn the_apc40_mk2_template_keeps_its_sequential_grid_on_its_own_row() {
             Some((DeviceScope::Focused, index))
         );
     }
-    for (number, flag) in [(0x5B, "play"), (0x5C, "stop"), (0x5D, "step")] {
+    for (number, flag) in [(0x5B, "play"), (0x5C, "stop"), (0x5D, "record")] {
         apply_on_port(&rack, "APC40 mkII", note(0, number, 127));
         apply_on_port(&rack, "APC40 mkII", note_off(0, number));
         let requests = rack.performance().take_requests();
         match flag {
             "play" => assert!(requests.play),
             "stop" => assert!(requests.stop),
-            _ => assert!(requests.step_mode),
+            _ => assert!(requests.record),
         }
     }
     apply_on_port(&rack, "APC40 mkII", note(0, 0x62, 127));
     assert!(rack.performance().note_focus());
+    for channel in 0..4u8 {
+        apply_on_port(&rack, "APC40 mkII", note(channel, 0x30, 127));
+        apply_on_port(&rack, "APC40 mkII", note_off(channel, 0x30));
+        let number = rack.devices()[channel as usize].number;
+        assert_eq!(
+            rack.performance().take_requests().arm_note,
+            Some(DeviceScope::Device(number)),
+            "record-arm {} arms slot {}",
+            channel + 1,
+            channel + 1
+        );
+    }
     sweep(&rack, "APC40 mkII", 0, 7);
     sweep(&rack, "APC40 mkII", 1, 7);
     assert!((rack.devices()[0].state.volume.get() - 1.0).abs() < 1e-3);
@@ -467,7 +491,7 @@ fn the_apc40_mk2_template_keeps_its_sequential_grid_on_its_own_row() {
     }
     assert_eq!(
         templates::by_name("Akai APC40 Mk2").unwrap().bindings.len(),
-        58
+        62
     );
     assert!(!apply_on_port(&rack, "APC40 mkII", note(0, 0x24, 127)));
 }
@@ -632,9 +656,10 @@ fn the_nano_and_mpk_template_tables_are_pinned_in_full() {
         (35, PerformanceTarget::FocusDevice(3)),
         (41, PerformanceTarget::Play),
         (42, PerformanceTarget::Stop),
+        (43, PerformanceTarget::BarBack),
+        (44, PerformanceTarget::BarForward),
+        (45, PerformanceTarget::Record),
         (46, PerformanceTarget::Pause),
-        (44, PerformanceTarget::Panic),
-        (64, PerformanceTarget::StepMode),
         (58, PerformanceTarget::FocusPrev),
         (59, PerformanceTarget::FocusNext),
         (
@@ -708,13 +733,42 @@ fn the_nano_and_mpk_template_tables_are_pinned_in_full() {
             TemplateTarget::Direct(target)
         );
     }
+    for (cc_number, slot) in (64..=67u8).zip(0..4usize) {
+        assert_eq!(
+            template_target(
+                "Korg nanoKONTROL2",
+                MidiInput::Cc {
+                    channel: None,
+                    cc: cc_number
+                }
+            ),
+            TemplateTarget::TrackAt {
+                slot,
+                target: PerformanceTarget::ArmNote {
+                    device: DeviceScope::Focused
+                }
+            }
+        );
+    }
     assert_eq!(
         templates::by_name("Korg nanoKONTROL2")
             .unwrap()
             .bindings
             .len(),
-        34
+        39
     );
+    let nano = templates::by_name("Korg nanoKONTROL2").unwrap();
+    for cc_number in 68..=71u8 {
+        assert!(
+            nano.bindings.iter().all(|binding| binding.input
+                != MidiInput::Cc {
+                    channel: None,
+                    cc: cc_number
+                }),
+            "REC {} stays unmapped",
+            cc_number - 63
+        );
+    }
     assert_eq!(
         templates::by_name("Akai MPK mini").unwrap().bindings.len(),
         16
@@ -726,17 +780,17 @@ fn apc40_templates_survive_save_and_load_with_every_row() {
     for name in ["Akai APC40 Mk1", "Akai APC40 Mk2"] {
         let mut rack = four_device_rack();
         rack.apply_template(templates::by_name(name).unwrap());
-        assert_eq!(rack.performance().map().bindings.len(), 58);
+        assert_eq!(rack.performance().map().bindings.len(), 62);
         let saved = persist::rack_to_saved(&rack);
         assert_eq!(
             saved.performance.bindings.len(),
-            58,
+            62,
             "{name} keeps every binding on save"
         );
         assert_eq!(saved.performance.template.as_deref(), Some(name));
         let loaded = Rack::from_saved(&saved);
         let map = loaded.performance().map();
-        assert_eq!(map.bindings.len(), 58, "{name} reloads every binding");
+        assert_eq!(map.bindings.len(), 62, "{name} reloads every binding");
         assert!(map.bindings.iter().any(|b| b.input
             == MidiInput::Note {
                 channel: Some(0),
@@ -750,7 +804,7 @@ fn apc40_templates_survive_save_and_load_with_every_row() {
 
         let document = persist::RackDocument::of(&rack);
         let recalled = Rack::from_saved(&document.into_saved());
-        assert_eq!(recalled.performance().map().bindings.len(), 58);
+        assert_eq!(recalled.performance().map().bindings.len(), 62);
     }
 }
 
@@ -1195,7 +1249,7 @@ fn active_templates_toggle_individually_and_leave_one_custom_layer_when_all_go()
         vec!["Akai APC40 Mk1"]
     );
     assert_eq!(rack.performance().layers().layers.len(), 1);
-    assert_eq!(rack.performance().map().bindings.len(), 58);
+    assert_eq!(rack.performance().map().bindings.len(), 62);
     assert!(
         !rack.performance().note_focus(),
         "removing the only focus-on template turns note focus off"
@@ -1291,7 +1345,7 @@ fn two_active_templates_survive_a_save_and_load_and_focus_only_the_keyboard_port
         vec!["Akai APC40 Mk1", "E-MU Xboard25"]
     );
     assert_eq!(loaded.performance().layers().layers.len(), 2);
-    assert_eq!(loaded.performance().map().bindings.len(), 74);
+    assert_eq!(loaded.performance().map().bindings.len(), 78);
 
     // The Xboard layer asks for note focus; the APC40 layer does not. The focused machine hears Xboard notes only;
     // the APC40's unmapped notes still follow the devices' own filters.

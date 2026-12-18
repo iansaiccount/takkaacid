@@ -33,6 +33,13 @@ pub const ALGO_COUNT: usize = acid_core::fm::ALGORITHMS.len();
 /// Packs a drum edit mailbox: bit 63 valid, then the captured voice and the value/kind.
 const DRUM_REQUEST_VALID: u64 = 1 << 63;
 
+/// Number of effect slots on a device or the rack mixer.
+pub const FX_SLOTS: usize = 2;
+/// Knob positions every effect slot offers, whatever its kind.
+pub const FX_KNOBS: usize = 3;
+/// Switch positions every effect slot offers.
+pub const FX_SWITCHES: usize = 2;
+
 /// One effect slot: what it is, whether it is on, and the five controls every kind has a use for.
 ///
 /// One shape for all seven kinds is the point of the round. A slot always offers three knob positions and two switches, so
@@ -56,8 +63,8 @@ pub struct EffectSlot {
     /// default), `true` is **before** the fader and after the mute — so a ducked track keeps pumping with the source's fader down.
     key_pre: AtomicBool,
     on: AtomicBool,
-    knobs: [AtomicF32; 3],
-    switches: [AtomicBool; 2],
+    knobs: [AtomicF32; FX_KNOBS],
+    switches: [AtomicBool; FX_SWITCHES],
 }
 
 impl EffectSlot {
@@ -276,6 +283,22 @@ pub struct Parameters {
     pub transpose: i32,
     /// The FM machine's `ALGO` selector, `0..31`.
     pub fm_algo: u8,
+}
+
+impl Parameters {
+    /// Apply automated overrides over the manual snapshot, leaving every absent field alone.
+    pub fn apply_overrides(&mut self, overrides: &crate::automation::DeviceOverrides) {
+        for knob in crate::knobs::Knob::ALL {
+            if matches!(knob.kind(), crate::knobs::Kind::Dial)
+                && let Some(value) = overrides.knob(knob)
+            {
+                knob.apply_parameter(self, value);
+            }
+        }
+        if let Some(swing) = overrides.swing {
+            self.swing = swing;
+        }
+    }
 }
 
 /// One LFO's five controls, as atomics: the panel writes them and the audio thread reads them once per block.
@@ -598,7 +621,11 @@ pub struct SharedState {
     /// The MIDI notes the panel has not placed yet, oldest first. A queue rather than one slot: two notes can land
     /// inside a single frame, and the later one must not overwrite the earlier one's pitch or velocity.
     pub waiting: NoteQueue,
+    /// The note events waiting for a recorder: on/off with the tick they arrived at.
+    pub record_events: crate::notes::RecordQueue,
     pub pattern: ArcSwap<Pattern>,
+    /// Clip envelopes for the selected bank slot: what pattern-source playback reads.
+    pub clip_envelopes: ArcSwap<Vec<crate::automation::ClipEnvelope>>,
     /// The kit this device plays. A whole kit is swapped at once, so the audio thread reads one kit or the next and never a
     /// voice table with half of a load applied to it.
     pub kit: ArcSwap<Kit>,
@@ -646,6 +673,8 @@ pub struct SharedState {
     /// A voice the panel asked to hear with the transport stopped, as `Drum::index()`; `-1` when nothing is waiting. A request
     /// the renderer drains, not a voice that is sounding.
     pub audition: AtomicI32,
+    /// The rack's song runtime: the compiled arrangement snapshot, playback source and song playhead.
+    pub song: Arc<crate::song::SongRuntime>,
     pub status: Mutex<AudioStatus>,
 }
 
@@ -675,6 +704,15 @@ impl SharedState {
 
     /// A state for a device of `kind` sharing the rack's tempo cell — how a device joins a rack.
     pub fn with_tempo_for(kind: DeviceKind, tempo: Arc<AtomicF32>) -> Arc<Self> {
+        Self::with_tempo_song_for(kind, tempo, crate::song::SongRuntime::new())
+    }
+
+    /// A state for a device of `kind` sharing the rack's tempo cell and its song runtime.
+    pub fn with_tempo_song_for(
+        kind: DeviceKind,
+        tempo: Arc<AtomicF32>,
+        song: Arc<crate::song::SongRuntime>,
+    ) -> Arc<Self> {
         // The kit this device holds and the mask it starts muted by are the same kit, packed here once so that a test and the
         // app cannot disagree about which kit a fresh device has.
         let kit = Arc::new(default_kit());
@@ -716,6 +754,7 @@ impl SharedState {
             // back from the top, so a repeat is audible the moment the send is opened. The keepers of these numbers are
             // `persist::Mix::default`, which `the_files_defaults_are_the_launch_position` holds to this list.
             pattern: ArcSwap::from_pointee(Pattern::empty()),
+            clip_envelopes: ArcSwap::from_pointee(Vec::new()),
             kit: ArcSwap::from(kit),
             // A sampler's patch, empty until the frame that knows the rate compiles one: a state cannot decode a WAV, so a
             // device added from the picker arrives silent and `sampler_patches::fill_if_silent` is the half that fills it.
@@ -745,6 +784,8 @@ impl SharedState {
             pattern_selected: AtomicI32::new(-1),
             pattern_request: AtomicI32::new(-1),
             waiting: NoteQueue::new(),
+            record_events: crate::notes::RecordQueue::new(),
+            song,
             status: Mutex::new(AudioStatus::Starting),
         })
     }
@@ -846,9 +887,31 @@ impl SharedState {
         Waveform::from_index(self.waveform.load(Ordering::Relaxed))
     }
 
+    /// The tick a live note event is stamped with for recording: absolute song ticks in Song
+    /// source, or the current bar step's tick in Pattern source.
+    pub fn record_tick(&self) -> u32 {
+        if self.song.source() == crate::song::PlaybackSource::Song {
+            self.song.playhead_tick().min(u64::from(u32::MAX)) as u32
+        } else {
+            crate::arrangement::tick_of_step(
+                self.position.load(Ordering::Relaxed),
+                self.pattern().grid,
+            )
+        }
+    }
+
     /// Publish a whole pattern. The audio thread sees either the old or the new one, never a half-built one.
     pub fn set_pattern(&self, pattern: Arc<Pattern>) {
         self.pattern.store(pattern);
+    }
+
+    /// Publish the selected slot's clip envelopes for pattern-source playback.
+    pub fn set_clip_envelopes(&self, envelopes: Vec<crate::automation::ClipEnvelope>) {
+        self.clip_envelopes.store(Arc::new(envelopes));
+    }
+
+    pub fn clip_envelopes(&self) -> Arc<Vec<crate::automation::ClipEnvelope>> {
+        self.clip_envelopes.load_full()
     }
     pub fn pattern(&self) -> Arc<Pattern> {
         self.pattern.load_full()

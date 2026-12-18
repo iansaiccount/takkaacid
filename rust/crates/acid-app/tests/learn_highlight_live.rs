@@ -98,7 +98,7 @@ fn every_teachable_control_wears_a_learn_outline_while_choosing() {
 
     let output = run(&mut panel, &shared, vec![vec![]]);
     // The factory map already binds the seven tone knobs, VOLUME, TEMPO, PATTERN and SHUFFLE: eleven mapped controls wear
-    // the mapped cue; the remaining thirteen controls wear the pick cue.
+    // the mapped cue; the remaining sixteen controls (including the deck's RECORD/BACK/FORWARD keys) wear the pick cue.
     assert_eq!(
         mapped_strokes(&output),
         11,
@@ -106,12 +106,12 @@ fn every_teachable_control_wears_a_learn_outline_while_choosing() {
     );
     assert_eq!(
         learn_strokes(&output),
-        13,
+        16,
         "expected every unmapped teachable control to wear the pick outline"
     );
     assert_eq!(
         learn_strokes(&output) + mapped_strokes(&output),
-        24,
+        27,
         "expected every teachable control to be outlined"
     );
 }

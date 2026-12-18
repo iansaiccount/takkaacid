@@ -14,14 +14,6 @@ use eframe::egui::Ui;
 
 use super::PanelState;
 
-/// The words the three unwired deck keys answer with, in one place.
-///
-/// The keyboard's shortcuts for the same three keys say the same thing, so they read these rather than repeating them: two
-/// copies of a sentence drift, and the one nobody pins is the one that rots.
-pub const BACK_NOT_WIRED: &str = "BACK IS NOT WIRED YET";
-pub const FORWARD_NOT_WIRED: &str = "FORWARD IS NOT WIRED YET";
-pub const RECORD_NOT_WIRED: &str = "RECORD IS NOT WIRED YET";
-
 /// The deck's keys, left to right, the way a tape deck reads.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum TapeKey {
@@ -46,7 +38,7 @@ impl TapeKey {
         TapeKey::Panic,
     ];
 
-    /// What the key does, for a tooltip. A key that is not wired says so in its own words rather than promising.
+    /// What the key does, for a tooltip.
     pub fn tip(self) -> tips::Control {
         match self {
             TapeKey::Back => tips::Control::TapeBack,
@@ -59,7 +51,7 @@ impl TapeKey {
         }
     }
 
-    /// Whether pressing it does anything yet. The unwired three are drawn in the unlit face and their tip says "not wired".
+    /// Whether pressing it asks the transport for something.
     pub fn wired(self) -> bool {
         // One answer, not two: a key is wired because it asks for something.
         self.request().is_some()
@@ -72,7 +64,9 @@ impl TapeKey {
             TapeKey::Pause => Some(transport::Request::Pause),
             TapeKey::Stop => Some(transport::Request::Stop),
             TapeKey::Panic => Some(transport::Request::Panic),
-            TapeKey::Back | TapeKey::Forward | TapeKey::Record => None,
+            TapeKey::Record => Some(transport::Request::Record),
+            TapeKey::Back => Some(transport::Request::StepBar(-1)),
+            TapeKey::Forward => Some(transport::Request::StepBar(1)),
         }
     }
 
@@ -83,21 +77,9 @@ impl TapeKey {
             TapeKey::Pause => Some(PerformanceTarget::Pause),
             TapeKey::Stop => Some(PerformanceTarget::Stop),
             TapeKey::Panic => Some(PerformanceTarget::Panic),
-            TapeKey::Back | TapeKey::Forward | TapeKey::Record => None,
-        }
-    }
-
-    /// What a press says when it asks for nothing, or `None` for a key that is wired.
-    ///
-    /// `None` is the honest answer for a wired key: its notice never comes from here, and the alternative — a third string for
-    /// "this cannot happen" — was a lie no compiler could see. The words themselves are the consts above, which the keyboard's
-    /// shortcuts read too.
-    pub fn notice(self) -> Option<&'static str> {
-        match self {
-            TapeKey::Back => Some(BACK_NOT_WIRED),
-            TapeKey::Forward => Some(FORWARD_NOT_WIRED),
-            TapeKey::Record => Some(RECORD_NOT_WIRED),
-            TapeKey::Play | TapeKey::Pause | TapeKey::Stop | TapeKey::Panic => None,
+            TapeKey::Record => Some(PerformanceTarget::Record),
+            TapeKey::Back => Some(PerformanceTarget::BarBack),
+            TapeKey::Forward => Some(PerformanceTarget::BarForward),
         }
     }
 }
@@ -114,9 +96,10 @@ pub fn draw(
     let mut asked = None;
     let transport = shared.transport();
     let learning = learn::active(state.learn);
+    let phase = state.record.phase;
     let performance = std::sync::Arc::clone(&state.performance);
     for (key, rect) in TapeKey::ALL.iter().zip(panel::tape_cells(top)) {
-        let response = key_key(ui, *key, rect, scale, p, transport, shared);
+        let response = key_key(ui, *key, rect, scale, p, transport, phase);
         if let Some(target) = key.performance_target() {
             learn::hover(&response, state, key.tip(), target);
         } else {
@@ -140,11 +123,6 @@ pub fn draw(
                 continue;
             }
             asked = key.request();
-            // A key with nothing behind it still answers: a silent key reads as broken, and the notice is the promise being
-            // honest. A wired key has a request, so it has no notice.
-            if let Some(words) = key.notice() {
-                state.notify(words);
-            }
         }
     }
 
@@ -224,8 +202,8 @@ pub fn draw(
     asked
 }
 
-/// One key: its face, its symbol, and the hover ring. The symbol is the only thing that says which key it is, so the three
-/// unwired keys are drawn dim — a bright triangle that does nothing would be a promise.
+/// One key: its face, its symbol, and the hover ring. A key with no request is drawn dim, so it cannot promise something it
+/// does not drive.
 fn key_key(
     ui: &mut Ui,
     key: TapeKey,
@@ -233,21 +211,27 @@ fn key_key(
     scale: f32,
     p: &theme::Palette,
     transport: crate::device::Transport,
-    _shared: &SharedState,
+    phase: crate::record::Phase,
 ) -> egui::Response {
     let id = format!("tape-{key:?}").to_lowercase();
     let response = ui.interact(rect, ui.scope_id().with(id), egui::Sense::click());
+    let armed = matches!(phase, crate::record::Phase::Armed);
+    let recording = matches!(phase, crate::record::Phase::Recording);
     let lit = match key {
-        TapeKey::Play => transport == crate::device::Transport::Playing,
-        TapeKey::Pause => transport == crate::device::Transport::Paused,
-        // Four light nothing: `STOP` is where the transport is not, and the three that are not wired have no transport to
-        // light from. A key lit by a state it does not drive would be the face telling the player it did something.
-        TapeKey::Stop | TapeKey::Back | TapeKey::Forward | TapeKey::Record | TapeKey::Panic => {
-            false
-        }
+        TapeKey::Play => matches!(transport, crate::device::Transport::Playing),
+        TapeKey::Pause => matches!(transport, crate::device::Transport::Paused),
+        TapeKey::Record => armed || recording,
+        // The rest light nothing: `STOP` is where the transport is not, and the stepping keys are momentary with no
+        // transport state of their own. A key lit by a state it does not drive would be the face telling the player it
+        // did something.
+        TapeKey::Stop | TapeKey::Back | TapeKey::Forward | TapeKey::Panic => false,
     };
     let ink = if !key.wired() {
         p.silkscreen_dim
+    } else if matches!(key, TapeKey::Record) && armed {
+        p.led_accent
+    } else if matches!(key, TapeKey::Record) && recording {
+        p.led_on
     } else if lit {
         p.lit_ink
     } else {
@@ -348,22 +332,17 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_three_unwired_keys_answer_with_their_words() {
-        assert_eq!(TapeKey::Back.notice(), Some(BACK_NOT_WIRED));
-        assert_eq!(TapeKey::Forward.notice(), Some(FORWARD_NOT_WIRED));
-        assert_eq!(TapeKey::Record.notice(), Some(RECORD_NOT_WIRED));
-        for words in [BACK_NOT_WIRED, FORWARD_NOT_WIRED, RECORD_NOT_WIRED] {
-            assert!(words.is_ascii(), "the face may not print a glyph");
-        }
-    }
-
-    #[test]
-    fn a_wired_key_has_no_notice() {
-        // One keystroke away from a key that both plays and prints words: the notice belongs to the unwired three, and
-        // `None` is what says so.
-        for key in [TapeKey::Play, TapeKey::Pause, TapeKey::Stop, TapeKey::Panic] {
-            assert_eq!(key.notice(), None, "{key:?} is wired");
+    fn every_deck_key_is_wired_and_asks_for_its_request() {
+        for key in TapeKey::ALL {
             assert!(key.wired(), "{key:?} asks for something");
         }
+        assert_eq!(
+            TapeKey::Back.request(),
+            Some(transport::Request::StepBar(-1))
+        );
+        assert_eq!(
+            TapeKey::Forward.request(),
+            Some(transport::Request::StepBar(1))
+        );
     }
 }

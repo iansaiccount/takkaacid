@@ -59,8 +59,10 @@ Every mixer strip control and every effect band control can be taught to the per
 and the focused band's three knobs, two switches and `ON`, each either for the focused row or an explicit device/band
 (`DEV n <name>`, `TRACK FX 1`, `GLOBAL EQ` and so on). The face's tone dials, `SWING`, `PATTERN`, octave, transpose and
 `REVERSE`, the sampler's `ZONE`, the FM machine's `ALGO` and both LFOs' five controls, and the selected drum voice's
-dials, filter, hit and mute can all be taught too. A face pick names its current machine; a focused target follows the
-selected strip while an explicit `DEV n` target stays on that machine.
+dials, filter, hit and mute can all be taught too. The timeline's drawn lane arm icons, the deck's `RECORD`, `BACK` and
+`FWD` keys, and the `PERFORMANCE` rows for `RECORD`, `ARM NOTE`, `ARM AUTO`, `BAR BACK` and `BAR FORWARD` can be taught too.
+A face pick names its current machine; a focused target follows the selected strip while an explicit `DEV n` target stays
+on that machine.
 **On a strip cell**
 
 | Gesture | What it does |
@@ -144,10 +146,13 @@ drum/mixer dials in their own units. The octave well between `OCT -` and `OCT +`
 read-only, like the transpose well.
 
 **The deck's PANIC key** has a warning triangle and exclamation mark and stops every machine, drops held/queued notes, clears
-effect tails and sets the transport to stopped immediately; nothing needs dismissing and Play starts a clean bar.
-| `,` | step the playhead back a bar (drawn, not wired yet) |
-| `.` | step the playhead on a bar (drawn, not wired yet) |
-| `R` | record (drawn, not wired yet) |
+effect tails and sets the transport to stopped immediately; nothing needs dismissing and Play starts a clean bar. `BACK`,
+`FWD` and `RECORD` are wired keys: they step the song playhead by a bar and arm or end a record pass.
+| `,` | step the song playhead back a bar |
+| `.` | step the song playhead forward a bar |
+| `R` / `F9` | record: arm, cancel or end a pass, same as `RECORD` on the deck |
+| `Shift+F9` | toggle the selected device's note record arm |
+| `Ctrl+Shift+F9` | toggle the selected device's automation record arm |
 | `left` / `right` | move the selection one step, on either face |
 | `shift+left` / `shift+right` | previous / next pattern |
 | `up` / `down` | note up / down a step on an acid device; on a drum device, the previous / next voice, repeating while held |
@@ -170,13 +175,13 @@ effect tails and sets the transport to stopped immediately; nothing needs dismis
 | `Tab` | the console up or down — the same as `MIX`, and it does nothing while a card is up |
 | `Ctrl+1` … `Ctrl+4` | put that device on the panel |
 | `Ctrl+C` / `Ctrl+V` | copy the pattern on the panel / paste one into it |
-| `Ctrl+Z` | undo the last edit made while the roll is open (cleared when the roll closes) |
-| `escape` | close the topmost card — the sidechain card, the effect picker, the device picker, the device card, the kit browser, the mapping card (cancelling its listen first), settings, help, the bank browser — then give up on a `LEARN` |
+| `Ctrl+Z` | undo the last edit made while the roll is open (cleared when the roll closes), or the last timeline edit while the timeline or its bar editor is focused |
+| `escape` | close the bar editor back to the timeline, the topmost card — the sidechain card, the effect picker, the device picker, the device card, the kit browser, the mapping card (cancelling its listen first), settings, help, the bank browser — then give up on a `LEARN` |
 
 **The panel's own keys:** `REVERSE`, `TRANS -`, the transpose's readout, `TRANS +`, `GRID` and the grid's readout, then `LEARN`, in the
 bottom row; `OCT -` [octave well] `OCT +` `CLEAR` `RANDOM` in the performance row's left cluster, with `SHUFFLE`, density and scale at its
 right; `SAVE` `BANKS` `STEP` `COPY` `PASTE` `ROLL` `MIX` in the switch row (`BANK` and `PATTERN` are engraved and do nothing yet;
-`ROLL` appears on a `POLYSAMPLER` and an `FM` machine).
+`ROLL` appears on a `POLYSAMPLER` and an `FM` machine). The timeline's `SNAP`, `TOUCH`/`LATCH`, `LANE` and `ENV` keys open its automation lane editor and clip-envelope view.
 **The strip above the panel:** a click on a cell selects that device, its `M` mutes it, dragging a cell moves it in the rack,
 and `+` at the right end adds one.
 

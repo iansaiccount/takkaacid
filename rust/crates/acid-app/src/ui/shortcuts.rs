@@ -1,7 +1,6 @@
 //! Keyboard shortcuts: transport, tempo and pattern stepping, the face's Shift chords, and the way into the cards.
 //!
 //! Every shortcut is a pure mapping plus a function that changes shared state, so what a key does is testable
-//! Every shortcut is a pure mapping plus a function that changes shared state, so what a key does is testable
 //! without a window. The letter-shortcut table also supplies each button's mnemonic underline while its modifier is held,
 //! so the key handler, the Ctrl chords and the face cannot disagree about which letter presses which button.
 
@@ -20,12 +19,18 @@ use super::tips::Control;
 pub enum Shortcut {
     /// Play or pause, whichever the transport is not. A stop is the STOP key's job: a deck's space bar does not rewind.
     PlayStop,
-    /// The deck's BACK key: not wired, and says so.
+    /// The deck's BACK key: step the song playhead back one bar.
     SeekBack,
-    /// The deck's FORWARD key: not wired, and says so.
+    /// The deck's FORWARD key: step the song playhead forward one bar.
     SeekForward,
-    /// The deck's RECORD key: nothing to record into yet.
+    /// The deck's RECORD key: arms, cancels or ends a record pass on the song timeline.
     Record,
+    /// Toggle the selected device's note record arm.
+    ArmNote,
+    /// Toggle the selected device's automation record arm.
+    ArmAuto,
+    /// Pop the last recorded pass (or cancel the pass in flight) from the timeline face.
+    UndoRecord,
     TempoUp,
     TempoDown,
     NextPattern,
@@ -59,15 +64,18 @@ pub enum Shortcut {
 impl Shortcut {
     /// The deck key this shortcut presses, or `None` for a shortcut the deck knows nothing about.
     ///
-    /// The three unwired keys are the deck's own: what they say, what their tip is and whether they are wired are
-    /// `ui::tape`'s answers, so the shortcut says *which key* it is rather than keeping a sentence of its own beside the
-    /// key's. Space is not here — it toggles, and a deck key does not.
+    /// The stepping keys are the deck's own: whether they are wired and what they ask for are `ui::tape`'s answers, so
+    /// the shortcut says *which key* it is rather than keeping a second copy beside the key's. Space is not here — it
+    /// toggles, and a deck key does not.
     pub fn tape_key(self) -> Option<TapeKey> {
         match self {
             Shortcut::SeekBack => Some(TapeKey::Back),
             Shortcut::SeekForward => Some(TapeKey::Forward),
             Shortcut::Record => Some(TapeKey::Record),
             Shortcut::PlayStop
+            | Shortcut::UndoRecord
+            | Shortcut::ArmNote
+            | Shortcut::ArmAuto
             | Shortcut::TempoUp
             | Shortcut::TempoDown
             | Shortcut::NextPattern
@@ -231,10 +239,14 @@ pub fn shortcut_for(key: Key, shift: bool, ctrl: bool) -> Option<Shortcut> {
     }
     match (key, shift, ctrl) {
         (Key::Space, _, _) => Some(Shortcut::PlayStop),
-        // The deck's three unwired keys still answer, because a key that does nothing reads as broken.
+        // The deck's stepping keys step the song playhead by a bar.
         (Key::Comma, false, false) => Some(Shortcut::SeekBack),
         (Key::Period, false, false) => Some(Shortcut::SeekForward),
         (Key::R, false, false) => Some(Shortcut::Record),
+        (Key::F9, false, false) => Some(Shortcut::Record),
+        (Key::F9, true, false) => Some(Shortcut::ArmNote),
+        (Key::F9, true, true) => Some(Shortcut::ArmAuto),
+        (Key::Backspace, false, true) => Some(Shortcut::UndoRecord),
         (Key::ArrowUp, true, false) => Some(Shortcut::TempoUp),
         (Key::ArrowDown, true, false) => Some(Shortcut::TempoDown),
         (Key::ArrowRight, true, false) => Some(Shortcut::NextPattern),
@@ -277,6 +289,9 @@ pub fn apply(shortcut: Shortcut, state: &SharedState, bank: &mut PatternBank) ->
         | Shortcut::SeekBack
         | Shortcut::SeekForward
         | Shortcut::Record
+        | Shortcut::UndoRecord
+        | Shortcut::ArmNote
+        | Shortcut::ArmAuto
         | Shortcut::TempoUp
         | Shortcut::TempoDown => false,
         Shortcut::NextPattern => {

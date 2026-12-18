@@ -27,6 +27,7 @@ fn bus_for(slots: Vec<Arc<SharedState>>, performance: &Arc<PerformanceState>) ->
         global: Arc::new(GlobalMix::default()),
         numbers: (1..=count).collect(),
         performance: Arc::clone(performance),
+        song: acid_app::song::SongRuntime::new(),
     }
 }
 
@@ -486,4 +487,121 @@ fn the_template_card_applies_a_template_and_marks_the_name() {
     let _ = send(rack.performance(), &bus, "Xboard25", cc_event(0, 23, 0));
     let _ = send(rack.performance(), &bus, "Xboard25", cc_event(0, 23, 127));
     assert!((rack.devices()[0].state.cutoff.get() - 1.0).abs() < 1e-3);
+}
+
+#[test]
+fn performance_rows_show_record_arm_and_bar_targets_and_retarget_a_mapping() {
+    use acid_app::midi::performance::{Binding, PerformanceMap};
+    use acid_app::ui::learn::Step;
+
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = PanelState {
+        settings_open: true,
+        ..PanelState::default()
+    };
+    panel.settings.performance_open = true;
+    let input = MidiInput::Cc {
+        channel: Some(0),
+        cc: 50,
+    };
+    panel.performance.install(PerformanceMap {
+        template: None,
+        port_match: None,
+        note_focus: false,
+        bindings: vec![Binding {
+            input,
+            target: PerformanceTarget::Play,
+            source: None,
+        }],
+    });
+    let l = layout::layout(design_screen());
+    let s = layout::scale(design_screen());
+    let rows = settings::rows(l.panel, s, &panel.settings);
+    let labels = ["RECORD", "BAR BACK", "BAR FORWARD", "ARM NOTE", "ARM AUTO"];
+    let mut seen: Vec<String> = Vec::new();
+    let mut last_note_y: Option<f32> = None;
+    let mut arm_note_rect = None;
+    for _ in 0..60 {
+        let output = run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
+        let mut current_arm_note = None;
+        for (rect, text) in painted_text_rects(&output) {
+            if !rows.performance_panel.contains(rect.center()) {
+                continue;
+            }
+            if labels
+                .iter()
+                .any(|label| text.starts_with(&format!("{label}  ")))
+            {
+                if text.starts_with("ARM NOTE  ") {
+                    current_arm_note = Some(rect);
+                }
+                seen.push(text);
+            }
+        }
+        let all_seen = labels.iter().all(|label| {
+            seen.iter()
+                .any(|line| line.starts_with(&format!("{label}  ")))
+        });
+        if let Some(rect) = current_arm_note {
+            if all_seen && last_note_y.is_some_and(|y| (y - rect.center().y).abs() < 0.25) {
+                arm_note_rect = Some(rect);
+                break;
+            }
+            last_note_y = Some(rect.center().y);
+        } else {
+            last_note_y = None;
+        }
+        if !all_seen || current_arm_note.is_none() {
+            wheel_in(
+                &ctx,
+                design_screen(),
+                &mut panel,
+                &shared,
+                rows.performance_panel.center(),
+                -180.0,
+            );
+        }
+    }
+    for label in labels {
+        assert!(
+            seen.iter()
+                .any(|line| line.starts_with(&format!("{label}  "))),
+            "missing {label:?} row while scrolling: {seen:?}"
+        );
+    }
+    let rect = arm_note_rect.expect("ARM NOTE row was painted while scrolling");
+    panel.mapping_card.change = Some(input);
+    panel.learn = Step::Choosing;
+    click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        rect.center(),
+        Modifiers::default(),
+    );
+    let expected = PerformanceTarget::ArmNote {
+        device: DeviceScope::Focused,
+    };
+    assert_eq!(
+        panel.learn,
+        Step::Idle,
+        "clicking the ARM NOTE row answered in change-target mode"
+    );
+    assert_eq!(
+        panel.performance.map().input_for_target(expected),
+        Some(input),
+        "the mapping card's target picker retargets to ARM NOTE"
+    );
+    assert!(
+        panel
+            .performance
+            .map()
+            .binding_for_target(PerformanceTarget::Play)
+            .is_none(),
+        "the old binding moved to the new target"
+    );
+    assert_eq!(panel.learn, Step::Idle);
+    assert!(panel.dirty);
 }

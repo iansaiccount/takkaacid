@@ -132,6 +132,9 @@ fn main() -> eframe::Result {
                 patch_draft: None,
                 clipboard: arboard::Clipboard::new().ok(),
                 clipboard_checked: None,
+                song_sync: acid_app::song::SongSync::new(),
+                record: acid_app::record::Controller::new(),
+                song_edit: acid_app::song_edit::SongEdit::new(),
             }))
         }),
     )
@@ -189,6 +192,35 @@ fn apply_performance_requests(
         rack.select(slot);
         switched = true;
     }
+    if requests.record {
+        panel.transport_request = Some(panel_ui::transport::Request::Record);
+    }
+    if requests.bar_back {
+        panel.transport_request = Some(panel_ui::transport::Request::StepBar(-1));
+    }
+    if requests.bar_forward {
+        panel.transport_request = Some(panel_ui::transport::Request::StepBar(1));
+    }
+    let arm_number = |scope: midi::performance::DeviceScope| match scope {
+        midi::performance::DeviceScope::Focused => Some(rack.device().number),
+        midi::performance::DeviceScope::Device(number) => rack
+            .devices()
+            .iter()
+            .any(|device| device.number == number)
+            .then_some(number),
+    };
+    if let Some(scope) = requests.arm_note
+        && let Some(number) = arm_number(scope)
+    {
+        let arms = panel.record.arms_mut(number);
+        arms.note = !arms.note;
+    }
+    if let Some(scope) = requests.arm_auto
+        && let Some(number) = arm_number(scope)
+    {
+        let arms = panel.record.arms_mut(number);
+        arms.auto = !arms.auto;
+    }
     if let Some(scope) = requests.reverse
         && let Some(index) = request_device_index(rack, scope)
     {
@@ -218,6 +250,7 @@ fn apply_performance_requests(
         panel.roll = opening;
         if opening {
             panel.mixer = false;
+            panel.timeline = false;
         }
         panel.end_roll_session();
     }
@@ -226,6 +259,7 @@ fn apply_performance_requests(
         panel.mixer = opening;
         if opening {
             panel.roll = false;
+            panel.timeline = false;
             panel.end_roll_session();
         }
     }
@@ -422,6 +456,12 @@ struct TakkaApp {
     clipboard: Option<arboard::Clipboard>,
     /// When the OS clipboard was last polled, so reading it stays off every 60 fps mixer frame.
     clipboard_checked: Option<std::time::Instant>,
+    /// Keeps the compiled song snapshot in step with the rack and the live patterns.
+    song_sync: acid_app::song::SongSync,
+    /// The live record controller: arms, passes, clip writes and the record-undo stack.
+    record: acid_app::record::Controller,
+    /// Timeline clip edit history and the open bar-editor session.
+    song_edit: acid_app::song_edit::SongEdit,
 }
 
 /// How often the OS clipboard is polled for the PASTE key's enabled state while other windows own it.
@@ -477,6 +517,7 @@ impl eframe::App for TakkaApp {
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.poll_rig();
         self.drain_transport();
+        self.drain_song();
         self.drain_performance();
         self.drain_drum_edits();
         self.drain_octaves();
@@ -484,6 +525,13 @@ impl eframe::App for TakkaApp {
         self.poll_clipboard();
         self.drain_clipboard(ctx);
         self.drain_pattern();
+        if self.song_edit.sync(&mut self.rack, &mut self.panel) {
+            self.record.note_manual_edit(&mut self.panel);
+            self.song_sync.mark_dirty();
+        }
+        self.drain_timeline();
+        self.record.pump(&mut self.rack, &mut self.panel);
+        self.record.check_manual(&self.rack, &mut self.panel);
         self.drain_save();
         self.drain_songs_card();
         self.drain_settings();
@@ -523,6 +571,33 @@ impl eframe::App for TakkaApp {
 /// The frame's drains, one method per question: `logic` is the order they run in, and these are the answers.
 impl TakkaApp {
     /// Ask the audio rig what it has to say, before anything reads it: the status fan-out below is the rig's answer, not the state's.
+    /// Common reset after replacing the session's devices from a document or demo: stop the
+    /// transport, clear record undo/pass state, settle the song runtime on the new arrangement and
+    /// start its playhead at the arranged start bar.
+    fn after_document_load(&mut self) {
+        acid_app::song::reset_after_document_load(
+            &mut self.rack,
+            &mut self.panel,
+            &mut self.record,
+            &mut self.song_sync,
+        );
+    }
+
+    /// Bring the compiled song snapshot up to date and handle the end of an unlooped song.
+    fn drain_song(&mut self) {
+        let runtime = self.rack.song_runtime_arc();
+        if runtime.finished() && self.rack.transport().is_playing() {
+            self.rack
+                .set_transport(acid_app::device::Transport::Stopped);
+            let tick = u64::from(runtime.compiled_snapshot().start_bar())
+                * u64::from(acid_app::arrangement::TICKS_PER_BAR);
+            runtime.request_seek(tick);
+            runtime.publish_playhead(tick);
+            runtime.set_finished(false);
+        }
+        self.song_sync.sync(&self.rack);
+    }
+
     fn poll_rig(&mut self) {
         self.rig.poll();
     }
@@ -536,6 +611,7 @@ impl TakkaApp {
                 panel_ui::transport::Request::Play => {
                     self.rack
                         .set_transport(acid_app::device::Transport::Playing);
+                    self.rack.song_runtime().set_finished(false);
                 }
                 panel_ui::transport::Request::Pause => {
                     // A pause with nothing to pause says so: the rack refuses it (the engine keeps its step through a stop),
@@ -544,9 +620,23 @@ impl TakkaApp {
                         self.panel.notify(panel_ui::transport::NOTHING_TO_PAUSE);
                     }
                 }
+                panel_ui::transport::Request::Record => {
+                    self.record.request_record(&mut self.rack, &mut self.panel);
+                }
+                panel_ui::transport::Request::StepBar(direction) => {
+                    panel_ui::transport::step_song_bar(&mut self.rack, &mut self.panel, direction);
+                }
                 panel_ui::transport::Request::Stop => {
                     self.rack
                         .set_transport(acid_app::device::Transport::Stopped);
+                    let runtime = self.rack.song_runtime_arc();
+                    if runtime.source() == acid_app::song::PlaybackSource::Song {
+                        let tick = u64::from(runtime.compiled_snapshot().start_bar())
+                            * u64::from(acid_app::arrangement::TICKS_PER_BAR);
+                        runtime.request_seek(tick);
+                        runtime.publish_playhead(tick);
+                        runtime.set_finished(false);
+                    }
                 }
                 panel_ui::transport::Request::Panic => {
                     self.rack.panic();
@@ -708,6 +798,135 @@ impl TakkaApp {
     /// Pattern requests from learned controllers, per device: the held selection, then a swap that waits for that
     /// machine's own bar line. A pattern is a bar long, so cycling with the knob rides the groove instead of restarting
     /// it, and an unselected machine switches independently of the panel's selected machine.
+    /// The timeline face's one request: apply it to the rack and keep the compiled song in step.
+    fn drain_timeline(&mut self) {
+        let Some(request) = self.panel.timeline_request.take() else {
+            return;
+        };
+        match request.clone() {
+            panel_ui::timeline::Request::UndoRecord => {
+                self.record
+                    .undo_last_record(&mut self.rack, &mut self.panel);
+            }
+            panel_ui::timeline::Request::UndoEdit => {
+                if self.song_edit.undo(&mut self.rack, &mut self.panel) {
+                    self.record.note_manual_edit(&mut self.panel);
+                    self.song_sync.mark_dirty();
+                }
+            }
+            panel_ui::timeline::Request::OpenBar { device, bar } => {
+                let current = self
+                    .panel
+                    .bar_edit
+                    .map(|edit| edit.device)
+                    .unwrap_or_else(|| self.rack.device().number);
+                if current != device {
+                    self.song_edit.cancel(&mut self.rack, &mut self.panel);
+                    self.cancel_patch_draft();
+                    self.pending_patterns.clear();
+                    panel_ui::pattern_swap::switched(
+                        &mut self.panel,
+                        self.rack.state(),
+                        self.rack.bank(),
+                    );
+                    self.panel.songs.bank_file = None;
+                }
+                let _ = self
+                    .song_edit
+                    .open_bar(&mut self.rack, &mut self.panel, device, bar);
+            }
+            panel_ui::timeline::Request::CloseBar => {
+                let bar_device = self.panel.bar_edit.map(|edit| edit.device);
+                let before = self.rack.device().number;
+                self.song_edit.close(&mut self.rack, &mut self.panel);
+                if bar_device.is_some_and(|device| device != self.rack.device().number)
+                    || before != self.rack.device().number
+                {
+                    self.cancel_patch_draft();
+                    self.pending_patterns.clear();
+                    self.panel.songs.bank_file = None;
+                }
+            }
+            panel_ui::timeline::Request::NavigateBar(delta) => {
+                let _ = self
+                    .song_edit
+                    .navigate(&mut self.rack, &mut self.panel, delta);
+            }
+            panel_ui::timeline::Request::Place { .. }
+            | panel_ui::timeline::Request::Move { .. }
+            | panel_ui::timeline::Request::Resize { .. }
+            | panel_ui::timeline::Request::Delete { .. }
+            | panel_ui::timeline::Request::Split { .. }
+            | panel_ui::timeline::Request::Duplicate { .. }
+            | panel_ui::timeline::Request::MakeUnique { .. }
+            | panel_ui::timeline::Request::CapturePattern { .. } => {
+                if self
+                    .song_edit
+                    .apply_clip(&mut self.rack, &mut self.panel, &request)
+                {
+                    self.record.note_manual_edit(&mut self.panel);
+                    self.song_sync.mark_dirty();
+                }
+            }
+            panel_ui::timeline::Request::AddLane { .. }
+            | panel_ui::timeline::Request::DeleteLane { .. }
+            | panel_ui::timeline::Request::ToggleLane { .. }
+            | panel_ui::timeline::Request::AddPoint { .. }
+            | panel_ui::timeline::Request::MovePoint { .. }
+            | panel_ui::timeline::Request::DeletePoint { .. }
+            | panel_ui::timeline::Request::CycleCurve { .. } => {
+                if self
+                    .song_edit
+                    .apply_automation(&mut self.rack, &mut self.panel, &request)
+                {
+                    self.record.note_manual_edit(&mut self.panel);
+                    self.song_sync.mark_dirty();
+                }
+            }
+            panel_ui::timeline::Request::AddClipLane { .. }
+            | panel_ui::timeline::Request::DeleteClipLane { .. }
+            | panel_ui::timeline::Request::ToggleClipLane { .. }
+            | panel_ui::timeline::Request::AddClipPoint { .. }
+            | panel_ui::timeline::Request::MoveClipPoint { .. }
+            | panel_ui::timeline::Request::DeleteClipPoint { .. }
+            | panel_ui::timeline::Request::CycleClipCurve { .. } => {
+                if self
+                    .song_edit
+                    .apply_clip_envelope(&mut self.rack, &mut self.panel, &request)
+                {
+                    self.record.note_manual_edit(&mut self.panel);
+                    self.song_sync.mark_dirty();
+                }
+            }
+            panel_ui::timeline::Request::SetClipEnvView(_) => {}
+            panel_ui::timeline::Request::SetAutoMode(mode) => {
+                self.panel.record.auto_mode = mode;
+            }
+            panel_ui::timeline::Request::SetSnap(snap) => {
+                self.panel.record.snap = snap;
+            }
+            panel_ui::timeline::Request::Seek(_)
+            | panel_ui::timeline::Request::SetSource(_)
+            | panel_ui::timeline::Request::ToggleLoop
+            | panel_ui::timeline::Request::SetLoop { .. } => {
+                let remember = matches!(
+                    request,
+                    panel_ui::timeline::Request::ToggleLoop
+                        | panel_ui::timeline::Request::SetLoop { .. }
+                );
+                if remember {
+                    self.song_edit.remember(&self.rack);
+                }
+                if panel_ui::timeline::apply(&mut self.rack, &mut self.panel, request) {
+                    if remember {
+                        self.record.note_manual_edit(&mut self.panel);
+                    }
+                    self.song_sync.mark_dirty();
+                }
+            }
+        }
+    }
+
     fn drain_pattern(&mut self) {
         let selected_number = self.rack.device().number;
         let count = self.rack.devices().len();
@@ -856,12 +1075,14 @@ impl TakkaApp {
                     }
                 }
                 panel_ui::banks::Request::New => {
+                    self.song_edit.cancel(&mut self.rack, &mut self.panel);
                     self.cancel_patch_draft();
                     self.save();
                     let saved = persist::new_song();
                     let device = self.rack.device_mut();
                     persist::apply_saved(&saved, &device.state, &mut device.bank);
                     self.rack.set_tempo_bpm(saved.bpm);
+                    acid_app::song::clear_song_data(&mut self.rack);
                     panel_ui::pattern_swap::adopt(
                         &mut self.panel,
                         self.rack.state(),
@@ -869,6 +1090,7 @@ impl TakkaApp {
                     );
                     // A held swap belongs to the song that was playing, not to this one.
                     self.pending_patterns.clear();
+                    self.after_document_load();
                     self.panel.songs.name = None;
                     self.panel.dirty = true;
                     if let Some(card) = self.panel.songs.card.as_mut() {
@@ -972,17 +1194,25 @@ impl TakkaApp {
                         | device::DeviceKind::PolySampler
                         | device::DeviceKind::Fm => {
                             if let Some(demo) = demo::songs().into_iter().nth(index) {
+                                self.song_edit.cancel(&mut self.rack, &mut self.panel);
                                 self.cancel_patch_draft();
                                 self.save();
-                                let device = self.rack.device_mut();
-                                persist::apply_saved(&demo.state, &device.state, &mut device.bank);
-                                if device.state.kind.has_roll() {
-                                    convert_demo_bank(&mut device.bank, device.state.kind);
-                                    device
-                                        .state
-                                        .set_pattern(Arc::new(*device.bank.current_pattern()));
-                                    device.state.set_pattern_index(device.bank.current());
+                                {
+                                    let device = self.rack.device_mut();
+                                    persist::apply_saved(
+                                        &demo.state,
+                                        &device.state,
+                                        &mut device.bank,
+                                    );
+                                    if device.state.kind.has_roll() {
+                                        convert_demo_bank(&mut device.bank, device.state.kind);
+                                        device
+                                            .state
+                                            .set_pattern(Arc::new(*device.bank.current_pattern()));
+                                        device.state.set_pattern_index(device.bank.current());
+                                    }
                                 }
+                                acid_app::song::clear_song_data(&mut self.rack);
                                 self.rack.set_tempo_bpm(demo.state.bpm);
                                 panel_ui::pattern_swap::adopt(
                                     &mut self.panel,
@@ -990,6 +1220,7 @@ impl TakkaApp {
                                     self.rack.bank(),
                                 );
                                 self.pending_patterns.clear();
+                                self.after_document_load();
                                 // A demo is not a file: it arrives as a new song under a name, and nothing of it is on
                                 // disk until the player renames and saves it.
                                 self.panel.songs.name = Some(demo::NEW_SONG.to_string());
@@ -1012,15 +1243,18 @@ impl TakkaApp {
                         device::DeviceKind::Drums => {
                             // The whole of what a demo on a drum machine is lives in `demo::load_drum_bank`: its patterns
                             // and its shuffle, and nothing else — not the kit, not the session's name or the rack's tempo.
+                            self.song_edit.cancel(&mut self.rack, &mut self.panel);
                             self.cancel_patch_draft();
                             self.save();
                             if let Some(name) = demo::load_drum_bank(&mut self.rack, index) {
+                                acid_app::song::clear_song_data(&mut self.rack);
                                 panel_ui::pattern_swap::adopt(
                                     &mut self.panel,
                                     self.rack.state(),
                                     self.rack.bank(),
                                 );
                                 self.pending_patterns.clear();
+                                self.after_document_load();
                                 self.panel.songs.card = None;
                                 self.panel.dirty = true;
                                 // The demo replaced this machine's whole bank, so the session is no longer on any bank file: a
@@ -1383,6 +1617,9 @@ impl TakkaApp {
             .collect();
         self.panel.global = self.rack.global_arc();
         self.panel.performance = self.rack.performance_arc();
+        if self.panel.timeline || self.panel.bar_edit.is_some() {
+            panel_ui::timeline::mirror(&self.rack, &mut self.panel.timeline_view);
+        }
         self.panel.performance.publish_note_focus();
         self.rack
             .performance()
@@ -1637,6 +1874,7 @@ impl TakkaApp {
     /// device's own bank but not its pattern's first step: the step the hand was on comes back from the panel's edit slots in
     /// `draw_panel` on the next frame, so resetting it here would save the *leaving* device at step 1.
     fn switched_device(&mut self) {
+        self.song_edit.cancel(&mut self.rack, &mut self.panel);
         self.cancel_patch_draft();
         panel_ui::pattern_swap::switched(&mut self.panel, self.rack.state(), self.rack.bank());
         self.rack
@@ -2133,12 +2371,26 @@ impl TakkaApp {
             }
             // The last device cannot go, and the panel cannot see the rack, so the refusal is said here.
             device::Request::ConfirmRemove(index) => {
+                let removed_info = self.rack.devices().get(index).map(|device| {
+                    (
+                        device.name.clone(),
+                        self.rack.arrangement().track(device.number).is_some(),
+                    )
+                });
+                self.song_edit.cancel(&mut self.rack, &mut self.panel);
                 self.cancel_patch_draft();
                 match self.rack.remove(index) {
                     Ok(()) => {
                         // The session file holds every device, so losing any of them changes what a save would write: the
                         // survivors keep their numbers and their names, and the one that went is the whole difference.
                         self.panel.dirty = true;
+                        self.song_sync.mark_dirty();
+                        self.record.reset(&mut self.panel);
+                        if let Some((name, had_lane)) = removed_info
+                            && had_lane
+                        {
+                            self.notice(format!("removed {name} and its song lane"));
+                        }
                         // The card was about a device that is gone — and so is its mirror, which has to go with it or the next
                         // frame paints a name, a route and a removal for an index that is not there.
                         self.panel.close_device_card();
@@ -2255,6 +2507,7 @@ impl TakkaApp {
             }
         };
         self.cancel_patch_draft();
+        self.song_edit.cancel(&mut self.rack, &mut self.panel);
         self.save();
         self.rack.replace_from_saved(&saved);
         // The panel pointed into a rack that is gone: an open device card, a held swap and the selection itself all reset
@@ -2262,6 +2515,7 @@ impl TakkaApp {
         self.panel.close_device_card();
         panel_ui::pattern_swap::adopt(&mut self.panel, self.rack.state(), self.rack.bank());
         self.pending_patterns.clear();
+        self.after_document_load();
         self.panel.dirty = false;
         self.panel.songs.name = Some(name.to_string());
         self.panel.songs.file = Some(name.to_string());
@@ -2365,12 +2619,14 @@ impl TakkaApp {
                 return;
             }
         };
+        self.song_edit.cancel(&mut self.rack, &mut self.panel);
         self.cancel_patch_draft();
         self.save();
         let open_ports = self.midi.enabled();
         let recalled = rack_recall::recall(&mut self.rack, &mut self.panel, &document, open_ports);
         // A held controller request belongs to the machines that were playing, and they are gone.
         self.pending_patterns.clear();
+        self.after_document_load();
         self.panel.songs.rack_file = Some(name.to_string());
         // Every drum machine's kit is a folder of WAVs, decoded at the rate the running device plays at; which machines want
         // one is `rack_recall`'s answer, and the decoding is this side's because it needs the device.
@@ -2407,7 +2663,21 @@ impl TakkaApp {
         ) else {
             return;
         };
-        let document = persist::BankDocument::of(self.rack.bank(), self.rack.device().kind());
+        let envelope_entries = self
+            .rack
+            .device()
+            .clip_automation
+            .iter()
+            .map(|(slot, envelopes)| persist::SavedClipEnvelopes {
+                slot: *slot as u8,
+                envelopes: envelopes.clone(),
+            })
+            .collect();
+        let document = persist::BankDocument::of(
+            self.rack.bank(),
+            self.rack.device().kind(),
+            envelope_entries,
+        );
         match persist::save_bank(dir, &name, &document) {
             Ok(()) => {
                 self.panel.songs.bank_file = Some(name.clone());
@@ -2433,12 +2703,22 @@ impl TakkaApp {
                 return;
             }
         };
+        self.song_edit.cancel(&mut self.rack, &mut self.panel);
         self.save();
-        self.rack.device_mut().load_bank(document.bank);
+        let destination_number = self.rack.device().number;
+        let remapped = persist::clip_envelopes_for_device(
+            &document.clip_automation,
+            destination_number,
+            &[destination_number],
+        );
+        self.rack
+            .device_mut()
+            .load_bank_with_envelopes(document.bank, remapped);
         // The panel was pointing into the bank that has just been replaced, so it re-reads the device's: a held swap belongs to
         // the patterns that are gone.
         panel_ui::pattern_swap::adopt(&mut self.panel, self.rack.state(), self.rack.bank());
         self.pending_patterns.clear();
+        self.after_document_load();
         self.panel.dirty = true;
         self.panel.songs.bank_file = Some(name.to_string());
         if let Some(card) = self.panel.songs.card.as_mut() {
@@ -2504,6 +2784,7 @@ impl TakkaApp {
     fn session_for_disk(&self) -> persist::SavedState {
         // One builder for the rack's bytes: every machine, with device 1 mirrored in the flat fields an older build reads.
         let mut saved = persist::rack_to_saved(&self.rack);
+        saved.arrangement = self.rack.arrangement().clone();
         if let Some(slot) = self.patch_draft.as_ref() {
             name_saved_draft(&mut saved, slot.device, &slot.draft.name);
         }
@@ -2839,6 +3120,7 @@ mod tests {
                     global: Arc::new(acid_app::device::GlobalMix::default()),
                     numbers: Vec::new(),
                     performance: Arc::new(acid_app::midi::performance::PerformanceState::new()),
+                    song: acid_app::song::SongRuntime::new(),
                 },
             )),
         )
@@ -3065,6 +3347,83 @@ mod tests {
         assert_eq!(rack.devices()[1].state.take_pattern_request(), Some(1));
         assert!(!rack.devices()[1].state.is_reversed(), "toggled back");
         assert!(!rack.devices()[0].state.is_reversed());
+    }
+
+    #[test]
+    fn record_bar_and_arm_requests_reach_the_panel_and_the_selected_device() {
+        use acid_app::device::{DeviceKind, Rack};
+        use acid_app::midi::performance::{DeviceScope, Requests};
+        use acid_app::ui::transport;
+        let mut rack = Rack::from_saved(&acid_app::persist::SavedState::default());
+        rack.add(DeviceKind::Acid).unwrap();
+        let first = rack.devices()[0].number;
+        let second = rack.devices()[1].number;
+        let mut panel = acid_app::ui::PanelState::default();
+
+        let _ = super::apply_performance_requests(
+            &mut rack,
+            &mut panel,
+            Requests {
+                record: true,
+                ..Default::default()
+            },
+        );
+        assert_eq!(
+            panel.transport_request.take(),
+            Some(transport::Request::Record)
+        );
+        let _ = super::apply_performance_requests(
+            &mut rack,
+            &mut panel,
+            Requests {
+                bar_back: true,
+                bar_forward: true,
+                ..Default::default()
+            },
+        );
+        assert_eq!(
+            panel.transport_request.take(),
+            Some(transport::Request::StepBar(1)),
+            "forward is the last bar request the frame drained"
+        );
+
+        let arms = Requests {
+            device_slot: Some(1),
+            arm_note: Some(DeviceScope::Focused),
+            arm_auto: Some(DeviceScope::Device(first)),
+            ..Default::default()
+        };
+        let _ = super::apply_performance_requests(&mut rack, &mut panel, arms.clone());
+        assert!(
+            panel.record.arms_for(second).note,
+            "Focused resolves the selected rack device after the device_slot switch"
+        );
+        assert!(!panel.record.arms_for(first).note);
+        assert!(
+            panel.record.arms_for(first).auto,
+            "an explicit arm scope toggles that device"
+        );
+        assert!(!panel.record.arms_for(second).auto);
+        let _ = super::apply_performance_requests(&mut rack, &mut panel, arms);
+        assert!(
+            !panel.record.arms_for(second).note,
+            "a second press disarms"
+        );
+        assert!(!panel.record.arms_for(first).auto);
+
+        let _ = super::apply_performance_requests(
+            &mut rack,
+            &mut panel,
+            Requests {
+                arm_note: Some(DeviceScope::Device(999)),
+                arm_auto: Some(DeviceScope::Device(999)),
+                ..Default::default()
+            },
+        );
+        assert!(!panel.record.arms_for(first).note);
+        assert!(!panel.record.arms_for(second).note);
+        assert!(!panel.record.arms_for(first).auto);
+        assert!(!panel.record.arms_for(second).auto);
     }
 
     #[test]

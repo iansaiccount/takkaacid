@@ -26,6 +26,10 @@ pub enum Request {
     Panic,
     /// One BPM, in the direction of the key.
     NudgeTempo(i8),
+    /// Start, cancel or end a recording pass (the deck's RECORD key).
+    Record,
+    /// Step the song playhead one bar back or forward.
+    StepBar(i8),
 }
 
 /// One BPM up or down, clamped to the panel's tempo range.
@@ -82,6 +86,18 @@ pub fn pause(rack: &mut crate::device::Rack) -> bool {
 pub fn apply_transpose(rack: &crate::device::Rack, semitones: i32) {
     let state = rack.state();
     state.set_transpose((state.transpose() + semitones).clamp(-12, 12));
+}
+
+/// Move the song playhead one bar and keep the timeline view's playhead and selected bar in step.
+pub fn step_song_bar(
+    rack: &mut crate::device::Rack,
+    panel: &mut super::PanelState,
+    direction: i8,
+) -> u64 {
+    let tick = crate::song::step_playhead(rack, direction);
+    panel.timeline_view.playhead_tick = tick;
+    panel.timeline_view.selected_bar = (tick / u64::from(crate::arrangement::TICKS_PER_BAR)) as u32;
+    tick
 }
 
 /// Take the "a controller moved the tempo" flag from **every** device, and answer whether any of them had one.
@@ -380,9 +396,9 @@ mod tests {
         // discover it from a pixel.
         assert_eq!(
             crate::ui::switches::shown(crate::device::DeviceKind::Acid).len(),
-            Cell::ALL.len() + 1
+            Cell::ALL.len() + 2
         );
-        assert_eq!(Switch::ALL.len(), Cell::ALL.len() + 2);
+        assert_eq!(Switch::ALL.len(), Cell::ALL.len() + 3);
         assert_eq!(
             Cell::ALL.len(),
             7,

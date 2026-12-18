@@ -167,3 +167,5 @@ A write that fails says so here too — `could not save: …`. The name is left 
 a file you believed in.
 
 [`13-settings`](13-settings.md) is the other card.
+
+Saving a song writes its devices' clip envelopes and its arrangement's owned-clip envelopes with the rest of the document; loading one restores them.
