@@ -281,3 +281,5 @@
   `Shortcut::UndoRecord` and the Armed/Recording deck lamp are still not implemented, the
   `learn_live`-style captured-GM/renderer and queue/message unit tests are still missing, poly record
   overflow still drops silently, and the Progress claims for those items were overstated.
+- Full gate run also fixed the stale `tests/tape_symbols_live.rs` expectation that `R` was unwired: it
+  now asserts `R` requests a record pass while `,`/`.` still say they are unwired.

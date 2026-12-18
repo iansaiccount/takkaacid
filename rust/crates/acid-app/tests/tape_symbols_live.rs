@@ -158,11 +158,10 @@ fn the_deck_answers_on_the_keyboard_too() {
         "space pauses while playing"
     );
 
-    // The three with no feature behind them answer with the truth, and ask the rack for nothing.
+    // Comma and period have no feature behind them and say so; R is wired to Record.
     for (key, said) in [
         (Key::Comma, "BACK IS NOT WIRED YET"),
         (Key::Period, "FORWARD IS NOT WIRED YET"),
-        (Key::R, "RECORD IS NOT WIRED YET"),
     ] {
         panel.transport_request = None;
         dispatch::handle(
@@ -182,6 +181,22 @@ fn the_deck_answers_on_the_keyboard_too() {
             "{key:?} says why"
         );
     }
+    panel.transport_request = None;
+    dispatch::handle(
+        dispatch::KeyPress {
+            key: Key::R,
+            shift: false,
+            ctrl: false,
+        },
+        &mut panel,
+        &shared,
+        &mut bank,
+    );
+    assert_eq!(
+        panel.transport_request,
+        Some(transport::Request::Record),
+        "R asks for a record pass"
+    );
 
     // And the map itself: the three keys exist, and none of them is the pattern arrows' business.
     assert_eq!(
