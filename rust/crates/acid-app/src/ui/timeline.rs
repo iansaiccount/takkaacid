@@ -7,6 +7,7 @@ use eframe::egui::{Align2, Pos2, Rect, Sense, Stroke, StrokeKind, Ui, vec2};
 
 use crate::arrangement::{Arrangement, Placement, TICKS_PER_BAR, ticks_per_cell};
 use crate::device::Rack;
+use crate::midi::performance::{DeviceScope, PerformanceTarget};
 use crate::song::PlaybackSource;
 
 use super::{PanelState, layout, text, theme, tips};
@@ -1247,32 +1248,38 @@ pub fn draw(
         );
         let arms = state.record.arms_for(lane.device);
         let note_id = format!("timeline-note-{}", lane.device);
-        if super::controls::switch_key(
+        let note_target = PerformanceTarget::ArmNote {
+            device: DeviceScope::Device(lane.device),
+        };
+        if super::controls::icon_key(
             ui,
             state,
-            super::controls::Key {
+            super::controls::IconKey {
                 id: &note_id,
                 rect: note_rect,
-                label: "NOTE",
+                icon: super::controls::IconGlyph::Note,
                 lit: arms.note,
                 control: tips::Control::RecordNoteArm,
-                target: None,
+                target: note_target,
             },
             p,
         ) {
             state.record.arms_mut(lane.device).note = !arms.note;
         }
         let auto_id = format!("timeline-auto-{}", lane.device);
-        if super::controls::switch_key(
+        let auto_target = PerformanceTarget::ArmAuto {
+            device: DeviceScope::Device(lane.device),
+        };
+        if super::controls::icon_key(
             ui,
             state,
-            super::controls::Key {
+            super::controls::IconKey {
                 id: &auto_id,
                 rect: auto_rect,
-                label: "AUTO",
+                icon: super::controls::IconGlyph::Automation,
                 lit: arms.auto,
                 control: tips::Control::RecordAutoArm,
-                target: None,
+                target: auto_target,
             },
             p,
         ) {

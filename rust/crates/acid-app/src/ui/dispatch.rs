@@ -394,6 +394,8 @@ pub fn handle(
         shortcuts::Shortcut::Record => {
             panel.transport_request = Some(transport::Request::Record);
         }
+        shortcuts::Shortcut::ArmNote => toggle_arm(panel, true),
+        shortcuts::Shortcut::ArmAuto => toggle_arm(panel, false),
         shortcuts::Shortcut::UndoRecord => {
             if panel.timeline {
                 panel.timeline_request = Some(super::timeline::Request::UndoRecord);
@@ -444,6 +446,21 @@ pub fn handle(
         shortcuts::Shortcut::Save => actions::save(panel),
     }
     Handled::Shortcut(shortcut)
+}
+
+/// Toggle one record arm on the device the face shows, when that device is on the rack; with no device there is nothing to
+/// latch.
+fn toggle_arm(panel: &mut PanelState, note: bool) {
+    let number = panel.face_device_number();
+    if !panel.strip.cells.iter().any(|cell| cell.number == number) {
+        return;
+    }
+    let arms = panel.record.arms_mut(number);
+    if note {
+        arms.note = !arms.note;
+    } else {
+        arms.auto = !arms.auto;
+    }
 }
 
 /// Escape gives up on one thing at a time: the sidechain card (painted last, and opened from a band row rather than the face), then the

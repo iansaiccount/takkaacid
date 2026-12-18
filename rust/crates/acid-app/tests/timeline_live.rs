@@ -713,3 +713,139 @@ fn opening_roll_or_mix_closes_the_timeline_face() {
     assert!(panel.mixer);
     assert!(!panel.timeline);
 }
+
+#[test]
+fn lane_arm_icons_toggle_paint_shapes_and_are_learnable() {
+    use acid_app::midi::performance::{DeviceScope, PerformanceTarget};
+    use acid_app::ui::learn::Step;
+    use acid_app::ui::{panel, theme, transport};
+    use eframe::egui::Shape;
+
+    fn marks_in(shapes: &[Shape], rect: Rect) -> usize {
+        fn visit(shape: &Shape, rect: Rect, count: &mut usize) {
+            match shape {
+                Shape::Vec(inner) => inner.iter().for_each(|shape| visit(shape, rect, count)),
+                Shape::Circle(circle) if rect.contains(circle.center) => *count += 1,
+                Shape::LineSegment { points, .. }
+                    if points.iter().any(|point| rect.contains(*point)) =>
+                {
+                    *count += 1
+                }
+                Shape::Path(path) if path.points.iter().any(|point| rect.contains(*point)) => {
+                    *count += 1
+                }
+                _ => {}
+            }
+        }
+        let mut count = 0;
+        for shape in shapes {
+            visit(shape, rect, &mut count);
+        }
+        count
+    }
+
+    let mut rack = rack_with_lanes();
+    rack.add(DeviceKind::Acid).unwrap();
+    let shared = rack.state_arc();
+    let ctx = Context::default();
+    let mut panel_state = PanelState::default();
+    open_timeline(&rack, &mut panel_state);
+    let a = area();
+    let scale = s();
+    let lane = timeline::lane_rect(a, scale, 0, panel_state.timeline_view.lanes.len().max(1));
+    let note = timeline::lane_note_cell(lane, scale);
+    let auto = timeline::lane_auto_cell(lane, scale);
+    let out = frame_events(&ctx, &mut panel_state, &shared, vec![]);
+    for (cell, word) in [(note, "NOTE"), (auto, "AUTO")] {
+        for (rect, text) in painted_text_rects(&out) {
+            assert!(
+                !(rect.intersects(cell) && text.contains(word)),
+                "arm cell still prints {word:?}: {text:?} at {rect:?}"
+            );
+        }
+    }
+    let shapes: Vec<Shape> = out
+        .shapes
+        .into_iter()
+        .map(|clipped| clipped.shape)
+        .collect();
+    assert!(
+        marks_in(&shapes, note) >= 2,
+        "the note arm icon is drawn with shapes"
+    );
+    assert!(
+        marks_in(&shapes, auto) >= 2,
+        "the automation arm icon is drawn with shapes"
+    );
+
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel_state,
+        &shared,
+        note.center(),
+        Modifiers::default(),
+    );
+    assert!(panel_state.record.arms_for(1).note);
+    assert!(!panel_state.record.arms_for(1).auto);
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel_state,
+        &shared,
+        auto.center(),
+        Modifiers::default(),
+    );
+    assert!(panel_state.record.arms_for(1).auto);
+
+    // In LEARN choosing mode the icon starts listening for its lane's device and does not toggle.
+    panel_state.record.arms.clear();
+    panel_state.learn = Step::Choosing;
+    let out = frame_events(&ctx, &mut panel_state, &shared, vec![]);
+    for cell in [note, auto] {
+        let key_scale = transport::key_scale(cell);
+        let bounds = panel::learn_highlight_bounds(cell, key_scale);
+        assert!(
+            painted_strokes(&out).iter().any(|(rect, stroke)| {
+                stroke.color == theme::BLACK.learn_target
+                    && (rect.min - bounds.min).length() < 0.5
+                    && (rect.width() - bounds.width()).abs() < 0.5
+            }),
+            "arm icon at {cell:?} wears its learn outline while choosing"
+        );
+    }
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel_state,
+        &shared,
+        note.center(),
+        Modifiers::default(),
+    );
+    assert_eq!(
+        panel_state.learn,
+        Step::Listening(PerformanceTarget::ArmNote {
+            device: DeviceScope::Device(1)
+        })
+    );
+    assert!(
+        !panel_state.record.arms_for(1).note,
+        "picking in learn does not toggle the arm"
+    );
+    panel_state.learn = Step::Choosing;
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel_state,
+        &shared,
+        auto.center(),
+        Modifiers::default(),
+    );
+    assert_eq!(
+        panel_state.learn,
+        Step::Listening(PerformanceTarget::ArmAuto {
+            device: DeviceScope::Device(1)
+        })
+    );
+    assert!(!panel_state.record.arms_for(1).auto);
+}

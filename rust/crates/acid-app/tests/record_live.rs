@@ -248,7 +248,7 @@ fn the_face_paints_clip_mode_undo_and_arm_controls() {
     open(&rack, &mut panel);
     let out = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
     let texts = painted_text(&out).join(" | ");
-    for needle in ["CLIP", "SONG", "OVERDUB", "UNDO REC", "NOTE", "AUTO"] {
+    for needle in ["CLIP", "SONG", "OVERDUB", "UNDO REC"] {
         assert!(texts.contains(needle), "missing {needle:?} in {texts}");
     }
 }
@@ -268,8 +268,125 @@ fn record_tips_exist_and_are_ascii() {
         assert!(!tip.title.is_empty() && tip.title.is_ascii(), "{control:?}");
         assert!(!tip.what.is_empty() && tip.what.is_ascii(), "{control:?}");
     }
-    // The old "not wired" promise is gone from the deck's record tip.
+    // The old "not wired" promise is gone from the deck's record tip, and the shortcuts advertise the new keys.
     assert!(!tips::Control::TapeRecord.tip().what.contains("Not wired"));
+    assert_eq!(tips::Control::TapeRecord.tip().shortcut, Some("R / F9"));
+    assert_eq!(
+        tips::Control::RecordNoteArm.tip().shortcut,
+        Some("Shift+F9")
+    );
+    assert_eq!(
+        tips::Control::RecordAutoArm.tip().shortcut,
+        Some("Ctrl+Shift+F9")
+    );
+}
+
+#[test]
+fn deck_record_and_bar_keys_enter_learn_instead_of_acting() {
+    use acid_app::midi::performance::PerformanceTarget;
+    use acid_app::ui::learn::Step;
+    use acid_app::ui::tape::TapeKey;
+
+    let rack = rack();
+    let shared = rack.state_arc();
+    let ctx = Context::default();
+    let mut panel = PanelState::default();
+    let cells = acid_app::ui::panel::tape_cells(layout::layout(screen()).top);
+    let cell = |key: TapeKey| {
+        cells[TapeKey::ALL
+            .iter()
+            .position(|candidate| *candidate == key)
+            .expect("the catalogue is the index")]
+    };
+    for (key, expected) in [
+        (TapeKey::Record, PerformanceTarget::Record),
+        (TapeKey::Back, PerformanceTarget::BarBack),
+        (TapeKey::Forward, PerformanceTarget::BarForward),
+    ] {
+        panel.learn = Step::Choosing;
+        panel.transport_request = None;
+        click_in(
+            &ctx,
+            screen(),
+            &mut panel,
+            &shared,
+            cell(key).center(),
+            Modifiers::default(),
+        );
+        assert_eq!(
+            panel.learn,
+            Step::Listening(expected),
+            "{key:?} teaches its transport target"
+        );
+        assert_eq!(
+            panel.transport_request, None,
+            "{key:?} only listens while learning"
+        );
+    }
+}
+
+#[test]
+fn f9_chords_toggle_record_note_arm_and_auto_arm_with_no_device_latch() {
+    use acid_app::ui::dispatch::{self, Handled, KeyPress};
+    use acid_app::ui::shortcuts::Shortcut;
+    use acid_app::ui::strip::StripCell;
+
+    let rack = rack();
+    let shared = rack.state_arc();
+    let mut bank = acid_core::bank::PatternBank::factory();
+    let mut panel = PanelState::default();
+    panel.strip.cells = vec![StripCell {
+        name: "ACID 1".to_string(),
+        kind: acid_app::device::DeviceKind::Acid,
+        number: 1,
+        scheme: acid_app::device::Scheme::Black,
+        running: false,
+        muted: false,
+    }];
+    let press = |panel: &mut PanelState, bank: &mut acid_core::bank::PatternBank, shift, ctrl| {
+        dispatch::handle(
+            KeyPress {
+                key: eframe::egui::Key::F9,
+                shift,
+                ctrl,
+            },
+            panel,
+            &shared,
+            bank,
+        )
+    };
+
+    assert_eq!(
+        press(&mut panel, &mut bank, false, false),
+        Handled::Shortcut(Shortcut::Record)
+    );
+    assert_eq!(
+        panel.transport_request.take(),
+        Some(transport::Request::Record)
+    );
+
+    assert_eq!(
+        press(&mut panel, &mut bank, true, false),
+        Handled::Shortcut(Shortcut::ArmNote)
+    );
+    assert!(panel.record.arms_for(1).note);
+    assert!(!panel.record.arms_for(1).auto);
+    let _ = press(&mut panel, &mut bank, true, false);
+    assert!(!panel.record.arms_for(1).note);
+
+    assert_eq!(
+        press(&mut panel, &mut bank, true, true),
+        Handled::Shortcut(Shortcut::ArmAuto)
+    );
+    assert!(panel.record.arms_for(1).auto);
+    assert!(!panel.record.arms_for(1).note);
+
+    // With no rack device on the panel there is nothing to arm, and no stale latch is left behind.
+    panel.strip.cells.clear();
+    panel.record.arms.clear();
+    let _ = press(&mut panel, &mut bank, true, false);
+    let _ = press(&mut panel, &mut bank, true, true);
+    assert!(panel.record.arms.is_empty());
 }
 
 fn record_lamp_colour(

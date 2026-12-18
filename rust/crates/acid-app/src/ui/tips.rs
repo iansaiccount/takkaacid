@@ -161,7 +161,7 @@ catalogue! {
     /// The deck's FORWARD key: steps the song playhead on a bar.
     TapeForward => Tip { title: "FORWARD", what: "Step the song playhead on a bar.", shortcut: Some(".") },
     /// The deck's RECORD key: nothing to record into yet, and its tip says so.
-    TapeRecord => Tip { title: "RECORD", what: "Arms recording into the armed clip or song target; recording begins at the next bar line. Press again or STOP to finish the pass, and UNDO REC drops the last pass.", shortcut: Some("R") },
+    TapeRecord => Tip { title: "RECORD", what: "Arms recording into the armed clip or song target; recording begins at the next bar line. Press again or STOP to finish the pass, and UNDO REC drops the last pass.", shortcut: Some("R / F9") },
     /// The deck's PLAY key. The transport row's `RUN` is a different key with a different job, so it has its own words; the
     /// deck's STOP is the same key's job as the row's and shares its row.
     TapePlay => Tip { title: "PLAY", what: "Start the bar again from a stop, or carry on from the step a pause kept.", shortcut: Some("SPACE: play or pause, same as PLAY / PAUSE") },
@@ -292,8 +292,8 @@ catalogue! {
     RecordSong => Tip { title: "SONG RECORD TARGET", what: "Arms recording onto the arrangement timeline: notes become owned clips over bars and pattern switches become linked clips. Requires SONG playback source.", shortcut: None },
     RecordMode => Tip { title: "RECORD MODE", what: "Cycles OVERDUB and REPLACE for the next record pass. Replace clears the target on the pass's first event; a pass that writes nothing changes nothing.", shortcut: None },
     UndoRecord => Tip { title: "UNDO REC", what: "Drops the last recorded pass, notes and automation together; during a pass it cancels the pass. A manual edit clears this stack.", shortcut: Some("Ctrl+Backspace") },
-    RecordNoteArm => Tip { title: "RECORD NOTE ARM", what: "Arms this track to record notes into the clip or song target.", shortcut: None },
-    RecordAutoArm => Tip { title: "RECORD AUTO ARM", what: "Arms this track to record automation alongside notes.", shortcut: None },
+    RecordNoteArm => Tip { title: "RECORD NOTE ARM", what: "Arms this track to record notes into the clip or song target.", shortcut: Some("Shift+F9") },
+    RecordAutoArm => Tip { title: "RECORD AUTO ARM", what: "Arms this track to record automation alongside notes.", shortcut: Some("Ctrl+Shift+F9") },
 }
 
 impl Control {

@@ -26,6 +26,10 @@ pub enum Shortcut {
     SeekForward,
     /// The deck's RECORD key: arms, cancels or ends a record pass on the song timeline.
     Record,
+    /// Toggle the selected device's note record arm.
+    ArmNote,
+    /// Toggle the selected device's automation record arm.
+    ArmAuto,
     /// Pop the last recorded pass (or cancel the pass in flight) from the timeline face.
     UndoRecord,
     TempoUp,
@@ -71,6 +75,8 @@ impl Shortcut {
             Shortcut::Record => Some(TapeKey::Record),
             Shortcut::PlayStop
             | Shortcut::UndoRecord
+            | Shortcut::ArmNote
+            | Shortcut::ArmAuto
             | Shortcut::TempoUp
             | Shortcut::TempoDown
             | Shortcut::NextPattern
@@ -238,6 +244,9 @@ pub fn shortcut_for(key: Key, shift: bool, ctrl: bool) -> Option<Shortcut> {
         (Key::Comma, false, false) => Some(Shortcut::SeekBack),
         (Key::Period, false, false) => Some(Shortcut::SeekForward),
         (Key::R, false, false) => Some(Shortcut::Record),
+        (Key::F9, false, false) => Some(Shortcut::Record),
+        (Key::F9, true, false) => Some(Shortcut::ArmNote),
+        (Key::F9, true, true) => Some(Shortcut::ArmAuto),
         (Key::Backspace, false, true) => Some(Shortcut::UndoRecord),
         (Key::ArrowUp, true, false) => Some(Shortcut::TempoUp),
         (Key::ArrowDown, true, false) => Some(Shortcut::TempoDown),
@@ -282,6 +291,8 @@ pub fn apply(shortcut: Shortcut, state: &SharedState, bank: &mut PatternBank) ->
         | Shortcut::SeekForward
         | Shortcut::Record
         | Shortcut::UndoRecord
+        | Shortcut::ArmNote
+        | Shortcut::ArmAuto
         | Shortcut::TempoUp
         | Shortcut::TempoDown => false,
         Shortcut::NextPattern => {

@@ -91,3 +91,95 @@ pub(super) fn switch_key(
     }
     clicked
 }
+
+/// The picture a drawn icon key carries. Shapes, not glyphs: the face may not rely on a system font.
+#[derive(Copy, Clone, PartialEq, Eq, Debug)]
+pub(super) enum IconGlyph {
+    Note,
+    Automation,
+}
+
+/// A key whose face is a drawn icon rather than a caption.
+pub(super) struct IconKey<'a> {
+    pub id: &'a str,
+    pub rect: egui::Rect,
+    pub icon: IconGlyph,
+    pub lit: bool,
+    pub control: tips::Control,
+    pub target: PerformanceTarget,
+}
+
+/// Draw an icon key, attach its help and learn outline, and say whether it was clicked outside a learn session. While a
+/// learn session is active a click picks the key's target instead of acting.
+pub(super) fn icon_key(
+    ui: &mut egui::Ui,
+    state: &mut PanelState,
+    key: IconKey<'_>,
+    p: &theme::Palette,
+) -> bool {
+    let response = ui.interact(key.rect, ui.scope_id().with(key.id), egui::Sense::click());
+    let scale = transport::key_scale(key.rect);
+    let ink = if key.lit { p.lit_ink } else { p.silkscreen };
+    {
+        let painter = ui.painter();
+        theme::key_face(painter, key.rect, scale, key.lit, p);
+        paint_icon(painter, key.icon, key.rect, ink);
+        if response.hovered() {
+            theme::key_ring(painter, key.rect, scale, key.lit, p);
+        }
+    }
+    if response.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    learn::hover(&response, state, key.control, key.target);
+    if let Some(outline) = learn::outline(state.learn, &state.performance, key.target) {
+        super::panel::learn_highlight(ui.painter(), key.rect, scale, p, outline);
+    }
+    if response.clicked() {
+        if learn::active(state.learn) {
+            let performance = std::sync::Arc::clone(&state.performance);
+            learn::pick(state, &performance, key.target);
+            return false;
+        }
+        return true;
+    }
+    false
+}
+
+fn paint_icon(painter: &egui::Painter, icon: IconGlyph, rect: egui::Rect, ink: egui::Color32) {
+    let c = rect.center();
+    let unit = rect.width() * 0.30;
+    match icon {
+        IconGlyph::Note => {
+            let head = egui::Pos2::new(c.x - unit * 0.30, c.y + unit * 0.55);
+            painter.circle_filled(head, unit * 0.48, ink);
+            let stem_x = head.x + unit * 0.42;
+            let stem_top = egui::Pos2::new(stem_x, c.y - unit * 0.95);
+            painter.line_segment(
+                [egui::Pos2::new(stem_x, head.y), stem_top],
+                egui::Stroke::new((unit * 0.24).max(1.0), ink),
+            );
+            painter.add(egui::Shape::convex_polygon(
+                vec![
+                    stem_top,
+                    egui::Pos2::new(stem_top.x + unit * 0.60, stem_top.y + unit * 0.28),
+                    egui::Pos2::new(stem_x, stem_top.y + unit * 0.70),
+                ],
+                ink,
+                egui::Stroke::NONE,
+            ));
+        }
+        IconGlyph::Automation => {
+            let points = [
+                egui::Pos2::new(c.x - unit * 0.95, c.y + unit * 0.55),
+                egui::Pos2::new(c.x - unit * 0.15, c.y - unit * 0.65),
+                egui::Pos2::new(c.x + unit * 0.95, c.y + unit * 0.35),
+            ];
+            let stroke = egui::Stroke::new((unit * 0.25).max(1.0), ink);
+            painter.add(egui::Shape::line(points.to_vec(), stroke));
+            for point in points {
+                painter.circle_filled(point, unit * 0.22, ink);
+            }
+        }
+    }
+}

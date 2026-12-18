@@ -77,7 +77,9 @@ impl TapeKey {
             TapeKey::Pause => Some(PerformanceTarget::Pause),
             TapeKey::Stop => Some(PerformanceTarget::Stop),
             TapeKey::Panic => Some(PerformanceTarget::Panic),
-            TapeKey::Back | TapeKey::Forward | TapeKey::Record => None,
+            TapeKey::Record => Some(PerformanceTarget::Record),
+            TapeKey::Back => Some(PerformanceTarget::BarBack),
+            TapeKey::Forward => Some(PerformanceTarget::BarForward),
         }
     }
 }
