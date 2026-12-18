@@ -445,6 +445,15 @@ fn v29_maps_migrate_and_a_v30_map_round_trips_every_target() {
         PerformanceTarget::Pause,
         PerformanceTarget::Stop,
         PerformanceTarget::Panic,
+        PerformanceTarget::Record,
+        PerformanceTarget::ArmNote {
+            device: DeviceScope::Focused,
+        },
+        PerformanceTarget::ArmAuto {
+            device: DeviceScope::Device(2),
+        },
+        PerformanceTarget::BarBack,
+        PerformanceTarget::BarForward,
         PerformanceTarget::Reverse {
             device: DeviceScope::Focused,
         },

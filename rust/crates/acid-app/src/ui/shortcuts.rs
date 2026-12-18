@@ -1,7 +1,6 @@
 //! Keyboard shortcuts: transport, tempo and pattern stepping, the face's Shift chords, and the way into the cards.
 //!
 //! Every shortcut is a pure mapping plus a function that changes shared state, so what a key does is testable
-//! Every shortcut is a pure mapping plus a function that changes shared state, so what a key does is testable
 //! without a window. The letter-shortcut table also supplies each button's mnemonic underline while its modifier is held,
 //! so the key handler, the Ctrl chords and the face cannot disagree about which letter presses which button.
 
@@ -22,7 +21,7 @@ pub enum Shortcut {
     PlayStop,
     /// The deck's BACK key: step the song playhead back one bar.
     SeekBack,
-    /// The deck's FORWARD key: step the song playhead on one bar.
+    /// The deck's FORWARD key: step the song playhead forward one bar.
     SeekForward,
     /// The deck's RECORD key: arms, cancels or ends a record pass on the song timeline.
     Record,

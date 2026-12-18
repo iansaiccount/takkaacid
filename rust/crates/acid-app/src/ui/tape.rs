@@ -202,8 +202,8 @@ pub fn draw(
     asked
 }
 
-/// One key: its face, its symbol, and the hover ring. The symbol is the only thing that says which key it is, so the three
-/// unwired keys are drawn dim — a bright triangle that does nothing would be a promise.
+/// One key: its face, its symbol, and the hover ring. A key with no request is drawn dim, so it cannot promise something it
+/// does not drive.
 fn key_key(
     ui: &mut Ui,
     key: TapeKey,
@@ -221,8 +221,9 @@ fn key_key(
         TapeKey::Play => matches!(transport, crate::device::Transport::Playing),
         TapeKey::Pause => matches!(transport, crate::device::Transport::Paused),
         TapeKey::Record => armed || recording,
-        // The rest light nothing: `STOP` is where the transport is not, and the two unwired keys have no transport to
-        // light from. A key lit by a state it does not drive would be the face telling the player it did something.
+        // The rest light nothing: `STOP` is where the transport is not, and the stepping keys are momentary with no
+        // transport state of their own. A key lit by a state it does not drive would be the face telling the player it
+        // did something.
         TapeKey::Stop | TapeKey::Back | TapeKey::Forward | TapeKey::Panic => false,
     };
     let ink = if !key.wired() {

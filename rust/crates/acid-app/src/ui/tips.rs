@@ -158,9 +158,9 @@ catalogue! {
     TapeBack => Tip { title: "BACK", what: "Step the song playhead back a bar.", shortcut: Some(",") },
     /// The deck's PAUSE key: silent, with the bar kept.
     TapePause => Tip { title: "PAUSE", what: "Stop the clock and keep the bar. A play carries on from the step it kept.", shortcut: Some("space") },
-    /// The deck's FORWARD key: steps the song playhead on a bar.
-    TapeForward => Tip { title: "FORWARD", what: "Step the song playhead on a bar.", shortcut: Some(".") },
-    /// The deck's RECORD key: nothing to record into yet, and its tip says so.
+    /// The deck's FORWARD key: steps the song playhead forward a bar.
+    TapeForward => Tip { title: "FORWARD", what: "Step the song playhead forward a bar.", shortcut: Some(".") },
+    /// The deck's RECORD key: arms, cancels or ends a record pass.
     TapeRecord => Tip { title: "RECORD", what: "Arms recording into the armed clip or song target; recording begins at the next bar line. Press again or STOP to finish the pass, and UNDO REC drops the last pass.", shortcut: Some("R / F9") },
     /// The deck's PLAY key. The transport row's `RUN` is a different key with a different job, so it has its own words; the
     /// deck's STOP is the same key's job as the row's and shares its row.

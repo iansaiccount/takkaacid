@@ -149,7 +149,7 @@ read-only, like the transpose well.
 effect tails and sets the transport to stopped immediately; nothing needs dismissing and Play starts a clean bar. `BACK`,
 `FWD` and `RECORD` are wired keys: they step the song playhead by a bar and arm or end a record pass.
 | `,` | step the song playhead back a bar |
-| `.` | step the song playhead on a bar |
+| `.` | step the song playhead forward a bar |
 | `R` / `F9` | record: arm, cancel or end a pass, same as `RECORD` on the deck |
 | `Shift+F9` | toggle the selected device's note record arm |
 | `Ctrl+Shift+F9` | toggle the selected device's automation record arm |
