@@ -109,7 +109,7 @@ impl Engine {
 
     /// Read the slot's five controls and hand them to the engine. Called once a block, before the engine is fed, so an effect
     /// switched off in this block is already cleared rather than dumping the tail it was holding.
-    fn set(&mut self, slot: &EffectSlot, bpm: f32) {
+    fn set(&mut self, slot: &ResolvedSlot, bpm: f32) {
         match self {
             Engine::Reverb(reverb) => {
                 reverb.set(slot.is_on(), slot.knob(0), slot.knob(1), slot.knob(2));
@@ -392,10 +392,152 @@ impl Taps<'_> {
 ///
 /// Answers the peak of what it added — the dry tap, after the mute and before the pan — which is what the strip's meter draws.
 /// The caller keeps the largest of a block's chunks, so a device buffer longer than `MAX_BLOCK` still meters the block.
+#[derive(Copy, Clone, Default)]
+struct ResolvedSlot {
+    on: bool,
+    knobs: [f32; 3],
+    switches: [bool; 2],
+}
+
+impl ResolvedSlot {
+    fn is_on(&self) -> bool {
+        self.on
+    }
+    fn knob(&self, index: usize) -> f32 {
+        self.knobs[index]
+    }
+    fn switch(&self, index: usize) -> bool {
+        self.switches[index]
+    }
+}
+
+#[derive(Copy, Clone, Default)]
+struct ResolvedStrip {
+    volume: f32,
+    pan: f32,
+    mute: bool,
+    sends_pre: bool,
+    sends: [f32; 2],
+    global_sends: [f32; 2],
+    eq_on: bool,
+    eq: [f32; 3],
+    slots: [ResolvedSlot; 2],
+}
+
+#[derive(Copy, Clone, Default)]
+struct ResolvedRack {
+    master: f32,
+    eq_on: bool,
+    eq: [f32; 3],
+    slots: [ResolvedSlot; 2],
+}
+
+fn resolve_slot(slot: &EffectSlot, ov: crate::automation::SlotOverrides) -> ResolvedSlot {
+    let pick = |o: Option<f32>, base: f32| o.unwrap_or(base);
+    let mut out = ResolvedSlot::default();
+    out.on = pick(ov.on, if slot.is_on() { 1.0 } else { 0.0 }) >= 0.5;
+    for i in 0..3 {
+        out.knobs[i] = pick(ov.knobs[i], slot.knob(i));
+    }
+    for i in 0..2 {
+        out.switches[i] = pick(ov.switches[i], if slot.switch(i) { 1.0 } else { 0.0 }) >= 0.5;
+    }
+    out
+}
+
+fn resolve_strip(
+    state: &SharedState,
+    song: &crate::arrangement::CompiledSong,
+    number: usize,
+    tick: Option<u32>,
+) -> ResolvedStrip {
+    let ov = tick
+        .map(|tick| crate::automation::strip_overrides(song, number, tick))
+        .unwrap_or_default();
+    let pick = |o: Option<f32>, base: f32| o.unwrap_or(base);
+    ResolvedStrip {
+        volume: pick(ov.volume, state.volume.get()),
+        pan: pick(ov.pan, state.pan.get()),
+        mute: pick(
+            ov.mute,
+            if state.mute.load(Ordering::Relaxed) {
+                1.0
+            } else {
+                0.0
+            },
+        ) >= 0.5,
+        sends_pre: pick(
+            ov.sends_pre,
+            if state.sends_pre.load(Ordering::Relaxed) {
+                1.0
+            } else {
+                0.0
+            },
+        ) >= 0.5,
+        sends: [
+            pick(ov.sends[0], state.sends[0].get()),
+            pick(ov.sends[1], state.sends[1].get()),
+        ],
+        global_sends: [
+            pick(ov.global_sends[0], state.global_sends[0].get()),
+            pick(ov.global_sends[1], state.global_sends[1].get()),
+        ],
+        eq_on: pick(
+            ov.eq_on,
+            if state.eq_on.load(Ordering::Relaxed) {
+                1.0
+            } else {
+                0.0
+            },
+        ) >= 0.5,
+        eq: [
+            pick(ov.eq[0], state.eq_low.get()),
+            pick(ov.eq[1], state.eq_mid.get()),
+            pick(ov.eq[2], state.eq_high.get()),
+        ],
+        slots: [
+            resolve_slot(&state.slots[0], ov.slots[0]),
+            resolve_slot(&state.slots[1], ov.slots[1]),
+        ],
+    }
+}
+
+fn resolve_rack(
+    global: &GlobalMix,
+    song: &crate::arrangement::CompiledSong,
+    tick: Option<u32>,
+) -> ResolvedRack {
+    let ov = tick
+        .map(|tick| crate::automation::rack_overrides(song, tick))
+        .unwrap_or_default();
+    let pick = |o: Option<f32>, base: f32| o.unwrap_or(base);
+    ResolvedRack {
+        master: pick(ov.master, global.master.get()),
+        eq_on: pick(
+            ov.eq_on,
+            if global.eq_on.load(Ordering::Relaxed) {
+                1.0
+            } else {
+                0.0
+            },
+        ) >= 0.5,
+        eq: [
+            pick(ov.eq[0], global.eq_low.get()),
+            pick(ov.eq[1], global.eq_mid.get()),
+            pick(ov.eq[2], global.eq_high.get()),
+        ],
+        slots: [
+            resolve_slot(&global.slots[0], ov.slots[0]),
+            resolve_slot(&global.slots[1], ov.slots[1]),
+        ],
+    }
+}
+
 // The strip's channel, in one place and in signal order: splitting it to satisfy the count would hide the order it exists to keep.
 #[allow(clippy::too_many_arguments)]
 fn render_slot(
     slot: &mut Slot,
+    strip: &ResolvedStrip,
     frame: &mut [f32],
     left: &mut [f32],
     right: &mut [f32],
@@ -407,43 +549,33 @@ fn render_slot(
     key_out: (&mut [f32], &mut [f32]),
 ) -> f32 {
     // Muting publishes nothing: the device's own atomic is read here, once per block.
-    let target = if slot.state.is_muted() { 0.0 } else { 1.0 };
+    let target = if strip.mute { 0.0 } else { 1.0 };
     // Asked **before** the machine renders. A block that starts the transport is already playing by the time
     // `render_mono` returns, so the snap would never be taken on the one block it exists for.
     let quiet = slot.renderer.is_quiet();
     slot.renderer.render_mono(frame);
     // The strip's EQ, first in its chain and so before the pre tap, the fader, the mute and every send. Its four controls
     // are read here once a block; a band that is settled at 0 dB leaves the block untouched.
-    slot.eq.set(
-        slot.state.eq_on.load(Ordering::Relaxed),
-        [
-            slot.state.eq_low.get(),
-            slot.state.eq_mid.get(),
-            slot.state.eq_high.get(),
-        ],
-    );
+    slot.eq.set(strip.eq_on, strip.eq);
     slot.eq.process(frame);
-    let gain = master_volume(slot.state.volume.get());
+    let gain = master_volume(strip.volume);
     // The pan control the strip carries, plus whatever the machine's own `PAN`-routed LFO asks for this block: one hand's
     // position and one sweep, summed and clamped, so a sampler panned left by hand still sweeps. Read **after** the render,
     // because that is the block whose LFO value it is — reading before it would apply the previous block's.
-    let pan = (slot.state.pan.get() + slot.renderer.pan()).clamp(-1.0, 1.0);
+    let pan = (strip.pan + slot.renderer.pan()).clamp(-1.0, 1.0);
     let (left_gain, right_gain) = pan_gains(pan);
     // Both engines' five controls, read once per block, and `set` before they are fed so an effect switched off in this block
     // is already cleared rather than dumping the tail it was holding.
     let tempo = slot.state.tempo_bpm.get();
     for (index, effect) in slot.effects.iter_mut().enumerate() {
         if let Some(engine) = effect.engine.as_mut() {
-            engine.set(&slot.state.slots[index], tempo);
+            engine.set(&strip.slots[index], tempo);
         }
         effect.feeding = false;
     }
-    let sends_pre = slot.state.sends_pre.load(Ordering::Relaxed);
-    let send_knobs = [slot.state.sends[0].get(), slot.state.sends[1].get()];
-    let global_knobs = [
-        slot.state.global_sends[0].get(),
-        slot.state.global_sends[1].get(),
-    ];
+    let sends_pre = strip.sends_pre;
+    let send_knobs = strip.sends;
+    let global_knobs = strip.global_sends;
     // The two cases the smoother is not asked to ramp: nothing is sounding on this machine, so a fader moved on a stopped
     // 303 must reach the next hit whole; and a fader at zero is a mute, so it must be exact silence rather than an asymptote.
     let snap = quiet || gain == 0.0;
@@ -479,7 +611,7 @@ fn render_slot(
         // its clear live in `process`, so a bypass that skipped the engine would freeze the line and switching the effect back on
         // would replay the tail it was holding — the one thing the delay's own contract forbids.
         let knob = send_knobs[index];
-        let shut = !slot_state.is_on() || (knob <= 0.0 && effect.send.value() <= SILENCE);
+        let shut = !strip.slots[index].on || (knob <= 0.0 && effect.send.value() <= SILENCE);
         let Some(engine) = effect.engine.as_mut() else {
             continue;
         };
@@ -598,7 +730,7 @@ fn render_slot(
     // — the delay's `ON` off starts a fifty-millisecond fade of its return, and that fade only happens if the engine keeps being
     // processed. Every other kind clears itself in `set` and reports silence at once, so the tail term skips it.
     for index in 0..slot.effects.len() {
-        let on = slot.state.slots[index].is_on();
+        let on = strip.slots[index].on;
         let effect = &mut slot.effects[index];
         // A slot the pre-pass fed from the channel has already run, and its sound — its channel share and its return share —
         // is in the block. The rack's two slots are not here at all: they have no channel, and `render_rack` reads no routing.
@@ -860,20 +992,26 @@ impl Mixer {
     fn render_rack(
         &mut self,
         global: &GlobalMix,
+        resolved: &ResolvedRack,
         bpm: f32,
         sends: [&mut [f32]; 2],
         left: &mut [f32],
         right: &mut [f32],
         taps: &Taps,
     ) {
-        for (index, (effect, slot)) in self.rack.iter_mut().zip(global.slots.iter()).enumerate() {
-            let on = slot.is_on();
+        for (index, (effect, (slot, rslot))) in self
+            .rack
+            .iter_mut()
+            .zip(global.slots.iter().zip(resolved.slots.iter()))
+            .enumerate()
+        {
+            let on = rslot.on;
             // One of the rack's slots: no track of its own, so a key is any track the byte names.
             let key = taps.key_for(slot, None);
             let Some(engine) = effect.engine.as_mut() else {
                 continue;
             };
-            engine.set(slot, bpm);
+            engine.set(rslot, bpm);
             let n = sends[index].len().min(left.len()).min(right.len());
             // The same gate a strip's return has, and the reason an idle room costs nothing: an effect that is off, or whose
             // send is shut and whose tail has died, is not run at all. A reverb left running on a shut send is not merely
@@ -903,13 +1041,7 @@ impl Mixer {
     ///
     /// Where it sits is the whole difference between a master EQ and a fifth strip EQ: here it shapes the rooms and the
     /// echoes as well as the strips, and the fader and the ceiling stay the last things done to the mix.
-    fn render_master_eq(&mut self, global: &GlobalMix, left: &mut [f32], right: &mut [f32]) {
-        let knobs = [
-            global.eq_low.get(),
-            global.eq_mid.get(),
-            global.eq_high.get(),
-        ];
-        let on = global.eq_on.load(Ordering::Relaxed);
+    fn render_master_eq(&mut self, on: bool, knobs: [f32; 3], left: &mut [f32], right: &mut [f32]) {
         self.eq_l.set(on, knobs);
         self.eq_r.set(on, knobs);
         self.eq_l.process(left);
@@ -922,6 +1054,13 @@ impl Mixer {
     /// they are — so the stereo image is made here, from the pans and the wet returns.
     pub fn render(&mut self, left: &mut [f32], right: &mut [f32]) {
         let published = self.bus.load();
+        let compiled = published.song.compiled_guard();
+        let auto_tick = crate::automation::playback_tick(
+            published.song.source(),
+            published.slots.first().is_some_and(|s| s.is_playing()),
+            published.song.playhead_tick(),
+        );
+        let rack_resolved = resolve_rack(&published.global, &compiled, auto_tick);
         let epoch = published.global.panic_epoch();
         if epoch != self.panic_seen {
             self.panic_seen = epoch;
@@ -976,8 +1115,15 @@ impl Mixer {
             // The reference device renders first. Every playing device is in step with it, so its bar line is the rack's, and
             // a device waiting to join is released on it — in this same block, on the sample the bar turned.
             if let Some((reference, rest)) = self.slots.split_first_mut() {
+                let strip = published
+                    .numbers
+                    .first()
+                    .copied()
+                    .map(|number| resolve_strip(&reference.state, &compiled, number, auto_tick))
+                    .unwrap_or_default();
                 let peak = render_slot(
                     reference,
+                    &strip,
                     frame,
                     lchunk,
                     rchunk,
@@ -1001,8 +1147,15 @@ impl Mixer {
                             None => continue,
                         }
                     }
+                    let strip = published
+                        .numbers
+                        .get(index + 1)
+                        .copied()
+                        .map(|number| resolve_strip(&slot.state, &compiled, number, auto_tick))
+                        .unwrap_or_default();
                     let peak = render_slot(
                         slot,
+                        &strip,
                         frame,
                         lchunk,
                         rchunk,
@@ -1033,6 +1186,7 @@ impl Mixer {
                 .map_or(crate::state::DEFAULT_BPM, |state| state.tempo_bpm.get());
             self.render_rack(
                 &published.global,
+                &rack_resolved,
                 bpm,
                 [&mut send0[..n], &mut send1[..n]],
                 lchunk,
@@ -1083,9 +1237,9 @@ impl Mixer {
             self.orphan_delay_r = delay_r;
             // The rack's tone, after every return and before the fader: the last thing that shapes the mix before it is
             // brought to level and held under the ceiling.
-            self.render_master_eq(&published.global, lchunk, rchunk);
+            self.render_master_eq(rack_resolved.eq_on, rack_resolved.eq, lchunk, rchunk);
             // The master fader, after every return and before the ceiling: one gain over both channels.
-            let master = master_volume(published.global.master.get());
+            let master = master_volume(rack_resolved.master);
             let master = if master == 0.0 {
                 self.master_fader.snap(0.0);
                 0.0

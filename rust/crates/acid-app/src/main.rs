@@ -795,6 +795,27 @@ impl TakkaApp {
                     self.song_sync.mark_dirty();
                 }
             }
+            panel_ui::timeline::Request::AddLane { .. }
+            | panel_ui::timeline::Request::DeleteLane { .. }
+            | panel_ui::timeline::Request::ToggleLane { .. }
+            | panel_ui::timeline::Request::AddPoint { .. }
+            | panel_ui::timeline::Request::MovePoint { .. }
+            | panel_ui::timeline::Request::DeletePoint { .. }
+            | panel_ui::timeline::Request::CycleCurve { .. } => {
+                if self
+                    .song_edit
+                    .apply_automation(&mut self.rack, &mut self.panel, &request)
+                {
+                    self.record.note_manual_edit(&mut self.panel);
+                    self.song_sync.mark_dirty();
+                }
+            }
+            panel_ui::timeline::Request::SetAutoMode(mode) => {
+                self.panel.record.auto_mode = mode;
+            }
+            panel_ui::timeline::Request::SetSnap(snap) => {
+                self.panel.record.snap = snap;
+            }
             panel_ui::timeline::Request::Seek(_)
             | panel_ui::timeline::Request::SetSource(_)
             | panel_ui::timeline::Request::ToggleLoop

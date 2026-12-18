@@ -1,0 +1,1227 @@
+//! Song automation: target catalogue, lanes, evaluation, overrides, and recording.
+
+use std::collections::BTreeMap;
+
+// (Pattern is used through Arrangement's lanes in this module's callers.)
+use serde::{Deserialize, Serialize};
+
+use crate::arrangement::{Arrangement, CompiledSong};
+use crate::device::Rack;
+use crate::knobs::Knob;
+use crate::record;
+use crate::song::PlaybackSource;
+
+/// One of the EQ's three bands, in the order the column draws them and `acid_core::eq` filters them.
+#[derive(Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Debug, Hash)]
+pub enum EqBand {
+    Low,
+    Mid,
+    High,
+}
+
+impl EqBand {
+    pub const ALL: [EqBand; 3] = [EqBand::Low, EqBand::Mid, EqBand::High];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            EqBand::Low => "LOW",
+            EqBand::Mid => "MID",
+            EqBand::High => "HIGH",
+        }
+    }
+
+    pub fn index(self) -> usize {
+        EqBand::ALL
+            .iter()
+            .position(|band| *band == self)
+            .expect("every band is in ALL")
+    }
+
+    pub fn from_name(name: &str) -> Option<EqBand> {
+        EqBand::ALL
+            .iter()
+            .copied()
+            .find(|band| band.label() == name)
+    }
+}
+
+#[derive(Copy, Clone, PartialEq, Eq, Debug)]
+pub enum ValueKind {
+    Continuous,
+    Switch,
+}
+
+#[derive(Copy, Clone, PartialEq, Eq, Debug, Default)]
+pub enum Curve {
+    Hold,
+    #[default]
+    Linear,
+    Smooth,
+}
+
+impl Curve {
+    pub const ALL: [Curve; 3] = [Curve::Hold, Curve::Linear, Curve::Smooth];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Curve::Hold => "HOLD",
+            Curve::Linear => "LINEAR",
+            Curve::Smooth => "SMOOTH",
+        }
+    }
+
+    pub fn next(self) -> Curve {
+        match self {
+            Curve::Hold => Curve::Linear,
+            Curve::Linear => Curve::Smooth,
+            Curve::Smooth => Curve::Hold,
+        }
+    }
+}
+
+#[derive(Copy, Clone, PartialEq, Eq, Debug, Default)]
+pub enum AutoMode {
+    #[default]
+    Touch,
+    Latch,
+}
+
+impl AutoMode {
+    pub const ALL: [AutoMode; 2] = [AutoMode::Touch, AutoMode::Latch];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            AutoMode::Touch => "TOUCH",
+            AutoMode::Latch => "LATCH",
+        }
+    }
+
+    pub fn toggle(self) -> AutoMode {
+        match self {
+            AutoMode::Touch => AutoMode::Latch,
+            AutoMode::Latch => AutoMode::Touch,
+        }
+    }
+}
+
+/// The tick grid `SNAP` quantises automation edits and record points to: one 1/16 cell.
+pub const SONG_SNAP_TICKS: u32 = 6;
+pub const TOUCH_HOLD_TICKS: u32 = 6;
+
+#[derive(Copy, Clone, PartialEq, Debug)]
+pub struct AutomationPoint {
+    pub tick: u32,
+    pub value: f32,
+    pub curve: Curve,
+}
+
+#[derive(Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Debug, Hash)]
+pub enum AutomationTarget {
+    Knob {
+        device: usize,
+        knob: Knob,
+    },
+    Volume {
+        device: usize,
+    },
+    Pan {
+        device: usize,
+    },
+    Swing {
+        device: usize,
+    },
+    Mute {
+        device: usize,
+    },
+    Send {
+        device: usize,
+        slot: u8,
+    },
+    GlobalSend {
+        device: usize,
+        slot: u8,
+    },
+    SendsPre {
+        device: usize,
+    },
+    EqBand {
+        device: usize,
+        band: EqBand,
+    },
+    EqOn {
+        device: usize,
+    },
+    EffectKnob {
+        device: usize,
+        slot: u8,
+        knob: u8,
+    },
+    EffectSwitch {
+        device: usize,
+        slot: u8,
+        which: u8,
+    },
+    EffectOn {
+        device: usize,
+        slot: u8,
+    },
+    Master,
+    RackEqBand {
+        band: EqBand,
+    },
+    RackEqOn,
+    RackEffectKnob {
+        slot: u8,
+        knob: u8,
+    },
+    RackEffectSwitch {
+        slot: u8,
+        which: u8,
+    },
+    RackEffectOn {
+        slot: u8,
+    },
+    /// What an unknown or malformed document target deserialises as; sanitise drops it.
+    Unknown,
+}
+
+impl AutomationTarget {
+    pub fn value_kind(self) -> ValueKind {
+        match self {
+            AutomationTarget::Mute { .. }
+            | AutomationTarget::SendsPre { .. }
+            | AutomationTarget::EqOn { .. }
+            | AutomationTarget::EffectSwitch { .. }
+            | AutomationTarget::EffectOn { .. }
+            | AutomationTarget::RackEqOn
+            | AutomationTarget::RackEffectSwitch { .. }
+            | AutomationTarget::RackEffectOn { .. } => ValueKind::Switch,
+            AutomationTarget::Knob { .. }
+            | AutomationTarget::Volume { .. }
+            | AutomationTarget::Pan { .. }
+            | AutomationTarget::Swing { .. }
+            | AutomationTarget::Send { .. }
+            | AutomationTarget::GlobalSend { .. }
+            | AutomationTarget::EqBand { .. }
+            | AutomationTarget::EffectKnob { .. }
+            | AutomationTarget::Master
+            | AutomationTarget::RackEqBand { .. }
+            | AutomationTarget::RackEffectKnob { .. }
+            | AutomationTarget::Unknown => ValueKind::Continuous,
+        }
+    }
+
+    pub fn device(self) -> Option<usize> {
+        match self {
+            AutomationTarget::Knob { device, .. }
+            | AutomationTarget::Volume { device }
+            | AutomationTarget::Pan { device }
+            | AutomationTarget::Swing { device }
+            | AutomationTarget::Mute { device }
+            | AutomationTarget::Send { device, .. }
+            | AutomationTarget::GlobalSend { device, .. }
+            | AutomationTarget::SendsPre { device }
+            | AutomationTarget::EqBand { device, .. }
+            | AutomationTarget::EqOn { device }
+            | AutomationTarget::EffectKnob { device, .. }
+            | AutomationTarget::EffectSwitch { device, .. }
+            | AutomationTarget::EffectOn { device, .. } => Some(device),
+            AutomationTarget::Master
+            | AutomationTarget::RackEqBand { .. }
+            | AutomationTarget::RackEqOn
+            | AutomationTarget::RackEffectKnob { .. }
+            | AutomationTarget::RackEffectSwitch { .. }
+            | AutomationTarget::RackEffectOn { .. }
+            | AutomationTarget::Unknown => None,
+        }
+    }
+
+    pub fn param_label(self) -> String {
+        match self {
+            AutomationTarget::Knob { knob, .. } => knob.caption().to_string(),
+            AutomationTarget::Volume { .. } => "VOLUME".to_string(),
+            AutomationTarget::Pan { .. } => "PAN".to_string(),
+            AutomationTarget::Swing { .. } => "SWING".to_string(),
+            AutomationTarget::Mute { .. } => "MUTE".to_string(),
+            AutomationTarget::Send { slot, .. } => format!("FX {} SEND", slot + 1),
+            AutomationTarget::GlobalSend { slot, .. } => format!("GLB {} SEND", slot + 1),
+            AutomationTarget::SendsPre { .. } => "SENDS PRE".to_string(),
+            AutomationTarget::EqBand { band, .. } => format!("EQ {}", band.label()),
+            AutomationTarget::EqOn { .. } => "EQ ON".to_string(),
+            AutomationTarget::EffectKnob { slot, knob, .. } => {
+                format!("FX {} KNOB {}", slot + 1, knob + 1)
+            }
+            AutomationTarget::EffectSwitch { slot, which, .. } => {
+                format!("FX {} KEY {}", slot + 1, which + 1)
+            }
+            AutomationTarget::EffectOn { slot, .. } => format!("FX {} ON", slot + 1),
+            AutomationTarget::Master => "MASTER".to_string(),
+            AutomationTarget::RackEqBand { band } => format!("RACK EQ {}", band.label()),
+            AutomationTarget::RackEqOn => "RACK EQ ON".to_string(),
+            AutomationTarget::RackEffectKnob { slot, knob } => {
+                format!("RACK FX {} KNOB {}", slot + 1, knob + 1)
+            }
+            AutomationTarget::RackEffectSwitch { slot, which } => {
+                format!("RACK FX {} KEY {}", slot + 1, which + 1)
+            }
+            AutomationTarget::RackEffectOn { slot } => format!("RACK FX {} ON", slot + 1),
+            AutomationTarget::Unknown => "UNKNOWN".to_string(),
+        }
+    }
+
+    /// The catalogue of valid targets for a track (device number) or the rack (`None`).
+    pub fn catalogue(device: Option<usize>) -> Vec<AutomationTarget> {
+        match device {
+            Some(device) => {
+                let mut out = Vec::new();
+                for knob in Knob::ALL {
+                    out.push(AutomationTarget::Knob { device, knob });
+                }
+                out.push(AutomationTarget::Volume { device });
+                out.push(AutomationTarget::Pan { device });
+                out.push(AutomationTarget::Swing { device });
+                out.push(AutomationTarget::Mute { device });
+                for slot in 0..2 {
+                    out.push(AutomationTarget::Send { device, slot });
+                    out.push(AutomationTarget::GlobalSend { device, slot });
+                }
+                out.push(AutomationTarget::SendsPre { device });
+                for band in EqBand::ALL {
+                    out.push(AutomationTarget::EqBand { device, band });
+                }
+                out.push(AutomationTarget::EqOn { device });
+                for slot in 0..2 {
+                    for knob in 0..3 {
+                        out.push(AutomationTarget::EffectKnob { device, slot, knob });
+                    }
+                    for which in 0..2 {
+                        out.push(AutomationTarget::EffectSwitch {
+                            device,
+                            slot,
+                            which,
+                        });
+                    }
+                    out.push(AutomationTarget::EffectOn { device, slot });
+                }
+                out
+            }
+            None => {
+                let mut out = Vec::new();
+                out.push(AutomationTarget::Master);
+                for band in EqBand::ALL {
+                    out.push(AutomationTarget::RackEqBand { band });
+                }
+                out.push(AutomationTarget::RackEqOn);
+                for slot in 0..2 {
+                    for knob in 0..3 {
+                        out.push(AutomationTarget::RackEffectKnob { slot, knob });
+                    }
+                    for which in 0..2 {
+                        out.push(AutomationTarget::RackEffectSwitch { slot, which });
+                    }
+                    out.push(AutomationTarget::RackEffectOn { slot });
+                }
+                out
+            }
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct AutomationLane {
+    #[serde(flatten)]
+    pub target: AutomationTarget,
+    #[serde(default)]
+    pub points: Vec<AutomationPoint>,
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+impl AutomationLane {
+    pub fn new(target: AutomationTarget) -> Self {
+        Self {
+            target,
+            points: Vec::new(),
+            enabled: true,
+        }
+    }
+}
+
+#[derive(Copy, Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct PointWire {
+    pub tick: u32,
+    #[serde(deserialize_with = "de_f32")]
+    pub value: f32,
+    #[serde(default)]
+    pub curve: Curve,
+}
+
+fn de_f32<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<f32, D::Error> {
+    Ok(f32::deserialize(deserializer)?)
+}
+
+impl Serialize for AutomationPoint {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        PointWire {
+            tick: self.tick,
+            value: self.value,
+            curve: self.curve,
+        }
+        .serialize(serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for AutomationPoint {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let wire = PointWire::deserialize(deserializer)?;
+        Ok(AutomationPoint {
+            tick: wire.tick,
+            value: wire.value,
+            curve: wire.curve,
+        })
+    }
+}
+
+impl Serialize for Curve {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(match self {
+            Curve::Hold => "hold",
+            Curve::Linear => "linear",
+            Curve::Smooth => "smooth",
+        })
+    }
+}
+
+impl<'de> Deserialize<'de> for Curve {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let name = String::deserialize(deserializer)?;
+        match name.as_str() {
+            "hold" => Ok(Curve::Hold),
+            "linear" => Ok(Curve::Linear),
+            "smooth" => Ok(Curve::Smooth),
+            _ => Err(serde::de::Error::custom("unknown curve")),
+        }
+    }
+}
+
+/// Stable wire mirror for automation targets. Unknown controls/missing fields deserialise as
+/// `AutomationTarget::Unknown`, which sanitise drops.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+struct SavedTarget {
+    #[serde(default)]
+    control: String,
+    #[serde(default)]
+    device: Option<usize>,
+    #[serde(default)]
+    knob: Option<String>,
+    #[serde(default)]
+    slot: Option<u8>,
+    #[serde(default)]
+    which: Option<u8>,
+    #[serde(default)]
+    band: Option<String>,
+}
+
+impl Serialize for AutomationTarget {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut wire = SavedTarget::default();
+        match *self {
+            AutomationTarget::Knob { device, knob } => {
+                wire.control = "knob".into();
+                wire.device = Some(device);
+                wire.knob = Some(knob.name().into());
+            }
+            AutomationTarget::Volume { device } => {
+                wire.control = "volume".into();
+                wire.device = Some(device);
+            }
+            AutomationTarget::Pan { device } => {
+                wire.control = "pan".into();
+                wire.device = Some(device);
+            }
+            AutomationTarget::Swing { device } => {
+                wire.control = "swing".into();
+                wire.device = Some(device);
+            }
+            AutomationTarget::Mute { device } => {
+                wire.control = "mute".into();
+                wire.device = Some(device);
+            }
+            AutomationTarget::Send { device, slot } => {
+                wire.control = "send".into();
+                wire.device = Some(device);
+                wire.slot = Some(slot);
+            }
+            AutomationTarget::GlobalSend { device, slot } => {
+                wire.control = "global_send".into();
+                wire.device = Some(device);
+                wire.slot = Some(slot);
+            }
+            AutomationTarget::SendsPre { device } => {
+                wire.control = "sends_pre".into();
+                wire.device = Some(device);
+            }
+            AutomationTarget::EqBand { device, band } => {
+                wire.control = "eq_band".into();
+                wire.device = Some(device);
+                wire.band = Some(band.label().into());
+            }
+            AutomationTarget::EqOn { device } => {
+                wire.control = "eq_on".into();
+                wire.device = Some(device);
+            }
+            AutomationTarget::EffectKnob { device, slot, knob } => {
+                wire.control = "effect_knob".into();
+                wire.device = Some(device);
+                wire.slot = Some(slot);
+                wire.which = Some(knob);
+            }
+            AutomationTarget::EffectSwitch {
+                device,
+                slot,
+                which,
+            } => {
+                wire.control = "effect_switch".into();
+                wire.device = Some(device);
+                wire.slot = Some(slot);
+                wire.which = Some(which);
+            }
+            AutomationTarget::EffectOn { device, slot } => {
+                wire.control = "effect_on".into();
+                wire.device = Some(device);
+                wire.slot = Some(slot);
+            }
+            AutomationTarget::Master => wire.control = "master".into(),
+            AutomationTarget::RackEqBand { band } => {
+                wire.control = "rack_eq_band".into();
+                wire.band = Some(band.label().into());
+            }
+            AutomationTarget::RackEqOn => wire.control = "rack_eq_on".into(),
+            AutomationTarget::RackEffectKnob { slot, knob } => {
+                wire.control = "rack_effect_knob".into();
+                wire.slot = Some(slot);
+                wire.which = Some(knob);
+            }
+            AutomationTarget::RackEffectSwitch { slot, which } => {
+                wire.control = "rack_effect_switch".into();
+                wire.slot = Some(slot);
+                wire.which = Some(which);
+            }
+            AutomationTarget::RackEffectOn { slot } => {
+                wire.control = "rack_effect_on".into();
+                wire.slot = Some(slot);
+            }
+            AutomationTarget::Unknown => wire.control = "unknown".into(),
+        }
+        wire.serialize(serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for AutomationTarget {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let wire = SavedTarget::deserialize(deserializer)?;
+        let Some(device) = wire.device else {
+            return Ok(match wire.control.as_str() {
+                "master" => AutomationTarget::Master,
+                "rack_eq_on" => AutomationTarget::RackEqOn,
+                "rack_eq_band" => wire
+                    .band
+                    .as_deref()
+                    .and_then(EqBand::from_name)
+                    .map(|band| AutomationTarget::RackEqBand { band })
+                    .unwrap_or(AutomationTarget::Unknown),
+                "rack_effect_knob" => match (wire.slot, wire.which) {
+                    (Some(slot), Some(knob)) if slot < 2 && knob < 3 => {
+                        AutomationTarget::RackEffectKnob { slot, knob }
+                    }
+                    _ => AutomationTarget::Unknown,
+                },
+                "rack_effect_switch" => match (wire.slot, wire.which) {
+                    (Some(slot), Some(which)) if slot < 2 && which < 2 => {
+                        AutomationTarget::RackEffectSwitch { slot, which }
+                    }
+                    _ => AutomationTarget::Unknown,
+                },
+                "rack_effect_on" => match wire.slot {
+                    Some(slot) if slot < 2 => AutomationTarget::RackEffectOn { slot },
+                    _ => AutomationTarget::Unknown,
+                },
+                "unknown" => AutomationTarget::Unknown,
+                _ => AutomationTarget::Unknown,
+            });
+        };
+        Ok(match wire.control.as_str() {
+            "knob" => wire
+                .knob
+                .as_deref()
+                .and_then(Knob::from_name)
+                .map(|knob| AutomationTarget::Knob { device, knob })
+                .unwrap_or(AutomationTarget::Unknown),
+            "volume" => AutomationTarget::Volume { device },
+            "pan" => AutomationTarget::Pan { device },
+            "swing" => AutomationTarget::Swing { device },
+            "mute" => AutomationTarget::Mute { device },
+            "send" => match wire.slot {
+                Some(slot) if slot < 2 => AutomationTarget::Send { device, slot },
+                _ => AutomationTarget::Unknown,
+            },
+            "global_send" => match wire.slot {
+                Some(slot) if slot < 2 => AutomationTarget::GlobalSend { device, slot },
+                _ => AutomationTarget::Unknown,
+            },
+            "sends_pre" => AutomationTarget::SendsPre { device },
+            "eq_band" => wire
+                .band
+                .as_deref()
+                .and_then(EqBand::from_name)
+                .map(|band| AutomationTarget::EqBand { device, band })
+                .unwrap_or(AutomationTarget::Unknown),
+            "eq_on" => AutomationTarget::EqOn { device },
+            "effect_knob" => match (wire.slot, wire.which) {
+                (Some(slot), Some(knob)) if slot < 2 && knob < 3 => {
+                    AutomationTarget::EffectKnob { device, slot, knob }
+                }
+                _ => AutomationTarget::Unknown,
+            },
+            "effect_switch" => match (wire.slot, wire.which) {
+                (Some(slot), Some(which)) if slot < 2 && which < 2 => {
+                    AutomationTarget::EffectSwitch {
+                        device,
+                        slot,
+                        which,
+                    }
+                }
+                _ => AutomationTarget::Unknown,
+            },
+            "effect_on" => match wire.slot {
+                Some(slot) if slot < 2 => AutomationTarget::EffectOn { device, slot },
+                _ => AutomationTarget::Unknown,
+            },
+            _ => AutomationTarget::Unknown,
+        })
+    }
+}
+
+/// The value of a lane at `tick`, or `None` for a disabled or empty lane.
+pub fn lane_value(lane: &AutomationLane, tick: u32) -> Option<f32> {
+    if !lane.enabled || lane.points.is_empty() {
+        return None;
+    }
+    Some(evaluate(&lane.points, tick))
+}
+
+/// Evaluate sorted breakpoints at `tick`.
+pub fn evaluate(points: &[AutomationPoint], tick: u32) -> f32 {
+    if points.is_empty() {
+        return 0.0;
+    }
+    let first = points[0];
+    if tick <= first.tick {
+        return first.value.clamp(0.0, 1.0);
+    }
+    let last = *points.last().expect("non-empty");
+    if tick >= last.tick {
+        return last.value.clamp(0.0, 1.0);
+    }
+    for pair in points.windows(2) {
+        let a = pair[0];
+        let b = pair[1];
+        if tick >= a.tick && tick <= b.tick {
+            if tick == a.tick {
+                return a.value.clamp(0.0, 1.0);
+            }
+            if tick == b.tick {
+                return b.value.clamp(0.0, 1.0);
+            }
+            if b.tick <= a.tick {
+                return b.value.clamp(0.0, 1.0);
+            }
+            let t = (tick - a.tick) as f32 / (b.tick - a.tick) as f32;
+            let v = match a.curve {
+                Curve::Hold => a.value,
+                Curve::Linear => a.value + (b.value - a.value) * t,
+                Curve::Smooth => {
+                    let s = t * t * (3.0 - 2.0 * t);
+                    a.value + (b.value - a.value) * s
+                }
+            };
+            return v.clamp(0.0, 1.0);
+        }
+    }
+    last.value.clamp(0.0, 1.0)
+}
+
+fn clean_points(points: &mut Vec<AutomationPoint>) {
+    points.retain(|point| point.value.is_finite());
+    for point in points.iter_mut() {
+        point.value = point.value.clamp(0.0, 1.0);
+    }
+    points.sort_by_key(|point| point.tick);
+    let mut deduped: Vec<AutomationPoint> = Vec::with_capacity(points.len());
+    for point in points.drain(..) {
+        if let Some(last) = deduped.last_mut()
+            && last.tick == point.tick
+        {
+            *last = point;
+        } else {
+            deduped.push(point);
+        }
+    }
+    *points = deduped;
+}
+
+/// Drop lanes that do not belong to their owner, duplicate targets, and clean point lists.
+pub fn sanitize_lanes(
+    lanes: &mut Vec<AutomationLane>,
+    device: Option<usize>,
+    live_numbers: &[usize],
+) {
+    let mut seen: Vec<AutomationTarget> = Vec::new();
+    lanes.retain_mut(|lane| {
+        let target = lane.target;
+        if matches!(target, AutomationTarget::Unknown) {
+            return false;
+        }
+        let valid = match device {
+            Some(d) => target.device() == Some(d) && live_numbers.contains(&d),
+            None => target.device().is_none(),
+        };
+        if !valid {
+            return false;
+        }
+        if seen.contains(&target) {
+            return false;
+        }
+        seen.push(target);
+        clean_points(&mut lane.points);
+        true
+    });
+}
+
+pub fn set_point(points: &mut Vec<AutomationPoint>, tick: u32, value: f32, curve: Curve) {
+    let point = AutomationPoint {
+        tick,
+        value: value.clamp(0.0, 1.0),
+        curve,
+    };
+    if let Some(existing) = points.iter_mut().find(|p| p.tick == tick) {
+        *existing = point;
+    } else {
+        points.push(point);
+    }
+    points.sort_by_key(|p| p.tick);
+}
+
+pub fn move_point(points: &mut Vec<AutomationPoint>, index: usize, tick: u32, value: f32) {
+    if index >= points.len() {
+        return;
+    }
+    let curve = points[index].curve;
+    points.remove(index);
+    set_point(points, tick, value, curve);
+}
+
+pub fn remove_point(points: &mut Vec<AutomationPoint>, index: usize) {
+    if index < points.len() {
+        points.remove(index);
+    }
+}
+
+pub fn remove_points_between(points: &mut Vec<AutomationPoint>, from: u32, to: u32) {
+    points.retain(|point| point.tick < from || point.tick > to);
+}
+
+/// The value a lane's target currently has in the manual atomics.
+pub fn read_base(target: AutomationTarget, rack: &Rack) -> Option<f32> {
+    let device = rack.device_by_number(target.device()?)?;
+    let state = &device.state;
+    let value = match target {
+        AutomationTarget::Knob { knob, .. } => knob.read(state),
+        AutomationTarget::Volume { .. } => state.volume.get(),
+        AutomationTarget::Pan { .. } => state.pan.get(),
+        AutomationTarget::Swing { .. } => state.swing.get(),
+        AutomationTarget::Mute { .. } => {
+            if state.mute.load(std::sync::atomic::Ordering::Relaxed) {
+                1.0
+            } else {
+                0.0
+            }
+        }
+        AutomationTarget::Send { slot, .. } => {
+            let slot = slot as usize;
+            if slot >= 2 {
+                return None;
+            }
+            state.sends[slot].get()
+        }
+        AutomationTarget::GlobalSend { slot, .. } => {
+            let slot = slot as usize;
+            if slot >= 2 {
+                return None;
+            }
+            state.global_sends[slot].get()
+        }
+        AutomationTarget::SendsPre { .. } => {
+            if state.sends_pre.load(std::sync::atomic::Ordering::Relaxed) {
+                1.0
+            } else {
+                0.0
+            }
+        }
+        AutomationTarget::EqBand { band, .. } => match band {
+            EqBand::Low => state.eq_low.get(),
+            EqBand::Mid => state.eq_mid.get(),
+            EqBand::High => state.eq_high.get(),
+        },
+        AutomationTarget::EqOn { .. } => {
+            if state.eq_on.load(std::sync::atomic::Ordering::Relaxed) {
+                1.0
+            } else {
+                0.0
+            }
+        }
+        AutomationTarget::EffectKnob { slot, knob, .. } => {
+            let (slot, knob) = (slot as usize, knob as usize);
+            if slot >= 2 || knob >= 3 {
+                return None;
+            }
+            state.slots[slot].knob(knob)
+        }
+        AutomationTarget::EffectSwitch { slot, which, .. } => {
+            let (slot, which) = (slot as usize, which as usize);
+            if slot >= 2 || which >= 2 {
+                return None;
+            }
+            if state.slots[slot].switch(which) {
+                1.0
+            } else {
+                0.0
+            }
+        }
+        AutomationTarget::EffectOn { slot, .. } => {
+            let slot = slot as usize;
+            if slot >= 2 {
+                return None;
+            }
+            if state.slots[slot].is_on() { 1.0 } else { 0.0 }
+        }
+        AutomationTarget::Master
+        | AutomationTarget::RackEqBand { .. }
+        | AutomationTarget::RackEqOn
+        | AutomationTarget::RackEffectKnob { .. }
+        | AutomationTarget::RackEffectSwitch { .. }
+        | AutomationTarget::RackEffectOn { .. }
+        | AutomationTarget::Unknown => unreachable!("rack targets have no device"),
+    };
+    Some(value)
+}
+
+pub fn read_rack_base(target: AutomationTarget, rack: &Rack) -> Option<f32> {
+    let global = rack.global_arc();
+    let value = match target {
+        AutomationTarget::Master => global.master.get(),
+        AutomationTarget::RackEqBand { band } => match band {
+            EqBand::Low => global.eq_low.get(),
+            EqBand::Mid => global.eq_mid.get(),
+            EqBand::High => global.eq_high.get(),
+        },
+        AutomationTarget::RackEqOn => {
+            if global.eq_on.load(std::sync::atomic::Ordering::Relaxed) {
+                1.0
+            } else {
+                0.0
+            }
+        }
+        AutomationTarget::RackEffectKnob { slot, knob } => {
+            let (slot, knob) = (slot as usize, knob as usize);
+            if slot >= 2 || knob >= 3 {
+                return None;
+            }
+            global.slots[slot].knob(knob)
+        }
+        AutomationTarget::RackEffectSwitch { slot, which } => {
+            let (slot, which) = (slot as usize, which as usize);
+            if slot >= 2 || which >= 2 {
+                return None;
+            }
+            if global.slots[slot].switch(which) {
+                1.0
+            } else {
+                0.0
+            }
+        }
+        AutomationTarget::RackEffectOn { slot } => {
+            let slot = slot as usize;
+            if slot >= 2 {
+                return None;
+            }
+            if global.slots[slot].is_on() { 1.0 } else { 0.0 }
+        }
+        _ => return None,
+    };
+    Some(value)
+}
+
+#[derive(Copy, Clone, Debug, Default, PartialEq)]
+pub struct DeviceOverrides {
+    pub swing: Option<f32>,
+    pub knobs: [Option<f32>; Knob::ALL.len()],
+}
+
+impl DeviceOverrides {
+    pub fn knob(&self, knob: Knob) -> Option<f32> {
+        self.knobs[knob.index()]
+    }
+}
+
+#[derive(Copy, Clone, Debug, Default, PartialEq)]
+pub struct SlotOverrides {
+    pub on: Option<f32>,
+    pub knobs: [Option<f32>; 3],
+    pub switches: [Option<f32>; 2],
+}
+
+#[derive(Copy, Clone, Debug, Default, PartialEq)]
+pub struct StripOverrides {
+    pub volume: Option<f32>,
+    pub pan: Option<f32>,
+    pub mute: Option<f32>,
+    pub sends_pre: Option<f32>,
+    pub sends: [Option<f32>; 2],
+    pub global_sends: [Option<f32>; 2],
+    pub eq_on: Option<f32>,
+    pub eq: [Option<f32>; 3],
+    pub slots: [SlotOverrides; 2],
+}
+
+#[derive(Copy, Clone, Debug, Default, PartialEq)]
+pub struct RackOverrides {
+    pub master: Option<f32>,
+    pub eq_on: Option<f32>,
+    pub eq: [Option<f32>; 3],
+    pub slots: [SlotOverrides; 2],
+}
+
+fn switch_value(v: f32) -> f32 {
+    if v >= 0.5 { 1.0 } else { 0.0 }
+}
+
+fn point_field(v: Option<f32>) -> Option<f32> {
+    v
+}
+
+pub fn device_overrides(song: &CompiledSong, device: usize, tick: u32) -> DeviceOverrides {
+    let mut out = DeviceOverrides::default();
+    for lane in song
+        .tracks
+        .iter()
+        .filter(|track| track.device == device)
+        .flat_map(|t| t.automation.iter())
+    {
+        let Some(value) = point_field(lane_value(lane, tick)) else {
+            continue;
+        };
+        match lane.target {
+            AutomationTarget::Knob { knob, .. } => out.knobs[knob.index()] = Some(value),
+            AutomationTarget::Swing { device: d, .. } if d == device => out.swing = Some(value),
+            _ => {}
+        }
+    }
+    out
+}
+
+pub fn strip_overrides(song: &CompiledSong, device: usize, tick: u32) -> StripOverrides {
+    let mut out = StripOverrides::default();
+    for lane in song
+        .tracks
+        .iter()
+        .filter(|track| track.device == device)
+        .flat_map(|t| t.automation.iter())
+    {
+        let Some(value) = lane_value(lane, tick) else {
+            continue;
+        };
+        match lane.target {
+            AutomationTarget::Volume { device: d } if d == device => out.volume = Some(value),
+            AutomationTarget::Pan { device: d } if d == device => out.pan = Some(value),
+            AutomationTarget::Mute { device: d } if d == device => {
+                out.mute = Some(switch_value(value))
+            }
+            AutomationTarget::SendsPre { device: d } if d == device => {
+                out.sends_pre = Some(switch_value(value))
+            }
+            AutomationTarget::Send { device: d, slot } if d == device && (slot as usize) < 2 => {
+                out.sends[slot as usize] = Some(value);
+            }
+            AutomationTarget::GlobalSend { device: d, slot }
+                if d == device && (slot as usize) < 2 =>
+            {
+                out.global_sends[slot as usize] = Some(value);
+            }
+            AutomationTarget::EqBand { device: d, band } if d == device => {
+                out.eq[band.index()] = Some(value);
+            }
+            AutomationTarget::EqOn { device: d } if d == device => {
+                out.eq_on = Some(switch_value(value));
+            }
+            AutomationTarget::EffectKnob {
+                device: d,
+                slot,
+                knob,
+            } if d == device && (slot as usize) < 2 && (knob as usize) < 3 => {
+                out.slots[slot as usize].knobs[knob as usize] = Some(value);
+            }
+            AutomationTarget::EffectSwitch {
+                device: d,
+                slot,
+                which,
+            } if d == device && (slot as usize) < 2 && (which as usize) < 2 => {
+                out.slots[slot as usize].switches[which as usize] = Some(switch_value(value));
+            }
+            AutomationTarget::EffectOn { device: d, slot }
+                if d == device && (slot as usize) < 2 =>
+            {
+                out.slots[slot as usize].on = Some(switch_value(value));
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+pub fn rack_overrides(song: &CompiledSong, tick: u32) -> RackOverrides {
+    let mut out = RackOverrides::default();
+    for lane in &song.rack_automation {
+        let Some(value) = lane_value(lane, tick) else {
+            continue;
+        };
+        match lane.target {
+            AutomationTarget::Master => out.master = Some(value),
+            AutomationTarget::RackEqBand { band } => out.eq[band.index()] = Some(value),
+            AutomationTarget::RackEqOn => out.eq_on = Some(switch_value(value)),
+            AutomationTarget::RackEffectKnob { slot, knob }
+                if (slot as usize) < 2 && (knob as usize) < 3 =>
+            {
+                out.slots[slot as usize].knobs[knob as usize] = Some(value);
+            }
+            AutomationTarget::RackEffectSwitch { slot, which }
+                if (slot as usize) < 2 && (which as usize) < 2 =>
+            {
+                out.slots[slot as usize].switches[which as usize] = Some(switch_value(value));
+            }
+            AutomationTarget::RackEffectOn { slot } if (slot as usize) < 2 => {
+                out.slots[slot as usize].on = Some(switch_value(value));
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+/// Reference song tick for mixer playback automation: `None` when stopped or in pattern source.
+pub fn playback_tick(source: PlaybackSource, playing: bool, tick: u64) -> Option<u32> {
+    if source == PlaybackSource::Song && playing {
+        Some(tick.min(u64::from(u32::MAX)) as u32)
+    } else {
+        None
+    }
+}
+
+#[derive(Copy, Clone, Debug)]
+struct TouchState {
+    start: u32,
+    last_tick: u32,
+    last_value: f32,
+    release_value: f32,
+}
+
+/// Automation recorder for a live song pass. One instance lives inside `record::Controller`.
+#[derive(Default)]
+pub struct Recorder {
+    last: BTreeMap<AutomationTarget, f32>,
+    touch: BTreeMap<AutomationTarget, TouchState>,
+    latch: BTreeMap<AutomationTarget, f32>,
+}
+
+impl Recorder {
+    pub fn begin(&mut self, rack: &Rack) {
+        self.last.clear();
+        self.touch.clear();
+        self.latch.clear();
+        for device in rack.devices() {
+            for target in AutomationTarget::catalogue(Some(device.number)) {
+                if let Some(value) = read_base(target, rack) {
+                    self.last.insert(target, value);
+                }
+            }
+        }
+        let _ = rack;
+        for target in AutomationTarget::catalogue(None) {
+            if let Some(value) = read_rack_base(target, rack) {
+                self.last.insert(target, value);
+            }
+        }
+    }
+
+    /// Sample the manual controls and write automation points into `arrangement`. Returns true when
+    /// any lane changed.
+    pub fn sample(
+        &mut self,
+        rack: &Rack,
+        arrangement: &mut Arrangement,
+        controls: &record::Controls,
+        tick: u32,
+        device_numbers: &[usize],
+    ) -> bool {
+        if !controls.targets.song {
+            return false;
+        }
+        let mut changed = false;
+        let snap_tick = |tick: u32| {
+            if controls.snap {
+                tick - tick % SONG_SNAP_TICKS
+            } else {
+                tick
+            }
+        };
+        let mut candidates: Vec<(Option<usize>, AutomationTarget)> = Vec::new();
+        for number in device_numbers {
+            if controls.arms_for(*number).auto {
+                for target in AutomationTarget::catalogue(Some(*number)) {
+                    candidates.push((Some(*number), target));
+                }
+            }
+        }
+        if controls.rack_auto {
+            for target in AutomationTarget::catalogue(None) {
+                candidates.push((None, target));
+            }
+        }
+        for (device, target) in candidates {
+            let Some(value) = (match device {
+                Some(_) => read_base(target, rack),
+                None => read_rack_base(target, rack),
+            }) else {
+                continue;
+            };
+            let value = value.clamp(0.0, 1.0);
+            let previous = self.last.get(&target).copied().unwrap_or(value);
+            if (value - previous).abs() <= 1e-5 {
+                continue;
+            }
+            self.last.insert(target, value);
+            let at = snap_tick(tick);
+            let is_switch = target.value_kind() == ValueKind::Switch;
+            let curve = if is_switch {
+                Curve::Hold
+            } else {
+                Curve::Linear
+            };
+            let write_value = if is_switch {
+                switch_value(value)
+            } else {
+                value
+            };
+            let lanes = match device {
+                Some(number) => {
+                    if !device_numbers.contains(&number) {
+                        continue;
+                    }
+                    &mut arrangement.track_mut_or_insert(number).automation
+                }
+                None => &mut arrangement.rack_automation,
+            };
+            let lane = match lanes.iter_mut().find(|lane| lane.target == target) {
+                Some(lane) => lane,
+                None => {
+                    lanes.push(AutomationLane::new(target));
+                    lanes.last_mut().expect("just pushed")
+                }
+            };
+            if controls.auto_mode == AutoMode::Latch {
+                let release = self.latch.get(&target).copied().unwrap_or(previous);
+                let _ = release;
+                set_point(&mut lane.points, at, write_value, curve);
+                self.latch.insert(target, write_value);
+                changed = true;
+            } else {
+                let state = self.touch.get(&target).copied();
+                if is_switch {
+                    set_point(&mut lane.points, at, write_value, Curve::Hold);
+                    self.touch.remove(&target);
+                    changed = true;
+                } else if let Some(mut touch) = state {
+                    let release_value = touch.release_value;
+                    let _ = release_value;
+                    remove_points_between(&mut lane.points, touch.start, at);
+                    set_point(&mut lane.points, at, write_value, Curve::Linear);
+                    touch.last_tick = at;
+                    touch.last_value = write_value;
+                    self.touch.insert(target, touch);
+                    changed = true;
+                } else {
+                    let release_value = lane
+                        .points
+                        .iter()
+                        .rev()
+                        .find(|p| p.tick < at)
+                        .map(|p| p.value)
+                        .unwrap_or(previous);
+                    remove_points_between(&mut lane.points, at, at);
+                    set_point(&mut lane.points, at, write_value, Curve::Linear);
+                    self.touch.insert(
+                        target,
+                        TouchState {
+                            start: at,
+                            last_tick: at,
+                            last_value: write_value,
+                            release_value,
+                        },
+                    );
+                    changed = true;
+                }
+            }
+        }
+        // Touch release after the hold window or at a bar boundary.
+        let released: Vec<AutomationTarget> = self
+            .touch
+            .iter()
+            .filter(|(_, touch)| tick.saturating_sub(touch.last_tick) >= TOUCH_HOLD_TICKS)
+            .map(|(target, _)| *target)
+            .collect();
+        for target in released {
+            let Some(touch) = self.touch.remove(&target) else {
+                continue;
+            };
+            let device = target.device();
+            let lanes = match device {
+                Some(number) => &mut arrangement.track_mut_or_insert(number).automation,
+                None => &mut arrangement.rack_automation,
+            };
+            if let Some(lane) = lanes.iter_mut().find(|lane| lane.target == target) {
+                let release_tick = snap_tick(tick);
+                set_point(
+                    &mut lane.points,
+                    release_tick,
+                    touch.release_value,
+                    Curve::Linear,
+                );
+                changed = true;
+            }
+        }
+        changed
+    }
+}
+
+/// Drop lanes on an arrangement that no longer match its devices (used by Replace resets).
+pub fn sanitize_arrangement(arrangement: &mut Arrangement, live_numbers: &[usize]) {
+    for track in &mut arrangement.tracks {
+        let device = track.device;
+        sanitize_lanes(&mut track.automation, Some(device), live_numbers);
+    }
+    sanitize_lanes(&mut arrangement.rack_automation, None, live_numbers);
+}

@@ -1,5 +1,6 @@
 pub mod arrangement;
 pub mod audio;
+pub mod automation;
 pub mod clipboard;
 pub mod decoder;
 pub mod demo;

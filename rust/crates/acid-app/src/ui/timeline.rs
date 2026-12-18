@@ -85,6 +85,11 @@ pub struct View {
     pub selected_placement: Option<(usize, usize)>,
     pub loop_drag: Option<LoopEdge>,
     pub clip_drag: Option<ClipDrag>,
+    pub selected_rack: bool,
+    pub selected_lane: usize,
+    pub selected_point: Option<usize>,
+    pub picker_open: bool,
+    pub auto_drag: Option<(usize, usize)>,
 }
 
 /// The bar editor strip's small mirror for the face: which bar is open while the machine's
@@ -148,6 +153,43 @@ pub enum Request {
         device: usize,
         bar: u32,
     },
+    AddLane {
+        device: Option<usize>,
+        target: crate::automation::AutomationTarget,
+    },
+    DeleteLane {
+        device: Option<usize>,
+        index: usize,
+    },
+    ToggleLane {
+        device: Option<usize>,
+        index: usize,
+    },
+    AddPoint {
+        device: Option<usize>,
+        lane: usize,
+        tick: u32,
+        value: f32,
+    },
+    MovePoint {
+        device: Option<usize>,
+        lane: usize,
+        point: usize,
+        tick: u32,
+        value: f32,
+    },
+    DeletePoint {
+        device: Option<usize>,
+        lane: usize,
+        point: usize,
+    },
+    CycleCurve {
+        device: Option<usize>,
+        lane: usize,
+        point: usize,
+    },
+    SetAutoMode(crate::automation::AutoMode),
+    SetSnap(bool),
 }
 
 /// Copy the rack's arrangement, source, playhead and lane list into the panel view without
@@ -294,7 +336,16 @@ pub fn apply(rack: &mut Rack, panel: &mut PanelState, request: Request) -> bool 
         | Request::Split { .. }
         | Request::Duplicate { .. }
         | Request::MakeUnique { .. }
-        | Request::CapturePattern { .. } => false,
+        | Request::CapturePattern { .. }
+        | Request::AddLane { .. }
+        | Request::DeleteLane { .. }
+        | Request::ToggleLane { .. }
+        | Request::AddPoint { .. }
+        | Request::MovePoint { .. }
+        | Request::DeletePoint { .. }
+        | Request::CycleCurve { .. }
+        | Request::SetAutoMode(_)
+        | Request::SetSnap(_) => false,
     }
 }
 
@@ -501,6 +552,160 @@ pub fn song_cell(area: Rect, s: f32) -> Rect {
         78.0 + KEY_GAP + 68.0 + KEY_GAP + 52.0 + KEY_GAP,
         52.0,
     )
+}
+
+pub fn snap_cell(area: Rect, s: f32) -> Rect {
+    right_header_key(header_rect(area, s), s, 266.0, 52.0)
+}
+
+pub fn touch_cell(area: Rect, s: f32) -> Rect {
+    right_header_key(header_rect(area, s), s, 322.0, 64.0)
+}
+
+pub fn lane_cell(area: Rect, s: f32) -> Rect {
+    right_header_key(header_rect(area, s), s, 390.0, 50.0)
+}
+
+pub fn rack_row_rect(area: Rect, s: f32) -> Rect {
+    let lanes = lanes_rect(area, s);
+    let height = (22.0 * s).min(lanes.height() * 0.25).max(1.0);
+    Rect::from_min_max(
+        Pos2::new(lanes.left(), lanes.bottom() - height),
+        Pos2::new(lanes.right(), lanes.bottom()),
+    )
+}
+
+pub fn rack_auto_cell(area: Rect, s: f32) -> Rect {
+    let row = rack_row_rect(area, s);
+    let w = 36.0 * s;
+    let h = (row.height() - 4.0 * s).max(1.0);
+    let right = row.left() + label_width(s) - 2.0 * s;
+    Rect::from_min_size(Pos2::new(right - w, row.center().y - h * 0.5), vec2(w, h))
+}
+
+pub fn auto_panel_rect(area: Rect, s: f32) -> Rect {
+    let lanes = lanes_rect(area, s);
+    let rack = rack_row_rect(area, s);
+    Rect::from_min_max(lanes.min, Pos2::new(lanes.right(), rack.top()))
+}
+
+pub fn auto_list_rect(area: Rect, s: f32) -> Rect {
+    let panel = auto_panel_rect(area, s);
+    let width = (220.0 * s).min(panel.width() * 0.4);
+    Rect::from_min_max(panel.min, Pos2::new(panel.left() + width, panel.bottom()))
+}
+
+pub fn auto_lane_row_rect(area: Rect, s: f32, index: usize) -> Rect {
+    let list = auto_list_rect(area, s);
+    let top = list.top() + (26.0 + index as f32 * 22.0) * s;
+    let height = (20.0 * s).min(list.bottom() - top);
+    Rect::from_min_max(
+        Pos2::new(list.left() + 4.0 * s, top),
+        Pos2::new(list.right() - 4.0 * s, (top + height).max(top)),
+    )
+}
+
+pub fn auto_lane_on_cell(area: Rect, s: f32, index: usize) -> Rect {
+    let row = auto_lane_row_rect(area, s, index);
+    let w = 30.0 * s;
+    Rect::from_min_size(
+        row.min + vec2(2.0 * s, 2.0 * s),
+        vec2(w, (row.height() - 4.0 * s).max(1.0)),
+    )
+}
+
+pub fn auto_lane_delete_cell(area: Rect, s: f32, index: usize) -> Rect {
+    let row = auto_lane_row_rect(area, s, index);
+    let w = 20.0 * s;
+    Rect::from_min_size(
+        Pos2::new(row.left() + 34.0 * s, row.top() + 2.0 * s),
+        vec2(w, (row.height() - 4.0 * s).max(1.0)),
+    )
+}
+
+pub fn auto_strip_rect(area: Rect, s: f32) -> Rect {
+    let panel = auto_panel_rect(area, s);
+    let list = auto_list_rect(area, s);
+    Rect::from_min_max(
+        Pos2::new(list.right() + 4.0 * s, panel.top() + 26.0 * s),
+        Pos2::new(panel.right() - 4.0 * s, panel.bottom() - 4.0 * s),
+    )
+}
+
+pub fn auto_curve_cell(area: Rect, s: f32) -> Rect {
+    let panel = auto_panel_rect(area, s);
+    let w = 56.0 * s;
+    let h = (20.0 * s).min(panel.height());
+    Rect::from_min_size(
+        Pos2::new(panel.right() - 4.0 * s - w, panel.top() + 3.0 * s),
+        vec2(w, h),
+    )
+}
+
+pub fn auto_delete_point_cell(area: Rect, s: f32) -> Rect {
+    let curve = auto_curve_cell(area, s);
+    let w = 44.0 * s;
+    Rect::from_min_size(
+        Pos2::new(curve.left() - 4.0 * s - w, curve.top()),
+        vec2(w, curve.height()),
+    )
+}
+
+pub fn auto_picker_key(area: Rect, s: f32, index: usize, total: usize) -> Rect {
+    let panel = auto_panel_rect(area, s);
+    let cols = 4usize;
+    let rows = ((total + cols - 1) / cols).max(1);
+    let gap = 4.0 * s;
+    let pad = 6.0 * s;
+    let top = panel.top() + 26.0 * s + pad;
+    let width = (panel.width() - 2.0 * pad - gap * (cols as f32 - 1.0)) / cols as f32;
+    let height = ((panel.bottom() - pad - top - gap * (rows as f32 - 1.0)) / rows as f32).max(1.0);
+    let col = index % cols;
+    let row = index / cols;
+    Rect::from_min_size(
+        Pos2::new(
+            panel.left() + pad + col as f32 * (width + gap),
+            top + row as f32 * (height + gap),
+        ),
+        vec2(width, height.min(22.0 * s)),
+    )
+}
+
+pub fn auto_max_tick(
+    arrangement: &Arrangement,
+    points: &[crate::automation::AutomationPoint],
+) -> u32 {
+    let bars = arrangement.end_bar().max(1);
+    let mut max = bars.saturating_mul(TICKS_PER_BAR);
+    if let Some(last) = points.last() {
+        let last_bar = last.tick / TICKS_PER_BAR + 1;
+        max = max.max(last_bar.saturating_mul(TICKS_PER_BAR));
+    }
+    max.max(TICKS_PER_BAR)
+}
+
+pub fn auto_strip_pos(area: Rect, s: f32, tick: u32, max_tick: u32, value: f32) -> Pos2 {
+    let strip = auto_strip_rect(area, s);
+    let tx = if max_tick == 0 {
+        0.0
+    } else {
+        (tick as f32 / max_tick as f32).clamp(0.0, 1.0)
+    };
+    Pos2::new(
+        strip.left() + tx * strip.width(),
+        strip.bottom() - value.clamp(0.0, 1.0) * strip.height(),
+    )
+}
+
+pub fn auto_tick_from_x(area: Rect, s: f32, x: f32, max_tick: u32) -> u32 {
+    let strip = auto_strip_rect(area, s);
+    let t = ((x - strip.left()) / strip.width().max(1.0)).clamp(0.0, 1.0);
+    (t * max_tick as f32).round() as u32
+}
+
+pub fn auto_value_from_y(area: Rect, s: f32, y: f32) -> f32 {
+    let strip = auto_strip_rect(area, s);
+    ((strip.bottom() - y) / strip.height().max(1.0)).clamp(0.0, 1.0)
 }
 
 fn lane_arm_width() -> f32 {
@@ -744,6 +949,56 @@ pub fn draw(
                 state.timeline_request = Some(Request::OpenBar { device, bar });
             }
         }
+    }
+    let snap_rect = snap_cell(area, s);
+    if super::controls::switch_key(
+        ui,
+        state,
+        super::controls::Key {
+            id: "timeline-snap",
+            rect: snap_rect,
+            label: "SNAP",
+            lit: state.record.snap,
+            control: tips::Control::TimelineSnap,
+            target: None,
+        },
+        p,
+    ) {
+        state.record.snap = !state.record.snap;
+        state.timeline_request = Some(Request::SetSnap(state.record.snap));
+    }
+    let touch_rect = touch_cell(area, s);
+    if super::controls::switch_key(
+        ui,
+        state,
+        super::controls::Key {
+            id: "timeline-auto-mode",
+            rect: touch_rect,
+            label: state.record.auto_mode.label(),
+            lit: state.record.auto_mode == crate::automation::AutoMode::Latch,
+            control: tips::Control::TimelineAutoMode,
+            target: None,
+        },
+        p,
+    ) {
+        state.record.auto_mode = state.record.auto_mode.toggle();
+        state.timeline_request = Some(Request::SetAutoMode(state.record.auto_mode));
+    }
+    let lanes_btn = lane_cell(area, s);
+    if super::controls::switch_key(
+        ui,
+        state,
+        super::controls::Key {
+            id: "timeline-lane-picker",
+            rect: lanes_btn,
+            label: "LANE",
+            lit: state.timeline_view.picker_open,
+            control: tips::Control::TimelineAutomation,
+            target: None,
+        },
+        p,
+    ) {
+        state.timeline_view.picker_open = !state.timeline_view.picker_open;
     }
     let painter = ui.painter().with_clip_rect(area);
     let readout = bar_readout(area, s);
@@ -1087,6 +1342,392 @@ pub fn draw(
         );
     }
 
+    // RACK automation row and the selected track/rack lane editor.
+    let rack_row = rack_row_rect(area, s);
+    painter.rect_filled(rack_row, 0.0, p.well);
+    painter.line_segment(
+        [
+            Pos2::new(rack_row.left(), rack_row.top()),
+            Pos2::new(rack_row.right(), rack_row.top()),
+        ],
+        Stroke::new(1.0 * s, p.silkscreen_dim.gamma_multiply(0.5)),
+    );
+    let rack_row_resp = ui.interact(
+        rack_row,
+        ui.scope_id().with("timeline-rack-row"),
+        Sense::click(),
+    );
+    if rack_row_resp.clicked() {
+        let v = panel_view_mut(state);
+        v.selected_rack = true;
+        v.selected_lane = 0;
+        v.selected_point = None;
+    }
+    painter.text(
+        Pos2::new(rack_row.left() + 6.0 * s, rack_row.center().y),
+        Align2::LEFT_CENTER,
+        "RACK",
+        theme::legend(8.5 * s),
+        p.silkscreen,
+    );
+    let rack_auto = rack_auto_cell(area, s);
+    if super::controls::switch_key(
+        ui,
+        state,
+        super::controls::Key {
+            id: "timeline-rack-auto",
+            rect: rack_auto,
+            label: "AUTO",
+            lit: state.record.rack_auto,
+            control: tips::Control::TimelineRackAuto,
+            target: None,
+        },
+        p,
+    ) {
+        state.record.rack_auto = !state.record.rack_auto;
+        state.timeline_view.selected_rack = true;
+        state.timeline_view.selected_lane = 0;
+        state.timeline_view.selected_point = None;
+    }
+    let owner = if panel_view(state).selected_rack {
+        None
+    } else {
+        panel_view(state)
+            .selected_device
+            .or_else(|| view.lanes.first().map(|lane| lane.device))
+    };
+    let lanes_vec: Vec<crate::automation::AutomationLane> = match owner {
+        Some(device) => arrangement
+            .track(device)
+            .map(|track| track.automation.clone())
+            .unwrap_or_default(),
+        None => arrangement.rack_automation.clone(),
+    };
+    if panel_view(state).picker_open {
+        let panel = auto_panel_rect(area, s);
+        painter.rect_filled(panel, 2.0 * s, p.panel);
+        painter.rect_stroke(
+            panel,
+            2.0 * s,
+            Stroke::new(1.0 * s, p.led_accent),
+            StrokeKind::Inside,
+        );
+        painter.text(
+            Pos2::new(panel.left() + 6.0 * s, panel.top() + 12.0 * s),
+            Align2::LEFT_CENTER,
+            "ADD AUTOMATION LANE",
+            theme::legend(8.5 * s),
+            p.silkscreen,
+        );
+        let all = crate::automation::AutomationTarget::catalogue(owner);
+        let targets: Vec<crate::automation::AutomationTarget> = all
+            .into_iter()
+            .filter(|target| !lanes_vec.iter().any(|lane| lane.target == *target))
+            .collect();
+        let mut picked = None;
+        for (index, target) in targets.iter().enumerate() {
+            let rect = auto_picker_key(area, s, index, targets.len());
+            let label = target.param_label();
+            let id = format!("timeline-auto-pick-{}", index);
+            if super::controls::switch_key(
+                ui,
+                state,
+                super::controls::Key {
+                    id: &id,
+                    rect,
+                    label: &label,
+                    lit: false,
+                    control: tips::Control::TimelineAutomation,
+                    target: None,
+                },
+                p,
+            ) {
+                picked = Some(*target);
+            }
+        }
+        if let Some(target) = picked {
+            state.timeline_view.picker_open = false;
+            state.timeline_request = Some(Request::AddLane {
+                device: owner,
+                target,
+            });
+        }
+    } else if !lanes_vec.is_empty() {
+        let panel = auto_panel_rect(area, s);
+        painter.rect_filled(panel, 2.0 * s, p.panel);
+        painter.rect_stroke(
+            panel,
+            2.0 * s,
+            Stroke::new(1.0 * s, p.silkscreen_dim),
+            StrokeKind::Inside,
+        );
+        painter.text(
+            Pos2::new(panel.left() + 6.0 * s, panel.top() + 12.0 * s),
+            Align2::LEFT_CENTER,
+            "AUTOMATION",
+            theme::legend(8.5 * s),
+            p.silkscreen,
+        );
+        let selected_lane_idx = panel_view(state)
+            .selected_lane
+            .min(lanes_vec.len().saturating_sub(1));
+        let curve_rect = auto_curve_cell(area, s);
+        let del_point_rect = auto_delete_point_cell(area, s);
+        let curve_label = panel_view(state)
+            .selected_point
+            .and_then(|point| lanes_vec[selected_lane_idx].points.get(point))
+            .map(|point| point.curve.label())
+            .unwrap_or("CURVE");
+        if super::controls::switch_key(
+            ui,
+            state,
+            super::controls::Key {
+                id: "timeline-auto-curve",
+                rect: curve_rect,
+                label: curve_label,
+                lit: false,
+                control: tips::Control::TimelineCurve,
+                target: None,
+            },
+            p,
+        ) && let Some(point) = panel_view(state).selected_point
+        {
+            state.timeline_request = Some(Request::CycleCurve {
+                device: owner,
+                lane: selected_lane_idx,
+                point,
+            });
+        }
+        if super::controls::switch_key(
+            ui,
+            state,
+            super::controls::Key {
+                id: "timeline-auto-delete-point",
+                rect: del_point_rect,
+                label: "DEL PT",
+                lit: false,
+                control: tips::Control::TimelineDeletePoint,
+                target: None,
+            },
+            p,
+        ) && let Some(point) = panel_view(state).selected_point
+        {
+            state.timeline_request = Some(Request::DeletePoint {
+                device: owner,
+                lane: selected_lane_idx,
+                point,
+            });
+        }
+        let mut action = None;
+        for (index, lane) in lanes_vec.iter().enumerate().take(8) {
+            let row = auto_lane_row_rect(area, s, index);
+            let selected = index == selected_lane_idx;
+            painter.rect_filled(
+                row,
+                1.0 * s,
+                if selected { p.key_face } else { p.panel_raised },
+            );
+            let row_resp = ui.interact(
+                row,
+                ui.scope_id().with(("timeline-auto-row", index)),
+                Sense::click(),
+            );
+            if row_resp.clicked() {
+                let v = panel_view_mut(state);
+                v.selected_lane = index;
+                v.selected_point = None;
+            }
+            let on_rect = auto_lane_on_cell(area, s, index);
+            let on_id = format!("timeline-auto-on-{}", index);
+            if super::controls::switch_key(
+                ui,
+                state,
+                super::controls::Key {
+                    id: &on_id,
+                    rect: on_rect,
+                    label: if lane.enabled { "ON" } else { "OFF" },
+                    lit: lane.enabled,
+                    control: tips::Control::TimelineAutomation,
+                    target: None,
+                },
+                p,
+            ) {
+                action = Some(Request::ToggleLane {
+                    device: owner,
+                    index,
+                });
+            }
+            let del_rect = auto_lane_delete_cell(area, s, index);
+            let del_id = format!("timeline-auto-del-{}", index);
+            if super::controls::switch_key(
+                ui,
+                state,
+                super::controls::Key {
+                    id: &del_id,
+                    rect: del_rect,
+                    label: "X",
+                    lit: false,
+                    control: tips::Control::TimelineAutomation,
+                    target: None,
+                },
+                p,
+            ) {
+                action = Some(Request::DeleteLane {
+                    device: owner,
+                    index,
+                });
+            }
+            let label_rect = Rect::from_min_max(
+                Pos2::new(del_rect.right() + 4.0 * s, row.top()),
+                Pos2::new(row.right() - 4.0 * s, row.bottom()),
+            );
+            let prefix = match owner {
+                Some(number) => view
+                    .lanes
+                    .iter()
+                    .find(|lane| lane.device == number)
+                    .map(|lane| lane.name.as_str())
+                    .unwrap_or("TRACK"),
+                None => "RACK",
+            };
+            let label = format!("{} {}", prefix, lane.target.param_label());
+            let line = text::fit(
+                &painter,
+                &label,
+                theme::legend(8.0 * s),
+                label_rect.width().max(1.0),
+            );
+            painter.text(
+                Pos2::new(label_rect.left(), row.center().y),
+                Align2::LEFT_CENTER,
+                line,
+                theme::legend(8.0 * s),
+                if selected {
+                    p.silkscreen
+                } else {
+                    p.silkscreen_dim
+                },
+            );
+        }
+        if let Some(request) = action {
+            state.timeline_request = Some(request);
+        }
+        let lane = &lanes_vec[selected_lane_idx];
+        let strip = auto_strip_rect(area, s);
+        painter.rect_filled(strip, 2.0 * s, p.well);
+        painter.rect_stroke(
+            strip,
+            2.0 * s,
+            Stroke::new(1.0 * s, p.silkscreen_dim),
+            StrokeKind::Inside,
+        );
+        let max_tick = auto_max_tick(&arrangement, &lane.points);
+        if !lane.points.is_empty() {
+            let mut previous = auto_strip_pos(
+                area,
+                s,
+                0,
+                max_tick,
+                crate::automation::evaluate(&lane.points, 0),
+            );
+            for tick in (0..=max_tick).step_by(6) {
+                let value = crate::automation::evaluate(&lane.points, tick);
+                let p2 = auto_strip_pos(area, s, tick, max_tick, value);
+                painter.line_segment([previous, p2], Stroke::new(1.5 * s, p.led_accent));
+                previous = p2;
+            }
+            if previous
+                != auto_strip_pos(
+                    area,
+                    s,
+                    max_tick,
+                    max_tick,
+                    crate::automation::evaluate(&lane.points, max_tick),
+                )
+            {
+                let p2 = auto_strip_pos(
+                    area,
+                    s,
+                    max_tick,
+                    max_tick,
+                    crate::automation::evaluate(&lane.points, max_tick),
+                );
+                painter.line_segment([previous, p2], Stroke::new(1.5 * s, p.led_accent));
+            }
+        }
+        let strip_resp = ui.interact(
+            strip,
+            ui.scope_id().with("timeline-auto-strip"),
+            Sense::click_and_drag(),
+        );
+        let snap_on = state.record.snap;
+        let snapped = |tick: u32| -> u32 {
+            if snap_on {
+                let step = crate::automation::SONG_SNAP_TICKS;
+                (((tick + step / 2) / step) * step).min(max_tick)
+            } else {
+                tick.min(max_tick)
+            }
+        };
+        let mut point_hit = false;
+        let mut move_request = None;
+        let mut select_point = None;
+        for (index, point) in lane.points.iter().enumerate() {
+            let centre = auto_strip_pos(area, s, point.tick, max_tick, point.value);
+            let rect = Rect::from_center_size(centre, vec2(9.0 * s, 9.0 * s));
+            let resp = ui.interact(
+                rect,
+                ui.scope_id().with(("timeline-auto-point", index)),
+                Sense::click_and_drag(),
+            );
+            if resp.clicked() || resp.drag_started() {
+                point_hit = true;
+                select_point = Some(index);
+            }
+            if resp.drag_stopped()
+                && let Some(pos) = resp.interact_pointer_pos()
+            {
+                point_hit = true;
+                let tick = snapped(auto_tick_from_x(area, s, pos.x, max_tick));
+                let value = auto_value_from_y(area, s, pos.y);
+                move_request = Some(Request::MovePoint {
+                    device: owner,
+                    lane: selected_lane_idx,
+                    point: index,
+                    tick,
+                    value,
+                });
+            }
+            let selected = panel_view(state).selected_point == Some(index);
+            painter.rect_filled(
+                rect,
+                1.0 * s,
+                if selected { p.lit_ink } else { p.led_accent },
+            );
+        }
+        if let Some(point) = select_point {
+            panel_view_mut(state).selected_point = Some(point);
+        }
+        if let Some(request) = move_request {
+            state.timeline_request = Some(request);
+        }
+        if strip_resp.clicked()
+            && !point_hit
+            && let Some(pos) = strip_resp.interact_pointer_pos()
+        {
+            let tick = snapped(auto_tick_from_x(area, s, pos.x, max_tick));
+            let mut value = auto_value_from_y(area, s, pos.y);
+            if lane.target.value_kind() == crate::automation::ValueKind::Switch {
+                value = if value >= 0.5 { 1.0 } else { 0.0 };
+            }
+            state.timeline_request = Some(Request::AddPoint {
+                device: owner,
+                lane: selected_lane_idx,
+                tick,
+                value,
+            });
+        }
+    }
     // Selected-lane band and its DELETE key.
     painter.rect_filled(band, 2.0 * s, p.well);
     painter.rect_stroke(

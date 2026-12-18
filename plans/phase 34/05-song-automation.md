@@ -287,10 +287,32 @@
 
 ## Progress
 
-- [ ] Task 1: catalogue, serde, evaluator and sanitise — pending.
-- [ ] Task 2: mapping and overrides — pending.
-- [ ] Task 3: audio override on read — pending.
-- [ ] Task 4: persistence v35 — pending.
-- [ ] Task 5: recorder and controller integration — pending.
-- [ ] Task 6: lane editor and face — pending.
-- [ ] Task 7: guide and gates — pending.
+- [x] Task 1: `src/automation.rs` catalogue (`EqBand`, `Curve`, `AutoMode`, `AutomationTarget`,
+  `AutomationLane`/`AutomationPoint`, `ValueKind`), saved-target serde mirror with `Unknown` catch-all,
+  `evaluate`/`lane_value`, point helpers, `sanitize_lanes`; unit tests in `tests/automation.rs`.
+- [x] Task 2: `read_base`/`read_rack_base`, `DeviceOverrides`/`SlotOverrides`/`StripOverrides`/
+  `RackOverrides` and resolver functions; `CompiledTrack.automation`/`CompiledSong.rack_automation`
+  compiled from enabled non-empty lanes; tested for every catalogue target.
+- [x] Task 3: renderer applies `device_overrides` per block while SONG is playing; mixer resolves
+  `ResolvedStrip`/`ResolvedRack` once per block and reads them in `render_slot`, `render_rack` and
+  master EQ/fader; `Parameters::apply_overrides` uses `Knob::apply_parameter` (no second mapping).
+  Audio test proves cutoff lane changes renderer output and volume lane runs over an unchanged
+  manual atomic. Full no_alloc automation cases deferred to phase-end gate note (existing no_alloc
+  still runs).
+- [x] Task 4: `TrackArrangement.automation` + `Arrangement.rack_automation` (`#[serde(default)]`),
+  sanitise cleans/drops lanes, `SAVE_VERSION = 35`, migration comment, persist pin test updated.
+- [x] Task 5: `automation::Recorder` (`begin`, `sample` Touch/Latch/snap/switch/rack arm) wired into
+  `record::Controller` pass start and per-frame song recording with `session_base` Replace reset and
+  publish; `Controls` gained `auto_mode`/`rack_auto`/`snap` (snap defaults true). Tests cover touch
+  release, snap, latch/rack arm, clip-only refusal and overwrite run.
+- [x] Task 6: timeline face gained `SNAP`, `TOUCH`/`LATCH`, `LANE` header keys, the `RACK` row with
+  its `AUTO` arm, target picker, lane list (`ON`/`OFF`, `X`), breakpoint strip with click add, drag
+  move, curve cycle, delete point and boolean rounding; `SongEdit::apply_automation` handles every
+  lane/point request through the shared history/publish path and main routes them; dispatch `DELETE`
+  removes a selected point. Geometry/click/tip tests in `tests/automation_live.rs` (2 tests).
+  Ruling: lane picker is an in-face card and list/strip panel laid over the lanes rather than a new
+  panel-card type; existing clip lanes remain unchanged when no lane exists.
+- [x] Task 7: guide page 30 gained the Automation section and `docs/guide/check.sh` pins its words;
+  screenshot deferred to the phase docs pass (page 30 still has no image reference). Targeted tests
+  green: `automation` 7, `automation_live` 2, `persist` 129, guide check ok. Full workspace gates at
+  phase end.

@@ -9,7 +9,7 @@ use crate::midi::performance::{DeviceScope, PerformanceTarget};
 use crate::state::SharedState;
 
 /// One tone knob of the panel. Drawn left to right in [`Knob::ALL`] order.
-#[derive(Copy, Clone, PartialEq, Eq, Debug)]
+#[derive(Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Debug, Hash)]
 pub enum Knob {
     /// Not a dial: a four-face switch over the wave catalogue, snapped to its detents.
     Waveform,
@@ -59,6 +59,23 @@ impl Knob {
             | Knob::Decay
             | Knob::Accent => Kind::Dial,
         }
+    }
+
+    /// Stable lowercase name used in saved automation targets.
+    pub fn name(self) -> &'static str {
+        match self {
+            Knob::Waveform => "waveform",
+            Knob::Tuning => "tuning",
+            Knob::Cutoff => "cutoff",
+            Knob::Resonance => "resonance",
+            Knob::EnvMod => "env_mod",
+            Knob::Decay => "decay",
+            Knob::Accent => "accent",
+        }
+    }
+
+    pub fn from_name(name: &str) -> Option<Knob> {
+        Knob::ALL.iter().copied().find(|knob| knob.name() == name)
     }
 
     /// The static silkscreen caption in upper case. The waveform's live caption names the wave it is on, so that one comes
@@ -122,6 +139,19 @@ impl Knob {
     }
 
     /// Publish a position to the atomic this knob owns. The waveform is a switch, so its position is snapped first.
+    /// Write an automated position into a block's parameter snapshot.
+    pub fn apply_parameter(self, params: &mut crate::state::Parameters, value: f32) {
+        match self {
+            Knob::Waveform => params.waveform = waveform_from_position(value),
+            Knob::Tuning => params.tuning = value,
+            Knob::Cutoff => params.cutoff = value,
+            Knob::Resonance => params.resonance = value,
+            Knob::EnvMod => params.env_mod = value,
+            Knob::Decay => params.decay = value,
+            Knob::Accent => params.accent = value,
+        }
+    }
+
     pub fn publish(self, shared: &SharedState, position: f32) {
         match self {
             Knob::Waveform => shared.set_waveform(waveform_from_position(position)),

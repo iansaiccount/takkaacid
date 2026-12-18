@@ -109,6 +109,8 @@ pub struct TrackArrangement {
     pub placements: Vec<Placement>,
     #[serde(default)]
     pub clips: Vec<OwnedClip>,
+    #[serde(default)]
+    pub automation: Vec<crate::automation::AutomationLane>,
 }
 
 /// The song's arrangement.
@@ -122,6 +124,8 @@ pub struct Arrangement {
     pub loop_out: u32,
     #[serde(default)]
     pub loop_on: bool,
+    #[serde(default)]
+    pub rack_automation: Vec<crate::automation::AutomationLane>,
 }
 
 fn default_loop_out() -> u32 {
@@ -135,6 +139,7 @@ impl Default for Arrangement {
             loop_in: 0,
             loop_out: 1,
             loop_on: false,
+            rack_automation: Vec::new(),
         }
     }
 }
@@ -166,6 +171,7 @@ impl Arrangement {
             device,
             placements: Vec::new(),
             clips: Vec::new(),
+            automation: Vec::new(),
         });
         self.tracks.last_mut().expect("just pushed")
     }
@@ -190,6 +196,12 @@ impl Arrangement {
     /// Drop tracks for devices that no longer exist and repair everything else.
     pub fn sanitize(&mut self, live_numbers: &[usize]) {
         self.tracks.retain(|t| live_numbers.contains(&t.device));
+        self.tidy();
+        for track in &mut self.tracks {
+            let device = track.device;
+            crate::automation::sanitize_lanes(&mut track.automation, Some(device), live_numbers);
+        }
+        crate::automation::sanitize_lanes(&mut self.rack_automation, None, live_numbers);
         self.tidy();
     }
 
@@ -585,6 +597,7 @@ impl Arrangement {
 #[derive(Clone, Debug, Default)]
 pub struct CompiledSong {
     pub tracks: Vec<CompiledTrack>,
+    pub rack_automation: Vec<crate::automation::AutomationLane>,
     pub loop_in: u32,
     pub loop_out: u32,
     pub loop_on: bool,
@@ -595,6 +608,7 @@ pub struct CompiledSong {
 pub struct CompiledTrack {
     pub device: usize,
     pub placements: Vec<CompiledPlacement>,
+    pub automation: Vec<crate::automation::AutomationLane>,
 }
 
 #[derive(Clone, Debug)]
@@ -672,13 +686,26 @@ pub fn compile(arrangement: &Arrangement, rack: &Rack) -> CompiledSong {
             });
         }
         placements.sort_by_key(|p| p.start_bar);
+        let automation = track
+            .automation
+            .iter()
+            .filter(|lane| lane.enabled && !lane.points.is_empty())
+            .cloned()
+            .collect();
         tracks.push(CompiledTrack {
             device: track.device,
             placements,
+            automation,
         });
     }
     CompiledSong {
         tracks,
+        rack_automation: arrangement
+            .rack_automation
+            .iter()
+            .filter(|lane| lane.enabled && !lane.points.is_empty())
+            .cloned()
+            .collect(),
         loop_in: arrangement.loop_in,
         loop_out: arrangement.loop_out,
         loop_on: arrangement.loop_on,

@@ -892,14 +892,14 @@ fn sanitize_trims_bounds_and_deduplicates_binding_sources() {
 /// A newer version is refused by [`acid_app::persist::checked_version`] with its version number; this pin still moves with
 /// every migration.
 #[test]
-fn the_save_version_is_pinned_at_thirty_four() {
-    assert_eq!(SAVE_VERSION, 34, "a bump is a migration, not an edit");
+fn the_save_version_is_pinned_at_thirty_five() {
+    assert_eq!(SAVE_VERSION, 35, "a bump is a migration, not an edit");
 
     let dir = tempfile::tempdir().unwrap();
     save(dir.path(), &SavedState::default()).unwrap();
     let text = std::fs::read_to_string(dir.path().join("state.json")).unwrap();
     assert!(
-        text.contains("\"version\": 34"),
+        text.contains("\"version\": 35"),
         "the document names the version it was written in"
     );
     // `devices` is appended after every field a version-11 build knows, so its prefix — `kit` included — still reads.

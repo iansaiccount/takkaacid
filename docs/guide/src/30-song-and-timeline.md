@@ -38,3 +38,11 @@ Each loop traversal is a new pass and its own take: `REPLACE` starts the arrange
 Select a clip and click `EDIT` (or double-click the block) to open that bar in the machine's own editor: the step row for `ACID` and `SAMPLER`, the grid for `DRUMS`, the roll for `POLYSAMPLER` and `FM`. A slim `BAR nn` strip with `BACK` sits over the editor. `BACK` or Escape returns to the timeline with the selection and scroll kept; `left` / `right` move to the neighbouring bar when a placement covers it. Editing an owned clip changes only that clip, while editing a linked clip edits its bank slot and every bar linking it follows.
 
 `SPLIT` splits the selected clip at the selected bar, `DUP` copies the selected placement into the first free slot after it, `MAKE UNIQUE` gives a linked or repeated bar its own owned copy, and `CAPTURE` writes the selected bar's pattern into the device's selected bank slot, saying which bar and slot in the notice. `DELETE` removes the selected clip. `UNDO` (or `Ctrl+Z` on the timeline or in the bar editor) undoes the last timeline edit; this is a separate stack from `UNDO REC`, and a manual edit clears the record undo stack.
+
+## Automation
+
+`SNAP` snaps automation point edits and recorded points to 1/16 ticks; off allows any tick. `TOUCH` / `LATCH` is the automation record mode: `TOUCH` rejoins the lane after release, while `LATCH` holds the last value. The `RACK` row below the lanes has its own `AUTO` arm for rack targets (master, rack EQ and effects); each device lane's `AUTO` arm records that track's controls.
+
+`LANE` opens the target picker for the selected track or `RACK` row, listing valid targets that do not already have a lane. A lane row has `ON` / `OFF` and `X` to toggle or delete it; clicking the strip adds a point, dragging a point moves it, `DEL PT` or `DELETE` removes the selected point, and `CURVE` cycles `HOLD`, `LINEAR` and `SMOOTH`. Switch lanes such as `MUTE` and `EQ ON` draw and edit as steps between 0 and 1.
+
+Automation plays over the manual base without writing the knobs or faders, so stopping, saving and loading keep the manual values. Recording needs the `SONG` target and the matching `AUTO` arm; `UNDO REC` restores recorded lanes and `UNDO` (or `Ctrl+Z`) restores lane edits.

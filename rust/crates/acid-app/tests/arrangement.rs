@@ -39,6 +39,7 @@ fn sanitize_is_idempotent_and_repairs_a_hand_edited_document() {
                     clip: ClipRef::Bank(id(0, 1)),
                 }],
                 clips: Vec::new(),
+                automation: Vec::new(),
             },
             TrackArrangement {
                 device: 2,
@@ -78,16 +79,19 @@ fn sanitize_is_idempotent_and_repairs_a_hand_edited_document() {
                         pattern: Pattern::empty_in(Grid::Sixteenth),
                     },
                 ],
+                automation: Vec::new(),
             },
             TrackArrangement {
                 device: 2,
                 placements: Vec::new(),
                 clips: Vec::new(),
+                automation: Vec::new(),
             },
         ],
         loop_in: 4,
         loop_out: 2,
         loop_on: true,
+        rack_automation: Vec::new(),
     };
     a.sanitize(&[1, 2]);
     let once = a.clone();
@@ -149,6 +153,7 @@ fn arrangement_json_round_trips_and_clipref_wire_shape_is_pinned() {
             id: ClipId(7),
             pattern: Pattern::empty_in(Grid::ThirtySecond),
         }],
+        automation: Vec::new(),
     });
     a.loop_in = 1;
     a.loop_out = 3;

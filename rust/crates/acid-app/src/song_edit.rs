@@ -364,6 +364,170 @@ impl SongEdit {
         true
     }
 
+    /// Apply one automation lane/point request with history. Transient SetAutoMode/SetSnap are
+    /// handled by main directly and return false here.
+    pub fn apply_automation(
+        &mut self,
+        rack: &mut Rack,
+        panel: &mut PanelState,
+        request: &timeline::Request,
+    ) -> bool {
+        let snapshot = self.snapshot(rack);
+        let live: Vec<usize> = rack.devices().iter().map(|d| d.number).collect();
+        let arrangement = rack.arrangement_mut();
+        let mut okay = false;
+        match *request {
+            timeline::Request::AddLane { device, target } => {
+                let lanes = match device {
+                    Some(number) => &mut arrangement.track_mut_or_insert(number).automation,
+                    None => &mut arrangement.rack_automation,
+                };
+                lanes.push(crate::automation::AutomationLane::new(target));
+                panel.timeline_view.selected_lane = lanes.len().saturating_sub(1);
+                panel.timeline_view.selected_point = None;
+                okay = true;
+            }
+            timeline::Request::DeleteLane { device, index } => {
+                let lanes = match device {
+                    Some(number) => match arrangement.track_mut(number) {
+                        Some(track) => &mut track.automation,
+                        None => return false,
+                    },
+                    None => &mut arrangement.rack_automation,
+                };
+                if index < lanes.len() {
+                    lanes.remove(index);
+                    panel.timeline_view.selected_lane = 0;
+                    panel.timeline_view.selected_point = None;
+                    okay = true;
+                }
+            }
+            timeline::Request::ToggleLane { device, index } => {
+                let lanes = match device {
+                    Some(number) => match arrangement.track_mut(number) {
+                        Some(track) => &mut track.automation,
+                        None => return false,
+                    },
+                    None => &mut arrangement.rack_automation,
+                };
+                if let Some(lane) = lanes.get_mut(index) {
+                    lane.enabled = !lane.enabled;
+                    okay = true;
+                }
+            }
+            timeline::Request::AddPoint {
+                device,
+                lane,
+                tick,
+                value,
+            } => {
+                let lanes = match device {
+                    Some(number) => match arrangement.track_mut(number) {
+                        Some(track) => &mut track.automation,
+                        None => return false,
+                    },
+                    None => &mut arrangement.rack_automation,
+                };
+                if let Some(lane_ref) = lanes.get_mut(lane) {
+                    let is_switch =
+                        lane_ref.target.value_kind() == crate::automation::ValueKind::Switch;
+                    let v = if is_switch {
+                        if value >= 0.5 { 1.0 } else { 0.0 }
+                    } else {
+                        value.clamp(0.0, 1.0)
+                    };
+                    crate::automation::set_point(
+                        &mut lane_ref.points,
+                        tick,
+                        v,
+                        crate::automation::Curve::Linear,
+                    );
+                    panel.timeline_view.selected_lane = lane;
+                    panel.timeline_view.selected_point =
+                        lane_ref.points.iter().position(|p| p.tick == tick);
+                    okay = true;
+                }
+            }
+            timeline::Request::MovePoint {
+                device,
+                lane,
+                point,
+                tick,
+                value,
+            } => {
+                let lanes = match device {
+                    Some(number) => match arrangement.track_mut(number) {
+                        Some(track) => &mut track.automation,
+                        None => return false,
+                    },
+                    None => &mut arrangement.rack_automation,
+                };
+                if let Some(lane_ref) = lanes.get_mut(lane) {
+                    let is_switch =
+                        lane_ref.target.value_kind() == crate::automation::ValueKind::Switch;
+                    let v = if is_switch {
+                        if value >= 0.5 { 1.0 } else { 0.0 }
+                    } else {
+                        value.clamp(0.0, 1.0)
+                    };
+                    if point < lane_ref.points.len() {
+                        crate::automation::move_point(&mut lane_ref.points, point, tick, v);
+                        panel.timeline_view.selected_point =
+                            lane_ref.points.iter().position(|p| p.tick == tick);
+                        okay = true;
+                    }
+                }
+            }
+            timeline::Request::DeletePoint {
+                device,
+                lane,
+                point,
+            } => {
+                let lanes = match device {
+                    Some(number) => match arrangement.track_mut(number) {
+                        Some(track) => &mut track.automation,
+                        None => return false,
+                    },
+                    None => &mut arrangement.rack_automation,
+                };
+                if let Some(lane_ref) = lanes.get_mut(lane)
+                    && point < lane_ref.points.len()
+                {
+                    crate::automation::remove_point(&mut lane_ref.points, point);
+                    panel.timeline_view.selected_point = None;
+                    okay = true;
+                }
+            }
+            timeline::Request::CycleCurve {
+                device,
+                lane,
+                point,
+            } => {
+                let lanes = match device {
+                    Some(number) => match arrangement.track_mut(number) {
+                        Some(track) => &mut track.automation,
+                        None => return false,
+                    },
+                    None => &mut arrangement.rack_automation,
+                };
+                if let Some(lane_ref) = lanes.get_mut(lane)
+                    && let Some(p) = lane_ref.points.get_mut(point)
+                {
+                    p.curve = p.curve.next();
+                    okay = true;
+                }
+            }
+            _ => return false,
+        }
+        if !okay {
+            return false;
+        }
+        crate::automation::sanitize_arrangement(arrangement, &live);
+        self.push(snapshot);
+        Self::publish(rack, panel);
+        true
+    }
+
     /// Open `bar` on `device` in the machine's own editor.
     pub fn open_bar(
         &mut self,

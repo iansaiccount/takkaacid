@@ -278,6 +278,20 @@ pub struct Parameters {
     pub fm_algo: u8,
 }
 
+impl Parameters {
+    /// Apply automated overrides over the manual snapshot, leaving every absent field alone.
+    pub fn apply_overrides(&mut self, overrides: &crate::automation::DeviceOverrides) {
+        for knob in crate::knobs::Knob::ALL {
+            if let Some(value) = overrides.knob(knob) {
+                knob.apply_parameter(self, value);
+            }
+        }
+        if let Some(swing) = overrides.swing {
+            self.swing = swing;
+        }
+    }
+}
+
 /// One LFO's five controls, as atomics: the panel writes them and the audio thread reads them once per block.
 ///
 /// A struct rather than five parallel arrays on [`SharedState`], so "which shape is LFO 1's" is one field of one value

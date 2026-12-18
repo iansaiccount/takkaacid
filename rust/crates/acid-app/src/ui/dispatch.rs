@@ -221,7 +221,23 @@ pub fn handle(
         }
     }
     if panel.timeline && !panel.a_card_is_up() && matches!(press.key, Key::Delete) {
-        if let Some((device, index)) = panel.timeline_view.selected_placement {
+        if let Some(point) = panel.timeline_view.selected_point {
+            let device = if panel.timeline_view.selected_rack {
+                None
+            } else {
+                panel.timeline_view.selected_device.or_else(|| {
+                    panel
+                        .timeline_view
+                        .selected_placement
+                        .map(|(device, _)| device)
+                })
+            };
+            panel.timeline_request = Some(super::timeline::Request::DeletePoint {
+                device,
+                lane: panel.timeline_view.selected_lane,
+                point,
+            });
+        } else if let Some((device, index)) = panel.timeline_view.selected_placement {
             panel.timeline_request = Some(super::timeline::Request::Delete { device, index });
         }
         return Handled::Face;

@@ -67,13 +67,31 @@ pub enum Phase {
 }
 
 /// The record controls the timeline face owns and `main` mirrors.
-#[derive(Clone, Default, Debug)]
+#[derive(Clone, Debug)]
 pub struct Controls {
     pub targets: RecordTargets,
     pub mode: RecordMode,
     pub arms: BTreeMap<usize, TrackArms>,
     pub phase: Phase,
     pub undo_available: bool,
+    pub auto_mode: crate::automation::AutoMode,
+    pub rack_auto: bool,
+    pub snap: bool,
+}
+
+impl Default for Controls {
+    fn default() -> Self {
+        Self {
+            targets: RecordTargets::default(),
+            mode: RecordMode::default(),
+            arms: BTreeMap::new(),
+            phase: Phase::default(),
+            undo_available: false,
+            auto_mode: crate::automation::AutoMode::Touch,
+            rack_auto: false,
+            snap: true,
+        }
+    }
 }
 
 impl Controls {
@@ -312,6 +330,7 @@ pub struct Controller {
     song_launch: BTreeMap<usize, (PatternId, u32)>,
     song_pending: BTreeMap<usize, PendingNotes>,
     pending_song_bar: BTreeMap<(usize, u8), u32>,
+    recorder: crate::automation::Recorder,
 }
 
 impl Default for Controller {
@@ -340,6 +359,7 @@ impl Controller {
             song_launch: BTreeMap::new(),
             song_pending: BTreeMap::new(),
             pending_song_bar: BTreeMap::new(),
+            recorder: crate::automation::Recorder::default(),
         }
     }
 
@@ -463,6 +483,7 @@ impl Controller {
                 },
             );
         }
+        self.recorder.begin(rack);
         panel.record.phase = Phase::Recording;
         self.was_playing = true;
     }
@@ -1022,6 +1043,32 @@ impl Controller {
                     }
                 }
             }
+        }
+        let numbers: Vec<usize> = rack.devices().iter().map(|d| d.number).collect();
+        let mut arrangement =
+            if panel.record.mode == RecordMode::Replace && self.passes > 0 && !self.wrote {
+                self.session_base
+                    .as_ref()
+                    .and_then(|s| s.arrangement.clone())
+                    .unwrap_or_else(|| rack.arrangement().clone())
+            } else {
+                rack.arrangement().clone()
+            };
+        let auto_changed = self.recorder.sample(
+            rack,
+            &mut arrangement,
+            &panel.record,
+            song_tick as u32,
+            &numbers,
+        );
+        if auto_changed {
+            if !self.wrote {
+                self.begin_write(panel, rack);
+                self.wrote = true;
+            }
+            *rack.arrangement_mut() = arrangement;
+            rack.arrangement_mut().sanitize(&numbers);
+            self.publish_song(rack, panel);
         }
     }
 

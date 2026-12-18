@@ -656,7 +656,17 @@ impl AudioRenderer {
     /// Render one mono block: parameters first, then the pattern if it changed, then the machine.
     pub fn render_mono(&mut self, out: &mut [f32]) {
         let source = self.song.source();
-        let params = self.state.snapshot();
+        let mut params = self.state.snapshot();
+        if source == PlaybackSource::Song
+            && params.transport == crate::device::Transport::Playing
+            && let Some(number) = self.device_number
+        {
+            let tick = u64::from(self.song_bar) * u64::from(TICKS_PER_BAR)
+                + u64::from(tick_of_step(self.machine.position(), self.pattern.grid));
+            let compiled = self.song.compiled_guard();
+            let overrides = crate::automation::device_overrides(&compiled, number, tick as u32);
+            params.apply_overrides(&overrides);
+        }
         self.push(&params);
         if source == PlaybackSource::Song {
             if let Some(tick) = self.song_pending_seek.take() {
