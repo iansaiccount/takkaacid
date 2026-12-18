@@ -137,6 +137,7 @@ fn owned_clips_play_and_an_empty_bar_is_silent_then_sound_returns() {
     arrangement.track_mut_or_insert(1).clips.push(OwnedClip {
         id: ClipId(7),
         pattern: audible(),
+        envelopes: Vec::new(),
     });
     arrangement
         .track_mut_or_insert(1)
