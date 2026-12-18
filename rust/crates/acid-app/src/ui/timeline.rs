@@ -305,9 +305,8 @@ pub fn mirror(rack: &Rack, view: &mut View) {
             }
         }
     }
-    if view.selected_bar < view.scroll_bar {
-        view.scroll_bar = view.selected_bar;
-    }
+    // Scrolling is the player's view position, not a slave of the selected bar: leave `scroll_bar` alone here so a
+    // wheel scroll survives the next frame's mirror refresh.
     if let Some((device, index)) = view.selected_placement
         && rack
             .arrangement()

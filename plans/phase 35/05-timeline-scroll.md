@@ -17,7 +17,8 @@ not to scroll vertically (wheel) or horizontally (trackpad/horizontal wheel).
   `View::scroll_accum`; move `scroll_bar` by whole fixed-width bars using rounded accumulated
   steps, clamp at zero, and reset the remainder at the floor. Both a vertical wheel and a
   horizontal wheel/trackpad scroll the bar window.
-- Keep fixed bar width and all existing timeline interactions unchanged.
+- Keep fixed bar width and all existing timeline interactions unchanged. `timeline::mirror` must not snap
+  `scroll_bar` back to `selected_bar` on every frame, or the wheel's scroll is immediately undone.
 
 ## Tests
 
@@ -42,6 +43,11 @@ not to scroll vertically (wheel) or horizontally (trackpad/horizontal wheel).
   - Ruling: the timeline's device lanes all fit the face (at most four devices), so the vertical wheel
     pans the fixed-width bar window horizontally, matching the existing guide promise; vertical lane
     list scrolling is not added.
+  - Real-app verification found the remaining cause: `timeline::mirror` ran every frame and clamped
+    `scroll_bar` back to `selected_bar` whenever the player scrolled past the selected bar, undoing
+    the wheel immediately. Removed that clamp (`scroll_bar` is the player's view position), added a
+    mirror assertion to the live test, and verified the real debug app under Xvfb scrolls from bars
+    1–14 to 10–23 with wheel clicks.
 
 ## Non-goals
 

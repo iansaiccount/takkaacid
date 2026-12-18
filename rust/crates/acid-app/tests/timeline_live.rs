@@ -637,6 +637,11 @@ fn timeline_wheel_scrolls_bars_on_both_axes_and_accumulates_small_steps() {
         panel.timeline_view.scroll_bar, 2,
         "a vertical wheel over a clip scrolls the bars"
     );
+    timeline::mirror(&rack, &mut panel.timeline_view);
+    assert_eq!(
+        panel.timeline_view.scroll_bar, 2,
+        "the frame's mirror refresh does not snap the user's scroll back to the selected bar"
+    );
 
     panel.timeline_view.scroll_bar = 0;
     panel.timeline_view.scroll_accum = 0.0;
