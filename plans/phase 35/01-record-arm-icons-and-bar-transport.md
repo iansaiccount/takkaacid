@@ -1,0 +1,155 @@
+# 35.01 — Record, arm icons, MIDI learning and bar transport
+
+**Spec:** [`docs/superpowers/specs/2026-12-18-record-arm-icons-and-bar-transport-design.md`](../../docs/superpowers/specs/2026-12-18-record-arm-icons-and-bar-transport-design.md)
+
+## What is wrong today
+
+- The timeline lane `NOTE` and `AUTO` arm keys are text keys (`ui/timeline.rs`, `controls::Key`),
+  not icons, and they pass `target: None`, so LEARN cannot teach them.
+- `PerformanceTarget` has no `Record`, arm or bar-step target; the deck `RECORD` has
+  `performance_target() == None` and `BACK`/`FWD` are unwired placeholders (`BACK_NOT_WIRED`/
+  `FORWARD_NOT_WIRED`). The shipped templates map `RECORD` to `STEP` instead of record, and
+  nanoKONTROL2's transport `REC` (CC 45) and APC40's record-arm row are unmapped.
+- Keyboard has `R` for record, but no `F9` / arm shortcuts; `,`/`.` and `BACK`/`FWD` only notice
+  "not wired yet" and never move the song playhead.
+- The guide still describes the lane arm keys as the words `NOTE`/`AUTO` and the deck keys as
+  unwired.
+
+## Design
+
+### 1. Performance targets and request plumbing — `src/midi/performance.rs`, `src/device.rs`, `src/main.rs`
+
+Add five variants to the one `PerformanceTarget` catalogue (exhaustive matches, no `_` arms):
+
+```rust
+Record,
+ArmNote { device: DeviceScope },
+ArmAuto { device: DeviceScope },
+BarBack,
+BarForward,
+```
+
+- `label`: `"RECORD"`, `"ARM NOTE"`, `"ARM AUTO"`, `"BAR BACK"`, `"BAR FORWARD"`; `section` =
+  `MappingSection::Transport`; `kind`: `ArmNote`/`ArmAuto` = `Toggle`, the three actions =
+  `Trigger`; `device_scope` returns `Some(device)` for the arm variants and `None` for the others;
+  `takes_pickup` = false. `action_targets()` adds `Record`, `BarBack`, `BarForward`,
+  `ArmNote { device: Focused }`, `ArmAuto { device: Focused }`.
+- `place_on_device` in `device.rs` rewrites `ArmNote`/`ArmAuto` to `DeviceScope::Device(number)`.
+- `Requests` adds `record: bool`, `bar_back: bool`, `bar_forward: bool`,
+  `arm_note: Option<DeviceScope>`, `arm_auto: Option<DeviceScope>`. New `REQ_RECORD`,
+  `REQ_BAR_BACK`, `REQ_BAR_FORWARD` bits and `arm_note_request`/`arm_auto_request: AtomicUsize`
+  scope cells; `apply_button` sets bits/scope via `request` / `request_scope`; `take_requests`
+  swaps/decodes them.
+- `main::apply_performance_requests`:
+  - `requests.record` → `panel.transport_request = Some(transport::Request::Record)`;
+  - `requests.bar_back` / `bar_forward` → `panel.transport_request = Some(transport::Request::StepBar(-1/1))`;
+  - `requests.arm_note` / `arm_auto`: resolve `DeviceScope` after the existing `device_slot` switch
+    (`Focused` = selected rack device number; `Device(n)` = that number if present), then toggle
+    `panel.record.arms_mut(number).note` or `.auto`.
+
+### 2. Bar stepping — `src/song.rs`, `src/ui/transport.rs`, `src/ui/tape.rs`, `src/ui/dispatch.rs`, `src/main.rs`
+
+- Add `song::step_playhead(rack: &mut Rack, direction: i8) -> u64`:
+  read `rack.song_runtime().playhead_tick()`, step `TICKS_PER_BAR` down with `saturating_sub` (clamp
+  0) or up, clear `finished`, call `request_seek` and `publish_playhead`, return the new tick.
+- Add `transport::Request::StepBar(i8)`; `main::drain_transport` handles it by calling
+  `song::step_playhead` and syncing the panel timeline view (playhead tick and selected bar) when
+  the timeline view exists. Pattern-source playback is untouched.
+- `TapeKey::Back`/`Forward`: `request()` returns `Some(transport::Request::StepBar(-1/1))`, so they
+  are wired/lit-capable; remove `BACK_NOT_WIRED`/`FORWARD_NOT_WIRED` notices and update
+  `TapeKey::wired`, `notice`, `tips::Control::TapeBack`/`TapeForward` text (still shortcut `,`/`.`).
+- `Shortcut::SeekBack`/`SeekForward` (`Key::Comma`/`Key::Period`) dispatch to
+  `panel.transport_request = Some(transport::Request::StepBar(-1/1))` instead of a notice; remove
+  `not_wired` handling for them and the "unwired shortcuts" test claims.
+
+### 3. Icons, learnable controls and keyboard — `src/ui/controls.rs`, `src/ui/timeline.rs`, `src/ui/tape.rs`, `src/ui/tips.rs`, `src/ui/shortcuts.rs`, `src/ui/dispatch.rs`
+
+- In `controls.rs`, add:
+  - `pub(super) enum IconGlyph { Note, Automation }`
+  - `pub(super) struct IconKey<'a> { id: &'a str, rect: Rect, icon: IconGlyph, lit: bool, control: tips::Control, target: PerformanceTarget }`
+  - `pub(super) fn icon_key(ui: &mut Ui, state: &mut PanelState, key: IconKey<'_>, p: &theme::Palette) -> bool`
+    draws `theme::key_face` + glyph with painter shapes (note: filled head + stem + flag; automation:
+    three-point envelope polyline + dots; no font glyph), hover ring, learn outline
+    (`panel::learn_highlight` with `learn::outline`) and hover help; on click while learning calls
+    `learn::pick` and returns false, otherwise returns true.
+- Timeline lane arm cells call `icon_key` with `ArmNote { device: DeviceScope::Device(lane.device) }`
+  and `ArmAuto { ... }`; remove the `"NOTE"`/`"AUTO"` labels. Keep toggling when not learning.
+- `TapeKey::performance_target`: `Record => Some(PerformanceTarget::Record)`,
+  `Back => Some(PerformanceTarget::BarBack)`, `Forward => Some(PerformanceTarget::BarForward)`;
+  tape draw draws learn outline for those keys (already calls `learn::pick` on click when learning).
+- Tips: `TapeBack` "Step the song playhead back a bar.", `TapeForward` "Step the song playhead on
+  a bar.", `TapeRecord` shortcut `"R / F9"`, `RecordNoteArm` shortcut `"Shift+F9"`,
+  `RecordAutoArm` shortcut `"Ctrl+Shift+F9"`.
+- Shortcuts: add `Shortcut::ArmNote`, `Shortcut::ArmAuto`; map `Key::F9` plain → `Record`,
+  `(Key::F9, true, false)` → `ArmNote`, `(Key::F9, true, true)` → `ArmAuto` in `shortcut_for`.
+  Dispatch: `ArmNote`/`ArmAuto` toggle the matching flag on
+  `panel.record.arms_mut(panel.face_device_number())`; `Record` remains the existing transport
+  request. `tape_key()` returns `None` for the arm variants; `apply()` returns false for them.
+
+### 4. Templates, guide, progress and gates — `src/midi/templates.rs`, `docs/guide/**`
+
+- nanoKONTROL2: map `REW` (CC 43) → `BarBack`, `FF` (CC 44) → `BarForward`, transport `REC`
+  (CC 45) → `Record`; `REC 1`–`REC 4` (CC 64–67) → `track(..., focused_arm_note())` (`TrackAt`
+  slot 0..3). Keep `REC 5`–`REC 8` unmapped; update counts and tests.
+- APC40 Mk1 & Mk2: `RECORD` (note 0x5D) → `Record`; record-arm row (note 0x30, channels 0–3) →
+  `track(..., focused_arm_note())` for track slots 0..3 (verify protocol note numbers in the
+  template comments; Mk2 protocol v1.2 says RECORD ARM = 0x30 channels 0–7). Update binding counts
+  (`58` → `62` for both APC templates) and guide tables/unmapped notes.
+- Guide pages: `04-the-face.md` (BACK/FWD/RECORD wired; no dim "not wired" deck keys),
+  `15-keyboard.md` (F9 record, Shift+F9 note arm, Ctrl+Shift+F9 auto arm, `,`/`.` bar step),
+  `20-reference.md` (shortcut rows replace "drawn, not wired yet"), `29-performance-templates.md`
+  (new template mappings and unmapped lists), `30-song-and-timeline.md` (icons not words,
+  learnable arms, bar-step keys/shortcuts, record/arm keys). Add/adjust `docs/guide/check.sh`
+  positive pins (`ARM NOTE`, `ARM AUTO`, `BAR BACK`, `BAR FORWARD`, `F9`, `Shift+F9`,
+  `Ctrl+Shift+F9`) and negative guards (`BACK IS NOT WIRED YET`, `FORWARD IS NOT WIRED YET`,
+  old `RECORD` → `STEP` template claims, old `NOTE`/`AUTO` arm wording if removed).
+
+## Tests
+
+- `src/midi/performance.rs` unit tests: new targets' label/section/kind/device_scope; action rows
+  include them; `apply` of a binding to each new target yields the expected `Requests` fields;
+  `place_on_device` rewrites arm targets; template tests assert new bindings and record-arm notes.
+- `tests/timeline_live.rs`: icons click/toggle note and auto arms without painted `"NOTE"`/`"AUTO"`
+  labels; in LEARN choosing mode clicking each icon enters
+  `Step::Listening(ArmNote/ArmAuto Device(1))` and does not toggle; geometry remains inside lanes.
+- `tests/record_live.rs`: update painted-text expectations to icons; deck Record learn enters
+  `Listening(Record)` instead of requesting record; shortcuts `F9`, `Shift+F9`, `Ctrl+Shift+F9`
+  toggle record/note arm/auto arm; `,`/`.` request `StepBar(-1/1)`; tape Back/Forward request
+  `StepBar` and no notice.
+- `tests/song_playback.rs` / a new bar-transport test: `song::step_playhead` moves ±`TICKS_PER_BAR`,
+  clamps at 0, clears `finished`; main drain/transport request helper updates the playhead view;
+  template application resolves `ArmNote` to the device in the slot.
+- `tests/performance_live.rs` or `tests/performance_complete_live.rs`: PERFORMANCE rows/tips list
+  `RECORD`, `ARM NOTE`, `ARM AUTO`, `BAR BACK`, `BAR FORWARD`; learn target picker can retarget to
+  them; MIDI binding press drives the corresponding one-shot requests (record/bar/arm).
+- `tests/tape_live.rs` / `tape_symbols_live.rs`: BACK/FWD no longer show notices; tip text updated.
+- Guide check passes; full workspace gates (`cargo test --workspace`, clippy, fmt, guide check).
+
+## Tasks
+
+1. **Targets and request plumbing.** Add targets, labels/kinds/sections/scopes, `Requests` fields,
+   bits/atomics, `apply_button`, `place_on_device`, `action_targets`; update every exhaustive
+   match in `midi/performance.rs`, `ui/performance.rs`, `device.rs`; add unit tests. Commit.
+2. **Bar stepping.** Add `song::step_playhead`, `transport::Request::StepBar`, main transport
+   handling, wire `TapeKey::Back`/`Forward` requests/notices/tips and `,`/`.` dispatch; add tests
+   for stepping, clamping, reset of `finished`, deck clicks and shortcut dispatch. Commit.
+3. **Icons, learning and keyboard.** Add `IconGlyph`/`IconKey`/`icon_key`, paint shapes, wire lane
+   icons with learn targets and outline; hook tape Record/Back/Forward learn target and outline;
+   add F9/Shift+F9/Ctrl+Shift+F9 shortcuts and dispatch; update tips; add live tests. Commit.
+4. **Templates, guide, progress and gates.** Update templates and template tests; update guide
+   pages/check.sh pins and guards; write Progress; run all gates and commit.
+
+## Non-goals
+
+- No continuous shuttle/scrub, no bar-step MIDI feedback/LED output.
+- No new save fields or `SAVE_VERSION` change (stays 36).
+- No glyph characters; icons are painter shapes.
+- No automated recording semantics changes; no new controller templates.
+- No new screenshots (deferred; no page references a missing image).
+
+## Progress
+
+- [ ] Task 1: targets and request plumbing — pending.
+- [ ] Task 2: bar stepping — pending.
+- [ ] Task 3: icons, learning and keyboard — pending.
+- [ ] Task 4: templates, guide, progress and gates — pending.
