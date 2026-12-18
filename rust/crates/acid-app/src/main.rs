@@ -623,7 +623,9 @@ impl TakkaApp {
                 panel_ui::transport::Request::Record => {
                     self.record.request_record(&mut self.rack, &mut self.panel);
                 }
-                panel_ui::transport::Request::StepBar(_) => {}
+                panel_ui::transport::Request::StepBar(direction) => {
+                    panel_ui::transport::step_song_bar(&mut self.rack, &mut self.panel, direction);
+                }
                 panel_ui::transport::Request::Stop => {
                     self.rack
                         .set_transport(acid_app::device::Transport::Stopped);

@@ -382,3 +382,39 @@ fn switching_back_to_pattern_source_plays_the_live_pattern_bit_identically() {
         "pattern source is unchanged and bit-identical"
     );
 }
+
+#[test]
+fn stepping_the_song_playhead_moves_by_bars_clamps_and_leaves_pattern_source_playing() {
+    use acid_app::song::step_playhead;
+    let mut rack = Rack::from_saved(&SavedState::default());
+    let runtime = rack.song_runtime_arc();
+    runtime.publish_playhead(u64::from(TICKS_PER_BAR) * 2);
+    runtime.set_finished(true);
+
+    let tick = step_playhead(&mut rack, 1);
+    assert_eq!(tick, u64::from(TICKS_PER_BAR) * 3);
+    assert_eq!(runtime.playhead_tick(), tick, "the playhead is published");
+    assert_eq!(runtime.take_seek(), Some(tick), "readers are told to seek");
+    assert!(!runtime.finished(), "a step clears the finished latch");
+
+    runtime.set_finished(true);
+    let tick = step_playhead(&mut rack, -1);
+    assert_eq!(tick, u64::from(TICKS_PER_BAR) * 2);
+    assert_eq!(runtime.take_seek(), Some(tick));
+    assert!(!runtime.finished());
+
+    // Backward clamps at bar zero rather than wrapping.
+    runtime.publish_playhead(u64::from(TICKS_PER_BAR) / 2);
+    assert_eq!(step_playhead(&mut rack, -1), 0);
+    runtime.publish_playhead(0);
+    assert_eq!(step_playhead(&mut rack, -1), 0);
+
+    // Pattern playback is not interrupted: the source and the transport are untouched.
+    runtime.set_source(PlaybackSource::Pattern);
+    runtime.publish_playhead(u64::from(TICKS_PER_BAR) * 2);
+    rack.set_transport(Transport::Playing);
+    let tick = step_playhead(&mut rack, 1);
+    assert_eq!(tick, u64::from(TICKS_PER_BAR) * 3);
+    assert_eq!(runtime.source(), PlaybackSource::Pattern);
+    assert_eq!(rack.transport(), Transport::Playing);
+}

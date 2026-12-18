@@ -422,3 +422,33 @@ fn a_tempo_a_controller_moves_marks_the_session_unsaved() {
     assert!(!panel.dirty, "the flag was taken, not left set");
     assert!(moved > 0.0);
 }
+
+#[test]
+fn stepping_a_bar_moves_the_song_playhead_and_the_timeline_view() {
+    use acid_app::arrangement::TICKS_PER_BAR;
+    use acid_app::device::Rack;
+    use acid_app::persist::SavedState;
+    let mut rack = Rack::from_saved(&SavedState::default());
+    let runtime = rack.song_runtime_arc();
+    let mut panel = PanelState::default();
+    runtime.publish_playhead(u64::from(TICKS_PER_BAR) * 2);
+
+    let tick = transport::step_song_bar(&mut rack, &mut panel, 1);
+    assert_eq!(tick, u64::from(TICKS_PER_BAR) * 3);
+    assert_eq!(runtime.playhead_tick(), tick);
+    assert_eq!(panel.timeline_view.playhead_tick, tick);
+    assert_eq!(panel.timeline_view.selected_bar, 3);
+    assert_eq!(runtime.take_seek(), Some(tick));
+
+    let tick = transport::step_song_bar(&mut rack, &mut panel, -1);
+    assert_eq!(tick, u64::from(TICKS_PER_BAR) * 2);
+    assert_eq!(panel.timeline_view.playhead_tick, tick);
+    assert_eq!(panel.timeline_view.selected_bar, 2);
+
+    // Clamped at bar zero and reflected in the view.
+    runtime.publish_playhead(u64::from(TICKS_PER_BAR) / 4);
+    let tick = transport::step_song_bar(&mut rack, &mut panel, -1);
+    assert_eq!(tick, 0);
+    assert_eq!(panel.timeline_view.playhead_tick, 0);
+    assert_eq!(panel.timeline_view.selected_bar, 0);
+}

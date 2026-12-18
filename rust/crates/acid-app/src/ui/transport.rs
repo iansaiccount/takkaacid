@@ -88,6 +88,18 @@ pub fn apply_transpose(rack: &crate::device::Rack, semitones: i32) {
     state.set_transpose((state.transpose() + semitones).clamp(-12, 12));
 }
 
+/// Move the song playhead one bar and keep the timeline view's playhead and selected bar in step.
+pub fn step_song_bar(
+    rack: &mut crate::device::Rack,
+    panel: &mut super::PanelState,
+    direction: i8,
+) -> u64 {
+    let tick = crate::song::step_playhead(rack, direction);
+    panel.timeline_view.playhead_tick = tick;
+    panel.timeline_view.selected_bar = (tick / u64::from(crate::arrangement::TICKS_PER_BAR)) as u32;
+    tick
+}
+
 /// Take the "a controller moved the tempo" flag from **every** device, and answer whether any of them had one.
 ///
 /// The tempo is one cell for the whole rack, so the fader that moved it may have written its flag on a device the panel is not

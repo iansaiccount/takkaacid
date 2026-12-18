@@ -20,9 +20,9 @@ use super::tips::Control;
 pub enum Shortcut {
     /// Play or pause, whichever the transport is not. A stop is the STOP key's job: a deck's space bar does not rewind.
     PlayStop,
-    /// The deck's BACK key: not wired, and says so.
+    /// The deck's BACK key: step the song playhead back one bar.
     SeekBack,
-    /// The deck's FORWARD key: not wired, and says so.
+    /// The deck's FORWARD key: step the song playhead on one bar.
     SeekForward,
     /// The deck's RECORD key: arms, cancels or ends a record pass on the song timeline.
     Record,
@@ -61,9 +61,9 @@ pub enum Shortcut {
 impl Shortcut {
     /// The deck key this shortcut presses, or `None` for a shortcut the deck knows nothing about.
     ///
-    /// The three unwired keys are the deck's own: what they say, what their tip is and whether they are wired are
-    /// `ui::tape`'s answers, so the shortcut says *which key* it is rather than keeping a sentence of its own beside the
-    /// key's. Space is not here — it toggles, and a deck key does not.
+    /// The stepping keys are the deck's own: whether they are wired and what they ask for are `ui::tape`'s answers, so
+    /// the shortcut says *which key* it is rather than keeping a second copy beside the key's. Space is not here — it
+    /// toggles, and a deck key does not.
     pub fn tape_key(self) -> Option<TapeKey> {
         match self {
             Shortcut::SeekBack => Some(TapeKey::Back),
@@ -234,7 +234,7 @@ pub fn shortcut_for(key: Key, shift: bool, ctrl: bool) -> Option<Shortcut> {
     }
     match (key, shift, ctrl) {
         (Key::Space, _, _) => Some(Shortcut::PlayStop),
-        // The deck's three unwired keys still answer, because a key that does nothing reads as broken.
+        // The deck's stepping keys step the song playhead by a bar.
         (Key::Comma, false, false) => Some(Shortcut::SeekBack),
         (Key::Period, false, false) => Some(Shortcut::SeekForward),
         (Key::R, false, false) => Some(Shortcut::Record),

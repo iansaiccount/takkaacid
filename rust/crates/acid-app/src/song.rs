@@ -174,6 +174,25 @@ pub fn reset_after_document_load(
     runtime.publish_playhead(tick);
 }
 
+/// Step the song playhead one bar back or forward (clamped at bar zero), clearing the finished latch and asking readers
+/// to seek. Works stopped or playing and leaves Pattern-source playback alone.
+pub fn step_playhead(rack: &mut Rack, direction: i8) -> u64 {
+    let runtime = rack.song_runtime();
+    let bar = u64::from(crate::arrangement::TICKS_PER_BAR);
+    let current = runtime.playhead_tick();
+    let next = if direction < 0 {
+        current.saturating_sub(bar)
+    } else if direction > 0 {
+        current.saturating_add(bar)
+    } else {
+        current
+    };
+    runtime.set_finished(false);
+    runtime.request_seek(next);
+    runtime.publish_playhead(next);
+    next
+}
+
 /// Keeps the compiled song snapshot in step with the rack's arrangement and live patterns.
 ///
 /// Owned by `main`; its `sync` runs once a frame before rendering. A bank load, paste or other bank

@@ -399,10 +399,11 @@ pub fn handle(
                 panel.timeline_request = Some(super::timeline::Request::UndoRecord);
             }
         }
-        shortcuts::Shortcut::SeekBack | shortcuts::Shortcut::SeekForward => {
-            if let Some(words) = not_wired(shortcut) {
-                panel.notify(words);
-            }
+        shortcuts::Shortcut::SeekBack => {
+            panel.transport_request = Some(transport::Request::StepBar(-1));
+        }
+        shortcuts::Shortcut::SeekForward => {
+            panel.transport_request = Some(transport::Request::StepBar(1));
         }
         shortcuts::Shortcut::NextPattern | shortcuts::Shortcut::PrevPattern => {
             shortcuts::apply(shortcut, shared, bank);
@@ -729,15 +730,6 @@ pub fn clipboard(
         }
     }
     out
-}
-
-/// What an unwired deck shortcut says when it is pressed, or `None` for a shortcut that is wired.
-///
-/// The words are the deck's own (`ui::tape`), so the key and the shortcut answer with one sentence rather than two that can
-/// drift. `None` is the honest answer for a wired shortcut: its notice never comes from here, and the arm it replaced said
-/// `"NOTHING TO DO"` — a string no keystroke could ever produce.
-fn not_wired(shortcut: shortcuts::Shortcut) -> Option<&'static str> {
-    shortcut.tape_key().and_then(|key| key.notice())
 }
 
 #[cfg(test)]
@@ -1220,26 +1212,26 @@ mod tests {
     }
 
     #[test]
-    fn only_the_two_unwired_shortcuts_answer_with_words() {
-        // The `None` half is what keeps a wired key from printing a notice as well as acting. No keystroke can reach it today,
-        // so nothing but this test says it.
-        for shortcut in [
-            shortcuts::Shortcut::SeekBack,
-            shortcuts::Shortcut::SeekForward,
-        ] {
-            assert!(not_wired(shortcut).is_some(), "{shortcut:?} is not wired");
-        }
-        for shortcut in [
-            shortcuts::Shortcut::PlayStop,
-            shortcuts::Shortcut::TempoUp,
-            shortcuts::Shortcut::TempoDown,
-            shortcuts::Shortcut::NextPattern,
-            shortcuts::Shortcut::PrevPattern,
-            shortcuts::Shortcut::ToggleSettings,
-            shortcuts::Shortcut::ToggleHelp,
-            shortcuts::Shortcut::ToggleDeviceCard,
-        ] {
-            assert!(not_wired(shortcut).is_none(), "{shortcut:?} is wired");
+    fn seek_back_and_forward_dispatch_bar_steps_without_a_notice() {
+        let shared = lit_shared();
+        for (key, direction) in [(Key::Comma, -1i8), (Key::Period, 1i8)] {
+            let mut panel = PanelState::default();
+            let handled = handle(
+                KeyPress {
+                    key,
+                    shift: false,
+                    ctrl: false,
+                },
+                &mut panel,
+                &shared,
+                &mut PatternBank::factory(),
+            );
+            assert!(matches!(handled, Handled::Shortcut(_)));
+            assert_eq!(
+                panel.transport_request,
+                Some(transport::Request::StepBar(direction))
+            );
+            assert_eq!(panel.notice, None, "a wired key prints no notice");
         }
     }
 }

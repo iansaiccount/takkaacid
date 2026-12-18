@@ -154,12 +154,12 @@ catalogue! {
     /// The caret on the selected cell: the way into that device's card. The cell says which device is on the panel, and the
     /// caret says how to open it, which are two questions.
     DeviceCaret => Tip { title: "DEVICE CARD", what: "The device you are looking at: its name, what it hears, and the way to remove it.", shortcut: Some("F3: the same, from the keyboard") },
-    /// The deck's BACK key: a seek backwards.
-    TapeBack => Tip { title: "BACK", what: "Step the playhead back a bar. Not wired yet: the key is drawn so its place is settled.", shortcut: Some(",") },
+    /// The deck's BACK key: steps the song playhead back a bar.
+    TapeBack => Tip { title: "BACK", what: "Step the song playhead back a bar.", shortcut: Some(",") },
     /// The deck's PAUSE key: silent, with the bar kept.
     TapePause => Tip { title: "PAUSE", what: "Stop the clock and keep the bar. A play carries on from the step it kept.", shortcut: Some("space") },
-    /// The deck's FORWARD key: a seek forwards.
-    TapeForward => Tip { title: "FORWARD", what: "Step the playhead on a bar. Not wired yet: the key is drawn so its place is settled.", shortcut: Some(".") },
+    /// The deck's FORWARD key: steps the song playhead on a bar.
+    TapeForward => Tip { title: "FORWARD", what: "Step the song playhead on a bar.", shortcut: Some(".") },
     /// The deck's RECORD key: nothing to record into yet, and its tip says so.
     TapeRecord => Tip { title: "RECORD", what: "Arms recording into the armed clip or song target; recording begins at the next bar line. Press again or STOP to finish the pass, and UNDO REC drops the last pass.", shortcut: Some("R") },
     /// The deck's PLAY key. The transport row's `RUN` is a different key with a different job, so it has its own words; the

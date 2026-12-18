@@ -14,13 +14,6 @@ use eframe::egui::Ui;
 
 use super::PanelState;
 
-/// The words the three unwired deck keys answer with, in one place.
-///
-/// The keyboard's shortcuts for the same three keys say the same thing, so they read these rather than repeating them: two
-/// copies of a sentence drift, and the one nobody pins is the one that rots.
-pub const BACK_NOT_WIRED: &str = "BACK IS NOT WIRED YET";
-pub const FORWARD_NOT_WIRED: &str = "FORWARD IS NOT WIRED YET";
-
 /// The deck's keys, left to right, the way a tape deck reads.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum TapeKey {
@@ -45,7 +38,7 @@ impl TapeKey {
         TapeKey::Panic,
     ];
 
-    /// What the key does, for a tooltip. A key that is not wired says so in its own words rather than promising.
+    /// What the key does, for a tooltip.
     pub fn tip(self) -> tips::Control {
         match self {
             TapeKey::Back => tips::Control::TapeBack,
@@ -58,7 +51,7 @@ impl TapeKey {
         }
     }
 
-    /// Whether pressing it does anything yet. The unwired three are drawn in the unlit face and their tip says "not wired".
+    /// Whether pressing it asks the transport for something.
     pub fn wired(self) -> bool {
         // One answer, not two: a key is wired because it asks for something.
         self.request().is_some()
@@ -72,7 +65,8 @@ impl TapeKey {
             TapeKey::Stop => Some(transport::Request::Stop),
             TapeKey::Panic => Some(transport::Request::Panic),
             TapeKey::Record => Some(transport::Request::Record),
-            TapeKey::Back | TapeKey::Forward => None,
+            TapeKey::Back => Some(transport::Request::StepBar(-1)),
+            TapeKey::Forward => Some(transport::Request::StepBar(1)),
         }
     }
 
@@ -84,20 +78,6 @@ impl TapeKey {
             TapeKey::Stop => Some(PerformanceTarget::Stop),
             TapeKey::Panic => Some(PerformanceTarget::Panic),
             TapeKey::Back | TapeKey::Forward | TapeKey::Record => None,
-        }
-    }
-
-    /// What a press says when it asks for nothing, or `None` for a key that is wired.
-    ///
-    /// `None` is the honest answer for a wired key: its notice never comes from here, and the alternative — a third string for
-    /// "this cannot happen" — was a lie no compiler could see. The words themselves are the consts above, which the keyboard's
-    /// shortcuts read too.
-    pub fn notice(self) -> Option<&'static str> {
-        match self {
-            TapeKey::Back => Some(BACK_NOT_WIRED),
-            TapeKey::Forward => Some(FORWARD_NOT_WIRED),
-            TapeKey::Record => None,
-            TapeKey::Play | TapeKey::Pause | TapeKey::Stop | TapeKey::Panic => None,
         }
     }
 }
@@ -141,11 +121,6 @@ pub fn draw(
                 continue;
             }
             asked = key.request();
-            // A key with nothing behind it still answers: a silent key reads as broken, and the notice is the promise being
-            // honest. A wired key has a request, so it has no notice.
-            if let Some(words) = key.notice() {
-                state.notify(words);
-            }
         }
     }
 
@@ -354,22 +329,17 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_two_unwired_keys_answer_with_their_words() {
-        assert_eq!(TapeKey::Back.notice(), Some(BACK_NOT_WIRED));
-        assert_eq!(TapeKey::Forward.notice(), Some(FORWARD_NOT_WIRED));
-        assert_eq!(TapeKey::Record.notice(), None, "RECORD is wired now");
-        for words in [BACK_NOT_WIRED, FORWARD_NOT_WIRED] {
-            assert!(words.is_ascii(), "the face may not print a glyph");
-        }
-    }
-
-    #[test]
-    fn a_wired_key_has_no_notice() {
-        // One keystroke away from a key that both plays and prints words: the notice belongs to the unwired three, and
-        // `None` is what says so.
-        for key in [TapeKey::Play, TapeKey::Pause, TapeKey::Stop, TapeKey::Panic] {
-            assert_eq!(key.notice(), None, "{key:?} is wired");
+    fn every_deck_key_is_wired_and_asks_for_its_request() {
+        for key in TapeKey::ALL {
             assert!(key.wired(), "{key:?} asks for something");
         }
+        assert_eq!(
+            TapeKey::Back.request(),
+            Some(transport::Request::StepBar(-1))
+        );
+        assert_eq!(
+            TapeKey::Forward.request(),
+            Some(transport::Request::StepBar(1))
+        );
     }
 }

@@ -133,7 +133,7 @@ fn every_deck_key_draws_its_own_symbol_the_right_way_round() {
     }
 }
 
-/// The keyboard reaches the deck through the panel: space plays and pauses, and the three unwired keys say so.
+/// The keyboard reaches the deck through the panel: space plays and pauses, and comma/period step bars.
 #[test]
 fn the_deck_answers_on_the_keyboard_too() {
     let shared = SharedState::new();
@@ -158,12 +158,10 @@ fn the_deck_answers_on_the_keyboard_too() {
         "space pauses while playing"
     );
 
-    // Comma and period have no feature behind them and say so; R is wired to Record.
-    for (key, said) in [
-        (Key::Comma, "BACK IS NOT WIRED YET"),
-        (Key::Period, "FORWARD IS NOT WIRED YET"),
-    ] {
+    // Comma and period step the song playhead a bar back or forward; no notice is printed.
+    for (key, direction) in [(Key::Comma, -1i8), (Key::Period, 1i8)] {
         panel.transport_request = None;
+        panel.notice = None;
         dispatch::handle(
             dispatch::KeyPress {
                 key,
@@ -174,11 +172,15 @@ fn the_deck_answers_on_the_keyboard_too() {
             &shared,
             &mut bank,
         );
-        assert_eq!(panel.transport_request, None, "{key:?} asks for nothing");
+        assert_eq!(
+            panel.transport_request,
+            Some(transport::Request::StepBar(direction)),
+            "{key:?} steps the song playhead"
+        );
         assert_eq!(
             panel.notice_now(std::time::Instant::now()),
-            Some(said),
-            "{key:?} says why"
+            None,
+            "{key:?} is wired and prints no notice"
         );
     }
     panel.transport_request = None;
