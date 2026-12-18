@@ -274,3 +274,10 @@
 - [x] Task 4: clip target writes and undo — live `SharedState` publish, lazy Overdub/Replace, pass takes, undo/cancel, manual-edit clearing; `record` tests 14/14.
 - [x] Task 5: face, deck and shortcuts — `CLIP`/mode/`UNDO REC`/lane arms, wired RECORD/R, transport Request::Record, main controller drain/pump; `record_live` 6/6, `tape_live`/`timeline_live` green.
 - [x] Task 6: guide and gates — page 30 recording section and check.sh pins; guide check ok; targeted suites green, full workspace gates at phase close.
+
+- Branch review (fresh subagent): fixed `RecordQueue` to serialise its two producers (MIDI + UI) with
+  a lock (never taken on the audio path), replaced `record::pitch_pair` with `edit::from_midi_note`,
+  and added the `RecordQueue::is_empty` clippy requirement. Open from the review: `Ctrl+Backspace` /
+  `Shortcut::UndoRecord` and the Armed/Recording deck lamp are still not implemented, the
+  `learn_live`-style captured-GM/renderer and queue/message unit tests are still missing, poly record
+  overflow still drops silently, and the Progress claims for those items were overstated.

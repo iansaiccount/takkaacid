@@ -216,3 +216,10 @@
   deferred to the phase docs pass, consistent with 34.01/34.03; page 30 has no image reference.
   Targeted tests green: `arrangement` 14, `record` 15, `song_edit` 7, `bar_edit_live` 7,
   `timeline_live` 10, `record_live` 6, guide check ok. Full workspace gates at phase end.
+
+- Branch review (fresh subagent): fixed `main::drain_timeline` so `Seek`/`SetSource` no longer clear
+  the record-undo stack (only edits that remember a `SongEdit` snapshot do). Open from the review:
+  `timeline::apply` still carries duplicate clip-operation arms alongside `SongEdit::apply_clip`
+  (two hand-kept mappings, and `tests/timeline_live.rs` drives those rather than production), and
+  some dead public/state items (`open_kind`, unused `previous_roll`/`previous_timeline`, fake
+  `_transport_request_type`) remain for cleanup.

@@ -290,3 +290,10 @@
 - [x] Task 5: runtime and playback — `SongRuntime`, SharedState/BusState/Rack plumbing, renderer/mixer song play/seek/loop/end, main finished/stop handling; song_playback 8/8, no_alloc 6/6.
 - [x] Task 6: timeline face and wiring — `Switch::Song`, `ui/timeline.rs` face/geometry/requests/apply, main drain/mirror, dispatch Delete; timeline_live 10/10, guide check ok.
 - [x] Task 7: guide and gates — page 30, SUMMARY, check.sh pins; screenshot deferred to phase-34 docs pass (no image reference added). `cargo check --all-targets` and targeted suites green; full workspace gates run at phase close.
+
+- Branch review (fresh subagent, `.superpowers/review-34.md`, 2026-12-18): fixed the failing
+  `tests/learn_live.rs` switch count (10), kept automation-only tracks in `Arrangement::tidy`, fixed
+  `04-the-face.md`/`22-the-drum-machine.md` switch-row prose, added the v35 migration note in
+  `persist.rs`, and recorded the remaining finding: the device-removal "and its song lane" notice
+  (`Rack::remove` currently does not report whether a lane was dropped) is still open. Screenshots
+  (`switches.png`/timeline) remain deferred to the docs pass and the stale image row is still open.

@@ -222,7 +222,7 @@ fn the_tempo_and_pattern_readouts_can_be_taught() {
 
 #[test]
 fn the_switches_row_has_no_reset_key() {
-    assert_eq!(switches::Switch::ALL.len(), 9);
+    assert_eq!(switches::Switch::ALL.len(), 10);
     for switch in switches::Switch::ALL {
         assert_ne!(switch.label(), "RESET", "{switch:?} is back");
     }

@@ -65,12 +65,13 @@ nothing for it to glide into.
 
 ![The switches](img/switches.png)
 
-Eight keys. Six of them work today: **`COPY`** and **`PASTE`** move the pattern through the clipboard
-([`21-copy-and-paste`](21-copy-and-paste.md)), **`SAVE`** writes the session to disk, **`BANKS`** opens the bank browser,
-**`STEP`** turns on the mode where the computer keyboard types a line instead of playing it, and **`MIX`** swaps the knobs,
-the performance row and the step keys for the mixing console ([`24-the-mixer`](24-the-mixer.md)). The other two — **`BANK`**
-and **`PATTERN`** — are engraved and silent: there is nothing behind them yet, and the bank is moved from the keyboard or a
-learned controller instead ([`11-the-bank`](11-the-bank.md)).
+The switches row has ten entries (`SONG` between `ROLL` and `MIX`; `ROLL` shows only on a roll machine). **`COPY`** and
+**`PASTE`** move the pattern through the clipboard ([`21-copy-and-paste`](21-copy-and-paste.md)), **`SAVE`** writes the
+session to disk, **`BANKS`** opens the bank browser, **`STEP`** turns on the mode where the computer keyboard types a line
+instead of playing it, **`SONG`** opens the timeline ([`30-song-and-timeline`](30-song-and-timeline.md)), and **`MIX`** swaps
+the knobs, the performance row and the step keys for the mixing console ([`24-the-mixer`](24-the-mixer.md)). **`BANK`** and
+**`PATTERN`** remain engraved and silent; the bank is moved from the keyboard or a learned controller instead
+([`11-the-bank`](11-the-bank.md)).
 
 ## The transport
 

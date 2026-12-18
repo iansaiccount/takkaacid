@@ -316,3 +316,13 @@
   screenshot deferred to the phase docs pass (page 30 still has no image reference). Targeted tests
   green: `automation` 7, `automation_live` 2, `persist` 129, guide check ok. Full workspace gates at
   phase end.
+
+- Branch review (fresh subagent): fixed `Snap` tip title collision ("AUTO SNAP"), removed the
+  tautological live assertion, kept rack-auto passes startable, added the v35 migration note, and
+  confirmed `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check`,
+  `./docs/guide/check.sh` and the workspace tests green after the `performance` version pin update.
+  Open from the review and left recorded rather than hidden: `AutomationTarget` routing still has
+  `_` arms/duplicate routing helpers (S1/S2), the test suite lacks the plan's controller-level
+  automation tests, v35 persistence lane tests, most lane-editor drag/curve/boolean live tests and
+  rack-master/paused/bit-identical audio tests (S4), and several dead `let _` helpers/fields remain.
+  Automation-specific `no_alloc` cases remain deferred to the phase-end note.

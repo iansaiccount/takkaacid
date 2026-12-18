@@ -248,7 +248,7 @@ pub fn apply(rack: &mut Rack, panel: &mut PanelState, request: Request) -> bool 
             rack.set_transport(crate::device::Transport::Stopped);
             rack.song_runtime().set_source(source);
             rack.song_runtime().set_finished(false);
-            let tick = u64::from(rack.arrangement().loop_in.max(0)) * u64::from(TICKS_PER_BAR);
+            let tick = u64::from(rack.arrangement().loop_in) * u64::from(TICKS_PER_BAR);
             let tick = if rack.arrangement().loop_on { tick } else { 0 };
             rack.song_runtime().request_seek(tick);
             rack.song_runtime().publish_playhead(tick);
@@ -654,7 +654,7 @@ pub fn auto_delete_point_cell(area: Rect, s: f32) -> Rect {
 pub fn auto_picker_key(area: Rect, s: f32, index: usize, total: usize) -> Rect {
     let panel = auto_panel_rect(area, s);
     let cols = 4usize;
-    let rows = ((total + cols - 1) / cols).max(1);
+    let rows = total.div_ceil(cols).max(1);
     let gap = 4.0 * s;
     let pad = 6.0 * s;
     let top = panel.top() + 26.0 * s + pad;

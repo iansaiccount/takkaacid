@@ -128,6 +128,8 @@ pub struct RecordQueue {
     slots: [std::sync::atomic::AtomicU64; RECORD_QUEUE_CAPACITY],
     head: AtomicU32,
     tail: AtomicU32,
+    /// Both the MIDI thread and the UI thread push here; this lock serialises the ring arithmetic (never taken on the audio path).
+    lock: std::sync::Mutex<()>,
 }
 
 impl RecordQueue {
@@ -136,10 +138,14 @@ impl RecordQueue {
             slots: std::array::from_fn(|_| std::sync::atomic::AtomicU64::new(0)),
             head: AtomicU32::new(0),
             tail: AtomicU32::new(0),
+            lock: std::sync::Mutex::new(()),
         }
     }
 
     pub fn push(&self, event: RecordEvent) -> bool {
+        let Ok(_guard) = self.lock.lock() else {
+            return false;
+        };
         let head = self.head.load(Ordering::Relaxed);
         let tail = self.tail.load(Ordering::Acquire);
         if head.wrapping_sub(tail) as usize >= RECORD_QUEUE_CAPACITY {
@@ -155,6 +161,9 @@ impl RecordQueue {
     }
 
     pub fn pop(&self) -> Option<RecordEvent> {
+        let Ok(_guard) = self.lock.lock() else {
+            return None;
+        };
         let tail = self.tail.load(Ordering::Relaxed);
         let head = self.head.load(Ordering::Acquire);
         if tail == head {
@@ -171,6 +180,9 @@ impl RecordQueue {
     }
 
     pub fn clear(&self) {
+        let Ok(_guard) = self.lock.lock() else {
+            return;
+        };
         let head = self.head.load(Ordering::Acquire);
         self.tail.store(head, Ordering::Release);
     }
@@ -179,6 +191,10 @@ impl RecordQueue {
         let head = self.head.load(Ordering::Acquire);
         let tail = self.tail.load(Ordering::Acquire);
         head.wrapping_sub(tail) as usize
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
     }
 }
 

@@ -1,3 +1,4 @@
+#![allow(clippy::field_reassign_with_default)]
 //! Clip recording through the record controller: queues, timing, per-machine writes, passes and undo.
 
 use std::sync::Arc;
@@ -16,7 +17,7 @@ use acid_core::pattern::{Grid, Pattern, Step};
 use acid_core::pitch::Pitch;
 
 fn rack() -> Rack {
-    let mut rack = Rack::from_saved(&SavedState::default());
+    let rack = Rack::from_saved(&SavedState::default());
     rack.set_tempo_bpm(120.0);
     rack
 }
@@ -26,7 +27,7 @@ fn armed_acid() -> (Rack, PanelState, Controller) {
     let mut panel = PanelState::default();
     panel.record.targets.clip = true;
     panel.record.arms_mut(1).note = true;
-    let mut controller = Controller::new();
+    let controller = Controller::new();
     (rack, panel, controller)
 }
 
@@ -116,7 +117,7 @@ fn a_fresh_start_on_a_bar_line_records_from_that_downbeat_and_mid_bar_waits() {
     let original = pattern(&rack);
     // Mid-bar arm: a new controller/armed state at step 5 waits until wrap to 0.
     controller.request_record(&mut rack, &mut panel); // ends pass & idle
-    let mut second = Controller::new();
+    let second = Controller::new();
     panel.record.phase = Phase::Idle;
     rack.devices()[0].state.position.store(5, Ordering::Relaxed);
     controller.pump(&mut rack, &mut panel); // sync last_position
@@ -514,7 +515,7 @@ fn non_selected_armed_device_is_written_without_clobbering_the_panel() {
 
 #[test]
 fn record_events_queue_carries_tick_and_drops_when_full() {
-    let mut rack = rack();
+    let rack = rack();
     rack.set_tempo_bpm(120.0);
     let state = &rack.devices()[0].state;
     state.position.store(4, Ordering::Relaxed);

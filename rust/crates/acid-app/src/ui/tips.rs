@@ -281,7 +281,7 @@ catalogue! {
     TimelineCapture => Tip { title: "CAPTURE PATTERN", what: "Writes the selected bar's pattern into the device's selected bank slot.", shortcut: None },
     TimelineUndoEdit => Tip { title: "UNDO EDIT", what: "Undoes the last timeline or bar edit.", shortcut: Some("Ctrl+Z") },
     TimelineBack => Tip { title: "BACK TO TIMELINE", what: "Returns from the bar editor to the song timeline, keeping the selection and scroll.", shortcut: Some("Escape") },
-    TimelineSnap => Tip { title: "SNAP", what: "Snaps automation point edits and record points to sixteenth-note ticks; off allows any tick.", shortcut: None },
+    TimelineSnap => Tip { title: "AUTO SNAP", what: "Snaps automation point edits and record points to sixteenth-note ticks; off allows any tick.", shortcut: None },
     TimelineAutoMode => Tip { title: "AUTO MODE", what: "Chooses TOUCH: notes return to the lane after release; or LATCH: the last value holds.", shortcut: None },
     TimelineAutomation => Tip { title: "AUTOMATION LANE", what: "Opens the target picker or edits a lane's points and switches.", shortcut: None },
     TimelineRackAuto => Tip { title: "RACK AUTO ARM", what: "Arms the RACK automation row for recording master and rack effect moves.", shortcut: None },

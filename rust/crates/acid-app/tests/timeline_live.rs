@@ -544,9 +544,11 @@ fn opening_the_timeline_keeps_roll_and_mixer_closed_and_switches_do_not_dirty() 
     let rack = rack_with_lanes();
     let shared = rack.state_arc();
     let ctx = Context::default();
-    let mut panel = PanelState::default();
-    panel.roll = true;
-    panel.mixer = true;
+    let mut panel = PanelState {
+        roll: true,
+        mixer: true,
+        ..PanelState::default()
+    };
     let l = layout::layout(screen());
     let song = switches::cell(DeviceKind::Acid, l.switches, Switch::Song).center();
     click_in(

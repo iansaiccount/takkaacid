@@ -1,3 +1,4 @@
+#![allow(clippy::field_reassign_with_default)]
 //! Timeline clip edit history and bar-editor sessions.
 
 use std::sync::Arc;

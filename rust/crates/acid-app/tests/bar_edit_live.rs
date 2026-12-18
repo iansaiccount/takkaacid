@@ -1,3 +1,4 @@
+#![allow(clippy::field_reassign_with_default)]
 //! The timeline's clip band keys, bar-editor face switching and undo routing.
 
 use std::sync::Arc;

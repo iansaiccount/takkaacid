@@ -434,15 +434,18 @@ struct ResolvedRack {
 
 fn resolve_slot(slot: &EffectSlot, ov: crate::automation::SlotOverrides) -> ResolvedSlot {
     let pick = |o: Option<f32>, base: f32| o.unwrap_or(base);
-    let mut out = ResolvedSlot::default();
-    out.on = pick(ov.on, if slot.is_on() { 1.0 } else { 0.0 }) >= 0.5;
-    for i in 0..3 {
-        out.knobs[i] = pick(ov.knobs[i], slot.knob(i));
+    ResolvedSlot {
+        on: pick(ov.on, if slot.is_on() { 1.0 } else { 0.0 }) >= 0.5,
+        knobs: [
+            pick(ov.knobs[0], slot.knob(0)),
+            pick(ov.knobs[1], slot.knob(1)),
+            pick(ov.knobs[2], slot.knob(2)),
+        ],
+        switches: [
+            pick(ov.switches[0], if slot.switch(0) { 1.0 } else { 0.0 }) >= 0.5,
+            pick(ov.switches[1], if slot.switch(1) { 1.0 } else { 0.0 }) >= 0.5,
+        ],
     }
-    for i in 0..2 {
-        out.switches[i] = pick(ov.switches[i], if slot.switch(i) { 1.0 } else { 0.0 }) >= 0.5;
-    }
-    out
 }
 
 fn resolve_strip(
@@ -989,6 +992,7 @@ impl Mixer {
     /// says — and returned wide to both sides, after the strips and before the master's EQ.
     ///
     /// Extracted from `render` so the frame still reads as the chain it is — AGENTS.md's rule 12.
+    #[allow(clippy::too_many_arguments)]
     fn render_rack(
         &mut self,
         global: &GlobalMix,

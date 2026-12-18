@@ -361,7 +361,7 @@ pub struct PointWire {
 }
 
 fn de_f32<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<f32, D::Error> {
-    Ok(f32::deserialize(deserializer)?)
+    f32::deserialize(deserializer)
 }
 
 impl Serialize for AutomationPoint {

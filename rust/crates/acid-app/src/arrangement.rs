@@ -272,8 +272,9 @@ impl Arrangement {
                 .collect();
             track.clips.retain(|c| referenced.contains(&c.id));
         }
-        self.tracks
-            .retain(|t| !t.placements.is_empty() || !t.clips.is_empty());
+        self.tracks.retain(|t| {
+            !t.placements.is_empty() || !t.clips.is_empty() || !t.automation.is_empty()
+        });
 
         if self.loop_out <= self.loop_in {
             self.loop_out = self.loop_in.saturating_add(1);

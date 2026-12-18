@@ -1,3 +1,4 @@
+#![allow(clippy::field_reassign_with_default)]
 //! The save file: round-trip, atomicity, and the two conversions between disk and running state.
 
 use acid_app::device::{DeviceKind, MAX_DEVICES, Rack, Scheme};

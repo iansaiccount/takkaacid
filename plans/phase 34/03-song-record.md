@@ -222,3 +222,11 @@ stated; allocated owned ids are `max existing ClipId + 1`):
   Targeted tests green: `song_record` 8, `record` 14, `record_live` 6, `timeline_live` 10,
   `song_playback` 9, `arrangement` 12, `persist` 129, `tape_live` 3, guide check ok. Screenshot
   deferred to the phase docs pass (page 30 has no image reference). Full workspace gates at phase end.
+
+- Branch review (fresh subagent): fixed three song-record blockers and added regression tests in
+  `tests/song_record.rs`: Replace now clears a bar only on its first event in a pass (two notes in one
+  bar both survive, via `cleared_song_bars`); pattern-switch capture is gated on `targets.song`; and
+  an AUTO-only / RACK-AUTO-only arm can now start a pass (`armed_devices` includes auto arms).
+  Ruling recorded: the plan's "reset to `session_base`" sentence for Replace is satisfied by restoring
+  `session_base` on loop-returning passes while non-loop Replace clears each touched bar/session at
+  first write, matching the approved spec.

@@ -272,10 +272,12 @@ fn both_targets_armed_write_clip_and_song_in_one_pass_with_one_undo() {
 #[test]
 fn loop_record_keeps_a_pass_per_loop_traversal_and_undo_walks_back_takes() {
     let (mut rack, mut panel, mut controller) = armed_song();
-    let mut arrangement = Arrangement::default();
-    arrangement.loop_in = 0;
-    arrangement.loop_out = 1;
-    arrangement.loop_on = true;
+    let arrangement = Arrangement {
+        loop_in: 0,
+        loop_out: 1,
+        loop_on: true,
+        ..Arrangement::default()
+    };
     *rack.arrangement_mut() = arrangement;
     panel.record.mode = RecordMode::Replace;
     start(&mut rack, &mut panel, &mut controller);
@@ -336,4 +338,69 @@ fn song_record_requires_note_arm_and_song_source() {
         bars: 1,
         clip: ClipRef::Bank(id(0, 0)),
     };
+}
+
+#[test]
+fn replace_records_two_notes_in_the_same_bar() {
+    let (mut rack, mut panel, mut controller) = armed_song();
+    panel.record.mode = RecordMode::Replace;
+    start(&mut rack, &mut panel, &mut controller);
+    note_on(&rack, 12, 48, 100);
+    controller.pump(&mut rack, &mut panel);
+    note_on(&rack, 24, 52, 100);
+    controller.pump(&mut rack, &mut panel);
+    let bar0 = *rack.arrangement().placement_at(1, 0).unwrap().1;
+    let ClipRef::Owned(clip) = bar0.clip else {
+        panic!("owned clip expected");
+    };
+    let pattern = rack.arrangement().owned_pattern(1, clip).unwrap();
+    assert!(pattern.steps[2].on, "first note kept under Replace");
+    assert!(
+        pattern.steps[4].on,
+        "second note merged into the same cleared bar"
+    );
+}
+
+#[test]
+fn clip_only_song_pass_does_not_capture_pattern_switches() {
+    let (mut rack, mut panel, mut controller) = armed_song();
+    panel.record.targets.song = false;
+    panel.record.targets.clip = true;
+    start(&mut rack, &mut panel, &mut controller);
+    rack.device_mut().bank.select(2);
+    tick(&rack, 12);
+    controller.pump(&mut rack, &mut panel);
+    assert!(
+        rack.arrangement().track(1).is_none(),
+        "a clip-only pass never writes launches to the arrangement"
+    );
+}
+
+#[test]
+fn an_auto_only_arm_starts_a_song_record_pass() {
+    let rack = rack();
+    let mut panel = PanelState::default();
+    panel.record.targets.song = true;
+    panel.record.arms_mut(1).auto = true;
+    let mut controller = Controller::new();
+    let mut rack = rack;
+    tick(&rack, 0);
+    controller.request_record(&mut rack, &mut panel);
+    assert_eq!(panel.record.phase, Phase::Armed);
+    controller.pump(&mut rack, &mut panel);
+    assert_eq!(panel.record.phase, Phase::Recording);
+}
+
+#[test]
+fn automation_only_track_survives_sanitise() {
+    let mut arrangement = Arrangement::default();
+    arrangement
+        .track_mut_or_insert(1)
+        .automation
+        .push(acid_app::automation::AutomationLane::new(
+            acid_app::automation::AutomationTarget::Volume { device: 1 },
+        ));
+    arrangement.sanitize(&[1]);
+    assert!(arrangement.track(1).is_some());
+    assert_eq!(arrangement.track(1).unwrap().automation.len(), 1);
 }

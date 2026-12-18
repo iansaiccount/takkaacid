@@ -98,7 +98,7 @@ fn song_source_plays_the_arrangement_and_changes_patterns_on_the_bar() {
     let samples = render(&rack, &mut mixer, BAR + 2_000);
     let first = first_sound(&samples).expect("bar 1 is audible");
     assert!(
-        first >= BAR && first <= BAR + 32,
+        (BAR..=BAR + 32).contains(&first),
         "the audible bar begins on the bar line (first sound at {first}, bar at {BAR})"
     );
     assert!(peak(&samples[..BAR]) < 1e-4, "bar 0 is silent");
@@ -124,7 +124,7 @@ fn a_recorded_linked_launch_is_audible_from_its_bar() {
     let samples = render(&rack, &mut mixer, BAR + 2_000);
     let first = first_sound(&samples).expect("the launch sounds at its bar");
     assert!(
-        first >= BAR && first <= BAR + 32,
+        (BAR..=BAR + 32).contains(&first),
         "launch begins at bar 1: {first}"
     );
     assert!(peak(&samples[..BAR]) < 1e-4, "bar 0 is silent");
@@ -157,7 +157,7 @@ fn owned_clips_play_and_an_empty_bar_is_silent_then_sound_returns() {
     let samples = render(&rack, &mut mixer, BAR + 1000);
     let first = first_sound(&samples).expect("owned clip sounds");
     assert!(
-        first >= BAR && first <= BAR + 32,
+        (BAR..=BAR + 32).contains(&first),
         "owned clip starts at bar 1: {first}"
     );
 }

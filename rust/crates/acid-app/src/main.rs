@@ -829,7 +829,9 @@ impl TakkaApp {
                     self.song_edit.remember(&self.rack);
                 }
                 if panel_ui::timeline::apply(&mut self.rack, &mut self.panel, request) {
-                    self.record.note_manual_edit(&mut self.panel);
+                    if remember {
+                        self.record.note_manual_edit(&mut self.panel);
+                    }
                     self.song_sync.mark_dirty();
                 }
             }

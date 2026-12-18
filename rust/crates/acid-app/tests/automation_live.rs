@@ -82,8 +82,10 @@ fn snap_mode_rack_auto_picker_and_point_editing_work_through_the_face() {
     let mut rack = Rack::from_saved(&SavedState::default());
     let shared = rack.state_arc();
     let ctx = Context::default();
-    let mut panel = PanelState::default();
-    panel.timeline = true;
+    let mut panel = PanelState {
+        timeline: true,
+        ..PanelState::default()
+    };
     fill(&rack, &mut panel);
     let a = area();
     let scale = s();
@@ -114,10 +116,6 @@ fn snap_mode_rack_auto_picker_and_point_editing_work_through_the_face() {
     );
     assert!(panel.record.rack_auto);
     assert!(panel.timeline_view.selected_rack);
-    assert!(
-        panel.timeline_view.selected_device.is_none()
-            || !panel.timeline_view.selected_rack == false
-    );
 
     // Select track lane, open picker, click the first target, apply AddLane.
     panel.timeline_view.selected_rack = false;

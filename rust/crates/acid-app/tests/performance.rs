@@ -616,7 +616,6 @@ fn a_v30_saved_target_converts_to_v31_focused_scopes() {
     };
     let upgraded = state.clone().upgraded();
     assert_eq!(upgraded.version, persist::SAVE_VERSION);
-    assert_eq!(upgraded.version, 33);
     let round = persist::performance_from_saved(&upgraded.performance);
     assert_eq!(round.bindings, map.bindings);
     let _ = state.performance.bindings.len();

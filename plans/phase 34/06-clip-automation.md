@@ -255,3 +255,10 @@
 - [ ] Task 5: persistence v36 and bank documents — pending.
 - [ ] Task 6: envelope view and face — pending.
 - [ ] Task 7: guide and gates — pending.
+
+- Branch review (fresh subagent): the partial 34.06 commit (`175e880`, clip envelope storage and
+  dead stubs) wrote `OwnedClip.envelopes` into the save file without the v36 bump and added an
+  allocating clip resolver; it was reverted in `567a3a1` so the branch's save contract is clean at
+  v35. 34.06 is not started as a finished round: envelope types/storage/compile, playback in both
+  sources, recording/undo, persistence v36/bank remap, `ENV` view and tests remain to be implemented
+  together. The plan's earlier partial-progress claim was withdrawn with the revert.
