@@ -354,7 +354,7 @@ before it.
 |---|---|
 | `MAPPINGS` | open the full mapping browser |
 | `TOOLTIPS ON` / `TOOLTIPS OFF` | hover help |
-| `AUTOSAVE ON` / `AUTOSAVE OFF` | whether changes are written without `SAVE` |
+| `AUTOSAVE ON` / `AUTOSAVE OFF` | whether changes are written while you work (off is manual: quitting asks to save or discard, and a crash keeps a crash-recovery snapshot) |
 | `MIDI IN  [+]` / `[-]` | the input list, folded / unfolded |
 | `SOUND OUT  [+]` / `[-]` | the output list, folded / unfolded |
 | `IN USE: <name>` | the device in use, above its list |

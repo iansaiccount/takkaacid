@@ -18,4 +18,8 @@ Implements the design [`docs/superpowers/specs/2026-12-18-record-arm-icons-and-b
 - [`03-timeline-delete-key`](03-timeline-delete-key.md) — **the current follow-up.** Make the Delete key
   delete the selected timeline clip (or automation point), as the bottom `DELETE` button already does.
 
-**State:** 01 implemented and merged; 02 and 03 implemented on the follow-up branch.
+- [`04-save-prompt-and-crash-recovery`](04-save-prompt-and-crash-recovery.md) — **the current follow-up.**
+  Keep `AUTOSAVE` off by default; with it off, stop automatic state/song writes, ask before quitting with
+  unsaved changes, and offer a separate crash-recovery snapshot on the next launch.
+
+**State:** 01 implemented and merged; 02, 03 and 04 implemented on the follow-up branch.

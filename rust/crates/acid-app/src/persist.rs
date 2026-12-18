@@ -1791,11 +1791,50 @@ pub fn data_dir() -> PathBuf {
     home.join(".local").join("share").join(APP_DIR)
 }
 
-/// Write `state.json`, through a `.tmp` file and a rename. It is the only file the app reads, so it is the only
-/// file it writes.
+/// Write `state.json` atomically through a `.tmp` file and a rename. The recovery snapshot has its own path so an
+/// unsaved session never touches this file.
 pub fn save(dir: &Path, state: &SavedState) -> Result<()> {
     let json = serde_json::to_vec_pretty(state)?;
     write_atomic(&dir.join(STATE_FILE), &json)
+}
+
+/// The crash-recovery snapshot: an unsaved session kept apart from `state.json` and the song files.
+pub const RECOVERY_FILE: &str = "recovery.json";
+
+/// Write the recovery snapshot atomically, without touching `state.json` or a song file.
+pub fn save_recovery(dir: &Path, state: &SavedState) -> Result<()> {
+    let json = serde_json::to_vec_pretty(state)?;
+    write_atomic(&dir.join(RECOVERY_FILE), &json)
+}
+
+/// The recovery snapshot, if one exists: `None` when there is none, `Some(Err)` when it is unreadable.
+pub fn load_recovery(dir: &Path) -> Option<std::result::Result<SavedState, LoadError>> {
+    let path = dir.join(RECOVERY_FILE);
+    let bytes = match std::fs::read(&path) {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return None,
+        Err(error) => {
+            return Some(Err(LoadError::Other(
+                anyhow::Error::new(error).context(format!("reading {}", path.display())),
+            )));
+        }
+    };
+    Some(load_document(&bytes, &path).map(|mut state| {
+        sanitize(&mut state);
+        state.upgraded()
+    }))
+}
+
+/// Remove the recovery snapshot; a missing file is already the clean state.
+pub fn clear_recovery(dir: &Path) -> Result<()> {
+    let path = dir.join(RECOVERY_FILE);
+    match std::fs::remove_file(&path) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(error) => {
+            Err(anyhow::Error::new(error).context(format!("removing {}", path.display())))
+        }
+    }
 }
 
 /// Why a document could not be read.

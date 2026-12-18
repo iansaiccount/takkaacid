@@ -15,10 +15,12 @@ and the picker each explain their own keys, and with the hints off they go quiet
 costs the longest synced `TIME` divisions, because a shorter line cannot hold them. Toggling it reopens the audio stream:
 a moment of silence, once. See [`25-the-effects`](25-the-effects.md).
 
-**`AUTOSAVE OFF`** — **saving is manual by default.** With autosave on, the session is written two seconds after a change
-without your asking; with it off, nothing is written while you play — `state.json` and the open song are written when you
-close the app, and `SAVE` is what keeps them current as you go. Nothing here can make that decision for you: if you are
-exploring, leave it off and watch the lamp.
+**`AUTOSAVE OFF`** — **saving is manual by default.** With autosave on it writes as you go: `state.json` and the open song
+are written two seconds after a change without your asking. With it off, nothing is written to either file while you work, on quit, or
+before New/demo/load: `SAVE` is the only thing that writes them. Closing with unsaved changes asks whether to save;
+**Yes** writes and **No** discards them. An unsaved session keeps a separate crash-recovery snapshot, and after a
+crash the next launch asks whether to recover it. New, demo and load actions with unsaved changes ask Save, Discard or
+Cancel.
 
 Both switches print their own state, so there is never a switch that always says `ON`.
 

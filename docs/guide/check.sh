@@ -45,6 +45,10 @@ gone() { ! grep -qF -- "$1" "$flat" || { echo "$2"; exit 1; }; }
 gone_re() { ! grep -qE -- "$1" "$flat" || { echo "$2"; exit 1; }; }
 
 gone 'saved on exit and 2 s after a change' "the guide repeats the stale save line"
+gone 'saved on exit' "the guide still says the session saves on exit"
+gone 'the session is written when you close the app' "the guide says closing writes the session"
+gone 'only the exit save always happens' "the guide says exit always saves"
+gone 'nothing is written while you play' "the guide gives the old autosave-off promise"
 # The phase replaced the saved word and moved the name out of the middle; both are claims a rewrite can put back, and neither is
 # a positive fact, so each needs its own guard.
 gone_re 'on (its )?lit plate' "the guide promises a plate the face does not paint"
@@ -235,6 +239,7 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             'ARM NOTE' 'ARM AUTO' 'BAR BACK' 'BAR FORWARD' 'F9' 'Shift+F9' 'Ctrl+Shift+F9' \
             'owned clip' 'linked launch' 'loop traversal' 'pre-loop state' \
             'keeps the transport rolling through empty bars' 'needs no track arm' 'each unmuted device' \
+            'crash-recovery snapshot' 'asks whether to save' 'recovery snapshot' \
             'EDIT' 'SPLIT' 'DUP' 'MAKE UNIQUE' 'CAPTURE' "machine's own editor" 'BAR nn' \
             'separate stack' 'Automation' 'SNAP' 'TOUCH' 'LATCH' 'RACK' 'LANE' 'HOLD' 'LINEAR' 'SMOOTH' \
             'manual base' 'ENV' 'CLIP ENVELOPE' 'clip envelope' 'remaps' 'owned-clip'; do

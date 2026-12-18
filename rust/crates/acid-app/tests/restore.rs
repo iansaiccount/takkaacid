@@ -1,6 +1,9 @@
 //! Restore on launch and the save debounce: a broken or hand-edited file must never stop the app opening.
 
-use acid_app::persist::{AUTOSAVE_INTERVAL, Autosave, SavedState, load_or_default, sanitize, save};
+use acid_app::persist::{
+    AUTOSAVE_INTERVAL, Autosave, SavedState, clear_recovery, load_or_default, load_recovery,
+    sanitize, save, save_recovery,
+};
 use std::time::Instant;
 
 #[test]
@@ -38,6 +41,37 @@ fn a_corrupt_file_falls_back_to_defaults_instead_of_crashing() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(dir.path().join("state.json"), b"garbage").unwrap();
     assert_eq!(load_or_default(dir.path()), SavedState::default());
+}
+
+#[test]
+fn recovery_snapshot_round_trips_without_touching_state_and_clears_idempotently() {
+    let dir = tempfile::tempdir().unwrap();
+    assert!(load_recovery(dir.path()).is_none());
+    let mut state = SavedState {
+        bpm: 133.0,
+        ..Default::default()
+    };
+    state.knobs.cutoff = 0.35;
+    save_recovery(dir.path(), &state).unwrap();
+    assert!(
+        acid_app::persist::load(dir.path()).unwrap().is_none(),
+        "the recovery snapshot never writes state.json"
+    );
+    let loaded = load_recovery(dir.path()).unwrap().unwrap();
+    assert!((loaded.bpm - 133.0).abs() < 1e-6);
+    assert!((loaded.knobs.cutoff - 0.35).abs() < 1e-6);
+    clear_recovery(dir.path()).unwrap();
+    assert!(load_recovery(dir.path()).is_none());
+    clear_recovery(dir.path()).unwrap();
+}
+
+#[test]
+fn a_corrupt_recovery_snapshot_is_reported_and_clearable() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("recovery.json"), b"garbage").unwrap();
+    assert!(load_recovery(dir.path()).unwrap().is_err());
+    clear_recovery(dir.path()).unwrap();
+    assert!(load_recovery(dir.path()).is_none());
 }
 
 #[test]

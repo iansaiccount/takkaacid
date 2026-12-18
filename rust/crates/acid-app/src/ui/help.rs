@@ -75,7 +75,7 @@ fn build_sections_for(map: &PerformanceMap) -> Vec<(&'static str, Vec<String>)> 
                 "the strip: click picks a device; M is its MUTE; + adds one",
                 "four devices; every one of them is saved with the song",
                 "the song name is amber while unsaved, plain silk once saved",
-                "saved on exit; AUTOSAVE writes as you go",
+                "SAVE writes; AUTOSAVE writes on change; quitting asks if unsaved",
                 "BANKS: new, save, save a copy, import, export, load, delete",
                 "LEARN: press it, click a knob, move a fader",
                 "MIX or Tab: the console up or down",
