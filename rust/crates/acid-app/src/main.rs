@@ -2504,6 +2504,7 @@ impl TakkaApp {
     fn session_for_disk(&self) -> persist::SavedState {
         // One builder for the rack's bytes: every machine, with device 1 mirrored in the flat fields an older build reads.
         let mut saved = persist::rack_to_saved(&self.rack);
+        saved.arrangement = self.rack.arrangement().clone();
         if let Some(slot) = self.patch_draft.as_ref() {
             name_saved_draft(&mut saved, slot.device, &slot.draft.name);
         }

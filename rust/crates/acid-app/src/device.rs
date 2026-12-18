@@ -662,6 +662,9 @@ impl Rack {
         if let Some(first) = devices.first() {
             performance.set_focus_device(first.number);
         }
+        let mut arrangement = saved.arrangement.clone();
+        let numbers: Vec<usize> = devices.iter().map(|device| device.number).collect();
+        arrangement.sanitize(&numbers);
         let rack = Self {
             devices,
             selected: 0,
@@ -677,7 +680,7 @@ impl Rack {
             })),
             global,
             performance,
-            arrangement: Arrangement::default(),
+            arrangement,
             song_runtime: SongRuntime::new(),
         };
         rack.sync_transport();
@@ -719,6 +722,9 @@ impl Rack {
     pub fn replace_from_saved(&mut self, saved: &crate::persist::SavedState) {
         self.set_tempo_bpm(saved.bpm);
         self.replace_devices_from(saved);
+        self.arrangement = saved.arrangement.clone();
+        let numbers: Vec<usize> = self.devices.iter().map(|device| device.number).collect();
+        self.arrangement.sanitize(&numbers);
     }
 
     /// Every machine a document describes, each holding `tempo` — the rack's one cell, so a tempo written by the panel or the

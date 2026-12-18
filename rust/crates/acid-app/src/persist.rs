@@ -653,7 +653,8 @@ impl SavedDevice {
 /// other device exactly as it was. **20** added a slot's key tap (`SavedSlot::key_pre`): a version-19 document has one tap,
 /// the post-fader one, and an absent field opens there. **19** added the sidechain's source; **18** the routing; **17**
 /// `sends_pre` (with `verb_pre` still read as its alias).
-pub const SAVE_VERSION: u32 = 33;
+/// **34** added `SavedState::arrangement`: a version-33 file opens with an empty arrangement.
+pub const SAVE_VERSION: u32 = 34;
 
 /// Everything that survives a restart.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -716,6 +717,9 @@ pub struct SavedState {
     /// `SavedState::upgraded`.
     #[serde(default)]
     pub performance: SavedPerformance,
+    /// The song arrangement: per-device clip lanes and the loop region. Absent in a version-33 file.
+    #[serde(default)]
+    pub arrangement: crate::arrangement::Arrangement,
 }
 
 /// The legacy factory MIDI mapping, in the old eleven-slot order: seven tone knobs, volume, tempo, pattern, swing.
@@ -1656,6 +1660,7 @@ impl Default for SavedState {
             song: None,
             cc_map: Vec::new(),
             performance: SavedPerformance::default(),
+            arrangement: crate::arrangement::Arrangement::default(),
             tooltips: true,
             density: default_density(),
             scale: 0,
@@ -2119,6 +2124,7 @@ pub fn shared_to_saved(shared: &SharedState, bank: PatternBank) -> SavedState {
         song: None,
         cc_map: Vec::new(),
         performance: SavedPerformance::default(),
+        arrangement: crate::arrangement::Arrangement::default(),
         // The hover-help switch and the randomise dials live with the panel, not the shared state; `main` fills them in
         // like the MIDI choice.
         tooltips: true,
@@ -2288,6 +2294,9 @@ pub fn sanitize(state: &mut SavedState) {
     state.bank.normalise();
     sanitize_global_mix(&mut state.global);
     sanitize_devices(state);
+    let arrangement_numbers: Vec<usize> =
+        state.devices.iter().map(|device| device.number).collect();
+    state.arrangement.sanitize(&arrangement_numbers);
     if state.version >= 30 {
         state.cc_map.clear();
         for device in &mut state.devices {
