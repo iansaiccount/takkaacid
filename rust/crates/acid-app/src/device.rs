@@ -679,6 +679,8 @@ pub struct Rack {
     arrangement: Arrangement,
     /// The compiled-arrangement snapshot and playback source shared with the song playback path.
     song_runtime: Arc<SongRuntime>,
+    /// The compile-time pattern fill for an armed or running song record pass (never saved).
+    record_fill: Option<crate::arrangement::RecordFill>,
 }
 
 impl Rack {
@@ -744,6 +746,7 @@ impl Rack {
             performance,
             arrangement,
             song_runtime,
+            record_fill: None,
         };
         rack.sync_transport();
         rack.publish();
@@ -1069,6 +1072,14 @@ impl Rack {
 
     pub fn song_runtime_arc(&self) -> Arc<SongRuntime> {
         Arc::clone(&self.song_runtime)
+    }
+
+    pub fn record_fill(&self) -> Option<&crate::arrangement::RecordFill> {
+        self.record_fill.as_ref()
+    }
+
+    pub fn set_record_fill(&mut self, fill: Option<crate::arrangement::RecordFill>) {
+        self.record_fill = fill;
     }
 
     pub fn device_by_number(&self, number: usize) -> Option<&Device> {

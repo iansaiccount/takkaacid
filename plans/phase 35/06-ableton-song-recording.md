@@ -160,7 +160,7 @@ The spec is the design. The plan adds the precise mechanics:
 
 ## Progress
 
-- [ ] Task 1: the fill in the compiler — pending.
+- [x] Task 1: the fill in the compiler — done. `RecordFill` + `Rack::record_fill`/`set_record_fill` + `compile` gap fill (unit tests in `arrangement.rs::tests`); full gates green. Ruling: horizon = `loop_out` when looping, else `max(end_bar, start_bar).saturating_add(8)`, because the test's bars 2..10 for end_bar=2/start=0 and the spec's "end_bar plus a few bars' margin" both say +8 past the later of the two (the formula text's `start_bar+8` gave 8).
 - [ ] Task 2: one-button arming and the Pattern-source takeover — pending.
 - [ ] Task 3: gap-filling writes — pending.
 - [ ] Task 4: pause holds the pass; REPLACE resets removed — pending.
