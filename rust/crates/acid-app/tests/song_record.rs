@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use acid_app::arrangement::{Arrangement, ClipRef, Placement};
-use acid_app::device::Rack;
+use acid_app::device::{Rack, Transport};
 use acid_app::midi::message::{MidiEvent, handle};
 use acid_app::persist::SavedState;
 use acid_app::record::{Controller, Phase, RecordMode, RecordTargets};
@@ -1091,4 +1091,82 @@ fn muted_gaps_stay_empty_until_the_device_is_unmuted() {
         .expect("unmute writes at bar 4")
         .1;
     assert_eq!(bar4.clip, ClipRef::Bank(id(0, 0)));
+}
+
+#[test]
+fn a_pause_holds_the_pass_and_resuming_continues_the_same_take() {
+    let (mut rack, mut panel, mut controller) = armed_song();
+    panel.record.arms.clear();
+    tick(&rack, 0);
+    controller.request_record(&mut rack, &mut panel);
+    controller.pump(&mut rack, &mut panel);
+    assert_eq!(panel.record.phase, Phase::Recording);
+    assert!(rack.arrangement().placement_at(1, 0).is_some());
+    rack.set_transport(Transport::Paused);
+    controller.pump(&mut rack, &mut panel);
+    assert_eq!(panel.record.phase, Phase::Recording, "pause holds the take");
+    rack.set_transport(Transport::Playing);
+    controller.pump(&mut rack, &mut panel);
+    assert_eq!(panel.record.phase, Phase::Recording);
+    tick(&rack, 96);
+    controller.pump(&mut rack, &mut panel);
+    assert_eq!(panel.record.phase, Phase::Recording);
+    assert!(
+        rack.arrangement().placement_at(1, 1).is_some(),
+        "resuming continues the same take at bar 1"
+    );
+    controller.request_record(&mut rack, &mut panel);
+    assert_eq!(panel.record.phase, Phase::Idle);
+    assert!(controller.undo_last_record(&mut rack, &mut panel));
+    assert!(
+        rack.arrangement().track(1).is_none(),
+        "UNDO REC drops both bars as one take"
+    );
+}
+
+#[test]
+fn replace_keeps_earlier_pass_bars_on_a_loop_traversal() {
+    let (mut rack, mut panel, mut controller) = armed_song();
+    panel.record.mode = RecordMode::Replace;
+    *rack.arrangement_mut() = Arrangement {
+        loop_in: 0,
+        loop_out: 4,
+        loop_on: true,
+        ..Arrangement::default()
+    };
+    tick(&rack, 0);
+    controller.request_record(&mut rack, &mut panel);
+    controller.pump(&mut rack, &mut panel);
+    assert_eq!(panel.record.phase, Phase::Recording);
+    for bar in 1u32..4 {
+        tick(&rack, u64::from(bar) * 96);
+        controller.pump(&mut rack, &mut panel);
+    }
+    for bar in 0u32..4 {
+        assert!(
+            rack.arrangement().placement_at(1, bar).is_some(),
+            "pass 1 wrote bar {bar}"
+        );
+    }
+    tick(&rack, 0);
+    controller.pump(&mut rack, &mut panel);
+    assert_eq!(panel.record.phase, Phase::Recording);
+    note_on(&rack, 12, 48, 100);
+    controller.pump(&mut rack, &mut panel);
+    for bar in 1u32..4 {
+        assert_eq!(
+            rack.arrangement()
+                .placement_at(1, bar)
+                .unwrap_or_else(|| panic!("pass 1 bar {bar} survives"))
+                .1
+                .clip,
+            ClipRef::Bank(id(0, 0)),
+            "pass 1 bar {bar} survives the Replace traversal"
+        );
+    }
+    let bar0 = rack.arrangement().placement_at(1, 0).expect("bar 0").1;
+    assert!(
+        matches!(bar0.clip, ClipRef::Owned(_)),
+        "the pass 2 note replaces only bar 0"
+    );
 }

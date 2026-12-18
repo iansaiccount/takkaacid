@@ -858,17 +858,6 @@ impl Controller {
                     working.pattern = Pattern::empty_in(working.pattern.grid);
                 }
             }
-            if panel.record.targets.song
-                && self.passes > 0
-                && let Some(base) = self
-                    .session_base
-                    .as_ref()
-                    .and_then(|s| s.arrangement.clone())
-            {
-                *rack.arrangement_mut() = base;
-                let numbers: Vec<usize> = rack.devices().iter().map(|d| d.number).collect();
-                rack.arrangement_mut().sanitize(&numbers);
-            }
             if panel.record.targets.clip
                 && let Some(base) = self.session_base.as_ref()
             {
@@ -1026,6 +1015,8 @@ impl Controller {
         let source = rack.song_runtime().source();
         let song_tick = rack.song_runtime().playhead_tick();
         let song_bar = (song_tick / u64::from(TICKS_PER_BAR)) as u32;
+        let paused_pass = panel.record.phase == Phase::Recording
+            && rack.transport() == crate::device::Transport::Paused;
 
         if panel.record.targets.song
             && matches!(panel.record.phase, Phase::Armed | Phase::Recording)
@@ -1074,7 +1065,9 @@ impl Controller {
             }
             Phase::Recording => {
                 if !playing {
-                    self.end_pass(rack, panel, TICKS_PER_BAR);
+                    if rack.transport() == crate::device::Transport::Stopped {
+                        self.end_pass(rack, panel, TICKS_PER_BAR);
+                    }
                 } else {
                     match source {
                         crate::song::PlaybackSource::Pattern => {
@@ -1111,7 +1104,9 @@ impl Controller {
                 }
             }
         }
-        self.was_playing = playing;
+        if !paused_pass {
+            self.was_playing = playing;
+        }
         self.last_position = position;
         self.last_song_tick = song_tick;
         self.last_song_bar = song_bar;
