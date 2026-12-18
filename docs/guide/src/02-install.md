@@ -59,8 +59,10 @@ Point `TAKKA_ACID_DATA_DIR` at another directory to keep a separate rig, or to e
 TAKKA_ACID_DATA_DIR=/tmp/acid-test cargo run --release -p acid-app --bin takka-acid
 ```
 
-Saving is **manual by default**: nothing is written until you press `SAVE`. Autosave is a switch in the settings card
-for players who want it, and [`12-songs-and-demos`](12-songs-and-demos.md) explains exactly what a save does to a name.
+Saving is **manual by default**: nothing is written to `state.json` or a song until you press `SAVE`, and quitting
+with unsaved changes asks whether to save or discard. Autosave is a switch in the settings card for players who want
+it; while it is off an unsaved session keeps a separate crash-recovery snapshot, offered after a crash on the next
+launch. [`12-songs-and-demos`](12-songs-and-demos.md) explains exactly what a save does to a name.
 
 ## One flag worth knowing
 

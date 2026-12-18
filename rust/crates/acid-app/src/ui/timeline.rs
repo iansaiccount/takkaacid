@@ -91,6 +91,7 @@ pub struct View {
     pub selected_device: Option<usize>,
     pub selected_bar: u32,
     pub scroll_bar: u32,
+    pub scroll_accum: f32,
     pub selected_placement: Option<(usize, usize)>,
     pub loop_drag: Option<LoopEdge>,
     pub clip_drag: Option<ClipDrag>,
@@ -304,9 +305,8 @@ pub fn mirror(rack: &Rack, view: &mut View) {
             }
         }
     }
-    if view.selected_bar < view.scroll_bar {
-        view.scroll_bar = view.selected_bar;
-    }
+    // Scrolling is the player's view position, not a slave of the selected bar: leave `scroll_bar` alone here so a
+    // wheel scroll survives the next frame's mirror refresh.
     if let Some((device, index)) = view.selected_placement
         && rack
             .arrangement()
@@ -834,6 +834,28 @@ pub fn draw(
     s: f32,
     p: &theme::Palette,
 ) {
+    // Scroll the visible bar window with the wheel over the timeline: both the vertical wheel and the
+    // horizontal wheel/trackpad pan the bars, accumulating sub-bar deltas so small steps are not rounded away.
+    let pointer_over = ui
+        .input(|input| input.pointer.hover_pos())
+        .is_some_and(|at| area.contains(at));
+    if pointer_over && !state.a_card_is_up() {
+        let pixels = ui.input(|input| input.smooth_scroll_delta.x + input.smooth_scroll_delta.y);
+        if pixels != 0.0 {
+            let step = bar_width(s).max(1.0);
+            let view = panel_view_mut(state);
+            view.scroll_accum += pixels;
+            let bars = (view.scroll_accum / step).round() as i32;
+            if bars != 0 {
+                let next = (view.scroll_bar as i32 - bars).max(0) as u32;
+                view.scroll_bar = next;
+                view.scroll_accum -= bars as f32 * step;
+                if next == 0 && bars > 0 {
+                    view.scroll_accum = 0.0;
+                }
+            }
+        }
+    }
     let view = panel_view(state).clone();
     let arrangement = Arc::clone(&view.arrangement);
     let source = view.source;
@@ -843,24 +865,6 @@ pub fn draw(
     let ruler = ruler_rect(area, s);
     let lanes = lanes_rect(area, s);
     let band = band_rect(area, s);
-
-    // Scroll the visible bar window with the wheel over the timeline.
-    let whole = area;
-    let hover = ui.interact(
-        whole,
-        ui.scope_id().with("timeline-face-hover"),
-        Sense::hover(),
-    );
-    if hover.hovered() {
-        let wheel = ui.input(|input| input.smooth_scroll_delta.y);
-        if wheel != 0.0 {
-            let bars = (wheel / bar_width(s)).round() as i32;
-            let next = (scroll as i32 - bars).max(0) as u32;
-            if next != scroll {
-                panel_view_mut(state).scroll_bar = next;
-            }
-        }
-    }
 
     // Header: source key, loop key, bar readout.
     let source_rect = source_cell(area, s);

@@ -611,6 +611,9 @@ fn poly_overflow_records_a_notice_once() {
         .add(DeviceKind::PolySampler)
         .expect("room for a poly device");
     let number = rack.devices()[index].number;
+    // Muted so the song pass does not replace the existing full owned clip with a pattern launch;
+    // this test is about the note table overflowing.
+    rack.devices()[index].state.set_mute(true);
     let mut panel = PanelState::default();
     panel.record.targets.song = true;
     panel.record.arms_mut(number).note = true;

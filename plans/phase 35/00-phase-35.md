@@ -10,4 +10,19 @@ Implements the design [`docs/superpowers/specs/2026-12-18-record-arm-icons-and-b
   in flight.** Performance targets and requests for record/arm/bar step, learnable icons on the
   timeline and deck, keyboard shortcuts, corrected MIDI templates, and guide/gate updates.
 
-**State:** plan reviewed and approved for Native execution in a fresh session. No code has moved yet.
+- [`02-pattern-performance-capture`](02-pattern-performance-capture.md) — **the current follow-up.**
+  Ableton-style pattern performance capture: no track arm needed for a `SONG` pass and the active
+  pattern of every unmuted device becomes a linked clip from the record-start bar, switching and
+  honouring mute/unmute during the pass.
+
+- [`03-timeline-delete-key`](03-timeline-delete-key.md) — **the current follow-up.** Make the Delete key
+  delete the selected timeline clip (or automation point), as the bottom `DELETE` button already does.
+
+- [`04-save-prompt-and-crash-recovery`](04-save-prompt-and-crash-recovery.md) — **the current follow-up.**
+  Keep `AUTOSAVE` off by default; with it off, stop automatic state/song writes, ask before quitting with
+  unsaved changes, and offer a separate crash-recovery snapshot on the next launch.
+
+- [`05-timeline-scroll.md`](05-timeline-scroll.md) — **the current follow-up.** Make the timeline
+  view respond to vertical and horizontal wheel/trackpad scrolling over the lanes and clips.
+
+**State:** 01 implemented and merged; 02, 03, 04 and 05 implemented on the follow-up branch.

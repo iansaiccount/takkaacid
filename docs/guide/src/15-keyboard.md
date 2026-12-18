@@ -87,7 +87,8 @@ after a write.
 `Ctrl+Shift+F9` toggle the selected device's note and automation record arms, and `Ctrl+Backspace` is the keyboard shortcut
 for `UNDO REC`, which walks back through recorded passes. `,` and `.` step the song playhead back and forward one bar. While a timeline bar is open in the machine's own
 editor, `left` / `right` step to the neighbouring covered bar, `Ctrl+Z` undoes the timeline edit, and `Escape` goes back to
-the timeline. Everything else — the transport, the tempo, `shift+left` / `shift+right` for the next pattern, `Ctrl+1`…`Ctrl+4` for the
+the timeline. With the timeline open, the `Delete` key removes the selected clip (or the selected automation point), the
+same as the timeline's `DELETE` key. Everything else — the transport, the tempo, `shift+left` / `shift+right` for the next pattern, `Ctrl+1`…`Ctrl+4` for the
 device on the panel, `F3` for its card, `Ctrl+C` / `Ctrl+V` for the pattern, and the cards themselves — is on one table in
 [`20-reference`](20-reference.md), so there is only one list to keep right.
 

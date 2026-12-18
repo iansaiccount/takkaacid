@@ -173,6 +173,8 @@ fn replace_clears_a_bar_lazily_and_leaves_bars_without_events_alone() {
     arrangement.tidy();
     *rack.arrangement_mut() = arrangement;
     panel.record.mode = RecordMode::Replace;
+    // Muted so the pass starts with no pattern launch: this test is about lazy note writes.
+    rack.device_mut().state.set_mute(true);
     start(&mut rack, &mut panel, &mut controller);
     // A pass with no events changes nothing and adds no undo.
     assert_eq!(controller.undo_depth(), 0);
@@ -212,9 +214,13 @@ fn a_note_held_across_a_bar_line_truncates_at_its_starting_bar() {
         pattern.steps[10].length, 6,
         "clamped to the bar's remaining cells"
     );
+    let next = arrangement
+        .placement_at(1, 1)
+        .expect("the captured pattern launch extends into bar 1")
+        .1;
     assert!(
-        arrangement.placement_at(1, 1).is_none(),
-        "the held continuation creates no clip in the next bar"
+        matches!(next.clip, ClipRef::Bank(_)),
+        "the held continuation creates no owned clip in the next bar"
     );
 }
 
@@ -323,7 +329,7 @@ fn loop_record_keeps_a_pass_per_loop_traversal_and_undo_walks_back_takes() {
 }
 
 #[test]
-fn song_record_requires_note_arm_and_song_source() {
+fn song_record_requires_song_source_and_captures_the_current_pattern_without_arms() {
     let (mut rack, mut panel, mut controller) = armed_song();
     // Pattern source refuses song target.
     rack.song_runtime().set_source(PlaybackSource::Pattern);
@@ -332,9 +338,156 @@ fn song_record_requires_note_arm_and_song_source() {
     assert!(panel.notice.as_ref().unwrap().0 == "SET SOURCE SONG");
     rack.song_runtime().set_source(PlaybackSource::Song);
     panel.record.arms.clear();
+    tick(&rack, 0);
     controller.request_record(&mut rack, &mut panel);
-    assert_eq!(panel.record.phase, Phase::Idle);
-    assert!(panel.notice.as_ref().unwrap().0 == "ARM A TRACK");
+    assert_eq!(panel.record.phase, Phase::Armed);
+    controller.pump(&mut rack, &mut panel);
+    assert_eq!(panel.record.phase, Phase::Recording);
+    let placement = *rack
+        .arrangement()
+        .placement_at(1, 0)
+        .expect("the current pattern is captured at the pass start")
+        .1;
+    assert_eq!(placement.clip, ClipRef::Bank(id(0, 0)));
+    assert_eq!(placement.start_bar, 0);
+    assert_eq!(placement.bars, 1);
+}
+
+#[test]
+fn muted_track_is_skipped_at_pass_start_and_written_when_unmuted() {
+    let (mut rack, mut panel, mut controller) = armed_song();
+    panel.record.arms.clear();
+    rack.device_mut().state.set_mute(true);
+    tick(&rack, 0);
+    controller.request_record(&mut rack, &mut panel);
+    controller.pump(&mut rack, &mut panel);
+    assert_eq!(panel.record.phase, Phase::Recording);
+    assert!(
+        rack.arrangement().track(1).is_none(),
+        "a muted device writes nothing at pass start"
+    );
+    rack.device_mut().state.set_mute(false);
+    tick(&rack, 12);
+    controller.pump(&mut rack, &mut panel);
+    let placement = *rack
+        .arrangement()
+        .placement_at(1, 1)
+        .expect("unmuting writes the current pattern at the next bar")
+        .1;
+    assert_eq!(placement.clip, ClipRef::Bank(id(0, 0)));
+}
+
+#[test]
+fn song_performance_capture_extends_switches_and_honours_mute() {
+    let (mut rack, mut panel, mut controller) = armed_song();
+    panel.record.arms.clear();
+    tick(&rack, 0);
+    controller.request_record(&mut rack, &mut panel);
+    controller.pump(&mut rack, &mut panel);
+    let bar0 = *rack
+        .arrangement()
+        .placement_at(1, 0)
+        .expect("start pattern captured")
+        .1;
+    assert_eq!(bar0.clip, ClipRef::Bank(id(0, 0)));
+
+    rack.device_mut().bank.select(2);
+    tick(&rack, 12);
+    controller.pump(&mut rack, &mut panel);
+    let bar1 = *rack
+        .arrangement()
+        .placement_at(1, 1)
+        .expect("switch launch at the next bar")
+        .1;
+    assert_eq!(bar1.clip, ClipRef::Bank(id(0, 2)));
+
+    tick(&rack, 192);
+    controller.pump(&mut rack, &mut panel);
+    assert!(
+        rack.arrangement().placement_at(1, 2).is_some(),
+        "an unmuted launch extends at each bar line"
+    );
+
+    rack.device_mut().state.set_mute(true);
+    tick(&rack, 204);
+    controller.pump(&mut rack, &mut panel);
+    tick(&rack, 288);
+    controller.pump(&mut rack, &mut panel);
+    assert!(
+        rack.arrangement().placement_at(1, 3).is_none(),
+        "a muted track stops extending its launch"
+    );
+
+    rack.device_mut().state.set_mute(false);
+    tick(&rack, 300);
+    controller.pump(&mut rack, &mut panel);
+    let bar4 = *rack
+        .arrangement()
+        .placement_at(1, 4)
+        .expect("unmuting writes the current pattern at the next bar")
+        .1;
+    assert_eq!(bar4.clip, ClipRef::Bank(id(0, 2)));
+}
+
+#[test]
+fn muting_cancels_an_eager_switch_launch_and_remembers_muted_switches() {
+    let (mut rack, mut panel, mut controller) = armed_song();
+    panel.record.arms.clear();
+    start(&mut rack, &mut panel, &mut controller);
+
+    rack.device_mut().bank.select(2);
+    tick(&rack, 12);
+    controller.pump(&mut rack, &mut panel);
+    let bar1 = *rack
+        .arrangement()
+        .placement_at(1, 1)
+        .expect("switch launch at the next bar")
+        .1;
+    assert_eq!(bar1.clip, ClipRef::Bank(id(0, 2)));
+
+    rack.device_mut().state.set_mute(true);
+    tick(&rack, 20);
+    controller.pump(&mut rack, &mut panel);
+    assert!(
+        rack.arrangement().placement_at(1, 1).is_none(),
+        "muting before the next bar cancels the eager launch"
+    );
+
+    rack.device_mut().bank.select(3);
+    tick(&rack, 96);
+    controller.pump(&mut rack, &mut panel);
+    assert!(
+        rack.arrangement().placement_at(1, 1).is_none(),
+        "a muted device writes nothing at the bar line"
+    );
+
+    rack.device_mut().state.set_mute(false);
+    tick(&rack, 100);
+    controller.pump(&mut rack, &mut panel);
+    let bar2 = *rack
+        .arrangement()
+        .placement_at(1, 2)
+        .expect("unmuting writes the switch remembered while muted")
+        .1;
+    assert_eq!(bar2.clip, ClipRef::Bank(id(0, 3)));
+
+    rack.device_mut().bank.select(4);
+    tick(&rack, 110);
+    controller.pump(&mut rack, &mut panel);
+    let bar2 = *rack
+        .arrangement()
+        .placement_at(1, 2)
+        .expect("mid-bar switch replaces the next bar")
+        .1;
+    assert_eq!(bar2.clip, ClipRef::Bank(id(0, 4)));
+
+    rack.device_mut().state.set_mute(true);
+    tick(&rack, 192);
+    controller.pump(&mut rack, &mut panel);
+    assert!(
+        rack.arrangement().placement_at(1, 2).is_none(),
+        "muting at the bar line cancels the eager launch before it sounds"
+    );
 }
 
 #[test]

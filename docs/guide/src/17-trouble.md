@@ -68,9 +68,10 @@ Inside it, `state.json` is the session, `songs/` holds one file per named song, 
 imported. All three are read at startup: a run with a different `TAKKA_ACID_DATA_DIR` sees none of the work from a run with the
 default one.
 
-**And the warning worth repeating:** saving is manual by default. The help card's own note says the session is saved on exit
-and that `AUTOSAVE`, in the settings card, writes as you go; only the exit save always happens — the as-you-go save needs
-`AUTOSAVE` on, and it is off unless you turned it on. If you lost work, that is the most likely reason, and
+**And the warning worth repeating:** saving is manual by default. With `AUTOSAVE` off, nothing is written to
+`state.json` or your song while you work or when you close: closing with unsaved changes asks whether to save, and
+**No** discards them. If the app crashes instead, the next launch offers to recover the unsaved session from its
+crash-recovery snapshot. `AUTOSAVE ON` opts into writing two seconds after a change, and
 [`13-settings`](13-settings.md) is where the switch lives.
 
 ## Reporting a bug

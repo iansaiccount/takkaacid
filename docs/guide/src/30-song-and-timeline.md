@@ -9,7 +9,7 @@ automation envelope for automation — both teachable in `LEARN` as `ARM NOTE` a
 
 A clip is a one-bar pattern from the device's bank, placed on its lane at a bar. Choosing a lane and a bar — clicking a lane's empty row selects that device and bar — and pressing `PLACE` places the device's current bank pattern there as a linked clip. A linked clip follows the bank slot: edit the pattern and every clip that links it changes. The clip block reads its slot (`A1`, `B3`) and repeats (`x2`) when it is longer than a bar.
 
-Drag a clip to move it. Drag its right edge to repeat or shorten it; a placement never overlaps its neighbour on the lane. `DELETE` removes the selected clip from the lane; the bank pattern itself stays where it is. The wheel scrolls the visible bar window.
+Drag a clip to move it. Drag its right edge to repeat or shorten it; a placement never overlaps its neighbour on the lane. `DELETE` removes the selected clip from the lane; the bank pattern itself stays where it is. The vertical wheel and a horizontal wheel or trackpad both scroll the visible bar window; small trackpad steps accumulate.
 
 ## Playing the song
 
@@ -28,9 +28,9 @@ A bar with no clip on a lane is silent for that device. The playhead line crosse
 
 ## Recording into the song
 
-`SONG` is the song record target: in `SONG` playback source it writes what you play onto the arrangement as owned clips, one per recorded bar. A bar that already holds a linked or repeated clip is made unique for the bars that receive notes, while untouched bars stay linked. Notes held across a bar line stop at the end of the bar they started in.
+`SONG` is the song record target: in `SONG` playback source it writes what you play onto the arrangement as owned clips, one per recorded bar. It also captures a pattern performance: pressing `RECORD` with `SONG` target on needs no track arm, and at the bar the pass starts each unmuted device's selected pattern becomes a linked clip on its lane. A bar that already holds a linked or repeated clip is made unique for the bars that receive notes, while untouched bars stay linked. Notes held across a bar line stop at the end of the bar they started in.
 
-With `SONG` armed, pattern switches during a pass become linked launches at the next bar line and extend through the bars that follow while the switch stays active. A song-target pass keeps the transport rolling through empty bars past the current end of the arrangement, so it can extend a new song while it records; pressing `RECORD` again or `STOP` ends the pass. Both `CLIP` and `SONG` may be lit at once; a single pass then writes both the bank pattern and the arrangement and is undone by one `UNDO REC` press. `SONG` recording requires `SONG` playback source; `CLIP` works in either source.
+With `SONG` armed, pattern switches during a pass become linked launches at the next bar line and extend through the bars that follow while the switch stays active. Muting a track stops its launch extending at the next bar line; unmuting it writes its current pattern again at the next bar line. A song-target pass keeps the transport rolling through empty bars past the current end of the arrangement, so it can extend a new song while it records; pressing `RECORD` again or `STOP` ends the pass. Both `CLIP` and `SONG` may be lit at once; a single pass then writes both the bank pattern and the arrangement and is undone by one `UNDO REC` press. `SONG` recording requires `SONG` playback source; `CLIP` works in either source.
 
 Each loop traversal is a new pass and its own take: `REPLACE` starts the arrangement from the pre-loop state on the first event of the returning pass, and `UNDO REC` walks back through the takes to the arrangement before the first pass. `OVERDUB` keeps notes already in a bar and merges new ones.
 
@@ -38,7 +38,7 @@ Each loop traversal is a new pass and its own take: `REPLACE` starts the arrange
 
 Select a clip and click `EDIT` (or double-click the block) to open that bar in the machine's own editor: the step row for `ACID` and `SAMPLER`, the grid for `DRUMS`, the roll for `POLYSAMPLER` and `FM`. A slim `BAR nn` strip with `BACK` sits over the editor. `BACK` or Escape returns to the timeline with the selection and scroll kept; `left` / `right` move to the neighbouring bar when a placement covers it. Editing an owned clip changes only that clip, while editing a linked clip edits its bank slot and every bar linking it follows.
 
-`SPLIT` splits the selected clip at the selected bar, `DUP` copies the selected placement at its immediate end, refusing when that bar is occupied, `MAKE UNIQUE` gives a linked or repeated bar its own owned copy, and `CAPTURE` writes the selected bar's pattern into the device's selected bank slot, saying which bar and slot in the notice. `DELETE` removes the selected clip. `UNDO` (or `Ctrl+Z` on the timeline or in the bar editor) undoes the last timeline edit; this is a separate stack from `UNDO REC`, and a manual edit clears the record undo stack.
+`SPLIT` splits the selected clip at the selected bar, `DUP` copies the selected placement at its immediate end, refusing when that bar is occupied, `MAKE UNIQUE` gives a linked or repeated bar its own owned copy, and `CAPTURE` writes the selected bar's pattern into the device's selected bank slot, saying which bar and slot in the notice. `DELETE` removes the selected clip (the `Delete` key does the same while the timeline is open). `UNDO` (or `Ctrl+Z` on the timeline or in the bar editor) undoes the last timeline edit; this is a separate stack from `UNDO REC`, and a manual edit clears the record undo stack.
 
 ## Automation
 
