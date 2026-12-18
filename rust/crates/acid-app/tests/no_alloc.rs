@@ -794,14 +794,7 @@ fn the_performance_midi_path_never_allocates() {
     // in the render path.
     let song_rack = Rack::from_saved(&persist::SavedState::default());
     let mut arrangement = acid_app::arrangement::Arrangement::default();
-    assert!(arrangement.place_bank(
-        1,
-        0,
-        acid_core::pattern::PatternId {
-            bank: 0,
-            number: 0,
-        }
-    ));
+    assert!(arrangement.place_bank(1, 0, acid_core::pattern::PatternId { bank: 0, number: 0 }));
     arrangement.loop_in = 0;
     arrangement.loop_out = 1;
     arrangement.loop_on = true;

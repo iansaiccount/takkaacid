@@ -174,13 +174,9 @@ pub fn handle(
     // `Tab` swaps the console for the machine and back. It is a panel key rather than a `Shortcut` because `shortcuts::apply`
     // has no `PanelState` and this press changes which *face* is up; the `Escape` precedent, kept here so it is testable without
     // a window. A card takes it first, like every other key that would change what a player sees behind the card.
-    if panel.timeline
-        && !panel.a_card_is_up()
-        && matches!(press.key, Key::Delete)
-    {
+    if panel.timeline && !panel.a_card_is_up() && matches!(press.key, Key::Delete) {
         if let Some((device, index)) = panel.timeline_view.selected_placement {
-            panel.timeline_request =
-                Some(super::timeline::Request::Delete { device, index });
+            panel.timeline_request = Some(super::timeline::Request::Delete { device, index });
         }
         return Handled::Face;
     }
@@ -323,8 +319,7 @@ pub fn handle(
         shortcuts::Shortcut::Record => {
             panel.transport_request = Some(transport::Request::Record);
         }
-        shortcuts::Shortcut::SeekBack
-        | shortcuts::Shortcut::SeekForward => {
+        shortcuts::Shortcut::SeekBack | shortcuts::Shortcut::SeekForward => {
             if let Some(words) = not_wired(shortcut) {
                 panel.notify(words);
             }
@@ -1147,7 +1142,6 @@ mod tests {
         for shortcut in [
             shortcuts::Shortcut::SeekBack,
             shortcuts::Shortcut::SeekForward,
-
         ] {
             assert!(not_wired(shortcut).is_some(), "{shortcut:?} is not wired");
         }

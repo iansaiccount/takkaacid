@@ -8,7 +8,7 @@ use acid_app::midi::message::{MidiEvent, handle};
 use acid_app::notes::RecordEvent;
 use acid_app::persist::SavedState;
 use acid_app::record::{
-    self, Controller, Phase, PendingNotes, RecordMode, RecordTargets, TrackArms,
+    self, Controller, PendingNotes, Phase, RecordMode, RecordTargets, TrackArms,
 };
 use acid_app::ui::PanelState;
 use acid_core::drums::Drum;
@@ -25,10 +25,7 @@ fn armed_acid() -> (Rack, PanelState, Controller) {
     let rack = rack();
     let mut panel = PanelState::default();
     panel.record.targets.clip = true;
-    panel
-        .record
-        .arms_mut(1)
-        .note = true;
+    panel.record.arms_mut(1).note = true;
     let mut controller = Controller::new();
     (rack, panel, controller)
 }
@@ -41,7 +38,10 @@ fn start(rack: &mut Rack, panel: &mut PanelState, controller: &mut Controller) {
 }
 
 fn note_on(rack: &Rack, note: u8, velocity: u8, step: usize) {
-    rack.devices()[0].state.position.store(step, Ordering::Relaxed);
+    rack.devices()[0]
+        .state
+        .position
+        .store(step, Ordering::Relaxed);
     handle(
         MidiEvent::NoteOn {
             channel: 0,
@@ -53,7 +53,10 @@ fn note_on(rack: &Rack, note: u8, velocity: u8, step: usize) {
 }
 
 fn note_off(rack: &Rack, note: u8, step: usize) {
-    rack.devices()[0].state.position.store(step, Ordering::Relaxed);
+    rack.devices()[0]
+        .state
+        .position
+        .store(step, Ordering::Relaxed);
     handle(
         MidiEvent::NoteOff { channel: 0, note },
         &rack.devices()[0].state,
@@ -71,12 +74,20 @@ fn record_arms_starts_transport_and_begins_on_the_next_bar_line() {
     let original = pattern(&rack);
     controller.request_record(&mut rack, &mut panel);
     assert_eq!(panel.record.phase, Phase::Armed);
-    assert_eq!(rack.transport(), Transport::Playing, "RECORD starts the transport");
+    assert_eq!(
+        rack.transport(),
+        Transport::Playing,
+        "RECORD starts the transport"
+    );
     // An event before the pass starts is discarded.
     note_on(&rack, 48, 100, 1);
     rack.devices()[0].state.position.store(0, Ordering::Relaxed);
     controller.pump(&mut rack, &mut panel);
-    assert_eq!(panel.record.phase, Phase::Recording, "fresh start on step 0 begins now");
+    assert_eq!(
+        panel.record.phase,
+        Phase::Recording,
+        "fresh start on step 0 begins now"
+    );
     assert_eq!(pattern(&rack), original, "pre-start note was not recorded");
 
     note_on(&rack, 48, 100, 2);
@@ -92,7 +103,10 @@ fn record_arms_starts_transport_and_begins_on_the_next_bar_line() {
     assert!(!step.slide, "slide is never inferred");
     assert_eq!(step.length, 2, "held two cells");
     assert!(panel.dirty);
-    assert_eq!(*panel.pattern, live, "selected panic mirror follows the recorded pattern");
+    assert_eq!(
+        *panel.pattern, live,
+        "selected panic mirror follows the recorded pattern"
+    );
 }
 
 #[test]
@@ -111,7 +125,11 @@ fn a_fresh_start_on_a_bar_line_records_from_that_downbeat_and_mid_bar_waits() {
     assert_eq!(panel.record.phase, Phase::Armed, "mid-bar arm waits");
     rack.devices()[0].state.position.store(0, Ordering::Relaxed);
     controller.pump(&mut rack, &mut panel);
-    assert_eq!(panel.record.phase, Phase::Recording, "starts at the bar line");
+    assert_eq!(
+        panel.record.phase,
+        Phase::Recording,
+        "starts at the bar line"
+    );
     let _ = (second, original);
 }
 
@@ -121,9 +139,7 @@ fn overdub_merges_while_replace_clears_lazily_and_zero_event_passes_change_nothi
     // A pattern with an existing step at 0.
     let mut initial = Pattern::empty_in(Grid::Sixteenth);
     initial.steps[0] = Step::note(Pitch::D, 0);
-    rack.devices()[0]
-        .state
-        .set_pattern(Arc::new(initial));
+    rack.devices()[0].state.set_pattern(Arc::new(initial));
     panel.pattern = Arc::new(initial);
 
     // Overdub keeps the existing step and writes the new one.
@@ -142,18 +158,28 @@ fn overdub_merges_while_replace_clears_lazily_and_zero_event_passes_change_nothi
     // Replace's clear is lazy: a pass with no events changes nothing and adds no undo entry.
     panel.record.mode = RecordMode::Replace;
     panel.record.phase = Phase::Idle;
-    rack.devices()[0].state.position.store(15, Ordering::Relaxed);
+    rack.devices()[0]
+        .state
+        .position
+        .store(15, Ordering::Relaxed);
     controller.pump(&mut rack, &mut panel);
     rack.devices()[0].state.position.store(0, Ordering::Relaxed);
     start(&mut rack, &mut panel, &mut controller);
     let before_empty = pattern(&rack);
     rack.devices()[0].state.position.store(0, Ordering::Relaxed);
     controller.request_record(&mut rack, &mut panel);
-    assert_eq!(pattern(&rack), before_empty, "zero-event replace touches nothing");
+    assert_eq!(
+        pattern(&rack),
+        before_empty,
+        "zero-event replace touches nothing"
+    );
     assert_eq!(controller.undo_depth(), 1, "and pushes no undo entry");
 
     // A Replace pass with an event clears the old content first, then writes.
-    rack.devices()[0].state.position.store(15, Ordering::Relaxed);
+    rack.devices()[0]
+        .state
+        .position
+        .store(15, Ordering::Relaxed);
     controller.pump(&mut rack, &mut panel);
     rack.devices()[0].state.position.store(0, Ordering::Relaxed);
     start(&mut rack, &mut panel, &mut controller);
@@ -264,7 +290,11 @@ fn note_events_write_each_machine() {
             tick: 6
         }
     ));
-    assert_eq!(poly.notes().count(), 1, "same pitch+start replaces in place");
+    assert_eq!(
+        poly.notes().count(),
+        1,
+        "same pitch+start replaces in place"
+    );
 }
 
 #[test]
@@ -282,7 +312,12 @@ fn close_pending_closes_held_notes_at_the_bar_end() {
             tick: 60
         }
     ));
-    assert!(record::close_pending(DeviceKind::Acid, &mut pattern, &mut pending, 96));
+    assert!(record::close_pending(
+        DeviceKind::Acid,
+        &mut pattern,
+        &mut pending,
+        96
+    ));
     let step = pattern.steps[10];
     assert_eq!(step.length, 6, "clamped to the remaining cells of the bar");
 }
@@ -299,11 +334,18 @@ fn record_undo_restores_and_walks_back_through_passes() {
     assert!(pass_one.steps[2].on);
 
     // Cross the bar line: a new pass starts, and the pre-pass snapshot is pass one.
-    rack.devices()[0].state.position.store(15, Ordering::Relaxed);
+    rack.devices()[0]
+        .state
+        .position
+        .store(15, Ordering::Relaxed);
     controller.pump(&mut rack, &mut panel);
     rack.devices()[0].state.position.store(0, Ordering::Relaxed);
     controller.pump(&mut rack, &mut panel);
-    assert_eq!(panel.record.phase, Phase::Recording, "still recording into the next pass");
+    assert_eq!(
+        panel.record.phase,
+        Phase::Recording,
+        "still recording into the next pass"
+    );
     note_on(&rack, 52, 90, 4);
     controller.pump(&mut rack, &mut panel);
     assert!(pattern(&rack).steps[4].on);
@@ -338,7 +380,11 @@ fn undo_during_an_in_flight_pass_cancels_and_restores_while_transport_runs() {
     assert!(controller.undo_last_record(&mut rack, &mut panel));
     assert_eq!(pattern(&rack), original, "in-flight pass restored");
     assert_eq!(panel.record.phase, Phase::Idle);
-    assert_eq!(rack.transport(), Transport::Playing, "transport keeps running");
+    assert_eq!(
+        rack.transport(),
+        Transport::Playing,
+        "transport keeps running"
+    );
     assert_eq!(controller.undo_depth(), 0, "no leftover undo entry");
 }
 
@@ -416,7 +462,10 @@ fn recording_a_drum_track_maps_gm_notes_and_writes_hits() {
     controller.request_record(&mut rack, &mut panel);
     controller.pump(&mut rack, &mut panel);
     assert_eq!(panel.record.phase, Phase::Recording);
-    rack.devices()[index].state.position.store(3, Ordering::Relaxed);
+    rack.devices()[index]
+        .state
+        .position
+        .store(3, Ordering::Relaxed);
     handle(
         MidiEvent::NoteOn {
             channel: 0,
@@ -442,7 +491,10 @@ fn non_selected_armed_device_is_written_without_clobbering_the_panel() {
     panel.record.arms_mut(number).note = true;
     let mut controller = Controller::new();
     start(&mut rack, &mut panel, &mut controller);
-    rack.devices()[index].state.position.store(2, Ordering::Relaxed);
+    rack.devices()[index]
+        .state
+        .position
+        .store(2, Ordering::Relaxed);
     handle(
         MidiEvent::NoteOn {
             channel: 0,

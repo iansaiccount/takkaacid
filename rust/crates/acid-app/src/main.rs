@@ -569,8 +569,7 @@ impl TakkaApp {
                     }
                 }
                 panel_ui::transport::Request::Record => {
-                    self.record
-                        .request_record(&mut self.rack, &mut self.panel);
+                    self.record.request_record(&mut self.rack, &mut self.panel);
                 }
                 panel_ui::transport::Request::Stop => {
                     self.rack

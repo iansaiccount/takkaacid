@@ -409,10 +409,17 @@ mod tests {
         render_until(&mut seq, &mut perf, 18);
 
         for (index, (at, grid)) in perf.steps.iter().enumerate().take(16) {
-            assert_eq!((index, *at, *grid), (index, index, Grid::Sixteenth),
-                "old pattern kept through the wrap at step {index}");
+            assert_eq!(
+                (index, *at, *grid),
+                (index, index, Grid::Sixteenth),
+                "old pattern kept through the wrap at step {index}"
+            );
         }
-        assert_eq!(perf.steps[16], (0, Grid::ThirtySecond), "new pattern starts on step 0");
+        assert_eq!(
+            perf.steps[16],
+            (0, Grid::ThirtySecond),
+            "new pattern starts on step 0"
+        );
         assert_eq!(
             seq.pattern().grid,
             Grid::ThirtySecond,
@@ -431,7 +438,11 @@ mod tests {
         render_until(&mut seq, &mut perf, 3);
         seq.set_pattern_at_bar(Arc::clone(&new));
         render_until(&mut seq, &mut perf, 17);
-        assert!(perf.steps[..16].iter().all(|(_, grid)| *grid == Grid::Sixteenth));
+        assert!(
+            perf.steps[..16]
+                .iter()
+                .all(|(_, grid)| *grid == Grid::Sixteenth)
+        );
         assert_eq!(
             perf.steps[16],
             (0, Grid::EighthTriplet),
@@ -439,7 +450,11 @@ mod tests {
         );
         // And the next wrap happens after twelve steps, not sixteen.
         render_until(&mut seq, &mut perf, 29);
-        assert_eq!(perf.steps[28], (0, Grid::EighthTriplet), "the new bar wraps at 12 steps");
+        assert_eq!(
+            perf.steps[28],
+            (0, Grid::EighthTriplet),
+            "the new bar wraps at 12 steps"
+        );
     }
 
     #[test]

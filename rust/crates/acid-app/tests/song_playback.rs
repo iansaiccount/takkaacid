@@ -74,12 +74,18 @@ fn first_sound(samples: &[f32]) -> Option<usize> {
 fn song_source_plays_the_arrangement_and_changes_patterns_on_the_bar() {
     let mut rack = rack_with_silent_current_audible_slot();
     let mut arrangement = Arrangement::default();
-    assert!(arrangement.place_bank(1, 0, id(0, 0)), "bar 0: silent current slot");
-    arrangement.track_mut_or_insert(1).placements.push(Placement {
-        start_bar: 1,
-        bars: 1,
-        clip: ClipRef::Bank(id(0, 1)),
-    });
+    assert!(
+        arrangement.place_bank(1, 0, id(0, 0)),
+        "bar 0: silent current slot"
+    );
+    arrangement
+        .track_mut_or_insert(1)
+        .placements
+        .push(Placement {
+            start_bar: 1,
+            bars: 1,
+            clip: ClipRef::Bank(id(0, 1)),
+        });
     arrangement.tidy();
     set_arrangement(&mut rack, arrangement);
 
@@ -104,6 +110,27 @@ fn song_source_plays_the_arrangement_and_changes_patterns_on_the_bar() {
 }
 
 #[test]
+fn a_recorded_linked_launch_is_audible_from_its_bar() {
+    let mut rack = rack_with_silent_current_audible_slot();
+    let mut arrangement = Arrangement::default();
+    assert!(arrangement.record_launch(1, 1, id(0, 1)));
+    set_arrangement(&mut rack, arrangement);
+
+    let runtime = rack.song_runtime_arc();
+    runtime.set_source(PlaybackSource::Song);
+    runtime.publish_playhead(0);
+    rack.set_transport(Transport::Playing);
+    let mut mixer = Mixer::new(RATE, BLOCK, rack.bus(), false);
+    let samples = render(&rack, &mut mixer, BAR + 2_000);
+    let first = first_sound(&samples).expect("the launch sounds at its bar");
+    assert!(
+        first >= BAR && first <= BAR + 32,
+        "launch begins at bar 1: {first}"
+    );
+    assert!(peak(&samples[..BAR]) < 1e-4, "bar 0 is silent");
+}
+
+#[test]
 fn owned_clips_play_and_an_empty_bar_is_silent_then_sound_returns() {
     let mut rack = rack_with_silent_current_audible_slot();
     let mut arrangement = Arrangement::default();
@@ -111,11 +138,14 @@ fn owned_clips_play_and_an_empty_bar_is_silent_then_sound_returns() {
         id: ClipId(7),
         pattern: audible(),
     });
-    arrangement.track_mut_or_insert(1).placements.push(Placement {
-        start_bar: 1,
-        bars: 1,
-        clip: ClipRef::Owned(ClipId(7)),
-    });
+    arrangement
+        .track_mut_or_insert(1)
+        .placements
+        .push(Placement {
+            start_bar: 1,
+            bars: 1,
+            clip: ClipRef::Owned(ClipId(7)),
+        });
     arrangement.tidy();
     set_arrangement(&mut rack, arrangement);
 
@@ -126,7 +156,10 @@ fn owned_clips_play_and_an_empty_bar_is_silent_then_sound_returns() {
     let mut mixer = Mixer::new(RATE, BLOCK, rack.bus(), false);
     let samples = render(&rack, &mut mixer, BAR + 1000);
     let first = first_sound(&samples).expect("owned clip sounds");
-    assert!(first >= BAR && first <= BAR + 32, "owned clip starts at bar 1: {first}");
+    assert!(
+        first >= BAR && first <= BAR + 32,
+        "owned clip starts at bar 1: {first}"
+    );
 }
 
 #[test]
@@ -134,11 +167,14 @@ fn loop_wraps_from_loop_out_back_to_loop_in() {
     let mut rack = rack_with_silent_current_audible_slot();
     let mut arrangement = Arrangement::default();
     assert!(arrangement.place_bank(1, 0, id(0, 0)), "bar 0 silent");
-    arrangement.track_mut_or_insert(1).placements.push(Placement {
-        start_bar: 1,
-        bars: 1,
-        clip: ClipRef::Bank(id(0, 1)),
-    });
+    arrangement
+        .track_mut_or_insert(1)
+        .placements
+        .push(Placement {
+            start_bar: 1,
+            bars: 1,
+            clip: ClipRef::Bank(id(0, 1)),
+        });
     arrangement.tidy();
     arrangement.loop_in = 0;
     arrangement.loop_out = 2;
@@ -154,7 +190,10 @@ fn loop_wraps_from_loop_out_back_to_loop_in() {
     // (wrapped to bar 1).
     let samples = render(&rack, &mut mixer, 3 * BAR + 2_000);
     assert!(peak(&samples[..1_000]) < 1e-4, "bar 0 is silent on pass 1");
-    assert!(peak(&samples[BAR..BAR + 1_000]) > 1e-4, "bar 1 audible on pass 1");
+    assert!(
+        peak(&samples[BAR..BAR + 1_000]) > 1e-4,
+        "bar 1 audible on pass 1"
+    );
     assert!(
         peak(&samples[2 * BAR + 5_000..2 * BAR + 10_000]) < 1e-3,
         "bar 2 is silent after wrapping back to bar 0"
@@ -171,9 +210,7 @@ fn loop_wraps_from_loop_out_back_to_loop_in() {
 fn unlooped_song_releases_and_sets_finished_at_end_bar() {
     let mut rack = Rack::from_saved(&SavedState::default());
     rack.set_tempo_bpm(BPM);
-    rack.device_mut()
-        .state
-        .set_pattern(Arc::new(audible()));
+    rack.device_mut().state.set_pattern(Arc::new(audible()));
     let mut arrangement = Arrangement::default();
     assert!(arrangement.place_bank(1, 0, id(0, 0)), "one audible bar");
     set_arrangement(&mut rack, arrangement);
@@ -185,7 +222,10 @@ fn unlooped_song_releases_and_sets_finished_at_end_bar() {
     let mut mixer = Mixer::new(RATE, BLOCK, rack.bus(), false);
     let samples = render(&rack, &mut mixer, BAR + 5_000);
     assert!(peak(&samples[..2_000]) > 1e-4, "bar 0 sounds");
-    assert!(runtime.finished(), "the runtime reports the end of the song");
+    assert!(
+        runtime.finished(),
+        "the runtime reports the end of the song"
+    );
     assert!(
         peak(&samples[BAR + 1_000..]) < 1e-3,
         "nothing sounds past end_bar"
@@ -197,11 +237,14 @@ fn seek_while_stopped_starts_on_the_requested_bar() {
     let mut rack = rack_with_silent_current_audible_slot();
     let mut arrangement = Arrangement::default();
     assert!(arrangement.place_bank(1, 0, id(0, 0)), "bar 0 silent");
-    arrangement.track_mut_or_insert(1).placements.push(Placement {
-        start_bar: 1,
-        bars: 1,
-        clip: ClipRef::Bank(id(0, 1)),
-    });
+    arrangement
+        .track_mut_or_insert(1)
+        .placements
+        .push(Placement {
+            start_bar: 1,
+            bars: 1,
+            clip: ClipRef::Bank(id(0, 1)),
+        });
     arrangement.tidy();
     set_arrangement(&mut rack, arrangement);
 
@@ -221,11 +264,14 @@ fn seek_while_playing_lands_on_the_requested_bar() {
     let mut rack = rack_with_silent_current_audible_slot();
     let mut arrangement = Arrangement::default();
     assert!(arrangement.place_bank(1, 0, id(0, 0)));
-    arrangement.track_mut_or_insert(1).placements.push(Placement {
-        start_bar: 1,
-        bars: 1,
-        clip: ClipRef::Bank(id(0, 1)),
-    });
+    arrangement
+        .track_mut_or_insert(1)
+        .placements
+        .push(Placement {
+            start_bar: 1,
+            bars: 1,
+            clip: ClipRef::Bank(id(0, 1)),
+        });
     arrangement.tidy();
     set_arrangement(&mut rack, arrangement);
 
@@ -260,11 +306,14 @@ fn every_device_stays_bar_aligned_across_different_grids() {
     }
     let mut arrangement = Arrangement::default();
     assert!(arrangement.place_bank(1, 0, id(0, 0)));
-    arrangement.track_mut_or_insert(1).placements.push(Placement {
-        start_bar: 1,
-        bars: 1,
-        clip: ClipRef::Bank(id(0, 1)),
-    });
+    arrangement
+        .track_mut_or_insert(1)
+        .placements
+        .push(Placement {
+            start_bar: 1,
+            bars: 1,
+            clip: ClipRef::Bank(id(0, 1)),
+        });
     assert!(arrangement.place_bank(number, 0, id(0, 0)));
     arrangement
         .track_mut_or_insert(number)
@@ -283,8 +332,20 @@ fn every_device_stays_bar_aligned_across_different_grids() {
     let mut mixer = Mixer::new(RATE, BLOCK, rack.bus(), false);
     render(&rack, &mut mixer, BAR);
     // At the bar line both grids wrap to step 0 together.
-    assert_eq!(rack.devices()[0].state.position.load(std::sync::atomic::Ordering::Relaxed), 0);
-    assert_eq!(rack.devices()[1].state.position.load(std::sync::atomic::Ordering::Relaxed), 0);
+    assert_eq!(
+        rack.devices()[0]
+            .state
+            .position
+            .load(std::sync::atomic::Ordering::Relaxed),
+        0
+    );
+    assert_eq!(
+        rack.devices()[1]
+            .state
+            .position
+            .load(std::sync::atomic::Ordering::Relaxed),
+        0
+    );
 }
 
 #[test]
@@ -314,7 +375,9 @@ fn switching_back_to_pattern_source_plays_the_live_pattern_bit_identically() {
     let _ = render(&rack, &mut mixer, BLOCK);
     rack.set_transport(Transport::Playing);
     let actual = render(&rack, &mut mixer, 4_096);
-    assert_eq!(actual, expected, "pattern source is unchanged and bit-identical");
+    assert_eq!(
+        actual, expected,
+        "pattern source is unchanged and bit-identical"
+    );
     let _ = ClipRef::Bank(id(0, 0));
-
 }

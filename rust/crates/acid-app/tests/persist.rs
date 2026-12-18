@@ -1042,7 +1042,10 @@ fn a_v25_document_opens_with_its_lfo_destinations_unchanged() {
     .unwrap();
 
     let opened = load_or_default(dir.path());
-    assert_eq!(opened.version, SAVE_VERSION, "loading a v25 file upgrades to the current version");
+    assert_eq!(
+        opened.version, SAVE_VERSION,
+        "loading a v25 file upgrades to the current version"
+    );
     let lfos = &opened.devices[index].sampler.lfos;
     assert_eq!(lfos[0].dest, Dest::Cutoff.index() as u8);
     assert_eq!(lfos[1].dest, Dest::Pan.index() as u8);
@@ -4512,7 +4515,10 @@ fn a_v33_file_opens_with_an_empty_arrangement_and_arrangement_round_trips() {
     .unwrap();
     let loaded = load_or_default(dir.path());
     assert_eq!(loaded.version, SAVE_VERSION);
-    assert_eq!(loaded.arrangement, acid_app::arrangement::Arrangement::default());
+    assert_eq!(
+        loaded.arrangement,
+        acid_app::arrangement::Arrangement::default()
+    );
 
     let mut saved = SavedState::default();
     let mut arrangement = acid_app::arrangement::Arrangement::default();
@@ -4573,7 +4579,11 @@ fn a_malformed_arrangement_is_sanitised_on_load() {
     )
     .unwrap();
     let loaded = load_or_default(dir.path());
-    assert_eq!(loaded.arrangement.tracks.len(), 1, "missing device lane dropped");
+    assert_eq!(
+        loaded.arrangement.tracks.len(),
+        1,
+        "missing device lane dropped"
+    );
     assert_eq!(loaded.arrangement.tracks[0].device, 1);
     assert_eq!(loaded.arrangement.tracks[0].placements.len(), 1);
     assert_eq!(loaded.arrangement.tracks[0].placements[0].start_bar, 0);

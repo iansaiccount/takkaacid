@@ -277,13 +277,11 @@ impl Arrangement {
         if self.placement_at(device, bar).is_some() {
             return false;
         }
-        self.track_mut_or_insert(device)
-            .placements
-            .push(Placement {
-                start_bar: bar,
-                bars: 1,
-                clip: ClipRef::Bank(id),
-            });
+        self.track_mut_or_insert(device).placements.push(Placement {
+            start_bar: bar,
+            bars: 1,
+            clip: ClipRef::Bank(id),
+        });
         self.tidy();
         true
     }
@@ -310,9 +308,11 @@ impl Arrangement {
             return false;
         };
         let end = to_bar.saturating_add(placement.bars);
-        let overlaps = track.placements.iter().enumerate().any(|(i, other)| {
-            i != index && other.start_bar < end && to_bar < other.end_bar()
-        });
+        let overlaps = track
+            .placements
+            .iter()
+            .enumerate()
+            .any(|(i, other)| i != index && other.start_bar < end && to_bar < other.end_bar());
         if overlaps {
             return false;
         }
@@ -340,6 +340,188 @@ impl Arrangement {
         let max_bars = next_start.saturating_sub(placement.start_bar).max(1);
         track.placements[index].bars = bars.max(1).min(max_bars);
         self.tidy();
+        true
+    }
+
+    /// Ensure `bar` is covered by its own one-bar placement, splitting a longer/repeated one around it.
+    pub fn isolate_bar(&mut self, device: usize, bar: u32) -> bool {
+        let Some(track) = self.track_mut(device) else {
+            return false;
+        };
+        let Some(p) = track
+            .placements
+            .iter()
+            .copied()
+            .find(|p| p.start_bar <= bar && bar < p.end_bar())
+        else {
+            return false;
+        };
+        if p.start_bar == bar && p.bars == 1 {
+            return true;
+        }
+        let end = p.end_bar();
+        track
+            .placements
+            .retain(|q| !(q.start_bar <= bar && bar < q.end_bar()));
+        if p.start_bar < bar {
+            track.placements.push(Placement {
+                start_bar: p.start_bar,
+                bars: bar - p.start_bar,
+                clip: p.clip,
+            });
+        }
+        track.placements.push(Placement {
+            start_bar: bar,
+            bars: 1,
+            clip: p.clip,
+        });
+        if end > bar.saturating_add(1) {
+            track.placements.push(Placement {
+                start_bar: bar + 1,
+                bars: end - bar - 1,
+                clip: p.clip,
+            });
+        }
+        self.tidy();
+        true
+    }
+
+    /// Remove the placement covering `bar`, leaving the rest of its repeat intact.
+    pub fn clear_bar(&mut self, device: usize, bar: u32) -> bool {
+        let Some(track) = self.track_mut(device) else {
+            return false;
+        };
+        let Some(p) = track
+            .placements
+            .iter()
+            .copied()
+            .find(|p| p.start_bar <= bar && bar < p.end_bar())
+        else {
+            return false;
+        };
+        let end = p.end_bar();
+        track
+            .placements
+            .retain(|q| !(q.start_bar <= bar && bar < q.end_bar()));
+        if p.start_bar < bar {
+            track.placements.push(Placement {
+                start_bar: p.start_bar,
+                bars: bar - p.start_bar,
+                clip: p.clip,
+            });
+        }
+        if end > bar.saturating_add(1) {
+            track.placements.push(Placement {
+                start_bar: bar + 1,
+                bars: end - bar - 1,
+                clip: p.clip,
+            });
+        }
+        self.tidy();
+        true
+    }
+
+    /// Clear every bar in `start..end` on the lane.
+    pub fn clear_bars(&mut self, device: usize, start: u32, end: u32) -> bool {
+        let mut any = false;
+        for bar in start..end {
+            any |= self.clear_bar(device, bar);
+        }
+        any
+    }
+
+    /// Give `bar` a one-bar owned clip seeded with `seed`, returning its id. A bar that is already a
+    /// unique one-bar owned clip keeps its id (and its existing pattern).
+    pub fn owned_bar(&mut self, device: usize, bar: u32, seed: Pattern) -> ClipId {
+        self.isolate_bar(device, bar);
+        let existing_unique = self.track(device).and_then(|track| {
+            let (_, p) = track
+                .placements
+                .iter()
+                .enumerate()
+                .find(|(_, p)| p.start_bar <= bar && bar < p.end_bar())?;
+            match p.clip {
+                ClipRef::Owned(id) => {
+                    let uses = track
+                        .placements
+                        .iter()
+                        .filter(|q| q.clip == ClipRef::Owned(id))
+                        .count();
+                    (uses == 1).then_some(id)
+                }
+                ClipRef::Bank(_) => None,
+            }
+        });
+        if let Some(id) = existing_unique {
+            return id;
+        }
+        let track = self.track_mut_or_insert(device);
+        let id = ClipId(
+            track
+                .clips
+                .iter()
+                .map(|c| c.id.0)
+                .max()
+                .unwrap_or(0)
+                .saturating_add(1),
+        );
+        track.clips.push(OwnedClip { id, pattern: seed });
+        if let Some(placement) = track
+            .placements
+            .iter_mut()
+            .find(|p| p.start_bar == bar && p.bars == 1)
+        {
+            placement.clip = ClipRef::Owned(id);
+        } else {
+            track.placements.push(Placement {
+                start_bar: bar,
+                bars: 1,
+                clip: ClipRef::Owned(id),
+            });
+        }
+        self.tidy();
+        id
+    }
+
+    /// Place a linked `Bank(id)` one-bar launch at `bar`, extending a contiguous same-id linked bar before
+    /// it; other bars are untouched.
+    pub fn record_launch(&mut self, device: usize, bar: u32, id: PatternId) -> bool {
+        self.clear_bar(device, bar);
+        let track = self.track_mut_or_insert(device);
+        let contiguous = track
+            .placements
+            .iter_mut()
+            .find(|p| p.end_bar() == bar && p.clip == ClipRef::Bank(id));
+        if let Some(previous) = contiguous {
+            previous.bars = previous.bars.saturating_add(1);
+            self.tidy();
+            return true;
+        }
+        track.placements.push(Placement {
+            start_bar: bar,
+            bars: 1,
+            clip: ClipRef::Bank(id),
+        });
+        self.tidy();
+        true
+    }
+
+    pub fn owned_pattern(&self, device: usize, id: ClipId) -> Option<&Pattern> {
+        self.track(device)?
+            .clips
+            .iter()
+            .find(|clip| clip.id == id)
+            .map(|clip| &clip.pattern)
+    }
+
+    pub fn set_owned_pattern(&mut self, device: usize, id: ClipId, pattern: Pattern) -> bool {
+        let Some(track) = self.track_mut(device) else {
+            return false;
+        };
+        let Some(clip) = track.clips.iter_mut().find(|clip| clip.id == id) else {
+            return false;
+        };
+        clip.pattern = pattern;
         true
     }
 }
@@ -399,11 +581,7 @@ impl CompiledSong {
     }
 
     pub fn start_bar(&self) -> u32 {
-        if self.loop_on {
-            self.loop_in
-        } else {
-            0
-        }
+        if self.loop_on { self.loop_in } else { 0 }
     }
 }
 

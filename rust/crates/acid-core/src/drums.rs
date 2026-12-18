@@ -80,6 +80,36 @@ impl Drum {
         1u16 << self.index() as u16
     }
 
+    /// The GM-percussion MIDI note that plays this voice.
+    pub fn midi_note(self) -> u8 {
+        match self {
+            Drum::Kick => 36,
+            Drum::Snare => 38,
+            Drum::Rim => 37,
+            Drum::Clap => 39,
+            Drum::ClosedHat => 42,
+            Drum::OpenHat => 46,
+            Drum::LowTom => 45,
+            Drum::MidTom => 47,
+            Drum::HighTom => 50,
+            Drum::Crash => 49,
+            Drum::Ride => 51,
+            Drum::Cowbell => 56,
+            Drum::LowConga => 63,
+            Drum::HighConga => 62,
+            Drum::Clave => 75,
+            Drum::Shaker => 82,
+        }
+    }
+
+    /// The voice a GM-percussion MIDI note plays, or `None` for a note outside the table.
+    pub fn from_midi_note(note: u8) -> Option<Drum> {
+        Drum::ALL
+            .iter()
+            .copied()
+            .find(|drum| drum.midi_note() == note)
+    }
+
     /// The caption on the grid's row. Four characters at most, ASCII: the gutter is narrow and the face may not print glyphs.
     pub fn label(self) -> &'static str {
         match self {
@@ -534,6 +564,15 @@ impl Drums {
     /// everything else is. Served at the next [`Drums::render`].
     pub fn audition(&mut self, drum: Drum) {
         self.machine.audition = Some(drum);
+    }
+
+    /// Play a drum from a GM-percussion MIDI note immediately, with its accent. Unknown notes are ignored.
+    pub fn midi_note_on(&mut self, note: u8, accent: bool) -> bool {
+        let Some(drum) = Drum::from_midi_note(note) else {
+            return false;
+        };
+        self.machine.hit(drum, accent);
+        true
     }
 
     /// Fill `out` with the next block.

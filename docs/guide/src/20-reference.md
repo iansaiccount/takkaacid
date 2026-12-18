@@ -147,7 +147,7 @@ read-only, like the transpose well.
 effect tails and sets the transport to stopped immediately; nothing needs dismissing and Play starts a clean bar.
 | `,` | step the playhead back a bar (drawn, not wired yet) |
 | `.` | step the playhead on a bar (drawn, not wired yet) |
-| `R` | record (drawn, not wired yet) |
+| `R` | record: arm, cancel or end a pass, same as `RECORD` on the deck |
 | `left` / `right` | move the selection one step, on either face |
 | `shift+left` / `shift+right` | previous / next pattern |
 | `up` / `down` | note up / down a step on an acid device; on a drum device, the previous / next voice, repeating while held |

@@ -2,7 +2,7 @@
 
 The `SONG` key in the switches row opens the song timeline: a rack-level face that arranges the rack's one-bar patterns over bars. It is not tied to the selected device — every machine in the rack has its own lane.
 
-The face has a **source** key showing `PATTERN` or `SONG`, a **LOOP** key, a `BAR` readout, a **bar ruler**, one **lane** per device, and a bottom band with `PLACE` and `DELETE`.
+The face has a **source** key showing `PATTERN` or `SONG`, a **LOOP** key, a `BAR` readout, a **bar ruler**, one **lane** per device, a bottom band with `PLACE` and `DELETE`, and the record controls `CLIP`, `SONG`, the `OVERDUB`/`REPLACE` mode key, `UNDO REC`, and each lane's `NOTE` and `AUTO` arm keys.
 
 ## Placing clips
 
@@ -24,3 +24,11 @@ A bar with no clip on a lane is silent for that device. The playhead line crosse
 `CLIP` is the clip record target: it writes the performance into each armed track's selected bank pattern, folded to one bar. A track is armed from its lane's `NOTE` and `AUTO` keys. `RECORD` on the deck (or `R`) arms recording — starting the transport if it is stopped — and the pass begins at the next bar line. Pressing `RECORD` again cancels an arm or ends the pass; `STOP` also ends it. A pass that records nothing changes nothing.
 
 `OVERDUB` keeps existing notes and merges new ones; `REPLACE` clears the target pattern on the pass's first event. Each pass across a bar line is its own take. `UNDO REC` drops the last recorded pass — or cancels the pass in flight — and repeated presses walk back through earlier passes. Any manual edit clears the record undo stack, so `UNDO REC` never restores over later edits. The `NOTE` and `AUTO` arm keys live on each lane; `AUTO` is the automation arm.
+
+## Recording into the song
+
+`SONG` is the song record target: in `SONG` playback source it writes what you play onto the arrangement as owned clips, one per recorded bar. A bar that already holds a linked or repeated clip is made unique for the bars that receive notes, while untouched bars stay linked. Notes held across a bar line stop at the end of the bar they started in.
+
+With `SONG` armed, pattern switches during a pass become linked launches at the next bar line and extend through the bars that follow while the switch stays active. Both `CLIP` and `SONG` may be lit at once; a single pass then writes both the bank pattern and the arrangement and is undone by one `UNDO REC` press. `SONG` recording requires `SONG` playback source; `CLIP` works in either source.
+
+Each loop traversal is a new pass and its own take: `REPLACE` starts the arrangement from the pre-loop state on the first event of the returning pass, and `UNDO REC` walks back through the takes to the arrangement before the first pass. `OVERDUB` keeps notes already in a bar and merges new ones.

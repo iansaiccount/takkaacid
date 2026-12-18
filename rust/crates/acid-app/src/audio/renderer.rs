@@ -25,8 +25,8 @@ use acid_core::lfo::Setting;
 use acid_core::pattern::{Grid, Pattern};
 use acid_core::sampler::{Patch, PolySampler, Sampler, Tone};
 
-use crate::device::DeviceKind;
 use crate::arrangement::{TICKS_PER_BAR, cell_of_tick, tick_of_step};
+use crate::device::DeviceKind;
 use crate::song::{PlaybackSource, SongRuntime};
 use crate::state::{NOTE_SLOTS, Parameters, SharedState};
 
@@ -592,8 +592,7 @@ impl AudioRenderer {
                     }
                     self.song_next = None;
                 }
-                crate::device::Transport::Stopped
-                | crate::device::Transport::Playing => {
+                crate::device::Transport::Stopped | crate::device::Transport::Playing => {
                     let tick = self
                         .song_pending_start
                         .take()

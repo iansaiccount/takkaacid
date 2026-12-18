@@ -79,7 +79,8 @@ accents it. `l` / `b` / `p` choose the low, band or high side of the selected vo
 control is underlined on it, so the face says its own keys. Nothing is written as a note, and the selection does not walk on
 after a write.
 
-Everything else — the transport, the tempo, `shift+left` / `shift+right` for the next pattern, `Ctrl+1`…`Ctrl+4` for the
+`R` is the deck's `RECORD` key: it arms, cancels or ends a record pass on the song timeline, and `UNDO REC` there walks
+back through passes. Everything else — the transport, the tempo, `shift+left` / `shift+right` for the next pattern, `Ctrl+1`…`Ctrl+4` for the
 device on the panel, `F3` for its card, `Ctrl+C` / `Ctrl+V` for the pattern, and the cards themselves — is on one table in
 [`20-reference`](20-reference.md), so there is only one list to keep right.
 

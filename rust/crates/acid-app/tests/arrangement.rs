@@ -1,6 +1,6 @@
 use acid_app::arrangement::{
-    cell_of_tick, tick_of_step, ticks_per_cell, Arrangement, ClipId, ClipRef, OwnedClip, Placement,
-    TrackArrangement, TICKS_PER_BAR,
+    Arrangement, ClipId, ClipRef, OwnedClip, Placement, TICKS_PER_BAR, TrackArrangement,
+    cell_of_tick, tick_of_step, ticks_per_cell,
 };
 use acid_core::bank::PatternBank;
 use acid_core::pattern::{Grid, Pattern, PatternId};
@@ -8,7 +8,6 @@ use acid_core::pattern::{Grid, Pattern, PatternId};
 fn id(bank: u8, number: u8) -> PatternId {
     PatternId { bank, number }
 }
-
 
 #[test]
 fn ticks_divide_every_grid_exactly() {
@@ -95,7 +94,11 @@ fn sanitize_is_idempotent_and_repairs_a_hand_edited_document() {
     a.sanitize(&[1, 2]);
     assert_eq!(a, once, "sanitise must be idempotent");
 
-    assert_eq!(a.tracks.len(), 1, "missing and duplicate tracks are dropped");
+    assert_eq!(
+        a.tracks.len(),
+        1,
+        "missing and duplicate tracks are dropped"
+    );
     assert_eq!(a.tracks[0].device, 2);
     let placements = &a.tracks[0].placements;
     assert_eq!(placements.len(), 3);
@@ -257,8 +260,14 @@ fn compile_resolves_linked_owned_and_the_live_current_pattern() {
         *track.placements[0].pattern, live,
         "the bank's current slot follows the live edited pattern"
     );
-    assert_eq!(*track.placements[1].pattern, other, "other slots read the bank");
-    assert_eq!(*track.placements[2].pattern, owned, "owned clips read the pool");
+    assert_eq!(
+        *track.placements[1].pattern, other,
+        "other slots read the bank"
+    );
+    assert_eq!(
+        *track.placements[2].pattern, owned,
+        "owned clips read the pool"
+    );
     assert_eq!(compiled.end_bar, 4);
     assert_eq!(
         compiled.placement_at(1, 3).unwrap().pattern.as_ref(),
@@ -270,7 +279,8 @@ fn compile_resolves_linked_owned_and_the_live_current_pattern() {
     rack.device_mut().state.set_pattern(Arc::new(edited));
     let compiled = compile(&a, &rack);
     assert_eq!(
-        *compiled.track(1).unwrap().placements[0].pattern, edited,
+        *compiled.track(1).unwrap().placements[0].pattern,
+        edited,
         "a live pattern edit is what the current slot compiles"
     );
 }
@@ -305,7 +315,8 @@ fn sync_republishes_on_arrangement_bank_and_live_pattern_changes() {
     rack.device_mut().state.set_pattern(Arc::new(edited));
     assert!(sync.sync(&rack), "a live pattern edit republishes");
     assert_eq!(
-        *rack.song_runtime()
+        *rack
+            .song_runtime()
             .compiled_snapshot()
             .track(1)
             .unwrap()
@@ -314,7 +325,8 @@ fn sync_republishes_on_arrangement_bank_and_live_pattern_changes() {
         edited
     );
 
-    rack.bank_mut().replace(0, Pattern::empty_in(Grid::EighthTriplet));
+    rack.bank_mut()
+        .replace(0, Pattern::empty_in(Grid::EighthTriplet));
     sync.mark_dirty();
     assert!(sync.sync(&rack));
 }
@@ -330,7 +342,10 @@ fn arrangement_lives_on_the_rack_and_prunes_with_devices() {
     let second = rack.devices()[added].number;
     assert!(rack.arrangement_mut().place_bank(second, 0, id(0, 0)));
     rack.remove(0).expect("remove first device");
-    assert!(rack.arrangement().track(1).is_none(), "lane leaves with its device");
+    assert!(
+        rack.arrangement().track(1).is_none(),
+        "lane leaves with its device"
+    );
     assert!(rack.arrangement().track(second).is_some());
 
     rack.replace_devices_from(&SavedState::default());
@@ -338,4 +353,124 @@ fn arrangement_lives_on_the_rack_and_prunes_with_devices() {
         rack.arrangement().track(second).is_none(),
         "a rack load prunes lanes for missing devices"
     );
+}
+
+#[test]
+fn isolate_bar_splits_a_long_placement_and_is_idempotent() {
+    let mut a = Arrangement::default();
+    assert!(a.place_bank(1, 0, id(0, 0)));
+    assert!(a.resize_placement(1, 0, 4));
+    assert!(a.isolate_bar(1, 2));
+    let placements = &a.track(1).unwrap().placements;
+    let ranges: Vec<(u32, u32)> = placements.iter().map(|p| (p.start_bar, p.bars)).collect();
+    assert_eq!(ranges, vec![(0, 2), (2, 1), (3, 1)]);
+    assert!(placements.iter().all(|p| p.clip == ClipRef::Bank(id(0, 0))));
+    let before = a.clone();
+    assert!(a.isolate_bar(1, 2));
+    assert_eq!(a, before, "isolating an already one-bar bar is a no-op");
+    assert!(!a.isolate_bar(1, 9), "no covering placement");
+}
+
+#[test]
+fn clear_bars_trims_placements_and_sanitize_drops_unreferenced_owned_clips() {
+    let mut a = Arrangement::default();
+    assert!(a.place_bank(1, 0, id(0, 0)));
+    assert!(a.resize_placement(1, 0, 4));
+    assert!(a.clear_bar(1, 2));
+    let ranges: Vec<(u32, u32)> = a
+        .track(1)
+        .unwrap()
+        .placements
+        .iter()
+        .map(|p| (p.start_bar, p.bars))
+        .collect();
+    assert_eq!(ranges, vec![(0, 2), (3, 1)]);
+    assert!(a.clear_bar(1, 3));
+    assert!(a.clear_bars(1, 0, 2));
+    assert!(a.track(1).is_none(), "clearing all bars tidies the lane");
+
+    let mut b = Arrangement::default();
+    let clip = b.owned_bar(1, 1, Pattern::empty_in(Grid::Sixteenth));
+    assert!(!b.track(1).unwrap().clips.is_empty());
+    b.clear_bar(1, 1);
+    b.sanitize(&[1]);
+    assert!(
+        b.track(1).is_none(),
+        "cleared owned bar leaves no referenced clip"
+    );
+    assert!(b.owned_pattern(1, clip).is_none());
+}
+
+#[test]
+fn owned_bar_reuses_a_unique_bar_and_copies_shared_or_linked_bars() {
+    let seed = Pattern::empty_in(Grid::Sixteenth);
+    let mut a = Arrangement::default();
+    assert!(a.place_bank(1, 0, id(0, 0)));
+    assert!(a.resize_placement(1, 0, 2));
+    let first = a.owned_bar(1, 0, seed);
+    assert_eq!(
+        a.placement_at(1, 0).unwrap().1.clip,
+        ClipRef::Owned(first),
+        "linked bar becomes owned"
+    );
+    assert_eq!(
+        a.placement_at(1, 1).unwrap().1.clip,
+        ClipRef::Bank(id(0, 0)),
+        "the untouched bar stays linked"
+    );
+    assert_eq!(
+        a.owned_bar(1, 0, seed),
+        first,
+        "unique owned bar reuses its id"
+    );
+
+    // A repeated owned clip copies the edited bar uniquely.
+    let mut b = Arrangement::default();
+    let shared = b.owned_bar(1, 0, seed);
+    assert!(b.resize_placement(1, 0, 3));
+    let unique = b.owned_bar(1, 2, seed);
+    assert_ne!(unique, shared);
+    assert_eq!(b.placement_at(1, 0).unwrap().1.clip, ClipRef::Owned(shared));
+    assert_eq!(b.placement_at(1, 2).unwrap().1.clip, ClipRef::Owned(unique));
+}
+
+#[test]
+fn record_launch_replaces_only_its_bar_and_extends_contiguous_same_id() {
+    let mut a = Arrangement::default();
+    assert!(a.place_bank(1, 0, id(0, 0)));
+    assert!(a.resize_placement(1, 0, 4));
+    // A different switch at bar 1 replaces only bar 1.
+    assert!(a.record_launch(1, 1, id(0, 1)));
+    assert_eq!(
+        a.placement_at(1, 0).unwrap().1.clip,
+        ClipRef::Bank(id(0, 0))
+    );
+    assert_eq!(
+        a.placement_at(1, 1).unwrap().1.clip,
+        ClipRef::Bank(id(0, 1))
+    );
+    assert_eq!(
+        a.placement_at(1, 2).unwrap().1.clip,
+        ClipRef::Bank(id(0, 0))
+    );
+    assert_eq!(
+        a.placement_at(1, 3).unwrap().1.clip,
+        ClipRef::Bank(id(0, 0))
+    );
+    // Extending the same launch into the next bar takes that bar without touching bar 0.
+    assert!(a.record_launch(1, 2, id(0, 1)));
+    assert_eq!(a.placement_at(1, 1).unwrap().1.bars, 2);
+    assert_eq!(
+        a.placement_at(1, 2).unwrap().1.clip,
+        ClipRef::Bank(id(0, 1))
+    );
+    assert_eq!(
+        a.placement_at(1, 3).unwrap().1.clip,
+        ClipRef::Bank(id(0, 0))
+    );
+    // And into an initially empty succession.
+    let mut b = Arrangement::default();
+    assert!(b.record_launch(1, 0, id(0, 0)));
+    assert!(b.record_launch(1, 1, id(0, 0)));
+    assert_eq!(b.placement_at(1, 0).unwrap().1.bars, 2);
 }

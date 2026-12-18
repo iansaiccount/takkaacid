@@ -56,8 +56,8 @@ use acid_core::timing::DEFAULT_BPM;
 
 use crate::knobs::Knob;
 use crate::midi;
-use crate::state::SharedState;
 use crate::record;
+use crate::state::SharedState;
 
 use self::controls::{Key, learn_pick, switch_key};
 

@@ -10,8 +10,8 @@ use acid_app::ui::{PanelState, tips};
 use eframe::egui::{Context, Modifiers, Pos2, Rect, vec2};
 
 mod common;
-use common::*;
 use common::design_screen as screen;
+use common::*;
 
 fn scale() -> f32 {
     layout::scale(screen())
@@ -39,14 +39,19 @@ fn record_controls_fit_the_header_and_lanes_at_every_scale() {
         let loop_rect = timeline::loop_cell(area, scale);
         let readout = timeline::bar_readout(area, scale);
         let clip = timeline::clip_cell(area, scale);
+        let song = timeline::song_cell(area, scale);
         let mode = timeline::mode_cell(area, scale);
         let undo = timeline::undo_rec_cell(area, scale);
-        for rect in [source, loop_rect, readout, clip, mode, undo] {
-            assert!(header.contains_rect(rect), "{scale}: {rect:?} outside header");
+        for rect in [source, loop_rect, readout, song, clip, mode, undo] {
+            assert!(
+                header.contains_rect(rect),
+                "{scale}: {rect:?} outside header"
+            );
         }
         assert!(source.right() <= loop_rect.left() + 0.01);
         assert!(loop_rect.right() <= readout.left() + 0.01);
-        assert!(readout.right() <= clip.left() + 0.01);
+        assert!(readout.right() <= song.left() + 0.01);
+        assert!(song.right() <= clip.left() + 0.01);
         assert!(clip.right() <= mode.left() + 0.01);
         assert!(mode.right() <= undo.left() + 0.01);
 
@@ -74,26 +79,87 @@ fn clip_target_mode_undo_and_lane_arms_click_through_the_face() {
     let scale = scale();
 
     let clip = timeline::clip_cell(a, scale).center();
-    click_in(&ctx, screen(), &mut panel, &shared, clip, Modifiers::default());
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        clip,
+        Modifiers::default(),
+    );
     assert!(panel.record.targets.clip);
 
+    let song = timeline::song_cell(a, scale).center();
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        song,
+        Modifiers::default(),
+    );
+    assert!(panel.record.targets.song);
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        song,
+        Modifiers::default(),
+    );
+    assert!(!panel.record.targets.song);
     let mode = timeline::mode_cell(a, scale).center();
-    click_in(&ctx, screen(), &mut panel, &shared, mode, Modifiers::default());
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        mode,
+        Modifiers::default(),
+    );
     assert_eq!(panel.record.mode, RecordMode::Replace);
-    click_in(&ctx, screen(), &mut panel, &shared, mode, Modifiers::default());
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        mode,
+        Modifiers::default(),
+    );
     assert_eq!(panel.record.mode, RecordMode::Overdub);
 
     let undo = timeline::undo_rec_cell(a, scale).center();
-    click_in(&ctx, screen(), &mut panel, &shared, undo, Modifiers::default());
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        undo,
+        Modifiers::default(),
+    );
     assert_eq!(panel.timeline_request.take(), Some(Request::UndoRecord));
 
     let lane = timeline::lane_rect(a, scale, 0, panel.timeline_view.lanes.len().max(1));
     let note = timeline::lane_note_cell(lane, scale).center();
-    click_in(&ctx, screen(), &mut panel, &shared, note, Modifiers::default());
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        note,
+        Modifiers::default(),
+    );
     assert!(panel.record.arms_for(1).note);
     assert!(!panel.record.arms_for(1).auto);
     let auto = timeline::lane_auto_cell(lane, scale).center();
-    click_in(&ctx, screen(), &mut panel, &shared, auto, Modifiers::default());
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        auto,
+        Modifiers::default(),
+    );
     assert!(panel.record.arms_for(1).auto);
 }
 
@@ -108,7 +174,14 @@ fn the_deck_record_key_and_r_shortcut_request_record() {
     let cells = acid_app::ui::panel::tape_cells(l.top);
     // The record key is the sixth of seven deck keys.
     let record = cells[5].center();
-    click_in(&ctx, screen(), &mut panel, &shared, record, Modifiers::default());
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        record,
+        Modifiers::default(),
+    );
     assert_eq!(
         panel.transport_request.take(),
         Some(transport::Request::Record)
@@ -144,7 +217,7 @@ fn the_face_paints_clip_mode_undo_and_arm_controls() {
     open(&rack, &mut panel);
     let out = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
     let texts = painted_text(&out).join(" | ");
-    for needle in ["CLIP", "OVERDUB", "UNDO REC", "NOTE", "AUTO"] {
+    for needle in ["CLIP", "SONG", "OVERDUB", "UNDO REC", "NOTE", "AUTO"] {
         assert!(texts.contains(needle), "missing {needle:?} in {texts}");
     }
 }
@@ -154,6 +227,7 @@ fn record_tips_exist_and_are_ascii() {
     for control in [
         tips::Control::TapeRecord,
         tips::Control::RecordClip,
+        tips::Control::RecordSong,
         tips::Control::RecordMode,
         tips::Control::UndoRecord,
         tips::Control::RecordNoteArm,

@@ -196,8 +196,29 @@ stated; allocated owned ids are `max existing ClipId + 1`):
 
 ## Progress
 
-- [ ] Task 1: arrangement record helpers — pending.
-- [ ] Task 2: song target recording — pending.
-- [ ] Task 3: pattern launches and loop passes — pending.
-- [ ] Task 4: face target and wiring — pending.
-- [ ] Task 5: guide and gates — pending.
+- [x] Task 1: arrangement record helpers — added `isolate_bar`, `clear_bar`, `clear_bars`, `owned_bar`,
+  `record_launch` in `src/arrangement.rs`; 4 unit tests in `tests/arrangement.rs` (isolate split/idempotent,
+  clear/sanitise drop, owned reuse/copy, launch replace/extend). Ruling: no separate
+  `restore_arrangement_bar`; loop Replace restores the whole pre-loop arrangement snapshot from
+  `session_base` on the first write of a returning pass, which covers the loop range. `record_launch`
+  clears the target bar before extending a contiguous same-id launch so it can never overlap a
+  different clip (found by the new test).
+- [x] Task 2: song target recording — `Controller` snapshots arrangement, writes per-bar owned clips
+  with length clamped to the starting bar, Overdub seeds existing linked/owned bars and Replace clears a
+  bar lazily, both targets share one snapshot/undo; `tests/song_record.rs` covers owned bars, linked
+  isolation, lazy Replace, held-note truncation, both-armed undo.
+- [x] Task 3: pattern launches and loop passes — `pump_song` observes each device's selected bank,
+  writes linked launches at the next bar (current bar on a bar line), extends launches on later bar
+  lines; loop wrap starts a new pass, Replace restores `session_base` arrangement on the returning pass,
+  Overdub merges; `tests/song_record.rs` covers launches and loop takes/undo walking back to pre-loop.
+- [x] Task 4: face target and wiring — `ui/timeline.rs` has the `SONG` header target key and
+  `RecordSong` tip; `tests/record_live.rs` checks geometry, click toggle, paint text and tips;
+  `tests/song_playback.rs::a_recorded_linked_launch_is_audible_from_its_bar` proves a recorded
+  `record_launch` is audible from its bar. No mirror refresh code was needed beyond main's existing
+  post-pump mirror; arrangement writes call `compile` + `publish_compiled` directly and mark dirty.
+- [x] Task 5: guide and gates — guide page 30 gained "Recording into the song", keyboard page 15
+  explains `R`/`UNDO REC`, reference page 20's stale "drawn, not wired yet" `R` row is fixed, and
+  `docs/guide/check.sh` pins `owned clip`, `linked launch`, `loop traversal`, `pre-loop state`.
+  Targeted tests green: `song_record` 8, `record` 14, `record_live` 6, `timeline_live` 10,
+  `song_playback` 9, `arrangement` 12, `persist` 129, `tape_live` 3, guide check ok. Screenshot
+  deferred to the phase docs pass (page 30 has no image reference). Full workspace gates at phase end.

@@ -71,11 +71,28 @@ pub enum Request {
     Seek(u64),
     SetSource(PlaybackSource),
     ToggleLoop,
-    SetLoop { start: u32, end: u32 },
-    Place { device: usize, bar: u32 },
-    Move { device: usize, index: usize, to_bar: u32 },
-    Resize { device: usize, index: usize, bars: u32 },
-    Delete { device: usize, index: usize },
+    SetLoop {
+        start: u32,
+        end: u32,
+    },
+    Place {
+        device: usize,
+        bar: u32,
+    },
+    Move {
+        device: usize,
+        index: usize,
+        to_bar: u32,
+    },
+    Resize {
+        device: usize,
+        index: usize,
+        bars: u32,
+    },
+    Delete {
+        device: usize,
+        index: usize,
+    },
     /// Pop the last record pass (main owns the controller).
     UndoRecord,
 }
@@ -126,8 +143,7 @@ pub fn apply(rack: &mut Rack, panel: &mut PanelState, request: Request) -> bool 
             rack.song_runtime().request_seek(tick);
             rack.song_runtime().publish_playhead(tick);
             panel.timeline_view.playhead_tick = tick;
-            panel.timeline_view.selected_bar =
-                (tick / u64::from(TICKS_PER_BAR)) as u32;
+            panel.timeline_view.selected_bar = (tick / u64::from(TICKS_PER_BAR)) as u32;
             true
         }
         Request::SetSource(source) => {
@@ -137,8 +153,7 @@ pub fn apply(rack: &mut Rack, panel: &mut PanelState, request: Request) -> bool 
             rack.set_transport(crate::device::Transport::Stopped);
             rack.song_runtime().set_source(source);
             rack.song_runtime().set_finished(false);
-            let tick = u64::from(rack.arrangement().loop_in.max(0))
-                * u64::from(TICKS_PER_BAR);
+            let tick = u64::from(rack.arrangement().loop_in.max(0)) * u64::from(TICKS_PER_BAR);
             let tick = if rack.arrangement().loop_on { tick } else { 0 };
             rack.song_runtime().request_seek(tick);
             rack.song_runtime().publish_playhead(tick);
@@ -228,7 +243,9 @@ pub fn timeline_area(layout: &layout::PanelLayout) -> Rect {
 }
 
 fn inner(area: Rect, s: f32) -> Rect {
-    let pad = (PAD * s).min(area.width().min(area.height()) * 0.1).max(0.0);
+    let pad = (PAD * s)
+        .min(area.width().min(area.height()) * 0.1)
+        .max(0.0);
     area.shrink(pad)
 }
 
@@ -251,10 +268,7 @@ pub fn ruler_rect(area: Rect, s: f32) -> Rect {
 pub fn band_rect(area: Rect, s: f32) -> Rect {
     let inner = inner(area, s);
     let height = (BAND_H * s).min(inner.height() * 0.2).max(0.0);
-    Rect::from_min_max(
-        Pos2::new(inner.left(), inner.bottom() - height),
-        inner.max,
-    )
+    Rect::from_min_max(Pos2::new(inner.left(), inner.bottom() - height), inner.max)
 }
 
 pub fn lanes_rect(area: Rect, s: f32) -> Rect {
@@ -273,10 +287,7 @@ fn key_height(header: Rect, s: f32) -> f32 {
 
 fn key_rect(x: f32, header: Rect, s: f32, width: f32) -> Rect {
     let h = key_height(header, s);
-    Rect::from_min_size(
-        Pos2::new(x, header.top() + KEY_PAD * s),
-        vec2(width * s, h),
-    )
+    Rect::from_min_size(Pos2::new(x, header.top() + KEY_PAD * s), vec2(width * s, h))
 }
 
 pub fn source_cell(area: Rect, s: f32) -> Rect {
@@ -304,19 +315,25 @@ pub fn bar_readout(area: Rect, s: f32) -> Rect {
 pub fn delete_cell(area: Rect, s: f32) -> Rect {
     let band = band_rect(area, s);
     let width = (DELETE_W * s).min(band.width());
-    key_rect(band.right() - width, band.shrink2(vec2(0.0, KEY_PAD * s * 0.5)), s, width / s)
+    key_rect(
+        band.right() - width,
+        band.shrink2(vec2(0.0, KEY_PAD * s * 0.5)),
+        s,
+        width / s,
+    )
 }
-
 
 pub fn place_cell(area: Rect, s: f32) -> Rect {
     let delete = delete_cell(area, s);
     let width = delete.width().min(DELETE_W * s);
     Rect::from_min_max(
-        Pos2::new((delete.left() - KEY_GAP * s - width).max(inner(area, s).left()), delete.top()),
+        Pos2::new(
+            (delete.left() - KEY_GAP * s - width).max(inner(area, s).left()),
+            delete.top(),
+        ),
         Pos2::new(delete.left() - KEY_GAP * s, delete.bottom()),
     )
 }
-
 
 fn right_header_key(header: Rect, s: f32, offset: f32, width: f32) -> Rect {
     let right = header.right() - offset * s;
@@ -336,6 +353,15 @@ pub fn clip_cell(area: Rect, s: f32) -> Rect {
         header_rect(area, s),
         s,
         78.0 + KEY_GAP + 68.0 + KEY_GAP,
+        52.0,
+    )
+}
+
+pub fn song_cell(area: Rect, s: f32) -> Rect {
+    right_header_key(
+        header_rect(area, s),
+        s,
+        78.0 + KEY_GAP + 68.0 + KEY_GAP + 52.0 + KEY_GAP,
         52.0,
     )
 }
@@ -506,6 +532,22 @@ pub fn draw(
     ) {
         state.record.targets.clip = !state.record.targets.clip;
     }
+    let song_target_rect = song_cell(area, s);
+    if super::controls::switch_key(
+        ui,
+        state,
+        super::controls::Key {
+            id: "timeline-song-target",
+            rect: song_target_rect,
+            label: "SONG",
+            lit: state.record.targets.song,
+            control: tips::Control::RecordSong,
+            target: None,
+        },
+        p,
+    ) {
+        state.record.targets.song = !state.record.targets.song;
+    }
     let mode_rect = mode_cell(area, s);
     let mode_label = state.record.mode.label();
     if super::controls::switch_key(
@@ -589,10 +631,7 @@ pub fn draw(
             continue;
         }
         painter.line_segment(
-            [
-                Pos2::new(x, ruler.top()),
-                Pos2::new(x, lanes.bottom()),
-            ],
+            [Pos2::new(x, ruler.top()), Pos2::new(x, lanes.bottom())],
             Stroke::new(1.0 * s, p.silkscreen_dim.gamma_multiply(0.35)),
         );
         if x + 2.0 * s < ruler.right() {
@@ -637,9 +676,7 @@ pub fn draw(
     if ruler_resp.drag_started() || ruler_resp.clicked() {
         let origin = ui.input(|i| i.pointer.press_origin()).or(pointer);
         if let Some(pos) = origin {
-            let near = |bar: u32| {
-                (pos.x - bar_x(area, s, bar, scroll)).abs() <= 6.0 * s
-            };
+            let near = |bar: u32| (pos.x - bar_x(area, s, bar, scroll)).abs() <= 6.0 * s;
             if ruler_resp.drag_started() {
                 if near(arrangement.loop_in) {
                     panel_view_mut(state).loop_drag = Some(LoopEdge::Start);
@@ -702,18 +739,17 @@ pub fn draw(
             rect.min,
             Pos2::new(note_rect.left() - 2.0 * s, rect.bottom()),
         );
-        let line = text::fit(
-            &painter,
-            &label,
-            theme::legend(8.5 * s),
-            label_rect.width(),
-        );
+        let line = text::fit(&painter, &label, theme::legend(8.5 * s), label_rect.width());
         painter.text(
             Pos2::new(label_rect.left() + 4.0 * s, rect.center().y),
             Align2::LEFT_CENTER,
             line,
             theme::legend(8.5 * s),
-            if selected { p.silkscreen } else { p.silkscreen_dim },
+            if selected {
+                p.silkscreen
+            } else {
+                p.silkscreen_dim
+            },
         );
         let arms = state.record.arms_for(lane.device);
         let note_id = format!("timeline-note-{}", lane.device);
@@ -801,8 +837,7 @@ pub fn draw(
                 let delta = ((end_x - drag.origin_x) / bar_width(s)).round() as i32;
                 if delta != 0 {
                     if drag.edge {
-                        let bars =
-                            (drag.origin_bars as i32 + delta).max(1) as u32;
+                        let bars = (drag.origin_bars as i32 + delta).max(1) as u32;
                         state.timeline_request = Some(Request::Resize {
                             device: drag.device,
                             index: drag.index,
@@ -818,8 +853,7 @@ pub fn draw(
                     }
                 }
             }
-            let selected_clip =
-                panel_view(state).selected_placement == Some((lane.device, index));
+            let selected_clip = panel_view(state).selected_placement == Some((lane.device, index));
             let label = match placement.clip {
                 crate::arrangement::ClipRef::Bank(id) => id.to_string(),
                 crate::arrangement::ClipRef::Owned(_) => "OWN".to_string(),
@@ -842,10 +876,7 @@ pub fn draw(
         painter.rect_stroke(
             rect,
             2.0 * s,
-            Stroke::new(
-                1.5 * s,
-                if selected { p.led_accent } else { p.silkscreen },
-            ),
+            Stroke::new(1.5 * s, if selected { p.led_accent } else { p.silkscreen }),
             StrokeKind::Inside,
         );
         let clip_rect_visible = rect.intersect(lanes);
@@ -868,8 +899,8 @@ pub fn draw(
     }
     // Selected clip is painted above the loop shading; redraw the playhead last.
     let tick_in_bar = (playhead_tick % u64::from(TICKS_PER_BAR)) as f32;
-    let play_x = bar_x(area, s, play_bar, scroll)
-        + tick_in_bar / TICKS_PER_BAR as f32 * bar_width(s);
+    let play_x =
+        bar_x(area, s, play_bar, scroll) + tick_in_bar / TICKS_PER_BAR as f32 * bar_width(s);
     if play_x >= run_left(area, s) && play_x <= inner(area, s).right() {
         painter.line_segment(
             [
@@ -897,7 +928,12 @@ pub fn draw(
                     crate::arrangement::ClipRef::Bank(id) => id.to_string(),
                     crate::arrangement::ClipRef::Owned(_) => "OWNED".to_string(),
                 };
-                format!("BAR {}  {}  {} BARS", placement.start_bar + 1, slot, placement.bars)
+                format!(
+                    "BAR {}  {}  {} BARS",
+                    placement.start_bar + 1,
+                    slot,
+                    placement.bars
+                )
             })
             .unwrap_or_else(|| "NO CLIP SELECTED".to_string()),
         None => "NO CLIP SELECTED".to_string(),
@@ -923,9 +959,7 @@ pub fn draw(
         },
         p,
     );
-    if clicked_place
-        && let Some(device) = panel_view(state).selected_device
-    {
+    if clicked_place && let Some(device) = panel_view(state).selected_device {
         let bar = panel_view(state).selected_bar;
         state.timeline_request = Some(Request::Place { device, bar });
     }
@@ -943,9 +977,7 @@ pub fn draw(
         },
         p,
     );
-    if clicked_delete
-        && let Some((device, index)) = panel_view(state).selected_placement
-    {
+    if clicked_delete && let Some((device, index)) = panel_view(state).selected_placement {
         state.timeline_request = Some(Request::Delete { device, index });
     }
     let _ = (playing, visible);

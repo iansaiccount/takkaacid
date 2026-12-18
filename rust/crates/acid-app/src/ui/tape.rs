@@ -21,7 +21,6 @@ use super::PanelState;
 pub const BACK_NOT_WIRED: &str = "BACK IS NOT WIRED YET";
 pub const FORWARD_NOT_WIRED: &str = "FORWARD IS NOT WIRED YET";
 
-
 /// The deck's keys, left to right, the way a tape deck reads.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum TapeKey {
