@@ -33,6 +33,7 @@
 # Part IV — Keeping and connecting
 
 - [Songs and demos](12-songs-and-demos.md)
+- [The song timeline](30-song-and-timeline.md)
 - [Settings](13-settings.md)
 - [MIDI](14-midi.md)
 - [Performance templates](29-performance-templates.md)

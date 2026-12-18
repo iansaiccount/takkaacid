@@ -266,6 +266,14 @@ catalogue! {
     TrimEnd => Tip { title: "TRIM END", what: "Selects the region's end handle; drag it on the wave, step it, or type its time in seconds.", shortcut: None },
     TrimSustainStart => Tip { title: "SUSTAIN START", what: "Selects the sustain loop's start handle; drag it on the wave, step it, or type its time in seconds. Turn LOOP on first.", shortcut: None },
     TrimSustainEnd => Tip { title: "SUSTAIN END", what: "Selects the sustain loop's end handle; drag it on the wave, step it, or type its time in seconds. Turn LOOP on first.", shortcut: None },
+    /// The song timeline face and its controls.
+    Timeline => Tip { title: "SONG", what: "Opens the song timeline: lanes of one-bar pattern clips over bars, with a ruler, loop region and playhead.", shortcut: None },
+    TimelineSource => Tip { title: "TIMELINE SOURCE", what: "Chooses what PLAY runs: PATTERN plays the bank patterns, SONG plays the arrangement.", shortcut: None },
+    TimelineLoop => Tip { title: "LOOP", what: "Loops the loop markers on the ruler while the SONG source plays.", shortcut: None },
+    TimelineSeek => Tip { title: "SEEK", what: "Click the ruler to move the song playhead to that bar; drag the loop markers to set the loop region.", shortcut: None },
+    TimelineClip => Tip { title: "TIMELINE CLIP", what: "A one-bar pattern placed on a lane. Drag it to move it, drag its right edge to repeat it, or DELETE the selected clip.", shortcut: None },
+    TimelineDelete => Tip { title: "DELETE CLIP", what: "Removes the selected clip from its lane. The bank pattern it links to stays where it is.", shortcut: None },
+    TimelinePlace => Tip { title: "PLACE CLIP", what: "Places the selected device's current bank pattern as a one-bar clip at the selected bar on the timeline.", shortcut: None },
 }
 
 impl Control {

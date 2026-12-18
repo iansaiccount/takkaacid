@@ -174,6 +174,17 @@ pub fn handle(
     // `Tab` swaps the console for the machine and back. It is a panel key rather than a `Shortcut` because `shortcuts::apply`
     // has no `PanelState` and this press changes which *face* is up; the `Escape` precedent, kept here so it is testable without
     // a window. A card takes it first, like every other key that would change what a player sees behind the card.
+    if panel.timeline
+        && !panel.a_card_is_up()
+        && matches!(press.key, Key::Delete)
+    {
+        if let Some((device, index)) = panel.timeline_view.selected_placement {
+            panel.timeline_request =
+                Some(super::timeline::Request::Delete { device, index });
+        }
+        return Handled::Face;
+    }
+
     if matches!(press.key, Key::Tab) {
         if panel.a_card_is_up() {
             return Handled::Nothing;

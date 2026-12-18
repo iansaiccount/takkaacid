@@ -283,10 +283,10 @@
 
 ## Progress
 
-- [ ] Task 1: arrangement model and helpers — pending.
-- [ ] Task 2: compile and sync — pending.
-- [ ] Task 3: persistence v34 — pending.
-- [ ] Task 4: bar-line pattern swaps in core — pending.
-- [ ] Task 5: runtime and playback — pending.
-- [ ] Task 6: timeline face and wiring — pending.
-- [ ] Task 7: guide, screenshots and gates — pending.
+- [x] Task 1: arrangement model and helpers — `arrangement.rs` ticks, model, serde, sanitise, basic ops; tests 5/5.
+- [x] Task 2: compile and sync — compiled song, `SongSync`, Rack arrangement ownership/lifecycle; tests.
+- [x] Task 3: persistence v34 — `SavedState.arrangement`, migration/sanitise, rack docs empty; persist 129/129.
+- [x] Task 4: bar-line pattern swaps in core — `Sequencer::set_pattern_at_bar` forwarded through every machine; core tests 3/3.
+- [x] Task 5: runtime and playback — `SongRuntime`, SharedState/BusState/Rack plumbing, renderer/mixer song play/seek/loop/end, main finished/stop handling; song_playback 8/8, no_alloc 6/6.
+- [x] Task 6: timeline face and wiring — `Switch::Song`, `ui/timeline.rs` face/geometry/requests/apply, main drain/mirror, dispatch Delete; timeline_live 10/10, guide check ok.
+- [x] Task 7: guide and gates — page 30, SUMMARY, check.sh pins; screenshot deferred to phase-34 docs pass (no image reference added). `cargo check --all-targets` and targeted suites green; full workspace gates run at phase close.

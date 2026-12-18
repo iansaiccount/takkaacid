@@ -42,6 +42,7 @@ pub mod strip;
 pub mod switches;
 pub mod tape;
 pub mod text;
+pub mod timeline;
 pub mod tips;
 
 pub mod theme;
@@ -243,6 +244,12 @@ pub struct PanelState {
     /// Whether the `MIX` face is up. The knob, performance and step bands give way to the mixer while it is, and the switch row
     /// and the bands above and below stay where they are.
     pub mixer: bool,
+    /// Whether the `SONG` timeline face is up. It takes over the same middle bands as MIX and ROLL.
+    pub timeline: bool,
+    /// The timeline face's view: mirrored arrangement/lanes/playhead plus the panel's selection and drags.
+    pub timeline_view: timeline::View,
+    /// The timeline face's request for `main`, consumed on the next frame.
+    pub timeline_request: Option<timeline::Request>,
     /// Which way round to paint the face: the selected device's scheme, filled by `main` every frame the way the strip is.
     /// The cards ignore it — they are furniture, and stay black whatever the face does. Every surface laid over the panel is a
     /// card and is furniture too.
@@ -401,6 +408,9 @@ impl Default for PanelState {
             global: Arc::new(crate::device::GlobalMix::default()),
             performance: Arc::new(crate::midi::performance::PerformanceState::new()),
             mixer: false,
+            timeline: false,
+            timeline_view: timeline::View::default(),
+            timeline_request: None,
             scheme: crate::device::Scheme::Black,
             device_request: None,
             device_card: device_card::Card::default(),
@@ -1126,8 +1136,10 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
     // The mixer takes over the three bands the knob, performance and step rows share — 406 px from the top of the knob band —
     // and everything above and below it stays where it is. `kind` does not matter while it is up: the strips are the rack's,
     // not the selected device's, so a drum device and a 303 show the same console.
-    let roll_open = kind.has_roll() && state.roll && !state.mixer;
-    if state.mixer {
+    let roll_open = kind.has_roll() && state.roll && !state.mixer && !state.timeline;
+    if state.timeline {
+        timeline::draw(ui, state, shared, layout::roll_area(&l), s, p);
+    } else if state.mixer {
         let areas = layout::mixer_areas(l.knobs.area);
         mixer_panel::draw(ui, state, areas, s, *p);
     } else if roll_open {
@@ -1246,7 +1258,7 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
     // The face's editor is the machine's: the 303 has a step row, a drum machine its grid. Which is which is `ui::face`'s to
     // decide, so this line asks for the row rather than choosing one.
 
-    if !state.mixer && !roll_open {
+    if !state.mixer && !roll_open && !state.timeline {
         face::step_row(ui, state, shared, &l, s, p, kind);
     }
 
@@ -1455,6 +1467,24 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
             } else {
                 actions::roll(state);
             }
+        }
+    }
+    {
+        let song_cell = switches::cell(kind, l.switches, switches::Switch::Song);
+        if switch_key(
+            ui,
+            state,
+            Key {
+                id: "song",
+                rect: song_cell,
+                label: "SONG",
+                lit: state.timeline,
+                control: tips::Control::Timeline,
+                target: None,
+            },
+            p,
+        ) {
+            actions::timeline(state);
         }
     }
     {

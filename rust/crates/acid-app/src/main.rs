@@ -488,6 +488,7 @@ impl eframe::App for TakkaApp {
         self.poll_clipboard();
         self.drain_clipboard(ctx);
         self.drain_pattern();
+        self.drain_timeline();
         self.drain_save();
         self.drain_songs_card();
         self.drain_settings();
@@ -735,6 +736,15 @@ impl TakkaApp {
     /// Pattern requests from learned controllers, per device: the held selection, then a swap that waits for that
     /// machine's own bar line. A pattern is a bar long, so cycling with the knob rides the groove instead of restarting
     /// it, and an unselected machine switches independently of the panel's selected machine.
+    /// The timeline face's one request: apply it to the rack and keep the compiled song in step.
+    fn drain_timeline(&mut self) {
+        if let Some(request) = self.panel.timeline_request.take()
+            && panel_ui::timeline::apply(&mut self.rack, &mut self.panel, request)
+        {
+            self.song_sync.mark_dirty();
+        }
+    }
+
     fn drain_pattern(&mut self) {
         let selected_number = self.rack.device().number;
         let count = self.rack.devices().len();
@@ -1410,6 +1420,7 @@ impl TakkaApp {
             .collect();
         self.panel.global = self.rack.global_arc();
         self.panel.performance = self.rack.performance_arc();
+        panel_ui::timeline::mirror(&self.rack, &mut self.panel.timeline_view);
         self.panel.performance.publish_note_focus();
         self.rack
             .performance()
