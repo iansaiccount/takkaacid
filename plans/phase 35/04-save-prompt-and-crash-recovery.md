@@ -53,3 +53,13 @@ song file. There is no crash snapshot, so a crash loses unsaved work.
     panel test drives them; the pure decision helper and recovery file semantics cover the non-dialog logic.
   - Ruling: no save-format change (`SAVE_VERSION` stays 36); `AUTOSAVE ON` keeps the existing debounce and
     silent exit save, while `AUTOSAVE OFF` never writes `state.json` or songs on its own.
+- Branch review findings addressed:
+  - A refused newer `state.json` now still writes the crash-recovery snapshot from the debounce and on exit
+    (only `self.save()` is blocked); `timed_action` extracts and tests that decision.
+  - `save()` now reports complete success including an open song's write, and `confirm_replace` aborts a
+    replacement when the save fails instead of clearing dirty/recovery; recovery-clear failures on interactive
+    paths report through `PanelState::notice` rather than stderr.
+  - Recovery tests now also cover sanitize/upgrade parity; the prompt/exit wiring itself remains untested by
+    design because `TakkaApp` owns the audio stream/MIDI ports and `rfd` dialogs block, while the pure
+    `settle_action`/`timed_action` decisions and recovery file paths are tested.
+  - Full gates re-run green after these fixes.

@@ -1,8 +1,8 @@
 //! Restore on launch and the save debounce: a broken or hand-edited file must never stop the app opening.
 
 use acid_app::persist::{
-    AUTOSAVE_INTERVAL, Autosave, SavedState, clear_recovery, load_or_default, load_recovery,
-    sanitize, save, save_recovery,
+    AUTOSAVE_INTERVAL, Autosave, SAVE_VERSION, SavedState, clear_recovery, load_or_default,
+    load_recovery, sanitize, save, save_recovery,
 };
 use std::time::Instant;
 
@@ -63,6 +63,33 @@ fn recovery_snapshot_round_trips_without_touching_state_and_clears_idempotently(
     clear_recovery(dir.path()).unwrap();
     assert!(load_recovery(dir.path()).is_none());
     clear_recovery(dir.path()).unwrap();
+}
+
+#[test]
+fn recovery_snapshot_is_sanitized_and_upgraded_like_the_session_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut old = SavedState {
+        version: 9,
+        bpm: 9_000.0,
+        swing: 4.0,
+        ..Default::default()
+    };
+    old.knobs.cutoff = 3.5;
+    old.knobs.waveform = 7;
+    std::fs::write(
+        dir.path().join("recovery.json"),
+        serde_json::to_vec(&old).unwrap(),
+    )
+    .unwrap();
+    let loaded = load_recovery(dir.path()).unwrap().unwrap();
+    assert_eq!(loaded.version, SAVE_VERSION);
+    assert_eq!(loaded.bpm, acid_core::timing::MAX_BPM);
+    assert_eq!(loaded.swing, 1.0);
+    assert!((loaded.knobs.cutoff - 1.0).abs() < 1e-6);
+    assert_eq!(
+        loaded.knobs.waveform,
+        (acid_core::oscillator::Waveform::ALL.len() - 1) as u8
+    );
 }
 
 #[test]

@@ -35,3 +35,4 @@ clicking a clip and pressing Delete does nothing. (The bottom `DELETE` button wo
 ## Progress
 
 - [x] Task 1: timeline Delete key — done. Added timeline-aware press filtering (`take_presses_at` used by `main::drain_keys` with `panel.timeline`; `is_panel_key_at` claims Delete only when the timeline is open), leaving roll/face Delete claims unchanged. Tests: `delete_key_removes_the_selected_clip_from_the_timeline`, existing `poly_sampler_live` roll claim and `keys` tests; full gates green.
+- Branch review finding fixed: the guide omitted the new key. Added it to `15-keyboard`, `20-reference` and `30-song-and-timeline`, pinned `the `Delete` key` in `check.sh`.

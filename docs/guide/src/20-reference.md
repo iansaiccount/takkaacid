@@ -176,6 +176,7 @@ effect tails and sets the transport to stopped immediately; nothing needs dismis
 | `Ctrl+1` … `Ctrl+4` | put that device on the panel |
 | `Ctrl+C` / `Ctrl+V` | copy the pattern on the panel / paste one into it |
 | `Ctrl+Z` | undo the last edit made while the roll is open (cleared when the roll closes), or the last timeline edit while the timeline or its bar editor is focused |
+| `delete` | remove the selected timeline clip or selected automation point while the timeline is open |
 | `escape` | close the bar editor back to the timeline, the topmost card — the sidechain card, the effect picker, the device picker, the device card, the kit browser, the mapping card (cancelling its listen first), settings, help, the bank browser — then give up on a `LEARN` |
 
 **The panel's own keys:** `REVERSE`, `TRANS -`, the transpose's readout, `TRANS +`, `GRID` and the grid's readout, then `LEARN`, in the

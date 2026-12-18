@@ -430,6 +430,67 @@ fn song_performance_capture_extends_switches_and_honours_mute() {
 }
 
 #[test]
+fn muting_cancels_an_eager_switch_launch_and_remembers_muted_switches() {
+    let (mut rack, mut panel, mut controller) = armed_song();
+    panel.record.arms.clear();
+    start(&mut rack, &mut panel, &mut controller);
+
+    rack.device_mut().bank.select(2);
+    tick(&rack, 12);
+    controller.pump(&mut rack, &mut panel);
+    let bar1 = *rack
+        .arrangement()
+        .placement_at(1, 1)
+        .expect("switch launch at the next bar")
+        .1;
+    assert_eq!(bar1.clip, ClipRef::Bank(id(0, 2)));
+
+    rack.device_mut().state.set_mute(true);
+    tick(&rack, 20);
+    controller.pump(&mut rack, &mut panel);
+    assert!(
+        rack.arrangement().placement_at(1, 1).is_none(),
+        "muting before the next bar cancels the eager launch"
+    );
+
+    rack.device_mut().bank.select(3);
+    tick(&rack, 96);
+    controller.pump(&mut rack, &mut panel);
+    assert!(
+        rack.arrangement().placement_at(1, 1).is_none(),
+        "a muted device writes nothing at the bar line"
+    );
+
+    rack.device_mut().state.set_mute(false);
+    tick(&rack, 100);
+    controller.pump(&mut rack, &mut panel);
+    let bar2 = *rack
+        .arrangement()
+        .placement_at(1, 2)
+        .expect("unmuting writes the switch remembered while muted")
+        .1;
+    assert_eq!(bar2.clip, ClipRef::Bank(id(0, 3)));
+
+    rack.device_mut().bank.select(4);
+    tick(&rack, 110);
+    controller.pump(&mut rack, &mut panel);
+    let bar2 = *rack
+        .arrangement()
+        .placement_at(1, 2)
+        .expect("mid-bar switch replaces the next bar")
+        .1;
+    assert_eq!(bar2.clip, ClipRef::Bank(id(0, 4)));
+
+    rack.device_mut().state.set_mute(true);
+    tick(&rack, 192);
+    controller.pump(&mut rack, &mut panel);
+    assert!(
+        rack.arrangement().placement_at(1, 2).is_none(),
+        "muting at the bar line cancels the eager launch before it sounds"
+    );
+}
+
+#[test]
 fn song_record_keeps_rolling_on_an_empty_song_until_the_pass_ends() {
     let (mut rack, mut panel, mut controller) = armed_song();
     start(&mut rack, &mut panel, &mut controller);

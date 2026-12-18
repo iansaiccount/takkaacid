@@ -40,6 +40,24 @@ fn settle_action(dirty: bool, autosave: bool) -> Settle {
     }
 }
 
+/// What the debounce timer should write when its interval has elapsed.
+#[derive(Copy, Clone, PartialEq, Eq, Debug)]
+enum TimedAction {
+    Nothing,
+    Save,
+    Recovery,
+}
+
+fn timed_action(dirty: bool, autosave: bool, refused: bool) -> TimedAction {
+    if !dirty {
+        TimedAction::Nothing
+    } else if autosave && !refused {
+        TimedAction::Save
+    } else {
+        TimedAction::Recovery
+    }
+}
+
 /// Ask the player whether to save unsaved changes: `Some(true)` saves, `Some(false)` discards, `None` cancels.
 fn prompt_save_changes(description: &str, cancellable: bool) -> Option<bool> {
     let buttons = if cancellable {
@@ -629,6 +647,9 @@ impl eframe::App for TakkaApp {
         // A session that refused a newer document must not write on the way out either: closing the window is the most
         // likely thing a player does after reading the notice, and one write here would destroy what it could not read.
         if self.refused_version.is_some() {
+            if self.panel.dirty {
+                self.write_recovery();
+            }
             return;
         }
         let dir = persist::data_dir();
@@ -638,7 +659,9 @@ impl eframe::App for TakkaApp {
                     eprintln!("takka-acid: could not clear recovery snapshot: {error}");
                 }
             }
-            Settle::Save => self.save(),
+            Settle::Save => {
+                self.save();
+            }
             Settle::Ask => {
                 let save = matches!(
                     prompt_save_changes("Save changes before closing?", false),
@@ -1673,16 +1696,22 @@ impl TakkaApp {
         // The meters need a faster clock than the session's: a 16 ms frame while the mixer is up, 200 ms otherwise. A 60 fps
         // idle app is not the price of a moving meter, and the mixer is the one face where motion is the point.
         ctx.request_repaint_after(panel_ui::repaint_after(self.panel.mixer));
-        // Autosave on writes the session in place; off keeps the unsaved session in the crash snapshot instead.
-        if self.refused_version.is_none()
-            && self
-                .autosave
-                .should_save(self.panel.dirty, std::time::Instant::now())
+        // Autosave on writes the session in place; off (or a refused newer file) keeps the unsaved session in the
+        // crash snapshot instead.
+        if self
+            .autosave
+            .should_save(self.panel.dirty, std::time::Instant::now())
         {
-            if self.panel.autosave {
-                self.save();
-            } else {
-                self.write_recovery();
+            match timed_action(
+                self.panel.dirty,
+                self.panel.autosave,
+                self.refused_version.is_some(),
+            ) {
+                TimedAction::Nothing => {}
+                TimedAction::Save => {
+                    self.save();
+                }
+                TimedAction::Recovery => self.write_recovery(),
             }
         }
     }
@@ -2599,7 +2628,9 @@ impl TakkaApp {
     fn discard_unsaved(&mut self) {
         self.panel.dirty = false;
         if let Err(error) = persist::clear_recovery(&persist::data_dir()) {
-            eprintln!("takka-acid: could not clear recovery snapshot: {error}");
+            self.notice(format!(
+                "discarded changes, but could not clear the recovery snapshot: {error}"
+            ));
         }
     }
 
@@ -2610,16 +2641,10 @@ impl TakkaApp {
         }
         match settle_action(self.panel.dirty, self.panel.autosave) {
             Settle::Nothing => true,
-            Settle::Save => {
-                self.save();
-                true
-            }
+            Settle::Save => self.save(),
             Settle::Ask => {
                 match prompt_save_changes(&format!("Save changes before {action}?"), true) {
-                    Some(true) => {
-                        self.save();
-                        true
-                    }
+                    Some(true) => self.save(),
                     Some(false) => {
                         self.discard_unsaved();
                         true
@@ -2630,33 +2655,37 @@ impl TakkaApp {
         }
     }
 
-    /// Write the session, keeping the other 63 patterns from the bank as loaded.
-    fn save(&mut self) {
+    /// Write the session, keeping the other 63 patterns from the bank as loaded. Returns whether every file the
+    /// session names was written cleanly.
+    fn save(&mut self) -> bool {
         let saved = self.session_for_disk();
         let dir = persist::data_dir();
         // The kit's folder, when it was edited: the name is in the document above, the samples are their own files. A folder
         // that would not write leaves the session unsaved, so SAVE is still the player's to press again.
         let kit_written = self.write_kit();
-        let written = persist::save(&dir, &saved).map_err(|error| error.to_string());
+        let written = persist::save(&dir, &saved);
+        let mut ok = written.is_ok() && kit_written;
+        let written = written.map_err(|error| error.to_string());
         self.panel.write_finished(written, kit_written);
-        if !self.panel.dirty
-            && let Err(error) = persist::clear_recovery(&dir)
+        // A session that came from a song keeps that file current: SAVE means "keep this", not "keep half of it".
+        if let Some(name) = self.panel.songs.file.clone()
+            && let Err(error) = persist::save_song(&dir, &name, &saved)
         {
+            ok = false;
+            self.panel.dirty = true;
+            self.notice(format!("could not save the song {name}: {error}"));
+        }
+        if ok && let Err(error) = persist::clear_recovery(&dir) {
             self.notice(format!(
                 "saved, but could not clear the recovery snapshot: {error}"
             ));
         }
         // A successful save is the player having chosen to overwrite: the refusal no longer holds the session out of
         // the autosave path, because the file it refused is now this session's own.
-        if self.refused_version.is_some() {
+        if ok && self.refused_version.is_some() {
             self.refused_version = None;
         }
-        // A session that came from a song keeps that file current: SAVE means "keep this", not "keep half of it".
-        if let Some(name) = self.panel.songs.file.clone()
-            && let Err(error) = persist::save_song(&dir, &name, &saved)
-        {
-            self.notice(format!("could not save the song {name}: {error}"));
-        }
+        ok && !self.panel.dirty
     }
 
     /// Load a song from the library and make it the session's own: the panel's switches are a song's settings, so they
@@ -2683,7 +2712,9 @@ impl TakkaApp {
         self.after_document_load();
         self.panel.dirty = false;
         if let Err(error) = persist::clear_recovery(dir) {
-            eprintln!("takka-acid: could not clear recovery snapshot: {error}");
+            self.notice(format!(
+                "loaded the song, but could not clear the recovery snapshot: {error}"
+            ));
         }
         self.panel.songs.name = Some(name.to_string());
         self.panel.songs.file = Some(name.to_string());
@@ -2933,11 +2964,11 @@ impl TakkaApp {
                 if self.panel.kit_dirty.is_empty() {
                     self.panel.dirty = false;
                 }
-                if !self.panel.dirty
-                    && let Err(error) = persist::clear_recovery(dir)
-                {
-                    eprintln!("takka-acid: could not clear recovery snapshot: {error}");
-                }
+                let clear_failed = if !self.panel.dirty {
+                    persist::clear_recovery(dir).err()
+                } else {
+                    None
+                };
                 // The session file remembers which song is open, or the next restart would open nothing. A failure here
                 // does not lose the song, but it does lose the next launch's idea of which one is open, and the card would
                 // then disagree with the disk — so the words below say it happened rather than the `let _ =` swallowing it.
@@ -2947,10 +2978,15 @@ impl TakkaApp {
                     card.name = name.to_string();
                     card.open = Some(name.to_string());
                 }
-                self.notice(match remembered {
-                    Err(error) => format!("saved {name}, but the session file did not: {error}"),
-                    Ok(()) if as_copy => format!("saved a copy as {name}"),
-                    Ok(()) => format!("saved {name}"),
+                self.notice(match (remembered, clear_failed) {
+                    (Err(error), _) => {
+                        format!("saved {name}, but the session file did not: {error}")
+                    }
+                    (Ok(()), Some(error)) => {
+                        format!("saved {name}, but could not clear the recovery snapshot: {error}")
+                    }
+                    (Ok(()), None) if as_copy => format!("saved a copy as {name}"),
+                    (Ok(()), None) => format!("saved {name}"),
                 });
             }
             Err(error) => self.notice(format!("could not save: {error}")),
@@ -3610,6 +3646,17 @@ mod tests {
         assert_eq!(settle_action(false, true), Settle::Nothing);
         assert_eq!(settle_action(true, true), Settle::Save);
         assert_eq!(settle_action(true, false), Settle::Ask);
+    }
+
+    #[test]
+    fn timer_writes_recovery_when_autosave_is_off_or_the_state_file_is_refused() {
+        use super::{TimedAction, timed_action};
+        assert_eq!(timed_action(false, false, false), TimedAction::Nothing);
+        assert_eq!(timed_action(false, true, false), TimedAction::Nothing);
+        assert_eq!(timed_action(true, true, false), TimedAction::Save);
+        assert_eq!(timed_action(true, false, false), TimedAction::Recovery);
+        assert_eq!(timed_action(true, true, true), TimedAction::Recovery);
+        assert_eq!(timed_action(true, false, true), TimedAction::Recovery);
     }
 
     #[test]

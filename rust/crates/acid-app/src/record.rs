@@ -319,6 +319,13 @@ struct WorkingClip {
     pattern: Pattern,
 }
 
+#[derive(Clone, Copy, Debug)]
+struct SongLaunch {
+    id: PatternId,
+    target_bar: u32,
+    eager: bool,
+}
+
 /// The record controller `main` owns.
 pub struct Controller {
     undo: Vec<RecordSnapshot>,
@@ -338,7 +345,7 @@ pub struct Controller {
     last_song_bar: u32,
     last_song_bank: BTreeMap<usize, usize>,
     last_song_muted: BTreeMap<usize, bool>,
-    song_launch: BTreeMap<usize, (PatternId, u32)>,
+    song_launch: BTreeMap<usize, SongLaunch>,
     song_pending: BTreeMap<usize, PendingNotes>,
     pending_song_bar: BTreeMap<(usize, u8), u32>,
     cleared_song_bars: BTreeMap<(usize, u32), ()>,
@@ -741,7 +748,14 @@ impl Controller {
                 }
                 let id = acid_core::bank::PatternBank::id_of(current);
                 rack.arrangement_mut().record_launch(number, bar, id);
-                self.song_launch.insert(number, (id, bar));
+                self.song_launch.insert(
+                    number,
+                    SongLaunch {
+                        id,
+                        target_bar: bar,
+                        eager: false,
+                    },
+                );
                 wrote_any = true;
             }
             if wrote_any {
@@ -1224,14 +1238,20 @@ impl Controller {
                 let active: Vec<(usize, PatternId)> = self
                     .song_launch
                     .iter()
-                    .map(|(device, (id, _))| (*device, *id))
+                    .map(|(device, launch)| (*device, launch.id))
                     .collect();
                 for (device, id) in active {
                     if rack
                         .device_by_number(device)
                         .is_some_and(|device| device.state.is_muted())
                     {
-                        self.song_launch.remove(&device);
+                        if let Some(launch) = self.song_launch.remove(&device)
+                            && launch.eager
+                            && launch.target_bar >= bar
+                            && rack.arrangement_mut().clear_bar(device, launch.target_bar)
+                        {
+                            self.publish_song(rack, panel);
+                        }
                         continue;
                     }
                     if !self.wrote {
@@ -1239,6 +1259,10 @@ impl Controller {
                         self.wrote = true;
                     }
                     rack.arrangement_mut().record_launch(device, bar, id);
+                    if let Some(launch) = self.song_launch.get_mut(&device) {
+                        launch.target_bar = bar;
+                        launch.eager = false;
+                    }
                     self.publish_song(rack, panel);
                 }
             }
@@ -1257,7 +1281,13 @@ impl Controller {
                 let previous_bank = self.last_song_bank.insert(number, current);
                 let previous_muted = self.last_song_muted.insert(number, muted);
                 if muted {
-                    self.song_launch.remove(&number);
+                    if let Some(launch) = self.song_launch.remove(&number)
+                        && launch.eager
+                        && launch.target_bar > bar
+                        && rack.arrangement_mut().clear_bar(number, launch.target_bar)
+                    {
+                        self.publish_song(rack, panel);
+                    }
                     continue;
                 }
                 let bank_changed = previous_bank.is_none_or(|last| last != current);
@@ -1269,7 +1299,14 @@ impl Controller {
                     }
                     let id = acid_core::bank::PatternBank::id_of(current);
                     rack.arrangement_mut().record_launch(number, target_bar, id);
-                    self.song_launch.insert(number, (id, target_bar));
+                    self.song_launch.insert(
+                        number,
+                        SongLaunch {
+                            id,
+                            target_bar,
+                            eager: target_bar > bar,
+                        },
+                    );
                     self.publish_song(rack, panel);
                 }
             }
