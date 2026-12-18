@@ -248,14 +248,10 @@
 
 ## Progress
 
-- [~] Task 1: envelope types, sanitise and precedence — partial: `ClipEnvelope`, `ClipContext`,
-  `ClipEnvelopeSnapshot`, `with_device`, `sanitize_envelopes`, and clip-aware override helpers added;
-  no 34.06 unit tests yet and old resolver signatures kept for compatibility.
-- [~] Task 2: storage and compile — partial: `Device.clip_automation` + accessors,
-  `OwnedClip.envelopes`, `CompiledPlacement.envelopes`, `SharedState.clip_envelopes`, compile resolves
-  envelope copies and sanitise cleans owned envelopes. Existing tests updated.
-- [ ] Task 3: playback in both sources — not started (renderer and mixer still call the 34.05 resolvers).
-- [ ] Task 4: recording and undo — not started (Recorder/RecordSnapshot/SongEdit clip envelopes open).
-- [ ] Task 5: persistence v36 and bank documents — not started.
-- [ ] Task 6: envelope view and face — not started (`ENV`, picker, requests, tips, live tests).
-- [ ] Task 7: guide and gates — not started; phase incomplete. Next session resumes here.
+- [ ] Task 1: envelope types, sanitise and precedence — pending.
+- [ ] Task 2: storage and compile — pending.
+- [ ] Task 3: playback in both sources — pending.
+- [ ] Task 4: recording and undo — pending.
+- [ ] Task 5: persistence v36 and bank documents — pending.
+- [ ] Task 6: envelope view and face — pending.
+- [ ] Task 7: guide and gates — pending.

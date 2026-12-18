@@ -303,8 +303,6 @@ pub struct Device {
     /// Which way round this device paints its face. In memory only, like the name: the save file is frozen at 9 this phase,
     /// so a colour is gone on restart until the round that saves the whole rack.
     pub scheme: Scheme,
-    /// One-bar clip envelopes per flat bank slot, keyed by `PatternBank::index_of`.
-    pub clip_automation: std::collections::BTreeMap<usize, Vec<crate::automation::ClipEnvelope>>,
 }
 
 impl Device {
@@ -355,7 +353,6 @@ impl Device {
             inputs: crate::midi::route::InputFilter::everything(),
             state,
             bank,
-            clip_automation: std::collections::BTreeMap::new(),
         };
         device.publish_pattern();
         device
@@ -370,31 +367,7 @@ impl Device {
     pub fn load_bank(&mut self, bank: PatternBank) {
         self.bank = bank;
         self.bank.select(0);
-        self.clip_automation.clear();
         self.publish_pattern();
-    }
-
-    pub fn clip_envelopes(&self, slot: usize) -> &[crate::automation::ClipEnvelope] {
-        self.clip_automation
-            .get(&slot)
-            .map(Vec::as_slice)
-            .unwrap_or(&[])
-    }
-
-    pub fn set_clip_envelopes(
-        &mut self,
-        slot: usize,
-        envelopes: Vec<crate::automation::ClipEnvelope>,
-    ) {
-        if envelopes.is_empty() {
-            self.clip_automation.remove(&slot);
-        } else {
-            self.clip_automation.insert(slot, envelopes);
-        }
-    }
-
-    pub fn clip_envelopes_mut(&mut self, slot: usize) -> &mut Vec<crate::automation::ClipEnvelope> {
-        self.clip_automation.entry(slot).or_default()
     }
 
     /// The engine plays what `SharedState` holds, not what the bank holds: say which pattern the bank is on. A device

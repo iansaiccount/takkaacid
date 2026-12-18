@@ -4528,7 +4528,6 @@ fn a_v33_file_opens_with_an_empty_arrangement_and_arrangement_round_trips() {
         .clips
         .push(acid_app::arrangement::OwnedClip {
             id: acid_app::arrangement::ClipId(2),
-            envelopes: Vec::new(),
             pattern: Pattern::empty_in(Grid::ThirtySecond),
         });
     arrangement

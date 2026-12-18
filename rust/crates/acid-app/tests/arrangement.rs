@@ -68,17 +68,14 @@ fn sanitize_is_idempotent_and_repairs_a_hand_edited_document() {
                 clips: vec![
                     OwnedClip {
                         id: ClipId(3),
-                        envelopes: Vec::new(),
                         pattern: Pattern::empty_in(Grid::Sixteenth),
                     },
                     OwnedClip {
                         id: ClipId(3),
-                        envelopes: Vec::new(),
                         pattern: Pattern::empty_in(Grid::ThirtySecond),
                     },
                     OwnedClip {
                         id: ClipId(4),
-                        envelopes: Vec::new(),
                         pattern: Pattern::empty_in(Grid::Sixteenth),
                     },
                 ],
@@ -154,7 +151,6 @@ fn arrangement_json_round_trips_and_clipref_wire_shape_is_pinned() {
         ],
         clips: vec![OwnedClip {
             id: ClipId(7),
-            envelopes: Vec::new(),
             pattern: Pattern::empty_in(Grid::ThirtySecond),
         }],
         automation: Vec::new(),
@@ -252,7 +248,6 @@ fn compile_resolves_linked_owned_and_the_live_current_pattern() {
     });
     a.track_mut_or_insert(1).clips.push(OwnedClip {
         id: ClipId(5),
-        envelopes: Vec::new(),
         pattern: owned,
     });
     a.track_mut_or_insert(1).placements.push(Placement {
