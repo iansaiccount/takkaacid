@@ -59,7 +59,7 @@ jobs:
       # checks the book, it does not publish it.
       - name: Upload the book
         if: github.event_name != 'pull_request'
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v5
         with:
           path: docs/guide/book
 
