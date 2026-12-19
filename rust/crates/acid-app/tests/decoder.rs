@@ -223,6 +223,28 @@ fn a_flac_decodes_to_the_tone_it_holds() {
 }
 
 #[test]
+fn an_ogg_decodes_to_the_tone_it_holds() {
+    let samples = decoder::decode_any(&fixture("tone.ogg"), RATE).expect("an ogg this build reads");
+    let seconds = samples.len() as f32 / RATE;
+    assert!(
+        (seconds - 2.0).abs() < 0.05,
+        "the fixture is two seconds long, and the entry answered {seconds}"
+    );
+    assert_the_tone(&samples, "tone.ogg");
+}
+
+#[test]
+fn an_m4a_decodes_to_the_tone_it_holds() {
+    let samples = decoder::decode_any(&fixture("tone.m4a"), RATE).expect("an m4a this build reads");
+    let seconds = samples.len() as f32 / RATE;
+    assert!(
+        (seconds - 2.0).abs() < 0.05,
+        "the fixture is two seconds long, and the entry answered {seconds}"
+    );
+    assert_the_tone(&samples, "tone.m4a");
+}
+
+#[test]
 fn an_mp3_with_an_id3v2_tag_decodes() {
     // The file a player actually has: most MP3s open with a tag rather than with a frame, and a reader without the metadata
     // feature has no answer for those bytes. The assertion on the bytes is what makes this fixture's purpose a fact.
@@ -237,14 +259,16 @@ fn an_mp3_with_an_id3v2_tag_decodes() {
 
 #[test]
 fn every_container_lands_at_the_same_pitch() {
-    // One resampler, one pitch: the same tone in three containers is the same note, and the WAV arm is the reference.
+    // One resampler, one pitch: the same tone in five containers is the same note, and the WAV arm is the reference.
     let wav_bytes = wav::encode(&sine(220.0, 2.0, 44_100.0), 44_100.0);
     for (what, bytes) in [
         ("a wav", wav_bytes),
         ("an mp3", fixture("tone.mp3")),
         ("a flac", fixture("tone.flac")),
+        ("an ogg", fixture("tone.ogg")),
+        ("an m4a", fixture("tone.m4a")),
     ] {
-        let samples = decoder::decode_any(&bytes, RATE).expect("one of the three containers");
+        let samples = decoder::decode_any(&bytes, RATE).expect("one of the five containers");
         assert_the_tone(&samples, what);
     }
 }
@@ -280,9 +304,37 @@ fn a_compressed_file_is_never_mistaken_for_a_wav() {
         Some(decoder::Container::Flac)
     );
     assert_eq!(
+        decoder::Container::sniff(&fixture("tone.ogg")),
+        Some(decoder::Container::Ogg)
+    );
+    assert_eq!(
+        decoder::Container::sniff(&fixture("tone.m4a")),
+        Some(decoder::Container::M4a)
+    );
+    assert_eq!(
         decoder::Container::sniff(&wav::encode(&sine(220.0, 0.1, RATE), RATE)),
         Some(decoder::Container::Wav)
     );
+}
+
+#[test]
+fn a_truncated_ogg_or_m4a_is_broken_not_empty() {
+    for (what, name) in [("ogg", "tone.ogg"), ("m4a", "tone.m4a")] {
+        let mut bytes = fixture(name);
+        bytes.truncate(512);
+        match decoder::decode_any(&bytes, RATE) {
+            Err(decoder::DecodeError::Broken) => {}
+            Ok(samples) => {
+                let peak = samples.iter().fold(0.0f32, |loud, one| loud.max(one.abs()));
+                assert!(
+                    peak > 0.05,
+                    "a half an {what} decoded into {} samples of near-silence (peak {peak})",
+                    samples.len()
+                );
+            }
+            other => panic!("a truncated {what} answered {other:?}"),
+        }
+    }
 }
 
 #[test]

@@ -42,4 +42,9 @@ and one committed fixture each away; the book currently promises only the three 
 
 ## Progress
 
-- **Task 1 — branch/plan.** Plan written; implementation not started.
+- **Tasks 1–3 — decoder, import and book.** `Container::{Ogg, M4a}` added to the catalogue with
+  `OggS` / `ftyp` sniffing; symphonia features extended to `ogg`/`vorbis`/`isomp4`/`aac`; `tone.ogg` and
+  `tone.m4a` committed with README commands. `tests/decoder.rs` (15 passed, including the two new
+  formats and broken-file checks), `tests/patch_library.rs` (61 passed, including both imports and
+  the five-format refusal sentence), and `./docs/guide/check.sh` green. Guide 26/20, check.sh pins,
+  README and the main.rs comment updated; guide untouched by face changes beyond those words.

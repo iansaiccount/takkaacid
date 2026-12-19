@@ -197,7 +197,7 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             'in the same place' 'space kept for a later round' \
             'has this row, in the same place' \
             'Your own samples' 'NEW PATCH FROM A SAMPLE' 'ADD A ZONE' 'DELETE' \
-            'The file can be a WAV, an MP3 or a FLAC' 'a patch is a folder of WAVs' \
+            'The file can be a WAV, an MP3, a FLAC, an OGG or an M4A' 'a patch is a folder of WAVs' \
             'choose a file to add to the patch playing' \
             'halfway between them in pitch' 'keeps the silence rather than substituting a sound' \
             'A file longer than ten seconds is cut at ten' 'measured an octave low' \
@@ -212,7 +212,7 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             'MIDI effects live in track slots only' 'Step entry and recording write the dry note you played' \
             '`ON` key is its bypass' 'Stopping or pausing flushes' 'A MIDI slot has no audio send' \
             'the tempo the session already has' \
-            'is not a WAV, MP3 or FLAC file this build can read' \
+            'is not a WAV, MP3, FLAC, OGG or M4A file this build can read' \
             'E-MU Xboard25' 'Korg nanoKONTROL2' 'Akai MPK mini' 'Akai APC40 Mk1' 'Akai APC40 Mk2' \
             'Traktor Kontrol F1' 'GENERIC 8K/8P' \
             '## `Akai APC40 Mk1`' '## `Akai APC40 Mk2`' \

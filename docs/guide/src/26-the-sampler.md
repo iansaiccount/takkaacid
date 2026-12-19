@@ -177,7 +177,7 @@ import becomes a patch named after the file, and an import onto one of yours add
 multisample, so a piano you recorded at three octaves plays in tune across the keyboard instead of stretching one file.
 A factory patch cannot take a zone: the sixteen are part of the app.
 
-**The file can be a WAV, an MP3 or a FLAC.** A compressed one is decoded once at import and written into the patch's folder
+**The file can be a WAV, an MP3, a FLAC, an OGG or an M4A.** A compressed one is decoded once at import and written into the patch's folder
 as a WAV, so a patch is a folder of WAVs whatever you handed it — and the machine itself has never seen the compressed file at
 all. An MP3's own encoder delay never reaches it either: the attack trim that cuts the room before the sound takes that with
 it.
@@ -204,7 +204,7 @@ wave's own.
 
 The status line says what landed, in the same voice as the kit browser: `IMPORTED PIANO - 1 ZONES, ROOTED A3, LOOPED`, or
 `ADDED TO PIANO - 2 ZONES, ROOTED C4, ONE SHOT` when it joined a patch you already had. A file it could not read at all
-names itself and says why: `could not import PIANO.WAV: is not a WAV, MP3 or FLAC file this build can read`.
+names itself and says why: `could not import PIANO.WAV: is not a WAV, MP3, FLAC, OGG or M4A file this build can read`.
 
 Your patches live in `<data>/patches/`, one folder each beside your kits: a small document and its WAVs. The session file
 holds the patch's **name** and nothing else, exactly as it holds a kit's — so a song and its patches travel together when

@@ -1527,7 +1527,7 @@ impl TakkaApp {
                 self.panel.sampler_refresh = true;
                 self.notice(words);
             }
-            // The file's own name, in the kit browser's voice: the reason alone ("is not a WAV, MP3 or FLAC file this build
+            // The file's own name, in the kit browser's voice: the reason alone ("is not a WAV, MP3, FLAC, OGG or M4A file this build
             // sentence with no subject, and a player who dropped two files needs to know which one was refused.
             Err(error) => {
                 let file = path
