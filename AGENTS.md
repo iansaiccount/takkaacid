@@ -212,6 +212,10 @@ compile where a decision is needed. `_` is for genuinely open input (a `u8` cont
 **One mapping per question.** If two functions answer "which atomic does this knob drive" or "which slot does this control
 teach", one of them is a bug waiting for a reorder. Put the mapping in the module that owns the type it produces.
 
+**A new face control is a question for the player before it is code.** When a change adds a control to the face, ask the
+player whether it should also be learnable through MIDI `LEARN` and added to the shipped mapping templates where
+applicable — do not assume either way, and do not add a control that silently skips both.
+
 
 ### One list per fact — the maintainability rules
 
