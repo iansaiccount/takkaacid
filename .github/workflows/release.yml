@@ -1,0 +1,100 @@
+name: release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # One runner per platform: native builds, no cross-compiler. On a
+  # public repo these minutes are unmetered.
+  build:
+    name: build (${{ matrix.name }})
+    strategy:
+      matrix:
+        include:
+          - os: ubuntu-latest
+            name: linux-x86_64
+          - os: macos-latest
+            name: macos-aarch64
+          - os: windows-latest
+            name: windows-x86_64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+
+      - name: Install system libraries (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            pkg-config libasound2-dev libwayland-dev libxkbcommon-dev \
+            libxcb1-dev libxcb-render0-dev libxcb-shape0-dev \
+            libxcb-xfixes0-dev
+
+      - name: Build takka-acid
+        working-directory: rust
+        run: cargo build --release -p acid-app --bin takka-acid
+
+      - name: Package (Linux and macOS)
+        if: runner.os != 'Windows'
+        run: |
+          mkdir -p dist
+          cp rust/target/release/takka-acid dist/
+          tar czf "takka-acid-${GITHUB_REF_NAME}-${{ matrix.name }}.tar.gz" \
+            -C dist takka-acid
+
+      - name: Package (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $name = "takka-acid-$env:GITHUB_REF_NAME-${{ matrix.name }}.zip"
+          Compress-Archive -Path rust/target/release/takka-acid.exe `
+            -DestinationPath $name
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: takka-acid-${{ github.ref_name }}-${{ matrix.name }}
+          path: takka-acid-*
+
+  # Tags are cut from main, which ci.yml has already gated, so this
+  # job does not re-run the gates. It only runs on a tag push: a
+  # workflow_dispatch build leaves its artifacts on the run instead
+  # of publishing a release.
+  release:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: takka-acid-*
+          path: dist
+          merge-multiple: true
+
+      - name: Write the checksums
+        working-directory: dist
+        run: sha256sum takka-acid-* > SHA256SUMS.txt
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "takka-acid $GITHUB_REF_NAME" \
+            --generate-notes \
+            --verify-tag \
+            dist/takka-acid-* dist/SHA256SUMS.txt

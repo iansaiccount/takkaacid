@@ -1,0 +1,14 @@
+---
+version: 2
+updates:
+  # Cargo.lock updates for the workspace in rust/; every PR it opens
+  # is gated by ci.yml like any other.
+  - package-ecosystem: cargo
+    directory: /rust
+    schedule:
+      interval: weekly
+  # Action versions stay current.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
