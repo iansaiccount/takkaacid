@@ -12,7 +12,8 @@ updates:
     groups:
       cargo:
         patterns: ["*"]
-  # Action versions stay current; one grouped PR per weekly run, still gated by ci.yml.
+  # Action versions stay current; one grouped PR per weekly run,
+  # still gated by ci.yml.
   - package-ecosystem: github-actions
     directory: /
     target-branch: dependabot-updates
