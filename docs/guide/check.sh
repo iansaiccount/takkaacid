@@ -167,7 +167,7 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             '`GLOBAL` slot can be keyed too' 'the ten kinds one by one' \
             'Where the key is taken is yours to choose' 'before its fader' 'the pump stays with the source' \
             'A key is one audio buffer old' 'one switch drawn twice' 'leaves the card open' \
-            'send shut, every pan centred and the master at unity' \
+            'send shut, every pan centred and the master at unity' 'clip lamp' \
             'SAMPLER' 'SAMPLER INIT' 'ZONE' 'RATE' 'DEPTH' 'the destination key' 'the shape key' \
             'PITCH' 'CUTOFF' 'AMP' 'PAN' 'RESO' 'ENV MOD' 'LFO 2' 'SINE' 'TRI' 'SQR' 'SAW' \
             'is offered on LFO 1 only' 'each move half of their knob' \

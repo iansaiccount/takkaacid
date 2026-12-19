@@ -1594,6 +1594,44 @@ fn the_master_fader_scales_both_channels_and_is_not_a_second_strip_gain() {
 }
 
 #[test]
+fn the_master_clip_flag_watches_the_pre_limiter_sum() {
+    let loud = rack_with_drums(sustained(stub_kit(0.4, 1.0)), every_voice_bar());
+    for device in loud.devices() {
+        device.state.volume.set(1.0);
+    }
+    let global = loud.global_arc();
+    global.master.set(1.0);
+    assert!(!global.take_clip(), "no clip before a block");
+    let mut mixer = Mixer::new(RATE, MAX_BLOCK, loud.bus(), false);
+    let mut out = vec![0.0; 4_096];
+    monaural(&mut mixer, &mut out);
+    assert!(
+        global.take_clip(),
+        "a sum over full scale before the limiter marks the clip flag"
+    );
+    assert!(!global.take_clip(), "taking the flag clears it");
+    assert!(
+        peak_of(&out) <= acid_core::limiter::CEILING + 1e-6,
+        "the limiter still holds the ceiling: {}",
+        peak_of(&out)
+    );
+
+    let quiet = rack_with_drums(sustained(stub_kit(0.4, 1.0)), every_voice_bar());
+    for device in quiet.devices() {
+        device.state.volume.set(1.0);
+    }
+    let quiet_global = quiet.global_arc();
+    quiet_global.master.set(0.01);
+    let mut quiet_mixer = Mixer::new(RATE, MAX_BLOCK, quiet.bus(), false);
+    let mut quiet_out = vec![0.0; 4_096];
+    monaural(&mut quiet_mixer, &mut quiet_out);
+    assert!(
+        !quiet_global.take_clip(),
+        "a quiet master fader keeps the pre-limiter sum under full scale"
+    );
+}
+
+#[test]
 fn a_strips_eq_shapes_its_dry_and_what_it_sends() {
     // The EQ is the *first* thing the strip does — before the pre tap, before the fader — so a low shelf at the rail has to
     // move the dry and the send alike. Two measurements, because a sum in which the dry dominates cannot show the send.

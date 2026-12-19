@@ -48,4 +48,10 @@ rather than adding a second field.
 
 ## Progress
 
-- **Task 1 — branch/plan.** Plan written; implementation not started.
+- **Tasks 1–3 — clip flag, lamp, persistence.** `GlobalMix::clip` set by the mixer when the pre-limiter
+  sample exceeds full scale, consumed by `take_clip`; `PanelState::clip_until` holds the master-column lamp
+  for 1200 ms; `clip_lamp_rect` and `tips::Control::MixClip` draw/explain it. `tests/mixer.rs`
+  (`the_master_clip_flag_watches_the_pre_limiter_sum`), `tests/mixer_live.rs`
+  (`the_master_clip_lamp_holds_after_a_clip_and_clears`) and `tests/persist.rs`
+  (`the_master_and_machine_volumes_survive_a_save_and_load`) pass; guide 24 and check.sh pin updated.
+  **Finding:** both volumes were already saved (phase 5/10); the regression test pins them.

@@ -127,6 +127,8 @@ The output is protected by a **linked limiter**: it reads the louder of the two 
 down by the same amount, so a peak on one side can never shift the image. At unity and with every send shut, the ceiling
 behaves exactly as it did before the console existed.
 
+A small **clip lamp** at the top right of the master column lights for a moment when the mix went over full scale **before** the limiter — the limiter holds the output under the ceiling whether or not it clipped, so the lamp watches the sum before it.
+
 ## A mono output device
 
 The machines are mono and the console is stereo, from the pans and the reverbs' wide returns. On a device with two or more

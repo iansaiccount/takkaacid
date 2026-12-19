@@ -1113,6 +1113,7 @@ impl Mixer {
         // The meters are the block's peak, not its last chunk's, so they are accumulated here and published once at the end.
         self.peaks.fill(0.0);
         let mut master_peak = 0.0f32;
+        let mut clipped = false;
         // Borrowed out of `self` so the loop can call `&mut self` methods while it reads here — the same trick
         // `AudioRenderer::render_into` uses.
         let mut scratch = std::mem::take(&mut self.scratch);
@@ -1293,7 +1294,12 @@ impl Mixer {
             };
             // One gain for both channels, from whichever side is louder at each sample: two limiters would move the image.
             for (l, r) in lchunk.iter_mut().zip(rchunk.iter_mut()) {
-                let (held_l, held_r) = self.master.process_pair(*l * master, *r * master);
+                let pre_l = *l * master;
+                let pre_r = *r * master;
+                if pre_l.abs() > 1.0 || pre_r.abs() > 1.0 {
+                    clipped = true;
+                }
+                let (held_l, held_r) = self.master.process_pair(pre_l, pre_r);
                 *l = held_l;
                 *r = held_r;
                 master_peak = master_peak.max(held_l.abs()).max(held_r.abs());
@@ -1326,6 +1332,9 @@ impl Mixer {
             slot.state.peak.set(*peak);
         }
         published.global.master_peak.set(master_peak);
+        if clipped {
+            published.global.clip.store(true, Ordering::Relaxed);
+        }
         if let Some(first) = self.slots.first() {
             if let Some(tick) = first.renderer.song_tick() {
                 published.song.publish_playhead(tick);

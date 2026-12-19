@@ -438,6 +438,8 @@ pub struct GlobalMix {
     pub master: AtomicF32,
     /// The peak of the last block after the linked limiter: `max(|L|, |R|)`.
     pub master_peak: AtomicF32,
+    /// Set by the mixer when the pre-limiter sum went over full scale; consumed by the panel's clip lamp. Never saved.
+    pub clip: AtomicBool,
     /// The rack's two effect slots, in the band's order: every strip's send for a slot goes into that one instance — at the tap
     /// that strip's `PRE`/`POST` says — so a second send is a second *place* a strip can be put, not a second effect. Each slot
     /// is the same shape a strip's is: a kind, an `ON`, three positions and two switches.
@@ -459,6 +461,11 @@ impl GlobalMix {
         self.panic.load(Ordering::Acquire)
     }
 
+    /// Whether the mix clipped since the panel last looked; reading clears the flag.
+    pub fn take_clip(&self) -> bool {
+        self.clip.swap(false, Ordering::Relaxed)
+    }
+
     /// Ask every audio reader to panic on its next block.
     pub fn request_panic(&self) {
         self.panic.fetch_add(1, Ordering::Release);
@@ -470,6 +477,7 @@ impl Default for GlobalMix {
         Self {
             master: AtomicF32::new(1.0),
             master_peak: AtomicF32::new(0.0),
+            clip: AtomicBool::new(false),
             slots: std::array::from_fn(|slot| EffectSlot::new(EffectKind::DEFAULT_SLOTS[slot])),
             // Flat and off, like a strip's: the rack's EQ at the centre is a bypass, and a session that has never touched
             // it is filtered by nothing. The delay is off and its send is zero, so the default rack makes no echoes.

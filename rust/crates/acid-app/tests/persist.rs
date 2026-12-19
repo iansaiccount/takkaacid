@@ -3692,6 +3692,28 @@ fn a_rack_file_carries_the_mix() {
     assert_eq!(rebuilt.devices()[0].state.global_sends[0].get(), 0.5);
     assert_eq!(rebuilt.global_arc().master.get(), 0.25);
 }
+#[test]
+fn the_master_and_machine_volumes_survive_a_save_and_load() {
+    let rack = Rack::from_saved(&SavedState::default());
+    rack.devices()[0].state.volume.set(0.37);
+    rack.global_arc().master.set(0.42);
+    let saved = rack_to_saved(&rack);
+    let dir = tempfile::tempdir().unwrap();
+    save(dir.path(), &saved).unwrap();
+    let back = load(dir.path()).unwrap().unwrap();
+    let rebuilt = Rack::from_saved(&back);
+    assert_eq!(
+        rebuilt.devices()[0].state.volume.get(),
+        0.37,
+        "the machine's VOLUME survived the load"
+    );
+    assert_eq!(
+        rebuilt.global_arc().master.get(),
+        0.42,
+        "the master fader survived the load"
+    );
+}
+
 /// The version-16 document this round has to read back exactly: a real build's own bytes, frozen before the slots existed
 /// (`tests/fixtures/session_v16.json`, written by the pre-refactor code and never edited since).
 const SESSION_V16: &str = include_str!("fixtures/session_v16.json");

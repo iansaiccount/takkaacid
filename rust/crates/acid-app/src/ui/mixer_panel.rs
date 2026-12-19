@@ -2094,6 +2094,13 @@ fn knob_cell(
     });
 }
 
+/// The master column's clip lamp: a small circle in its top-right corner.
+pub fn clip_lamp_rect(master: Rect, scale: f32) -> Rect {
+    let radius = 4.0 * scale;
+    let centre = Pos2::new(master.right() - 16.0 * scale, master.top() + 16.0 * scale);
+    Rect::from_center_size(centre, Vec2::new(radius * 2.0, radius * 2.0))
+}
+
 /// The master column: the output meter and the master fader — the control the wishlist had been holding a place for.
 fn draw_master(
     ui: &mut egui::Ui,
@@ -2112,6 +2119,19 @@ fn draw_master(
         FontId::monospace(10.0 * scale),
         palette.silkscreen,
     );
+    let lamp = clip_lamp_rect(rect, scale);
+    let lit = state.clip_lit();
+    ui.painter().circle_filled(
+        lamp.center(),
+        lamp.width() * 0.5,
+        if lit { palette.led_accent } else { palette.led_off },
+    );
+    let lamp_response = ui.interact(
+        lamp,
+        ui.scope_id().with("mix-clip"),
+        Sense::hover(),
+    );
+    tips::hover(&lamp_response, state.help(), tips::Control::MixClip);
     let global = Arc::clone(&state.global);
     let meter_rect = Rect::from_min_max(
         Pos2::new(rect.center().x - 8.0 * scale, rect.top() + 34.0 * scale),
