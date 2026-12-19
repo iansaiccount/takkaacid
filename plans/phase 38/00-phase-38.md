@@ -14,7 +14,7 @@ Phase 38 takes the three most likely wishlist entries in one round:
   strip's device cells, make solo learnable, update the nanoKONTROL2 template's SOLO buttons, and add the
   AGENTS rule to ask the player about MIDI learn for every new control.
 
-**State:** 01–03 complete in PR #78; 04 in flight.
+**State:** 01–03 complete in PR #78; 04 in PR #79.
 
 ## Review findings
 

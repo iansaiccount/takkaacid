@@ -79,3 +79,4 @@ whether it belongs in MIDI learn.
   deferred test.
 - **Gates (final).** `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`,
   `cargo test --workspace` (138 test binaries, 0 failures) and `./docs/guide/check.sh` are green.
+- **PR #79 opened** for the branch; all gates green locally and review findings recorded.
