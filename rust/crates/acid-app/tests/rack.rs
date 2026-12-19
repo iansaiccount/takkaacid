@@ -463,8 +463,8 @@ fn the_bus_carries_the_route_beside_the_slot() {
     );
     assert_eq!(
         held.routes[1],
-        InputFilter::silent(),
-        "a device just added hears nothing"
+        InputFilter::everything(),
+        "a device just added hears every open input by default"
     );
 
     rack.set_inputs(

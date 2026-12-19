@@ -8,8 +8,9 @@ silk once it is written — sitting in the band's left cluster, after the `?`
 `takka-acid`, with the gear and the `?` beside it. That word is the only thing on the face the machine uses to tell you
 whether your work is safe, so learn to glance at it:
 
-- the name in **amber** — you have changed something since the last save. Closing the app asks whether to save;
-  saying no discards the changes, and a crash leaves a recovery snapshot offered on the next launch.
+- the name in **amber** — you have changed something since the last save. Closing the app asks whether to save,
+  discard or cancel; saying no discards the changes, cancel returns to the song, and a crash leaves a recovery
+  snapshot offered on the next launch.
 - the name in **plain silk** — what is on screen is what is on disk.
 
 ## Make it play

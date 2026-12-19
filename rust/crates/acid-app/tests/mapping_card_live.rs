@@ -311,6 +311,7 @@ fn re_learn_input_waits_for_this_machines_channel_and_clears_a_nonmatching_port_
         },
     );
     open_with(&mut panel);
+    panel.performance.set_focus_device(2);
     click_in(
         &ctx,
         design_screen(),

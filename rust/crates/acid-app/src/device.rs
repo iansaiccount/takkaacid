@@ -294,7 +294,8 @@ pub struct Device {
     /// The sixty-four patterns this device is working through.
     pub bank: PatternBank,
     /// What this device hears: which ports, which channel, and whether it plays notes or only answers controllers. A device
-    /// that has just been added hears nothing until it is given a port.
+    /// What this device hears: which ports, which channel, and whether it plays notes or only answers controllers. A device
+    /// hears every open port unless its `PORTS` or `CHANNEL` is narrowed.
     pub inputs: crate::midi::route::InputFilter,
     /// Stable for the device's life: taken from the rack's counter when it is created, never reused and never renumbered.
     pub number: usize,
@@ -338,10 +339,7 @@ impl Device {
         }
         let mut bank = PatternBank::new_empty();
         bank.replace(0, starter);
-        let mut device = Self::adopted(number, state, bank);
-        // A device that arrives hearing nothing cannot be layered under a keyboard that is already playing.
-        device.inputs = crate::midi::route::InputFilter::silent();
-        device
+        Self::adopted(number, state, bank)
     }
 
     /// A device wrapped around state and patterns that already exist — what a session loads. Its kind is the state's.
@@ -679,6 +677,8 @@ pub struct Rack {
     arrangement: Arrangement,
     /// The compiled-arrangement snapshot and playback source shared with the song playback path.
     song_runtime: Arc<SongRuntime>,
+    /// The compile-time pattern fill for an armed or running song record pass (never saved).
+    record_fill: Option<crate::arrangement::RecordFill>,
 }
 
 impl Rack {
@@ -744,6 +744,7 @@ impl Rack {
             performance,
             arrangement,
             song_runtime,
+            record_fill: None,
         };
         rack.sync_transport();
         rack.publish();
@@ -1069,6 +1070,14 @@ impl Rack {
 
     pub fn song_runtime_arc(&self) -> Arc<SongRuntime> {
         Arc::clone(&self.song_runtime)
+    }
+
+    pub fn record_fill(&self) -> Option<&crate::arrangement::RecordFill> {
+        self.record_fill.as_ref()
+    }
+
+    pub fn set_record_fill(&mut self, fill: Option<crate::arrangement::RecordFill>) {
+        self.record_fill = fill;
     }
 
     pub fn device_by_number(&self, number: usize) -> Option<&Device> {

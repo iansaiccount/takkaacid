@@ -184,7 +184,7 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             '`PANIC`' \
             'chord progression' 'Value:' 'octave well' \
             'pitch name in the gutter' \
-            'Midi Through' 'ALL PORTS' \
+            'Midi Through' 'ALL PORTS' 'hears every connected input' \
             'digital `ZONE`' 'wrapping at the ends' 'cycle the zones' 'caption baseline' \
             'click an empty cell' 'drag a note' 'drag its right edge' 'double-click a note' \
             'Shift+click a note' 'wheel over the roll' 'whole grid cells' \
@@ -237,15 +237,19 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             'The song timeline' 'PATTERN' 'LOOP' 'PLACE' 'DELETE' 'bar ruler' 'loop markers' \
             'CLIP' 'OVERDUB' 'REPLACE' 'UNDO REC' 'RECORD' 'NOTE' 'AUTO' \
             'ARM NOTE' 'ARM AUTO' 'BAR BACK' 'BAR FORWARD' 'F9' 'Shift+F9' 'Ctrl+Shift+F9' \
-            'owned clip' 'linked launch' 'loop traversal' 'pre-loop state' \
+            'owned clip' 'linked launch' 'loop traversal' 'takes over' 'only what you change' 'fills the gaps' \
             'keeps the transport rolling through empty bars' 'needs no track arm' 'each unmuted device' \
-            'crash-recovery snapshot' 'asks whether to save' 'recovery snapshot' 'the `Delete` key' \
+            'crash-recovery snapshot' 'asks whether to save' 'returns to the song' 'recovery snapshot' 'the `Delete` key' \
             'vertical wheel and a horizontal wheel' \
             'EDIT' 'SPLIT' 'DUP' 'MAKE UNIQUE' 'CAPTURE' "machine's own editor" 'BAR nn' \
             'separate stack' 'Automation' 'SNAP' 'TOUCH' 'LATCH' 'RACK' 'LANE' 'HOLD' 'LINEAR' 'SMOOTH' \
             'manual base' 'ENV' 'CLIP ENVELOPE' 'clip envelope' 'remaps' 'owned-clip'; do
   grep -rqF -- "$word" src || { echo "the guide never says: $word"; exit 1; }
 done
+gone 'recording requires `SONG` playback source' "the guide says SONG recording requires SONG playback source"
+gone 'SONG recording requires SONG playback source' "the guide says SONG recording requires SONG playback source"
+gone 'pre-loop state' "the guide still describes the REPLACE pre-loop reset"
+gone '**Yes** writes and **No** discards them' "the guide leaves no Cancel on the quit save prompt"
 gone_re 'seven kinds' "the guide counts the kinds short again"
 gone 'RECORD IS NOT WIRED YET' "the guide still says the deck record key is unwired"
 gone 'BACK IS NOT WIRED YET' "the guide still says the deck back key is unwired"
@@ -278,6 +282,10 @@ gone 'One active map' "the guide says only one controller template can be active
 gone 'take no controller' "the guide says the sampler and FM controls cannot be taught"
 gone 'mouse-only for now' "the guide says the sampler and drum controls are mouse-only"
 gone 'for the first layer' "the guide says FOCUSED belongs to the first layer"
+gone 'starts with no ports ticked' "the guide says a new device starts silent"
+gone 'Template bindings still follow the selected machine' "the guide gates template bindings on the selected machine"
+gone 'a `FOCUSED` mapping obeys the selected machine' "the guide gates FOCUSED maps on the selected machine"
+gone 'quitting asks to save or discard' "the guide leaves Cancel out of the quit prompt"
 for page in src/14-midi.md src/13-settings.md src/20-reference.md ../../README.md; do
   grep -qF '29-performance-templates' "$page" || { echo "$page does not link the templates page"; exit 1; }
 done

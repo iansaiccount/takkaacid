@@ -4,10 +4,10 @@
 use std::sync::Arc;
 
 use acid_app::arrangement::{Arrangement, ClipRef, Placement};
-use acid_app::device::Rack;
+use acid_app::device::{Rack, Transport};
 use acid_app::midi::message::{MidiEvent, handle};
 use acid_app::persist::SavedState;
-use acid_app::record::{Controller, Phase, RecordMode};
+use acid_app::record::{Controller, Phase, RecordMode, RecordTargets};
 use acid_app::song::{PlaybackSource, SongSync, clear_song_data, reset_after_document_load};
 use acid_app::ui::PanelState;
 use acid_core::pattern::{Grid, Pattern, PatternId, Step};
@@ -329,14 +329,8 @@ fn loop_record_keeps_a_pass_per_loop_traversal_and_undo_walks_back_takes() {
 }
 
 #[test]
-fn song_record_requires_song_source_and_captures_the_current_pattern_without_arms() {
+fn song_record_captures_the_current_pattern_without_arms() {
     let (mut rack, mut panel, mut controller) = armed_song();
-    // Pattern source refuses song target.
-    rack.song_runtime().set_source(PlaybackSource::Pattern);
-    controller.request_record(&mut rack, &mut panel);
-    assert_eq!(panel.record.phase, Phase::Idle);
-    assert!(panel.notice.as_ref().unwrap().0 == "SET SOURCE SONG");
-    rack.song_runtime().set_source(PlaybackSource::Song);
     panel.record.arms.clear();
     tick(&rack, 0);
     controller.request_record(&mut rack, &mut panel);
@@ -820,4 +814,583 @@ fn song_record_over_a_linked_clip_copies_its_clip_envelopes() {
         .expect("owned clip");
     assert_eq!(owned.envelopes.len(), 1);
     assert_eq!(owned.envelopes[0].points[0].value, 0.4);
+}
+
+#[test]
+fn record_defaults_to_song_capture_when_no_target_is_lit() {
+    let defaults = RecordTargets::default();
+    assert!(!defaults.clip);
+    assert!(defaults.song, "SONG is the default capture target");
+
+    let (mut rack, mut panel, mut controller) = armed_song();
+    panel.record.arms.clear();
+    panel.record.targets = RecordTargets {
+        clip: false,
+        song: false,
+    };
+    controller.request_record(&mut rack, &mut panel);
+    assert_eq!(panel.record.phase, Phase::Armed);
+    assert!(panel.record.targets.song, "RECORD re-lights SONG");
+    assert!(panel.notice.is_none(), "no refusal notice");
+}
+
+#[test]
+fn song_record_starts_a_takeover_pass_from_pattern_source_at_the_chosen_bar() {
+    let rack = Rack::from_saved(&SavedState::default());
+    rack.set_tempo_bpm(120.0);
+    let mut sync = SongSync::new();
+    sync.sync(&rack);
+    let mut rack = rack;
+    assert_eq!(rack.song_runtime().source(), PlaybackSource::Pattern);
+    let mut panel = PanelState::default();
+    let mut controller = Controller::new();
+    for _ in 0..3 {
+        acid_app::ui::transport::step_song_bar(&mut rack, &mut panel, 1);
+    }
+    assert_eq!(rack.song_runtime().playhead_tick(), 3 * 96);
+    controller.request_record(&mut rack, &mut panel);
+    assert_eq!(panel.record.phase, Phase::Armed);
+    assert!(panel.notice.is_none(), "pattern source is not refused");
+    rack.devices()[0]
+        .state
+        .position
+        .store(5, std::sync::atomic::Ordering::Relaxed);
+    controller.pump(&mut rack, &mut panel);
+    rack.devices()[0]
+        .state
+        .position
+        .store(0, std::sync::atomic::Ordering::Relaxed);
+    controller.pump(&mut rack, &mut panel);
+    assert_eq!(rack.song_runtime().source(), PlaybackSource::Song);
+    assert_eq!(rack.song_runtime().playhead_tick(), 3 * 96);
+    assert_eq!(panel.record.phase, Phase::Recording);
+    for bar in 0..3 {
+        assert!(
+            rack.arrangement().placement_at(1, bar).is_none(),
+            "bar {bar} stays untouched"
+        );
+    }
+    let bar3 = *rack
+        .arrangement()
+        .placement_at(1, 3)
+        .expect("the pass starts at the chosen bar")
+        .1;
+    assert_eq!(bar3.clip, ClipRef::Bank(id(0, 0)));
+    let snapshot = rack.song_runtime().compiled_snapshot();
+    let filled = snapshot
+        .placement_at(1, 4)
+        .expect("the filled compile covers bars after the pass start");
+    assert_eq!(*filled.pattern, *rack.devices()[0].state.pattern());
+}
+
+#[test]
+fn the_filled_compile_covers_gap_bars_past_the_song_end_while_armed() {
+    let (mut rack, mut panel, mut controller) = armed_song();
+    panel.record.arms.clear();
+    assert!(rack.arrangement_mut().place_bank(1, 0, id(0, 0)));
+    tick(&rack, 0);
+    controller.request_record(&mut rack, &mut panel);
+    assert_eq!(panel.record.phase, Phase::Armed);
+    assert!(
+        rack.song_runtime()
+            .compiled_snapshot()
+            .placement_at(1, 5)
+            .is_some(),
+        "the fill covers gaps past end_bar while armed"
+    );
+    controller.pump(&mut rack, &mut panel);
+    assert_eq!(panel.record.phase, Phase::Recording);
+    controller.request_record(&mut rack, &mut panel);
+    assert_eq!(panel.record.phase, Phase::Idle);
+    assert!(
+        rack.song_runtime()
+            .compiled_snapshot()
+            .placement_at(1, 5)
+            .is_none(),
+        "the fill clears when the pass ends"
+    );
+}
+
+#[test]
+fn a_song_sync_republish_keeps_the_fill() {
+    let (mut rack, mut panel, mut controller) = armed_song();
+    panel.record.arms.clear();
+    tick(&rack, 0);
+    controller.request_record(&mut rack, &mut panel);
+    assert_eq!(panel.record.phase, Phase::Armed);
+    let new_pattern = Arc::new(Pattern::empty_in(Grid::ThirtySecond));
+    rack.device_mut()
+        .state
+        .set_pattern(Arc::clone(&new_pattern));
+    let mut sync = SongSync::new();
+    sync.sync(&rack);
+    assert!(
+        rack.song_runtime()
+            .compiled_snapshot()
+            .placement_at(1, 5)
+            .is_some(),
+        "a SongSync republish keeps the fill"
+    );
+}
+
+#[test]
+fn a_pass_over_existing_clips_leaves_untouched_bars_bit_for_bit() {
+    let (mut rack, mut panel, mut controller) = armed_song();
+    panel.record.arms.clear();
+    let mut arrangement = Arrangement::default();
+    assert!(arrangement.place_bank(1, 0, id(0, 1)));
+    assert!(arrangement.resize_placement(1, 0, 4));
+    *rack.arrangement_mut() = arrangement;
+    let original = *rack.arrangement().placement_at(1, 0).unwrap().1;
+    tick(&rack, 0);
+    controller.request_record(&mut rack, &mut panel);
+    controller.pump(&mut rack, &mut panel);
+    assert_eq!(panel.record.phase, Phase::Recording);
+    for bar in 1u32..=5 {
+        tick(&rack, u64::from(bar) * 96);
+        controller.pump(&mut rack, &mut panel);
+    }
+    controller.request_record(&mut rack, &mut panel);
+    assert_eq!(panel.record.phase, Phase::Idle);
+    let arrangement = rack.arrangement();
+    assert_eq!(
+        *arrangement.placement_at(1, 0).unwrap().1,
+        original,
+        "the pre-placed clip is unchanged bit for bit"
+    );
+    for bar in 0u32..4 {
+        let p = *arrangement
+            .placement_at(1, bar)
+            .expect("original bar stays")
+            .1;
+        assert_eq!(p.clip, ClipRef::Bank(id(0, 1)), "bar {bar} untouched");
+    }
+    for bar in 4u32..=5 {
+        let p = *arrangement.placement_at(1, bar).expect("gap filled").1;
+        assert_eq!(
+            p.clip,
+            ClipRef::Bank(id(0, 0)),
+            "bar {bar} filled with the current pattern"
+        );
+    }
+}
+
+#[test]
+fn a_switch_over_an_existing_clip_overwrites_only_from_the_next_bar_line() {
+    let (mut rack, mut panel, mut controller) = armed_song();
+    panel.record.arms.clear();
+    let old_pattern = Pattern::empty_in(Grid::EighthTriplet);
+    let new_pattern = Pattern::empty_in(Grid::ThirtySecond);
+    rack.device_mut().bank.replace(1, old_pattern);
+    let mut arrangement = Arrangement::default();
+    assert!(arrangement.place_bank(1, 0, id(0, 1)));
+    assert!(arrangement.resize_placement(1, 0, 5));
+    *rack.arrangement_mut() = arrangement;
+    tick(&rack, 0);
+    controller.request_record(&mut rack, &mut panel);
+    controller.pump(&mut rack, &mut panel);
+    assert_eq!(panel.record.phase, Phase::Recording);
+    tick(&rack, 96);
+    controller.pump(&mut rack, &mut panel);
+    tick(&rack, 2 * 96 + 12);
+    rack.device_mut().bank.replace(2, new_pattern);
+    rack.device_mut().bank.select(2);
+    rack.device_mut().state.set_pattern(Arc::new(new_pattern));
+    controller.pump(&mut rack, &mut panel);
+    let snapshot = rack.song_runtime().compiled_snapshot();
+    let next = snapshot
+        .placement_at(1, 4)
+        .expect("bar 4 is compiled after the switch");
+    assert_eq!(
+        *next.pattern, new_pattern,
+        "the bar after the switch already sounds the new pattern"
+    );
+    for bar in 3u32..=5 {
+        tick(&rack, u64::from(bar) * 96);
+        controller.pump(&mut rack, &mut panel);
+        if bar == 3 {
+            let snapshot = rack.song_runtime().compiled_snapshot();
+            let next = snapshot
+                .placement_at(1, 4)
+                .expect("bar 4 compiled while bar 3 plays");
+            assert_eq!(
+                *next.pattern, new_pattern,
+                "bar 4 sounds the new pattern while bar 3 plays"
+            );
+        }
+    }
+    controller.request_record(&mut rack, &mut panel);
+    let arrangement = rack.arrangement();
+    for bar in 0u32..3 {
+        assert_eq!(
+            arrangement.placement_at(1, bar).unwrap().1.clip,
+            ClipRef::Bank(id(0, 1)),
+            "bar {bar} keeps the old clip"
+        );
+    }
+    for bar in 3u32..=5 {
+        assert_eq!(
+            arrangement.placement_at(1, bar).unwrap().1.clip,
+            ClipRef::Bank(id(0, 2)),
+            "bar {bar} carries the switched pattern"
+        );
+    }
+}
+
+#[test]
+fn a_switch_just_before_the_bar_line_sounds_and_writes_the_new_pattern() {
+    let (mut rack, mut panel, mut controller) = armed_song();
+    panel.record.arms.clear();
+    tick(&rack, 0);
+    controller.request_record(&mut rack, &mut panel);
+    controller.pump(&mut rack, &mut panel);
+    tick(&rack, 96);
+    controller.pump(&mut rack, &mut panel);
+    tick(&rack, 192);
+    controller.pump(&mut rack, &mut panel);
+    let switched = Pattern::empty_in(Grid::ThirtySecond);
+    {
+        let device = rack.device_mut();
+        device.bank.replace(2, switched);
+        device.bank.select(2);
+        device.state.set_pattern(Arc::new(switched));
+    }
+    tick(&rack, 2 * 96 + 94);
+    controller.pump(&mut rack, &mut panel);
+    let snapshot = rack.song_runtime().compiled_snapshot();
+    let sounding = snapshot
+        .placement_at(1, 3)
+        .expect("the switch sounds at bar 3");
+    assert_eq!(
+        *sounding.pattern, switched,
+        "bar 3 sounds the new pattern before the bar line arrives"
+    );
+    tick(&rack, 3 * 96);
+    controller.pump(&mut rack, &mut panel);
+    let written = rack
+        .arrangement()
+        .placement_at(1, 3)
+        .expect("bar 3 written")
+        .1;
+    assert_eq!(written.clip, ClipRef::Bank(id(0, 2)));
+    let snapshot = rack.song_runtime().compiled_snapshot();
+    let sounding = snapshot.placement_at(1, 3).expect("bar 3 compiled clip");
+    assert_eq!(*sounding.pattern, switched);
+}
+
+#[test]
+fn muted_gaps_stay_empty_until_the_device_is_unmuted() {
+    let (mut rack, mut panel, mut controller) = armed_song();
+    panel.record.arms.clear();
+    rack.device_mut().state.set_mute(true);
+    tick(&rack, 0);
+    controller.request_record(&mut rack, &mut panel);
+    controller.pump(&mut rack, &mut panel);
+    assert_eq!(panel.record.phase, Phase::Recording);
+    for bar in 1u32..=3 {
+        tick(&rack, u64::from(bar) * 96);
+        controller.pump(&mut rack, &mut panel);
+        assert!(
+            rack.arrangement().placement_at(1, bar).is_none(),
+            "bar {bar} stays empty while muted"
+        );
+    }
+    for bar in 0u32..=3 {
+        assert!(rack.arrangement().placement_at(1, bar).is_none());
+    }
+    assert!(
+        rack.song_runtime()
+            .compiled_snapshot()
+            .placement_at(1, 1)
+            .is_none(),
+        "a muted device gets no fill"
+    );
+    rack.device_mut().state.set_mute(false);
+    tick(&rack, 3 * 96 + 12);
+    controller.pump(&mut rack, &mut panel);
+    let bar4 = rack
+        .arrangement()
+        .placement_at(1, 4)
+        .expect("unmute writes at bar 4")
+        .1;
+    assert_eq!(bar4.clip, ClipRef::Bank(id(0, 0)));
+}
+
+#[test]
+fn a_pause_holds_the_pass_and_resuming_continues_the_same_take() {
+    let (mut rack, mut panel, mut controller) = armed_song();
+    panel.record.arms.clear();
+    tick(&rack, 0);
+    controller.request_record(&mut rack, &mut panel);
+    controller.pump(&mut rack, &mut panel);
+    assert_eq!(panel.record.phase, Phase::Recording);
+    assert!(rack.arrangement().placement_at(1, 0).is_some());
+    rack.set_transport(Transport::Paused);
+    controller.pump(&mut rack, &mut panel);
+    assert_eq!(panel.record.phase, Phase::Recording, "pause holds the take");
+    rack.set_transport(Transport::Playing);
+    controller.pump(&mut rack, &mut panel);
+    assert_eq!(panel.record.phase, Phase::Recording);
+    tick(&rack, 96);
+    controller.pump(&mut rack, &mut panel);
+    assert_eq!(panel.record.phase, Phase::Recording);
+    assert!(
+        rack.arrangement().placement_at(1, 1).is_some(),
+        "resuming continues the same take at bar 1"
+    );
+    controller.request_record(&mut rack, &mut panel);
+    assert_eq!(panel.record.phase, Phase::Idle);
+    assert!(controller.undo_last_record(&mut rack, &mut panel));
+    assert!(
+        rack.arrangement().track(1).is_none(),
+        "UNDO REC drops both bars as one take"
+    );
+}
+
+#[test]
+fn a_pause_across_a_bar_line_writes_that_bar_on_resume() {
+    let (mut rack, mut panel, mut controller) = armed_song();
+    panel.record.arms.clear();
+    tick(&rack, 0);
+    controller.request_record(&mut rack, &mut panel);
+    controller.pump(&mut rack, &mut panel);
+    assert_eq!(panel.record.phase, Phase::Recording);
+    rack.set_transport(Transport::Paused);
+    tick(&rack, 96);
+    controller.pump(&mut rack, &mut panel);
+    assert_eq!(panel.record.phase, Phase::Recording, "pause holds the take");
+    rack.set_transport(Transport::Playing);
+    controller.pump(&mut rack, &mut panel);
+    assert_eq!(panel.record.phase, Phase::Recording);
+    assert!(
+        rack.arrangement().placement_at(1, 1).is_some(),
+        "the bar crossed while paused is written on resume"
+    );
+}
+
+#[test]
+fn replace_keeps_earlier_pass_bars_on_a_loop_traversal() {
+    let (mut rack, mut panel, mut controller) = armed_song();
+    panel.record.mode = RecordMode::Replace;
+    *rack.arrangement_mut() = Arrangement {
+        loop_in: 0,
+        loop_out: 4,
+        loop_on: true,
+        ..Arrangement::default()
+    };
+    tick(&rack, 0);
+    controller.request_record(&mut rack, &mut panel);
+    controller.pump(&mut rack, &mut panel);
+    assert_eq!(panel.record.phase, Phase::Recording);
+    for bar in 1u32..4 {
+        tick(&rack, u64::from(bar) * 96);
+        controller.pump(&mut rack, &mut panel);
+    }
+    for bar in 0u32..4 {
+        assert!(
+            rack.arrangement().placement_at(1, bar).is_some(),
+            "pass 1 wrote bar {bar}"
+        );
+    }
+    tick(&rack, 0);
+    controller.pump(&mut rack, &mut panel);
+    assert_eq!(panel.record.phase, Phase::Recording);
+    note_on(&rack, 12, 48, 100);
+    controller.pump(&mut rack, &mut panel);
+    for bar in 1u32..4 {
+        assert_eq!(
+            rack.arrangement()
+                .placement_at(1, bar)
+                .unwrap_or_else(|| panic!("pass 1 bar {bar} survives"))
+                .1
+                .clip,
+            ClipRef::Bank(id(0, 0)),
+            "pass 1 bar {bar} survives the Replace traversal"
+        );
+    }
+    let bar0 = rack.arrangement().placement_at(1, 0).expect("bar 0").1;
+    assert!(
+        matches!(bar0.clip, ClipRef::Owned(_)),
+        "the pass 2 note replaces only bar 0"
+    );
+}
+
+#[test]
+fn replace_keeps_earlier_pass_bars_on_a_loop_traversal_with_automation() {
+    let (mut rack, mut panel, mut controller) = armed_song();
+    panel.record.arms_mut(1).note = false;
+    panel.record.arms_mut(1).auto = true;
+    panel.record.mode = RecordMode::Replace;
+    *rack.arrangement_mut() = Arrangement {
+        loop_in: 0,
+        loop_out: 4,
+        loop_on: true,
+        ..Arrangement::default()
+    };
+    tick(&rack, 0);
+    controller.request_record(&mut rack, &mut panel);
+    controller.pump(&mut rack, &mut panel);
+    assert_eq!(panel.record.phase, Phase::Recording);
+    for bar in 1u32..4 {
+        tick(&rack, u64::from(bar) * 96);
+        controller.pump(&mut rack, &mut panel);
+    }
+    for bar in 0u32..4 {
+        assert!(
+            rack.arrangement().placement_at(1, bar).is_some(),
+            "pass 1 wrote bar {bar}"
+        );
+    }
+    tick(&rack, 0);
+    controller.pump(&mut rack, &mut panel);
+    rack.devices()[0].state.cutoff.set(0.8);
+    tick(&rack, 12);
+    controller.pump(&mut rack, &mut panel);
+    for bar in 0u32..4 {
+        assert!(
+            rack.arrangement().placement_at(1, bar).is_some(),
+            "pass 1 bar {bar} survives the automation Replace traversal"
+        );
+    }
+    assert!(
+        rack.arrangement()
+            .track(1)
+            .is_some_and(|t| !t.automation.is_empty()),
+        "the automation recorded"
+    );
+}
+
+#[test]
+fn undo_during_a_pass_drops_the_fill_from_the_compiled_snapshot() {
+    let (mut rack, mut panel, mut controller) = armed_song();
+    panel.record.arms.clear();
+    tick(&rack, 0);
+    controller.request_record(&mut rack, &mut panel);
+    controller.pump(&mut rack, &mut panel);
+    assert_eq!(panel.record.phase, Phase::Recording);
+    assert!(
+        rack.song_runtime()
+            .compiled_snapshot()
+            .placement_at(1, 2)
+            .is_some(),
+        "the armed fill covers bar 2"
+    );
+    assert!(controller.undo_last_record(&mut rack, &mut panel));
+    assert_eq!(panel.record.phase, Phase::Idle);
+    assert!(
+        rack.song_runtime()
+            .compiled_snapshot()
+            .placement_at(1, 2)
+            .is_none(),
+        "UNDO REC drops the fill from the compiled snapshot"
+    );
+}
+
+#[test]
+fn cancel_and_stop_while_armed_clear_the_fill() {
+    let (mut rack, mut panel, mut controller) = armed_song();
+    panel.record.arms.clear();
+    tick(&rack, 0);
+    controller.request_record(&mut rack, &mut panel);
+    assert_eq!(panel.record.phase, Phase::Armed);
+    assert!(
+        rack.song_runtime()
+            .compiled_snapshot()
+            .placement_at(1, 2)
+            .is_some()
+    );
+    controller.request_record(&mut rack, &mut panel);
+    assert_eq!(panel.record.phase, Phase::Idle);
+    assert!(
+        rack.song_runtime()
+            .compiled_snapshot()
+            .placement_at(1, 2)
+            .is_none(),
+        "cancel clears the fill"
+    );
+
+    rack.set_transport(Transport::Playing);
+    controller.request_record(&mut rack, &mut panel);
+    assert_eq!(panel.record.phase, Phase::Armed);
+    assert!(
+        rack.song_runtime()
+            .compiled_snapshot()
+            .placement_at(1, 2)
+            .is_some()
+    );
+    rack.set_transport(Transport::Stopped);
+    controller.pump(&mut rack, &mut panel);
+    assert_eq!(panel.record.phase, Phase::Idle);
+    assert!(
+        rack.song_runtime()
+            .compiled_snapshot()
+            .placement_at(1, 2)
+            .is_none(),
+        "stopping while armed clears the fill"
+    );
+}
+
+#[test]
+fn clip_only_pass_from_pattern_source_keeps_pattern_source() {
+    let mut rack = Rack::from_saved(&SavedState::default());
+    rack.set_tempo_bpm(120.0);
+    let mut sync = SongSync::new();
+    sync.sync(&rack);
+    assert_eq!(rack.song_runtime().source(), PlaybackSource::Pattern);
+    let mut panel = PanelState::default();
+    panel.record.targets = RecordTargets {
+        clip: true,
+        song: false,
+    };
+    panel.record.arms_mut(1).note = true;
+    let mut controller = Controller::new();
+    controller.request_record(&mut rack, &mut panel);
+    controller.pump(&mut rack, &mut panel);
+    assert_eq!(panel.record.phase, Phase::Recording);
+    assert_eq!(
+        rack.song_runtime().source(),
+        PlaybackSource::Pattern,
+        "a clip-only pass keeps playing the pattern source"
+    );
+}
+
+#[test]
+fn arming_cancelling_and_resetting_do_not_dirty_the_session() {
+    let (mut rack, mut panel, mut controller) = armed_song();
+    panel.record.arms.clear();
+    panel.dirty = false;
+    tick(&rack, 0);
+    controller.request_record(&mut rack, &mut panel);
+    assert_eq!(panel.record.phase, Phase::Armed);
+    assert!(!panel.dirty, "arming a fill is a preview, not an edit");
+    controller.request_record(&mut rack, &mut panel);
+    assert_eq!(panel.record.phase, Phase::Idle);
+    assert!(
+        !panel.dirty,
+        "cancelling the arm does not dirty the session"
+    );
+
+    controller.request_record(&mut rack, &mut panel);
+    assert!(
+        rack.song_runtime()
+            .compiled_snapshot()
+            .placement_at(1, 2)
+            .is_some(),
+        "the armed fill is compiled"
+    );
+    panel.dirty = false;
+    let mut sync = SongSync::new();
+    reset_after_document_load(&mut rack, &mut panel, &mut controller, &mut sync);
+    assert!(
+        rack.song_runtime()
+            .compiled_snapshot()
+            .placement_at(1, 2)
+            .is_none(),
+        "reset after document load drops the fill"
+    );
+    assert!(
+        !panel.dirty,
+        "a document reset does not dirty the loaded song"
+    );
+    assert_eq!(rack.record_fill(), None);
 }

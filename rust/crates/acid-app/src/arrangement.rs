@@ -4,6 +4,7 @@
 //! in the track's clip pool ([`ClipRef::Owned`]). Song time is measured in ticks, [`TICKS_PER_BAR`] per 4/4 bar,
 //! because every [`Grid`] divides 96 exactly (16 → 6, 32 → 3, 12 → 8 ticks per cell).
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use acid_core::bank::PatternBank;
@@ -614,6 +615,15 @@ impl Arrangement {
 
 // 34.01 places `compile` and the compiled song below this line (Task 2).
 
+/// The compile-time pattern fill for a song record pass: per device, the live pattern that fills every
+/// timeline gap bar from `start_bar` up to the compile horizon. Never persisted; the audio thread only
+/// ever reads the `CompiledSong` it produces.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RecordFill {
+    pub start_bar: u32,
+    pub patterns: BTreeMap<usize, Arc<Pattern>>,
+}
+
 /// The playback snapshot the audio thread reads.
 #[derive(Clone, Debug, Default)]
 pub struct CompiledSong {
@@ -735,6 +745,64 @@ pub fn compile(arrangement: &Arrangement, rack: &Rack) -> CompiledSong {
             automation,
         });
     }
+    if let Some(fill) = rack.record_fill() {
+        let horizon = if arrangement.loop_on {
+            arrangement.loop_out
+        } else {
+            arrangement.end_bar().max(fill.start_bar).saturating_add(8)
+        };
+        for device in rack.devices() {
+            let Some(pattern) = fill.patterns.get(&device.number) else {
+                continue;
+            };
+            let track_index = match tracks.iter().position(|t| t.device == device.number) {
+                Some(index) => index,
+                None => {
+                    tracks.push(CompiledTrack {
+                        device: device.number,
+                        placements: Vec::new(),
+                        automation: Vec::new(),
+                    });
+                    tracks.len() - 1
+                }
+            };
+            let current = device.bank.current();
+            let clip = ClipRef::Bank(PatternBank::id_of(current));
+            let envelopes = Arc::new(device.clip_envelopes(current).to_vec());
+            let track = &mut tracks[track_index];
+            let mut bar = fill.start_bar;
+            while bar < horizon {
+                if let Some(end) = track
+                    .placements
+                    .iter()
+                    .filter(|p| p.start_bar <= bar && bar < p.end_bar)
+                    .map(|p| p.end_bar)
+                    .max()
+                {
+                    bar = end.max(bar.saturating_add(1));
+                    continue;
+                }
+                let next_start = track
+                    .placements
+                    .iter()
+                    .filter(|p| p.start_bar > bar)
+                    .map(|p| p.start_bar)
+                    .min()
+                    .unwrap_or(horizon)
+                    .min(horizon);
+                track.placements.push(CompiledPlacement {
+                    start_bar: bar,
+                    end_bar: next_start,
+                    pattern: Arc::clone(pattern),
+                    clip,
+                    envelopes: Arc::clone(&envelopes),
+                });
+                bar = next_start;
+            }
+            track.placements.sort_by_key(|p| p.start_bar);
+        }
+    }
+
     CompiledSong {
         tracks,
         rack_automation: arrangement
@@ -747,5 +815,140 @@ pub fn compile(arrangement: &Arrangement, rack: &Rack) -> CompiledSong {
         loop_out: arrangement.loop_out,
         loop_on: arrangement.loop_on,
         end_bar: arrangement.end_bar(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::device::Rack;
+    use crate::persist::SavedState;
+    use acid_core::pattern::{Grid, PatternId};
+
+    fn id(bank: u8, number: u8) -> PatternId {
+        PatternId { bank, number }
+    }
+
+    fn fill_for(start_bar: u32, devices: &[(usize, Pattern)]) -> RecordFill {
+        RecordFill {
+            start_bar,
+            patterns: devices
+                .iter()
+                .map(|(number, pattern)| (*number, Arc::new(*pattern)))
+                .collect(),
+        }
+    }
+
+    #[test]
+    fn the_fill_covers_gap_bars_and_leaves_existing_placements_alone() {
+        let mut rack = Rack::from_saved(&SavedState::default());
+        let live = Pattern::empty_in(Grid::ThirtySecond);
+        let real = Pattern::empty_in(Grid::EighthTriplet);
+        {
+            let device = rack.device_mut();
+            device.bank.replace(2, real);
+            device.bank.select(0);
+            device.state.set_pattern(Arc::new(live));
+        }
+        let mut a = Arrangement::default();
+        assert!(a.place_bank(1, 0, id(0, 2)));
+        assert!(a.resize_placement(1, 0, 2));
+        let end_before = a.end_bar();
+        rack.set_record_fill(Some(fill_for(0, &[(1, live)])));
+        let compiled = compile(&a, &rack);
+
+        let real_bar = compiled
+            .placement_at(1, 0)
+            .expect("real placement at bar 0");
+        assert_eq!(real_bar.clip, ClipRef::Bank(id(0, 2)));
+        assert_eq!(*real_bar.pattern, real);
+
+        let filled = compiled
+            .placement_at(1, 2)
+            .expect("fill starts at the first gap bar");
+        assert_eq!((filled.start_bar, filled.end_bar), (2, 10));
+        assert_eq!(*filled.pattern, live);
+        let current_id = PatternBank::id_of(rack.devices()[0].bank.current());
+        assert_eq!(filled.clip, ClipRef::Bank(current_id));
+        assert_eq!(
+            filled.envelopes.as_slice(),
+            rack.devices()[0].clip_envelopes(0)
+        );
+        assert_eq!(
+            compiled.end_bar, end_before,
+            "end_bar is unchanged by the fill"
+        );
+        assert!(compiled.placement_at(1, 10).is_none());
+    }
+
+    #[test]
+    fn a_device_without_a_track_gets_a_filled_track_while_the_fill_is_set() {
+        let mut rack = Rack::from_saved(&SavedState::default());
+        let index = rack
+            .add(crate::device::DeviceKind::Drums)
+            .expect("second device");
+        let second = rack.devices()[index].number;
+        assert_eq!(second, 2);
+        let live = Pattern::empty_in(Grid::Sixteenth);
+        rack.set_record_fill(Some(fill_for(0, &[(second, live)])));
+        let a = Arrangement::default();
+        let compiled = compile(&a, &rack);
+        let track = compiled.track(second).expect("filled track exists");
+        assert_eq!(
+            track.placements.len(),
+            1,
+            "one placement covers the gap run"
+        );
+        assert_eq!(
+            (track.placements[0].start_bar, track.placements[0].end_bar),
+            (0, 8)
+        );
+        for bar in 0..8 {
+            assert!(compiled.placement_at(second, bar).is_some(), "bar {bar}");
+        }
+        assert!(compiled.placement_at(second, 8).is_none());
+    }
+
+    #[test]
+    fn a_muted_device_gets_no_fill_placements() {
+        let mut rack = Rack::from_saved(&SavedState::default());
+        let live = Pattern::empty_in(Grid::Sixteenth);
+        let mut a = Arrangement::default();
+        assert!(a.place_bank(1, 0, id(0, 0)));
+        rack.set_record_fill(Some(fill_for(0, &[(2, live)])));
+        let compiled = compile(&a, &rack);
+        let track = compiled.track(1).expect("track 1 keeps its real placement");
+        assert_eq!(track.placements.len(), 1);
+        assert!(compiled.placement_at(1, 0).is_some());
+        assert!(compiled.placement_at(1, 1).is_none());
+    }
+
+    #[test]
+    fn the_fill_horizon_is_the_loop_region_when_looping() {
+        let mut rack = Rack::from_saved(&SavedState::default());
+        let live = Pattern::empty_in(Grid::Sixteenth);
+        let a = Arrangement {
+            tracks: Vec::new(),
+            loop_in: 2,
+            loop_out: 4,
+            loop_on: true,
+            rack_automation: Vec::new(),
+        };
+        rack.set_record_fill(Some(fill_for(0, &[(1, live)])));
+        let compiled = compile(&a, &rack);
+        assert!(compiled.placement_at(1, 3).is_some());
+        assert!(compiled.placement_at(1, 4).is_none());
+    }
+
+    #[test]
+    fn clearing_the_fill_restores_the_unfilled_compile() {
+        let mut rack = Rack::from_saved(&SavedState::default());
+        let live = Pattern::empty_in(Grid::Sixteenth);
+        let mut a = Arrangement::default();
+        assert!(a.place_bank(1, 0, id(0, 0)));
+        rack.set_record_fill(Some(fill_for(0, &[(1, live)])));
+        assert!(compile(&a, &rack).placement_at(1, 1).is_some());
+        rack.set_record_fill(None);
+        assert!(compile(&a, &rack).placement_at(1, 1).is_none());
     }
 }

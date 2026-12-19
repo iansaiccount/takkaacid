@@ -17,24 +17,25 @@ says so — `MIDI: none (retrying)` — rather than silently picking a different
 
 Which ports are **open** is the settings card's business ([`13-settings`](13-settings.md)). Which of them a *device* hears
 is that device's own card's: `F3`, then `PORTS` — `ALL PORTS`, or a tick per port — and `CHANNEL`, which is `CH ANY` or one
-channel of sixteen. A device added with `+` starts with no ports ticked, so tick `ALL PORTS` or its keyboard before
-playing it from MIDI. A saved device whose only ticked port was the virtual `Midi Through` loopback is repaired on load
-to `ALL PORTS`, so it follows the real keyboard once the loopback is skipped; a device with no ports ticked stays silent.
+channel of sixteen. Every device starts with every open port on every channel — a machine added with `+` included — so it
+hears every connected input unless you narrow its `PORTS` or `CHANNEL`. A saved device whose only ticked port was the
+virtual `Midi Through` loopback is repaired on load to `ALL PORTS`, so it follows the real keyboard once the loopback is
+skipped; a device with no ports ticked stays silent.
 
 `ROLE` decides what a message on that channel does. `PLAY + CTRL` plays it and moves the knobs; `CTRL ONLY` answers with the
 knobs and ignores notes, which is what a box of faders on a channel of its own wants: moving a knob must not start a note.
 
-The performance map follows the same machine route. A mapping that names a device explicitly — every face and mixer
-control learns one — acts on that machine without selecting it, and only while that machine's `PORTS` and `CHANNEL` both
-accept the message. A **`FOCUSED`** mapping resolves to the selected machine and is checked against that machine's filters.
-Rack and global mappings — tempo, master, transport and the rack effects — have no machine filter. `ROLE` stays about
-notes: a `CTRL ONLY` machine still hears controller and button mappings. `NOTE FOCUS` and ordinary note routing keep their
-own rules: with `NOTE FOCUS` on, notes from a matching port play only the focused machine; with it off, notes follow the
-filters above.
+The performance map takes over on the selected machine: a **`FOCUSED`** mapping, a mapping naming the selected device,
+and `LEARN` aimed at it all act without needing that machine's `PORTS` or `CHANNEL` ticked. A mapping that names an
+**unselected** device explicitly — every face and mixer control learns one — acts on that machine without selecting it,
+and only while that machine's `PORTS` and `CHANNEL` both accept the message. Rack and global mappings — tempo, master,
+transport and the rack effects — have no machine filter. `ROLE` stays about notes: a `CTRL ONLY` machine still hears
+controller and button mappings. `NOTE FOCUS` and ordinary note routing keep their own rules: with `NOTE FOCUS` on, notes
+from a matching port play only the focused machine; with it off, notes follow the device filters above.
 
 So one open port can feed four devices: give each a channel, or let two share one deliberately. Each active performance
 layer has its own `PORT MATCH` gate on top of the device route; a layer only answers messages from a port matching that
-layer's name. To use two controllers with one machine, tick both ports on that machine's card (`PORTS`) or tick `ALL PORTS`,
+layer's name. To use two controllers with one machine, leave its `PORTS` at `ALL PORTS` (or tick both ports on its card)
 and leave its `CHANNEL` at `CH ANY` when they send on different channels.
 
 ## Playing notes in

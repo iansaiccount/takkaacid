@@ -173,6 +173,7 @@ pub fn reset_after_document_load(
     record: &mut crate::record::Controller,
     sync: &mut SongSync,
 ) {
+    rack.set_record_fill(None);
     record.reset(panel);
     rack.set_transport(crate::device::Transport::Stopped);
     sync.mark_dirty();

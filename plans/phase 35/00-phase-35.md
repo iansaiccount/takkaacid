@@ -29,5 +29,11 @@ Implements the design [`docs/superpowers/specs/2026-12-18-record-arm-icons-and-b
   Ableton-style recording: patterns keep playing while you record, the timeline takes over
   seamlessly, and only manual changes overwrite recorded material.
 
+- [`07-cancel-quit-save.md`](07-cancel-quit-save.md) — **the current follow-up.** Give the quit save
+  dialog a Cancel button that returns to the song.
+- [`08-midi-routing-defaults.md`](08-midi-routing-defaults.md) — **the current follow-up.** Every
+  machine hears every open input by default, the selected machine accepts learned/template mappings
+  without its port filter, and unselected machines keep their explicit `PORTS`/`CHANNEL` filter.
+
 **State:** 01 implemented and merged; 02, 03, 04 and 05 implemented on the follow-up branch;
-06 planned, not started.
+06, 07 and 08 implemented on `phase-35-ableton-song-record`.

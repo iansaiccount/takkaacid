@@ -16,8 +16,8 @@ use crate::state::AtomicF32;
 pub enum Ports {
     /// Every port the app has open.
     All,
-    /// These ports, by the name the system reports. An empty list means the device hears nothing, which is how a device
-    /// that has just been added starts.
+    /// These ports, by the name the system reports. An empty list means the device hears nothing; a device is given all
+    /// ports unless its `PORTS` are narrowed.
     Named(Vec<String>),
 }
 
@@ -69,8 +69,7 @@ impl InputFilter {
         }
     }
 
-    /// A device that has just been added: it hears nothing until it is given a port, so adding one never silently layers it
-    /// under a keyboard that is already playing.
+    /// The explicit no-ports filter: a device that hears nothing until a port is ticked.
     pub fn silent() -> Self {
         Self {
             ports: Ports::Named(Vec::new()),
@@ -441,7 +440,7 @@ mod tests {
     }
 
     #[test]
-    fn a_new_device_hears_nothing_until_it_is_given_a_port() {
+    fn an_explicitly_silent_filter_hears_nothing() {
         let filter = InputFilter::silent();
         assert!(!filter.hears("Launchkey MIDI", 0));
         assert!(!filter.hears("Launchkey MIDI", 9));

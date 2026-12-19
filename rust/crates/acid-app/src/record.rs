@@ -14,10 +14,19 @@ use crate::ui::PanelState;
 
 pub const RECORD_UNDO_LIMIT: usize = 32;
 
-#[derive(Copy, Clone, PartialEq, Eq, Debug, Default)]
+#[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub struct RecordTargets {
     pub clip: bool,
     pub song: bool,
+}
+
+impl Default for RecordTargets {
+    fn default() -> Self {
+        Self {
+            clip: false,
+            song: true,
+        }
+    }
 }
 
 impl RecordTargets {
@@ -638,19 +647,43 @@ impl Controller {
         true
     }
 
+    /// Build and publish the compile-time fill for an armed or running song pass: every unmuted
+    /// device's live pattern fills the timeline gaps from the current song bar to the compile
+    /// horizon. Returns whether the fill changed (and the compiled song was republished).
+    fn set_song_fill(rack: &mut Rack) -> bool {
+        let start_bar = (rack.song_runtime().playhead_tick() / u64::from(TICKS_PER_BAR)) as u32;
+        let patterns = rack
+            .devices()
+            .iter()
+            .filter(|device| !device.state.is_muted())
+            .map(|device| (device.number, device.state.pattern()))
+            .collect();
+        let fill = crate::arrangement::RecordFill {
+            start_bar,
+            patterns,
+        };
+        if rack.record_fill() == Some(&fill) {
+            return false;
+        }
+        rack.set_record_fill(Some(fill));
+        rack.compile_song();
+        true
+    }
+
+    fn clear_song_fill(rack: &mut Rack) {
+        if rack.record_fill().is_some() {
+            rack.set_record_fill(None);
+            rack.compile_song();
+        }
+    }
+
     pub fn request_record(&mut self, rack: &mut Rack, panel: &mut PanelState) {
         match panel.record.phase {
             Phase::Idle => {
+                if !panel.record.targets.any() {
+                    panel.record.targets.song = true;
+                }
                 let targets = panel.record.targets;
-                if !targets.any() {
-                    self.notice(panel, "ARM CLIP OR SONG");
-                    return;
-                }
-                let source = rack.song_runtime().source();
-                if targets.song && matches!(source, crate::song::PlaybackSource::Pattern) {
-                    self.notice(panel, "SET SOURCE SONG");
-                    return;
-                }
                 let armed = self.armed_devices(rack, panel);
                 if armed.is_empty() && !targets.song {
                     self.notice(panel, "ARM A TRACK");
@@ -662,9 +695,13 @@ impl Controller {
                     rack.set_transport(crate::device::Transport::Playing);
                     self.was_playing = false;
                 }
+                if targets.song {
+                    Self::set_song_fill(rack);
+                }
             }
             Phase::Armed => {
                 panel.record.phase = Phase::Idle;
+                Self::clear_song_fill(rack);
                 self.notice(panel, "RECORD CANCELLED");
             }
             Phase::Recording => {
@@ -672,6 +709,16 @@ impl Controller {
                 panel.record.phase = Phase::Idle;
             }
         }
+    }
+
+    /// Flip the playback source to Song at the pass-start bar and make the renderer pick the new
+    /// source up at that exact tick: a same-transport flip alone leaves its song clock stale.
+    fn take_over_to_song(rack: &Rack, song_bar: u32) {
+        let tick = u64::from(song_bar) * u64::from(TICKS_PER_BAR);
+        let runtime = rack.song_runtime();
+        runtime.set_source(crate::song::PlaybackSource::Song);
+        runtime.request_seek(tick);
+        runtime.publish_playhead(tick);
     }
 
     fn start_pass(&mut self, rack: &mut Rack, panel: &mut PanelState) {
@@ -742,20 +789,15 @@ impl Controller {
                 if muted {
                     continue;
                 }
+                if rack.arrangement().placement_at(number, bar).is_some() {
+                    continue;
+                }
                 if !self.wrote {
                     self.begin_write(panel, rack);
                     self.wrote = true;
                 }
                 let id = acid_core::bank::PatternBank::id_of(current);
                 rack.arrangement_mut().record_launch(number, bar, id);
-                self.song_launch.insert(
-                    number,
-                    SongLaunch {
-                        id,
-                        target_bar: bar,
-                        eager: false,
-                    },
-                );
                 wrote_any = true;
             }
             if wrote_any {
@@ -814,17 +856,6 @@ impl Controller {
                 for working in self.working.values_mut() {
                     working.pattern = Pattern::empty_in(working.pattern.grid);
                 }
-            }
-            if panel.record.targets.song
-                && self.passes > 0
-                && let Some(base) = self
-                    .session_base
-                    .as_ref()
-                    .and_then(|s| s.arrangement.clone())
-            {
-                *rack.arrangement_mut() = base;
-                let numbers: Vec<usize> = rack.devices().iter().map(|d| d.number).collect();
-                rack.arrangement_mut().sanitize(&numbers);
             }
             if panel.record.targets.clip
                 && let Some(base) = self.session_base.as_ref()
@@ -898,6 +929,7 @@ impl Controller {
         self.wrote = false;
         self.clip_wrote = false;
         self.passes = 0;
+        Self::clear_song_fill(rack);
         panel.record.phase = Phase::Idle;
         panel.record.undo_available = !self.undo.is_empty();
     }
@@ -982,9 +1014,19 @@ impl Controller {
         let source = rack.song_runtime().source();
         let song_tick = rack.song_runtime().playhead_tick();
         let song_bar = (song_tick / u64::from(TICKS_PER_BAR)) as u32;
+        let paused_pass = panel.record.phase == Phase::Recording
+            && rack.transport() == crate::device::Transport::Paused;
+
+        if panel.record.targets.song
+            && matches!(panel.record.phase, Phase::Armed | Phase::Recording)
+        {
+            Self::set_song_fill(rack);
+        }
 
         match panel.record.phase {
-            Phase::Idle => {}
+            Phase::Idle => {
+                Self::clear_song_fill(rack);
+            }
             Phase::Armed => {
                 for device in rack.devices() {
                     while device.state.record_events.pop().is_some() {}
@@ -992,6 +1034,7 @@ impl Controller {
                 if !playing {
                     if self.was_playing {
                         panel.record.phase = Phase::Idle;
+                        Self::clear_song_fill(rack);
                     }
                 } else {
                     match source {
@@ -1000,6 +1043,9 @@ impl Controller {
                             let bar_wrap =
                                 self.was_playing && position == 0 && self.last_position > 0;
                             if fresh_start || bar_wrap {
+                                if panel.record.targets.song {
+                                    Self::take_over_to_song(rack, song_bar);
+                                }
                                 self.start_pass(rack, panel);
                             }
                         }
@@ -1018,7 +1064,9 @@ impl Controller {
             }
             Phase::Recording => {
                 if !playing {
-                    self.end_pass(rack, panel, TICKS_PER_BAR);
+                    if rack.transport() == crate::device::Transport::Stopped {
+                        self.end_pass(rack, panel, TICKS_PER_BAR);
+                    }
                 } else {
                     match source {
                         crate::song::PlaybackSource::Pattern => {
@@ -1055,10 +1103,14 @@ impl Controller {
                 }
             }
         }
-        self.was_playing = playing;
+        if !paused_pass {
+            self.was_playing = playing;
+        }
         self.last_position = position;
-        self.last_song_tick = song_tick;
-        self.last_song_bar = song_bar;
+        if !paused_pass {
+            self.last_song_tick = song_tick;
+            self.last_song_bar = song_bar;
+        }
         rack.song_runtime().set_record_extend(
             panel.record.targets.song
                 && matches!(panel.record.phase, Phase::Armed | Phase::Recording),
@@ -1265,6 +1317,24 @@ impl Controller {
                     }
                     self.publish_song(rack, panel);
                 }
+                for index in 0..rack.devices().len() {
+                    let number = rack.devices()[index].number;
+                    let current = rack.devices()[index].bank.current();
+                    let muted = rack.devices()[index].state.is_muted();
+                    if muted || self.song_launch.contains_key(&number) {
+                        continue;
+                    }
+                    if rack.arrangement().placement_at(number, bar).is_some() {
+                        continue;
+                    }
+                    if !self.wrote {
+                        self.begin_write(panel, rack);
+                        self.wrote = true;
+                    }
+                    let id = acid_core::bank::PatternBank::id_of(current);
+                    rack.arrangement_mut().record_launch(number, bar, id);
+                    self.publish_song(rack, panel);
+                }
             }
         }
         // Pattern switches during song record become linked launches at the next bar.
@@ -1298,6 +1368,12 @@ impl Controller {
                         self.wrote = true;
                     }
                     let id = acid_core::bank::PatternBank::id_of(current);
+                    let end_bar = rack
+                        .arrangement()
+                        .end_bar()
+                        .max(target_bar.saturating_add(1));
+                    rack.arrangement_mut()
+                        .clear_bars(number, target_bar, end_bar);
                     rack.arrangement_mut().record_launch(number, target_bar, id);
                     self.song_launch.insert(
                         number,
@@ -1432,15 +1508,7 @@ impl Controller {
             }
         }
         let numbers: Vec<usize> = rack.devices().iter().map(|d| d.number).collect();
-        let mut arrangement =
-            if matches!(panel.record.mode, RecordMode::Replace) && self.passes > 0 && !self.wrote {
-                self.session_base
-                    .as_ref()
-                    .and_then(|s| s.arrangement.clone())
-                    .unwrap_or_else(|| rack.arrangement().clone())
-            } else {
-                rack.arrangement().clone()
-            };
+        let mut arrangement = rack.arrangement().clone();
         let auto_changed = self.recorder.sample(
             rack,
             &mut arrangement,
@@ -1514,6 +1582,7 @@ impl Controller {
             self.session_base = None;
             self.pass_pushed = false;
             self.wrote = false;
+            Self::clear_song_fill(rack);
             panel.record.phase = Phase::Idle;
             if let Some(snapshot) = snapshot {
                 self.restore(&snapshot, rack, panel);

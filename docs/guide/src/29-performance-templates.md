@@ -24,16 +24,19 @@ controller layer with `[x]`. Click an inactive template to add it; click an acti
 - **Port matching.** Every template except `GENERIC 8K/8P` names a case-insensitive substring of the open port name
   (`Xboard25`, `nanoKONTROL2`, `MPK mini`, `APC40`, `APC40 mkII`, `Kontrol F1`). A layer's bindings answer only messages
   from a port matching that layer's name, so two controllers cannot drive each other's inputs even when they use the same
-  CC numbers. `GENERIC 8K/8P` has no port match and answers every open port. A mapping that names an explicit device also
-  obeys that machine's `PORTS` and `CHANNEL`; a `FOCUSED` mapping obeys the selected machine's filters, and rack/global
-  targets have no machine filter. **To let one machine answer two controllers** — APC40 faders for the mixer and Xboard
-  knobs for the device — tick both ports in that machine's `PORTS` (or tick `ALL PORTS`) and leave `CHANNEL` at `CH ANY`.
+  CC numbers. `GENERIC 8K/8P` has no port match and answers every open port. A mapping that names an unselected device
+  explicitly obeys that machine's `PORTS` and `CHANNEL`; a `FOCUSED` mapping, a mapping naming the selected device, and
+  `LEARN` aimed at the selected machine act without those filters. Rack/global targets have no machine filter. **To let one
+  machine answer two controllers** — APC40 faders for the mixer and Xboard knobs for the device — leave its `PORTS` at
+  `ALL PORTS` (or tick both ports) and leave `CHANNEL` at `CH ANY`.
   If two active layers name port matches that both match one port — for example `APC40` and `APC40 mkII` on an MkII —
   the longer match wins and only that layer answers it. No template applies automatically when a port opens.
 - **`NOTE FOCUS ON/OFF`.** The `NOTE FOCUS` key is the keyboard-focus switch. When it is **on**, notes from a port whose
   matching layer has note focus on play only the **focused machine** — the selected strip — even if that machine's own
   device card does not tick the controller's port or channel. Its `ROLE` still decides whether it plays notes at all.
-  When it is **off**, notes follow each device's own `PORTS` and `CHANNEL` filters, exactly as before. Applying a template
+  Template knobs and learned mappings on the selected machine work the same way, regardless of its `PORTS`/`CHANNEL`;
+  mappings on an unselected machine still obey its filters. When it is **off**, notes follow each device's own `PORTS`
+  and `CHANNEL` filters, exactly as before. Applying a template
   sets that layer's default (`E-MU Xboard25`, `Akai MPK mini` and `GENERIC 8K/8P` are on; the mixer surfaces are off), and
   you can switch the card's `NOTE FOCUS` for all layers at any time.
 - **Overriding with `LEARN`.** Press `LEARN` (or `Shift+L`), pick a control on the face, the mixer or a row in the
@@ -51,7 +54,7 @@ controller layer with `[x]`. Click an inactive template to add it; click an acti
   effect targets on the focused band row (`TRACK FX 1`, `TRACK FX 2`, `GLOBAL FX 1`, `GLOBAL FX 2`, `TRACK EQ`,
   `GLOBAL EQ`), which the card shows as `FOCUS: DEVICE <name> / EFFECT <label>`. Face and mixer picks learn explicit
   device and scope targets — `DEV n <name>`, `TRACK FX 1`, `GLOBAL EQ` and so on — that act on that machine without
-  selection and are gated by its `PORTS` and `CHANNEL`. The mapping browser shows `FOCUSED` for a target scoped to the selected machine and
+  selection, obeying its `PORTS` and `CHANNEL` only while it is unselected. The mapping browser shows `FOCUSED` for a target scoped to the selected machine and
   `DEV n <name>` for an explicit device, on whichever layer holds it. Clicking a mixer band heading or control still
   focuses that row, and the focused row wears a ring.
 - **Clearing.** `CLEAR` removes every binding, clears the template name and port match, and turns note focus off. The
@@ -111,13 +114,14 @@ accept the port they arrive on.
    row once the system sees it; a missing port shows `(missing)` until it returns.
 2. Unfold **`PERFORMANCE  [+]`** and click the template name so it shows `[x]`. Apply more than one when you have more than
    one controller — for example APC40 and E-MU Xboard25 together.
-3. Select the machine the controller should drive and open `F3` → **`PORTS`**: tick that controller's port, or `ALL
-   PORTS`; leave **`CHANNEL`** at `CH ANY` unless the controller sends on one channel you want to select. A machine added
-   with `+` starts with no ports ticked, so nothing reaches it until you tick one. For an APC40 mixer plus Xboard device,
-   tick both ports on every machine those two controllers should reach. **`ROLE`** is `PLAY + CTRL` for a keyboard and
-   `CTRL ONLY` for a fader surface so its knobs never start a note.
+3. Select the machine the controller should drive; its `PORTS` and `CHANNEL` start at `ALL PORTS` / `CH ANY`, so the
+   template's focused knobs and `LEARN` work immediately. Open `F3` → **`PORTS`** only when you want to narrow an
+   **unselected** machine to a particular controller — an explicit mapping on that unselected machine follows the same
+   filter too. **`ROLE`** is `PLAY + CTRL` for a keyboard and `CTRL ONLY` for a fader surface so its knobs never start a
+   note.
 4. For a keyboard template, keep `NOTE FOCUS ON` if its keys should play the selected machine without ticking its port on
-   every other machine. Template bindings still follow the selected machine's `PORTS`/`CHANNEL` gate.
+   every other machine; template knobs and learned mappings act on the selected machine regardless of its
+   `PORTS`/`CHANNEL`.
 5. Check the input: the `MAPPINGS` card lists the expected `CC n`/`NOTE n` beside each target. Turn a knob or move a
    fader — a dial takes **pickup**, so it only moves after crossing the current value; the first movement may just engage
    it. If the card shows one input and the hardware sends another, reprogram the controller (below) or use `LEARN`.
@@ -223,8 +227,8 @@ consumed by a binding never plays a note or writes a step; unmapped pad notes fo
 
 - **Port match:** `APC40`. **Note focus:** off. **Input setup:** none; this is the factory map from the
   *Communications Protocol for Akai APC40 Controller, Rev 1 (May 1, 2009)*. Leave it in its generic Mode 0; the faders
-  and clip-stop buttons transmit on MIDI channels 1–8, so leave the driven machines' `CHANNEL` at `CH ANY` and tick the
-  APC40 port (or `ALL PORTS`) on each machine the mixer should reach.
+  and clip-stop buttons transmit on MIDI channels 1–8, so leave the unselected driven machines' `CHANNEL` at `CH ANY` and
+  leave their `PORTS` at `ALL PORTS` (or tick the APC40 port) on each machine the mixer should reach.
   The Mk1 clip grid is **channel-per-column and note-per-row**: the column is the channel (wire channels 0–7, shown as MIDI
   channels 1–8 below), and a row is one note number repeated on those channels. The channel-aware input is what lets one
   template address the whole grid.
@@ -257,7 +261,8 @@ LED output. No unmapped note falls back to playing a note through this template.
 
 - **Port match:** `APC40 mkII`. **Note focus:** off. **Input setup:** none; this is the factory map from the
   *APC40 MkII Communications Protocol (v1.2)*. The Mk2 uses different note numbers from the Mk1: apply the MkII template
-  for a MkII, tick its port on each machine it should mix, and leave `CHANNEL` at `CH ANY` for its channel-fanned faders.
+  for a MkII, leave `PORTS` at `ALL PORTS` (or tick the APC40 mkII port) on each machine it should mix, and leave
+  `CHANNEL` at `CH ANY` for its channel-fanned faders.
   Unlike the Mk1, the Mk2 clip grid uses **sequential note numbers**: each row has its own block of eight notes, and the
   note number itself names the column.
 
