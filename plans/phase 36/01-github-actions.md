@@ -218,18 +218,22 @@ weekly Dependabot kept, and `LICENSE` added in this round (and shipped inside ea
   makes CI run the gates the dev machine runs; bumping to 1.100 (and its lint fixes) is a deliberate
   future act, not a surprise.
 - **Task 3 — Pages + `docs.yml`.** One-time `gh api -X POST … -f build_type=workflow` done (Pages is
-  `build_type=workflow`, site `https://iansaiccount.github.io/takkaacid/`, not yet deployed — the
-  merge-to-`main` run publishes it). `docs.yml` first push **failed in 12 s**: `tar:
-  /home/runner/.local/bin: Cannot open` — the dir does not exist on a fresh runner. **Fix:**
-  `mkdir -p "$HOME/.local/bin"` before the tar (`798f37a`). PR run now green (checks the book, does
-  not deploy, run `50486136660`, 17 s). The deploy half is verified after merge.
+  `build_type=workflow`, site `https://iansaiccount.github.io/takkaacid/`). `docs.yml` first push
+  **failed in 12 s**: `tar: /home/runner/.local/bin: Cannot open` — the dir does not exist on a fresh
+  runner. **Fix:** `mkdir -p "$HOME/.local/bin"` before the tar (`798f37a`).
   **Finding — missing `$HOME/.local/bin`:** a runner's home is bare; any step that writes there must
   create it first.
-  **Finding — Pages environment on PR runs:** after the review split of path filters, run
-  `50514255579` failed in 2 s before any step: `Branch "refs/pull/60/merge" is not allowed to deploy
-  to github-pages due to environment protection rules.` **Fix:** `docs.yml` split into a read-only
-  `book` check job (all triggers) and a `deploy` job (`environment: github-pages`, `pages: write`,
-  `id-token: write`, non-PR only, `needs: book`).
+  **Finding — Pages environment on PR runs:** run `50514255579` failed in 2 s before any step:
+  `Branch "refs/pull/60/merge" is not allowed to deploy to github-pages due to environment protection
+  rules.` **Fix:** `docs.yml` split into a read-only `book` check job (all triggers) and a `deploy`
+  job (`environment: github-pages`, `pages: write`, `id-token: write`, non-PR only, `needs: book`).
+  Latest PR run `50514346410` green in 15 s (checks the book, upload/deploy skipped).
+  Dispatch `50514424088` on `phase-36-ci`: `book` green in 12 s with the `github-pages` artifact
+  uploaded; `deploy` rejected `Branch "phase-36-ci" is not allowed to deploy to github-pages due to
+  environment protection rules.` — the environment allows only `main`, so the deploy half is
+  verified on the merge-to-`main` run.
+  Broken-link mutation PR #61 (run `50514530118`): `check the book` failed exit 1 and
+  `deploy the book` skipped; PR closed and branch deleted.
 - **Task 4 — `release.yml` + throwaway tag.** Committed (`da2b378`). Tag `v0.0.0-ci-test` pushed; run
   `50490316834` green (~6 min). Release carried all three packages + `SHA256SUMS.txt`; all three
   checksums verified `OK`; the Linux package extracted to a working binary and
@@ -242,14 +246,21 @@ weekly Dependabot kept, and `LICENSE` added in this round (and shipped inside ea
   `NO_PORTS` *or* a message starting `opening MIDI:`. A production fix — mapping the open-failure to
   `NO_PORTS` so players see the clearer word — was **not** taken: it changes a word the player reads,
   which is the player's call. Recorded as an optional follow-up.
+  **Review/CI follow-up:** after the review hardening (LICENSE in archives, sanitized refs,
+  `if-no-files-found: error`, tag-push-only release guard), `workflow_dispatch` run `50514597427`
+  on `phase-36-ci` was green: all three builds succeeded, artifacts downloaded and inspected —
+  Linux/macOS tarballs and the Windows zip each contain `takka-acid`/`takka-acid.exe` and `LICENSE`;
+  the `release` job was skipped and no release was created (dispatch no-publish path proven).
 - **Task 5 — `dependabot.yml`.** Committed (`da2b378`): weekly `cargo` (`/rust`) + `github-actions`
   (`/`). Every PR it opens is gated by `ci.yml`.
 - **Task 6 — `README.md` + `LICENSE`.** Installation section gains a prebuilt-binaries pointer to
   Releases; the player's-guide section the Pages URL. `LICENSE` (MIT) added — a formality of the
   licence `Cargo.toml` already chose. The guide itself is untouched: CI is invisible to a player, so
   there is no guide change to make (recorded here, as `AGENTS.md` requires).
-- **Task 7 — gates, review, PR.** Full local gates green (`cargo test --workspace`, `clippy -D
-  warnings`, `fmt --check`). Subagent branch review dispatched; findings below. PR #60.
+- **Task 7 — gates, review, PR.** Full local gates green after review fixes (`cargo test --workspace`,
+  `clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check`, `./docs/guide/check.sh`).
+  Fresh-context subagent branch review completed and findings acted on (below); latest CI run
+  `50514346419` green (gates + 3-OS build-check); docs PR check `50514346410` green. PR #60.
 
 **Rulings (with what it costs if wrong):**
 
@@ -280,6 +291,10 @@ weekly Dependabot kept, and `LICENSE` added in this round (and shipped inside ea
   job writes one manifest over all three archives after downloading them, which is what the plan's
   release test checks. **Cost if wrong:** none — the checksums cover the exact files uploaded to the
   release.
+- **Pages deploy is verified on `main` only.** The `github-pages` environment rejects PR and
+  branch-dispatch refs; pre-merge runs prove `book` and artifact upload, and the merge-to-`main` run
+  proves deploy. **Cost if wrong:** if the deploy step itself is misconfigured it surfaces at merge
+  rather than on the PR; the check half and artifact are already proven.
 
 **Review findings (fresh-context subagent; first dispatch lacked diff access and was re-dispatched with the exported diff `main...3939f39`):**
 No Critical issues. Important findings fixed on the branch:
