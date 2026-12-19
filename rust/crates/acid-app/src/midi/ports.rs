@@ -162,7 +162,16 @@ mod tests {
     fn listing_ports_either_lists_or_explains() {
         match list_ports() {
             Ok(names) => assert!(!names.is_empty(), "a successful listing is never empty"),
-            Err(error) => assert_eq!(format!("{error}"), NO_PORTS),
+            Err(error) => {
+                // A machine with no MIDI system at all (a headless runner, no
+                // sequencer) fails in `MidiInput::new`; one with a sequencer but
+                // no devices lists nothing. Both explain themselves.
+                let message = format!("{error}");
+                assert!(
+                    message == NO_PORTS || message.starts_with("opening MIDI:"),
+                    "a failure explains itself, not: {message}"
+                );
+            }
         }
     }
 }
