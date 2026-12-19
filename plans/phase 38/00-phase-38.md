@@ -10,7 +10,7 @@ Phase 38 takes the three most likely wishlist entries in one round:
 - [`03-solo`](03-solo.md) — **the round.** A SOLO key beside each mixer strip's MUTE, with manual mutes
   remembered so un-soloing restores them, and derived gating in the mixer so solo is monitoring only.
 
-**State:** in flight.
+**State:** complete — implemented in PR #78.
 
 ## Review findings
 
