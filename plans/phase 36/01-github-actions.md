@@ -63,23 +63,24 @@ Triggers: `push` to `main` and `pull_request`, both filtered to `docs/guide/**`,
 (which `check.sh` reads) and to the workflow file itself (a workflow fix should re-run the book's
 check), plus `workflow_dispatch` for a manual redeploy.
 
-One job:
+Two jobs: `book` runs on every trigger and checks/builds the book; `deploy` runs only on non-PR
+runs and alone carries the Pages environment and permissions.
 
-1. `actions/checkout@v4`.
-2. Install mdBook from its prebuilt release binary, pinned to **0.5.4** — the version the book is
-   built with locally (`README.md`'s table says so), so CI cannot drift from the dev machine. The
-   binary goes on `PATH` and also into `$MDBOOK`, which is the variable `check.sh` honours before
-   falling back to `~/.cargo/bin/mdbook`.
-3. `./docs/guide/check.sh` — the book's own gate: the book builds, every page is reachable from
-   `SUMMARY.md`, every image and cross-reference resolves, and the pinned facts are still said. This
-   runs on pull requests too, so a broken book is caught before merge, not after.
-4. `check.sh`'s first step is `mdbook build`, which writes `docs/guide/book/` — the deploy step uploads
-   exactly that directory with `actions/upload-pages-artifact@v3`, no second build.
-5. `actions/deploy-pages@v4`, guarded to run only on `push` to `main` or a dispatch — a pull request
-   checks the book, it does not deploy it.
-
-The job carries `permissions: pages: write, id-token: write` and `environment: github-pages`, which is
-what the official deploy action expects.
+1. `book`:
+   - `actions/checkout@v4`.
+   - Install mdBook from its prebuilt release binary, pinned to **0.5.4** — the version the book is
+     built with locally (`README.md`'s table says so), so CI cannot drift from the dev machine. The
+     binary goes on `PATH` and also into `$MDBOOK`, which is the variable `check.sh` honours before
+     falling back to `~/.cargo/bin/mdbook`.
+   - `./docs/guide/check.sh` — the book's own gate: the book builds, every page is reachable from
+     `SUMMARY.md`, every image and cross-reference resolves, and the pinned facts are still said. This
+     runs on pull requests too, so a broken book is caught before merge, not after.
+   - `check.sh`'s first step is `mdbook build`, which writes `docs/guide/book/` — upload exactly that
+     directory with `actions/upload-pages-artifact@v3` on non-PR runs, no second build.
+2. `deploy` (`needs: book`, non-PR only): `actions/deploy-pages@v4`, carrying
+   `environment: github-pages` and `permissions: pages: write, id-token: write`, which is what the
+   official deploy action expects. Keeping this out of the `book` job stops the `github-pages`
+   environment protection rules from rejecting pull-request refs.
 
 **One-time setup, not a committed file:** the repo has no Pages site yet (the API answers 404), and
 Pages must be told its source is GitHub Actions before `deploy-pages` can publish:
@@ -224,6 +225,11 @@ weekly Dependabot kept, and `LICENSE` added in this round (and shipped inside ea
   not deploy, run `50486136660`, 17 s). The deploy half is verified after merge.
   **Finding — missing `$HOME/.local/bin`:** a runner's home is bare; any step that writes there must
   create it first.
+  **Finding — Pages environment on PR runs:** after the review split of path filters, run
+  `50514255579` failed in 2 s before any step: `Branch "refs/pull/60/merge" is not allowed to deploy
+  to github-pages due to environment protection rules.` **Fix:** `docs.yml` split into a read-only
+  `book` check job (all triggers) and a `deploy` job (`environment: github-pages`, `pages: write`,
+  `id-token: write`, non-PR only, `needs: book`).
 - **Task 4 — `release.yml` + throwaway tag.** Committed (`da2b378`). Tag `v0.0.0-ci-test` pushed; run
   `50490316834` green (~6 min). Release carried all three packages + `SHA256SUMS.txt`; all three
   checksums verified `OK`; the Linux package extracted to a working binary and
@@ -292,12 +298,11 @@ Cheap minor/hardening fixes taken on the same commit:
   push (`github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')`), so a dispatch on a
   tag ref cannot publish; archive filenames sanitize `/` in the ref.
 - `README.md` names the `rust-toolchain.toml` pin and links the new `LICENSE`.
+- `docs.yml` split into `book` (check) and `deploy` jobs after CI run `50514255579` showed PR runs
+  were rejected by the `github-pages` environment protection rule.
 - Plan drift fixed: Design's "four files" and toolchain references updated; open questions recorded
   as answered; phase overview updated on completion.
 Deferred/declined minors (with reason):
-- `docs.yml` keeps a single job carrying `pages: write`/`id-token: write` and `environment:
-  github-pages` on PR runs — the plan's Design defines one job and fork PR tokens are read-only.
-  Revisit as a check/deploy split if that changes.
 - `macos-latest` stays paired with the `macos-aarch64` label per the plan's matrix; pin the image
   or pass the target if the label ever moves.
 - The guide's install page still describes source builds only — the plan's non-goal keeps guide

@@ -16,8 +16,6 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 # Two deploys at once fight over the same Pages environment, so a
 # deploy in flight is never cancelled; a queued one supersedes.
@@ -26,13 +24,13 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # The book's gate: it builds, every page is reachable from SUMMARY.md,
+  # every image and cross-reference resolves, and the pinned facts are
+  # still said. On a pull request this is the whole workflow.
   book:
-    name: check and deploy the book
+    name: check the book
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -53,24 +51,34 @@ jobs:
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
           echo "MDBOOK=$HOME/.local/bin/mdbook" >> "$GITHUB_ENV"
 
-      # The book's own gate: it builds, every page is reachable from
-      # SUMMARY.md, every image and cross-reference resolves, and the
-      # pinned facts are still said. On a pull request this is the
-      # whole job — a broken book is caught before merge, not after.
       - name: Check the guide
         run: ./docs/guide/check.sh
 
       # check.sh's first step is `mdbook build`, which wrote
-      # docs/guide/book/ — upload that, no second build. Deploy only
-      # on main or a dispatch: a pull request checks the book, it
-      # does not publish it.
+      # docs/guide/book/ — upload that, no second build. A pull request
+      # checks the book, it does not publish it.
       - name: Upload the book
         if: github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v3
         with:
           path: docs/guide/book
 
+  # Publishing is a separate job so the `github-pages` environment and
+  # its write permissions never attach to pull-request runs. Deploy only
+  # on main or a dispatch.
+  deploy:
+    name: deploy the book
+    if: github.event_name != 'pull_request'
+    needs: book
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    permissions:
+      pages: write
+      id-token: write
+    steps:
       - name: Deploy to GitHub Pages
         id: deployment
-        if: github.event_name != 'pull_request'
         uses: actions/deploy-pages@v4
