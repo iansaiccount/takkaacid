@@ -4132,59 +4132,57 @@ fn ratio_near(dry: &[f32], wet: &[f32], target_phase: f64) -> f32 {
 }
 
 #[test]
-fn a_pump_ducks_the_downbeat_and_peaks_at_the_half_beat() {
-    let settings = [1.0, 0.5, 0.5];
+fn a_pump_ducks_the_downbeat_and_recovers_across_the_beat() {
+    let settings = [1.0, 0.0, 0.5];
     let dry = render_pump(settings, false, Routing::Insert, 0, 100);
     let wet = render_pump(settings, true, Routing::Insert, 0, 100);
-    let downbeat = ratio_near(&dry, &wet, 0.0);
+    let trough = ratio_near(&dry, &wet, 0.02);
     let half = ratio_near(&dry, &wet, 0.5);
+    let late = ratio_near(&dry, &wet, 0.98);
     assert!(
-        downbeat < 0.1,
-        "the downbeat is the trough at the default offset: {downbeat}"
+        trough < 0.1,
+        "the downbeat is the trough at the default offset: {trough}"
     );
     assert!(
-        half > 0.95,
-        "the half-beat is the peak at the default offset: {half}"
+        half > 0.7 && half < 0.85,
+        "the half-beat is partway back up: {half}"
     );
-    assert!(
-        half > downbeat * 10.0,
-        "the pump has to curve across the beat: {half} against {downbeat}"
-    );
+    assert!(late > 0.95, "the next beat is the peak: {late}");
 }
 
 #[test]
-fn pump_offset_moves_the_peak_around_the_beat() {
+fn pump_offset_moves_the_duck_around_the_beat() {
     let dry = render_pump([1.0, 0.0, 0.5], false, Routing::Insert, 0, 100);
     let at_zero = render_pump([1.0, 0.0, 0.5], true, Routing::Insert, 0, 100);
     assert!(
-        ratio_near(&dry, &at_zero, 0.0) > 0.95,
-        "offset 0 puts the peak on the downbeat"
+        ratio_near(&dry, &at_zero, 0.02) < 0.1,
+        "offset 0 ducks just after the downbeat"
     );
     assert!(
-        ratio_near(&dry, &at_zero, 0.5) < 0.1,
-        "and the trough on the half-beat"
+        ratio_near(&dry, &at_zero, 0.98) > 0.95,
+        "and is recovered before the next beat"
     );
 
     let dry = render_pump([1.0, 1.0, 0.5], false, Routing::Insert, 0, 100);
     let at_one = render_pump([1.0, 1.0, 0.5], true, Routing::Insert, 0, 100);
     assert!(
-        ratio_near(&dry, &at_one, 1.0) > 0.95,
-        "offset 1 puts the peak at the beat end"
+        ratio_near(&dry, &at_one, 0.02) < 0.1,
+        "offset 1 wraps to the downbeat"
     );
     assert!(
-        ratio_near(&dry, &at_one, 0.5) < 0.1,
-        "and the trough on the half-beat"
+        ratio_near(&dry, &at_one, 0.98) > 0.95,
+        "and recovers before the next beat"
     );
 
     let dry = render_pump([1.0, 0.25, 0.5], false, Routing::Insert, 0, 100);
     let at_quarter = render_pump([1.0, 0.25, 0.5], true, Routing::Insert, 0, 100);
     assert!(
-        ratio_near(&dry, &at_quarter, 0.25) > 0.95,
-        "a quarter offset puts the peak on the quarter beat"
+        ratio_near(&dry, &at_quarter, 0.27) < 0.1,
+        "a quarter offset ducks just after the quarter beat"
     );
     assert!(
-        ratio_near(&dry, &at_quarter, 0.75) < 0.1,
-        "and the trough opposite it"
+        ratio_near(&dry, &at_quarter, 0.24) > 0.95,
+        "and is recovered just before it"
     );
 }
 
@@ -4195,7 +4193,7 @@ fn pump_makeup_scales_the_output() {
         (0.5, 1.0),
         (1.0, 10.0f32.powf(12.0 / 20.0)),
     ] {
-        let settings = [0.0, 0.5, makeup];
+        let settings = [0.0, 0.0, makeup];
         let dry = render_pump(settings, false, Routing::Insert, 0, 100);
         let wet = render_pump(settings, true, Routing::Insert, 0, 100);
         let ratio = ratio_near(&dry, &wet, 0.25);
@@ -4208,7 +4206,7 @@ fn pump_makeup_scales_the_output() {
 
 #[test]
 fn pump_bypasses_when_off_and_works_sent_and_inserted() {
-    let settings = [1.0, 0.5, 0.5];
+    let settings = [1.0, 0.0, 0.5];
     // Slot on=false is a bypass in the mixer: the strip passes untouched, exactly as with any other kind switched off.
     let render = |kind: EffectKind, on: bool, routing: Routing| -> Vec<f32> {
         let rack = rack_of(1);
@@ -4252,18 +4250,18 @@ fn pump_bypasses_when_off_and_works_sent_and_inserted() {
     // A track pump is a channel duck whatever routing byte the slot carries, so the SEND path ducks the strip itself too.
     let sent_dry = render_pump(settings, false, Routing::Send, 0, 100);
     let sent_wet = render_pump(settings, true, Routing::Send, 0, 100);
-    let downbeat = ratio_near(&sent_dry, &sent_wet, 0.0);
-    let half = ratio_near(&sent_dry, &sent_wet, 0.5);
+    let trough = ratio_near(&sent_dry, &sent_wet, 0.02);
+    let late = ratio_near(&sent_dry, &sent_wet, 0.98);
     assert!(
-        downbeat < 0.1,
-        "a pump in a SEND slot ducks the strip at the downbeat: {downbeat}"
+        trough < 0.1,
+        "a pump in a SEND slot ducks the strip at the downbeat: {trough}"
     );
-    assert!(half > 0.95, "and peaks at the half-beat: {half}");
+    assert!(late > 0.95, "and recovers before the next beat: {late}");
 }
 
 #[test]
 fn pump_ignores_sidechain_bytes() {
-    let settings = [1.0, 0.5, 0.5];
+    let settings = [1.0, 0.0, 0.5];
     let build = |sidechain: usize| -> Vec<f32> {
         let rack = rack_of(2);
         let state = Arc::clone(&rack.devices()[0].state);
@@ -4300,7 +4298,7 @@ fn pump_ignores_sidechain_bytes() {
 
 #[test]
 fn pump_restarts_at_the_downbeat_on_a_transport_start() {
-    let settings = [1.0, 0.5, 0.5];
+    let settings = [1.0, 0.0, 0.5];
     let build = |on: bool| {
         let rack = rack_of(1);
         let state = Arc::clone(&rack.device().state);
@@ -4348,12 +4346,20 @@ fn pump_restarts_at_the_downbeat_on_a_transport_start() {
         dry_out.extend_from_slice(&dry);
         wet_out.extend_from_slice(&wet);
     }
-    // The first sounding sample of the restarted transport is near phase zero, where the default offset is the trough.
+    // The restarted transport begins on the downbeat, where the default duck is just after its short attack.
+    let step = 120.0 / 60.0 / RATE as f64;
+    let target = 0.02_f64;
+    let distance = |i: usize| {
+        let phase = (i as f64 * step) % 1.0;
+        (phase - target).abs().min(1.0 - (phase - target).abs())
+    };
     let ratio = dry_out
         .iter()
         .zip(&wet_out)
-        .find(|(d, _)| d.abs() > 1e-4)
-        .map(|(d, w)| w / d)
+        .enumerate()
+        .filter(|(_, (d, _))| d.abs() > 1e-4)
+        .min_by(|(ia, _), (ib, _)| distance(*ia).total_cmp(&distance(*ib)))
+        .map(|(_, (d, w))| w / d)
         .expect("the restarted line sounds");
     assert!(
         ratio < 0.2,
@@ -4373,7 +4379,7 @@ fn render_rack_pump(on: bool) -> Vec<f32> {
     let global = rack.global_arc();
     global.slots[0].set_kind(EffectKind::Pump);
     global.slots[0].set_on(on);
-    for (index, value) in [1.0f32, 0.5, 0.5].into_iter().enumerate() {
+    for (index, value) in [1.0f32, 0.0, 0.5].into_iter().enumerate() {
         global.slots[0].set_knob(index, value);
     }
     rack.set_transport(Transport::Playing);
@@ -4391,33 +4397,29 @@ fn render_rack_pump(on: bool) -> Vec<f32> {
 
 #[test]
 fn a_pump_in_a_send_slot_ducks_the_strip_itself() {
-    // The shape of a real session's slot: `PUMP` in a track slot still carrying the default `SEND` routing and `TRK` at 1,
-    // with `INTENSITY`/`OFFSET` off centre and `MAKEUP` at its -12 dB end. A parallel return beside the dry cannot duck the
-    // strip, so a track pump must play inserted whatever the routing byte says.
-    let settings = [0.49301314, 0.5406364, 0.0];
+    // A track slot still carrying the default `SEND` routing and `TRK` at 1: a parallel return beside the dry cannot duck
+    // the strip, so a track pump must play inserted whatever the routing byte says.
+    let settings = [1.0, 0.0, 0.5];
     let dry = render_pump(settings, false, Routing::Send, 0, 100);
     let wet = render_pump(settings, true, Routing::Send, 0, 100);
-    let downbeat = ratio_near(&dry, &wet, 0.0);
-    let half = ratio_near(&dry, &wet, 0.5);
+    let trough = ratio_near(&dry, &wet, 0.02);
+    let late = ratio_near(&dry, &wet, 0.98);
     assert!(
-        downbeat < 0.25,
-        "a pump in a SEND slot must duck the strip itself: {downbeat}"
+        trough < 0.1,
+        "a pump in a SEND slot must duck the strip itself: {trough}"
     );
-    assert!(
-        downbeat < half * 0.7,
-        "and its trough must sit well below its peak: {downbeat} against {half}"
-    );
+    assert!(late > 0.95, "and recover before the next beat: {late}");
 }
 
 #[test]
 fn a_rack_pump_follows_the_same_beat_clock() {
     let dry = render_rack_pump(false);
     let wet = render_rack_pump(true);
-    let downbeat = ratio_near(&dry, &wet, 0.0);
-    let half = ratio_near(&dry, &wet, 0.5);
+    let trough = ratio_near(&dry, &wet, 0.02);
+    let late = ratio_near(&dry, &wet, 0.98);
     assert!(
-        (1.0..1.2).contains(&downbeat),
-        "the rack pump ducks its return at the downbeat: {downbeat}"
+        (1.0..1.15).contains(&trough),
+        "the rack pump ducks its return at the downbeat: {trough}"
     );
-    assert!(half > 1.8, "and peaks at the half-beat: {half}");
+    assert!(late > 1.9, "and recovers before the next beat: {late}");
 }

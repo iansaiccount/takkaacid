@@ -1,10 +1,12 @@
 //! The console's `PUMP`: a beat-synced gain curve, mono in and stereo out, 100 % wet, and nothing allocated after `new`.
 //!
 //! Unlike the manual `COMPRESSOR`, `PUMP` has no detector and no sidechain: the mixer hands it a [`Beat`] clock and the gain
-//! follows a cosine curve once per quarter-note beat. `OFFSET` is the phase of the loudest point, `INTENSITY` is the depth of
-//! the trough, and `MAKEUP` is a post-pump gain from -12 dB to +12 dB.
-
-use std::f32::consts::TAU;
+//! follows a kick-keyed duck once per quarter-note beat. `OFFSET` is where in the beat the duck starts (`0` is the downbeat,
+//! the default; `0.5` the half beat; `1` the end of the beat), `INTENSITY` is the depth of the trough, and `MAKEUP` is a
+//! post-pump gain from -12 dB to +12 dB.
+//!
+//! The shape is the classic house pump rather than a symmetrical LFO: just after the duck point the gain falls over a short
+//! attack, then releases smoothly across the rest of the beat back to unity by the next beat.
 
 use crate::reverb::SILENCE;
 
@@ -13,6 +15,8 @@ pub const MAX_DEPTH: f32 = 0.95;
 /// The makeup gain at either end of `MAKEUP`, in dB: -12 dB at the left and +12 dB at the right, unity at the centre.
 pub const MAKEUP_DB: f32 = 12.0;
 
+/// How much of the beat the attack takes just after the duck point: about 7.5 ms at 120 BPM.
+const ATTACK_BEAT: f64 = 0.015;
 /// How many consecutive near-silent samples make a dead return — the reverb's and the delay's.
 const SILENT_RUN: usize = 512;
 
@@ -40,7 +44,7 @@ impl Pump {
         Self {
             on: false,
             depth: 0.0,
-            offset: 0.5,
+            offset: 0.0,
             makeup: 1.0,
             quiet: SILENT_RUN,
         }
@@ -70,9 +74,8 @@ impl Pump {
         let offset = self.offset as f64;
         let makeup = self.makeup;
         for i in 0..n {
-            let phase = beat.phase + beat.step * i as f64;
-            let shape = 0.5 - 0.5 * (TAU as f64 * (phase - offset)).cos();
-            let gain = makeup * (1.0 - depth * shape as f32);
+            let phase = (beat.phase + beat.step * i as f64 - offset).rem_euclid(1.0);
+            let gain = makeup * (1.0 - depth * shape(phase) as f32);
             let out = input[i] * gain;
             out_l[i] = out;
             out_r[i] = out;
@@ -102,6 +105,19 @@ impl Default for Pump {
     }
 }
 
+/// One beat's duck shape: `0` at the beat (unity), rising over a short attack to `1` at the trough, then releasing to `0`
+/// across the rest of the beat. Continuous across the wrap, so the next beat starts at unity without a click.
+fn shape(phase: f64) -> f64 {
+    if phase < ATTACK_BEAT {
+        let t = phase / ATTACK_BEAT;
+        t * t * (3.0 - 2.0 * t)
+    } else {
+        let t = (phase - ATTACK_BEAT) / (1.0 - ATTACK_BEAT);
+        let remain = 1.0 - t;
+        remain * remain
+    }
+}
+
 /// A level in dBFS as a linear amplitude.
 fn db_to_linear(db: f32) -> f32 {
     10f32.powf(db / 20.0)
@@ -120,10 +136,16 @@ mod tests {
         (left, right)
     }
 
+    fn gain_at(offset: f32, phase: f64) -> f32 {
+        let mut pump = Pump::new();
+        pump.set(true, 1.0, offset, 0.5);
+        run(&mut pump, &[1.0], Beat { phase, step: 0.0 }).0[0]
+    }
+
     #[test]
     fn zero_intensity_is_a_wire_at_unity_makeup() {
         let mut pump = Pump::new();
-        pump.set(true, 0.0, 0.5, 0.5);
+        pump.set(true, 0.0, 0.25, 0.5);
         let input = vec![0.25; 64];
         let (left, right) = run(
             &mut pump,
@@ -149,7 +171,7 @@ mod tests {
             (1.0, db_to_linear(MAKEUP_DB)),
         ] {
             let mut pump = Pump::new();
-            pump.set(true, 0.0, 0.5, position);
+            pump.set(true, 0.0, 0.0, position);
             let (left, _) = run(&mut pump, &input, beat);
             assert!(
                 (left[0] - expected).abs() < 1e-5,
@@ -161,98 +183,66 @@ mod tests {
     }
 
     #[test]
-    fn default_offset_peaks_at_the_half_beat_and_troughs_on_the_downbeat() {
-        let mut pump = Pump::new();
-        pump.set(true, 1.0, 0.5, 0.5);
-        let input = [1.0];
-        let downbeat = run(
-            &mut pump,
-            &input,
-            Beat {
-                phase: 0.0,
-                step: 0.0,
-            },
-        )
-        .0;
-        let half = run(
-            &mut pump,
-            &input,
-            Beat {
-                phase: 0.5,
-                step: 0.0,
-            },
-        )
-        .0;
-        let quarter = run(
-            &mut pump,
-            &input,
-            Beat {
-                phase: 0.25,
-                step: 0.0,
-            },
-        )
-        .0;
-        assert!((downbeat[0] - (1.0 - MAX_DEPTH)).abs() < 1e-5);
-        assert!((half[0] - 1.0).abs() < 1e-5);
-        assert!((quarter[0] - (1.0 - MAX_DEPTH * 0.5)).abs() < 1e-5);
-        assert!(downbeat[0] < quarter[0]);
-        assert!(quarter[0] < half[0]);
+    fn default_offset_ducks_just_after_the_downbeat_and_recovers_across_the_beat() {
+        assert!(
+            (gain_at(0.0, 0.0) - 1.0).abs() < 1e-5,
+            "the beat starts at unity"
+        );
+        let trough = gain_at(0.0, ATTACK_BEAT);
+        assert!(
+            (trough - (1.0 - MAX_DEPTH)).abs() < 1e-5,
+            "the duck bottoms out after its short attack: {trough}"
+        );
+        let quarter = gain_at(0.0, 0.25);
+        let half = gain_at(0.0, 0.5);
+        let late = gain_at(0.0, 0.95);
+        assert!(
+            trough < quarter && quarter < half && half < late,
+            "the release climbs across the beat: {trough} {quarter} {half} {late}"
+        );
+        assert!(
+            quarter < 0.6,
+            "the first quarter is still ducked: {quarter}"
+        );
+        assert!(
+            half > 0.7 && half < 0.85,
+            "the half-beat is partway back: {half}"
+        );
+        assert!(late > 0.95, "the next beat is nearly unity: {late}");
+        assert!((gain_at(0.0, 0.999) - 1.0).abs() < 0.01);
     }
 
     #[test]
-    fn offset_moves_the_peak() {
-        let input = [1.0];
-        let mut at_zero = Pump::new();
-        at_zero.set(true, 1.0, 0.0, 0.5);
-        let downbeat = run(
-            &mut at_zero,
-            &input,
-            Beat {
-                phase: 0.0,
-                step: 0.0,
-            },
-        )
-        .0;
-        let half = run(
-            &mut at_zero,
-            &input,
-            Beat {
-                phase: 0.5,
-                step: 0.0,
-            },
-        )
-        .0;
-        assert!((downbeat[0] - 1.0).abs() < 1e-5);
-        assert!((half[0] - (1.0 - MAX_DEPTH)).abs() < 1e-5);
+    fn offset_moves_the_duck_around_the_beat() {
+        let trough = 1.0 - MAX_DEPTH;
+        assert!((gain_at(0.0, ATTACK_BEAT) - trough).abs() < 1e-5);
+        assert!(gain_at(0.0, 0.98) > 0.95);
 
-        let mut at_one = Pump::new();
-        at_one.set(true, 1.0, 1.0, 0.5);
-        let beat_end = run(
-            &mut at_one,
-            &input,
-            Beat {
-                phase: 1.0,
-                step: 0.0,
-            },
-        )
-        .0;
-        let half = run(
-            &mut at_one,
-            &input,
-            Beat {
-                phase: 0.5,
-                step: 0.0,
-            },
-        )
-        .0;
-        assert!((beat_end[0] - 1.0).abs() < 1e-5);
-        assert!((half[0] - (1.0 - MAX_DEPTH)).abs() < 1e-5);
+        assert!(
+            (gain_at(0.5, 0.5 + ATTACK_BEAT) - trough).abs() < 1e-5,
+            "offset 0.5 ducks just after the half-beat"
+        );
+        assert!(gain_at(0.5, 0.49) > 0.95, "and is recovered just before it");
+
+        assert!(
+            (gain_at(1.0, ATTACK_BEAT) - trough).abs() < 1e-5,
+            "offset 1 wraps to the downbeat"
+        );
+
+        assert!(
+            (gain_at(0.25, 0.25 + ATTACK_BEAT) - trough).abs() < 1e-5,
+            "offset 0.25 ducks just after the quarter beat"
+        );
+        assert!(
+            gain_at(0.25, 0.24) > 0.95,
+            "and is recovered just before it"
+        );
     }
 
     #[test]
     fn a_block_advances_phase_per_sample() {
         let mut pump = Pump::new();
-        pump.set(true, 1.0, 0.5, 0.5);
+        pump.set(true, 1.0, 0.0, 0.5);
         let input = vec![1.0; 16];
         let beat = Beat {
             phase: 0.4,
@@ -260,27 +250,18 @@ mod tests {
         };
         let (left, right) = run(&mut pump, &input, beat);
         for i in 0..input.len() {
-            let phase = beat.phase + beat.step * i as f64;
-            let shape = 0.5 - 0.5 * (TAU as f64 * (phase - 0.5)).cos();
-            let expected = 1.0 - MAX_DEPTH * shape as f32;
+            let phase = (beat.phase + beat.step * i as f64).rem_euclid(1.0);
+            let expected = 1.0 - MAX_DEPTH * shape(phase) as f32;
             assert!((left[i] - expected).abs() < 1e-5, "sample {i}");
             assert!((right[i] - expected).abs() < 1e-5, "sample {i}");
         }
-        // The peak lands on the sample whose phase is the half-beat.
-        let peak = left
-            .iter()
-            .enumerate()
-            .max_by(|a, b| a.1.total_cmp(b.1))
-            .map(|(index, _)| index)
-            .unwrap();
-        assert_eq!(peak, 2, "phase 0.5 is sample 2");
     }
 
     #[test]
     fn off_is_silent_and_clear_resets_quiet() {
         let mut pump = Pump::new();
         assert!(pump.is_silent());
-        pump.set(false, 1.0, 0.5, 0.5);
+        pump.set(false, 1.0, 0.0, 0.5);
         let (left, right) = run(
             &mut pump,
             &[0.5; 8],
@@ -293,7 +274,7 @@ mod tests {
         assert!(right.iter().all(|sample| *sample == 0.0));
         assert!(pump.is_silent());
 
-        pump.set(true, 1.0, 0.5, 0.5);
+        pump.set(true, 1.0, 0.0, 0.5);
         let _ = run(
             &mut pump,
             &[0.5; 8],

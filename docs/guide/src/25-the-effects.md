@@ -23,7 +23,9 @@ the card; `CLOSE`, `Escape` and a click outside the card put it away without cha
 
 **The knobs stay where you are.** A kind change writes the kind and nothing else: the three positions and the two keys are exactly
 where the previous kind left them. Switch a slot from `CHORUS` to `PHASER` and back and you get the positions you left, both times
-— which, for a kind whose captions are different, means the *positions*, not the old meaning.
+— which, for a kind whose captions are different, means the *positions*, not the old meaning. The one exception is `PUMP`: picking
+it brings its three knobs to its own launch positions — on the downbeat with unity makeup — so a fresh pick is the classic duck at
+once; after that its knobs behave like every other kind's.
 
 **A kind change cuts the tail.** What a slot was holding is emptied when its kind changes, so a delay that was ringing stops on the
 block the picker closes. That is the one deliberate cut this console makes, and it is what stops a ghost: switching back finds the
@@ -250,9 +252,13 @@ send return.
 | Knob | What it does |
 |---|---|
 | `INTENSITY` | how deep the duck is: a wire at the left, five percent gain at the trough — about -26 dB — at the right |
-| `OFFSET` | where in the beat the sound is loudest: `0` is the downbeat (-max), `0.5` the half beat (centre, the default), `1` the end of the beat (+max); the trough sits opposite it |
+| `OFFSET` | where the duck lands: `0` is the downbeat (the default), `0.5` the half beat, `1` the end of the beat |
 | `MAKEUP` | gain after the pump: -12 dB at the left, unity at the centre, +12 dB at the right |
 | `ON` | whether the pump runs at all |
+
+The duck is a kick-keyed sidechain shape, not a symmetrical wobble: just after the duck point the gain drops over a short attack
+(about 7.5 ms at 120 BPM), then releases across the rest of the beat back to unity by the next beat. At the launch positions
+(`INTENSITY` 65%, `OFFSET` 0, `MAKEUP` unity) that is the classic house and techno pump.
 
 Unlike the compressor's deliberate lack of a makeup knob, `PUMP` carries `MAKEUP` because its three knobs are the whole control:
 there is no `SC` key and no manual threshold. One beat is a quarter note at the rack's tempo; every pump instance on the console,

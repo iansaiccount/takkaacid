@@ -206,8 +206,8 @@ impl EffectKind {
             EffectKind::Crush => [0.45, 0.15, 0.75],
             // Threshold a little over half (about −26 dBFS), about 4.5:1, a medium release: the first pick compresses, and is heard to.
             EffectKind::Compressor => [0.55, 0.5, 0.45],
-            // A strong pump centred on the half-beat at unity makeup: a fresh pick is heard pumping at once.
-            EffectKind::Pump => [0.65, 0.5, 0.5],
+            // A strong pump on the downbeat at unity makeup: a fresh pick is the classic house duck at once.
+            EffectKind::Pump => [0.65, 0.0, 0.5],
             EffectKind::MidiDelay => [position_of(Division::Eighth, &Division::ALL), 0.5, 0.5],
             EffectKind::Chord => [
                 detent_position(ChordType::Major.index(), ChordType::ALL.len()),
@@ -243,7 +243,7 @@ impl EffectKind {
                 "A compressor: THRESH for where it starts, RATIO for how hard, RELEASE for how fast it lets go; SLOW/FAST is its attack and SC keys it to another track."
             }
             EffectKind::Pump => {
-                "A beat-synced pump: INTENSITY for how deep it ducks, OFFSET for where in the beat it is loudest, MAKEUP for the level back up."
+                "A beat-synced pump: INTENSITY for how deep it ducks, OFFSET for where in the beat the duck lands, MAKEUP for the level back up."
             }
             EffectKind::MidiDelay => {
                 "A MIDI echo: TIME for the gap between repeats, FDBK for how many, GATE for how long each repeat holds; it delays notes before the voices."
@@ -321,6 +321,24 @@ impl EffectKind {
                 slot.switch(0),
                 slot.switch(1),
             )),
+        }
+    }
+
+    /// Whether picking this kind into a slot resets its three positions to [`Self::launch`]. `PUMP` does: its timing and
+    /// makeup are its whole default sound, and inheriting another kind's positions would leave it off the beat.
+    pub fn resets_knobs(self) -> bool {
+        match self {
+            EffectKind::Pump => true,
+            EffectKind::Reverb
+            | EffectKind::Delay
+            | EffectKind::Chorus
+            | EffectKind::Drive
+            | EffectKind::Phaser
+            | EffectKind::Crush
+            | EffectKind::Compressor
+            | EffectKind::MidiDelay
+            | EffectKind::Chord
+            | EffectKind::Arpeggiator => false,
         }
     }
 
@@ -481,8 +499,10 @@ mod tests {
         assert_eq!(EffectKind::Pump.label(), "PUMP");
         assert_eq!(EffectKind::Pump.knobs(), ["INTENSITY", "OFFSET", "MAKEUP"]);
         assert_eq!(EffectKind::Pump.switches(), [None, None]);
-        assert_eq!(EffectKind::Pump.launch(), [0.65, 0.5, 0.5]);
+        assert_eq!(EffectKind::Pump.launch(), [0.65, 0.0, 0.5]);
         assert!(!EffectKind::Pump.is_midi());
+        assert!(EffectKind::Pump.resets_knobs());
+        assert!(!EffectKind::Reverb.resets_knobs());
         assert!(EffectKind::Pump.offered_for(true, DeviceKind::Drums));
         assert!(EffectKind::Pump.offered_for(false, DeviceKind::Drums));
         // MIDI effects appended after the eight audio kinds: indices 8, 9 and 10 stay a save-file contract too.

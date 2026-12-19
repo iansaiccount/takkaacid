@@ -105,7 +105,8 @@ picker.
 
 **The heading is the door.** It reads `TRACK <KIND>` or `GLOBAL <KIND>`, the strip's name is printed under the track row's so you
 can see whose slot you are shaping, and a click on it opens the picker for that row. A kind change keeps the three positions where
-the previous kind left them and cuts the tail it was holding.
+the previous kind left them and cuts the tail it was holding — `PUMP` is the one exception, bringing its own launch positions so a
+fresh pick lands on the beat.
 
 The `EQ` column is not a slot: it is always there and always the same three bands.
 

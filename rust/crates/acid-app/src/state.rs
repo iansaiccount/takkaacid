@@ -90,11 +90,18 @@ impl EffectSlot {
         EffectKind::from_index(self.kind.load(Ordering::Relaxed))
     }
 
-    /// Change what this slot is, and nothing else: the knobs and the switches stay where the previous kind left them, which
-    /// is what makes a pick a change of character rather than a reset. The mixer cuts the outgoing effect's tail — see
-    /// `Mixer::reconcile`.
+    /// Change what this slot is. The knobs and the switches stay where the previous kind left them, which is what makes a
+    /// pick a change of character rather than a reset — except `PUMP`, whose three positions return to its launch defaults
+    /// so picking it lands on the beat with unity makeup. The mixer cuts the outgoing effect's tail — see `Mixer::reconcile`.
     pub fn set_kind(&self, kind: EffectKind) {
+        let previous = self.kind();
         self.kind.store(kind.index() as u8, Ordering::Relaxed);
+        if kind.resets_knobs() && !previous.resets_knobs() {
+            let launch = kind.launch();
+            for (knob, value) in self.knobs.iter().zip(launch) {
+                knob.set(value);
+            }
+        }
     }
 
     /// Where this slot's sound goes: beside the channel, or in it. Read once a block by the mixer, like the kind.
@@ -1630,6 +1637,25 @@ mod tests {
             Routing::Insert
         );
         assert_eq!(EffectSlot::default().routing(), Routing::Send);
+    }
+
+    #[test]
+    fn picking_pump_brings_its_launch_positions_but_other_kinds_keep_theirs() {
+        let slot = EffectSlot::new(EffectKind::Reverb);
+        slot.set_knob(0, 0.2);
+        slot.set_knob(1, 0.3);
+        slot.set_knob(2, 0.4);
+        slot.set_kind(EffectKind::Delay);
+        assert_eq!([slot.knob(0), slot.knob(1), slot.knob(2)], [0.2, 0.3, 0.4]);
+
+        slot.set_kind(EffectKind::Pump);
+        assert_eq!(
+            [slot.knob(0), slot.knob(1), slot.knob(2)],
+            EffectKind::Pump.launch()
+        );
+        slot.set_knob(0, 0.9);
+        slot.set_kind(EffectKind::Pump);
+        assert_eq!(slot.knob(0), 0.9, "re-picking the same kind is not a reset");
     }
 
     #[test]

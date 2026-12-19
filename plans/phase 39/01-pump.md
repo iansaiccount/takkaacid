@@ -18,6 +18,10 @@ bump and a migration, not just a new enum variant.
 
 ## Design
 
+> **Superseded in part by the follow-up below:** the shipped curve is a kick-keyed sidechain shape (short attack, release
+> across the beat), `OFFSET` is where the duck lands with `0` = downbeat (the default), and picking `PUMP` resets its knobs
+> to launch `[0.65, 0.0, 0.5]`.
+
 ### One beat, one pump curve
 
 `PUMP` is its own audio engine in `acid-core` (`rust/crates/acid-core/src/pump.rs`), mono in / stereo out like
@@ -50,7 +54,7 @@ impl Pump {
     pub fn clear(&mut self);
 }
 ```
-Launch positions are `[0.65, 0.5, 0.5]`: a picked `PUMP` pumps audibly at once, centered, at unity makeup.
+Launch positions are `[0.65, 0.0, 0.5]` (see the follow-up): a picked `PUMP` pumps audibly at once, on the downbeat, at unity makeup.
 
 ### The mixer clock
 
@@ -83,7 +87,7 @@ sessions with no MIDI kinds are unaffected.
 ### Face, learn and templates
 
 `EffectKind::Pump` has label `PUMP`, knobs `["INTENSITY", "OFFSET", "MAKEUP"]`, no spare keys
-(`switches() = [None, None]`), launch `[0.65, 0.5, 0.5]`, a `says()` sentence, `is_midi() = false`,
+(`switches() = [None, None]`), launch `[0.65, 0.0, 0.5]`, a `says()` sentence, `is_midi() = false`,
 `offered_for` true on every track/global slot, `midi_setting` `None`, and continuous `snap_knob` like the other
 plain effects. `ui/mixer_panel.rs::draw_slot_row` sends it through `draw_plain_row` (three knobs and `ON`, no
 `FAST`/`SLOW` or `SC`). The three knobs use the existing `effect_knob_target(scope, index)` path, so they are
@@ -161,7 +165,7 @@ fit at 0.65× (`the_effect_picker_lands_inside_the_smallest_window`).
 7. **Gates and review.** Run the full Rust gates, commit, dispatch a fresh-context reviewer with the exported
    diff, act on findings, update Progress, open the PR and wait for CI.
 
-## Follow-up — PUMP is a channel duck
+## Follow-up — PUMP is a channel duck and a classic sidechain shape
 
 After round 39.01 shipped, a player's session had `PUMP` in a track slot with the default `SEND` routing and `TRK` at
 1, and reported no audible ducking. `SEND` is parallel: the dry passes untouched and the pump's gain only shapes a copy
@@ -171,6 +175,13 @@ carries; the stored routing is kept for the next kind. The picker offers no rout
 `(INSERT)`. The global rack slot stays a wet send return (the rack has no channel). Tests:
 `a_pump_in_a_send_slot_ducks_the_strip_itself` and the updated sent case of
 `pump_bypasses_when_off_and_works_sent_and_inserted`.
+
+A second listening pass found the sound off: the original curve was an offset-as-peak cosine, so `OFFSET = 0` peaked on the
+downbeat and ducked off the beat, and a picked `PUMP` inherited an unrelated kind's knobs (often `MAKEUP` at -12 dB). The
+follow-up makes `OFFSET` where the duck lands (`0` = downbeat, the default; `0.5` half-beat; `1` beat end), gives the curve a
+sidechain-compressor shape (short attack just after the duck point, release to unity across the rest of the beat), and makes
+picking `PUMP` reset its three knobs to launch `[0.65, 0.0, 0.5]` (downbeat, 65 %, unity makeup). Tests updated in `pump.rs`
+and `tests/mixer.rs`; state and live-row tests pin the launch reset and on-beat default.
 
 ## Non-goals
 
@@ -193,4 +204,4 @@ carries; the stored routing is kept for the next kind. The picker offers no rout
 - **Task 5 — face and learn.** `draw_slot_row` sends `Pump` through `draw_plain_row`; `tests/mixer_live.rs` pins the `INTENSITY`/`OFFSET`/`MAKEUP` row without `FAST`/`SLOW`/`SC`, all three knob writes, the `EffectKnob` learn pick, and the 11-kind picker order; the smallest-window picker test still fits.
 - **Task 6 — guide and picture.** `25-the-effects.md`, `20-reference.md`, `24-the-mixer.md`, root `README.md` updated for eleven kinds / PUMP order; `docs/guide/check.sh` pins `PUMP`, `INTENSITY`, `OFFSET`, `MAKEUP`, `the eleven kinds one by one`; `effect-picker.png` retaken at 1960×1340 on fresh `Xvfb :160` and `img/README.md` records the session and row.
 - **Task 7 — gates and review.** Gates green before review: `cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check`, `./docs/guide/check.sh`. A fresh-context reviewer read the plan and the exported diff against `main` and found: **P0** `RackDocument` v37→v38 migration was missing — fixed by calling `upgrade_effect_kinds` in `load_rack` and `RackDocument::into_saved`, with `a_v37_rack_document_shifts_its_midi_effect_kinds`; **P1** old kind bytes were validated against the new catalogue and the shift ran for pre-v27 versions — fixed with `old_effect_kind` (0..=6 unchanged, 7..=9 only from v27, anything else repaired to the slot default) and a `27..38` guard, plus a v37 out-of-range test; the P1 claim that v37 `GLOBAL`/`DRUMS` MIDI kinds should be repaired instead of shifted was declined because the plan's Design and Tests explicitly say every saved slot including `global.slots` shifts 7..9 to 8..10 preserving the MIDI kinds (valid v37 files cannot hold those kinds because the app already repaired them on save, so the cost is limited to hand-edited/foreign v37 files; if the convention is preferred, drop the old-version `allow_midi` and change the global assertion to slot defaults); **P2** a rack pump had no mixer or no-allocation test and several comments were stale — fixed with `a_rack_pump_follows_the_same_beat_clock`, a rack-pump window in `tests/no_alloc.rs`, updated comments, and a corrected Task 2 Progress note. Final gates re-run after the fixes.
-- **Follow-up — PUMP is a channel duck.** A live session had `PUMP` in a track slot with the default `SEND` routing, `TRK` at 1, INTENSITY/OFFSET off centre and MAKEUP at the -12 dB end, and heard no ducking: `SEND` is parallel, so the dry passed untouched and only a quiet copy beside it moved. A kick-sidechain-style pump must duck the strip itself, so `EffectSlot::play_routing` makes a track `Pump` always play inserted (stored routing kept for the next kind), the mixer and strip setup use it, the heading/send tips read it, and the picker hides the routing key for `PUMP`. Tests: new `a_pump_in_a_send_slot_ducks_the_strip_itself`, updated sent case of `pump_bypasses_when_off_and_works_sent_and_inserted`, UI heading/tip/picker assertions, and a `play_routing` state assertion. Guide updated (`PUMP` is a channel effect; `TRK` is wet/dry mix; global rack pump stays a wet return).
+- **Follow-up — PUMP is a channel duck with a classic sidechain shape.** A live session had `PUMP` in a track slot with the default `SEND` routing, `TRK` at 1, INTENSITY/OFFSET off centre and MAKEUP at the -12 dB end, and heard no ducking: `SEND` is parallel, so the dry passed untouched and only a quiet copy beside it moved. A kick-sidechain-style pump must duck the strip itself, so `EffectSlot::play_routing` makes a track `Pump` always play inserted (stored routing kept for the next kind), the mixer and strip setup use it, the heading/send tips read it, and the picker hides the routing key for `PUMP`. Tests: new `a_pump_in_a_send_slot_ducks_the_strip_itself`, updated sent case of `pump_bypasses_when_off_and_works_sent_and_inserted`, UI heading/tip/picker assertions, and a `play_routing` state assertion. Guide updated (`PUMP` is a channel effect; `TRK` is wet/dry mix; global rack pump stays a wet return). A second listening pass found the original offset-as-peak cosine ducked off the beat at `OFFSET = 0` and a picked `PUMP` inherited unrelated knobs (often MAKEUP -12 dB): the shipped curve is now a kick-keyed attack/release, `OFFSET` is the duck phase (`0` = downbeat, `1` = beat end), launch is `[0.65, 0.0, 0.5]`, and `EffectSlot::set_kind` resets `PUMP` knobs to launch on a fresh pick. Tests updated in `pump.rs`, `tests/mixer.rs`, `tests/mixer_live.rs`, `state.rs`; guide updated for the launch exception, duck timing and sidechain shape; all four gates green (`cargo test --workspace`, clippy `-D warnings`, `cargo fmt --check`, `./docs/guide/check.sh`).

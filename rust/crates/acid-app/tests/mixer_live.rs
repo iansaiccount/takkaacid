@@ -2089,6 +2089,15 @@ fn the_pump_row_draws_its_knobs_and_writes_them() {
     };
     shared.slots[0].set_kind(EffectKind::Pump);
     shared.slots[0].set_on(true);
+    assert_eq!(
+        [
+            shared.slots[0].knob(0),
+            shared.slots[0].knob(1),
+            shared.slots[0].knob(2)
+        ],
+        EffectKind::Pump.launch(),
+        "picking a pump starts on the downbeat at unity makeup"
+    );
     panel.global.slots[0].set_kind(EffectKind::Pump);
     panel.global.slots[0].set_on(true);
     let words = painted_text(&run_frame(

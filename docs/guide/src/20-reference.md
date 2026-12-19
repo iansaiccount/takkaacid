@@ -38,7 +38,7 @@ Three tables and the files: every gesture, the factory controller map, and the w
 | drag `GLB2` | how much of it goes into the rack's shared second slot |
 | click `PRE` / `POST` | where **every** send from this strip is taken: before the fader and after the mute, or after both |
 | click a slot's heading | open the picker for that row — `TRACK` for the selected strip, `GLOBAL` for the rack |
-| click a picker row | make that slot that kind, and close the card; the knob positions stay where they were |
+| click a picker row | make that slot that kind, and close the card; the knob positions stay where they were, except `PUMP` starts at its launch positions |
 | click the picker's `SEND` / `INSERT` key | move that slot between the channel and beside it; the card stays open, and nothing is cut |
 | click `MUTE` | silence the strip without stopping it |
 | click `SOLO` | hear this strip and silence the others; a soloed strip plays even when muted by hand, and clicking `SOLO` again restores every manual mute |
