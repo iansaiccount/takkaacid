@@ -97,6 +97,7 @@ catalogue! {
     Volume => Tip { title: "VOLUME", what: "The machine's own output level, before the strip fader and the master ceiling. Drag or wheel to set it.", shortcut: None },
     MixFader => Tip { title: "MIX FADER", what: "The machine's own VOLUME, seen from the console: drag up for louder, down for quieter.", shortcut: None },
     MixMute => Tip { title: "MIX MUTE", what: "Silences this strip. A muted strip stops feeding its slots; the tail already in the room keeps ringing.", shortcut: None },
+    MixSolo => Tip { title: "MIX SOLO", what: "Hears this strip and silences the others; a soloed strip plays even if muted by hand, and clearing solo restores every manual mute. Mute automation is suspended while solo is on.", shortcut: None },
     /// The mixer's own controls: one entry per section — the four sends, the tap they are taken at, the two slots and the heading
     /// that opens the picker, the delay's two keys, the two EQs and the master — because a row of three knobs and its `ON` key are
     /// one section with one explanation.
@@ -124,6 +125,7 @@ catalogue! {
     MixTrackEq => Tip { title: "TRACK EQ", what: "The selected strip's own tone: LOW is a shelf under the bass, MID a bell on the boxy middle, HIGH a shelf over the bite, each 15 dB either side of flat, and ON to switch it off.", shortcut: None },
     MixGlobalEq => Tip { title: "GLOBAL EQ", what: "The rack's tone, after every return and before the master fader, so it shapes the rooms and the echoes too: LOW, MID and HIGH as the track's, and ON to switch it off.", shortcut: None },
     MixMaster => Tip { title: "MIX MASTER", what: "The whole rack's output level, after every strip and every return and before the ceiling: drag up for louder, down for quieter.", shortcut: None },
+    MixClip => Tip { title: "MIX CLIP", what: "The output went over full scale before the limiter. The lamp holds briefly after a clipped block.", shortcut: None },
     Stop => Tip { title: "STOP", what: "Stops the transport and returns to the first step.", shortcut: None },
     TempoDown => Tip { title: "TEMPO -", what: "One BPM slower.", shortcut: Some("shift+down arrow: one BPM slower") },
     TempoUp => Tip { title: "TEMPO +", what: "One BPM faster.", shortcut: Some("shift+up arrow: one BPM faster") },

@@ -313,6 +313,121 @@ fn the_master_fader_drag_writes_the_global_master() {
 }
 
 #[test]
+fn the_master_clip_lamp_holds_after_a_clip_and_clears() {
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let global = Arc::new(GlobalMix::default());
+    let mut panel = PanelState {
+        mixer: true,
+        states: vec![Arc::clone(&shared)],
+        global: Arc::clone(&global),
+        ..PanelState::default()
+    };
+    let lamp = ui::mixer_panel::clip_lamp_rect(layout::master_cell(strips_area()), 1.0);
+    assert!(
+        layout::master_cell(strips_area()).contains_rect(lamp),
+        "the lamp sits inside the master column"
+    );
+    global.clip.store(true, Ordering::Relaxed);
+    drop(run_frame(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        Vec::new(),
+    ));
+    assert!(
+        !global.clip.load(Ordering::Relaxed),
+        "one frame consumes the clip flag"
+    );
+    assert!(panel.clip_lit(), "the lamp holds once a clip was seen");
+    panel.clip_until = Some(std::time::Instant::now() - std::time::Duration::from_millis(1));
+    assert!(!panel.clip_lit(), "the lamp clears after its hold");
+    let tip = common::hover(&ctx, &mut panel, &shared, design_screen(), lamp.center());
+    assert!(
+        tip.iter().any(|line| line.contains("MIX CLIP")),
+        "the clip lamp explains itself: {tip:?}"
+    );
+}
+
+#[test]
+fn the_solo_key_asks_to_toggle_that_strip_and_explains_itself() {
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = PanelState {
+        mixer: true,
+        states: vec![Arc::clone(&shared)],
+        ..PanelState::default()
+    };
+    let strip = &ui::mixer_panel::strip_rects(strips_area(), 1)[0];
+    assert!(
+        strip.solo.right() <= strip.mute.left(),
+        "SOLO and MUTE sit side by side"
+    );
+    common::click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        strip.solo.center(),
+        Modifiers::default(),
+    );
+    assert_eq!(
+        panel.device_request,
+        Some(acid_app::device::Request::ToggleSolo(0)),
+        "SOLO asks the rack to toggle this strip"
+    );
+    panel.device_request = None;
+    panel.solo = Some(panel.performance.focus_device());
+    let words = painted_text(&run_frame(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        Vec::new(),
+    ));
+    assert!(
+        words.iter().any(|line| line == "SOLO ON"),
+        "the soloed strip's key reads SOLO ON: {words:?}"
+    );
+    panel.solo = None;
+    let words = painted_text(&run_frame(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        Vec::new(),
+    ));
+    assert!(
+        words.iter().any(|line| line == "SOLO OFF"),
+        "an unsoloed strip's key reads SOLO OFF: {words:?}"
+    );
+    panel.learn = ui::learn::Step::Choosing;
+    common::click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        strip.solo.center(),
+        Modifiers::default(),
+    );
+    assert_eq!(panel.device_request, None, "SOLO is not learnable");
+    assert_eq!(panel.learn, ui::learn::Step::Choosing);
+    panel.learn = ui::learn::Step::Idle;
+    let tip = common::hover(
+        &ctx,
+        &mut panel,
+        &shared,
+        design_screen(),
+        strip.solo.center(),
+    );
+    assert!(
+        tip.iter().any(|line| line.contains("MIX SOLO")),
+        "SOLO explains itself: {tip:?}"
+    );
+}
+
+#[test]
 fn the_send_knobs_write_their_atomics_and_pre_post_is_one_switch() {
     let ctx = Context::default();
     let shared = SharedState::new();
@@ -560,6 +675,7 @@ fn every_control_on_a_strip_explains_itself() {
         ("PRE", strip.pre.center(), "MIX PRE/POST"),
         ("POST", strip.post.center(), "MIX PRE/POST"),
         ("MUTE", strip.mute.center(), "MIX MUTE"),
+        ("SOLO", strip.solo.center(), "MIX SOLO"),
     ] {
         let tip = tip_at(&ctx, &mut panel, &shared, at);
         assert!(

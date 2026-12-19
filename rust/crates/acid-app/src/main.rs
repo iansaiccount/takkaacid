@@ -1527,7 +1527,7 @@ impl TakkaApp {
                 self.panel.sampler_refresh = true;
                 self.notice(words);
             }
-            // The file's own name, in the kit browser's voice: the reason alone ("is not a WAV, MP3 or FLAC file this build
+            // The file's own name, in the kit browser's voice: the reason alone ("is not a WAV, MP3, FLAC, OGG or M4A file this build
             // sentence with no subject, and a player who dropped two files needs to know which one was refused.
             Err(error) => {
                 let file = path
@@ -1778,6 +1778,7 @@ impl TakkaApp {
             })
             .collect();
         self.panel.strip.selected = self.rack.selected();
+        self.panel.solo = self.rack.solo();
         // And the face is the selected device's: the panel paints one machine at a time, in that machine's colours.
         self.panel.scheme = self.rack.device().scheme;
         // The mixer's strips: one state per device in rack order, and the rack's one mix. The same `Arc`s the audio thread
@@ -2346,6 +2347,7 @@ impl TakkaApp {
                 }
             }
             // The index the key was drawn for, not the one on the panel: `SetMute` carries its own.
+            device::Request::ToggleSolo(index) => self.rack.toggle_solo(index),
             device::Request::SetMute(index, muted) => {
                 if let Some(device) = self.rack.devices().get(index) {
                     device.state.set_mute(muted);

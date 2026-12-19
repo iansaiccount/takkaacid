@@ -21,7 +21,7 @@ pub struct Recalled {
 /// Replace the session's rack with a document's, and put the panel back on slot 0.
 ///
 /// The machines come back as the file wrote them, and everything a restart forgets a recall forgets too — mute, `REVERSE`
-/// and transpose — because every machine is built anew, exactly as a launch builds it. The rack's tempo cell is the
+/// and transpose and solo — because every machine is built anew, exactly as a launch builds it. The rack's tempo cell is the
 /// session's and does not move: a rack document carries no clock.
 ///
 /// `open_ports` is what the MIDI system has open, which is `main`'s to know; the answer names the ports the document wants

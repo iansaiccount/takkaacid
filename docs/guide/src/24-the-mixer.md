@@ -23,7 +23,7 @@ Each strip is the machine the strip band already has, seen from the bus end:
 - **`PAN`**;
 - four sends, **`TRK1`**, **`GLB1`**, **`TRK2`** and **`GLB2`**;
 - **`PRE`** and **`POST`**, the pair that says where **every send from this strip** is taken;
-- **`MUTE`**, at the foot of the strip.
+- **`SOLO`** and **`MUTE`**, side by side at the foot of the strip.
 
 Clicking anywhere else on a strip **selects that machine** for the panel — the same click the strip band's cell takes — so
 the lit cell above and the console can never disagree about which machine you are looking at.
@@ -92,6 +92,10 @@ insert's output is muted with everything else, and that is why its tail is still
 ([`25-the-effects`](25-the-effects.md)). If you want silence, `MUTE` is the control. If you want the room to keep being fed while
 the machine goes quiet, leave the strip unmuted and pull its **fader** down: with `PRE` lit the sends do not follow the fader.
 
+### Solo and mute
+
+`SOLO` and `MUTE` sit side by side at the foot of each strip. `SOLO` hears that strip and silences every other strip in the mixer, without changing their manual `M` keys; a soloed strip is heard even when it was muted by hand. Clicking `SOLO` again clears it, and every manual mute returns exactly as it was. Only one strip can be soloed. Solo is a monitoring state: it is not saved with the song or rack, it suspends mute automation while it is on, and it is not teachable to a controller.
+
 ## The slots
 
 The band's first two columns are **effect slots**, each with the same three knobs, an `ON` and at most two keys, whatever it
@@ -127,6 +131,8 @@ The output is protected by a **linked limiter**: it reads the louder of the two 
 down by the same amount, so a peak on one side can never shift the image. At unity and with every send shut, the ceiling
 behaves exactly as it did before the console existed.
 
+A small **clip lamp** at the top right of the master column lights for a moment when the mix went over full scale **before** the limiter — the limiter holds the output under the ceiling whether or not it clipped, so the lamp watches the sum before it.
+
 ## A mono output device
 
 The machines are mono and the console is stereo, from the pans and the reverbs' wide returns. On a device with two or more
@@ -146,7 +152,7 @@ sound it had — and one written before the picker opens on a room and an echo, 
 
 One thing the console does not do yet: a machine's **drum voices** are not separately sendable — the whole machine is one
 strip. Two things left this list: a track can choose which effects it runs now, two slots each and the rack has two of its
-own, and the strip and band controls are controller-learnable.
+own, and the strip and band controls other than `SOLO` are controller-learnable.
 
 ## Elsewhere
 
@@ -156,7 +162,7 @@ own, and the strip and band controls are controller-learnable.
 - **`Escape`** gives the console up when there is no card to close first, exactly as `MIX` does.
 - **The meters repaint sixty times a second while the console is up** and five times a second otherwise, which is the one
   place on the panel where motion is the point.
-- **Learning a strip or band control.** Every strip control — fader, `PAN`, the four sends, `PRE`/`POST` and `MUTE` —
+- **Learning a strip or band control.** Every strip control except `SOLO` — fader, `PAN`, the four sends, `PRE`/`POST` and `MUTE` —
   teaches that strip's explicit `Device(n)` target whichever strip is selected. A band knob, switch or `ON` teaches the
   explicit `TRACK FX`, `TRACK EQ`, `GLOBAL FX` or `GLOBAL EQ` row you clicked; clicking a band heading still sets the
   focused row for `FOCUSED` template and card bindings. EQ rows offer `ON` and its three knobs, with no switch targets

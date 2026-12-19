@@ -172,6 +172,70 @@ fn two_devices_sum_to_something_louder_than_one() {
 }
 
 #[test]
+fn solo_silences_neighbours_and_restores_manual_mutes() {
+    let mut rack = rack_of(2);
+    rack.set_transport(Transport::Playing);
+    let a = Arc::clone(&rack.devices()[0].state);
+    let b = Arc::clone(&rack.devices()[1].state);
+    let a_number = rack.devices()[0].number;
+    let b_number = rack.devices()[1].number;
+    a.set_mute(true);
+    assert!(a.is_silenced(), "a manually muted strip is silent");
+    assert!(!b.is_silenced());
+
+    rack.toggle_solo(0);
+    assert_eq!(rack.solo(), Some(a_number));
+    assert!(
+        !a.is_silenced(),
+        "the soloed strip plays even if it was muted by hand"
+    );
+    assert!(b.is_silenced(), "the neighbour is gated by solo");
+    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
+    let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
+    mixer.render(&mut l, &mut r);
+    assert!(a.peak.get() > 0.01, "the soloed strip is heard");
+    assert_eq!(b.peak.get(), 0.0, "the gated strip meters zero");
+
+    rack.toggle_solo(0);
+    assert_eq!(rack.solo(), None);
+    assert!(a.is_silenced(), "clearing solo restores the manual mute");
+    assert!(!b.is_silenced());
+
+    rack.toggle_solo(1);
+    assert_eq!(rack.solo(), Some(b_number));
+    assert!(a.is_silenced());
+    assert!(!b.is_silenced());
+    assert!(rack.move_device(1, 0));
+    assert_eq!(
+        rack.solo(),
+        Some(b_number),
+        "solo follows the device number"
+    );
+    assert!(!rack.devices()[0].state.is_silenced());
+    assert!(rack.devices()[1].state.is_silenced());
+    rack.remove(0).expect("a rack of two may give one up");
+    assert_eq!(rack.solo(), None, "removing the soloed device clears solo");
+    assert!(!rack.devices()[0].state.solo_active());
+}
+
+#[test]
+fn a_device_added_or_duplicated_during_solo_starts_gated() {
+    let mut rack = rack_of(1);
+    rack.toggle_solo(0);
+    let added = rack.add(DeviceKind::Acid).expect("room for another");
+    assert!(
+        rack.devices()[added].state.is_silenced(),
+        "a device added while another is soloed is gated"
+    );
+    let copy = rack.duplicate(0).expect("room for a copy");
+    assert!(
+        rack.devices()[copy].state.is_silenced(),
+        "a duplicate made while another is soloed is gated"
+    );
+    assert!(!rack.devices()[0].state.is_silenced());
+}
+
+#[test]
 fn unmuting_a_running_device_is_audible_and_it_kept_time_meanwhile() {
     // Two racks built the same way render the same samples, so the only difference between these mixes is the mute.
     // Comparing one mixer against itself across two windows proved nothing: the pattern moved on between them, so any
@@ -1591,6 +1655,44 @@ fn the_master_fader_scales_both_channels_and_is_not_a_second_strip_gain() {
         l2 / l1
     );
     assert!((r2 / r1 - 0.25).abs() < 0.02, "both channels, one gain");
+}
+
+#[test]
+fn the_master_clip_flag_watches_the_pre_limiter_sum() {
+    let loud = rack_with_drums(sustained(stub_kit(0.4, 1.0)), every_voice_bar());
+    for device in loud.devices() {
+        device.state.volume.set(1.0);
+    }
+    let global = loud.global_arc();
+    global.master.set(1.0);
+    assert!(!global.take_clip(), "no clip before a block");
+    let mut mixer = Mixer::new(RATE, MAX_BLOCK, loud.bus(), false);
+    let mut out = vec![0.0; 4_096];
+    monaural(&mut mixer, &mut out);
+    assert!(
+        global.take_clip(),
+        "a sum over full scale before the limiter marks the clip flag"
+    );
+    assert!(!global.take_clip(), "taking the flag clears it");
+    assert!(
+        peak_of(&out) <= acid_core::limiter::CEILING + 1e-6,
+        "the limiter still holds the ceiling: {}",
+        peak_of(&out)
+    );
+
+    let quiet = rack_with_drums(sustained(stub_kit(0.4, 1.0)), every_voice_bar());
+    for device in quiet.devices() {
+        device.state.volume.set(1.0);
+    }
+    let quiet_global = quiet.global_arc();
+    quiet_global.master.set(0.01);
+    let mut quiet_mixer = Mixer::new(RATE, MAX_BLOCK, quiet.bus(), false);
+    let mut quiet_out = vec![0.0; 4_096];
+    monaural(&mut quiet_mixer, &mut quiet_out);
+    assert!(
+        !quiet_global.take_clip(),
+        "a quiet master fader keeps the pre-limiter sum under full scale"
+    );
 }
 
 #[test]

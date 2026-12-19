@@ -438,6 +438,8 @@ pub struct GlobalMix {
     pub master: AtomicF32,
     /// The peak of the last block after the linked limiter: `max(|L|, |R|)`.
     pub master_peak: AtomicF32,
+    /// Set by the mixer when the pre-limiter sum went over full scale; consumed by the panel's clip lamp. Never saved.
+    pub clip: AtomicBool,
     /// The rack's two effect slots, in the band's order: every strip's send for a slot goes into that one instance — at the tap
     /// that strip's `PRE`/`POST` says — so a second send is a second *place* a strip can be put, not a second effect. Each slot
     /// is the same shape a strip's is: a kind, an `ON`, three positions and two switches.
@@ -459,6 +461,11 @@ impl GlobalMix {
         self.panic.load(Ordering::Acquire)
     }
 
+    /// Whether the mix clipped since the panel last looked; reading clears the flag.
+    pub fn take_clip(&self) -> bool {
+        self.clip.swap(false, Ordering::Relaxed)
+    }
+
     /// Ask every audio reader to panic on its next block.
     pub fn request_panic(&self) {
         self.panic.fetch_add(1, Ordering::Release);
@@ -470,6 +477,7 @@ impl Default for GlobalMix {
         Self {
             master: AtomicF32::new(1.0),
             master_peak: AtomicF32::new(0.0),
+            clip: AtomicBool::new(false),
             slots: std::array::from_fn(|slot| EffectSlot::new(EffectKind::DEFAULT_SLOTS[slot])),
             // Flat and off, like a strip's: the rack's EQ at the centre is a bypass, and a session that has never touched
             // it is filtered by nothing. The delay is off and its send is zero, so the default rack makes no echoes.
@@ -534,6 +542,8 @@ pub enum Request {
     Select(usize),
     /// Mute or unmute this device — the index the key was drawn for, never the selected one.
     SetMute(usize, bool),
+    /// Toggle solo for this device — the index the key was drawn for, never the selected one.
+    ToggleSolo(usize),
     /// Open this device's card. A request rather than panel state for the same reason the settings card's lists are: what
     /// a card shows is a reading of the machine, and `main` is the only thing allowed to take that reading.
     Open(usize),
@@ -657,6 +667,8 @@ impl Transport {
 pub struct Rack {
     devices: Vec<Device>,
     selected: usize,
+    /// The device number soloed, if any. Monitoring only: never saved, cleared when the rack is replaced.
+    solo: Option<usize>,
     /// The number the next device will be given. A high-water mark: a removal never frees one, so two devices never share a
     /// default name and "the one I muted" is still the one that was muted.
     next_number: usize,
@@ -729,6 +741,7 @@ impl Rack {
         let rack = Self {
             devices,
             selected: 0,
+            solo: None,
             next_number,
             transport: AtomicU8::new(Transport::Stopped.byte()),
             tempo_bpm,
@@ -764,6 +777,8 @@ impl Rack {
         // The rack's mix travels with the machines: a load that forgot the master would leave the console's one big fader
         // showing a number nothing on disk agreed with. The meter is not written — it is the last block's peak.
         crate::persist::apply_global(&saved.global, &self.global);
+        self.solo = None;
+        self.sync_solo();
         self.selected = 0;
         self.next_number = self
             .devices
@@ -1103,6 +1118,7 @@ impl Rack {
         ));
         // A device that arrives while the rack is playing joins the transport rather than sitting silent.
         self.sync_transport();
+        self.sync_solo();
         self.publish();
         Ok(self.devices.len() - 1)
     }
@@ -1147,6 +1163,7 @@ impl Rack {
         self.devices.push(copy);
         // A copy that arrives while the rack is playing joins the transport rather than sitting silent, like a new device.
         self.sync_transport();
+        self.sync_solo();
         self.publish();
         Ok(self.devices.len() - 1)
     }
@@ -1178,6 +1195,10 @@ impl Rack {
                 None,
             ));
         }
+        if self.solo == Some(removed_number) {
+            self.solo = None;
+        }
+        self.sync_solo();
         if self.selected >= self.devices.len() {
             self.selected = self.devices.len() - 1;
         }
@@ -1297,6 +1318,35 @@ impl Rack {
         let transport = self.transport();
         for device in &self.devices {
             device.state.set_transport(transport);
+        }
+    }
+
+    /// The device number soloed, if any.
+    pub fn solo(&self) -> Option<usize> {
+        self.solo
+    }
+
+    /// Toggle solo on the device at `index`; one solo at a time. Monitoring only, so the document is not marked dirty.
+    pub fn toggle_solo(&mut self, index: usize) {
+        let Some(device) = self.devices.get(index) else {
+            return;
+        };
+        let number = device.number;
+        self.solo = if self.solo == Some(number) {
+            None
+        } else {
+            Some(number)
+        };
+        self.sync_solo();
+    }
+
+    /// Fan the rack's solo state out to every device's mixer gate.
+    pub fn sync_solo(&self) {
+        let solo = self.solo;
+        for device in &self.devices {
+            device
+                .state
+                .set_solo(solo.is_some(), solo == Some(device.number));
         }
     }
 }

@@ -245,6 +245,10 @@ pub struct PanelState {
     /// Whether the `MIX` face is up. The knob, performance and step bands give way to the mixer while it is, and the switch row
     /// and the bands above and below stay where they are.
     pub mixer: bool,
+    /// When the clip lamp stops holding after the last clip consumed from the master.
+    pub clip_until: Option<std::time::Instant>,
+    /// The device number the rack has soloed, if any; the mixer strip's SOLO key reads it.
+    pub solo: Option<usize>,
     /// Whether the `SONG` timeline face is up. It takes over the same middle bands as MIX and ROLL.
     pub timeline: bool,
     /// The timeline face's view: mirrored arrangement/lanes/playhead plus the panel's selection and drags.
@@ -364,6 +368,8 @@ impl Default for PanelState {
             drag: None,
             dirty: false,
             volume: acid_core::engine::DEFAULT_VOLUME_KNOB,
+            clip_until: None,
+            solo: None,
             midi_given_up: false,
             reprobe_requested: false,
             picker: PickerState::default(),
@@ -500,6 +506,12 @@ impl PanelState {
     /// card is up" is [`PanelState::a_card_is_up`] — the one answer to that question, already spoken for `dispatch`.
     pub fn help(&self) -> bool {
         self.tooltips && !self.a_card_is_up()
+    }
+
+    /// Whether the master clip lamp is still holding a clip.
+    pub fn clip_lit(&self) -> bool {
+        self.clip_until
+            .is_some_and(|until| std::time::Instant::now() < until)
     }
 
     /// Put every card away: the one spelling of "one card at a time".
@@ -811,6 +823,10 @@ pub fn repaint_after(mixer: bool) -> std::time::Duration {
 /// Painting uses absolute rects from `layout`, so the panel lands in the same place whatever the Ui's own
 /// cursor is doing. Returns nothing: Phase 07 wires the controls to the engine.
 pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::Ui) {
+    // A clip the audio thread saw becomes a lamp held for a moment; reading clears the flag so the light is a pulse, not a latch.
+    if state.global.take_clip() {
+        state.clip_until = Some(std::time::Instant::now() + std::time::Duration::from_millis(1200));
+    }
     // Read every frame, so a change made by a hand that is not the panel's — a learned tempo fader, writing from the MIDI
     // thread — marks the session unsaved the same way a key does. The tempo is in the save file, which is the whole rule.
     if shared.take_tempo_written() {

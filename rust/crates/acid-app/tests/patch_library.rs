@@ -549,7 +549,7 @@ fn a_refused_import_leaves_no_patch_behind() {
 /// A file whose tail is still sounding but which is too short to hold a loop plays out, and is not called unreadable.
 ///
 /// The looped cut starts `ATTACK` past where the sound does, so a file shorter than that has no loop point to find. A WAV this
-/// build decoded perfectly must not come back as "is not a WAV, MP3 or FLAC file this build can read".
+/// build decoded perfectly must not come back as "is not a WAV, MP3, FLAC, OGG or M4A file this build can read".
 #[test]
 fn a_file_too_short_to_hold_a_loop_plays_out() {
     let root = tempfile::tempdir().expect("a scratch directory");
@@ -825,6 +825,32 @@ fn a_flac_imports_as_a_wav() {
 }
 
 #[test]
+fn an_ogg_imports_as_a_wav() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let imported = import_sample(&a_fixture("tone.ogg"), &patches, RATE, launch())
+        .expect("an ogg this build reads");
+    assert_eq!(imported.name, "TONE");
+    let (_, bytes) = the_wav_in(&patches.join("TONE"));
+    assert!(bytes.starts_with(b"RIFF"));
+    let rooted = imported.root_hz.expect("a tone has a root");
+    assert!((rooted - 220.0).abs() < 2.2, "rooted at {rooted}, not 220");
+}
+
+#[test]
+fn an_m4a_imports_as_a_wav() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let imported = import_sample(&a_fixture("tone.m4a"), &patches, RATE, launch())
+        .expect("an m4a this build reads");
+    assert_eq!(imported.name, "TONE");
+    let (_, bytes) = the_wav_in(&patches.join("TONE"));
+    assert!(bytes.starts_with(b"RIFF"));
+    let rooted = imported.root_hz.expect("a tone has a root");
+    assert!((rooted - 220.0).abs() < 2.2, "rooted at {rooted}, not 220");
+}
+
+#[test]
 fn a_compressed_file_dropped_into_a_folder_loads() {
     // A player who copies a file into a patch's folder by hand and renames it in `patch.json` should not get a silence: the
     // load path goes through the same one entry the import does, and that is the asymmetry this test exists to prevent.
@@ -914,7 +940,7 @@ fn a_file_that_is_not_audio_names_the_formats_this_build_reads() {
     assert_eq!(refused, ImportError::Undecodable);
     assert_eq!(
         refused.to_string(),
-        "is not a WAV, MP3 or FLAC file this build can read"
+        "is not a WAV, MP3, FLAC, OGG or M4A file this build can read"
     );
 }
 

@@ -73,8 +73,8 @@ The third kind of device is a **sampler**: a pitched, ten-voice machine that pla
 Add one with the strip's `+` → `SAMPLER`. The whole of it is
 [`docs/guide/src/26-the-sampler.md`](docs/guide/src/26-the-sampler.md); this is the summary.
 
-- **Patches and your own samples.** Sixteen factory patches ship in the binary; `NEW PATCH FROM A SAMPLE` imports a WAV, MP3 or
-  FLAC as a patch of your own, measures its root, maps it into key zones and keeps the whole recording for the trim edit card. A
+- **Patches and your own samples.** Sixteen factory patches ship in the binary; `NEW PATCH FROM A SAMPLE` imports a WAV, MP3,
+  FLAC, OGG or M4A as a patch of your own, measures its root, maps it into key zones and keeps the whole recording for the trim edit card. A
   held recording gets a sustain loop; `SAVE` writes the patch folder (document plus WAVs).
 - **The dials.** The 303's six tone knobs — `TUNING`, `CUT OFF`, `RESONANCE`, `ENV MOD`, `DECAY`, `ACCENT` — shape the
   recording, and the seventh is `ZONE`, which picks a fallback zone for a key outside the patch's map.
@@ -164,7 +164,7 @@ and the same step sequencer, transport and themes as the acid device
 ([the drum machine](#the-drum-machine), above).
 
 **The sampler.** A third kind of device: a pitched, ten-voice machine that plays recordings through the 303's tone section.
-Sixteen factory patches plus your own samples (WAV, MP3, FLAC) with measured roots, key zones, sustain loops and a trim editor;
+Sixteen factory patches plus your own samples (WAV, MP3, FLAC, OGG, M4A) with measured roots, key zones, sustain loops and a trim editor;
 `ZONE`, whole-cell note lengths, and **2 LFOs** per machine — four shapes, destinations including `PITCH`, `CUTOFF`, `AMP`,
 `PAN`, `RESO`, `ENV MOD`, `DECAY` and LFO 1's `LFO 2` rate route, plus depth and a 1–64-step `RETRIG`
 ([the sampler](docs/guide/src/26-the-sampler.md)).

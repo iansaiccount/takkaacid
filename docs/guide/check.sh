@@ -148,7 +148,7 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             'Makes a new file, Easy 2.' \
             '1/16' '1/32' '1/8T' 'GRID' 'Acid Jazz' 'Fast Acid' 'newer' 'HELD' \
             'could not save: ' 'Every control in the row explains itself' \
-            'MIX' 'Tab' 'PRE' 'POST' 'MASTER' \
+            'MIX' 'Tab' 'PRE' 'POST' 'MASTER' 'SOLO' 'every manual mute returns exactly as it was' \
             'A muted strip feeds nothing to its sends' 'mute takes it away' 'every send this strip has' \
             'Muting a strip stops it feeding the slots it sends to; it does not empty them.' \
             'a muted strip keeps filling it' \
@@ -167,7 +167,7 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             '`GLOBAL` slot can be keyed too' 'the ten kinds one by one' \
             'Where the key is taken is yours to choose' 'before its fader' 'the pump stays with the source' \
             'A key is one audio buffer old' 'one switch drawn twice' 'leaves the card open' \
-            'send shut, every pan centred and the master at unity' \
+            'send shut, every pan centred and the master at unity' 'clip lamp' \
             'SAMPLER' 'SAMPLER INIT' 'ZONE' 'RATE' 'DEPTH' 'the destination key' 'the shape key' \
             'PITCH' 'CUTOFF' 'AMP' 'PAN' 'RESO' 'ENV MOD' 'LFO 2' 'SINE' 'TRI' 'SQR' 'SAW' \
             'is offered on LFO 1 only' 'each move half of their knob' \
@@ -197,7 +197,7 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             'in the same place' 'space kept for a later round' \
             'has this row, in the same place' \
             'Your own samples' 'NEW PATCH FROM A SAMPLE' 'ADD A ZONE' 'DELETE' \
-            'The file can be a WAV, an MP3 or a FLAC' 'a patch is a folder of WAVs' \
+            'The file can be a WAV, an MP3, a FLAC, an OGG or an M4A' 'a patch is a folder of WAVs' \
             'choose a file to add to the patch playing' \
             'halfway between them in pitch' 'keeps the silence rather than substituting a sound' \
             'A file longer than ten seconds is cut at ten' 'measured an octave low' \
@@ -212,7 +212,7 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             'MIDI effects live in track slots only' 'Step entry and recording write the dry note you played' \
             '`ON` key is its bypass' 'Stopping or pausing flushes' 'A MIDI slot has no audio send' \
             'the tempo the session already has' \
-            'is not a WAV, MP3 or FLAC file this build can read' \
+            'is not a WAV, MP3, FLAC, OGG or M4A file this build can read' \
             'E-MU Xboard25' 'Korg nanoKONTROL2' 'Akai MPK mini' 'Akai APC40 Mk1' 'Akai APC40 Mk2' \
             'Traktor Kontrol F1' 'GENERIC 8K/8P' \
             '## `Akai APC40 Mk1`' '## `Akai APC40 Mk2`' \

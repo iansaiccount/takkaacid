@@ -18,7 +18,7 @@ use crate::wav::{self, WavError};
 /// A container this build can sniff and read.
 ///
 /// The catalogue is the *only* list of formats: the dialog's filter and the sentence a refused import prints are both
-/// generated from it, so a fourth container is one arm here and nothing to remember anywhere else.
+/// generated from it, so a fifth container is one arm here and nothing to remember anywhere else.
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub enum Container {
     /// `RIFF`/`WAVE`: the decoder that has been here since the drum machine.
@@ -27,11 +27,21 @@ pub enum Container {
     Mp3,
     /// A native FLAC stream.
     Flac,
+    /// An Ogg container holding Vorbis audio.
+    Ogg,
+    /// An ISO-BMFF (M4A) container holding AAC audio.
+    M4a,
 }
 
 impl Container {
     /// Every container this build reads, in the order the sentence and the filter name them.
-    pub const ALL: [Container; 3] = [Container::Wav, Container::Mp3, Container::Flac];
+    pub const ALL: [Container; 5] = [
+        Container::Wav,
+        Container::Mp3,
+        Container::Flac,
+        Container::Ogg,
+        Container::M4a,
+    ];
 
     /// Where this container sits in [`Self::ALL`] —
     /// derived, never a second positional list (the bug this repository has paid for twice).
@@ -48,6 +58,8 @@ impl Container {
             Self::Wav => "WAV",
             Self::Mp3 => "MP3",
             Self::Flac => "FLAC",
+            Self::Ogg => "OGG",
+            Self::M4a => "M4A",
         }
     }
 
@@ -57,10 +69,12 @@ impl Container {
             Self::Wav => "wav",
             Self::Mp3 => "mp3",
             Self::Flac => "flac",
+            Self::Ogg => "ogg",
+            Self::M4a => "m4a",
         }
     }
 
-    /// The containers as one phrase: `"WAV, MP3 or FLAC"`.
+    /// The containers as one phrase: `"WAV, MP3, FLAC, OGG or M4A"`.
     ///
     /// Built from [`Self::ALL`] rather than written down again, so the sentence a refused import prints and the filter a
     /// dialog offers cannot name a format this build does not read.
@@ -104,6 +118,13 @@ impl Container {
         }
         if bytes.starts_with(b"fLaC") {
             return Some(Self::Flac);
+        }
+        if bytes.starts_with(b"OggS") {
+            return Some(Self::Ogg);
+        }
+        // ISO-BMFF files put the `ftyp` box type at offset 4; M4A is an ISO-BMFF audio container.
+        if bytes.get(4..8) == Some(b"ftyp".as_slice()) {
+            return Some(Self::M4a);
         }
         // An ID3v2 tag is the usual first bytes of an MP3: the frames follow it, and the decoder reads past it.
         if bytes.starts_with(b"ID3") {
@@ -154,7 +175,7 @@ pub fn decode_any(bytes: &[u8], rate: f32) -> Result<Arc<[f32]>, DecodeError> {
         Some(Container::Wav) => {
             wav::decode_upto(bytes, rate, wav::MAX_SAMPLES).map_err(DecodeError::Wav)
         }
-        Some(container @ (Container::Mp3 | Container::Flac)) => {
+        Some(container @ (Container::Mp3 | Container::Flac | Container::Ogg | Container::M4a)) => {
             symphonia_any(bytes, container, rate)
         }
         None => Err(DecodeError::Unknown),
@@ -201,7 +222,7 @@ fn symphonia_any(bytes: &[u8], container: Container, rate: f32) -> Result<Arc<[f
     // subtitle track reached by mistake is the same answer, because neither is a sample.
     let params = match track.codec_params.clone().ok_or(DecodeError::Broken)? {
         CodecParameters::Audio(params) => params,
-        // The three this build knows, named so a reader sees what was decided, and then `_` because the enum is
+        // The five this build knows, named so a reader sees what was decided, and then `_` because the enum is
         // `#[non_exhaustive]`: a variant a later symphonia adds is not a sample this build can read, and that is the same
         // answer the video and subtitle tracks get. This is the one `_` in the module, and it is the language's, not a
         // catalogue's.

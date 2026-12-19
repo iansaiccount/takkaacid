@@ -41,6 +41,7 @@ Three tables and the files: every gesture, the factory controller map, and the w
 | click a picker row | make that slot that kind, and close the card; the knob positions stay where they were |
 | click the picker's `SEND` / `INSERT` key | move that slot between the channel and beside it; the card stays open, and nothing is cut |
 | click `MUTE` | silence the strip without stopping it |
+| click `SOLO` | hear this strip and silence the others; a soloed strip plays even when muted by hand, and clicking `SOLO` again restores every manual mute |
 | drag the master fader | the whole rack's output level |
 | click an `ON` key | switch that effect on or off; a reverb clears its tail, a delay fades it out |
 | click the compressor's `FAST` / `SLOW` key | the attack: a transient caught in 5 ms, or let through for 35 |
@@ -54,7 +55,7 @@ Three tables and the files: every gesture, the factory controller map, and the w
 | click `PING` | throw the repeats across the image |
 | drag `LOW`, `MID`, `HIGH` | the EQ's three bands, flat at the centre and 15 dB either side |
 
-Every mixer strip control and every effect band control can be taught to the performance map ([`14-midi`](14-midi.md),
+Every mixer strip control except `SOLO` and every effect band control can be taught to the performance map ([`14-midi`](14-midi.md),
 [`29-performance-templates`](29-performance-templates.md)): the strip fader, `PAN`, the four sends, `PRE`/`POST`, `MUTE`,
 and the focused band's three knobs, two switches and `ON`, each either for the focused row or an explicit device/band
 (`DEV n <name>`, `TRACK FX 1`, `GLOBAL EQ` and so on). The face's tone dials, `SWING`, `PATTERN`, octave, transpose and
@@ -84,7 +85,7 @@ on that machine.
 | click the pencil on a patch of yours | make it the playing patch and open its edit card, `EDIT <NAME>`; a factory patch is part of the app and has no pencil |
 | click `RENAME` | swap the title for the name field; Enter or clicking elsewhere in the card folds the name into the draft, Escape cancels the field, a taken name lands beside as `(2)` |
 | click a row in `ZONES` | select that zone for the editor and write the same `ZONE` value the face reads; the wheel scrolls the list |
-| click `+ ADD A ZONE` | choose a file to add to the patch playing as a zone of the draft — a WAV, an MP3 or a FLAC; the WAV is staged in the folder until `SAVE` |
+| click `+ ADD A ZONE` | choose a file to add to the patch playing as a zone of the draft — a WAV, an MP3, a FLAC, an OGG or an M4A; the WAV is staged in the folder until `SAVE` |
 | click `DELETE ZONE` twice | remove the selected zone from the patch document; its WAV stays in the folder |
 | click `DELETE PATCH` twice | delete the patch's folder at once and take it off the device that was playing it; it does not wait for `SAVE` |
 | click `RANGE` low/high `-` / `+` | move that edge one key; `low` moves the previous zone's shared boundary, `high` this zone's |
@@ -320,7 +321,7 @@ factory banks are CC0 1.0 Universal data credited to Yamaha Black Boxes.
 
 **The mixer**, which `MIX` or `Tab` swaps the knobs and the step keys for: a column per machine, then the master, then the effects
 band. A strip prints its machine's **name**, its **fader** and its **meter**, **`PAN`**, the four send knobs **`TRK1`**,
-**`GLB1`**, **`TRK2`** and **`GLB2`**, the tap pair **`PRE`** / **`POST`**, and **`MUTE ON`** / **`MUTE OFF`**. The column at the
+**`GLB1`**, **`TRK2`** and **`GLB2`**, the tap pair **`PRE`** / **`POST`**, **`MUTE ON`** / **`MUTE OFF`**, and **`SOLO ON`** / **`SOLO OFF`**. The column at the
 right wall prints **`MASTER`** over its meter and its fader. The band is two effect slots and the EQ: a row's heading reads
 **`TRACK`** or **`GLOBAL`** and then the kind the slot holds, and a click on it opens the picker
 ([`25-the-effects`](25-the-effects.md)).
