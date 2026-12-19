@@ -1,5 +1,6 @@
 //! The strip: one cell per device above the top strip — its name, its play lamp, its MUTE key, and a border on the one the
-//! panel is showing — plus the `+` that adds another.
+//! The strip: one cell per device above the top strip — its name, its play lamp, its SOLO and MUTE keys, and a border
+//! on the one the panel is showing — plus the `+` that adds another.
 //!
 //! The strip paints and asks; it never changes the rack. `main` fills `PanelState::strip` from the rack every frame and
 //! drains `PanelState::device_request` after the frame, so the panel cannot index a device `main` has already removed.
@@ -49,12 +50,14 @@ pub struct StripDrag {
 /// A cell's padding, as a fraction of its height, so the strip's geometry is the same at every scale.
 const PAD: f32 = 0.16;
 
-/// Whether `at` is on one of the cell's own keys: `MUTE`, or the caret on the selected cell.
+/// Whether `at` is on one of the cell's own keys: `SOLO`, `MUTE`, or the caret on the selected cell.
 ///
 /// Both are click-only and are registered after the cell, so a click on one is theirs — but egui hands a *drag* to any widget
 /// under the pointer that has a drag sense, so the cell has to ask this before it picks a machine up.
 fn on_a_key(cell: Rect, selected: bool, at: Pos2) -> bool {
-    mute_rect(cell).contains(at) || (selected && caret_rect(cell).contains(at))
+    solo_rect(cell).contains(at)
+        || mute_rect(cell).contains(at)
+        || (selected && caret_rect(cell).contains(at))
 }
 
 /// The marker line a drag paints, from the strip's cells as they are this frame: the vertical stroke at the near edge of the
@@ -84,7 +87,7 @@ pub fn drop_marker(cells: &[Rect], from: usize, over: usize, s: f32) -> Option<[
 pub fn lamp_rect(cell: Rect) -> Rect {
     let pad = cell.height() * PAD;
     let radius = cell.height() * PAD;
-    let right = mute_rect(cell).left() - pad;
+    let right = solo_rect(cell).left() - pad;
     Rect::from_center_size(
         Pos2::new(right - radius, cell.center().y),
         egui::vec2(radius * 2.0, radius * 2.0),
@@ -98,6 +101,18 @@ pub fn mute_rect(cell: Rect) -> Rect {
     Rect::from_min_max(
         Pos2::new(cell.right() - pad - width, cell.top() + pad),
         Pos2::new(cell.right() - pad, cell.bottom() - pad),
+    )
+}
+
+/// The SOLO key: just left of MUTE, the same size, so the cell reads S then M like the mixer's SOLO/MUTE pair.
+pub fn solo_rect(cell: Rect) -> Rect {
+    let pad = cell.height() * PAD;
+    let gap = pad * 0.5;
+    let mute = mute_rect(cell);
+    let width = mute.width();
+    Rect::from_min_max(
+        Pos2::new(mute.left() - gap - width, mute.top()),
+        Pos2::new(mute.left() - gap, mute.bottom()),
     )
 }
 
@@ -150,11 +165,17 @@ pub fn paint(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, s: f32, p: &
         let mute_target = crate::midi::performance::PerformanceTarget::Mute {
             device: crate::midi::performance::DeviceScope::Device(cell.number),
         };
+        let solo_target = crate::midi::performance::PerformanceTarget::Solo {
+            device: crate::midi::performance::DeviceScope::Device(cell.number),
+        };
         if let Some(outline) = learn::outline(state.learn, &state.performance, focus_target) {
             panel::learn_highlight(ui.painter(), cell_rect, s, p, outline);
         }
         if let Some(outline) = learn::outline(state.learn, &state.performance, mute_target) {
             panel::learn_highlight(ui.painter(), mute_rect(cell_rect), s, p, outline);
+        }
+        if let Some(outline) = learn::outline(state.learn, &state.performance, solo_target) {
+            panel::learn_highlight(ui.painter(), solo_rect(cell_rect), s, p, outline);
         }
         // This cell's own palette: a cell wears its device's colours, so an amber machine is amber in the strip even while
         // the panel below shows a black one. The shelf above is the face's, because it is part of the face.
@@ -283,6 +304,25 @@ pub fn paint(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, s: f32, p: &
             }
         }
 
+        let soloed = state.solo == Some(cell.number);
+        let solo = transport::transport_button(
+            ui,
+            &format!("device-solo-{index}"),
+            solo_rect(cell_rect),
+            "S",
+            soloed,
+            p,
+            None,
+        );
+        learn::hover(&solo, state, tips::Control::DeviceSolo, solo_target);
+        if solo.clicked() {
+            if learning {
+                learn::pick(state, &performance, solo_target);
+            } else {
+                state.device_request = Some(Request::ToggleSolo(index));
+            }
+        }
+
         let mute = transport::transport_button(
             ui,
             &format!("device-mute-{index}"),
@@ -407,19 +447,22 @@ mod tests {
         for count in 1..=MAX_DEVICES {
             let cells = layout::strip_cells(area(), count);
             assert_eq!(cells.len(), count);
-            // The lamp and the MUTE key are at the cell's right edge, so a wide name eats the name, never the lamp.
+            // The keys sit at the cell's right edge, so a wide name eats the name, never the keys or the lamp.
             let lamp = lamp_rect(cells[0]);
+            let solo = solo_rect(cells[0]);
             let mute = mute_rect(cells[0]);
             assert!(lamp.right() <= cells[0].right());
             assert!(
-                mute.left() >= lamp.right(),
-                "the lamp and the key do not overlap"
+                solo.left() >= lamp.right(),
+                "the lamp and SOLO do not overlap"
             );
+            assert!(mute.left() >= solo.right(), "SOLO and MUTE do not overlap");
             assert!(
                 name_rect(cells[0]).right() <= lamp.left(),
                 "a name can never be drawn over the lamp"
             );
             assert!(name_rect(cells[0]).width() > 0.0, "a cell needs a name");
+            assert!(cells[0].contains_rect(solo));
             assert!(cells[0].contains_rect(mute));
         }
     }

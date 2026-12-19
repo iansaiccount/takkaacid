@@ -652,8 +652,6 @@ fn the_nano_and_mpk_template_tables_are_pinned_in_full() {
                 device: DeviceScope::Focused,
             },
         ),
-        (32, PerformanceTarget::FocusDevice(0)),
-        (35, PerformanceTarget::FocusDevice(3)),
         (41, PerformanceTarget::Play),
         (42, PerformanceTarget::Stop),
         (43, PerformanceTarget::BarBack),
@@ -686,6 +684,36 @@ fn the_nano_and_mpk_template_tables_are_pinned_in_full() {
             TemplateTarget::Direct(target)
         );
     }
+    for (cc_number, slot) in (32..=35u8).zip(0..4usize) {
+        assert_eq!(
+            template_target(
+                "Korg nanoKONTROL2",
+                MidiInput::Cc {
+                    channel: None,
+                    cc: cc_number
+                }
+            ),
+            TemplateTarget::TrackAt {
+                slot,
+                target: PerformanceTarget::Solo {
+                    device: DeviceScope::Focused
+                }
+            }
+        );
+    }
+    assert_eq!(
+        template_target(
+            "Korg nanoKONTROL2",
+            MidiInput::Cc {
+                channel: None,
+                cc: 36
+            }
+        ),
+        TemplateTarget::Direct(PerformanceTarget::Solo {
+            device: DeviceScope::Focused
+        }),
+        "SOLO 5 is the focused SOLO key"
+    );
     for (cc_number, target) in [
         (
             70,
@@ -755,7 +783,7 @@ fn the_nano_and_mpk_template_tables_are_pinned_in_full() {
             .unwrap()
             .bindings
             .len(),
-        39
+        40
     );
     let nano = templates::by_name("Korg nanoKONTROL2").unwrap();
     for cc_number in 68..=71u8 {

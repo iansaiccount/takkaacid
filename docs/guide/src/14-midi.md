@@ -55,11 +55,13 @@ the grid's, not the keyboard's.
 ## `LEARN`: teaching a control
 
 The rack's performance map is a list of MIDI inputs and what they drive — a focused or explicit machine's knobs, strip,
-sends, mute, pattern, octave and transpose; the focused or explicit effect/EQ row's knobs, switches and `ON`; the master and
+The rack's performance map is a list of MIDI inputs and what they drive — a focused or explicit machine's knobs, strip,
+sends, mute, solo, pattern, octave and transpose; the focused or explicit effect/EQ row's knobs, switches and `ON`; the master and
 tempo; the drum machine's selected-voice dials, filter, `HIT`, voice selector and voice mute; the sampler and FM machines'
 tone dials, `ZONE`, `ALGO` and both LFOs; and every selection, transport and mode action. A new session starts with the
 eleven factory CCs ([`20-reference`](20-reference.md) lists them). Any control can be re-taught, and a row in the settings
-card's `PERFORMANCE` section teaches an action that has no face key.
+card's `PERFORMANCE` section teaches an action that has no face key. The strip cell's `S` and the mixer's `SOLO` are both
+learnable and teach the same `SOLO` target for that strip.
 
 `LEARN` is a sticky session:
 

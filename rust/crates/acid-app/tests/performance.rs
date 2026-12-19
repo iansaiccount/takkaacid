@@ -412,6 +412,9 @@ fn v29_maps_migrate_and_a_v30_map_round_trips_every_target() {
         PerformanceTarget::Mute {
             device: DeviceScope::Focused,
         },
+        PerformanceTarget::Solo {
+            device: DeviceScope::Device(2),
+        },
         PerformanceTarget::EffectKnob {
             scope: EffectScope::Focused,
             index: 2,
@@ -954,6 +957,40 @@ fn apply_cc(rack: &Rack, port: &str, channel: u8, cc: u8, value: u8) -> bool {
 }
 
 #[test]
+fn a_solo_toggle_hears_one_machine_and_toggles_back() {
+    let rack = two_device_rack();
+    let first = std::sync::Arc::clone(&rack.devices()[0].state);
+    let second = std::sync::Arc::clone(&rack.devices()[1].state);
+    let second_number = rack.devices()[1].number;
+    cc_map(
+        &rack,
+        vec![(
+            50,
+            PerformanceTarget::Solo {
+                device: DeviceScope::Device(second_number),
+            },
+        )],
+    );
+
+    assert!(apply_cc(&rack, "any", 0, 50, 127));
+    assert_eq!(rack.solo(), Some(second_number));
+    assert!(second.solo_active());
+    assert!(second.is_soloed());
+    assert!(!first.is_soloed());
+    assert!(first.is_silenced(), "the other machine is gated by SOLO");
+    assert!(!second.is_silenced());
+
+    // Releasing the button does not toggle; the next press clears SOLO.
+    assert!(apply_cc(&rack, "any", 0, 50, 0));
+    assert_eq!(rack.solo(), Some(second_number));
+    assert!(apply_cc(&rack, "any", 0, 50, 127));
+    assert_eq!(rack.solo(), None);
+    assert!(!second.solo_active());
+    assert!(!second.is_soloed());
+    assert!(!first.is_silenced());
+    assert!(!second.is_silenced());
+}
+#[test]
 fn explicit_targets_gate_unselected_machines_and_the_selected_machine_always_accepts_them() {
     let channel_two = InputFilter {
         ports: Ports::Named(vec!["ctrl".into()]),
@@ -1125,6 +1162,9 @@ fn mapping_targets_are_grouped_into_the_four_browser_sections() {
             device: DeviceScope::Focused,
         },
         PerformanceTarget::Mute {
+            device: DeviceScope::Focused,
+        },
+        PerformanceTarget::Solo {
             device: DeviceScope::Focused,
         },
         PerformanceTarget::MasterVolume,

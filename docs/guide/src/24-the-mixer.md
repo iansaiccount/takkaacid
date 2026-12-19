@@ -94,7 +94,7 @@ the machine goes quiet, leave the strip unmuted and pull its **fader** down: wit
 
 ### Solo and mute
 
-`SOLO` and `MUTE` sit side by side at the foot of each strip. `SOLO` hears that strip and silences every other strip in the mixer, without changing their manual `M` keys; a soloed strip is heard even when it was muted by hand. Clicking `SOLO` again clears it, and every manual mute returns exactly as it was. Only one strip can be soloed. Solo is a monitoring state: it is not saved with the song or rack, it suspends mute automation while it is on, and it is not teachable to a controller.
+`SOLO` and `MUTE` sit side by side at the foot of each strip. `SOLO` hears that strip and silences every other strip in the mixer, without changing their manual `M` keys; a soloed strip is heard even when it was muted by hand. Clicking `SOLO` again clears it, and every manual mute returns exactly as it was. Only one strip can be soloed. Solo is a monitoring state: it is not saved with the song or rack, and it suspends mute automation while it is on. It is also the `S` key on that device's cell in the strip above the panel ([`18-a-rack-of-devices`](18-a-rack-of-devices.md)), and can be taught to a controller with `LEARN` or driven by a template like the other strip controls.
 
 ## The slots
 
@@ -152,7 +152,7 @@ sound it had — and one written before the picker opens on a room and an echo, 
 
 One thing the console does not do yet: a machine's **drum voices** are not separately sendable — the whole machine is one
 strip. Two things left this list: a track can choose which effects it runs now, two slots each and the rack has two of its
-own, and the strip and band controls other than `SOLO` are controller-learnable.
+own, and the strip and band controls, including `SOLO`, are controller-learnable.
 
 ## Elsewhere
 
@@ -162,7 +162,7 @@ own, and the strip and band controls other than `SOLO` are controller-learnable.
 - **`Escape`** gives the console up when there is no card to close first, exactly as `MIX` does.
 - **The meters repaint sixty times a second while the console is up** and five times a second otherwise, which is the one
   place on the panel where motion is the point.
-- **Learning a strip or band control.** Every strip control except `SOLO` — fader, `PAN`, the four sends, `PRE`/`POST` and `MUTE` —
+- **Learning a strip or band control.** Every strip control — fader, `PAN`, the four sends, `PRE`/`POST`, `SOLO` and `MUTE` —
   teaches that strip's explicit `Device(n)` target whichever strip is selected. A band knob, switch or `ON` teaches the
   explicit `TRACK FX`, `TRACK EQ`, `GLOBAL FX` or `GLOBAL EQ` row you clicked; clicking a band heading still sets the
   focused row for `FOCUSED` template and card bindings. EQ rows offer `ON` and its three knobs, with no switch targets

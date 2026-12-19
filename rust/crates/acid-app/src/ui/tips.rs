@@ -151,6 +151,8 @@ catalogue! {
     DeviceCell => Tip { title: "DEVICE", what: "Click: that device on the panel, with its knobs, its pattern and the step you were editing. Drag: move it to another slot in the rack.", shortcut: Some("ctrl + 1..4: the same, from the keyboard") },
     /// That cell's MUTE key.
     DeviceMute => Tip { title: "MUTE", what: "Silences that device without stopping it, so unmuting rejoins on the beat.", shortcut: None },
+    /// That cell's SOLO key.
+    DeviceSolo => Tip { title: "SOLO", what: "Hears that device and silences the others without changing their manual mutes; click again to clear it.", shortcut: None },
     /// The strip's `+`: another device in the rack.
     DeviceAdd => Tip { title: "ADD DEVICE", what: "Another machine in the rack, up to four. Every machine, and its name, is saved with the song.", shortcut: None },
     /// The caret on the selected cell: the way into that device's card. The cell says which device is on the panel, and the

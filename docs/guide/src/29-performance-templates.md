@@ -68,8 +68,8 @@ fader has to reach the control before it moves it — except `WAVEFORM`, which s
 selector snaps into one of the eight pattern zones and waits for the bar like every pattern change.
 
 **Mixer strip.** `PAN`, `SEND 1` / `SEND 2` (the strip's own effect sends), `GLOBAL SEND 1` / `GLOBAL SEND 2` (the rack's
-shared slots), `SEND PRE` (toggle between pre-fader and post-fader sends) and `MUTE` (toggle the strip) act on the focused
-machine's strip. A track cued by position in a template (`TrackAt`) is resolved to the device number sitting in that rack
+shared slots), `SEND PRE` (toggle between pre-fader and post-fader sends), `SOLO` (toggle the strip's solo) and `MUTE` (toggle
+the strip) act on the focused machine's strip. A track cued by position in a template (`TrackAt`) is resolved to the device number sitting in that rack
 slot when the template is applied, and that number is what the saved map keeps.
 
 **Effect or EQ.** `KNOB 1..3`, `SWITCH 1..2` and `ON` act on an explicit `TRACK FX 1/2`, `GLOBAL FX 1/2`, `TRACK EQ` or
@@ -187,7 +187,8 @@ re-points them.
 | `KNOB 1`–`KNOB 3` | CC 16–18 | `FX KNOB 1`–`FX KNOB 3` |
 | `KNOB 4`–`KNOB 7` | CC 19–22 | Focused `CUT OFF`, `RESONANCE`, `ENV MOD`, `DECAY` |
 | `KNOB 8` | CC 23 | Focused `VOLUME` |
-| `SOLO 1`–`SOLO 4` | CC 32–35 | `DEVICE 1`–`DEVICE 4` |
+| `SOLO 1`–`SOLO 4` | CC 32–35 | Rack strip solos, slots 1–4 (`TrackAt`) |
+| `SOLO 5` | CC 36 | Focused `SOLO` |
 | `MUTE 1`–`MUTE 4` | CC 48–51 | Rack strip mutes, slots 1–4 (`TrackAt`) |
 | `MUTE 5` | CC 52 | Focused `MUTE` |
 | `REC 1`–`REC 4` | CC 64–67 | Rack strip note arms, slots 1–4 (`TrackAt`, `ARM NOTE`) |
@@ -200,7 +201,7 @@ re-points them.
 | `PREV TRACK` / `NEXT TRACK` | CC 58 / 59 | `DEVICE PREV` / `DEVICE NEXT` |
 | `PREV MARKER` / `NEXT MARKER` | CC 61 / 62 | `PATTERN PREV` / `PATTERN NEXT` |
 
-**Unmapped:** `SOLO 5`–`SOLO 8` (CC 36–39), `MUTE 6`–`MUTE 8` (CC 53–55), `REC 5`–`REC 8` (CC 68–71), `SET MARKER`
+**Unmapped:** `SOLO 6`–`SOLO 8` (CC 37–39), `MUTE 6`–`MUTE 8` (CC 53–55), `REC 5`–`REC 8` (CC 68–71), `SET MARKER`
 (CC 60), and LED feedback. Change the control mode in KORG KONTROL Editor if the unit is in a DAW mode rather than CC mode.
 
 ## `Akai MPK mini`

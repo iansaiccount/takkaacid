@@ -317,6 +317,9 @@ pub enum PerformanceTarget {
     SendPre {
         device: DeviceScope,
     },
+    Solo {
+        device: DeviceScope,
+    },
     Mute {
         device: DeviceScope,
     },
@@ -494,6 +497,7 @@ impl PerformanceTarget {
             | PerformanceTarget::GlobalSend { .. }
             | PerformanceTarget::SendPre { .. }
             | PerformanceTarget::Mute { .. }
+            | PerformanceTarget::Solo { .. }
             | PerformanceTarget::MasterVolume
             | PerformanceTarget::EffectKnob { .. }
             | PerformanceTarget::EffectSwitch { .. }
@@ -562,6 +566,7 @@ impl PerformanceTarget {
             } => TargetKind::Selector,
             PerformanceTarget::SendPre { .. }
             | PerformanceTarget::Mute { .. }
+            | PerformanceTarget::Solo { .. }
             | PerformanceTarget::DrumVoiceMute { .. }
             | PerformanceTarget::EffectSwitch { .. }
             | PerformanceTarget::EffectOn { .. }
@@ -624,6 +629,7 @@ impl PerformanceTarget {
             | PerformanceTarget::MasterVolume => true,
             PerformanceTarget::SendPre { .. }
             | PerformanceTarget::Mute { .. }
+            | PerformanceTarget::Solo { .. }
             | PerformanceTarget::DrumHit { .. }
             | PerformanceTarget::DrumVoiceMute { .. }
             | PerformanceTarget::EffectSwitch { .. }
@@ -673,6 +679,7 @@ impl PerformanceTarget {
             | PerformanceTarget::GlobalSend { device, .. }
             | PerformanceTarget::SendPre { device }
             | PerformanceTarget::Mute { device }
+            | PerformanceTarget::Solo { device }
             | PerformanceTarget::DrumDial { device, .. }
             | PerformanceTarget::DrumFilter { device }
             | PerformanceTarget::DrumHit { device }
@@ -748,6 +755,7 @@ impl PerformanceTarget {
             }
             PerformanceTarget::SendPre { device } => scoped("SEND PRE", device),
             PerformanceTarget::Mute { device } => scoped("MUTE", device),
+            PerformanceTarget::Solo { device } => scoped("SOLO", device),
             PerformanceTarget::DrumDial { device, dial } => {
                 scoped(&format!("DRUM {}", dial.label()), device)
             }
@@ -823,6 +831,7 @@ impl PerformanceTarget {
             | PerformanceTarget::GlobalSend { device, .. }
             | PerformanceTarget::SendPre { device }
             | PerformanceTarget::Mute { device }
+            | PerformanceTarget::Solo { device }
             | PerformanceTarget::DrumDial { device, .. }
             | PerformanceTarget::DrumFilter { device }
             | PerformanceTarget::DrumHit { device }
@@ -1303,6 +1312,9 @@ fn concrete_target(
             slot,
         },
         P::SendPre { device } => P::SendPre {
+            device: concrete_device(device, focused),
+        },
+        P::Solo { device } => P::Solo {
             device: concrete_device(device, focused),
         },
         P::Mute { device } => P::Mute {
@@ -2360,6 +2372,7 @@ fn selector_len(state: &PerformanceState, bus: &BusState, target: PerformanceTar
         | PerformanceTarget::GlobalSend { .. }
         | PerformanceTarget::SendPre { .. }
         | PerformanceTarget::Mute { .. }
+        | PerformanceTarget::Solo { .. }
         | PerformanceTarget::DrumDial { .. }
         | PerformanceTarget::DrumHit { .. }
         | PerformanceTarget::DrumVoiceMute { .. }
@@ -2505,6 +2518,7 @@ fn target_current(
         PerformanceTarget::MasterVolume => Some(bus.global.master.get()),
         PerformanceTarget::SendPre { .. }
         | PerformanceTarget::Mute { .. }
+        | PerformanceTarget::Solo { .. }
         | PerformanceTarget::DrumHit { .. }
         | PerformanceTarget::DrumVoiceMute { .. }
         | PerformanceTarget::EffectSwitch { .. }
@@ -2749,6 +2763,7 @@ fn apply_dial(
         | PerformanceTarget::MasterVolume
         | PerformanceTarget::SendPre { .. }
         | PerformanceTarget::Mute { .. }
+        | PerformanceTarget::Solo { .. }
         | PerformanceTarget::DrumHit { .. }
         | PerformanceTarget::DrumVoiceMute { .. }
         | PerformanceTarget::EffectSwitch { .. }
@@ -2902,6 +2917,7 @@ fn apply_dial(
         | PerformanceTarget::Algo { .. }
         | PerformanceTarget::SendPre { .. }
         | PerformanceTarget::Mute { .. }
+        | PerformanceTarget::Solo { .. }
         | PerformanceTarget::DrumHit { .. }
         | PerformanceTarget::DrumVoiceMute { .. }
         | PerformanceTarget::EffectSwitch { .. }
@@ -3043,6 +3059,7 @@ fn selector_next_index(
         | PerformanceTarget::GlobalSend { .. }
         | PerformanceTarget::SendPre { .. }
         | PerformanceTarget::Mute { .. }
+        | PerformanceTarget::Solo { .. }
         | PerformanceTarget::DrumDial { .. }
         | PerformanceTarget::DrumHit { .. }
         | PerformanceTarget::DrumVoiceMute { .. }
@@ -3146,6 +3163,7 @@ fn apply_selector_index(
         | PerformanceTarget::GlobalSend { .. }
         | PerformanceTarget::SendPre { .. }
         | PerformanceTarget::Mute { .. }
+        | PerformanceTarget::Solo { .. }
         | PerformanceTarget::DrumDial { .. }
         | PerformanceTarget::DrumHit { .. }
         | PerformanceTarget::DrumVoiceMute { .. }
@@ -3192,6 +3210,24 @@ fn apply_button(state: &PerformanceState, bus: &BusState, target: PerformanceTar
             if let Some(shared) = resolve_device(state, bus, device) {
                 let now = shared.sends_pre.load(Ordering::Relaxed);
                 shared.sends_pre.store(!now, Ordering::Relaxed);
+            }
+        }
+        PerformanceTarget::Solo { device } => {
+            let number = match device {
+                DeviceScope::Focused => state.focus_device(),
+                DeviceScope::Device(number) => number,
+            };
+            if !bus.numbers.contains(&number) {
+                return;
+            }
+            let next = if bus.global.soloed() == Some(number) {
+                None
+            } else {
+                Some(number)
+            };
+            bus.global.set_soloed(next);
+            for (slot, slot_number) in bus.slots.iter().zip(&bus.numbers) {
+                slot.set_solo(next.is_some(), next == Some(*slot_number));
             }
         }
         PerformanceTarget::Mute { device } => {

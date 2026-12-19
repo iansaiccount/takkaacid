@@ -104,6 +104,12 @@ const fn focused_pan() -> PerformanceTarget {
     }
 }
 
+const fn focused_solo() -> PerformanceTarget {
+    PerformanceTarget::Solo {
+        device: DeviceScope::Focused,
+    }
+}
+
 const fn focused_mute() -> PerformanceTarget {
     PerformanceTarget::Mute {
         device: DeviceScope::Focused,
@@ -188,7 +194,7 @@ static XBOARD25_BINDINGS: [TemplateBinding; 16] = [
 ];
 
 // 2. Korg nanoKONTROL2 — factory CC layout, CC mode, global channel 1.
-static NANOKONTROL2_BINDINGS: [TemplateBinding; 39] = [
+static NANOKONTROL2_BINDINGS: [TemplateBinding; 40] = [
     track("FADER 1", cc(0), 0, focused_volume()),
     track("FADER 2", cc(1), 1, focused_volume()),
     track("FADER 3", cc(2), 2, focused_volume()),
@@ -205,10 +211,11 @@ static NANOKONTROL2_BINDINGS: [TemplateBinding; 39] = [
     direct("KNOB 6", cc(21), focused_knob(Knob::EnvMod)),
     direct("KNOB 7", cc(22), focused_knob(Knob::Decay)),
     direct("KNOB 8", cc(23), focused_volume()),
-    direct("SOLO 1", cc(32), PerformanceTarget::FocusDevice(0)),
-    direct("SOLO 2", cc(33), PerformanceTarget::FocusDevice(1)),
-    direct("SOLO 3", cc(34), PerformanceTarget::FocusDevice(2)),
-    direct("SOLO 4", cc(35), PerformanceTarget::FocusDevice(3)),
+    track("SOLO 1", cc(32), 0, focused_solo()),
+    track("SOLO 2", cc(33), 1, focused_solo()),
+    track("SOLO 3", cc(34), 2, focused_solo()),
+    track("SOLO 4", cc(35), 3, focused_solo()),
+    direct("SOLO 5", cc(36), focused_solo()),
     track("MUTE 1", cc(48), 0, focused_mute()),
     track("MUTE 2", cc(49), 1, focused_mute()),
     track("MUTE 3", cc(50), 2, focused_mute()),

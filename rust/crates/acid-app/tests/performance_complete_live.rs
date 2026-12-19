@@ -591,6 +591,24 @@ fn mixer_strip_and_band_teach_explicit_device_and_scope_targets() {
         design_screen(),
         &mut panel,
         &shared,
+        strip_rects[1].solo.center(),
+        Modifiers::default(),
+    );
+    assert_eq!(
+        panel.learn,
+        Step::Listening(PerformanceTarget::Solo {
+            device: DeviceScope::Device(2),
+        })
+    );
+    assert!(
+        panel.device_request.is_none(),
+        "picking does not toggle SOLO"
+    );
+    click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
         strip_rects[0].mute.center(),
         Modifiers::default(),
     );
@@ -669,6 +687,20 @@ fn top_strip_switches_and_transport_teach_their_explicit_targets() {
         panel.learn,
         Step::Listening(PerformanceTarget::Mute {
             device: DeviceScope::Device(1),
+        })
+    );
+    click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        acid_app::ui::strip::solo_rect(strip_cells[1]).center(),
+        Modifiers::default(),
+    );
+    assert_eq!(
+        panel.learn,
+        Step::Listening(PerformanceTarget::Solo {
+            device: DeviceScope::Device(2),
         })
     );
 

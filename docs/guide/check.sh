@@ -149,6 +149,8 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             '1/16' '1/32' '1/8T' 'GRID' 'Acid Jazz' 'Fast Acid' 'newer' 'HELD' \
             'could not save: ' 'Every control in the row explains itself' \
             'MIX' 'Tab' 'PRE' 'POST' 'MASTER' 'SOLO' 'every manual mute returns exactly as it was' \
+            'its `S` solo, its `M` mute' 'click `S` | solo that device' 'Rack strip solos, slots 1–4 (`TrackAt`)' \
+            'Focused `SOLO`' \
             'A muted strip feeds nothing to its sends' 'mute takes it away' 'every send this strip has' \
             'Muting a strip stops it feeding the slots it sends to; it does not empty them.' \
             'a muted strip keeps filling it' \
@@ -275,6 +277,8 @@ gone 'Save version 28' "the guide keeps the old FM save version"
 gone 'four machines rather than one' "the guide counts the machine kinds short again"
 gone 'no control on it can be taught' "the guide says the mixer cannot be taught"
 gone 'LEARN has nothing to teach on the drum' "the guide says the drums cannot be taught"
+gone 'it is not teachable to a controller' "the guide says SOLO is not teachable"
+gone 'except `SOLO`' "the guide excludes SOLO from learnable strip controls"
 gone 'A drum voice takes no controller this round' "the guide says a drum voice takes no controller"
 gone 'MIDI pads and per-voice controllers are a later round' "the guide says drum controllers are not here"
 gone 'no control here can be taught to a controller' "the guide says the mixer controls cannot be taught"
