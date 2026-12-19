@@ -10,7 +10,11 @@ Phase 38 takes the three most likely wishlist entries in one round:
 - [`03-solo`](03-solo.md) — **the round.** A SOLO key beside each mixer strip's MUTE, with manual mutes
   remembered so un-soloing restores them, and derived gating in the mixer so solo is monitoring only.
 
-**State:** complete — implemented in PR #78.
+- [`04-solo-strip-and-midi`](04-solo-strip-and-midi.md) — **follow-up.** Add the `S` solo key to the top
+  strip's device cells, make solo learnable, update the nanoKONTROL2 template's SOLO buttons, and add the
+  AGENTS rule to ask the player about MIDI learn for every new control.
+
+**State:** 01–03 complete in PR #78; 04 in PR #79.
 
 ## Review findings
 

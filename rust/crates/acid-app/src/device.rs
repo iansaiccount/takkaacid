@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, AtomicUsize, Ordering};
 
 use acid_core::sampler::Region;
 use acid_core::timing::clamp_bpm;
@@ -440,6 +440,8 @@ pub struct GlobalMix {
     pub master_peak: AtomicF32,
     /// Set by the mixer when the pre-limiter sum went over full scale; consumed by the panel's clip lamp. Never saved.
     pub clip: AtomicBool,
+    /// The device number the rack has soloed, or `usize::MAX` for none. Shared by the panel and the MIDI thread; never saved.
+    pub solo: AtomicUsize,
     /// The rack's two effect slots, in the band's order: every strip's send for a slot goes into that one instance — at the tap
     /// that strip's `PRE`/`POST` says — so a second send is a second *place* a strip can be put, not a second effect. Each slot
     /// is the same shape a strip's is: a kind, an `ON`, three positions and two switches.
@@ -470,6 +472,20 @@ impl GlobalMix {
     pub fn request_panic(&self) {
         self.panic.fetch_add(1, Ordering::Release);
     }
+
+    /// The soloed device's number, if any.
+    pub fn soloed(&self) -> Option<usize> {
+        match self.solo.load(Ordering::Relaxed) {
+            usize::MAX => None,
+            number => Some(number),
+        }
+    }
+
+    /// Set or clear the shared soloed device number.
+    pub fn set_soloed(&self, number: Option<usize>) {
+        self.solo
+            .store(number.unwrap_or(usize::MAX), Ordering::Relaxed);
+    }
 }
 
 impl Default for GlobalMix {
@@ -478,6 +494,7 @@ impl Default for GlobalMix {
             master: AtomicF32::new(1.0),
             master_peak: AtomicF32::new(0.0),
             clip: AtomicBool::new(false),
+            solo: AtomicUsize::new(usize::MAX),
             slots: std::array::from_fn(|slot| EffectSlot::new(EffectKind::DEFAULT_SLOTS[slot])),
             // Flat and off, like a strip's: the rack's EQ at the centre is a bypass, and a session that has never touched
             // it is filtered by nothing. The delay is off and its send is zero, so the default rack makes no echoes.
@@ -667,8 +684,6 @@ impl Transport {
 pub struct Rack {
     devices: Vec<Device>,
     selected: usize,
-    /// The device number soloed, if any. Monitoring only: never saved, cleared when the rack is replaced.
-    solo: Option<usize>,
     /// The number the next device will be given. A high-water mark: a removal never frees one, so two devices never share a
     /// default name and "the one I muted" is still the one that was muted.
     next_number: usize,
@@ -741,7 +756,6 @@ impl Rack {
         let rack = Self {
             devices,
             selected: 0,
-            solo: None,
             next_number,
             transport: AtomicU8::new(Transport::Stopped.byte()),
             tempo_bpm,
@@ -777,7 +791,7 @@ impl Rack {
         // The rack's mix travels with the machines: a load that forgot the master would leave the console's one big fader
         // showing a number nothing on disk agreed with. The meter is not written — it is the last block's peak.
         crate::persist::apply_global(&saved.global, &self.global);
-        self.solo = None;
+        self.global.set_soloed(None);
         self.sync_solo();
         self.selected = 0;
         self.next_number = self
@@ -1195,8 +1209,8 @@ impl Rack {
                 None,
             ));
         }
-        if self.solo == Some(removed_number) {
-            self.solo = None;
+        if self.solo() == Some(removed_number) {
+            self.global.set_soloed(None);
         }
         self.sync_solo();
         if self.selected >= self.devices.len() {
@@ -1323,7 +1337,7 @@ impl Rack {
 
     /// The device number soloed, if any.
     pub fn solo(&self) -> Option<usize> {
-        self.solo
+        self.global.soloed()
     }
 
     /// Toggle solo on the device at `index`; one solo at a time. Monitoring only, so the document is not marked dirty.
@@ -1332,17 +1346,18 @@ impl Rack {
             return;
         };
         let number = device.number;
-        self.solo = if self.solo == Some(number) {
+        let next = if self.solo() == Some(number) {
             None
         } else {
             Some(number)
         };
+        self.global.set_soloed(next);
         self.sync_solo();
     }
 
     /// Fan the rack's solo state out to every device's mixer gate.
     pub fn sync_solo(&self) {
-        let solo = self.solo;
+        let solo = self.global.soloed();
         for device in &self.devices {
             device
                 .state
@@ -1407,6 +1422,7 @@ fn place_on_device(target: PerformanceTarget, number: usize) -> PerformanceTarge
         P::Send { slot, .. } => P::Send { device, slot },
         P::GlobalSend { slot, .. } => P::GlobalSend { device, slot },
         P::SendPre { .. } => P::SendPre { device },
+        P::Solo { .. } => P::Solo { device },
         P::Mute { .. } => P::Mute { device },
         P::DrumDial { dial, .. } => P::DrumDial { device, dial },
         P::DrumFilter { .. } => P::DrumFilter { device },

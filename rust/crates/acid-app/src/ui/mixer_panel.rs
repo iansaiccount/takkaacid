@@ -1723,6 +1723,7 @@ fn draw_strip(
         scale,
         palette,
     );
+    let solo_target = crate::midi::performance::PerformanceTarget::Solo { device };
     let soloed = state.solo == Some(device_number);
     let solo_key = ui.interact(
         rects.solo,
@@ -1740,7 +1741,7 @@ fn draw_strip(
     if solo_key.clicked() && !learning {
         state.device_request = Some(crate::device::Request::ToggleSolo(index));
     }
-    tips::hover(&solo_key, state.help(), tips::Control::MixSolo);
+    learn::hover(&solo_key, state, tips::Control::MixSolo, solo_target);
 
     let muted = shared.is_muted();
     let key = ui.interact(
@@ -1807,6 +1808,7 @@ fn draw_strip(
                 rects.post,
                 crate::midi::performance::PerformanceTarget::SendPre { device },
             ),
+            (format!("learn-mix-solo-{index}"), rects.solo, solo_target),
             (
                 format!("learn-mix-mute-{index}"),
                 rects.mute,

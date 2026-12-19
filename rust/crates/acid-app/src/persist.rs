@@ -841,6 +841,9 @@ pub enum SavedTarget {
     SendPre {
         device: SavedDeviceScope,
     },
+    Solo {
+        device: SavedDeviceScope,
+    },
     Mute {
         device: SavedDeviceScope,
     },
@@ -1020,6 +1023,9 @@ fn saved_target_from_value(value: serde_json::Value) -> std::result::Result<Save
                     slot: json_field(&payload, "slot")?,
                 }),
                 "SendPre" => Ok(S::SendPre {
+                    device: device(&payload)?,
+                }),
+                "Solo" => Ok(S::Solo {
                     device: device(&payload)?,
                 }),
                 "Mute" => Ok(S::Mute {
@@ -1267,6 +1273,9 @@ fn saved_target(target: PerformanceTarget) -> SavedTarget {
         P::SendPre { device } => S::SendPre {
             device: saved_scope(device),
         },
+        P::Solo { device } => S::Solo {
+            device: saved_scope(device),
+        },
         P::Mute { device } => S::Mute {
             device: saved_scope(device),
         },
@@ -1396,6 +1405,9 @@ fn live_target(target: SavedTarget) -> Option<PerformanceTarget> {
             slot: slot.min(1),
         },
         S::SendPre { device } => P::SendPre {
+            device: live_scope(device),
+        },
+        S::Solo { device } => P::Solo {
             device: live_scope(device),
         },
         S::Mute { device } => P::Mute {

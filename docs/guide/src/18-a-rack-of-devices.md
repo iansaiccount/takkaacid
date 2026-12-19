@@ -12,6 +12,7 @@ A cell per device, left to right, then `+`. Each cell carries:
 
 - **its name** — `ACID 1`, `ACID 2`, or whatever you typed on the device's card;
 - **a lamp**, lit while that device's sequencer is running;
+- **`S`**, that device's solo;
 - **`M`**, that device's mute;
 - **a border**, on the one cell the panel is showing, and a caret before its name — the way into that device's card.
 
@@ -20,7 +21,7 @@ how you know which of them you are editing before you turn anything.
 
 **To reorder, drag a cell.** Press on a cell and move: it lifts out of the shelf, a line shows the slot it will land in, and
 letting go moves it in the rack — the panel follows that machine, and the next save writes the strip in its new order. Nothing
-is renumbered, so the bank, the kit, the colour and the routing travel with it. A drag that starts on `M` or on the caret is
+is renumbered, so the bank, the kit, the colour and the routing travel with it. A drag that starts on `S`, `M` or on the caret is
 that key's, and letting go where you started asks for nothing.
 
 **Clicking a cell is not a piano key.** It changes what you are looking at, and nothing else: the device you left keeps
@@ -63,6 +64,13 @@ together.
 fade and long enough not to click — and the sequencer keeps running underneath. Unmute a bar later and it is where it would
 have been.
 
+## Solo, not mute
+
+`S` on a cell hears that device and silences every other one, without changing their `M` keys: a soloed device is heard even when
+it was muted by hand. Clicking `S` again clears solo and every manual mute returns exactly as it was. Only one device can be
+soloed at a time. `S` is the same switch as the `SOLO` key on that device's mixer strip
+([`24-the-mixer`](24-the-mixer.md)); it is a monitoring state, not saved with the session or a rack file, and it suspends mute
+automation while it is on.
 ## The theme
 
 A device's face can be **any of twenty-two themes** — the instrument's own black, and twenty-one built from the palettes on
@@ -97,7 +105,7 @@ the mixing console's: `MIX` on the switch row ([`24-the-mixer`](24-the-mixer.md)
 it, so recalling one recalls the mix as well as the machines.
 
 Hovering a cell's name explains the cell — click to put that machine on the panel, drag to move it in the rack — and its
-`M` and its caret explain themselves in the same way. The one thing a pointer can rest on that says nothing is the cell's bare
+`S`, `M` and the caret explain themselves in the same way. The one thing a pointer can rest on that says nothing is the cell's bare
 face, and the same is true of the console's strips.
 
 A load replaces every machine in the session and leaves the song's name and the tempo alone — a rack built at 150 is heard at

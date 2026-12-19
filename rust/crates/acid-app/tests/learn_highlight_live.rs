@@ -151,13 +151,23 @@ fn mapped_strip_controls_wear_the_mapped_outline_while_unmapped_ones_stay_pick()
                 },
                 source: Some("APC40".to_string()),
             },
+            Binding {
+                input: MidiInput::Cc {
+                    channel: None,
+                    cc: 3,
+                },
+                target: PerformanceTarget::Solo {
+                    device: DeviceScope::Device(1),
+                },
+                source: Some("APC40".to_string()),
+            },
         ],
     });
     run(&mut panel, &shared, click(learn_centre()));
     let output = run(&mut panel, &shared, vec![vec![]]);
     // The two strip controls wear the mapped cue; the other mapped/unmapped panel controls keep their own cues.
     assert!(
-        mapped_strokes(&output) >= 2,
+        mapped_strokes(&output) >= 3,
         "the strip's mapped controls held no mapped outline"
     );
 }

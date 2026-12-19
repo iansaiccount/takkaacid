@@ -7,6 +7,7 @@ use std::sync::atomic::Ordering;
 
 use acid_app::device::{DeviceKind, GlobalMix};
 use acid_app::effects::{EffectKind, Routing};
+use acid_app::midi::performance::{DeviceScope, PerformanceTarget};
 use acid_app::state::SharedState;
 use acid_app::ui::{self, PanelState, dispatch, layout, switches};
 use common::{click, design_screen, hover, painted_rects, painted_text, run_frame, screen};
@@ -403,6 +404,16 @@ fn the_solo_key_asks_to_toggle_that_strip_and_explains_itself() {
         "an unsoloed strip's key reads SOLO OFF: {words:?}"
     );
     panel.learn = ui::learn::Step::Choosing;
+    let output = run_frame(&ctx, design_screen(), &mut panel, &shared, Vec::new());
+    assert!(
+        common::painted_strokes(&output)
+            .iter()
+            .any(|(rect, stroke)| {
+                stroke.color == acid_app::ui::theme::BLACK.learn_target
+                    && rect.contains(strip.solo.center())
+            }),
+        "SOLO wears the pick outline while LEARN is choosing"
+    );
     common::click_in(
         &ctx,
         design_screen(),
@@ -411,8 +422,13 @@ fn the_solo_key_asks_to_toggle_that_strip_and_explains_itself() {
         strip.solo.center(),
         Modifiers::default(),
     );
-    assert_eq!(panel.device_request, None, "SOLO is not learnable");
-    assert_eq!(panel.learn, ui::learn::Step::Choosing);
+    assert_eq!(panel.device_request, None, "picking does not toggle SOLO");
+    assert_eq!(
+        panel.learn,
+        ui::learn::Step::Listening(PerformanceTarget::Solo {
+            device: DeviceScope::Device(panel.performance.focus_device()),
+        })
+    );
     panel.learn = ui::learn::Step::Idle;
     let tip = common::hover(
         &ctx,

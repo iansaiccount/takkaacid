@@ -4,7 +4,7 @@ use acid_app::device::Request;
 use acid_app::state::SharedState;
 use acid_app::ui::PanelState;
 use acid_app::ui::layout::{layout, strip_add_rect, strip_cells};
-use acid_app::ui::strip::{StripCell, StripDrag, caret_rect, mute_rect, name_rect};
+use acid_app::ui::strip::{StripCell, StripDrag, caret_rect, mute_rect, name_rect, solo_rect};
 use eframe::egui::{Context, Event, FullOutput, Modifiers, PointerButton, Pos2, Rect, vec2};
 
 mod common;
@@ -102,6 +102,68 @@ fn the_mute_key_carries_the_cell_it_was_drawn_for() {
         Some(Request::SetMute(1, false)),
         "muting a device that is already muted must ask to unmute that device"
     );
+}
+
+#[test]
+fn the_solo_key_carries_the_cell_it_was_drawn_for_and_is_learnable() {
+    let state = SharedState::new();
+    let mut panel = panel_of(&[("ACID 1", true, false), ("BASS", true, false)]);
+    panel.strip.selected = 0;
+    let ctx = Context::default();
+    run(&ctx, &mut panel, &state, vec![]);
+    let cells = strip_cells(layout(screen()).strip, 2);
+
+    click(&ctx, &mut panel, &state, solo_rect(cells[1]).center());
+    assert_eq!(
+        panel.device_request,
+        Some(Request::ToggleSolo(1)),
+        "SOLO asks the rack to toggle that cell's device"
+    );
+
+    panel.device_request = None;
+    panel.learn = acid_app::ui::learn::Step::Choosing;
+    click(&ctx, &mut panel, &state, solo_rect(cells[0]).center());
+    assert_eq!(
+        panel.learn,
+        acid_app::ui::learn::Step::Listening(
+            acid_app::midi::performance::PerformanceTarget::Solo {
+                device: acid_app::midi::performance::DeviceScope::Device(1),
+            }
+        )
+    );
+    assert_eq!(
+        panel.device_request, None,
+        "picking S learns the solo target without toggling it"
+    );
+}
+
+#[test]
+fn the_solo_key_lights_when_that_cell_is_soloed() {
+    let state = SharedState::new();
+    let mut panel = panel_of(&[("ACID 1", true, false), ("BASS", true, false)]);
+    let ctx = Context::default();
+    let cells = strip_cells(layout(screen()).strip, 2);
+    let key_rect = solo_rect(cells[0]);
+    let fill_of = |output: &FullOutput| {
+        let (filled, _) = painted(output);
+        filled
+            .iter()
+            .find(|(rect, _)| {
+                (rect.left() - key_rect.left()).abs() < 2.0
+                    && (rect.top() - key_rect.top()).abs() < 2.0
+                    && (rect.width() - key_rect.width()).abs() < 2.0
+                    && (rect.height() - key_rect.height()).abs() < 2.0
+            })
+            .map(|(_, colour)| *colour)
+    };
+
+    panel.solo = None;
+    let output = run(&ctx, &mut panel, &state, vec![]);
+    let dark = fill_of(&output).expect("the unlit SOLO key face is painted");
+    panel.solo = Some(1);
+    let output = run(&ctx, &mut panel, &state, vec![]);
+    let lit = fill_of(&output).expect("the lit SOLO key face is painted");
+    assert_ne!(lit, dark, "the soloed device's S key lights");
 }
 
 /// The panel may see a removal one frame after `main` made it, so the mirror it was handed is clamped before anything
@@ -638,6 +700,18 @@ fn a_cells_keys_explain_themselves_after_the_pointer_crossed_the_cell() {
     assert!(
         mute.starts_with("MUTE"),
         "the M key says what it does, not what the cell does: {mute:?}"
+    );
+
+    let solo = tip_after_crossing(
+        &ctx,
+        &mut panel,
+        &shared,
+        across,
+        solo_rect(cells[0]).center(),
+    );
+    assert!(
+        solo.starts_with("SOLO"),
+        "the S key says what it does: {solo:?}"
     );
 
     // The caret belongs to the cell on the panel: the first cell is the selected one, so it is the one that has one.

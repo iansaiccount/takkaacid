@@ -55,8 +55,9 @@ Three tables and the files: every gesture, the factory controller map, and the w
 | click `PING` | throw the repeats across the image |
 | drag `LOW`, `MID`, `HIGH` | the EQ's three bands, flat at the centre and 15 dB either side |
 
-Every mixer strip control except `SOLO` and every effect band control can be taught to the performance map ([`14-midi`](14-midi.md),
-[`29-performance-templates`](29-performance-templates.md)): the strip fader, `PAN`, the four sends, `PRE`/`POST`, `MUTE`,
+Every mixer strip control, including `SOLO`, and every effect band control can be taught to the performance map
+([`14-midi`](14-midi.md), [`29-performance-templates`](29-performance-templates.md)): the strip fader, `PAN`, the four sends,
+`PRE`/`POST`, `SOLO`, `MUTE`,
 and the focused band's three knobs, two switches and `ON`, each either for the focused row or an explicit device/band
 (`DEV n <name>`, `TRACK FX 1`, `GLOBAL EQ` and so on). The face's tone dials, `SWING`, `PATTERN`, octave, transpose and
 `REVERSE`, the sampler's `ZONE`, the FM machine's `ALGO` and both LFOs' five controls, and the selected drum voice's
@@ -69,6 +70,7 @@ on that machine.
 | Gesture | What it does |
 |---|---|
 | click | put that device on the panel |
+| click `S` | solo that device: hear it and silence the others, without changing their manual mutes; click again to clear |
 | click `M` | mute that device |
 | drag | move the machine to another slot; the panel follows it |
 
@@ -184,7 +186,7 @@ effect tails and sets the transport to stopped immediately; nothing needs dismis
 bottom row; `OCT -` [octave well] `OCT +` `CLEAR` `RANDOM` in the performance row's left cluster, with `SHUFFLE`, density and scale at its
 right; `SAVE` `BANKS` `STEP` `COPY` `PASTE` `ROLL` `MIX` in the switch row (`BANK` and `PATTERN` are engraved and do nothing yet;
 `ROLL` appears on a `POLYSAMPLER` and an `FM` machine). The timeline's `SNAP`, `TOUCH`/`LATCH`, `LANE` and `ENV` keys open its automation lane editor and clip-envelope view.
-**The strip above the panel:** a click on a cell selects that device, its `M` mutes it, dragging a cell moves it in the rack,
+**The strip above the panel:** a click on a cell selects that device, its `S` solos it, its `M` mutes it, dragging a cell moves it in the rack,
 and `+` at the right end adds one.
 
 ## The factory controller map
@@ -212,8 +214,8 @@ has to be reached before it takes over.
 
 ## The words the panel prints
 
-**The strip** above the top strip holds a cell per device: its name, a lamp while it runs, its `M` mute, and `+` at the
-right end.
+**The strip** above the top strip holds a cell per device: its name, a lamp while it runs, its `S` solo, its `M` mute, and `+`
+at the right end.
 
 **The top strip** holds the volume knob and the wordmark, the settings gear and the help dot, the song name — amber while unsaved,
 plain silk once written, the whole name and its state in its tooltip — the tape deck (`BACK`, `PLAY`, `PAUSE`, `STOP`, `FWD`,

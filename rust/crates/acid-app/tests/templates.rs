@@ -135,6 +135,37 @@ fn applying_a_template_resolves_track_slots_to_device_numbers() {
 }
 
 #[test]
+fn the_nano_solo_buttons_target_rack_slots_and_the_focused_device() {
+    let mut rack = four_device_rack();
+    rack.apply_template(templates::by_name("Korg nanoKONTROL2").unwrap());
+    let numbers: Vec<usize> = rack.devices().iter().map(|device| device.number).collect();
+
+    for (cc_number, device_number) in (32..=35u8).zip(numbers.iter().copied()) {
+        sweep(&rack, "nanoKONTROL2", 0, cc_number);
+        assert_eq!(
+            rack.solo(),
+            Some(device_number),
+            "SOLO {} targets the device in slot {}",
+            cc_number - 31,
+            cc_number - 31
+        );
+        sweep(&rack, "nanoKONTROL2", 0, cc_number);
+        assert_eq!(rack.solo(), None, "a second press clears SOLO");
+    }
+
+    let focused = numbers[2];
+    rack.performance().set_focus_device(focused);
+    sweep(&rack, "nanoKONTROL2", 0, 36);
+    assert_eq!(
+        rack.solo(),
+        Some(focused),
+        "SOLO 5 follows the focused strip"
+    );
+    sweep(&rack, "nanoKONTROL2", 0, 36);
+    assert_eq!(rack.solo(), None);
+}
+
+#[test]
 fn the_apc40_mk1_template_maps_channels_and_note_rows() {
     let mut rack = four_device_rack();
     rack.apply_template(templates::by_name("Akai APC40 Mk1").unwrap());
@@ -652,8 +683,6 @@ fn the_nano_and_mpk_template_tables_are_pinned_in_full() {
                 device: DeviceScope::Focused,
             },
         ),
-        (32, PerformanceTarget::FocusDevice(0)),
-        (35, PerformanceTarget::FocusDevice(3)),
         (41, PerformanceTarget::Play),
         (42, PerformanceTarget::Stop),
         (43, PerformanceTarget::BarBack),
@@ -686,6 +715,36 @@ fn the_nano_and_mpk_template_tables_are_pinned_in_full() {
             TemplateTarget::Direct(target)
         );
     }
+    for (cc_number, slot) in (32..=35u8).zip(0..4usize) {
+        assert_eq!(
+            template_target(
+                "Korg nanoKONTROL2",
+                MidiInput::Cc {
+                    channel: None,
+                    cc: cc_number
+                }
+            ),
+            TemplateTarget::TrackAt {
+                slot,
+                target: PerformanceTarget::Solo {
+                    device: DeviceScope::Focused
+                }
+            }
+        );
+    }
+    assert_eq!(
+        template_target(
+            "Korg nanoKONTROL2",
+            MidiInput::Cc {
+                channel: None,
+                cc: 36
+            }
+        ),
+        TemplateTarget::Direct(PerformanceTarget::Solo {
+            device: DeviceScope::Focused
+        }),
+        "SOLO 5 is the focused SOLO key"
+    );
     for (cc_number, target) in [
         (
             70,
@@ -755,7 +814,7 @@ fn the_nano_and_mpk_template_tables_are_pinned_in_full() {
             .unwrap()
             .bindings
             .len(),
-        39
+        40
     );
     let nano = templates::by_name("Korg nanoKONTROL2").unwrap();
     for cc_number in 68..=71u8 {
