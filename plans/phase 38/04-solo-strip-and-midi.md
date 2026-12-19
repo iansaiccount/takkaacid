@@ -71,5 +71,11 @@ whether it belongs in MIDI learn.
   README; plan-promised tests added; duplicate guide line and strip doc comments cleaned; help card updated
   and retaken; duplicate Gates line removed. The reviewer had no shell/git tool so could not see the committed
   diff; a second fresh review will be given the exported diff.
-- **Gates (after review fixes).** `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`,
+- **Second branch review (fresh subagent with exported diff).** No P0/P1 findings; plan conformance, catalogue
+  and save/audio/thread conventions, template wiring and tests verified against the diff. P2s acted on:
+  `theme-list.png` description corrected to twelve visible rows; the `mixer.png` recipe now clicks `+` before
+  each added kind; the redundant mixer `SOLO` learn-pick branch was removed so the shared picks loop is the
+  one learn path; tests added for the `S` mapped-learning outline, `S` tooltip and lit `S` key face. No
+  deferred test.
+- **Gates (final).** `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`,
   `cargo test --workspace` (138 test binaries, 0 failures) and `./docs/guide/check.sh` are green.

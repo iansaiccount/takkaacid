@@ -1738,12 +1738,8 @@ fn draw_strip(
         scale,
         palette,
     );
-    if solo_key.clicked() {
-        if learning {
-            learn::pick(state, &performance, solo_target);
-        } else {
-            state.device_request = Some(crate::device::Request::ToggleSolo(index));
-        }
+    if solo_key.clicked() && !learning {
+        state.device_request = Some(crate::device::Request::ToggleSolo(index));
     }
     learn::hover(&solo_key, state, tips::Control::MixSolo, solo_target);
 
