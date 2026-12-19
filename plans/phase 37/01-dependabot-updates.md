@@ -75,3 +75,8 @@ deletions are blocked on it.
 
 - **Task 1 — branch, plan, overview.** Created `phase-37-dependabot` off `main`; plan and overview
   written.
+- **Task 2 — branch/ruleset/config.** `dependabot-updates` pushed from `main` (`0faeca5`);
+  repository ruleset `29994471` ("protect dependabot-updates from deletion", active, `deletion` rule)
+  verified by `gh api .../rules/branches/dependabot-updates`. `.github/dependabot.yml` gained
+  `target-branch: dependabot-updates` and grouped `cargo` / `actions` updates with `patterns: ["*"]`;
+  YAML validated.
