@@ -73,3 +73,5 @@ takka-acid --midi-map
 `--midi-map` prints a table of every MIDI note number, the note the app makes of it, and the frequency it plays, then
 exits — no window, no audio device. When a controller plays the wrong octave, or a key seems dead, this is the fastest
 way to find out whether the app or the keyboard is wrong. [`17-trouble`](17-trouble.md) comes back to it.
+
+A deliberately broken link for the CI mutation check: [missing page](no-such-page.md).
