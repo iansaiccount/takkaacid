@@ -1,14 +1,24 @@
 ---
 version: 2
 updates:
-  # Cargo.lock updates for the workspace in rust/; every PR it opens
-  # is gated by ci.yml like any other.
+  # Cargo.lock updates for the workspace in rust/; one grouped PR per
+  # weekly run targeting dependabot-updates. PRs into the branch are gated
+  # by ci.yml's pull_request trigger (no base filter).
   - package-ecosystem: cargo
     directory: /rust
+    target-branch: dependabot-updates
     schedule:
       interval: weekly
-  # Action versions stay current.
+    groups:
+      cargo:
+        patterns: ["*"]
+  # Action versions stay current; one grouped PR per weekly run,
+  # still gated by ci.yml.
   - package-ecosystem: github-actions
     directory: /
+    target-branch: dependabot-updates
     schedule:
       interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
