@@ -161,6 +161,17 @@ fit at 0.65× (`the_effect_picker_lands_inside_the_smallest_window`).
 7. **Gates and review.** Run the full Rust gates, commit, dispatch a fresh-context reviewer with the exported
    diff, act on findings, update Progress, open the PR and wait for CI.
 
+## Follow-up — PUMP is a channel duck
+
+After round 39.01 shipped, a player's session had `PUMP` in a track slot with the default `SEND` routing and `TRK` at
+1, and reported no audible ducking. `SEND` is parallel: the dry passes untouched and the pump's gain only shapes a copy
+added beside it (further hidden when `MAKEUP` is at its -12 dB end). A pump's job is to duck the strip itself, so a
+`Pump` in a track slot now always plays inserted, with the `TRK` knob its wet/dry mix, whatever routing byte the slot
+carries; the stored routing is kept for the next kind. The picker offers no routing key for `PUMP` and the heading reads
+`(INSERT)`. The global rack slot stays a wet send return (the rack has no channel). Tests:
+`a_pump_in_a_send_slot_ducks_the_strip_itself` and the updated sent case of
+`pump_bypasses_when_off_and_works_sent_and_inserted`.
+
 ## Non-goals
 
 - No change to the existing `COMPRESSOR` — its knobs, `FAST`/`SLOW`, `SC` sidechain, and deliberate lack of
@@ -182,3 +193,4 @@ fit at 0.65× (`the_effect_picker_lands_inside_the_smallest_window`).
 - **Task 5 — face and learn.** `draw_slot_row` sends `Pump` through `draw_plain_row`; `tests/mixer_live.rs` pins the `INTENSITY`/`OFFSET`/`MAKEUP` row without `FAST`/`SLOW`/`SC`, all three knob writes, the `EffectKnob` learn pick, and the 11-kind picker order; the smallest-window picker test still fits.
 - **Task 6 — guide and picture.** `25-the-effects.md`, `20-reference.md`, `24-the-mixer.md`, root `README.md` updated for eleven kinds / PUMP order; `docs/guide/check.sh` pins `PUMP`, `INTENSITY`, `OFFSET`, `MAKEUP`, `the eleven kinds one by one`; `effect-picker.png` retaken at 1960×1340 on fresh `Xvfb :160` and `img/README.md` records the session and row.
 - **Task 7 — gates and review.** Gates green before review: `cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check`, `./docs/guide/check.sh`. A fresh-context reviewer read the plan and the exported diff against `main` and found: **P0** `RackDocument` v37→v38 migration was missing — fixed by calling `upgrade_effect_kinds` in `load_rack` and `RackDocument::into_saved`, with `a_v37_rack_document_shifts_its_midi_effect_kinds`; **P1** old kind bytes were validated against the new catalogue and the shift ran for pre-v27 versions — fixed with `old_effect_kind` (0..=6 unchanged, 7..=9 only from v27, anything else repaired to the slot default) and a `27..38` guard, plus a v37 out-of-range test; the P1 claim that v37 `GLOBAL`/`DRUMS` MIDI kinds should be repaired instead of shifted was declined because the plan's Design and Tests explicitly say every saved slot including `global.slots` shifts 7..9 to 8..10 preserving the MIDI kinds (valid v37 files cannot hold those kinds because the app already repaired them on save, so the cost is limited to hand-edited/foreign v37 files; if the convention is preferred, drop the old-version `allow_midi` and change the global assertion to slot defaults); **P2** a rack pump had no mixer or no-allocation test and several comments were stale — fixed with `a_rack_pump_follows_the_same_beat_clock`, a rack-pump window in `tests/no_alloc.rs`, updated comments, and a corrected Task 2 Progress note. Final gates re-run after the fixes.
+- **Follow-up — PUMP is a channel duck.** A live session had `PUMP` in a track slot with the default `SEND` routing, `TRK` at 1, INTENSITY/OFFSET off centre and MAKEUP at the -12 dB end, and heard no ducking: `SEND` is parallel, so the dry passed untouched and only a quiet copy beside it moved. A kick-sidechain-style pump must duck the strip itself, so `EffectSlot::play_routing` makes a track `Pump` always play inserted (stored routing kept for the next kind), the mixer and strip setup use it, the heading/send tips read it, and the picker hides the routing key for `PUMP`. Tests: new `a_pump_in_a_send_slot_ducks_the_strip_itself`, updated sent case of `pump_bypasses_when_off_and_works_sent_and_inserted`, UI heading/tip/picker assertions, and a `play_routing` state assertion. Guide updated (`PUMP` is a channel effect; `TRK` is wet/dry mix; global rack pump stays a wet return).

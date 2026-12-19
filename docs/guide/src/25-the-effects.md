@@ -242,7 +242,10 @@ pumping bass.
 
 The manual compressor's pumping job made easy: a virtual metronome kick inside the effect, so one knob gives the classic house
 duck without routing a track into `SC`. `PUMP` sits after `COMPRESSOR` in the picker, with the three MIDI effects at the end of
-the list.
+the list. `PUMP` is a **channel effect**: on a track it always sits in the channel — the heading reads `ACID 1 (INSERT)` and
+the picker offers no `SEND`/`INSERT` key — because a parallel copy beside the dry cannot duck the dry. Its `TRK` knob is the
+wet/dry mix; leave it at 1 for the strip to be the pump alone. A `GLOBAL` rack slot has no channel, so a rack pump stays a wet
+send return.
 
 | Knob | What it does |
 |---|---|

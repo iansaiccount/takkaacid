@@ -102,6 +102,25 @@ impl EffectSlot {
         Routing::from_index(self.routing.load(Ordering::Relaxed))
     }
 
+    /// Where this slot actually plays. A `PUMP` is a channel duck: a parallel copy beside the dry cannot duck the dry, so on a
+    /// track it always sits in the channel and its send knob is the wet/dry mix, whatever routing byte an older session left
+    /// behind. The stored routing is kept for the next kind picked into the slot.
+    pub fn play_routing(&self) -> Routing {
+        match self.kind() {
+            EffectKind::Pump => Routing::Insert,
+            EffectKind::Reverb
+            | EffectKind::Delay
+            | EffectKind::Chorus
+            | EffectKind::Drive
+            | EffectKind::Phaser
+            | EffectKind::Crush
+            | EffectKind::Compressor
+            | EffectKind::MidiDelay
+            | EffectKind::Chord
+            | EffectKind::Arpeggiator => self.routing(),
+        }
+    }
+
     /// Move the slot between the two paths. The engine is not cleared: the mixer blends it from one destination to the other over
     /// its mute's ramp, so a tail the player was hearing carries on instead of being cut. The rack's two slots are never written
     /// this way by the face — the card offers no key on a GLOBAL row — and `sanitize` repairs a file that tries.
@@ -1606,6 +1625,10 @@ mod tests {
     fn a_fresh_slot_sends() {
         // A slot nobody has touched is a send: that is the console every song was written on.
         assert_eq!(EffectSlot::new(EffectKind::Reverb).routing(), Routing::Send);
+        assert_eq!(
+            EffectSlot::new(EffectKind::Pump).play_routing(),
+            Routing::Insert
+        );
         assert_eq!(EffectSlot::default().routing(), Routing::Send);
     }
 

@@ -355,7 +355,7 @@ fn draw_band(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, scale: f32, 
                 let track_named = if track_kind.is_midi() {
                     name.clone()
                 } else {
-                    headed_name(&name, track_slot.routing())
+                    headed_name(&name, track_slot.play_routing())
                 };
                 draw_row_heading(
                     ui,
@@ -1664,7 +1664,7 @@ fn draw_strip(
         &shared.sends[0],
         tips::Control::MixVerbSend,
         crate::midi::performance::PerformanceTarget::Send { device, slot: 0 },
-        track_send_line(0, shared.slots[0].routing(), "first").as_deref(),
+        track_send_line(0, shared.slots[0].play_routing(), "first").as_deref(),
         rects.verb,
     );
     send_knob(
@@ -1682,7 +1682,7 @@ fn draw_strip(
         &shared.sends[1],
         tips::Control::MixSendDelay,
         crate::midi::performance::PerformanceTarget::Send { device, slot: 1 },
-        track_send_line(1, shared.slots[1].routing(), "second").as_deref(),
+        track_send_line(1, shared.slots[1].play_routing(), "second").as_deref(),
         rects.delay,
     );
     send_knob(

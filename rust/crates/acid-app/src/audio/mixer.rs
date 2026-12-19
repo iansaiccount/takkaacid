@@ -642,7 +642,7 @@ fn render_slot(
         .zip(slot.state.slots.iter())
         .enumerate()
     {
-        let (inserted, target) = routing_path(slot_state.routing());
+        let (inserted, target) = routing_path(slot_state.play_routing());
         // The key this slot listens to — `&[]` for `SELF`, for a source the rack has lost, and for the strip's own device.
         let key = taps.key_for(slot_state, Some(position));
         // The engine is fed the channel while the sound is still in it: a slot walking *out* of `INSERT` keeps its input here
@@ -1553,7 +1553,7 @@ impl Mixer {
         let block = self.max_block;
         // A slot that is already inserted starts there rather than ramping in from `SEND`: the device is joining with a routing the
         // file gave it, and there is no earlier block to blend from.
-        let (inserting, gain) = routing_path(state.slots[which].routing());
+        let (inserting, gain) = routing_path(state.slots[which].play_routing());
         StripEffect {
             engine: build_engine(state.slots[which].kind(), rate, &mut self.spares),
             send: Smooth::new(state.sends[which].get(), MUTE_MS, rate),

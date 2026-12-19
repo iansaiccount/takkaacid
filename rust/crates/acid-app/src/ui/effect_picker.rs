@@ -35,12 +35,30 @@ pub fn offered(global: bool, device: DeviceKind) -> Vec<EffectKind> {
 }
 
 /// Whether a card's target has a routing key at all: a track slot does, a MIDI slot does not, and the rack's two do not — they
-/// are fed by every strip's global send and sit at the master, so there is no channel for an insert to sit in.
+/// are fed by every strip's global send and sit at the master, so there is no channel for an insert to sit in. `PUMP` is a
+/// channel duck and always plays inserted, so it has no routing key either.
 ///
 /// One answer, because the card's **height** and its **layout** must agree: asked twice, the two could disagree and `CLOSE` would
 /// land on a kind's row. The same question is why a `GLOBAL` row offers no key in the picker at all.
 fn has_routing(target: SlotTarget, current: Option<EffectKind>) -> bool {
-    !target.global && current.is_none_or(|kind| !kind.is_midi())
+    if target.global {
+        return false;
+    }
+    match current {
+        None => true,
+        Some(
+            EffectKind::Pump | EffectKind::MidiDelay | EffectKind::Chord | EffectKind::Arpeggiator,
+        ) => false,
+        Some(
+            EffectKind::Reverb
+            | EffectKind::Delay
+            | EffectKind::Chorus
+            | EffectKind::Drive
+            | EffectKind::Phaser
+            | EffectKind::Crush
+            | EffectKind::Compressor,
+        ) => true,
+    }
 }
 
 /// The card's rect inside `panel`: centred, and as tall as its rows, its routing key and its one answer key need.

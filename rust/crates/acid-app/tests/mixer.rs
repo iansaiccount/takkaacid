@@ -2349,7 +2349,6 @@ fn every_new_kind_is_routed_by_the_pair_and_never_leaks_the_dry() {
         EffectKind::Drive,
         EffectKind::Phaser,
         EffectKind::Crush,
-        EffectKind::Pump,
     ] {
         let (held, _) = block(kind, 0.0, 1.0, true);
         assert!(
@@ -4250,16 +4249,16 @@ fn pump_bypasses_when_off_and_works_sent_and_inserted() {
         .fold(0.0f32, |m, (a, b)| m.max((a - b).abs()));
     assert!(diff > 1e-3, "a pump switched on acts on the strip: {diff}");
 
-    // Sent: the pump returns beside the dry, so the ratio is one plus the pump's gain.
+    // A track pump is a channel duck whatever routing byte the slot carries, so the SEND path ducks the strip itself too.
     let sent_dry = render_pump(settings, false, Routing::Send, 0, 100);
     let sent_wet = render_pump(settings, true, Routing::Send, 0, 100);
     let downbeat = ratio_near(&sent_dry, &sent_wet, 0.0);
     let half = ratio_near(&sent_dry, &sent_wet, 0.5);
     assert!(
-        (1.0..1.2).contains(&downbeat),
-        "a sent pump ducks the return at the downbeat: {downbeat}"
+        downbeat < 0.1,
+        "a pump in a SEND slot ducks the strip at the downbeat: {downbeat}"
     );
-    assert!(half > 1.8, "and peaks at the half-beat: {half}");
+    assert!(half > 0.95, "and peaks at the half-beat: {half}");
 }
 
 #[test]
@@ -4388,6 +4387,26 @@ fn render_rack_pump(on: bool) -> Vec<f32> {
         out.extend_from_slice(&left);
     }
     out
+}
+
+#[test]
+fn a_pump_in_a_send_slot_ducks_the_strip_itself() {
+    // The shape of a real session's slot: `PUMP` in a track slot still carrying the default `SEND` routing and `TRK` at 1,
+    // with `INTENSITY`/`OFFSET` off centre and `MAKEUP` at its -12 dB end. A parallel return beside the dry cannot duck the
+    // strip, so a track pump must play inserted whatever the routing byte says.
+    let settings = [0.49301314, 0.5406364, 0.0];
+    let dry = render_pump(settings, false, Routing::Send, 0, 100);
+    let wet = render_pump(settings, true, Routing::Send, 0, 100);
+    let downbeat = ratio_near(&dry, &wet, 0.0);
+    let half = ratio_near(&dry, &wet, 0.5);
+    assert!(
+        downbeat < 0.25,
+        "a pump in a SEND slot must duck the strip itself: {downbeat}"
+    );
+    assert!(
+        downbeat < half * 0.7,
+        "and its trough must sit well below its peak: {downbeat} against {half}"
+    );
 }
 
 #[test]

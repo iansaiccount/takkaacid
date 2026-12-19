@@ -1991,6 +1991,15 @@ fn the_send_knob_says_what_it_is_for_its_slot() {
         "and it says so in the player's word: {inserted:?}"
     );
 
+    // A PUMP is a channel duck even when its stored routing byte says SEND.
+    shared.slots[0].set_kind(EffectKind::Pump);
+    shared.slots[0].set_routing(Routing::Send);
+    let pumped = tip_at(&ctx, &mut panel, &shared, rects.verb.center());
+    assert!(
+        pumped.contains("Inserted"),
+        "a pump slot is read as an insert: {pumped:?}"
+    );
+
     // The rack's send reads the same whatever the rack's slot says, because the rack's slot cannot go anywhere.
     panel.global.slots[0].set_routing(Routing::Insert);
     let rack = tip_at(&ctx, &mut panel, &shared, rects.verb_global.center());
@@ -2107,6 +2116,10 @@ fn the_pump_row_draws_its_knobs_and_writes_them() {
             "{ghost} is not part of the pump's row: {words:?}"
         );
     }
+    assert!(
+        words.iter().any(|line| line.contains("(INSERT)")),
+        "a track pump always sits in the channel: {words:?}"
+    );
 
     let band = ui::mixer_panel::band_rects(upper_band());
     let column = ui::mixer_panel::Column::Slot(0).index();
@@ -2188,6 +2201,23 @@ fn the_picker_offers_every_kind_on_a_pitched_track() {
     assert_eq!(EffectKind::ALL[9], EffectKind::Chord);
     assert_eq!(EffectKind::ALL[10], EffectKind::Arpeggiator);
     assert_eq!(EffectKind::ALL.last(), Some(&EffectKind::Arpeggiator));
+    let pump_rows = ui::effect_picker::picker_rows(
+        ui::effect_picker::picker_rect(
+            upper_band(),
+            1.0,
+            target,
+            DeviceKind::Acid,
+            Some(EffectKind::Pump),
+        ),
+        1.0,
+        target,
+        DeviceKind::Acid,
+        Some(EffectKind::Pump),
+    );
+    assert!(
+        pump_rows.routing.is_none(),
+        "a pump slot is a channel effect and has no routing key"
+    );
 }
 
 /// A panel with the console up and three tracks on the strip — the shape the sidechain-card tests share.

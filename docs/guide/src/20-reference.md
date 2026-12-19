@@ -341,7 +341,7 @@ sidechain keys.
 **The effect picker.** `TRACK EFFECT 1` or `GLOBAL EFFECT 2` over one row per offered kind — the eight audio kinds
 `REVERB`, `DELAY`, `CHORUS`, `DRIVE`, `PHASER`, `CRUSH`, `COMPRESSOR`, `PUMP`, plus `MIDI DELAY`, `CHORD`, `ARPEGGIATOR` on a pitched
 track only; a `GLOBAL` row and a `DRUMS` track offer the eight audio kinds only — with the slot's current kind lit, then the
-routing key — `SEND` plain or `INSERT` lit, and no key at all on a `GLOBAL` row or a MIDI slot — and `CLOSE`. A row's hint
+routing key — `SEND` plain or `INSERT` lit, and no key at all on a `GLOBAL` row, a MIDI slot or a `PUMP` slot — and `CLOSE`. A row's hint
 names the kind and what its knobs do; the routing key's says what a click would make it.
 
 **The sidechain card.** `SIDECHAIN` over `TRACK EFFECT 1` or `GLOBAL EFFECT 2`, one row per source — **`SELF`** first, then every other
