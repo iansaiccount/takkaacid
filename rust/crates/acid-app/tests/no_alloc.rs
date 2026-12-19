@@ -292,6 +292,20 @@ fn the_audio_path_never_allocates() {
         "a crush in a slot allocated {crushed} times in the mix path"
     );
 
+    // And the pump, the one audio kind after the compressor: its curve is arithmetic on the beat clock, with no buffers, so
+    // what this window proves is that the per-chunk beat and the phase advance stay allocation-free.
+    rack.devices()[0].state.slots[0].set_kind(acid_app::effects::EffectKind::Pump);
+    rack.devices()[0].state.slots[0].set_on(true);
+    mixer.render(&mut mix, &mut mix_r); // warm-up: `reconcile` builds the pump
+    reset();
+    for _ in 0..1_000 {
+        mixer.render(&mut mix, &mut mix_r);
+    }
+    let pumped = count();
+    assert_eq!(
+        pumped, 0,
+        "a pump in a slot allocated {pumped} times in the mix path"
+    );
     // And the same slot **inserted**, which is the second reading of that one send knob: the engine runs over the strip's
     // channel and its folded return is mixed back by the smoother the send path already had. Nothing new is laid out, so what
     // this window proves is that a routing is a byte and the insert is arithmetic on a block.

@@ -166,7 +166,8 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             'the same knob is its **wet/dry mix**' 'its routing' \
             'COMPRESSOR' 'THRESH' 'RATIO' 'RELEASE' 'FAST' 'SLOW' 'SC' 'SIDECHAIN' 'SELF' \
             'no makeup knob' 'A key is a track, not a position' 'Keyed from ACID 2.' 'falls back to `SELF`' \
-            '`GLOBAL` slot can be keyed too' 'the ten kinds one by one' \
+            '`GLOBAL` slot can be keyed too' 'the eleven kinds one by one' \
+            'PUMP' 'INTENSITY' 'OFFSET' 'MAKEUP' \
             'Where the key is taken is yours to choose' 'before its fader' 'the pump stays with the source' \
             'A key is one audio buffer old' 'one switch drawn twice' 'leaves the card open' \
             'send shut, every pan centred and the master at unity' 'clip lamp' \

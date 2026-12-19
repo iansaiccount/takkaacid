@@ -592,7 +592,8 @@ fn draw_slot_row(
         crate::effects::EffectKind::Chorus
         | crate::effects::EffectKind::Drive
         | crate::effects::EffectKind::Phaser
-        | crate::effects::EffectKind::Crush => {
+        | crate::effects::EffectKind::Crush
+        | crate::effects::EffectKind::Pump => {
             draw_plain_row(
                 ui,
                 state,
@@ -1053,11 +1054,11 @@ fn bool_key(
     response.clicked() && !learn::active(state.learn)
 }
 
-/// One row of a slot whose kind is three knobs and an `ON` — `CHORUS`, and the three characters after it.
+/// One row of a slot whose kind is three knobs and an `ON` — `CHORUS`, the three characters after it and `PUMP`.
 ///
 /// No spare keys, so the two rects under the heading stay unpainted and unhit-tested: a click there lands on the heading's own
-/// door, which is where a player would expect it. The captions come from the catalogue, so one painter draws all four kinds and a
-/// fifth switchless kind is a variant and a `match` arm rather than a copy of this function.
+/// door, which is where a player would expect it. The captions come from the catalogue, so one painter draws every switchless
+/// kind and a new one is a variant and a `match` arm rather than a copy of this function.
 #[allow(clippy::too_many_arguments)]
 fn draw_plain_row(
     ui: &mut egui::Ui,

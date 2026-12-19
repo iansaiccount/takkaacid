@@ -338,9 +338,9 @@ A MIDI row instead prints its own captions and switches: `TIME` `FDBK` `GATE` fo
 `UP`/`DOWN` for `CHORD`, and `RATE` `GATE` `OCTAVES` with `UP`/`DOWN` and `HOLD` for `ARPEGGIATOR`, with no routing or
 sidechain keys.
 
-**The effect picker.** `TRACK EFFECT 1` or `GLOBAL EFFECT 2` over one row per offered kind — the seven audio kinds
-`REVERB`, `DELAY`, `CHORUS`, `DRIVE`, `PHASER`, `CRUSH`, `COMPRESSOR`, plus `MIDI DELAY`, `CHORD`, `ARPEGGIATOR` on a pitched
-track only; a `GLOBAL` row and a `DRUMS` track offer the seven audio kinds only — with the slot's current kind lit, then the
+**The effect picker.** `TRACK EFFECT 1` or `GLOBAL EFFECT 2` over one row per offered kind — the eight audio kinds
+`REVERB`, `DELAY`, `CHORUS`, `DRIVE`, `PHASER`, `CRUSH`, `COMPRESSOR`, `PUMP`, plus `MIDI DELAY`, `CHORD`, `ARPEGGIATOR` on a pitched
+track only; a `GLOBAL` row and a `DRUMS` track offer the eight audio kinds only — with the slot's current kind lit, then the
 routing key — `SEND` plain or `INSERT` lit, and no key at all on a `GLOBAL` row or a MIDI slot — and `CLOSE`. A row's hint
 names the kind and what its knobs do; the routing key's says what a click would make it.
 

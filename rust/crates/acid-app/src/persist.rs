@@ -673,7 +673,9 @@ impl SavedDevice {
 /// opens with no clip automation.
 /// **37** made a machine hear every open port by default; a version-36 device whose `PORTS` was the old empty
 /// default upgrades to `PORTS: All`, while a version-37 empty list stays an explicit silence.
-pub const SAVE_VERSION: u32 = 37;
+/// **38** inserted `PUMP` at effect-kind index 7 and moved the MIDI effects from 7..=9 to 8..=10; a version-37 document
+/// shifts every saved slot's stored MIDI-effect kind forward one, keeping `MidiDelay`, `Chord` and `Arpeggiator`.
+pub const SAVE_VERSION: u32 = 38;
 
 /// Version 37 changed the default filter: in older files an empty `PORTS` list meant "a device just added", which
 /// now hears every port. Turn those old empty lists into `Ports::All`; a version 37 empty list stays explicit silence.
@@ -684,6 +686,27 @@ fn upgrade_midi_inputs(version: u32, devices: &mut [SavedDevice]) {
                 device.inputs.ports = Ports::All;
             }
         }
+    }
+}
+
+/// Version 38 inserted `PUMP` at index 7, moving `MidiDelay`/`Chord`/`Arpeggiator` from 7..=9 to 8..=10. Shift every saved
+/// slot's old MIDI-effect index forward one so a v37 document keeps the effect it had.
+fn upgrade_effect_kinds(version: u32, devices: &mut [SavedDevice], global: &mut GlobalMix) {
+    if version >= 38 {
+        return;
+    }
+    let shift = |slot: &mut SavedSlot| {
+        if (7..=9).contains(&slot.kind) {
+            slot.kind += 1;
+        }
+    };
+    for device in devices {
+        for slot in &mut device.mix.slots {
+            shift(slot);
+        }
+    }
+    for slot in &mut global.slots {
+        shift(slot);
     }
 }
 /// Everything that survives a restart.
@@ -1798,6 +1821,7 @@ impl SavedState {
         // from the mirror, and a file written since carries the mirror too. Nothing to rewrite — the bump exists so that a
         // build which knows 11 does not read a 12 as its own.
         upgrade_midi_inputs(original, &mut self.devices);
+        upgrade_effect_kinds(original, &mut self.devices, &mut self.global);
         self.version = SAVE_VERSION;
         self
     }
@@ -2427,8 +2451,9 @@ pub fn sanitize(state: &mut SavedState) {
     // A hand-edited file can hold fewer patterns than the box has. Every accessor assumes the full catalogue, and `get`
     // is on the audio path, so the bank is repaired before anything reads it.
     state.bank.normalise();
-    sanitize_global_mix(&mut state.global);
-    sanitize_devices(state);
+    let old_kinds = state.version < 38;
+    sanitize_global_mix(&mut state.global, old_kinds);
+    sanitize_devices(state, old_kinds);
     let arrangement_numbers: Vec<usize> =
         state.devices.iter().map(|device| device.number).collect();
     state.arrangement.sanitize(&arrangement_numbers);
@@ -2487,10 +2512,10 @@ fn migrate_effects(state: &mut SavedState) {
 ///
 /// A NaN becomes the field's default rather than a silent mute — a hand-edited file that says `NaN` asked for a knob nobody
 /// turned, not for silence, and a NaN in an atomic is a value the panel's own arithmetic would carry into every frame.
-fn sanitize_global_mix(global: &mut GlobalMix) {
+fn sanitize_global_mix(global: &mut GlobalMix, old_kinds: bool) {
     global.master = sane(global.master, 0.0, 1.0, 1.0);
     for (index, slot) in global.slots.iter_mut().enumerate() {
-        sanitize_slot(slot, EffectKind::DEFAULT_SLOTS[index], false);
+        sanitize_slot(slot, EffectKind::DEFAULT_SLOTS[index], old_kinds);
         // The rack's two slots have no channel: every strip's global send arrives here at the master, so an `INSERT` on one of them
         // has nowhere to sit. A file that says otherwise is repaired to `SEND` rather than honoured, and `mixer::render_rack` reads
         // no routing at all — the guard the audio path cannot forget is the one on the file.
@@ -2502,7 +2527,7 @@ fn sanitize_global_mix(global: &mut GlobalMix) {
 }
 
 /// One strip's half of the same pass.
-fn sanitize_device_mix(mix: &mut Mix, kind: DeviceKind) {
+fn sanitize_device_mix(mix: &mut Mix, kind: DeviceKind, old_kinds: bool) {
     mix.pan = sane(mix.pan, -1.0, 1.0, 0.0);
     mix.sends[0] = sane(mix.sends[0], 0.0, 1.0, 0.0);
     mix.sends[1] = sane(mix.sends[1], 0.0, 1.0, 0.0);
@@ -2511,16 +2536,9 @@ fn sanitize_device_mix(mix: &mut Mix, kind: DeviceKind) {
     mix.eq_low = sane(mix.eq_low, 0.0, 1.0, 0.5);
     mix.eq_mid = sane(mix.eq_mid, 0.0, 1.0, 0.5);
     mix.eq_high = sane(mix.eq_high, 0.0, 1.0, 0.5);
-    sanitize_slot(
-        &mut mix.slots[0],
-        EffectKind::DEFAULT_SLOTS[0],
-        kind.accepts_midi_fx(),
-    );
-    sanitize_slot(
-        &mut mix.slots[1],
-        EffectKind::DEFAULT_SLOTS[1],
-        kind.accepts_midi_fx(),
-    );
+    let allow_midi = kind.accepts_midi_fx() || old_kinds;
+    sanitize_slot(&mut mix.slots[0], EffectKind::DEFAULT_SLOTS[0], allow_midi);
+    sanitize_slot(&mut mix.slots[1], EffectKind::DEFAULT_SLOTS[1], allow_midi);
 }
 
 /// One slot, brought back inside what its kind can mean.
@@ -2561,6 +2579,8 @@ fn sanitize_slot(slot: &mut SavedSlot, fallback: EffectKind, allow_midi: bool) {
         // A compressor narrows nothing either: its three knobs are positions, and its switches are the attack's mode and the
         // sidechain's door, which the mixer and the card own rather than the file.
         EffectKind::Compressor => {}
+        // The pump's three positions are the plain 0…1 the loop above has already clamped.
+        EffectKind::Pump => {}
         EffectKind::MidiDelay | EffectKind::Chord | EffectKind::Arpeggiator => {}
     }
 }
@@ -2695,7 +2715,7 @@ fn sanitize_sampler(sampler: &mut SavedSampler) {
 /// The device list and the flat fields are one thing seen twice: the list is the rack, and the flat fields are device 1's
 /// mirror, which is how a build that knows version 11 still opens a version-12 song. Repairing one from the other, in one
 /// function, is what keeps a file this build writes from disagreeing with itself.
-fn sanitize_devices(state: &mut SavedState) {
+fn sanitize_devices(state: &mut SavedState, old_kinds: bool) {
     // A version-11 file has no list at all; the mirror is the machine it describes.
     if state.devices.is_empty() {
         state.devices.push(SavedDevice::from_mirror(state));
@@ -2713,7 +2733,7 @@ fn sanitize_devices(state: &mut SavedState) {
         device.swing = device.swing.clamp(0.0, 1.0);
         sanitize_knobs(&mut device.knobs);
         let kind = DeviceKind::from_name(&device.kind).unwrap_or(DeviceKind::Acid);
-        sanitize_device_mix(&mut device.mix, kind);
+        sanitize_device_mix(&mut device.mix, kind, old_kinds);
         sanitize_map(&mut device.cc_map);
         // The sampler's half: a name nobody ships is the first patch, and a `ZONE` past the patch's count is the last one.
         sanitize_sampler(&mut device.sampler);

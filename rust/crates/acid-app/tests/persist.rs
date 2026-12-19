@@ -894,14 +894,14 @@ fn sanitize_trims_bounds_and_deduplicates_binding_sources() {
 /// A newer version is refused by [`acid_app::persist::checked_version`] with its version number; this pin still moves with
 /// every migration.
 #[test]
-fn the_save_version_is_pinned_at_thirty_seven() {
-    assert_eq!(SAVE_VERSION, 37, "a bump is a migration, not an edit");
+fn the_save_version_is_pinned_at_thirty_eight() {
+    assert_eq!(SAVE_VERSION, 38, "a bump is a migration, not an edit");
 
     let dir = tempfile::tempdir().unwrap();
     save(dir.path(), &SavedState::default()).unwrap();
     let text = std::fs::read_to_string(dir.path().join("state.json")).unwrap();
     assert!(
-        text.contains("\"version\": 37"),
+        text.contains("\"version\": 38"),
         "the document names the version it was written in"
     );
     // `devices` is appended after every field a version-11 build knows, so its prefix — `kit` included — still reads.
@@ -4349,9 +4349,100 @@ fn the_old_effect_kind_indices_are_pinned() {
         assert_eq!(kind.index(), byte, "{kind:?}");
         assert_eq!(EffectKind::from_index(byte as u8), kind);
     }
-    assert_eq!(EffectKind::MidiDelay.index(), 7);
-    assert_eq!(EffectKind::Chord.index(), 8);
-    assert_eq!(EffectKind::Arpeggiator.index(), 9);
+    assert_eq!(EffectKind::Pump.index(), 7);
+    assert_eq!(EffectKind::MidiDelay.index(), 8);
+    assert_eq!(EffectKind::Chord.index(), 9);
+    assert_eq!(EffectKind::Arpeggiator.index(), 10);
+}
+
+#[test]
+fn a_v37_document_shifts_its_midi_effect_kinds() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut rack = Rack::from_saved(&SavedState::default());
+    let sampler = rack.add(DeviceKind::Sampler).expect("a sampler fits");
+    let mut saved = rack_to_saved(&rack);
+    saved.version = 37;
+    saved.devices[0].mix.slots[0].kind = 7;
+    saved.devices[0].mix.slots[1].kind = 8;
+    saved.devices[sampler].mix.slots[0].kind = 9;
+    saved.devices[sampler].mix.slots[1].kind = 6;
+    saved.global.slots[0].kind = 7;
+    saved.global.slots[1].kind = 9;
+    save(dir.path(), &saved).unwrap();
+
+    let opened = load_or_default(dir.path());
+    assert_eq!(opened.version, SAVE_VERSION);
+    assert_eq!(
+        opened.devices[0].mix.slots[0].kind,
+        EffectKind::MidiDelay.index() as u8
+    );
+    assert_eq!(
+        opened.devices[0].mix.slots[1].kind,
+        EffectKind::Chord.index() as u8
+    );
+    assert_eq!(
+        opened.devices[sampler].mix.slots[0].kind,
+        EffectKind::Arpeggiator.index() as u8
+    );
+    assert_eq!(
+        opened.devices[sampler].mix.slots[1].kind,
+        EffectKind::Compressor.index() as u8,
+        "an audio kind that did not move keeps its index"
+    );
+    assert_eq!(
+        opened.global.slots[0].kind,
+        EffectKind::MidiDelay.index() as u8
+    );
+    assert_eq!(
+        opened.global.slots[1].kind,
+        EffectKind::Arpeggiator.index() as u8
+    );
+
+    let rebuilt = Rack::from_saved(&opened);
+    assert_eq!(
+        rebuilt.devices()[0].state.slots[0].kind(),
+        EffectKind::MidiDelay
+    );
+    assert_eq!(
+        rebuilt.devices()[0].state.slots[1].kind(),
+        EffectKind::Chord
+    );
+    assert_eq!(
+        rebuilt.devices()[sampler].state.slots[0].kind(),
+        EffectKind::Arpeggiator
+    );
+}
+
+#[test]
+fn a_pump_slot_round_trips_through_save_and_load() {
+    let dir = tempfile::tempdir().unwrap();
+    let rack = Rack::from_saved(&SavedState::default());
+    let state = Arc::clone(&rack.device().state);
+    state.slots[0].set_kind(EffectKind::Pump);
+    state.slots[0].set_on(true);
+    state.slots[0].set_knob(0, 0.75);
+    state.slots[0].set_knob(1, 0.25);
+    state.slots[0].set_knob(2, 0.8);
+    let saved = rack_to_saved(&rack);
+    save(dir.path(), &saved).unwrap();
+
+    let opened = load_or_default(dir.path());
+    assert_eq!(
+        opened.devices[0].mix.slots[0].kind,
+        EffectKind::Pump.index() as u8
+    );
+    assert!(opened.devices[0].mix.slots[0].on);
+    let rebuilt = Rack::from_saved(&opened);
+    let slot = &rebuilt.devices()[0].state.slots[0];
+    assert_eq!(slot.kind(), EffectKind::Pump);
+    assert!(slot.is_on());
+    for (index, expected) in [0.75f32, 0.25, 0.8].into_iter().enumerate() {
+        assert!(
+            (slot.knob(index) - expected).abs() < 1e-6,
+            "knob {index}: {} against {expected}",
+            slot.knob(index)
+        );
+    }
 }
 
 #[test]

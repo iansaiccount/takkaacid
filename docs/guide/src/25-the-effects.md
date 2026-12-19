@@ -6,7 +6,7 @@ Under the channel strips is the **effects band**, and it is three columns wide. 
 strip's **`EQ`**. Each column has two rows — the **selected track's**, over the **rack's** — so four slot instances and both EQs
 are visible at once, and nothing is hidden behind a page.
 
-A slot is a **place**, not an effect: it holds one of ten kinds, and you choose which. That is what keeps the band the same size
+A slot is a **place**, not an effect: it holds one of eleven kinds, and you choose which. That is what keeps the band the same size
 whatever you pick — every kind is three knobs and an `ON`, and at most two keys — so choosing a different effect redraws the
 captions rather than moving the console.
 
@@ -35,7 +35,7 @@ into the channel comes back at the insert's mix rather than being cut, and nothi
 
 Hovering a heading explains the door and names the kind that row holds; hovering a knob explains what that kind's knobs do.
 
-## The ten kinds
+## The eleven kinds
 
 | Kind | What it is | Its three knobs | Under the heading |
 |---|---|---|---|
@@ -46,6 +46,7 @@ Hovering a heading explains the door and names the kind that row holds; hovering
 | `PHASER` | four swept notches: the chorus's swooshing counterpart | `RATE`, `DEPTH`, `FDBK` | — |
 | `CRUSH` | a defect by design: fewer bits and a slower sample rate | `BITS`, `RATE`, `TONE` | — |
 | `COMPRESSOR` | a level controller that can listen to another track | `THRESH`, `RATIO`, `RELEASE` | `FAST`/`SLOW`, `SC` |
+| `PUMP` | a beat-synced compressor with a virtual metronome kick inside | `INTENSITY`, `OFFSET`, `MAKEUP` | — |
 | `MIDI DELAY` | a tempo-synced echo of the notes themselves | `TIME`, `FDBK`, `GATE` | — |
 | `CHORD` | one note becomes a chord | `TYPE`, `SPREAD`, `STRUM` | `UP`/`DOWN` |
 | `ARPEGGIATOR` | held notes become a repeating figure | `RATE`, `GATE`, `OCTAVES` | `UP`/`DOWN`, `HOLD` |
@@ -236,6 +237,24 @@ are fed by every strip's global send, so a rack compressor keyed by the kick duc
 A compressor works **either way**: `SEND` puts the compressed sound beside the channel and the knob decides how much comes back;
 `INSERT` puts it in the channel and the knob is the wet/dry mix. A keyed insert is a ducked strip — the usual way to build the
 pumping bass.
+
+### `PUMP`
+
+The manual compressor's pumping job made easy: a virtual metronome kick inside the effect, so one knob gives the classic house
+duck without routing a track into `SC`. `PUMP` sits after `COMPRESSOR` in the picker, with the three MIDI effects at the end of
+the list.
+
+| Knob | What it does |
+|---|---|
+| `INTENSITY` | how deep the duck is: a wire at the left, five percent gain at the trough — about -26 dB — at the right |
+| `OFFSET` | where in the beat the sound is loudest: `0` is the downbeat (-max), `0.5` the half beat (centre, the default), `1` the end of the beat (+max); the trough sits opposite it |
+| `MAKEUP` | gain after the pump: -12 dB at the left, unity at the centre, +12 dB at the right |
+| `ON` | whether the pump runs at all |
+
+Unlike the compressor's deliberate lack of a makeup knob, `PUMP` carries `MAKEUP` because its three knobs are the whole control:
+there is no `SC` key and no manual threshold. One beat is a quarter note at the rack's tempo; every pump instance on the console,
+track or rack, shares the same phase, and a transport start resets that phase to the downbeat so the duck lands on the beat rather
+than wherever the clock happened to be. `ON` off is a bypass, like every other kind.
 
 ## MIDI effects
 
@@ -481,7 +500,9 @@ say so.
 
 A **version-27** document is the first to carry MIDI effect kinds in track slots: a version-26 document opens with its
 existing audio kinds and indices 0..6 unchanged, and a hand-edited or saved MIDI kind on a `GLOBAL` slot or a `DRUMS` track
-slot is repaired to that slot's default audio kind. `SavedSlot` fields and order are unchanged.
+slot is repaired to that slot's default audio kind. A **version-38** document inserts `PUMP` at index 7 and moves the three MIDI
+kinds to 8..10; a version-37 document's saved MIDI kinds shift forward one on load, so its slots keep the effects they had.
+`SavedSlot` fields and order are unchanged.
 
 ## Learning a control
 

@@ -99,8 +99,9 @@ the machine goes quiet, leave the strip unmuted and pull its **fader** down: wit
 ## The slots
 
 The band's first two columns are **effect slots**, each with the same three knobs, an `ON` and at most two keys, whatever it
-holds. That is the point of the round: a slot is a place, and what sits in it is chosen from a list of seven — `REVERB`, `DELAY`,
-`CHORUS`, `DRIVE`, `PHASER`, `CRUSH`, `COMPRESSOR`.
+holds. That is the point of the round: a slot is a place, and what sits in it is chosen from a list of eleven — `REVERB`, `DELAY`,
+`CHORUS`, `DRIVE`, `PHASER`, `CRUSH`, `COMPRESSOR`, `PUMP`, `MIDI DELAY`, `CHORD`, `ARPEGGIATOR` — in that order through the
+picker.
 
 **The heading is the door.** It reads `TRACK <KIND>` or `GLOBAL <KIND>`, the strip's name is printed under the track row's so you
 can see whose slot you are shaping, and a click on it opens the picker for that row. A kind change keeps the three positions where
@@ -108,7 +109,7 @@ the previous kind left them and cuts the tail it was holding.
 
 The `EQ` column is not a slot: it is always there and always the same three bands.
 
-The whole band — the ten kinds one by one, the picker, the sends and what a kind change does — has a page of its own:
+The whole band — the eleven kinds one by one, the picker, the sends and what a kind change does — has a page of its own:
 [`25-the-effects`](25-the-effects.md).
 
 A slot's `ON` off stops it as its kind's own rule says — at once for a room, over a moment for an echo — and a slot that is off,

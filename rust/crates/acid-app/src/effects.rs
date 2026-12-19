@@ -6,8 +6,8 @@
 //! cannot be picked, drawn, saved or loaded.
 //!
 //! **The order is a save-file fact.** A slot's kind is stored as its position in [`EffectKind::ALL`], so the first two are
-//! `Reverb` and `Delay` forever: every song written before the picker opened on a room above an echo, and a new kind is
-//! appended after them.
+//! `Reverb` and `Delay` forever: every song written before the picker opened on a room above an echo. Inserting a kind before
+//! the end renumbers what follows and needs a `SAVE_VERSION` migration, as `Pump` at 7 did for the MIDI kinds.
 
 use acid_core::delay::{Division, nearest, position_of};
 use acid_core::midi_fx::{self, ChordSpread, ChordType};
@@ -49,17 +49,20 @@ pub enum EffectKind {
     Crush,
     /// The console's level: a compressor with an optional key, so one track can duck another. Appended at 6.
     Compressor,
-    /// A tempo-synced note delay: dry note plus fixed-gate echoes. Appended at 7.
+    /// A beat-synced pump after the compressor, with a virtual metronome kick inside. Inserted at 7; the MIDI kinds moved after
+    /// it in `SAVE_VERSION` 38.
+    Pump,
+    /// A tempo-synced note delay: dry note plus fixed-gate echoes. Appended at 8.
     MidiDelay,
-    /// A chord generator: one note becomes the chord shape. Appended at 8.
+    /// A chord generator: one note becomes the chord shape. Appended at 9.
     Chord,
-    /// An arpeggiator: held notes become a repeating sequence. Appended at 9.
+    /// An arpeggiator: held notes become a repeating sequence. Appended at 10.
     Arpeggiator,
 }
 
 impl EffectKind {
     /// Every kind, in the order the picker offers them — which is also the order the file records.
-    pub const ALL: [EffectKind; 10] = [
+    pub const ALL: [EffectKind; 11] = [
         EffectKind::Reverb,
         EffectKind::Delay,
         EffectKind::Chorus,
@@ -67,6 +70,7 @@ impl EffectKind {
         EffectKind::Phaser,
         EffectKind::Crush,
         EffectKind::Compressor,
+        EffectKind::Pump,
         EffectKind::MidiDelay,
         EffectKind::Chord,
         EffectKind::Arpeggiator,
@@ -101,6 +105,7 @@ impl EffectKind {
             EffectKind::Phaser => "PHASER",
             EffectKind::Crush => "CRUSH",
             EffectKind::Compressor => "COMPRESSOR",
+            EffectKind::Pump => "PUMP",
             EffectKind::MidiDelay => "MIDI DELAY",
             EffectKind::Chord => "CHORD",
             EffectKind::Arpeggiator => "ARPEGGIATOR",
@@ -119,6 +124,7 @@ impl EffectKind {
             EffectKind::Phaser => ["RATE", "DEPTH", "FDBK"],
             EffectKind::Crush => ["BITS", "RATE", "TONE"],
             EffectKind::Compressor => ["THRESH", "RATIO", "RELEASE"],
+            EffectKind::Pump => ["INTENSITY", "OFFSET", "MAKEUP"],
             EffectKind::MidiDelay => ["TIME", "FDBK", "GATE"],
             EffectKind::Chord => ["TYPE", "SPREAD", "STRUM"],
             EffectKind::Arpeggiator => ["RATE", "GATE", "OCTAVES"],
@@ -155,6 +161,8 @@ impl EffectKind {
                 }),
                 None,
             ],
+            // The pump has no spare keys: the beat is the rack's, and there is no sidechain card to open.
+            EffectKind::Pump => [None, None],
             EffectKind::MidiDelay => [None, None],
             EffectKind::Chord => [
                 Some(KindSwitch {
@@ -198,6 +206,8 @@ impl EffectKind {
             EffectKind::Crush => [0.45, 0.15, 0.75],
             // Threshold a little over half (about −26 dBFS), about 4.5:1, a medium release: the first pick compresses, and is heard to.
             EffectKind::Compressor => [0.55, 0.5, 0.45],
+            // A strong pump centred on the half-beat at unity makeup: a fresh pick is heard pumping at once.
+            EffectKind::Pump => [0.65, 0.5, 0.5],
             EffectKind::MidiDelay => [position_of(Division::Eighth, &Division::ALL), 0.5, 0.5],
             EffectKind::Chord => [
                 detent_position(ChordType::Major.index(), ChordType::ALL.len()),
@@ -232,6 +242,9 @@ impl EffectKind {
             EffectKind::Compressor => {
                 "A compressor: THRESH for where it starts, RATIO for how hard, RELEASE for how fast it lets go; SLOW/FAST is its attack and SC keys it to another track."
             }
+            EffectKind::Pump => {
+                "A beat-synced pump: INTENSITY for how deep it ducks, OFFSET for where in the beat it is loudest, MAKEUP for the level back up."
+            }
             EffectKind::MidiDelay => {
                 "A MIDI echo: TIME for the gap between repeats, FDBK for how many, GATE for how long each repeat holds; it delays notes before the voices."
             }
@@ -253,7 +266,8 @@ impl EffectKind {
             | EffectKind::Drive
             | EffectKind::Phaser
             | EffectKind::Crush
-            | EffectKind::Compressor => false,
+            | EffectKind::Compressor
+            | EffectKind::Pump => false,
             EffectKind::MidiDelay | EffectKind::Chord | EffectKind::Arpeggiator => true,
         }
     }
@@ -267,7 +281,8 @@ impl EffectKind {
             | EffectKind::Drive
             | EffectKind::Phaser
             | EffectKind::Crush
-            | EffectKind::Compressor => true,
+            | EffectKind::Compressor
+            | EffectKind::Pump => true,
             EffectKind::MidiDelay | EffectKind::Chord | EffectKind::Arpeggiator => {
                 !global && kind.accepts_midi_fx()
             }
@@ -286,7 +301,8 @@ impl EffectKind {
             | EffectKind::Drive
             | EffectKind::Phaser
             | EffectKind::Crush
-            | EffectKind::Compressor => None,
+            | EffectKind::Compressor
+            | EffectKind::Pump => None,
             EffectKind::MidiDelay => Some(midi_fx::Setting::midi_delay(
                 nearest(slot.knob(0), &Division::ALL),
                 slot.knob(1),
@@ -317,7 +333,8 @@ impl EffectKind {
             | EffectKind::Drive
             | EffectKind::Phaser
             | EffectKind::Crush
-            | EffectKind::Compressor => value,
+            | EffectKind::Compressor
+            | EffectKind::Pump => value,
             EffectKind::MidiDelay => match index {
                 0 => position_of(nearest(value, &Division::ALL), &Division::ALL),
                 1 | 2 => value,
@@ -420,6 +437,7 @@ mod tests {
                 EffectKind::Phaser,
                 EffectKind::Crush,
                 EffectKind::Compressor,
+                EffectKind::Pump,
                 EffectKind::MidiDelay,
                 EffectKind::Chord,
                 EffectKind::Arpeggiator,
@@ -458,10 +476,19 @@ mod tests {
                 None
             ]
         );
-        // MIDI effects appended after the seven audio kinds: indices 7, 8 and 9 stay a save-file contract too.
-        assert_eq!(EffectKind::MidiDelay.index(), 7);
-        assert_eq!(EffectKind::Chord.index(), 8);
-        assert_eq!(EffectKind::Arpeggiator.index(), 9);
+        // The pump sits after the compressor at index 7, with the MIDI kinds moved to 8, 9 and 10 by `SAVE_VERSION` 38.
+        assert_eq!(EffectKind::Pump.index(), 7);
+        assert_eq!(EffectKind::Pump.label(), "PUMP");
+        assert_eq!(EffectKind::Pump.knobs(), ["INTENSITY", "OFFSET", "MAKEUP"]);
+        assert_eq!(EffectKind::Pump.switches(), [None, None]);
+        assert_eq!(EffectKind::Pump.launch(), [0.65, 0.5, 0.5]);
+        assert!(!EffectKind::Pump.is_midi());
+        assert!(EffectKind::Pump.offered_for(true, DeviceKind::Drums));
+        assert!(EffectKind::Pump.offered_for(false, DeviceKind::Drums));
+        // MIDI effects appended after the eight audio kinds: indices 8, 9 and 10 stay a save-file contract too.
+        assert_eq!(EffectKind::MidiDelay.index(), 8);
+        assert_eq!(EffectKind::Chord.index(), 9);
+        assert_eq!(EffectKind::Arpeggiator.index(), 10);
         assert_eq!(EffectKind::MidiDelay.label(), "MIDI DELAY");
         assert_eq!(EffectKind::Chord.label(), "CHORD");
         assert_eq!(EffectKind::Arpeggiator.label(), "ARPEGGIATOR");
@@ -685,6 +712,7 @@ mod tests {
             EffectKind::Phaser,
             EffectKind::Crush,
             EffectKind::Compressor,
+            EffectKind::Pump,
         ] {
             for device in DeviceKind::ALL {
                 assert!(kind.offered_for(false, device), "{kind:?} {device:?}");

@@ -7,7 +7,7 @@ use std::sync::atomic::Ordering;
 
 use acid_app::device::{DeviceKind, GlobalMix};
 use acid_app::effects::{EffectKind, Routing};
-use acid_app::midi::performance::{DeviceScope, PerformanceTarget};
+use acid_app::midi::performance::{DeviceScope, EffectScope, PerformanceTarget};
 use acid_app::state::SharedState;
 use acid_app::ui::{self, PanelState, dispatch, layout, switches};
 use common::{click, design_screen, hover, painted_rects, painted_text, run_frame, screen};
@@ -2069,6 +2069,104 @@ fn the_compressor_keys_write_their_own_slot() {
 }
 
 #[test]
+fn the_pump_row_draws_its_knobs_and_writes_them() {
+    // The pump is three knobs and an ON, with no spare keys: no attack mode and no sidechain card.
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = PanelState {
+        mixer: true,
+        states: vec![Arc::clone(&shared)],
+        ..PanelState::default()
+    };
+    shared.slots[0].set_kind(EffectKind::Pump);
+    shared.slots[0].set_on(true);
+    panel.global.slots[0].set_kind(EffectKind::Pump);
+    panel.global.slots[0].set_on(true);
+    let words = painted_text(&run_frame(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        vec![],
+    ));
+    for caption in ["INTENSITY", "OFFSET", "MAKEUP"] {
+        assert_eq!(
+            words.iter().filter(|line| *line == caption).count(),
+            2,
+            "{caption} on the track's row and the rack's"
+        );
+    }
+    assert_eq!(
+        words.iter().filter(|line| *line == "ON").count(),
+        2,
+        "the ON key, on both rows"
+    );
+    for ghost in ["FAST", "SLOW", "SC"] {
+        assert!(
+            !words.iter().any(|line| line == ghost),
+            "{ghost} is not part of the pump's row: {words:?}"
+        );
+    }
+
+    let band = ui::mixer_panel::band_rects(upper_band());
+    let column = ui::mixer_panel::Column::Slot(0).index();
+    let initial = [
+        shared.slots[0].knob(0),
+        shared.slots[0].knob(1),
+        shared.slots[0].knob(2),
+    ];
+    for (index, &start) in initial.iter().enumerate() {
+        drag_knob(
+            &ctx,
+            design_screen(),
+            &mut panel,
+            &shared,
+            band.columns[column][0].knobs[index].center(),
+            -30.0,
+        );
+        assert!(
+            shared.slots[0].knob(index) > start,
+            "knob {index} writes its position: {} against {start}",
+            shared.slots[0].knob(index)
+        );
+    }
+}
+
+#[test]
+fn a_pump_knob_is_learnable_from_the_face() {
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    shared.slots[0].set_kind(EffectKind::Pump);
+    let mut panel = PanelState {
+        mixer: true,
+        states: vec![Arc::clone(&shared)],
+        ..PanelState::default()
+    };
+    panel.learn = ui::learn::Step::Choosing;
+    let band = ui::mixer_panel::band_rects(upper_band());
+    let at = band.columns[ui::mixer_panel::Column::Slot(0).index()][0].knobs[1].center();
+    common::click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        at,
+        Modifiers::NONE,
+    );
+    assert_eq!(
+        panel.learn,
+        ui::learn::Step::Listening(PerformanceTarget::EffectKnob {
+            scope: EffectScope::TrackFx {
+                device: DeviceScope::Device(1),
+                slot: 0,
+            },
+            index: 1,
+        }),
+        "picking a pump knob teaches the existing effect-knob target"
+    );
+}
+
+#[test]
 fn the_picker_offers_every_kind_on_a_pitched_track() {
     // The card's rows are the catalogue, so a new kind is a row without a second list to edit; and the order is the file's.
     let target = ui::SlotTarget {
@@ -2083,10 +2181,12 @@ fn the_picker_offers_every_kind_on_a_pitched_track() {
         None,
     );
     assert_eq!(rows.kinds.len(), EffectKind::ALL.len());
-    assert_eq!(rows.kinds.len(), 10);
-    assert_eq!(EffectKind::ALL[7], EffectKind::MidiDelay);
-    assert_eq!(EffectKind::ALL[8], EffectKind::Chord);
-    assert_eq!(EffectKind::ALL[9], EffectKind::Arpeggiator);
+    assert_eq!(rows.kinds.len(), 11);
+    assert_eq!(EffectKind::ALL[6], EffectKind::Compressor);
+    assert_eq!(EffectKind::ALL[7], EffectKind::Pump);
+    assert_eq!(EffectKind::ALL[8], EffectKind::MidiDelay);
+    assert_eq!(EffectKind::ALL[9], EffectKind::Chord);
+    assert_eq!(EffectKind::ALL[10], EffectKind::Arpeggiator);
     assert_eq!(EffectKind::ALL.last(), Some(&EffectKind::Arpeggiator));
 }
 
@@ -2493,7 +2593,7 @@ fn the_picker_lists_midi_kinds_on_pitched_tracks_only() {
         DeviceKind::PolySampler,
     ] {
         let kinds = offered(false, device);
-        assert_eq!(kinds.len(), 10, "{device:?}");
+        assert_eq!(kinds.len(), 11, "{device:?}");
         for midi in [
             EffectKind::MidiDelay,
             EffectKind::Chord,
@@ -2512,11 +2612,11 @@ fn the_picker_lists_midi_kinds_on_pitched_tracks_only() {
             device,
             current,
         );
-        assert_eq!(rows.kinds.len(), 10);
+        assert_eq!(rows.kinds.len(), 11);
     }
     for (device, target) in [(DeviceKind::Drums, track), (DeviceKind::Acid, global)] {
         let kinds = offered(target.global, device);
-        assert_eq!(kinds.len(), 7);
+        assert_eq!(kinds.len(), 8);
         assert!(kinds.iter().all(|kind| !kind.is_midi()));
         let current = Some(EffectKind::Reverb);
         let rows = picker_rows(
@@ -2526,7 +2626,7 @@ fn the_picker_lists_midi_kinds_on_pitched_tracks_only() {
             device,
             current,
         );
-        assert_eq!(rows.kinds.len(), 7);
+        assert_eq!(rows.kinds.len(), 8);
     }
 
     // And through the face: a DRUMS track's open picker paints no MIDI row.

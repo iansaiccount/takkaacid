@@ -2349,6 +2349,7 @@ fn every_new_kind_is_routed_by_the_pair_and_never_leaks_the_dry() {
         EffectKind::Drive,
         EffectKind::Phaser,
         EffectKind::Crush,
+        EffectKind::Pump,
     ] {
         let (held, _) = block(kind, 0.0, 1.0, true);
         assert!(
@@ -4071,5 +4072,292 @@ fn muting_a_track_keeps_its_midi_effects_running_for_the_unmute() {
     assert!(
         (heard - twin).abs() < twin * 0.5 + 1e-4,
         "unmuting rejoins the running delay: muted {heard}, audible {twin}"
+    );
+}
+
+/// A rack of one acid strip playing a continuous line at 120 BPM, with slot 0 a `PUMP` inserted or sent, rendered for
+/// `blocks` blocks of 512 samples. The strip's fader is low enough that the master ceiling never engages, so a ratio of two
+/// renders is the pump's own gain.
+fn render_pump(
+    settings: [f32; 3],
+    on: bool,
+    routing: Routing,
+    sidechain: usize,
+    blocks: usize,
+) -> Vec<f32> {
+    let rack = rack_of(1);
+    let state = Arc::clone(&rack.device().state);
+    state.volume.set(0.25);
+    state.tempo_bpm.set(120.0);
+    state.set_pattern(Arc::new(Pattern::from_steps([Step::note(Pitch::A, 1); 16])));
+    let slot = &state.slots[0];
+    slot.set_kind(EffectKind::Pump);
+    slot.set_on(on);
+    slot.set_routing(routing);
+    for (index, value) in settings.iter().enumerate() {
+        slot.set_knob(index, *value);
+    }
+    slot.set_sidechain(sidechain);
+    state.sends[0].set(1.0);
+    rack.set_transport(Transport::Playing);
+    const BLOCK: usize = 512;
+    let mut mixer = Mixer::new(RATE, BLOCK, rack.bus(), false);
+    let mut left = vec![0.0f32; BLOCK];
+    let mut right = vec![0.0f32; BLOCK];
+    let mut out = Vec::with_capacity(BLOCK * blocks);
+    for _ in 0..blocks {
+        mixer.render(&mut left, &mut right);
+        out.extend_from_slice(&left);
+    }
+    out
+}
+
+/// The wet/dry ratio at the sample closest to `target_phase` (wrapping the beat) in the second beat of a render, where the
+/// machine's own signal is already sounding and its level is above the noise floor.
+fn ratio_near(dry: &[f32], wet: &[f32], target_phase: f64) -> f32 {
+    let step = 120.0 / 60.0 / RATE as f64;
+    let mut best: Option<(f64, f32)> = None;
+    for i in 24_000..dry.len().min(wet.len()) {
+        let phase = (i as f64 * step) % 1.0;
+        let distance = (phase - target_phase)
+            .abs()
+            .min(1.0 - (phase - target_phase).abs());
+        if dry[i].abs() < 1e-4 {
+            continue;
+        }
+        if best.is_none_or(|(found, _)| distance < found) {
+            best = Some((distance, wet[i] / dry[i]));
+        }
+    }
+    best.expect("a sounding sample near the target phase").1
+}
+
+#[test]
+fn a_pump_ducks_the_downbeat_and_peaks_at_the_half_beat() {
+    let settings = [1.0, 0.5, 0.5];
+    let dry = render_pump(settings, false, Routing::Insert, 0, 100);
+    let wet = render_pump(settings, true, Routing::Insert, 0, 100);
+    let downbeat = ratio_near(&dry, &wet, 0.0);
+    let half = ratio_near(&dry, &wet, 0.5);
+    assert!(
+        downbeat < 0.1,
+        "the downbeat is the trough at the default offset: {downbeat}"
+    );
+    assert!(
+        half > 0.95,
+        "the half-beat is the peak at the default offset: {half}"
+    );
+    assert!(
+        half > downbeat * 10.0,
+        "the pump has to curve across the beat: {half} against {downbeat}"
+    );
+}
+
+#[test]
+fn pump_offset_moves_the_peak_around_the_beat() {
+    let dry = render_pump([1.0, 0.0, 0.5], false, Routing::Insert, 0, 100);
+    let at_zero = render_pump([1.0, 0.0, 0.5], true, Routing::Insert, 0, 100);
+    assert!(
+        ratio_near(&dry, &at_zero, 0.0) > 0.95,
+        "offset 0 puts the peak on the downbeat"
+    );
+    assert!(
+        ratio_near(&dry, &at_zero, 0.5) < 0.1,
+        "and the trough on the half-beat"
+    );
+
+    let dry = render_pump([1.0, 1.0, 0.5], false, Routing::Insert, 0, 100);
+    let at_one = render_pump([1.0, 1.0, 0.5], true, Routing::Insert, 0, 100);
+    assert!(
+        ratio_near(&dry, &at_one, 1.0) > 0.95,
+        "offset 1 puts the peak at the beat end"
+    );
+    assert!(
+        ratio_near(&dry, &at_one, 0.5) < 0.1,
+        "and the trough on the half-beat"
+    );
+
+    let dry = render_pump([1.0, 0.25, 0.5], false, Routing::Insert, 0, 100);
+    let at_quarter = render_pump([1.0, 0.25, 0.5], true, Routing::Insert, 0, 100);
+    assert!(
+        ratio_near(&dry, &at_quarter, 0.25) > 0.95,
+        "a quarter offset puts the peak on the quarter beat"
+    );
+    assert!(
+        ratio_near(&dry, &at_quarter, 0.75) < 0.1,
+        "and the trough opposite it"
+    );
+}
+
+#[test]
+fn pump_makeup_scales_the_output() {
+    for (makeup, expected) in [
+        (0.0f32, 10.0f32.powf(-12.0 / 20.0)),
+        (0.5, 1.0),
+        (1.0, 10.0f32.powf(12.0 / 20.0)),
+    ] {
+        let settings = [0.0, 0.5, makeup];
+        let dry = render_pump(settings, false, Routing::Insert, 0, 100);
+        let wet = render_pump(settings, true, Routing::Insert, 0, 100);
+        let ratio = ratio_near(&dry, &wet, 0.25);
+        assert!(
+            (ratio - expected).abs() < expected * 0.02,
+            "makeup {makeup}: {ratio} against {expected}"
+        );
+    }
+}
+
+#[test]
+fn pump_bypasses_when_off_and_works_sent_and_inserted() {
+    let settings = [1.0, 0.5, 0.5];
+    // Slot on=false is a bypass in the mixer: the strip passes untouched, exactly as with any other kind switched off.
+    let render = |kind: EffectKind, on: bool, routing: Routing| -> Vec<f32> {
+        let rack = rack_of(1);
+        let state = Arc::clone(&rack.device().state);
+        state.volume.set(0.25);
+        state.tempo_bpm.set(120.0);
+        state.set_pattern(Arc::new(Pattern::from_steps([Step::note(Pitch::A, 1); 16])));
+        let slot = &state.slots[0];
+        slot.set_kind(kind);
+        slot.set_on(on);
+        slot.set_routing(routing);
+        for (index, value) in settings.iter().enumerate() {
+            slot.set_knob(index, *value);
+        }
+        state.sends[0].set(1.0);
+        rack.set_transport(Transport::Playing);
+        const BLOCK: usize = 512;
+        let mut mixer = Mixer::new(RATE, BLOCK, rack.bus(), false);
+        let mut left = vec![0.0f32; BLOCK];
+        let mut right = vec![0.0f32; BLOCK];
+        let mut out = Vec::with_capacity(BLOCK * 100);
+        for _ in 0..100 {
+            mixer.render(&mut left, &mut right);
+            out.extend_from_slice(&left);
+        }
+        out
+    };
+    let bypassed = render(EffectKind::Pump, false, Routing::Insert);
+    let reference = render(EffectKind::Reverb, false, Routing::Insert);
+    assert_eq!(
+        bypassed, reference,
+        "a pump switched off is the bypass every other kind is"
+    );
+    let on = render(EffectKind::Pump, true, Routing::Insert);
+    let diff = bypassed
+        .iter()
+        .zip(&on)
+        .fold(0.0f32, |m, (a, b)| m.max((a - b).abs()));
+    assert!(diff > 1e-3, "a pump switched on acts on the strip: {diff}");
+
+    // Sent: the pump returns beside the dry, so the ratio is one plus the pump's gain.
+    let sent_dry = render_pump(settings, false, Routing::Send, 0, 100);
+    let sent_wet = render_pump(settings, true, Routing::Send, 0, 100);
+    let downbeat = ratio_near(&sent_dry, &sent_wet, 0.0);
+    let half = ratio_near(&sent_dry, &sent_wet, 0.5);
+    assert!(
+        (1.0..1.2).contains(&downbeat),
+        "a sent pump ducks the return at the downbeat: {downbeat}"
+    );
+    assert!(half > 1.8, "and peaks at the half-beat: {half}");
+}
+
+#[test]
+fn pump_ignores_sidechain_bytes() {
+    let settings = [1.0, 0.5, 0.5];
+    let build = |sidechain: usize| -> Vec<f32> {
+        let rack = rack_of(2);
+        let state = Arc::clone(&rack.devices()[0].state);
+        state.volume.set(0.25);
+        state.tempo_bpm.set(120.0);
+        state.set_pattern(Arc::new(Pattern::from_steps([Step::note(Pitch::A, 1); 16])));
+        let slot = &state.slots[0];
+        slot.set_kind(EffectKind::Pump);
+        slot.set_on(true);
+        slot.set_routing(Routing::Insert);
+        for (index, value) in settings.iter().enumerate() {
+            slot.set_knob(index, *value);
+        }
+        slot.set_sidechain(sidechain);
+        state.sends[0].set(1.0);
+        rack.set_transport(Transport::Playing);
+        const BLOCK: usize = 512;
+        let mut mixer = Mixer::new(RATE, BLOCK, rack.bus(), false);
+        let mut left = vec![0.0f32; BLOCK];
+        let mut right = vec![0.0f32; BLOCK];
+        let mut out = Vec::with_capacity(BLOCK * 16);
+        for _ in 0..16 {
+            mixer.render(&mut left, &mut right);
+            out.extend_from_slice(&left);
+        }
+        out
+    };
+    let self_keyed = build(0);
+    let keyed_to_other = build(2);
+    let keyed_to_nowhere = build(9);
+    assert_eq!(self_keyed, keyed_to_other);
+    assert_eq!(self_keyed, keyed_to_nowhere);
+}
+
+#[test]
+fn pump_restarts_at_the_downbeat_on_a_transport_start() {
+    let settings = [1.0, 0.5, 0.5];
+    let build = |on: bool| {
+        let rack = rack_of(1);
+        let state = Arc::clone(&rack.device().state);
+        state.volume.set(0.25);
+        state.tempo_bpm.set(120.0);
+        state.set_pattern(Arc::new(Pattern::from_steps([Step::note(Pitch::A, 1); 16])));
+        let slot = &state.slots[0];
+        slot.set_kind(EffectKind::Pump);
+        slot.set_on(on);
+        slot.set_routing(Routing::Insert);
+        for (index, value) in settings.iter().enumerate() {
+            slot.set_knob(index, *value);
+        }
+        state.sends[0].set(1.0);
+        rack.set_transport(Transport::Playing);
+        rack
+    };
+    let dry_rack = build(false);
+    let wet_rack = build(true);
+    const BLOCK: usize = 512;
+    let mut dry_mixer = Mixer::new(RATE, BLOCK, dry_rack.bus(), false);
+    let mut wet_mixer = Mixer::new(RATE, BLOCK, wet_rack.bus(), false);
+    let mut dry = vec![0.0f32; BLOCK];
+    let mut wet = vec![0.0f32; BLOCK];
+    let mut right = vec![0.0f32; BLOCK];
+    // Play far enough to move the pump off the downbeat: one and a half beats.
+    for _ in 0..71 {
+        dry_mixer.render(&mut dry, &mut right);
+        wet_mixer.render(&mut wet, &mut right);
+    }
+    // Stop: the phase holds, and the transport's next start is a fresh downbeat.
+    dry_rack.set_transport(Transport::Stopped);
+    wet_rack.set_transport(Transport::Stopped);
+    for _ in 0..4 {
+        dry_mixer.render(&mut dry, &mut right);
+        wet_mixer.render(&mut wet, &mut right);
+    }
+    dry_rack.set_transport(Transport::Playing);
+    wet_rack.set_transport(Transport::Playing);
+    let mut dry_out = Vec::new();
+    let mut wet_out = Vec::new();
+    for _ in 0..2 {
+        dry_mixer.render(&mut dry, &mut right);
+        wet_mixer.render(&mut wet, &mut right);
+        dry_out.extend_from_slice(&dry);
+        wet_out.extend_from_slice(&wet);
+    }
+    // The first sounding sample of the restarted transport is near phase zero, where the default offset is the trough.
+    let ratio = dry_out
+        .iter()
+        .zip(&wet_out)
+        .find(|(d, _)| d.abs() > 1e-4)
+        .map(|(d, w)| w / d)
+        .expect("the restarted line sounds");
+    assert!(
+        ratio < 0.2,
+        "the restart begins at the downbeat trough: {ratio}"
     );
 }
