@@ -485,8 +485,8 @@ fn resolve_strip(
     ResolvedStrip {
         volume: pick(ov.volume, state.volume.get()),
         pan: pick(ov.pan, state.pan.get()),
-        mute: if state.solo_active() {
-            !state.is_soloed()
+        mute: if let Some(muted) = state.solo_mutes() {
+            muted
         } else {
             pick(ov.mute, if state.is_muted() { 1.0 } else { 0.0 }) >= 0.5
         },

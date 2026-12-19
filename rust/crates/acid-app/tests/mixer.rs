@@ -219,6 +219,23 @@ fn solo_silences_neighbours_and_restores_manual_mutes() {
 }
 
 #[test]
+fn a_device_added_or_duplicated_during_solo_starts_gated() {
+    let mut rack = rack_of(1);
+    rack.toggle_solo(0);
+    let added = rack.add(DeviceKind::Acid).expect("room for another");
+    assert!(
+        rack.devices()[added].state.is_silenced(),
+        "a device added while another is soloed is gated"
+    );
+    let copy = rack.duplicate(0).expect("room for a copy");
+    assert!(
+        rack.devices()[copy].state.is_silenced(),
+        "a duplicate made while another is soloed is gated"
+    );
+    assert!(!rack.devices()[0].state.is_silenced());
+}
+
+#[test]
 fn unmuting_a_running_device_is_audible_and_it_kept_time_meanwhile() {
     // Two racks built the same way render the same samples, so the only difference between these mixes is the mute.
     // Comparing one mixer against itself across two windows proved nothing: the pattern moved on between them, so any

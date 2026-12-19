@@ -378,6 +378,42 @@ fn the_solo_key_asks_to_toggle_that_strip_and_explains_itself() {
         "SOLO asks the rack to toggle this strip"
     );
     panel.device_request = None;
+    panel.solo = Some(panel.performance.focus_device());
+    let words = painted_text(&run_frame(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        Vec::new(),
+    ));
+    assert!(
+        words.iter().any(|line| line == "SOLO ON"),
+        "the soloed strip's key reads SOLO ON: {words:?}"
+    );
+    panel.solo = None;
+    let words = painted_text(&run_frame(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        Vec::new(),
+    ));
+    assert!(
+        words.iter().any(|line| line == "SOLO OFF"),
+        "an unsoloed strip's key reads SOLO OFF: {words:?}"
+    );
+    panel.learn = ui::learn::Step::Choosing;
+    common::click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        strip.solo.center(),
+        Modifiers::default(),
+    );
+    assert_eq!(panel.device_request, None, "SOLO is not learnable");
+    assert_eq!(panel.learn, ui::learn::Step::Choosing);
+    panel.learn = ui::learn::Step::Idle;
     let tip = common::hover(
         &ctx,
         &mut panel,

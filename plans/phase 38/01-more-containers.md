@@ -23,7 +23,7 @@ and one committed fixture each away; the book currently promises only the three 
 ## Tests
 
 - `tests/decoder.rs`: an OGG and an M4A decode to the 220 Hz two-second tone; all five containers land at
-  the same pitch; a broken OGG/M4A is `Broken`, not silence; `Container::sniff` identifies each fixture;
+  the same pitch; a broken OGG/M4A is refused or an audible partial, never silence; `Container::sniff` identifies each fixture;
   the filter/sentence relation test already walks `Container::ALL` and now covers five.
 - `tests/patch_library.rs`: importing the OGG and M4A fixtures lands as WAVs with the measured root and
   no compressed file left in the folder; the refused sentence names all five formats.

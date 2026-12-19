@@ -15,6 +15,9 @@ listener. What is below is what is left, in rough order of what a round would co
 `plans/phase 18/`, both designed in the conversation that decided them on 2026-12-13. What they no longer say here is what
 they still owed a round — the book's sentences, the seam's move from the import to playback — and their directories keep it.
 
+**Phase 38 has left too, and shipped**: OGG/Vorbis and M4A/AAC at the sample door, the master clip lamp (and a pinned
+save/load test for the master and machine volumes), and solo on the mixer strips; `plans/phase 38/` keeps the designs.
+
 ## The next round, most likely
 
 

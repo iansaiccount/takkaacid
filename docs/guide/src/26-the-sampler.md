@@ -177,7 +177,7 @@ import becomes a patch named after the file, and an import onto one of yours add
 multisample, so a piano you recorded at three octaves plays in tune across the keyboard instead of stretching one file.
 A factory patch cannot take a zone: the sixteen are part of the app.
 
-**The file can be a WAV, an MP3, a FLAC, an OGG or an M4A.** A compressed one is decoded once at import and written into the patch's folder
+**The file can be a WAV, an MP3, a FLAC, an OGG or an M4A.** OGG carries Vorbis audio and M4A carries AAC. A compressed one is decoded once at import and written into the patch's folder
 as a WAV, so a patch is a folder of WAVs whatever you handed it — and the machine itself has never seen the compressed file at
 all. An MP3's own encoder delay never reaches it either: the attack trim that cuts the room before the sound takes that with
 it.

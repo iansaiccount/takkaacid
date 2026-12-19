@@ -94,7 +94,7 @@ the machine goes quiet, leave the strip unmuted and pull its **fader** down: wit
 
 ### Solo and mute
 
-`SOLO` and `MUTE` sit side by side at the foot of each strip. `SOLO` hears that strip and silences every other strip in the mixer, without changing their manual `M` keys; a soloed strip is heard even when it was muted by hand. Clicking `SOLO` again clears it, and every manual mute returns exactly as it was. Only one strip can be soloed. Solo is a monitoring state: it is not saved with the song or rack, and it is not teachable to a controller.
+`SOLO` and `MUTE` sit side by side at the foot of each strip. `SOLO` hears that strip and silences every other strip in the mixer, without changing their manual `M` keys; a soloed strip is heard even when it was muted by hand. Clicking `SOLO` again clears it, and every manual mute returns exactly as it was. Only one strip can be soloed. Solo is a monitoring state: it is not saved with the song or rack, it suspends mute automation while it is on, and it is not teachable to a controller.
 
 ## The slots
 
@@ -152,7 +152,7 @@ sound it had — and one written before the picker opens on a room and an echo, 
 
 One thing the console does not do yet: a machine's **drum voices** are not separately sendable — the whole machine is one
 strip. Two things left this list: a track can choose which effects it runs now, two slots each and the rack has two of its
-own, and the strip and band controls are controller-learnable.
+own, and the strip and band controls other than `SOLO` are controller-learnable.
 
 ## Elsewhere
 

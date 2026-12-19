@@ -97,7 +97,7 @@ catalogue! {
     Volume => Tip { title: "VOLUME", what: "The machine's own output level, before the strip fader and the master ceiling. Drag or wheel to set it.", shortcut: None },
     MixFader => Tip { title: "MIX FADER", what: "The machine's own VOLUME, seen from the console: drag up for louder, down for quieter.", shortcut: None },
     MixMute => Tip { title: "MIX MUTE", what: "Silences this strip. A muted strip stops feeding its slots; the tail already in the room keeps ringing.", shortcut: None },
-    MixSolo => Tip { title: "MIX SOLO", what: "Hears this strip and silences the others; a soloed strip plays even if muted by hand, and clearing solo restores every manual mute.", shortcut: None },
+    MixSolo => Tip { title: "MIX SOLO", what: "Hears this strip and silences the others; a soloed strip plays even if muted by hand, and clearing solo restores every manual mute. Mute automation is suspended while solo is on.", shortcut: None },
     /// The mixer's own controls: one entry per section — the four sends, the tap they are taken at, the two slots and the heading
     /// that opens the picker, the delay's two keys, the two EQs and the master — because a row of three knobs and its `ON` key are
     /// one section with one explanation.

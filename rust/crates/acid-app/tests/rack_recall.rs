@@ -113,6 +113,7 @@ fn a_recall_replaces_the_machines_and_answers_what_is_left_to_do() {
     rack.devices()[0].state.set_mute(true);
     rack.devices()[0].state.set_reversed(true);
     rack.devices()[0].state.set_transpose(-7);
+    rack.toggle_solo(0);
     let mut panel = PanelState::default();
     panel.songs.bank_file = Some("Live".to_string());
     panel.open_device_card(0);
@@ -174,6 +175,10 @@ fn a_recall_replaces_the_machines_and_answers_what_is_left_to_do() {
             "and every one of them running forwards"
         );
         assert_eq!(device.state.transpose(), 0, "and in tune");
+    }
+    assert_eq!(rack.solo(), None, "a recall forgets solo too");
+    for device in rack.devices() {
+        assert!(!device.state.solo_active(), "and every solo gate is clear");
     }
 
     // A sampler's own half comes with the machine: the patch *by name*, because a factory patch is code a file never carries,

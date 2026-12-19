@@ -865,18 +865,25 @@ impl SharedState {
 
     /// Set the rack's solo gate for this device: `active` when any solo is on, `me` when this one is it.
     pub fn set_solo(&self, active: bool, me: bool) {
-        self.solo_active.store(active, Ordering::Relaxed);
-        self.solo_me.store(me, Ordering::Relaxed);
+        if active {
+            self.solo_me.store(me, Ordering::Relaxed);
+            self.solo_active.store(true, Ordering::Relaxed);
+        } else {
+            self.solo_active.store(false, Ordering::Relaxed);
+            self.solo_me.store(false, Ordering::Relaxed);
+        }
+    }
+
+    /// Whether the mixer should silence this strip: another device is soloed, or no solo is on and this one is muted by hand.
+    /// A soloed device is audible even if it was muted by hand; clearing solo restores the manual mute untouched.
+    pub fn solo_mutes(&self) -> Option<bool> {
+        self.solo_active().then_some(!self.is_soloed())
     }
 
     /// Whether the mixer should silence this strip: another device is soloed, or no solo is on and this one is muted by hand.
     /// A soloed device is audible even if it was muted by hand; clearing solo restores the manual mute untouched.
     pub fn is_silenced(&self) -> bool {
-        if self.solo_active() {
-            !self.is_soloed()
-        } else {
-            self.is_muted()
-        }
+        self.solo_mutes().unwrap_or_else(|| self.is_muted())
     }
 
     /// Every control the **machine** takes at once, as the audio callback wants them: one relaxed load each, no allocation.

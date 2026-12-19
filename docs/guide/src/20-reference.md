@@ -321,7 +321,7 @@ factory banks are CC0 1.0 Universal data credited to Yamaha Black Boxes.
 
 **The mixer**, which `MIX` or `Tab` swaps the knobs and the step keys for: a column per machine, then the master, then the effects
 band. A strip prints its machine's **name**, its **fader** and its **meter**, **`PAN`**, the four send knobs **`TRK1`**,
-**`GLB1`**, **`TRK2`** and **`GLB2`**, the tap pair **`PRE`** / **`POST`**, and **`MUTE ON`** / **`MUTE OFF`**. The column at the
+**`GLB1`**, **`TRK2`** and **`GLB2`**, the tap pair **`PRE`** / **`POST`**, **`MUTE ON`** / **`MUTE OFF`**, and **`SOLO ON`** / **`SOLO OFF`**. The column at the
 right wall prints **`MASTER`** over its meter and its fader. The band is two effect slots and the EQ: a row's heading reads
 **`TRACK`** or **`GLOBAL`** and then the kind the slot holds, and a click on it opens the picker
 ([`25-the-effects`](25-the-effects.md)).

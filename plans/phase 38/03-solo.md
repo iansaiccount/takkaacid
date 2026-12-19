@@ -49,7 +49,7 @@ atomics would overwrite the player's manual mutes, so un-soloing would not resto
 
 - **Tasks 1–3 — rack solo, strip key, guide.** `Rack::solo: Option<usize>` with `toggle_solo`,
   `sync_solo` and `SharedState::{solo_active, solo_me, set_solo, is_silenced}`; `mixer` uses
-  `is_silenced` for the effective mute; `Request::ToggleSolo`; `PanelState::solo` mirror; `StripRects::solo`
+  `solo_mutes` / `is_silenced` for the effective mute; `Request::ToggleSolo`; `PanelState::solo` mirror; `StripRects::solo`
   beside `mute`; `tips::Control::MixSolo`. Tests: `solo_silences_neighbours_and_restores_manual_mutes`,
   `the_solo_key_asks_to_toggle_that_strip_and_explains_itself`,
   `solo_is_not_saved_and_a_manual_mute_survives_while_solo_is_on`; guide 24/20 and check.sh updated.
