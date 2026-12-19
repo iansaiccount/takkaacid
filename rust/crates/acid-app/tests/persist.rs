@@ -974,6 +974,49 @@ fn a_v36_rack_document_upgrades_its_empty_ports_to_all() {
     assert_eq!(loaded.devices[0].inputs.ports, Ports::All);
 }
 
+#[test]
+fn a_v37_rack_document_shifts_its_midi_effect_kinds() {
+    let mut rack = Rack::from_saved(&SavedState::default());
+    let sampler = rack.add(DeviceKind::Sampler).expect("a sampler fits");
+    let mut document = RackDocument::of(&rack);
+    document.version = 37;
+    document.devices[0].mix.slots[0].kind = 7;
+    document.devices[0].mix.slots[1].kind = 8;
+    document.devices[sampler].mix.slots[0].kind = 9;
+    let dir = tempfile::tempdir().unwrap();
+    save_rack(dir.path(), "Old Rack", &document).unwrap();
+
+    let loaded = load_rack(dir.path(), "Old Rack").unwrap();
+    assert_eq!(loaded.version, SAVE_VERSION);
+    assert_eq!(
+        loaded.devices[0].mix.slots[0].kind,
+        EffectKind::MidiDelay.index() as u8
+    );
+    assert_eq!(
+        loaded.devices[0].mix.slots[1].kind,
+        EffectKind::Chord.index() as u8
+    );
+    assert_eq!(
+        loaded.devices[sampler].mix.slots[0].kind,
+        EffectKind::Arpeggiator.index() as u8
+    );
+
+    let recalled = loaded.into_saved();
+    let rebuilt = Rack::from_saved(&recalled);
+    assert_eq!(
+        rebuilt.devices()[0].state.slots[0].kind(),
+        EffectKind::MidiDelay
+    );
+    assert_eq!(
+        rebuilt.devices()[0].state.slots[1].kind(),
+        EffectKind::Chord
+    );
+    assert_eq!(
+        rebuilt.devices()[sampler].state.slots[0].kind(),
+        EffectKind::Arpeggiator
+    );
+}
+
 /// A version-24 document has no `retrigger` field on either LFO. It opens at the current version with every retrigger `OFF`.
 #[test]
 fn a_v24_document_opens_with_lfo_retrigger_off() {
@@ -4360,12 +4403,15 @@ fn a_v37_document_shifts_its_midi_effect_kinds() {
     let dir = tempfile::tempdir().unwrap();
     let mut rack = Rack::from_saved(&SavedState::default());
     let sampler = rack.add(DeviceKind::Sampler).expect("a sampler fits");
+    let third = rack.add(DeviceKind::Acid).expect("a third device fits");
     let mut saved = rack_to_saved(&rack);
     saved.version = 37;
     saved.devices[0].mix.slots[0].kind = 7;
     saved.devices[0].mix.slots[1].kind = 8;
     saved.devices[sampler].mix.slots[0].kind = 9;
     saved.devices[sampler].mix.slots[1].kind = 6;
+    saved.devices[third].mix.slots[0].kind = 6;
+    saved.devices[third].mix.slots[1].kind = 10;
     saved.global.slots[0].kind = 7;
     saved.global.slots[1].kind = 9;
     save(dir.path(), &saved).unwrap();
@@ -4388,6 +4434,15 @@ fn a_v37_document_shifts_its_midi_effect_kinds() {
         opened.devices[sampler].mix.slots[1].kind,
         EffectKind::Compressor.index() as u8,
         "an audio kind that did not move keeps its index"
+    );
+    assert_eq!(
+        opened.devices[third].mix.slots[0].kind,
+        EffectKind::Compressor.index() as u8
+    );
+    assert_eq!(
+        opened.devices[third].mix.slots[1].kind,
+        EffectKind::Delay.index() as u8,
+        "an index beyond the v37 catalogue is repaired to that slot's default"
     );
     assert_eq!(
         opened.global.slots[0].kind,

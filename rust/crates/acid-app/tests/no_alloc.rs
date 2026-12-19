@@ -306,6 +306,8 @@ fn the_audio_path_never_allocates() {
         pumped, 0,
         "a pump in a slot allocated {pumped} times in the mix path"
     );
+    // Put the crush back for the inserted window below; the pump's send window above already armed the slot's send.
+    rack.devices()[0].state.slots[0].set_kind(acid_app::effects::EffectKind::Crush);
     // And the same slot **inserted**, which is the second reading of that one send knob: the engine runs over the strip's
     // channel and its folded return is mixed back by the smoother the send path already had. Nothing new is laid out, so what
     // this window proves is that a routing is a byte and the insert is arithmetic on a block.
@@ -366,6 +368,21 @@ fn the_audio_path_never_allocates() {
     assert_eq!(
         pre_keyed, 0,
         "a pre-fader key allocated {pre_keyed} times in the mix path"
+    );
+
+    // And a pump in a **rack** slot, fed by every strip's global send: the rack path shares the pump's beat clock, so its
+    // arithmetic is on the measured path too.
+    rack.global_arc().slots[0].set_kind(acid_app::effects::EffectKind::Pump);
+    rack.global_arc().slots[0].set_on(true);
+    mixer.render(&mut mix, &mut mix_r); // warm-up: `reconcile` builds the rack pump
+    reset();
+    for _ in 0..1_000 {
+        mixer.render(&mut mix, &mut mix_r);
+    }
+    let rack_pumped = count();
+    assert_eq!(
+        rack_pumped, 0,
+        "a pump in a rack slot allocated {rack_pumped} times in the mix path"
     );
 
     // The third kind of machine, and the only one whose sound is a patch published through the state: ten voices, ten

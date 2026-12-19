@@ -4361,3 +4361,44 @@ fn pump_restarts_at_the_downbeat_on_a_transport_start() {
         "the restart begins at the downbeat trough: {ratio}"
     );
 }
+
+/// A rack with a `PUMP` in the shared rack slot 0, fed by a strip's global send, rendered with the slot on or off. The
+/// ratio of a sample in the second beat is the pump's return against the strip's dry.
+fn render_rack_pump(on: bool) -> Vec<f32> {
+    let rack = rack_of(1);
+    let state = Arc::clone(&rack.device().state);
+    state.volume.set(0.25);
+    state.tempo_bpm.set(120.0);
+    state.set_pattern(Arc::new(Pattern::from_steps([Step::note(Pitch::A, 1); 16])));
+    state.global_sends[0].set(1.0);
+    let global = rack.global_arc();
+    global.slots[0].set_kind(EffectKind::Pump);
+    global.slots[0].set_on(on);
+    for (index, value) in [1.0f32, 0.5, 0.5].into_iter().enumerate() {
+        global.slots[0].set_knob(index, value);
+    }
+    rack.set_transport(Transport::Playing);
+    const BLOCK: usize = 512;
+    let mut mixer = Mixer::new(RATE, BLOCK, rack.bus(), false);
+    let mut left = vec![0.0f32; BLOCK];
+    let mut right = vec![0.0f32; BLOCK];
+    let mut out = Vec::with_capacity(BLOCK * 100);
+    for _ in 0..100 {
+        mixer.render(&mut left, &mut right);
+        out.extend_from_slice(&left);
+    }
+    out
+}
+
+#[test]
+fn a_rack_pump_follows_the_same_beat_clock() {
+    let dry = render_rack_pump(false);
+    let wet = render_rack_pump(true);
+    let downbeat = ratio_near(&dry, &wet, 0.0);
+    let half = ratio_near(&dry, &wet, 0.5);
+    assert!(
+        (1.0..1.2).contains(&downbeat),
+        "the rack pump ducks its return at the downbeat: {downbeat}"
+    );
+    assert!(half > 1.8, "and peaks at the half-beat: {half}");
+}

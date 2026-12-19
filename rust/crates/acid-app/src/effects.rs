@@ -426,7 +426,7 @@ mod tests {
     fn the_finished_catalogue_is_pinned_in_order() {
         // The kind is written to the file as its index, so this order is a contract with every song written from here: REVERB is
         // 0 and DELAY is 1, and every kind added after them is appended. This is the one place the whole order is stated, in
-        // values rather than in a comment — a reorder is a save-file break, and a seventh kind has to edit this line.
+        // values rather than in a comment — a reorder is a save-file break, and a new kind has to edit this line.
         assert_eq!(
             EffectKind::ALL,
             [
@@ -549,7 +549,7 @@ mod tests {
     #[test]
     fn every_kind_says_what_its_knobs_do_and_its_own_captions_are_distinct() {
         // **Captions are shared across kinds on purpose.** `TONE` is the delay's third knob and the chorus's, and the design's
-        // table gives it to four of the six: it is the same one-pole in a different wet path, and a player who has met the word
+        // table gives it to several kinds: it is the same one-pole in a different wet path, and a player who has met the word
         // once should meet it again by the same name. So the rule is within a kind — one row cannot put two `TONE`s in front of
         // a player — and every caption is a word, not a glyph.
         for kind in EffectKind::ALL {

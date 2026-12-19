@@ -42,7 +42,7 @@ pub const FX_SWITCHES: usize = 2;
 
 /// One effect slot: what it is, whether it is on, and the five controls every kind has a use for.
 ///
-/// One shape for all seven kinds is the point of the round. A slot always offers three knob positions and two switches, so
+/// One shape for every kind is the point of the round. A slot always offers three knob positions and two switches, so
 /// choosing a different effect redraws the captions and changes what the knobs mean — it never moves a control, and a knob
 /// keeps the position the hand left it at. `FREE`/`SYNC` is the same idiom inside one kind: one knob, two readings.
 ///
