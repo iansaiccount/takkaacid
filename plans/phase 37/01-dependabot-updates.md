@@ -94,7 +94,7 @@ deletions are blocked on it.
 - **Task 3 — gates, review, PR.** Local gates green (`cargo test --workspace` exit 0,
   `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check`,
   `./docs/guide/check.sh`). Fresh-context subagent branch review completed; findings acted on below.
-  PR opened.
+  PR #72.
 - **Guide untouched:** Dependabot configuration is repo automation invisible to the player; no guide
   page, screenshot or pinned fact changes.
 
