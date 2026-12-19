@@ -207,7 +207,7 @@ is for building from source.
 
 | Needed | Why |
 |---|---|
-| Rust 1.85 or newer (the workspace is edition 2024; developed on 1.99) | builds it |
+| Rust 1.85 or newer (workspace edition 2024; the repo pins 1.99.1 in `rust-toolchain.toml`) | builds it |
 | `build-essential` and `pkg-config` | linking |
 | `libasound2-dev` (the ALSA headers) | the audio and MIDI crates talk to ALSA directly |
 | A Wayland or X11 session | egui needs a surface to draw on |
@@ -310,7 +310,7 @@ docs/                  design notes and review material
 
 ## Licence
 
-MIT.
+[MIT](LICENSE).
 
 One dependency is licensed differently and is worth naming here: the sampler's compressed-file door is
 [`symphonia`](https://github.com/pdeljanov/Symphonia), which is **MPL-2.0**. This build turns on its `mp3`, `flac` and `id3v2`

@@ -20,8 +20,10 @@ could enter is macOS runners being 10× metered — that only counts on private 
 
 ## Design
 
-Four committed files, one one-time API call, zero third-party paid services. Everything is an official
-GitHub action or a free, widely used community action pinned to a major version.
+Four workflow/config files (`.github/workflows/{ci,docs,release}.yml`, `.github/dependabot.yml`),
+plus `LICENSE` and `rust-toolchain.toml` added during the round (see Progress), one one-time API
+call, zero third-party paid services. Everything is an official GitHub action or a free, widely used
+community action pinned to a major version.
 
 ### 1. `.github/workflows/ci.yml` — the gates on every pull request and push to `main`
 
@@ -29,8 +31,9 @@ One job, `gates`, on `ubuntu-latest`, with `working-directory: rust` (the worksp
 not the repo root):
 
 1. `actions/checkout@v4`.
-2. `dtolnay/rust-toolchain@stable` with components `rustfmt` and `clippy` (the workspace is edition
-   2024, so it needs rustc ≥ 1.85; stable is what the dev machine runs, 1.99).
+2. `dtolnay/rust-toolchain@1.99.1` with components `rustfmt` and `clippy` — the version pinned in
+   `rust-toolchain.toml`, so the dev machine and CI agree (the workspace is edition 2024, so it
+   needs rustc ≥ 1.85).
 3. `Swatinem/rust-cache@v2` keyed on `rust/Cargo.lock` — the gates are link-heavy (~95 test binaries in
    `acid-app`), and a warm cache is the difference between minutes and tens of minutes per run.
 4. The system libraries the dependency tree needs at build time, installed explicitly rather than
@@ -56,9 +59,9 @@ place a Windows build break surfaces.
 
 ### 2. `.github/workflows/docs.yml` — the book checked, and deployed to GitHub Pages
 
-Triggers: `push` to `main` and `pull_request`, both filtered to `docs/guide/**` and to the workflow
-file itself (a workflow fix should re-run the book's check), plus `workflow_dispatch` for a manual
-redeploy.
+Triggers: `push` to `main` and `pull_request`, both filtered to `docs/guide/**`, `README.md`
+(which `check.sh` reads) and to the workflow file itself (a workflow fix should re-run the book's
+check), plus `workflow_dispatch` for a manual redeploy.
 
 One job:
 
@@ -100,7 +103,7 @@ Matrix, three free runners:
 | `macos-latest` | `aarch64-apple-darwin` | `takka-acid-<tag>-macos-aarch64.tar.gz` |
 | `windows-latest` | `x86_64-pc-windows-msvc` | `takka-acid-<tag>-windows-x86_64.zip` |
 
-Each job: checkout, `dtolnay/rust-toolchain@stable`, `Swatinem/rust-cache@v2`, the same apt libraries
+Each job: checkout, `dtolnay/rust-toolchain@1.99.1`, `Swatinem/rust-cache@v2`, the same apt libraries
 as `ci.yml` on Linux, then `cargo build --release -p acid-app --bin takka-acid`, package the binary
 (`tar` on Linux/macOS, `Compress-Archive` on Windows), and write a `SHA256SUMS.txt` next to it.
 
@@ -195,6 +198,9 @@ it claims to protect:
 - The repo is MIT in `Cargo.toml` but has no `LICENSE` file; released binaries should ship with one.
   Add it in this round (a formality of the licence already chosen) or leave it?
 
+**Answers:** all four as proposed — three release platforms, the PR-only 3-OS build check kept,
+weekly Dependabot kept, and `LICENSE` added in this round (and shipped inside each release archive).
+
 ## Progress
 
 - **Task 1 — branch, plan, phase overview.** Branch `phase-36-ci` off `main`; plan `01-github-actions.md`
@@ -203,7 +209,9 @@ it claims to protect:
   3-OS matrix. First push went **red** — clippy `needless_range_loop` ×8 on unchanged `acid-core`
   (`pattern.rs:551`, `sampler.rs:910`, `sampler.rs:1047`). Root cause: CI `stable` was 1.100, the dev
   machine 1.99. **Fix:** `rust-toolchain.toml` at repo root pinning `1.99.1` + `rustfmt`/`clippy`
-  (`e99e53c`); `dtolnay/rust-toolchain@stable` honours it. Re-run green: fmt, clippy, test, and
+  (`e99e53c`). Review fix: the workflows now name `dtolnay/rust-toolchain@1.99.1` directly instead of
+  `@stable`, so the action installs the pinned toolchain rather than relying on rustup's directory
+  override. Re-run green: fmt, clippy, test, and
   build-check on all three platforms (run `50486136617`, 8m0s).
   **Finding — toolchain drift:** a floating `stable` lets CI's lints outrun the dev machine's. The pin
   makes CI run the gates the dev machine runs; bumping to 1.100 (and its lint fixes) is a deliberate
@@ -250,11 +258,49 @@ it claims to protect:
 - **Actions stay at major-version pins** (`@v4` etc.) despite zizmor `unpinned-uses`; Dependabot's
   `github-actions` ecosystem keeps them current. **Cost if wrong:** a breaking change in an action
   major is caught by Dependabot's PR + the `ci.yml` gate, not at push time.
-- **zizmor `artipacked`, `cache-poisoning`, `dependabot-cooldown` advisories noted, not acted on.**
-  **Cost if wrong:** low — these are hardening advisories for a repo with one trusted writer; a
-  compromised dependency would still be gated by `ci.yml` before merge.
-- **Test-only fix for the MIDI test, not the production fix.** See Task 4. **Cost if wrong:** players
-  on a machine with no MIDI input see `opening MIDI: …` where `NO_PORTS` would be clearer; a one-line
-  production change is available whenever the player wants it.
+- **zizmor `unpinned-uses` noted, not acted on** (see above); `artipacked` fixed by
+  `persist-credentials: false` on every checkout. `cache-poisoning` and `dependabot-cooldown` remain
+  noted, not acted on. **Cost if wrong:** low — these are hardening advisories for a repo with one
+  trusted writer; a compromised dependency would still be gated by `ci.yml` before merge.
+- **Test-only fix for the MIDI test, not the production fix.** See Task 4. **Cost if wrong:**
+  `list_ports()`'s own `NO_PORTS` doc ("when the machine has no MIDI input at all") is not honoured
+  when `MidiInput::new` fails; no player-visible word changes today because callers discard/ignore
+  the error or only log it, so a one-line production mapping remains optional.
+- **Toolchain pin is part of the round.** `rust-toolchain.toml` pins 1.99.1 and every workflow names
+  `dtolnay/rust-toolchain@1.99.1`, so the dev machine and CI run the same compiler and lints.
+  **Cost if wrong:** a future toolchain bump must update both the file and the three workflow
+  references; a missed one is caught by CI deliberately running the old compiler.
+- **One consolidated `SHA256SUMS.txt`.** The Design said each build job writes its own; the release
+  job writes one manifest over all three archives after downloading them, which is what the plan's
+  release test checks. **Cost if wrong:** none — the checksums cover the exact files uploaded to the
+  release.
 
-**Review findings:** (to be filled after the subagent review returns)
+**Review findings (fresh-context subagent; first dispatch lacked diff access and was re-dispatched with the exported diff `main...3939f39`):**
+No Critical issues. Important findings fixed on the branch:
+- **I1 — review record placeholder.** Replaced with this record.
+- **I2 — `docs.yml` path filter omitted `README.md`**, which `check.sh` reads. Added `README.md`
+  to both `paths:` filters.
+- **I3 — MIDI test comment/ruling wording.** `ports.rs` promise comment now says "explanatory
+  message"; the ruling above states the true residual (no player-visible word changes today).
+Cheap minor/hardening fixes taken on the same commit:
+- `ci.yml` gates timeout aligned to the plan's 30 minutes; checkout steps use
+  `persist-credentials: false`; `build-check` is `fail-fast: false`.
+- Workflows name `dtolnay/rust-toolchain@1.99.1` directly instead of `@stable`.
+- `docs.yml` mdBook download uses `curl -fsSL`.
+- `release.yml` ships `LICENSE` inside every archive; `upload-artifact` has
+  `if-no-files-found: error` and a ref-free artifact name; the release guard requires a `v*` tag
+  push (`github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')`), so a dispatch on a
+  tag ref cannot publish; archive filenames sanitize `/` in the ref.
+- `README.md` names the `rust-toolchain.toml` pin and links the new `LICENSE`.
+- Plan drift fixed: Design's "four files" and toolchain references updated; open questions recorded
+  as answered; phase overview updated on completion.
+Deferred/declined minors (with reason):
+- `docs.yml` keeps a single job carrying `pages: write`/`id-token: write` and `environment:
+  github-pages` on PR runs — the plan's Design defines one job and fork PR tokens are read-only.
+  Revisit as a check/deploy split if that changes.
+- `macos-latest` stays paired with the `macos-aarch64` label per the plan's matrix; pin the image
+  or pass the target if the label ever moves.
+- The guide's install page still describes source builds only — the plan's non-goal keeps guide
+  content untouched; a follow-up round can add the Releases pointer.
+- A non-tag `workflow_dispatch` remains a test path, not a published release; its sanitized
+  archive name is not a supported release naming contract.

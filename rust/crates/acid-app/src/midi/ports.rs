@@ -156,7 +156,7 @@ mod tests {
         assert_eq!(empty_ports_error(), "no MIDI input ports found");
     }
 
-    /// The device-independent promise: enumerating ports either lists some or fails with the clear message.
+    /// The device-independent promise: enumerating ports either lists some or fails with an explanatory message.
     /// It never panics, whatever is or is not plugged in.
     #[test]
     fn listing_ports_either_lists_or_explains() {
