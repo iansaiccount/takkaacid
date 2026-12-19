@@ -199,6 +199,10 @@ import, export, load and delete them.
 
 ## Installation
 
+**Prebuilt binaries.** Linux, Windows and macOS builds are attached to every `v*` tag on the
+[Releases page](https://github.com/iansaiccount/takkaacid/releases). The rest of this section
+is for building from source.
+
 **What you need.** Everything the app actually asks for, including the parts this list used to miss:
 
 | Needed | Why |
@@ -251,7 +255,8 @@ like acid is a judgement only your ears make — including how to render the voi
 ## The player's guide
 
 Playing the instrument — installing it, the face, the knobs, writing a line, songs, MIDI, performance templates, and what
-to do when it makes no sound — is `docs/guide`, an mdBook with screenshots of the real panel. `mdbook serve docs/guide` reads it in a browser,
+to do when it makes no sound — is `docs/guide`, an mdBook with screenshots of the real panel,
+published at <https://iansaiccount.github.io/takkaacid/>. `mdbook serve docs/guide` reads it in a browser,
 `mdbook build docs/guide` writes the site into `docs/guide/book/`, and `bash docs/guide/check.sh` is its test: the book
 builds, every page is reachable from the table of contents, every image and every cross-reference points at something that
 exists, and the facts that must not drift are still in it.

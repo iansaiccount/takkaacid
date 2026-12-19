@@ -1,0 +1,8 @@
+# One toolchain for the dev machine and CI, so `cargo clippy -- -D warnings`
+# means the same thing in both. CI's floating `stable` drifted ahead of the
+# version the gates were run with (1.100's clippy flags needless_range_loop
+# cases 1.99 does not), which turned the gates red on unchanged code. Bump
+# this deliberately — with the lints it surfaces — not by accident.
+[toolchain]
+channel = "1.99.1"
+components = ["rustfmt", "clippy"]
