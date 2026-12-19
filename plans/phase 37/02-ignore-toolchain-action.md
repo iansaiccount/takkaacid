@@ -23,7 +23,8 @@ stay deliberate commits that update `rust-toolchain.toml` and the workflow actio
 ## Tests
 
 - Parse `.github/dependabot.yml` and assert the actions entry ignores `dtolnay/rust-toolchain`.
-- After merge, confirm Dependabot refreshes #73 without the `dtolnay/rust-toolchain` bump.
+- After merge, refresh #73 (e.g. `@dependabot recreate`) and confirm it has no
+  `dtolnay/rust-toolchain` bump.
 - Re-run the local gates.
 
 ## Tasks
@@ -42,4 +43,21 @@ stay deliberate commits that update `rust-toolchain.toml` and the workflow actio
 - **Task 1 — branch, plan, overview.** Created `phase-37-ignore-toolchain` off `main`; plan written.
 - **Task 2 — ignore config.** Added `ignore` for `dtolnay/rust-toolchain` to the `github-actions`
   entry; `python3 /tmp/check_dependabot.py` → `dependabot.yml OK`; YAML parses. No Rust, guide or
-  workflow files changed (code gates remain green from phase 37; guide is unaffected repo automation).
+  workflow files changed; guide is unaffected repo automation.
+- **Task 3 — gates, review, PR.** Local gates green on this branch: `cargo test --workspace` exit 0,
+  `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check`,
+  `./docs/guide/check.sh`; YAML assertion `dependabot.yml OK`. Fresh-context review completed and P2
+  findings acted on below. PR pending.
+
+**Rulings (with what it costs if wrong):**
+
+- **Ignore all versions of `dtolnay/rust-toolchain`.** The action tag is the Rust toolchain version,
+  so its bumps stay deliberate commits updating `rust-toolchain.toml` and the workflow refs together.
+  **Cost if wrong:** a genuine fix release of the action itself would not be proposed automatically;
+  bump it manually with the next toolchain update.
+
+**Review findings (fresh-context subagent, diff `main...2299d41`):** No P0/P1 issues; two-line config
+byte-checked against the plan. P2 fixes applied: scoped the phase overview State line; added a
+rationale comment above the `ignore` and adjusted the actions comment; re-ran the local gates and
+recorded them below; kept the YAML assertion reproducible via `/tmp/check_dependabot.py`; added the
+ignore-all-versions ruling above. Declined: platform confirmation of #73's refresh is post-merge.
