@@ -47,7 +47,7 @@ stay deliberate commits that update `rust-toolchain.toml` and the workflow actio
 - **Task 3 — gates, review, PR.** Local gates green on this branch: `cargo test --workspace` exit 0,
   `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check`,
   `./docs/guide/check.sh`; YAML assertion `dependabot.yml OK`. Fresh-context review completed and P2
-  findings acted on below. PR pending.
+  findings acted on below. PR #75.
 
 **Rulings (with what it costs if wrong):**
 

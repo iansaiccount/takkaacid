@@ -10,4 +10,4 @@ opening many PRs directly against `main`, and each ecosystem should arrive as on
 - [`02-ignore-toolchain-action`](02-ignore-toolchain-action.md) — **follow-up.** Keep Dependabot from
   proposing a bump to the deliberately pinned `dtolnay/rust-toolchain` action.
 
-**State:** 01 complete — implemented and merged in PR #72; 02 in flight.
+**State:** 01 complete — merged in PR #72; 02 complete — in PR #75.
