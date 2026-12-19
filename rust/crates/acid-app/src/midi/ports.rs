@@ -156,13 +156,22 @@ mod tests {
         assert_eq!(empty_ports_error(), "no MIDI input ports found");
     }
 
-    /// The device-independent promise: enumerating ports either lists some or fails with the clear message.
+    /// The device-independent promise: enumerating ports either lists some or fails with an explanatory message.
     /// It never panics, whatever is or is not plugged in.
     #[test]
     fn listing_ports_either_lists_or_explains() {
         match list_ports() {
             Ok(names) => assert!(!names.is_empty(), "a successful listing is never empty"),
-            Err(error) => assert_eq!(format!("{error}"), NO_PORTS),
+            Err(error) => {
+                // A machine with no MIDI system at all (a headless runner, no
+                // sequencer) fails in `MidiInput::new`; one with a sequencer but
+                // no devices lists nothing. Both explain themselves.
+                let message = format!("{error}");
+                assert!(
+                    message == NO_PORTS || message.starts_with("opening MIDI:"),
+                    "a failure explains itself, not: {message}"
+                );
+            }
         }
     }
 }

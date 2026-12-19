@@ -1,0 +1,84 @@
+name: docs
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'docs/guide/**'
+      - '.github/workflows/docs.yml'
+      - 'README.md'
+  pull_request:
+    paths:
+      - 'docs/guide/**'
+      - '.github/workflows/docs.yml'
+      - 'README.md'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Two deploys at once fight over the same Pages environment, so a
+# deploy in flight is never cancelled; a queued one supersedes.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  # The book's gate: it builds, every page is reachable from SUMMARY.md,
+  # every image and cross-reference resolves, and the pinned facts are
+  # still said. On a pull request this is the whole workflow.
+  book:
+    name: check the book
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      # Pinned to the version the book is built with locally
+      # (README's table says 0.5.4), so CI cannot drift from the
+      # dev machine. check.sh honours $MDBOOK before falling back
+      # to ~/.cargo/bin/mdbook.
+      - name: Install mdBook 0.5.4
+        run: |
+          version=0.5.4
+          asset=mdbook-v${version}-x86_64-unknown-linux-musl.tar.gz
+          base=https://github.com/rust-lang/mdBook/releases/download
+          curl -fsSL -o /tmp/mdbook.tar.gz "${base}/v${version}/${asset}"
+          mkdir -p "$HOME/.local/bin"
+          tar xzf /tmp/mdbook.tar.gz -C "$HOME/.local/bin"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          echo "MDBOOK=$HOME/.local/bin/mdbook" >> "$GITHUB_ENV"
+
+      - name: Check the guide
+        run: ./docs/guide/check.sh
+
+      # check.sh's first step is `mdbook build`, which wrote
+      # docs/guide/book/ — upload that, no second build. A pull request
+      # checks the book, it does not publish it.
+      - name: Upload the book
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs/guide/book
+
+  # Publishing is a separate job so the `github-pages` environment and
+  # its write permissions never attach to pull-request runs. Deploy only
+  # on main or a dispatch.
+  deploy:
+    name: deploy the book
+    if: github.event_name != 'pull_request'
+    needs: book
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    permissions:
+      pages: write
+      id-token: write
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
