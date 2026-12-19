@@ -1,0 +1,99 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+# A pushed-up commit supersedes the run of the pull request it belongs
+# to; runs on main are never cancelled, because a merge is the one
+# thing that must finish.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # The gates AGENTS.md asks of every change, in order, on one runner:
+  # one checkout, one cache restore, one apt install. The workspace
+  # root is `rust/`, not the repo root.
+  gates:
+    name: gates (fmt, clippy, test)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+
+      # The dependency tree needs these headers at build time: ALSA
+      # for cpal and midir, and the Wayland/X11 headers that arboard
+      # (with its wayland-data-control feature) and eframe's winit
+      # stack compile against. The tests themselves are headless —
+      # they drive draw_panel through egui frames and never open a
+      # window or an audio device — so the runner needs no display
+      # and no sound card.
+      - name: Install system libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            pkg-config libasound2-dev libwayland-dev libxkbcommon-dev \
+            libxcb1-dev libxcb-render0-dev libxcb-shape0-dev \
+            libxcb-xfixes0-dev
+
+      - name: cargo fmt --check
+        run: cargo fmt --check
+
+      - name: cargo clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: cargo test
+        run: cargo test --workspace
+
+  # The link check on the other two platforms: the failure class worth
+  # catching before a tag is the link — a missing system library, a
+  # `#[cfg(unix)]` hole — and `cargo check` never links. Pull requests
+  # only: by the time something reaches main, the gates job has passed.
+  build-check:
+    if: github.event_name == 'pull_request'
+    name: build (${{ matrix.os }})
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+
+      - name: Install system libraries (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            pkg-config libasound2-dev libwayland-dev libxkbcommon-dev \
+            libxcb1-dev libxcb-render0-dev libxcb-shape0-dev \
+            libxcb-xfixes0-dev
+
+      - name: Build takka-acid
+        working-directory: rust
+        run: cargo build --release -p acid-app --bin takka-acid
