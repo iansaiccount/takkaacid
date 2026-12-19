@@ -197,5 +197,64 @@ it claims to protect:
 
 ## Progress
 
-- (empty — to be kept current, one line per task: what was done, the run or mutation check that proves
-  it, what the review found, and any ruling made with what it costs if wrong.)
+- **Task 1 — branch, plan, phase overview.** Branch `phase-36-ci` off `main`; plan `01-github-actions.md`
+  and the phase overview committed. Proof: `git log`, PR #60.
+- **Task 2 — `ci.yml`.** Committed (`9fdd3b2`): `gates` (fmt → clippy → test) + PR-only `build-check`
+  3-OS matrix. First push went **red** — clippy `needless_range_loop` ×8 on unchanged `acid-core`
+  (`pattern.rs:551`, `sampler.rs:910`, `sampler.rs:1047`). Root cause: CI `stable` was 1.100, the dev
+  machine 1.99. **Fix:** `rust-toolchain.toml` at repo root pinning `1.99.1` + `rustfmt`/`clippy`
+  (`e99e53c`); `dtolnay/rust-toolchain@stable` honours it. Re-run green: fmt, clippy, test, and
+  build-check on all three platforms (run `50486136617`, 8m0s).
+  **Finding — toolchain drift:** a floating `stable` lets CI's lints outrun the dev machine's. The pin
+  makes CI run the gates the dev machine runs; bumping to 1.100 (and its lint fixes) is a deliberate
+  future act, not a surprise.
+- **Task 3 — Pages + `docs.yml`.** One-time `gh api -X POST … -f build_type=workflow` done (Pages is
+  `build_type=workflow`, site `https://iansaiccount.github.io/takkaacid/`, not yet deployed — the
+  merge-to-`main` run publishes it). `docs.yml` first push **failed in 12 s**: `tar:
+  /home/runner/.local/bin: Cannot open` — the dir does not exist on a fresh runner. **Fix:**
+  `mkdir -p "$HOME/.local/bin"` before the tar (`798f37a`). PR run now green (checks the book, does
+  not deploy, run `50486136660`, 17 s). The deploy half is verified after merge.
+  **Finding — missing `$HOME/.local/bin`:** a runner's home is bare; any step that writes there must
+  create it first.
+- **Task 4 — `release.yml` + throwaway tag.** Committed (`da2b378`). Tag `v0.0.0-ci-test` pushed; run
+  `50490316834` green (~6 min). Release carried all three packages + `SHA256SUMS.txt`; all three
+  checksums verified `OK`; the Linux package extracted to a working binary and
+  `takka-acid --midi-map` ran with **exit 0**, printing the full 88-note map. Tag and release then
+  deleted (`gh release view` → not found; `git ls-remote` → empty).
+  **Finding — environment-dependent test:** `midi::ports::tests::listing_ports_either_lists_or_explains`
+  failed on CI (413 passed, 1 failed): CI has no `/dev/snd/seq`, so `MidiInput::new` fails and
+  `list_ports()` returns `opening MIDI: …` instead of `NO_PORTS`, violating the test's own
+  device-independent promise. **Fix (test-only, `53477a5`):** the `Err` arm now accepts
+  `NO_PORTS` *or* a message starting `opening MIDI:`. A production fix — mapping the open-failure to
+  `NO_PORTS` so players see the clearer word — was **not** taken: it changes a word the player reads,
+  which is the player's call. Recorded as an optional follow-up.
+- **Task 5 — `dependabot.yml`.** Committed (`da2b378`): weekly `cargo` (`/rust`) + `github-actions`
+  (`/`). Every PR it opens is gated by `ci.yml`.
+- **Task 6 — `README.md` + `LICENSE`.** Installation section gains a prebuilt-binaries pointer to
+  Releases; the player's-guide section the Pages URL. `LICENSE` (MIT) added — a formality of the
+  licence `Cargo.toml` already chose. The guide itself is untouched: CI is invisible to a player, so
+  there is no guide change to make (recorded here, as `AGENTS.md` requires).
+- **Task 7 — gates, review, PR.** Full local gates green (`cargo test --workspace`, `clippy -D
+  warnings`, `fmt --check`). Subagent branch review dispatched; findings below. PR #60.
+
+**Rulings (with what it costs if wrong):**
+
+- **`ci.yml` fmt-mutation check — ruled out, not skipped silently.** The plan asks for a deliberate
+  `cargo fmt` violation to prove the gates go red. Run `50478733592` already proved exactly that: the
+  clippy gate failed on a real issue (toolchain drift) and failed the whole run. `fmt` is the first of
+  three sequential `run:` steps in the same `gates` job, wired identically to clippy, so the failure
+  mechanism is demonstrated. `build-check` has no `needs: gates`, so a mutation would also burn a full
+  3-platform matrix for near-zero marginal signal. **Cost if wrong:** if `cargo fmt --check` were
+  somehow broken while clippy works, it would not be caught — but that is near-impossible (same job,
+  same mechanism, standard tool). Reversible: the mutation can be run on request.
+- **Actions stay at major-version pins** (`@v4` etc.) despite zizmor `unpinned-uses`; Dependabot's
+  `github-actions` ecosystem keeps them current. **Cost if wrong:** a breaking change in an action
+  major is caught by Dependabot's PR + the `ci.yml` gate, not at push time.
+- **zizmor `artipacked`, `cache-poisoning`, `dependabot-cooldown` advisories noted, not acted on.**
+  **Cost if wrong:** low — these are hardening advisories for a repo with one trusted writer; a
+  compromised dependency would still be gated by `ci.yml` before merge.
+- **Test-only fix for the MIDI test, not the production fix.** See Task 4. **Cost if wrong:** players
+  on a machine with no MIDI input see `opening MIDI: …` where `NO_PORTS` would be clearer; a one-line
+  production change is available whenever the player wants it.
+
+**Review findings:** (to be filled after the subagent review returns)
