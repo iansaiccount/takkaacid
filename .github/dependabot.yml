@@ -12,7 +12,7 @@ updates:
     groups:
       cargo:
         patterns: ["*"]
-  # Action versions stay current; one grouped PR per weekly run,
+  # Other action versions stay current; one grouped PR per weekly run,
   # still gated by ci.yml.
   - package-ecosystem: github-actions
     directory: /
@@ -22,3 +22,6 @@ updates:
     groups:
       actions:
         patterns: ["*"]
+    # Its tag is the Rust version; bump with rust-toolchain.toml and workflows.
+    ignore:
+      - dependency-name: "dtolnay/rust-toolchain"

@@ -7,5 +7,7 @@ opening many PRs directly against `main`, and each ecosystem should arrive as on
 - [`01-dependabot-updates`](01-dependabot-updates.md) — **the round.** Point both Dependabot
   entries at `dependabot-updates`, group cargo and GitHub Actions updates, protect the branch from
   deletion when it is merged into `main`, and close the existing main-targeted Dependabot PRs.
+- [`02-ignore-toolchain-action`](02-ignore-toolchain-action.md) — **follow-up.** Keep Dependabot from
+  proposing a bump to the deliberately pinned `dtolnay/rust-toolchain` action.
 
-**State:** complete — implemented in PR #72.
+**State:** 01 complete — merged in PR #72; 02 complete — in PR #75.
