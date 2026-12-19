@@ -261,7 +261,8 @@ LED output. No unmapped note falls back to playing a note through this template.
 
 - **Port match:** `APC40 mkII`. **Note focus:** off. **Input setup:** none; this is the factory map from the
   *APC40 MkII Communications Protocol (v1.2)*. The Mk2 uses different note numbers from the Mk1: apply the MkII template
-  for a MkII, tick its port on each machine it should mix, and leave `CHANNEL` at `CH ANY` for its channel-fanned faders.
+  for a MkII, leave `PORTS` at `ALL PORTS` (or tick the APC40 mkII port) on each machine it should mix, and leave
+  `CHANNEL` at `CH ANY` for its channel-fanned faders.
   Unlike the Mk1, the Mk2 clip grid uses **sequential note numbers**: each row has its own block of eight notes, and the
   note number itself names the column.
 

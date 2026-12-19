@@ -650,7 +650,7 @@ impl Controller {
     /// Build and publish the compile-time fill for an armed or running song pass: every unmuted
     /// device's live pattern fills the timeline gaps from the current song bar to the compile
     /// horizon. Returns whether the fill changed (and the compiled song was republished).
-    pub fn set_song_fill(&mut self, rack: &mut Rack, _panel: &PanelState) -> bool {
+    fn set_song_fill(rack: &mut Rack) -> bool {
         let start_bar = (rack.song_runtime().playhead_tick() / u64::from(TICKS_PER_BAR)) as u32;
         let patterns = rack
             .devices()
@@ -670,11 +670,10 @@ impl Controller {
         true
     }
 
-    fn clear_song_fill(rack: &mut Rack, panel: &mut PanelState) {
+    fn clear_song_fill(rack: &mut Rack) {
         if rack.record_fill().is_some() {
             rack.set_record_fill(None);
             rack.compile_song();
-            panel.dirty = true;
         }
     }
 
@@ -697,12 +696,12 @@ impl Controller {
                     self.was_playing = false;
                 }
                 if targets.song {
-                    self.set_song_fill(rack, panel);
+                    Self::set_song_fill(rack);
                 }
             }
             Phase::Armed => {
                 panel.record.phase = Phase::Idle;
-                Self::clear_song_fill(rack, panel);
+                Self::clear_song_fill(rack);
                 self.notice(panel, "RECORD CANCELLED");
             }
             Phase::Recording => {
@@ -930,7 +929,7 @@ impl Controller {
         self.wrote = false;
         self.clip_wrote = false;
         self.passes = 0;
-        Self::clear_song_fill(rack, panel);
+        Self::clear_song_fill(rack);
         panel.record.phase = Phase::Idle;
         panel.record.undo_available = !self.undo.is_empty();
     }
@@ -1021,12 +1020,12 @@ impl Controller {
         if panel.record.targets.song
             && matches!(panel.record.phase, Phase::Armed | Phase::Recording)
         {
-            self.set_song_fill(rack, panel);
+            Self::set_song_fill(rack);
         }
 
         match panel.record.phase {
             Phase::Idle => {
-                Self::clear_song_fill(rack, panel);
+                Self::clear_song_fill(rack);
             }
             Phase::Armed => {
                 for device in rack.devices() {
@@ -1035,7 +1034,7 @@ impl Controller {
                 if !playing {
                     if self.was_playing {
                         panel.record.phase = Phase::Idle;
-                        Self::clear_song_fill(rack, panel);
+                        Self::clear_song_fill(rack);
                     }
                 } else {
                     match source {
@@ -1583,7 +1582,7 @@ impl Controller {
             self.session_base = None;
             self.pass_pushed = false;
             self.wrote = false;
-            Self::clear_song_fill(rack, panel);
+            Self::clear_song_fill(rack);
             panel.record.phase = Phase::Idle;
             if let Some(snapshot) = snapshot {
                 self.restore(&snapshot, rack, panel);

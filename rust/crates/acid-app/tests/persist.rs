@@ -956,6 +956,9 @@ fn a_v36_device_with_an_empty_port_list_upgrades_to_all_ports() {
     current.devices = vec![silent];
     let upgraded = current.upgraded();
     assert_eq!(upgraded.devices[0].inputs.ports, Ports::Named(Vec::new()));
+    let rack = Rack::from_saved(&upgraded);
+    assert_eq!(rack.inputs(0), Some(&InputFilter::silent()));
+    assert!(!rack.inputs(0).unwrap().hears("Xboard", 0));
 }
 
 #[test]

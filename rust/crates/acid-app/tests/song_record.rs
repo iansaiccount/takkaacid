@@ -1353,3 +1353,44 @@ fn clip_only_pass_from_pattern_source_keeps_pattern_source() {
         "a clip-only pass keeps playing the pattern source"
     );
 }
+
+#[test]
+fn arming_cancelling_and_resetting_do_not_dirty_the_session() {
+    let (mut rack, mut panel, mut controller) = armed_song();
+    panel.record.arms.clear();
+    panel.dirty = false;
+    tick(&rack, 0);
+    controller.request_record(&mut rack, &mut panel);
+    assert_eq!(panel.record.phase, Phase::Armed);
+    assert!(!panel.dirty, "arming a fill is a preview, not an edit");
+    controller.request_record(&mut rack, &mut panel);
+    assert_eq!(panel.record.phase, Phase::Idle);
+    assert!(
+        !panel.dirty,
+        "cancelling the arm does not dirty the session"
+    );
+
+    controller.request_record(&mut rack, &mut panel);
+    assert!(
+        rack.song_runtime()
+            .compiled_snapshot()
+            .placement_at(1, 2)
+            .is_some(),
+        "the armed fill is compiled"
+    );
+    panel.dirty = false;
+    let mut sync = SongSync::new();
+    reset_after_document_load(&mut rack, &mut panel, &mut controller, &mut sync);
+    assert!(
+        rack.song_runtime()
+            .compiled_snapshot()
+            .placement_at(1, 2)
+            .is_none(),
+        "reset after document load drops the fill"
+    );
+    assert!(
+        !panel.dirty,
+        "a document reset does not dirty the loaded song"
+    );
+    assert_eq!(rack.record_fill(), None);
+}

@@ -483,6 +483,7 @@ fn the_template_card_applies_a_template_and_marks_the_name() {
     let bus = rack.hold();
     rack.performance()
         .set_focus_device(rack.devices()[0].number);
+    rack.set_inputs(0, InputFilter::silent());
     rack.devices()[0].state.cutoff.set(0.2);
     let _ = send(rack.performance(), &bus, "Xboard25", cc_event(0, 23, 0));
     let _ = send(rack.performance(), &bus, "Xboard25", cc_event(0, 23, 127));

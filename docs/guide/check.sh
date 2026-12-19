@@ -285,6 +285,7 @@ gone 'for the first layer' "the guide says FOCUSED belongs to the first layer"
 gone 'starts with no ports ticked' "the guide says a new device starts silent"
 gone 'Template bindings still follow the selected machine' "the guide gates template bindings on the selected machine"
 gone 'a `FOCUSED` mapping obeys the selected machine' "the guide gates FOCUSED maps on the selected machine"
+gone 'quitting asks to save or discard' "the guide leaves Cancel out of the quit prompt"
 for page in src/14-midi.md src/13-settings.md src/20-reference.md ../../README.md; do
   grep -qF '29-performance-templates' "$page" || { echo "$page does not link the templates page"; exit 1; }
 done
