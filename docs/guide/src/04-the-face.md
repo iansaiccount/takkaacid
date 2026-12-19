@@ -9,7 +9,7 @@ Seven bands, top to bottom. Read them in the order your eye meets them and the w
 ![The strip: one cell per device, and the add key](img/strip.png)
 
 The band the panel gained, and the only one that is about the rack rather than about the device on it: a cell per device —
-its name, a lamp while it runs, its `M` mute — the cell the panel is showing outlined, and `+` at the right end to add
+its name, a lamp while it runs, its `S` solo and its `M` mute — the cell the panel is showing outlined, and `+` at the right end to add
 another. [`18-a-rack-of-devices`](18-a-rack-of-devices.md) is that page.
 
 ## The top strip

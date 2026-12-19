@@ -3494,6 +3494,12 @@ mod tests {
             PerformanceTarget::Mute {
                 device: DeviceScope::Focused,
             },
+            PerformanceTarget::Solo {
+                device: DeviceScope::Focused,
+            },
+            PerformanceTarget::Solo {
+                device: DeviceScope::Device(2),
+            },
             PerformanceTarget::EffectKnob {
                 scope: EffectScope::Focused,
                 index: 0,

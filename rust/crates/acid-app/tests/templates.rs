@@ -135,6 +135,37 @@ fn applying_a_template_resolves_track_slots_to_device_numbers() {
 }
 
 #[test]
+fn the_nano_solo_buttons_target_rack_slots_and_the_focused_device() {
+    let mut rack = four_device_rack();
+    rack.apply_template(templates::by_name("Korg nanoKONTROL2").unwrap());
+    let numbers: Vec<usize> = rack.devices().iter().map(|device| device.number).collect();
+
+    for (cc_number, device_number) in (32..=35u8).zip(numbers.iter().copied()) {
+        sweep(&rack, "nanoKONTROL2", 0, cc_number);
+        assert_eq!(
+            rack.solo(),
+            Some(device_number),
+            "SOLO {} targets the device in slot {}",
+            cc_number - 31,
+            cc_number - 31
+        );
+        sweep(&rack, "nanoKONTROL2", 0, cc_number);
+        assert_eq!(rack.solo(), None, "a second press clears SOLO");
+    }
+
+    let focused = numbers[2];
+    rack.performance().set_focus_device(focused);
+    sweep(&rack, "nanoKONTROL2", 0, 36);
+    assert_eq!(
+        rack.solo(),
+        Some(focused),
+        "SOLO 5 follows the focused strip"
+    );
+    sweep(&rack, "nanoKONTROL2", 0, 36);
+    assert_eq!(rack.solo(), None);
+}
+
+#[test]
 fn the_apc40_mk1_template_maps_channels_and_note_rows() {
     let mut rack = four_device_rack();
     rack.apply_template(templates::by_name("Akai APC40 Mk1").unwrap());

@@ -57,14 +57,19 @@ whether it belongs in MIDI learn.
 - **Tasks 2–5 — code and tests.** `GlobalMix::solo` shared by rack and MIDI; `PerformanceTarget::Solo` (Toggle,
   Mixer section, label `SOLO`/`DEV n SOLO`, `SavedTarget::Solo`, no `SAVE_VERSION` bump); strip cell `S` left of
   `M` with its tip and learn pick; mixer `SOLO` learnable with highlight; nanoKONTROL2 `SOLO 1`–`4` are
-  `TrackAt` solos and `SOLO 5` is focused solo (40 bindings). Tests added/updated: strip geometry;
-  `the_solo_key_carries_the_cell_it_was_drawn_for_and_is_learnable`; mixer SOLO learn pick;
-  performance round-trip including `Solo` and `a_solo_toggle_hears_one_machine_and_toggles_back`; templates
-  nano SOLO rows and count.
-- **Task 6 — guide and pictures.** Pages 14/18/20/24/29 and `check.sh` updated; 22 pictures showing the top
-  strip retaken for the new `S` key with `/tmp/takka-guide-38-04-*`; settings/mapping full-panel cards and
-  kit-browser unchanged; `img/README.md` session and rows updated (one-port card and `TIME 0.000` corrections).
-- **Gates.** `cargo fmt --check`, clippy and `./docs/guide/check.sh` are green; full workspace test result to be
-- **Gates.** `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings` and
-  `cargo test --workspace` are green (138 test binaries, 0 failures); `./docs/guide/check.sh` is green.
-  Branch commit, fresh subagent review and PR next.
+  `TrackAt` solos and `SOLO 5` is focused solo (40 bindings). Tests cover scaled 0.65/1.0/1.6 strip geometry,
+  the `S` key press and click/learn paths, mixer SOLO pick and learn outline, `Solo { Focused }` apply, the
+  nano SOLO 1–5 template application, catalogue `Solo` labels/kinds, and the target JSON round trip.
+- **Task 6 — guide and pictures.** Pages 04/14/18/20/24/29, root `README.md`, `check.sh` and the in-app help
+  card updated; 21 pictures relative to the base retaken (19 showing the new `S`, `help-card.png` for the new
+  help lines, `performance-card.png` for the current card); settings/mapping/kit unchanged; `img/README.md`
+  session and each retaken row updated, one-port card coordinates corrected, and the stale `banks-card.png`
+  recipe fixed (the retake at `BANKS` 1192,1126 matched the committed picture). `mixer.png` was retaken with
+  all four kinds loaded on the player's request.
+- **First branch review (fresh subagent, 2026-12-19).** Findings addressed: wrong `banks-card.png` retake
+  restored and recipe corrected; per-row image commands updated; stale strip prose fixed in guide 04 and root
+  README; plan-promised tests added; duplicate guide line and strip doc comments cleaned; help card updated
+  and retaken; duplicate Gates line removed. The reviewer had no shell/git tool so could not see the committed
+  diff; a second fresh review will be given the exported diff.
+- **Gates (after review fixes).** `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`,
+  `cargo test --workspace` (138 test binaries, 0 failures) and `./docs/guide/check.sh` are green.

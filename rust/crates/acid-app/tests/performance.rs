@@ -990,6 +990,40 @@ fn a_solo_toggle_hears_one_machine_and_toggles_back() {
     assert!(!first.is_silenced());
     assert!(!second.is_silenced());
 }
+
+#[test]
+fn a_focused_solo_toggle_uses_the_selected_machine() {
+    let rack = two_device_rack();
+    let first = rack.devices()[0].number;
+    let second = rack.devices()[1].number;
+    cc_map(
+        &rack,
+        vec![(
+            51,
+            PerformanceTarget::Solo {
+                device: DeviceScope::Focused,
+            },
+        )],
+    );
+
+    rack.performance().set_focus_device(second);
+    assert!(apply_cc(&rack, "any", 0, 51, 127));
+    assert_eq!(rack.solo(), Some(second));
+    assert!(rack.devices()[1].state.is_soloed());
+    assert!(apply_cc(&rack, "any", 0, 51, 0));
+
+    rack.performance().set_focus_device(first);
+    assert!(apply_cc(&rack, "any", 0, 51, 127));
+    assert_eq!(
+        rack.solo(),
+        Some(first),
+        "the button follows the selected machine"
+    );
+    assert!(rack.devices()[0].state.is_soloed());
+    assert!(apply_cc(&rack, "any", 0, 51, 0));
+    assert!(apply_cc(&rack, "any", 0, 51, 127));
+    assert_eq!(rack.solo(), None);
+}
 #[test]
 fn explicit_targets_gate_unselected_machines_and_the_selected_machine_always_accepts_them() {
     let channel_two = InputFilter {

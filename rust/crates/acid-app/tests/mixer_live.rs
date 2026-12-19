@@ -404,6 +404,16 @@ fn the_solo_key_asks_to_toggle_that_strip_and_explains_itself() {
         "an unsoloed strip's key reads SOLO OFF: {words:?}"
     );
     panel.learn = ui::learn::Step::Choosing;
+    let output = run_frame(&ctx, design_screen(), &mut panel, &shared, Vec::new());
+    assert!(
+        common::painted_strokes(&output)
+            .iter()
+            .any(|(rect, stroke)| {
+                stroke.color == acid_app::ui::theme::BLACK.learn_target
+                    && rect.contains(strip.solo.center())
+            }),
+        "SOLO wears the pick outline while LEARN is choosing"
+    );
     common::click_in(
         &ctx,
         design_screen(),

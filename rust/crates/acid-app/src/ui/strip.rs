@@ -1,4 +1,3 @@
-//! The strip: one cell per device above the top strip — its name, its play lamp, its MUTE key, and a border on the one the
 //! The strip: one cell per device above the top strip — its name, its play lamp, its SOLO and MUTE keys, and a border
 //! on the one the panel is showing — plus the `+` that adds another.
 //!
@@ -51,8 +50,7 @@ pub struct StripDrag {
 const PAD: f32 = 0.16;
 
 /// Whether `at` is on one of the cell's own keys: `SOLO`, `MUTE`, or the caret on the selected cell.
-///
-/// Both are click-only and are registered after the cell, so a click on one is theirs — but egui hands a *drag* to any widget
+/// These keys are click-only and are registered after the cell, so a click on one is theirs — but egui hands a *drag* to any widget
 /// under the pointer that has a drag sense, so the cell has to ask this before it picks a machine up.
 fn on_a_key(cell: Rect, selected: bool, at: Pos2) -> bool {
     solo_rect(cell).contains(at)
@@ -82,7 +80,7 @@ pub fn drop_marker(cells: &[Rect], from: usize, over: usize, s: f32) -> Option<[
     ])
 }
 
-/// The play lamp: between the name and the MUTE key, vertically centred. A circle, because the face may not use a font
+/// The play lamp: between the name and the SOLO key, vertically centred. A circle, because the face may not use a font
 /// glyph for "this one is running".
 pub fn lamp_rect(cell: Rect) -> Rect {
     let pad = cell.height() * PAD;
@@ -221,7 +219,7 @@ pub fn paint(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, s: f32, p: &
 
         // The cell's own hit area, so a click cannot be stolen by the neighbour it overlaps by a pixel.
         //
-        // **No tip on this widget.** It covers the cell's `M` key and its caret, and egui allows one tooltip per layer which only
+        // **No tip on this widget.** It covers the cell's `S` and `M` keys and its caret, and egui allows one tooltip per layer which only
         // a widget that is a descendant of the holder may take over: a tip asked for here opens while the pointer is anywhere on
         // the cell and then blocks both keys. The words are on the name, which contains nothing else. The same fix, and the same
         // reason, as the mixer's strips (`ui::mixer_panel::draw_strip`).
@@ -231,7 +229,7 @@ pub fn paint(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, s: f32, p: &
             Sense::click_and_drag(),
         );
         // The name is the cell's words: click it and the device comes to the panel, then read it and you know what a cell is.
-        // Click-only, so a drag that starts on the name is still the cell's — a press on the `M` or the caret is refused below.
+        // Click-only, so a drag that starts on the name is still the cell's — a press on `S`, `M` or the caret is refused below.
         let named = ui.interact(
             name_rect(cell_rect),
             ui.scope_id().with(format!("device-name-{index}")),
@@ -260,7 +258,7 @@ pub fn paint(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, s: f32, p: &
             }
         } else if response.drag_started() {
             // The pressed cell's **number**: a removal between the press and the release moves every index after its own, and
-            // the number is the identity that survives it. A press on `MUTE` or the caret belongs to that key — egui hands a
+            // the number is the identity that survives it. A press on `SOLO`, `MUTE` or the caret belongs to that key — egui hands a
             // drag to any widget under the pointer that has a drag sense, so the cell has to say which part of itself a press
             // landed on.
             // The press, not where the pointer is now: egui starts a drag once the pointer has *moved*, so by this frame the
@@ -444,26 +442,36 @@ mod tests {
 
     #[test]
     fn a_cell_is_wide_enough_for_a_name_and_the_lamp_never_moves() {
-        for count in 1..=MAX_DEVICES {
-            let cells = layout::strip_cells(area(), count);
-            assert_eq!(cells.len(), count);
-            // The keys sit at the cell's right edge, so a wide name eats the name, never the keys or the lamp.
-            let lamp = lamp_rect(cells[0]);
-            let solo = solo_rect(cells[0]);
-            let mute = mute_rect(cells[0]);
-            assert!(lamp.right() <= cells[0].right());
-            assert!(
-                solo.left() >= lamp.right(),
-                "the lamp and SOLO do not overlap"
-            );
-            assert!(mute.left() >= solo.right(), "SOLO and MUTE do not overlap");
-            assert!(
-                name_rect(cells[0]).right() <= lamp.left(),
-                "a name can never be drawn over the lamp"
-            );
-            assert!(name_rect(cells[0]).width() > 0.0, "a cell needs a name");
-            assert!(cells[0].contains_rect(solo));
-            assert!(cells[0].contains_rect(mute));
+        for scale in [0.65, 1.0, 1.6] {
+            let window = Rect::from_min_size(Pos2::ZERO, crate::ui::theme::DESIGN_SIZE * scale);
+            let strip_area = layout::layout(window).strip;
+            for count in 1..=MAX_DEVICES {
+                let cells = layout::strip_cells(strip_area, count);
+                assert_eq!(cells.len(), count);
+                // The keys sit at the cell's right edge, so a wide name eats the name, never the keys or the lamp.
+                let lamp = lamp_rect(cells[0]);
+                let solo = solo_rect(cells[0]);
+                let mute = mute_rect(cells[0]);
+                assert!(lamp.right() <= cells[0].right());
+                assert!(
+                    solo.left() >= lamp.right(),
+                    "the lamp and SOLO do not overlap at {scale}x"
+                );
+                assert!(
+                    mute.left() >= solo.right(),
+                    "SOLO and MUTE do not overlap at {scale}x"
+                );
+                assert!(
+                    name_rect(cells[0]).right() <= lamp.left(),
+                    "a name can never be drawn over the lamp at {scale}x"
+                );
+                assert!(
+                    name_rect(cells[0]).width() > 0.0,
+                    "a cell needs a name at {scale}x"
+                );
+                assert!(cells[0].contains_rect(solo));
+                assert!(cells[0].contains_rect(mute));
+            }
         }
     }
 
@@ -502,10 +510,11 @@ mod tests {
         );
     }
 
-    /// A press on `MUTE` or the caret is that key's, and a press anywhere else in the cell is the machine's.
+    /// A press on `SOLO`, `MUTE` or the caret is that key's, and a press anywhere else in the cell is the machine's.
     #[test]
     fn the_cells_own_keys_hold_their_own_presses() {
         let cell = layout::strip_cells(area(), 2)[1];
+        assert!(on_a_key(cell, false, solo_rect(cell).center()));
         assert!(on_a_key(cell, false, mute_rect(cell).center()));
         assert!(!on_a_key(cell, false, caret_rect(cell).center()));
         assert!(on_a_key(cell, true, caret_rect(cell).center()));
