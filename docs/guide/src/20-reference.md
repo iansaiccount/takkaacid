@@ -41,6 +41,7 @@ Three tables and the files: every gesture, the factory controller map, and the w
 | click a picker row | make that slot that kind, and close the card; the knob positions stay where they were |
 | click the picker's `SEND` / `INSERT` key | move that slot between the channel and beside it; the card stays open, and nothing is cut |
 | click `MUTE` | silence the strip without stopping it |
+| click `SOLO` | hear this strip and silence the others; a soloed strip plays even when muted by hand, and clicking `SOLO` again restores every manual mute |
 | drag the master fader | the whole rack's output level |
 | click an `ON` key | switch that effect on or off; a reverb clears its tail, a delay fades it out |
 | click the compressor's `FAST` / `SLOW` key | the attack: a transient caught in 5 ms, or let through for 35 |
@@ -54,7 +55,7 @@ Three tables and the files: every gesture, the factory controller map, and the w
 | click `PING` | throw the repeats across the image |
 | drag `LOW`, `MID`, `HIGH` | the EQ's three bands, flat at the centre and 15 dB either side |
 
-Every mixer strip control and every effect band control can be taught to the performance map ([`14-midi`](14-midi.md),
+Every mixer strip control except `SOLO` and every effect band control can be taught to the performance map ([`14-midi`](14-midi.md),
 [`29-performance-templates`](29-performance-templates.md)): the strip fader, `PAN`, the four sends, `PRE`/`POST`, `MUTE`,
 and the focused band's three knobs, two switches and `ON`, each either for the focused row or an explicit device/band
 (`DEV n <name>`, `TRACK FX 1`, `GLOBAL EQ` and so on). The face's tone dials, `SWING`, `PATTERN`, octave, transpose and

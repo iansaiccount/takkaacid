@@ -247,6 +247,8 @@ pub struct PanelState {
     pub mixer: bool,
     /// When the clip lamp stops holding after the last clip consumed from the master.
     pub clip_until: Option<std::time::Instant>,
+    /// The device number the rack has soloed, if any; the mixer strip's SOLO key reads it.
+    pub solo: Option<usize>,
     /// Whether the `SONG` timeline face is up. It takes over the same middle bands as MIX and ROLL.
     pub timeline: bool,
     /// The timeline face's view: mirrored arrangement/lanes/playhead plus the panel's selection and drags.
@@ -367,6 +369,7 @@ impl Default for PanelState {
             dirty: false,
             volume: acid_core::engine::DEFAULT_VOLUME_KNOB,
             clip_until: None,
+            solo: None,
             midi_given_up: false,
             reprobe_requested: false,
             picker: PickerState::default(),
@@ -822,8 +825,7 @@ pub fn repaint_after(mixer: bool) -> std::time::Duration {
 pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::Ui) {
     // A clip the audio thread saw becomes a lamp held for a moment; reading clears the flag so the light is a pulse, not a latch.
     if state.global.take_clip() {
-        state.clip_until =
-            Some(std::time::Instant::now() + std::time::Duration::from_millis(1200));
+        state.clip_until = Some(std::time::Instant::now() + std::time::Duration::from_millis(1200));
     }
     // Read every frame, so a change made by a hand that is not the panel's — a learned tempo fader, writing from the MIDI
     // thread — marks the session unsaved the same way a key does. The tempo is in the save file, which is the whole rule.

@@ -549,6 +549,9 @@ pub struct SharedState {
     /// True when the player has muted this device. A gain, not a stop: the audio thread reads it once per block and the
     /// sequencer keeps running underneath, so unmuting rejoins on the beat instead of restarting the pattern.
     pub mute: AtomicBool,
+    /// Whether the rack has any solo active, and whether this device is the soloed one. Both false when no solo is on.
+    pub solo_active: AtomicBool,
+    pub solo_me: AtomicBool,
     /// Step the transport is on, `0..pattern.len()`, published by the audio thread for the LEDs.
     pub position: AtomicUsize,
     /// Whether a tempo was written by something other than the panel since the panel last looked. The learned tempo fader
@@ -724,6 +727,8 @@ impl SharedState {
             reverse_active: AtomicBool::new(false),
             transpose: std::sync::atomic::AtomicI32::new(0),
             mute: AtomicBool::new(false),
+            solo_active: AtomicBool::new(false),
+            solo_me: AtomicBool::new(false),
             position: AtomicUsize::new(0),
             tempo_written: AtomicBool::new(false),
             tempo_bpm: tempo,
@@ -846,6 +851,32 @@ impl SharedState {
     }
     pub fn set_mute(&self, muted: bool) {
         self.mute.store(muted, Ordering::Relaxed);
+    }
+
+    /// Whether the rack has solo active.
+    pub fn solo_active(&self) -> bool {
+        self.solo_active.load(Ordering::Relaxed)
+    }
+
+    /// Whether this device is the one the rack's solo is hearing.
+    pub fn is_soloed(&self) -> bool {
+        self.solo_me.load(Ordering::Relaxed)
+    }
+
+    /// Set the rack's solo gate for this device: `active` when any solo is on, `me` when this one is it.
+    pub fn set_solo(&self, active: bool, me: bool) {
+        self.solo_active.store(active, Ordering::Relaxed);
+        self.solo_me.store(me, Ordering::Relaxed);
+    }
+
+    /// Whether the mixer should silence this strip: another device is soloed, or no solo is on and this one is muted by hand.
+    /// A soloed device is audible even if it was muted by hand; clearing solo restores the manual mute untouched.
+    pub fn is_silenced(&self) -> bool {
+        if self.solo_active() {
+            !self.is_soloed()
+        } else {
+            self.is_muted()
+        }
     }
 
     /// Every control the **machine** takes at once, as the audio callback wants them: one relaxed load each, no allocation.

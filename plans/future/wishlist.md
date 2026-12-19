@@ -17,24 +17,6 @@ they still owed a round — the book's sentences, the seam's move from the impor
 
 ## The next round, most likely
 
-### More containers — OGG/Vorbis and M4A/AAC
-
-`plans/phase 17/` opens the sampler's door to MP3 and FLAC and stops there deliberately: four formats is four promises in the
-book, and `aac` is the least exercised decoder in `symphonia`. Either one is a `Container` arm, a `symphonia` feature and a
-committed fixture away — the question the round would have to answer is whether the guide should promise them, not whether
-the code can read them. Nothing else moves, because the format is input-only.
-
-### The master's clip light, and a master volume that survives a load
-
-Two gaps in the master the compressor round found and deliberately left: nothing on the console says the mix **clipped**, and the master
-volume knob is not in the saved file — the output level is the interface's, so it is `DEFAULT_VOLUME_KNOB` after every launch.
-
-**What would have to move.** The clip light is one `AtomicBool` written by the master's block (the mix went over full scale *before* the
-limiter, which is what a clip light means) and read by the master column's lamp; a limiter that never clips the light out would be a light
-that never comes on, so the light has to watch the pre-limiter sum. The volume is a `SavedState` field, and a `SAVE_VERSION` bump with a
-`serde(default)` at `DEFAULT_VOLUME_KNOB`, because a file written before it must open at unity rather than at zero. Both are small and
-both want a design pass on where a "master" ends: the knob is the interface's today because the audio thread is opened by `main`, and
-saving it makes it the song's.
 
 ### A compressor with makeup gain
 
@@ -47,11 +29,6 @@ engine (it is one multiply on the detector's gain, `Compressor::gain()` already 
 `SAVE_VERSION` bump in a row for one knob. The band's shape — three knobs and at most two keys, whatever the kind — is the thing that stops
 it, and that shape is worth more than the knob.
 
-### Solo
-
-Mute exists; solo is the other half of a mix, and it is not simply "mute everything else" — it needs a remembered mute state per device so
-that un-soloing restores what was muted by hand, not by solo. Cheap once `SharedState::mute` exists: a `Rack::solo: Option<usize>` and a
-derived mute in `sync_transport`-adjacent code.
 
 ## The console
 

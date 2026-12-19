@@ -3714,6 +3714,26 @@ fn the_master_and_machine_volumes_survive_a_save_and_load() {
     );
 }
 
+#[test]
+fn solo_is_not_saved_and_a_manual_mute_survives_while_solo_is_on() {
+    let mut rack = Rack::from_saved(&SavedState::default());
+    let second = rack
+        .add(DeviceKind::Acid)
+        .expect("room for a second device");
+    rack.devices()[0].state.set_mute(true);
+    rack.toggle_solo(second);
+    let saved = rack_to_saved(&rack);
+    assert!(saved.devices[0].muted, "the manual mute is written");
+    let dir = tempfile::tempdir().unwrap();
+    save(dir.path(), &saved).unwrap();
+    let back = load(dir.path()).unwrap().unwrap();
+    let rebuilt = Rack::from_saved(&back);
+    assert_eq!(rebuilt.solo(), None, "solo is monitoring, never saved");
+    assert!(rebuilt.devices()[0].state.is_muted());
+    assert!(!rebuilt.devices()[0].state.solo_active());
+    assert!(!rebuilt.devices()[1].state.solo_active());
+}
+
 /// The version-16 document this round has to read back exactly: a real build's own bytes, frozen before the slots existed
 /// (`tests/fixtures/session_v16.json`, written by the pre-refactor code and never edited since).
 const SESSION_V16: &str = include_str!("fixtures/session_v16.json");

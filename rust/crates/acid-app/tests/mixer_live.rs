@@ -351,6 +351,47 @@ fn the_master_clip_lamp_holds_after_a_clip_and_clears() {
 }
 
 #[test]
+fn the_solo_key_asks_to_toggle_that_strip_and_explains_itself() {
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = PanelState {
+        mixer: true,
+        states: vec![Arc::clone(&shared)],
+        ..PanelState::default()
+    };
+    let strip = &ui::mixer_panel::strip_rects(strips_area(), 1)[0];
+    assert!(
+        strip.solo.right() <= strip.mute.left(),
+        "SOLO and MUTE sit side by side"
+    );
+    common::click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        strip.solo.center(),
+        Modifiers::default(),
+    );
+    assert_eq!(
+        panel.device_request,
+        Some(acid_app::device::Request::ToggleSolo(0)),
+        "SOLO asks the rack to toggle this strip"
+    );
+    panel.device_request = None;
+    let tip = common::hover(
+        &ctx,
+        &mut panel,
+        &shared,
+        design_screen(),
+        strip.solo.center(),
+    );
+    assert!(
+        tip.iter().any(|line| line.contains("MIX SOLO")),
+        "SOLO explains itself: {tip:?}"
+    );
+}
+
+#[test]
 fn the_send_knobs_write_their_atomics_and_pre_post_is_one_switch() {
     let ctx = Context::default();
     let shared = SharedState::new();
@@ -598,6 +639,7 @@ fn every_control_on_a_strip_explains_itself() {
         ("PRE", strip.pre.center(), "MIX PRE/POST"),
         ("POST", strip.post.center(), "MIX PRE/POST"),
         ("MUTE", strip.mute.center(), "MIX MUTE"),
+        ("SOLO", strip.solo.center(), "MIX SOLO"),
     ] {
         let tip = tip_at(&ctx, &mut panel, &shared, at);
         assert!(

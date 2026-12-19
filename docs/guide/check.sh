@@ -148,7 +148,7 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             'Makes a new file, Easy 2.' \
             '1/16' '1/32' '1/8T' 'GRID' 'Acid Jazz' 'Fast Acid' 'newer' 'HELD' \
             'could not save: ' 'Every control in the row explains itself' \
-            'MIX' 'Tab' 'PRE' 'POST' 'MASTER' \
+            'MIX' 'Tab' 'PRE' 'POST' 'MASTER' 'SOLO' 'every manual mute returns exactly as it was' \
             'A muted strip feeds nothing to its sends' 'mute takes it away' 'every send this strip has' \
             'Muting a strip stops it feeding the slots it sends to; it does not empty them.' \
             'a muted strip keeps filling it' \

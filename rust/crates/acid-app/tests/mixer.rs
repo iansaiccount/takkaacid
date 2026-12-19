@@ -172,6 +172,53 @@ fn two_devices_sum_to_something_louder_than_one() {
 }
 
 #[test]
+fn solo_silences_neighbours_and_restores_manual_mutes() {
+    let mut rack = rack_of(2);
+    rack.set_transport(Transport::Playing);
+    let a = Arc::clone(&rack.devices()[0].state);
+    let b = Arc::clone(&rack.devices()[1].state);
+    let a_number = rack.devices()[0].number;
+    let b_number = rack.devices()[1].number;
+    a.set_mute(true);
+    assert!(a.is_silenced(), "a manually muted strip is silent");
+    assert!(!b.is_silenced());
+
+    rack.toggle_solo(0);
+    assert_eq!(rack.solo(), Some(a_number));
+    assert!(
+        !a.is_silenced(),
+        "the soloed strip plays even if it was muted by hand"
+    );
+    assert!(b.is_silenced(), "the neighbour is gated by solo");
+    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
+    let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
+    mixer.render(&mut l, &mut r);
+    assert!(a.peak.get() > 0.01, "the soloed strip is heard");
+    assert_eq!(b.peak.get(), 0.0, "the gated strip meters zero");
+
+    rack.toggle_solo(0);
+    assert_eq!(rack.solo(), None);
+    assert!(a.is_silenced(), "clearing solo restores the manual mute");
+    assert!(!b.is_silenced());
+
+    rack.toggle_solo(1);
+    assert_eq!(rack.solo(), Some(b_number));
+    assert!(a.is_silenced());
+    assert!(!b.is_silenced());
+    assert!(rack.move_device(1, 0));
+    assert_eq!(
+        rack.solo(),
+        Some(b_number),
+        "solo follows the device number"
+    );
+    assert!(!rack.devices()[0].state.is_silenced());
+    assert!(rack.devices()[1].state.is_silenced());
+    rack.remove(0).expect("a rack of two may give one up");
+    assert_eq!(rack.solo(), None, "removing the soloed device clears solo");
+    assert!(!rack.devices()[0].state.solo_active());
+}
+
+#[test]
 fn unmuting_a_running_device_is_audible_and_it_kept_time_meanwhile() {
     // Two racks built the same way render the same samples, so the only difference between these mixes is the mute.
     // Comparing one mixer against itself across two windows proved nothing: the pattern moved on between them, so any

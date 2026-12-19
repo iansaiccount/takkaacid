@@ -485,14 +485,11 @@ fn resolve_strip(
     ResolvedStrip {
         volume: pick(ov.volume, state.volume.get()),
         pan: pick(ov.pan, state.pan.get()),
-        mute: pick(
-            ov.mute,
-            if state.mute.load(Ordering::Relaxed) {
-                1.0
-            } else {
-                0.0
-            },
-        ) >= 0.5,
+        mute: if state.solo_active() {
+            !state.is_soloed()
+        } else {
+            pick(ov.mute, if state.is_muted() { 1.0 } else { 0.0 }) >= 0.5
+        },
         sends_pre: pick(
             ov.sends_pre,
             if state.sends_pre.load(Ordering::Relaxed) {
@@ -1432,7 +1429,7 @@ impl Mixer {
                         }
                     }
                     self.rebuilds += 1;
-                    let initial = if state.is_muted() { 0.0 } else { 1.0 };
+                    let initial = if state.is_silenced() { 0.0 } else { 1.0 };
                     // The fader starts where the knob is, so a device opened with the volume down makes no sound at its first
                     // block rather than ramping down into silence for ten milliseconds. This is the gain the machine used to
                     // seed for itself.

@@ -56,6 +56,8 @@ pub struct StripRects {
     pub pre: Rect,
     /// The `POST` key: every send taps after both.
     pub post: Rect,
+    /// The `SOLO` key.
+    pub solo: Rect,
     /// The `MUTE` key.
     pub mute: Rect,
     /// The name the strip prints.
@@ -101,7 +103,8 @@ pub fn strip_rects(area: Rect, count: usize) -> Vec<StripRects> {
             let half = (right - left - theme::GAP) / 2.0;
             let pre = row(222.0, 238.0, left, left + half);
             let post = row(222.0, 238.0, left + half + theme::GAP, right);
-            let mute = row(242.0, 258.0, left, right);
+            let solo = row(242.0, 258.0, left, left + half);
+            let mute = row(242.0, 258.0, left + half + theme::GAP, right);
             StripRects {
                 strip,
                 fader,
@@ -113,6 +116,7 @@ pub fn strip_rects(area: Rect, count: usize) -> Vec<StripRects> {
                 delay_global: send(3),
                 pre,
                 post,
+                solo,
                 mute,
                 name,
             }
@@ -1719,6 +1723,25 @@ fn draw_strip(
         scale,
         palette,
     );
+    let soloed = state.solo == Some(device_number);
+    let solo_key = ui.interact(
+        rects.solo,
+        ui.scope_id().with(("mix-solo", index)),
+        Sense::click(),
+    );
+    paint_key(
+        &painter,
+        rects.solo,
+        if soloed { "SOLO ON" } else { "SOLO OFF" },
+        soloed,
+        scale,
+        palette,
+    );
+    if solo_key.clicked() && !learning {
+        state.device_request = Some(crate::device::Request::ToggleSolo(index));
+    }
+    tips::hover(&solo_key, state.help(), tips::Control::MixSolo);
+
     let muted = shared.is_muted();
     let key = ui.interact(
         rects.mute,
@@ -2124,13 +2147,13 @@ fn draw_master(
     ui.painter().circle_filled(
         lamp.center(),
         lamp.width() * 0.5,
-        if lit { palette.led_accent } else { palette.led_off },
+        if lit {
+            palette.led_accent
+        } else {
+            palette.led_off
+        },
     );
-    let lamp_response = ui.interact(
-        lamp,
-        ui.scope_id().with("mix-clip"),
-        Sense::hover(),
-    );
+    let lamp_response = ui.interact(lamp, ui.scope_id().with("mix-clip"), Sense::hover());
     tips::hover(&lamp_response, state.help(), tips::Control::MixClip);
     let global = Arc::clone(&state.global);
     let meter_rect = Rect::from_min_max(
