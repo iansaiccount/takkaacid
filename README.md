@@ -77,9 +77,9 @@ Add one with the strip's `+` → `SAMPLER`. The whole of it is
   FLAC, OGG or M4A as a patch of your own, measures its root, maps it into key zones and keeps the whole recording for the trim edit card. A
   held recording gets a sustain loop; `SAVE` writes the patch folder (document plus WAVs).
 - **The dials and amp envelope.** The 303's six tone knobs — `TUNING`, `CUT OFF`, `RESONANCE`, `ENV MOD`, `DECAY`, `ACCENT` — shape the
-  recording, and the seventh is `ZONE`, which picks a fallback zone for a key outside the patch's map. The amp-envelope row
-  beneath them (`ATTACK`, `DECAY`, `SUSTAIN`, `RELEASE`) shapes every note's level and is saved with the device.
-- **Two LFOs.** `SHAPE` (`SINE`, `TRI`, `SQR`, `SAW`), `DEST`, `RATE`, `DEPTH` and `RETRIG` per LFO. Destinations include
+  recording, and the seventh is `ZONE`, which picks a fallback zone for a key outside the patch's map. The amp-envelope group
+  beneath them (`ATTACK`, `DECAY`, `SUSTAIN`, `RELEASE`) sits on the left inside a thin bordered `ADSR` box, shapes every note's level and is saved with the device.
+- **Two LFOs.** Bordered `LFO1` and `LFO2` groups on the left of the upper row, each with `SHAPE` (`SINE`, `TRI`, `SQR`, `SAW`), `DEST`, `RATE`, `DEPTH` and `RETRIG`; the patch select sits at the far right. Destinations include
   `PITCH`, `CUTOFF`, `AMP`, `PAN`, `RESO`, `ENV MOD`, `DECAY`, plus LFO 1's `LFO 2` rate route; `RETRIG` restarts the phase
   every 1–64 clock steps or stays `OFF` to run free.
 - **The pattern and keys.** The sampler plays the same `Pattern` and `1/16`, `1/32` and `1/8T` grids as the acid; drag a lit
@@ -112,7 +112,7 @@ thirty-two-algorithm DX7-voice-compatible FM synth with nine banks: the self-aut
 CC0-licensed Yamaha DX7 factory ROM banks (`Master (EU/JP)`, `Keyboard & Plucked`, `Orchestral & Percussive`,
 `Synth, Complex & Effects`, their `(2)` duplicates, and `Master (US)`), all sourced via
 [Yamaha Black Boxes](https://yamahablackboxes.com/collection/yamaha-dx7-synthesizer/patches/). `ALGO` sits in the seventh knob
-cell, an amp-envelope row (`ATTACK`, `DECAY`, `SUSTAIN`, `RELEASE`) launches neutral so the DX7 operator envelopes keep their
+cell, a bordered `ADSR` amp-envelope group (`ATTACK`, `DECAY`, `SUSTAIN`, `RELEASE`) launches neutral so the DX7 operator envelopes keep their
 sound until a knob moves, DX7 SysEx import adds user banks after those nine, and the piano roll and sampler's tone stage are shared.
 
 ## Up to four machines
@@ -184,8 +184,8 @@ and master EQ. A console at defaults sounds exactly like the instrument did with
 tempo-synced delay, chorus, drive, phaser, crush, a sidechainable compressor and the beat-synced pump, plus three MIDI effects for pitched tracks (MIDI delay, chord generator and arpeggiator) — with `SEND` or `INSERT` routing and an EQ
 per strip and on the master ([the effects](docs/guide/src/25-the-effects.md)).
 
-**The performance row.** Transpose an octave either way, shuffle the clock, or roll a randomised acid line from a density
-and a scale.
+**The performance row.** Transpose an octave either way, clear the pattern, turn the `SHUFFLE` knob in the left cluster, or
+roll a randomised acid line with `RANDOM` and the density and scale dials inside the bordered `AUTO` group on the right.
 
 **Transport.** Run/stop, tempo in 40–300 BPM, swing, and a step LED that chases the audio rather than the wall clock.
 

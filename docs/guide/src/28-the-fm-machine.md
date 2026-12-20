@@ -11,11 +11,12 @@ The six tone dials are the 303's: `TUNING`, `CUT OFF`, `RESONANCE`, `ENV MOD`, `
 sum exactly as they shape a sampler, and share one face height and caption baseline with the seventh cell. That cell is
 `ALGO`, not `ZONE`: a digital display with up/down keys choosing one of the thirty-two DX7 algorithms that wire the six operators together. Its keys wrap from `01` down to `32` and from `32` up to `01`; click the well
 or either key to select it, then the keyboard's `up` and `down` arrows cycle the algorithms too. There is no `ZONE`, no sample, no trim editor and no waveform switch on an
-FM machine. The two LFOs and their `RETRIG` dials sit in the LFO row, and the performance row is the shared one
-([`10-performance-row`](10-performance-row.md)); its `SHUFFLE`, density and scale dials align under the second LFO's
-`RATE`, `DEPTH` and `RETRIG` columns.
+FM machine. The two LFOs sit in bordered **`LFO1`** and **`LFO2`** groups on the left of the LFO row, with their shape,
+destination and `RETRIG` dials, and the patch select button is at the far right of that row. The performance row is the shared
+one ([`10-performance-row`](10-performance-row.md)): `OCT -`, the octave well, `OCT +`, `CLEAR` and `SHUFFLE` are on the
+left, and `RANDOM`, density (`50%`) and scale (`CHROM`) are inside the bordered `AUTO` group at the right.
 
-The tone row sits a little higher to make room for the **amp envelope** row underneath: `ATTACK`, `DECAY`, `SUSTAIN` and `RELEASE`.
+The tone row sits a little higher to make room for the **amp envelope** group underneath on the left: `ATTACK`, `DECAY`, `SUSTAIN` and `RELEASE` inside a thin bordered `ADSR` box.
 
 ## The amp envelope
 
@@ -32,7 +33,7 @@ row where you put it.
 
 ## Voices and the patch card
 
-Click the patch heading (`FM INIT` at first) to open the `FM PATCH` card. Its title row has the bank selector (`BANK:
+Click the patch heading (`FM INIT` at first, at the far right of the LFO row) to open the `FM PATCH` card. Its title row has the bank selector (`BANK:
 TakkaAcid` at first) and `IMPORT SYSEX`. Clicking the bank selector opens a menu of the nine built-in banks, in this
 order:
 

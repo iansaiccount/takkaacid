@@ -439,12 +439,12 @@ fn holding_shift_reveals_each_shortcuts_letter_and_release_returns_the_legend() 
     let palette = theme::palette(Scheme::Black);
     let cases = [
         (
-            perform::cell(l.perform.area, perform::Perform::Clear),
+            layout::control_rect(perform::cell(l.perform.area, perform::Perform::Clear)),
             "CLEAR",
             'C',
         ),
         (
-            perform::cell(l.perform.area, perform::Perform::Randomise),
+            layout::control_rect(perform::cell(l.perform.area, perform::Perform::Randomise)),
             "RANDOM",
             'R',
         ),
@@ -570,7 +570,7 @@ fn holding_shift_reveals_each_shortcuts_letter_and_release_returns_the_legend() 
     );
     let armed = run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
     let painted = lines(&armed);
-    let clear = perform::cell(l.perform.area, perform::Perform::Clear);
+    let clear = layout::control_rect(perform::cell(l.perform.area, perform::Perform::Clear));
     assert!(
         has_underline(
             &ctx,

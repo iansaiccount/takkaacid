@@ -10,8 +10,8 @@ use super::{layout, theme};
 
 /// The height of a main tone dial face and of the `ALGO`/`ZONE` selector block in the seven-cell tone row, in design pixels.
 const TONE_FACE_HEIGHT: f32 = 78.0;
-/// The height of an amp-envelope dial face in its row, in design pixels.
-const ENV_FACE_HEIGHT: f32 = 42.0;
+/// The height of a small dial face (ADSR, LFO, performance) in its row, in design pixels.
+const SMALL_FACE_HEIGHT: f32 = 42.0;
 
 /// Where one main tone control sits inside its cell: the dial face (or selector block), its caption line, and the
 /// matching diameter/label height. The dial, the selector and the waveform detents all read this one geometry so the
@@ -55,18 +55,18 @@ pub fn tone_face(cell: Rect, s: f32) -> ToneFace {
 
 /// Lay a tone control into a split tone-row cell while keeping the dial's scale from the whole knob band.
 pub fn tone_face_in(cell: Rect, band_height: f32, s: f32) -> ToneFace {
-    face_in(cell, band_height, s, TONE_FACE_HEIGHT)
+    face_in(cell, band_height, s, TONE_FACE_HEIGHT, 2.0)
 }
-
-/// Lay an amp-envelope dial into its cell, scaled from the whole knob band.
-pub fn env_face(cell: Rect, band_height: f32, s: f32) -> ToneFace {
-    face_in(cell, band_height, s, ENV_FACE_HEIGHT)
+/// Lay a small dial (ADSR, LFO or performance row) into its cell, scaled from the whole knob band. The cell is the
+/// full group/row height (62 design px); its 42 px dial and 10 px caption are centred vertically inside it.
+pub fn small_face(cell: Rect, band_height: f32, s: f32) -> ToneFace {
+    face_in(cell, band_height, s, SMALL_FACE_HEIGHT, 0.0)
 }
 
 /// Shared face arithmetic for the split rows: the label gets its own line first, then the dial takes what is left of the
 /// row height and the cell width.
-fn face_in(cell: Rect, band_height: f32, s: f32, face_height: f32) -> ToneFace {
-    let inner = cell.shrink(2.0 * s);
+fn face_in(cell: Rect, band_height: f32, s: f32, face_height: f32, shrink: f32) -> ToneFace {
+    let inner = cell.shrink(shrink * s);
     let unit = band_height / layout::KNOB_BAND_HEIGHT;
     let max_diameter = (face_height * unit)
         .min(inner.width().max(0.0))
@@ -84,13 +84,6 @@ fn face_in(cell: Rect, band_height: f32, s: f32, face_height: f32) -> ToneFace {
         diameter,
         label_height: label,
     }
-}
-
-/// The square and diameter of a small row dial (LFO or performance row) in its cell.
-pub fn row_dial(cell: Rect) -> (Rect, f32) {
-    let diameter = cell.height() * 0.78;
-    let square = Rect::from_center_size(cell.center(), vec2(diameter, cell.height()));
-    (square, diameter)
 }
 
 /// Pixels of vertical drag for the full `0.0..=1.0` range.
@@ -366,7 +359,7 @@ mod tests {
                 );
             }
             for cell in &rows.env.cells {
-                let face = env_face(*cell, l.knobs.area.height(), s);
+                let face = small_face(*cell, l.knobs.area.height(), s);
                 assert!(
                     cell.contains_rect(face.rect),
                     "amp face escapes its cell: {face:?} in {cell:?}"
@@ -374,6 +367,32 @@ mod tests {
                 assert!(cell.contains_rect(face.face));
                 assert!(face.diameter > 0.0);
                 assert!(face.label_height > 0.0);
+            }
+        }
+    }
+    #[test]
+    fn the_small_face_is_42px_at_design_and_fits_a_group_cell_at_65_percent() {
+        for (window, s) in [(theme::DESIGN_SIZE, 1.0), (theme::DESIGN_SIZE * 0.65, 0.65)] {
+            let l = layout::layout(Rect::from_min_size(Pos2::ZERO, window));
+            let rows = layout::knob_rows(l.knobs.area);
+            let lfo = layout::lfo_row(l.perform_top);
+            let mut cells = rows.env.cells.clone();
+            cells.extend(lfo.cells.iter().copied());
+            for which in [
+                crate::ui::perform::Perform::Shuffle,
+                crate::ui::perform::Perform::Density,
+                crate::ui::perform::Perform::Scale,
+            ] {
+                cells.push(crate::ui::perform::cell(l.perform.area, which));
+            }
+            for cell in cells {
+                let face = small_face(cell, l.knobs.area.height(), s);
+                assert!(cell.contains_rect(face.rect), "{face:?} escapes {cell:?}");
+                if s == 1.0 {
+                    assert!((face.diameter - 42.0).abs() < 0.01, "{}", face.diameter);
+                } else {
+                    assert!(face.diameter >= 20.0, "{}", face.diameter);
+                }
             }
         }
     }

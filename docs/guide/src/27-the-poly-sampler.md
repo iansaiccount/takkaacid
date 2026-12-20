@@ -7,7 +7,7 @@ one with `+` on the strip and pick `POLYSAMPLER` ([`18-a-rack-of-devices`](18-a-
 patches and controls as [`26-the-sampler`](26-the-sampler.md), with the starter phrase already written into its roll rather
 than into steps, so there is something to hear and edit at once.
 
-Everything about the sound is the sampler's: the six tone dials, the amp-envelope row (`ATTACK`, `DECAY`, `SUSTAIN`, `RELEASE`), the digital `ZONE` selector, the two LFOs with their `RETRIG` dials and their destination keys' routes (seven on LFO 2; `LFO 2` on LFO 1 only, moving LFO 2's rate from LFO 1), the patch box and edit
+Everything about the sound is the sampler's: the six tone dials, the bordered `ADSR` group (`ATTACK`, `DECAY`, `SUSTAIN`, `RELEASE`), the digital `ZONE` selector, the bordered `LFO1` and `LFO2` groups with their `RETRIG` dials and their destination keys' routes (seven on LFO 2; `LFO 2` on LFO 1 only, moving LFO 2's rate from LFO 1), the patch box and edit
 card, the performance row, the mixer strip, the effects and the device card all work identically. What differs is the
 pattern: a `POLYSAMPLER` plays **notes** with a start, a duration in whole grid cells, a pitch, a velocity and an accent, and
 its middle band shows a mini preview of those notes instead of the step row. The `ROLL` key switches the middle bands to the
@@ -90,7 +90,7 @@ and release rings on after the note's length ends — a long release lets one ch
   they stay in the pattern and silent, and widening the grid plays them again. The status line counts those notes held for
   a note face, exactly as it counts held steps for a step face, and `LEN` clamps to a length the new bar allows
   ([`23-pattern-grids`](23-pattern-grids.md)).
-- **`RANDOM`** writes a chord progression from the density and scale dials: triads with smooth voice-leading, two,
+- **`RANDOM`** writes a chord progression from the density and scale dials inside the `AUTO` group: triads with smooth voice-leading, two,
   four or eight chords across the bar, at least one always landing, leaving the step half of the pattern untouched. `CLEAR` empties the notes as well as the steps and
   still asks twice; `OCT -` / `OCT +` transpose the notes with the rest of the pattern
   ([`10-performance-row`](10-performance-row.md)).

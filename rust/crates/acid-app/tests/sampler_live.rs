@@ -579,18 +579,29 @@ fn the_sampler_face_fits_the_smallest_window() {
     let l = layout(window);
     let band = l.perform_top;
 
-    // The LFO row: one cell per heading and control, all inside the band, none overlapping.
-    let cells = sampler_panel::lfo_row_cells(band);
-    assert_eq!(cells.len(), sampler_panel::lfo_row_len());
-    for (index, cell) in cells.iter().enumerate() {
-        assert!(
-            band.contains_rect(*cell),
-            "LFO cell {index} escapes the band at 0.65x: {cell:?} in {band:?}"
-        );
-        if index > 0 {
+    // The LFO row: two section boxes on the left, the patch heading at the far right, all inside the band.
+    let row = acid_app::ui::layout::lfo_row(band);
+    assert_eq!(row.sections.len(), acid_core::sampler::LFOS);
+    assert_eq!(
+        row.cells.len(),
+        acid_core::sampler::LFOS * LfoControl::ALL.len()
+    );
+    assert!(band.contains_rect(row.heading));
+    for section in &row.sections {
+        assert!(band.contains_rect(*section));
+        assert!(section.right() <= row.heading.left() + 0.01);
+    }
+    for chunk in row.cells.chunks(LfoControl::ALL.len()) {
+        for cell in chunk {
             assert!(
-                cells[index - 1].right() <= cell.left() + 0.01,
-                "LFO cell {index} overlaps its neighbour"
+                band.contains_rect(*cell),
+                "LFO cell escapes the band at 0.65x: {cell:?} in {band:?}"
+            );
+        }
+        for pair in chunk.windows(2) {
+            assert!(
+                pair[0].right() <= pair[1].left() + 0.01,
+                "LFO cell overlaps its neighbour"
             );
         }
     }

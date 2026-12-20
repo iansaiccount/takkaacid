@@ -173,7 +173,7 @@ fn the_amp_env_row_fits_and_is_hit_testable_at_the_smallest_size() {
         assert!(!rows.tone.area.intersects(rows.env.area));
         for cell in &rows.env.cells {
             assert!(rows.env.area.contains_rect(*cell));
-            let face = knob::env_face(*cell, l.knobs.area.height(), s);
+            let face = knob::small_face(*cell, l.knobs.area.height(), s);
             assert!(
                 cell.contains_rect(face.rect),
                 "amp face {face:?} escapes cell {cell:?}"

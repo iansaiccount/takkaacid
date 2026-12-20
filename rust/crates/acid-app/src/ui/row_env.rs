@@ -5,7 +5,7 @@ use eframe::egui::Ui;
 use crate::amp_env::AmpEnvControl;
 use crate::state::SharedState;
 
-use super::{PanelState, knob, layout, learn, panel, theme};
+use super::{PanelState, group, knob, layout, learn, panel, theme};
 
 /// Draw the four amp-envelope dials into their cells and write their atomics. `id_prefix` keeps the egui ids distinct
 /// between the sampler and FM faces (`sampler-amp-knob` / `fm-amp-knob`).
@@ -22,6 +22,7 @@ pub(super) fn draw(
     let device = state.face_device();
     let learning = learn::active(state.learn);
     let rows = layout::knob_rows(l.knobs.area);
+    group::frame(ui.painter(), rows.env.area, "ADSR", s, p);
     let band_height = l.knobs.area.height();
     for control in AmpEnvControl::ALL {
         let Some(cell) = rows.env.cells.get(control.index()).copied() else {
@@ -29,7 +30,7 @@ pub(super) fn draw(
         };
         let slot = control.index();
         let before = state.amp_env[slot];
-        let face = knob::env_face(cell, band_height, s);
+        let face = knob::small_face(cell, band_height, s);
         let mut cell_ui = ui.new_child(egui::UiBuilder::new().max_rect(face.rect));
         cell_ui.set_clip_rect(cell);
         let target = control.learn_target(device);
@@ -51,7 +52,7 @@ pub(super) fn draw(
             control.value_text(control.read(shared))
         });
         if let Some(outline) = learn::outline(state.learn, &state.performance, target) {
-            panel::learn_highlight(ui.painter(), cell, s, p, outline);
+            panel::learn_highlight(ui.painter(), layout::control_rect(cell), s, p, outline);
         }
         if learning {
             super::controls::learn_pick(
@@ -59,7 +60,7 @@ pub(super) fn draw(
                 state,
                 &performance,
                 &format!("learn-{id_prefix}-{slot}"),
-                cell,
+                layout::control_rect(cell),
                 target,
             );
             continue;

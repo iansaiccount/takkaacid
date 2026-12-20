@@ -41,13 +41,14 @@ row reads as one strip with no dial crowding its neighbour. [`06-the-knobs`](06-
 ## The performance row
 
 The things you reach for while the line is running: **`OCT -`** and **`OCT +`** to move the whole line an octave,
-**`CLEAR`** to empty the pattern (in two clicks), **`RANDOM`**, the **`SHUFFLE`** knob, and the density and scale knobs — the
-last printing the scale it is sitting on (`CHROM` for chromatic). [`10-performance-row`](10-performance-row.md) is that page.
+**`CLEAR`** to empty the pattern (in two clicks), the **`SHUFFLE`** knob, and the bordered **`AUTO`** group holding **`RANDOM`**
+and the density and scale knobs — the last printing the scale it is sitting on (`CHROM` for chromatic).
+[`10-performance-row`](10-performance-row.md) is that page.
 
-The row sits on the **bottom** of the band it shares, which is why there is face above it: a sampler fills that upper row with its two
-LFOs ([`26-the-sampler`](26-the-sampler.md)), and a 303 leaves it empty — space kept for a later round. The row itself is in the same
-place on both machines, and on a sampler/FM its right-hand `SHUFFLE`, density and scale dials sit directly under the second
-LFO's `RATE`, `DEPTH` and `RETRIG` columns.
+The row sits on the **bottom** of the band it shares, which is why there is face above it: a sampler fills that upper row with
+bordered `LFO1` and `LFO2` groups on the left and its patch select at the far right ([`26-the-sampler`](26-the-sampler.md));
+a 303 leaves that upper row empty — space kept for a later round. The row itself is in the same place on both machines, with
+`SHUFFLE` in the left cluster and `RANDOM`, density and scale inside the bordered `AUTO` group at the right.
 
 ## The step row
 
@@ -92,7 +93,8 @@ and step bands to the switches row. The strip, the top strip, the switches row a
 the theme — a drum machine wears a `COLOUR` like any device. [`22-the-drum-machine`](22-the-drum-machine.md) is that face.
 
 **A `SAMPLER` is the third face**, and the nearest to the 303's: the same six tone knobs plus the digital `ZONE` selector in place of the waveform switch, the
-same step row and switches, its two LFOs in the performance band's top row, and the 303's own performance row under them
+same step row and switches, its four amp-envelope dials grouped on the left in an `ADSR` box, its two bordered LFO groups
+and the patch select at the far right of the upper row, and the 303's own performance row under them
 ([`26-the-sampler`](26-the-sampler.md)).
 
 ## The panel is one piece, and it scales

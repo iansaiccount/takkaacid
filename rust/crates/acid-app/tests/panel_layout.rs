@@ -195,7 +195,7 @@ fn the_knob_band_splits_into_tone_and_amp_rows_at_every_scale() {
         }
         for cell in &rows.env.cells {
             assert!(rows.env.area.contains_rect(*cell));
-            let face = acid_app::ui::knob::env_face(*cell, l.knobs.area.height(), s);
+            let face = acid_app::ui::knob::small_face(*cell, l.knobs.area.height(), s);
             assert!(cell.contains_rect(face.rect));
             assert!(
                 face.diameter >= 20.0,

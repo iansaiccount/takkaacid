@@ -4,7 +4,10 @@
 //! keys, bank/pattern switches, transport. Every band is a fraction of the panel, so the whole face scales as one
 //! piece and nothing is ever positioned in absolute pixels.
 
+use acid_core::sampler::LFOS;
 use egui::{Pos2, Rect};
+
+use crate::lfo_control::LfoControl;
 
 use super::theme;
 
@@ -18,14 +21,31 @@ pub const AMP_ENV_COUNT: usize = crate::amp_env::AmpEnvControl::ALL.len();
 /// Both counts are the catalogue's (`ui::perform`), so a control added there widens its own cluster instead of quietly joining
 /// the other one.
 pub const PERFORM_COUNT: usize = super::perform::Perform::ALL.len();
-/// Its left group: octave down, octave up, clear, randomise — the things played while the pattern runs.
+/// Its left group: octave down, octave up, clear and shuffle — the things played while the pattern runs.
 pub const PERFORM_LEFT: usize = super::perform::Perform::LEFT.len();
-/// Its right group: shuffle, density, scale — the things that shape the next roll. Shuffle sits here, next to the dials that
-/// shape a roll, because it shapes the roll's timing in the same way.
+/// Its right group: the AUTO controls (randomise, density, scale) that shape the next roll.
 pub const PERFORM_RIGHT: usize = super::perform::Perform::RIGHT.len();
 /// How wide a left-cluster performance cell is, as a multiple of the row's height: enough for a knob and its caption,
-/// tight enough that the cluster reads as one group. The right cluster takes its columns from the LFO row instead.
+/// tight enough that the cluster reads as one group.
 const PERFORM_CELL_WIDTH: f32 = 1.35;
+/// Design height of a bordered group crown (ADSR, LFO1, LFO2, AUTO) and of the performance rows that hold them.
+const GROUP_HEIGHT: f32 = 62.0;
+/// Design height of a control inside a group or performance row: enough for a 42 px dial and its 10 px caption.
+const CONTROL_HEIGHT: f32 = 52.0;
+/// Design horizontal padding inside a group box.
+const GROUP_PAD_X: f32 = 4.0;
+/// Design gap between LFO sections and between the last section and the patch select.
+const LFO_GAP: f32 = 10.0;
+/// Design width of the patch select button, moved to the far right of the LFO row.
+const PATCH_WIDTH: f32 = 98.7;
+/// Design gap between controls inside one LFO section.
+const LFO_CELL_GAP: f32 = 4.0;
+/// Design gap between the four ADSR dials.
+const ADSR_CELL_GAP: f32 = 4.0;
+/// Design gap between controls inside the AUTO group.
+const AUTO_CELL_GAP: f32 = 6.0;
+/// Design width of the right-aligned AUTO group.
+const AUTO_WIDTH: f32 = 252.0;
 
 /// One control row: the band it occupies and one cell per control.
 pub struct Row {
@@ -155,28 +175,45 @@ pub fn layout(window: Rect) -> PanelLayout {
     }
 }
 
-/// Split the knob band into its tone row (top, seven cells) and amp-envelope row (bottom, four cells). Acid and drums
-/// never call this: their seven-cell row is the whole band (`PanelLayout::knobs`).
+/// Split the knob band into its tone row (top, seven cells) and its left-aligned amp-envelope group (bottom, four
+/// cells). Acid and drums never call this: their seven-cell row is the whole band (`PanelLayout::knobs`).
 pub fn knob_rows(area: Rect) -> KnobRows {
     let unit = area.height() / KNOB_BAND_HEIGHT;
     let gap = theme::GAP * unit;
     let tone_height = (TONE_ROW_HEIGHT * unit)
         .min((area.height() - gap).max(0.0))
         .max(0.0);
-    let env_height = (area.height() - tone_height - gap).max(0.0);
     let tone_area = Rect::from_min_max(area.min, Pos2::new(area.right(), area.top() + tone_height));
-    let env_area = Rect::from_min_max(
-        Pos2::new(area.left(), tone_area.bottom() + gap),
-        Pos2::new(area.right(), area.top() + tone_height + gap + env_height),
+    let env_band = Rect::from_min_max(Pos2::new(area.left(), tone_area.bottom() + gap), area.max);
+    let group_height = (GROUP_HEIGHT * unit).min(env_band.height());
+    let group_top = env_band.top() + (env_band.height() - group_height) * 0.5;
+    let group_width = lfo_section_width(area.width(), unit).min(area.width());
+    let env_group = Rect::from_min_size(
+        Pos2::new(area.left(), group_top),
+        egui::vec2(group_width, group_height),
     );
+    let pad = GROUP_PAD_X * unit;
+    let cell_gap = ADSR_CELL_GAP * unit;
+    let cell_width = ((group_width - 2.0 * pad - cell_gap * (AMP_ENV_COUNT as f32 - 1.0))
+        / AMP_ENV_COUNT as f32)
+        .max(0.0);
+    let env_cells = (0..AMP_ENV_COUNT)
+        .map(|index| {
+            let left = env_group.left() + pad + index as f32 * (cell_width + cell_gap);
+            Rect::from_min_max(
+                Pos2::new(left, env_group.top()),
+                Pos2::new(left + cell_width, env_group.bottom()),
+            )
+        })
+        .collect();
     KnobRows {
         tone: Row {
             area: tone_area,
             cells: knob_cells(tone_area, KNOB_COUNT),
         },
         env: Row {
-            area: env_area,
-            cells: knob_cells(env_area, AMP_ENV_COUNT),
+            area: env_group,
+            cells: env_cells,
         },
     }
 }
@@ -311,32 +348,83 @@ pub fn knob_cells(area: Rect, count: usize) -> Vec<Rect> {
 
 /// Split `area` into `count` cells with `gap` between them; the first cell is `heading_weight` times as wide as the
 /// rest. One implementation for the LFO row and the performance row's right cluster, so their columns cannot drift.
-pub fn weighted_cells(area: Rect, count: usize, heading_weight: f32) -> Vec<Rect> {
-    if count == 0 {
-        return Vec::new();
-    }
-    let gap = theme::GAP;
-    let total_weight = heading_weight + (count - 1) as f32;
-    let unit = (area.width() - gap * (count as f32 - 1.0)) / total_weight;
-    let mut left = area.left();
-    (0..count)
+/// The LFO row's groups: the two equal LFO section boxes on the left, the patch select at the far right, and the full
+/// row-height control cells inside the sections (five per LFO, in `LfoControl::ALL` order).
+pub struct LfoRow {
+    pub heading: Rect,
+    pub sections: Vec<Rect>,
+    pub cells: Vec<Rect>,
+}
+
+/// Width of one LFO section box for a row `width` at scale `unit` (one design pixel). The ADSR group uses the same
+/// arithmetic so it lines up under LFO1.
+fn lfo_section_width(width: f32, unit: f32) -> f32 {
+    let gap = LFO_GAP * unit;
+    let patch = (PATCH_WIDTH * unit).min(width);
+    ((width - patch - 2.0 * gap).max(0.0)) / 2.0
+}
+
+/// Lay out the LFO row: LFO1 and LFO2 on the left with their boxes, the patch select at the far right.
+pub fn lfo_row(area: Rect) -> LfoRow {
+    let unit = (area.height() / GROUP_HEIGHT).max(0.0);
+    let gap = LFO_GAP * unit;
+    let patch_w = (PATCH_WIDTH * unit).min(area.width());
+    let section_w = lfo_section_width(area.width(), unit);
+    let sections: Vec<Rect> = (0..LFOS)
         .map(|index| {
-            let width = if index == 0 {
-                heading_weight * unit
-            } else {
-                unit
-            };
-            let right = if index + 1 == count {
-                area.right()
-            } else {
-                left + width
-            };
-            let rect =
-                Rect::from_min_max(Pos2::new(left, area.top()), Pos2::new(right, area.bottom()));
-            left = right + gap;
-            rect
+            Rect::from_min_size(
+                Pos2::new(area.left() + index as f32 * (section_w + gap), area.top()),
+                egui::vec2(section_w, area.height()),
+            )
         })
-        .collect()
+        .collect();
+    let heading_h = (CONTROL_HEIGHT * unit).min(area.height());
+    let heading = Rect::from_min_size(
+        Pos2::new(
+            area.right() - patch_w,
+            area.top() + (area.height() - heading_h) * 0.5,
+        ),
+        egui::vec2(patch_w, heading_h),
+    );
+    let count = LfoControl::ALL.len();
+    let pad = GROUP_PAD_X * unit;
+    let cell_gap = LFO_CELL_GAP * unit;
+    let cell_width =
+        ((section_w - 2.0 * pad - cell_gap * (count as f32 - 1.0)) / count as f32).max(0.0);
+    let cells = sections
+        .iter()
+        .flat_map(|section| {
+            (0..count).map(|index| {
+                let left = section.left() + pad + index as f32 * (cell_width + cell_gap);
+                Rect::from_min_max(
+                    Pos2::new(left, section.top()),
+                    Pos2::new(left + cell_width, section.bottom()),
+                )
+            })
+        })
+        .collect();
+    LfoRow {
+        heading,
+        sections,
+        cells,
+    }
+}
+
+/// The drawable/hit rect of a control inside a full-height group or row cell: the middle 52 of 62 design pixels.
+/// Dial cells pass the full cell to [`super::knob::small_face`]; keys and outlines use this rect.
+pub fn control_rect(cell: Rect) -> Rect {
+    let height = (cell.height() * (CONTROL_HEIGHT / GROUP_HEIGHT)).min(cell.height());
+    Rect::from_center_size(cell.center(), egui::vec2(cell.width(), height))
+}
+
+/// The right-aligned AUTO group box in the shared performance row.
+pub fn perform_auto(area: Rect) -> Rect {
+    let unit = (area.height() / GROUP_HEIGHT).max(0.0);
+    let width = (AUTO_WIDTH * unit).min(area.width());
+    Rect::from_min_size(
+        Pos2::new(area.right() - width, area.top()),
+        egui::vec2(width, area.height()),
+    )
 }
 
 /// The performance band's two rows: the shared row on the **bottom**, and the row above it.
@@ -362,19 +450,18 @@ pub fn perform_rows(area: Rect) -> PerformRows {
     }
 }
 
-/// The performance row: two clusters, one against each wall, with open face between them.
+/// The performance row: the played keys on the left and the AUTO group against the right wall, with open face between.
 ///
-/// Octave and shuffle are played while the pattern runs; randomise, density and scale shape the next roll. Spreading six
-/// equal cells across the whole row would put a play control next to a dice dial and make the row read as one run, so
-/// each group is a tight cluster: the left in its own button width, the right in the LFO row's last three columns so the
-/// dials line up under the second LFO.
+/// The left cluster is octave down, readout, octave up, clear and shuffle; the right is randomise, density and scale,
+/// inside the AUTO border. Cells are full row height so the small face can centre its 42 px dial and 10 px caption;
+/// keys draw in [`control_rect`]'s 52 px middle.
 pub fn perform_cells(area: Rect) -> Vec<Rect> {
-    // A cell wide enough for a knob and its caption, but never so wide that all of them plus the space between the two
-    // clusters would not fit side by side.
+    let unit = (area.height() / GROUP_HEIGHT).max(0.0);
+    let gap = theme::GAP * unit;
     let roomy = area.height() * PERFORM_CELL_WIDTH;
-    let squeeze = (area.width() - theme::GAP * (PERFORM_COUNT as f32 + 2.0)) / PERFORM_COUNT as f32;
+    let squeeze = (area.width() - gap * (PERFORM_COUNT as f32 + 2.0)) / PERFORM_COUNT as f32;
     let width = roomy.min(squeeze).max(0.0);
-    let stride = width + theme::GAP;
+    let stride = width + gap;
 
     let cell = |left: f32| {
         Rect::from_min_max(
@@ -387,15 +474,17 @@ pub fn perform_cells(area: Rect) -> Vec<Rect> {
     for index in 0..PERFORM_LEFT {
         cells.push(cell(area.left() + index as f32 * stride));
     }
-    // The right cluster sits in the LFO row's own last columns, so SHUFFLE aligns over the second LFO's RATE, DENSITY
-    // over DEPTH and SCALE over RETRIG instead of forming a second, slightly shifted grid. One set of columns, derived
-    // by `lfo_row_cells` from the same width and gap.
-    let lfo_cells = super::sampler_panel::lfo_row_cells(area);
-    let start = lfo_cells.len().saturating_sub(PERFORM_RIGHT);
-    for rect in lfo_cells.into_iter().skip(start) {
+    let auto = perform_auto(area);
+    let pad = GROUP_PAD_X * unit;
+    let right_gap = AUTO_CELL_GAP * unit;
+    let right_width = ((auto.width() - 2.0 * pad - right_gap * (PERFORM_RIGHT as f32 - 1.0))
+        / PERFORM_RIGHT as f32)
+        .max(0.0);
+    for index in 0..PERFORM_RIGHT {
+        let left = auto.left() + pad + index as f32 * (right_width + right_gap);
         cells.push(Rect::from_min_max(
-            Pos2::new(rect.left(), area.top()),
-            Pos2::new(rect.right(), area.bottom()),
+            Pos2::new(left, area.top()),
+            Pos2::new(left + right_width, area.bottom()),
         ));
     }
     cells
@@ -498,7 +587,7 @@ mod tests {
     }
 
     #[test]
-    fn the_performance_row_is_two_clusters_against_each_wall() {
+    fn the_performance_row_is_two_clusters_with_auto_against_the_right_wall() {
         let l = layout(Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE));
         assert_eq!(l.perform.cells.len(), PERFORM_LEFT + PERFORM_RIGHT);
 
@@ -519,14 +608,20 @@ mod tests {
             l.perform.area.width()
         );
 
-        // Each cluster hugs its own wall, so the clear face between them *is* the gap.
+        let auto = perform_auto(l.perform.area);
         assert!((l.perform.cells[0].left() - l.perform.area.left()).abs() < 0.01);
         assert!(
-            (l.perform.cells[PERFORM_COUNT - 1].right() - l.perform.area.right()).abs() < 0.01,
-            "the randomiser cluster should reach the right wall"
+            (auto.right() - l.perform.area.right()).abs() < 0.01,
+            "the AUTO group should reach the right wall"
         );
         for cell in &l.perform.cells {
             assert!(l.perform.area.contains_rect(*cell));
+        }
+        for cell in &l.perform.cells[PERFORM_LEFT..] {
+            assert!(
+                auto.contains_rect(*cell),
+                "AUTO cell escapes its group: {cell:?} in {auto:?}"
+            );
         }
         for group in [
             &l.perform.cells[..PERFORM_LEFT],
@@ -538,7 +633,6 @@ mod tests {
         // A cluster is a knob's worth of room, not a third of the panel each.
         assert!(l.perform.cells[0].width() < l.perform.area.width() / 4.0);
     }
-
     #[test]
     fn seven_knobs_are_evenly_spaced_and_sixteen_keys_fit() {
         let l = layout(Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE));
@@ -665,26 +759,117 @@ mod alignment_tests {
     use super::*;
     use crate::ui::knob;
     use crate::ui::perform::{self, Perform};
-    use crate::ui::sampler_panel::{self, LfoControl};
+    use crate::ui::sampler_panel::LfoControl;
 
     #[test]
-    fn the_performance_dials_align_with_the_second_lfos_dials() {
+    fn the_auto_group_is_right_aligned_with_the_patch_select() {
         let l = layout(Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE));
-        for (perf, ctrl) in [
-            (Perform::Shuffle, LfoControl::Rate),
-            (Perform::Density, LfoControl::Depth),
-            (Perform::Scale, LfoControl::Retrig),
-        ] {
-            let a = perform::cell(l.perform.area, perf);
-            let b = sampler_panel::lfo_cell(l.perform_top, 1, ctrl);
-            assert!(
-                (a.center().x - b.center().x).abs() < 0.01,
-                "{perf:?} is not over {ctrl:?}: {} vs {}",
-                a.center().x,
-                b.center().x
-            );
-            assert!((a.width() - b.width()).abs() < 0.01);
+        let auto = perform_auto(l.perform.area);
+        let row = lfo_row(l.perform_top);
+        assert!(
+            (auto.right() - row.heading.right()).abs() < 0.01,
+            "AUTO and the patch select should share a right edge: {} vs {}",
+            auto.right(),
+            row.heading.right()
+        );
+        assert!((auto.width() - 252.0).abs() < 0.01);
+        assert!((auto.height() - l.perform.area.height()).abs() < 0.01);
+    }
+
+    #[test]
+    fn the_adsr_group_is_left_aligned_and_matches_an_lfo_section() {
+        let l = layout(Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE));
+        let rows = knob_rows(l.knobs.area);
+        let lfo = lfo_row(l.perform_top);
+        assert_eq!(lfo.sections.len(), 2);
+        assert!((rows.env.area.left() - l.knobs.area.left()).abs() < 0.01);
+        assert!((rows.env.area.left() - lfo.sections[0].left()).abs() < 0.01);
+        assert!((rows.env.area.width() - lfo.sections[0].width()).abs() < 0.01);
+        assert!((rows.env.area.height() - 62.0).abs() < 0.01);
+        assert!((l.knobs.area.bottom() - rows.env.area.bottom() - 3.0).abs() < 0.01);
+        assert!((rows.env.area.top() - (rows.tone.area.bottom() + theme::GAP + 3.0)).abs() < 0.01);
+        for cell in &rows.env.cells {
+            assert!(rows.env.area.contains_rect(*cell));
+            assert!((cell.height() - 62.0).abs() < 0.01);
+            let face = knob::small_face(*cell, l.knobs.area.height(), 1.0);
+            assert!((face.diameter - 42.0).abs() < 0.01);
         }
+        assert_eq!(
+            rows.env.cells.len(),
+            crate::amp_env::AmpEnvControl::ALL.len()
+        );
+    }
+
+    #[test]
+    fn the_lfo_sections_sit_left_and_the_patch_select_moves_to_the_far_right() {
+        let l = layout(Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE));
+        let row = lfo_row(l.perform_top);
+        assert_eq!(row.sections.len(), 2);
+        assert!((row.sections[0].left() - l.perform_top.left()).abs() < 0.01);
+        assert!((row.sections[0].width() - row.sections[1].width()).abs() < 0.01);
+        assert!((row.sections[1].left() - row.sections[0].right() - 10.0).abs() < 0.01);
+        assert!((row.heading.right() - l.perform_top.right()).abs() < 0.01);
+        assert!((row.heading.height() - 52.0).abs() < 0.01);
+        assert!((row.heading.center().y - l.perform_top.center().y).abs() < 0.01);
+        assert!((row.heading.left() - row.sections[1].right() - 10.0).abs() < 0.01);
+        assert_eq!(
+            row.cells.len(),
+            acid_core::sampler::LFOS * LfoControl::ALL.len()
+        );
+        for cell in &row.cells {
+            let r = control_rect(*cell);
+            assert!(l.perform_top.contains_rect(*cell));
+            assert!(r.height() < cell.height());
+            assert!((r.height() - 52.0).abs() < 0.01);
+            assert!((r.center().y - cell.center().y).abs() < 0.01);
+            let face = knob::small_face(*cell, l.knobs.area.height(), 1.0);
+            assert!((face.diameter - 42.0).abs() < 0.01);
+        }
+    }
+
+    #[test]
+    fn the_auto_and_left_performance_controls_use_the_same_42px_dials_and_52px_keys() {
+        let l = layout(Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE));
+        let auto = perform_auto(l.perform.area);
+        assert_eq!(auto.top(), l.perform.area.top());
+        assert_eq!(auto.bottom(), l.perform.area.bottom());
+        for which in [Perform::Shuffle, Perform::Density, Perform::Scale] {
+            let cell = perform::cell(l.perform.area, which);
+            let face = knob::small_face(cell, l.knobs.area.height(), 1.0);
+            assert!(
+                (face.diameter - 42.0).abs() < 0.01,
+                "{which:?}: {}",
+                face.diameter
+            );
+            assert!((control_rect(cell).height() - 52.0).abs() < 0.01);
+        }
+        for which in [
+            Perform::OctaveDown,
+            Perform::OctaveReadout,
+            Perform::OctaveUp,
+            Perform::Clear,
+            Perform::Randomise,
+        ] {
+            let cell = perform::cell(l.perform.area, which);
+            assert!(
+                (control_rect(cell).height() - 52.0).abs() < 0.01,
+                "{which:?}"
+            );
+        }
+        assert_eq!(
+            Perform::LEFT,
+            [
+                Perform::OctaveDown,
+                Perform::OctaveReadout,
+                Perform::OctaveUp,
+                Perform::Clear,
+                Perform::Shuffle
+            ]
+        );
+        assert_eq!(
+            Perform::RIGHT,
+            [Perform::Randomise, Perform::Density, Perform::Scale]
+        );
     }
 
     #[test]
