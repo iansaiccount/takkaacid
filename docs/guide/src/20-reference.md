@@ -39,7 +39,7 @@ Three tables and the files: every gesture, the factory controller map, and the w
 | click `PRE` / `POST` | where **every** send from this strip is taken: before the fader and after the mute, or after both |
 | click a slot's heading | open the picker for that row — `TRACK` for the selected strip, `GLOBAL` for the rack |
 | click a picker row | make that slot that kind, and close the card; the knob positions stay where they were, except `PUMP` starts at its launch positions |
-| click the picker's `SEND` / `INSERT` key | move that slot between the channel and beside it; the card stays open, and nothing is cut |
+| click the picker's `SEND` / `INSERT` radio | move that slot between the channel and beside it; `SEND` is the default, the card stays open, and nothing is cut |
 | click `MUTE` | silence the strip without stopping it |
 | click `SOLO` | hear this strip and silence the others; a soloed strip plays even when muted by hand, and clicking `SOLO` again restores every manual mute |
 | drag the master fader | the whole rack's output level |
@@ -336,13 +336,13 @@ and names the kind that row holds; hovering `SC` says which track keys the slot;
 ([`24-the-mixer`](24-the-mixer.md), [`25-the-effects`](25-the-effects.md)).
 A MIDI row instead prints its own captions and switches: `TIME` `FDBK` `GATE` for `MIDI DELAY`, `TYPE` `SPREAD` `STRUM` with
 `UP`/`DOWN` for `CHORD`, and `RATE` `GATE` `OCTAVES` with `UP`/`DOWN` and `HOLD` for `ARPEGGIATOR`, with no routing or
-sidechain keys.
+sidechain keys or routing radios.
 
 **The effect picker.** `TRACK EFFECT 1` or `GLOBAL EFFECT 2` over one row per offered kind — the eight audio kinds
 `REVERB`, `DELAY`, `CHORUS`, `DRIVE`, `PHASER`, `CRUSH`, `COMPRESSOR`, `PUMP`, plus `MIDI DELAY`, `CHORD`, `ARPEGGIATOR` on a pitched
-track only; a `GLOBAL` row and a `DRUMS` track offer the eight audio kinds only — with the slot's current kind lit, then the
-routing key — `SEND` plain or `INSERT` lit, and no key at all on a `GLOBAL` row, a MIDI slot or a `PUMP` slot — and `CLOSE`. A row's hint
-names the kind and what its knobs do; the routing key's says what a click would make it.
+track only; a `GLOBAL` row and a `DRUMS` track offer the eight audio kinds only — with the slot's current kind lit (and marked
+`(INS)` when it is inserted), then a `SEND` / `INSERT` radio pair defaulting to `SEND`, and no radios at all on a `GLOBAL` row, a
+MIDI slot or a `PUMP` slot — and `CLOSE`. A row's hint names the kind and what its knobs do; each radio's hint says what that mode means.
 
 **The sidechain card.** `SIDECHAIN` over `TRACK EFFECT 1` or `GLOBAL EFFECT 2`, one row per source — **`SELF`** first, then every other
 track by name, the strip the band is showing left out — with the slot's current source lit, then the tap pair **`PRE`** / **`POST`** beside

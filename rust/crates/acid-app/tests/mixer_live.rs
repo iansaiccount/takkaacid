@@ -1758,10 +1758,16 @@ fn the_effect_picker_lands_inside_the_smallest_window() {
             "every row must be inside the card and tall enough to hit: {row:?}"
         );
     }
-    let routing = rows.routing.expect("a track row's card has a routing key");
+    let routing = rows.routing.expect("a track row's card has radios");
+    for radio in [routing.send, routing.insert] {
+        assert!(
+            card.contains_rect(radio) && radio.height() > 4.0,
+            "both routing radios must fit the card and be tall enough to hit: {radio:?}"
+        );
+    }
     assert!(
-        card.contains_rect(routing) && routing.height() > 4.0,
-        "the routing key must fit the card and be tall enough to hit: {routing:?}"
+        routing.send.right() < routing.insert.left(),
+        "the radios sit side by side: {routing:?}"
     );
     assert!(card.contains_rect(rows.close), "and so must CLOSE");
 
@@ -1785,9 +1791,9 @@ fn the_effect_picker_lands_inside_the_smallest_window() {
 }
 
 #[test]
-fn the_pickers_routing_key_toggles_and_keeps_the_card_up() {
-    // A routing is a mode, not an answer: the card stays up so the player watches the row behind it change, and the slot keeps
-    // its three knobs and its two keys either way.
+fn the_pickers_routing_radios_select_and_keep_the_card_up() {
+    // A routing is a mode, not an answer: both choices stand side by side, the default is SEND, and a click keeps the card up
+    // while the slot keeps its three knobs and its two keys.
     let ctx = Context::default();
     let shared = SharedState::new();
     let target = ui::SlotTarget {
@@ -1807,25 +1813,34 @@ fn the_pickers_routing_key_toggles_and_keeps_the_card_up() {
         DeviceKind::Acid,
         None,
     );
-    let key = rows.routing.expect("a track row's card has one");
+    let radios = rows.routing.expect("a track row's card has routing radios");
     assert_eq!(
         shared.slots[0].routing(),
         Routing::Send,
         "a slot nobody has touched sends"
     );
+    let words = painted_text(&run_frame(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        vec![],
+    ));
+    assert!(words.iter().any(|word| word == "SEND"), "{words:?}");
+    assert!(words.iter().any(|word| word == "INSERT"), "{words:?}");
 
     common::click_in(
         &ctx,
         design_screen(),
         &mut panel,
         &shared,
-        key.center(),
+        radios.insert.center(),
         Modifiers::NONE,
     );
     assert_eq!(
         shared.slots[0].routing(),
         Routing::Insert,
-        "the key writes the slot it is about"
+        "the INSERT radio writes the slot it is about"
     );
     assert_eq!(
         panel.effect_picker,
@@ -1833,17 +1848,53 @@ fn the_pickers_routing_key_toggles_and_keeps_the_card_up() {
         "and the card stays up: a routing is a mode, not an answer"
     );
 
-    // And back again. The rects do not move between the two clicks — the card's height is a function of the target, not of the
-    // routing — so the same centre is the same key.
     common::click_in(
         &ctx,
         design_screen(),
         &mut panel,
         &shared,
-        key.center(),
+        radios.send.center(),
         Modifiers::NONE,
     );
     assert_eq!(shared.slots[0].routing(), Routing::Send);
+}
+
+#[test]
+fn the_picker_marks_an_inserted_effect_with_ins() {
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    shared.slots[0].set_kind(EffectKind::Chorus);
+    shared.slots[0].set_routing(Routing::Insert);
+    let mut panel = PanelState {
+        mixer: true,
+        states: vec![Arc::clone(&shared)],
+        effect_picker: Some(ui::SlotTarget {
+            slot: 0,
+            global: false,
+        }),
+        ..PanelState::default()
+    };
+    let words = painted_text(&run_frame(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        vec![],
+    ));
+    assert!(
+        words.iter().any(|word| word == "CHORUS (INS)"),
+        "the inserted effect's row says INS: {words:?}"
+    );
+    shared.slots[0].set_routing(Routing::Send);
+    let words = painted_text(&run_frame(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        vec![],
+    ));
+    assert!(words.iter().any(|word| word == "CHORUS"), "{words:?}");
+    assert!(!words.iter().any(|word| word == "CHORUS (INS)"));
 }
 
 #[test]
@@ -1887,7 +1938,7 @@ fn the_global_rows_card_offers_no_routing() {
         )
     };
     let _ = rack_card;
-    let track_key = at(track).routing.expect("the track's card has one");
+    let track_key = at(track).routing.expect("the track's card has radios").send;
     common::click_in(
         &ctx,
         design_screen(),

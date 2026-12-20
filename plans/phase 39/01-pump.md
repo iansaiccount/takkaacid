@@ -180,8 +180,15 @@ A second listening pass found the sound off: the original curve was an offset-as
 downbeat and ducked off the beat, and a picked `PUMP` inherited an unrelated kind's knobs (often `MAKEUP` at -12 dB). The
 follow-up makes `OFFSET` where the duck lands (`0` = downbeat, the default; `0.5` half-beat; `1` beat end), gives the curve a
 sidechain-compressor shape (short attack just after the duck point, release to unity across the rest of the beat), and makes
-picking `PUMP` reset its three knobs to launch `[0.65, 0.0, 0.5]` (downbeat, 65 %, unity makeup). Tests updated in `pump.rs`
+picking `PUMP` reset its three knobs to launch `[0.65, 0.0, 0.5]` (downbeat, 65 %, unity makeup). Full `INTENSITY` now bottoms at
+two percent gain (about -34 dB) rather than five percent, so full intensity ducks a little deeper. Tests updated in `pump.rs`
 and `tests/mixer.rs`; state and live-row tests pin the launch reset and on-beat default.
+
+A picker pass then found the routing control was a single full-width key that read like another effect row, and the inserted
+effect's own row carried no mode marker (the band heading did print `ACID 1 (INSERT)` under the effect name already). The
+picker now shows a `SEND` / `INSERT` radio pair side by side, defaulting to `SEND`, and the inserted slot's row prints
+`(INS)` after the effect name (`CHORUS (INS)`). Tests updated in `tests/mixer_live.rs`; `effect-picker.png` retaken for the
+new radio pair and `img/README.md` records the retake; docs/check pins updated. Final gates green: `cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check`, `./docs/guide/check.sh`.
 
 ## Non-goals
 

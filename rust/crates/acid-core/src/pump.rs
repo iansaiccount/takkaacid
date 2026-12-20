@@ -10,8 +10,8 @@
 
 use crate::reverb::SILENCE;
 
-/// The deepest trough `INTENSITY` reaches: five percent gain, about -26 dB.
-pub const MAX_DEPTH: f32 = 0.95;
+/// The deepest trough `INTENSITY` reaches: two percent gain, about -34 dB.
+pub const MAX_DEPTH: f32 = 0.98;
 /// The makeup gain at either end of `MAKEUP`, in dB: -12 dB at the left and +12 dB at the right, unity at the centre.
 pub const MAKEUP_DB: f32 = 12.0;
 

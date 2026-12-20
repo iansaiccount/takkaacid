@@ -34,12 +34,12 @@ pub fn offered(global: bool, device: DeviceKind) -> Vec<EffectKind> {
         .collect()
 }
 
-/// Whether a card's target has a routing key at all: a track slot does, a MIDI slot does not, and the rack's two do not — they
-/// are fed by every strip's global send and sit at the master, so there is no channel for an insert to sit in. `PUMP` is a
-/// channel duck and always plays inserted, so it has no routing key either.
+/// Whether a card's target has the SEND/INSERT radio pair at all: a track slot that can use both does, a MIDI slot does not, and
+/// the rack's two do not — they are fed by every strip's global send and sit at the master, so there is no channel for an insert to
+/// sit in. `PUMP` is a channel duck and always plays inserted, so it has no radio pair either.
 ///
 /// One answer, because the card's **height** and its **layout** must agree: asked twice, the two could disagree and `CLOSE` would
-/// land on a kind's row. The same question is why a `GLOBAL` row offers no key in the picker at all.
+/// land on a kind's row. The same question is why a `GLOBAL` row offers no radios in the picker at all.
 fn has_routing(target: SlotTarget, current: Option<EffectKind>) -> bool {
     if target.global {
         return false;
@@ -61,7 +61,7 @@ fn has_routing(target: SlotTarget, current: Option<EffectKind>) -> bool {
     }
 }
 
-/// The card's rect inside `panel`: centred, and as tall as its rows, its routing key and its one answer key need.
+/// The card's rect inside `panel`: centred, and as tall as its rows, its routing radio pair and its one answer key need.
 ///
 /// `panel` is the band the card opens from rather than the whole face, so the card stands over the console's effects and the
 /// heading that opened it is behind it. The count comes from the offered rows, so a filtered picker is a shorter card.
@@ -84,12 +84,30 @@ pub fn picker_rect(
     )
 }
 
-/// One rect per offered kind, in catalogue order, the routing key under them, and the CLOSE key under that.
+/// The two routing choices side by side under the kind rows: a radio pair, so both `SEND` and `INSERT` are visible and only
+/// the active one is lit.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RoutingRects {
+    pub send: Rect,
+    pub insert: Rect,
+}
+
+impl RoutingRects {
+    /// The rect for one choice. Written out so a routing added to the catalogue fails to compile here.
+    pub fn rect(&self, routing: Routing) -> Rect {
+        match routing {
+            Routing::Send => self.send,
+            Routing::Insert => self.insert,
+        }
+    }
+}
+
+/// One rect per offered kind, in catalogue order, the routing radio pair under them, and the CLOSE key under that.
 pub struct PickerRows {
     pub kinds: Vec<Rect>,
-    /// The routing key: `SEND` or `INSERT` for this slot. `None` on a `GLOBAL` target or a MIDI slot — neither has an audio
-    /// path to place.
-    pub routing: Option<Rect>,
+    /// The `SEND`/`INSERT` radio pair for a track slot that can use both. `None` on a `GLOBAL` target, a MIDI slot or `PUMP` —
+    /// none of those has a choice of routing.
+    pub routing: Option<RoutingRects>,
     pub close: Rect,
 }
 
@@ -116,10 +134,15 @@ pub fn picker_rows(
     let routing = if !has_routing(target, current) {
         None
     } else {
-        Some(Rect::from_min_size(
-            Pos2::new(left, top + offered.len() as f32 * (ROW + GAP) * s),
-            egui::vec2(width, ROW * s),
-        ))
+        let top = top + offered.len() as f32 * (ROW + GAP) * s;
+        let half = (width - GAP * s) / 2.0;
+        Some(RoutingRects {
+            send: Rect::from_min_size(Pos2::new(left, top), egui::vec2(half, ROW * s)),
+            insert: Rect::from_min_size(
+                Pos2::new(left + half + GAP * s, top),
+                egui::vec2(half, ROW * s),
+            ),
+        })
     };
     let close = Rect::from_min_size(
         Pos2::new(
@@ -177,16 +200,30 @@ pub fn draw(ui: &mut Ui, state: &mut PanelState, panel: Rect, s: f32) -> Option<
 
     let mut picked: Option<EffectKind> = None;
     let mut rerouted: Option<Routing> = None;
+    let inserted_row = target.slot(state).is_some_and(|slot| {
+        if target.global || slot.kind().is_midi() {
+            return false;
+        }
+        match slot.play_routing() {
+            Routing::Send => false,
+            Routing::Insert => true,
+        }
+    });
     for (index, kind) in offered(target.global, device).into_iter().enumerate() {
         let Some(rect) = rows.kinds.get(index).copied() else {
             continue;
         };
         let lit = current.is_some_and(|(now, _)| now.index() == kind.index());
+        let label = if lit && inserted_row {
+            format!("{} (INS)", kind.label())
+        } else {
+            kind.label().to_string()
+        };
         let key = transport::card_button(
             ui,
             &format!("effect-picker-kind-{}", kind.index()),
             rect,
-            kind.label(),
+            &label,
             lit,
         );
         tips::hover_with(
@@ -206,23 +243,30 @@ pub fn draw(ui: &mut Ui, state: &mut PanelState, panel: Rect, s: f32) -> Option<
         }
     }
 
-    if let (Some(rect), Some((_, routing))) = (rows.routing, current) {
-        let (caption, lit, next) = match routing {
-            Routing::Send => (Routing::Send.label(), false, Routing::Insert),
-            Routing::Insert => (Routing::Insert.label(), true, Routing::Send),
-        };
-        let detail = match next {
-            Routing::Send => {
-                "Click: back beside the channel, where the strip's dry is its own. The send knob becomes this slot's level again."
+    if let (Some(rects), Some((_, routing))) = (rows.routing, current) {
+        for option in Routing::ALL {
+            let rect = rects.rect(option);
+            let lit = match (routing, option) {
+                (Routing::Send, Routing::Send) | (Routing::Insert, Routing::Insert) => true,
+                (Routing::Send, Routing::Insert) | (Routing::Insert, Routing::Send) => false,
+            };
+            let detail = match option {
+                Routing::Send => {
+                    "Beside the channel: the knob is how much of the strip goes into a fully wet effect, returned at the master."
+                }
+                Routing::Insert => {
+                    "In the channel, after the EQ and before the mute: the knob is the wet/dry mix and the fader rides it."
+                }
+            };
+            let id = match option {
+                Routing::Send => "effect-picker-routing-send",
+                Routing::Insert => "effect-picker-routing-insert",
+            };
+            let key = transport::card_button(ui, id, rect, option.label(), lit);
+            tips::hover_with(&key, state.tooltips, tips::Control::Routing, Some(detail));
+            if key.clicked() {
+                rerouted = Some(option);
             }
-            Routing::Insert => {
-                "Click: into the channel, after the EQ and before the mute. The send knob becomes this slot's wet/dry mix and the fader rides it."
-            }
-        };
-        let key = transport::card_button(ui, "effect-picker-routing", rect, caption, lit);
-        tips::hover_with(&key, state.tooltips, tips::Control::Routing, Some(detail));
-        if key.clicked() {
-            rerouted = Some(next);
         }
     }
 
