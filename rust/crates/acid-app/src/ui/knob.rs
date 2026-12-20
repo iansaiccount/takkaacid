@@ -10,6 +10,8 @@ use super::{layout, theme};
 
 /// The height of a main tone dial face and of the `ALGO`/`ZONE` selector block in the seven-cell tone row, in design pixels.
 const TONE_FACE_HEIGHT: f32 = 78.0;
+/// The height of an amp-envelope dial face in its row, in design pixels.
+const ENV_FACE_HEIGHT: f32 = 42.0;
 
 /// Where one main tone control sits inside its cell: the dial face (or selector block), its caption line, and the
 /// matching diameter/label height. The dial, the selector and the waveform detents all read this one geometry so the
@@ -38,6 +40,39 @@ pub fn tone_face(cell: Rect, s: f32) -> ToneFace {
         .min(inner.width().max(0.0))
         .min((inner.height().max(0.0) - 10.0).max(0.0));
     let diameter = raw;
+    let label = label_height(diameter);
+    let total = diameter + label;
+    let top = inner.top() + ((inner.height() - total) * 0.5).max(0.0);
+    let left = cell.center().x - diameter * 0.5;
+    let rect = Rect::from_min_size(Pos2::new(left, top), vec2(diameter, total));
+    ToneFace {
+        rect,
+        face: Rect::from_min_size(Pos2::new(left, top), vec2(diameter, diameter)),
+        diameter,
+        label_height: label,
+    }
+}
+
+/// Lay a tone control into a split tone-row cell while keeping the dial's scale from the whole knob band.
+pub fn tone_face_in(cell: Rect, band_height: f32, s: f32) -> ToneFace {
+    face_in(cell, band_height, s, TONE_FACE_HEIGHT)
+}
+
+/// Lay an amp-envelope dial into its cell, scaled from the whole knob band.
+pub fn env_face(cell: Rect, band_height: f32, s: f32) -> ToneFace {
+    face_in(cell, band_height, s, ENV_FACE_HEIGHT)
+}
+
+/// Shared face arithmetic for the split rows: the label gets its own line first, then the dial takes what is left of the
+/// row height and the cell width.
+fn face_in(cell: Rect, band_height: f32, s: f32, face_height: f32) -> ToneFace {
+    let inner = cell.shrink(2.0 * s);
+    let unit = band_height / layout::KNOB_BAND_HEIGHT;
+    let max_diameter = (face_height * unit)
+        .min(inner.width().max(0.0))
+        .min(inner.height().max(0.0));
+    let label = label_height(max_diameter);
+    let diameter = max_diameter.min((inner.height() - label).max(0.0));
     let label = label_height(diameter);
     let total = diameter + label;
     let top = inner.top() + ((inner.height() - total) * 0.5).max(0.0);

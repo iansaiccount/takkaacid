@@ -11,6 +11,8 @@ use super::theme;
 /// Knobs across the panel: the row is the catalogue, so a knob added there gets a cell instead of being dropped by the
 /// drawing loop's `zip`.
 pub const KNOB_COUNT: usize = crate::knobs::Knob::ALL.len();
+/// Controls in the amp-envelope row under the tone row: the catalogue's length.
+pub const AMP_ENV_COUNT: usize = crate::amp_env::AmpEnvControl::ALL.len();
 /// Controls in the performance row: the played keys on the left, the dials on the right.
 ///
 /// Both counts are the catalogue's (`ui::perform`), so a control added there widens its own cluster instead of quietly joining
@@ -30,6 +32,16 @@ pub struct Row {
     pub area: Rect,
     pub cells: Vec<Rect>,
 }
+
+/// The knob band split into its two rows on the sampler/poly/FM faces: the tone row keeps the seven tone/selector cells
+/// moved up, and the amp-envelope row holds the four ADSR cells beneath it.
+pub struct KnobRows {
+    pub tone: Row,
+    pub env: Row,
+}
+
+/// Design heights of the two split rows, in the knob band's 176 design pixels; the gap between them is `theme::GAP`.
+const TONE_ROW_HEIGHT: f32 = 102.0;
 
 /// Where every region of the panel sits, in window coordinates.
 pub struct PanelLayout {
@@ -140,6 +152,32 @@ pub fn layout(window: Rect) -> PanelLayout {
         steps: band(3),
         switches: band(4),
         transport: band(5),
+    }
+}
+
+/// Split the knob band into its tone row (top, seven cells) and amp-envelope row (bottom, four cells). Acid and drums
+/// never call this: their seven-cell row is the whole band (`PanelLayout::knobs`).
+pub fn knob_rows(area: Rect) -> KnobRows {
+    let unit = area.height() / KNOB_BAND_HEIGHT;
+    let gap = theme::GAP * unit;
+    let tone_height = (TONE_ROW_HEIGHT * unit)
+        .min((area.height() - gap).max(0.0))
+        .max(0.0);
+    let env_height = (area.height() - tone_height - gap).max(0.0);
+    let tone_area = Rect::from_min_max(area.min, Pos2::new(area.right(), area.top() + tone_height));
+    let env_area = Rect::from_min_max(
+        Pos2::new(area.left(), tone_area.bottom() + gap),
+        Pos2::new(area.right(), area.top() + tone_height + gap + env_height),
+    );
+    KnobRows {
+        tone: Row {
+            area: tone_area,
+            cells: knob_cells(tone_area, KNOB_COUNT),
+        },
+        env: Row {
+            area: env_area,
+            cells: knob_cells(env_area, AMP_ENV_COUNT),
+        },
     }
 }
 

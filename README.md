@@ -76,8 +76,9 @@ Add one with the strip's `+` → `SAMPLER`. The whole of it is
 - **Patches and your own samples.** Sixteen factory patches ship in the binary; `NEW PATCH FROM A SAMPLE` imports a WAV, MP3,
   FLAC, OGG or M4A as a patch of your own, measures its root, maps it into key zones and keeps the whole recording for the trim edit card. A
   held recording gets a sustain loop; `SAVE` writes the patch folder (document plus WAVs).
-- **The dials.** The 303's six tone knobs — `TUNING`, `CUT OFF`, `RESONANCE`, `ENV MOD`, `DECAY`, `ACCENT` — shape the
-  recording, and the seventh is `ZONE`, which picks a fallback zone for a key outside the patch's map.
+- **The dials and amp envelope.** The 303's six tone knobs — `TUNING`, `CUT OFF`, `RESONANCE`, `ENV MOD`, `DECAY`, `ACCENT` — shape the
+  recording, and the seventh is `ZONE`, which picks a fallback zone for a key outside the patch's map. The amp-envelope row
+  beneath them (`ATTACK`, `DECAY`, `SUSTAIN`, `RELEASE`) shapes every note's level and is saved with the device.
 - **Two LFOs.** `SHAPE` (`SINE`, `TRI`, `SQR`, `SAW`), `DEST`, `RATE`, `DEPTH` and `RETRIG` per LFO. Destinations include
   `PITCH`, `CUTOFF`, `AMP`, `PAN`, `RESO`, `ENV MOD`, `DECAY`, plus LFO 1's `LFO 2` rate route; `RETRIG` restarts the phase
   every 1–64 clock steps or stays `OFF` to run free.
@@ -100,7 +101,7 @@ editor** in place of the single-note step row. Add one with the strip's `+` → 
 - **Chords and lengths.** Every note starts on a step and has a pitch, whole-cell length, velocity and accent; up to ten voices
   sound together from the same pool, overlapping notes and chords hold while others start, and notes outside the bar are held
   rather than lost when the pattern narrows to another grid (`1/16`, `1/32`, `1/8T`).
-- **Everything else is the sampler's.** The same six tone dials, `ZONE`, **2 LFOs** (including LFO 1's `LFO 2` rate route),
+- **Everything else is the sampler's.** The same six tone dials, amp-envelope row, `ZONE`, **2 LFOs** (including LFO 1's `LFO 2` rate route),
   patch box and edit card, performance row, mixer strip and effects; copy/paste carries whole-cell notes with the pattern, and
   a pattern without notes is converted from steps when pasted onto a `POLYSAMPLER`.
 
@@ -111,7 +112,8 @@ thirty-two-algorithm DX7-voice-compatible FM synth with nine banks: the self-aut
 CC0-licensed Yamaha DX7 factory ROM banks (`Master (EU/JP)`, `Keyboard & Plucked`, `Orchestral & Percussive`,
 `Synth, Complex & Effects`, their `(2)` duplicates, and `Master (US)`), all sourced via
 [Yamaha Black Boxes](https://yamahablackboxes.com/collection/yamaha-dx7-synthesizer/patches/). `ALGO` sits in the seventh knob
-cell, DX7 SysEx import adds user banks after those nine, and the piano roll and sampler's tone stage are shared.
+cell, an amp-envelope row (`ATTACK`, `DECAY`, `SUSTAIN`, `RELEASE`) launches neutral so the DX7 operator envelopes keep their
+sound until a knob moves, DX7 SysEx import adds user banks after those nine, and the piano roll and sampler's tone stage are shared.
 
 ## Up to four machines
 
@@ -192,7 +194,7 @@ device's card; notes with velocity; one rack-level performance map teachable on 
 transport and selection control (with pickup on the dials and a pattern selector that waits for the bar); seven shipped
 controller templates from `E-MU Xboard25` to the two APC40 generations and the Kontrol F1
 ([the templates](docs/guide/src/29-performance-templates.md)); a `NOTE FOCUS` keyboard mode that plays the selected machine;
-and an external clock for the tempo. The sampler's `ZONE` and LFOs, the FM machine's `ALGO`, and the drum voice controls are all learnable too.
+and an external clock for the tempo. The sampler's, polysampler's and FM machine's `ZONE`/`ALGO`, LFOs and amp-envelope dials, and the drum voice controls are all learnable too.
 
 **Keeping your work.** A session file and a library of named songs, pattern banks and racks, with a browser to save, copy,
 import, export, load and delete them.

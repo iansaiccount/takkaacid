@@ -60,9 +60,10 @@ Every mixer strip control, including `SOLO`, and every effect band control can b
 `PRE`/`POST`, `SOLO`, `MUTE`,
 and the focused band's three knobs, two switches and `ON`, each either for the focused row or an explicit device/band
 (`DEV n <name>`, `TRACK FX 1`, `GLOBAL EQ` and so on). The face's tone dials, `SWING`, `PATTERN`, octave, transpose and
-`REVERSE`, the sampler's `ZONE`, the FM machine's `ALGO` and both LFOs' five controls, and the selected drum voice's
-dials, filter, hit and mute can all be taught too. The timeline's drawn lane arm icons, the deck's `RECORD`, `BACK` and
-`FWD` keys, and the `PERFORMANCE` rows for `RECORD`, `ARM NOTE`, `ARM AUTO`, `BAR BACK` and `BAR FORWARD` can be taught too.
+`REVERSE`, the sampler's and polysampler's `ZONE`, the FM machine's `ALGO`, all three machines' LFOs and their amp-envelope
+dials, and the selected drum voice's dials, filter, hit and mute can all be taught too. The timeline's drawn lane arm icons,
+the deck's `RECORD`, `BACK` and `FWD` keys, and the `PERFORMANCE` rows for `RECORD`, `ARM NOTE`, `ARM AUTO`, `BAR BACK` and
+`BAR FORWARD` can be taught too.
 A face pick names its current machine; a focused target follows the selected strip while an explicit `DEV n` target stays
 on that machine.
 **On a strip cell**
@@ -79,6 +80,7 @@ on that machine.
 | Gesture | What it does |
 |---|---|
 | drag a dial | that tone knob — `TUNING`, `CUT OFF`, `RESONANCE`, `ENV MOD`, `DECAY`, `ACCENT` |
+| drag a dial in the amp row | that amp-envelope control — `ATTACK`, `DECAY`, `SUSTAIN`, `RELEASE` |
 | click `ZONE`'s up/down keys | pick which of the patch's zones sounds for a key that reaches none of them; each click steps one zone and wraps at the ends, and a one-zone patch stays at `01` |
 | click `ZONE` or its arrows, then press `up` / `down` | select the `ZONE` selector; the arrow keys step it and wrap at both ends |
 | click the patch name | open the patch card: your own patches (each with a pencil at its right edge) above `NEW PATCH FROM A SAMPLE` and the sixteen, the playing one lit, with `PREV`/`NEXT` paging, a `PAGE n / m` readout and a window that scrolls with the wheel |
@@ -143,7 +145,7 @@ on that machine.
 | `space` | play / pause, same as `PLAY` / `PAUSE` |
 
 **Knob tooltips** each end with a `Value:` line: volume as a percentage, `ALGO` as `Algorithm n of 32`, `ZONE` as
-`Zone n of m` with its keys, root and level, cutoff in hertz, tuning in semitones, decay in seconds, LFO rates and depths
+`Zone n of m` with its keys, root and level, cutoff in hertz, tuning in semitones, decay in seconds, the amp envelope's attack and release in milliseconds or seconds, its decay in seconds and sustain as a percentage, LFO rates and depths
 as percentages, retrigger in steps (or Free), the roll's `LEN` as the number of cells (`Value: 4 cells`), and the
 drum/mixer dials in their own units. The octave well between `OCT -` and `OCT +` shows the pattern's current octave and is
 read-only, like the transpose well.
@@ -273,8 +275,9 @@ on `HIT`, `L`, `B` and `P` under the filter's sides — and each of those nine c
 `RANDOM` and the density and scale dials are not on that face, `STEP` lights and writes nothing there, and the machine takes no
 notes this round.
 
-**The sampler's face.** `SAMPLER` is the device; its six dials are `TUNING`, `CUT OFF`, `RESONANCE`, `ENV MOD`, `DECAY`, `ACCENT`
-and the seventh cell is the digital `ZONE` selector with up/down keys (click it or its arrows, then `up`/`down` cycle the zones), with the patch's **name** — `SAMPLER INIT` on a fresh one — in the first of the **eleven** cells above them, then
+**The sampler's face.** `SAMPLER` is the device; its six tone dials are `TUNING`, `CUT OFF`, `RESONANCE`, `ENV MOD`, `DECAY`, `ACCENT`
+in the upper knob row, with the amp-envelope row (`ATTACK`, `DECAY`, `SUSTAIN`, `RELEASE`) beneath them, and the seventh cell is
+the digital `ZONE` selector with up/down keys (click it or its arrows, then `up`/`down` cycle the zones), with the patch's **name** — `SAMPLER INIT` on a fresh one — in the first of the **eleven** cells above them, then
 each LFO's five controls in the ten after: a shape key, a destination key, a `RATE` dial, a `DEPTH` dial and a `RETRIG` dial. The shape key prints
 `SINE`, `TRI`, `SQR` or `SAW`, the destination key prints `PITCH`, `CUTOFF`, `AMP`, `PAN`, `RESO`, `ENV MOD`, `DECAY` or, on LFO 1 only, `LFO 2`, and the `RETRIG` caption prints `RETRIG OFF` or `RETRIG 4`; a key is lit when it is off its
 first entry. The band those cells sit in has **two rows**: the LFO row above, and under it the 303's own performance row —
@@ -294,7 +297,7 @@ outside discard it, while a click inside the card does nothing. A factory patch 
 keys explain themselves on hover, and `EDIT`/`RENAME`/`CANCEL`/`SAVE`/`PREVIEW` name the card's own keys. A sampler's
 device card carries no `KIT` row.
 
-**The PolySampler's face.** `POLYSAMPLER` is the fourth kind: the sampler's dials, patch box, LFOs, performance row and
+**The PolySampler's face.** `POLYSAMPLER` is the fourth kind: the sampler's dials, its amp-envelope row, patch box, LFOs, performance row and
 mixer strip, with a mini preview of the bar's notes in place of the step row and a **`ROLL`** key in the switch row. `ROLL`
 swaps the five middle bands for the roll — a 24-row, two-octave pitch view of the whole bar below a compact header with
 the `LEN` selector, a gutter of note names, whole-cell note blocks, a right-edge resize handle, a playhead wash and the
@@ -306,7 +309,7 @@ is on; a card, closing the roll, a device or pattern change, or focus lost cance
 last edit in the current roll session; closing the roll clears that history.
 
 **The FM machine's face.** `FM` is the fifth kind: the six tone dials (`TUNING`, `CUT OFF`, `RESONANCE`, `ENV MOD`, `DECAY`,
-`ACCENT`) and `ALGO` in the seventh cell as a digital display with up/down keys choosing one of the thirty-two algorithms (click the display or its keys, then `up`/`down` cycle them); the patch heading (`FM INIT` at
+`ACCENT`) and `ALGO` in the seventh cell as a digital display with up/down keys choosing one of the thirty-two algorithms (click the display or its keys, then `up`/`down` cycle them); the tone row sits above an amp-envelope row of `ATTACK`, `DECAY`, `SUSTAIN` and `RELEASE`, which launches neutral (0 ms attack/release, 100 % sustain) so the DX7 envelopes stay in charge until a knob moves; the patch heading (`FM INIT` at
 first) sits in the first cell of the LFO row, then each LFO's five controls; the shared performance row is below. Clicking
 the heading opens the `FM PATCH` card: the bank selector (`BANK: TakkaAcid` at first) and `IMPORT SYSEX` in the title row,
 then the selected bank's voices, with `PREV`/`NEXT` paging, a `PAGE n / m` readout and `CLOSE` at the foot. The bank menu

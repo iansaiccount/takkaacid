@@ -118,6 +118,7 @@ fn the_performance_map_sanitizes_duplicates_missing_devices_and_bounds() {
             muted: false,
             fm: Default::default(),
             clip_automation: Vec::new(),
+            amp_env: None,
         }],
         ..Default::default()
     };
@@ -324,6 +325,7 @@ fn v29_maps_migrate_and_a_v30_map_round_trips_every_target() {
                 muted: false,
                 fm: Default::default(),
                 clip_automation: Vec::new(),
+                amp_env: None,
             },
             persist::SavedDevice {
                 number: 2,
@@ -341,6 +343,7 @@ fn v29_maps_migrate_and_a_v30_map_round_trips_every_target() {
                 muted: false,
                 fm: Default::default(),
                 clip_automation: Vec::new(),
+                amp_env: None,
             },
         ],
         ..Default::default()
@@ -491,6 +494,10 @@ fn v29_maps_migrate_and_a_v30_map_round_trips_every_target() {
         },
         PerformanceTarget::Algo {
             device: DeviceScope::Device(2),
+        },
+        PerformanceTarget::AmpEnv {
+            device: DeviceScope::Device(2),
+            control: acid_app::amp_env::AmpEnvControl::Release,
         },
         PerformanceTarget::Lfo {
             device: DeviceScope::Focused,
@@ -655,6 +662,7 @@ fn sanitize_clamps_new_scopes_and_drops_missing_explicit_devices() {
             muted: false,
             fm: Default::default(),
             clip_automation: Vec::new(),
+            amp_env: None,
         }],
         ..Default::default()
     };

@@ -27,6 +27,7 @@ pub mod perform;
 pub mod performance;
 pub mod randomise;
 pub mod roll;
+pub mod row_env;
 pub mod row_knobs;
 pub mod row_perform;
 pub mod row_transport;
@@ -100,6 +101,8 @@ impl SlotTarget {
 pub struct PanelState {
     /// The seven knob positions, left to right, in knob domain.
     pub knobs: [f32; Knob::ALL.len()],
+    /// The four amp-envelope positions, left to right, mirrored from the selected machine's state.
+    pub amp_env: [f32; crate::amp_env::AmpEnvControl::ALL.len()],
     /// The pattern to draw in the step row.
     pub pattern: Arc<Pattern>,
     /// Which slot that pattern came from, shown in the pattern display.
@@ -358,6 +361,7 @@ impl Default for PanelState {
     fn default() -> Self {
         Self {
             knobs: [0.5; Knob::ALL.len()],
+            amp_env: [0.0; crate::amp_env::AmpEnvControl::ALL.len()],
             pattern: Arc::new(Pattern::empty()),
             pattern_id: PatternId { bank: 0, number: 0 },
             tempo: DEFAULT_BPM,

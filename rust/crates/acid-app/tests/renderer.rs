@@ -727,3 +727,68 @@ fn roll_machine_midi_delay_uses_the_rack_tempo() {
         );
     }
 }
+
+#[test]
+fn shared_state_initialises_and_renderer_carries_the_amp_env() {
+    use acid_app::device::DeviceKind;
+    use acid_core::adsr::AmpEnvSettings;
+    use acid_core::param;
+    use std::sync::Arc;
+
+    for kind in [DeviceKind::Sampler, DeviceKind::PolySampler, DeviceKind::Fm] {
+        let s = SharedState::for_kind(kind);
+        let launch = if matches!(kind, DeviceKind::Sampler | DeviceKind::PolySampler) {
+            AmpEnvSettings::sampler_launch()
+        } else {
+            AmpEnvSettings::fm_launch()
+        };
+        assert_eq!(s.amp_env(), launch, "{kind:?} launch");
+        assert_eq!(s.snapshot().amp_env, launch, "{kind:?} snapshot");
+    }
+
+    let render = |kind: DeviceKind, env: AmpEnvSettings| {
+        let s = SharedState::for_kind(kind);
+        match kind {
+            DeviceKind::Sampler | DeviceKind::PolySampler => {
+                assert!(
+                    acid_app::sampler_patches::fill_if_silent(
+                        &s,
+                        48_000.0,
+                        std::path::Path::new(""),
+                        &mut Vec::new(),
+                    ),
+                    "the sampler has a patch"
+                );
+            }
+            DeviceKind::Fm => {
+                assert!(acid_app::fm_banks::fill_if_silent_with(&s, &[]));
+            }
+            DeviceKind::Acid | DeviceKind::Drums => unreachable!(),
+        }
+        s.set_amp_env(env);
+        s.notes.press(60);
+        let mut renderer = AudioRenderer::new(48_000.0, 1, Arc::clone(&s), 2_048);
+        let mut out = vec![0.0f32; 4_096];
+        renderer.render_into(&mut out);
+        out
+    };
+    let active = AmpEnvSettings {
+        attack: param::amp_env_position_ms(80.0),
+        decay: 0.0,
+        sustain: 0.4,
+        release: param::amp_env_position_ms(50.0),
+    };
+    for kind in [DeviceKind::Sampler, DeviceKind::PolySampler, DeviceKind::Fm] {
+        let launch = if matches!(kind, DeviceKind::Sampler | DeviceKind::PolySampler) {
+            AmpEnvSettings::sampler_launch()
+        } else {
+            AmpEnvSettings::fm_launch()
+        };
+        let plain = render(kind, launch);
+        let shaped = render(kind, active);
+        assert_ne!(
+            plain, shaped,
+            "{kind:?}: the renderer should carry the amp envelope to the machine"
+        );
+    }
+}

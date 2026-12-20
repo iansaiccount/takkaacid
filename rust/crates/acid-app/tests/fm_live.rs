@@ -10,7 +10,7 @@ use acid_app::ui::fm_panel::{
     self, bank_menu_next_rect, bank_menu_rect, bank_menu_rows, bank_option_rect, bank_rect,
     import_rect,
 };
-use acid_app::ui::layout::{layout, roll_area, scale};
+use acid_app::ui::layout::{knob_rows, layout, roll_area, scale};
 use acid_app::ui::roll;
 use acid_app::ui::sampler_panel::{
     LfoControl, card_rect, card_rows, dials, heading_cell, lfo_cell,
@@ -50,9 +50,10 @@ fn the_six_fm_dials_and_algo_write_their_atomics() {
     run_on(&ctx, &mut panel, &shared, vec![]);
     let l = layout(screen());
 
+    let tone_cells = knob_rows(l.knobs.area).tone.cells;
     let cells: Vec<_> = dials()
         .enumerate()
-        .map(|(slot, knob)| (knob, l.knobs.cells[slot]))
+        .map(|(slot, knob)| (knob, tone_cells[slot]))
         .collect();
     assert_eq!(cells.len(), 6);
     for (knob, cell) in cells {
@@ -81,7 +82,7 @@ fn the_six_fm_dials_and_algo_write_their_atomics() {
         !face.iter().any(|t| t == "ZONE"),
         "FM face must have no ZONE"
     );
-    let keys = acid_app::ui::stepper::layout(cell, scale(screen()));
+    let keys = acid_app::ui::stepper::layout_in(cell, l.knobs.area.height(), scale(screen()));
     assert_eq!(shared.fm_algo(), 0);
     click(&ctx, &mut panel, &shared, keys.up.center());
     assert_eq!(shared.fm_algo(), 1, "ALGO up key steps one algorithm");
@@ -99,7 +100,11 @@ fn the_algo_selector_cycles_with_arrow_keys_when_selected() {
     let ctx = Context::default();
     run_on(&ctx, &mut panel, &shared, vec![]);
     let cell = fm_panel::algo_cell(&layout(screen()));
-    let keys = acid_app::ui::stepper::layout(cell, scale(screen()));
+    let keys = acid_app::ui::stepper::layout_in(
+        cell,
+        layout(screen()).knobs.area.height(),
+        scale(screen()),
+    );
 
     tap_key(&ctx, &mut panel, &shared, Key::ArrowUp);
     assert_eq!(
@@ -174,7 +179,7 @@ fn the_algo_selector_cycles_with_arrow_keys_when_selected() {
         &ctx,
         &mut panel,
         &shared,
-        layout(screen()).knobs.cells[0].center(),
+        knob_rows(layout(screen()).knobs.area).tone.cells[0].center(),
     );
     assert!(
         !ctx.memory(|memory| memory.has_focus(focus)),

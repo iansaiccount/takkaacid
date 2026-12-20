@@ -55,18 +55,12 @@ fn the_six_sampler_dials_write_their_atomics() {
     let l = layout(screen());
 
     // One dial per catalogue entry that is a dial, in the face's own order — six of the acid's seven, without the switch.
+    let tone_cells = sampler_panel::tone_cells(&l);
     let cells: Vec<_> = dials()
         .enumerate()
         .map(|(slot, knob)| {
-            assert_eq!(knob.kind(), acid_app::knobs::Kind::Dial,);
-            (
-                knob,
-                l.knobs
-                    .cells
-                    .get(slot)
-                    .copied()
-                    .expect("the band has a cell per dial"),
-            )
+            assert_eq!(knob.kind(), acid_app::knobs::Kind::Dial);
+            (knob, tone_cells[slot])
         })
         .collect();
     assert_eq!(cells.len(), 6, "the sampler has six tone dials");
@@ -619,13 +613,17 @@ fn the_sampler_face_fits_the_smallest_window() {
     );
 
     // And the seven knob cells are the six dials and `ZONE`, all inside their band.
-    assert_eq!(sampler_panel::dials().count() + 1, l.knobs.cells.len());
+    // And the tone row is the six dials and `ZONE`; the amp row sits beneath it. Both stay inside the band.
+    let tone = sampler_panel::tone_cells(&l);
+    let env = sampler_panel::env_cells(&l);
+    assert_eq!(sampler_panel::dials().count() + 1, tone.len());
     let zone = sampler_panel::zone_cell(&l);
     assert!(
         l.knobs.area.contains_rect(zone),
         "ZONE escapes the knob band"
     );
-    for cell in &l.knobs.cells {
+    assert_eq!(env.len(), acid_app::amp_env::AmpEnvControl::ALL.len());
+    for cell in tone.iter().chain(env.iter()) {
         assert!(l.knobs.area.contains_rect(*cell));
     }
 
@@ -3548,8 +3546,11 @@ fn a_two_zone_sampler() -> (PanelState, Arc<SharedState>, Context) {
 fn the_zone_up_and_down_keys_step_and_wrap() {
     let (mut panel, shared, ctx) = a_two_zone_sampler();
     run(&ctx, &mut panel, &shared);
-    let keys =
-        acid_app::ui::stepper::layout(sampler_panel::zone_cell(&layout(screen())), scale(screen()));
+    let keys = acid_app::ui::stepper::layout_in(
+        sampler_panel::zone_cell(&layout(screen())),
+        layout(screen()).knobs.area.height(),
+        scale(screen()),
+    );
     assert_eq!(shared.zone(), 0);
     click(&ctx, &mut panel, &shared, keys.up.center());
     assert_eq!(shared.zone(), 1, "ZONE up steps to the next zone");
@@ -3581,8 +3582,11 @@ fn the_zone_up_and_down_keys_step_and_wrap() {
 fn the_zone_selector_cycles_with_arrow_keys_when_selected() {
     let (mut panel, shared, ctx) = a_two_zone_sampler();
     run(&ctx, &mut panel, &shared);
-    let keys =
-        acid_app::ui::stepper::layout(sampler_panel::zone_cell(&layout(screen())), scale(screen()));
+    let keys = acid_app::ui::stepper::layout_in(
+        sampler_panel::zone_cell(&layout(screen())),
+        layout(screen()).knobs.area.height(),
+        scale(screen()),
+    );
     tap_key(&ctx, &mut panel, &shared, Key::ArrowUp);
     assert_eq!(
         shared.zone(),

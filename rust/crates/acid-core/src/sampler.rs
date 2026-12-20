@@ -11,6 +11,7 @@
 
 use std::sync::Arc;
 
+use crate::adsr::AmpEnvSettings;
 use crate::lfo::{Dest, Lfo, RETRIGGER_OFF, Setting, clamp_retrigger};
 use crate::midi_fx::{
     self, EventBuffer, MAX_HELD_NOTES, MAX_PENDING_EVENTS, NoteEvent, Token, TrackFx,
@@ -351,6 +352,11 @@ pub struct SamplerMachine {
     /// The rack's performance transpose, in semitones, on top of the TUNING knob. Not part of the patch, never saved.
     transpose: i32,
     settings: Settings,
+    /// The machine's ADSR amp envelope, in knob positions.
+    amp_env: AmpEnvSettings,
+    /// True once a caller supplied the envelope explicitly; until then the legacy sampler path keeps the amp decay tied to
+    /// the tone `DECAY`, which is what the older sampler tests and direct engine callers expect.
+    amp_env_explicit: bool,
 }
 
 /// One sample of LFO routing, in the units the voices and the mixer take.
@@ -371,6 +377,7 @@ struct Modulation {
 }
 impl SamplerMachine {
     pub fn new(sample_rate: f32, patch: Arc<Patch>) -> Self {
+        let amp_env = AmpEnvSettings::legacy_sampler(patch.launch.decay);
         let settings = Settings {
             tone: patch.launch,
             lfos: [Setting::default(); LFOS],
@@ -393,6 +400,8 @@ impl SamplerMachine {
             retrigger_countdown: [COUNTDOWN_ARMED; LFOS],
             transpose: 0,
             settings,
+            amp_env,
+            amp_env_explicit: false,
         };
         machine.apply_settings();
         machine
@@ -422,6 +431,20 @@ impl SamplerMachine {
         self.settings.lfos = lfos;
         self.settings.zone = self.clamp_zone(zone);
         self.apply_settings();
+    }
+
+    /// Set the machine's ADSR amp envelope. Re-stating unchanged settings costs no work, so the renderer can call this
+    /// every block alongside [`SamplerMachine::set_params`].
+    pub fn set_amp_env(&mut self, settings: AmpEnvSettings) {
+        let settings = settings.clamped();
+        if self.amp_env_explicit && self.amp_env == settings {
+            return;
+        }
+        self.amp_env = settings;
+        self.amp_env_explicit = true;
+        for voice in &mut self.voices {
+            voice.set_amp_env(settings);
+        }
     }
 
     /// A fresh start or resume re-arms both LFO retriggers for the first delivered step.
@@ -455,6 +478,10 @@ impl SamplerMachine {
             decay,
             accent,
         } = self.settings.tone;
+        if !self.amp_env_explicit {
+            self.amp_env.decay = decay.clamp(0.0, 1.0);
+        }
+        let amp_env = self.amp_env;
         for voice in &mut self.voices {
             // The rack's transpose is on top of the TUNING knob, so both land in one place: the voice's own tuning.
             let semitones = crate::param::tuning_semitones(tuning) + self.transpose as f32;
@@ -462,7 +489,8 @@ impl SamplerMachine {
             voice.set_cutoff_knob(cutoff);
             voice.set_resonance_knob(resonance);
             voice.set_env_mod_knob(env_mod);
-            voice.set_decay_knob(decay);
+            voice.set_filter_decay_knob(decay);
+            voice.set_amp_env(amp_env);
             voice.set_accent_knob(accent);
         }
         for (lfo, setting) in self.lfos.iter_mut().zip(self.settings.lfos) {
@@ -1341,6 +1369,11 @@ impl Sampler {
         self.player.machine.set_params(tone, lfos, zone);
     }
 
+    /// Set the machine's ADSR amp envelope.
+    pub fn set_amp_env(&mut self, settings: AmpEnvSettings) {
+        self.player.machine.set_amp_env(settings);
+    }
+
     /// Set the two track slots' MIDI effects; `None` is bypassed or an audio kind.
     pub fn set_midi_fx(&mut self, slots: [Option<midi_fx::Setting>; 2]) {
         let new_active = slots[0].is_some() || slots[1].is_some();
@@ -1687,6 +1720,11 @@ impl PolySampler {
 
     pub fn set_params(&mut self, tone: Tone, lfos: [Setting; 2], zone: u8) {
         self.player.machine.set_params(tone, lfos, zone);
+    }
+
+    /// Set the machine's ADSR amp envelope.
+    pub fn set_amp_env(&mut self, settings: AmpEnvSettings) {
+        self.player.machine.set_amp_env(settings);
     }
 
     /// Set the two track slots' MIDI effects; `None` is bypassed or an audio kind.

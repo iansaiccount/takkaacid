@@ -172,6 +172,10 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             'A key is one audio buffer old' 'one switch drawn twice' 'leaves the card open' \
             'send shut, every pan centred and the master at unity' 'clip lamp' \
             'SAMPLER' 'SAMPLER INIT' 'ZONE' 'RATE' 'DEPTH' 'the destination key' 'the shape key' \
+            'amp envelope' 'amp-envelope' 'ATTACK' 'SUSTAIN' 'RELEASE' \
+            'AMP ATTACK' 'AMP DECAY' 'AMP SUSTAIN' 'AMP RELEASE' \
+            'shipped templates do not map' 'the VCA is bypassed' \
+            'neutral' 'VCA' 'the amp row' 'the amp-envelope row' \
             'PITCH' 'CUTOFF' 'AMP' 'PAN' 'RESO' 'ENV MOD' 'LFO 2' 'SINE' 'TRI' 'SQR' 'SAW' \
             'is offered on LFO 1 only' 'each move half of their knob' \
             'Ten voices' 'steal the note under a finger before it fades' \
@@ -275,6 +279,8 @@ gone 'four kinds of machine' "the guide counts the kinds short again"
 gone 'retunes the 303s beside it' "the guide says a drum bank retunes the other machines"
 gone 'at the demo'"'"'s tempo' "the guide says a drum bank brings its own tempo"
 gone 'Save version 28' "the guide keeps the old FM save version"
+gone 'instead of being cut by a second sampler envelope' "the guide says FM still has no VCA amp envelope"
+gone 'the same filter, the same envelope, the same accent pulse' "the guide says the sampler has only one envelope"
 gone 'four machines rather than one' "the guide counts the machine kinds short again"
 gone 'no control on it can be taught' "the guide says the mixer cannot be taught"
 gone 'LEARN has nothing to teach on the drum' "the guide says the drums cannot be taught"

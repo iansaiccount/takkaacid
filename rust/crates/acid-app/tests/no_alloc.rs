@@ -15,6 +15,7 @@ use std::cell::Cell;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
+use acid_app::amp_env::AmpEnvControl;
 use acid_app::audio::mixer::Mixer;
 use acid_app::audio::renderer::AudioRenderer;
 use acid_app::device::{DeviceKind, Rack};
@@ -27,6 +28,7 @@ use acid_app::midi::performance::{
 use acid_app::midi::route::InputFilter;
 use acid_app::persist;
 use acid_app::state::SharedState;
+use acid_core::adsr::AmpEnvSettings;
 use acid_core::drums::{Drum, Kit, default_kit};
 use acid_core::lfo::{Dest, Setting, Shape};
 use acid_core::pattern::{PATTERN_SLOTS, Pattern, Step};
@@ -424,9 +426,16 @@ fn the_audio_path_never_allocates() {
             retrigger: 0,
         },
     );
+    sampler.set_amp_env(AmpEnvSettings {
+        attack: 0.2,
+        decay: 0.3,
+        sustain: 0.4,
+        release: 0.5,
+    });
     mixer.render(&mut mix, &mut mix_r); // warm-up: builds the slot and swaps the patch in
     reset();
-    for _ in 0..1_000 {
+    for step in 0..1_000usize {
+        sampler.set_amp_env_control(AmpEnvControl::Attack, (step % 100) as f32 / 100.0);
         mixer.render(&mut mix, &mut mix_r);
     }
     let sampled = count();
@@ -591,10 +600,17 @@ fn the_audio_path_never_allocates_a_poly_sampler_chord() {
     let mut mixer = Mixer::new(RATE, 2, rack.bus(), false);
     let mut mix = vec![0.0f32; 2_048];
     let mut mix_r = vec![0.0f32; 2_048];
+    state.set_amp_env(AmpEnvSettings {
+        attack: 0.2,
+        decay: 0.3,
+        sustain: 0.4,
+        release: 0.5,
+    });
     mixer.render(&mut mix, &mut mix_r); // warm-up: builds the slot and swaps the patch in
 
     reset();
-    for _ in 0..1_000 {
+    for step in 0..1_000usize {
+        state.set_amp_env_control(AmpEnvControl::Release, (step % 100) as f32 / 100.0);
         mixer.render(&mut mix, &mut mix_r);
     }
     let chord = count();
@@ -638,9 +654,16 @@ fn the_audio_path_never_allocates_an_fm_machine() {
     let mut mixer = Mixer::new(RATE, 2, rack.bus(), false);
     let mut mix = vec![0.0f32; 2_048];
     let mut mix_r = vec![0.0f32; 2_048];
+    state.set_amp_env(AmpEnvSettings {
+        attack: 0.2,
+        decay: 0.3,
+        sustain: 0.4,
+        release: 0.5,
+    });
     mixer.render(&mut mix, &mut mix_r); // warm-up
     reset();
-    for _ in 0..1_000 {
+    for step in 0..1_000usize {
+        state.set_amp_env_control(AmpEnvControl::Sustain, (step % 100) as f32 / 100.0);
         mixer.render(&mut mix, &mut mix_r);
     }
     let fm = count();

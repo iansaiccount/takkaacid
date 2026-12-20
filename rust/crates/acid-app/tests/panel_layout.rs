@@ -169,3 +169,39 @@ fn the_mixer_scales_with_the_knob_band_it_is_drawn_over() {
         areas.strips.height()
     );
 }
+
+#[test]
+fn the_knob_band_splits_into_tone_and_amp_rows_at_every_scale() {
+    for window in [
+        Rect::from_min_size(Pos2::ZERO, egui::vec2(500.0, 340.0)),
+        Rect::from_min_size(Pos2::ZERO, acid_app::ui::theme::DESIGN_SIZE),
+        Rect::from_min_size(Pos2::ZERO, egui::vec2(1600.0, 1040.0)),
+    ] {
+        let l = layout(window);
+        let s = acid_app::ui::layout::scale(window);
+        let rows = acid_app::ui::layout::knob_rows(l.knobs.area);
+        assert!(l.knobs.area.contains_rect(rows.tone.area));
+        assert!(l.knobs.area.contains_rect(rows.env.area));
+        assert!(!rows.tone.area.intersects(rows.env.area));
+        assert_eq!(rows.tone.cells.len(), 7);
+        assert_eq!(
+            rows.env.cells.len(),
+            acid_app::amp_env::AmpEnvControl::ALL.len()
+        );
+        for cell in &rows.tone.cells {
+            assert!(rows.tone.area.contains_rect(*cell));
+            let face = acid_app::ui::knob::tone_face_in(*cell, l.knobs.area.height(), s);
+            assert!(cell.contains_rect(face.rect));
+        }
+        for cell in &rows.env.cells {
+            assert!(rows.env.area.contains_rect(*cell));
+            let face = acid_app::ui::knob::env_face(*cell, l.knobs.area.height(), s);
+            assert!(cell.contains_rect(face.rect));
+            assert!(
+                face.diameter >= 20.0,
+                "amp dial too small: {}",
+                face.diameter
+            );
+        }
+    }
+}

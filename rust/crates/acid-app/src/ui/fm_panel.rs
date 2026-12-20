@@ -16,7 +16,8 @@ use super::sampler_panel::{
     turn_page,
 };
 use super::{
-    PanelState, knob, layout, learn, panel, row_perform, stepper, text, theme, tips, transport,
+    PanelState, knob, layout, learn, panel, row_env, row_perform, stepper, text, theme, tips,
+    transport,
 };
 
 /// The `ALGO` selector's stable interaction/focus id.
@@ -24,7 +25,7 @@ pub const ALGO_SELECTOR_ID: &str = "fm-algo";
 
 /// The `ALGO` selector's cell: the seventh knob cell, where the acid keeps its `ACCENT`.
 pub fn algo_cell(l: &layout::PanelLayout) -> Rect {
-    l.knobs.cells[Knob::ALL.len() - 1]
+    layout::knob_rows(l.knobs.area).tone.cells[Knob::ALL.len() - 1]
 }
 
 fn patch_name(shared: &SharedState) -> String {
@@ -47,13 +48,14 @@ pub(super) fn draw(
     let performance = std::sync::Arc::clone(&state.performance);
     let device = state.face_device();
     let learning = learn::active(state.learn);
+    let tone_cells = layout::knob_rows(l.knobs.area).tone.cells;
     for (slot, knob_of) in dials().enumerate() {
-        let Some(cell) = l.knobs.cells.get(slot).copied() else {
+        let Some(cell) = tone_cells.get(slot).copied() else {
             break;
         };
         let slot_index = knob_of.index();
         let before = state.knobs[slot_index];
-        let tone = knob::tone_face(cell, s);
+        let tone = knob::tone_face_in(cell, l.knobs.area.height(), s);
         let diameter = tone.diameter;
         let mut cell_ui = ui.new_child(egui::UiBuilder::new().max_rect(tone.rect));
         cell_ui.set_clip_rect(cell);
@@ -99,6 +101,7 @@ pub(super) fn draw(
         }
     }
     draw_algo(state, shared, ui, l, s, p);
+    row_env::draw(state, shared, ui, l, s, p, "fm-amp-knob");
 
     let area = l.perform_top;
     let heading = heading_cell(area);
@@ -301,6 +304,7 @@ fn draw_algo(
         p,
         stepper::Selector {
             cell,
+            band_height: l.knobs.area.height(),
             id: ALGO_SELECTOR_ID,
             caption: "ALGO",
             text: &text,

@@ -298,6 +298,10 @@ catalogue! {
     UndoRecord => Tip { title: "UNDO REC", what: "Drops the last recorded pass, notes and automation together; during a pass it cancels the pass. A manual edit clears this stack.", shortcut: Some("Ctrl+Backspace") },
     RecordNoteArm => Tip { title: "RECORD NOTE ARM", what: "Arms this track to record notes into the clip or song target.", shortcut: Some("Shift+F9") },
     RecordAutoArm => Tip { title: "RECORD AUTO ARM", what: "Arms this track to record automation alongside notes.", shortcut: Some("Ctrl+Shift+F9") },
+    AmpAttack => Tip { title: "AMP ATTACK", what: "How long the amp envelope takes to rise from silence to full level after a note starts.", shortcut: None },
+    AmpDecay => Tip { title: "AMP DECAY", what: "How long the amp envelope takes to fall from its peak to the sustain level.", shortcut: None },
+    AmpSustain => Tip { title: "AMP SUSTAIN", what: "The level the amp envelope holds while a note is held, as a percentage of full level.", shortcut: None },
+    AmpRelease => Tip { title: "AMP RELEASE", what: "How long the amp envelope takes to fade to silence after a note is released.", shortcut: None },
 }
 
 impl Control {

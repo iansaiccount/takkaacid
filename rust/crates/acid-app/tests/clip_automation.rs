@@ -372,7 +372,7 @@ fn mixer_volume_envelope_changes_gain_while_atomic_stays_manual() {
 
 #[test]
 fn persistence_round_trips_clip_envelopes_and_remaps_banks() {
-    assert_eq!(SAVE_VERSION, 38);
+    assert_eq!(SAVE_VERSION, 39);
     let mut state = SavedState::default();
     state.version = SAVE_VERSION;
     state.devices = vec![persist::SavedDevice::from_mirror(&state)];
@@ -412,7 +412,7 @@ fn persistence_round_trips_clip_envelopes_and_remaps_banks() {
     let loaded = persist::load(dir.path()).unwrap().unwrap();
     assert_eq!(loaded, state, "song round-trips clip envelopes");
     let text = std::fs::read_to_string(dir.path().join("state.json")).unwrap();
-    assert!(text.contains("\"version\": 38"));
+    assert!(text.contains("\"version\": 39"));
     assert!(text.contains("clip_automation"));
 
     let remapped = persist::clip_envelopes_for_device(&state.devices[0].clip_automation, 2, &[2]);
@@ -444,7 +444,7 @@ fn persistence_round_trips_clip_envelopes_and_remaps_banks() {
     let bank_dir = tempfile::tempdir().unwrap();
     persist::save_bank(bank_dir.path(), "Env", &document).unwrap();
     let loaded_bank = persist::load_bank(bank_dir.path(), "Env").unwrap();
-    assert_eq!(loaded_bank.version, 38);
+    assert_eq!(loaded_bank.version, 39);
     assert!(loaded_bank.clip_automation.iter().all(|e| e.slot != 70));
     let remapped_bank = persist::clip_envelopes_for_device(&loaded_bank.clip_automation, 1, &[1]);
     assert!(

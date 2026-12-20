@@ -23,7 +23,8 @@ use crate::sampler_patches;
 use crate::state::{AudioStatus, SharedState};
 
 use super::{
-    PanelState, knob, layout, learn, panel, row_perform, stepper, text, theme, tips, transport,
+    PanelState, knob, layout, learn, panel, row_env, row_perform, stepper, text, theme, tips,
+    transport,
 };
 
 use super::randomise::Rng;
@@ -653,8 +654,19 @@ pub fn edit_layout(panel: Rect, s: f32) -> EditLayout {
 }
 
 /// The `ZONE` selector's cell: the seventh of the knob band, where the acid keeps its `ACCENT`.
+/// The tone row's cells on a split face (sampler, poly-sampler, FM): the seven tone/selector cells moved up.
+pub fn tone_cells(l: &layout::PanelLayout) -> Vec<Rect> {
+    layout::knob_rows(l.knobs.area).tone.cells
+}
+
+/// The amp-envelope row's four cells on a split face.
+pub fn env_cells(l: &layout::PanelLayout) -> Vec<Rect> {
+    layout::knob_rows(l.knobs.area).env.cells
+}
+
+/// The `ZONE` selector's cell: the seventh of the tone row, where the acid keeps its `ACCENT`.
 pub fn zone_cell(l: &layout::PanelLayout) -> Rect {
-    l.knobs.cells[Knob::ALL.len() - 1]
+    tone_cells(l)[Knob::ALL.len() - 1]
 }
 
 /// The six tone dials, in `Knob`'s own order: the catalogue minus the `WAVEFORM` switch.
@@ -741,13 +753,14 @@ pub(super) fn draw(
     let learning = learn::active(state.learn);
     // The knob band: six dials, then `ZONE`. Its cell count is the catalogue's, and the seventh is `ZONE`'s because the band
     // has exactly seven and this machine has exactly seven knobs.
+    let tone_cells = tone_cells(l);
     for (slot, knob_of) in dials().enumerate() {
-        let Some(cell) = l.knobs.cells.get(slot).copied() else {
+        let Some(cell) = tone_cells.get(slot).copied() else {
             break;
         };
         let slot_index = knob_of.index();
         let before = state.knobs[slot_index];
-        let tone = knob::tone_face(cell, s);
+        let tone = knob::tone_face_in(cell, l.knobs.area.height(), s);
         let diameter = tone.diameter;
         let mut cell_ui = ui.new_child(egui::UiBuilder::new().max_rect(tone.rect));
         cell_ui.set_clip_rect(cell);
@@ -793,6 +806,7 @@ pub(super) fn draw(
         }
     }
     draw_zone(state, shared, ui, l, s, p);
+    row_env::draw(state, shared, ui, l, s, p, "sampler-amp-knob");
 
     // The band's top row: the heading, then `SHAPE`, `DEST`, `RATE`, `DEPTH` and `RETRIG` for each LFO. The band's *bottom*
     // row is the shared performance row — `row_perform::draw` paints it below, over the same rects the 303 draws it in, which
@@ -1012,6 +1026,7 @@ fn draw_zone(
         p,
         stepper::Selector {
             cell,
+            band_height: l.knobs.area.height(),
             id: ZONE_SELECTOR_ID,
             caption: "ZONE",
             text: &text,

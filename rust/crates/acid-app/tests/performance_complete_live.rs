@@ -821,3 +821,87 @@ fn the_settings_performance_rows_remain_action_targets_with_new_rows() {
 
 /// A marker to keep the imports honest only if a future test needs them; not used on the face.
 struct MixOverrideMarker;
+
+#[test]
+fn sampler_and_fm_amp_env_knobs_learn_explicit_device_targets() {
+    use acid_app::amp_env::AmpEnvControl;
+    use acid_core::adsr::AmpEnvSettings;
+    let ctx = Context::default();
+    for kind in [DeviceKind::Sampler, DeviceKind::Fm] {
+        let shared = SharedState::for_kind(kind);
+        let mut panel = face_panel(kind, 1);
+        let performance = Arc::clone(&panel.performance);
+        let bus = bus_for(&shared, &performance);
+        let l = layout::layout(design_screen());
+        click_in(
+            &ctx,
+            design_screen(),
+            &mut panel,
+            &shared,
+            learn_cell(),
+            Modifiers::default(),
+        );
+        assert!(matches!(panel.learn, Step::Choosing));
+        let cell =
+            layout::knob_rows(l.knobs.area).env.cells[AmpEnvControl::Attack.index()].center();
+        click_in(
+            &ctx,
+            design_screen(),
+            &mut panel,
+            &shared,
+            cell,
+            Modifiers::default(),
+        );
+        let target = PerformanceTarget::AmpEnv {
+            device: DeviceScope::Device(1),
+            control: AmpEnvControl::Attack,
+        };
+        assert_eq!(panel.learn, Step::Listening(target), "{kind:?}");
+        let _ = performance::apply(
+            &performance,
+            &bus,
+            "controller",
+            MidiEvent::ControlChange {
+                channel: 0,
+                cc: 40,
+                value: 90,
+            },
+        );
+        run_in(&ctx, design_screen(), &mut panel, &shared, vec![]);
+        assert_eq!(panel.learn, Step::Choosing, "{kind:?}");
+        let _ = performance::apply(
+            &performance,
+            &bus,
+            "controller",
+            MidiEvent::ControlChange {
+                channel: 0,
+                cc: 40,
+                value: 0,
+            },
+        );
+        let _ = performance::apply(
+            &performance,
+            &bus,
+            "controller",
+            MidiEvent::ControlChange {
+                channel: 0,
+                cc: 40,
+                value: 127,
+            },
+        );
+        let launch = if matches!(kind, DeviceKind::Fm) {
+            AmpEnvSettings::fm_launch()
+        } else {
+            AmpEnvSettings::sampler_launch()
+        };
+        let settings = shared.amp_env();
+        assert!(
+            (settings.attack - 1.0).abs() < 1e-3,
+            "{kind:?}: learned attack should reach 1.0: {}",
+            settings.attack
+        );
+        assert_eq!(settings.decay, launch.decay, "{kind:?}");
+        assert_eq!(settings.sustain, launch.sustain, "{kind:?}");
+        assert_eq!(settings.release, launch.release, "{kind:?}");
+    }
+}

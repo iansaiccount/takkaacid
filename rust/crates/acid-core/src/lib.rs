@@ -1,3 +1,4 @@
+pub mod adsr;
 pub mod analysis;
 pub mod bank;
 pub mod chorus;
