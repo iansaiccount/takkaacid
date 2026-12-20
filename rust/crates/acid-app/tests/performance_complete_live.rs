@@ -44,6 +44,19 @@ fn bus_for(shared: &Arc<SharedState>, performance: &Arc<PerformanceState>) -> Bu
     }
 }
 
+/// Every stroke painted in the learn "already mapped" colour.
+fn mapped_strokes(output: &eframe::egui::FullOutput) -> usize {
+    output
+        .shapes
+        .iter()
+        .filter(|clipped| {
+            matches!(
+                &clipped.shape,
+                eframe::egui::Shape::Rect(rect) if rect.stroke.color == theme::BLACK.learn_mapped
+            )
+        })
+        .count()
+}
 fn face_panel(kind: DeviceKind, number: usize) -> PanelState {
     let mut panel = PanelState::default();
     panel.strip.cells = vec![StripCell {
@@ -94,7 +107,7 @@ fn sampler_face_highlights_and_learns_dials_zone_and_lfo_controls() {
 
     // A tone dial teaches its explicit device target.
     let knob = sampler_panel::dials().next().unwrap();
-    let dial_cell = l.knobs.cells[0].center();
+    let dial_cell = sampler_panel::tone_cells(&l)[0].center();
     click_in(
         &ctx,
         design_screen(),
@@ -823,11 +836,11 @@ fn the_settings_performance_rows_remain_action_targets_with_new_rows() {
 struct MixOverrideMarker;
 
 #[test]
-fn sampler_and_fm_amp_env_knobs_learn_explicit_device_targets() {
+fn sampler_poly_and_fm_amp_env_knobs_learn_explicit_device_targets() {
     use acid_app::amp_env::AmpEnvControl;
     use acid_core::adsr::AmpEnvSettings;
     let ctx = Context::default();
-    for kind in [DeviceKind::Sampler, DeviceKind::Fm] {
+    for kind in [DeviceKind::Sampler, DeviceKind::PolySampler, DeviceKind::Fm] {
         let shared = SharedState::for_kind(kind);
         let mut panel = face_panel(kind, 1);
         let performance = Arc::clone(&panel.performance);
@@ -842,6 +855,8 @@ fn sampler_and_fm_amp_env_knobs_learn_explicit_device_targets() {
             Modifiers::default(),
         );
         assert!(matches!(panel.learn, Step::Choosing));
+        let choosing = run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
+        let mapped_before = mapped_strokes(&choosing);
         let cell =
             layout::knob_rows(l.knobs.area).env.cells[AmpEnvControl::Attack.index()].center();
         click_in(
@@ -867,8 +882,14 @@ fn sampler_and_fm_amp_env_knobs_learn_explicit_device_targets() {
                 value: 90,
             },
         );
-        run_in(&ctx, design_screen(), &mut panel, &shared, vec![]);
+        let _ = run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
         assert_eq!(panel.learn, Step::Choosing, "{kind:?}");
+        let mapped = run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
+        assert_eq!(
+            mapped_strokes(&mapped),
+            mapped_before + 1,
+            "{kind:?}: the learned amp knob should wear the mapped outline"
+        );
         let _ = performance::apply(
             &performance,
             &bus,

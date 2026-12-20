@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use crate::adsr::AmpEnvSettings;
+use crate::adsr::{AmpEnvSettings, LEGACY_RELEASE_MS};
 use crate::envelope::Envelope;
 use crate::filter::LadderFilter;
 use crate::lfo::{Dest, Lfo, RETRIGGER_OFF, Setting, clamp_retrigger};
@@ -17,7 +17,7 @@ use crate::sequencer::{Performer, Sequencer};
 use crate::voice::{
     ACCENT_DECAY_MS, ACCENT_GAIN, ACCENT_SWEEP_OCTAVES, DEFAULT_ACCENT_KNOB, DEFAULT_CUTOFF_KNOB,
     DEFAULT_DECAY_KNOB, DEFAULT_ENV_MOD_KNOB, DEFAULT_RESONANCE_KNOB, ENV_MOD_OCTAVES,
-    FILTER_ATTACK_MS, FILTER_DECAY_RATIO, RELEASE_MS, velocity_to_gain,
+    FILTER_ATTACK_MS, FILTER_DECAY_RATIO, velocity_to_gain,
 };
 
 use super::core::{FmCtrl, FmModCache, FmNote};
@@ -83,7 +83,7 @@ impl FmVoice {
         let mut filter_env = Envelope::new(sample_rate);
         filter_env.set_attack_ms(FILTER_ATTACK_MS);
         filter_env.set_sustain(0.0);
-        filter_env.set_release_ms(RELEASE_MS);
+        filter_env.set_release_ms(LEGACY_RELEASE_MS);
         filter_env.set_decay_seconds(FILTER_DECAY_RATIO * param::decay_seconds(DEFAULT_DECAY_KNOB));
         let mut filter = LadderFilter::new(sample_rate);
         filter.set_cutoff_hz(param::cutoff_hz(DEFAULT_CUTOFF_KNOB));
@@ -169,6 +169,7 @@ impl FmVoice {
             self.click_offset = self.last_output;
         } else {
             self.click_offset = 0.0;
+            self.amp_env.silence_now();
         }
         self.note.init(
             patch,

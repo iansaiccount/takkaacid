@@ -2,7 +2,7 @@ use acid_core::adsr::AmpEnvSettings;
 use acid_core::analysis::rms;
 use acid_core::delay::Division;
 use acid_core::fm::{Fm, FmMachine, FmPatch, PackedVoice};
-use acid_core::lfo::{Dest, Setting};
+use acid_core::lfo::{Dest, Setting, Shape};
 use acid_core::midi_fx;
 use acid_core::param;
 use acid_core::pattern::{Note, Pattern};
@@ -481,4 +481,95 @@ fn fm_active_amp_env_handles_stealing_retrigger_and_panic() {
     assert_eq!(m.sounding(), 0);
     let silent = render_seconds(&mut m, 0.01);
     assert!(rms(&silent) < 1e-6, "panic cuts the FM VCA immediately");
+}
+
+#[test]
+fn fm_inactive_voice_resets_the_vca_before_a_reused_note() {
+    let p = patch("algo01_ratio");
+    let active_env = AmpEnvSettings {
+        attack: param::amp_env_position_ms(100.0),
+        decay: 0.0,
+        sustain: 1.0,
+        release: param::amp_env_position_ms(2_000.0),
+    };
+    let mut reused = machine(p.clone());
+    reused.set_amp_env(active_env);
+    reused.note_on(60, 1.0);
+    let _ = render_seconds(&mut reused, 0.05);
+    reused.note_off(60);
+    // Wait for the short DX7 tail to retire the voice while the 2 s VCA release is still at a nonzero level.
+    let mut retired_ms = 0;
+    while reused.sounding() > 0 && retired_ms < 1_900 {
+        let _ = render_seconds(&mut reused, 0.01);
+        retired_ms += 10;
+    }
+    assert_eq!(reused.sounding(), 0, "the DX7 tail retires the voice");
+    assert!(
+        retired_ms < 1_900,
+        "DX7 must finish before the 2 s VCA release so the leftover level is exercised"
+    );
+
+    reused.note_on(60, 1.0);
+    let early = render_seconds(&mut reused, 0.01);
+
+    let mut fresh = machine(p);
+    fresh.set_amp_env(active_env);
+    fresh.note_on(60, 1.0);
+    let reference = render_seconds(&mut fresh, 0.01);
+
+    let early_rms = rms(&early);
+    let reference_rms = rms(&reference);
+    assert!(
+        early_rms < reference_rms * 1.6,
+        "reused inactive voice started its VCA from the leftover release level: {early_rms} vs {reference_rms}"
+    );
+}
+
+#[test]
+fn fm_active_amp_env_decay_follows_the_decay_lfo() {
+    let p = patch("algo01_ratio");
+    let render = |with_lfo: bool| {
+        let mut m = machine(p.clone());
+        let lfos = if with_lfo {
+            [
+                Setting {
+                    rate: 0.85,
+                    shape: Shape::Sine,
+                    dest: Dest::Decay,
+                    depth: 1.0,
+                    retrigger: 0,
+                },
+                Setting::default(),
+            ]
+        } else {
+            lfos()
+        };
+        m.set_params(
+            Tone {
+                env_mod: 0.0,
+                ..Tone::LAUNCH
+            },
+            lfos,
+            p.algorithm,
+        );
+        m.set_amp_env(AmpEnvSettings {
+            attack: 0.0,
+            decay: 0.0,
+            sustain: 0.2,
+            release: 0.0,
+        });
+        m.note_on(60, 1.0);
+        render_seconds(&mut m, 0.25)
+    };
+    let plain = render(false);
+    let moving = render(true);
+    let max_diff = plain
+        .iter()
+        .zip(&moving)
+        .map(|(a, b)| (a - b).abs())
+        .fold(0.0f32, f32::max);
+    assert!(
+        max_diff > 0.01,
+        "an LFO on DECAY should modulate the active FM VCA decay: {max_diff}"
+    );
 }

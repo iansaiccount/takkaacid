@@ -127,6 +127,11 @@ mod tests {
             format!("{:.2} s", acid_core::param::decay_seconds(0.0))
         );
         assert_eq!(AmpEnvControl::Sustain.value_text(0.35), "35%");
+        assert_eq!(
+            AmpEnvControl::Decay
+                .value_text(acid_core::adsr::AmpEnvSettings::sampler_launch().decay),
+            "0.13 s"
+        );
     }
 
     #[test]

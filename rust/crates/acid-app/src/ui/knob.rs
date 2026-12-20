@@ -343,4 +343,38 @@ mod tests {
             "fine drag should barely move it: {fine}"
         );
     }
+    #[test]
+    fn split_tone_and_env_faces_fit_their_rows_and_keep_acid_geometry() {
+        for window in [
+            Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE * 0.65),
+            Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE),
+        ] {
+            let l = layout::layout(window);
+            let s = layout::scale(window);
+            let rows = layout::knob_rows(l.knobs.area);
+            for cell in &l.knobs.cells {
+                let acid = tone_face(*cell, s);
+                let same = tone_face_in(*cell, cell.height(), s);
+                assert!((acid.rect.min - same.rect.min).length() < 0.01);
+                assert!((acid.rect.max - same.rect.max).length() < 0.01);
+            }
+            for cell in &rows.tone.cells {
+                let face = tone_face_in(*cell, l.knobs.area.height(), s);
+                assert!(
+                    cell.contains_rect(face.rect),
+                    "split tone face escapes its cell: {face:?} in {cell:?}"
+                );
+            }
+            for cell in &rows.env.cells {
+                let face = env_face(*cell, l.knobs.area.height(), s);
+                assert!(
+                    cell.contains_rect(face.rect),
+                    "amp face escapes its cell: {face:?} in {cell:?}"
+                );
+                assert!(cell.contains_rect(face.face));
+                assert!(face.diameter > 0.0);
+                assert!(face.label_height > 0.0);
+            }
+        }
+    }
 }

@@ -20,7 +20,7 @@ The tone row sits a little higher to make room for the **amp envelope** row unde
 ## The amp envelope
 
 The four dials beneath the tone row are a per-machine VCA amp envelope laid over the DX7 operator sum. At their neutral
-launch — `ATTACK` 0 ms, `SUSTAIN` 100 % and `RELEASE` 0 ms (amp `DECAY` sits at about 0.25 s but is inaudible while sustain
+launch — `ATTACK` 0 ms, `SUSTAIN` 100 % and `RELEASE` 0 ms (amp `DECAY` sits at about 0.13 s but is inaudible while sustain
 is 100 %) — the VCA is bypassed completely, so the DX7 operator envelopes still own amplitude, release and voice lifetime
 and every existing DX7 patch sounds as it did. Old FM saves open on that neutral setting.
 

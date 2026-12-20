@@ -34,7 +34,7 @@ Launch and migration values:
 | Machine | `ATTACK` | `DECAY` | `SUSTAIN` | `RELEASE` | Old saves |
 |---|---|---|---|---|---|
 | `SAMPLER` / `POLYSAMPLER` | 2 ms | `param::decay_seconds(0.35)` | 35 % | 20 ms | v38 and older migrate `DECAY` from `SavedDevice::knobs.decay`, so the old sound is bit-identical |
-| `FM` | 0 ms | 0.25 s (`0.35` position) | 100 % | 0 ms | neutral / VCA bypass, bit-identical |
+| `FM` | 0 ms | 0.13 s (`0.35` position) | 100 % | 0 ms | neutral / VCA bypass, bit-identical |
 | `ACID` / `DRUMS` | unused | unused | unused | unused | untouched; no face row and no state read |
 
 A patch pick (`SAMPLER`/`POLYSAMPLER` patch card) keeps changing the six tone dials only, exactly as it leaves `VOLUME`
@@ -52,7 +52,7 @@ had because migration seeds `DECAY` from the saved tone `DECAY`.
   sampler's amp decay seconds match its old envelope exactly.
 - `SUSTAIN` is linear `0..=1` (0–100 %).
 
-Tooltip value strings: attack/release show `0.0 ms`, `2.0 ms`, `20 ms`, `2.00 s`; decay shows `0.25 s`; sustain shows
+Tooltip value strings: attack/release show `0.0 ms`, `2.0 ms`, `20 ms`, `2.00 s`; decay shows `0.13 s`; sustain shows
 `35%`. The four knobs are learnable through `LEARN` as explicit device targets; shipped mapping templates are **not**
 remapped because all seven are already full (player ruling, option 1).
 
@@ -259,3 +259,29 @@ its underlying state changes. Acid and drum pictures stay unchanged.
   `sampler-face.png`, `poly-face.png`, `fm-face.png`, `sampler-card.png`, `sampler-edit.png` and `fm-card.png` retaken on
   2026-12-20 (`Xvfb :171/:174/:175`, fresh `/tmp/takka-guide-40-*` dirs) with their `img/README.md` rows and session notes
   updated. `./docs/guide/check.sh` passes.
+
+- **Review round (fresh-context read-only subagent, branch diff `main...f4a4cce` against this plan's Files/Interfaces).**
+  Verdict: BLOCK on four findings; all acted on:
+  - **Critical — v38 rack documents skipped amp-envelope migration.** `load_rack` and `RackDocument::into_saved` now call
+    `upgrade_amp_env` before stamping/sanitizing; regression `a_v38_rack_document_migrates_sampler_amp_env` covers a v38
+    sampler with tone `DECAY` 0.72 through both load and direct `into_saved`.
+  - **Important — an inactive FM voice could reuse a leftover VCA release level.** `FmVoice::start` now calls
+    `amp_env.silence_now()` on the inactive branch before `gate_on`; regression
+    `fm_inactive_voice_resets_the_vca_before_a_reused_note` retires a voice on its DX7 tail while the 2 s VCA release is
+    still non-zero and checks the reused note starts from zero.
+  - **Important — missing plan tests.** Added sampler retrigger and envelope-level stealing tests, FM active `DECAY` LFO
+    modulation, `PolySampler` in the learn loop, drums amp-env omission (migration and hand-edited sanitize, separate because
+    `MAX_DEVICES` is 4), mapped-outline assertion after learning, sampler/FM tone-row egui-id tests, `tone_face_in`/`env_face`
+    and `layout_in` geometry tests, shipped-template no-amp-env assertion, and the launch decay tooltip pin. Rulings: the
+    FM neutral "no-VCA reference" is the bypass branch itself — the old uninstrumented path no longer exists, and neutral
+    bit-identity plus `fm_release_tail_is_governed_by_dx7_envelopes_not_a_vca_envelope` pin it; app-level rendered migration
+    identity is not duplicated because core `explicit_legacy_settings_match_the_old_sampler_path_bit_for_bit` and the
+    renderer amp-env wiring test cover that chain; retrigger/stealing runs through the shared `SamplerMachine` and the
+    poly-specific envelope test already exists.
+  - **Important — guide claimed launch `DECAY` about 0.25 s.** `param::decay_seconds(0.35)` is about 0.13 s; corrected guide
+    pages 26/28, the plan table and tooltip example, and pinned `AmpEnvControl::Decay.value_text` at `0.13 s`.
+  - **Minor fixed:** `performance_complete_live` low-level tone cell uses `sampler_panel::tone_cells`; `sanitize_devices`
+    clears a hand-edited `amp_env` on acid/drums; duplicated legacy envelope constants are gone (voice and FM read
+    `acid_core::adsr`'s constants).
+- **Gates after review fixes (2026-12-20):** `cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`,
+  `cargo fmt --check`, and `./docs/guide/check.sh` all green; no `takka-acid` or `Xvfb` process left running.

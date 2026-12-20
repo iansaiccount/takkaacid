@@ -389,3 +389,73 @@ fn a_one_shot_ends_at_its_region_while_a_sustain_loop_rings_through_release() {
         "a looped zone keeps sounding through the release tail"
     );
 }
+
+#[test]
+fn sampler_retrigger_continues_from_its_current_amp_level_without_a_jump() {
+    let sample: Arc<[f32]> = Arc::from(vec![1.0f32; (SR * 2.0) as usize]);
+    let patch = Patch {
+        name: "DC".to_string(),
+        zones: vec![Zone {
+            sample,
+            root_hz: midi_to_hz(f32::from(C3)),
+            key_low: C3,
+            key_high: 71,
+            level: 1.0,
+            region: Region::whole((SR * 2.0) as usize),
+        }],
+        launch: open_tone(),
+    };
+    let mut machine = SamplerMachine::new(SR, Arc::new(patch));
+    machine.set_params(open_tone(), [flat(), flat()], 0);
+    machine.set_amp_env(AmpEnvSettings {
+        attack: param::amp_env_position_ms(100.0),
+        decay: 0.0,
+        sustain: 1.0,
+        release: 0.0,
+    });
+    machine.note_on(C3, 1.0);
+    let before = render(&mut machine, 0.05);
+    let last = *before.last().unwrap();
+    assert!(
+        last > 0.15,
+        "the attack should be partway up before retrigger: {last}"
+    );
+    machine.note_on(C3, 1.0);
+    let after = render(&mut machine, 0.005);
+    assert!(
+        after[0] > 0.15,
+        "retrigger reset the amp level instead of continuing from it: {}",
+        after[0]
+    );
+    assert!(
+        (after[0] - last).abs() < 0.05,
+        "retrigger jumped from {last} to {}",
+        after[0]
+    );
+}
+
+#[test]
+fn sampler_steals_the_quietest_voice_by_its_amp_level() {
+    let mut machine = machine();
+    machine.set_amp_env(AmpEnvSettings {
+        attack: 0.0,
+        decay: 0.0,
+        sustain: 1.0,
+        release: param::amp_env_position_ms(400.0),
+    });
+    for midi in 60..70 {
+        machine.note_on(midi, 1.0);
+    }
+    let _ = render(&mut machine, 0.01);
+    machine.note_off(68);
+    let _ = render(&mut machine, 0.05);
+    machine.note_on(70, 1.0);
+    let held: Vec<u8> = machine.held().collect();
+    assert_eq!(held.len(), 10, "the pool still holds ten voices: {held:?}");
+    for expected in (60..68).chain([69, 70]) {
+        assert!(
+            held.contains(&expected),
+            "the releasing voice should be the one stolen; note {expected} was lost: {held:?}"
+        );
+    }
+}

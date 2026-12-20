@@ -5,7 +5,7 @@
 //! that is the whole reason the sampler sounds like a 303 — and a sample is pitched by the note against
 //! its file's root, so `SLIDE` is a slide on the tape as much as on the oscillator.
 
-use crate::adsr::AmpEnvSettings;
+use crate::adsr::{AmpEnvSettings, LEGACY_ATTACK_MS, LEGACY_RELEASE_MS, LEGACY_SUSTAIN};
 use std::sync::Arc;
 
 use crate::envelope::Envelope;
@@ -46,9 +46,6 @@ pub const DEFAULT_DECAY_KNOB: f32 = 0.35;
 /// ACCENT knob position at launch.
 pub const DEFAULT_ACCENT_KNOB: f32 = 0.8;
 
-const ATTACK_MS: f32 = 2.0;
-const SUSTAIN: f32 = 0.35;
-pub(crate) const RELEASE_MS: f32 = 20.0;
 /// Output staged so the factory pattern measures about -17 dBFS RMS at `volume = 1.0, drive = 0.0`, with peaks near
 /// 0.85. -14 dBFS was the target, but this patch's crest factor is 5.8x, which would put peaks over 1.0 and make the
 /// limiter do the level control — `tests/gain_staging.rs` requires peaks under 0.9. The figure came down from 0.92 when
@@ -328,9 +325,9 @@ impl Voice {
 
     fn launch(sample_rate: f32, source: Source) -> Self {
         let mut amp_env = Envelope::new(sample_rate);
-        amp_env.set_attack_ms(ATTACK_MS);
-        amp_env.set_sustain(SUSTAIN);
-        amp_env.set_release_ms(RELEASE_MS);
+        amp_env.set_attack_ms(LEGACY_ATTACK_MS);
+        amp_env.set_sustain(LEGACY_SUSTAIN);
+        amp_env.set_release_ms(LEGACY_RELEASE_MS);
         amp_env.set_decay_seconds(param::decay_seconds(DEFAULT_DECAY_KNOB));
 
         let mut voice = Self {
@@ -357,7 +354,7 @@ impl Voice {
                 let mut env = Envelope::new(sample_rate);
                 env.set_attack_ms(FILTER_ATTACK_MS);
                 env.set_sustain(0.0);
-                env.set_release_ms(RELEASE_MS);
+                env.set_release_ms(LEGACY_RELEASE_MS);
                 env.set_decay_seconds(
                     FILTER_DECAY_RATIO * param::decay_seconds(DEFAULT_DECAY_KNOB),
                 );

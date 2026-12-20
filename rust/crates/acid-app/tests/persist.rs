@@ -4924,6 +4924,78 @@ fn a_v38_document_migrates_sampler_fm_and_poly_amp_env() {
 }
 
 #[test]
+fn a_v38_rack_document_migrates_sampler_amp_env() {
+    use acid_app::device::DeviceKind;
+    use acid_core::adsr::AmpEnvSettings;
+    let dir = tempfile::tempdir().unwrap();
+    let mut rack = Rack::from_saved(&SavedState::default());
+    let sampler = rack.add(DeviceKind::Sampler).expect("room for sampler");
+    rack.devices()[sampler].state.decay.set(0.72);
+    let mut document = RackDocument::of(&rack);
+    document.version = 38;
+    for device in &mut document.devices {
+        device.amp_env = None;
+    }
+    save_rack(dir.path(), "Old Rack", &document).unwrap();
+
+    let loaded = load_rack(dir.path(), "Old Rack").unwrap();
+    assert_eq!(loaded.version, SAVE_VERSION);
+    let migrated = loaded.devices[sampler]
+        .amp_env
+        .expect("a v38 rack sampler gets the legacy amp envelope");
+    assert!(
+        (migrated.decay - 0.72).abs() < 1e-6,
+        "rack migration seeds amp DECAY from the old tone DECAY"
+    );
+    let rebuilt = Rack::from_saved(&loaded.into_saved());
+    assert_eq!(
+        rebuilt.devices()[sampler].state.amp_env(),
+        AmpEnvSettings::legacy_sampler(0.72),
+        "the recalled rack sampler keeps its old envelope"
+    );
+
+    let direct = Rack::from_saved(&document.into_saved());
+    assert_eq!(
+        direct.devices()[sampler].state.amp_env(),
+        AmpEnvSettings::legacy_sampler(0.72),
+        "into_saved also migrates a directly handed unmigrated rack document"
+    );
+}
+
+#[test]
+fn a_v38_document_and_sanitize_keep_drums_without_amp_env() {
+    use acid_app::device::DeviceKind;
+    use acid_app::persist::SavedAmpEnv;
+    let dir = tempfile::tempdir().unwrap();
+    let mut rack = Rack::from_saved(&SavedState::default());
+    let drums = rack.add(DeviceKind::Drums).expect("room for drums");
+    let mut saved = rack_to_saved(&rack);
+    saved.version = 38;
+    for device in &mut saved.devices {
+        device.amp_env = None;
+    }
+    save(dir.path(), &saved).unwrap();
+    let opened = load_or_default(dir.path());
+    assert!(
+        opened.devices[drums].amp_env.is_none(),
+        "drums omits the amp-envelope block on migration"
+    );
+
+    let mut hand = saved;
+    hand.devices[drums].amp_env = Some(SavedAmpEnv {
+        attack: 0.1,
+        decay: 0.2,
+        sustain: 0.3,
+        release: 0.4,
+    });
+    sanitize(&mut hand);
+    assert!(
+        hand.devices[drums].amp_env.is_none(),
+        "drums drops a hand-edited amp-envelope block on sanitize"
+    );
+}
+
+#[test]
 fn a_v39_sampler_without_amp_env_falls_back_to_launch() {
     use acid_app::device::DeviceKind;
     use acid_core::adsr::AmpEnvSettings;
@@ -5000,6 +5072,13 @@ fn amp_env_round_trips_and_sanitizes() {
         sustain: f32::NAN,
         release: 1.5,
     });
+    let hand_edited_env = SavedAmpEnv {
+        attack: 0.1,
+        decay: 0.2,
+        sustain: 0.3,
+        release: 0.4,
+    };
+    bad.devices[0].amp_env = Some(hand_edited_env);
     acid_app::persist::sanitize(&mut bad);
     let fixed = bad.devices[sampler].amp_env.unwrap();
     assert_eq!(fixed.attack, 1.0);
@@ -5007,4 +5086,8 @@ fn amp_env_round_trips_and_sanitizes() {
     assert_eq!(fixed.release, 1.0);
     assert!(fixed.sustain.is_finite());
     assert_eq!(fixed.sustain, AmpEnvSettings::sampler_launch().sustain);
+    assert!(
+        bad.devices[0].amp_env.is_none(),
+        "acid drops a hand-edited amp_env block"
+    );
 }

@@ -2871,8 +2871,13 @@ fn sanitize_devices(state: &mut SavedState, old_kinds: bool, version: u32) {
         sanitize_map(&mut device.cc_map);
         // The sampler's half: a name nobody ships is the first patch, and a `ZONE` past the patch's count is the last one.
         sanitize_sampler(&mut device.sampler);
-        if let Some(env) = &mut device.amp_env {
-            sanitize_amp_env(env, kind);
+        match kind {
+            DeviceKind::Acid | DeviceKind::Drums => device.amp_env = None,
+            DeviceKind::Sampler | DeviceKind::PolySampler | DeviceKind::Fm => {
+                if let Some(env) = &mut device.amp_env {
+                    sanitize_amp_env(env, kind);
+                }
+            }
         }
         device.fm.algo = device.fm.algo.min((ALGO_COUNT - 1) as u8);
         device.bank.normalise();
@@ -3370,6 +3375,7 @@ impl RackDocument {
         // `load_rack` already migrated and stamped the document; a caller handing over an unmigrated one still gets the
         // effect-kind shift before `sanitize` reads the new catalogue.
         upgrade_effect_kinds(self.version, &mut devices, &mut global);
+        upgrade_amp_env(self.version, &mut devices);
         let mut state = SavedState {
             devices,
             // The rack's mix travels with it: a load that forgot the master would reopen every rack at unity.
@@ -3419,6 +3425,7 @@ pub fn load_rack(dir: &Path, name: &str) -> std::result::Result<RackDocument, Lo
     // does not read this one as its own.
     upgrade_midi_inputs(original, &mut document.devices);
     upgrade_effect_kinds(original, &mut document.devices, &mut document.global);
+    upgrade_amp_env(original, &mut document.devices);
     document.version = SAVE_VERSION;
     Ok(document)
 }

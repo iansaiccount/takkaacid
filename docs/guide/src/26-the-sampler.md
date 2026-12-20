@@ -71,7 +71,7 @@ Beneath the tone row sits the machine's **amp envelope**, four dials across the 
 | `SUSTAIN` | the level held while the key stays down, 0–100 % |
 | `RELEASE` | how long the level takes to fade after the key is let go, 0 ms–2 s |
 
-A fresh sampler launches with the old 303-style envelope: `ATTACK` 2 ms, `DECAY` about 0.25 s, `SUSTAIN` 35 % and `RELEASE`
+A fresh sampler launches with the old 303-style envelope: `ATTACK` 2 ms, `DECAY` about 0.13 s, `SUSTAIN` 35 % and `RELEASE`
 20 ms. Old devices and songs keep that envelope, with `DECAY` seeded from the saved tone `DECAY`, so a sound made before
 this row is unchanged. The tone `DECAY` now shapes the filter envelope; the amp `DECAY` shapes the level. An LFO on
 `DECAY` moves both decay dials. Both belong to the machine, not the patch: a patch pick changes the six tone dials and

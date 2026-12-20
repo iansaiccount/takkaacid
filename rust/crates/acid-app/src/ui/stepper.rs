@@ -312,4 +312,29 @@ mod tests {
         assert_eq!(stepped(0, -1, 1), 0);
         assert_eq!(stepped(0, 1, 0), 0);
     }
+    #[test]
+    fn split_selector_uses_the_tone_row_band_height() {
+        for window in [
+            Rect::from_min_size(Pos2::ZERO, crate::ui::theme::DESIGN_SIZE * 0.65),
+            Rect::from_min_size(Pos2::ZERO, crate::ui::theme::DESIGN_SIZE),
+        ] {
+            let l = super::super::layout::layout(window);
+            let s = super::super::layout::scale(window);
+            let rows = super::super::layout::knob_rows(l.knobs.area);
+            let cell = rows.tone.cells[0];
+            let acid = layout(cell, s);
+            let delegated = layout_in(cell, cell.height(), s);
+            assert!((acid.display.top() - delegated.display.top()).abs() < 0.01);
+            assert!((acid.display.bottom() - delegated.display.bottom()).abs() < 0.01);
+            assert!((acid.caption.top() - delegated.caption.top()).abs() < 0.01);
+
+            let split = layout_in(cell, l.knobs.area.height(), s);
+            let tone = knob::tone_face_in(cell, l.knobs.area.height(), s);
+            assert!((split.display.height() - tone.diameter).abs() < 0.01);
+            assert!((split.display.top() - tone.face.top()).abs() < 0.01);
+            assert!((split.display.bottom() - tone.face.bottom()).abs() < 0.01);
+            assert!(cell.contains_rect(split.display));
+            assert!(cell.contains_rect(split.caption));
+        }
+    }
 }

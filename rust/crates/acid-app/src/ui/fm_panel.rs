@@ -36,6 +36,10 @@ fn patch_name(shared: &SharedState) -> String {
         .unwrap_or_else(|| fm_patches::takka_first_name().to_string())
 }
 
+/// The stable drag/interaction id of one tone dial; kept here so a rename cannot slip past the test.
+fn tone_knob_id(slot_index: usize) -> egui::Id {
+    egui::Id::unique(("fm-knob", slot_index))
+}
 /// Draw the FM face: six tone dials and `ALGO`, the patch heading and the two LFOs, and the shared performance row.
 pub(super) fn draw(
     state: &mut PanelState,
@@ -68,7 +72,7 @@ pub(super) fn draw(
         };
         let response = knob::knob(
             &mut cell_ui,
-            egui::Id::unique(("fm-knob", slot_index)),
+            tone_knob_id(slot_index),
             knob_of.label(shared),
             value,
             diameter,
@@ -801,5 +805,11 @@ mod tests {
             super::super::sampler_panel::dials().count(),
             dials().count()
         );
+    }
+    #[test]
+    fn tone_knobs_keep_their_stable_egui_ids() {
+        for slot in 0..Knob::ALL.len() {
+            assert_eq!(tone_knob_id(slot), egui::Id::unique(("fm-knob", slot)));
+        }
     }
 }

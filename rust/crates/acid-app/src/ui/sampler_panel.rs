@@ -739,6 +739,10 @@ fn missing_count(shared: &SharedState) -> usize {
         .unwrap_or(0)
 }
 
+/// The stable drag/interaction id of one tone dial; kept here so a rename cannot slip past the test.
+fn tone_knob_id(slot_index: usize) -> egui::Id {
+    egui::Id::unique(("sampler-knob", slot_index))
+}
 /// Draw the sampler's face: the patch heading and the two LFOs in the performance band, the six dials and `ZONE` above them.
 pub(super) fn draw(
     state: &mut PanelState,
@@ -773,7 +777,7 @@ pub(super) fn draw(
         };
         let response = knob::knob(
             &mut cell_ui,
-            egui::Id::unique(("sampler-knob", slot_index)),
+            tone_knob_id(slot_index),
             knob_of.label(shared),
             value,
             diameter,
@@ -2522,4 +2526,16 @@ fn edit_key(
     let response = transport::card_button(ui, id, rect, label, lit);
     tips::hover(&response, tooltips, tip);
     response.clicked()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tone_knobs_keep_their_stable_egui_ids() {
+        for slot in 0..Knob::ALL.len() {
+            assert_eq!(tone_knob_id(slot), egui::Id::unique(("sampler-knob", slot)));
+        }
+    }
 }
