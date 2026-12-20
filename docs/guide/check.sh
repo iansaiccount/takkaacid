@@ -177,7 +177,7 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             '`ADSR` first, then `LFO1` and `LFO2`' 'one full-width row' 'open middle of the shared performance row' \
             'AMP ATTACK' 'AMP DECAY' 'AMP SUSTAIN' 'AMP RELEASE' \
             'shipped templates do not map' 'the VCA is bypassed' \
-            'neutral' 'VCA' 'the amp row' 'the amp-envelope row' \
+            'neutral' 'VCA' 'the amp row' 'one row of three effect-style boxes' \
             'PITCH' 'CUTOFF' 'AMP' 'PAN' 'RESO' 'ENV MOD' 'LFO 2' 'SINE' 'TRI' 'SQR' 'SAW' \
             'is offered on LFO 1 only' 'each move half of their knob' \
             'Ten voices' 'steal the note under a finger before it fades' \

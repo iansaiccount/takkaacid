@@ -97,7 +97,12 @@ row; the three face boxes should read as the same row, with `ADSR` first, then `
   `patch_paging_live` call sites. Guide/README/check pins now describe the one row and the patch select's new place.
   All four gates green on the working tree: `cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`,
   `cargo fmt --check`, `./docs/guide/check.sh`.
-- [ ] **Screenshots and player review.** No guide screenshot retaken; plan 02–05 face changes await the player's review.
-  Ruling: the patch select moved from the LFO row's far right into the open middle of the shared performance row, because
-  three full-width boxes leave no room for it in the box row; shared controls did not move. If the player prefers another
-  home, this is a one-rect change in `layout::patch_cell`.
+- [x] **Screenshots.** Player approved the face; all stale pictures were retaken on 2026-12-20 on fresh `Xvfb :181`
+  (`2000x1400`, window `1960x1340`, 2× software GL) with fresh `/tmp/takka-guide-40-final-*` data directories: the acid
+  face/crops, drum face, kit card, mixer/effect picker/sidechain, sampler face + ADSR/LFO crop + card + edit, poly face +
+  roll, FM face + card. `docs/guide/src/img/README.md` records the new states, crops and the shared-row patch-heading
+  coordinate 1159,802. `./docs/guide/check.sh` green.
+- [ ] **Branch review and PR.** Reviewer subagent on the full branch diff against `main`; fix findings, push, update
+  PR #81 and wait for CI. Ruling recorded for the reviewer: the patch select moved from the LFO row's far right into the
+  open middle of the shared performance row, because three full-width boxes leave no room for it in the box row; shared
+  controls did not move.
