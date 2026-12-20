@@ -7,7 +7,7 @@ use std::sync::atomic::Ordering;
 
 use acid_app::device::{DeviceKind, GlobalMix};
 use acid_app::effects::{EffectKind, Routing};
-use acid_app::midi::performance::{DeviceScope, PerformanceTarget};
+use acid_app::midi::performance::{DeviceScope, EffectScope, PerformanceTarget};
 use acid_app::state::SharedState;
 use acid_app::ui::{self, PanelState, dispatch, layout, switches};
 use common::{click, design_screen, hover, painted_rects, painted_text, run_frame, screen};
@@ -1082,6 +1082,12 @@ fn the_band_and_the_four_sends_still_work_at_the_smallest_window() {
                 areas.band.contains_rect(row.on),
                 "column {index}'s ON key escapes the band at 0.65×"
             );
+            if let Some(routing) = row.routing {
+                assert!(
+                    areas.band.contains_rect(routing),
+                    "column {index}'s routing toggle escapes the band at 0.65×"
+                );
+            }
             assert!(
                 row.knobs.iter().all(|knob| areas.band.contains_rect(*knob)),
                 "column {index}'s knobs escape the band at 0.65×"
@@ -1107,7 +1113,7 @@ fn the_band_and_the_four_sends_still_work_at_the_smallest_window() {
     // 0.65× drag would need a second harness, and the geometry is the claim this window adds.)
     for (index, column) in band.columns.iter().enumerate() {
         for row in column {
-            let all: Vec<(&str, eframe::egui::Rect)> = vec![
+            let mut all: Vec<(&str, eframe::egui::Rect)> = vec![
                 ("its ON key", row.on),
                 ("its first knob", row.knobs[0]),
                 ("its second knob", row.knobs[1]),
@@ -1115,6 +1121,9 @@ fn the_band_and_the_four_sends_still_work_at_the_smallest_window() {
                 ("its first spare key", row.extras[0]),
                 ("its second spare key", row.extras[1]),
             ];
+            if let Some(routing) = row.routing {
+                all.push(("its routing toggle", routing));
+            }
             for (a, first) in all.iter().enumerate() {
                 for (_, second) in all.iter().enumerate().skip(a + 1) {
                     assert!(
@@ -1758,14 +1767,9 @@ fn the_effect_picker_lands_inside_the_smallest_window() {
             "every row must be inside the card and tall enough to hit: {row:?}"
         );
     }
-    let routing = rows.routing.expect("a track row's card has a routing key");
-    assert!(
-        card.contains_rect(routing) && routing.height() > 4.0,
-        "the routing key must fit the card and be tall enough to hit: {routing:?}"
-    );
     assert!(card.contains_rect(rows.close), "and so must CLOSE");
 
-    // The rack's card has one row less and no routing key, so it fits with room to spare: the rack's two slots have no channel.
+    // The rack's card offers the audio kinds only, so it is shorter and fits with room to spare.
     let rack = ui::SlotTarget {
         slot: 1,
         global: true,
@@ -1774,134 +1778,158 @@ fn the_effect_picker_lands_inside_the_smallest_window() {
     assert!(small.contains_rect(rack_card), "{rack_card:?}");
     assert!(
         rack_card.height() < card.height(),
-        "a card with no routing key is one row shorter: {rack_card:?} against {card:?}"
-    );
-    assert!(
-        ui::effect_picker::picker_rows(rack_card, s, rack, DeviceKind::Acid, None)
-            .routing
-            .is_none(),
-        "and offers no key to click"
+        "a card with fewer rows is shorter: {rack_card:?} against {card:?}"
     );
 }
 
 #[test]
-fn the_pickers_routing_key_toggles_and_keeps_the_card_up() {
-    // A routing is a mode, not an answer: the card stays up so the player watches the row behind it change, and the slot keeps
-    // its three knobs and its two keys either way.
+fn the_band_routing_toggle_switches_send_and_insert_and_defaults_send() {
     let ctx = Context::default();
     let shared = SharedState::new();
-    let target = ui::SlotTarget {
-        slot: 0,
-        global: false,
-    };
     let mut panel = PanelState {
         mixer: true,
         states: vec![Arc::clone(&shared)],
-        effect_picker: Some(target),
         ..PanelState::default()
     };
-    let rows = ui::effect_picker::picker_rows(
-        ui::effect_picker::picker_rect(upper_band(), 1.0, target, DeviceKind::Acid, None),
-        1.0,
-        target,
-        DeviceKind::Acid,
-        None,
+    let words = painted_text(&run_frame(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        vec![],
+    ));
+    assert!(words.iter().any(|word| word == "SEND"), "{words:?}");
+    assert!(
+        !words.iter().any(|word| word == "INSERT"),
+        "a fresh slot sends: {words:?}"
     );
-    let key = rows.routing.expect("a track row's card has one");
-    assert_eq!(
-        shared.slots[0].routing(),
-        Routing::Send,
-        "a slot nobody has touched sends"
+
+    let band = ui::mixer_panel::band_rects(upper_band());
+    let slot = ui::mixer_panel::Column::Slot(0).index();
+    let track = &band.columns[slot][0];
+    let global = &band.columns[slot][1];
+    let routing = track.routing.expect("the track slot has a routing toggle");
+    assert!(
+        routing.top() > track.on.bottom(),
+        "the toggle sits under the ON key: {routing:?} {:?}",
+        track.on
     );
+    assert!(
+        track.on.height() < global.on.height(),
+        "the track ON is smaller to make room: {} against {}",
+        track.on.height(),
+        global.on.height()
+    );
+    assert!(global.routing.is_none(), "the rack row only ever sends");
+    let tip = tip_at(&ctx, &mut panel, &shared, routing.center());
+    assert!(tip.starts_with("ROUTING"), "{tip:?}");
 
     common::click_in(
         &ctx,
         design_screen(),
         &mut panel,
         &shared,
-        key.center(),
+        routing.center(),
         Modifiers::NONE,
     );
-    assert_eq!(
-        shared.slots[0].routing(),
-        Routing::Insert,
-        "the key writes the slot it is about"
-    );
-    assert_eq!(
-        panel.effect_picker,
-        Some(target),
-        "and the card stays up: a routing is a mode, not an answer"
-    );
-
-    // And back again. The rects do not move between the two clicks — the card's height is a function of the target, not of the
-    // routing — so the same centre is the same key.
+    assert_eq!(shared.slots[0].routing(), Routing::Insert);
+    let words = painted_text(&run_frame(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        vec![],
+    ));
+    assert!(words.iter().any(|word| word == "INSERT"), "{words:?}");
     common::click_in(
         &ctx,
         design_screen(),
         &mut panel,
         &shared,
-        key.center(),
+        routing.center(),
         Modifiers::NONE,
     );
     assert_eq!(shared.slots[0].routing(), Routing::Send);
 }
 
 #[test]
-fn the_global_rows_card_offers_no_routing() {
-    // The rack's two slots are fed at the master and have no channel: the card says so by not offering a key that could do nothing.
-    // The second slot, so this is not the first slot's answer leaking to the other row.
+fn the_global_band_rows_and_non_routable_kinds_have_no_routing_toggle() {
     let ctx = Context::default();
     let shared = SharedState::new();
-    let target = ui::SlotTarget {
-        slot: 1,
-        global: true,
-    };
+    shared.slots[0].set_kind(EffectKind::Pump);
+    shared.slots[1].set_kind(EffectKind::MidiDelay);
     let mut panel = PanelState {
         mixer: true,
         states: vec![Arc::clone(&shared)],
-        effect_picker: Some(target),
         ..PanelState::default()
     };
-    let rows = ui::effect_picker::picker_rows(
-        ui::effect_picker::picker_rect(upper_band(), 1.0, target, DeviceKind::Acid, None),
-        1.0,
-        target,
-        DeviceKind::Acid,
-        None,
-    );
-    assert!(rows.routing.is_none(), "the rack cannot insert");
-    // A click where a track's card would have its key writes nothing: the key is not there to be hit.
-    let track = ui::SlotTarget {
-        slot: 1,
-        global: false,
-    };
-    let rack_card =
-        ui::effect_picker::picker_rect(upper_band(), 1.0, target, DeviceKind::Acid, None);
-    let at = |target: ui::SlotTarget| {
-        ui::effect_picker::picker_rows(
-            ui::effect_picker::picker_rect(upper_band(), 1.0, target, DeviceKind::Acid, None),
-            1.0,
-            target,
-            DeviceKind::Acid,
-            None,
-        )
-    };
-    let _ = rack_card;
-    let track_key = at(track).routing.expect("the track's card has one");
-    common::click_in(
+    let band = ui::mixer_panel::band_rects(upper_band());
+    for column in [
+        ui::mixer_panel::Column::Slot(0).index(),
+        ui::mixer_panel::Column::Slot(1).index(),
+    ] {
+        assert!(band.columns[column][1].routing.is_none());
+        let track_routing = band.columns[column][0]
+            .routing
+            .expect("the geometry reserves the toggle row");
+        common::click_in(
+            &ctx,
+            design_screen(),
+            &mut panel,
+            &shared,
+            track_routing.center(),
+            Modifiers::NONE,
+        );
+    }
+    assert_eq!(shared.slots[0].routing(), Routing::Send);
+    assert_eq!(shared.slots[1].routing(), Routing::Send);
+    let words = painted_text(&run_frame(
         &ctx,
         design_screen(),
         &mut panel,
         &shared,
-        track_key.center(),
-        Modifiers::NONE,
+        vec![],
+    ));
+    assert!(!words.iter().any(|word| word == "SEND"), "{words:?}");
+    assert!(!words.iter().any(|word| word == "INSERT"), "{words:?}");
+}
+
+#[test]
+fn the_picker_marks_an_inserted_effect_with_ins() {
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    shared.slots[0].set_kind(EffectKind::Chorus);
+    shared.slots[0].set_routing(Routing::Insert);
+    let mut panel = PanelState {
+        mixer: true,
+        states: vec![Arc::clone(&shared)],
+        effect_picker: Some(ui::SlotTarget {
+            slot: 0,
+            global: false,
+        }),
+        ..PanelState::default()
+    };
+    let words = painted_text(&run_frame(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        vec![],
+    ));
+    assert!(
+        words.iter().any(|word| word == "CHORUS (INS)"),
+        "the inserted effect's row says INS: {words:?}"
     );
-    assert_eq!(
-        panel.global.slots[1].routing(),
-        Routing::Send,
-        "and a click in the rack card's dead space writes no routing"
-    );
-    assert_eq!(shared.slots[1].routing(), Routing::Send);
+    shared.slots[0].set_routing(Routing::Send);
+    let words = painted_text(&run_frame(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        vec![],
+    ));
+    assert!(words.iter().any(|word| word == "CHORUS"), "{words:?}");
+    assert!(!words.iter().any(|word| word == "CHORUS (INS)"));
 }
 
 #[test]
@@ -1991,6 +2019,15 @@ fn the_send_knob_says_what_it_is_for_its_slot() {
         "and it says so in the player's word: {inserted:?}"
     );
 
+    // A PUMP is a channel duck even when its stored routing byte says SEND.
+    shared.slots[0].set_kind(EffectKind::Pump);
+    shared.slots[0].set_routing(Routing::Send);
+    let pumped = tip_at(&ctx, &mut panel, &shared, rects.verb.center());
+    assert!(
+        pumped.contains("Inserted"),
+        "a pump slot is read as an insert: {pumped:?}"
+    );
+
     // The rack's send reads the same whatever the rack's slot says, because the rack's slot cannot go anywhere.
     panel.global.slots[0].set_routing(Routing::Insert);
     let rack = tip_at(&ctx, &mut panel, &shared, rects.verb_global.center());
@@ -2069,6 +2106,117 @@ fn the_compressor_keys_write_their_own_slot() {
 }
 
 #[test]
+fn the_pump_row_draws_its_knobs_and_writes_them() {
+    // The pump is three knobs and an ON, with no spare keys: no attack mode and no sidechain card.
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = PanelState {
+        mixer: true,
+        states: vec![Arc::clone(&shared)],
+        ..PanelState::default()
+    };
+    shared.slots[0].set_kind(EffectKind::Pump);
+    shared.slots[0].set_on(true);
+    assert_eq!(
+        [
+            shared.slots[0].knob(0),
+            shared.slots[0].knob(1),
+            shared.slots[0].knob(2)
+        ],
+        EffectKind::Pump.launch(),
+        "picking a pump starts on the downbeat at unity makeup"
+    );
+    panel.global.slots[0].set_kind(EffectKind::Pump);
+    panel.global.slots[0].set_on(true);
+    let words = painted_text(&run_frame(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        vec![],
+    ));
+    for caption in ["INTENSITY", "OFFSET", "MAKEUP"] {
+        assert_eq!(
+            words.iter().filter(|line| *line == caption).count(),
+            2,
+            "{caption} on the track's row and the rack's"
+        );
+    }
+    assert_eq!(
+        words.iter().filter(|line| *line == "ON").count(),
+        2,
+        "the ON key, on both rows"
+    );
+    for ghost in ["FAST", "SLOW", "SC"] {
+        assert!(
+            !words.iter().any(|line| line == ghost),
+            "{ghost} is not part of the pump's row: {words:?}"
+        );
+    }
+    assert!(
+        words.iter().any(|line| line.contains("(INSERT)")),
+        "a track pump always sits in the channel: {words:?}"
+    );
+
+    let band = ui::mixer_panel::band_rects(upper_band());
+    let column = ui::mixer_panel::Column::Slot(0).index();
+    let initial = [
+        shared.slots[0].knob(0),
+        shared.slots[0].knob(1),
+        shared.slots[0].knob(2),
+    ];
+    for (index, &start) in initial.iter().enumerate() {
+        drag_knob(
+            &ctx,
+            design_screen(),
+            &mut panel,
+            &shared,
+            band.columns[column][0].knobs[index].center(),
+            -30.0,
+        );
+        assert!(
+            shared.slots[0].knob(index) > start,
+            "knob {index} writes its position: {} against {start}",
+            shared.slots[0].knob(index)
+        );
+    }
+}
+
+#[test]
+fn a_pump_knob_is_learnable_from_the_face() {
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    shared.slots[0].set_kind(EffectKind::Pump);
+    let mut panel = PanelState {
+        mixer: true,
+        states: vec![Arc::clone(&shared)],
+        ..PanelState::default()
+    };
+    panel.learn = ui::learn::Step::Choosing;
+    let band = ui::mixer_panel::band_rects(upper_band());
+    let at = band.columns[ui::mixer_panel::Column::Slot(0).index()][0].knobs[1].center();
+    common::click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        at,
+        Modifiers::NONE,
+    );
+    assert_eq!(
+        panel.learn,
+        ui::learn::Step::Listening(PerformanceTarget::EffectKnob {
+            scope: EffectScope::TrackFx {
+                device: DeviceScope::Device(1),
+                slot: 0,
+            },
+            index: 1,
+        }),
+        "picking a pump knob teaches the existing effect-knob target"
+    );
+}
+
+#[test]
 fn the_picker_offers_every_kind_on_a_pitched_track() {
     // The card's rows are the catalogue, so a new kind is a row without a second list to edit; and the order is the file's.
     let target = ui::SlotTarget {
@@ -2083,10 +2231,12 @@ fn the_picker_offers_every_kind_on_a_pitched_track() {
         None,
     );
     assert_eq!(rows.kinds.len(), EffectKind::ALL.len());
-    assert_eq!(rows.kinds.len(), 10);
-    assert_eq!(EffectKind::ALL[7], EffectKind::MidiDelay);
-    assert_eq!(EffectKind::ALL[8], EffectKind::Chord);
-    assert_eq!(EffectKind::ALL[9], EffectKind::Arpeggiator);
+    assert_eq!(rows.kinds.len(), 11);
+    assert_eq!(EffectKind::ALL[6], EffectKind::Compressor);
+    assert_eq!(EffectKind::ALL[7], EffectKind::Pump);
+    assert_eq!(EffectKind::ALL[8], EffectKind::MidiDelay);
+    assert_eq!(EffectKind::ALL[9], EffectKind::Chord);
+    assert_eq!(EffectKind::ALL[10], EffectKind::Arpeggiator);
     assert_eq!(EffectKind::ALL.last(), Some(&EffectKind::Arpeggiator));
 }
 
@@ -2493,7 +2643,7 @@ fn the_picker_lists_midi_kinds_on_pitched_tracks_only() {
         DeviceKind::PolySampler,
     ] {
         let kinds = offered(false, device);
-        assert_eq!(kinds.len(), 10, "{device:?}");
+        assert_eq!(kinds.len(), 11, "{device:?}");
         for midi in [
             EffectKind::MidiDelay,
             EffectKind::Chord,
@@ -2512,11 +2662,11 @@ fn the_picker_lists_midi_kinds_on_pitched_tracks_only() {
             device,
             current,
         );
-        assert_eq!(rows.kinds.len(), 10);
+        assert_eq!(rows.kinds.len(), 11);
     }
     for (device, target) in [(DeviceKind::Drums, track), (DeviceKind::Acid, global)] {
         let kinds = offered(target.global, device);
-        assert_eq!(kinds.len(), 7);
+        assert_eq!(kinds.len(), 8);
         assert!(kinds.iter().all(|kind| !kind.is_midi()));
         let current = Some(EffectKind::Reverb);
         let rows = picker_rows(
@@ -2526,7 +2676,7 @@ fn the_picker_lists_midi_kinds_on_pitched_tracks_only() {
             device,
             current,
         );
-        assert_eq!(rows.kinds.len(), 7);
+        assert_eq!(rows.kinds.len(), 8);
     }
 
     // And through the face: a DRUMS track's open picker paints no MIDI row.
@@ -2616,42 +2766,6 @@ fn a_midi_row_draws_its_own_captions_switches_and_on() {
             "missing MIDI DELAY caption {caption}: {words:?}"
         );
     }
-}
-
-#[test]
-fn selecting_a_midi_kind_hides_the_routing_key() {
-    let ctx = Context::default();
-    let shared = SharedState::new();
-    shared.slots[0].set_kind(EffectKind::MidiDelay);
-    let mut panel = PanelState {
-        mixer: true,
-        states: vec![Arc::clone(&shared)],
-        effect_picker: Some(ui::SlotTarget {
-            slot: 0,
-            global: false,
-        }),
-        ..PanelState::default()
-    };
-    let target = panel.effect_picker.expect("the card is open");
-    let current = Some(EffectKind::MidiDelay);
-    let rows = ui::effect_picker::picker_rows(
-        ui::effect_picker::picker_rect(upper_band(), 1.0, target, DeviceKind::Acid, current),
-        1.0,
-        target,
-        DeviceKind::Acid,
-        current,
-    );
-    assert!(rows.routing.is_none(), "a MIDI slot has no routing key");
-    let words = painted_text(&run_frame(
-        &ctx,
-        design_screen(),
-        &mut panel,
-        &shared,
-        vec![],
-    ));
-    assert!(words.iter().any(|word| word == "MIDI DELAY"));
-    assert!(!words.iter().any(|word| word == "SEND"));
-    assert!(!words.iter().any(|word| word == "INSERT"));
 }
 
 #[test]

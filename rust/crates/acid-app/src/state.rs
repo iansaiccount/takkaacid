@@ -42,7 +42,7 @@ pub const FX_SWITCHES: usize = 2;
 
 /// One effect slot: what it is, whether it is on, and the five controls every kind has a use for.
 ///
-/// One shape for all seven kinds is the point of the round. A slot always offers three knob positions and two switches, so
+/// One shape for every kind is the point of the round. A slot always offers three knob positions and two switches, so
 /// choosing a different effect redraws the captions and changes what the knobs mean — it never moves a control, and a knob
 /// keeps the position the hand left it at. `FREE`/`SYNC` is the same idiom inside one kind: one knob, two readings.
 ///
@@ -90,16 +90,42 @@ impl EffectSlot {
         EffectKind::from_index(self.kind.load(Ordering::Relaxed))
     }
 
-    /// Change what this slot is, and nothing else: the knobs and the switches stay where the previous kind left them, which
-    /// is what makes a pick a change of character rather than a reset. The mixer cuts the outgoing effect's tail — see
-    /// `Mixer::reconcile`.
+    /// Change what this slot is. The knobs and the switches stay where the previous kind left them, which is what makes a
+    /// pick a change of character rather than a reset — except `PUMP`, whose three positions return to its launch defaults
+    /// so picking it lands on the beat with unity makeup. The mixer cuts the outgoing effect's tail — see `Mixer::reconcile`.
     pub fn set_kind(&self, kind: EffectKind) {
+        let previous = self.kind();
         self.kind.store(kind.index() as u8, Ordering::Relaxed);
+        if kind.resets_knobs() && !previous.resets_knobs() {
+            let launch = kind.launch();
+            for (knob, value) in self.knobs.iter().zip(launch) {
+                knob.set(value);
+            }
+        }
     }
 
     /// Where this slot's sound goes: beside the channel, or in it. Read once a block by the mixer, like the kind.
     pub fn routing(&self) -> Routing {
         Routing::from_index(self.routing.load(Ordering::Relaxed))
+    }
+
+    /// Where this slot actually plays. A `PUMP` is a channel duck: a parallel copy beside the dry cannot duck the dry, so on a
+    /// track it always sits in the channel and its send knob is the wet/dry mix, whatever routing byte an older session left
+    /// behind. The stored routing is kept for the next kind picked into the slot.
+    pub fn play_routing(&self) -> Routing {
+        match self.kind() {
+            EffectKind::Pump => Routing::Insert,
+            EffectKind::Reverb
+            | EffectKind::Delay
+            | EffectKind::Chorus
+            | EffectKind::Drive
+            | EffectKind::Phaser
+            | EffectKind::Crush
+            | EffectKind::Compressor
+            | EffectKind::MidiDelay
+            | EffectKind::Chord
+            | EffectKind::Arpeggiator => self.routing(),
+        }
     }
 
     /// Move the slot between the two paths. The engine is not cleared: the mixer blends it from one destination to the other over
@@ -1606,7 +1632,30 @@ mod tests {
     fn a_fresh_slot_sends() {
         // A slot nobody has touched is a send: that is the console every song was written on.
         assert_eq!(EffectSlot::new(EffectKind::Reverb).routing(), Routing::Send);
+        assert_eq!(
+            EffectSlot::new(EffectKind::Pump).play_routing(),
+            Routing::Insert
+        );
         assert_eq!(EffectSlot::default().routing(), Routing::Send);
+    }
+
+    #[test]
+    fn picking_pump_brings_its_launch_positions_but_other_kinds_keep_theirs() {
+        let slot = EffectSlot::new(EffectKind::Reverb);
+        slot.set_knob(0, 0.2);
+        slot.set_knob(1, 0.3);
+        slot.set_knob(2, 0.4);
+        slot.set_kind(EffectKind::Delay);
+        assert_eq!([slot.knob(0), slot.knob(1), slot.knob(2)], [0.2, 0.3, 0.4]);
+
+        slot.set_kind(EffectKind::Pump);
+        assert_eq!(
+            [slot.knob(0), slot.knob(1), slot.knob(2)],
+            EffectKind::Pump.launch()
+        );
+        slot.set_knob(0, 0.9);
+        slot.set_kind(EffectKind::Pump);
+        assert_eq!(slot.knob(0), 0.9, "re-picking the same kind is not a reset");
     }
 
     #[test]

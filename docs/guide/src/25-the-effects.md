@@ -6,7 +6,7 @@ Under the channel strips is the **effects band**, and it is three columns wide. 
 strip's **`EQ`**. Each column has two rows — the **selected track's**, over the **rack's** — so four slot instances and both EQs
 are visible at once, and nothing is hidden behind a page.
 
-A slot is a **place**, not an effect: it holds one of ten kinds, and you choose which. That is what keeps the band the same size
+A slot is a **place**, not an effect: it holds one of eleven kinds, and you choose which. That is what keeps the band the same size
 whatever you pick — every kind is three knobs and an `ON`, and at most two keys — so choosing a different effect redraws the
 captions rather than moving the console.
 
@@ -19,11 +19,13 @@ the strip band lights, and a global row is the rack's own instance.
 row: a card over the band with one row per kind and the slot's current kind lit. Picking a row makes that slot that kind and closes
 the card; `CLOSE`, `Escape` and a click outside the card put it away without changing anything.
 
-![The effect picker: the kinds a slot can hold, with the one it holds now lit, and its routing key under them](img/effect-picker.png)
+![The effect picker: the kinds a slot can hold, with the one it holds now lit](img/effect-picker.png)
 
 **The knobs stay where you are.** A kind change writes the kind and nothing else: the three positions and the two keys are exactly
 where the previous kind left them. Switch a slot from `CHORUS` to `PHASER` and back and you get the positions you left, both times
-— which, for a kind whose captions are different, means the *positions*, not the old meaning.
+— which, for a kind whose captions are different, means the *positions*, not the old meaning. The one exception is `PUMP`: picking
+it brings its three knobs to its own launch positions — on the downbeat with unity makeup — so a fresh pick is the classic duck at
+once; after that its knobs behave like every other kind's.
 
 **A kind change cuts the tail.** What a slot was holding is emptied when its kind changes, so a delay that was ringing stops on the
 block the picker closes. That is the one deliberate cut this console makes, and it is what stops a ghost: switching back finds the
@@ -35,7 +37,7 @@ into the channel comes back at the insert's mix rather than being cut, and nothi
 
 Hovering a heading explains the door and names the kind that row holds; hovering a knob explains what that kind's knobs do.
 
-## The ten kinds
+## The eleven kinds
 
 | Kind | What it is | Its three knobs | Under the heading |
 |---|---|---|---|
@@ -46,6 +48,7 @@ Hovering a heading explains the door and names the kind that row holds; hovering
 | `PHASER` | four swept notches: the chorus's swooshing counterpart | `RATE`, `DEPTH`, `FDBK` | — |
 | `CRUSH` | a defect by design: fewer bits and a slower sample rate | `BITS`, `RATE`, `TONE` | — |
 | `COMPRESSOR` | a level controller that can listen to another track | `THRESH`, `RATIO`, `RELEASE` | `FAST`/`SLOW`, `SC` |
+| `PUMP` | a beat-synced compressor with a virtual metronome kick inside | `INTENSITY`, `OFFSET`, `MAKEUP` | — |
 | `MIDI DELAY` | a tempo-synced echo of the notes themselves | `TIME`, `FDBK`, `GATE` | — |
 | `CHORD` | one note becomes a chord | `TYPE`, `SPREAD`, `STRUM` | `UP`/`DOWN` |
 | `ARPEGGIATOR` | held notes become a repeating figure | `RATE`, `GATE`, `OCTAVES` | `UP`/`DOWN`, `HOLD` |
@@ -237,6 +240,31 @@ A compressor works **either way**: `SEND` puts the compressed sound beside the c
 `INSERT` puts it in the channel and the knob is the wet/dry mix. A keyed insert is a ducked strip — the usual way to build the
 pumping bass.
 
+### `PUMP`
+
+The manual compressor's pumping job made easy: a virtual metronome kick inside the effect, so one knob gives the classic house
+duck without routing a track into `SC`. `PUMP` sits after `COMPRESSOR` in the picker, with the three MIDI effects at the end of
+the list. `PUMP` is a **channel effect**: on a track it always sits in the channel — the heading reads `ACID 1 (INSERT)` and
+the track row has no `SEND`/`INSERT` toggle under its `ON` key — because a parallel copy beside the dry cannot duck the dry. Its `TRK` knob is the
+wet/dry mix; leave it at 1 for the strip to be the pump alone. A `GLOBAL` rack slot has no channel, so a rack pump stays a wet
+send return.
+
+| Knob | What it does |
+|---|---|
+| `INTENSITY` | how deep the duck is: a wire at the left, two percent gain at the trough — about -34 dB — at the right |
+| `OFFSET` | where the duck lands: `0` is the downbeat (the default), `0.5` the half beat, `1` the end of the beat |
+| `MAKEUP` | gain after the pump: -12 dB at the left, unity at the centre, +12 dB at the right |
+| `ON` | whether the pump runs at all |
+
+The duck is a kick-keyed sidechain shape, not a symmetrical wobble: just after the duck point the gain drops over a short attack
+(about 7.5 ms at 120 BPM), then releases across the rest of the beat back to unity by the next beat. At the launch positions
+(`INTENSITY` 65%, `OFFSET` 0, `MAKEUP` unity) that is the classic house and techno pump.
+
+Unlike the compressor's deliberate lack of a makeup knob, `PUMP` carries `MAKEUP` because its three knobs are the whole control:
+there is no `SC` key and no manual threshold. One beat is a quarter note at the rack's tempo; every pump instance on the console,
+track or rack, shares the same phase, and a transport start resets that phase to the downbeat so the duck lands on the beat rather
+than wherever the clock happened to be. `ON` off is a bypass, like every other kind.
+
 ## MIDI effects
 
 Three kinds in the same catalogue are **MIDI effects**: they rewrite the notes a track plays before its voices hear them,
@@ -307,9 +335,12 @@ set after the keys release and replaces it on the next new note; it clears on by
 
 ## `SEND` and `INSERT`
 
-A slot has a **routing** as well as a kind: where its sound goes. The picker's card answers it, with a key under the list of
-kinds that reads the mode the slot is in — plain **`SEND`**, lit **`INSERT`**. A click writes the other one and **leaves the card
-open**, because a routing is a mode rather than an answer: the row behind the card changes while you watch it.
+A slot has a **routing** as well as a kind: where its sound goes. On a track slot whose kind can be either, the routing is the
+**toggle directly under the `ON` key**: it reads **`SEND`** (the default, dark) or **`INSERT`** (lit), and a click flips it
+without opening the picker card. When that toggle is present the `ON` key moves up and is a little smaller to make room for it;
+global rows, MIDI kinds and `PUMP` have no toggle and keep the single centred `ON`. An inserted slot's name in the picker row
+prints **`(INS)`** after the effect name (`CHORUS (INS)`), and the band heading's second line prints **`ACID 1 (INSERT)`** under
+the track's effect name.
 
 | Routing | Where the slot sits | What its knob is |
 |---|---|---|
@@ -351,7 +382,7 @@ kinds are usually better **sent**: as a send their return is stereo, and the wid
 
 ### The rack's two slots only ever send
 
-A `GLOBAL` row's card has **no routing key**. The rack's two slots are fed by every strip's global send and sit at the master;
+A `GLOBAL` row has **no routing toggle**. The rack's two slots are fed by every strip's global send and sit at the master;
 there is no one channel for them to be inserted into. A file that says otherwise is repaired on load. `TRK1` and `TRK2` are the
 two that can insert, and their tips say so when their slot is.
 
@@ -481,7 +512,9 @@ say so.
 
 A **version-27** document is the first to carry MIDI effect kinds in track slots: a version-26 document opens with its
 existing audio kinds and indices 0..6 unchanged, and a hand-edited or saved MIDI kind on a `GLOBAL` slot or a `DRUMS` track
-slot is repaired to that slot's default audio kind. `SavedSlot` fields and order are unchanged.
+slot is repaired to that slot's default audio kind. A **version-38** document inserts `PUMP` at index 7 and moves the three MIDI
+kinds to 8..10; a version-37 document's saved MIDI kinds shift forward one on load, so its slots keep the effects they had.
+`SavedSlot` fields and order are unchanged.
 
 ## Learning a control
 

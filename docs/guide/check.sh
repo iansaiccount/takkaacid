@@ -159,14 +159,15 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             'SLOT 1' 'SLOT 2' 'TRACK EFFECT 1' 'The knobs stay where you are' 'A kind change cuts the tail' \
             'CHORUS' 'DRIVE' 'PHASER' 'CRUSH' 'TRK1' 'GLB1' 'TRK2' 'GLB2' 'BIAS' 'BITS' 'DEPTH' \
             'a hard-panned strip sits 6 dB lower there than it does in stereo' \
-            'SEND' 'INSERT' '(INSERT)' 'no routing key' 'folded to one channel' \
+            'SEND' 'INSERT' '(INSERT)' '(INS)' 'routing toggle' 'folded to one channel' \
             'after the strip'"'"'s `EQ` and before its `MUTE`' \
             'a fader at zero is **silence**' '`ON` off is a bypass, not silence' \
             'A routing change does not' 'two slots only ever send' \
             'the same knob is its **wet/dry mix**' 'its routing' \
             'COMPRESSOR' 'THRESH' 'RATIO' 'RELEASE' 'FAST' 'SLOW' 'SC' 'SIDECHAIN' 'SELF' \
             'no makeup knob' 'A key is a track, not a position' 'Keyed from ACID 2.' 'falls back to `SELF`' \
-            '`GLOBAL` slot can be keyed too' 'the ten kinds one by one' \
+            '`GLOBAL` slot can be keyed too' 'the eleven kinds one by one' \
+            'PUMP' 'INTENSITY' 'OFFSET' 'MAKEUP' 'a **channel effect**' \
             'Where the key is taken is yours to choose' 'before its fader' 'the pump stays with the source' \
             'A key is one audio buffer old' 'one switch drawn twice' 'leaves the card open' \
             'send shut, every pan centred and the master at unity' 'clip lamp' \

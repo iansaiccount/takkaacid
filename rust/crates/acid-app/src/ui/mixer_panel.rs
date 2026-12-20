@@ -158,14 +158,18 @@ impl Column {
     }
 }
 
-/// One column of the band, for one row: the heading that names it, the three knobs it draws, its `ON` key, and two spare keys
-/// — the delay's `FREE` and `PING`, which live under the heading so the three knobs keep their width.
+/// One column of the band, for one row: the heading that names it, the three knobs it draws, its `ON` key, the routing toggle
+/// beneath `ON` where a track effect can choose `SEND`/`INSERT`, and two spare keys — the delay's `FREE` and `PING`, which live
+/// under the heading so the three knobs keep their width.
 pub struct ColumnRects {
     /// The whole row of the column, for the line round it: a block is the column's width by its row's height.
     pub cell: Rect,
     pub heading: Rect,
     pub knobs: [Rect; 3],
     pub on: Rect,
+    /// The `SEND`/`INSERT` toggle under `ON` on a slot column's track row. The geometry reserves it on every track slot row so
+    /// `ON` can sit up and smaller there; only a kind that can choose both draws and hit-tests it.
+    pub routing: Option<Rect>,
     pub extras: [Rect; 2],
 }
 
@@ -193,7 +197,7 @@ pub fn band_rects(area: Rect) -> BandRects {
     let height = (area.height() - 2.0 * air - air) / 2.0;
     // The content stands this far inside a cell's line, so no caption and no key touches its own border.
     let pad = 3.0 * unit;
-    let row = |column: usize, top: f32| {
+    let row = |column: usize, top: f32, split: bool| {
         let left = area.left() + column as f32 * (width + theme::GAP);
         let right = left + width;
         let top = area.top() + top * unit;
@@ -203,7 +207,7 @@ pub fn band_rects(area: Rect) -> BandRects {
         let content_right = inner.right() - KEY_INSET * unit;
         // The heading names the column; the spare keys sit under its name, and the three knobs and `ON` share what is left.
         let heading_width = inner.width() * 0.30;
-        let key_width = 34.0 * unit;
+        let key_width = 38.0 * unit;
         let heading = Rect::from_min_max(
             inner.min,
             Pos2::new(inner.left() + heading_width, inner.bottom()),
@@ -223,13 +227,34 @@ pub fn band_rects(area: Rect) -> BandRects {
                 Pos2::new(x + spare_width, spare_top + spare_height),
             )
         };
-        let on = Rect::from_min_max(
-            Pos2::new(
-                content_right - key_width,
-                inner.top() + inner.height() * 0.25,
-            ),
-            Pos2::new(content_right, inner.top() + inner.height() * 0.75),
-        );
+        // A track slot row stacks the routing toggle under `ON`, so `ON` moves up and is a little shorter; every other row
+        // keeps the single centred `ON`.
+        let (on, routing) = if split {
+            let key_height = (inner.height() - 5.0 * unit) / 2.0;
+            let on_top = inner.top() + 2.0 * unit;
+            let routing_top = on_top + key_height + 2.0 * unit;
+            (
+                Rect::from_min_max(
+                    Pos2::new(content_right - key_width, on_top),
+                    Pos2::new(content_right, on_top + key_height),
+                ),
+                Some(Rect::from_min_max(
+                    Pos2::new(content_right - key_width, routing_top),
+                    Pos2::new(content_right, routing_top + key_height),
+                )),
+            )
+        } else {
+            (
+                Rect::from_min_max(
+                    Pos2::new(
+                        content_right - key_width,
+                        inner.top() + inner.height() * 0.25,
+                    ),
+                    Pos2::new(content_right, inner.top() + inner.height() * 0.75),
+                ),
+                None,
+            )
+        };
         // Three cells with **two** gaps between them, then one gap to the key. The old arithmetic took a third gap out of the knobs'
         // width as well, which left 18 px of dead space before the `ON` — that is the room the knobs use now.
         let knobs_left = inner.left() + heading_width + theme::GAP;
@@ -247,15 +272,17 @@ pub fn band_rects(area: Rect) -> BandRects {
             heading,
             knobs: [knob(0), knob(1), knob(2)],
             on,
+            routing,
             extras: [spare(0), spare(1)],
         }
     };
     BandRects {
         columns: std::array::from_fn(|index| {
+            let split = Column::ALL[index].slot().is_some();
             // `row`'s `top` is a design offset into the band: 8, then 8 + the row's height + the air between them.
             [
-                row(index, air / unit),
-                row(index, air / unit + height / unit + air / unit),
+                row(index, air / unit, split),
+                row(index, air / unit + height / unit + air / unit, false),
             ]
         }),
     }
@@ -355,7 +382,7 @@ fn draw_band(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, scale: f32, 
                 let track_named = if track_kind.is_midi() {
                     name.clone()
                 } else {
-                    headed_name(&name, track_slot.routing())
+                    headed_name(&name, track_slot.play_routing())
                 };
                 draw_row_heading(
                     ui,
@@ -587,12 +614,13 @@ fn draw_slot_row(
                 ui, state, rects, &params, control, slot, row, scope, scale, palette,
             );
         }
-        // The four characters that are three knobs and an `ON` — no mode, no routing key — share one painter: the catalogue
-        // gives their words, and there is nothing else about them a row needs to know.
+        // Every kind that is three knobs and an `ON` — no mode, no routing key — shares one painter: the catalogue gives
+        // their words, and there is nothing else about them a row needs to know.
         crate::effects::EffectKind::Chorus
         | crate::effects::EffectKind::Drive
         | crate::effects::EffectKind::Phaser
-        | crate::effects::EffectKind::Crush => {
+        | crate::effects::EffectKind::Crush
+        | crate::effects::EffectKind::Pump => {
             draw_plain_row(
                 ui,
                 state,
@@ -626,6 +654,42 @@ fn draw_slot_row(
                 scale,
                 palette,
             );
+        }
+    }
+    // The routing toggle lives under `ON` on a track slot that can choose both. `PUMP` is always inserted and a MIDI kind
+    // has no audio path, so neither gets one; the global row is always a send.
+    if row == Row::Track
+        && effect.kind().routable()
+        && let Some(rect) = rects.routing
+    {
+        let routing = effect.routing();
+        let (caption, lit, next) = match routing {
+            Routing::Send => (Routing::Send.label(), false, Routing::Insert),
+            Routing::Insert => (Routing::Insert.label(), true, Routing::Send),
+        };
+        let response = ui.interact(
+            rect,
+            egui::Id::unique(("mix-routing", slot)),
+            Sense::click(),
+        );
+        paint_key(ui.painter(), rect, caption, lit, scale, palette);
+        let detail = match next {
+            Routing::Send => {
+                "Click: back beside the channel, where the strip's dry is its own. The send knob becomes this slot's level again."
+            }
+            Routing::Insert => {
+                "Click: into the channel, after the EQ and before the mute. The send knob becomes this slot's wet/dry mix and the fader rides it."
+            }
+        };
+        tips::hover_with(
+            &response,
+            state.help(),
+            tips::Control::Routing,
+            Some(detail),
+        );
+        if response.clicked() && !learn::active(state.learn) {
+            effect.set_routing(next);
+            state.dirty = true;
         }
     }
 }
@@ -1053,11 +1117,11 @@ fn bool_key(
     response.clicked() && !learn::active(state.learn)
 }
 
-/// One row of a slot whose kind is three knobs and an `ON` — `CHORUS`, and the three characters after it.
+/// One row of a slot whose kind is three knobs and an `ON` — `CHORUS`, the three characters after it and `PUMP`.
 ///
 /// No spare keys, so the two rects under the heading stay unpainted and unhit-tested: a click there lands on the heading's own
-/// door, which is where a player would expect it. The captions come from the catalogue, so one painter draws all four kinds and a
-/// fifth switchless kind is a variant and a `match` arm rather than a copy of this function.
+/// door, which is where a player would expect it. The captions come from the catalogue, so one painter draws every switchless
+/// kind and a new one is a variant and a `match` arm rather than a copy of this function.
 #[allow(clippy::too_many_arguments)]
 fn draw_plain_row(
     ui: &mut egui::Ui,
@@ -1663,7 +1727,7 @@ fn draw_strip(
         &shared.sends[0],
         tips::Control::MixVerbSend,
         crate::midi::performance::PerformanceTarget::Send { device, slot: 0 },
-        track_send_line(0, shared.slots[0].routing(), "first").as_deref(),
+        track_send_line(0, shared.slots[0].play_routing(), "first").as_deref(),
         rects.verb,
     );
     send_knob(
@@ -1681,7 +1745,7 @@ fn draw_strip(
         &shared.sends[1],
         tips::Control::MixSendDelay,
         crate::midi::performance::PerformanceTarget::Send { device, slot: 1 },
-        track_send_line(1, shared.slots[1].routing(), "second").as_deref(),
+        track_send_line(1, shared.slots[1].play_routing(), "second").as_deref(),
         rects.delay,
     );
     send_knob(

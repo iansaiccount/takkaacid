@@ -178,8 +178,8 @@ fader, `PAN`, a meter, `SOLO` and `MUTE`, track and global sends into effect slo
 and master EQ. A console at defaults sounds exactly like the instrument did without it
 ([the mixer](docs/guide/src/24-the-mixer.md)).
 
-**The effects.** Two effect slots per track and two shared slots for the rack, each holding one of ten kinds — reverb,
-tempo-synced delay, chorus, drive, phaser, crush and a sidechainable compressor, plus three MIDI effects for pitched tracks (MIDI delay, chord generator and arpeggiator) — with `SEND` or `INSERT` routing and an EQ
+**The effects.** Two effect slots per track and two shared slots for the rack, each holding one of eleven kinds — reverb,
+tempo-synced delay, chorus, drive, phaser, crush, a sidechainable compressor and the beat-synced pump, plus three MIDI effects for pitched tracks (MIDI delay, chord generator and arpeggiator) — with `SEND` or `INSERT` routing and an EQ
 per strip and on the master ([the effects](docs/guide/src/25-the-effects.md)).
 
 **The performance row.** Transpose an octave either way, shuffle the clock, or roll a randomised acid line from a density

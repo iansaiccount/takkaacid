@@ -17,6 +17,7 @@ use acid_core::eq::Eq;
 use acid_core::limiter::Limiter;
 use acid_core::param::{Smooth, master_volume};
 use acid_core::phaser::Phaser;
+use acid_core::pump::{Beat, Pump};
 use acid_core::reverb::{Reverb, SILENCE};
 use acid_core::shaper::Shaper;
 use arc_swap::ArcSwap;
@@ -78,6 +79,7 @@ enum Engine {
     Phaser(Phaser),
     Crush(Crush),
     Compressor(Compressor),
+    Pump(Pump),
 }
 
 impl Engine {
@@ -91,6 +93,7 @@ impl Engine {
             Engine::Phaser(_) => EffectKind::Phaser,
             Engine::Crush(_) => EffectKind::Crush,
             Engine::Compressor(_) => EffectKind::Compressor,
+            Engine::Pump(_) => EffectKind::Pump,
         }
     }
 
@@ -105,6 +108,7 @@ impl Engine {
             Engine::Phaser(_) => false,
             Engine::Crush(_) => false,
             Engine::Compressor(_) => false,
+            Engine::Pump(_) => false,
         }
     }
 
@@ -154,12 +158,23 @@ impl Engine {
                     slot.switch(0),
                 );
             }
+            Engine::Pump(pump) => {
+                // `INTENSITY`, `OFFSET`, `MAKEUP` in the column's order; the beat arrives with `process`.
+                pump.set(slot.is_on(), slot.knob(0), slot.knob(1), slot.knob(2));
+            }
         }
     }
 
     /// Feed one block. `key` is the sidechain's signal — empty for every kind but a compressor, and for a compressor that is not keyed;
-    /// a compressor measures it instead of the input when it is there.
-    fn process(&mut self, input: &[f32], key: &[f32], out_l: &mut [f32], out_r: &mut [f32]) {
+    /// a compressor measures it instead of the input when it is there. `beat` is the rack's shared beat clock, read only by a pump.
+    fn process(
+        &mut self,
+        input: &[f32],
+        key: &[f32],
+        out_l: &mut [f32],
+        out_r: &mut [f32],
+        beat: Beat,
+    ) {
         match self {
             Engine::Reverb(reverb) => reverb.process(input, out_l, out_r),
             Engine::Delay(delay) => delay.process(input, out_l, out_r),
@@ -169,6 +184,7 @@ impl Engine {
             Engine::Crush(crush) => crush.process(input, out_l, out_r),
             // The one kind with a second input: `key` is the source's tap, or empty for `SELF` — which is the compressor's own.
             Engine::Compressor(compressor) => compressor.process(input, key, out_l, out_r),
+            Engine::Pump(pump) => pump.process(input, out_l, out_r, beat),
         }
     }
 
@@ -181,6 +197,7 @@ impl Engine {
             Engine::Phaser(phaser) => phaser.is_silent(),
             Engine::Crush(crush) => crush.is_silent(),
             Engine::Compressor(compressor) => compressor.is_silent(),
+            Engine::Pump(pump) => pump.is_silent(),
         }
     }
 
@@ -195,6 +212,7 @@ impl Engine {
             Engine::Phaser(phaser) => phaser.clear(),
             Engine::Crush(crush) => crush.clear(),
             Engine::Compressor(compressor) => compressor.clear(),
+            Engine::Pump(pump) => pump.clear(),
         }
     }
 
@@ -210,6 +228,7 @@ impl Engine {
             Engine::Phaser(_) => None,
             Engine::Crush(_) => None,
             Engine::Compressor(_) => None,
+            Engine::Pump(_) => None,
             Engine::Delay(delay) => Some(delay),
         }
     }
@@ -235,6 +254,8 @@ fn build_engine(
         EffectKind::Crush => Some(Engine::Crush(Crush::new(sample_rate))),
         // A compressor holds no buffers at all: a detector's level and a gain, so building one is a few dozen bytes.
         EffectKind::Compressor => Some(Engine::Compressor(Compressor::new(sample_rate))),
+        // A pump holds a handful of controls and a quiet counter; its curve is arithmetic on the beat clock.
+        EffectKind::Pump => Some(Engine::Pump(Pump::new())),
         // A MIDI effect lives in the note path, not in an audio engine: the mixer builds nothing for it.
         EffectKind::MidiDelay | EffectKind::Chord | EffectKind::Arpeggiator => None,
     }
@@ -568,6 +589,7 @@ fn render_slot(
     right: &mut [f32],
     rack_sends: [&mut [f32]; 2],
     taps: &Taps,
+    beat: Beat,
     // This strip's position in the rack, so a slot keyed to its own device resolves to `SELF`.
     position: usize,
     // Where this strip's two taps are written: its dry sound and the same sound before its fader, each for another slot to key on.
@@ -620,7 +642,7 @@ fn render_slot(
         .zip(slot.state.slots.iter())
         .enumerate()
     {
-        let (inserted, target) = routing_path(slot_state.routing());
+        let (inserted, target) = routing_path(slot_state.play_routing());
         // The key this slot listens to — `&[]` for `SELF`, for a source the rack has lost, and for the strip's own device.
         let key = taps.key_for(slot_state, Some(position));
         // The engine is fed the channel while the sound is still in it: a slot walking *out* of `INSERT` keeps its input here
@@ -652,6 +674,7 @@ fn render_slot(
                 &[],
                 &mut effect.wet_l[..n],
                 &mut effect.wet_r[..n],
+                beat,
             );
             continue;
         }
@@ -682,6 +705,7 @@ fn render_slot(
             key,
             &mut effect.wet_l[..n],
             &mut effect.wet_r[..n],
+            beat,
         );
         let wet_l = &effect.wet_l[..n];
         let wet_r = &effect.wet_r[..n];
@@ -776,6 +800,7 @@ fn render_slot(
             key,
             &mut effect.wet_l[..n],
             &mut effect.wet_r[..n],
+            beat,
         );
         for i in 0..n {
             left[i] += effect.wet_l[i];
@@ -854,6 +879,11 @@ pub struct Mixer {
     eq_r: Eq,
     /// The master fader's smoother: one gain over both channels, after every return.
     master_fader: Smooth,
+    /// The pump clock: one beat per quarter note, shared by every pump instance, with phase in `0..1` where `0` is the
+    /// downbeat. A stopped→playing edge resets it to the downbeat; while stopped the step is zero and the phase holds.
+    pump_phase: f64,
+    /// Whether the first slot was playing last block, so the start edge can be told from a continuing run.
+    transport_was_playing: bool,
     /// The panic generation last applied; a new one cuts every slot and effect before the block renders.
     panic_seen: u64,
     /// The orphan pass's two returns: the reverb's and the delay's, each a stereo pair laid out once at open.
@@ -930,6 +960,8 @@ impl Mixer {
             // Seeded where the bus's master fader is, like the strip faders: a mixer built for a session already at half master
             // must open at half, not ramp down to it over ten milliseconds.
             master_fader: Smooth::new(master_now, MUTE_MS, sample_rate),
+            pump_phase: 0.0,
+            transport_was_playing: false,
             panic_seen,
             orphan_l: vec![0.0; max_block],
             orphan_r: vec![0.0; max_block],
@@ -1024,6 +1056,7 @@ impl Mixer {
         left: &mut [f32],
         right: &mut [f32],
         taps: &Taps,
+        beat: Beat,
     ) {
         for (index, (effect, (slot, rslot))) in self
             .rack
@@ -1055,6 +1088,7 @@ impl Mixer {
                 key,
                 &mut effect.wet_l[..n],
                 &mut effect.wet_r[..n],
+                beat,
             );
             for i in 0..n {
                 left[i] += effect.wet_l[i];
@@ -1107,6 +1141,25 @@ impl Mixer {
             published.song.publish_playhead(tick);
         }
 
+        // The pump clock: one beat per quarter note, read once a block and shared by every pump instance. A stopped→playing
+        // edge starts on the downbeat; while not playing the step is zero, so the phase holds until the next start.
+        let playing = published
+            .slots
+            .first()
+            .is_some_and(|state| state.is_playing());
+        if playing && !self.transport_was_playing {
+            self.pump_phase = 0.0;
+        }
+        self.transport_was_playing = playing;
+        let rack_bpm = published
+            .slots
+            .first()
+            .map_or(crate::state::DEFAULT_BPM, |state| state.tempo_bpm.get());
+        let pump_step = if playing {
+            f64::from(rack_bpm) / 60.0 / f64::from(self.sample_rate)
+        } else {
+            0.0
+        };
         // The meters are the block's peak, not its last chunk's, so they are accumulated here and published once at the end.
         self.peaks.fill(0.0);
         let mut master_peak = 0.0f32;
@@ -1134,6 +1187,10 @@ impl Mixer {
             rchunk.fill(0.0);
             let n = lchunk.len();
             let frame = &mut scratch[..n];
+            let beat = Beat {
+                phase: self.pump_phase,
+                step: pump_step,
+            };
             let taps = Taps {
                 prev_post: &keys,
                 prev_pre: &keys_pre,
@@ -1165,6 +1222,7 @@ impl Mixer {
                     rchunk,
                     [&mut send0[..n], &mut send1[..n]],
                     &taps,
+                    beat,
                     0,
                     (&mut next_keys[0], &mut next_keys_pre[0]),
                 );
@@ -1204,6 +1262,7 @@ impl Mixer {
                         rchunk,
                         [&mut send0[..n], &mut send1[..n]],
                         &taps,
+                        beat,
                         index + 1,
                         (&mut next_keys[index + 1], &mut next_keys_pre[index + 1]),
                     );
@@ -1223,20 +1282,18 @@ impl Mixer {
             // The rack's two effects, fed by every strip's send for that slot at the strip's own tap, summed. Each return is
             // wide, so it is added to both sides. Every engine follows the rack's own tempo cell, so the first device's is the
             // rack's; a rack cannot be emptied, so `DEFAULT_BPM` is only the mixer-rendering-nothing fallback.
-            let bpm = published
-                .slots
-                .first()
-                .map_or(crate::state::DEFAULT_BPM, |state| state.tempo_bpm.get());
             self.render_rack(
                 &published.global,
                 &rack_resolved,
-                bpm,
+                rack_bpm,
                 [&mut send0[..n], &mut send1[..n]],
                 lchunk,
                 rchunk,
                 &taps,
+                beat,
             );
             self.rack_sends = rack_sends;
+            self.pump_phase = (self.pump_phase + pump_step * n as f64) % 1.0;
             // The tails of reverbs whose devices have gone: they keep decaying, and their return fades to zero over 50 ms.
             // Added before the ceiling, like every other sound on this bus.
             let mut wet_l = std::mem::take(&mut self.orphan_l);
@@ -1251,7 +1308,13 @@ impl Mixer {
                     // already ringing are part of what the device left behind, so they die together.
                     let [first, second] = &mut orphan.engines;
                     if let Some(engine) = first.as_mut() {
-                        engine.process(frame, &[], &mut wet_l[..n], &mut wet_r[..n]);
+                        engine.process(
+                            frame,
+                            &[],
+                            &mut wet_l[..n],
+                            &mut wet_r[..n],
+                            Beat::default(),
+                        );
                     } else if second.is_some() {
                         // Nothing in the first slot: the second's return is the whole of it, so start from silence rather
                         // than from the last orphan's tail.
@@ -1259,7 +1322,13 @@ impl Mixer {
                         wet_r[..n].fill(0.0);
                     }
                     if let Some(engine) = second.as_mut() {
-                        engine.process(frame, &[], &mut delay_l[..n], &mut delay_r[..n]);
+                        engine.process(
+                            frame,
+                            &[],
+                            &mut delay_l[..n],
+                            &mut delay_r[..n],
+                            Beat::default(),
+                        );
                         for i in 0..n {
                             wet_l[i] += delay_l[i];
                             wet_r[i] += delay_r[i];
@@ -1484,7 +1553,7 @@ impl Mixer {
         let block = self.max_block;
         // A slot that is already inserted starts there rather than ramping in from `SEND`: the device is joining with a routing the
         // file gave it, and there is no earlier block to blend from.
-        let (inserting, gain) = routing_path(state.slots[which].routing());
+        let (inserting, gain) = routing_path(state.slots[which].play_routing());
         StripEffect {
             engine: build_engine(state.slots[which].kind(), rate, &mut self.spares),
             send: Smooth::new(state.sends[which].get(), MUTE_MS, rate),

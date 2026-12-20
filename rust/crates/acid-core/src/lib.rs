@@ -21,6 +21,7 @@ pub mod param;
 pub mod pattern;
 pub mod phaser;
 pub mod pitch;
+pub mod pump;
 pub mod reverb;
 pub mod sampler;
 pub mod sequencer;
