@@ -78,8 +78,8 @@ Add one with the strip's `+` → `SAMPLER`. The whole of it is
   held recording gets a sustain loop; `SAVE` writes the patch folder (document plus WAVs).
 - **The dials and amp envelope.** The 303's six tone knobs — `TUNING`, `CUT OFF`, `RESONANCE`, `ENV MOD`, `DECAY`, `ACCENT` — shape the
   recording, and the seventh is `ZONE`, which picks a fallback zone for a key outside the patch's map. The amp-envelope box
-  beneath them (`ATTACK`, `DECAY`, `SUSTAIN`, `RELEASE`) sits on the left inside an effect-style `ADSR` box, shapes every note's level and is saved with the device.
-- **Two LFOs.** Effect-style `LFO1` and `LFO2` boxes on the left of the upper row, each with its title inside the box, its shape and destination keys stacked at the right, and `SHAPE` (`SINE`, `TRI`, `SQR`, `SAW`), `DEST`, `RATE`, `DEPTH` and `RETRIG`; the patch select sits at the far right. Destinations include
+  beneath them (`ATTACK`, `DECAY`, `SUSTAIN`, `RELEASE`) sits first in one row of three effect-style boxes under the tone dials (`ADSR`, `LFO1`, `LFO2`), shapes every note's level and is saved with the device.
+- **Two LFOs.** Effect-style `LFO1` and `LFO2` boxes beside `ADSR` in that row, each with its title inside the box, its shape and destination keys stacked at the right, and `SHAPE` (`SINE`, `TRI`, `SQR`, `SAW`), `DEST`, `RATE`, `DEPTH` and `RETRIG`; the patch select sits in the open middle of the shared performance row. Destinations include
   `PITCH`, `CUTOFF`, `AMP`, `PAN`, `RESO`, `ENV MOD`, `DECAY`, plus LFO 1's `LFO 2` rate route; `RETRIG` restarts the phase
   every 1–64 clock steps or stays `OFF` to run free.
 - **The pattern and keys.** The sampler plays the same `Pattern` and `1/16`, `1/32` and `1/8T` grids as the acid; drag a lit

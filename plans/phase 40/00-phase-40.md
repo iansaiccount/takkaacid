@@ -15,5 +15,8 @@ tone row. The acid and drum faces stay untouched.
 - [`04-effect-boxes.md`](04-effect-boxes.md) — **the effect-box restyle.** LFO1/LFO2/ADSR become effect-sized boxes
   drawn through one shared `ui/boxed.rs` with the mixer; LFO shape/destination keys stack at the right and ADSR's
   `RELEASE` takes the right-hand column.
+- [`05-one-effect-row.md`](05-one-effect-row.md) — **one row of three.** `ADSR`, `LFO1` and `LFO2` fill one full-width
+  three-box row under the tone dials (`ADSR` first); the patch select moves to the open middle of the shared performance
+  row.
 
-**State:** 01 in flight; 02, 03 and 04 implemented and awaiting player review before screenshots.
+**State:** 01 in flight; 02–05 implemented and awaiting player review before screenshots.

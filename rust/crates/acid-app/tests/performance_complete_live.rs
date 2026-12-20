@@ -143,7 +143,7 @@ fn sampler_face_highlights_and_learns_dials_zone_and_lfo_controls() {
 
     // A learned LFO control drives only its field.
     let lfo_rate =
-        sampler_panel::lfo_cell(l.perform_top, 0, acid_app::lfo_control::LfoControl::Rate);
+        sampler_panel::lfo_cell(l.knobs.area, 0, acid_app::lfo_control::LfoControl::Rate);
     click_in(
         &ctx,
         design_screen(),
@@ -229,9 +229,9 @@ fn fm_face_learns_algo_and_lfo_shape_and_dest() {
     );
 
     let shape_cell =
-        sampler_panel::lfo_cell(l.perform_top, 1, acid_app::lfo_control::LfoControl::Shape);
+        sampler_panel::lfo_cell(l.knobs.area, 1, acid_app::lfo_control::LfoControl::Shape);
     let dest_cell =
-        sampler_panel::lfo_cell(l.perform_top, 0, acid_app::lfo_control::LfoControl::Dest);
+        sampler_panel::lfo_cell(l.knobs.area, 0, acid_app::lfo_control::LfoControl::Dest);
     click_in(
         &ctx,
         design_screen(),

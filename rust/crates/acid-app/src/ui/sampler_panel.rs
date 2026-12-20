@@ -7,10 +7,11 @@
 //! dials' storage: they are `crate::knobs::Knob`'s six, because the sampler's tone is the 303's tone. Naming them again in a
 //! `SamplerKnob` enum would be the renaming second list `AGENTS.md`'s sixth rule forbids.
 //!
-//! **The heading lives in the LFO row's first cell.** The knob band has exactly seven cells and the sampler exactly seven knobs
-//! (six dials and `ZONE`), the top band is the instrument's (volume, wordmark, the session, the deck), and the step and switch
-//! bands are the pattern's. So the row of controls becomes eleven cells — the heading, then five per LFO — which moves nothing that
-//! already exists and reads the way the drum face's key row does.
+//! **The ADSR/LFO boxes share the row beneath the tone row, and the patch heading sits in the shared performance row.**
+//! The knob band has seven tone cells (six dials and `ZONE`) above three full-width effect boxes — `ADSR`, `LFO1`,
+//! `LFO2` — like the three columns of the mixer's effects band. The patch select has no room in that full-width row,
+//! so it takes the open middle of the shared performance row, between the left and right clusters; the shared controls
+//! themselves stay in the same place on every face.
 
 use eframe::egui::{Rect, Ui};
 
@@ -35,14 +36,14 @@ pub const ZONE_SELECTOR_ID: &str = "sampler-zone";
 // re-exported here for the callers and tests that name it through the face.
 pub use crate::lfo_control::LfoControl;
 
-/// The patch heading's cell at the far right of the LFO row.
-pub fn heading_cell(area: Rect) -> Rect {
-    layout::lfo_row(area).heading
+/// The patch heading's cell in the open middle of the shared performance row.
+pub fn heading_cell(perform_area: Rect) -> Rect {
+    layout::patch_cell(perform_area)
 }
 
-/// The cell of one control of one LFO, derived from the shared layout and the catalogue.
-pub fn lfo_cell(area: Rect, lfo: usize, which: LfoControl) -> Rect {
-    layout::lfo_row(area).cells[lfo * LfoControl::ALL.len() + which.index()]
+/// The cell of one control of one LFO, derived from the knob band that holds the ADSR/LFO box row and the catalogue.
+pub fn lfo_cell(knobs_area: Rect, lfo: usize, which: LfoControl) -> Rect {
+    layout::knob_rows(knobs_area).lfo[lfo].cells[which.index()]
 }
 
 /// One of the edit card's four draggable handles.
@@ -643,7 +644,7 @@ pub fn tone_cells(l: &layout::PanelLayout) -> Vec<Rect> {
     layout::knob_rows(l.knobs.area).tone.cells
 }
 
-/// The amp-envelope row's four cells on a split face.
+/// The `ADSR` box's four cells in the row beneath the tone row.
 pub fn env_cells(l: &layout::PanelLayout) -> Vec<Rect> {
     layout::knob_rows(l.knobs.area).env.cells
 }
@@ -796,9 +797,9 @@ pub(super) fn draw(
     draw_zone(state, shared, ui, l, s, p);
     row_env::draw(state, shared, ui, l, s, p, "sampler-amp-knob");
 
-    // The LFO groups sit on the left of the band's top row, with the patch heading at the far right; the shared
-    // performance row is the band's bottom row.
-    let area = l.perform_top;
+    // The ADSR/LFO boxes share the row under the tone dials; the patch heading sits in the open middle of the shared
+    // performance row, between its left and right clusters.
+    let area = l.perform.area;
     let heading = heading_cell(area);
     draw_heading(state, shared, ui, heading, s, p);
     row_lfo::draw(state, shared, ui, l, s, p, "sampler-lfo");

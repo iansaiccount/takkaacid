@@ -18,7 +18,8 @@ use crate::state::SharedState;
 
 use super::{PanelState, boxed, layout, learn, panel, theme};
 
-/// Draw both LFO boxes into `l.perform_top`, each with its outline, title, dials and stacked keys.
+/// Draw both LFO boxes in the row beneath the tone dials, each with its outline, title, dials and stacked keys.
+/// They share that row with `ADSR` (the row's first box).
 pub(super) fn draw(
     state: &mut PanelState,
     shared: &SharedState,
@@ -28,20 +29,20 @@ pub(super) fn draw(
     p: &theme::Palette,
     id_prefix: &'static str,
 ) {
-    let row = layout::lfo_row(l.perform_top);
+    let rows = layout::knob_rows(l.knobs.area);
     let performance = Arc::clone(&state.performance);
     let device = state.face_device();
     let learning = learn::active(state.learn);
 
     for lfo in 0..LFOS {
-        let section = row.sections[lfo];
+        let section = rows.lfo[lfo].area;
         let box_rects = boxed::rects(section);
         let title = format!("LFO{}", lfo + 1);
         boxed::outline(ui.painter(), section, s, p);
         boxed::heading(ui.painter(), box_rects.heading, &title, "", s, p);
         let setting = shared.lfo(lfo);
         for which in LfoControl::ALL {
-            let cell = row.cells[lfo * LfoControl::ALL.len() + which.index()];
+            let cell = rows.lfo[lfo].cells[which.index()];
             // The discriminant is the stable id suffix: a visual reorder must not rename the control's egui id.
             let id = format!("{id_prefix}-{lfo}-{}", which as usize);
             let target = crate::midi::performance::PerformanceTarget::Lfo {

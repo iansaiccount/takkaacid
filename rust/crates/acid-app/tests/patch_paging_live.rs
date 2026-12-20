@@ -40,7 +40,7 @@ fn fm_card_pages_through_every_takka_voice_and_back() {
     let (mut panel, shared) = showing(DeviceKind::Fm);
     let ctx = Context::default();
     run_on(&ctx, &mut panel, &shared, vec![]);
-    let band = layout(screen()).perform_top;
+    let band = layout(screen()).perform.area;
     click(&ctx, &mut panel, &shared, heading_cell(band).center());
     assert!(panel.fm_card);
 

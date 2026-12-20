@@ -9,8 +9,9 @@ exception and has no performance row at all: it has no pattern of pitches to tra
 own row above the grid. A sampler and a PolySampler have the whole row, and it is in the row's own place on the panel, at
 the row's own place on the panel — so `OCT -`, `CLEAR`, `SHUFFLE` and the rest are where your hand left them whichever
 machine you are looking at, with `SHUFFLE` in the left cluster and `RANDOM`, density and scale at the right
-([`26-the-sampler`](26-the-sampler.md), [`27-the-poly-sampler`](27-the-poly-sampler.md)). A 303's row sits under the empty
-half of the band it shares with a sampler's LFO row.
+([`26-the-sampler`](26-the-sampler.md), [`27-the-poly-sampler`](27-the-poly-sampler.md)). Every face leaves the upper row
+above it empty; the sampler and FM machine put their `ADSR`, `LFO1` and `LFO2` boxes in the row beneath their tone dials,
+and the sampler's patch select sits in the open middle of the shared row.
 ## `OCT -` and `OCT +`
 
 Transpose the whole pattern an octave down or up. This is not a temporary shift: the notes themselves are rewritten, so

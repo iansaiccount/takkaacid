@@ -174,6 +174,7 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             'SAMPLER' 'SAMPLER INIT' 'ZONE' 'RATE' 'DEPTH' 'the destination key' 'the shape key' \
             'amp envelope' 'amp-envelope' 'ATTACK' 'SUSTAIN' 'RELEASE' 'ADSR' 'LFO1' 'LFO2' '44 px' 'holds the held DX7 source' \
             'effect-style' 'the same size as one effects row' 'stacked at the right end' 'in the right-hand column' \
+            '`ADSR` first, then `LFO1` and `LFO2`' 'one full-width row' 'open middle of the shared performance row' \
             'AMP ATTACK' 'AMP DECAY' 'AMP SUSTAIN' 'AMP RELEASE' \
             'shipped templates do not map' 'the VCA is bypassed' \
             'neutral' 'VCA' 'the amp row' 'the amp-envelope row' \
@@ -262,6 +263,15 @@ gone 'group with a legend' "the guide puts a legend on the top border again"
 gone 'dials match the 42 px amp-envelope dials' "the guide describes the old 42 px LFO dials"
 gone 'Every rectangular key on the face' "the guide says every key on the face is 44 px"
 gone 'outside the LFO groups' "the guide leaves the patch select outside the old LFO groups"
+gone 'boxes on the left and its patch select at the far right' "the guide puts the LFOs back in the upper row"
+gone 'sampler fills that upper row' "the guide puts the LFO boxes back in the performance band's upper row"
+gone 'far right of the row, outside the LFO boxes' "the guide puts the patch select back at the right of the LFO row"
+gone 'far right of that row' "the guide puts the patch select back at the right of the box row"
+gone 'at the far right of the LFO row' "the guide puts the FM patch select back at the right of the LFO row"
+gone 'first cell of the LFO row' "the guide puts the FM patch select in a removed LFO cell"
+gone 'the LFO row above' "the guide puts the LFOs back above the performance row"
+gone 'both LFO rows' "the guide calls the LFO boxes rows again"
+gone 'the amp-envelope row beneath it' "the guide puts ADSR back in a row of its own"
 gone 'bordered `AUTO`' "the guide restores the AUTO group"
 gone '`AUTO` box' "the guide restores the AUTO group"
 gone '`AUTO` group' "the guide restores the AUTO group"

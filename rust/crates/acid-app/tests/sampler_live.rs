@@ -81,7 +81,7 @@ fn the_lfo_row_writes_shape_and_destination() {
     let (mut panel, shared) = a_sampler();
     let ctx = Context::default();
     run(&ctx, &mut panel, &shared);
-    let band = layout(screen()).perform_top;
+    let band = layout(screen()).knobs.area;
     let dest = sampler_panel::lfo_cell(band, 0, LfoControl::Dest);
     let shape = sampler_panel::lfo_cell(band, 1, LfoControl::Shape);
 
@@ -118,7 +118,7 @@ fn the_lfo_row_writes_shape_and_destination() {
 
 #[test]
 fn the_lfo_row_runs_three_dials_then_stacks_shape_above_dest() {
-    let band = layout(screen()).perform_top;
+    let band = layout(screen()).knobs.area;
     for lfo in 0..acid_core::sampler::LFOS {
         let rect = |which| sampler_panel::lfo_cell(band, lfo, which);
         let rate = rect(LfoControl::Rate);
@@ -162,7 +162,7 @@ fn the_lfo_row_writes_retrigger_detent_and_off() {
     assert_eq!(LfoControl::Retrig.label(), "RETRIG");
     assert_eq!(LfoControl::Retrig.tip().tip().title, "RETRIG");
 
-    let band = layout(screen()).perform_top;
+    let band = layout(screen()).knobs.area;
     let retrig0 = sampler_panel::lfo_cell(band, 0, LfoControl::Retrig);
     let retrig1 = sampler_panel::lfo_cell(band, 1, LfoControl::Retrig);
     assert_eq!(shared.lfo(0).retrigger, 0);
@@ -248,7 +248,7 @@ fn hiding_the_lfo_row_spends_an_ongoing_retrigger_drag() {
     let ctx = Context::default();
     run(&ctx, &mut panel, &shared);
     let retrig0 =
-        sampler_panel::lfo_cell(layout(screen()).perform_top, 0, LfoControl::Retrig).center();
+        sampler_panel::lfo_cell(layout(screen()).knobs.area, 0, LfoControl::Retrig).center();
     run_on(
         &ctx,
         &mut panel,
@@ -282,7 +282,7 @@ fn double_click_centres_the_retrigger_dial() {
     let ctx = Context::default();
     run(&ctx, &mut panel, &shared);
     let retrig0 =
-        sampler_panel::lfo_cell(layout(screen()).perform_top, 0, LfoControl::Retrig).center();
+        sampler_panel::lfo_cell(layout(screen()).knobs.area, 0, LfoControl::Retrig).center();
     run_on(
         &ctx,
         &mut panel,
@@ -308,7 +308,7 @@ fn the_retrigger_caption_fits_its_cell_at_the_smallest_window() {
     let window =
         eframe::egui::Rect::from_min_size(Pos2::ZERO, acid_app::ui::theme::DESIGN_SIZE * 0.65);
     let l = layout(window);
-    let retrig = sampler_panel::lfo_cell(l.perform_top, 0, LfoControl::Retrig);
+    let retrig = sampler_panel::lfo_cell(l.knobs.area, 0, LfoControl::Retrig);
     let (mut panel, shared) = a_sampler();
     let ctx = Context::default();
     let frame = run_frame(&ctx, window, &mut panel, &shared, vec![]);
@@ -327,7 +327,7 @@ fn the_dest_key_walks_eight_on_lfo_one_and_seven_on_lfo_two() {
     let (mut panel, shared) = a_sampler();
     let ctx = Context::default();
     run(&ctx, &mut panel, &shared);
-    let band = layout(screen()).perform_top;
+    let band = layout(screen()).knobs.area;
     for (lfo, expected) in [(0usize, 8usize), (1usize, 7usize)] {
         let cell = sampler_panel::lfo_cell(band, lfo, LfoControl::Dest);
         let before = shared.lfo(lfo).dest;
@@ -381,7 +381,8 @@ fn every_destination_caption_fits_its_cell_at_the_smallest_window() {
     let window =
         eframe::egui::Rect::from_min_size(Pos2::ZERO, acid_app::ui::theme::DESIGN_SIZE * 0.65);
     let l = layout(window);
-    let cell = sampler_panel::lfo_cell(l.perform_top, 0, LfoControl::Dest);
+    let lfo_box = acid_app::ui::layout::knob_rows(l.knobs.area).lfo[0].area;
+    let cell = sampler_panel::lfo_cell(l.knobs.area, 0, LfoControl::Dest);
     for dest in Dest::ALL {
         let (mut panel, shared) = a_sampler();
         shared.set_lfo(
@@ -408,10 +409,7 @@ fn every_destination_caption_fits_its_cell_at_the_smallest_window() {
         let frame = run_frame(&ctx, window, &mut panel, &shared, vec![]);
         let mut found = false;
         for (rect, text) in painted_text_rects(&frame) {
-            if text == dest.name()
-                && rect.center().y >= l.perform_top.top()
-                && rect.center().y <= l.perform_top.bottom()
-            {
+            if text == dest.name() && lfo_box.contains_rect(rect) {
                 found = true;
                 assert!(
                     cell.expand(1.0).contains_rect(rect),
@@ -477,7 +475,7 @@ fn the_patch_heading_opens_the_list_and_a_row_asks_for_it() {
         painted_text(&painted)
     );
 
-    let heading = sampler_panel::heading_cell(layout(screen()).perform_top);
+    let heading = sampler_panel::heading_cell(layout(screen()).perform.area);
     click(&ctx, &mut panel, &shared, heading.center());
     assert!(panel.sampler_card, "the heading opened the card");
 
@@ -590,35 +588,34 @@ fn the_sampler_face_fits_the_smallest_window() {
     );
     assert!((scale(window) - 0.65).abs() < 1e-6, "the clamp is the case");
     let l = layout(window);
-    let band = l.perform_top;
 
-    // The LFO row: two section boxes on the left, the patch heading at the far right, all inside the band.
-    let row = acid_app::ui::layout::lfo_row(band);
-    assert_eq!(row.sections.len(), acid_core::sampler::LFOS);
-    assert_eq!(
-        row.cells.len(),
-        acid_core::sampler::LFOS * LfoControl::ALL.len()
+    // The ADSR/LFO row: three effect boxes across the knob band, all inside it; the patch select in the open middle of
+    // the shared performance row, clear of every shared control.
+    let rows = acid_app::ui::layout::knob_rows(l.knobs.area);
+    let boxes = [rows.env.area, rows.lfo[0].area, rows.lfo[1].area];
+    for cell in boxes {
+        assert!(
+            l.knobs.area.contains_rect(cell),
+            "box escapes the knob band at 0.65x: {cell:?} in {:?}",
+            l.knobs.area
+        );
+    }
+    for row in &rows.lfo {
+        assert_eq!(row.cells.len(), LfoControl::ALL.len());
+        for cell in &row.cells {
+            assert!(
+                row.area.contains_rect(*cell),
+                "LFO cell escapes its box at 0.65x: {cell:?} in {:?}",
+                row.area
+            );
+        }
+    }
+    let patch = acid_app::ui::layout::patch_cell(l.perform.area);
+    assert!(
+        l.perform.area.contains_rect(patch),
+        "patch select escapes the shared row at 0.65x: {patch:?}"
     );
-    assert!(band.contains_rect(row.heading));
-    for section in &row.sections {
-        assert!(band.contains_rect(*section));
-        assert!(section.right() <= row.heading.left() + 0.01);
-    }
-    for chunk in row.cells.chunks(LfoControl::ALL.len()) {
-        for cell in chunk {
-            assert!(
-                band.contains_rect(*cell),
-                "LFO cell escapes the band at 0.65x: {cell:?} in {band:?}"
-            );
-        }
-        for pair in chunk.windows(2) {
-            assert!(
-                !pair[0].intersects(pair[1]),
-                "LFO cell overlaps its neighbour: {pair:?}"
-            );
-        }
-    }
-    // The performance band's two rows: the shared row's cells inside it and clear of the LFO row, at the smallest face there is.
+    // The performance band's two rows: the shared row's cells inside it and clear of the patch select and empty top row.
     for which in Perform::ALL {
         let cell = perform::cell(l.perform.area, which);
         assert!(
@@ -627,8 +624,12 @@ fn the_sampler_face_fits_the_smallest_window() {
             l.perform.area
         );
         assert!(
+            !cell.intersects(patch),
+            "{which:?} overlaps the patch select"
+        );
+        assert!(
             !l.perform_top.intersects(cell),
-            "{which:?} reaches into the LFO row at 0.65x"
+            "{which:?} reaches into the empty top row at 0.65x"
         );
     }
     assert!(
@@ -655,7 +656,7 @@ fn the_sampler_face_fits_the_smallest_window() {
     let (mut panel, shared) = a_sampler();
     let ctx = Context::default();
     drop(run_frame(&ctx, window, &mut panel, &shared, vec![]));
-    let heading = sampler_panel::heading_cell(band);
+    let heading = sampler_panel::heading_cell(l.perform.area);
     click_in(
         &ctx,
         window,

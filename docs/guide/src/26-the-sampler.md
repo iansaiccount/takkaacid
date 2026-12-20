@@ -40,8 +40,8 @@ the six tone dials the positions the patch launches with, because a patch is a s
 ## The tone row and ZONE
 
 Six of the upper knob row are the 303's own dials and the seventh is the digital `ZONE` selector, a seven-segment well
-stepped with up/down keys; the tone row has been moved up a little to make room for the amp-envelope row beneath it, and
-the dial faces and the selector block share one height and caption baseline:
+stepped with up/down keys; the tone row has been moved up a little to make room for the row of three effect boxes beneath
+it, and the dial faces and the selector block share one height and caption baseline:
 
 | Dial | What it does |
 |---|---|
@@ -62,9 +62,9 @@ There is no waveform switch on this face: the machine has no oscillator to shape
 
 ## The amp envelope
 
-Beneath the tone row sits the machine's **amp envelope**, an effect-style **`ADSR`** box on the left, the same size as one
-effects row in `MIX`. `ATTACK`, `DECAY` and `SUSTAIN` are its three middle dials; `RELEASE` sits in the right-hand column
-where an effect row puts its keys:
+Beneath the tone row sits the machine's **amp envelope** in one full-width row of three effect-style boxes, like the three
+columns of an effects band in `MIX`: **`ADSR`** first, then **`LFO1`** and **`LFO2`**. Each box is the same size as one effects row in `MIX` (312 × 56 design px).
+In `ADSR`, `ATTACK`, `DECAY` and `SUSTAIN` are its three middle dials; `RELEASE` sits in the right-hand column where an effect row puts its keys:
 
 | Dial | What it does |
 |---|---|
@@ -80,17 +80,17 @@ this row is unchanged. The tone `DECAY` now shapes the filter envelope; the amp 
 leaves the amp row where you put it. A one-shot recording still ends where its file ends; a looped recording keeps sounding
 through the release tail, and stopping or `PANIC` release or cut the voices the same as before.
 
-## The LFO row
+## The ADSR and LFO boxes
 
-![The sampler's LFO row](img/sampler-lfo.png)
+![The sampler's ADSR and LFO boxes](img/sampler-lfo.png)
 
-Two LFOs sit side by side on the left of the band the 303 spends on its performance row, each in its own effect-style box:
-**`LFO1`** and **`LFO2`** are titled inside the top-left corner, and the boxes are the same size as one effects row in `MIX`.
-Each box has a **shape key** and a **destination key** stacked at the right end — shape above destination, like an effect
-row's `ON`/`SEND` keys — and a **`RATE`** dial, a **`DEPTH`** dial and a **`RETRIG`** dial across the middle. The two keys
-print what they are set to — `PITCH`, `SINE` on a machine nobody has routed — the `RETRIG` caption prints `RETRIG OFF` or
-`RETRIG 4`, and each control explains itself on hover. The patch select button sits at the far right of the row, outside the
-LFO boxes.
+`ADSR`, `LFO1` and `LFO2` fill one full-width row beneath the tone dials — the same three-column row as an effects band in
+`MIX`, with `ADSR` first. Each LFO box has its title inside the top-left corner, a **shape key** and a **destination key**
+stacked at the right end — shape above destination, like an effect row's `ON`/`SEND` keys — and a **`RATE`** dial, a
+**`DEPTH`** dial and a **`RETRIG`** dial across the middle. The two keys print what they are set to — `PITCH`, `SINE` on a
+machine nobody has routed — the `RETRIG` caption prints `RETRIG OFF` or `RETRIG 4`, and each control explains itself on
+hover. The patch select button sits in the open middle of the shared performance row, between `SHUFFLE` and `RANDOM`, clear
+of every shared control.
 
 | Cell | What it is |
 |---|---|
@@ -153,7 +153,7 @@ chords ([`14-midi`](14-midi.md)). Velocity and the step's accent reach the level
 
 ## Learning a control
 
-The six tone dials, the four amp-envelope dials (`ATTACK`, `DECAY`, `SUSTAIN`, `RELEASE`), `ZONE` and both LFO rows' five controls are learnable with `LEARN`. `RATE`, `DEPTH`, `RETRIG` and the amp dials are
+The six tone dials, the four amp-envelope dials (`ATTACK`, `DECAY`, `SUSTAIN`, `RELEASE`), `ZONE` and both LFO boxes' five controls are learnable with `LEARN`. `RATE`, `DEPTH`, `RETRIG` and the amp dials are
 dials and accept a CC only; `ZONE`, `SHAPE` and `DEST` are selectors, so a CC chooses a position and a Note cycles to the
 next entry (LFO 2 destination cycles through its allowed list). Each binding names this machine's explicit device target
 ([`14-midi`](14-midi.md)).

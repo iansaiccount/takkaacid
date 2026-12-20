@@ -103,7 +103,7 @@ pub(super) fn draw(
     draw_algo(state, shared, ui, l, s, p);
     row_env::draw(state, shared, ui, l, s, p, "fm-amp-knob");
 
-    let area = l.perform_top;
+    let area = l.perform.area;
     let heading = heading_cell(area);
     draw_heading(state, shared, ui, heading, s, p);
     row_lfo::draw(state, shared, ui, l, s, p, "fm-lfo");

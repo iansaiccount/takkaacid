@@ -1,11 +1,12 @@
-//! Bordered face groups (ADSR, LFO1, LFO2) and the moved SHUFFLE/RANDOM controls, driven through `draw_panel`.
+//! Effect-box face rows (ADSR, LFO1, LFO2), the patch select and the moved SHUFFLE/RANDOM controls, driven through
+//! `draw_panel`.
 
 use std::sync::Arc;
 
 use acid_app::device::{DeviceKind, Scheme};
 use acid_app::state::SharedState;
 use acid_app::ui::PanelState;
-use acid_app::ui::layout::{control_rect, layout, lfo_row};
+use acid_app::ui::layout::{control_rect, knob_rows, layout, patch_cell};
 use acid_app::ui::perform::{self, Perform};
 use acid_app::ui::strip::StripCell;
 use acid_app::ui::theme;
@@ -42,9 +43,13 @@ fn the_adrs_and_lfo_groups_paint_their_legends_on_the_right_faces() {
         let texts = painted_text(&output);
         let placed = painted_text_rects(&output);
         let l = layout(design_screen());
-        let env = acid_app::ui::layout::knob_rows(l.knobs.area).env.area;
-        let lfo = lfo_row(l.perform_top).sections;
-        for (legend, box_rect) in [("ADSR", env), ("LFO1", lfo[0]), ("LFO2", lfo[1])] {
+        let rows = knob_rows(l.knobs.area);
+        let boxes = [
+            ("ADSR", rows.env.area),
+            ("LFO1", rows.lfo[0].area),
+            ("LFO2", rows.lfo[1].area),
+        ];
+        for (legend, box_rect) in boxes {
             assert!(
                 texts.iter().any(|text| text == legend),
                 "{kind:?} should paint {legend}: {texts:?}"
@@ -82,13 +87,13 @@ fn the_adrs_and_lfo_groups_paint_their_legends_on_the_right_faces() {
 }
 
 #[test]
-fn the_group_borders_are_drawn_at_their_layout_boxes() {
+fn the_box_borders_are_drawn_at_their_layout_boxes() {
     let (mut panel, shared) = face(DeviceKind::Sampler);
     let ctx = Context::default();
     let output = frame(&ctx, &mut panel, &shared);
     let l = layout(design_screen());
-    let mut expected = vec![acid_app::ui::layout::knob_rows(l.knobs.area).env.area];
-    expected.extend(lfo_row(l.perform_top).sections);
+    let rows = knob_rows(l.knobs.area);
+    let expected = [rows.env.area, rows.lfo[0].area, rows.lfo[1].area];
     let strokes = painted_strokes(&output);
     let border = theme::BLACK.silkscreen.gamma_multiply(0.7);
     for target in expected {
@@ -183,20 +188,24 @@ fn rectangular_keys_are_44px_on_the_performance_and_switch_rows() {
 }
 
 #[test]
-fn the_patch_select_sits_at_the_far_right_and_still_opens_the_card() {
+fn the_patch_select_sits_between_the_performance_clusters_and_opens_the_card() {
     for kind in [DeviceKind::Sampler, DeviceKind::Fm] {
         let (mut panel, shared) = face(kind);
         let ctx = Context::default();
         let _ = frame(&ctx, &mut panel, &shared);
         let l = layout(design_screen());
-        let row = lfo_row(l.perform_top);
-        assert!((row.heading.right() - l.perform_top.right()).abs() < 0.01);
+        let patch = patch_cell(l.perform.area);
+        let cells = acid_app::ui::layout::perform_cells(l.perform.area);
+        assert!(
+            cells.iter().all(|cell| !cell.intersects(patch)),
+            "{kind:?}: patch select overlaps a performance control"
+        );
         click_in(
             &ctx,
             design_screen(),
             &mut panel,
             &shared,
-            row.heading.center(),
+            patch.center(),
             Modifiers::default(),
         );
         match kind {

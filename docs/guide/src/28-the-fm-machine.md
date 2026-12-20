@@ -11,14 +11,15 @@ The six tone dials are the 303's: `TUNING`, `CUT OFF`, `RESONANCE`, `ENV MOD`, `
 sum exactly as they shape a sampler, and share one face height and caption baseline with the seventh cell. That cell is
 `ALGO`, not `ZONE`: a digital display with up/down keys choosing one of the thirty-two DX7 algorithms that wire the six operators together. Its keys wrap from `01` down to `32` and from `32` up to `01`; click the well
 or either key to select it, then the keyboard's `up` and `down` arrows cycle the algorithms too. There is no `ZONE`, no sample, no trim editor and no waveform switch on an
-FM machine. The two LFOs sit in effect-style **`LFO1`** and **`LFO2`** boxes on the left of the LFO row, titled inside the
-box with their shape and destination keys stacked at the right and their `RATE`, `DEPTH` and `RETRIG` dials across the middle,
-and the patch select button is at the far right of that row. The performance row is the shared
+FM machine. The tone row sits a little higher to make room for one row of three effect-style boxes beneath it: **`ADSR`**
+first, then **`LFO1`** and **`LFO2`**. The LFO boxes are titled inside the box with their shape and destination keys stacked at
+the right and their `RATE`, `DEPTH` and `RETRIG` dials across the middle; the patch select button sits in the open middle of
+the shared performance row, between `SHUFFLE` and `RANDOM`. The performance row is the shared
 one ([`10-performance-row`](10-performance-row.md)): `OCT -`, the octave well, `OCT +`, `CLEAR` and `SHUFFLE` are on the
 left, and `RANDOM`, density (`50%`) and scale (`CHROM`) are at the right.
 
-The tone row sits a little higher to make room for the **amp envelope** box underneath on the left: `ATTACK`, `DECAY` and
-`SUSTAIN` across the middle and `RELEASE` in the right-hand column of an effect-style `ADSR` box.
+The **amp envelope** is the first box in that row: `ATTACK`, `DECAY` and `SUSTAIN` across its middle and `RELEASE` in its
+right-hand column.
 
 ## The amp envelope
 
@@ -35,7 +36,7 @@ row where you put it.
 
 ## Voices and the patch card
 
-Click the patch heading (`FM INIT` at first, at the far right of the LFO row) to open the `FM PATCH` card. Its title row has the bank selector (`BANK:
+Click the patch heading (`FM INIT` at first, in the open middle of the shared performance row) to open the `FM PATCH` card. Its title row has the bank selector (`BANK:
 TakkaAcid` at first) and `IMPORT SYSEX`. Clicking the bank selector opens a menu of the nine built-in banks, in this
 order:
 
@@ -77,7 +78,7 @@ At the neutral amp-envelope launch the DX7 operator envelopes own the note lifet
 finish instead of being cut by a sampler envelope; moving the amp envelope adds the post-DX7 VCA on top. The rack's two LFOs
 add performance modulation too.
 
-The six tone dials, `ALGO`, both LFO rows' five controls and the four amp-envelope dials are learnable as explicit device
+The six tone dials, `ALGO`, both LFO boxes' five controls and the four amp-envelope dials are learnable as explicit device
 targets. `ALGO` is a selector, so a CC chooses an algorithm and a Note cycles to the next one; the LFO controls and amp dials
 follow the sampler's dial/selector rules ([`14-midi`](14-midi.md)). The shipped templates do not map the amp dials, so learn
 them with `LEARN`.
