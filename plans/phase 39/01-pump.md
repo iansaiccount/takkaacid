@@ -190,6 +190,13 @@ picker now shows a `SEND` / `INSERT` radio pair side by side, defaulting to `SEN
 `(INS)` after the effect name (`CHORUS (INS)`). Tests updated in `tests/mixer_live.rs`; `effect-picker.png` retaken for the
 new radio pair and `img/README.md` records the retake; docs/check pins updated. Final gates green: `cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check`, `./docs/guide/check.sh`.
 
+A further face pass moved routing out of the effect card altogether: the card now carries only the kinds and `CLOSE`; a
+track slot whose kind can both send and insert draws a `SEND`/`INSERT` toggle directly under its `ON` key, with `ON` moved
+up and slightly shorter there (global rows, MIDI kinds and `PUMP` keep the centred `ON` and no toggle). `band_rects`
+reserves the routing rect on every track slot row, `draw_slot_row` draws and handles it, and the picker keeps the `(INS)`
+row marker. Tests updated in `tests/mixer_live.rs`; `mixer.png`, `delay-column.png`, `sidechain-card.png` and
+`effect-picker.png` retaken and `img/README.md` updated; docs/check pins updated.
+
 ## Non-goals
 
 - No change to the existing `COMPRESSOR` — its knobs, `FAST`/`SLOW`, `SC` sidechain, and deliberate lack of

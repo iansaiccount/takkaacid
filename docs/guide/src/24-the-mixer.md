@@ -64,8 +64,9 @@ is how much of the strip goes into the effect — there is no dry/wet control to
 A caption names a **slot**, never a kind, so choosing a different effect for a slot never renames a send.
 
 `TRK1` and `TRK2` have a **second reading**: when their slot is **inserted** rather than sent, the same knob is that slot's wet/dry
-mix, and the strip's heading in the band says `(INSERT)` so you can see it. `GLB1` and `GLB2` never change — the rack's slots
-cannot be inserted ([`25-the-effects`](25-the-effects.md)).
+mix, the strip's heading in the band says `(INSERT)` so you can see it, and the routing toggle under the track row's `ON` key
+flips between `SEND` and `INSERT` without opening the picker card. `GLB1` and `GLB2` never change — the rack's slots cannot be
+inserted ([`25-the-effects`](25-the-effects.md)).
 
 All four are taken at the **same tap**, and the pair below the send row is what decides where that is — one switch for the
 strip, because the strip has room for one. (A DAW gives each send its own; that is the wishlist's, and

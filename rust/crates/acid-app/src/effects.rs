@@ -342,6 +342,24 @@ impl EffectKind {
         }
     }
 
+    /// Whether a track slot of this kind can choose `SEND` or `INSERT`. Audio effects do; `PUMP` is always inserted, and a
+    /// MIDI effect has no audio path at all.
+    pub fn routable(self) -> bool {
+        match self {
+            EffectKind::Reverb
+            | EffectKind::Delay
+            | EffectKind::Chorus
+            | EffectKind::Drive
+            | EffectKind::Phaser
+            | EffectKind::Crush
+            | EffectKind::Compressor => true,
+            EffectKind::Pump
+            | EffectKind::MidiDelay
+            | EffectKind::Chord
+            | EffectKind::Arpeggiator => false,
+        }
+    }
+
     /// Where a detent knob comes to rest for this kind; continuous knobs return `value`.
     pub fn snap_knob(self, index: usize, value: f32) -> f32 {
         match self {
@@ -503,6 +521,9 @@ mod tests {
         assert!(!EffectKind::Pump.is_midi());
         assert!(EffectKind::Pump.resets_knobs());
         assert!(!EffectKind::Reverb.resets_knobs());
+        assert!(EffectKind::Chorus.routable());
+        assert!(!EffectKind::Pump.routable());
+        assert!(!EffectKind::MidiDelay.routable());
         assert!(EffectKind::Pump.offered_for(true, DeviceKind::Drums));
         assert!(EffectKind::Pump.offered_for(false, DeviceKind::Drums));
         // MIDI effects appended after the eight audio kinds: indices 8, 9 and 10 stay a save-file contract too.

@@ -19,7 +19,7 @@ the strip band lights, and a global row is the rack's own instance.
 row: a card over the band with one row per kind and the slot's current kind lit. Picking a row makes that slot that kind and closes
 the card; `CLOSE`, `Escape` and a click outside the card put it away without changing anything.
 
-![The effect picker: the kinds a slot can hold, with the one it holds now lit, and its SEND and INSERT routing radios under them](img/effect-picker.png)
+![The effect picker: the kinds a slot can hold, with the one it holds now lit](img/effect-picker.png)
 
 **The knobs stay where you are.** A kind change writes the kind and nothing else: the three positions and the two keys are exactly
 where the previous kind left them. Switch a slot from `CHORUS` to `PHASER` and back and you get the positions you left, both times
@@ -245,7 +245,7 @@ pumping bass.
 The manual compressor's pumping job made easy: a virtual metronome kick inside the effect, so one knob gives the classic house
 duck without routing a track into `SC`. `PUMP` sits after `COMPRESSOR` in the picker, with the three MIDI effects at the end of
 the list. `PUMP` is a **channel effect**: on a track it always sits in the channel — the heading reads `ACID 1 (INSERT)` and
-the picker offers no `SEND`/`INSERT` radios — because a parallel copy beside the dry cannot duck the dry. Its `TRK` knob is the
+the track row has no `SEND`/`INSERT` toggle under its `ON` key — because a parallel copy beside the dry cannot duck the dry. Its `TRK` knob is the
 wet/dry mix; leave it at 1 for the strip to be the pump alone. A `GLOBAL` rack slot has no channel, so a rack pump stays a wet
 send return.
 
@@ -335,11 +335,12 @@ set after the keys release and replaces it on the next new note; it clears on by
 
 ## `SEND` and `INSERT`
 
-A slot has a **routing** as well as a kind: where its sound goes. The picker's card answers it with a radio pair under the list
-of kinds — **`SEND`** and **`INSERT`** side by side, `SEND` the default, the active choice lit. A click picks one mode and **leaves
-the card open**, because a routing is a mode rather than an answer: the row behind the card changes while you watch it. An
-inserted slot's own row in the picker prints **`(INS)`** after the effect name (`CHORUS (INS)`), and the band heading's second
-line prints **`ACID 1 (INSERT)`** under the track's effect name.
+A slot has a **routing** as well as a kind: where its sound goes. On a track slot whose kind can be either, the routing is the
+**toggle directly under the `ON` key**: it reads **`SEND`** (the default, dark) or **`INSERT`** (lit), and a click flips it
+without opening the picker card. When that toggle is present the `ON` key moves up and is a little smaller to make room for it;
+global rows, MIDI kinds and `PUMP` have no toggle and keep the single centred `ON`. An inserted slot's name in the picker row
+prints **`(INS)`** after the effect name (`CHORUS (INS)`), and the band heading's second line prints **`ACID 1 (INSERT)`** under
+the track's effect name.
 
 | Routing | Where the slot sits | What its knob is |
 |---|---|---|
@@ -381,7 +382,7 @@ kinds are usually better **sent**: as a send their return is stereo, and the wid
 
 ### The rack's two slots only ever send
 
-A `GLOBAL` row's card has **no routing radios**. The rack's two slots are fed by every strip's global send and sit at the master;
+A `GLOBAL` row has **no routing toggle**. The rack's two slots are fed by every strip's global send and sit at the master;
 there is no one channel for them to be inserted into. A file that says otherwise is repaired on load. `TRK1` and `TRK2` are the
 two that can insert, and their tips say so when their slot is.
 

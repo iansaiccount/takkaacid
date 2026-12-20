@@ -159,7 +159,7 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             'SLOT 1' 'SLOT 2' 'TRACK EFFECT 1' 'The knobs stay where you are' 'A kind change cuts the tail' \
             'CHORUS' 'DRIVE' 'PHASER' 'CRUSH' 'TRK1' 'GLB1' 'TRK2' 'GLB2' 'BIAS' 'BITS' 'DEPTH' \
             'a hard-panned strip sits 6 dB lower there than it does in stereo' \
-            'SEND' 'INSERT' '(INSERT)' '(INS)' 'routing radios' 'folded to one channel' \
+            'SEND' 'INSERT' '(INSERT)' '(INS)' 'routing toggle' 'folded to one channel' \
             'after the strip'"'"'s `EQ` and before its `MUTE`' \
             'a fader at zero is **silence**' '`ON` off is a bypass, not silence' \
             'A routing change does not' 'two slots only ever send' \
