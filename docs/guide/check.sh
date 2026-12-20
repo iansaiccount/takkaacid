@@ -172,7 +172,7 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             'A key is one audio buffer old' 'one switch drawn twice' 'leaves the card open' \
             'send shut, every pan centred and the master at unity' 'clip lamp' \
             'SAMPLER' 'SAMPLER INIT' 'ZONE' 'RATE' 'DEPTH' 'the destination key' 'the shape key' \
-            'amp envelope' 'amp-envelope' 'ATTACK' 'SUSTAIN' 'RELEASE' 'ADSR' 'LFO1' 'LFO2' \
+            'amp envelope' 'amp-envelope' 'ATTACK' 'SUSTAIN' 'RELEASE' 'ADSR' 'LFO1' 'LFO2' '44 px' 'holds the held DX7 source' \
             'AMP ATTACK' 'AMP DECAY' 'AMP SUSTAIN' 'AMP RELEASE' \
             'shipped templates do not map' 'the VCA is bypassed' \
             'neutral' 'VCA' 'the amp row' 'the amp-envelope row' \
@@ -254,6 +254,10 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
   grep -rqF -- "$word" src || { echo "the guide never says: $word"; exit 1; }
 done
 gone 'recording requires `SONG` playback source' "the guide says SONG recording requires SONG playback source"
+gone 'never outlives the DX7 source' "the guide says a long FM release cannot outlive the DX7 source"
+gone 'bordered `AUTO`' "the guide restores the AUTO group"
+gone '`AUTO` box' "the guide restores the AUTO group"
+gone '`AUTO` group' "the guide restores the AUTO group"
 gone 'align under the second LFO' "the guide still aligns the performance row under LFO2"
 gone 'four dials across the panel' "the guide still spreads the ADSR dials across the row"
 gone '`OCT -` [octave well] `OCT +` `CLEAR` `RANDOM`' "the guide puts RANDOM back in the left cluster"

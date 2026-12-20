@@ -90,7 +90,7 @@ and release rings on after the note's length ends — a long release lets one ch
   they stay in the pattern and silent, and widening the grid plays them again. The status line counts those notes held for
   a note face, exactly as it counts held steps for a step face, and `LEN` clamps to a length the new bar allows
   ([`23-pattern-grids`](23-pattern-grids.md)).
-- **`RANDOM`** writes a chord progression from the density and scale dials inside the `AUTO` group: triads with smooth voice-leading, two,
+- **`RANDOM`** writes a chord progression from the density and scale dials: triads with smooth voice-leading, two,
   four or eight chords across the bar, at least one always landing, leaving the step half of the pattern untouched. `CLEAR` empties the notes as well as the steps and
   still asks twice; `OCT -` / `OCT +` transpose the notes with the rest of the pattern
   ([`10-performance-row`](10-performance-row.md)).

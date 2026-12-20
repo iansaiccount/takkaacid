@@ -166,4 +166,6 @@ continue to draw the keys, now with `layout::control_rect` rects where the mocku
   - Guide text updated in `04-the-face`, `10-performance-row`, `20-reference`, `26-the-sampler`,
     `27-the-poly-sampler`, `28-the-fm-machine`, `README.md` and `docs/guide/check.sh` pins; **guide screenshots were not
     retaken** and await player review as requested.
+- **Superseded detail by plan 03:** the `AUTO` border/legend was removed and rectangular keys became 44 px at the player's
+  follow-up review.
 - **Awaiting player manual review before Task 5 (screenshot retakes, image README, final gates and PR).**

@@ -12,7 +12,7 @@ use eframe::egui::Rect;
 
 use super::layout;
 
-/// One control in the performance row, in drawing order: the played keys on the left, the AUTO controls on the right.
+/// One control in the performance row, in drawing order: the played keys on the left, the right cluster on the right.
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub enum Perform {
     OctaveDown,
@@ -36,7 +36,7 @@ impl Perform {
         Perform::Shuffle,
     ];
 
-    /// The right cluster: the AUTO controls that shape the next roll, with randomise in the old shuffle slot.
+    /// The right cluster: the controls that shape the next roll, with randomise in the old shuffle slot.
     pub const RIGHT: [Perform; 3] = [Perform::Randomise, Perform::Density, Perform::Scale];
 
     /// Every control, in drawing order: `LEFT` then `RIGHT`.
@@ -193,7 +193,7 @@ mod tests {
         );
     }
     #[test]
-    fn shuffle_is_in_the_left_cluster_and_randomise_leads_the_auto_cluster() {
+    fn shuffle_is_in_the_left_cluster_and_randomise_leads_the_right_cluster() {
         assert_eq!(Perform::LEFT.last(), Some(&Perform::Shuffle));
         assert_eq!(Perform::RIGHT.first(), Some(&Perform::Randomise));
         assert!(Perform::Shuffle.in_the_left_cluster());

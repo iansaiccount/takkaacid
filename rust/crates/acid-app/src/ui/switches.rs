@@ -90,14 +90,17 @@ pub fn shown(kind: DeviceKind) -> Vec<Switch> {
         .collect()
 }
 
-/// The rect of one key in the switches row, in the cells the face shows.
+/// The 44 px key rect of one switch, centred in its switch-row cell.
 pub fn cell(kind: DeviceKind, area: Rect, switch: Switch) -> Rect {
     let shown = shown(kind);
     let index = shown
         .iter()
         .position(|key| *key == switch)
         .expect("the switch is shown on this face");
-    layout::knob_cells(area, shown.len())[index]
+    layout::control_rect_in(
+        layout::knob_cells(area, shown.len())[index],
+        layout::SWITCH_BAND_HEIGHT,
+    )
 }
 
 #[cfg(test)]
@@ -123,6 +126,11 @@ mod tests {
         for kind in DeviceKind::ALL {
             let cells: Vec<Rect> = shown(kind).iter().map(|s| cell(kind, area(), *s)).collect();
             for (index, rect) in cells.iter().enumerate() {
+                assert!(
+                    (rect.height() - layout::BUTTON_HEIGHT).abs() < 0.01,
+                    "{index} is not a 44 px key: {}",
+                    rect.height()
+                );
                 assert!(
                     area().contains_rect(*rect),
                     "{index} escapes the {kind:?} row"

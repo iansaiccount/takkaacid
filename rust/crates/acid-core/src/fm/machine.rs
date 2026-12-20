@@ -148,7 +148,7 @@ impl FmVoice {
         if self.amp_bypass {
             self.note.is_finished()
         } else {
-            self.note.is_finished() || self.amp_env.is_idle()
+            self.amp_env.is_idle()
         }
     }
 
@@ -196,7 +196,9 @@ impl FmVoice {
 
     fn note_off(&mut self) {
         if self.active {
-            self.note.keyup();
+            if self.amp_bypass {
+                self.note.keyup();
+            }
             self.filter_env.gate_off();
             self.amp_env.gate_off();
         }

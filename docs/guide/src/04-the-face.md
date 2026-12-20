@@ -41,14 +41,16 @@ row reads as one strip with no dial crowding its neighbour. [`06-the-knobs`](06-
 ## The performance row
 
 The things you reach for while the line is running: **`OCT -`** and **`OCT +`** to move the whole line an octave,
-**`CLEAR`** to empty the pattern (in two clicks), the **`SHUFFLE`** knob, and the bordered **`AUTO`** group holding **`RANDOM`**
-and the density and scale knobs — the last printing the scale it is sitting on (`CHROM` for chromatic).
+**`CLEAR`** to empty the pattern (in two clicks), the **`SHUFFLE`** knob, and **`RANDOM`** with the density and scale
+knobs at the right — the last printing the scale it is sitting on (`CHROM` for chromatic).
 [`10-performance-row`](10-performance-row.md) is that page.
 
 The row sits on the **bottom** of the band it shares, which is why there is face above it: a sampler fills that upper row with
 bordered `LFO1` and `LFO2` groups on the left and its patch select at the far right ([`26-the-sampler`](26-the-sampler.md));
 a 303 leaves that upper row empty — space kept for a later round. The row itself is in the same place on both machines, with
-`SHUFFLE` in the left cluster and `RANDOM`, density and scale inside the bordered `AUTO` group at the right.
+`SHUFFLE` in the left cluster and `RANDOM`, density and scale at the right. Every rectangular key on the face —
+  the LFO groups, performance row and switch row — uses the same compact 44 px height as the bottom transport row;
+  the dials and their captions keep their own height.
 
 ## The step row
 

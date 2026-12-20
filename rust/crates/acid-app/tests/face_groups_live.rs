@@ -1,16 +1,15 @@
-//! Bordered face groups (ADSR, LFO1, LFO2, AUTO) and the moved SHUFFLE/RANDOM controls, driven through `draw_panel`.
+//! Bordered face groups (ADSR, LFO1, LFO2) and the moved SHUFFLE/RANDOM controls, driven through `draw_panel`.
 
 use std::sync::Arc;
 
 use acid_app::device::{DeviceKind, Scheme};
 use acid_app::state::SharedState;
 use acid_app::ui::PanelState;
-use acid_app::ui::layout::{control_rect, layout, lfo_row, perform_auto};
+use acid_app::ui::layout::{control_rect, layout, lfo_row};
 use acid_app::ui::perform::{self, Perform};
 use acid_app::ui::strip::StripCell;
 use acid_app::ui::theme;
-use eframe::egui::FullOutput;
-use eframe::egui::{Context, Modifiers};
+use eframe::egui::{Context, FullOutput, Modifiers};
 
 mod common;
 use common::*;
@@ -36,36 +35,32 @@ fn frame(ctx: &Context, panel: &mut PanelState, shared: &SharedState) -> FullOut
 }
 
 #[test]
-fn the_adrs_lfo_and_auto_groups_paint_their_legends_on_the_right_faces() {
+fn the_adrs_and_lfo_groups_paint_their_legends_on_the_right_faces() {
     for kind in [DeviceKind::Sampler, DeviceKind::PolySampler, DeviceKind::Fm] {
         let (mut panel, shared) = face(kind);
         let output = frame(&Context::default(), &mut panel, &shared);
         let texts = painted_text(&output);
-        for legend in ["ADSR", "LFO1", "LFO2", "AUTO"] {
+        for legend in ["ADSR", "LFO1", "LFO2"] {
             assert!(
                 texts.iter().any(|text| text == legend),
                 "{kind:?} should paint {legend}: {texts:?}"
             );
         }
-    }
-
-    let (mut panel, shared) = face(DeviceKind::Acid);
-    let texts = painted_text(&frame(&Context::default(), &mut panel, &shared));
-    assert!(texts.iter().any(|text| text == "AUTO"));
-    for legend in ["ADSR", "LFO1", "LFO2"] {
         assert!(
-            !texts.iter().any(|text| text == legend),
-            "the acid face should not paint {legend}"
+            !texts.iter().any(|text| text == "AUTO"),
+            "{kind:?} should not paint the removed AUTO legend"
         );
     }
 
-    let (mut panel, shared) = face(DeviceKind::Drums);
-    let texts = painted_text(&frame(&Context::default(), &mut panel, &shared));
-    for legend in ["ADSR", "LFO1", "LFO2", "AUTO"] {
-        assert!(
-            !texts.iter().any(|text| text == legend),
-            "the drum face should not paint {legend}"
-        );
+    for kind in [DeviceKind::Acid, DeviceKind::Drums] {
+        let (mut panel, shared) = face(kind);
+        let texts = painted_text(&frame(&Context::default(), &mut panel, &shared));
+        for legend in ["ADSR", "LFO1", "LFO2", "AUTO"] {
+            assert!(
+                !texts.iter().any(|text| text == legend),
+                "{kind:?} should not paint {legend}"
+            );
+        }
     }
 }
 
@@ -75,10 +70,7 @@ fn the_group_borders_are_drawn_at_their_layout_boxes() {
     let ctx = Context::default();
     let output = frame(&ctx, &mut panel, &shared);
     let l = layout(design_screen());
-    let mut expected = vec![
-        acid_app::ui::layout::knob_rows(l.knobs.area).env.area,
-        perform_auto(l.perform.area),
-    ];
+    let mut expected = vec![acid_app::ui::layout::knob_rows(l.knobs.area).env.area];
     expected.extend(lfo_row(l.perform_top).sections);
     let strokes = painted_strokes(&output);
     for target in expected {
@@ -91,22 +83,38 @@ fn the_group_borders_are_drawn_at_their_layout_boxes() {
             "no border painted at {target:?}"
         );
     }
+    // The right performance cluster has no border now that AUTO is gone.
+    let randomise = perform::cell(l.perform.area, Perform::Randomise);
+    let right = perform::cell(l.perform.area, Perform::Scale);
+    assert!(
+        !strokes.iter().any(|(rect, stroke)| {
+            stroke.color == theme::BLACK.silkscreen_dim
+                && (rect.top() - l.perform.area.top()).abs() < 0.5
+                && (rect.bottom() - l.perform.area.bottom()).abs() < 0.5
+                && rect.left() <= randomise.left()
+                && rect.right() >= right.right()
+                && (rect.width() - 3.0 * right.width()).abs() < 30.0
+        }),
+        "a group border should not surround the right cluster"
+    );
 }
 
 #[test]
-fn shuffle_is_on_the_left_and_randomise_in_the_auto_group() {
+fn shuffle_is_on_the_left_and_randomise_on_the_right() {
     let (mut panel, shared) = face(DeviceKind::Sampler);
     let ctx = Context::default();
     let _ = frame(&ctx, &mut panel, &shared);
     let l = layout(design_screen());
-    let auto = perform_auto(l.perform.area);
     let shuffle = perform::cell(l.perform.area, Perform::Shuffle);
     let randomise = perform::cell(l.perform.area, Perform::Randomise);
     assert!(
-        shuffle.right() < auto.left(),
-        "shuffle belongs to the left cluster"
+        shuffle.right() < randomise.left(),
+        "SHUFFLE belongs to the left cluster and RANDOM to the right"
     );
-    assert!(auto.contains_rect(randomise), "RANDOM belongs in AUTO");
+    assert!(
+        (randomise.height() - l.perform.area.height()).abs() < 0.01,
+        "controls still share the row-height cell for the small face"
+    );
 
     // The shuffle cell still writes the shared swing atomic.
     let before = shared.swing.get();
@@ -120,7 +128,7 @@ fn shuffle_is_on_the_left_and_randomise_in_the_auto_group() {
     );
     assert!((shared.swing.get() - before).abs() > 0.02);
 
-    // The RANDOM cell inside AUTO still rolls the pattern.
+    // The RANDOM cell on the right still rolls the pattern.
     let before = *shared.pattern();
     click_in(
         &ctx,
@@ -133,8 +141,27 @@ fn shuffle_is_on_the_left_and_randomise_in_the_auto_group() {
     assert_ne!(
         *shared.pattern(),
         before,
-        "RANDOM inside AUTO rolls the pattern"
+        "RANDOM on the right rolls the pattern"
     );
+}
+
+#[test]
+fn rectangular_keys_are_44px_on_the_performance_and_switch_rows() {
+    let (mut panel, shared) = face(DeviceKind::Sampler);
+    let ctx = Context::default();
+    let _ = frame(&ctx, &mut panel, &shared);
+    let l = layout(design_screen());
+    for which in Perform::ALL {
+        let cell = perform::cell(l.perform.area, which);
+        assert!(
+            (control_rect(cell).height() - 44.0).abs() < 0.01,
+            "{which:?} key height"
+        );
+    }
+    for switch in acid_app::ui::switches::shown(DeviceKind::Sampler) {
+        let rect = acid_app::ui::switches::cell(DeviceKind::Sampler, l.switches, switch);
+        assert!((rect.height() - 44.0).abs() < 0.01, "{switch:?} key height");
+    }
 }
 
 #[test]

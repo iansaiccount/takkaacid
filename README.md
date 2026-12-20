@@ -185,7 +185,7 @@ tempo-synced delay, chorus, drive, phaser, crush, a sidechainable compressor and
 per strip and on the master ([the effects](docs/guide/src/25-the-effects.md)).
 
 **The performance row.** Transpose an octave either way, clear the pattern, turn the `SHUFFLE` knob in the left cluster, or
-roll a randomised acid line with `RANDOM` and the density and scale dials inside the bordered `AUTO` group on the right.
+roll a randomised acid line with `RANDOM` and the density and scale dials at the right.
 
 **Transport.** Run/stop, tempo in 40–300 BPM, swing, and a step LED that chases the audio rather than the wall clock.
 

@@ -8,9 +8,9 @@ their bands' bottom row, at the same cells, so it is the acid's row wherever a h
 exception and has no performance row at all: it has no pattern of pitches to transpose or roll, so its `SHUFFLE` sits in its
 own row above the grid. A sampler and a PolySampler have the whole row, and it is in the row's own place on the panel, at
 the row's own place on the panel — so `OCT -`, `CLEAR`, `SHUFFLE` and the rest are where your hand left them whichever
-machine you are looking at, with `SHUFFLE` in the left cluster and `RANDOM`, density and scale inside the bordered `AUTO`
-group at the right ([`26-the-sampler`](26-the-sampler.md), [`27-the-poly-sampler`](27-the-poly-sampler.md)). A 303's row
-sits under the empty half of the band it shares with a sampler's LFO row.
+machine you are looking at, with `SHUFFLE` in the left cluster and `RANDOM`, density and scale at the right
+([`26-the-sampler`](26-the-sampler.md), [`27-the-poly-sampler`](27-the-poly-sampler.md)). A 303's row sits under the empty
+half of the band it shares with a sampler's LFO row.
 ## `OCT -` and `OCT +`
 
 Transpose the whole pattern an octave down or up. This is not a temporary shift: the notes themselves are rewritten, so
@@ -31,7 +31,7 @@ short, and the pair still exactly two steps, so the bar is always the same lengt
 sweep and hear immediately, which is why it lives here rather than with the tone knobs.
 ## `RANDOM`, with its density and its scale
 
-Two knobs and a key, grouped in the thin bordered `AUTO` box at the right of the row:
+Two knobs and a key at the right of the row:
 
 - **The left knob** prints a percentage: the **density**, one step in two by default. It decides how many of the bar's
   steps sound.

@@ -1,4 +1,4 @@
-//! The performance row: OCT -, +2, OCT +, CLEAR and SHUFFLE on the left; RANDOM, 50% and CHROM inside AUTO on the right.
+//! The performance row: OCT -, +2, OCT +, CLEAR and SHUFFLE on the left; RANDOM, 50% and CHROM on the right.
 
 use std::sync::Arc;
 
@@ -9,9 +9,7 @@ use crate::midi;
 use crate::state::SharedState;
 
 use super::controls::{Key, learn_pick, switch_key};
-use super::{
-    PanelState, group, knob, layout, learn, panel, perform, scale, theme, tips, transport,
-};
+use super::{PanelState, knob, layout, learn, panel, perform, scale, theme, tips, transport};
 
 /// Draw the performance row into its cells.
 pub(super) fn draw(
@@ -29,7 +27,6 @@ pub(super) fn draw(
     let learning = learn::active(state.learn);
     let performance = Arc::clone(&state.performance);
     let band_height = l.knobs.area.height();
-    group::frame(ui.painter(), layout::perform_auto(area), "AUTO", s, p);
     let octave_down = layout::control_rect(perform::cell(area, perform::Perform::OctaveDown));
     let octave_readout = layout::control_rect(perform::cell(area, perform::Perform::OctaveReadout));
     let octave_up = layout::control_rect(perform::cell(area, perform::Perform::OctaveUp));

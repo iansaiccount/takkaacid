@@ -14,7 +14,7 @@ or either key to select it, then the keyboard's `up` and `down` arrows cycle the
 FM machine. The two LFOs sit in bordered **`LFO1`** and **`LFO2`** groups on the left of the LFO row, with their shape,
 destination and `RETRIG` dials, and the patch select button is at the far right of that row. The performance row is the shared
 one ([`10-performance-row`](10-performance-row.md)): `OCT -`, the octave well, `OCT +`, `CLEAR` and `SHUFFLE` are on the
-left, and `RANDOM`, density (`50%`) and scale (`CHROM`) are inside the bordered `AUTO` group at the right.
+left, and `RANDOM`, density (`50%`) and scale (`CHROM`) are at the right.
 
 The tone row sits a little higher to make room for the **amp envelope** group underneath on the left: `ATTACK`, `DECAY`, `SUSTAIN` and `RELEASE` inside a thin bordered `ADSR` box.
 
@@ -26,9 +26,9 @@ is 100 %) — the VCA is bypassed completely, so the DX7 operator envelopes stil
 and every existing DX7 patch sounds as it did. Old FM saves open on that neutral setting.
 
 Move `ATTACK` off zero, lower `SUSTAIN` or raise `RELEASE` and the VCA engages, shaping each note's level after the DX7
-operators and its filter tone stage. A voice retires when either the DX7 envelopes finish or the VCA envelope reaches idle,
-so a short release can tighten a long DX7 tail and a long release never outlives the DX7 source. With the VCA active,
-`RELEASE` at 0 ms is an immediate fade. The amp envelope belongs to the machine, not the patch: choosing a voice leaves the
+operators and its filter tone stage. With the VCA active, the amp envelope owns the voice lifetime after key-up: `RELEASE`
+holds the held DX7 source and fades it out over the chosen time, so a short release tightens a long DX7 tail and a long
+release holds the source until the VCA release finishes. `RELEASE` at 0 ms on an active VCA is an immediate fade. The amp envelope belongs to the machine, not the patch: choosing a voice leaves the
 row where you put it.
 
 ## Voices and the patch card

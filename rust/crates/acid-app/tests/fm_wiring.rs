@@ -6,6 +6,8 @@ use acid_app::fm_banks::{self, FmVoice};
 use acid_app::fm_patches;
 use acid_app::persist;
 use acid_app::state::SharedState;
+use acid_core::adsr::AmpEnvSettings;
+use acid_core::param;
 use acid_core::pattern::{Note, Pattern};
 use acid_core::pitch::Pitch;
 use std::sync::Arc;
@@ -128,4 +130,42 @@ fn fm_renderer_is_block_size_independent() {
     assert_eq!(render(4_096), render(17));
     assert_eq!(render(4_096), render(64));
     assert_eq!(render(4_096), render(1));
+}
+
+fn rms(buf: &[f32]) -> f32 {
+    (buf.iter().map(|x| x * x).sum::<f32>() / buf.len() as f32).sqrt()
+}
+
+#[test]
+fn the_fm_release_knob_shapes_the_default_patch_tail() {
+    let render = |release_ms: f32| {
+        let state = fm_state();
+        state.set_amp_env(AmpEnvSettings {
+            attack: 0.0,
+            decay: 0.0,
+            sustain: 1.0,
+            release: param::amp_env_position_ms(release_ms),
+        });
+        state.notes.press(60);
+        let mut renderer = AudioRenderer::new(RATE, 1, Arc::clone(&state), 2_048);
+        let mut held = vec![0.0f32; 4_800];
+        renderer.render_mono(&mut held);
+        state.notes.release(60);
+        let mut tail = vec![0.0f32; 24_000];
+        renderer.render_mono(&mut tail);
+        tail
+    };
+    let short = render(50.0);
+    let long = render(500.0);
+    let window = 14_400..19_200; // 300-400 ms after key-up
+    let short_rms = rms(&short[window.clone()]);
+    let long_rms = rms(&long[window]);
+    assert!(
+        long_rms > 0.001,
+        "a 500 ms release should still sound 300-400 ms after key-up: {long_rms}"
+    );
+    assert!(
+        short_rms < long_rms * 0.25,
+        "the release knob should shape the tail: short {short_rms}, long {long_rms}"
+    );
 }

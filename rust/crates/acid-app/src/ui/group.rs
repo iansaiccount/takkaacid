@@ -1,4 +1,4 @@
-//! Thin border and legend for a group of face controls (ADSR, LFO1, LFO2, AUTO).
+//! Thin border and legend for a group of face controls (ADSR, LFO1, LFO2).
 //!
 //! One painter for all four groups so their box height, corner radius, legend font, inset and vertical placement cannot
 //! drift apart. The legend sits on the top border with a panel-coloured gap behind it, like a fieldset.

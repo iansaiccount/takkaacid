@@ -435,7 +435,7 @@ fn fm_active_vca_short_release_can_retire_before_the_dx7_tail() {
 }
 
 #[test]
-fn fm_active_long_release_does_not_outlive_the_dx7_envelopes() {
+fn fm_active_release_outlives_the_dx7_tail_until_the_vca_is_idle() {
     let p = patch("algo01_ratio");
     let mut m = machine(p);
     m.set_amp_env(AmpEnvSettings {
@@ -447,12 +447,19 @@ fn fm_active_long_release_does_not_outlive_the_dx7_envelopes() {
     m.note_on(60, 1.0);
     let _ = render_seconds(&mut m, 0.02);
     m.note_off(60);
-    let tail = render_seconds(&mut m, 2.2);
-    finite_and_bounded(&tail);
+    let mid = render_seconds(&mut m, 1.0);
+    finite_and_bounded(&mid);
+    assert_eq!(
+        m.sounding(),
+        1,
+        "an active 2 s VCA release keeps the held DX7 source alive past 1 s"
+    );
+    let rest = render_seconds(&mut m, 1.2);
+    finite_and_bounded(&rest);
     assert_eq!(
         m.sounding(),
         0,
-        "the DX7 envelopes finishing retires the voice even with a long VCA release"
+        "the voice retires when the VCA release reaches idle"
     );
 }
 
@@ -484,7 +491,7 @@ fn fm_active_amp_env_handles_stealing_retrigger_and_panic() {
 }
 
 #[test]
-fn fm_inactive_voice_resets_the_vca_before_a_reused_note() {
+fn fm_reused_voice_starts_from_zero_after_its_vca_finishes() {
     let p = patch("algo01_ratio");
     let active_env = AmpEnvSettings {
         attack: param::amp_env_position_ms(100.0),
@@ -497,17 +504,12 @@ fn fm_inactive_voice_resets_the_vca_before_a_reused_note() {
     reused.note_on(60, 1.0);
     let _ = render_seconds(&mut reused, 0.05);
     reused.note_off(60);
-    // Wait for the short DX7 tail to retire the voice while the 2 s VCA release is still at a nonzero level.
     let mut retired_ms = 0;
-    while reused.sounding() > 0 && retired_ms < 1_900 {
+    while reused.sounding() > 0 && retired_ms < 2_600 {
         let _ = render_seconds(&mut reused, 0.01);
         retired_ms += 10;
     }
-    assert_eq!(reused.sounding(), 0, "the DX7 tail retires the voice");
-    assert!(
-        retired_ms < 1_900,
-        "DX7 must finish before the 2 s VCA release so the leftover level is exercised"
-    );
+    assert_eq!(reused.sounding(), 0, "the VCA release retires the voice");
 
     reused.note_on(60, 1.0);
     let early = render_seconds(&mut reused, 0.01);
@@ -521,7 +523,7 @@ fn fm_inactive_voice_resets_the_vca_before_a_reused_note() {
     let reference_rms = rms(&reference);
     assert!(
         early_rms < reference_rms * 1.6,
-        "reused inactive voice started its VCA from the leftover release level: {early_rms} vs {reference_rms}"
+        "reused voice started its VCA from a leftover release level: {early_rms} vs {reference_rms}"
     );
 }
 
