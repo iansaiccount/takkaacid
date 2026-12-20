@@ -276,11 +276,13 @@ on `HIT`, `L`, `B` and `P` under the filter's sides — and each of those nine c
 notes this round.
 
 **The sampler's face.** `SAMPLER` is the device; its six tone dials are `TUNING`, `CUT OFF`, `RESONANCE`, `ENV MOD`, `DECAY`, `ACCENT`
-in the upper knob row, with the amp-envelope row (`ATTACK`, `DECAY`, `SUSTAIN`, `RELEASE`) beneath them, and the seventh cell is
-the digital `ZONE` selector with up/down keys (click it or its arrows, then `up`/`down` cycle the zones), with the patch's **name** — `SAMPLER INIT` on a fresh one — in the first of the **eleven** cells above them, then
-each LFO's five controls in the ten after: a shape key, a destination key, a `RATE` dial, a `DEPTH` dial and a `RETRIG` dial. The shape key prints
+in the upper knob row, with the effect-style amp-envelope box (`ATTACK`, `DECAY`, `SUSTAIN`, `RELEASE`) beneath them, and the seventh cell is
+the digital `ZONE` selector with up/down keys (click it or its arrows, then `up`/`down` cycle the zones). The band above the shared
+performance row has **two rows**: the LFO row above carries the patch's **name** — `SAMPLER INIT` on a fresh one — at the far
+right and two effect-style boxes, **`LFO1`** and **`LFO2`**, each with its shape and destination keys stacked at the right end
+and `RATE`, `DEPTH` and `RETRIG` dials across the middle. The shape key prints
 `SINE`, `TRI`, `SQR` or `SAW`, the destination key prints `PITCH`, `CUTOFF`, `AMP`, `PAN`, `RESO`, `ENV MOD`, `DECAY` or, on LFO 1 only, `LFO 2`, and the `RETRIG` caption prints `RETRIG OFF` or `RETRIG 4`; a key is lit when it is off its
-first entry. The band those cells sit in has **two rows**: the LFO row above, and under it the 303's own performance row —
+first entry. The band has **two rows**: the LFO row above, and under it the 303's own performance row —
 `OCT -`, `OCT +`, `CLEAR`, `RANDOM`, `SHUFFLE`, the density and the scale — at the same cells the 303 draws them in, which is why a
 shared button is in the same place on either machine. A 303 leaves the band's top row empty; it is space kept for a later round. The
 step row under them is the acid's, because a sampler plays the same `Pattern`, and the patch card is your own patches (each

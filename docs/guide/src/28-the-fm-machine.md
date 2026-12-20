@@ -11,12 +11,14 @@ The six tone dials are the 303's: `TUNING`, `CUT OFF`, `RESONANCE`, `ENV MOD`, `
 sum exactly as they shape a sampler, and share one face height and caption baseline with the seventh cell. That cell is
 `ALGO`, not `ZONE`: a digital display with up/down keys choosing one of the thirty-two DX7 algorithms that wire the six operators together. Its keys wrap from `01` down to `32` and from `32` up to `01`; click the well
 or either key to select it, then the keyboard's `up` and `down` arrows cycle the algorithms too. There is no `ZONE`, no sample, no trim editor and no waveform switch on an
-FM machine. The two LFOs sit in bordered **`LFO1`** and **`LFO2`** groups on the left of the LFO row, with their shape,
-destination and `RETRIG` dials, and the patch select button is at the far right of that row. The performance row is the shared
+FM machine. The two LFOs sit in effect-style **`LFO1`** and **`LFO2`** boxes on the left of the LFO row, titled inside the
+box with their shape and destination keys stacked at the right and their `RATE`, `DEPTH` and `RETRIG` dials across the middle,
+and the patch select button is at the far right of that row. The performance row is the shared
 one ([`10-performance-row`](10-performance-row.md)): `OCT -`, the octave well, `OCT +`, `CLEAR` and `SHUFFLE` are on the
 left, and `RANDOM`, density (`50%`) and scale (`CHROM`) are at the right.
 
-The tone row sits a little higher to make room for the **amp envelope** group underneath on the left: `ATTACK`, `DECAY`, `SUSTAIN` and `RELEASE` inside a thin bordered `ADSR` box.
+The tone row sits a little higher to make room for the **amp envelope** box underneath on the left: `ATTACK`, `DECAY` and
+`SUSTAIN` across the middle and `RELEASE` in the right-hand column of an effect-style `ADSR` box.
 
 ## The amp envelope
 

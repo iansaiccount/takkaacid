@@ -62,7 +62,9 @@ There is no waveform switch on this face: the machine has no oscillator to shape
 
 ## The amp envelope
 
-Beneath the tone row sits the machine's **amp envelope**, four dials grouped on the left in a thin bordered **`ADSR`** group:
+Beneath the tone row sits the machine's **amp envelope**, an effect-style **`ADSR`** box on the left, the same size as one
+effects row in `MIX`. `ATTACK`, `DECAY` and `SUSTAIN` are its three middle dials; `RELEASE` sits in the right-hand column
+where an effect row puts its keys:
 
 | Dial | What it does |
 |---|---|
@@ -82,12 +84,13 @@ through the release tail, and stopping or `PANIC` release or cut the voices the 
 
 ![The sampler's LFO row](img/sampler-lfo.png)
 
-Two LFOs sit side by side on the left of the band the 303 spends on its performance row, each in its own thin bordered
-group with a legend, **`LFO1`** and **`LFO2`**. Each group has a **shape key**, a **destination key**, a **`RATE`** dial,
-a **`DEPTH`** dial and a **`RETRIG`** dial; the dials match the 42 px amp-envelope dials, and the keys match the compact
-44 px control height. The two keys print what they are set to — `PITCH`, `SINE` on a machine nobody has routed — the `RETRIG`
-caption prints `RETRIG OFF` or `RETRIG 4`, and each control explains itself on hover. The patch select button sits at the far
-right of the row, outside the LFO groups.
+Two LFOs sit side by side on the left of the band the 303 spends on its performance row, each in its own effect-style box:
+**`LFO1`** and **`LFO2`** are titled inside the top-left corner, and the boxes are the same size as one effects row in `MIX`.
+Each box has a **shape key** and a **destination key** stacked at the right end — shape above destination, like an effect
+row's `ON`/`SEND` keys — and a **`RATE`** dial, a **`DEPTH`** dial and a **`RETRIG`** dial across the middle. The two keys
+print what they are set to — `PITCH`, `SINE` on a machine nobody has routed — the `RETRIG` caption prints `RETRIG OFF` or
+`RETRIG 4`, and each control explains itself on hover. The patch select button sits at the far right of the row, outside the
+LFO boxes.
 
 | Cell | What it is |
 |---|---|

@@ -1,12 +1,13 @@
-//! The two LFO groups on the sampler, poly-sampler and FM faces.
+//! The two LFO boxes on the sampler, poly-sampler and FM faces.
 //!
-//! Each LFO is one bordered section with a legend (`LFO1`, `LFO2`), its shape and destination keys, and its rate, depth
-//! and retrig dials. `id_prefix` keeps the egui ids distinct between the sampler and FM faces (`sampler-lfo` / `fm-lfo`),
-//! so moving the row never renames a drag.
+//! Each LFO is one effect-sized box with its title (`LFO1`, `LFO2`) inside the top-left corner, three small dials
+//! (`RATE`, `DEPTH`, `RETRIG`) across the middle and the stacked shape and destination keys at the right end.
+//! `id_prefix` keeps the egui ids distinct between the sampler and FM faces (`sampler-lfo` / `fm-lfo`), so moving the
+//! row never renames a drag.
 
 use std::sync::Arc;
 
-use eframe::egui::{Rect, Ui};
+use eframe::egui::Ui;
 
 use acid_core::lfo::{Dest, RETRIGGER_OFF, Shape, retrigger_from_position, retrigger_position};
 use acid_core::sampler::LFOS;
@@ -15,9 +16,9 @@ use crate::knobs::snap_to_detent;
 use crate::lfo_control::LfoControl;
 use crate::state::SharedState;
 
-use super::{PanelState, group, knob, layout, learn, panel, theme, transport};
+use super::{PanelState, boxed, layout, learn, panel, theme};
 
-/// Draw both LFO sections into `l.perform_top`, with their group borders and legends.
+/// Draw both LFO boxes into `l.perform_top`, each with its outline, title, dials and stacked keys.
 pub(super) fn draw(
     state: &mut PanelState,
     shared: &SharedState,
@@ -31,15 +32,16 @@ pub(super) fn draw(
     let performance = Arc::clone(&state.performance);
     let device = state.face_device();
     let learning = learn::active(state.learn);
-    let band_height = l.knobs.area.height();
 
     for lfo in 0..LFOS {
         let section = row.sections[lfo];
-        group::frame(ui.painter(), section, &format!("LFO{}", lfo + 1), s, p);
+        let box_rects = boxed::rects(section);
+        let title = format!("LFO{}", lfo + 1);
+        boxed::outline(ui.painter(), section, s, p);
+        boxed::heading(ui.painter(), box_rects.heading, &title, "", s, p);
         let setting = shared.lfo(lfo);
         for which in LfoControl::ALL {
             let cell = row.cells[lfo * LfoControl::ALL.len() + which.index()];
-            let control_cell = layout::control_rect(cell);
             // The discriminant is the stable id suffix: a visual reorder must not rename the control's egui id.
             let id = format!("{id_prefix}-{lfo}-{}", which as usize);
             let target = crate::midi::performance::PerformanceTarget::Lfo {
@@ -48,15 +50,22 @@ pub(super) fn draw(
                 control: which,
             };
             if let Some(outline) = learn::outline(state.learn, &state.performance, target) {
-                panel::learn_highlight(ui.painter(), control_cell, s, p, outline);
+                panel::learn_highlight(ui.painter(), cell, s, p, outline);
             }
             if which.is_dial() {
                 match which {
                     LfoControl::Rate => {
                         let before = setting.rate;
                         let mut value = setting.rate;
-                        let response =
-                            row_knob(ui, cell, band_height, s, &id, which.label(), &mut value, p);
+                        let response = boxed::dial(
+                            ui,
+                            cell,
+                            egui::Id::unique(id.as_str()),
+                            which.label(),
+                            &mut value,
+                            s,
+                            p,
+                        );
                         learn::hover_value(&response, state, which.tip(), target, || {
                             format!("{:.0}%", value.clamp(0.0, 1.0) * 100.0)
                         });
@@ -66,7 +75,7 @@ pub(super) fn draw(
                                 state,
                                 &performance,
                                 &format!("learn-{id_prefix}-{lfo}-{}", which.index()),
-                                control_cell,
+                                cell,
                                 target,
                             );
                         } else {
@@ -80,8 +89,15 @@ pub(super) fn draw(
                     LfoControl::Depth => {
                         let before = setting.depth;
                         let mut value = setting.depth;
-                        let response =
-                            row_knob(ui, cell, band_height, s, &id, which.label(), &mut value, p);
+                        let response = boxed::dial(
+                            ui,
+                            cell,
+                            egui::Id::unique(id.as_str()),
+                            which.label(),
+                            &mut value,
+                            s,
+                            p,
+                        );
                         learn::hover_value(&response, state, which.tip(), target, || {
                             format!("{:.0}%", value.clamp(0.0, 1.0) * 100.0)
                         });
@@ -91,7 +107,7 @@ pub(super) fn draw(
                                 state,
                                 &performance,
                                 &format!("learn-{id_prefix}-{lfo}-{}", which.index()),
-                                control_cell,
+                                cell,
                                 target,
                             );
                         } else {
@@ -115,8 +131,15 @@ pub(super) fn draw(
                         } else {
                             format!("RETRIG {shown}")
                         };
-                        let response =
-                            row_knob(ui, cell, band_height, s, &id, &caption, &mut position, p);
+                        let response = boxed::dial(
+                            ui,
+                            cell,
+                            egui::Id::unique(id.as_str()),
+                            &caption,
+                            &mut position,
+                            s,
+                            p,
+                        );
                         learn::hover_value(&response, state, which.tip(), target, || {
                             if shown == RETRIGGER_OFF {
                                 "Free".to_string()
@@ -130,7 +153,7 @@ pub(super) fn draw(
                                 state,
                                 &performance,
                                 &format!("learn-{id_prefix}-{lfo}-{}", which.index()),
-                                control_cell,
+                                cell,
                                 target,
                             );
                         } else {
@@ -189,8 +212,11 @@ pub(super) fn draw(
                 ),
                 LfoControl::Rate | LfoControl::Depth | LfoControl::Retrig => continue,
             };
-            let response =
-                transport::transport_button_fitted(ui, &id, control_cell, caption, lit, p, None);
+            let response = ui.interact(cell, ui.scope_id().with(id.as_str()), egui::Sense::click());
+            boxed::paint_key(ui.painter(), cell, caption, lit, s, p);
+            if response.hovered() {
+                ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+            }
             if response.clicked() {
                 if learning {
                     learn::pick(state, &performance, target);
@@ -217,29 +243,4 @@ pub(super) fn draw(
 /// The destination key uses `Dest::next_on` instead because LFO 2 skips one entry.
 fn next<T: Copy>(all: &[T], now: usize) -> T {
     all[(now + 1) % all.len()]
-}
-
-/// A small LFO dial: 42 px face and caption, centred in its full-height section cell.
-#[allow(clippy::too_many_arguments)]
-fn row_knob(
-    ui: &mut Ui,
-    cell: Rect,
-    band_height: f32,
-    s: f32,
-    id: &str,
-    label: &str,
-    value: &mut f32,
-    p: &theme::Palette,
-) -> eframe::egui::Response {
-    let face = knob::small_face(cell, band_height, s);
-    let mut cell_ui = ui.new_child(eframe::egui::UiBuilder::new().max_rect(face.rect));
-    cell_ui.set_clip_rect(cell);
-    knob::knob(
-        &mut cell_ui,
-        eframe::egui::Id::unique(id),
-        label,
-        value,
-        face.diameter,
-        p,
-    )
 }

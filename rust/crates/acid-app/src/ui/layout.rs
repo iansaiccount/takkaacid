@@ -9,7 +9,7 @@ use egui::{Pos2, Rect};
 
 use crate::lfo_control::LfoControl;
 
-use super::theme;
+use super::{boxed, theme};
 
 /// Knobs across the panel: the row is the catalogue, so a knob added there gets a cell instead of being dropped by the
 /// drawing loop's `zip`.
@@ -28,20 +28,12 @@ pub const PERFORM_RIGHT: usize = super::perform::Perform::RIGHT.len();
 /// How wide a left-cluster performance cell is, as a multiple of the row's height: enough for a knob and its caption,
 /// tight enough that the cluster reads as one group.
 const PERFORM_CELL_WIDTH: f32 = 1.35;
-/// Design height of a bordered group crown (ADSR, LFO1, LFO2) and of the performance rows that hold them.
+/// Design height of the performance rows that hold the LFO row and the shared cluster.
 const GROUP_HEIGHT: f32 = 62.0;
 /// Design height of a rectangular key: the same as the transport row's bottom keys.
 pub const BUTTON_HEIGHT: f32 = 44.0;
-/// Design horizontal padding inside a group box.
-const GROUP_PAD_X: f32 = 4.0;
-/// Design gap between LFO sections and between the last section and the patch select.
-const LFO_GAP: f32 = 10.0;
 /// Design width of the patch select button, moved to the far right of the LFO row.
 const PATCH_WIDTH: f32 = 98.7;
-/// Design gap between controls inside one LFO section.
-const LFO_CELL_GAP: f32 = 4.0;
-/// Design gap between the four ADSR dials.
-const ADSR_CELL_GAP: f32 = 4.0;
 
 /// One control row: the band it occupies and one cell per control.
 pub struct Row {
@@ -181,27 +173,20 @@ pub fn knob_rows(area: Rect) -> KnobRows {
         .max(0.0);
     let tone_area = Rect::from_min_max(area.min, Pos2::new(area.right(), area.top() + tone_height));
     let env_band = Rect::from_min_max(Pos2::new(area.left(), tone_area.bottom() + gap), area.max);
-    let group_height = (GROUP_HEIGHT * unit).min(env_band.height());
+    let group_height = (boxed::BOX_HEIGHT * unit).min(env_band.height());
     let group_top = env_band.top() + (env_band.height() - group_height) * 0.5;
-    let group_width = lfo_section_width(area.width(), unit).min(area.width());
+    let group_width = boxed::column_width(area.width()).min(area.width());
     let env_group = Rect::from_min_size(
         Pos2::new(area.left(), group_top),
         egui::vec2(group_width, group_height),
     );
-    let pad = GROUP_PAD_X * unit;
-    let cell_gap = ADSR_CELL_GAP * unit;
-    let cell_width = ((group_width - 2.0 * pad - cell_gap * (AMP_ENV_COUNT as f32 - 1.0))
-        / AMP_ENV_COUNT as f32)
-        .max(0.0);
-    let env_cells = (0..AMP_ENV_COUNT)
-        .map(|index| {
-            let left = env_group.left() + pad + index as f32 * (cell_width + cell_gap);
-            Rect::from_min_max(
-                Pos2::new(left, env_group.top()),
-                Pos2::new(left + cell_width, env_group.bottom()),
-            )
-        })
-        .collect();
+    let laid_out = boxed::rects(env_group);
+    let env_cells = vec![
+        laid_out.knobs[0],
+        laid_out.knobs[1],
+        laid_out.knobs[2],
+        laid_out.right,
+    ];
     KnobRows {
         tone: Row {
             area: tone_area,
@@ -352,25 +337,21 @@ pub struct LfoRow {
     pub cells: Vec<Rect>,
 }
 
-/// Width of one LFO section box for a row `width` at scale `unit` (one design pixel). The ADSR group uses the same
-/// arithmetic so it lines up under LFO1.
-fn lfo_section_width(width: f32, unit: f32) -> f32 {
-    let gap = LFO_GAP * unit;
-    let patch = (PATCH_WIDTH * unit).min(width);
-    ((width - patch - 2.0 * gap).max(0.0)) / 2.0
-}
-
-/// Lay out the LFO row: LFO1 and LFO2 on the left with their boxes, the patch select at the far right.
+/// Lay out the LFO row: LFO1 and LFO2 as effect-sized boxes on the left, the patch select at the far right.
 pub fn lfo_row(area: Rect) -> LfoRow {
     let unit = (area.height() / GROUP_HEIGHT).max(0.0);
-    let gap = LFO_GAP * unit;
     let patch_w = (PATCH_WIDTH * unit).min(area.width());
-    let section_w = lfo_section_width(area.width(), unit);
+    let section_w = boxed::column_width(area.width()).min(area.width());
+    let section_h = (boxed::BOX_HEIGHT * unit).min(area.height());
+    let section_top = area.top() + (area.height() - section_h).max(0.0) * 0.5;
     let sections: Vec<Rect> = (0..LFOS)
         .map(|index| {
             Rect::from_min_size(
-                Pos2::new(area.left() + index as f32 * (section_w + gap), area.top()),
-                egui::vec2(section_w, area.height()),
+                Pos2::new(
+                    area.left() + index as f32 * (section_w + theme::GAP),
+                    section_top,
+                ),
+                egui::vec2(section_w, section_h),
             )
         })
         .collect();
@@ -382,20 +363,16 @@ pub fn lfo_row(area: Rect) -> LfoRow {
         ),
         egui::vec2(patch_w, heading_h),
     );
-    let count = LfoControl::ALL.len();
-    let pad = GROUP_PAD_X * unit;
-    let cell_gap = LFO_CELL_GAP * unit;
-    let cell_width =
-        ((section_w - 2.0 * pad - cell_gap * (count as f32 - 1.0)) / count as f32).max(0.0);
     let cells = sections
         .iter()
         .flat_map(|section| {
-            (0..count).map(|index| {
-                let left = section.left() + pad + index as f32 * (cell_width + cell_gap);
-                Rect::from_min_max(
-                    Pos2::new(left, section.top()),
-                    Pos2::new(left + cell_width, section.bottom()),
-                )
+            let box_rects = boxed::rects(*section);
+            LfoControl::ALL.map(|which| match which {
+                LfoControl::Shape => box_rects.keys[0],
+                LfoControl::Dest => box_rects.keys[1],
+                LfoControl::Rate => box_rects.knobs[0],
+                LfoControl::Depth => box_rects.knobs[1],
+                LfoControl::Retrig => box_rects.knobs[2],
             })
         })
         .collect();
@@ -774,50 +751,68 @@ mod alignment_tests {
         assert!((rows.env.area.left() - l.knobs.area.left()).abs() < 0.01);
         assert!((rows.env.area.left() - lfo.sections[0].left()).abs() < 0.01);
         assert!((rows.env.area.width() - lfo.sections[0].width()).abs() < 0.01);
-        assert!((rows.env.area.height() - 62.0).abs() < 0.01);
-        assert!((l.knobs.area.bottom() - rows.env.area.bottom() - 3.0).abs() < 0.01);
-        assert!((rows.env.area.top() - (rows.tone.area.bottom() + theme::GAP + 3.0)).abs() < 0.01);
+        assert!((rows.env.area.width() - 312.0).abs() < 0.01);
+        assert!((rows.env.area.height() - 56.0).abs() < 0.01);
+        assert!((l.knobs.area.bottom() - rows.env.area.bottom() - 6.0).abs() < 0.01);
+        assert!((rows.env.area.top() - (rows.tone.area.bottom() + theme::GAP + 6.0)).abs() < 0.01);
+        let box_rects = crate::ui::boxed::rects(rows.env.area);
+        let expected = [
+            box_rects.knobs[0],
+            box_rects.knobs[1],
+            box_rects.knobs[2],
+            box_rects.right,
+        ];
+        assert_eq!(rows.env.cells, expected);
         for cell in &rows.env.cells {
             assert!(rows.env.area.contains_rect(*cell));
-            assert!((cell.height() - 62.0).abs() < 0.01);
-            let face = knob::small_face(*cell, l.knobs.area.height(), 1.0);
-            assert!((face.diameter - 42.0).abs() < 0.01);
+            assert!(cell.width() > 0.0 && cell.height() > 0.0);
         }
-        assert_eq!(
-            rows.env.cells.len(),
-            crate::amp_env::AmpEnvControl::ALL.len()
-        );
     }
 
     #[test]
-    fn the_lfo_sections_sit_left_and_the_patch_select_moves_to_the_far_right() {
+    fn the_lfo_boxes_sit_left_and_the_patch_select_moves_to_the_far_right() {
         let l = layout(Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE));
         let row = lfo_row(l.perform_top);
         assert_eq!(row.sections.len(), 2);
         assert!((row.sections[0].left() - l.perform_top.left()).abs() < 0.01);
+        assert!((row.sections[0].width() - 312.0).abs() < 0.01);
+        assert!((row.sections[0].height() - 56.0).abs() < 0.01);
         assert!((row.sections[0].width() - row.sections[1].width()).abs() < 0.01);
-        assert!((row.sections[1].left() - row.sections[0].right() - 10.0).abs() < 0.01);
+        assert!((row.sections[1].left() - row.sections[0].right() - theme::GAP).abs() < 0.01);
+        for section in &row.sections {
+            assert!((section.top() - l.perform_top.top() - 3.0).abs() < 0.01);
+        }
         assert!((row.heading.right() - l.perform_top.right()).abs() < 0.01);
         assert!((row.heading.height() - 44.0).abs() < 0.01);
         assert!((row.heading.center().y - l.perform_top.center().y).abs() < 0.01);
-        assert!((row.heading.left() - row.sections[1].right() - 10.0).abs() < 0.01);
+        assert!(row.heading.left() > row.sections[1].right());
         assert_eq!(
             row.cells.len(),
             acid_core::sampler::LFOS * LfoControl::ALL.len()
         );
-        for cell in &row.cells {
-            let r = control_rect(*cell);
-            assert!(l.perform_top.contains_rect(*cell));
-            assert!(r.height() < cell.height());
-            assert!((r.height() - 44.0).abs() < 0.01);
-            assert!((r.center().y - cell.center().y).abs() < 0.01);
-            let face = knob::small_face(*cell, l.knobs.area.height(), 1.0);
-            assert!((face.diameter - 42.0).abs() < 0.01);
+        for lfo in 0..acid_core::sampler::LFOS {
+            let section = row.sections[lfo];
+            let box_rects = crate::ui::boxed::rects(section);
+            let cell = |which: LfoControl| row.cells[lfo * LfoControl::ALL.len() + which.index()];
+            assert_eq!(cell(LfoControl::Shape), box_rects.keys[0]);
+            assert_eq!(cell(LfoControl::Dest), box_rects.keys[1]);
+            assert_eq!(cell(LfoControl::Rate), box_rects.knobs[0]);
+            assert_eq!(cell(LfoControl::Depth), box_rects.knobs[1]);
+            assert_eq!(cell(LfoControl::Retrig), box_rects.knobs[2]);
+            assert!(cell(LfoControl::Shape).center().x < cell(LfoControl::Dest).center().x + 0.01);
+            assert!(cell(LfoControl::Shape).bottom() <= cell(LfoControl::Dest).top());
+            assert!(cell(LfoControl::Rate).center().x < cell(LfoControl::Depth).center().x);
+            assert!(cell(LfoControl::Depth).center().x < cell(LfoControl::Retrig).center().x);
+            assert!(cell(LfoControl::Retrig).right() < cell(LfoControl::Shape).left());
+            for which in LfoControl::ALL {
+                assert!(section.contains_rect(cell(which)));
+                assert!(l.perform_top.contains_rect(cell(which)));
+            }
         }
     }
 
     #[test]
-    fn the_group_and_performance_keys_are_44px_and_dials_stay_42px() {
+    fn the_performance_keys_are_44px_and_dials_stay_42px() {
         let l = layout(Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE));
         for which in [Perform::Shuffle, Perform::Density, Perform::Scale] {
             let cell = perform::cell(l.perform.area, which);

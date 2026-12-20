@@ -77,9 +77,9 @@ Add one with the strip's `+` → `SAMPLER`. The whole of it is
   FLAC, OGG or M4A as a patch of your own, measures its root, maps it into key zones and keeps the whole recording for the trim edit card. A
   held recording gets a sustain loop; `SAVE` writes the patch folder (document plus WAVs).
 - **The dials and amp envelope.** The 303's six tone knobs — `TUNING`, `CUT OFF`, `RESONANCE`, `ENV MOD`, `DECAY`, `ACCENT` — shape the
-  recording, and the seventh is `ZONE`, which picks a fallback zone for a key outside the patch's map. The amp-envelope group
-  beneath them (`ATTACK`, `DECAY`, `SUSTAIN`, `RELEASE`) sits on the left inside a thin bordered `ADSR` box, shapes every note's level and is saved with the device.
-- **Two LFOs.** Bordered `LFO1` and `LFO2` groups on the left of the upper row, each with `SHAPE` (`SINE`, `TRI`, `SQR`, `SAW`), `DEST`, `RATE`, `DEPTH` and `RETRIG`; the patch select sits at the far right. Destinations include
+  recording, and the seventh is `ZONE`, which picks a fallback zone for a key outside the patch's map. The amp-envelope box
+  beneath them (`ATTACK`, `DECAY`, `SUSTAIN`, `RELEASE`) sits on the left inside an effect-style `ADSR` box, shapes every note's level and is saved with the device.
+- **Two LFOs.** Effect-style `LFO1` and `LFO2` boxes on the left of the upper row, each with its title inside the box, its shape and destination keys stacked at the right, and `SHAPE` (`SINE`, `TRI`, `SQR`, `SAW`), `DEST`, `RATE`, `DEPTH` and `RETRIG`; the patch select sits at the far right. Destinations include
   `PITCH`, `CUTOFF`, `AMP`, `PAN`, `RESO`, `ENV MOD`, `DECAY`, plus LFO 1's `LFO 2` rate route; `RETRIG` restarts the phase
   every 1–64 clock steps or stays `OFF` to run free.
 - **The pattern and keys.** The sampler plays the same `Pattern` and `1/16`, `1/32` and `1/8T` grids as the acid; drag a lit
@@ -112,7 +112,7 @@ thirty-two-algorithm DX7-voice-compatible FM synth with nine banks: the self-aut
 CC0-licensed Yamaha DX7 factory ROM banks (`Master (EU/JP)`, `Keyboard & Plucked`, `Orchestral & Percussive`,
 `Synth, Complex & Effects`, their `(2)` duplicates, and `Master (US)`), all sourced via
 [Yamaha Black Boxes](https://yamahablackboxes.com/collection/yamaha-dx7-synthesizer/patches/). `ALGO` sits in the seventh knob
-cell, a bordered `ADSR` amp-envelope group (`ATTACK`, `DECAY`, `SUSTAIN`, `RELEASE`) launches neutral so the DX7 operator envelopes keep their
+cell, an effect-style `ADSR` amp-envelope box (`ATTACK`, `DECAY`, `SUSTAIN`, `RELEASE`) launches neutral so the DX7 operator envelopes keep their
 sound until a knob moves, DX7 SysEx import adds user banks after those nine, and the piano roll and sampler's tone stage are shared.
 
 ## Up to four machines

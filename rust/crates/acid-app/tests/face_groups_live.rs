@@ -40,10 +40,27 @@ fn the_adrs_and_lfo_groups_paint_their_legends_on_the_right_faces() {
         let (mut panel, shared) = face(kind);
         let output = frame(&Context::default(), &mut panel, &shared);
         let texts = painted_text(&output);
-        for legend in ["ADSR", "LFO1", "LFO2"] {
+        let placed = painted_text_rects(&output);
+        let l = layout(design_screen());
+        let env = acid_app::ui::layout::knob_rows(l.knobs.area).env.area;
+        let lfo = lfo_row(l.perform_top).sections;
+        for (legend, box_rect) in [("ADSR", env), ("LFO1", lfo[0]), ("LFO2", lfo[1])] {
             assert!(
                 texts.iter().any(|text| text == legend),
                 "{kind:?} should paint {legend}: {texts:?}"
+            );
+            let title_rect = placed
+                .iter()
+                .find(|(_, text)| text == legend)
+                .map(|(rect, _)| *rect)
+                .unwrap_or_else(|| panic!("{kind:?}: no placed title {legend}"));
+            assert!(
+                box_rect.contains_rect(title_rect),
+                "{kind:?}: {legend} title {title_rect:?} should sit inside its box {box_rect:?}"
+            );
+            assert!(
+                title_rect.center().x < box_rect.center().x,
+                "{kind:?}: {legend} title should be in the box's left heading corner"
             );
         }
         assert!(
@@ -73,10 +90,11 @@ fn the_group_borders_are_drawn_at_their_layout_boxes() {
     let mut expected = vec![acid_app::ui::layout::knob_rows(l.knobs.area).env.area];
     expected.extend(lfo_row(l.perform_top).sections);
     let strokes = painted_strokes(&output);
+    let border = theme::BLACK.silkscreen.gamma_multiply(0.7);
     for target in expected {
         assert!(
             strokes.iter().any(|(rect, stroke)| {
-                stroke.color == theme::BLACK.silkscreen_dim
+                stroke.color == border
                     && (rect.min - target.min).length() < 0.5
                     && (rect.max - target.max).length() < 0.5
             }),
@@ -88,7 +106,7 @@ fn the_group_borders_are_drawn_at_their_layout_boxes() {
     let right = perform::cell(l.perform.area, Perform::Scale);
     assert!(
         !strokes.iter().any(|(rect, stroke)| {
-            stroke.color == theme::BLACK.silkscreen_dim
+            stroke.color == border
                 && (rect.top() - l.perform.area.top()).abs() < 0.5
                 && (rect.bottom() - l.perform.area.bottom()).abs() < 0.5
                 && rect.left() <= randomise.left()

@@ -46,11 +46,10 @@ knobs at the right — the last printing the scale it is sitting on (`CHROM` for
 [`10-performance-row`](10-performance-row.md) is that page.
 
 The row sits on the **bottom** of the band it shares, which is why there is face above it: a sampler fills that upper row with
-bordered `LFO1` and `LFO2` groups on the left and its patch select at the far right ([`26-the-sampler`](26-the-sampler.md));
+effect-style `LFO1` and `LFO2` boxes on the left and its patch select at the far right ([`26-the-sampler`](26-the-sampler.md));
 a 303 leaves that upper row empty — space kept for a later round. The row itself is in the same place on both machines, with
-`SHUFFLE` in the left cluster and `RANDOM`, density and scale at the right. Every rectangular key on the face —
-  the LFO groups, performance row and switch row — uses the same compact 44 px height as the bottom transport row;
-  the dials and their captions keep their own height.
+`SHUFFLE` in the left cluster and `RANDOM`, density and scale at the right. The performance-row and switch-row keys use the
+same compact 44 px height as the bottom transport row; the dials and their captions keep their own height.
 
 ## The step row
 
@@ -95,8 +94,8 @@ and step bands to the switches row. The strip, the top strip, the switches row a
 the theme — a drum machine wears a `COLOUR` like any device. [`22-the-drum-machine`](22-the-drum-machine.md) is that face.
 
 **A `SAMPLER` is the third face**, and the nearest to the 303's: the same six tone knobs plus the digital `ZONE` selector in place of the waveform switch, the
-same step row and switches, its four amp-envelope dials grouped on the left in an `ADSR` box, its two bordered LFO groups
-and the patch select at the far right of the upper row, and the 303's own performance row under them
+same step row and switches, its four amp-envelope dials in an effect-style `ADSR` box on the left, its two effect-style
+`LFO1` and `LFO2` boxes and the patch select at the far right of the upper row, and the 303's own performance row under them
 ([`26-the-sampler`](26-the-sampler.md)).
 
 ## The panel is one piece, and it scales

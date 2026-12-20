@@ -193,15 +193,11 @@ fn the_knob_band_splits_into_tone_and_amp_rows_at_every_scale() {
             let face = acid_app::ui::knob::tone_face_in(*cell, l.knobs.area.height(), s);
             assert!(cell.contains_rect(face.rect));
         }
+        let box_rects = acid_app::ui::boxed::rects(rows.env.area);
         for cell in &rows.env.cells {
             assert!(rows.env.area.contains_rect(*cell));
-            let face = acid_app::ui::knob::small_face(*cell, l.knobs.area.height(), s);
-            assert!(cell.contains_rect(face.rect));
-            assert!(
-                face.diameter >= 20.0,
-                "amp dial too small: {}",
-                face.diameter
-            );
+            assert!(cell.width() > 0.0 && cell.height() > 0.0);
         }
+        assert_eq!(rows.env.cells[3], box_rects.right);
     }
 }

@@ -6,7 +6,7 @@ use acid_app::amp_env::AmpEnvControl;
 use acid_app::device::{DeviceKind, Scheme};
 use acid_app::state::SharedState;
 use acid_app::ui::layout::{knob_rows, layout, scale};
-use acid_app::ui::{PanelState, knob};
+use acid_app::ui::{PanelState, boxed, knob};
 use acid_core::adsr::AmpEnvSettings;
 use eframe::egui::{Context, Pos2, Rect, vec2};
 
@@ -48,7 +48,7 @@ fn the_amp_env_row_sits_under_the_tone_row_on_all_three_faces() {
         let (mut panel, shared) = face(kind);
         let ctx = Context::default();
         run(&ctx, &mut panel, &shared);
-        let l = layout(screen());
+        let l = layout(design_screen());
         let rows = knob_rows(l.knobs.area);
         assert_eq!(rows.tone.cells.len(), 7, "{kind:?}");
         assert_eq!(rows.env.cells.len(), AmpEnvControl::ALL.len(), "{kind:?}");
@@ -63,9 +63,22 @@ fn the_amp_env_row_sits_under_the_tone_row_on_all_three_faces() {
             rows.env.cells[0].center().y > l.knobs.area.center().y,
             "{kind:?}: the amp row is below"
         );
+        assert!((rows.env.area.width() - boxed::column_width(l.knobs.area.width())).abs() < 0.01);
+        assert!((rows.env.area.width() - 312.0).abs() < 0.01, "{kind:?}");
+        assert!((rows.env.area.height() - 56.0).abs() < 0.01, "{kind:?}");
+        assert!((rows.env.area.left() - l.knobs.area.left()).abs() < 0.01);
+        let box_rects = boxed::rects(rows.env.area);
+        assert_eq!(
+            rows.env.cells[3], box_rects.right,
+            "{kind:?}: RELEASE takes the right-hand column where the keys sit on an effect box"
+        );
+        assert!(
+            rows.env.cells[3].left() > rows.env.cells[2].right(),
+            "{kind:?}: RELEASE is to the right of SUSTAIN"
+        );
         let output = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
         let painted = painted_text(&output);
-        for caption in ["ATTACK", "DECAY", "SUSTAIN", "RELEASE"] {
+        for caption in ["ADSR", "ATTACK", "DECAY", "SUSTAIN", "RELEASE"] {
             assert!(
                 painted.iter().any(|text| text == caption),
                 "{kind:?}: missing caption {caption}: {painted:?}"
@@ -171,19 +184,18 @@ fn the_amp_env_row_fits_and_is_hit_testable_at_the_smallest_size() {
         assert!(l.knobs.area.contains_rect(rows.tone.area));
         assert!(l.knobs.area.contains_rect(rows.env.area));
         assert!(!rows.tone.area.intersects(rows.env.area));
+        assert!(
+            l.knobs.area.contains_rect(rows.env.area),
+            "ADSR box escapes the knob band"
+        );
+        let box_rects = boxed::rects(rows.env.area);
         for cell in &rows.env.cells {
             assert!(rows.env.area.contains_rect(*cell));
-            let face = knob::small_face(*cell, l.knobs.area.height(), s);
-            assert!(
-                cell.contains_rect(face.rect),
-                "amp face {face:?} escapes cell {cell:?}"
-            );
-            assert!(
-                face.diameter >= 20.0,
-                "amp dial too small to hit: {}",
-                face.diameter
-            );
+            assert!(cell.width() > 0.0 && cell.height() > 0.0);
+            let radius = (cell.height() * 0.5 - 10.0 * s).max(4.0);
+            assert!(radius > 0.0 && radius * 2.0 <= cell.width() + 0.01);
         }
+        assert_eq!(rows.env.cells[3], box_rects.right);
         for cell in &rows.tone.cells {
             let face = knob::tone_face_in(*cell, l.knobs.area.height(), s);
             assert!(cell.contains_rect(face.rect));

@@ -12,5 +12,8 @@ tone row. The acid and drum faces stay untouched.
 - [`03-fm-release-and-compact-keys.md`](03-fm-release-and-compact-keys.md) — **the follow-up.** FM active-VCA `RELEASE`
   now holds the DX7 source for the chosen fade, rectangular keys are the transport row's 44 px height, and the `AUTO`
   border/legend is removed.
+- [`04-effect-boxes.md`](04-effect-boxes.md) — **the effect-box restyle.** LFO1/LFO2/ADSR become effect-sized boxes
+  drawn through one shared `ui/boxed.rs` with the mixer; LFO shape/destination keys stack at the right and ADSR's
+  `RELEASE` takes the right-hand column.
 
-**State:** 01 in flight; 02 and 03 implemented and awaiting player review before screenshots.
+**State:** 01 in flight; 02, 03 and 04 implemented and awaiting player review before screenshots.

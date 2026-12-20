@@ -358,26 +358,20 @@ mod tests {
                     "split tone face escapes its cell: {face:?} in {cell:?}"
                 );
             }
+            assert!(rows.env.area.height() > 0.0);
+            let box_rects = crate::ui::boxed::rects(rows.env.area);
             for cell in &rows.env.cells {
-                let face = small_face(*cell, l.knobs.area.height(), s);
-                assert!(
-                    cell.contains_rect(face.rect),
-                    "amp face escapes its cell: {face:?} in {cell:?}"
-                );
-                assert!(cell.contains_rect(face.face));
-                assert!(face.diameter > 0.0);
-                assert!(face.label_height > 0.0);
+                assert!(rows.env.area.contains_rect(*cell));
+                assert!(cell.width() > 0.0 && cell.height() > 0.0);
             }
+            assert_eq!(rows.env.cells[3], box_rects.right);
         }
     }
     #[test]
-    fn the_small_face_is_42px_at_design_and_fits_a_group_cell_at_65_percent() {
+    fn the_performance_small_face_is_42px_at_design_and_fits_its_cell_at_65_percent() {
         for (window, s) in [(theme::DESIGN_SIZE, 1.0), (theme::DESIGN_SIZE * 0.65, 0.65)] {
             let l = layout::layout(Rect::from_min_size(Pos2::ZERO, window));
-            let rows = layout::knob_rows(l.knobs.area);
-            let lfo = layout::lfo_row(l.perform_top);
-            let mut cells = rows.env.cells.clone();
-            cells.extend(lfo.cells.iter().copied());
+            let mut cells = Vec::new();
             for which in [
                 crate::ui::perform::Perform::Shuffle,
                 crate::ui::perform::Perform::Density,

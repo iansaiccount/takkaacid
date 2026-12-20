@@ -117,19 +117,32 @@ fn the_lfo_row_writes_shape_and_destination() {
 }
 
 #[test]
-fn the_lfo_row_runs_shape_dest_then_the_three_dials() {
+fn the_lfo_row_runs_three_dials_then_stacks_shape_above_dest() {
     let band = layout(screen()).perform_top;
     for lfo in 0..acid_core::sampler::LFOS {
-        let x = |which| sampler_panel::lfo_cell(band, lfo, which).center().x;
-        let shape = x(LfoControl::Shape);
-        let dest = x(LfoControl::Dest);
-        let rate = x(LfoControl::Rate);
-        let depth = x(LfoControl::Depth);
-        let retrig = x(LfoControl::Retrig);
-        assert!(shape < dest, "LFO {lfo}: shape left of dest");
-        assert!(dest < rate, "LFO {lfo}: dest left of rate");
-        assert!(rate < depth, "LFO {lfo}: rate left of depth");
-        assert!(depth < retrig, "LFO {lfo}: depth left of retrig");
+        let rect = |which| sampler_panel::lfo_cell(band, lfo, which);
+        let rate = rect(LfoControl::Rate);
+        let depth = rect(LfoControl::Depth);
+        let retrig = rect(LfoControl::Retrig);
+        let shape = rect(LfoControl::Shape);
+        let dest = rect(LfoControl::Dest);
+        assert!(
+            rate.center().x < depth.center().x,
+            "LFO {lfo}: rate left of depth"
+        );
+        assert!(
+            depth.center().x < retrig.center().x,
+            "LFO {lfo}: depth left of retrig"
+        );
+        assert!(
+            retrig.right() < shape.left(),
+            "LFO {lfo}: dials left of the keys"
+        );
+        assert!(
+            (shape.center().x - dest.center().x).abs() < 0.01,
+            "LFO {lfo}: keys stacked in one column"
+        );
+        assert!(shape.bottom() <= dest.top(), "LFO {lfo}: shape above dest");
     }
 }
 
@@ -600,8 +613,8 @@ fn the_sampler_face_fits_the_smallest_window() {
         }
         for pair in chunk.windows(2) {
             assert!(
-                pair[0].right() <= pair[1].left() + 0.01,
-                "LFO cell overlaps its neighbour"
+                !pair[0].intersects(pair[1]),
+                "LFO cell overlaps its neighbour: {pair:?}"
             );
         }
     }

@@ -173,6 +173,7 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             'send shut, every pan centred and the master at unity' 'clip lamp' \
             'SAMPLER' 'SAMPLER INIT' 'ZONE' 'RATE' 'DEPTH' 'the destination key' 'the shape key' \
             'amp envelope' 'amp-envelope' 'ATTACK' 'SUSTAIN' 'RELEASE' 'ADSR' 'LFO1' 'LFO2' '44 px' 'holds the held DX7 source' \
+            'effect-style' 'the same size as one effects row' 'stacked at the right end' 'in the right-hand column' \
             'AMP ATTACK' 'AMP DECAY' 'AMP SUSTAIN' 'AMP RELEASE' \
             'shipped templates do not map' 'the VCA is bypassed' \
             'neutral' 'VCA' 'the amp row' 'the amp-envelope row' \
@@ -255,6 +256,12 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
 done
 gone 'recording requires `SONG` playback source' "the guide says SONG recording requires SONG playback source"
 gone 'never outlives the DX7 source' "the guide says a long FM release cannot outlive the DX7 source"
+gone 'bordered `ADSR` group' "the guide puts the ADSR back in the old bordered group"
+gone 'bordered `LFO1` and `LFO2` groups' "the guide puts the LFOs back in the old bordered groups"
+gone 'group with a legend' "the guide puts a legend on the top border again"
+gone 'dials match the 42 px amp-envelope dials' "the guide describes the old 42 px LFO dials"
+gone 'Every rectangular key on the face' "the guide says every key on the face is 44 px"
+gone 'outside the LFO groups' "the guide leaves the patch select outside the old LFO groups"
 gone 'bordered `AUTO`' "the guide restores the AUTO group"
 gone '`AUTO` box' "the guide restores the AUTO group"
 gone '`AUTO` group' "the guide restores the AUTO group"

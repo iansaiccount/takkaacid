@@ -2,6 +2,7 @@
 // from Phase 06 onwards, so the dead-code lint is waived for the module rather than per constant.
 pub mod actions;
 pub mod banks;
+pub mod boxed;
 pub mod clear;
 pub mod controls;
 pub mod device_card;
@@ -12,7 +13,6 @@ pub mod edit;
 pub mod effect_picker;
 pub mod face;
 pub mod fm_panel;
-pub mod group;
 pub mod help;
 pub mod keys;
 pub mod kits;
