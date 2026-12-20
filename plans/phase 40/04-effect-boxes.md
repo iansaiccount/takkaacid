@@ -132,5 +132,5 @@ Remove `ui/group.rs` and its fieldset legend painter once LFO/ADSR no longer use
   stacked LFO buttons and right-hand `RELEASE`. Gates green on this working tree:
   `cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check`,
   `./docs/guide/check.sh`.
-- [ ] **Screenshots and player review.** No guide screenshot retaken; plan 02/03/04 face changes still await the player's
-  manual review before any retake. Branch review and push follow that check-in.
+- [x] **Screenshots and player review.** Player approved the face; screenshots retaken 2026-12-20 under plan 05's final
+  layout. Plan 05's branch review covers this plan's code; see plan 05 Progress.

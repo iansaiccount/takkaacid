@@ -638,7 +638,6 @@ pub fn edit_layout(panel: Rect, s: f32) -> EditLayout {
     }
 }
 
-/// The `ZONE` selector's cell: the seventh of the knob band, where the acid keeps its `ACCENT`.
 /// The tone row's cells on a split face (sampler, poly-sampler, FM): the seven tone/selector cells moved up.
 pub fn tone_cells(l: &layout::PanelLayout) -> Vec<Rect> {
     layout::knob_rows(l.knobs.area).tone.cells
@@ -728,7 +727,8 @@ fn missing_count(shared: &SharedState) -> usize {
 fn tone_knob_id(slot_index: usize) -> egui::Id {
     egui::Id::unique(("sampler-knob", slot_index))
 }
-/// Draw the sampler's face: the patch heading and the two LFOs in the performance band, the six dials and `ZONE` above them.
+/// Draw the sampler's face: the tone row above the one ADSR/LFO box row, the shared performance row with the patch select in
+/// its open middle, and the shared row's own controls.
 pub(super) fn draw(
     state: &mut PanelState,
     shared: &SharedState,

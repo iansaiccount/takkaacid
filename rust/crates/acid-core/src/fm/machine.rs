@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use crate::adsr::{AmpEnvSettings, LEGACY_RELEASE_MS};
-use crate::envelope::Envelope;
+use crate::envelope::{Envelope, Stage};
 use crate::filter::LadderFilter;
 use crate::lfo::{Dest, Lfo, RETRIGGER_OFF, Setting, clamp_retrigger};
 use crate::midi_fx::{self, Token};
@@ -134,9 +134,37 @@ impl FmVoice {
     }
 
     fn apply_amp_env(&mut self, settings: AmpEnvSettings) {
+        let was_bypass = self.amp_bypass;
         let settings = settings.clamped();
         let mapped = settings.mapped();
-        self.amp_bypass = settings.is_fm_neutral();
+        let now_bypass = settings.is_fm_neutral();
+        let mut keep_bypass_for_tail = false;
+        if self.active {
+            if !was_bypass && now_bypass {
+                match self.amp_env.stage() {
+                    // The VCA owned the release and so the DX7 note was never keyed up; hand the remaining
+                    // tail to the DX7 envelope instead of leaving the held operator sum ringing forever.
+                    Stage::Release => {
+                        if self.note.keydown {
+                            self.note.keyup();
+                        }
+                    }
+                    // The VCA release already reached silence and this voice is about to retire; retiring it
+                    // now avoids resurrecting a held DX7 note when the bypass filter opens.
+                    Stage::Idle => {
+                        self.active = false;
+                        self.owner = None;
+                        self.midi = None;
+                    }
+                    Stage::Attack | Stage::Decay | Stage::Sustain => {}
+                }
+            } else if was_bypass && !now_bypass && !self.note.keydown {
+                // A neutral DX7 tail is already releasing; keep this voice on the DX7 lifetime until it finishes.
+                // New notes synchronise from the machine in `start_voice`.
+                keep_bypass_for_tail = true;
+            }
+        }
+        self.amp_bypass = now_bypass || keep_bypass_for_tail;
         self.amp_decay_knob = settings.decay;
         self.amp_env.set_attack_ms(mapped.attack_ms);
         self.amp_env.set_decay_seconds(mapped.decay_seconds);
@@ -577,6 +605,8 @@ impl FmMachine {
             self.algo,
             tuning_cents,
         );
+        // A voice kept on bypass while a neutral DX7 tail finished inherits the machine's current VCA mode.
+        self.voices[index].apply_amp_env(self.amp_env);
         Some(index)
     }
 

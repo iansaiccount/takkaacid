@@ -102,7 +102,18 @@ row; the three face boxes should read as the same row, with `ADSR` first, then `
   face/crops, drum face, kit card, mixer/effect picker/sidechain, sampler face + ADSR/LFO crop + card + edit, poly face +
   roll, FM face + card. `docs/guide/src/img/README.md` records the new states, crops and the shared-row patch-heading
   coordinate 1159,802. `./docs/guide/check.sh` green.
-- [ ] **Branch review and PR.** Reviewer subagent on the full branch diff against `main`; fix findings, push, update
-  PR #81 and wait for CI. Ruling recorded for the reviewer: the patch select moved from the LFO row's far right into the
-  open middle of the shared performance row, because three full-width boxes leave no room for it in the box row; shared
-  controls did not move.
+- [x] **Branch review (independent subagent, full `main...HEAD` diff).** Verdict: one P1 and several P2s; all acted on:
+  - **P1 fixed — neutral toggle during FM VCA release.** `FmVoice::apply_amp_env` now key-ups an active-VCA-released DX7
+    note when returning to neutral, retires a voice whose VCA release already reached Idle instead of resurrecting the
+    note, and keeps bypass for a releasing neutral DX7 tail when activating the VCA mid-release; `start_voice` re-syncs
+    the voice's VCA mode. Added core regressions: `fm_switching_to_neutral_during_a_vca_release_hands_the_tail_to_the_dx7_envelope`,
+    `fm_switching_to_active_during_a_neutral_release_keeps_the_dx7_tail`, `fm_active_vca_zero_release_is_an_immediate_fade`.
+  - **P2 fixed:** SHUFFLE learn outline/pick rect restored to the full dial cell; amp-envelope tooltip uses the edited
+    value same frame; dead `AMP_ENV_COUNT` now sizes the env cell list; `SavedTarget::AmpEnv` byte pin test
+    (`saved_amp_env_control_bytes_are_pinned`); duplicate `face`/`showing` test builders centralized in
+    `tests/common/mod.rs`; doc/comment drift fixed in layout/sampler/fm docs, guide 20 and README, with the FM neutral
+    guide wording naming `ATTACK`/`SUSTAIN`/`RELEASE`.
+  - No findings left open. Ruling recorded for the reviewer: the patch select moved from the LFO row's far right into the
+    open middle of the shared performance row, because three full-width boxes leave no room for it in the box row; shared
+    controls did not move.
+- [ ] **PR and CI.** Push the reviewed branch, update PR #81 and wait for CI green.

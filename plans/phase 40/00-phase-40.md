@@ -19,4 +19,4 @@ tone row. The acid and drum faces stay untouched.
   three-box row under the tone dials (`ADSR` first); the patch select moves to the open middle of the shared performance
   row.
 
-**State:** 01 in flight; 02–05 implemented, approved by the player and their screenshots retaken; branch review and PR pending.
+**State:** 01–05 implemented, approved by the player, screenshots retaken and branch review complete with fixes applied; PR/CI pending.

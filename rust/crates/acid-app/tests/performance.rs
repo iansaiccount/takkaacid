@@ -248,6 +248,44 @@ fn the_performance_map_sanitizes_duplicates_missing_devices_and_bounds() {
 }
 
 #[test]
+fn saved_amp_env_control_bytes_are_pinned() {
+    use acid_app::amp_env::AmpEnvControl;
+    use acid_app::midi::performance::{PerformanceMap, PerformanceTarget};
+    use acid_app::persist::SavedTarget;
+    for (control, byte) in [
+        (AmpEnvControl::Attack, 0u8),
+        (AmpEnvControl::Decay, 1),
+        (AmpEnvControl::Sustain, 2),
+        (AmpEnvControl::Release, 3),
+    ] {
+        let saved = persist::saved_performance_from_map(&PerformanceMap {
+            template: None,
+            port_match: None,
+            note_focus: false,
+            bindings: vec![Binding {
+                input: MidiInput::Cc {
+                    channel: None,
+                    cc: 0,
+                },
+                target: PerformanceTarget::AmpEnv {
+                    device: DeviceScope::Focused,
+                    control,
+                },
+                source: None,
+            }],
+        });
+        assert_eq!(
+            saved.bindings[0].target,
+            SavedTarget::AmpEnv {
+                device: persist::SavedDeviceScope::Focused,
+                control: byte,
+            },
+            "saved amp-envelope control bytes must not move when ALL is reordered: {control:?}"
+        );
+    }
+}
+
+#[test]
 fn saved_target_indices_are_the_catalogue_indices() {
     use acid_app::midi::performance::{EffectFocus, PerformanceMap};
     use acid_app::persist::SavedTarget;

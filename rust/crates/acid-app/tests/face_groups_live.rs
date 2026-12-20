@@ -1,35 +1,16 @@
 //! Effect-box face rows (ADSR, LFO1, LFO2), the patch select and the moved SHUFFLE/RANDOM controls, driven through
 //! `draw_panel`.
 
-use std::sync::Arc;
-
-use acid_app::device::{DeviceKind, Scheme};
+use acid_app::device::DeviceKind;
 use acid_app::state::SharedState;
 use acid_app::ui::PanelState;
 use acid_app::ui::layout::{control_rect, knob_rows, layout, patch_cell};
 use acid_app::ui::perform::{self, Perform};
-use acid_app::ui::strip::StripCell;
 use acid_app::ui::theme;
 use eframe::egui::{Context, FullOutput, Modifiers};
 
 mod common;
 use common::*;
-
-fn face(kind: DeviceKind) -> (PanelState, Arc<SharedState>) {
-    let shared = SharedState::for_kind(kind);
-    let mut panel = PanelState::default();
-    panel.strip.cells = vec![StripCell {
-        name: format!("{} 1", kind.name()),
-        kind,
-        number: 1,
-        scheme: Scheme::Black,
-        running: false,
-        muted: false,
-    }];
-    panel.strip.selected = 0;
-    panel.selected = 0;
-    (panel, shared)
-}
 
 fn frame(ctx: &Context, panel: &mut PanelState, shared: &SharedState) -> FullOutput {
     run_frame(ctx, design_screen(), panel, shared, vec![])

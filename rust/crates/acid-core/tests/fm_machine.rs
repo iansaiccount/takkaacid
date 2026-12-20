@@ -435,6 +435,86 @@ fn fm_active_vca_short_release_can_retire_before_the_dx7_tail() {
 }
 
 #[test]
+fn fm_active_vca_zero_release_is_an_immediate_fade() {
+    let p = patch("algo01_ratio");
+    let mut m = machine(p);
+    m.set_amp_env(AmpEnvSettings {
+        attack: 0.0,
+        decay: 0.0,
+        sustain: 0.5,
+        release: 0.0,
+    });
+    m.note_on(60, 1.0);
+    let held = render_seconds(&mut m, 0.02);
+    assert!(rms(&held) > 0.0001, "the active VCA note sounds while held");
+    m.note_off(60);
+    let mut gone = vec![0.0f32; 128];
+    m.render(&mut gone);
+    assert_eq!(m.sounding(), 0, "the active 0 ms voice retires at once");
+    assert!(!m.is_held(60), "the key is released at once");
+}
+
+#[test]
+fn fm_switching_to_neutral_during_a_vca_release_hands_the_tail_to_the_dx7_envelope() {
+    let p = patch("algo01_ratio");
+    let mut m = machine(p);
+    m.set_amp_env(AmpEnvSettings {
+        attack: 0.0,
+        decay: 0.0,
+        sustain: 1.0,
+        release: param::amp_env_position_ms(800.0),
+    });
+    m.note_on(60, 1.0);
+    let _ = render_seconds(&mut m, 0.02);
+    m.note_off(60);
+    let held = render_seconds(&mut m, 0.1);
+    assert!(rms(&held) > 0.0001);
+    assert_eq!(m.sounding(), 1, "the VCA release is in flight");
+    m.set_amp_env(AmpEnvSettings::fm_launch());
+    let mut retired_ms = 0;
+    while m.sounding() > 0 && retired_ms < 6_000 {
+        let tail = render_seconds(&mut m, 0.05);
+        finite_and_bounded(&tail);
+        retired_ms += 50;
+    }
+    assert_eq!(
+        m.sounding(),
+        0,
+        "returning to neutral during a VCA release must let the DX7 note key up and finish"
+    );
+    let silent = render_seconds(&mut m, 0.05);
+    assert!(rms(&silent) < 1e-6, "the handoff must end in silence");
+}
+
+#[test]
+fn fm_switching_to_active_during_a_neutral_release_keeps_the_dx7_tail() {
+    let p = patch("algo01_ratio");
+    let mut m = machine(p);
+    m.note_on(60, 1.0);
+    let _ = render_seconds(&mut m, 0.02);
+    m.note_off(60);
+    let early = render_seconds(&mut m, 0.01);
+    assert!(rms(&early) > 0.0001);
+    assert_eq!(m.sounding(), 1, "the neutral DX7 tail is still running");
+    m.set_amp_env(AmpEnvSettings {
+        attack: 0.0,
+        decay: 0.0,
+        sustain: 1.0,
+        release: param::amp_env_position_ms(800.0),
+    });
+    let tail = render_seconds(&mut m, 0.01);
+    assert!(
+        rms(&tail) > 0.0001,
+        "the already-releasing DX7 tail must not be cut"
+    );
+    assert_eq!(
+        m.sounding(),
+        1,
+        "activating the VCA on a releasing neutral voice keeps its DX7 lifetime"
+    );
+}
+
+#[test]
 fn fm_active_release_outlives_the_dx7_tail_until_the_vca_is_idle() {
     let p = patch("algo01_ratio");
     let mut m = machine(p);

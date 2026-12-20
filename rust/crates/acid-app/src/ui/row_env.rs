@@ -34,22 +34,29 @@ pub(super) fn draw(
         let before = state.amp_env[slot];
         let target = control.learn_target(device);
         let mut scratch = before;
-        let value = if learning {
-            &mut scratch
-        } else {
-            &mut state.amp_env[slot]
+        let response = {
+            let value = if learning {
+                &mut scratch
+            } else {
+                &mut state.amp_env[slot]
+            };
+            boxed::dial(
+                ui,
+                cell,
+                egui::Id::unique((id_prefix, slot)),
+                control.caption(),
+                value,
+                s,
+                p,
+            )
         };
-        let response = boxed::dial(
-            ui,
-            cell,
-            egui::Id::unique((id_prefix, slot)),
-            control.caption(),
-            value,
-            s,
-            p,
-        );
+        let shown = if learning {
+            scratch
+        } else {
+            state.amp_env[slot]
+        };
         learn::hover_value(&response, state, control.tip(), target, || {
-            control.value_text(control.read(shared))
+            control.value_text(shown)
         });
         if let Some(outline) = learn::outline(state.learn, &state.performance, target) {
             panel::learn_highlight(ui.painter(), cell, s, p, outline);

@@ -1,35 +1,16 @@
 //! Paging in the sampler and FM patch cards, driven through `draw_panel`.
 
-use std::sync::Arc;
-
-use acid_app::device::{DeviceKind, Scheme};
+use acid_app::device::DeviceKind;
 use acid_app::fm_patches;
 use acid_app::sampler_patches;
 use acid_app::state::SharedState;
 use acid_app::ui::PanelState;
 use acid_app::ui::layout::{layout, scale};
 use acid_app::ui::sampler_panel::{card_rect, card_rows, heading_cell, page_count};
-use acid_app::ui::strip::StripCell;
 use eframe::egui::Context;
 
 mod common;
 use common::*;
-
-fn showing(kind: DeviceKind) -> (PanelState, Arc<SharedState>) {
-    let shared = SharedState::for_kind(kind);
-    let mut panel = PanelState::default();
-    panel.strip.cells = vec![StripCell {
-        name: format!("{} 1", kind.name()),
-        kind,
-        number: 1,
-        scheme: Scheme::Black,
-        running: false,
-        muted: false,
-    }];
-    panel.strip.selected = 0;
-    panel.selected = 0;
-    (panel, shared)
-}
 
 fn paint(ctx: &Context, panel: &mut PanelState, shared: &SharedState) -> Vec<String> {
     painted_text(&common::run_frame(ctx, screen(), panel, shared, vec![]))
@@ -37,7 +18,7 @@ fn paint(ctx: &Context, panel: &mut PanelState, shared: &SharedState) -> Vec<Str
 
 #[test]
 fn fm_card_pages_through_every_takka_voice_and_back() {
-    let (mut panel, shared) = showing(DeviceKind::Fm);
+    let (mut panel, shared) = face(DeviceKind::Fm);
     let ctx = Context::default();
     run_on(&ctx, &mut panel, &shared, vec![]);
     let band = layout(screen()).perform.area;
@@ -87,7 +68,7 @@ fn fm_card_pages_through_every_takka_voice_and_back() {
 
 #[test]
 fn sampler_card_pages_through_all_factory_patches_and_back() {
-    let (mut panel, shared) = showing(DeviceKind::Sampler);
+    let (mut panel, shared) = face(DeviceKind::Sampler);
     panel.sampler_card = true;
     let ctx = Context::default();
     run_on(&ctx, &mut panel, &shared, vec![]);

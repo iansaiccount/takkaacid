@@ -285,3 +285,9 @@ its underlying state changes. Acid and drum pictures stay unchanged.
     `acid_core::adsr`'s constants).
 - **Gates after review fixes (2026-12-20):** `cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`,
   `cargo fmt --check`, and `./docs/guide/check.sh` all green; no `takka-acid` or `Xvfb` process left running.
+- **Superseded by plans 02–05 (2026-12-20):** the plan-01 ruling that an active FM lifetime retires on either DX7 finish
+  or VCA idle is replaced by plan 03 — an active VCA holds the DX7 note gated and waits on VCA idle, while neutral bypass
+  uses the DX7 lifetime; plan 05's review fix also handles toggling between neutral and active mid-release. The plan-01
+  four-equal-cell 42 px amp row is replaced by the one row of three 312 × 56 effect boxes through `ui/boxed.rs`
+  (`ADSR`, `LFO1`, `LFO2`, plan 04/05), and the patch select sits in the shared performance row's middle. Screenshots were
+  retaken on 2026-12-20 under plan 05.

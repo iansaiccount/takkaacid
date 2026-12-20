@@ -281,10 +281,10 @@ then **`LFO1`** and **`LFO2`** — and the seventh cell is the digital `ZONE` se
 `up`/`down` cycle the zones). Each LFO box has its shape and destination keys stacked at the right end and `RATE`, `DEPTH` and
 `RETRIG` dials across the middle. The shape key prints
 `SINE`, `TRI`, `SQR` or `SAW`, the destination key prints `PITCH`, `CUTOFF`, `AMP`, `PAN`, `RESO`, `ENV MOD`, `DECAY` or, on LFO 1 only, `LFO 2`, and the `RETRIG` caption prints `RETRIG OFF` or `RETRIG 4`; a key is lit when it is off its
-first entry. The band above the shared performance row has **two rows**: the upper row is empty; the shared row below holds the
+first entry. The performance band above the step row has **two rows**: the upper row is empty; the shared row below holds the
 303's own controls — `OCT -`, `OCT +`, `CLEAR`, `RANDOM`, `SHUFFLE`, the density and the scale — at the same cells the 303 draws
 them in, which is why a shared button is in the same place on either machine, and, on the sampler, the patch's **name** —
-`SAMPLER INIT` on a fresh one — in their open middle. A 303 leaves that upper row empty; it is space kept for a later round. The
+`SAMPLER INIT` on a fresh one — in their open middle. That upper row is empty on every face; it is space kept for a later round. The
 step row under them is the acid's, because a sampler plays the same `Pattern`, and the patch card is your own patches (each
 with a pencil at its right edge) above `NEW PATCH FROM A SAMPLE` and `SAMPLER`'s sixteen, the playing one lit, with `CLOSE`
 below; the card is as tall as the panel and shows a **window** of its list, which the wheel moves. Clicking a row picks the
@@ -311,7 +311,7 @@ is on; a card, closing the roll, a device or pattern change, or focus lost cance
 last edit in the current roll session; closing the roll clears that history.
 
 **The FM machine's face.** `FM` is the fifth kind: the six tone dials (`TUNING`, `CUT OFF`, `RESONANCE`, `ENV MOD`, `DECAY`,
-`ACCENT`) and `ALGO` in the seventh cell as a digital display with up/down keys choosing one of the thirty-two algorithms (click the display or its keys, then `up`/`down` cycle them); the tone row sits above one row of three effect-style boxes — **`ADSR`** first (`ATTACK`, `DECAY`, `SUSTAIN` and `RELEASE`), then **`LFO1`** and **`LFO2`** — whose amp envelope launches neutral (0 ms attack/release, 100 % sustain) so the DX7 envelopes stay in charge until a knob moves; each LFO box has its five controls; the shared performance row is below, with the patch heading (`FM INIT` at
+`ACCENT`) and `ALGO` in the seventh cell as a digital display with up/down keys choosing one of the thirty-two algorithms (click the display or its keys, then `up`/`down` cycle them); the tone row sits above one row of three effect-style boxes — **`ADSR`** first (`ATTACK`, `DECAY`, `SUSTAIN` and `RELEASE`), then **`LFO1`** and **`LFO2`** — whose amp envelope launches neutral (0 ms attack/release, 100 % sustain) so the DX7 envelopes stay in charge until `ATTACK`, `SUSTAIN` or `RELEASE` moves; each LFO box has its five controls; the shared performance row is below, with the patch heading (`FM INIT` at
 first) in its open middle. Clicking
 the heading opens the `FM PATCH` card: the bank selector (`BANK: TakkaAcid` at first) and `IMPORT SYSEX` in the title row,
 then the selected bank's voices, with `PREV`/`NEXT` paging, a `PAGE n / m` readout and `CLOSE` at the foot. The bank menu

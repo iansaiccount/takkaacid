@@ -1,9 +1,7 @@
 //! The amp-envelope row on the sampler, poly-sampler and FM faces, driven through `draw_panel`.
 
-use std::sync::Arc;
-
 use acid_app::amp_env::AmpEnvControl;
-use acid_app::device::{DeviceKind, Scheme};
+use acid_app::device::DeviceKind;
 use acid_app::state::SharedState;
 use acid_app::ui::layout::{knob_rows, layout, scale};
 use acid_app::ui::{PanelState, boxed, knob};
@@ -12,22 +10,6 @@ use eframe::egui::{Context, Pos2, Rect, vec2};
 
 mod common;
 use common::*;
-
-fn face(kind: DeviceKind) -> (PanelState, Arc<SharedState>) {
-    let shared = SharedState::for_kind(kind);
-    let mut panel = PanelState::default();
-    panel.strip.cells = vec![acid_app::ui::strip::StripCell {
-        name: format!("{} 1", kind.name()),
-        kind,
-        number: 1,
-        scheme: Scheme::Black,
-        running: false,
-        muted: false,
-    }];
-    panel.strip.selected = 0;
-    panel.selected = 0;
-    (panel, shared)
-}
 
 fn run(ctx: &Context, panel: &mut PanelState, shared: &SharedState) {
     run_on(ctx, panel, shared, vec![]);

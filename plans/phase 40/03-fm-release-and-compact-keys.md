@@ -113,4 +113,6 @@
     `face_groups_live` now expects only ADSR/LFO1/LFO2 and checks no right-cluster border.
   - Guide text/pins updated (no AUTO group, 44 px keys, FM active-release wording). **No screenshots retaken**; all four
     gates (`cargo test --workspace`, clippy `-D warnings`, `cargo fmt --check`, `./docs/guide/check.sh`) are green.
-- **Awaiting player manual review before screenshot retakes.**
+- **Superseded for screenshots and review:** the player approved the face after plan 05; screenshots were retaken
+  2026-12-20 under plan 05, and plan 05's branch review added the neutral-toggle release handoff fix and regressions in
+  `fm/machine.rs` / `fm_machine.rs`.

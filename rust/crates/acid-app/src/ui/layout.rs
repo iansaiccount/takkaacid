@@ -28,11 +28,11 @@ pub const PERFORM_RIGHT: usize = super::perform::Perform::RIGHT.len();
 /// How wide a left-cluster performance cell is, as a multiple of the row's height: enough for a knob and its caption,
 /// tight enough that the cluster reads as one group.
 const PERFORM_CELL_WIDTH: f32 = 1.35;
-/// Design height of the performance rows that hold the LFO row and the shared cluster.
+/// Design height of a performance row (the shared cluster and the empty upper row).
 const GROUP_HEIGHT: f32 = 62.0;
 /// Design height of a rectangular key: the same as the transport row's bottom keys.
 pub const BUTTON_HEIGHT: f32 = 44.0;
-/// Design width of the patch select button, moved to the far right of the LFO row.
+/// Design width of the patch select button in the shared performance row's open middle.
 const PATCH_WIDTH: f32 = 98.7;
 
 /// One control row: the band it occupies and one cell per control.
@@ -72,7 +72,7 @@ pub struct PanelLayout {
 /// The six bands in **design pixels**, top to bottom: 46..102, 114..290, 302..432, 444..524, 536..590, 600..644 on a 670-tall panel.
 ///
 /// Phase 15 doubled the performance band (62 → 130) so the shared performance row can sit on its **bottom** row on every face, with a
-/// second row above it: the sampler's LFO row, and — on a 303 — a row kept empty for a later round. The height came from the knob band
+/// second row above it that is empty on every face — kept for a later round. The height came from the knob band
 /// (216 → 176, which now holds the 78 px tone faces shared with the selector) and from the step and switch bands (104 → 80, 58 → 54),
 /// so the face's total did not move: the six bands and their gaps still run from 46 to 644.
 ///
@@ -189,12 +189,13 @@ pub fn knob_rows(area: Rect) -> KnobRows {
     };
     let env_group = box_cell(0);
     let laid_out = boxed::rects(env_group);
-    let env_cells = vec![
+    let mut env_cells = Vec::with_capacity(AMP_ENV_COUNT);
+    env_cells.extend([
         laid_out.knobs[0],
         laid_out.knobs[1],
         laid_out.knobs[2],
         laid_out.right,
-    ];
+    ]);
     KnobRows {
         tone: Row {
             area: tone_area,
@@ -388,8 +389,8 @@ pub fn control_rect(cell: Rect) -> Rect {
 /// The performance band's two rows: the shared row on the **bottom**, and the row above it.
 ///
 /// The shared row is the bottom one on every face, because the player reads a shared button by its place: `SHUFFLE` must be where
-/// `SHUFFLE` was whichever machine is on the panel. The row above is the sampler's LFO row, and on a 303 it is empty — kept for a later
-/// round rather than filled, so a placeholder control cannot become one nobody asked for.
+/// `SHUFFLE` was whichever machine is on the panel. The row above is empty on every face — kept for a later round rather than
+/// filled, so a placeholder control cannot become one nobody asked for.
 pub struct PerformRows {
     pub top: Rect,
     pub shared: Rect,

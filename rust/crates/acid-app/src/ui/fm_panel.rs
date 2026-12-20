@@ -1,4 +1,5 @@
-//! The FM machine's face: the six tone dials and `ALGO`, the two LFOs' row, and the patch heading that opens the card.
+//! The FM machine's face: the six tone dials and `ALGO`, the ADSR/LFO box row, and the patch heading in the shared
+//! performance row that opens the card.
 
 use eframe::egui::{Rect, Ui};
 
@@ -36,7 +37,8 @@ fn patch_name(shared: &SharedState) -> String {
 fn tone_knob_id(slot_index: usize) -> egui::Id {
     egui::Id::unique(("fm-knob", slot_index))
 }
-/// Draw the FM face: six tone dials and `ALGO`, the patch heading and the two LFOs, and the shared performance row.
+/// Draw the FM face: six tone dials and `ALGO`, the ADSR/LFO box row, and the shared performance row with the patch heading
+/// in its open middle.
 pub(super) fn draw(
     state: &mut PanelState,
     shared: &SharedState,

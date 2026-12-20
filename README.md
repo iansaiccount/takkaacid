@@ -113,7 +113,7 @@ CC0-licensed Yamaha DX7 factory ROM banks (`Master (EU/JP)`, `Keyboard & Plucked
 `Synth, Complex & Effects`, their `(2)` duplicates, and `Master (US)`), all sourced via
 [Yamaha Black Boxes](https://yamahablackboxes.com/collection/yamaha-dx7-synthesizer/patches/). `ALGO` sits in the seventh knob
 cell, an effect-style `ADSR` amp-envelope box (`ATTACK`, `DECAY`, `SUSTAIN`, `RELEASE`) launches neutral so the DX7 operator envelopes keep their
-sound until a knob moves, DX7 SysEx import adds user banks after those nine, and the piano roll and sampler's tone stage are shared.
+sound until `ATTACK`, `SUSTAIN` or `RELEASE` moves, DX7 SysEx import adds user banks after those nine, and the piano roll and sampler's tone stage are shared.
 
 ## Up to four machines
 

@@ -136,7 +136,7 @@ pub(super) fn draw(
     let mut swing = before_swing;
     let mut scratch = before_swing;
     let swing_target = midi::performance::PerformanceTarget::Swing { device };
-    let shuffle_rect = layout::control_rect(shuffle_cell);
+    let shuffle_rect = shuffle_cell;
     let response = {
         let value = if choosing { &mut scratch } else { &mut swing };
         perform_knob(
