@@ -120,7 +120,7 @@ impl Engine {
             Engine::Reverb(e) => {
                 let params = EffectParams {
                     on: slot.is_on(),
-                    knobs: [slot.knob(0), slot.knob(1), slot.knob(2)],
+                    knobs: [slot.knob(0), slot.knob(1), slot.knob(2), 0.0, 0.0, 0.0],
                     switches: [slot.switch(0), slot.switch(1)],
                 };
                 Effect::set(e, &params);
@@ -131,7 +131,7 @@ impl Engine {
                 let seconds = delay_seconds(slot.knob(0), slot.switch(0), bpm, e.max_seconds());
                 let params = EffectParams {
                     on: slot.is_on(),
-                    knobs: [seconds, slot.knob(1), slot.knob(2)],
+                    knobs: [seconds, slot.knob(1), slot.knob(2), 0.0, 0.0, 0.0],
                     switches: [slot.switch(0), slot.switch(1)],
                 };
                 Effect::set(e, &params);
@@ -140,7 +140,7 @@ impl Engine {
                 // Three positions and no switch: `RATE` is hertz, `DEPTH` the swing, `TONE` the wet path's filter.
                 let params = EffectParams {
                     on: slot.is_on(),
-                    knobs: [slot.knob(0), slot.knob(1), slot.knob(2)],
+                    knobs: [slot.knob(0), slot.knob(1), slot.knob(2), 0.0, 0.0, 0.0],
                     switches: [slot.switch(0), slot.switch(1)],
                 };
                 Effect::set(e, &params);
@@ -149,7 +149,7 @@ impl Engine {
                 // `DRIVE`, `TONE`, `BIAS`, in the order the column draws them.
                 let params = EffectParams {
                     on: slot.is_on(),
-                    knobs: [slot.knob(0), slot.knob(1), slot.knob(2)],
+                    knobs: [slot.knob(0), slot.knob(1), slot.knob(2), 0.0, 0.0, 0.0],
                     switches: [slot.switch(0), slot.switch(1)],
                 };
                 Effect::set(e, &params);
@@ -158,7 +158,7 @@ impl Engine {
                 // `RATE`, `DEPTH`, `FDBK` — the same three positions in the column's order.
                 let params = EffectParams {
                     on: slot.is_on(),
-                    knobs: [slot.knob(0), slot.knob(1), slot.knob(2)],
+                    knobs: [slot.knob(0), slot.knob(1), slot.knob(2), 0.0, 0.0, 0.0],
                     switches: [slot.switch(0), slot.switch(1)],
                 };
                 Effect::set(e, &params);
@@ -167,7 +167,7 @@ impl Engine {
                 // `BITS`, `RATE`, `TONE` — the column's order, which is not the delay's.
                 let params = EffectParams {
                     on: slot.is_on(),
-                    knobs: [slot.knob(0), slot.knob(1), slot.knob(2)],
+                    knobs: [slot.knob(0), slot.knob(1), slot.knob(2), 0.0, 0.0, 0.0],
                     switches: [slot.switch(0), slot.switch(1)],
                 };
                 Effect::set(e, &params);
@@ -177,7 +177,7 @@ impl Engine {
                 // key slice when a live track owns it.
                 let params = EffectParams {
                     on: slot.is_on(),
-                    knobs: [slot.knob(0), slot.knob(1), slot.knob(2)],
+                    knobs: [slot.knob(0), slot.knob(1), slot.knob(2), 0.0, 0.0, 0.0],
                     switches: [slot.switch(0), slot.switch(1)],
                 };
                 Effect::set(e, &params);
@@ -186,7 +186,7 @@ impl Engine {
                 // `INTENSITY`, `OFFSET`, `MAKEUP` in the column's order; the beat arrives with `process`.
                 let params = EffectParams {
                     on: slot.is_on(),
-                    knobs: [slot.knob(0), slot.knob(1), slot.knob(2)],
+                    knobs: [slot.knob(0), slot.knob(1), slot.knob(2), 0.0, 0.0, 0.0],
                     switches: [slot.switch(0), slot.switch(1)],
                 };
                 Effect::set(e, &params);
