@@ -13,6 +13,7 @@
 //! **No makeup gain.** A compressor only ever turns things down. What makes up the level is the fader it sits under, or the send knob
 //! when the slot is sent — the two controls a console already has for exactly that.
 
+use crate::effect::{Effect, EffectCtx, EffectParams};
 use crate::reverb::SILENCE;
 
 /// The threshold the left of `THRESH` means: 0 dBFS, which nothing reaches. The right is [`FLOOR_DB`].
@@ -165,4 +166,23 @@ fn coefficient(ms: f32, sample_rate: f32) -> f32 {
 /// A level in dBFS as a linear amplitude.
 fn db_to_linear(db: f32) -> f32 {
     10f32.powf(db / 20.0)
+}
+
+// The trait methods delegate to the inherent ones above: `self.set(..)`, `self.process(..)`
+// and `self.is_silent()` resolve to the inherent methods, which win over the trait by
+// precedence (the shared names differ in arg count, so the call is unambiguous) — these
+// delegate, they do not recurse.
+impl Effect for Compressor {
+    fn set(&mut self, p: &EffectParams) {
+        self.set(p.on, p.knobs[0], p.knobs[1], p.knobs[2], p.switches[0]); // switches[0] is FAST
+    }
+    fn process(&mut self, input: &[f32], out_l: &mut [f32], out_r: &mut [f32], ctx: &EffectCtx) {
+        self.process(input, ctx.key, out_l, out_r); // ctx.key is the sidechain, or empty for SELF
+    }
+    fn is_silent(&self) -> bool {
+        self.is_silent()
+    }
+    fn clear(&mut self) {
+        self.clear()
+    }
 }
