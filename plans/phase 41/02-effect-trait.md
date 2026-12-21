@@ -56,7 +56,7 @@ nothing moved. The `Engine` enum stays; its `match` arms become uniform one-line
 - Modify: `rust/crates/acid-core/src/{reverb,chorus,shaper,phaser,crush,delay,compressor,pump}.rs` — `impl Effect` each.
 - Modify: `rust/crates/acid-app/src/audio/mixer.rs` — `Engine`'s `set`/`process`/`is_silent`/`clear` delegate to the trait.
 - Modify: `rust/crates/acid-app/src/effects.rs` — `EffectKind`'s declarative metadata becomes a table.
-- Test: `rust/crates/acid-app/tests/effects_live.rs` (or the nearest existing effect test) — the save-order pin.
+- Test: an inline `#[cfg(test)] mod tests` appended to `rust/crates/acid-app/src/effects.rs` — the save-order pin.
 
 ---
 
@@ -440,10 +440,9 @@ in any caller, no assertion changed.
   `drive::Drive` stage stay `DRIVE`); `assert_eq!(EffectKind::Drive.label(), "SHAPER")` added to the pinned test. The guide
   now says `SHAPER` in the summary-table row's first cell, the `### \`SHAPER\`` heading and the `INSERT` paragraph of
   `25-the-effects.md`, and in the effect lists of `20-reference.md` and `24-the-mixer.md`; the knob `DRIVE` and the "303's
-  own `DRIVE` stage" sentence stay `DRIVE`. `check.sh`'s fact list pins `SHAPER`. **Screenshot: retake needed** —
-  `img/effect-picker.png` shows the picker row `DRIVE` (its README row lists all eleven kinds including `DRIVE`) and the
-  picker rows are drawn from `EffectKind::label()`, which now renders `SHAPER`; the picture was not retaken here, left for
-  the orchestrator. Gates: `cargo fmt`, `cargo test -p acid-app`, `cargo clippy -p acid-app --all-targets -- -D warnings`
+  own `DRIVE` stage" sentence stay `DRIVE`. `check.sh`'s fact list pins `SHAPER`. **Screenshot retaken** —
+  confirmed `SHAPER` by the player; `img/README.md` records the `Xvfb :170` session (`MIX` 1814,1126 → `TRACK` slot 1 heading 130,840).
+  Gates: `cargo fmt`, `cargo test -p acid-app`, `cargo clippy -p acid-app --all-targets -- -D warnings`
   green; `./docs/guide/check.sh` prints `guide: ok`.
-- [ ] Task 9 — …
+- [x] Task 9 — full gates green (`cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check`); purity confirmed (no `tests/*.rs` changed, `SAVE_VERSION` 39 unmoved). Branch reviewed by a subagent that wrote none of it: **OK with notes**. Findings applied — the stale "screenshot retake needed" Progress line reconciled with the confirmed `SHAPER` retake, and `Drive.knobs() == ["DRIVE", "TONE", "BIAS"]` pinned beside the `SHAPER` label (the heading-vs-knob distinction is now guarded). Findings recorded, not changed: the `[EffectKind; 11]` length literal beside the catalogue (the compiler rejects a disagreeing table, and the pin test states the order in values — stable Rust cannot size a `const` array from a macro repetition count, so it stands); the File Structure's `tests/effects_live.rs` typo (fixed — the pin test lives in an inline `#[cfg(test)]` module).
 - [ ] Task 10 — …

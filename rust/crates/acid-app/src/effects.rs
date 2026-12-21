@@ -509,6 +509,7 @@ mod tests {
             ]
         );
         assert_eq!(EffectKind::Drive.label(), "SHAPER");
+        assert_eq!(EffectKind::Drive.knobs(), ["DRIVE", "TONE", "BIAS"]);
         // The compressor's own five controls: three knobs, and one switch — the sidechain's key is a door, not a state, because the
         // source lives in the slot's byte and a second flag would be a second answer.
         assert_eq!(EffectKind::Compressor.index(), 6);
