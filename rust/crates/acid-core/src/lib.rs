@@ -1,14 +1,11 @@
 pub mod adsr;
 pub mod analysis;
 pub mod bank;
-pub mod chorus;
 pub mod clock;
-pub mod compressor;
-pub mod crush;
-pub mod delay;
 pub mod drive;
 pub mod drums;
 pub mod effect;
+pub mod effects;
 pub mod engine;
 pub mod envelope;
 pub mod eq;
@@ -21,15 +18,15 @@ pub mod midi_fx;
 pub mod oscillator;
 pub mod param;
 pub mod pattern;
-pub mod phaser;
 pub mod pitch;
-pub mod pump;
-pub mod reverb;
 pub mod sampler;
 pub mod sequencer;
-pub mod shaper;
 pub mod timing;
 pub mod voice;
+
+// The eight slot effects live under `effects/`; re-export their modules at the crate root so the
+// pre-existing `acid_core::reverb::Reverb` (and so on) paths keep resolving unchanged.
+pub use effects::{chorus, compressor, crush, delay, phaser, pump, reverb, shaper};
 
 pub fn crate_name() -> &'static str {
     "acid-core"
