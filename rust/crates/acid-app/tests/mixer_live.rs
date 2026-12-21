@@ -10,7 +10,9 @@ use acid_app::effects::{EffectKind, Routing};
 use acid_app::midi::performance::{DeviceScope, EffectScope, PerformanceTarget};
 use acid_app::state::SharedState;
 use acid_app::ui::{self, PanelState, dispatch, layout, switches};
-use common::{click, design_screen, hover, painted_rects, painted_text, run_frame, screen};
+use common::{
+    click, design_screen, hover, painted_rects, painted_text, painted_text_rects, run_frame, screen,
+};
 use eframe::egui::{Context, Event, Modifiers, Pos2};
 
 /// A press, three moved frames and a release — the harness has no drag of its own, and a relative drag needs the frames
@@ -2186,6 +2188,139 @@ fn the_pump_row_draws_its_knobs_and_writes_them() {
 }
 
 #[test]
+fn the_amp_row_shows_six_knobs_over_two_pages_and_routes_them() {
+    // The amp is the first kind to fill all six knobs: page 1 is the drive and tone stack, page 2 the cab, and the `1·2` key
+    // flips between them. Each page's three cells write the slot knobs the captions say they do — page 1 to 0–2, page 2 to 3–5.
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = PanelState {
+        mixer: true,
+        states: vec![Arc::clone(&shared)],
+        ..PanelState::default()
+    };
+    shared.slots[0].set_kind(EffectKind::Amp);
+    shared.slots[0].set_on(true);
+    assert_eq!(
+        [
+            shared.slots[0].knob(0),
+            shared.slots[0].knob(1),
+            shared.slots[0].knob(2),
+            shared.slots[0].knob(3),
+            shared.slots[0].knob(4),
+            shared.slots[0].knob(5),
+        ],
+        EffectKind::Amp.launch(),
+        "picking an amp lands all six knobs on the launch positions, so MASTER is 0.7 and not silent"
+    );
+
+    let band = ui::mixer_panel::band_rects(upper_band());
+    let column = ui::mixer_panel::Column::Slot(0).index();
+    let row = &band.columns[column][0];
+    // The captions are read off the slot's own row, not the whole band: `MID` is also the EQ column's and `MASTER` is also the
+    // master fader's, so a whole-face word search would report a caption the amp's row did not draw.
+    let row_captions = |output: &eframe::egui::FullOutput| -> Vec<String> {
+        painted_text_rects(output)
+            .into_iter()
+            .filter(|(rect, _)| row.cell.contains(rect.center()))
+            .map(|(_, text)| text)
+            .collect()
+    };
+
+    // Page 1 shows the drive and tone captions, and hides the cab's.
+    let page_one = row_captions(&run_frame(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        vec![],
+    ));
+    for caption in ["GAIN", "BASS", "MID"] {
+        assert!(
+            page_one.iter().any(|line| line == caption),
+            "page 1 shows {caption}: {page_one:?}"
+        );
+    }
+    for ghost in ["TREBLE", "PRESENCE", "MASTER"] {
+        assert!(
+            !page_one.iter().any(|line| line == ghost),
+            "page 1 hides {ghost}: {page_one:?}"
+        );
+    }
+
+    // Page 1's three cells write the first three slot knobs.
+    let page_one_start = [
+        shared.slots[0].knob(0),
+        shared.slots[0].knob(1),
+        shared.slots[0].knob(2),
+    ];
+    for (index, &start) in page_one_start.iter().enumerate() {
+        drag_knob(
+            &ctx,
+            design_screen(),
+            &mut panel,
+            &shared,
+            row.knobs[index].center(),
+            -30.0,
+        );
+        assert!(
+            shared.slots[0].knob(index) > start,
+            "page 1 knob {index} writes slot knob {index}"
+        );
+    }
+
+    // The `1·2` key flips to page 2: the cab's captions, and the drive's gone.
+    common::click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        row.extras[0].center(),
+        Modifiers::NONE,
+    );
+    let page_two = row_captions(&run_frame(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        vec![],
+    ));
+    for caption in ["TREBLE", "PRESENCE", "MASTER"] {
+        assert!(
+            page_two.iter().any(|line| line == caption),
+            "page 2 shows {caption}: {page_two:?}"
+        );
+    }
+    for ghost in ["GAIN", "BASS", "MID"] {
+        assert!(
+            !page_two.iter().any(|line| line == ghost),
+            "page 2 hides {ghost}: {page_two:?}"
+        );
+    }
+
+    // Page 2's three cells write the second three slot knobs (3, 4, 5).
+    let page_two_start = [
+        shared.slots[0].knob(3),
+        shared.slots[0].knob(4),
+        shared.slots[0].knob(5),
+    ];
+    for (cell, &start) in page_two_start.iter().enumerate() {
+        let index = 3 + cell;
+        drag_knob(
+            &ctx,
+            design_screen(),
+            &mut panel,
+            &shared,
+            row.knobs[cell].center(),
+            -30.0,
+        );
+        assert!(
+            shared.slots[0].knob(index) > start,
+            "page 2 knob {cell} writes slot knob {index}"
+        );
+    }
+}
+
+#[test]
 fn a_pump_knob_is_learnable_from_the_face() {
     let ctx = Context::default();
     let shared = SharedState::new();
@@ -2234,13 +2369,14 @@ fn the_picker_offers_every_kind_on_a_pitched_track() {
         None,
     );
     assert_eq!(rows.kinds.len(), EffectKind::ALL.len());
-    assert_eq!(rows.kinds.len(), 11);
+    assert_eq!(rows.kinds.len(), 12);
     assert_eq!(EffectKind::ALL[6], EffectKind::Compressor);
     assert_eq!(EffectKind::ALL[7], EffectKind::Pump);
     assert_eq!(EffectKind::ALL[8], EffectKind::MidiDelay);
     assert_eq!(EffectKind::ALL[9], EffectKind::Chord);
     assert_eq!(EffectKind::ALL[10], EffectKind::Arpeggiator);
-    assert_eq!(EffectKind::ALL.last(), Some(&EffectKind::Arpeggiator));
+    assert_eq!(EffectKind::ALL[11], EffectKind::Amp);
+    assert_eq!(EffectKind::ALL.last(), Some(&EffectKind::Amp));
 }
 
 /// A panel with the console up and three tracks on the strip — the shape the sidechain-card tests share.
@@ -2646,7 +2782,7 @@ fn the_picker_lists_midi_kinds_on_pitched_tracks_only() {
         DeviceKind::PolySampler,
     ] {
         let kinds = offered(false, device);
-        assert_eq!(kinds.len(), 11, "{device:?}");
+        assert_eq!(kinds.len(), 12, "{device:?}");
         for midi in [
             EffectKind::MidiDelay,
             EffectKind::Chord,
@@ -2665,11 +2801,11 @@ fn the_picker_lists_midi_kinds_on_pitched_tracks_only() {
             device,
             current,
         );
-        assert_eq!(rows.kinds.len(), 11);
+        assert_eq!(rows.kinds.len(), 12);
     }
     for (device, target) in [(DeviceKind::Drums, track), (DeviceKind::Acid, global)] {
         let kinds = offered(target.global, device);
-        assert_eq!(kinds.len(), 8);
+        assert_eq!(kinds.len(), 9);
         assert!(kinds.iter().all(|kind| !kind.is_midi()));
         let current = Some(EffectKind::Reverb);
         let rows = picker_rows(
@@ -2679,7 +2815,7 @@ fn the_picker_lists_midi_kinds_on_pitched_tracks_only() {
             device,
             current,
         );
-        assert_eq!(rows.kinds.len(), 8);
+        assert_eq!(rows.kinds.len(), 9);
     }
 
     // And through the face: a DRUMS track's open picker paints no MIDI row.

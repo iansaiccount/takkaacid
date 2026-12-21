@@ -122,6 +122,7 @@ impl EffectSlot {
             | EffectKind::Phaser
             | EffectKind::Crush
             | EffectKind::Compressor
+            | EffectKind::Amp
             | EffectKind::MidiDelay
             | EffectKind::Chord
             | EffectKind::Arpeggiator => self.routing(),

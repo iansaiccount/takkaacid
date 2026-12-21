@@ -2761,6 +2761,8 @@ fn sanitize_slot(slot: &mut SavedSlot, fallback: EffectKind, allow_midi: bool, v
         EffectKind::Compressor => {}
         // The pump's three positions are the plain 0…1 the loop above has already clamped.
         EffectKind::Pump => {}
+        // The amp's six positions are all plain 0…1 too; `MASTER` being a gain is the mixer's meaning, not a narrower range.
+        EffectKind::Amp => {}
         EffectKind::MidiDelay | EffectKind::Chord | EffectKind::Arpeggiator => {}
     }
 }

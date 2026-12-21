@@ -557,7 +557,8 @@ fn draw_slot_row(
         | crate::effects::EffectKind::Drive
         | crate::effects::EffectKind::Phaser
         | crate::effects::EffectKind::Crush
-        | crate::effects::EffectKind::Pump => {
+        | crate::effects::EffectKind::Pump
+        | crate::effects::EffectKind::Amp => {
             draw_plain_row(
                 ui,
                 state,

@@ -68,9 +68,9 @@ macro_rules! catalogue {
 
         impl EffectKind {
             /// Every kind, in the order the picker offers them — which is also the order the file records.
-            // The `11` is the number of entries below: the compiler rejects a table whose length disagrees, so a
+            // The `12` is the number of entries below: the compiler rejects a table whose length disagrees, so a
             // new kind is one entry plus this one number, and a reorder is what the pin test below rejects.
-            pub const ALL: [EffectKind; 11] = [$(EffectKind::$variant),*];
+            pub const ALL: [EffectKind; 12] = [$(EffectKind::$variant),*];
 
             /// The word in the column's heading, after `TRACK` or `GLOBAL`, and in the picker's rows.
             pub fn label(self) -> &'static str {
@@ -312,6 +312,20 @@ catalogue! {
         resets_knobs: false,
         routable: false,
     },
+    /// A guitar amp: the first composite effect, `drive → tone → cab`. Appended at 11.
+    Amp => {
+        label: "AMP",
+        knobs: ["GAIN", "BASS", "MID", "TREBLE", "PRESENCE", "MASTER"],
+        switches: [None, None],
+        // A fresh pick sounds like an amp, never silent: a little drive, the tone stack at noon, the presence halfway and the
+        // master at 0.7. `MASTER` is the sixth knob, so a two-page kind cannot inherit a three-knob kind's positions — picking
+        // `AMP` brings all six to launch.
+        launch: [0.35, 0.5, 0.5, 0.5, 0.5, 0.7],
+        says: "A guitar amp: GAIN into the drive, BASS/MID/TREBLE the tone, PRESENCE the speaker's top, MASTER the output level.",
+        is_midi: false,
+        resets_knobs: true,
+        routable: true,
+    },
 }
 
 impl EffectKind {
@@ -371,7 +385,8 @@ impl EffectKind {
             | EffectKind::Phaser
             | EffectKind::Crush
             | EffectKind::Compressor
-            | EffectKind::Pump => None,
+            | EffectKind::Pump
+            | EffectKind::Amp => None,
             EffectKind::MidiDelay => Some(midi_fx::Setting::midi_delay(
                 nearest(slot.knob(0), &Division::ALL),
                 slot.knob(1),
@@ -403,7 +418,8 @@ impl EffectKind {
             | EffectKind::Phaser
             | EffectKind::Crush
             | EffectKind::Compressor
-            | EffectKind::Pump => value,
+            | EffectKind::Pump
+            | EffectKind::Amp => value,
             EffectKind::MidiDelay => match index {
                 0 => position_of(nearest(value, &Division::ALL), &Division::ALL),
                 1 | 2 => value,
@@ -510,6 +526,7 @@ mod tests {
                 EffectKind::MidiDelay,
                 EffectKind::Chord,
                 EffectKind::Arpeggiator,
+                EffectKind::Amp,
             ]
         );
         assert_eq!(
@@ -656,6 +673,29 @@ mod tests {
         assert!(EffectKind::Arpeggiator.is_midi());
         assert!(!EffectKind::Reverb.is_midi());
         assert!(!EffectKind::Compressor.is_midi());
+        // The amp is the first composite kind and the first to fill all six knobs over two pages: appended last at index 11, so no
+        // earlier kind's stored number moves.
+        assert_eq!(EffectKind::Amp.index(), 11);
+        assert_eq!(EffectKind::Amp.label(), "AMP");
+        assert_eq!(
+            EffectKind::Amp.knobs(),
+            ["GAIN", "BASS", "MID", "TREBLE", "PRESENCE", "MASTER"]
+        );
+        assert_eq!(EffectKind::Amp.switches(), [None, None]);
+        assert_eq!(EffectKind::Amp.launch(), [0.35, 0.5, 0.5, 0.5, 0.5, 0.7]);
+        assert_eq!(EffectKind::Amp.knob_count(), 6);
+        assert_eq!(EffectKind::Amp.pages(), 2);
+        assert!(!EffectKind::Amp.is_midi());
+        assert!(EffectKind::Amp.resets_knobs());
+        assert!(EffectKind::Amp.routable());
+        for caption in ["GAIN", "BASS", "MID", "TREBLE", "PRESENCE", "MASTER"] {
+            assert!(
+                EffectKind::Amp.says().contains(caption),
+                "{} should name {} in its sentence",
+                EffectKind::Amp.label(),
+                caption
+            );
+        }
         assert_eq!(
             EffectKind::from_index(200),
             *EffectKind::ALL.last().unwrap()
@@ -851,6 +891,7 @@ mod tests {
             (K::MidiDelay, 8),
             (K::Chord, 9),
             (K::Arpeggiator, 10),
+            (K::Amp, 11),
         ];
         for (kind, n) in expect {
             assert_eq!(kind.index(), n, "{kind:?} is saved as {n}");
