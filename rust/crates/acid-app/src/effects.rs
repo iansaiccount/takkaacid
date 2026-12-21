@@ -37,50 +37,284 @@ pub struct KindSwitch {
     pub off: &'static str,
 }
 
-/// What an effect slot can be.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub enum EffectKind {
-    Reverb,
-    Delay,
+/// One list holds every kind and the words it puts on the face.
+///
+/// The enum, `ALL`, and the eight declarative accessors — `label`, `knobs`, `switches`, `launch`, `says`, `is_midi`,
+/// `resets_knobs` and `routable` — are generated from the entries below, so a kind cannot exist in one and be missing from
+/// another, which is what nine hand-kept lists for eleven kinds used to mean. Add a kind by adding an entry.
+///
+/// The order of `ALL` is the order of the entries below and nothing else, and that order is a save-file fact: `index` is the
+/// stored number, so a reorder quietly re-means every saved song's slots. `index`/`from_index` stay derived from `ALL`, and a
+/// `match` over the enum elsewhere is written out in full, so a new entry fails to compile where a decision is owed.
+macro_rules! catalogue {
+    ($(
+        $(#[$meta:meta])*
+        $variant:ident => {
+            label: $label:expr,
+            knobs: $knobs:expr,
+            switches: $switches:expr,
+            launch: $launch:expr,
+            says: $says:expr,
+            is_midi: $is_midi:expr,
+            resets_knobs: $resets_knobs:expr,
+            routable: $routable:expr,
+        },
+    )*) => {
+        /// What an effect slot can be.
+        #[derive(Copy, Clone, Debug, PartialEq, Eq)]
+        pub enum EffectKind {
+            $($(#[$meta])* $variant,)*
+        }
+
+        impl EffectKind {
+            /// Every kind, in the order the picker offers them — which is also the order the file records.
+            // The `11` is the number of entries below: the compiler rejects a table whose length disagrees, so a
+            // new kind is one entry plus this one number, and a reorder is what the pin test below rejects.
+            pub const ALL: [EffectKind; 11] = [$(EffectKind::$variant),*];
+
+            /// The word in the column's heading, after `TRACK` or `GLOBAL`, and in the picker's rows.
+            pub fn label(self) -> &'static str {
+                match self {
+                    $(EffectKind::$variant => $label,)*
+                }
+            }
+
+            /// The three knob captions, left to right. A slot has room for three, whatever its kind.
+            pub fn knobs(self) -> [&'static str; 3] {
+                match self {
+                    $(EffectKind::$variant => $knobs,)*
+                }
+            }
+
+            /// The two spare keys under the heading, and the words each shows. `None` where the kind has no second key, so a
+            /// column whose kind has none draws nothing there rather than a key that does nothing.
+            pub fn switches(self) -> [Option<KindSwitch>; 2] {
+                match self {
+                    $(EffectKind::$variant => $switches,)*
+                }
+            }
+
+            /// Where a fresh slot of this kind starts, as the three knob positions.
+            ///
+            /// These are the launch positions, so they are also the file's defaults: `the_files_defaults_are_the_launch_position`
+            /// pins them together, and a fresh console sounds exactly as it did before there were slots.
+            pub fn launch(self) -> [f32; 3] {
+                match self {
+                    $(EffectKind::$variant => $launch,)*
+                }
+            }
+
+            /// One sentence for the tooltip's computed line: what this kind is, and what its three knobs do.
+            pub fn says(self) -> &'static str {
+                match self {
+                    $(EffectKind::$variant => $says,)*
+                }
+            }
+
+            /// Whether this kind is a MIDI effect that runs before the voices.
+            pub fn is_midi(self) -> bool {
+                match self {
+                    $(EffectKind::$variant => $is_midi,)*
+                }
+            }
+
+            /// Whether picking this kind into a slot resets its three positions to [`Self::launch`]. `PUMP` does: its timing and
+            /// makeup are its whole default sound, and inheriting another kind's positions would leave it off the beat.
+            pub fn resets_knobs(self) -> bool {
+                match self {
+                    $(EffectKind::$variant => $resets_knobs,)*
+                }
+            }
+
+            /// Whether a track slot of this kind can choose `SEND` or `INSERT`. Audio effects do; `PUMP` is always inserted, and a
+            /// MIDI effect has no audio path at all.
+            pub fn routable(self) -> bool {
+                match self {
+                    $(EffectKind::$variant => $routable,)*
+                }
+            }
+        }
+    };
+}
+
+catalogue! {
+    Reverb => {
+        label: "REVERB",
+        knobs: ["SIZE", "DAMP", "PRE-DLY"],
+        switches: [None, None],
+        launch: [0.5, 0.5, 0.0],
+        says: "A room: SIZE for how long it rings, DAMP for how dark, PRE-DELAY to set the tail back from the note.",
+        is_midi: false,
+        resets_knobs: false,
+        routable: true,
+    },
+    Delay => {
+        label: "DELAY",
+        knobs: ["TIME", "FDBK", "TONE"],
+        switches: [
+            Some(KindSwitch {
+                on: "FREE",
+                off: "SYNC",
+            }),
+            Some(KindSwitch {
+                on: "PING",
+                off: "PING",
+            }),
+        ],
+        launch: [position_of(Division::Quarter, &Division::ALL), 0.4, 0.6],
+        says: "An echo: TIME for how far apart the repeats are, FDBK for how many, TONE for how dark each pass returns.",
+        is_midi: false,
+        resets_knobs: false,
+        routable: true,
+    },
     /// The four characters the picker was built for; `CHORUS` is the first of them.
-    Chorus,
-    Drive,
-    Phaser,
-    Crush,
+    Chorus => {
+        // `TONE` is the delay's word too, on purpose: it is the same one-pole in a different wet path, and a player who
+        // has met it once should meet it again by the same name.
+        label: "CHORUS",
+        knobs: ["RATE", "DEPTH", "TONE"],
+        // A chorus has no mode and no routing key: three knobs and an `ON` is the whole of it, so the two spare rects under
+        // the heading are left unpainted and unhit-tested rather than given keys that do nothing.
+        switches: [None, None],
+        // A slow drift at half depth, bright: a fresh pick is heard as movement and not as a wobble, which is the difference
+        // between "something happened" and "something is wrong".
+        launch: [0.35, 0.5, 0.7],
+        says: "A shimmer: RATE for how fast it drifts, DEPTH for how far, TONE to take the fizz off what comes back.",
+        is_midi: false,
+        resets_knobs: false,
+        routable: true,
+    },
+    Drive => {
+        label: "DRIVE",
+        knobs: ["DRIVE", "TONE", "BIAS"],
+        switches: [None, None],
+        // A third of the way into the clip with a little bias: dirt you can hear, not a wall, and the evens already there.
+        launch: [0.35, 0.7, 0.15],
+        says: "A wave-shaper: DRIVE for how hard it clips, TONE for how dark after the clip, BIAS to tip it and bring the even harmonics.",
+        is_midi: false,
+        resets_knobs: false,
+        routable: true,
+    },
+    Phaser => {
+        label: "PHASER",
+        knobs: ["RATE", "DEPTH", "FDBK"],
+        switches: [None, None],
+        // A slow sweep at half depth with a little resonance: the swoosh is audible on the first pick, the whistle is the
+        // player's to find.
+        launch: [0.3, 0.5, 0.35],
+        says: "A sweep: RATE for how fast the notches travel, DEPTH for how far, FDBK to sharpen them into a whistle.",
+        is_midi: false,
+        resets_knobs: false,
+        routable: true,
+    },
+    Crush => {
+        label: "CRUSH",
+        knobs: ["BITS", "RATE", "TONE"],
+        switches: [None, None],
+        // Nine-ish bits and a ten-sample hold, tone fairly open: a fresh `CRUSH` has to be *unmistakably* a crusher. The first
+        // choice — twelve bits and no hold — was so nearly transparent that a player at maximum send heard the dry and nothing
+        // else, which reads as a broken effect rather than a subtle one.
+        launch: [0.45, 0.15, 0.75],
+        says: "A defect by design: BITS for how few levels a sample may land on, RATE for how long each is held, TONE for the hiss.",
+        is_midi: false,
+        resets_knobs: false,
+        routable: true,
+    },
     /// The console's level: a compressor with an optional key, so one track can duck another. Appended at 6.
-    Compressor,
+    Compressor => {
+        label: "COMPRESSOR",
+        knobs: ["THRESH", "RATIO", "RELEASE"],
+        // The compressor's two spare rects: `FAST`/`SLOW` is a state, and the `SC` key is a door — its light is the slot's own
+        // byte, so no `KindSwitch` describes it.
+        switches: [
+            Some(KindSwitch {
+                on: "FAST",
+                off: "SLOW",
+            }),
+            None,
+        ],
+        // Threshold a little over half (about −26 dBFS), about 4.5:1, a medium release: the first pick compresses, and is heard to.
+        launch: [0.55, 0.5, 0.45],
+        says: "A compressor: THRESH for where it starts, RATIO for how hard, RELEASE for how fast it lets go; SLOW/FAST is its attack and SC keys it to another track.",
+        is_midi: false,
+        resets_knobs: false,
+        routable: true,
+    },
     /// A beat-synced pump after the compressor, with a virtual metronome kick inside. Inserted at 7; the MIDI kinds moved after
     /// it in `SAVE_VERSION` 38.
-    Pump,
+    Pump => {
+        label: "PUMP",
+        knobs: ["INTENSITY", "OFFSET", "MAKEUP"],
+        // The pump has no spare keys: the beat is the rack's, and there is no sidechain card to open.
+        switches: [None, None],
+        // A strong pump on the downbeat at unity makeup: a fresh pick is the classic house duck at once.
+        launch: [0.65, 0.0, 0.5],
+        says: "A beat-synced pump: INTENSITY for how deep it ducks, OFFSET for where in the beat the duck lands, MAKEUP for the level back up.",
+        is_midi: false,
+        resets_knobs: true,
+        routable: false,
+    },
     /// A tempo-synced note delay: dry note plus fixed-gate echoes. Appended at 8.
-    MidiDelay,
+    MidiDelay => {
+        label: "MIDI DELAY",
+        knobs: ["TIME", "FDBK", "GATE"],
+        switches: [None, None],
+        launch: [position_of(Division::Eighth, &Division::ALL), 0.5, 0.5],
+        says: "A MIDI echo: TIME for the gap between repeats, FDBK for how many, GATE for how long each repeat holds; it delays notes before the voices.",
+        is_midi: true,
+        resets_knobs: false,
+        routable: false,
+    },
     /// A chord generator: one note becomes the chord shape. Appended at 9.
-    Chord,
+    Chord => {
+        label: "CHORD",
+        knobs: ["TYPE", "SPREAD", "STRUM"],
+        switches: [
+            Some(KindSwitch {
+                on: "DOWN",
+                off: "UP",
+            }),
+            None,
+        ],
+        launch: [
+            detent_position(ChordType::Major.index(), ChordType::ALL.len()),
+            detent_position(ChordSpread::Close.index(), ChordSpread::ALL.len()),
+            0.0,
+        ],
+        says: "A chord from one note: TYPE picks the shape, SPREAD opens it out, STRUM rolls the notes up or down the chord.",
+        is_midi: true,
+        resets_knobs: false,
+        routable: false,
+    },
     /// An arpeggiator: held notes become a repeating sequence. Appended at 10.
-    Arpeggiator,
+    Arpeggiator => {
+        label: "ARPEGGIATOR",
+        knobs: ["RATE", "GATE", "OCTAVES"],
+        switches: [
+            Some(KindSwitch {
+                on: "DOWN",
+                off: "UP",
+            }),
+            Some(KindSwitch {
+                on: "HOLD",
+                off: "HOLD",
+            }),
+        ],
+        launch: [position_of(Division::Sixteenth, &Division::ALL), 0.5, 0.0],
+        says: "An arpeggiator: RATE for the gap between ticks, GATE for note length, OCTAVES for range; DOWN reverses the order and HOLD latches the notes.",
+        is_midi: true,
+        resets_knobs: false,
+        routable: false,
+    },
 }
 
 impl EffectKind {
-    /// Every kind, in the order the picker offers them — which is also the order the file records.
-    pub const ALL: [EffectKind; 11] = [
-        EffectKind::Reverb,
-        EffectKind::Delay,
-        EffectKind::Chorus,
-        EffectKind::Drive,
-        EffectKind::Phaser,
-        EffectKind::Crush,
-        EffectKind::Compressor,
-        EffectKind::Pump,
-        EffectKind::MidiDelay,
-        EffectKind::Chord,
-        EffectKind::Arpeggiator,
-    ];
-
     /// What a fresh slot holds, by slot index: slot 1 a room, slot 2 an echo — the console every song was written on.
     ///
     /// The one place this fact is stated. `state`, `device` and `persist` all read it, and so does the repair a corrupt kind goes
     /// through, so a third slot or a changed default moves in one place rather than six that can drift apart.
     pub const DEFAULT_SLOTS: [EffectKind; 2] = [EffectKind::Reverb, EffectKind::Delay];
+
     /// Where this kind sits in [`Self::ALL`], which is what the file stores.
     pub fn index(self) -> usize {
         Self::ALL
@@ -95,197 +329,12 @@ impl EffectKind {
         Self::ALL[usize::from(index).min(Self::ALL.len() - 1)]
     }
 
-    /// The word in the column's heading, after `TRACK` or `GLOBAL`, and in the picker's rows.
-    pub fn label(self) -> &'static str {
-        match self {
-            EffectKind::Reverb => "REVERB",
-            EffectKind::Delay => "DELAY",
-            EffectKind::Chorus => "CHORUS",
-            EffectKind::Drive => "DRIVE",
-            EffectKind::Phaser => "PHASER",
-            EffectKind::Crush => "CRUSH",
-            EffectKind::Compressor => "COMPRESSOR",
-            EffectKind::Pump => "PUMP",
-            EffectKind::MidiDelay => "MIDI DELAY",
-            EffectKind::Chord => "CHORD",
-            EffectKind::Arpeggiator => "ARPEGGIATOR",
-        }
-    }
-
-    /// The three knob captions, left to right. A slot has room for three, whatever its kind.
-    pub fn knobs(self) -> [&'static str; 3] {
-        match self {
-            EffectKind::Reverb => ["SIZE", "DAMP", "PRE-DLY"],
-            EffectKind::Delay => ["TIME", "FDBK", "TONE"],
-            // `TONE` is the delay's word too, on purpose: it is the same one-pole in a different wet path, and a player who
-            // has met it once should meet it again by the same name.
-            EffectKind::Chorus => ["RATE", "DEPTH", "TONE"],
-            EffectKind::Drive => ["DRIVE", "TONE", "BIAS"],
-            EffectKind::Phaser => ["RATE", "DEPTH", "FDBK"],
-            EffectKind::Crush => ["BITS", "RATE", "TONE"],
-            EffectKind::Compressor => ["THRESH", "RATIO", "RELEASE"],
-            EffectKind::Pump => ["INTENSITY", "OFFSET", "MAKEUP"],
-            EffectKind::MidiDelay => ["TIME", "FDBK", "GATE"],
-            EffectKind::Chord => ["TYPE", "SPREAD", "STRUM"],
-            EffectKind::Arpeggiator => ["RATE", "GATE", "OCTAVES"],
-        }
-    }
-
-    /// The two spare keys under the heading, and the words each shows. `None` where the kind has no second key, so a column
-    /// whose kind has none draws nothing there rather than a key that does nothing.
-    pub fn switches(self) -> [Option<KindSwitch>; 2] {
-        match self {
-            EffectKind::Reverb => [None, None],
-            EffectKind::Delay => [
-                Some(KindSwitch {
-                    on: "FREE",
-                    off: "SYNC",
-                }),
-                Some(KindSwitch {
-                    on: "PING",
-                    off: "PING",
-                }),
-            ],
-            // A chorus has no mode and no routing key: three knobs and an `ON` is the whole of it, so the two spare rects under
-            // the heading are left unpainted and unhit-tested rather than given keys that do nothing.
-            EffectKind::Chorus => [None, None],
-            EffectKind::Drive => [None, None],
-            EffectKind::Phaser => [None, None],
-            EffectKind::Crush => [None, None],
-            // The compressor's two spare rects: `FAST`/`SLOW` is a state, and the `SC` key is a door — its light is the slot's own
-            // byte, so no `KindSwitch` describes it.
-            EffectKind::Compressor => [
-                Some(KindSwitch {
-                    on: "FAST",
-                    off: "SLOW",
-                }),
-                None,
-            ],
-            // The pump has no spare keys: the beat is the rack's, and there is no sidechain card to open.
-            EffectKind::Pump => [None, None],
-            EffectKind::MidiDelay => [None, None],
-            EffectKind::Chord => [
-                Some(KindSwitch {
-                    on: "DOWN",
-                    off: "UP",
-                }),
-                None,
-            ],
-            EffectKind::Arpeggiator => [
-                Some(KindSwitch {
-                    on: "DOWN",
-                    off: "UP",
-                }),
-                Some(KindSwitch {
-                    on: "HOLD",
-                    off: "HOLD",
-                }),
-            ],
-        }
-    }
-
-    /// Where a fresh slot of this kind starts, as the three knob positions.
-    ///
-    /// These are the launch positions, so they are also the file's defaults: `the_files_defaults_are_the_launch_position` pins
-    /// them together, and a fresh console sounds exactly as it did before there were slots.
-    pub fn launch(self) -> [f32; 3] {
-        match self {
-            EffectKind::Reverb => [0.5, 0.5, 0.0],
-            EffectKind::Delay => [position_of(Division::Quarter, &Division::ALL), 0.4, 0.6],
-            // A slow drift at half depth, bright: a fresh pick is heard as movement and not as a wobble, which is the difference
-            // between "something happened" and "something is wrong".
-            EffectKind::Chorus => [0.35, 0.5, 0.7],
-            // A third of the way into the clip with a little bias: dirt you can hear, not a wall, and the evens already there.
-            EffectKind::Drive => [0.35, 0.7, 0.15],
-            // A slow sweep at half depth with a little resonance: the swoosh is audible on the first pick, the whistle is the
-            // player's to find.
-            EffectKind::Phaser => [0.3, 0.5, 0.35],
-            // Nine-ish bits and a ten-sample hold, tone fairly open: a fresh `CRUSH` has to be *unmistakably* a crusher. The first
-            // choice — twelve bits and no hold — was so nearly transparent that a player at maximum send heard the dry and nothing
-            // else, which reads as a broken effect rather than a subtle one.
-            EffectKind::Crush => [0.45, 0.15, 0.75],
-            // Threshold a little over half (about −26 dBFS), about 4.5:1, a medium release: the first pick compresses, and is heard to.
-            EffectKind::Compressor => [0.55, 0.5, 0.45],
-            // A strong pump on the downbeat at unity makeup: a fresh pick is the classic house duck at once.
-            EffectKind::Pump => [0.65, 0.0, 0.5],
-            EffectKind::MidiDelay => [position_of(Division::Eighth, &Division::ALL), 0.5, 0.5],
-            EffectKind::Chord => [
-                detent_position(ChordType::Major.index(), ChordType::ALL.len()),
-                detent_position(ChordSpread::Close.index(), ChordSpread::ALL.len()),
-                0.0,
-            ],
-            EffectKind::Arpeggiator => [position_of(Division::Sixteenth, &Division::ALL), 0.5, 0.0],
-        }
-    }
-
-    /// One sentence for the tooltip's computed line: what this kind is, and what its three knobs do.
-    pub fn says(self) -> &'static str {
-        match self {
-            EffectKind::Reverb => {
-                "A room: SIZE for how long it rings, DAMP for how dark, PRE-DELAY to set the tail back from the note."
-            }
-            EffectKind::Delay => {
-                "An echo: TIME for how far apart the repeats are, FDBK for how many, TONE for how dark each pass returns."
-            }
-            EffectKind::Chorus => {
-                "A shimmer: RATE for how fast it drifts, DEPTH for how far, TONE to take the fizz off what comes back."
-            }
-            EffectKind::Drive => {
-                "A wave-shaper: DRIVE for how hard it clips, TONE for how dark after the clip, BIAS to tip it and bring the even harmonics."
-            }
-            EffectKind::Phaser => {
-                "A sweep: RATE for how fast the notches travel, DEPTH for how far, FDBK to sharpen them into a whistle."
-            }
-            EffectKind::Crush => {
-                "A defect by design: BITS for how few levels a sample may land on, RATE for how long each is held, TONE for the hiss."
-            }
-            EffectKind::Compressor => {
-                "A compressor: THRESH for where it starts, RATIO for how hard, RELEASE for how fast it lets go; SLOW/FAST is its attack and SC keys it to another track."
-            }
-            EffectKind::Pump => {
-                "A beat-synced pump: INTENSITY for how deep it ducks, OFFSET for where in the beat the duck lands, MAKEUP for the level back up."
-            }
-            EffectKind::MidiDelay => {
-                "A MIDI echo: TIME for the gap between repeats, FDBK for how many, GATE for how long each repeat holds; it delays notes before the voices."
-            }
-            EffectKind::Chord => {
-                "A chord from one note: TYPE picks the shape, SPREAD opens it out, STRUM rolls the notes up or down the chord."
-            }
-            EffectKind::Arpeggiator => {
-                "An arpeggiator: RATE for the gap between ticks, GATE for note length, OCTAVES for range; DOWN reverses the order and HOLD latches the notes."
-            }
-        }
-    }
-
-    /// Whether this kind is a MIDI effect that runs before the voices.
-    pub fn is_midi(self) -> bool {
-        match self {
-            EffectKind::Reverb
-            | EffectKind::Delay
-            | EffectKind::Chorus
-            | EffectKind::Drive
-            | EffectKind::Phaser
-            | EffectKind::Crush
-            | EffectKind::Compressor
-            | EffectKind::Pump => false,
-            EffectKind::MidiDelay | EffectKind::Chord | EffectKind::Arpeggiator => true,
-        }
-    }
-
     /// Whether a slot with this kind is offered on `global` or on a track of `kind`.
     pub fn offered_for(self, global: bool, kind: DeviceKind) -> bool {
-        match self {
-            EffectKind::Reverb
-            | EffectKind::Delay
-            | EffectKind::Chorus
-            | EffectKind::Drive
-            | EffectKind::Phaser
-            | EffectKind::Crush
-            | EffectKind::Compressor
-            | EffectKind::Pump => true,
-            EffectKind::MidiDelay | EffectKind::Chord | EffectKind::Arpeggiator => {
-                !global && kind.accepts_midi_fx()
-            }
+        if self.is_midi() {
+            !global && kind.accepts_midi_fx()
+        } else {
+            true
         }
     }
 
@@ -321,42 +370,6 @@ impl EffectKind {
                 slot.switch(0),
                 slot.switch(1),
             )),
-        }
-    }
-
-    /// Whether picking this kind into a slot resets its three positions to [`Self::launch`]. `PUMP` does: its timing and
-    /// makeup are its whole default sound, and inheriting another kind's positions would leave it off the beat.
-    pub fn resets_knobs(self) -> bool {
-        match self {
-            EffectKind::Pump => true,
-            EffectKind::Reverb
-            | EffectKind::Delay
-            | EffectKind::Chorus
-            | EffectKind::Drive
-            | EffectKind::Phaser
-            | EffectKind::Crush
-            | EffectKind::Compressor
-            | EffectKind::MidiDelay
-            | EffectKind::Chord
-            | EffectKind::Arpeggiator => false,
-        }
-    }
-
-    /// Whether a track slot of this kind can choose `SEND` or `INSERT`. Audio effects do; `PUMP` is always inserted, and a
-    /// MIDI effect has no audio path at all.
-    pub fn routable(self) -> bool {
-        match self {
-            EffectKind::Reverb
-            | EffectKind::Delay
-            | EffectKind::Chorus
-            | EffectKind::Drive
-            | EffectKind::Phaser
-            | EffectKind::Crush
-            | EffectKind::Compressor => true,
-            EffectKind::Pump
-            | EffectKind::MidiDelay
-            | EffectKind::Chord
-            | EffectKind::Arpeggiator => false,
         }
     }
 
@@ -759,6 +772,26 @@ mod tests {
                 assert!(kind.offered_for(false, device), "{kind:?} {device:?}");
                 assert!(kind.offered_for(true, device), "{kind:?} {device:?}");
             }
+        }
+    }
+    #[test]
+    fn the_saved_effect_numbers_do_not_move() {
+        use super::EffectKind as K;
+        let expect = [
+            (K::Reverb, 0usize),
+            (K::Delay, 1),
+            (K::Chorus, 2),
+            (K::Drive, 3),
+            (K::Phaser, 4),
+            (K::Crush, 5),
+            (K::Compressor, 6),
+            (K::Pump, 7),
+            (K::MidiDelay, 8),
+            (K::Chord, 9),
+            (K::Arpeggiator, 10),
+        ];
+        for (kind, n) in expect {
+            assert_eq!(kind.index(), n, "{kind:?} is saved as {n}");
         }
     }
 }
