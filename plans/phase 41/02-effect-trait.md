@@ -419,7 +419,13 @@ in any caller, no assertion changed.
 - [x] Task 3 — `impl Effect for Delay` delegating to its inherent 5-arg `set` (knobs[0] is seconds, switches[1] is ping_pong); `cargo test -p acid-core --test delay` green, 10/10 (ffb681d).
 - [x] Task 4 — `impl Effect for Compressor` delegating to its inherent 5-arg `set` (switches[0] is FAST) and 4-arg `process` (ctx.key is the sidechain); `cargo test -p acid-core --test compressor` green, 8/8 (d6d314b).
 - [x] Task 5 — `impl Effect for Pump` delegating to its inherent 4-arg `set` and `process(input, out_l, out_r, beat)` (ctx.beat is the clock); `cargo test -p acid-core` green, no dedicated test file changed (f00b047).
-- [ ] Task 6 — …
+- [x] Task 6 — the mixer's `Engine::set`/`process` arms delegate to the trait; each `set` arm builds one `EffectParams`
+  (the delay arm precomputes `seconds` into `knobs[0]` first, `delay_seconds` stays in the mixer) and `process` builds one
+  `EffectCtx { key, beat }` before the match; `is_silent`/`clear`/`kind`/`is_delay`/`take_line`/`build_engine` unchanged.
+  Ruling: the plan's dot-call form `e.set(&params)`/`e.process(..)` does not compile — the same-named inherent methods shadow
+  the trait methods, so the arms use fully-qualified `Effect::set(e, &params)` / `Effect::process(e, .., &ctx)` instead (no `dyn`,
+  no `Box`; the enum stays an enum). `cargo test -p acid-app --test mixer --test no_alloc` green (107 + 6) and
+  `cargo test --workspace` green (6f46b5c).
 - [ ] Task 7 — …
 - [ ] Task 8 — …
 - [ ] Task 9 — …
