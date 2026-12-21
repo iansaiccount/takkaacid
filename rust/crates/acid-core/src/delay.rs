@@ -379,7 +379,10 @@ impl Effect for Delay {
     fn process(&mut self, input: &[f32], out_l: &mut [f32], out_r: &mut [f32], _ctx: &EffectCtx) {
         self.process(input, out_l, out_r);
     }
-    fn is_silent(&self) -> bool { self.is_silent() }
-    fn clear(&mut self) { self.clear() }
+    fn is_silent(&self) -> bool {
+        self.is_silent()
+    }
+    fn clear(&mut self) {
+        self.clear()
+    }
 }
-
