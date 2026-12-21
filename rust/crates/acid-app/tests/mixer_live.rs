@@ -2121,7 +2121,10 @@ fn the_pump_row_draws_its_knobs_and_writes_them() {
         [
             shared.slots[0].knob(0),
             shared.slots[0].knob(1),
-            shared.slots[0].knob(2)
+            shared.slots[0].knob(2),
+            shared.slots[0].knob(3),
+            shared.slots[0].knob(4),
+            shared.slots[0].knob(5),
         ],
         EffectKind::Pump.launch(),
         "picking a pump starts on the downbeat at unity makeup"

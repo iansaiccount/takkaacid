@@ -79,8 +79,10 @@ macro_rules! catalogue {
                 }
             }
 
-            /// The three knob captions, left to right. A slot has room for three, whatever its kind.
-            pub fn knobs(self) -> [&'static str; 3] {
+            /// The six knob captions, left to right: a three-knob kind's three captions and then three empty strings,
+            /// because a slot always offers six positions and a two-page kind (the amp) fills all six. [`Self::knob_count`]
+            /// is how many of the six are real.
+            pub fn knobs(self) -> [&'static str; 6] {
                 match self {
                     $(EffectKind::$variant => $knobs,)*
                 }
@@ -94,11 +96,12 @@ macro_rules! catalogue {
                 }
             }
 
-            /// Where a fresh slot of this kind starts, as the three knob positions.
+            /// Where a fresh slot of this kind starts, as the six knob positions.
             ///
             /// These are the launch positions, so they are also the file's defaults: `the_files_defaults_are_the_launch_position`
-            /// pins them together, and a fresh console sounds exactly as it did before there were slots.
-            pub fn launch(self) -> [f32; 3] {
+            /// pins them together, and a fresh console sounds exactly as it did before there were slots. The three a three-knob
+            /// kind does not use are `0.0` — inert positions a two-page effect reads instead.
+            pub fn launch(self) -> [f32; 6] {
                 match self {
                     $(EffectKind::$variant => $launch,)*
                 }
@@ -140,9 +143,9 @@ macro_rules! catalogue {
 catalogue! {
     Reverb => {
         label: "REVERB",
-        knobs: ["SIZE", "DAMP", "PRE-DLY"],
+        knobs: ["SIZE", "DAMP", "PRE-DLY", "", "", ""],
         switches: [None, None],
-        launch: [0.5, 0.5, 0.0],
+        launch: [0.5, 0.5, 0.0, 0.0, 0.0, 0.0],
         says: "A room: SIZE for how long it rings, DAMP for how dark, PRE-DELAY to set the tail back from the note.",
         is_midi: false,
         resets_knobs: false,
@@ -150,7 +153,7 @@ catalogue! {
     },
     Delay => {
         label: "DELAY",
-        knobs: ["TIME", "FDBK", "TONE"],
+        knobs: ["TIME", "FDBK", "TONE", "", "", ""],
         switches: [
             Some(KindSwitch {
                 on: "FREE",
@@ -161,7 +164,7 @@ catalogue! {
                 off: "PING",
             }),
         ],
-        launch: [position_of(Division::Quarter, &Division::ALL), 0.4, 0.6],
+        launch: [position_of(Division::Quarter, &Division::ALL), 0.4, 0.6, 0.0, 0.0, 0.0],
         says: "An echo: TIME for how far apart the repeats are, FDBK for how many, TONE for how dark each pass returns.",
         is_midi: false,
         resets_knobs: false,
@@ -172,13 +175,13 @@ catalogue! {
         // `TONE` is the delay's word too, on purpose: it is the same one-pole in a different wet path, and a player who
         // has met it once should meet it again by the same name.
         label: "CHORUS",
-        knobs: ["RATE", "DEPTH", "TONE"],
+        knobs: ["RATE", "DEPTH", "TONE", "", "", ""],
         // A chorus has no mode and no routing key: three knobs and an `ON` is the whole of it, so the two spare rects under
         // the heading are left unpainted and unhit-tested rather than given keys that do nothing.
         switches: [None, None],
         // A slow drift at half depth, bright: a fresh pick is heard as movement and not as a wobble, which is the difference
         // between "something happened" and "something is wrong".
-        launch: [0.35, 0.5, 0.7],
+        launch: [0.35, 0.5, 0.7, 0.0, 0.0, 0.0],
         says: "A shimmer: RATE for how fast it drifts, DEPTH for how far, TONE to take the fizz off what comes back.",
         is_midi: false,
         resets_knobs: false,
@@ -186,10 +189,10 @@ catalogue! {
     },
     Drive => {
         label: "SHAPER",
-        knobs: ["DRIVE", "TONE", "BIAS"],
+        knobs: ["DRIVE", "TONE", "BIAS", "", "", ""],
         switches: [None, None],
         // A third of the way into the clip with a little bias: dirt you can hear, not a wall, and the evens already there.
-        launch: [0.35, 0.7, 0.15],
+        launch: [0.35, 0.7, 0.15, 0.0, 0.0, 0.0],
         says: "A wave-shaper: DRIVE for how hard it clips, TONE for how dark after the clip, BIAS to tip it and bring the even harmonics.",
         is_midi: false,
         resets_knobs: false,
@@ -197,11 +200,11 @@ catalogue! {
     },
     Phaser => {
         label: "PHASER",
-        knobs: ["RATE", "DEPTH", "FDBK"],
+        knobs: ["RATE", "DEPTH", "FDBK", "", "", ""],
         switches: [None, None],
         // A slow sweep at half depth with a little resonance: the swoosh is audible on the first pick, the whistle is the
         // player's to find.
-        launch: [0.3, 0.5, 0.35],
+        launch: [0.3, 0.5, 0.35, 0.0, 0.0, 0.0],
         says: "A sweep: RATE for how fast the notches travel, DEPTH for how far, FDBK to sharpen them into a whistle.",
         is_midi: false,
         resets_knobs: false,
@@ -209,12 +212,12 @@ catalogue! {
     },
     Crush => {
         label: "CRUSH",
-        knobs: ["BITS", "RATE", "TONE"],
+        knobs: ["BITS", "RATE", "TONE", "", "", ""],
         switches: [None, None],
         // Nine-ish bits and a ten-sample hold, tone fairly open: a fresh `CRUSH` has to be *unmistakably* a crusher. The first
         // choice — twelve bits and no hold — was so nearly transparent that a player at maximum send heard the dry and nothing
         // else, which reads as a broken effect rather than a subtle one.
-        launch: [0.45, 0.15, 0.75],
+        launch: [0.45, 0.15, 0.75, 0.0, 0.0, 0.0],
         says: "A defect by design: BITS for how few levels a sample may land on, RATE for how long each is held, TONE for the hiss.",
         is_midi: false,
         resets_knobs: false,
@@ -223,7 +226,7 @@ catalogue! {
     /// The console's level: a compressor with an optional key, so one track can duck another. Appended at 6.
     Compressor => {
         label: "COMPRESSOR",
-        knobs: ["THRESH", "RATIO", "RELEASE"],
+        knobs: ["THRESH", "RATIO", "RELEASE", "", "", ""],
         // The compressor's two spare rects: `FAST`/`SLOW` is a state, and the `SC` key is a door — its light is the slot's own
         // byte, so no `KindSwitch` describes it.
         switches: [
@@ -234,7 +237,7 @@ catalogue! {
             None,
         ],
         // Threshold a little over half (about −26 dBFS), about 4.5:1, a medium release: the first pick compresses, and is heard to.
-        launch: [0.55, 0.5, 0.45],
+        launch: [0.55, 0.5, 0.45, 0.0, 0.0, 0.0],
         says: "A compressor: THRESH for where it starts, RATIO for how hard, RELEASE for how fast it lets go; SLOW/FAST is its attack and SC keys it to another track.",
         is_midi: false,
         resets_knobs: false,
@@ -244,11 +247,11 @@ catalogue! {
     /// it in `SAVE_VERSION` 38.
     Pump => {
         label: "PUMP",
-        knobs: ["INTENSITY", "OFFSET", "MAKEUP"],
+        knobs: ["INTENSITY", "OFFSET", "MAKEUP", "", "", ""],
         // The pump has no spare keys: the beat is the rack's, and there is no sidechain card to open.
         switches: [None, None],
         // A strong pump on the downbeat at unity makeup: a fresh pick is the classic house duck at once.
-        launch: [0.65, 0.0, 0.5],
+        launch: [0.65, 0.0, 0.5, 0.0, 0.0, 0.0],
         says: "A beat-synced pump: INTENSITY for how deep it ducks, OFFSET for where in the beat the duck lands, MAKEUP for the level back up.",
         is_midi: false,
         resets_knobs: true,
@@ -257,9 +260,9 @@ catalogue! {
     /// A tempo-synced note delay: dry note plus fixed-gate echoes. Appended at 8.
     MidiDelay => {
         label: "MIDI DELAY",
-        knobs: ["TIME", "FDBK", "GATE"],
+        knobs: ["TIME", "FDBK", "GATE", "", "", ""],
         switches: [None, None],
-        launch: [position_of(Division::Eighth, &Division::ALL), 0.5, 0.5],
+        launch: [position_of(Division::Eighth, &Division::ALL), 0.5, 0.5, 0.0, 0.0, 0.0],
         says: "A MIDI echo: TIME for the gap between repeats, FDBK for how many, GATE for how long each repeat holds; it delays notes before the voices.",
         is_midi: true,
         resets_knobs: false,
@@ -268,7 +271,7 @@ catalogue! {
     /// A chord generator: one note becomes the chord shape. Appended at 9.
     Chord => {
         label: "CHORD",
-        knobs: ["TYPE", "SPREAD", "STRUM"],
+        knobs: ["TYPE", "SPREAD", "STRUM", "", "", ""],
         switches: [
             Some(KindSwitch {
                 on: "DOWN",
@@ -280,6 +283,9 @@ catalogue! {
             detent_position(ChordType::Major.index(), ChordType::ALL.len()),
             detent_position(ChordSpread::Close.index(), ChordSpread::ALL.len()),
             0.0,
+            0.0,
+            0.0,
+            0.0,
         ],
         says: "A chord from one note: TYPE picks the shape, SPREAD opens it out, STRUM rolls the notes up or down the chord.",
         is_midi: true,
@@ -289,7 +295,7 @@ catalogue! {
     /// An arpeggiator: held notes become a repeating sequence. Appended at 10.
     Arpeggiator => {
         label: "ARPEGGIATOR",
-        knobs: ["RATE", "GATE", "OCTAVES"],
+        knobs: ["RATE", "GATE", "OCTAVES", "", "", ""],
         switches: [
             Some(KindSwitch {
                 on: "DOWN",
@@ -300,7 +306,7 @@ catalogue! {
                 off: "HOLD",
             }),
         ],
-        launch: [position_of(Division::Sixteenth, &Division::ALL), 0.5, 0.0],
+        launch: [position_of(Division::Sixteenth, &Division::ALL), 0.5, 0.0, 0.0, 0.0, 0.0],
         says: "An arpeggiator: RATE for the gap between ticks, GATE for note length, OCTAVES for range; DOWN reverses the order and HOLD latches the notes.",
         is_midi: true,
         resets_knobs: false,
@@ -314,6 +320,20 @@ impl EffectKind {
     /// The one place this fact is stated. `state`, `device` and `persist` all read it, and so does the repair a corrupt kind goes
     /// through, so a third slot or a changed default moves in one place rather than six that can drift apart.
     pub const DEFAULT_SLOTS: [EffectKind; 2] = [EffectKind::Reverb, EffectKind::Delay];
+
+    /// How many of the slot's six knobs this kind actually uses: its non-empty captions. The rest are inert positions a
+    /// three-knob kind does not have, kept at their launch value (`0.0`).
+    pub fn knob_count(self) -> usize {
+        self.knobs()
+            .iter()
+            .filter(|caption| !caption.is_empty())
+            .count()
+    }
+
+    /// How many three-knob pages this kind's knobs fill: one for a three-knob kind, two for a six-knob one.
+    pub fn pages(self) -> usize {
+        self.knob_count().div_ceil(3)
+    }
 
     /// Where this kind sits in [`Self::ALL`], which is what the file stores.
     pub fn index(self) -> usize {
@@ -492,8 +512,14 @@ mod tests {
                 EffectKind::Arpeggiator,
             ]
         );
-        assert_eq!(EffectKind::Reverb.knobs(), ["SIZE", "DAMP", "PRE-DLY"]);
-        assert_eq!(EffectKind::Delay.knobs(), ["TIME", "FDBK", "TONE"]);
+        assert_eq!(
+            EffectKind::Reverb.knobs(),
+            ["SIZE", "DAMP", "PRE-DLY", "", "", ""]
+        );
+        assert_eq!(
+            EffectKind::Delay.knobs(),
+            ["TIME", "FDBK", "TONE", "", "", ""]
+        );
         assert_eq!(EffectKind::Reverb.switches(), [None, None]);
         assert_eq!(
             EffectKind::Delay.switches(),
@@ -509,13 +535,16 @@ mod tests {
             ]
         );
         assert_eq!(EffectKind::Drive.label(), "SHAPER");
-        assert_eq!(EffectKind::Drive.knobs(), ["DRIVE", "TONE", "BIAS"]);
+        assert_eq!(
+            EffectKind::Drive.knobs(),
+            ["DRIVE", "TONE", "BIAS", "", "", ""]
+        );
         // The compressor's own five controls: three knobs, and one switch — the sidechain's key is a door, not a state, because the
         // source lives in the slot's byte and a second flag would be a second answer.
         assert_eq!(EffectKind::Compressor.index(), 6);
         assert_eq!(
             EffectKind::Compressor.knobs(),
-            ["THRESH", "RATIO", "RELEASE"]
+            ["THRESH", "RATIO", "RELEASE", "", "", ""]
         );
         assert_eq!(
             EffectKind::Compressor.switches(),
@@ -530,9 +559,14 @@ mod tests {
         // The pump sits after the compressor at index 7, with the MIDI kinds moved to 8, 9 and 10 by `SAVE_VERSION` 38.
         assert_eq!(EffectKind::Pump.index(), 7);
         assert_eq!(EffectKind::Pump.label(), "PUMP");
-        assert_eq!(EffectKind::Pump.knobs(), ["INTENSITY", "OFFSET", "MAKEUP"]);
+        assert_eq!(
+            EffectKind::Pump.knobs(),
+            ["INTENSITY", "OFFSET", "MAKEUP", "", "", ""]
+        );
         assert_eq!(EffectKind::Pump.switches(), [None, None]);
-        assert_eq!(EffectKind::Pump.launch(), [0.65, 0.0, 0.5]);
+        assert_eq!(EffectKind::Pump.launch(), [0.65, 0.0, 0.5, 0.0, 0.0, 0.0]);
+        assert_eq!(EffectKind::Pump.knob_count(), 3);
+        assert_eq!(EffectKind::Pump.pages(), 1);
         assert!(!EffectKind::Pump.is_midi());
         assert!(EffectKind::Pump.resets_knobs());
         assert!(!EffectKind::Reverb.resets_knobs());
@@ -548,9 +582,18 @@ mod tests {
         assert_eq!(EffectKind::MidiDelay.label(), "MIDI DELAY");
         assert_eq!(EffectKind::Chord.label(), "CHORD");
         assert_eq!(EffectKind::Arpeggiator.label(), "ARPEGGIATOR");
-        assert_eq!(EffectKind::MidiDelay.knobs(), ["TIME", "FDBK", "GATE"]);
-        assert_eq!(EffectKind::Chord.knobs(), ["TYPE", "SPREAD", "STRUM"]);
-        assert_eq!(EffectKind::Arpeggiator.knobs(), ["RATE", "GATE", "OCTAVES"]);
+        assert_eq!(
+            EffectKind::MidiDelay.knobs(),
+            ["TIME", "FDBK", "GATE", "", "", ""]
+        );
+        assert_eq!(
+            EffectKind::Chord.knobs(),
+            ["TYPE", "SPREAD", "STRUM", "", "", ""]
+        );
+        assert_eq!(
+            EffectKind::Arpeggiator.knobs(),
+            ["RATE", "GATE", "OCTAVES", "", "", ""]
+        );
         assert_eq!(EffectKind::MidiDelay.switches(), [None, None]);
         assert_eq!(
             EffectKind::Chord.switches(),
@@ -577,19 +620,36 @@ mod tests {
         );
         assert_eq!(
             EffectKind::MidiDelay.launch(),
-            [position_of(Division::Eighth, &Division::ALL), 0.5, 0.5]
+            [
+                position_of(Division::Eighth, &Division::ALL),
+                0.5,
+                0.5,
+                0.0,
+                0.0,
+                0.0
+            ]
         );
         assert_eq!(
             EffectKind::Chord.launch(),
             [
                 ChordType::Major.index() as f32 / (ChordType::ALL.len() - 1) as f32,
                 ChordSpread::Close.index() as f32 / (ChordSpread::ALL.len() - 1) as f32,
+                0.0,
+                0.0,
+                0.0,
                 0.0
             ]
         );
         assert_eq!(
             EffectKind::Arpeggiator.launch(),
-            [position_of(Division::Sixteenth, &Division::ALL), 0.5, 0.0]
+            [
+                position_of(Division::Sixteenth, &Division::ALL),
+                0.5,
+                0.0,
+                0.0,
+                0.0,
+                0.0
+            ]
         );
         assert!(EffectKind::MidiDelay.is_midi());
         assert!(EffectKind::Chord.is_midi());
@@ -627,7 +687,7 @@ mod tests {
                 kind.label()
             );
             let mut seen: Vec<&'static str> = Vec::new();
-            for label in kind.knobs() {
+            for label in kind.knobs().into_iter().take(kind.knob_count()) {
                 assert!(!label.is_empty() && label.is_ascii());
                 assert!(!seen.contains(&label), "{label} appears twice on one kind");
                 seen.push(label);

@@ -2517,15 +2517,18 @@ fn target_current(
             }
         }),
         PerformanceTarget::EffectKnob { scope, index } => {
-            let index = usize::from(index).min(2);
+            let index = usize::from(index);
             match resolve_effect_scope(state, bus, scope)? {
-                ResolvedEffect::Slot(slot) => Some(slot.knob(index)),
-                ResolvedEffect::TrackEq(shared) => Some(match index {
+                // A slot has six knobs; an EQ has three bands. Clamp to the target's own count, not a shared one.
+                ResolvedEffect::Slot(slot) => {
+                    Some(slot.knob(index.min(crate::state::FX_KNOBS - 1)))
+                }
+                ResolvedEffect::TrackEq(shared) => Some(match index.min(2) {
                     0 => shared.eq_low.get(),
                     1 => shared.eq_mid.get(),
                     _ => shared.eq_high.get(),
                 }),
-                ResolvedEffect::GlobalEq(global) => Some(match index {
+                ResolvedEffect::GlobalEq(global) => Some(match index.min(2) {
                     0 => global.eq_low.get(),
                     1 => global.eq_mid.get(),
                     _ => global.eq_high.get(),
@@ -2909,20 +2912,21 @@ fn apply_dial(
             }
         }
         PerformanceTarget::EffectKnob { scope, index } => {
-            let index = usize::from(index).min(2);
+            let index = usize::from(index);
             match resolve_effect_scope(state, bus, scope) {
-                Some(ResolvedEffect::Slot(slot)) => slot.set_knob(index, knob),
-                Some(ResolvedEffect::TrackEq(shared)) => match index {
+                // A slot has six knobs; an EQ has three bands. Clamp to the target's own count, not a shared one.
+                Some(ResolvedEffect::Slot(slot)) => {
+                    slot.set_knob(index.min(crate::state::FX_KNOBS - 1), knob);
+                }
+                Some(ResolvedEffect::TrackEq(shared)) => match index.min(2) {
                     0 => shared.eq_low.set(knob),
                     1 => shared.eq_mid.set(knob),
-                    2 => shared.eq_high.set(knob),
-                    _ => {}
+                    _ => shared.eq_high.set(knob),
                 },
-                Some(ResolvedEffect::GlobalEq(global)) => match index {
+                Some(ResolvedEffect::GlobalEq(global)) => match index.min(2) {
                     0 => global.eq_low.set(knob),
                     1 => global.eq_mid.set(knob),
-                    2 => global.eq_high.set(knob),
-                    _ => {}
+                    _ => global.eq_high.set(knob),
                 },
                 None => {}
             }

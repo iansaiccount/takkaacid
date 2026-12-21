@@ -118,6 +118,8 @@ catalogue! {
     /// The compressor's two keys: the attack's mode, and the sidechain's door.
     MixCompAttack => Tip { title: "COMP ATTACK", what: "How fast the compressor catches a loud part: FAST catches a drum's transient and SLOW lets the front of a note through before it clamps.", shortcut: None },
     MixCompSidechain => Tip { title: "COMP SIDECHAIN", what: "Which track this compressor listens to instead of its own sound. A click opens the list of tracks; SELF is its own, and the key is lit while another track keys it.", shortcut: None },
+    /// The `1·2` key a six-knob effect shows: which page of its two three-knob pages is up.
+    MixEffectPage => Tip { title: "EFFECT PAGE", what: "A two-page effect's second page of knobs: click to flip between its first three and its last three. The page is a view, not a saved setting, and returns to page one when the effect changes.", shortcut: None },
     /// One row of the sidechain card: a track the slot can listen to.
     SidechainSource => Tip { title: "SIDECHAIN SOURCE", what: "A track this compressor can listen to instead of its own sound. SELF is its own; any other row ducks this slot with that track's output, taken where the pair below the list says.", shortcut: None },
     /// The sidechain card's two mode keys: where the key is taken from the track that was picked.

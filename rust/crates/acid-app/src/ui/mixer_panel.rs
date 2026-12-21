@@ -24,7 +24,7 @@ use crate::state::SharedState;
 use super::layout::{self, MixerAreas};
 use super::theme::{self, Palette};
 use super::tips;
-use super::{PanelState, SlotTarget, boxed, learn, panel, text};
+use super::{EffectPageKey, PanelState, SlotTarget, boxed, learn, panel, text};
 
 /// One strip's furniture. Every rect is inside the strip it belongs to, so the painter and a click cannot disagree.
 pub struct StripRects {
@@ -147,9 +147,9 @@ impl Column {
     }
 }
 
-/// One column of the band, for one row: the heading that names it, the three knobs it draws, its `ON` key, the routing toggle
-/// beneath `ON` where a track effect can choose `SEND`/`INSERT`, and two spare keys — the delay's `FREE` and `PING`, which live
-/// under the heading so the three knobs keep their width.
+/// One column of the band, for one row: the heading that names it, the three knob cells it draws (one page of a two-page
+/// kind's six), its `ON` key, the routing toggle beneath `ON` where a track effect can choose `SEND`/`INSERT`, and two spare
+/// keys — the delay's `FREE` and `PING`, which live under the heading so the three knobs keep their width.
 pub struct ColumnRects {
     /// The whole row of the column, for the line round it: a block is the column's width by its row's height.
     pub cell: Rect,
@@ -333,6 +333,7 @@ fn draw_band(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, scale: f32, 
                     track_slot,
                     Row::Track,
                     effect_scope(Column::Slot(slot), Row::Track, track_number),
+                    track_number,
                     scale,
                     palette,
                 );
@@ -344,6 +345,7 @@ fn draw_band(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, scale: f32, 
                     rack_slot,
                     Row::Global,
                     effect_scope(Column::Slot(slot), Row::Global, track_number),
+                    track_number,
                     scale,
                     palette,
                 );
@@ -424,7 +426,20 @@ fn draw_band(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, scale: f32, 
                 let focus = row_focus(row, column);
                 let cell = &column_rects[row_index];
                 let scope = effect_scope(column, row, track_number);
-                for index in 0..3usize {
+                // The visible three cells are one page of a slot's six knobs: a learn pick on a page-2 cell must teach the
+                // slot knob it shows, not the cell's own position.
+                let base = match column.slot() {
+                    Some(slot) => {
+                        let kind = match row {
+                            Row::Track => track.slots[slot].kind(),
+                            Row::Global => rack.slots[slot].kind(),
+                        };
+                        (state.effect_page(slot_page_key(row, slot, track_number), kind) - 1) * 3
+                    }
+                    None => 0,
+                };
+                for i in 0..3usize {
+                    let index = base + i;
                     let target = crate::midi::performance::PerformanceTarget::EffectKnob {
                         scope,
                         index: index as u8,
@@ -432,7 +447,7 @@ fn draw_band(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, scale: f32, 
                     if let Some(outline) = learn::outline(state.learn, &state.performance, target) {
                         panel::learn_highlight(
                             ui.painter(),
-                            cell.knobs[index],
+                            cell.knobs[i],
                             scale,
                             &palette,
                             outline,
@@ -441,8 +456,8 @@ fn draw_band(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, scale: f32, 
                     pick(
                         ui,
                         state,
-                        format!("learn-mix-knob-{}-{row_index}-{index}", column.index()),
-                        cell.knobs[index],
+                        format!("learn-mix-knob-{}-{row_index}-{i}", column.index()),
+                        cell.knobs[i],
                         target,
                         focus,
                     );
@@ -502,9 +517,10 @@ fn draw_band(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, scale: f32, 
 
 /// One row of a slot's column, drawn as whatever kind the slot holds.
 ///
-/// The kind decides the painter and the words; the *rects* do not move, because a slot always offers three knobs, two spare keys
-/// and an `ON`. A kind that lands in a later round adds its arm here — and the match is written out in full, so it cannot be
-/// forgotten.
+/// The kind decides the painter and the words; the *rects* do not move, because a slot always offers three knob cells on a
+/// page, two spare keys and an `ON`. A six-knob kind shows three cells plus a `1·2` page key and rebinds the cells to the
+/// other three on a click. A kind that lands in a later round adds its arm here — and the match is written out in full, so it
+/// cannot be forgotten.
 #[allow(clippy::too_many_arguments)]
 fn draw_slot_row(
     ui: &mut egui::Ui,
@@ -514,6 +530,7 @@ fn draw_slot_row(
     effect: &crate::state::EffectSlot,
     row: Row,
     scope: crate::midi::performance::EffectScope,
+    track_number: usize,
     scale: f32,
     palette: Palette,
 ) {
@@ -521,6 +538,8 @@ fn draw_slot_row(
     // explain itself as another column's.
     let control = row.tip(Column::Slot(slot));
     let params = SlotRow(effect);
+    let key = slot_page_key(row, slot, track_number);
+    let page = state.effect_page(key, effect.kind());
     match effect.kind() {
         crate::effects::EffectKind::Reverb => {
             draw_verb_row(
@@ -549,13 +568,15 @@ fn draw_slot_row(
                 row,
                 scope,
                 control,
+                page,
+                key,
                 scale,
                 palette,
             );
         }
         crate::effects::EffectKind::Compressor => {
             draw_compressor_row(
-                ui, state, rects, effect, slot, row, scope, control, scale, palette,
+                ui, state, rects, effect, slot, row, scope, control, page, scale, palette,
             );
         }
         EffectKind::MidiDelay | EffectKind::Chord | EffectKind::Arpeggiator => {
@@ -569,6 +590,7 @@ fn draw_slot_row(
                 row,
                 scope,
                 control,
+                page,
                 scale,
                 palette,
             );
@@ -815,6 +837,40 @@ fn effect_scope(
         (Column::Eq, Row::Global) => EffectScope::GlobalEq,
     }
 }
+
+/// The page key for a slot column's row: the selected strip's slot, named by its device number so two machines' slots cannot
+/// share a page, or the rack's slot.
+fn slot_page_key(row: Row, slot: usize, track_number: usize) -> EffectPageKey {
+    match row {
+        Row::Global => EffectPageKey::Global { slot },
+        Row::Track => EffectPageKey::Track {
+            device: track_number,
+            slot,
+        },
+    }
+}
+
+/// The `1·2` page key a six-knob kind shows in one spare rect: a click flips the slot column to the other three knobs. The
+/// page is view state, not a control to teach — it is never learnable, and it never marks the session dirty.
+#[allow(clippy::too_many_arguments)]
+fn page_key(
+    ui: &mut egui::Ui,
+    state: &mut PanelState,
+    rect: Rect,
+    id: egui::Id,
+    page: usize,
+    kind: EffectKind,
+    key: EffectPageKey,
+    scale: f32,
+    palette: Palette,
+) {
+    let response = ui.interact(rect, id, Sense::click());
+    paint_key(ui.painter(), rect, "1·2", page == 2, scale, palette);
+    tips::hover(&response, state.help(), tips::Control::MixEffectPage);
+    if response.clicked() && !learn::active(state.learn) {
+        state.set_effect_page(key, kind, if page == 1 { 2 } else { 1 });
+    }
+}
 /// Which of the band's two rows a control belongs to.
 #[derive(Copy, Clone, PartialEq, Eq)]
 enum Row {
@@ -1009,11 +1065,13 @@ fn bool_key(
     response.clicked() && !learn::active(state.learn)
 }
 
-/// One row of a slot whose kind is three knobs and an `ON` — `CHORUS`, the three characters after it and `PUMP`.
+/// One row of a slot whose kind is three knobs and an `ON` — `CHORUS`, the three characters after it and `PUMP` — and, in a
+/// later round, a six-knob kind shown over two pages.
 ///
-/// No spare keys, so the two rects under the heading stay unpainted and unhit-tested: a click there lands on the heading's own
-/// door, which is where a player would expect it. The captions come from the catalogue, so one painter draws every switchless
-/// kind and a new one is a variant and a `match` arm rather than a copy of this function.
+/// A three-knob kind leaves its two spare rects under the heading unpainted and unhit-tested: a click there lands on the
+/// heading's own door, which is where a player would expect it. A six-knob kind puts a `1·2` page key in the first spare rect
+/// and rebinds the three knob cells to the page's three. The captions come from the catalogue, so one painter draws every
+/// switchless kind and a new one is a variant and a `match` arm rather than a copy of this function.
 #[allow(clippy::too_many_arguments)]
 fn draw_plain_row(
     ui: &mut egui::Ui,
@@ -1025,16 +1083,20 @@ fn draw_plain_row(
     row: Row,
     scope: crate::midi::performance::EffectScope,
     control: tips::Control,
+    page: usize,
+    key: EffectPageKey,
     scale: f32,
     palette: Palette,
 ) {
     let global = row == Row::Global;
     let captions = kind.knobs();
-    for (index, caption) in captions.iter().enumerate() {
+    let base = (page - 1) * 3;
+    for (cell, caption) in captions[base..base + 3].iter().enumerate() {
+        let index = base + cell;
         knob_cell(
             ui,
             state,
-            rects.knobs[index],
+            rects.knobs[cell],
             egui::Id::unique(("mix-plain-knob", kind.label(), slot, index, global)),
             caption,
             &mut SlotCell {
@@ -1044,6 +1106,19 @@ fn draw_plain_row(
             control,
             effect_knob_target(scope, index),
             None,
+            scale,
+            palette,
+        );
+    }
+    if kind.pages() > 1 {
+        page_key(
+            ui,
+            state,
+            rects.extras[0],
+            egui::Id::unique(("mix-plain-page", kind.label(), slot, global)),
+            page,
+            kind,
+            key,
             scale,
             palette,
         );
@@ -1078,16 +1153,19 @@ fn draw_midi_row(
     row: Row,
     scope: crate::midi::performance::EffectScope,
     control: tips::Control,
+    page: usize,
     scale: f32,
     palette: Palette,
 ) {
     let global = row == Row::Global;
     let captions = kind.knobs();
-    for (index, caption) in captions.iter().enumerate() {
+    let base = (page - 1) * 3;
+    for (cell, caption) in captions[base..base + 3].iter().enumerate() {
+        let index = base + cell;
         knob_cell(
             ui,
             state,
-            rects.knobs[index],
+            rects.knobs[cell],
             egui::Id::unique(("mix-midi-knob", kind.label(), slot, index, global)),
             caption,
             &mut MidiCell {
@@ -1176,16 +1254,20 @@ fn draw_compressor_row(
     row: Row,
     scope: crate::midi::performance::EffectScope,
     control: tips::Control,
+    page: usize,
     scale: f32,
     palette: Palette,
 ) {
     let global = row == Row::Global;
     let kind = crate::effects::EffectKind::Compressor;
-    for (index, caption) in kind.knobs().iter().enumerate() {
+    let captions = kind.knobs();
+    let base = (page - 1) * 3;
+    for (cell, caption) in captions[base..base + 3].iter().enumerate() {
+        let index = base + cell;
         knob_cell(
             ui,
             state,
-            rects.knobs[index],
+            rects.knobs[cell],
             egui::Id::unique(("mix-compressor-knob", slot, index, global)),
             caption,
             &mut SlotCell {
