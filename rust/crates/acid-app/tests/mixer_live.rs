@@ -2189,7 +2189,7 @@ fn the_pump_row_draws_its_knobs_and_writes_them() {
 
 #[test]
 fn the_amp_row_shows_six_knobs_over_two_pages_and_routes_them() {
-    // The amp is the first kind to fill all six knobs: page 1 is the drive and tone stack, page 2 the cab, and the `1·2` key
+    // The amp is the first kind to fill all six knobs: page 1 is the drive and tone stack, page 2 the cab, and the `1/2` key
     // flips between them. Each page's three cells write the slot knobs the captions say they do — page 1 to 0–2, page 2 to 3–5.
     let ctx = Context::default();
     let shared = SharedState::new();
@@ -2268,7 +2268,7 @@ fn the_amp_row_shows_six_knobs_over_two_pages_and_routes_them() {
         );
     }
 
-    // The `1·2` key flips to page 2: the cab's captions, and the drive's gone.
+    // The `1/2` key flips to page 2: the cab's captions, and the drive's gone.
     common::click_in(
         &ctx,
         design_screen(),

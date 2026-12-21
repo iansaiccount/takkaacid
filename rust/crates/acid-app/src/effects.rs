@@ -121,8 +121,9 @@ macro_rules! catalogue {
                 }
             }
 
-            /// Whether picking this kind into a slot resets its three positions to [`Self::launch`]. `PUMP` does: its timing and
-            /// makeup are its whole default sound, and inheriting another kind's positions would leave it off the beat.
+            /// Whether picking this kind into a slot resets its six positions to [`Self::launch`]. `PUMP` and `AMP` do: their
+            /// defaults are their whole sound, and inheriting another kind's positions would leave one off the beat and the
+            /// other silent.
             pub fn resets_knobs(self) -> bool {
                 match self {
                     $(EffectKind::$variant => $resets_knobs,)*

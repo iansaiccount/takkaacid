@@ -518,7 +518,7 @@ fn draw_band(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, scale: f32, 
 /// One row of a slot's column, drawn as whatever kind the slot holds.
 ///
 /// The kind decides the painter and the words; the *rects* do not move, because a slot always offers three knob cells on a
-/// page, two spare keys and an `ON`. A six-knob kind shows three cells plus a `1·2` page key and rebinds the cells to the
+/// page, two spare keys and an `ON`. A six-knob kind shows three cells plus a `1/2` page key and rebinds the cells to the
 /// other three on a click. A kind that lands in a later round adds its arm here — and the match is written out in full, so it
 /// cannot be forgotten.
 #[allow(clippy::too_many_arguments)]
@@ -851,7 +851,7 @@ fn slot_page_key(row: Row, slot: usize, track_number: usize) -> EffectPageKey {
     }
 }
 
-/// The `1·2` page key a six-knob kind shows in one spare rect: a click flips the slot column to the other three knobs. The
+/// The `1/2` page key a six-knob kind shows in one spare rect: a click flips the slot column to the other three knobs. The
 /// page is view state, not a control to teach — it is never learnable, and it never marks the session dirty.
 #[allow(clippy::too_many_arguments)]
 fn page_key(
@@ -866,7 +866,7 @@ fn page_key(
     palette: Palette,
 ) {
     let response = ui.interact(rect, id, Sense::click());
-    paint_key(ui.painter(), rect, "1·2", page == 2, scale, palette);
+    paint_key(ui.painter(), rect, "1/2", page == 2, scale, palette);
     tips::hover(&response, state.help(), tips::Control::MixEffectPage);
     if response.clicked() && !learn::active(state.learn) {
         state.set_effect_page(key, kind, if page == 1 { 2 } else { 1 });
@@ -1070,7 +1070,7 @@ fn bool_key(
 /// later round, a six-knob kind shown over two pages.
 ///
 /// A three-knob kind leaves its two spare rects under the heading unpainted and unhit-tested: a click there lands on the
-/// heading's own door, which is where a player would expect it. A six-knob kind puts a `1·2` page key in the first spare rect
+/// heading's own door, which is where a player would expect it. A six-knob kind puts a `1/2` page key in the first spare rect
 /// and rebinds the three knob cells to the page's three. The captions come from the catalogue, so one painter draws every
 /// switchless kind and a new one is a variant and a `match` arm rather than a copy of this function.
 #[allow(clippy::too_many_arguments)]

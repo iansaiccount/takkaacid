@@ -91,12 +91,16 @@ impl EffectSlot {
     }
 
     /// Change what this slot is. The knobs and the switches stay where the previous kind left them, which is what makes a
-    /// pick a change of character rather than a reset — except `PUMP`, whose positions return to its launch defaults
-    /// so picking it lands on the beat with unity makeup. The mixer cuts the outgoing effect's tail — see `Mixer::reconcile`.
+    /// pick a change of character rather than a reset — except `PUMP` and `AMP`, whose positions return to their launch
+    /// defaults so picking one lands on its own sound, not another kind's positions. The mixer cuts the outgoing effect's
+    /// tail — see `Mixer::reconcile`.
     pub fn set_kind(&self, kind: EffectKind) {
         let previous = self.kind();
         self.kind.store(kind.index() as u8, Ordering::Relaxed);
-        if kind.resets_knobs() && !previous.resets_knobs() {
+        // A kind that resets does so on every pick *into* it, except a re-pick of itself — the hand's positions stay. The
+        // old guard (`!previous.resets_knobs()`) broke the `PUMP`→`AMP` hop: both reset, so neither ever did, and a fresh
+        // `AMP` picked over `PUMP` inherited knobs 3–5 — never editable on a three-knob kind — so `MASTER` was 0, i.e. silent.
+        if kind.resets_knobs() && previous != kind {
             let launch = kind.launch();
             for (knob, value) in self.knobs.iter().zip(launch) {
                 knob.set(value);
@@ -1754,6 +1758,48 @@ mod tests {
         slot.set_knob(0, 0.9);
         slot.set_kind(EffectKind::Pump);
         assert_eq!(slot.knob(0), 0.9, "re-picking the same kind is not a reset");
+    }
+
+    #[test]
+    fn picking_amp_after_pump_resets_and_pump_after_amp_resets() {
+        // Both kinds reset on pick, so the hop between them must reset too: a fresh AMP picked over a PUMP must land at
+        // its launch (MASTER 0.7, not PUMP's knob 5 = 0.0 → silence), and a PUMP picked back must land on its own launch.
+        let slot = EffectSlot::new(EffectKind::Pump);
+        slot.set_kind(EffectKind::Amp);
+        assert_eq!(
+            [
+                slot.knob(0),
+                slot.knob(1),
+                slot.knob(2),
+                slot.knob(3),
+                slot.knob(4),
+                slot.knob(5),
+            ],
+            EffectKind::Amp.launch(),
+            "picking AMP over PUMP resets all six to launch"
+        );
+
+        slot.set_knob(0, 0.9);
+        slot.set_kind(EffectKind::Amp);
+        assert_eq!(
+            slot.knob(0),
+            0.9,
+            "re-picking AMP keeps the hand's positions"
+        );
+
+        slot.set_kind(EffectKind::Pump);
+        assert_eq!(
+            [
+                slot.knob(0),
+                slot.knob(1),
+                slot.knob(2),
+                slot.knob(3),
+                slot.knob(4),
+                slot.knob(5),
+            ],
+            EffectKind::Pump.launch(),
+            "picking PUMP back over AMP resets to PUMP's launch"
+        );
     }
 
     #[test]

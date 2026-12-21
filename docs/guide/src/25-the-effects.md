@@ -4,11 +4,11 @@
 
 Under the channel strips is the **effects band**, and it is three columns wide. The first two are **slots**; the third is the
 strip's **`EQ`**. Each column has two rows — the **selected track's**, over the **rack's** — so four slot instances and both EQs
-are visible at once, and nothing is hidden behind a page.
+are visible at once, and nothing is hidden except an `AMP`'s second page.
 
 A slot is a **place**, not an effect: it holds one of twelve kinds, and you choose which. That is what keeps the band the same size
 whatever you pick — every kind is three knobs and an `ON`, and at most two keys, the one exception being `AMP`, which is six knobs
-over two pages reached by its `1·2` key (a page view, not a setting) — so choosing a different effect redraws the captions rather
+over two pages reached by its `1/2` key (a page view, not a setting) — so choosing a different effect redraws the captions rather
 than moving the console.
 
 The band is the console's, so this page assumes the strips above it ([`24-the-mixer`](24-the-mixer.md)): a track row is the strip
@@ -54,7 +54,7 @@ Hovering a heading explains the door and names the kind that row holds; hovering
 | `MIDI DELAY` | a tempo-synced echo of the notes themselves | `TIME`, `FDBK`, `GATE` | — |
 | `CHORD` | one note becomes a chord | `TYPE`, `SPREAD`, `STRUM` | `UP`/`DOWN` |
 | `ARPEGGIATOR` | held notes become a repeating figure | `RATE`, `GATE`, `OCTAVES` | `UP`/`DOWN`, `HOLD` |
-| `AMP` | a guitar amp: drive → tone → cab, the first composite effect | `GAIN`, `BASS`, `MID` · `TREBLE`, `PRESENCE`, `MASTER` over two pages | `1·2` |
+| `AMP` | a guitar amp: drive → tone → cab, the first composite effect | `GAIN`, `BASS`, `MID` · `TREBLE`, `PRESENCE`, `MASTER` over two pages | `1/2` |
 
 Every kind is **wet**: there is no dry signal inside the effect to blend it against, so the mix is made outside it. Where that
 happens is the slot's **routing** — `SEND`, beside the channel, or `INSERT`, in it — and [`SEND` and `INSERT`](#send-and-insert)
@@ -272,9 +272,9 @@ than wherever the clock happened to be. `ON` off is a bypass, like every other k
 
 A guitar amp — **drive → tone → cab** — and the first **composite** effect: three stages chained where every other kind is one.
 `GAIN` drives a soft clip, the three-band tone shapes it, and a speaker emulation colours it back. It is also the first two-page
-kind: six knobs over two pages, three at a time, reached by the `1·2` key under the heading.
+kind: six knobs over two pages, three at a time, reached by the `1/2` key under the heading.
 
-![The amp on page 1: GAIN, BASS and MID, with the 1·2 page key under the heading](img/amp-face.png)
+![The amp on page 1: GAIN, BASS and MID, with the 1/2 page key under the heading](img/amp-face.png)
 
 ![The amp on page 2: TREBLE, PRESENCE and MASTER](img/amp-face-page2.png)
 
@@ -286,9 +286,9 @@ kind: six knobs over two pages, three at a time, reached by the `1·2` key under
 | `TREBLE` | the high shelf of the three-band tone, cornered at 6 kHz |
 | `PRESENCE` | the speaker's top shelf: how bright the cabinet is |
 | `MASTER` | the output level of the whole amp |
-| `1·2` | which page of knobs is up: page 1 is `GAIN` `BASS` `MID`, page 2 is `TREBLE` `PRESENCE` `MASTER` |
+| `1/2` | which page of knobs is up: page 1 is `GAIN` `BASS` `MID`, page 2 is `TREBLE` `PRESENCE` `MASTER` |
 
-The `1·2` key is a **view, not a setting**: it flips which three of the six knobs the cells show, it is never saved or learnable,
+The `1/2` key is a **view, not a setting**: it flips which three of the six knobs the cells show, it is never saved or learnable,
 and it returns to page 1 when the kind changes. `AMP` is an audio effect, so it is routable — `SEND` beside the channel or
 `INSERT` in it, like the other audio kinds — and its `ON` key is the bypass.
 
