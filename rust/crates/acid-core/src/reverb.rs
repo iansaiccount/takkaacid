@@ -21,6 +21,7 @@
 //! - **Bypassed is exact silence**, and switching a reverb off clears its state, so switching it back on cannot dump a stale tail.
 //! - **A dead tail says so**, through [`Reverb::is_silent`], so an effect that has nothing to do costs nothing to run.
 //! - **Nothing allocates after `new`**; `process` writes into the caller's buffers and touches no heap.
+use crate::effect::{Effect, EffectCtx, EffectParams};
 
 /// The input gain into the comb bank. Freeverb's own: it is what makes eight combs' worth of unity gain land near unity rather
 /// than twenty times over, and it is not a control because changing it would change the level of every send at once.
@@ -271,5 +272,24 @@ impl Reverb {
         self.pre.fill(0.0);
         self.pre_index = 0;
         self.quiet = SILENT_RUN;
+    }
+}
+
+// The trait methods delegate to the inherent ones above: `self.set(..)`, `self.process(..)`
+// and `self.is_silent()` resolve to the inherent methods, which win over the trait by
+// precedence (the shared names differ in arg count, so the call is unambiguous) — these
+// delegate, they do not recurse.
+impl Effect for Reverb {
+    fn set(&mut self, p: &EffectParams) {
+        self.set(p.on, p.knobs[0], p.knobs[1], p.knobs[2]);
+    }
+    fn process(&mut self, input: &[f32], out_l: &mut [f32], out_r: &mut [f32], _ctx: &EffectCtx) {
+        self.process(input, out_l, out_r);
+    }
+    fn is_silent(&self) -> bool {
+        self.is_silent()
+    }
+    fn clear(&mut self) {
+        self.clear()
     }
 }

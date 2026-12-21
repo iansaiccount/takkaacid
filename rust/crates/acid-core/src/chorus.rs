@@ -18,6 +18,7 @@
 //! It is the first of the picker's four characters — `DRIVE`, `PHASER` and `CRUSH` follow it — and the shape it sets is theirs:
 //! allocated once with the engine, mono in, stereo out, and silent when it is off.
 
+use crate::effect::{Effect, EffectCtx, EffectParams};
 use crate::param::{LFO_MIN_HZ, lfo_rate_hz};
 use crate::reverb::SILENCE;
 
@@ -180,4 +181,23 @@ fn lowpass_coefficient(tone: f32, sample_rate: f32) -> f32 {
     let hz = DARK_HZ * (BRIGHT_HZ / DARK_HZ).powf(tone.clamp(0.0, 1.0));
     let coefficient = 1.0 - (-std::f32::consts::TAU * hz / sample_rate).exp();
     coefficient.clamp(0.0, 1.0)
+}
+
+// The trait methods delegate to the inherent ones above: `self.set(..)`, `self.process(..)`
+// and `self.is_silent()` resolve to the inherent methods, which win over the trait by
+// precedence (the shared names differ in arg count, so the call is unambiguous) — these
+// delegate, they do not recurse.
+impl Effect for Chorus {
+    fn set(&mut self, p: &EffectParams) {
+        self.set(p.on, p.knobs[0], p.knobs[1], p.knobs[2]);
+    }
+    fn process(&mut self, input: &[f32], out_l: &mut [f32], out_r: &mut [f32], _ctx: &EffectCtx) {
+        self.process(input, out_l, out_r);
+    }
+    fn is_silent(&self) -> bool {
+        self.is_silent()
+    }
+    fn clear(&mut self) {
+        self.clear()
+    }
 }

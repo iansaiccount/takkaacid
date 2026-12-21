@@ -8,6 +8,7 @@
 //! The shape is the classic house pump rather than a symmetrical LFO: just after the duck point the gain falls over a short
 //! attack, then releases smoothly across the rest of the beat back to unity by the next beat.
 
+use crate::effect::{Effect, EffectCtx, EffectParams};
 use crate::reverb::SILENCE;
 
 /// The deepest trough `INTENSITY` reaches: two percent gain, about -34 dB.
@@ -96,6 +97,25 @@ impl Pump {
     /// Forget the quiet run. The controls are left alone.
     pub fn clear(&mut self) {
         self.quiet = SILENT_RUN;
+    }
+}
+
+// The trait methods delegate to the inherent ones above: `self.set(..)`, `self.process(..)`
+// and `self.is_silent()` resolve to the inherent methods, which win over the trait by
+// precedence (the shared names differ in arg count, so the call is unambiguous) — these
+// delegate, they do not recurse.
+impl Effect for Pump {
+    fn set(&mut self, p: &EffectParams) {
+        self.set(p.on, p.knobs[0], p.knobs[1], p.knobs[2]);
+    }
+    fn process(&mut self, input: &[f32], out_l: &mut [f32], out_r: &mut [f32], ctx: &EffectCtx) {
+        self.process(input, out_l, out_r, ctx.beat); // the beat arrives with the block
+    }
+    fn is_silent(&self) -> bool {
+        self.is_silent()
+    }
+    fn clear(&mut self) {
+        self.clear()
     }
 }
 

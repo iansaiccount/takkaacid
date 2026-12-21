@@ -44,7 +44,7 @@ Hovering a heading explains the door and names the kind that row holds; hovering
 | `REVERB` | a room | `SIZE`, `DAMP`, `PRE-DLY` | — |
 | `DELAY` | an echo that follows the tempo | `TIME`, `FDBK`, `TONE` | `FREE`/`SYNC`, `PING` |
 | `CHORUS` | a short modulated delay: one machine made to sound like two | `RATE`, `DEPTH`, `TONE` | — |
-| `DRIVE` | a wave-shaper: parallel dirt under the dry when sent, the channel itself when inserted | `DRIVE`, `TONE`, `BIAS` | — |
+| `SHAPER` | a wave-shaper: parallel dirt under the dry when sent, the channel itself when inserted | `DRIVE`, `TONE`, `BIAS` | — |
 | `PHASER` | four swept notches: the chorus's swooshing counterpart | `RATE`, `DEPTH`, `FDBK` | — |
 | `CRUSH` | a defect by design: fewer bits and a slower sample rate | `BITS`, `RATE`, `TONE` | — |
 | `COMPRESSOR` | a level controller that can listen to another track | `THRESH`, `RATIO`, `RELEASE` | `FAST`/`SLOW`, `SC` |
@@ -132,7 +132,7 @@ to decide.
 
 A chorus has no feedback and no tail: switching it off is silence at once, not a fade.
 
-### `DRIVE`
+### `SHAPER`
 
 A wave-shaper, fed by a send and returned wide, so it sits **under** the dry — parallel dirt rather than a distortion in line with
 the fader.
@@ -351,7 +351,7 @@ the track's effect name.
 for a room or an echo: the effect sits beside the channel, the dry stays the loudest thing, and a fader move leaves the effect
 where it is.
 
-`INSERT` is what you want for **dirt and character** — a `DRIVE`, a `CRUSH`, a `CHORUS` — because the effect *replaces* the sound
+`INSERT` is what you want for **dirt and character** — a `SHAPER`, a `CRUSH`, a `CHORUS` — because the effect *replaces* the sound
 rather than sitting under it. It is in the channel, so:
 
 - the fader **rides the processed sound**: at a mix of 1 the strip *is* the effect, and a fader at zero is **silence**. That is the

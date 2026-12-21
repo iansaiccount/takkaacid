@@ -13,6 +13,7 @@ use acid_core::chorus::Chorus;
 use acid_core::compressor::Compressor;
 use acid_core::crush::Crush;
 use acid_core::delay::{self, Delay};
+use acid_core::effect::{Effect, EffectCtx, EffectParams};
 use acid_core::eq::Eq;
 use acid_core::limiter::Limiter;
 use acid_core::param::{Smooth, master_volume};
@@ -116,51 +117,79 @@ impl Engine {
     /// switched off in this block is already cleared rather than dumping the tail it was holding.
     fn set(&mut self, slot: &ResolvedSlot, bpm: f32) {
         match self {
-            Engine::Reverb(reverb) => {
-                reverb.set(slot.is_on(), slot.knob(0), slot.knob(1), slot.knob(2));
+            Engine::Reverb(e) => {
+                let params = EffectParams {
+                    on: slot.is_on(),
+                    knobs: [slot.knob(0), slot.knob(1), slot.knob(2)],
+                    switches: [slot.switch(0), slot.switch(1)],
+                };
+                Effect::set(e, &params);
             }
-            Engine::Delay(delay) => {
+            Engine::Delay(e) => {
                 // The one function that answers "what time is this knob", shared with the rack's delay: a synced `TIME` is a
                 // detent of the division catalogue, `FREE` a millisecond count, and one knob position means one thing.
-                let seconds = delay_seconds(slot.knob(0), slot.switch(0), bpm, delay.max_seconds());
-                delay.set(
-                    slot.is_on(),
-                    seconds,
-                    slot.knob(1),
-                    slot.knob(2),
-                    slot.switch(1),
-                );
+                let seconds = delay_seconds(slot.knob(0), slot.switch(0), bpm, e.max_seconds());
+                let params = EffectParams {
+                    on: slot.is_on(),
+                    knobs: [seconds, slot.knob(1), slot.knob(2)],
+                    switches: [slot.switch(0), slot.switch(1)],
+                };
+                Effect::set(e, &params);
             }
-            Engine::Chorus(chorus) => {
+            Engine::Chorus(e) => {
                 // Three positions and no switch: `RATE` is hertz, `DEPTH` the swing, `TONE` the wet path's filter.
-                chorus.set(slot.is_on(), slot.knob(0), slot.knob(1), slot.knob(2));
+                let params = EffectParams {
+                    on: slot.is_on(),
+                    knobs: [slot.knob(0), slot.knob(1), slot.knob(2)],
+                    switches: [slot.switch(0), slot.switch(1)],
+                };
+                Effect::set(e, &params);
             }
-            Engine::Drive(shaper) => {
+            Engine::Drive(e) => {
                 // `DRIVE`, `TONE`, `BIAS`, in the order the column draws them.
-                shaper.set(slot.is_on(), slot.knob(0), slot.knob(1), slot.knob(2));
+                let params = EffectParams {
+                    on: slot.is_on(),
+                    knobs: [slot.knob(0), slot.knob(1), slot.knob(2)],
+                    switches: [slot.switch(0), slot.switch(1)],
+                };
+                Effect::set(e, &params);
             }
-            Engine::Phaser(phaser) => {
+            Engine::Phaser(e) => {
                 // `RATE`, `DEPTH`, `FDBK` — the same three positions in the column's order.
-                phaser.set(slot.is_on(), slot.knob(0), slot.knob(1), slot.knob(2));
+                let params = EffectParams {
+                    on: slot.is_on(),
+                    knobs: [slot.knob(0), slot.knob(1), slot.knob(2)],
+                    switches: [slot.switch(0), slot.switch(1)],
+                };
+                Effect::set(e, &params);
             }
-            Engine::Crush(crush) => {
+            Engine::Crush(e) => {
                 // `BITS`, `RATE`, `TONE` — the column's order, which is not the delay's.
-                crush.set(slot.is_on(), slot.knob(0), slot.knob(1), slot.knob(2));
+                let params = EffectParams {
+                    on: slot.is_on(),
+                    knobs: [slot.knob(0), slot.knob(1), slot.knob(2)],
+                    switches: [slot.switch(0), slot.switch(1)],
+                };
+                Effect::set(e, &params);
             }
-            Engine::Compressor(compressor) => {
+            Engine::Compressor(e) => {
                 // `THRESH`, `RATIO`, `RELEASE` and the `FAST`/`SLOW` key. The `SC` key is the slot's byte, carried to `process` as the
                 // key slice when a live track owns it.
-                compressor.set(
-                    slot.is_on(),
-                    slot.knob(0),
-                    slot.knob(1),
-                    slot.knob(2),
-                    slot.switch(0),
-                );
+                let params = EffectParams {
+                    on: slot.is_on(),
+                    knobs: [slot.knob(0), slot.knob(1), slot.knob(2)],
+                    switches: [slot.switch(0), slot.switch(1)],
+                };
+                Effect::set(e, &params);
             }
-            Engine::Pump(pump) => {
+            Engine::Pump(e) => {
                 // `INTENSITY`, `OFFSET`, `MAKEUP` in the column's order; the beat arrives with `process`.
-                pump.set(slot.is_on(), slot.knob(0), slot.knob(1), slot.knob(2));
+                let params = EffectParams {
+                    on: slot.is_on(),
+                    knobs: [slot.knob(0), slot.knob(1), slot.knob(2)],
+                    switches: [slot.switch(0), slot.switch(1)],
+                };
+                Effect::set(e, &params);
             }
         }
     }
@@ -175,16 +204,17 @@ impl Engine {
         out_r: &mut [f32],
         beat: Beat,
     ) {
+        let ctx = EffectCtx { key, beat };
         match self {
-            Engine::Reverb(reverb) => reverb.process(input, out_l, out_r),
-            Engine::Delay(delay) => delay.process(input, out_l, out_r),
-            Engine::Chorus(chorus) => chorus.process(input, out_l, out_r),
-            Engine::Drive(shaper) => shaper.process(input, out_l, out_r),
-            Engine::Phaser(phaser) => phaser.process(input, out_l, out_r),
-            Engine::Crush(crush) => crush.process(input, out_l, out_r),
+            Engine::Reverb(e) => Effect::process(e, input, out_l, out_r, &ctx),
+            Engine::Delay(e) => Effect::process(e, input, out_l, out_r, &ctx),
+            Engine::Chorus(e) => Effect::process(e, input, out_l, out_r, &ctx),
+            Engine::Drive(e) => Effect::process(e, input, out_l, out_r, &ctx),
+            Engine::Phaser(e) => Effect::process(e, input, out_l, out_r, &ctx),
+            Engine::Crush(e) => Effect::process(e, input, out_l, out_r, &ctx),
             // The one kind with a second input: `key` is the source's tap, or empty for `SELF` — which is the compressor's own.
-            Engine::Compressor(compressor) => compressor.process(input, key, out_l, out_r),
-            Engine::Pump(pump) => pump.process(input, out_l, out_r, beat),
+            Engine::Compressor(e) => Effect::process(e, input, out_l, out_r, &ctx),
+            Engine::Pump(e) => Effect::process(e, input, out_l, out_r, &ctx),
         }
     }
 

@@ -101,7 +101,7 @@ the machine goes quiet, leave the strip unmuted and pull its **fader** down: wit
 
 The band's first two columns are **effect slots**, each with the same three knobs, an `ON` and at most two keys, whatever it
 holds. That is the point of the round: a slot is a place, and what sits in it is chosen from a list of eleven — `REVERB`, `DELAY`,
-`CHORUS`, `DRIVE`, `PHASER`, `CRUSH`, `COMPRESSOR`, `PUMP`, `MIDI DELAY`, `CHORD`, `ARPEGGIATOR` — in that order through the
+`CHORUS`, `SHAPER`, `PHASER`, `CRUSH`, `COMPRESSOR`, `PUMP`, `MIDI DELAY`, `CHORD`, `ARPEGGIATOR` — in that order through the
 picker.
 
 **The heading is the door.** It reads `TRACK <KIND>` or `GLOBAL <KIND>`, the strip's name is printed under the track row's so you

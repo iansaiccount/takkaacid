@@ -8,6 +8,7 @@ pub mod crush;
 pub mod delay;
 pub mod drive;
 pub mod drums;
+pub mod effect;
 pub mod engine;
 pub mod envelope;
 pub mod eq;

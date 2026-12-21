@@ -18,6 +18,7 @@
 //! Three promises the mixer relies on: the output is wet only, off is exact silence (the chain holds no tail), and nothing
 //! allocates after `new`.
 
+use crate::effect::{Effect, EffectCtx, EffectParams};
 use crate::param::lfo_rate_hz;
 use crate::reverb::SILENCE;
 
@@ -157,4 +158,23 @@ impl Phaser {
 fn allpass_coefficient(hz: f32, sample_rate: f32) -> f32 {
     let k = (std::f32::consts::PI * hz.clamp(20.0, sample_rate * 0.45) / sample_rate).tan();
     ((k - 1.0) / (k + 1.0)).clamp(-1.0, 0.0)
+}
+
+// The trait methods delegate to the inherent ones above: `self.set(..)`, `self.process(..)`
+// and `self.is_silent()` resolve to the inherent methods, which win over the trait by
+// precedence (the shared names differ in arg count, so the call is unambiguous) — these
+// delegate, they do not recurse.
+impl Effect for Phaser {
+    fn set(&mut self, p: &EffectParams) {
+        self.set(p.on, p.knobs[0], p.knobs[1], p.knobs[2]);
+    }
+    fn process(&mut self, input: &[f32], out_l: &mut [f32], out_r: &mut [f32], _ctx: &EffectCtx) {
+        self.process(input, out_l, out_r);
+    }
+    fn is_silent(&self) -> bool {
+        self.is_silent()
+    }
+    fn clear(&mut self) {
+        self.clear()
+    }
 }
