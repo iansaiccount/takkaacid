@@ -346,7 +346,7 @@ A MIDI row instead prints its own captions and switches: `TIME` `FDBK` `GATE` fo
 routing toggle or sidechain key.
 
 **The effect picker.** `TRACK EFFECT 1` or `GLOBAL EFFECT 2` over one row per offered kind — the eight audio kinds
-`REVERB`, `DELAY`, `CHORUS`, `DRIVE`, `PHASER`, `CRUSH`, `COMPRESSOR`, `PUMP`, plus `MIDI DELAY`, `CHORD`, `ARPEGGIATOR` on a pitched
+`REVERB`, `DELAY`, `CHORUS`, `SHAPER`, `PHASER`, `CRUSH`, `COMPRESSOR`, `PUMP`, plus `MIDI DELAY`, `CHORD`, `ARPEGGIATOR` on a pitched
 track only; a `GLOBAL` row and a `DRUMS` track offer the eight audio kinds only — with the slot's current kind lit (and marked
 `(INS)` when it is inserted) — and `CLOSE`. The card carries only the kinds and `CLOSE`; routing is the toggle under the track
 row's `ON` key. A row's hint names the kind and what its knobs do.

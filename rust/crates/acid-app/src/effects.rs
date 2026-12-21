@@ -185,7 +185,7 @@ catalogue! {
         routable: true,
     },
     Drive => {
-        label: "DRIVE",
+        label: "SHAPER",
         knobs: ["DRIVE", "TONE", "BIAS"],
         switches: [None, None],
         // A third of the way into the clip with a little bias: dirt you can hear, not a wall, and the evens already there.
@@ -508,6 +508,7 @@ mod tests {
                 })
             ]
         );
+        assert_eq!(EffectKind::Drive.label(), "SHAPER");
         // The compressor's own five controls: three knobs, and one switch — the sidechain's key is a door, not a state, because the
         // source lives in the slot's byte and a second flag would be a second answer.
         assert_eq!(EffectKind::Compressor.index(), 6);

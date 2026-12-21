@@ -157,7 +157,7 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             'TRACK EQ' 'GLOBAL EQ' 'LOW' 'MID' 'HIGH' 'FDBK' 'PING' 'ECO' \
             'fades its return over a moment' 'after every return' 'A rack slot does not feed another' \
             'SLOT 1' 'SLOT 2' 'TRACK EFFECT 1' 'The knobs stay where you are' 'A kind change cuts the tail' \
-            'CHORUS' 'DRIVE' 'PHASER' 'CRUSH' 'TRK1' 'GLB1' 'TRK2' 'GLB2' 'BIAS' 'BITS' 'DEPTH' \
+            'CHORUS' 'SHAPER' 'PHASER' 'CRUSH' 'TRK1' 'GLB1' 'TRK2' 'GLB2' 'BIAS' 'BITS' 'DEPTH' \
             'a hard-panned strip sits 6 dB lower there than it does in stereo' \
             'SEND' 'INSERT' '(INSERT)' '(INS)' 'routing toggle' 'folded to one channel' \
             'after the strip'"'"'s `EQ` and before its `MUTE`' \
