@@ -196,6 +196,27 @@ you made with what it costs if wrong. A later session resumes from that section 
 
 `.superpowers/` is git-ignored scratch for review ledgers; nothing in it is part of the project.
 
+## Executing a plan task in a subagent
+
+Run each plan task in a fresh subagent, one at a time, and wait for its result before launching the next. The parent is the
+orchestrator: its context holds the plan location, rulings and progress, not the code, logs and screenshots of every task. A
+single session that carries the whole round in one context costs several times what a cold child per task does, and the plan's
+`## Progress` section already holds the memory a cold child needs.
+
+- **One task per child.** The child starts cold: give it the repo path and working directory, the plan path and task number, any ruling that is not
+  written in the plan, the gates to run, and when to stop. Do not paste session history into the brief.
+- **Do not fork the parent's context.** Fresh context is the point; a forked child inherits the whole accumulated window.
+- **Sequential, one writer.** Wait for the child to finish before the next starts. Parallel workers share `rust/target` and the
+  working tree, so they serialise or corrupt the build; read-only reviews may run in parallel when needed.
+- **The child owns the task end to end.** It edits, runs the gates, updates the plan's `## Progress`, and commits. Its report back
+  is short: files changed, gates and result, commit, blockers. Write long output to a file and return the path; never dump diffs,
+  logs or images into the parent's context.
+- **Do not delegate a one-line change** unless the parent would otherwise read or paste large files or run the gates; the cold
+  system prompt is a fixed cost every child pays.
+- **Screenshots, large docs and plans belong in the child.** A guide PNG read is a few hundred KB of session file and stays in
+  that child's context for the rest of its run; the parent should only receive the path or the verdict.
+- **A plan's review task is the read-only reviewer of `## Review at the pull request`, not one of these children.**
+
 ## Code conventions
 
 **One catalogue per kind of control.** A control's identity — its slot, caption, learn target and the atomic it
