@@ -6,9 +6,10 @@ Under the channel strips is the **effects band**, and it is three columns wide. 
 strip's **`EQ`**. Each column has two rows — the **selected track's**, over the **rack's** — so four slot instances and both EQs
 are visible at once, and nothing is hidden behind a page.
 
-A slot is a **place**, not an effect: it holds one of eleven kinds, and you choose which. That is what keeps the band the same size
-whatever you pick — every kind is three knobs and an `ON`, and at most two keys — so choosing a different effect redraws the
-captions rather than moving the console.
+A slot is a **place**, not an effect: it holds one of twelve kinds, and you choose which. That is what keeps the band the same size
+whatever you pick — every kind is three knobs and an `ON`, and at most two keys, the one exception being `AMP`, which is six knobs
+over two pages reached by its `1·2` key (a page view, not a setting) — so choosing a different effect redraws the captions rather
+than moving the console.
 
 The band is the console's, so this page assumes the strips above it ([`24-the-mixer`](24-the-mixer.md)): a track row is the strip
 the strip band lights, and a global row is the rack's own instance.
@@ -21,11 +22,12 @@ the card; `CLOSE`, `Escape` and a click outside the card put it away without cha
 
 ![The effect picker: the kinds a slot can hold, with the one it holds now lit](img/effect-picker.png)
 
-**The knobs stay where you are.** A kind change writes the kind and nothing else: the three positions and the two keys are exactly
+**The knobs stay where you are.** A kind change writes the kind and nothing else: the positions and the two keys are exactly
 where the previous kind left them. Switch a slot from `CHORUS` to `PHASER` and back and you get the positions you left, both times
-— which, for a kind whose captions are different, means the *positions*, not the old meaning. The one exception is `PUMP`: picking
-it brings its three knobs to its own launch positions — on the downbeat with unity makeup — so a fresh pick is the classic duck at
-once; after that its knobs behave like every other kind's.
+— which, for a kind whose captions are different, means the *positions*, not the old meaning. The exceptions are `PUMP` and `AMP`:
+picking `PUMP` brings its three knobs to its own launch positions — on the downbeat with unity makeup — so a fresh pick is the
+classic duck at once, and picking `AMP` brings all six of its knobs to their launch so a fresh pick sounds like an amp rather than
+a silent slot; after that, both kinds' knobs behave like every other kind's.
 
 **A kind change cuts the tail.** What a slot was holding is emptied when its kind changes, so a delay that was ringing stops on the
 block the picker closes. That is the one deliberate cut this console makes, and it is what stops a ghost: switching back finds the
@@ -37,9 +39,9 @@ into the channel comes back at the insert's mix rather than being cut, and nothi
 
 Hovering a heading explains the door and names the kind that row holds; hovering a knob explains what that kind's knobs do.
 
-## The eleven kinds
+## The twelve kinds
 
-| Kind | What it is | Its three knobs | Under the heading |
+| Kind | What it is | Its knobs | Under the heading |
 |---|---|---|---|
 | `REVERB` | a room | `SIZE`, `DAMP`, `PRE-DLY` | — |
 | `DELAY` | an echo that follows the tempo | `TIME`, `FDBK`, `TONE` | `FREE`/`SYNC`, `PING` |
@@ -52,6 +54,7 @@ Hovering a heading explains the door and names the kind that row holds; hovering
 | `MIDI DELAY` | a tempo-synced echo of the notes themselves | `TIME`, `FDBK`, `GATE` | — |
 | `CHORD` | one note becomes a chord | `TYPE`, `SPREAD`, `STRUM` | `UP`/`DOWN` |
 | `ARPEGGIATOR` | held notes become a repeating figure | `RATE`, `GATE`, `OCTAVES` | `UP`/`DOWN`, `HOLD` |
+| `AMP` | a guitar amp: drive → tone → cab, the first composite effect | `GAIN`, `BASS`, `MID` · `TREBLE`, `PRESENCE`, `MASTER` over two pages | `1·2` |
 
 Every kind is **wet**: there is no dry signal inside the effect to blend it against, so the mix is made outside it. Where that
 happens is the slot's **routing** — `SEND`, beside the channel, or `INSERT`, in it — and [`SEND` and `INSERT`](#send-and-insert)
@@ -264,6 +267,26 @@ Unlike the compressor's deliberate lack of a makeup knob, `PUMP` carries `MAKEUP
 there is no `SC` key and no manual threshold. One beat is a quarter note at the rack's tempo; every pump instance on the console,
 track or rack, shares the same phase, and a transport start resets that phase to the downbeat so the duck lands on the beat rather
 than wherever the clock happened to be. `ON` off is a bypass, like every other kind.
+
+### `AMP`
+
+A guitar amp — **drive → tone → cab** — and the first **composite** effect: three stages chained where every other kind is one.
+`GAIN` drives a soft clip, the three-band tone shapes it, and a speaker emulation colours it back. It is also the first two-page
+kind: six knobs over two pages, three at a time, reached by the `1·2` key under the heading.
+
+| Knob | What it does |
+|---|---|
+| `GAIN` | gain into the soft clip: clean at the left, a wall further up |
+| `BASS` | the low shelf of the three-band tone, cornered at 120 Hz |
+| `MID` | the bell of the three-band tone, at 1 kHz |
+| `TREBLE` | the high shelf of the three-band tone, cornered at 6 kHz |
+| `PRESENCE` | the speaker's top shelf: how bright the cabinet is |
+| `MASTER` | the output level of the whole amp |
+| `1·2` | which page of knobs is up: page 1 is `GAIN` `BASS` `MID`, page 2 is `TREBLE` `PRESENCE` `MASTER` |
+
+The `1·2` key is a **view, not a setting**: it flips which three of the six knobs the cells show, it is never saved or learnable,
+and it returns to page 1 when the kind changes. `AMP` is an audio effect, so it is routable — `SEND` beside the channel or
+`INSERT` in it, like the other audio kinds — and its `ON` key is the bypass.
 
 ## MIDI effects
 
@@ -501,7 +524,7 @@ console is built, and never resized while it plays.
 ## What is saved
 
 Every position on the band travels with the song and with a rack file: each of a machine's two slots (its kind, its **routing**,
-its `ON`, its three positions and its two keys) and its four sends, its `PRE`/`POST` and its EQ; and the rack's master, its two
+its `ON`, its positions and its two keys) and its four sends, its `PRE`/`POST` and its EQ; and the rack's master, its two
 slots (always `SEND`), its EQ and its shared sends' destinations. `ECO` travels with the session too, beside `TOOLTIPS` and
 `AUTOSAVE`, because it is a choice about the machine and not about the mix.
 
@@ -519,8 +542,8 @@ kinds to 8..10; a version-37 document's saved MIDI kinds shift forward one on lo
 ## Learning a control
 
 Every effect knob, switch and `ON` is learnable on the explicit row you click — `TRACK FX 1/2`, `GLOBAL FX 1/2`, or
-`TRACK EQ`/`GLOBAL EQ`. `KNOB 1..3` turn the three knobs, `SWITCH 1..2` toggle the two kind switches, and `ON` toggles the
-row; an EQ row uses its three knobs and `ON` with no switch targets. A template or card row uses the focused layer resolved
+`TRACK EQ`/`GLOBAL EQ`. `KNOB 1..6` turn the slot's six knobs, `SWITCH 1..2` toggle the two kind switches, and `ON` toggles the
+row; an EQ row uses its three knobs (`KNOB 1..3`) and `ON` with no switch targets. A template or card row uses the focused layer resolved
 through the band row in focus ([`14-midi`](14-midi.md), [`29-performance-templates`](29-performance-templates.md)).
 
 ## Elsewhere
