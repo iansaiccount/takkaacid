@@ -426,7 +426,16 @@ in any caller, no assertion changed.
   the trait methods, so the arms use fully-qualified `Effect::set(e, &params)` / `Effect::process(e, .., &ctx)` instead (no `dyn`,
   no `Box`; the enum stays an enum). `cargo test -p acid-app --test mixer --test no_alloc` green (107 + 6) and
   `cargo test --workspace` green (6f46b5c).
-- [ ] Task 7 — …
+- [x] Task 7 — `EffectKind`'s declarative metadata is one `catalogue!`-style table: the enum, `ALL`, and
+  `label`/`knobs`/`switches`/`launch`/`says`/`is_midi`/`resets_knobs`/`routable` are generated from one row per kind;
+  `index`/`from_index` stay derived from `ALL`. `ALL` stays `[EffectKind; 11]` — a slice would break
+  `effect_picker::offered`'s `collect::<Vec<_>>` (out of scope), and the `11` is pinned by the compiler, which rejects a
+  table whose length disagrees. `launch`'s delay/MIDI/arpeggiator positions stay `position_of`/`detent_position` calls
+  carried in the row as expressions, so no closure or leftover match was needed. `offered_for` now reads the table's
+  `is_midi` flag (`if self.is_midi() { !global && kind.accepts_midi_fx() } else { true }`) instead of restating the
+  audio/MIDI split; `midi_setting`/`snap_knob` stay explicit matches. Added the pin test
+  `the_saved_effect_numbers_do_not_move`; `cargo test -p acid-app`, `cargo clippy -p acid-app --all-targets -- -D warnings`
+  and `cargo fmt --check` green, and no other test assertion changed (a973382).
 - [ ] Task 8 — …
 - [ ] Task 9 — …
 - [ ] Task 10 — …
