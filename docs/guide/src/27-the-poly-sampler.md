@@ -7,7 +7,7 @@ one with `+` on the strip and pick `POLYSAMPLER` ([`18-a-rack-of-devices`](18-a-
 patches and controls as [`26-the-sampler`](26-the-sampler.md), with the starter phrase already written into its roll rather
 than into steps, so there is something to hear and edit at once.
 
-Everything about the sound is the sampler's: the six tone dials, the digital `ZONE` selector, the two LFOs with their `RETRIG` dials and their destination keys' routes (seven on LFO 2; `LFO 2` on LFO 1 only, moving LFO 2's rate from LFO 1), the patch box and edit
+Everything about the sound is the sampler's: the six tone dials, the one row of three effect boxes beneath them (`ADSR` first, then `LFO1` and `LFO2`; the `ADSR` box has `ATTACK`, `DECAY`, `SUSTAIN`, `RELEASE`), the digital `ZONE` selector, the LFO boxes with their stacked shape and destination keys, `RATE`, `DEPTH` and `RETRIG` dials and their destination keys' routes (seven on LFO 2; `LFO 2` on LFO 1 only, moving LFO 2's rate from LFO 1), the patch box and edit
 card, the performance row, the mixer strip, the effects and the device card all work identically. What differs is the
 pattern: a `POLYSAMPLER` plays **notes** with a start, a duration in whole grid cells, a pitch, a velocity and an accent, and
 its middle band shows a mini preview of those notes instead of the step row. The `ROLL` key switches the middle bands to the
@@ -81,6 +81,9 @@ quietest, and the oldest if they tie. Under `REVERSE` a note starts when its own
 lasts its length in playback steps from there. Roll notes do not carry `SLIDE`; the roll's notes are whole cells and chords,
 not the 303's monophonic glide.
 
+Each voice's level follows the amp envelope: its attack and decay shape the front, sustain holds it while the note is held,
+and release rings on after the note's length ends — a long release lets one chord overlap the next.
+
 ## The roll and the rest of the panel
 
 - **`GRID`** cycles the same three grids. A narrower grid **holds** the notes whose start column falls outside the new bar:
@@ -97,6 +100,6 @@ not the 303's monophonic glide.
   ([`21-copy-and-paste`](21-copy-and-paste.md)).
 - The **bank, song and rack** files keep notes and step lengths with the pattern; a pattern written before notes existed
   opens with none and every step length at one.
-- **Learning.** The face's six dials, `ZONE` and both LFOs teach explicit device targets as on the sampler; the shared
+- **Learning.** The face's six dials, the four amp-envelope dials, `ZONE` and both LFOs teach explicit device targets as on the sampler; the shared
   performance and transport keys (`OCT -/+`, `RANDOM`, `CLEAR`, `GRID`, `REVERSE`, `LEARN`, `STEP`, `ROLL`, `MIX`)
   teach their own targets too ([`14-midi`](14-midi.md)).

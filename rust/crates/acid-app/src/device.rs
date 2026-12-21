@@ -1431,6 +1431,7 @@ fn place_on_device(target: PerformanceTarget, number: usize) -> PerformanceTarge
         P::DrumVoiceMute { .. } => P::DrumVoiceMute { device },
         P::Zone { .. } => P::Zone { device },
         P::Algo { .. } => P::Algo { device },
+        P::AmpEnv { control, .. } => P::AmpEnv { device, control },
         P::Lfo {
             device: _,
             lfo,

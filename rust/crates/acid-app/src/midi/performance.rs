@@ -15,6 +15,7 @@ use acid_core::sampler::LFOS;
 use acid_core::timing::{MAX_BPM, MIN_BPM, clamp_bpm};
 use arc_swap::ArcSwap;
 
+use crate::amp_env::AmpEnvControl;
 use crate::device::{BusState, GlobalMix};
 use crate::drum_dial::Dial;
 use crate::knobs::Knob;
@@ -347,6 +348,10 @@ pub enum PerformanceTarget {
     Algo {
         device: DeviceScope,
     },
+    AmpEnv {
+        device: DeviceScope,
+        control: AmpEnvControl,
+    },
     Lfo {
         device: DeviceScope,
         lfo: u8,
@@ -479,6 +484,7 @@ impl PerformanceTarget {
             | PerformanceTarget::DrumVoiceMute { .. }
             | PerformanceTarget::Zone { .. }
             | PerformanceTarget::Algo { .. }
+            | PerformanceTarget::AmpEnv { .. }
             | PerformanceTarget::Lfo { .. } => MappingSection::Device,
             PerformanceTarget::Swing { .. }
             | PerformanceTarget::Pattern { .. }
@@ -530,6 +536,7 @@ impl PerformanceTarget {
     pub fn kind(self) -> TargetKind {
         match self {
             PerformanceTarget::Knob { .. }
+            | PerformanceTarget::AmpEnv { .. }
             | PerformanceTarget::Volume { .. }
             | PerformanceTarget::Swing { .. }
             | PerformanceTarget::Pattern { .. }
@@ -612,6 +619,7 @@ impl PerformanceTarget {
                 ..
             } => false,
             PerformanceTarget::Knob { .. }
+            | PerformanceTarget::AmpEnv { .. }
             | PerformanceTarget::Volume { .. }
             | PerformanceTarget::Swing { .. }
             | PerformanceTarget::Pattern { .. }
@@ -688,6 +696,7 @@ impl PerformanceTarget {
             | PerformanceTarget::Zone { device }
             | PerformanceTarget::Algo { device }
             | PerformanceTarget::Lfo { device, .. }
+            | PerformanceTarget::AmpEnv { device, .. }
             | PerformanceTarget::PatternNext { device }
             | PerformanceTarget::PatternPrev { device }
             | PerformanceTarget::PatternSlot { device, .. }
@@ -765,6 +774,9 @@ impl PerformanceTarget {
             PerformanceTarget::DrumVoiceMute { device } => scoped("DRUM VOICE MUTE", device),
             PerformanceTarget::Zone { device } => scoped("ZONE", device),
             PerformanceTarget::Algo { device } => scoped("ALGO", device),
+            PerformanceTarget::AmpEnv { device, control } => {
+                scoped(&format!("AMP {}", control.caption()), device)
+            }
             PerformanceTarget::Lfo {
                 device,
                 lfo,
@@ -839,6 +851,7 @@ impl PerformanceTarget {
             | PerformanceTarget::DrumVoiceMute { device }
             | PerformanceTarget::Zone { device }
             | PerformanceTarget::Algo { device }
+            | PerformanceTarget::AmpEnv { device, .. }
             | PerformanceTarget::Lfo { device, .. }
             | PerformanceTarget::PatternNext { device }
             | PerformanceTarget::PatternPrev { device }
@@ -1341,6 +1354,10 @@ fn concrete_target(
         },
         P::Algo { device } => P::Algo {
             device: concrete_device(device, focused),
+        },
+        P::AmpEnv { device, control } => P::AmpEnv {
+            device: concrete_device(device, focused),
+            control,
         },
         P::Lfo {
             device,
@@ -2364,6 +2381,7 @@ fn selector_len(state: &PerformanceState, bus: &BusState, target: PerformanceTar
             ..
         } => dest_count_on(usize::from(lfo).min(LFOS - 1)),
         PerformanceTarget::Knob { .. }
+        | PerformanceTarget::AmpEnv { .. }
         | PerformanceTarget::Volume { .. }
         | PerformanceTarget::Swing { .. }
         | PerformanceTarget::Pattern { .. }
@@ -2477,6 +2495,9 @@ fn target_current(
         }),
         PerformanceTarget::Algo { device } => resolve_device(state, bus, device)
             .map(|shared| selector_zone(usize::from(shared.fm_algo()), ALGO_COUNT)),
+        PerformanceTarget::AmpEnv { device, control } => {
+            resolve_device(state, bus, device).map(|shared| shared.amp_env_control(control))
+        }
         PerformanceTarget::Lfo {
             device,
             lfo,
@@ -2751,6 +2772,7 @@ fn apply_dial(
             ..
         }
         | PerformanceTarget::Knob { .. }
+        | PerformanceTarget::AmpEnv { .. }
         | PerformanceTarget::Volume { .. }
         | PerformanceTarget::Swing { .. }
         | PerformanceTarget::Pan { .. }
@@ -2816,6 +2838,11 @@ fn apply_dial(
         } => {
             if let Some(shared) = resolve_device(state, bus, device) {
                 which.publish(shared, knob);
+            }
+        }
+        PerformanceTarget::AmpEnv { device, control } => {
+            if let Some(shared) = resolve_device(state, bus, device) {
+                shared.set_amp_env_control(control, knob);
             }
         }
         PerformanceTarget::Volume { device } => {
@@ -3051,6 +3078,7 @@ fn selector_next_index(
             ..
         }
         | PerformanceTarget::Knob { .. }
+        | PerformanceTarget::AmpEnv { .. }
         | PerformanceTarget::Volume { .. }
         | PerformanceTarget::Swing { .. }
         | PerformanceTarget::Pattern { .. }
@@ -3155,6 +3183,7 @@ fn apply_selector_index(
             }
         }
         PerformanceTarget::Knob { .. }
+        | PerformanceTarget::AmpEnv { .. }
         | PerformanceTarget::Volume { .. }
         | PerformanceTarget::Swing { .. }
         | PerformanceTarget::Pattern { .. }
@@ -3388,6 +3417,7 @@ fn apply_button(state: &PerformanceState, bus: &BusState, target: PerformanceTar
         | PerformanceTarget::Zone { .. }
         | PerformanceTarget::Algo { .. }
         | PerformanceTarget::Lfo { .. }
+        | PerformanceTarget::AmpEnv { .. }
         | PerformanceTarget::EffectKnob { .. }
         | PerformanceTarget::Tempo
         | PerformanceTarget::MasterVolume => {}
@@ -3571,6 +3601,12 @@ mod tests {
                 scope: EffectScope::GlobalEq,
             },
         ]);
+        for control in AmpEnvControl::ALL {
+            targets.push(PerformanceTarget::AmpEnv {
+                device: DeviceScope::Focused,
+                control,
+            });
+        }
         for lfo in 0..LFOS as u8 {
             for control in LfoControl::ALL {
                 targets.push(PerformanceTarget::Lfo {

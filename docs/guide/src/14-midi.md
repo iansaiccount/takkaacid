@@ -57,7 +57,7 @@ the grid's, not the keyboard's.
 The rack's performance map is a list of MIDI inputs and what they drive — a focused or explicit machine's knobs, strip,
 sends, mute, solo, pattern, octave and transpose; the focused or explicit effect/EQ row's knobs, switches and `ON`; the master and
 tempo; the drum machine's selected-voice dials, filter, `HIT`, voice selector and voice mute; the sampler and FM machines'
-tone dials, `ZONE`, `ALGO` and both LFOs; and every selection, transport and mode action. A new session starts with the
+tone dials, `ZONE`, `ALGO`, both LFOs and the four amp-envelope dials (`ATTACK`, `DECAY`, `SUSTAIN`, `RELEASE`); and every selection, transport and mode action. A new session starts with the
 eleven factory CCs ([`20-reference`](20-reference.md) lists them). Any control can be re-taught, and a row in the settings
 card's `PERFORMANCE` section teaches an action that has no face key. The strip cell's `S` and the mixer's `SOLO` are both
 learnable and teach the same `SOLO` target for that strip.
@@ -106,7 +106,7 @@ controller layer, in layer then map order. Its header shows `MAP: <template(s) o
 The **section dropdown** in the title row works like the FM patch card's bank selector. Click it to choose `ALL MAPPINGS`,
 `DEVICE MAPPINGS`, `PATTERN MAPPINGS`, `MIXER MAPPINGS` or `TRANSPORT MAPPINGS`. Choosing a section filters the rows and
 resets the scroll to the top; a click outside the menu closes the menu, not the card. Device holds the machine's tone,
-drum, `ZONE`, `ALGO` and LFO controls; Pattern holds `PATTERN`, pattern slots/next/prev, `OCT`, `TRANS`, `REVERSE`, `STEP`
+drum, amp-envelope, `ZONE`, `ALGO` and LFO controls; Pattern holds `PATTERN`, pattern slots/next/prev, `OCT`, `TRANS`, `REVERSE`, `STEP`
 and `SWING`; Mixer holds faders, pan, sends, pre/post, mute, solo, master and effects; Transport holds play/pause/stop/panic,
 tempo, focus/selection, `NOTE FOCUS` and the `ROLL`/`MIX` face switches.
 

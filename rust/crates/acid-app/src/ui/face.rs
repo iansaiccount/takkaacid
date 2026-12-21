@@ -4,6 +4,7 @@ use eframe::egui;
 
 use super::PanelState;
 use super::{clear, edit, layout, step_key, theme};
+use crate::amp_env::AmpEnvControl;
 use crate::knobs::{Kind, Knob};
 use acid_core::pattern::Step;
 use acid_core::sequencer::sounding_step;
@@ -44,6 +45,14 @@ pub fn read_knobs(state: &mut PanelState, shared: &SharedState, kind: DeviceKind
             }
         }
         DeviceKind::Drums => {}
+    }
+    match kind {
+        DeviceKind::Sampler | DeviceKind::PolySampler | DeviceKind::Fm => {
+            for control in AmpEnvControl::ALL {
+                state.amp_env[control.index()] = control.read(shared);
+            }
+        }
+        DeviceKind::Acid | DeviceKind::Drums => {}
     }
 }
 

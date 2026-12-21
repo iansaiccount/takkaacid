@@ -19,21 +19,6 @@ use eframe::egui::{Context, Event, FullOutput, Key, Modifiers, Pos2, Rect};
 mod common;
 use common::*;
 
-fn showing(kind: DeviceKind) -> (PanelState, Arc<SharedState>) {
-    let shared = SharedState::for_kind(kind);
-    let mut panel = PanelState::default();
-    panel.strip.cells = vec![StripCell {
-        name: format!("{} 1", kind.name()),
-        kind,
-        number: 1,
-        scheme: Scheme::Black,
-        running: false,
-        muted: false,
-    }];
-    panel.strip.selected = 0;
-    (panel, shared)
-}
-
 fn paint(ctx: &Context, panel: &mut PanelState, shared: &SharedState) -> FullOutput {
     run_frame(ctx, screen(), panel, shared, vec![])
 }
@@ -117,7 +102,7 @@ fn press_ctrl_z(panel: &mut PanelState, shared: &SharedState) -> dispatch::Handl
 fn roll_switch_appears_only_on_a_poly_sampler() {
     let ctx = Context::default();
 
-    let (mut poly, poly_shared) = showing(DeviceKind::PolySampler);
+    let (mut poly, poly_shared) = face(DeviceKind::PolySampler);
     let output = paint(&ctx, &mut poly, &poly_shared);
     assert!(
         painted_text(&output).iter().any(|text| text == "ROLL"),
@@ -125,7 +110,7 @@ fn roll_switch_appears_only_on_a_poly_sampler() {
         painted_text(&output)
     );
 
-    let (mut acid, acid_shared) = showing(DeviceKind::Acid);
+    let (mut acid, acid_shared) = face(DeviceKind::Acid);
     let output = paint(&ctx, &mut acid, &acid_shared);
     assert!(
         !painted_text(&output).iter().any(|text| text == "ROLL"),
@@ -136,7 +121,7 @@ fn roll_switch_appears_only_on_a_poly_sampler() {
 #[test]
 fn roll_mode_swaps_the_middle_bands_and_alternates_with_mix() {
     let ctx = Context::default();
-    let (mut panel, shared) = showing(DeviceKind::PolySampler);
+    let (mut panel, shared) = face(DeviceKind::PolySampler);
     shared.set_pattern(note_pattern());
     let l = layout(screen());
     let roll_at = switches::cell(DeviceKind::PolySampler, l.switches, Switch::Roll).center();
@@ -180,7 +165,7 @@ fn roll_mode_swaps_the_middle_bands_and_alternates_with_mix() {
 #[test]
 fn the_face_without_roll_draws_the_preview_and_no_step_keys() {
     let ctx = Context::default();
-    let (mut panel, shared) = showing(DeviceKind::PolySampler);
+    let (mut panel, shared) = face(DeviceKind::PolySampler);
     shared.set_pattern(note_pattern());
     let output = paint(&ctx, &mut panel, &shared);
     let l = layout(screen());
@@ -212,7 +197,7 @@ fn the_face_without_roll_draws_the_preview_and_no_step_keys() {
 #[test]
 fn clicking_the_preview_opens_the_roll() {
     let ctx = Context::default();
-    let (mut panel, shared) = showing(DeviceKind::PolySampler);
+    let (mut panel, shared) = face(DeviceKind::PolySampler);
     shared.set_pattern(note_pattern());
     let l = layout(screen());
     assert!(!panel.roll);
@@ -223,7 +208,7 @@ fn clicking_the_preview_opens_the_roll() {
 #[test]
 fn the_roll_playhead_follows_position_and_reverse() {
     let ctx = Context::default();
-    let (mut panel, shared) = showing(DeviceKind::PolySampler);
+    let (mut panel, shared) = face(DeviceKind::PolySampler);
     let _ = paint(&ctx, &mut panel, &shared); // the first frame lays the device's editor down
     panel.roll = true;
     shared.set_pattern(Arc::new(Pattern::empty()));
@@ -277,7 +262,7 @@ fn the_roll_playhead_follows_position_and_reverse() {
 #[test]
 fn the_wheel_scrolls_the_pitch_window_and_clamps() {
     let ctx = Context::default();
-    let (mut panel, shared) = showing(DeviceKind::PolySampler);
+    let (mut panel, shared) = face(DeviceKind::PolySampler);
     let _ = paint(&ctx, &mut panel, &shared); // the first frame lays the device's editor down
     panel.roll = true;
     shared.set_pattern(Arc::new(Pattern::empty()));
@@ -312,7 +297,7 @@ fn the_wheel_scrolls_the_pitch_window_and_clamps() {
 #[test]
 fn clicking_an_empty_cell_adds_a_length_one_note_at_that_row_and_column() {
     let ctx = Context::default();
-    let (mut panel, shared) = showing(DeviceKind::PolySampler);
+    let (mut panel, shared) = face(DeviceKind::PolySampler);
     shared.set_pattern(Arc::new(Pattern::empty()));
     open_roll(&ctx, &mut panel, &shared);
     let (r, columns) = roll_geometry(&panel);
@@ -346,7 +331,7 @@ fn clicking_an_empty_cell_adds_a_length_one_note_at_that_row_and_column() {
 #[test]
 fn dragging_a_note_moves_it_in_cells_and_semitones_and_clamps() {
     let ctx = Context::default();
-    let (mut panel, shared) = showing(DeviceKind::PolySampler);
+    let (mut panel, shared) = face(DeviceKind::PolySampler);
     let mut pattern = Pattern::empty();
     pattern
         .add_note(Note::new(Pitch::C, 2, 127, false, 2, 2))
@@ -393,7 +378,7 @@ fn dragging_a_note_moves_it_in_cells_and_semitones_and_clamps() {
 #[test]
 fn dragging_the_right_edge_resizes_and_clamps_to_the_bar() {
     let ctx = Context::default();
-    let (mut panel, shared) = showing(DeviceKind::PolySampler);
+    let (mut panel, shared) = face(DeviceKind::PolySampler);
     let mut pattern = Pattern::empty();
     pattern
         .add_note(Note::new(Pitch::C, 2, 127, false, 2, 2))
@@ -434,7 +419,7 @@ fn dragging_the_right_edge_resizes_and_clamps_to_the_bar() {
 #[test]
 fn double_click_deletes_and_clears_selection() {
     let ctx = Context::default();
-    let (mut panel, shared) = showing(DeviceKind::PolySampler);
+    let (mut panel, shared) = face(DeviceKind::PolySampler);
     let mut pattern = Pattern::empty();
     pattern
         .add_note(Note::new(Pitch::C, 2, 127, false, 2, 2))
@@ -466,7 +451,7 @@ fn shift_clicking_a_note_toggles_accent() {
     };
     for accent in [false, true] {
         let ctx = Context::default();
-        let (mut panel, shared) = showing(DeviceKind::PolySampler);
+        let (mut panel, shared) = face(DeviceKind::PolySampler);
         let mut pattern = Pattern::empty();
         pattern
             .add_note(Note::new(Pitch::C, 2, 127, accent, 2, 2))
@@ -493,7 +478,7 @@ fn shift_clicking_a_note_toggles_accent() {
 #[test]
 fn arrow_keys_walk_the_column_nudge_and_toggle_or_delete_the_selected_note() {
     let ctx = Context::default();
-    let (mut panel, shared) = showing(DeviceKind::PolySampler);
+    let (mut panel, shared) = face(DeviceKind::PolySampler);
     let mut pattern = Pattern::empty();
     pattern
         .add_note(Note::new(Pitch::C, 2, 100, false, 2, 2))
@@ -575,7 +560,7 @@ fn arrow_keys_walk_the_column_nudge_and_toggle_or_delete_the_selected_note() {
 #[test]
 fn step_entry_writes_a_note_only_while_the_roll_is_open_and_walks() {
     let ctx = Context::default();
-    let (mut panel, shared) = showing(DeviceKind::PolySampler);
+    let (mut panel, shared) = face(DeviceKind::PolySampler);
     shared.set_pattern(Arc::new(Pattern::empty()));
     let _ = paint(&ctx, &mut panel, &shared);
     panel.step_mode = true;
@@ -662,7 +647,7 @@ fn step_entry_writes_a_note_only_while_the_roll_is_open_and_walks() {
 #[test]
 fn typing_the_same_pitch_keeps_the_notes_velocity_accent_and_length() {
     let ctx = Context::default();
-    let (mut panel, shared) = showing(DeviceKind::PolySampler);
+    let (mut panel, shared) = face(DeviceKind::PolySampler);
     shared.set_pattern(Arc::new(Pattern::empty()));
     let _ = paint(&ctx, &mut panel, &shared);
     panel.step_mode = true;
@@ -705,7 +690,7 @@ fn typing_the_same_pitch_keeps_the_notes_velocity_accent_and_length() {
 #[test]
 fn arrow_keys_transpose_an_out_of_range_note_without_clamping_it_back() {
     let ctx = Context::default();
-    let (mut panel, shared) = showing(DeviceKind::PolySampler);
+    let (mut panel, shared) = face(DeviceKind::PolySampler);
     let mut pattern = Pattern::empty();
     pattern
         .add_note(Note::new(Pitch::C, 6, DEFAULT_VELOCITY, false, 1, 1))
@@ -736,7 +721,7 @@ fn arrow_keys_transpose_an_out_of_range_note_without_clamping_it_back() {
 #[test]
 fn a_selection_cannot_survive_a_removed_note() {
     let ctx = Context::default();
-    let (mut panel, shared) = showing(DeviceKind::PolySampler);
+    let (mut panel, shared) = face(DeviceKind::PolySampler);
     shared.set_pattern(note_pattern());
     open_roll(&ctx, &mut panel, &shared);
     panel.roll_selected = Some(0);
@@ -751,7 +736,7 @@ fn a_selection_cannot_survive_a_removed_note() {
 #[test]
 fn roll_edits_disarm_clear_and_dirty_the_session() {
     let ctx = Context::default();
-    let (mut panel, shared) = showing(DeviceKind::PolySampler);
+    let (mut panel, shared) = face(DeviceKind::PolySampler);
     shared.set_pattern(Arc::new(Pattern::empty()));
     open_roll(&ctx, &mut panel, &shared);
     let (r, columns) = roll_geometry(&panel);
@@ -818,7 +803,7 @@ fn the_roll_keyboard_keys_are_claimed_only_while_the_roll_is_open() {
 #[test]
 fn random_on_a_poly_sampler_writes_a_chord_progression() {
     let ctx = Context::default();
-    let (mut panel, shared) = showing(DeviceKind::PolySampler);
+    let (mut panel, shared) = face(DeviceKind::PolySampler);
     let mut source = Pattern::empty();
     source.steps[0] = Step::note(Pitch::C, 0);
     source.steps[1] = Step::note(Pitch::E, 1);
@@ -873,7 +858,7 @@ fn random_on_a_poly_sampler_writes_a_chord_progression() {
 #[test]
 fn oct_transposes_the_roll_notes() {
     let ctx = Context::default();
-    let (mut panel, shared) = showing(DeviceKind::PolySampler);
+    let (mut panel, shared) = face(DeviceKind::PolySampler);
     let mut source = Pattern::empty();
     source
         .add_note(Note::new(Pitch::C, 2, 100, false, 0, 3))
@@ -901,7 +886,7 @@ fn oct_transposes_the_roll_notes() {
 #[test]
 fn clear_empties_poly_notes_on_the_second_click() {
     let ctx = Context::default();
-    let (mut panel, shared) = showing(DeviceKind::PolySampler);
+    let (mut panel, shared) = face(DeviceKind::PolySampler);
     let mut source = Pattern::empty_in(Grid::ThirtySecond);
     source.steps[0] = Step::note(Pitch::C, 0);
     source
@@ -935,7 +920,7 @@ fn clear_empties_poly_notes_on_the_second_click() {
 #[test]
 fn grid_narrowing_holds_poly_notes_and_reports_the_note_count() {
     let ctx = Context::default();
-    let (mut panel, shared) = showing(DeviceKind::PolySampler);
+    let (mut panel, shared) = face(DeviceKind::PolySampler);
     let mut source = Pattern::empty_in(Grid::ThirtySecond);
     source
         .add_note(Note::new(Pitch::C, 2, 127, false, 2, 1))
@@ -974,7 +959,7 @@ fn grid_narrowing_holds_poly_notes_and_reports_the_note_count() {
 #[test]
 fn widening_brings_held_poly_notes_back() {
     let ctx = Context::default();
-    let (mut panel, shared) = showing(DeviceKind::PolySampler);
+    let (mut panel, shared) = face(DeviceKind::PolySampler);
     let mut source = Pattern::empty_in(Grid::EighthTriplet);
     source
         .add_note(Note::new(Pitch::F, 1, 110, false, 14, 2))
@@ -1021,7 +1006,7 @@ fn pasting_a_mono_pattern_onto_a_poly_sampler_yields_notes() {
     let mono = Pattern::from_steps(steps);
     assert_eq!(mono.note_count(), 0, "a mono pattern has no notes");
 
-    let (mut panel, shared) = showing(DeviceKind::PolySampler);
+    let (mut panel, shared) = face(DeviceKind::PolySampler);
     let mut bank = PatternBank::new_empty();
     let clip = clipboard::encode(&Clip::Pattern {
         pattern: mono,
@@ -1071,7 +1056,7 @@ fn pasting_a_mono_pattern_onto_a_poly_sampler_yields_notes() {
 
 #[test]
 fn copying_and_pasting_a_poly_pattern_round_trips_notes_and_lengths() {
-    let (mut panel, shared) = showing(DeviceKind::PolySampler);
+    let (mut panel, shared) = face(DeviceKind::PolySampler);
     let mut pattern = Pattern::empty_in(Grid::ThirtySecond);
     pattern
         .add_note(Note::new(Pitch::C, 2, 127, false, 1, 4))
@@ -1090,7 +1075,7 @@ fn copying_and_pasting_a_poly_pattern_round_trips_notes_and_lengths() {
         other => panic!("the copy decoded to {other:?}"),
     }
 
-    let (mut panel2, shared2) = showing(DeviceKind::PolySampler);
+    let (mut panel2, shared2) = face(DeviceKind::PolySampler);
     let mut bank2 = PatternBank::new_empty();
     let returned = dispatch::clipboard(
         &[Event::Paste(text)],
@@ -1119,7 +1104,7 @@ fn copying_and_pasting_a_poly_pattern_round_trips_notes_and_lengths() {
 #[test]
 fn the_patch_card_and_edit_card_open_on_a_poly_sampler() {
     let ctx = Context::default();
-    let (mut panel, shared) = showing(DeviceKind::PolySampler);
+    let (mut panel, shared) = face(DeviceKind::PolySampler);
     shared.set_patch(acid_app::sampler_patches::silent("MY POLY"));
     let first = paint(&ctx, &mut panel, &shared);
     let heading = painted_text_rects(&first)
@@ -1239,7 +1224,7 @@ fn a_poly_sampler_mutes_and_pans_in_the_mixer() {
 #[test]
 fn ctrl_z_undoes_roll_edits_in_order_and_stops_at_the_start() {
     let ctx = Context::default();
-    let (mut panel, shared) = showing(DeviceKind::PolySampler);
+    let (mut panel, shared) = face(DeviceKind::PolySampler);
     let mut pattern = Pattern::empty();
     pattern
         .add_note(Note::new(Pitch::C, 2, 127, false, 1, 1))
@@ -1347,7 +1332,7 @@ fn ctrl_z_undoes_roll_edits_in_order_and_stops_at_the_start() {
 #[test]
 fn a_roll_drag_is_one_undo_entry() {
     let ctx = Context::default();
-    let (mut panel, shared) = showing(DeviceKind::PolySampler);
+    let (mut panel, shared) = face(DeviceKind::PolySampler);
     let original = *note_pattern();
     shared.set_pattern(Arc::new(original));
     open_roll(&ctx, &mut panel, &shared);
@@ -1397,7 +1382,7 @@ fn a_roll_drag_is_one_undo_entry() {
 #[test]
 fn step_entry_is_one_undo_entry() {
     let ctx = Context::default();
-    let (mut panel, shared) = showing(DeviceKind::PolySampler);
+    let (mut panel, shared) = face(DeviceKind::PolySampler);
     shared.set_pattern(Arc::new(Pattern::empty()));
     open_roll(&ctx, &mut panel, &shared);
     panel.step_mode = true;
@@ -1439,7 +1424,7 @@ fn step_entry_is_one_undo_entry() {
 #[test]
 fn a_midi_chord_waits_for_the_last_release_and_lands_on_one_step() {
     let ctx = Context::default();
-    let (mut panel, shared) = showing(DeviceKind::PolySampler);
+    let (mut panel, shared) = face(DeviceKind::PolySampler);
     shared.set_pattern(Arc::new(Pattern::empty()));
     open_roll(&ctx, &mut panel, &shared);
     panel.step_mode = true;
@@ -1499,7 +1484,7 @@ fn a_midi_chord_waits_for_the_last_release_and_lands_on_one_step() {
 #[test]
 fn a_computer_key_chord_waits_for_the_last_release_and_walks_once() {
     let ctx = Context::default();
-    let (mut panel, shared) = showing(DeviceKind::PolySampler);
+    let (mut panel, shared) = face(DeviceKind::PolySampler);
     shared.set_pattern(Arc::new(Pattern::empty()));
     open_roll(&ctx, &mut panel, &shared);
     panel.step_mode = true;
@@ -1582,7 +1567,7 @@ fn a_cancelled_card_roll_or_device_change_writes_no_partial_chord() {
     // A card opens over the face while the chord is held.
     {
         let ctx = Context::default();
-        let (mut panel, shared) = showing(DeviceKind::PolySampler);
+        let (mut panel, shared) = face(DeviceKind::PolySampler);
         shared.set_pattern(Arc::new(Pattern::empty()));
         open_roll(&ctx, &mut panel, &shared);
         panel.step_mode = true;
@@ -1611,7 +1596,7 @@ fn a_cancelled_card_roll_or_device_change_writes_no_partial_chord() {
     // The roll closes while the chord is held.
     {
         let ctx = Context::default();
-        let (mut panel, shared) = showing(DeviceKind::PolySampler);
+        let (mut panel, shared) = face(DeviceKind::PolySampler);
         shared.set_pattern(Arc::new(Pattern::empty()));
         open_roll(&ctx, &mut panel, &shared);
         panel.step_mode = true;
@@ -1646,7 +1631,7 @@ fn a_cancelled_card_roll_or_device_change_writes_no_partial_chord() {
     // Another device is selected while the chord is held.
     {
         let ctx = Context::default();
-        let (mut panel, shared) = showing(DeviceKind::PolySampler);
+        let (mut panel, shared) = face(DeviceKind::PolySampler);
         panel.strip.cells.push(StripCell {
             name: "POLYSAMPLER 2".to_string(),
             kind: DeviceKind::PolySampler,
@@ -1684,7 +1669,7 @@ fn a_cancelled_card_roll_or_device_change_writes_no_partial_chord() {
 #[test]
 fn the_len_selector_cycles_the_length_and_new_chord_notes_use_it() {
     let ctx = Context::default();
-    let (mut panel, shared) = showing(DeviceKind::PolySampler);
+    let (mut panel, shared) = face(DeviceKind::PolySampler);
     let mut initial = Pattern::empty();
     initial
         .add_note(Note::new(Pitch::C, 2, 50, true, 1, 2))
@@ -1820,7 +1805,7 @@ fn a_grid_change_keeps_an_in_bar_pending_chord_and_cancels_an_out_of_bar_one() {
 
     {
         let ctx = Context::default();
-        let (mut panel, shared) = showing(DeviceKind::PolySampler);
+        let (mut panel, shared) = face(DeviceKind::PolySampler);
         shared.set_pattern(Arc::new(Pattern::empty()));
         open_roll(&ctx, &mut panel, &shared);
         panel.step_mode = true;
@@ -1851,7 +1836,7 @@ fn a_grid_change_keeps_an_in_bar_pending_chord_and_cancels_an_out_of_bar_one() {
 
     {
         let ctx = Context::default();
-        let (mut panel, shared) = showing(DeviceKind::PolySampler);
+        let (mut panel, shared) = face(DeviceKind::PolySampler);
         shared.set_pattern(Arc::new(Pattern::empty()));
         open_roll(&ctx, &mut panel, &shared);
         panel.step_mode = true;
@@ -1885,7 +1870,7 @@ fn a_grid_change_keeps_an_in_bar_pending_chord_and_cancels_an_out_of_bar_one() {
 #[test]
 fn a_lost_focus_cancels_a_pending_roll_chord() {
     let ctx = Context::default();
-    let (mut panel, shared) = showing(DeviceKind::PolySampler);
+    let (mut panel, shared) = face(DeviceKind::PolySampler);
     shared.set_pattern(Arc::new(Pattern::empty()));
     open_roll(&ctx, &mut panel, &shared);
     panel.step_mode = true;
@@ -1912,7 +1897,7 @@ fn a_lost_focus_cancels_a_pending_roll_chord() {
 #[test]
 fn a_device_switch_keeps_each_devices_len_choice() {
     let ctx = Context::default();
-    let (mut panel, shared) = showing(DeviceKind::PolySampler);
+    let (mut panel, shared) = face(DeviceKind::PolySampler);
     panel.strip.cells.push(StripCell {
         name: "POLYSAMPLER 2".to_string(),
         kind: DeviceKind::PolySampler,
@@ -1951,7 +1936,7 @@ fn a_device_switch_keeps_each_devices_len_choice() {
 #[test]
 fn arrow_keys_toggle_and_delete_are_undoable() {
     let ctx = Context::default();
-    let (mut panel, shared) = showing(DeviceKind::PolySampler);
+    let (mut panel, shared) = face(DeviceKind::PolySampler);
     let mut pattern = Pattern::empty();
     pattern
         .add_note(Note::new(Pitch::C, 2, 100, false, 2, 2))
@@ -2007,7 +1992,7 @@ fn arrow_keys_toggle_and_delete_are_undoable() {
 #[test]
 fn a_rejected_roll_key_is_not_undoable() {
     let ctx = Context::default();
-    let (mut panel, shared) = showing(DeviceKind::PolySampler);
+    let (mut panel, shared) = face(DeviceKind::PolySampler);
     shared.set_pattern(Arc::new(Pattern::empty()));
     open_roll(&ctx, &mut panel, &shared);
     let (r, columns) = roll_geometry(&panel);
@@ -2142,7 +2127,7 @@ fn end_roll_session_abandons_an_in_progress_drag() {
 #[test]
 fn closing_the_roll_clears_its_undo_history() {
     let ctx = Context::default();
-    let (mut panel, shared) = showing(DeviceKind::PolySampler);
+    let (mut panel, shared) = face(DeviceKind::PolySampler);
     shared.set_pattern(Arc::new(Pattern::empty()));
     let l = layout(screen());
     let roll_at = switches::cell(DeviceKind::PolySampler, l.switches, Switch::Roll).center();
@@ -2262,7 +2247,7 @@ fn closing_the_roll_clears_its_undo_history() {
 #[test]
 fn grid_and_paste_while_the_roll_is_open_are_undoable() {
     let ctx = Context::default();
-    let (mut panel, shared) = showing(DeviceKind::PolySampler);
+    let (mut panel, shared) = face(DeviceKind::PolySampler);
     let mut original = Pattern::empty_in(Grid::Sixteenth);
     original
         .add_note(Note::new(Pitch::C, 2, 127, false, 2, 1))
@@ -2322,7 +2307,7 @@ fn grid_and_paste_while_the_roll_is_open_are_undoable() {
 #[test]
 fn clicking_a_roll_pitch_label_previews_that_note_while_held() {
     let ctx = Context::default();
-    let (mut panel, shared) = showing(DeviceKind::PolySampler);
+    let (mut panel, shared) = face(DeviceKind::PolySampler);
     shared.set_pattern(Arc::new(Pattern::empty()));
     open_roll(&ctx, &mut panel, &shared);
     let (r, columns) = roll_geometry(&panel);

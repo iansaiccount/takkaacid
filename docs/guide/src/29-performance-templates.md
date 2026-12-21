@@ -88,7 +88,9 @@ reaches that machine's own selected voice.
 
 **Sampler and FM.** `ZONE` and `ALGO` are selectors over the patch's zones and over algorithms 0..=31; `LFO 1`/`LFO 2`
 follow both machines' `RATE` and `DEPTH` dials, `RETRIG`, and the `SHAPE`/`DEST` selectors (LFO 2's destination cycles
-through its allowed list). The six tone dials are the ordinary `Knob` targets.
+through its allowed list). The six tone dials are the ordinary `Knob` targets. The sampler, polysampler and FM machines also
+teach their four amp-envelope dials as `AMP ATTACK`, `AMP DECAY`, `AMP SUSTAIN` and `AMP RELEASE` (each an explicit amp
+target with pickup); the shipped templates do not map them, so learn them with `LEARN`.
 
 **Selection, transport and pattern actions.** `DEVICE 1..4`, `DEVICE PREV/NEXT` and `EFFECT PREV/NEXT` pick the focused
 machine or effect band row. `EFFECT TRACK FX 1` … `EFFECT GLOBAL EQ` choose a band row directly. `PATTERN 1..8` selects a

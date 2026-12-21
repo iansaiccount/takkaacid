@@ -12,17 +12,6 @@
 /// How many sends a strip has: its own reverb, the rack's reverb, its own delay, the rack's delay.
 const SENDS: usize = 4;
 
-/// How far a knob's circle sits below its cell's top, in design pixels. Four above and four below its caption is what makes a cell
-/// look centred; at two the circle hugged the border and the caption had all the room.
-const KNOB_DROP: f32 = 4.0;
-/// The gap between a knob's circle and its caption, in design pixels. `band_rects` reads it too, because the delay's spare keys stand
-/// on the caption's own line — one constant, so the two cannot drift apart.
-const LABEL_GAP: f32 = 8.0;
-/// How far the `ON` key stands in from the cell's content edge, in design pixels: the key was flush with the padding either side of it.
-const KEY_INSET: f32 = 2.0;
-/// How far a heading's text stands in from its rect, in design pixels: the kind and the strip's name were on the border.
-const HEADING_INSET: f32 = 2.0;
-
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
@@ -35,7 +24,7 @@ use crate::state::SharedState;
 use super::layout::{self, MixerAreas};
 use super::theme::{self, Palette};
 use super::tips;
-use super::{PanelState, SlotTarget, learn, panel, text};
+use super::{PanelState, SlotTarget, boxed, learn, panel, text};
 
 /// One strip's furniture. Every rect is inside the strip it belongs to, so the painter and a click cannot disagree.
 pub struct StripRects {
@@ -186,94 +175,29 @@ pub struct BandRects {
 /// its wall. Which column a rect belongs to is the only thing that varies, so a change to the shape of the band is one edit.
 pub fn band_rects(area: Rect) -> BandRects {
     let unit = area.height() / layout::MIXER_BAND_HEIGHT;
-    let columns = Column::ALL.len() as f32;
     // **Flush with the strips above.** The first cell's left edge is the strip area's left edge and the last cell's right edge is the
-    // master's right edge, so the band and the console share one rectangle instead of the band sitting inset inside another one. Each
-    // cell is a few pixels wider for it.
-    let width = (area.width() - (columns - 1.0) * theme::GAP) / columns;
+    // master's right edge, so the band and the console share one rectangle instead of the band sitting inset inside another one.
+    let width = boxed::column_width(area.width());
     // Eight design pixels of air above, between and below the two rows: 8 + 56 + 8 + 56 + 8 = 136, so the rows fill the band's height
     // evenly rather than leaving 14 above and 2 below.
     let air = 8.0 * unit;
     let height = (area.height() - 2.0 * air - air) / 2.0;
-    // The content stands this far inside a cell's line, so no caption and no key touches its own border.
-    let pad = 3.0 * unit;
     let row = |column: usize, top: f32, split: bool| {
         let left = area.left() + column as f32 * (width + theme::GAP);
-        let right = left + width;
         let top = area.top() + top * unit;
-        let cell = Rect::from_min_max(Pos2::new(left, top), Pos2::new(right, top + height));
-        let inner = cell.shrink(pad);
-        // The content's right edge, and the `ON` key stands in a couple of pixels from it so the key is not flush with the line.
-        let content_right = inner.right() - KEY_INSET * unit;
-        // The heading names the column; the spare keys sit under its name, and the three knobs and `ON` share what is left.
-        let heading_width = inner.width() * 0.30;
-        let key_width = 38.0 * unit;
-        let heading = Rect::from_min_max(
-            inner.min,
-            Pos2::new(inner.left() + heading_width, inner.bottom()),
-        );
-        // The two keys share the foot of the heading cell **side by side**, and their captions stand on the knob captions' own line:
-        // the label's centre is computed here from the same constants `knob_cell` draws with, so a caption and the key beside it cannot
-        // end up at different heights. The heading prints the row's name under its kind, and a stacked pair sat on that line.
-        let spare_height = 14.0 * unit;
-        let spare_width = (heading_width - 2.0 * theme::GAP) / 2.0;
-        let radius = (inner.height() * 0.5 - 10.0 * unit).max(4.0 * unit);
-        let label_y = inner.top() + KNOB_DROP * unit + 2.0 * radius + LABEL_GAP * unit;
-        let spare_top = label_y - spare_height / 2.0;
-        let spare = |index: usize| {
-            let x = inner.left() + index as f32 * (spare_width + theme::GAP);
-            Rect::from_min_max(
-                Pos2::new(x, spare_top),
-                Pos2::new(x + spare_width, spare_top + spare_height),
-            )
-        };
-        // A track slot row stacks the routing toggle under `ON`, so `ON` moves up and is a little shorter; every other row
-        // keeps the single centred `ON`.
-        let (on, routing) = if split {
-            let key_height = (inner.height() - 5.0 * unit) / 2.0;
-            let on_top = inner.top() + 2.0 * unit;
-            let routing_top = on_top + key_height + 2.0 * unit;
-            (
-                Rect::from_min_max(
-                    Pos2::new(content_right - key_width, on_top),
-                    Pos2::new(content_right, on_top + key_height),
-                ),
-                Some(Rect::from_min_max(
-                    Pos2::new(content_right - key_width, routing_top),
-                    Pos2::new(content_right, routing_top + key_height),
-                )),
-            )
-        } else {
-            (
-                Rect::from_min_max(
-                    Pos2::new(
-                        content_right - key_width,
-                        inner.top() + inner.height() * 0.25,
-                    ),
-                    Pos2::new(content_right, inner.top() + inner.height() * 0.75),
-                ),
-                None,
-            )
-        };
-        // Three cells with **two** gaps between them, then one gap to the key. The old arithmetic took a third gap out of the knobs'
-        // width as well, which left 18 px of dead space before the `ON` — that is the room the knobs use now.
-        let knobs_left = inner.left() + heading_width + theme::GAP;
-        let knobs_right = content_right - key_width - theme::GAP;
-        let knob_width = (knobs_right - knobs_left - 2.0 * theme::GAP) / 3.0;
-        let knob = |index: usize| {
-            let x = knobs_left + index as f32 * (knob_width + theme::GAP);
-            Rect::from_min_max(
-                Pos2::new(x, inner.top()),
-                Pos2::new(x + knob_width, inner.bottom()),
-            )
-        };
+        let cell = Rect::from_min_max(Pos2::new(left, top), Pos2::new(left + width, top + height));
+        let laid_out = boxed::rects(cell);
         ColumnRects {
-            cell,
-            heading,
-            knobs: [knob(0), knob(1), knob(2)],
-            on,
-            routing,
-            extras: [spare(0), spare(1)],
+            cell: laid_out.cell,
+            heading: laid_out.heading,
+            knobs: laid_out.knobs,
+            on: if split {
+                laid_out.keys[0]
+            } else {
+                laid_out.key
+            },
+            routing: split.then_some(laid_out.keys[1]),
+            extras: laid_out.extras,
         }
     };
     BandRects {
@@ -327,13 +251,7 @@ pub fn draw(
 /// wins the eye, and the same line in the amber scheme because it is that palette's own ink. At 0.65x the width is floored at **one
 /// device pixel**, or the line shimmers between frames and vanishes at some sizes.
 fn block_outline(painter: &Painter, rect: Rect, scale: f32, palette: Palette) {
-    let width = (1.5 * scale).max(1.0);
-    painter.rect_stroke(
-        rect,
-        0.0,
-        Stroke::new(width, palette.silkscreen.gamma_multiply(0.7)),
-        egui::StrokeKind::Inside,
-    );
+    boxed::outline(painter, rect, scale, &palette);
 }
 
 /// The effects band: three columns, `REVERB` | `DELAY` | `EQ`, each with the selected track's row over the rack's.
@@ -788,40 +706,14 @@ fn draw_row_heading(
     palette: Palette,
 ) {
     let painter = ui.painter().clone();
-    let heading = rects.heading;
-    painter.text(
-        Pos2::new(
-            heading.left() + HEADING_INSET * scale,
-            heading.top() + 8.0 * scale,
-        ),
-        Align2::LEFT_CENTER,
-        text::fit(
-            &painter,
-            &format!("{} {title}", row.prefix()),
-            FontId::monospace(10.0 * scale),
-            heading.width() - HEADING_INSET * scale,
-        ),
-        FontId::monospace(10.0 * scale),
-        palette.silkscreen,
+    boxed::heading(
+        &painter,
+        rects.heading,
+        &format!("{} {title}", row.prefix()),
+        named,
+        scale,
+        &palette,
     );
-    // The strip's own name under the section, at half the weight: the section is what the row is, the name is whose it is.
-    if !named.is_empty() {
-        painter.text(
-            Pos2::new(
-                heading.left() + HEADING_INSET * scale,
-                heading.top() + 22.0 * scale,
-            ),
-            Align2::LEFT_CENTER,
-            text::fit(
-                &painter,
-                named,
-                FontId::proportional(10.0 * scale),
-                heading.width() - HEADING_INSET * scale,
-            ),
-            FontId::proportional(10.0 * scale),
-            palette.silkscreen_dim,
-        );
-    }
 }
 
 /// The heading is the door: a click on it opens the picker on that row's slot, and the hover help is the section's own with the
@@ -1905,26 +1797,7 @@ fn paint_key(
     scale: f32,
     palette: Palette,
 ) {
-    painter.rect_filled(
-        rect,
-        theme::KEY_CORNER * scale,
-        if lit {
-            palette.led_on
-        } else {
-            palette.key_face
-        },
-    );
-    painter.text(
-        rect.center(),
-        Align2::CENTER_CENTER,
-        caption,
-        FontId::monospace(9.0 * scale),
-        if lit {
-            palette.lit_ink
-        } else {
-            palette.raised_ink
-        },
-    );
+    boxed::paint_key(painter, rect, caption, lit, scale, &palette);
 }
 
 /// One of the strip's two tap keys. `set_pre` is the value the key writes, so the call site reads as the pair it is: `PRE`
@@ -2157,27 +2030,13 @@ fn knob_cell(
             state.dirty = true;
         }
     }
-    let painter = ui.painter();
-    let radius = (rect.height() * 0.5 - 10.0 * scale).max(4.0);
-    let centre = Pos2::new(rect.center().x, rect.top() + KNOB_DROP * scale + radius);
-    painter.circle_filled(centre, radius, palette.panel_raised);
-    painter.circle_stroke(centre, radius, Stroke::new(1.0, palette.silkscreen_dim));
     // The pointer turns from -135° (bottom left) to +135° (bottom right) across the knob's own range.
     let travel = if high > low {
         (value - low) / (high - low)
     } else {
         0.0
     };
-    let angle = std::f32::consts::FRAC_PI_4 * 3.0 * (travel * 2.0 - 1.0).clamp(-1.0, 1.0);
-    let tip = centre + Vec2::new(angle.sin(), -angle.cos()) * radius;
-    painter.line_segment([centre, tip], Stroke::new(1.5 * scale, palette.raised_ink));
-    painter.text(
-        Pos2::new(rect.center().x, centre.y + radius + LABEL_GAP * scale),
-        Align2::CENTER_CENTER,
-        label,
-        FontId::monospace(9.0 * scale),
-        palette.silkscreen,
-    );
+    boxed::paint_knob(ui.painter(), rect, label, travel, scale, &palette);
     learn::hover_with_value(&response, state, control, target, detail, || {
         source.value_text(value)
     });

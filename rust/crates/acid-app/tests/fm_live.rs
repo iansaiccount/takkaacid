@@ -10,7 +10,7 @@ use acid_app::ui::fm_panel::{
     self, bank_menu_next_rect, bank_menu_rect, bank_menu_rows, bank_option_rect, bank_rect,
     import_rect,
 };
-use acid_app::ui::layout::{layout, roll_area, scale};
+use acid_app::ui::layout::{knob_rows, layout, roll_area, scale};
 use acid_app::ui::roll;
 use acid_app::ui::sampler_panel::{
     LfoControl, card_rect, card_rows, dials, heading_cell, lfo_cell,
@@ -50,9 +50,10 @@ fn the_six_fm_dials_and_algo_write_their_atomics() {
     run_on(&ctx, &mut panel, &shared, vec![]);
     let l = layout(screen());
 
+    let tone_cells = knob_rows(l.knobs.area).tone.cells;
     let cells: Vec<_> = dials()
         .enumerate()
-        .map(|(slot, knob)| (knob, l.knobs.cells[slot]))
+        .map(|(slot, knob)| (knob, tone_cells[slot]))
         .collect();
     assert_eq!(cells.len(), 6);
     for (knob, cell) in cells {
@@ -81,7 +82,7 @@ fn the_six_fm_dials_and_algo_write_their_atomics() {
         !face.iter().any(|t| t == "ZONE"),
         "FM face must have no ZONE"
     );
-    let keys = acid_app::ui::stepper::layout(cell, scale(screen()));
+    let keys = acid_app::ui::stepper::layout_in(cell, l.knobs.area.height(), scale(screen()));
     assert_eq!(shared.fm_algo(), 0);
     click(&ctx, &mut panel, &shared, keys.up.center());
     assert_eq!(shared.fm_algo(), 1, "ALGO up key steps one algorithm");
@@ -99,7 +100,11 @@ fn the_algo_selector_cycles_with_arrow_keys_when_selected() {
     let ctx = Context::default();
     run_on(&ctx, &mut panel, &shared, vec![]);
     let cell = fm_panel::algo_cell(&layout(screen()));
-    let keys = acid_app::ui::stepper::layout(cell, scale(screen()));
+    let keys = acid_app::ui::stepper::layout_in(
+        cell,
+        layout(screen()).knobs.area.height(),
+        scale(screen()),
+    );
 
     tap_key(&ctx, &mut panel, &shared, Key::ArrowUp);
     assert_eq!(
@@ -174,7 +179,7 @@ fn the_algo_selector_cycles_with_arrow_keys_when_selected() {
         &ctx,
         &mut panel,
         &shared,
-        layout(screen()).knobs.cells[0].center(),
+        knob_rows(layout(screen()).knobs.area).tone.cells[0].center(),
     );
     assert!(
         !ctx.memory(|memory| memory.has_focus(focus)),
@@ -193,7 +198,7 @@ fn the_fm_lfo_row_writes_shape_and_destination() {
     let (mut panel, shared) = an_fm();
     let ctx = Context::default();
     run_on(&ctx, &mut panel, &shared, vec![]);
-    let band = layout(screen()).perform_top;
+    let band = layout(screen()).knobs.area;
     let shape = lfo_cell(band, 0, LfoControl::Shape);
     let dest = lfo_cell(band, 0, LfoControl::Dest);
     let before = shared.lfo(0);
@@ -209,7 +214,7 @@ fn the_fm_heading_opens_the_card_and_its_rows_answer_requests() {
     let (mut panel, shared) = an_fm();
     let ctx = Context::default();
     run_on(&ctx, &mut panel, &shared, vec![]);
-    let band = layout(screen()).perform_top;
+    let band = layout(screen()).perform.area;
     click(&ctx, &mut panel, &shared, heading_cell(band).center());
     assert!(panel.fm_card, "the heading opens the FM patch card");
     run_on(&ctx, &mut panel, &shared, vec![]);
@@ -248,7 +253,7 @@ fn the_fm_card_bank_dropdown_lists_takka_and_the_eight_factory_banks() {
     let (mut panel, shared) = an_fm();
     let ctx = Context::default();
     run_on(&ctx, &mut panel, &shared, vec![]);
-    let band = layout(screen()).perform_top;
+    let band = layout(screen()).perform.area;
     click(&ctx, &mut panel, &shared, heading_cell(band).center());
     let area = card_rect(common::panel(), scale_of());
     let s = scale_of();
@@ -306,7 +311,7 @@ fn choosing_a_bank_scopes_the_voice_rows_and_choosing_a_voice_sends_its_bank() {
     let (mut panel, shared) = an_fm();
     let ctx = Context::default();
     run_on(&ctx, &mut panel, &shared, vec![]);
-    let band = layout(screen()).perform_top;
+    let band = layout(screen()).perform.area;
     click(&ctx, &mut panel, &shared, heading_cell(band).center());
     let area = card_rect(common::panel(), scale_of());
     let s = scale_of();
@@ -346,7 +351,7 @@ fn duplicate_voice_names_keep_their_own_bank_in_the_request() {
     let (mut panel, shared) = an_fm();
     let ctx = Context::default();
     run_on(&ctx, &mut panel, &shared, vec![]);
-    let band = layout(screen()).perform_top;
+    let band = layout(screen()).perform.area;
     click(&ctx, &mut panel, &shared, heading_cell(band).center());
     let area = card_rect(common::panel(), scale_of());
     let s = scale_of();
@@ -407,7 +412,7 @@ fn choosing_a_bank_from_a_later_page_resets_to_page_one_and_pages_its_voices() {
     let (mut panel, shared) = an_fm();
     let ctx = Context::default();
     run_on(&ctx, &mut panel, &shared, vec![]);
-    let band = layout(screen()).perform_top;
+    let band = layout(screen()).perform.area;
     click(&ctx, &mut panel, &shared, heading_cell(band).center());
     let area = card_rect(common::panel(), scale_of());
     let s = scale_of();
@@ -443,7 +448,7 @@ fn clicking_outside_the_bank_menu_closes_it_without_changing_bank() {
     let (mut panel, shared) = an_fm();
     let ctx = Context::default();
     run_on(&ctx, &mut panel, &shared, vec![]);
-    let band = layout(screen()).perform_top;
+    let band = layout(screen()).perform.area;
     click(&ctx, &mut panel, &shared, heading_cell(band).center());
     let area = card_rect(common::panel(), scale_of());
     let s = scale_of();
@@ -464,7 +469,7 @@ fn import_sysex_stays_available_from_every_bank() {
     let (mut panel, shared) = an_fm();
     let ctx = Context::default();
     run_on(&ctx, &mut panel, &shared, vec![]);
-    let band = layout(screen()).perform_top;
+    let band = layout(screen()).perform.area;
     click(&ctx, &mut panel, &shared, heading_cell(band).center());
     let area = card_rect(common::panel(), scale_of());
     let s = scale_of();
@@ -504,7 +509,7 @@ fn opening_the_card_selects_the_bank_of_the_playing_voice() {
     assert!(fm_banks::fill_if_silent_with(&shared, &[]));
     let ctx = Context::default();
     run_on(&ctx, &mut panel, &shared, vec![]);
-    let band = layout(screen()).perform_top;
+    let band = layout(screen()).perform.area;
     click(&ctx, &mut panel, &shared, heading_cell(band).center());
     assert_eq!(panel.fm_card_bank, "rom3a");
     let rendered = painted_text(&paint(&ctx, &mut panel, &shared));
@@ -676,7 +681,7 @@ fn an_imported_bank_follows_the_builtins_in_the_dropdown_and_plays_its_voice() {
     }]);
     let ctx = Context::default();
     run_on(&ctx, &mut panel, &shared, vec![]);
-    let band = layout(screen()).perform_top;
+    let band = layout(screen()).perform.area;
     click(&ctx, &mut panel, &shared, heading_cell(band).center());
     let area = card_rect(common::panel(), scale_of());
     let s = scale_of();
@@ -718,7 +723,7 @@ fn the_bank_menu_pages_when_imported_banks_overflow_the_menu() {
     panel.fm_banks = fm_banks::banks(&imported);
     let ctx = Context::default();
     run_on(&ctx, &mut panel, &shared, vec![]);
-    let band = layout(screen()).perform_top;
+    let band = layout(screen()).perform.area;
     click(&ctx, &mut panel, &shared, heading_cell(band).center());
     let area = card_rect(common::panel(), scale_of());
     let s = scale_of();
@@ -796,7 +801,7 @@ fn opening_the_card_on_an_imported_voice_keeps_its_bank_while_the_list_is_empty(
     );
     let ctx = Context::default();
     run_on(&ctx, &mut panel, &shared, vec![]);
-    let band = layout(screen()).perform_top;
+    let band = layout(screen()).perform.area;
     click(&ctx, &mut panel, &shared, heading_cell(band).center());
     assert_eq!(panel.fm_card_bank, "user:MY BANK");
 }

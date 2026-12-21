@@ -701,6 +701,16 @@ mod tests {
             let mut inputs = Vec::new();
             for binding in template.bindings {
                 assert!(binding.control.is_ascii(), "{:?}", binding.control);
+                let target = match binding.target {
+                    TemplateTarget::Direct(target) | TemplateTarget::TrackAt { target, .. } => {
+                        target
+                    }
+                };
+                assert!(
+                    !matches!(target, PerformanceTarget::AmpEnv { .. }),
+                    "{} must not map an amp-envelope control",
+                    template.name
+                );
                 assert!(
                     !inputs.contains(&binding.input),
                     "{} repeats input {:?}",

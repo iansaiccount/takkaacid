@@ -19,8 +19,13 @@ pub struct Layout {
 /// Lay a selector into a knob cell: a centred feature, a stacked pair of keys on the left, the display on the right,
 /// and the caption underneath like a dial's.
 pub fn layout(cell: Rect, s: f32) -> Layout {
+    layout_in(cell, cell.height(), s)
+}
+
+/// Lay a selector into a split tone-row cell while keeping its face at the tone dial's size.
+pub fn layout_in(cell: Rect, band_height: f32, s: f32) -> Layout {
     // The selector block is exactly as tall as a tone dial and shares its face and caption lines (`knob::tone_face`).
-    let tone = knob::tone_face(cell, s);
+    let tone = knob::tone_face_in(cell, band_height, s);
     let inner = cell.shrink(2.0 * s);
     let section_h = tone.diameter;
     let margin_x = (inner.width() * 0.05).max(4.0 * s);
@@ -75,6 +80,8 @@ pub fn stepped(index: usize, delta: i8, count: usize) -> usize {
 /// The caller-supplied identity and content of one selector.
 pub struct Selector<'a> {
     pub cell: Rect,
+    /// The whole knob band's height, so the selector face keeps the tone row's scale when the row is split.
+    pub band_height: f32,
     pub id: &'a str,
     pub caption: &'a str,
     pub text: &'a str,
@@ -92,9 +99,10 @@ pub fn draw(
     selector: Selector<'_>,
     value: impl Fn() -> String,
 ) -> Option<i8> {
-    let l = layout(selector.cell, s);
+    let l = layout_in(selector.cell, selector.band_height, s);
     let Selector {
         cell: _,
+        band_height: _,
         id,
         caption,
         text,
@@ -303,5 +311,30 @@ mod tests {
         assert_eq!(stepped(1, 1, 2), 0);
         assert_eq!(stepped(0, -1, 1), 0);
         assert_eq!(stepped(0, 1, 0), 0);
+    }
+    #[test]
+    fn split_selector_uses_the_tone_row_band_height() {
+        for window in [
+            Rect::from_min_size(Pos2::ZERO, crate::ui::theme::DESIGN_SIZE * 0.65),
+            Rect::from_min_size(Pos2::ZERO, crate::ui::theme::DESIGN_SIZE),
+        ] {
+            let l = super::super::layout::layout(window);
+            let s = super::super::layout::scale(window);
+            let rows = super::super::layout::knob_rows(l.knobs.area);
+            let cell = rows.tone.cells[0];
+            let acid = layout(cell, s);
+            let delegated = layout_in(cell, cell.height(), s);
+            assert!((acid.display.top() - delegated.display.top()).abs() < 0.01);
+            assert!((acid.display.bottom() - delegated.display.bottom()).abs() < 0.01);
+            assert!((acid.caption.top() - delegated.caption.top()).abs() < 0.01);
+
+            let split = layout_in(cell, l.knobs.area.height(), s);
+            let tone = knob::tone_face_in(cell, l.knobs.area.height(), s);
+            assert!((split.display.height() - tone.diameter).abs() < 0.01);
+            assert!((split.display.top() - tone.face.top()).abs() < 0.01);
+            assert!((split.display.bottom() - tone.face.bottom()).abs() < 0.01);
+            assert!(cell.contains_rect(split.display));
+            assert!(cell.contains_rect(split.caption));
+        }
     }
 }

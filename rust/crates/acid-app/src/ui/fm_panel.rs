@@ -1,22 +1,20 @@
-//! The FM machine's face: the six tone dials and `ALGO`, the two LFOs' row, and the patch heading that opens the card.
+//! The FM machine's face: the six tone dials and `ALGO`, the ADSR/LFO box row, and the patch heading in the shared
+//! performance row that opens the card.
 
 use eframe::egui::{Rect, Ui};
 
-use acid_core::lfo::{Dest, RETRIGGER_OFF, Shape, retrigger_from_position, retrigger_position};
-use acid_core::sampler::LFOS;
-
 use crate::fm_banks;
 use crate::fm_patches;
-use crate::knobs::{Knob, snap_to_detent};
+use crate::knobs::Knob;
 use crate::state::{ALGO_COUNT, SharedState};
 
 use super::sampler_panel::{
-    LfoControl, PADDING as CARD_PADDING, ROW as CARD_ROW, TITLE as CARD_TITLE, card_rect,
-    card_rows, dials, heading_cell, lfo_cell, page_count, page_of, page_readout, page_start,
-    turn_page,
+    PADDING as CARD_PADDING, ROW as CARD_ROW, TITLE as CARD_TITLE, card_rect, card_rows, dials,
+    heading_cell, page_count, page_of, page_readout, page_start, turn_page,
 };
 use super::{
-    PanelState, knob, layout, learn, panel, row_perform, stepper, text, theme, tips, transport,
+    PanelState, knob, layout, learn, panel, row_env, row_lfo, row_perform, stepper, text, theme,
+    tips, transport,
 };
 
 /// The `ALGO` selector's stable interaction/focus id.
@@ -24,7 +22,7 @@ pub const ALGO_SELECTOR_ID: &str = "fm-algo";
 
 /// The `ALGO` selector's cell: the seventh knob cell, where the acid keeps its `ACCENT`.
 pub fn algo_cell(l: &layout::PanelLayout) -> Rect {
-    l.knobs.cells[Knob::ALL.len() - 1]
+    layout::knob_rows(l.knobs.area).tone.cells[Knob::ALL.len() - 1]
 }
 
 fn patch_name(shared: &SharedState) -> String {
@@ -35,7 +33,12 @@ fn patch_name(shared: &SharedState) -> String {
         .unwrap_or_else(|| fm_patches::takka_first_name().to_string())
 }
 
-/// Draw the FM face: six tone dials and `ALGO`, the patch heading and the two LFOs, and the shared performance row.
+/// The stable drag/interaction id of one tone dial; kept here so a rename cannot slip past the test.
+fn tone_knob_id(slot_index: usize) -> egui::Id {
+    egui::Id::unique(("fm-knob", slot_index))
+}
+/// Draw the FM face: six tone dials and `ALGO`, the ADSR/LFO box row, and the shared performance row with the patch heading
+/// in its open middle.
 pub(super) fn draw(
     state: &mut PanelState,
     shared: &SharedState,
@@ -47,13 +50,14 @@ pub(super) fn draw(
     let performance = std::sync::Arc::clone(&state.performance);
     let device = state.face_device();
     let learning = learn::active(state.learn);
+    let tone_cells = layout::knob_rows(l.knobs.area).tone.cells;
     for (slot, knob_of) in dials().enumerate() {
-        let Some(cell) = l.knobs.cells.get(slot).copied() else {
+        let Some(cell) = tone_cells.get(slot).copied() else {
             break;
         };
         let slot_index = knob_of.index();
         let before = state.knobs[slot_index];
-        let tone = knob::tone_face(cell, s);
+        let tone = knob::tone_face_in(cell, l.knobs.area.height(), s);
         let diameter = tone.diameter;
         let mut cell_ui = ui.new_child(egui::UiBuilder::new().max_rect(tone.rect));
         cell_ui.set_clip_rect(cell);
@@ -66,7 +70,7 @@ pub(super) fn draw(
         };
         let response = knob::knob(
             &mut cell_ui,
-            egui::Id::unique(("fm-knob", slot_index)),
+            tone_knob_id(slot_index),
             knob_of.label(shared),
             value,
             diameter,
@@ -99,185 +103,13 @@ pub(super) fn draw(
         }
     }
     draw_algo(state, shared, ui, l, s, p);
+    row_env::draw(state, shared, ui, l, s, p, "fm-amp-knob");
 
-    let area = l.perform_top;
+    let area = l.perform.area;
     let heading = heading_cell(area);
     draw_heading(state, shared, ui, heading, s, p);
-
-    for lfo in 0..LFOS {
-        let setting = shared.lfo(lfo);
-        for which in LfoControl::ALL {
-            let cell = lfo_cell(area, lfo, which);
-            let id = format!("fm-lfo-{lfo}-{}", which as usize);
-            let target = crate::midi::performance::PerformanceTarget::Lfo {
-                device,
-                lfo: lfo as u8,
-                control: which,
-            };
-            if let Some(outline) = learn::outline(state.learn, &state.performance, target) {
-                panel::learn_highlight(ui.painter(), cell, s, p, outline);
-            }
-            if which.is_dial() {
-                match which {
-                    LfoControl::Rate => {
-                        let before = setting.rate;
-                        let mut value = setting.rate;
-                        let response = row_knob(ui, cell, &id, which.label(), &mut value, p);
-                        learn::hover_value(&response, state, which.tip(), target, || {
-                            format!("{:.0}%", value.clamp(0.0, 1.0) * 100.0)
-                        });
-                        if learning {
-                            super::controls::learn_pick(
-                                ui,
-                                state,
-                                &performance,
-                                &format!("learn-fm-lfo-{lfo}-{}", which.index()),
-                                cell,
-                                target,
-                            );
-                        } else {
-                            let next = value.clamp(0.0, 1.0);
-                            if (next - before).abs() > 1e-6 {
-                                shared.set_lfo_rate(lfo, next);
-                                state.dirty = true;
-                            }
-                        }
-                    }
-                    LfoControl::Depth => {
-                        let before = setting.depth;
-                        let mut value = setting.depth;
-                        let response = row_knob(ui, cell, &id, which.label(), &mut value, p);
-                        learn::hover_value(&response, state, which.tip(), target, || {
-                            format!("{:.0}%", value.clamp(0.0, 1.0) * 100.0)
-                        });
-                        if learning {
-                            super::controls::learn_pick(
-                                ui,
-                                state,
-                                &performance,
-                                &format!("learn-fm-lfo-{lfo}-{}", which.index()),
-                                cell,
-                                target,
-                            );
-                        } else {
-                            let next = value.clamp(0.0, 1.0);
-                            if (next - before).abs() > 1e-6 {
-                                shared.set_lfo_depth(lfo, next);
-                                state.dirty = true;
-                            }
-                        }
-                    }
-                    LfoControl::Retrig => {
-                        let current = retrigger_position(setting.retrigger);
-                        let mut position = if state.lfo_retrig_dragging != Some(lfo) || learning {
-                            current
-                        } else {
-                            state.lfo_retrig_knob[lfo]
-                        };
-                        let shown = retrigger_from_position(position);
-                        let caption = if shown == RETRIGGER_OFF {
-                            "RETRIG OFF".to_string()
-                        } else {
-                            format!("RETRIG {shown}")
-                        };
-                        let response = row_knob(ui, cell, &id, &caption, &mut position, p);
-                        learn::hover_value(&response, state, which.tip(), target, || {
-                            if shown == RETRIGGER_OFF {
-                                "Free".to_string()
-                            } else {
-                                format!("{shown} steps")
-                            }
-                        });
-                        if learning {
-                            super::controls::learn_pick(
-                                ui,
-                                state,
-                                &performance,
-                                &format!("learn-fm-lfo-{lfo}-{}", which.index()),
-                                cell,
-                                target,
-                            );
-                        } else {
-                            state.lfo_retrig_knob[lfo] = position;
-                            if response.dragged() {
-                                state.lfo_retrig_dragging = Some(lfo);
-                                let next = retrigger_from_position(position);
-                                if next != setting.retrigger {
-                                    shared.set_lfo_retrigger(lfo, next);
-                                    state.dirty = true;
-                                }
-                            } else if state.lfo_retrig_dragging == Some(lfo) {
-                                state.lfo_retrig_dragging = None;
-                                let snapped = snap_to_detent(
-                                    position,
-                                    retrigger_from_position,
-                                    retrigger_position,
-                                );
-                                let next = retrigger_from_position(snapped);
-                                state.lfo_retrig_knob[lfo] = snapped;
-                                if next != setting.retrigger {
-                                    shared.set_lfo_retrigger(lfo, next);
-                                    state.dirty = true;
-                                }
-                            } else if (position - current).abs() > 1e-6 {
-                                let snapped = snap_to_detent(
-                                    position,
-                                    retrigger_from_position,
-                                    retrigger_position,
-                                );
-                                let next = retrigger_from_position(snapped);
-                                state.lfo_retrig_knob[lfo] = snapped;
-                                if next != setting.retrigger {
-                                    shared.set_lfo_retrigger(lfo, next);
-                                    state.dirty = true;
-                                }
-                            } else {
-                                state.lfo_retrig_knob[lfo] = current;
-                            }
-                        }
-                    }
-                    LfoControl::Dest | LfoControl::Shape => continue,
-                }
-                continue;
-            }
-            let (caption, lit) = match which {
-                LfoControl::Dest => (
-                    setting.dest.name(),
-                    setting.dest.index() != Dest::ALL[0].index(),
-                ),
-                LfoControl::Shape => (
-                    setting.shape.name(),
-                    setting.shape.index() != Shape::ALL[0].index(),
-                ),
-                LfoControl::Rate | LfoControl::Depth | LfoControl::Retrig => continue,
-            };
-            let response = transport::transport_button_fitted(ui, &id, cell, caption, lit, p, None);
-            if response.clicked() {
-                if learning {
-                    learn::pick(state, &performance, target);
-                } else {
-                    match which {
-                        LfoControl::Dest => {
-                            shared.set_lfo_dest(lfo, Dest::next_on(lfo, setting.dest));
-                            state.dirty = true;
-                        }
-                        LfoControl::Shape => {
-                            shared.set_lfo_shape(lfo, next(&Shape::ALL, setting.shape.index()));
-                            state.dirty = true;
-                        }
-                        LfoControl::Rate | LfoControl::Depth | LfoControl::Retrig => {}
-                    }
-                }
-            }
-            learn::hover(&response, state, which.tip(), target);
-        }
-    }
-
+    row_lfo::draw(state, shared, ui, l, s, p, "fm-lfo");
     row_perform::draw(state, shared, ui, l, s, p);
-}
-
-fn next<T: Copy>(all: &[T], now: usize) -> T {
-    all[(now + 1) % all.len()]
 }
 
 fn draw_algo(
@@ -301,6 +133,7 @@ fn draw_algo(
         p,
         stepper::Selector {
             cell,
+            band_height: l.knobs.area.height(),
             id: ALGO_SELECTOR_ID,
             caption: "ALGO",
             text: &text,
@@ -373,27 +206,6 @@ fn draw_heading(
             .unwrap_or_else(|| fm_banks::TAKKA_BANK.to_string());
         state.fm_refresh = true;
     }
-}
-
-fn row_knob(
-    ui: &mut Ui,
-    cell: Rect,
-    id: &str,
-    label: &str,
-    value: &mut f32,
-    p: &theme::Palette,
-) -> egui::Response {
-    let (square, diameter) = knob::row_dial(cell);
-    let mut cell_ui = ui.new_child(egui::UiBuilder::new().max_rect(square));
-    cell_ui.set_clip_rect(cell);
-    knob::knob(
-        &mut cell_ui,
-        egui::Id::unique(id),
-        label,
-        value,
-        diameter,
-        p,
-    )
 }
 
 /// What a click on the FM patch card asked for.
@@ -797,5 +609,11 @@ mod tests {
             super::super::sampler_panel::dials().count(),
             dials().count()
         );
+    }
+    #[test]
+    fn tone_knobs_keep_their_stable_egui_ids() {
+        for slot in 0..Knob::ALL.len() {
+            assert_eq!(tone_knob_id(slot), egui::Id::unique(("fm-knob", slot)));
+        }
     }
 }

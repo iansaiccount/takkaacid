@@ -1,3 +1,4 @@
+pub mod amp_env;
 pub mod arrangement;
 pub mod audio;
 pub mod automation;

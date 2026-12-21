@@ -2,7 +2,8 @@
 
 use std::sync::Arc;
 
-use crate::envelope::Envelope;
+use crate::adsr::{AmpEnvSettings, LEGACY_RELEASE_MS};
+use crate::envelope::{Envelope, Stage};
 use crate::filter::LadderFilter;
 use crate::lfo::{Dest, Lfo, RETRIGGER_OFF, Setting, clamp_retrigger};
 use crate::midi_fx::{self, Token};
@@ -16,7 +17,7 @@ use crate::sequencer::{Performer, Sequencer};
 use crate::voice::{
     ACCENT_DECAY_MS, ACCENT_GAIN, ACCENT_SWEEP_OCTAVES, DEFAULT_ACCENT_KNOB, DEFAULT_CUTOFF_KNOB,
     DEFAULT_DECAY_KNOB, DEFAULT_ENV_MOD_KNOB, DEFAULT_RESONANCE_KNOB, ENV_MOD_OCTAVES,
-    FILTER_ATTACK_MS, FILTER_DECAY_RATIO, RELEASE_MS, velocity_to_gain,
+    FILTER_ATTACK_MS, FILTER_DECAY_RATIO, velocity_to_gain,
 };
 
 use super::core::{FmCtrl, FmModCache, FmNote};
@@ -51,6 +52,10 @@ struct FmVoice {
     sample_rate: f32,
     filter: LadderFilter,
     filter_env: Envelope,
+    /// The per-voice VCA envelope laid over the DX7 operator sum. Bypassed while `amp_bypass` is true.
+    amp_env: Envelope,
+    amp_bypass: bool,
+    amp_decay_knob: f32,
     accent: bool,
     accent_amount: f32,
     accent_pulse: f32,
@@ -78,7 +83,7 @@ impl FmVoice {
         let mut filter_env = Envelope::new(sample_rate);
         filter_env.set_attack_ms(FILTER_ATTACK_MS);
         filter_env.set_sustain(0.0);
-        filter_env.set_release_ms(RELEASE_MS);
+        filter_env.set_release_ms(LEGACY_RELEASE_MS);
         filter_env.set_decay_seconds(FILTER_DECAY_RATIO * param::decay_seconds(DEFAULT_DECAY_KNOB));
         let mut filter = LadderFilter::new(sample_rate);
         filter.set_cutoff_hz(param::cutoff_hz(DEFAULT_CUTOFF_KNOB));
@@ -92,6 +97,9 @@ impl FmVoice {
             sample_rate,
             filter,
             filter_env,
+            amp_env: Envelope::new(sample_rate),
+            amp_bypass: true,
+            amp_decay_knob: DEFAULT_DECAY_KNOB,
             accent: false,
             accent_amount: param::accent_amount(DEFAULT_ACCENT_KNOB),
             accent_pulse: 0.0,
@@ -125,6 +133,53 @@ impl FmVoice {
             .set_decay_seconds(FILTER_DECAY_RATIO * param::decay_seconds(self.decay_knob));
     }
 
+    fn apply_amp_env(&mut self, settings: AmpEnvSettings) {
+        let was_bypass = self.amp_bypass;
+        let settings = settings.clamped();
+        let mapped = settings.mapped();
+        let now_bypass = settings.is_fm_neutral();
+        let mut keep_bypass_for_tail = false;
+        if self.active {
+            if !was_bypass && now_bypass {
+                match self.amp_env.stage() {
+                    // The VCA owned the release and so the DX7 note was never keyed up; hand the remaining
+                    // tail to the DX7 envelope instead of leaving the held operator sum ringing forever.
+                    Stage::Release => {
+                        if self.note.keydown {
+                            self.note.keyup();
+                        }
+                    }
+                    // The VCA release already reached silence and this voice is about to retire; retiring it
+                    // now avoids resurrecting a held DX7 note when the bypass filter opens.
+                    Stage::Idle => {
+                        self.active = false;
+                        self.owner = None;
+                        self.midi = None;
+                    }
+                    Stage::Attack | Stage::Decay | Stage::Sustain => {}
+                }
+            } else if was_bypass && !now_bypass && !self.note.keydown {
+                // A neutral DX7 tail is already releasing; keep this voice on the DX7 lifetime until it finishes.
+                // New notes synchronise from the machine in `start_voice`.
+                keep_bypass_for_tail = true;
+            }
+        }
+        self.amp_bypass = now_bypass || keep_bypass_for_tail;
+        self.amp_decay_knob = settings.decay;
+        self.amp_env.set_attack_ms(mapped.attack_ms);
+        self.amp_env.set_decay_seconds(mapped.decay_seconds);
+        self.amp_env.set_sustain(mapped.sustain);
+        self.amp_env.set_release_ms(mapped.release_ms);
+    }
+
+    fn is_finished(&self) -> bool {
+        if self.amp_bypass {
+            self.note.is_finished()
+        } else {
+            self.amp_env.is_idle()
+        }
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn start(
         &mut self,
@@ -142,6 +197,7 @@ impl FmVoice {
             self.click_offset = self.last_output;
         } else {
             self.click_offset = 0.0;
+            self.amp_env.silence_now();
         }
         self.note.init(
             patch,
@@ -162,13 +218,17 @@ impl FmVoice {
         self.accent = accent;
         self.accent_pulse = if accent { 1.0 } else { 0.0 };
         self.filter_env.gate_on();
+        self.amp_env.gate_on();
         self.accent_pulse_coeff = (-1.0 / (ACCENT_DECAY_MS * 0.001 * self.sample_rate)).exp();
     }
 
     fn note_off(&mut self) {
         if self.active {
-            self.note.keyup();
+            if self.amp_bypass {
+                self.note.keyup();
+            }
             self.filter_env.gate_off();
+            self.amp_env.gate_off();
         }
     }
 
@@ -176,12 +236,18 @@ impl FmVoice {
         if !self.active {
             return 0.0;
         }
-        self.note
+        let dx = self
+            .note
             .env
             .iter()
             .map(|env| env.level() as f32)
             .fold(0.0, f32::max)
-            / 16_777_216.0
+            / 16_777_216.0;
+        if self.amp_bypass {
+            dx
+        } else {
+            dx * self.amp_env.level()
+        }
     }
 
     fn set_modulation(&mut self, m: FmModulation) {
@@ -196,11 +262,17 @@ impl FmVoice {
 
     fn tick(&mut self, raw: i32) -> f32 {
         if self.decay_mod != 0.0 {
-            let seconds = param::decay_seconds((self.decay_knob + self.decay_mod).clamp(0.0, 1.0));
+            let tone_seconds =
+                param::decay_seconds((self.decay_knob + self.decay_mod).clamp(0.0, 1.0));
+            let amp_seconds =
+                param::decay_seconds((self.amp_decay_knob + self.decay_mod).clamp(0.0, 1.0));
+            self.amp_env.set_decay_seconds(amp_seconds);
             self.filter_env
-                .set_decay_seconds(FILTER_DECAY_RATIO * seconds);
+                .set_decay_seconds(FILTER_DECAY_RATIO * tone_seconds);
             self.decay_mod_active = true;
         } else if self.decay_mod_active {
+            self.amp_env
+                .set_decay_seconds(param::decay_seconds(self.amp_decay_knob));
             self.filter_env
                 .set_decay_seconds(FILTER_DECAY_RATIO * param::decay_seconds(self.decay_knob));
             self.decay_mod_active = false;
@@ -226,7 +298,13 @@ impl FmVoice {
             1.0
         };
         let filtered = self.filter.process(raw as f32 * FM_SCALE);
+        let amp_level = self.amp_env.next();
         let base = filtered * accent_gain * (1.0 + self.amp_mod);
+        let base = if self.amp_bypass {
+            base
+        } else {
+            base * amp_level
+        };
         let sample = (base + self.click_offset).clamp(-0.999, 0.999);
         self.click_offset *= self.click_decay;
         let sample = if sample.abs() < 1e-20 { 0.0 } else { sample };
@@ -246,6 +324,8 @@ pub struct FmMachine {
     retrigger_countdown: [u8; FM_LFOS],
     settings_lfos: [Setting; FM_LFOS],
     tone: Tone,
+    /// The machine's ADSR amp envelope; neutral by launch so the DX7 operator envelopes pass through untouched.
+    amp_env: AmpEnvSettings,
     transpose: i32,
     algo: u8,
     lfo: FmLfo,
@@ -266,9 +346,11 @@ impl FmMachine {
         let fs = sample_rate.round() as u32;
         let algo = patch.algorithm;
         let tone = Tone::LAUNCH;
+        let amp_env = AmpEnvSettings::fm_launch();
         let mut voices: [FmVoice; FM_VOICES] = std::array::from_fn(|_| FmVoice::new(sample_rate));
         for voice in &mut voices {
             voice.apply_tone(tone);
+            voice.apply_amp_env(amp_env);
         }
         let mut lfo = FmLfo::default();
         let params = [
@@ -290,6 +372,7 @@ impl FmMachine {
             retrigger_countdown: [COUNTDOWN_ARMED; FM_LFOS],
             settings_lfos: [Setting::default(); FM_LFOS],
             tone,
+            amp_env,
             transpose: 0,
             algo,
             lfo,
@@ -339,6 +422,18 @@ impl FmMachine {
         }
         for (lfo, setting) in self.lfos.iter_mut().zip(self.settings_lfos) {
             setting.apply_to(lfo);
+        }
+    }
+
+    /// Set the machine's ADSR amp envelope. Re-stating unchanged settings costs no work.
+    pub fn set_amp_env(&mut self, settings: AmpEnvSettings) {
+        let settings = settings.clamped();
+        if self.amp_env == settings {
+            return;
+        }
+        self.amp_env = settings;
+        for voice in &mut self.voices {
+            voice.apply_amp_env(settings);
         }
     }
 
@@ -401,6 +496,7 @@ impl FmMachine {
             voice.midi = None;
             voice.click_offset = 0.0;
             voice.last_output = 0.0;
+            voice.amp_env.silence_now();
         }
         self.pending.fill(0.0);
         self.pending_pos = 0;
@@ -509,13 +605,15 @@ impl FmMachine {
             self.algo,
             tuning_cents,
         );
+        // A voice kept on bypass while a neutral DX7 tail finished inherits the machine's current VCA mode.
+        self.voices[index].apply_amp_env(self.amp_env);
         Some(index)
     }
 
     fn free_voice(&self) -> Option<usize> {
         self.voices
             .iter()
-            .position(|voice| !voice.active || voice.note.is_finished())
+            .position(|voice| !voice.active || voice.is_finished())
     }
 
     fn newest_key_playing(&self, midi: u8) -> Option<usize> {
@@ -559,7 +657,7 @@ impl FmMachine {
 
     fn cleanup_finished(&mut self) {
         for voice in &mut self.voices {
-            if voice.active && voice.note.is_finished() {
+            if voice.active && voice.is_finished() {
                 voice.active = false;
                 voice.owner = None;
                 voice.midi = None;
@@ -618,7 +716,7 @@ impl FmMachine {
             if !voice.active {
                 continue;
             }
-            if voice.note.is_finished() {
+            if voice.is_finished() {
                 voice.active = false;
                 voice.owner = None;
                 voice.midi = None;
@@ -738,6 +836,11 @@ impl Fm {
 
     pub fn set_params(&mut self, tone: Tone, lfos: [Setting; 2], algo: u8) {
         self.player.machine.set_params(tone, lfos, algo);
+    }
+
+    /// Set the machine's ADSR amp envelope.
+    pub fn set_amp_env(&mut self, settings: AmpEnvSettings) {
+        self.player.machine.set_amp_env(settings);
     }
 
     pub fn set_midi_fx(&mut self, slots: [Option<midi_fx::Setting>; 2]) {

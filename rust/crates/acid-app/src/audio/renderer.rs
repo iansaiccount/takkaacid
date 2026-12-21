@@ -19,6 +19,7 @@ use acid_core::fm::{Fm, FmPatch};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
+use acid_core::adsr::AmpEnvSettings;
 use acid_core::drums::{Drums, Kit};
 use acid_core::engine::Engine;
 use acid_core::lfo::Setting;
@@ -1108,6 +1109,7 @@ impl AudioRenderer {
                 }
             }
         }
+        sampler.set_amp_env(params.amp_env);
         sampler.set_params(tone_of(params), params.lfos, params.zone);
     }
 
@@ -1131,6 +1133,7 @@ impl AudioRenderer {
                 self.fx_live_stale = true;
             }
         }
+        fm.set_amp_env(params.amp_env);
         fm.set_params(tone_of(params), params.lfos, params.fm_algo);
     }
 
@@ -1156,6 +1159,7 @@ fn initial_patch(state: &SharedState) -> Arc<Patch> {
 trait SamplerSurface {
     fn set_patch(&mut self, patch: Arc<Patch>);
     fn set_params(&mut self, tone: Tone, lfos: [Setting; 2], zone: u8);
+    fn set_amp_env(&mut self, settings: AmpEnvSettings);
     fn note_on(&mut self, midi: u8, velocity: f32);
     fn note_off(&mut self, midi: u8);
     fn is_held(&self, midi: u8) -> bool;
@@ -1171,6 +1175,10 @@ impl SamplerSurface for Sampler {
 
     fn set_params(&mut self, tone: Tone, lfos: [Setting; 2], zone: u8) {
         Sampler::set_params(self, tone, lfos, zone);
+    }
+
+    fn set_amp_env(&mut self, settings: AmpEnvSettings) {
+        Sampler::set_amp_env(self, settings);
     }
 
     fn note_on(&mut self, midi: u8, velocity: f32) {
@@ -1205,6 +1213,10 @@ impl SamplerSurface for PolySampler {
 
     fn set_params(&mut self, tone: Tone, lfos: [Setting; 2], zone: u8) {
         PolySampler::set_params(self, tone, lfos, zone);
+    }
+
+    fn set_amp_env(&mut self, settings: AmpEnvSettings) {
+        PolySampler::set_amp_env(self, settings);
     }
 
     fn note_on(&mut self, midi: u8, velocity: f32) {

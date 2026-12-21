@@ -1,7 +1,10 @@
+use acid_core::adsr::AmpEnvSettings;
+use acid_core::analysis::rms;
 use acid_core::delay::Division;
 use acid_core::fm::{Fm, FmMachine, FmPatch, PackedVoice};
-use acid_core::lfo::{Dest, Setting};
+use acid_core::lfo::{Dest, Setting, Shape};
 use acid_core::midi_fx;
+use acid_core::param;
 use acid_core::pattern::{Note, Pattern};
 use acid_core::pitch::Pitch;
 use acid_core::sampler::{PolySurface, Tone};
@@ -295,5 +298,360 @@ fn algo_change_applies_to_the_holding_voice() {
     assert_ne!(
         first, second,
         "set_params algorithm applies while a voice holds"
+    );
+}
+
+#[test]
+fn fm_neutral_amp_env_is_bit_identical_and_keeps_the_dx7_tail() {
+    let p = patch("algo01_ratio");
+    let render = |env: Option<AmpEnvSettings>| {
+        let mut m = machine(p.clone());
+        if let Some(env) = env {
+            m.set_amp_env(env);
+        }
+        m.note_on(60, 1.0);
+        let held = render_seconds(&mut m, 0.02);
+        m.note_off(60);
+        let mut tail = vec![0.0f32; 128];
+        m.render(&mut tail);
+        let sounding = m.sounding();
+        (held, tail, sounding)
+    };
+    let plain = render(None);
+    let neutral = render(Some(AmpEnvSettings::fm_launch()));
+    let neutral_with_decay = render(Some(AmpEnvSettings {
+        decay: 1.0,
+        ..AmpEnvSettings::fm_launch()
+    }));
+    assert_eq!(
+        plain.0.iter().map(|x| x.to_bits()).collect::<Vec<_>>(),
+        neutral.0.iter().map(|x| x.to_bits()).collect::<Vec<_>>(),
+        "neutral FM held samples must be bit-identical"
+    );
+    assert_eq!(
+        plain.1.iter().map(|x| x.to_bits()).collect::<Vec<_>>(),
+        neutral.1.iter().map(|x| x.to_bits()).collect::<Vec<_>>(),
+        "neutral FM release samples must be bit-identical"
+    );
+    assert_eq!(
+        neutral.0.iter().map(|x| x.to_bits()).collect::<Vec<_>>(),
+        neutral_with_decay
+            .0
+            .iter()
+            .map(|x| x.to_bits())
+            .collect::<Vec<_>>(),
+        "decay is inaudible while sustain is 100%"
+    );
+    assert_eq!(neutral.2, 1, "the DX7 release tail still owns the voice");
+    assert_eq!(plain.2, 1);
+}
+
+#[test]
+fn fm_active_amp_env_shapes_attack_sustain_and_release() {
+    let p = patch("algo01_ratio");
+
+    // A 100 ms VCA attack: the beginning is quieter than the end of the attack.
+    let mut ramped = machine(p.clone());
+    ramped.set_amp_env(AmpEnvSettings {
+        attack: param::amp_env_position_ms(100.0),
+        decay: 0.0,
+        sustain: 1.0,
+        release: 0.0,
+    });
+    ramped.note_on(60, 1.0);
+    let buf = render_seconds(&mut ramped, 0.15);
+    assert!(
+        rms(&buf[3_840..4_320]) > rms(&buf[..480]) * 2.0,
+        "the VCA attack should rise"
+    );
+
+    // Sustain 20% against sustain 100%, same DX7 patch and same window.
+    let held = |sustain: f32| {
+        let mut m = machine(p.clone());
+        m.set_amp_env(AmpEnvSettings {
+            attack: 0.0,
+            decay: 0.0,
+            sustain,
+            release: 0.0,
+        });
+        m.note_on(60, 1.0);
+        render_seconds(&mut m, 0.12)
+    };
+    let full = held(1.0);
+    let low = held(0.2);
+    let window = 2_400..5_760;
+    let ratio = rms(&low[window.clone()]) / rms(&full[window]);
+    assert!(
+        (ratio - 0.2).abs() < 0.08,
+        "the VCA sustain should scale the held note: {ratio}"
+    );
+
+    // A long release holds the voice after key-up.
+    let mut released = machine(p.clone());
+    released.set_amp_env(AmpEnvSettings {
+        attack: 0.0,
+        decay: 0.0,
+        sustain: 1.0,
+        release: param::amp_env_position_ms(400.0),
+    });
+    released.note_on(60, 1.0);
+    let _ = render_seconds(&mut released, 0.02);
+    released.note_off(60);
+    let tail = render_seconds(&mut released, 0.1);
+    assert!(rms(&tail[..4_800]) > 0.0001, "the VCA release is audible");
+    assert_eq!(released.sounding(), 1, "voice is still releasing at 100 ms");
+    let _ = render_seconds(&mut released, 0.4);
+    assert_eq!(released.sounding(), 0, "voice retires when the VCA is idle");
+}
+
+#[test]
+fn fm_active_vca_short_release_can_retire_before_the_dx7_tail() {
+    let p = patch("algo01_ratio");
+    let mut neutral = machine(p.clone());
+    neutral.note_on(60, 1.0);
+    let _ = render_seconds(&mut neutral, 0.01);
+    neutral.note_off(60);
+    let mut tail = vec![0.0f32; 128];
+    neutral.render(&mut tail);
+    assert_eq!(neutral.sounding(), 1, "neutral keeps the DX7 release tail");
+
+    let mut short = machine(p);
+    short.set_amp_env(AmpEnvSettings {
+        attack: 0.0,
+        decay: 0.0,
+        sustain: 1.0,
+        release: param::amp_env_position_ms(1.0),
+    });
+    short.note_on(60, 1.0);
+    let _ = render_seconds(&mut short, 0.01);
+    short.note_off(60);
+    let mut gone = vec![0.0f32; 128];
+    short.render(&mut gone);
+    assert_eq!(
+        short.sounding(),
+        0,
+        "a 1 ms VCA release cuts a long DX7 tail"
+    );
+}
+
+#[test]
+fn fm_active_vca_zero_release_is_an_immediate_fade() {
+    let p = patch("algo01_ratio");
+    let mut m = machine(p);
+    m.set_amp_env(AmpEnvSettings {
+        attack: 0.0,
+        decay: 0.0,
+        sustain: 0.5,
+        release: 0.0,
+    });
+    m.note_on(60, 1.0);
+    let held = render_seconds(&mut m, 0.02);
+    assert!(rms(&held) > 0.0001, "the active VCA note sounds while held");
+    m.note_off(60);
+    let mut gone = vec![0.0f32; 128];
+    m.render(&mut gone);
+    assert_eq!(m.sounding(), 0, "the active 0 ms voice retires at once");
+    assert!(!m.is_held(60), "the key is released at once");
+}
+
+#[test]
+fn fm_switching_to_neutral_during_a_vca_release_hands_the_tail_to_the_dx7_envelope() {
+    let p = patch("algo01_ratio");
+    let mut m = machine(p);
+    m.set_amp_env(AmpEnvSettings {
+        attack: 0.0,
+        decay: 0.0,
+        sustain: 1.0,
+        release: param::amp_env_position_ms(800.0),
+    });
+    m.note_on(60, 1.0);
+    let _ = render_seconds(&mut m, 0.02);
+    m.note_off(60);
+    let held = render_seconds(&mut m, 0.1);
+    assert!(rms(&held) > 0.0001);
+    assert_eq!(m.sounding(), 1, "the VCA release is in flight");
+    m.set_amp_env(AmpEnvSettings::fm_launch());
+    let mut retired_ms = 0;
+    while m.sounding() > 0 && retired_ms < 6_000 {
+        let tail = render_seconds(&mut m, 0.05);
+        finite_and_bounded(&tail);
+        retired_ms += 50;
+    }
+    assert_eq!(
+        m.sounding(),
+        0,
+        "returning to neutral during a VCA release must let the DX7 note key up and finish"
+    );
+    let silent = render_seconds(&mut m, 0.05);
+    assert!(rms(&silent) < 1e-6, "the handoff must end in silence");
+}
+
+#[test]
+fn fm_switching_to_active_during_a_neutral_release_keeps_the_dx7_tail() {
+    let p = patch("algo01_ratio");
+    let mut m = machine(p);
+    m.note_on(60, 1.0);
+    let _ = render_seconds(&mut m, 0.02);
+    m.note_off(60);
+    let early = render_seconds(&mut m, 0.01);
+    assert!(rms(&early) > 0.0001);
+    assert_eq!(m.sounding(), 1, "the neutral DX7 tail is still running");
+    m.set_amp_env(AmpEnvSettings {
+        attack: 0.0,
+        decay: 0.0,
+        sustain: 1.0,
+        release: param::amp_env_position_ms(800.0),
+    });
+    let tail = render_seconds(&mut m, 0.01);
+    assert!(
+        rms(&tail) > 0.0001,
+        "the already-releasing DX7 tail must not be cut"
+    );
+    assert_eq!(
+        m.sounding(),
+        1,
+        "activating the VCA on a releasing neutral voice keeps its DX7 lifetime"
+    );
+}
+
+#[test]
+fn fm_active_release_outlives_the_dx7_tail_until_the_vca_is_idle() {
+    let p = patch("algo01_ratio");
+    let mut m = machine(p);
+    m.set_amp_env(AmpEnvSettings {
+        attack: 0.0,
+        decay: 0.0,
+        sustain: 1.0,
+        release: param::amp_env_position_ms(2_000.0),
+    });
+    m.note_on(60, 1.0);
+    let _ = render_seconds(&mut m, 0.02);
+    m.note_off(60);
+    let mid = render_seconds(&mut m, 1.0);
+    finite_and_bounded(&mid);
+    assert_eq!(
+        m.sounding(),
+        1,
+        "an active 2 s VCA release keeps the held DX7 source alive past 1 s"
+    );
+    let rest = render_seconds(&mut m, 1.2);
+    finite_and_bounded(&rest);
+    assert_eq!(
+        m.sounding(),
+        0,
+        "the voice retires when the VCA release reaches idle"
+    );
+}
+
+#[test]
+fn fm_active_amp_env_handles_stealing_retrigger_and_panic() {
+    let p = patch("algo01_ratio");
+    let mut m = machine(p);
+    m.set_amp_env(AmpEnvSettings {
+        attack: param::amp_env_position_ms(20.0),
+        decay: 0.0,
+        sustain: 0.5,
+        release: param::amp_env_position_ms(100.0),
+    });
+    m.note_on(60, 0.9);
+    let _ = render_seconds(&mut m, 0.01);
+    m.note_on(60, 0.9); // retrigger the same key from its current VCA level
+    let retrig = render_seconds(&mut m, 0.05);
+    finite_and_bounded(&retrig);
+    for i in 0..12 {
+        let _ = m.strike(48 + i, 0.9, i % 2 == 0);
+    }
+    assert_eq!(m.sounding(), 8);
+    let stolen = render_seconds(&mut m, 0.05);
+    finite_and_bounded(&stolen);
+    m.panic();
+    assert_eq!(m.sounding(), 0);
+    let silent = render_seconds(&mut m, 0.01);
+    assert!(rms(&silent) < 1e-6, "panic cuts the FM VCA immediately");
+}
+
+#[test]
+fn fm_reused_voice_starts_from_zero_after_its_vca_finishes() {
+    let p = patch("algo01_ratio");
+    let active_env = AmpEnvSettings {
+        attack: param::amp_env_position_ms(100.0),
+        decay: 0.0,
+        sustain: 1.0,
+        release: param::amp_env_position_ms(2_000.0),
+    };
+    let mut reused = machine(p.clone());
+    reused.set_amp_env(active_env);
+    reused.note_on(60, 1.0);
+    let _ = render_seconds(&mut reused, 0.05);
+    reused.note_off(60);
+    let mut retired_ms = 0;
+    while reused.sounding() > 0 && retired_ms < 2_600 {
+        let _ = render_seconds(&mut reused, 0.01);
+        retired_ms += 10;
+    }
+    assert_eq!(reused.sounding(), 0, "the VCA release retires the voice");
+
+    reused.note_on(60, 1.0);
+    let early = render_seconds(&mut reused, 0.01);
+
+    let mut fresh = machine(p);
+    fresh.set_amp_env(active_env);
+    fresh.note_on(60, 1.0);
+    let reference = render_seconds(&mut fresh, 0.01);
+
+    let early_rms = rms(&early);
+    let reference_rms = rms(&reference);
+    assert!(
+        early_rms < reference_rms * 1.6,
+        "reused voice started its VCA from a leftover release level: {early_rms} vs {reference_rms}"
+    );
+}
+
+#[test]
+fn fm_active_amp_env_decay_follows_the_decay_lfo() {
+    let p = patch("algo01_ratio");
+    let render = |with_lfo: bool| {
+        let mut m = machine(p.clone());
+        let lfos = if with_lfo {
+            [
+                Setting {
+                    rate: 0.85,
+                    shape: Shape::Sine,
+                    dest: Dest::Decay,
+                    depth: 1.0,
+                    retrigger: 0,
+                },
+                Setting::default(),
+            ]
+        } else {
+            lfos()
+        };
+        m.set_params(
+            Tone {
+                env_mod: 0.0,
+                ..Tone::LAUNCH
+            },
+            lfos,
+            p.algorithm,
+        );
+        m.set_amp_env(AmpEnvSettings {
+            attack: 0.0,
+            decay: 0.0,
+            sustain: 0.2,
+            release: 0.0,
+        });
+        m.note_on(60, 1.0);
+        render_seconds(&mut m, 0.25)
+    };
+    let plain = render(false);
+    let moving = render(true);
+    let max_diff = plain
+        .iter()
+        .zip(&moving)
+        .map(|(a, b)| (a - b).abs())
+        .fold(0.0f32, f32::max);
+    assert!(
+        max_diff > 0.01,
+        "an LFO on DECAY should modulate the active FM VCA decay: {max_diff}"
     );
 }

@@ -13,6 +13,8 @@ use crate::drum_dial::Dial;
 use crate::effects::{EffectKind, Routing};
 use crate::notes::NoteQueue;
 
+use crate::amp_env::AmpEnvControl;
+use acid_core::adsr::AmpEnvSettings;
 use acid_core::drums::{Drum, FilterKind, Kit, default_kit};
 use acid_core::engine::DEFAULT_TUNING_KNOB;
 use acid_core::lfo::{Dest, Setting, Shape, clamp_retrigger};
@@ -309,6 +311,8 @@ pub struct Parameters {
     pub transpose: i32,
     /// The FM machine's `ALGO` selector, `0..31`.
     pub fm_algo: u8,
+    /// The machine's ADSR amp envelope, in knob positions.
+    pub amp_env: AmpEnvSettings,
 }
 
 impl Parameters {
@@ -375,6 +379,66 @@ impl LfoParams {
         self.depth.set(setting.depth);
         self.retrigger
             .store(clamp_retrigger(setting.retrigger), Ordering::Relaxed);
+    }
+}
+
+/// One machine's four amp-envelope controls, as atomics read once per block by the audio thread.
+#[derive(Debug)]
+pub struct AmpEnvParams {
+    attack: AtomicF32,
+    decay: AtomicF32,
+    sustain: AtomicF32,
+    release: AtomicF32,
+}
+
+impl AmpEnvParams {
+    fn new(settings: AmpEnvSettings) -> Self {
+        Self {
+            attack: AtomicF32::new(settings.attack),
+            decay: AtomicF32::new(settings.decay),
+            sustain: AtomicF32::new(settings.sustain),
+            release: AtomicF32::new(settings.release),
+        }
+    }
+
+    fn get(&self) -> AmpEnvSettings {
+        AmpEnvSettings {
+            attack: self.attack.get(),
+            decay: self.decay.get(),
+            sustain: self.sustain.get(),
+            release: self.release.get(),
+        }
+    }
+
+    fn set(&self, settings: AmpEnvSettings) {
+        let settings = settings.clamped();
+        self.attack.set(settings.attack);
+        self.decay.set(settings.decay);
+        self.sustain.set(settings.sustain);
+        self.release.set(settings.release);
+    }
+
+    fn control(&self, control: AmpEnvControl) -> f32 {
+        match control {
+            AmpEnvControl::Attack => self.attack.get(),
+            AmpEnvControl::Decay => self.decay.get(),
+            AmpEnvControl::Sustain => self.sustain.get(),
+            AmpEnvControl::Release => self.release.get(),
+        }
+    }
+
+    fn set_control(&self, control: AmpEnvControl, value: f32) {
+        let value = if value.is_finite() {
+            value.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        match control {
+            AmpEnvControl::Attack => self.attack.set(value),
+            AmpEnvControl::Decay => self.decay.set(value),
+            AmpEnvControl::Sustain => self.sustain.set(value),
+            AmpEnvControl::Release => self.release.set(value),
+        }
     }
 }
 
@@ -596,6 +660,8 @@ pub struct SharedState {
     pub env_mod: AtomicF32,
     pub decay: AtomicF32,
     pub accent: AtomicF32,
+    /// The machine's ADSR amp envelope. Unused by acid and drums.
+    pub amp_env: AmpEnvParams,
     pub volume: AtomicF32,
     /// Where this device sits in the stereo image: −1 hard left, 0 centre, +1 hard right. Mirrors a strip's `PAN`, and is the
     /// mixer's `pan_gains` input — unity in both channels at centre, so a song that has never touched it does not move.
@@ -746,6 +812,10 @@ impl SharedState {
         // app cannot disagree about which kit a fresh device has.
         let kit = Arc::new(default_kit());
         let drum_mute = AtomicU32::new(u32::from(kit.mute_mask()));
+        let amp_env = match kind {
+            DeviceKind::Sampler | DeviceKind::PolySampler => AmpEnvSettings::sampler_launch(),
+            DeviceKind::Fm | DeviceKind::Acid | DeviceKind::Drums => AmpEnvSettings::fm_launch(),
+        };
         Arc::new(Self {
             kind,
             transport: AtomicU8::new(crate::device::Transport::Stopped.byte()),
@@ -767,6 +837,7 @@ impl SharedState {
             env_mod: AtomicF32::new(DEFAULT_ENV_MOD_KNOB),
             decay: AtomicF32::new(DEFAULT_DECAY_KNOB),
             accent: AtomicF32::new(DEFAULT_ACCENT_KNOB),
+            amp_env: AmpEnvParams::new(amp_env),
             volume: AtomicF32::new(DEFAULT_VOLUME),
             pan: AtomicF32::new(0.0),
             peak: AtomicF32::new(0.0),
@@ -939,7 +1010,28 @@ impl SharedState {
                 self.slots[index].kind().midi_setting(&self.slots[index])
             }),
             fm_algo: self.fm_algo(),
+            amp_env: self.amp_env.get(),
         }
+    }
+
+    /// The machine's ADSR amp envelope, in knob positions.
+    pub fn amp_env(&self) -> AmpEnvSettings {
+        self.amp_env.get()
+    }
+
+    /// Set the machine's ADSR amp envelope, clamped to valid knob positions.
+    pub fn set_amp_env(&self, settings: AmpEnvSettings) {
+        self.amp_env.set(settings);
+    }
+
+    /// One amp-envelope control's current position.
+    pub fn amp_env_control(&self, control: AmpEnvControl) -> f32 {
+        self.amp_env.control(control)
+    }
+
+    /// Move one amp-envelope control without touching the other three.
+    pub fn set_amp_env_control(&self, control: AmpEnvControl, value: f32) {
+        self.amp_env.set_control(control, value);
     }
 
     pub fn set_waveform(&self, waveform: Waveform) {

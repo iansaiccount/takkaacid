@@ -1,4 +1,4 @@
-//! The performance row: the octave keys, CLEAR and RANDOM on the left; the shuffle, density and scale dials on the right.
+//! The performance row: OCT -, +2, OCT +, CLEAR and SHUFFLE on the left; RANDOM, 50% and CHROM on the right.
 
 use std::sync::Arc;
 
@@ -10,6 +10,7 @@ use crate::state::SharedState;
 
 use super::controls::{Key, learn_pick, switch_key};
 use super::{PanelState, knob, layout, learn, panel, perform, scale, theme, tips, transport};
+
 /// Draw the performance row into its cells.
 pub(super) fn draw(
     state: &mut PanelState,
@@ -19,19 +20,18 @@ pub(super) fn draw(
     s: f32,
     p: &theme::Palette,
 ) {
-    // The performance row: the octave keys, CLEAR and RANDOM on the left; the shuffle knob and the density and scale dials
-    // that shape the next roll on the right.
     // One rect per control, asked for by name: the catalogue owns the order and the count, so a control added to a cluster
     // widens that cluster instead of renumbering what a test clicks.
     let area = l.perform.area;
     let device = state.face_device();
     let learning = learn::active(state.learn);
     let performance = Arc::clone(&state.performance);
-    let octave_down = perform::cell(area, perform::Perform::OctaveDown);
-    let octave_readout = perform::cell(area, perform::Perform::OctaveReadout);
-    let octave_up = perform::cell(area, perform::Perform::OctaveUp);
-    let clear_cell = perform::cell(area, perform::Perform::Clear);
-    let randomise_cell = perform::cell(area, perform::Perform::Randomise);
+    let band_height = l.knobs.area.height();
+    let octave_down = layout::control_rect(perform::cell(area, perform::Perform::OctaveDown));
+    let octave_readout = layout::control_rect(perform::cell(area, perform::Perform::OctaveReadout));
+    let octave_up = layout::control_rect(perform::cell(area, perform::Perform::OctaveUp));
+    let clear_cell = layout::control_rect(perform::cell(area, perform::Perform::Clear));
+    let randomise_cell = layout::control_rect(perform::cell(area, perform::Perform::Randomise));
     let shuffle_cell = perform::cell(area, perform::Perform::Shuffle);
     let density_cell = perform::cell(area, perform::Perform::Density);
     let scale_cell = perform::cell(area, perform::Perform::Scale);
@@ -126,7 +126,8 @@ pub(super) fn draw(
     }
 
     // SHUFFLE is a knob, not a key: it is the `swing` value the clock has always used, and a learned controller
-    // writes the same atomic, so the fader and the hand meet in one place.
+    // writes the same atomic, so the fader and the hand meet in one place. It now sits in the old RANDOM slot on the
+    // left, beside the octave keys and CLEAR.
     //
     // While a learn is choosing, the face stays on the panel — a control that disappears when the player is asked to
     // click it cannot be clicked — and the hand turns a scratch value instead, exactly as the tone knobs do.
@@ -135,9 +136,19 @@ pub(super) fn draw(
     let mut swing = before_swing;
     let mut scratch = before_swing;
     let swing_target = midi::performance::PerformanceTarget::Swing { device };
+    let shuffle_rect = shuffle_cell;
     let response = {
         let value = if choosing { &mut scratch } else { &mut swing };
-        perform_knob(ui, shuffle_cell, "shuffle", "SHUFFLE", value, p)
+        perform_knob(
+            ui,
+            shuffle_cell,
+            band_height,
+            s,
+            "shuffle",
+            "SHUFFLE",
+            value,
+            p,
+        )
     };
     learn::hover_value(
         &response,
@@ -147,7 +158,7 @@ pub(super) fn draw(
         || format!("{:.0}%", swing.clamp(0.0, 1.0) * 100.0),
     );
     if let Some(outline) = learn::outline(state.learn, &state.performance, swing_target) {
-        panel::learn_highlight(ui.painter(), shuffle_cell, s, p, outline);
+        panel::learn_highlight(ui.painter(), shuffle_rect, s, p, outline);
     }
     if choosing {
         learn_pick(
@@ -155,7 +166,7 @@ pub(super) fn draw(
             state,
             &performance,
             "learn-shuffle",
-            shuffle_cell,
+            shuffle_rect,
             swing_target,
         );
     } else if swing != before_swing {
@@ -167,7 +178,16 @@ pub(super) fn draw(
     let before_density = state.density;
     let mut density = state.density;
     let caption = format!("{:.0}%", density.clamp(0.0, 1.0) * 100.0);
-    let response = perform_knob(ui, density_cell, "density", &caption, &mut density, p);
+    let response = perform_knob(
+        ui,
+        density_cell,
+        band_height,
+        s,
+        "density",
+        &caption,
+        &mut density,
+        p,
+    );
     tips::hover_value(&response, state.help(), tips::Control::Density, || {
         format!("{:.0}%", density.clamp(0.0, 1.0) * 100.0)
     });
@@ -184,6 +204,8 @@ pub(super) fn draw(
     let response = perform_knob(
         ui,
         scale_cell,
+        band_height,
+        s,
         "scale",
         state.scale.name(),
         &mut position,
@@ -227,27 +249,27 @@ pub(super) fn draw(
     }
 }
 
-/// A knob in a performance-row cell.
-///
-/// The knob is a circle, not a column: `knob::knob` allocates from its UI's top-left, so a row-wide cell would strand it
-/// at the left edge where the hand does not reach. It gets a square in the middle of its cell instead.
+/// A small knob in a performance-row cell: 42 px face and caption, centred in the full row-height cell.
+#[allow(clippy::too_many_arguments)]
 fn perform_knob(
     ui: &mut egui::Ui,
     cell: egui::Rect,
+    band_height: f32,
+    s: f32,
     id: &str,
     label: &str,
     value: &mut f32,
     p: &theme::Palette,
 ) -> egui::Response {
-    let (square, diameter) = knob::row_dial(cell);
-    let mut cell_ui = ui.new_child(egui::UiBuilder::new().max_rect(square));
+    let face = knob::small_face(cell, band_height, s);
+    let mut cell_ui = ui.new_child(egui::UiBuilder::new().max_rect(face.rect));
     cell_ui.set_clip_rect(cell);
     knob::knob(
         &mut cell_ui,
         egui::Id::unique(id),
         label,
         value,
-        diameter,
+        face.diameter,
         p,
     )
 }

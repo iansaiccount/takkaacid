@@ -248,6 +248,7 @@ fn the_performance_map_round_trips_and_legacy_cc_map_writes_empty() {
         muted: false,
         fm: Default::default(),
         clip_automation: Vec::new(),
+        amp_env: None,
     }];
     legacy.cc_map = legacy.devices[0].cc_map.clone();
     save(dir.path(), &legacy).unwrap();
@@ -894,14 +895,14 @@ fn sanitize_trims_bounds_and_deduplicates_binding_sources() {
 /// A newer version is refused by [`acid_app::persist::checked_version`] with its version number; this pin still moves with
 /// every migration.
 #[test]
-fn the_save_version_is_pinned_at_thirty_eight() {
-    assert_eq!(SAVE_VERSION, 38, "a bump is a migration, not an edit");
+fn the_save_version_is_pinned_at_thirty_nine() {
+    assert_eq!(SAVE_VERSION, 39, "a bump is a migration, not an edit");
 
     let dir = tempfile::tempdir().unwrap();
     save(dir.path(), &SavedState::default()).unwrap();
     let text = std::fs::read_to_string(dir.path().join("state.json")).unwrap();
     assert!(
-        text.contains("\"version\": 38"),
+        text.contains("\"version\": 39"),
         "the document names the version it was written in"
     );
     // `devices` is appended after every field a version-11 build knows, so its prefix — `kit` included — still reads.
@@ -2522,6 +2523,7 @@ fn a_saved_device(number: usize, name: &str, kind: &str) -> SavedDevice {
         kit: (kind == "DRUMS").then(|| "808".to_string()),
         fm: Default::default(),
         clip_automation: Vec::new(),
+        amp_env: None,
         mix: acid_app::persist::Mix {
             pan: -0.25 * number as f32,
             slots: [
@@ -4853,4 +4855,239 @@ fn a_rack_document_writes_an_empty_arrangement_and_a_song_load_restores_it() {
     let mut reloaded = Rack::from_saved(&SavedState::default());
     reloaded.replace_from_saved(&saved);
     assert_eq!(reloaded.arrangement(), &arrangement);
+}
+
+#[test]
+fn a_v38_document_migrates_sampler_fm_and_poly_amp_env() {
+    use acid_app::device::DeviceKind;
+    use acid_core::adsr::AmpEnvSettings;
+    use acid_core::sampler::Tone;
+    let dir = tempfile::tempdir().unwrap();
+    let mut rack = Rack::from_saved(&SavedState::default());
+    let sampler = rack.add(DeviceKind::Sampler).expect("room for sampler");
+    let poly = rack.add(DeviceKind::PolySampler).expect("room for poly");
+    let fm = rack.add(DeviceKind::Fm).expect("room for fm");
+    rack.devices()[sampler].state.decay.set(0.72);
+    rack.devices()[poly].state.decay.set(0.18);
+    let mut saved = rack_to_saved(&rack);
+    saved.version = 38;
+    for device in &mut saved.devices {
+        device.amp_env = None;
+    }
+    save(dir.path(), &saved).unwrap();
+
+    let opened = load_or_default(dir.path());
+    assert_eq!(opened.version, SAVE_VERSION);
+    let sampler_env = opened.devices[sampler]
+        .amp_env
+        .expect("sampler gets a migrated amp env");
+    assert!(
+        (sampler_env.decay - 0.72).abs() < 1e-6,
+        "decay follows the old DECAY"
+    );
+    let expected_sampler = AmpEnvSettings::legacy_sampler(0.72).mapped();
+    assert_eq!(
+        sampler_env.attack,
+        AmpEnvSettings::legacy_sampler(0.72).attack
+    );
+    assert_eq!(sampler_env.sustain, expected_sampler.sustain);
+    assert_eq!(
+        sampler_env.release,
+        AmpEnvSettings::legacy_sampler(0.72).release
+    );
+
+    let poly_env = opened.devices[poly]
+        .amp_env
+        .expect("poly sampler gets a migrated amp env");
+    assert!((poly_env.decay - 0.18).abs() < 1e-6);
+    let fm_env = opened.devices[fm].amp_env.expect("fm gets neutral");
+    assert!(fm_env.settings().is_fm_neutral());
+    assert!(
+        opened
+            .devices
+            .iter()
+            .any(|device| device.kind == "ACID" && device.amp_env.is_none()),
+        "acid keeps omitting the block"
+    );
+
+    let rebuilt = Rack::from_saved(&opened);
+    assert_eq!(
+        rebuilt.devices()[sampler].state.amp_env(),
+        AmpEnvSettings::legacy_sampler(0.72)
+    );
+    assert_eq!(
+        rebuilt.devices()[poly].state.amp_env(),
+        AmpEnvSettings::legacy_sampler(0.18)
+    );
+    assert!(rebuilt.devices()[fm].state.amp_env().is_fm_neutral());
+    let _ = Tone::LAUNCH;
+}
+
+#[test]
+fn a_v38_rack_document_migrates_sampler_amp_env() {
+    use acid_app::device::DeviceKind;
+    use acid_core::adsr::AmpEnvSettings;
+    let dir = tempfile::tempdir().unwrap();
+    let mut rack = Rack::from_saved(&SavedState::default());
+    let sampler = rack.add(DeviceKind::Sampler).expect("room for sampler");
+    rack.devices()[sampler].state.decay.set(0.72);
+    let mut document = RackDocument::of(&rack);
+    document.version = 38;
+    for device in &mut document.devices {
+        device.amp_env = None;
+    }
+    save_rack(dir.path(), "Old Rack", &document).unwrap();
+
+    let loaded = load_rack(dir.path(), "Old Rack").unwrap();
+    assert_eq!(loaded.version, SAVE_VERSION);
+    let migrated = loaded.devices[sampler]
+        .amp_env
+        .expect("a v38 rack sampler gets the legacy amp envelope");
+    assert!(
+        (migrated.decay - 0.72).abs() < 1e-6,
+        "rack migration seeds amp DECAY from the old tone DECAY"
+    );
+    let rebuilt = Rack::from_saved(&loaded.into_saved());
+    assert_eq!(
+        rebuilt.devices()[sampler].state.amp_env(),
+        AmpEnvSettings::legacy_sampler(0.72),
+        "the recalled rack sampler keeps its old envelope"
+    );
+
+    let direct = Rack::from_saved(&document.into_saved());
+    assert_eq!(
+        direct.devices()[sampler].state.amp_env(),
+        AmpEnvSettings::legacy_sampler(0.72),
+        "into_saved also migrates a directly handed unmigrated rack document"
+    );
+}
+
+#[test]
+fn a_v38_document_and_sanitize_keep_drums_without_amp_env() {
+    use acid_app::device::DeviceKind;
+    use acid_app::persist::SavedAmpEnv;
+    let dir = tempfile::tempdir().unwrap();
+    let mut rack = Rack::from_saved(&SavedState::default());
+    let drums = rack.add(DeviceKind::Drums).expect("room for drums");
+    let mut saved = rack_to_saved(&rack);
+    saved.version = 38;
+    for device in &mut saved.devices {
+        device.amp_env = None;
+    }
+    save(dir.path(), &saved).unwrap();
+    let opened = load_or_default(dir.path());
+    assert!(
+        opened.devices[drums].amp_env.is_none(),
+        "drums omits the amp-envelope block on migration"
+    );
+
+    let mut hand = saved;
+    hand.devices[drums].amp_env = Some(SavedAmpEnv {
+        attack: 0.1,
+        decay: 0.2,
+        sustain: 0.3,
+        release: 0.4,
+    });
+    sanitize(&mut hand);
+    assert!(
+        hand.devices[drums].amp_env.is_none(),
+        "drums drops a hand-edited amp-envelope block on sanitize"
+    );
+}
+
+#[test]
+fn a_v39_sampler_without_amp_env_falls_back_to_launch() {
+    use acid_app::device::DeviceKind;
+    use acid_core::adsr::AmpEnvSettings;
+    let dir = tempfile::tempdir().unwrap();
+    let mut rack = Rack::from_saved(&SavedState::default());
+    let sampler = rack.add(DeviceKind::Sampler).expect("room for sampler");
+    let fm = rack.add(DeviceKind::Fm).expect("room for fm");
+    let mut saved = rack_to_saved(&rack);
+    saved.version = 39;
+    saved.devices[sampler].amp_env = None;
+    saved.devices[fm].amp_env = None;
+    save(dir.path(), &saved).unwrap();
+    let opened = load_or_default(dir.path());
+    assert_eq!(
+        opened.devices[sampler].amp_env.unwrap().settings(),
+        AmpEnvSettings::sampler_launch()
+    );
+    assert!(
+        opened.devices[fm]
+            .amp_env
+            .unwrap()
+            .settings()
+            .is_fm_neutral()
+    );
+}
+
+#[test]
+fn amp_env_round_trips_and_sanitizes() {
+    use acid_app::device::DeviceKind;
+    use acid_app::persist::SavedAmpEnv;
+    use acid_core::adsr::AmpEnvSettings;
+    let dir = tempfile::tempdir().unwrap();
+    let mut rack = Rack::from_saved(&SavedState::default());
+    let sampler = rack.add(DeviceKind::Sampler).expect("room for sampler");
+    let poly = rack.add(DeviceKind::PolySampler).expect("room for poly");
+    let fm = rack.add(DeviceKind::Fm).expect("room for fm");
+    let sampler_env = AmpEnvSettings {
+        attack: 0.25,
+        decay: 0.55,
+        sustain: 0.7,
+        release: 0.85,
+    };
+    rack.devices()[sampler].state.set_amp_env(sampler_env);
+    rack.devices()[poly].state.set_amp_env(AmpEnvSettings {
+        attack: 0.1,
+        decay: 0.2,
+        sustain: 0.3,
+        release: 0.4,
+    });
+    rack.devices()[fm].state.set_amp_env(AmpEnvSettings {
+        attack: 0.3,
+        decay: 0.4,
+        sustain: 0.45,
+        release: 0.5,
+    });
+    let saved = rack_to_saved(&rack);
+    let text = serde_json::to_string(&saved).unwrap();
+    let device = text.find("\"clip_automation\"").unwrap();
+    let env = text.find("\"amp_env\"").unwrap();
+    assert!(device < env, "amp_env is appended after clip_automation");
+    save(dir.path(), &saved).unwrap();
+    let opened = load_or_default(dir.path());
+    assert_eq!(
+        opened.devices[sampler].amp_env.unwrap().settings(),
+        sampler_env
+    );
+    let rebuilt = Rack::from_saved(&opened);
+    assert_eq!(rebuilt.devices()[sampler].state.amp_env(), sampler_env);
+
+    let mut bad = saved.clone();
+    bad.devices[sampler].amp_env = Some(SavedAmpEnv {
+        attack: 2.0,
+        decay: -1.0,
+        sustain: f32::NAN,
+        release: 1.5,
+    });
+    let hand_edited_env = SavedAmpEnv {
+        attack: 0.1,
+        decay: 0.2,
+        sustain: 0.3,
+        release: 0.4,
+    };
+    bad.devices[0].amp_env = Some(hand_edited_env);
+    acid_app::persist::sanitize(&mut bad);
+    let fixed = bad.devices[sampler].amp_env.unwrap();
+    assert_eq!(fixed.attack, 1.0);
+    assert_eq!(fixed.decay, 0.0);
+    assert_eq!(fixed.release, 1.0);
+    assert!(fixed.sustain.is_finite());
+    assert_eq!(fixed.sustain, AmpEnvSettings::sampler_launch().sustain);
+    assert!(
+        bad.devices[0].amp_env.is_none(),
+        "acid drops a hand-edited amp_env block"
+    );
 }

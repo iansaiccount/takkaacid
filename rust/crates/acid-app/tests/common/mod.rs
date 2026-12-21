@@ -13,9 +13,13 @@
 
 #![allow(dead_code)]
 
+use std::sync::Arc;
+
+use acid_app::device::{DeviceKind, Scheme};
 use acid_app::state::SharedState;
 use acid_app::ui::banks::{self, Banks, Filter};
 use acid_app::ui::layout::{layout, scale};
+use acid_app::ui::strip::StripCell;
 use acid_app::ui::switches::{self, Switch};
 use acid_app::ui::{PanelState, SongState, draw_panel};
 use eframe::egui::{
@@ -36,6 +40,23 @@ pub fn screen() -> Rect {
 /// copy-pasted literal.
 pub fn design_screen() -> Rect {
     Rect::from_min_size(Pos2::ZERO, vec2(980.0, 670.0))
+}
+
+/// A panel with one device of `kind` in the strip, selected, for the live tests that drive one face through `draw_panel`.
+pub fn face(kind: DeviceKind) -> (PanelState, Arc<SharedState>) {
+    let shared = SharedState::for_kind(kind);
+    let mut panel = PanelState::default();
+    panel.strip.cells = vec![StripCell {
+        name: format!("{} 1", kind.name()),
+        kind,
+        number: 1,
+        scheme: Scheme::Black,
+        running: false,
+        muted: false,
+    }];
+    panel.strip.selected = 0;
+    panel.selected = 0;
+    (panel, shared)
 }
 
 /// The panel the card is drawn over, as `layout` places it.

@@ -5,6 +5,7 @@
 //! that is the whole reason the sampler sounds like a 303 — and a sample is pitched by the note against
 //! its file's root, so `SLIDE` is a slide on the tape as much as on the oscillator.
 
+use crate::adsr::{AmpEnvSettings, LEGACY_ATTACK_MS, LEGACY_RELEASE_MS, LEGACY_SUSTAIN};
 use std::sync::Arc;
 
 use crate::envelope::Envelope;
@@ -45,9 +46,6 @@ pub const DEFAULT_DECAY_KNOB: f32 = 0.35;
 /// ACCENT knob position at launch.
 pub const DEFAULT_ACCENT_KNOB: f32 = 0.8;
 
-const ATTACK_MS: f32 = 2.0;
-const SUSTAIN: f32 = 0.35;
-pub(crate) const RELEASE_MS: f32 = 20.0;
 /// Output staged so the factory pattern measures about -17 dBFS RMS at `volume = 1.0, drive = 0.0`, with peaks near
 /// 0.85. -14 dBFS was the target, but this patch's crest factor is 5.8x, which would put peaks over 1.0 and make the
 /// limiter do the level control — `tests/gain_staging.rs` requires peaks under 0.9. The figure came down from 0.92 when
@@ -234,6 +232,8 @@ pub struct Voice {
     cutoff_mod_octaves: f32,
     /// The base `DECAY` knob position, kept so a per-sample offset can be taken off and put back.
     decay_knob: f32,
+    /// The base amp-envelope `DECAY` position, kept separately from the tone `DECAY` for the decoupled sampler path.
+    amp_decay_knob: f32,
     /// The LFO's `RESO` destination: a knob-travel offset added to the resonance knob, `0.0` for none.
     resonance_mod: f32,
     /// Whether the last sample had a non-zero resonance offset applied, so returning to zero restores the base.
@@ -325,9 +325,9 @@ impl Voice {
 
     fn launch(sample_rate: f32, source: Source) -> Self {
         let mut amp_env = Envelope::new(sample_rate);
-        amp_env.set_attack_ms(ATTACK_MS);
-        amp_env.set_sustain(SUSTAIN);
-        amp_env.set_release_ms(RELEASE_MS);
+        amp_env.set_attack_ms(LEGACY_ATTACK_MS);
+        amp_env.set_sustain(LEGACY_SUSTAIN);
+        amp_env.set_release_ms(LEGACY_RELEASE_MS);
         amp_env.set_decay_seconds(param::decay_seconds(DEFAULT_DECAY_KNOB));
 
         let mut voice = Self {
@@ -354,7 +354,7 @@ impl Voice {
                 let mut env = Envelope::new(sample_rate);
                 env.set_attack_ms(FILTER_ATTACK_MS);
                 env.set_sustain(0.0);
-                env.set_release_ms(RELEASE_MS);
+                env.set_release_ms(LEGACY_RELEASE_MS);
                 env.set_decay_seconds(
                     FILTER_DECAY_RATIO * param::decay_seconds(DEFAULT_DECAY_KNOB),
                 );
@@ -367,6 +367,7 @@ impl Voice {
             pitch_mod: 1.0,
             cutoff_mod_octaves: 0.0,
             decay_knob: DEFAULT_DECAY_KNOB,
+            amp_decay_knob: DEFAULT_DECAY_KNOB,
             resonance_mod: 0.0,
             resonance_mod_active: false,
             env_mod_mod: 0.0,
@@ -445,10 +446,30 @@ impl Voice {
     /// DECAY knob in `0.0..=1.0`, mapped by [`param::decay_seconds`].
     pub fn set_decay_knob(&mut self, knob: f32) {
         self.decay_knob = knob.clamp(0.0, 1.0);
+        self.amp_decay_knob = self.decay_knob;
         let seconds = param::decay_seconds(self.decay_knob);
         self.amp_env.set_decay_seconds(seconds);
         self.filter_env
             .set_decay_seconds(FILTER_DECAY_RATIO * seconds);
+    }
+
+    /// The tone `DECAY` knob for a machine whose amp decay has its own control: it moves only the filter envelope.
+    pub fn set_filter_decay_knob(&mut self, knob: f32) {
+        self.decay_knob = knob.clamp(0.0, 1.0);
+        self.filter_env
+            .set_decay_seconds(FILTER_DECAY_RATIO * param::decay_seconds(self.decay_knob));
+    }
+
+    /// The four amp-envelope controls for the sampler/poly-sampler path. The setters guard unchanged values, so
+    /// re-stating the same settings every block does not restart a ramp.
+    pub fn set_amp_env(&mut self, settings: AmpEnvSettings) {
+        let settings = settings.clamped();
+        let mapped = settings.mapped();
+        self.amp_decay_knob = settings.decay;
+        self.amp_env.set_attack_ms(mapped.attack_ms);
+        self.amp_env.set_decay_seconds(mapped.decay_seconds);
+        self.amp_env.set_sustain(mapped.sustain);
+        self.amp_env.set_release_ms(mapped.release_ms);
     }
 
     /// CUT OFF knob in `0.0..=1.0`.
@@ -544,16 +565,19 @@ impl Voice {
         // The decay offset is applied before the envelopes advance this sample: only the modulated path pays for the
         // logarithm, and returning to zero restores the base knob's seconds once.
         if self.decay_mod != 0.0 {
-            let seconds = param::decay_seconds((self.decay_knob + self.decay_mod).clamp(0.0, 1.0));
-            self.amp_env.set_decay_seconds(seconds);
+            let tone_seconds =
+                param::decay_seconds((self.decay_knob + self.decay_mod).clamp(0.0, 1.0));
+            let amp_seconds =
+                param::decay_seconds((self.amp_decay_knob + self.decay_mod).clamp(0.0, 1.0));
+            self.amp_env.set_decay_seconds(amp_seconds);
             self.filter_env
-                .set_decay_seconds(FILTER_DECAY_RATIO * seconds);
+                .set_decay_seconds(FILTER_DECAY_RATIO * tone_seconds);
             self.decay_mod_active = true;
         } else if self.decay_mod_active {
-            let seconds = param::decay_seconds(self.decay_knob);
-            self.amp_env.set_decay_seconds(seconds);
+            self.amp_env
+                .set_decay_seconds(param::decay_seconds(self.amp_decay_knob));
             self.filter_env
-                .set_decay_seconds(FILTER_DECAY_RATIO * seconds);
+                .set_decay_seconds(FILTER_DECAY_RATIO * param::decay_seconds(self.decay_knob));
             self.decay_mod_active = false;
         }
 

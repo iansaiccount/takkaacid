@@ -8,10 +8,10 @@ the strip and pick `SAMPLER` ([`18-a-rack-of-devices`](18-a-rack-of-devices.md))
 single-note step row — [`27-the-poly-sampler`](27-the-poly-sampler.md). For the six-operator FM machine, see [`28-the-fm-machine`](28-the-fm-machine.md).
 
 It is a 303 under the keys and a sampler over them. `CUT OFF`, `RESONANCE`, `ENV MOD`, `DECAY`, `ACCENT` and `TUNING` shape a piano or
-a string bed exactly as they shape the acid's own oscillator — the same filter, the same envelope, the same accent pulse — so a
+a string bed exactly as they shape the acid's own oscillator — the same filter, the same filter envelope, the same accent pulse — so a
 recording here does not sound sampled, it sounds *played* ([`06-the-knobs`](06-the-knobs.md) is what each dial does). What is new is
 that a key picks a *recording* as well as a pitch: each patch maps the keyboard onto two or three notes of one instrument, and a note
-whose key falls in a zone plays that recording at the right speed.
+whose key falls in a zone plays that recording at the right speed. The machine's own amp envelope sits in four dials — `ATTACK`, `DECAY`, `SUSTAIN` and `RELEASE` — on a new row beneath the tone dials.
 
 **Ten voices.** Hold a chord from a controller and every note sounds, up to ten of them together. A `SAMPLER`'s step-row line
 sounds one note at a time — a new sounding step cuts the note still held — while a `POLYSAMPLER`'s roll holds many notes at
@@ -33,14 +33,15 @@ Your own patches are the section below.
 
 A click on a row chooses that patch. Choosing one does two things — it maps the keyboard onto the new patch's zones, **and** it hands
 the six tone dials the positions the patch launches with, because a patch is a sound and not only a set of recordings. It leaves
-`VOLUME` and both LFOs where you put them: those are the machine's, not the patch's.
+`VOLUME`, both LFOs and the four amp-envelope dials where you put them: those are the machine's, not the patch's.
 
 `SAMPLER INIT` is what a new device opens on, and the one a song opens on when it names no patch.
 
-## The six knobs and ZONE
+## The tone row and ZONE
 
-Six of the seventh-cell band are the 303's own dials and the seventh is the digital `ZONE` selector, a seven-segment well
-stepped with up/down keys; the dial faces and the selector block share one height and caption baseline:
+Six of the upper knob row are the 303's own dials and the seventh is the digital `ZONE` selector, a seven-segment well
+stepped with up/down keys; the tone row has been moved up a little to make room for the row of three effect boxes beneath
+it, and the dial faces and the selector block share one height and caption baseline:
 
 | Dial | What it does |
 |---|---|
@@ -48,7 +49,7 @@ stepped with up/down keys; the dial faces and the selector block share one heigh
 | `CUT OFF` | the filter's corner, in the 303's positions |
 | `RESONANCE` | how much the corner is emphasised |
 | `ENV MOD` | how far the envelope throws the filter open on each note |
-| `DECAY` | how long a note rings, and how fast the filter closes |
+| `DECAY` | how fast the filter envelope closes after the attack |
 | `ACCENT` | how much an accented step shouts |
 | `ZONE` | which of the patch's zones sounds for a key that reaches none of them |
 
@@ -59,15 +60,37 @@ answer and it is a readout; it is saved with the device, and it is the selector 
 
 There is no waveform switch on this face: the machine has no oscillator to shape, only the recording.
 
-## The LFO row
+## The amp envelope
 
-![The sampler's LFO row](img/sampler-lfo.png)
+Beneath the tone row sits the machine's **amp envelope** in one full-width row of three effect-style boxes, like the three
+columns of an effects band in `MIX`: **`ADSR`** first, then **`LFO1`** and **`LFO2`**. Each box is the same size as one effects row in `MIX` (312 × 56 design px).
+In `ADSR`, `ATTACK`, `DECAY` and `SUSTAIN` are its three middle dials; `RELEASE` sits in the right-hand column where an effect row puts its keys:
 
-Two LFOs, five cells each, in the top row of the band the 303 spends on its performance row: for each LFO, a **shape key**, a
-**destination key**, a **`RATE`** dial, a **`DEPTH`** dial and a **`RETRIG`** dial. The two keys print what they are set to — `PITCH`, `SINE` on a machine nobody has
-routed — the `RETRIG` caption prints `RETRIG OFF` or `RETRIG 4`, and each control explains itself on hover. The
-performance row's right-hand `SHUFFLE`, density and scale dials align under the second LFO's `RATE`, `DEPTH` and `RETRIG`
-columns.
+| Dial | What it does |
+|---|---|
+| `ATTACK` | how long the level takes to rise from silence to full, 0 ms–2 s |
+| `DECAY` | how long the level takes to fall from the attack to the sustain level, 30 ms–2 s |
+| `SUSTAIN` | the level held while the key stays down, 0–100 % |
+| `RELEASE` | how long the level takes to fade after the key is let go, 0 ms–2 s |
+
+A fresh sampler launches with the old 303-style envelope: `ATTACK` 2 ms, `DECAY` about 0.13 s, `SUSTAIN` 35 % and `RELEASE`
+20 ms. Old devices and songs keep that envelope, with `DECAY` seeded from the saved tone `DECAY`, so a sound made before
+this row is unchanged. The tone `DECAY` now shapes the filter envelope; the amp `DECAY` shapes the level. An LFO on
+`DECAY` moves both decay dials. Both belong to the machine, not the patch: a patch pick changes the six tone dials and
+leaves the amp row where you put it. A one-shot recording still ends where its file ends; a looped recording keeps sounding
+through the release tail, and stopping or `PANIC` release or cut the voices the same as before.
+
+## The ADSR and LFO boxes
+
+![The sampler's ADSR and LFO boxes](img/sampler-lfo.png)
+
+`ADSR`, `LFO1` and `LFO2` fill one full-width row beneath the tone dials — the same three-column row as an effects band in
+`MIX`, with `ADSR` first. Each LFO box has its title inside the top-left corner, a **shape key** and a **destination key**
+stacked at the right end — shape above destination, like an effect row's `ON`/`SEND` keys — and a **`RATE`** dial, a
+**`DEPTH`** dial and a **`RETRIG`** dial across the middle. The two keys print what they are set to — `PITCH`, `SINE` on a
+machine nobody has routed — the `RETRIG` caption prints `RETRIG OFF` or `RETRIG 4`, and each control explains itself on
+hover. The patch select button sits in the open middle of the shared performance row, between `SHUFFLE` and `RANDOM`, clear
+of every shared control.
 
 | Cell | What it is |
 |---|---|
@@ -79,7 +102,7 @@ columns.
 
 At full depth `PITCH` bends ±12 semitones, `CUTOFF` sweeps ±4 octaves, `AMP` swings the level by ±0.5 and `PAN` throws the voice
 across the image — which the mixer applies, because a device is mono ([`24-the-mixer`](24-the-mixer.md)). `RESO`, `ENV MOD` and `DECAY`
-each move half of their knob's travel, and `LFO 2` moves half of LFO 2's `RATE` knob travel. `LFO 2` is offered on LFO 1 only: it is
+each move half of their knob's travel (`DECAY` moves both the tone and amp decay dials), and `LFO 2` moves half of LFO 2's `RATE` knob travel. `LFO 2` is offered on LFO 1 only: it is
 LFO 1's route into the second LFO's speed, so the two LFOs can cross-modulate — a slow filter sweep under a faster tremolo that speeds
 up and slows down — and LFO 2's own key cycles the seven voice and filter destinations without ever offering `LFO 2`. Both LFOs **run free** by
 default: they are not retriggered by a note, so a pad and its shimmer keep their own phases, and turning `RATE` moves the shape rather than
@@ -130,10 +153,11 @@ chords ([`14-midi`](14-midi.md)). Velocity and the step's accent reach the level
 
 ## Learning a control
 
-The six tone dials, `ZONE` and both LFO rows' five controls are learnable with `LEARN`. `RATE`, `DEPTH` and `RETRIG` are
+The six tone dials, the four amp-envelope dials (`ATTACK`, `DECAY`, `SUSTAIN`, `RELEASE`), `ZONE` and both LFO boxes' five controls are learnable with `LEARN`. `RATE`, `DEPTH`, `RETRIG` and the amp dials are
 dials and accept a CC only; `ZONE`, `SHAPE` and `DEST` are selectors, so a CC chooses a position and a Note cycles to the
 next entry (LFO 2 destination cycles through its allowed list). Each binding names this machine's explicit device target
 ([`14-midi`](14-midi.md)).
+The shipped templates do not map the amp-envelope dials; teach them with `LEARN`.
 
 ## The sixteen
 

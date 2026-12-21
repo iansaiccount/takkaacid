@@ -18,6 +18,25 @@ pub fn decay_seconds(k: f32) -> f32 {
     log_map(k, 0.03, 2.0)
 }
 
+/// Attack/release time of the amp envelope: 0 ms at the bottom, 2 s at the top, exponentially shaped so the low end
+/// has room. Position zero is exactly zero rather than a near-zero minimum.
+pub fn amp_env_ms(k: f32) -> f32 {
+    let k = k.clamp(0.0, 1.0);
+    if k <= 0.0 {
+        0.0
+    } else {
+        2001.0f32.powf(k) - 1.0
+    }
+}
+
+/// The inverse of [`amp_env_ms`]: the knob position giving `ms`.
+pub fn amp_env_position_ms(ms: f32) -> f32 {
+    if !ms.is_finite() || ms <= 0.0 {
+        return 0.0;
+    }
+    ((ms + 1.0).ln() / 2001.0f32.ln()).clamp(0.0, 1.0)
+}
+
 /// ENV MOD: how far the filter envelope sweeps, `0.0..=1.0`.
 pub fn env_mod(k: f32) -> f32 {
     k.clamp(0.0, 1.0)

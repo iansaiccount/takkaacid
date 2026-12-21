@@ -7,23 +7,24 @@
 //! dials' storage: they are `crate::knobs::Knob`'s six, because the sampler's tone is the 303's tone. Naming them again in a
 //! `SamplerKnob` enum would be the renaming second list `AGENTS.md`'s sixth rule forbids.
 //!
-//! **The heading lives in the LFO row's first cell.** The knob band has exactly seven cells and the sampler exactly seven knobs
-//! (six dials and `ZONE`), the top band is the instrument's (volume, wordmark, the session, the deck), and the step and switch
-//! bands are the pattern's. So the row of controls becomes eleven cells — the heading, then five per LFO — which moves nothing that
-//! already exists and reads the way the drum face's key row does.
+//! **The ADSR/LFO boxes share the row beneath the tone row, and the patch heading sits in the shared performance row.**
+//! The knob band has seven tone cells (six dials and `ZONE`) above three full-width effect boxes — `ADSR`, `LFO1`,
+//! `LFO2` — like the three columns of the mixer's effects band. The patch select has no room in that full-width row,
+//! so it takes the open middle of the shared performance row, between the left and right clusters; the shared controls
+//! themselves stay in the same place on every face.
 
 use eframe::egui::{Rect, Ui};
 
-use acid_core::lfo::{Dest, RETRIGGER_OFF, Shape, retrigger_from_position, retrigger_position};
-use acid_core::sampler::{LFOS, Loop, Region};
+use acid_core::sampler::{Loop, Region};
 
-use crate::knobs::{Kind, Knob, snap_to_detent};
+use crate::knobs::{Kind, Knob};
 use crate::patch_library;
 use crate::sampler_patches;
 use crate::state::{AudioStatus, SharedState};
 
 use super::{
-    PanelState, knob, layout, learn, panel, row_perform, stepper, text, theme, tips, transport,
+    PanelState, knob, layout, learn, panel, row_env, row_lfo, row_perform, stepper, text, theme,
+    tips, transport,
 };
 
 use super::randomise::Rng;
@@ -35,29 +36,14 @@ pub const ZONE_SELECTOR_ID: &str = "sampler-zone";
 // re-exported here for the callers and tests that name it through the face.
 pub use crate::lfo_control::LfoControl;
 
-/// How many cells the LFO row has: the patch heading, then one LFO's five controls for each of them.
-pub fn lfo_row_len() -> usize {
-    1 + LFOS * LfoControl::ALL.len()
+/// The patch heading's cell in the open middle of the shared performance row.
+pub fn heading_cell(perform_area: Rect) -> Rect {
+    layout::patch_cell(perform_area)
 }
 
-/// How wide the patch heading is relative to one control cell: enough for a patch name with the five controls per LFO,
-/// while the ten control cells share the rest of the band.
-const LFO_HEADING_WEIGHT: f32 = 1.25;
-
-/// The LFO row's cells across the band the acid gives its performance row: a wider heading, then equal control cells.
-pub fn lfo_row_cells(area: Rect) -> Vec<Rect> {
-    layout::weighted_cells(area, lfo_row_len(), LFO_HEADING_WEIGHT)
-}
-
-/// The patch heading's cell — the row's first.
-pub fn heading_cell(area: Rect) -> Rect {
-    lfo_row_cells(area)[0]
-}
-
-/// The cell of one control of one LFO. Derived from the catalogue and `LFOS`, so a second LFO or a sixth control moves the row
-/// rather than needing this arithmetic edited.
-pub fn lfo_cell(area: Rect, lfo: usize, which: LfoControl) -> Rect {
-    lfo_row_cells(area)[1 + lfo * LfoControl::ALL.len() + which.index()]
+/// The cell of one control of one LFO, derived from the knob band that holds the ADSR/LFO box row and the catalogue.
+pub fn lfo_cell(knobs_area: Rect, lfo: usize, which: LfoControl) -> Rect {
+    layout::knob_rows(knobs_area).lfo[lfo].cells[which.index()]
 }
 
 /// One of the edit card's four draggable handles.
@@ -652,9 +638,19 @@ pub fn edit_layout(panel: Rect, s: f32) -> EditLayout {
     }
 }
 
-/// The `ZONE` selector's cell: the seventh of the knob band, where the acid keeps its `ACCENT`.
+/// The tone row's cells on a split face (sampler, poly-sampler, FM): the seven tone/selector cells moved up.
+pub fn tone_cells(l: &layout::PanelLayout) -> Vec<Rect> {
+    layout::knob_rows(l.knobs.area).tone.cells
+}
+
+/// The `ADSR` box's four cells in the row beneath the tone row.
+pub fn env_cells(l: &layout::PanelLayout) -> Vec<Rect> {
+    layout::knob_rows(l.knobs.area).env.cells
+}
+
+/// The `ZONE` selector's cell: the seventh of the tone row, where the acid keeps its `ACCENT`.
 pub fn zone_cell(l: &layout::PanelLayout) -> Rect {
-    l.knobs.cells[Knob::ALL.len() - 1]
+    tone_cells(l)[Knob::ALL.len() - 1]
 }
 
 /// The six tone dials, in `Knob`'s own order: the catalogue minus the `WAVEFORM` switch.
@@ -727,7 +723,12 @@ fn missing_count(shared: &SharedState) -> usize {
         .unwrap_or(0)
 }
 
-/// Draw the sampler's face: the patch heading and the two LFOs in the performance band, the six dials and `ZONE` above them.
+/// The stable drag/interaction id of one tone dial; kept here so a rename cannot slip past the test.
+fn tone_knob_id(slot_index: usize) -> egui::Id {
+    egui::Id::unique(("sampler-knob", slot_index))
+}
+/// Draw the sampler's face: the tone row above the one ADSR/LFO box row, the shared performance row with the patch select in
+/// its open middle, and the shared row's own controls.
 pub(super) fn draw(
     state: &mut PanelState,
     shared: &SharedState,
@@ -741,13 +742,14 @@ pub(super) fn draw(
     let learning = learn::active(state.learn);
     // The knob band: six dials, then `ZONE`. Its cell count is the catalogue's, and the seventh is `ZONE`'s because the band
     // has exactly seven and this machine has exactly seven knobs.
+    let tone_cells = tone_cells(l);
     for (slot, knob_of) in dials().enumerate() {
-        let Some(cell) = l.knobs.cells.get(slot).copied() else {
+        let Some(cell) = tone_cells.get(slot).copied() else {
             break;
         };
         let slot_index = knob_of.index();
         let before = state.knobs[slot_index];
-        let tone = knob::tone_face(cell, s);
+        let tone = knob::tone_face_in(cell, l.knobs.area.height(), s);
         let diameter = tone.diameter;
         let mut cell_ui = ui.new_child(egui::UiBuilder::new().max_rect(tone.rect));
         cell_ui.set_clip_rect(cell);
@@ -760,7 +762,7 @@ pub(super) fn draw(
         };
         let response = knob::knob(
             &mut cell_ui,
-            egui::Id::unique(("sampler-knob", slot_index)),
+            tone_knob_id(slot_index),
             knob_of.label(shared),
             value,
             diameter,
@@ -793,196 +795,18 @@ pub(super) fn draw(
         }
     }
     draw_zone(state, shared, ui, l, s, p);
+    row_env::draw(state, shared, ui, l, s, p, "sampler-amp-knob");
 
-    // The band's top row: the heading, then `SHAPE`, `DEST`, `RATE`, `DEPTH` and `RETRIG` for each LFO. The band's *bottom*
-    // row is the shared performance row — `row_perform::draw` paints it below, over the same rects the 303 draws it in, which
-    // is what makes a shared button sit in the same place on either machine.
-    let area = l.perform_top;
+    // The ADSR/LFO boxes share the row under the tone dials; the patch heading sits in the open middle of the shared
+    // performance row, between its left and right clusters.
+    let area = l.perform.area;
     let heading = heading_cell(area);
     draw_heading(state, shared, ui, heading, s, p);
-
-    for lfo in 0..LFOS {
-        let setting = shared.lfo(lfo);
-        for which in LfoControl::ALL {
-            let cell = lfo_cell(area, lfo, which);
-            // The discriminant is the stable id suffix: a visual reorder must not rename the control's egui id.
-            let id = format!("sampler-lfo-{lfo}-{}", which as usize);
-            let target = crate::midi::performance::PerformanceTarget::Lfo {
-                device,
-                lfo: lfo as u8,
-                control: which,
-            };
-            if let Some(outline) = learn::outline(state.learn, &state.performance, target) {
-                panel::learn_highlight(ui.painter(), cell, s, p, outline);
-            }
-            if which.is_dial() {
-                match which {
-                    LfoControl::Rate => {
-                        let before = setting.rate;
-                        let mut value = setting.rate;
-                        let response = row_knob(ui, cell, &id, which.label(), &mut value, p);
-                        learn::hover_value(&response, state, which.tip(), target, || {
-                            format!("{:.0}%", value.clamp(0.0, 1.0) * 100.0)
-                        });
-                        if learning {
-                            super::controls::learn_pick(
-                                ui,
-                                state,
-                                &performance,
-                                &format!("learn-sampler-lfo-{lfo}-{}", which.index()),
-                                cell,
-                                target,
-                            );
-                        } else {
-                            let next = value.clamp(0.0, 1.0);
-                            if (next - before).abs() > 1e-6 {
-                                shared.set_lfo_rate(lfo, next);
-                                state.dirty = true;
-                            }
-                        }
-                    }
-                    LfoControl::Depth => {
-                        let before = setting.depth;
-                        let mut value = setting.depth;
-                        let response = row_knob(ui, cell, &id, which.label(), &mut value, p);
-                        learn::hover_value(&response, state, which.tip(), target, || {
-                            format!("{:.0}%", value.clamp(0.0, 1.0) * 100.0)
-                        });
-                        if learning {
-                            super::controls::learn_pick(
-                                ui,
-                                state,
-                                &performance,
-                                &format!("learn-sampler-lfo-{lfo}-{}", which.index()),
-                                cell,
-                                target,
-                            );
-                        } else {
-                            let next = value.clamp(0.0, 1.0);
-                            if (next - before).abs() > 1e-6 {
-                                shared.set_lfo_depth(lfo, next);
-                                state.dirty = true;
-                            }
-                        }
-                    }
-                    LfoControl::Retrig => {
-                        let current = retrigger_position(setting.retrigger);
-                        let mut position = if state.lfo_retrig_dragging != Some(lfo) || learning {
-                            current
-                        } else {
-                            state.lfo_retrig_knob[lfo]
-                        };
-                        let shown = retrigger_from_position(position);
-                        let caption = if shown == RETRIGGER_OFF {
-                            "RETRIG OFF".to_string()
-                        } else {
-                            format!("RETRIG {shown}")
-                        };
-                        let response = row_knob(ui, cell, &id, &caption, &mut position, p);
-                        learn::hover_value(&response, state, which.tip(), target, || {
-                            if shown == RETRIGGER_OFF {
-                                "Free".to_string()
-                            } else {
-                                format!("{shown} steps")
-                            }
-                        });
-                        if learning {
-                            super::controls::learn_pick(
-                                ui,
-                                state,
-                                &performance,
-                                &format!("learn-sampler-lfo-{lfo}-{}", which.index()),
-                                cell,
-                                target,
-                            );
-                        } else {
-                            state.lfo_retrig_knob[lfo] = position;
-                            if response.dragged() {
-                                state.lfo_retrig_dragging = Some(lfo);
-                                let next = retrigger_from_position(position);
-                                if next != setting.retrigger {
-                                    shared.set_lfo_retrigger(lfo, next);
-                                    state.dirty = true;
-                                }
-                            } else if state.lfo_retrig_dragging == Some(lfo) {
-                                state.lfo_retrig_dragging = None;
-                                let snapped = snap_to_detent(
-                                    position,
-                                    retrigger_from_position,
-                                    retrigger_position,
-                                );
-                                let next = retrigger_from_position(snapped);
-                                state.lfo_retrig_knob[lfo] = snapped;
-                                if next != setting.retrigger {
-                                    shared.set_lfo_retrigger(lfo, next);
-                                    state.dirty = true;
-                                }
-                            } else if (position - current).abs() > 1e-6 {
-                                // The wheel or double-click moved the dial without a drag: snap to its detent.
-                                let snapped = snap_to_detent(
-                                    position,
-                                    retrigger_from_position,
-                                    retrigger_position,
-                                );
-                                let next = retrigger_from_position(snapped);
-                                state.lfo_retrig_knob[lfo] = snapped;
-                                if next != setting.retrigger {
-                                    shared.set_lfo_retrigger(lfo, next);
-                                    state.dirty = true;
-                                }
-                            } else {
-                                state.lfo_retrig_knob[lfo] = current;
-                            }
-                        }
-                    }
-                    LfoControl::Dest | LfoControl::Shape => continue,
-                }
-                continue;
-            }
-            // A key: what it is set to, and a click takes the next one in its catalogue.
-            let (caption, lit) = match which {
-                LfoControl::Dest => (
-                    setting.dest.name(),
-                    setting.dest.index() != Dest::ALL[0].index(),
-                ),
-                LfoControl::Shape => (
-                    setting.shape.name(),
-                    setting.shape.index() != Shape::ALL[0].index(),
-                ),
-                LfoControl::Rate | LfoControl::Depth | LfoControl::Retrig => continue,
-            };
-            let response = transport::transport_button_fitted(ui, &id, cell, caption, lit, p, None);
-            if response.clicked() {
-                if learning {
-                    learn::pick(state, &performance, target);
-                } else {
-                    match which {
-                        LfoControl::Dest => {
-                            shared.set_lfo_dest(lfo, Dest::next_on(lfo, setting.dest));
-                            state.dirty = true;
-                        }
-                        LfoControl::Shape => {
-                            shared.set_lfo_shape(lfo, next(&Shape::ALL, setting.shape.index()));
-                            state.dirty = true;
-                        }
-                        LfoControl::Rate | LfoControl::Depth | LfoControl::Retrig => {}
-                    }
-                }
-            }
-            learn::hover(&response, state, which.tip(), target);
-        }
-    }
-
+    row_lfo::draw(state, shared, ui, l, s, p, "sampler-lfo");
     // The shared performance row, in the band's bottom row: the acid's own row, drawn by the acid's own function, over the same rects.
     // A sampler plays the same `Pattern` and takes notes from the same keyboard, so `OCT -`/`OCT +`, `CLEAR`, `RANDOM`, `SHUFFLE`,
     // `DENSITY` and `SCALE` already mean something here; what it lacked was a row to draw them in.
     row_perform::draw(state, shared, ui, l, s, p);
-}
-
-/// The cell after `now` in a catalogue, wrapping: the shape key's rule, derived from the catalogue's length.
-/// The destination key uses `Dest::next_on` instead because LFO 2 skips one entry.
-fn next<T: Copy>(all: &[T], now: usize) -> T {
-    all[(now + 1) % all.len()]
 }
 
 /// The `ZONE` selector: which zone of the patch a key outside its map falls back to.
@@ -1012,6 +836,7 @@ fn draw_zone(
         p,
         stepper::Selector {
             cell,
+            band_height: l.knobs.area.height(),
             id: ZONE_SELECTOR_ID,
             caption: "ZONE",
             text: &text,
@@ -1106,29 +931,6 @@ fn draw_heading(
         // than on every frame a card is up.
         state.sampler_refresh = true;
     }
-}
-
-/// A dial in a row cell: a circle in the middle of the cell, with its caption under it. The same shape
-/// `row_perform::perform_knob` draws, which is why the two rows read as one face.
-fn row_knob(
-    ui: &mut Ui,
-    cell: Rect,
-    id: &str,
-    label: &str,
-    value: &mut f32,
-    p: &theme::Palette,
-) -> egui::Response {
-    let (square, diameter) = knob::row_dial(cell);
-    let mut cell_ui = ui.new_child(egui::UiBuilder::new().max_rect(square));
-    cell_ui.set_clip_rect(cell);
-    knob::knob(
-        &mut cell_ui,
-        egui::Id::unique(id),
-        label,
-        value,
-        diameter,
-        p,
-    )
 }
 
 /// The patch card's padding, row height, gap and title height, in design pixels — the device picker's proportions, because the
@@ -2507,4 +2309,16 @@ fn edit_key(
     let response = transport::card_button(ui, id, rect, label, lit);
     tips::hover(&response, tooltips, tip);
     response.clicked()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tone_knobs_keep_their_stable_egui_ids() {
+        for slot in 0..Knob::ALL.len() {
+            assert_eq!(tone_knob_id(slot), egui::Id::unique(("sampler-knob", slot)));
+        }
+    }
 }

@@ -8,6 +8,7 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use acid_core::adsr::AmpEnvSettings;
 use acid_core::bank::PatternBank;
 use acid_core::drums::{Drum, FilterKind, Kit, default_kit};
 use acid_core::engine::{DEFAULT_TUNING_KNOB, DEFAULT_VOLUME_KNOB};
@@ -167,6 +168,41 @@ pub struct SavedDevice {
     /// One-bar clip envelopes per bank slot; absent in v35 files, which open with none.
     #[serde(default)]
     pub clip_automation: Vec<SavedClipEnvelopes>,
+    /// The machine's ADSR amp envelope. Absent in files written before version 39 and on acid/drum devices; a v38
+    /// sampler/poly device migrates to the legacy envelope and an FM device to its neutral pass-through.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub amp_env: Option<SavedAmpEnv>,
+}
+
+/// A device's four amp-envelope knob positions, appended after `clip_automation` in version 39.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SavedAmpEnv {
+    pub attack: f32,
+    pub decay: f32,
+    pub sustain: f32,
+    pub release: f32,
+}
+
+impl SavedAmpEnv {
+    pub fn from_settings(settings: AmpEnvSettings) -> Self {
+        let settings = settings.clamped();
+        Self {
+            attack: settings.attack,
+            decay: settings.decay,
+            sustain: settings.sustain,
+            release: settings.release,
+        }
+    }
+
+    pub fn settings(self) -> AmpEnvSettings {
+        AmpEnvSettings {
+            attack: self.attack,
+            decay: self.decay,
+            sustain: self.sustain,
+            release: self.release,
+        }
+        .clamped()
+    }
 }
 
 /// An FM machine's own half of a document.
@@ -629,6 +665,7 @@ impl SavedDevice {
             // A version-11 file predates the mute field too, and an absent bool is false.
             muted: false,
             clip_automation: Vec::new(),
+            amp_env: None,
         }
     }
 }
@@ -675,7 +712,10 @@ impl SavedDevice {
 /// default upgrades to `PORTS: All`, while a version-37 empty list stays an explicit silence.
 /// **38** inserted `PUMP` at effect-kind index 7 and moved the MIDI effects from 7..=9 to 8..=10; a version-37 document
 /// shifts every saved slot's stored MIDI-effect kind forward one, keeping `MidiDelay`, `Chord` and `Arpeggiator`.
-pub const SAVE_VERSION: u32 = 38;
+/// **39** appended an optional `SavedDevice::amp_env` block for the sampler, poly-sampler and FM ADSR: a version-38
+/// sampler/poly device migrates its amp decay from its saved tone `DECAY` with the old fixed attack/sustain/release,
+/// an FM device migrates to the neutral pass-through, and acid/drum devices omit the block.
+pub const SAVE_VERSION: u32 = 39;
 
 /// Version 37 changed the default filter: in older files an empty `PORTS` list meant "a device just added", which
 /// now hears every port. Turn those old empty lists into `Ports::All`; a version 37 empty list stays explicit silence.
@@ -719,6 +759,29 @@ fn upgrade_effect_kinds(version: u32, devices: &mut [SavedDevice], global: &mut 
     }
     for slot in &mut global.slots {
         shift(slot);
+    }
+}
+
+/// Version 39 added the optional amp-envelope block. A document that predates it keeps the old sampler envelope
+/// (attack/release at the old fixed positions, sustain 35%, decay from the saved tone `DECAY`) and neutral FM; a
+/// version-39 document missing the field falls back to that kind's launch. Acid and drums stay without the block.
+fn upgrade_amp_env(version: u32, devices: &mut [SavedDevice]) {
+    for device in devices {
+        if device.amp_env.is_some() {
+            continue;
+        }
+        let kind = DeviceKind::from_name(&device.kind).unwrap_or(DeviceKind::Acid);
+        device.amp_env = match kind {
+            DeviceKind::Sampler | DeviceKind::PolySampler => {
+                Some(SavedAmpEnv::from_settings(if version < 39 {
+                    AmpEnvSettings::legacy_sampler(device.knobs.decay)
+                } else {
+                    AmpEnvSettings::sampler_launch()
+                }))
+            }
+            DeviceKind::Fm => Some(SavedAmpEnv::from_settings(AmpEnvSettings::fm_launch())),
+            DeviceKind::Acid | DeviceKind::Drums => None,
+        };
     }
 }
 /// Everything that survives a restart.
@@ -904,6 +967,10 @@ pub enum SavedTarget {
     Algo {
         device: SavedDeviceScope,
     },
+    AmpEnv {
+        device: SavedDeviceScope,
+        control: u8,
+    },
     Lfo {
         device: SavedDeviceScope,
         lfo: u8,
@@ -1087,6 +1154,10 @@ fn saved_target_from_value(value: serde_json::Value) -> std::result::Result<Save
                 }),
                 "Algo" => Ok(S::Algo {
                     device: device(&payload)?,
+                }),
+                "AmpEnv" => Ok(S::AmpEnv {
+                    device: device(&payload)?,
+                    control: json_field(&payload, "control")?,
                 }),
                 "Lfo" => Ok(S::Lfo {
                     device: device(&payload)?,
@@ -1336,6 +1407,10 @@ fn saved_target(target: PerformanceTarget) -> SavedTarget {
         P::Algo { device } => S::Algo {
             device: saved_scope(device),
         },
+        P::AmpEnv { device, control } => S::AmpEnv {
+            device: saved_scope(device),
+            control: control.index() as u8,
+        },
         P::Lfo {
             device,
             lfo,
@@ -1469,6 +1544,10 @@ fn live_target(target: SavedTarget) -> Option<PerformanceTarget> {
         },
         S::Algo { device } => P::Algo {
             device: live_scope(device),
+        },
+        S::AmpEnv { device, control } => P::AmpEnv {
+            device: live_scope(device),
+            control: crate::amp_env::AmpEnvControl::from_index(usize::from(control)),
         },
         S::Lfo {
             device,
@@ -1834,6 +1913,7 @@ impl SavedState {
         // build which knows 11 does not read a 12 as its own.
         upgrade_midi_inputs(original, &mut self.devices);
         upgrade_effect_kinds(original, &mut self.devices, &mut self.global);
+        upgrade_amp_env(original, &mut self.devices);
         self.version = SAVE_VERSION;
         self
     }
@@ -2044,6 +2124,9 @@ fn apply_device(saved: &SavedDevice, shared: &SharedState) {
     // A machine of another kind reads none of them, and the defaults are what it gets.
     apply_sampler(&saved.sampler, shared);
     apply_fm(&saved.fm, shared);
+    if let Some(env) = saved.amp_env {
+        shared.set_amp_env(env.settings());
+    }
     // A song and the session carry each machine's mute; a rack recall cleared it to false in `into_saved` before this pour.
     shared.set_mute(saved.muted);
     // The console's positions last: one strip's pan, sends and reverb, written into the same atomics the mixer reads.
@@ -2197,6 +2280,17 @@ pub fn saved_device_from(device: &Device) -> SavedDevice {
                 envelopes: envelopes.clone(),
             })
             .collect(),
+        amp_env: saved_amp_env(&device.state),
+    }
+}
+
+/// The optional amp-envelope block: only the three machines whose faces carry one write it.
+fn saved_amp_env(shared: &SharedState) -> Option<SavedAmpEnv> {
+    match shared.kind {
+        DeviceKind::Sampler | DeviceKind::PolySampler | DeviceKind::Fm => {
+            Some(SavedAmpEnv::from_settings(shared.amp_env()))
+        }
+        DeviceKind::Acid | DeviceKind::Drums => None,
     }
 }
 
@@ -2740,6 +2834,18 @@ fn sanitize_sampler(sampler: &mut SavedSampler) {
     }
 }
 
+/// Clamp the amp-envelope block and repair non-finite values to the machine's launch position for that field.
+fn sanitize_amp_env(env: &mut SavedAmpEnv, kind: DeviceKind) {
+    let fallback = match kind {
+        DeviceKind::Sampler | DeviceKind::PolySampler => AmpEnvSettings::sampler_launch(),
+        DeviceKind::Fm | DeviceKind::Acid | DeviceKind::Drums => AmpEnvSettings::fm_launch(),
+    };
+    env.attack = sane(env.attack, 0.0, 1.0, fallback.attack);
+    env.decay = sane(env.decay, 0.0, 1.0, fallback.decay);
+    env.sustain = sane(env.sustain, 0.0, 1.0, fallback.sustain);
+    env.release = sane(env.release, 0.0, 1.0, fallback.release);
+}
+
 /// The device list and the flat fields are one thing seen twice: the list is the rack, and the flat fields are device 1's
 /// mirror, which is how a build that knows version 11 still opens a version-12 song. Repairing one from the other, in one
 /// function, is what keeps a file this build writes from disagreeing with itself.
@@ -2765,6 +2871,14 @@ fn sanitize_devices(state: &mut SavedState, old_kinds: bool, version: u32) {
         sanitize_map(&mut device.cc_map);
         // The sampler's half: a name nobody ships is the first patch, and a `ZONE` past the patch's count is the last one.
         sanitize_sampler(&mut device.sampler);
+        match kind {
+            DeviceKind::Acid | DeviceKind::Drums => device.amp_env = None,
+            DeviceKind::Sampler | DeviceKind::PolySampler | DeviceKind::Fm => {
+                if let Some(env) = &mut device.amp_env {
+                    sanitize_amp_env(env, kind);
+                }
+            }
+        }
         device.fm.algo = device.fm.algo.min((ALGO_COUNT - 1) as u8);
         device.bank.normalise();
     }
@@ -3261,6 +3375,7 @@ impl RackDocument {
         // `load_rack` already migrated and stamped the document; a caller handing over an unmigrated one still gets the
         // effect-kind shift before `sanitize` reads the new catalogue.
         upgrade_effect_kinds(self.version, &mut devices, &mut global);
+        upgrade_amp_env(self.version, &mut devices);
         let mut state = SavedState {
             devices,
             // The rack's mix travels with it: a load that forgot the master would reopen every rack at unity.
@@ -3310,6 +3425,7 @@ pub fn load_rack(dir: &Path, name: &str) -> std::result::Result<RackDocument, Lo
     // does not read this one as its own.
     upgrade_midi_inputs(original, &mut document.devices);
     upgrade_effect_kinds(original, &mut document.devices, &mut document.global);
+    upgrade_amp_env(original, &mut document.devices);
     document.version = SAVE_VERSION;
     Ok(document)
 }

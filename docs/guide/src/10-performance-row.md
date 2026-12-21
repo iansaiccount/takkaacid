@@ -7,10 +7,11 @@ to touch mid-bar, and all of it can be heard without stopping.
 their bands' bottom row, at the same cells, so it is the acid's row wherever a hand reaches for it. A drum machine is the
 exception and has no performance row at all: it has no pattern of pitches to transpose or roll, so its `SHUFFLE` sits in its
 own row above the grid. A sampler and a PolySampler have the whole row, and it is in the row's own place on the panel, at
-the same cells — so `OCT -`, `CLEAR`, `SHUFFLE` and the rest are where your hand left them whichever machine you are looking
-at ([`26-the-sampler`](26-the-sampler.md), [`27-the-poly-sampler`](27-the-poly-sampler.md)). A 303's row sits under the empty
-half of the band it shares with a sampler's LFO row.
-
+the row's own place on the panel — so `OCT -`, `CLEAR`, `SHUFFLE` and the rest are where your hand left them whichever
+machine you are looking at, with `SHUFFLE` in the left cluster and `RANDOM`, density and scale at the right
+([`26-the-sampler`](26-the-sampler.md), [`27-the-poly-sampler`](27-the-poly-sampler.md)). Every face leaves the upper row
+above it empty; the sampler and FM machine put their `ADSR`, `LFO1` and `LFO2` boxes in the row beneath their tone dials,
+and the sampler's patch select sits in the open middle of the shared row.
 ## `OCT -` and `OCT +`
 
 Transpose the whole pattern an octave down or up. This is not a temporary shift: the notes themselves are rewritten, so
@@ -26,13 +27,12 @@ brings them back.
 
 ## `SHUFFLE`
 
-The swing knob. At zero the steps are even; turned up, the pairs lean — the first of each pair long, the second
+The swing knob, in the left cluster where `RANDOM` used to sit. At zero the steps are even; turned up, the pairs lean — the first of each pair long, the second
 short, and the pair still exactly two steps, so the bar is always the same length. It is the one knob on the row you can
 sweep and hear immediately, which is why it lives here rather than with the tone knobs.
-
 ## `RANDOM`, with its density and its scale
 
-Two knobs and a key:
+Two knobs and a key at the right of the row:
 
 - **The left knob** prints a percentage: the **density**, one step in two by default. It decides how many of the bar's
   steps sound.
