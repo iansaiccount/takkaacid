@@ -274,6 +274,10 @@ A guitar amp — **drive → tone → cab** — and the first **composite** effe
 `GAIN` drives a soft clip, the three-band tone shapes it, and a speaker emulation colours it back. It is also the first two-page
 kind: six knobs over two pages, three at a time, reached by the `1·2` key under the heading.
 
+![The amp on page 1: GAIN, BASS and MID, with the 1·2 page key under the heading](img/amp-face.png)
+
+![The amp on page 2: TREBLE, PRESENCE and MASTER](img/amp-face-page2.png)
+
 | Knob | What it does |
 |---|---|
 | `GAIN` | gain into the soft clip: clean at the left, a wall further up |
