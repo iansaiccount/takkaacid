@@ -323,7 +323,7 @@ impl AutomationTarget {
                 }
                 out.push(AutomationTarget::EqOn { device });
                 for slot in 0..2 {
-                    for knob in 0..3 {
+                    for knob in 0..(crate::state::FX_KNOBS as u8) {
                         out.push(AutomationTarget::EffectKnob { device, slot, knob });
                     }
                     for which in 0..2 {
@@ -345,7 +345,7 @@ impl AutomationTarget {
                 }
                 out.push(AutomationTarget::RackEqOn);
                 for slot in 0..2 {
-                    for knob in 0..3 {
+                    for knob in 0..(crate::state::FX_KNOBS as u8) {
                         out.push(AutomationTarget::RackEffectKnob { slot, knob });
                     }
                     for which in 0..2 {
@@ -676,7 +676,7 @@ impl<'de> Deserialize<'de> for AutomationTarget {
                     .map(|band| AutomationTarget::RackEqBand { band })
                     .unwrap_or(AutomationTarget::Unknown),
                 "rack_effect_knob" => match (wire.slot, wire.which) {
-                    (Some(slot), Some(knob)) if slot < 2 && knob < 3 => {
+                    (Some(slot), Some(knob)) if slot < 2 && knob < crate::state::FX_KNOBS as u8 => {
                         AutomationTarget::RackEffectKnob { slot, knob }
                     }
                     _ => AutomationTarget::Unknown,
@@ -723,7 +723,7 @@ impl<'de> Deserialize<'de> for AutomationTarget {
                 .unwrap_or(AutomationTarget::Unknown),
             "eq_on" => AutomationTarget::EqOn { device },
             "effect_knob" => match (wire.slot, wire.which) {
-                (Some(slot), Some(knob)) if slot < 2 && knob < 3 => {
+                (Some(slot), Some(knob)) if slot < 2 && knob < crate::state::FX_KNOBS as u8 => {
                     AutomationTarget::EffectKnob { device, slot, knob }
                 }
                 _ => AutomationTarget::Unknown,

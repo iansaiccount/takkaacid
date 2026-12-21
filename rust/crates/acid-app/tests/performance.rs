@@ -784,7 +784,7 @@ fn sanitize_clamps_new_scopes_and_drops_missing_explicit_devices() {
                 device: DeviceScope::Device(1),
                 slot: 1,
             },
-            index: 2,
+            index: 5,
         }
     );
     let lfo = map

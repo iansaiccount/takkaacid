@@ -58,7 +58,7 @@ Three tables and the files: every gesture, the factory controller map, and the w
 Every mixer strip control, including `SOLO`, and every effect band control can be taught to the performance map
 ([`14-midi`](14-midi.md), [`29-performance-templates`](29-performance-templates.md)): the strip fader, `PAN`, the four sends,
 `PRE`/`POST`, `SOLO`, `MUTE`,
-and the focused band's three knobs, two switches and `ON`, each either for the focused row or an explicit device/band
+and the focused band's six knobs, two switches and `ON`, each either for the focused row or an explicit device/band
 (`DEV n <name>`, `TRACK FX 1`, `GLOBAL EQ` and so on). The face's tone dials, `SWING`, `PATTERN`, octave, transpose and
 `REVERSE`, the sampler's and polysampler's `ZONE`, the FM machine's `ALGO`, all three machines' LFOs and their amp-envelope
 dials, and the selected drum voice's dials, filter, hit and mute can all be taught too. The timeline's drawn lane arm icons,
@@ -336,7 +336,7 @@ right wall prints **`MASTER`** over its meter and its fader. The band is two eff
 **The band's rows.** Each slot column prints `TRACK <KIND>` over `GLOBAL <KIND>`, with the selected strip's name under the track
 row's heading, and an inserted slot's says so: `ACID 1 (INSERT)`. A track row whose kind can both send and insert carries a routing
 toggle under its `ON` key (which sits up and smaller to make room), reading `SEND` or lit `INSERT`; `GLOBAL` rows, MIDI kinds and
-`PUMP` have no toggle. Whatever kind a slot holds prints its three captions and its `ON` / `OFF` key — the delay adds **`FREE`** /
+`PUMP` have no toggle. Whatever kind a slot holds prints its captions — three, or six over two pages for `AMP` — and its `ON` / `OFF` key — the delay adds **`FREE`** /
 **`SYNC`** and **`PING`**, the compressor adds **`FAST`** / **`SLOW`** and **`SC`** — and the `EQ` column prints **`TRACK EQ`** and
 **`GLOBAL EQ`** with **`LOW`**, **`MID`**, **`HIGH`** and **`ON`** / **`OFF`**. Hovering a heading says what the picker behind it opens
 and names the kind that row holds; hovering `SC` says which track keys the slot; every control explains itself on hover
@@ -345,9 +345,9 @@ A MIDI row instead prints its own captions and switches: `TIME` `FDBK` `GATE` fo
 `UP`/`DOWN` for `CHORD`, and `RATE` `GATE` `OCTAVES` with `UP`/`DOWN` and `HOLD` for `ARPEGGIATOR`, with no routing or
 routing toggle or sidechain key.
 
-**The effect picker.** `TRACK EFFECT 1` or `GLOBAL EFFECT 2` over one row per offered kind — the eight audio kinds
-`REVERB`, `DELAY`, `CHORUS`, `SHAPER`, `PHASER`, `CRUSH`, `COMPRESSOR`, `PUMP`, plus `MIDI DELAY`, `CHORD`, `ARPEGGIATOR` on a pitched
-track only; a `GLOBAL` row and a `DRUMS` track offer the eight audio kinds only — with the slot's current kind lit (and marked
+**The effect picker.** `TRACK EFFECT 1` or `GLOBAL EFFECT 2` over one row per offered kind — the nine audio kinds
+`REVERB`, `DELAY`, `CHORUS`, `SHAPER`, `PHASER`, `CRUSH`, `COMPRESSOR`, `PUMP`, `AMP`, plus `MIDI DELAY`, `CHORD`, `ARPEGGIATOR` on a pitched
+track only; a `GLOBAL` row and a `DRUMS` track offer the nine audio kinds only — with the slot's current kind lit (and marked
 `(INS)` when it is inserted) — and `CLOSE`. The card carries only the kinds and `CLOSE`; routing is the toggle under the track
 row's `ON` key. A row's hint names the kind and what its knobs do.
 

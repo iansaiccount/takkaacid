@@ -347,7 +347,10 @@ pub struct SavedSlot {
     /// absent field has to mean — and `true` is before the fader and after the mute.
     pub key_pre: bool,
     pub on: bool,
-    pub knobs: [f32; 3],
+    /// The slot's six knob positions. A version-39 and earlier document wrote three; the lenient reader [`deserialize_six_knobs`]
+    /// pads the missing three with `0.0`, which is exactly what the three inert knobs of every existing kind launch at.
+    #[serde(deserialize_with = "deserialize_six_knobs")]
+    pub knobs: [f32; 6],
     pub switches: [bool; 2],
 }
 
@@ -380,6 +383,21 @@ impl Default for SavedSlot {
     }
 }
 
+/// Read a slot's six knobs from a document that may hold fewer: a version-39 and earlier file wrote three, and the three this
+/// build added are inert (`0.0` launch) on every kind that existed then, so padding with `0.0` is the file's own meaning, not
+/// a guess. Longer arrays are cut to six rather than refused — a hand-edit past the end is the same repair `sanitize_slot` does.
+fn deserialize_six_knobs<'de, D>(deserializer: D) -> Result<[f32; 6], D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let values = Vec::<f32>::deserialize(deserializer)?;
+    let mut knobs = [0.0f32; 6];
+    for (index, value) in values.into_iter().take(6).enumerate() {
+        knobs[index] = value;
+    }
+    Ok(knobs)
+}
+
 impl Mix {
     /// Fold a **version-16** document's bespoke effect fields onto the two slots. Only an old document has them — this build
     /// writes none of them — so this runs once, on load, and the slots take the sound the song had: the room it was, above the
@@ -392,7 +410,14 @@ impl Mix {
             sidechain: 0,
             key_pre: false,
             on: self.reverb_on,
-            knobs: [self.reverb_size, self.reverb_damp, self.reverb_predelay],
+            knobs: [
+                self.reverb_size,
+                self.reverb_damp,
+                self.reverb_predelay,
+                0.0,
+                0.0,
+                0.0,
+            ],
             switches: [false, false],
         };
         // `FREE` and `PING` were the delay's two spare keys, which are the slot's two switches: the row keeps its shape, and the
@@ -403,7 +428,14 @@ impl Mix {
             sidechain: 0,
             key_pre: false,
             on: self.delay_on,
-            knobs: [self.delay_time, self.delay_feedback, self.delay_tone],
+            knobs: [
+                self.delay_time,
+                self.delay_feedback,
+                self.delay_tone,
+                0.0,
+                0.0,
+                0.0,
+            ],
             switches: [self.delay_free, self.delay_pingpong],
         };
         self.sends = [self.verb_send, self.delay_send];
@@ -596,7 +628,14 @@ impl GlobalMix {
             sidechain: 0,
             key_pre: false,
             on: self.reverb_on,
-            knobs: [self.reverb_size, self.reverb_damp, self.reverb_predelay],
+            knobs: [
+                self.reverb_size,
+                self.reverb_damp,
+                self.reverb_predelay,
+                0.0,
+                0.0,
+                0.0,
+            ],
             switches: [false, false],
         };
         self.slots[1] = SavedSlot {
@@ -605,7 +644,14 @@ impl GlobalMix {
             sidechain: 0,
             key_pre: false,
             on: self.delay_on,
-            knobs: [self.delay_time, self.delay_feedback, self.delay_tone],
+            knobs: [
+                self.delay_time,
+                self.delay_feedback,
+                self.delay_tone,
+                0.0,
+                0.0,
+                0.0,
+            ],
             switches: [self.delay_free, self.delay_pingpong],
         };
     }
@@ -715,7 +761,9 @@ impl SavedDevice {
 /// **39** appended an optional `SavedDevice::amp_env` block for the sampler, poly-sampler and FM ADSR: a version-38
 /// sampler/poly device migrates its amp decay from its saved tone `DECAY` with the old fixed attack/sustain/release,
 /// an FM device migrates to the neutral pass-through, and acid/drum devices omit the block.
-pub const SAVE_VERSION: u32 = 39;
+/// **40** widened `SavedSlot::knobs` from three to six: a version-39 document's three-element array is read through
+/// [`deserialize_six_knobs`], which pads the three inert knobs with `0.0` — their launch value on every kind that existed then.
+pub const SAVE_VERSION: u32 = 40;
 
 /// Version 37 changed the default filter: in older files an empty `PORTS` list meant "a device just added", which
 /// now hears every port. Turn those old empty lists into `Ports::All`; a version 37 empty list stays explicit silence.
@@ -1560,7 +1608,7 @@ fn live_target(target: SavedTarget) -> Option<PerformanceTarget> {
         },
         S::EffectKnob { scope, index } => P::EffectKnob {
             scope: live_effect_scope(scope),
-            index: index.min(2),
+            index: index.min((crate::state::FX_KNOBS - 1) as u8),
         },
         S::EffectSwitch { scope, index } => P::EffectSwitch {
             scope: live_effect_scope(scope),
@@ -2176,7 +2224,14 @@ pub fn saved_slot(slot: &EffectSlot) -> SavedSlot {
         sidechain: slot.sidechain(),
         key_pre: slot.key_pre(),
         on: slot.is_on(),
-        knobs: [slot.knob(0), slot.knob(1), slot.knob(2)],
+        knobs: [
+            slot.knob(0),
+            slot.knob(1),
+            slot.knob(2),
+            slot.knob(3),
+            slot.knob(4),
+            slot.knob(5),
+        ],
         switches: [slot.switch(0), slot.switch(1)],
     }
 }
@@ -2192,6 +2247,9 @@ pub fn apply_slot(saved: &SavedSlot, slot: &EffectSlot) {
     slot.set_knob(0, saved.knobs[0]);
     slot.set_knob(1, saved.knobs[1]);
     slot.set_knob(2, saved.knobs[2]);
+    slot.set_knob(3, saved.knobs[3]);
+    slot.set_knob(4, saved.knobs[4]);
+    slot.set_knob(5, saved.knobs[5]);
     slot.set_switch(0, saved.switches[0]);
     slot.set_switch(1, saved.switches[1]);
     slot.set_on(saved.on);
@@ -2703,6 +2761,8 @@ fn sanitize_slot(slot: &mut SavedSlot, fallback: EffectKind, allow_midi: bool, v
         EffectKind::Compressor => {}
         // The pump's three positions are the plain 0…1 the loop above has already clamped.
         EffectKind::Pump => {}
+        // The amp's six positions are all plain 0…1 too; `MASTER` being a gain is the mixer's meaning, not a narrower range.
+        EffectKind::Amp => {}
         EffectKind::MidiDelay | EffectKind::Chord | EffectKind::Arpeggiator => {}
     }
 }

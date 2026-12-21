@@ -895,14 +895,14 @@ fn sanitize_trims_bounds_and_deduplicates_binding_sources() {
 /// A newer version is refused by [`acid_app::persist::checked_version`] with its version number; this pin still moves with
 /// every migration.
 #[test]
-fn the_save_version_is_pinned_at_thirty_nine() {
-    assert_eq!(SAVE_VERSION, 39, "a bump is a migration, not an edit");
+fn the_save_version_is_pinned_at_forty() {
+    assert_eq!(SAVE_VERSION, 40, "a bump is a migration, not an edit");
 
     let dir = tempfile::tempdir().unwrap();
     save(dir.path(), &SavedState::default()).unwrap();
     let text = std::fs::read_to_string(dir.path().join("state.json")).unwrap();
     assert!(
-        text.contains("\"version\": 39"),
+        text.contains("\"version\": 40"),
         "the document names the version it was written in"
     );
     // `devices` is appended after every field a version-11 build knows, so its prefix — `kit` included — still reads.
@@ -2533,7 +2533,7 @@ fn a_saved_device(number: usize, name: &str, kind: &str) -> SavedDevice {
                     sidechain: 0,
                     key_pre: false,
                     on: true,
-                    knobs: [0.2 + 0.1 * number as f32, 0.5, 0.8],
+                    knobs: [0.2 + 0.1 * number as f32, 0.5, 0.8, 0.0, 0.0, 0.0],
                     switches: [true, false],
                 },
                 SavedSlot {
@@ -2542,7 +2542,7 @@ fn a_saved_device(number: usize, name: &str, kind: &str) -> SavedDevice {
                     sidechain: 0,
                     key_pre: false,
                     on: number.is_multiple_of(2),
-                    knobs: [0.7, 0.3, 0.6],
+                    knobs: [0.7, 0.3, 0.6, 0.0, 0.0, 0.0],
                     switches: [false, true],
                 },
             ],
@@ -3487,7 +3487,7 @@ fn a_v14_file_loads_at_todays_sound_and_a_v15_mix_round_trips() {
                 sidechain: 0,
                 key_pre: false,
                 on: true,
-                knobs: [0.9, 0.1, 0.4],
+                knobs: [0.9, 0.1, 0.4, 0.0, 0.0, 0.0],
                 switches: [false, false],
             },
             acid_app::persist::SavedSlot {
@@ -3496,7 +3496,7 @@ fn a_v14_file_loads_at_todays_sound_and_a_v15_mix_round_trips() {
                 sidechain: 0,
                 key_pre: false,
                 on: true,
-                knobs: [0.25, 0.6, 0.4],
+                knobs: [0.25, 0.6, 0.4, 0.0, 0.0, 0.0],
                 switches: [false, true],
             },
         ],
@@ -3515,7 +3515,7 @@ fn a_v14_file_loads_at_todays_sound_and_a_v15_mix_round_trips() {
                 sidechain: 0,
                 key_pre: false,
                 on: true,
-                knobs: [0.3, 0.2, 0.8],
+                knobs: [0.3, 0.2, 0.8, 0.0, 0.0, 0.0],
                 switches: [false, false],
             },
             acid_app::persist::SavedSlot {
@@ -3524,7 +3524,7 @@ fn a_v14_file_loads_at_todays_sound_and_a_v15_mix_round_trips() {
                 sidechain: 0,
                 key_pre: false,
                 on: true,
-                knobs: [0.45, 0.65, 0.35],
+                knobs: [0.45, 0.65, 0.35, 0.0, 0.0, 0.0],
                 switches: [true, false],
             },
         ],
@@ -3556,7 +3556,7 @@ fn sanitize_clamps_a_wild_mix() {
                 sidechain: 0,
                 key_pre: false,
                 on: true,
-                knobs: [f32::NAN, -1.0, 3.0],
+                knobs: [f32::NAN, -1.0, 3.0, 0.0, 0.0, 0.0],
                 switches: [false, false],
             },
             acid_app::persist::SavedSlot {
@@ -3565,7 +3565,7 @@ fn sanitize_clamps_a_wild_mix() {
                 sidechain: 0,
                 key_pre: false,
                 on: true,
-                knobs: [5.0, 4.0, -0.5],
+                knobs: [5.0, 4.0, -0.5, 0.0, 0.0, 0.0],
                 switches: [true, true],
             },
         ],
@@ -3584,7 +3584,7 @@ fn sanitize_clamps_a_wild_mix() {
                 sidechain: 0,
                 key_pre: false,
                 on: false,
-                knobs: [2.0, f32::NAN, -4.0],
+                knobs: [2.0, f32::NAN, -4.0, 0.0, 0.0, 0.0],
                 switches: [false, false],
             },
             acid_app::persist::SavedSlot {
@@ -3593,7 +3593,7 @@ fn sanitize_clamps_a_wild_mix() {
                 sidechain: 0,
                 key_pre: false,
                 on: true,
-                knobs: [-3.0, 9.0, 4.0],
+                knobs: [-3.0, 9.0, 4.0, 0.0, 0.0, 0.0],
                 switches: [false, true],
             },
         ],
@@ -3800,7 +3800,7 @@ fn a_v16_song_opens_on_the_same_two_effects() {
     // The one thing a player loses if this is wrong: the song they wrote on Thursday opens on a different room and a different
     // echo, and nothing on the face says so.
     let opened = load_the_v16_session();
-    let slot = |kind: EffectKind, on: bool, knobs: [f32; 3], switches: [bool; 2]| SavedSlot {
+    let slot = |kind: EffectKind, on: bool, knobs: [f32; 6], switches: [bool; 2]| SavedSlot {
         kind: kind.index() as u8,
         routing: Routing::Send.index() as u8,
         sidechain: 0,
@@ -3814,8 +3814,18 @@ fn a_v16_song_opens_on_the_same_two_effects() {
     assert_eq!(
         track.mix.slots,
         [
-            slot(EffectKind::Reverb, true, [0.75, 0.25, 0.5], [false, false]),
-            slot(EffectKind::Delay, true, [0.25, 0.65, 0.35], [true, true]),
+            slot(
+                EffectKind::Reverb,
+                true,
+                [0.75, 0.25, 0.5, 0.0, 0.0, 0.0],
+                [false, false]
+            ),
+            slot(
+                EffectKind::Delay,
+                true,
+                [0.25, 0.65, 0.35, 0.0, 0.0, 0.0],
+                [true, true]
+            ),
         ],
         "SIZE/DAMP/PRE-DLY and TIME/FDBK/TONE, with FREE and PING lit"
     );
@@ -3834,8 +3844,18 @@ fn a_v16_song_opens_on_the_same_two_effects() {
     assert_eq!(
         rack.slots,
         [
-            slot(EffectKind::Reverb, true, [0.6, 0.4, 0.1], [false, false]),
-            slot(EffectKind::Delay, true, [0.5, 0.5, 0.5], [false, false]),
+            slot(
+                EffectKind::Reverb,
+                true,
+                [0.6, 0.4, 0.1, 0.0, 0.0, 0.0],
+                [false, false]
+            ),
+            slot(
+                EffectKind::Delay,
+                true,
+                [0.5, 0.5, 0.5, 0.0, 0.0, 0.0],
+                [false, false]
+            ),
         ]
     );
     assert_eq!(
@@ -3902,7 +3922,7 @@ fn the_slots_survive_a_round_trip() {
         sidechain: 0,
         key_pre: false,
         on: true,
-        knobs: [0.1, 0.2, 0.3],
+        knobs: [0.1, 0.2, 0.3, 0.0, 0.0, 0.0],
         switches: [true, false],
     };
     state.devices[0].mix.slots[1] = SavedSlot {
@@ -3911,7 +3931,7 @@ fn the_slots_survive_a_round_trip() {
         sidechain: 0,
         key_pre: false,
         on: false,
-        knobs: [0.9, 0.8, 0.7],
+        knobs: [0.9, 0.8, 0.7, 0.0, 0.0, 0.0],
         switches: [false, true],
     };
     state.devices[0].mix.sends = [0.25, 0.75];
@@ -3924,6 +3944,46 @@ fn the_slots_survive_a_round_trip() {
     assert_eq!(
         opened.devices[0].mix.global_sends,
         state.devices[0].mix.global_sends
+    );
+}
+
+#[test]
+fn a_three_knob_slot_document_pads_to_six() {
+    // A version-39 (and every slot-bearing version before) wrote three knobs per slot; the lenient reader pads the missing
+    // three with `0.0`, which is exactly what the three inert knobs of every kind that existed then launch at. The three real
+    // positions keep their meaning, so an existing song opens at the sound it had.
+    let mut state = SavedState::default();
+    state.devices = vec![SavedDevice::from_mirror(&state)];
+    state.devices[0].mix.slots[0] = SavedSlot {
+        kind: EffectKind::Delay.index() as u8,
+        routing: Routing::Insert.index() as u8,
+        sidechain: 0,
+        key_pre: false,
+        on: true,
+        knobs: [0.25, 0.65, 0.35, 0.0, 0.0, 0.0],
+        switches: [true, true],
+    };
+    let dir = tempfile::tempdir().unwrap();
+    save(dir.path(), &state).unwrap();
+
+    // Rewrite the document as a version-39 file whose slot holds a three-element knobs array — the shape a build before this
+    // round wrote. The array is shortened in the JSON, not in the struct, so the read is the real migration.
+    let text = std::fs::read_to_string(dir.path().join("state.json")).unwrap();
+    let mut document: serde_json::Value = serde_json::from_str(&text).unwrap();
+    document["version"] = serde_json::json!(39);
+    document["devices"][0]["mix"]["slots"][0]["knobs"] = serde_json::json!([0.25, 0.65, 0.35]);
+    std::fs::write(
+        dir.path().join("state.json"),
+        serde_json::to_vec(&document).unwrap(),
+    )
+    .unwrap();
+
+    let opened = load_or_default(dir.path());
+    assert_eq!(opened.version, SAVE_VERSION, "the v39 file upgrades to 40");
+    assert_eq!(
+        opened.devices[0].mix.slots[0].knobs,
+        [0.25, 0.65, 0.35, 0.0, 0.0, 0.0],
+        "the three real positions keep their meaning and the three inert ones read 0"
     );
 }
 

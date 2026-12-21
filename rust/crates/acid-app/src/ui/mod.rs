@@ -96,6 +96,22 @@ impl SlotTarget {
     }
 }
 
+/// Which effect slot instance the mixer pages: the selected strip's slot, named by its **device number** so two machines'
+/// slots cannot share a page, or the rack's slot.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum EffectPageKey {
+    Track { device: usize, slot: usize },
+    Global { slot: usize },
+}
+
+/// One mixer effect row's page: which three of a six-knob kind's knobs are up. The remembered `kind` resets the page to 1
+/// when the slot's kind changes, so a hand that left `AMP` on page 2 does not find a delay on a page it does not have.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub struct EffectPage {
+    pub kind: crate::effects::EffectKind,
+    pub page: usize,
+}
+
 /// Everything the panel needs in order to draw itself.
 ///
 /// Phase 07 replaces the interior with reads from `SharedState`; the fields and the `draw_panel` signature
@@ -284,6 +300,9 @@ pub struct PanelState {
     /// The sidechain card: which track a compressor's detector listens to. The row's `SC` key opens it, a row answers it and it closes
     /// itself — like the effect picker, nothing on it is a reading of the machine.
     pub sidechain_picker: Option<SlotTarget>,
+    /// The mixer effect rows' page, per slot instance: which three of a six-knob kind's two pages is up. Reset to page 1 when
+    /// the slot's kind changes. Ephemeral view state — not saved, not learned, not a `KindSwitch`.
+    pub effect_pages: BTreeMap<EffectPageKey, EffectPage>,
     /// The sampler's patch card: whether the list of patches is up. The face's heading opens it, a row asks the rack for that
     /// patch (`device::Request::SetPatch`) and it closes itself — like the effect picker, nothing on it is a reading of the
     /// machine, because which patch a sampler plays is a name the loader resolves and this card only offers the names.
@@ -437,6 +456,7 @@ impl Default for PanelState {
             device_picker: device_card::Picker::default(),
             effect_picker: None,
             sidechain_picker: None,
+            effect_pages: BTreeMap::new(),
             sampler_card: false,
             sampler_card_scroll: 0,
             fm_card: false,
@@ -477,6 +497,34 @@ impl PanelState {
     /// Say something on the status line. It survives the card that asked for it, and it clears itself.
     pub fn notify(&mut self, message: impl Into<String>) {
         self.notice = Some((message.into(), std::time::Instant::now()));
+    }
+
+    /// The page (1-based) a mixer effect row shows, reset to 1 when the slot's kind changed since the last frame. The
+    /// remembered kind is stored back, so the next frame can tell a kind change from a hand moving the page.
+    pub fn effect_page(&mut self, key: EffectPageKey, kind: crate::effects::EffectKind) -> usize {
+        let pages = kind.pages().max(1);
+        let page = match self.effect_pages.get(&key) {
+            Some(saved) if saved.kind == kind => saved.page.clamp(1, pages),
+            _ => 1,
+        };
+        self.effect_pages.insert(key, EffectPage { kind, page });
+        page
+    }
+
+    /// Move a mixer effect row to `page`, clamped to the kind's page count.
+    pub fn set_effect_page(
+        &mut self,
+        key: EffectPageKey,
+        kind: crate::effects::EffectKind,
+        page: usize,
+    ) {
+        self.effect_pages.insert(
+            key,
+            EffectPage {
+                kind,
+                page: page.clamp(1, kind.pages().max(1)),
+            },
+        );
     }
 
     /// What a write of the session meant for the panel: clean when the session file and the kit both wrote, still dirty

@@ -58,7 +58,7 @@ fn a_saved_device(
                     sidechain: 0,
                     key_pre: false,
                     on: true,
-                    knobs: [0.1 * number as f32, 0.4, 0.6],
+                    knobs: [0.1 * number as f32, 0.4, 0.6, 0.0, 0.0, 0.0],
                     switches: [true, false],
                 },
                 acid_app::persist::SavedSlot {
@@ -67,7 +67,7 @@ fn a_saved_device(
                     sidechain: 0,
                     key_pre: false,
                     on: number == 1,
-                    knobs: [0.9, 0.2, 0.5],
+                    knobs: [0.9, 0.2, 0.5, 0.0, 0.0, 0.0],
                     switches: [false, true],
                 },
             ],

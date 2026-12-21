@@ -5,6 +5,7 @@
 //! `set`/`process`/`is_silent`/`clear` methods. The non-slot processors that are not "effects" in
 //! that sense — `eq`, `drive`, `limiter`, `filter`, `midi_fx` — live at the crate root, not here.
 
+pub mod amp;
 pub mod chorus;
 pub mod compressor;
 pub mod crush;

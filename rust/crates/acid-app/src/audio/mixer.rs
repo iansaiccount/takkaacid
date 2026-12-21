@@ -14,6 +14,7 @@ use acid_core::compressor::Compressor;
 use acid_core::crush::Crush;
 use acid_core::delay::{self, Delay};
 use acid_core::effect::{Effect, EffectCtx, EffectParams};
+use acid_core::effects::amp::Amp;
 use acid_core::eq::Eq;
 use acid_core::limiter::Limiter;
 use acid_core::param::{Smooth, master_volume};
@@ -72,6 +73,9 @@ pub const ECO_DELAY_SECONDS: f32 = 2.0;
 /// The variants are `EffectKind`'s, one for one, and the match below is written out in full so a new kind fails to compile where
 /// a decision is owed. A slot does not know which it holds: it is fed, told its knobs, gated on silence and cleared through these
 /// four calls, and `reconcile` replaces the engine when the slot's kind changes.
+// The engines hold their fixed tables inline — the amp's `Cab` impulse and history are the largest — so the audio thread never
+// allocates to switch a slot; the enum is built once on the allocating path and only ever borrowed in the render loop.
+#[allow(clippy::large_enum_variant)]
 enum Engine {
     Reverb(Reverb),
     Delay(Delay),
@@ -81,6 +85,7 @@ enum Engine {
     Crush(Crush),
     Compressor(Compressor),
     Pump(Pump),
+    Amp(Amp),
 }
 
 impl Engine {
@@ -95,6 +100,7 @@ impl Engine {
             Engine::Crush(_) => EffectKind::Crush,
             Engine::Compressor(_) => EffectKind::Compressor,
             Engine::Pump(_) => EffectKind::Pump,
+            Engine::Amp(_) => EffectKind::Amp,
         }
     }
 
@@ -110,6 +116,7 @@ impl Engine {
             Engine::Crush(_) => false,
             Engine::Compressor(_) => false,
             Engine::Pump(_) => false,
+            Engine::Amp(_) => false,
         }
     }
 
@@ -120,7 +127,14 @@ impl Engine {
             Engine::Reverb(e) => {
                 let params = EffectParams {
                     on: slot.is_on(),
-                    knobs: [slot.knob(0), slot.knob(1), slot.knob(2)],
+                    knobs: [
+                        slot.knob(0),
+                        slot.knob(1),
+                        slot.knob(2),
+                        slot.knob(3),
+                        slot.knob(4),
+                        slot.knob(5),
+                    ],
                     switches: [slot.switch(0), slot.switch(1)],
                 };
                 Effect::set(e, &params);
@@ -131,7 +145,14 @@ impl Engine {
                 let seconds = delay_seconds(slot.knob(0), slot.switch(0), bpm, e.max_seconds());
                 let params = EffectParams {
                     on: slot.is_on(),
-                    knobs: [seconds, slot.knob(1), slot.knob(2)],
+                    knobs: [
+                        seconds,
+                        slot.knob(1),
+                        slot.knob(2),
+                        slot.knob(3),
+                        slot.knob(4),
+                        slot.knob(5),
+                    ],
                     switches: [slot.switch(0), slot.switch(1)],
                 };
                 Effect::set(e, &params);
@@ -140,7 +161,14 @@ impl Engine {
                 // Three positions and no switch: `RATE` is hertz, `DEPTH` the swing, `TONE` the wet path's filter.
                 let params = EffectParams {
                     on: slot.is_on(),
-                    knobs: [slot.knob(0), slot.knob(1), slot.knob(2)],
+                    knobs: [
+                        slot.knob(0),
+                        slot.knob(1),
+                        slot.knob(2),
+                        slot.knob(3),
+                        slot.knob(4),
+                        slot.knob(5),
+                    ],
                     switches: [slot.switch(0), slot.switch(1)],
                 };
                 Effect::set(e, &params);
@@ -149,7 +177,14 @@ impl Engine {
                 // `DRIVE`, `TONE`, `BIAS`, in the order the column draws them.
                 let params = EffectParams {
                     on: slot.is_on(),
-                    knobs: [slot.knob(0), slot.knob(1), slot.knob(2)],
+                    knobs: [
+                        slot.knob(0),
+                        slot.knob(1),
+                        slot.knob(2),
+                        slot.knob(3),
+                        slot.knob(4),
+                        slot.knob(5),
+                    ],
                     switches: [slot.switch(0), slot.switch(1)],
                 };
                 Effect::set(e, &params);
@@ -158,7 +193,14 @@ impl Engine {
                 // `RATE`, `DEPTH`, `FDBK` — the same three positions in the column's order.
                 let params = EffectParams {
                     on: slot.is_on(),
-                    knobs: [slot.knob(0), slot.knob(1), slot.knob(2)],
+                    knobs: [
+                        slot.knob(0),
+                        slot.knob(1),
+                        slot.knob(2),
+                        slot.knob(3),
+                        slot.knob(4),
+                        slot.knob(5),
+                    ],
                     switches: [slot.switch(0), slot.switch(1)],
                 };
                 Effect::set(e, &params);
@@ -167,7 +209,14 @@ impl Engine {
                 // `BITS`, `RATE`, `TONE` — the column's order, which is not the delay's.
                 let params = EffectParams {
                     on: slot.is_on(),
-                    knobs: [slot.knob(0), slot.knob(1), slot.knob(2)],
+                    knobs: [
+                        slot.knob(0),
+                        slot.knob(1),
+                        slot.knob(2),
+                        slot.knob(3),
+                        slot.knob(4),
+                        slot.knob(5),
+                    ],
                     switches: [slot.switch(0), slot.switch(1)],
                 };
                 Effect::set(e, &params);
@@ -177,7 +226,14 @@ impl Engine {
                 // key slice when a live track owns it.
                 let params = EffectParams {
                     on: slot.is_on(),
-                    knobs: [slot.knob(0), slot.knob(1), slot.knob(2)],
+                    knobs: [
+                        slot.knob(0),
+                        slot.knob(1),
+                        slot.knob(2),
+                        slot.knob(3),
+                        slot.knob(4),
+                        slot.knob(5),
+                    ],
                     switches: [slot.switch(0), slot.switch(1)],
                 };
                 Effect::set(e, &params);
@@ -186,7 +242,31 @@ impl Engine {
                 // `INTENSITY`, `OFFSET`, `MAKEUP` in the column's order; the beat arrives with `process`.
                 let params = EffectParams {
                     on: slot.is_on(),
-                    knobs: [slot.knob(0), slot.knob(1), slot.knob(2)],
+                    knobs: [
+                        slot.knob(0),
+                        slot.knob(1),
+                        slot.knob(2),
+                        slot.knob(3),
+                        slot.knob(4),
+                        slot.knob(5),
+                    ],
+                    switches: [slot.switch(0), slot.switch(1)],
+                };
+                Effect::set(e, &params);
+            }
+            Engine::Amp(e) => {
+                // All six positions, raw: `GAIN`, `BASS`, `MID`, `TREBLE`, `PRESENCE`, `MASTER` in the column's order. The amp's
+                // `impl Effect::set` reads the same six in the same order.
+                let params = EffectParams {
+                    on: slot.is_on(),
+                    knobs: [
+                        slot.knob(0),
+                        slot.knob(1),
+                        slot.knob(2),
+                        slot.knob(3),
+                        slot.knob(4),
+                        slot.knob(5),
+                    ],
                     switches: [slot.switch(0), slot.switch(1)],
                 };
                 Effect::set(e, &params);
@@ -215,6 +295,7 @@ impl Engine {
             // The one kind with a second input: `key` is the source's tap, or empty for `SELF` — which is the compressor's own.
             Engine::Compressor(e) => Effect::process(e, input, out_l, out_r, &ctx),
             Engine::Pump(e) => Effect::process(e, input, out_l, out_r, &ctx),
+            Engine::Amp(e) => Effect::process(e, input, out_l, out_r, &ctx),
         }
     }
 
@@ -228,6 +309,7 @@ impl Engine {
             Engine::Crush(crush) => crush.is_silent(),
             Engine::Compressor(compressor) => compressor.is_silent(),
             Engine::Pump(pump) => pump.is_silent(),
+            Engine::Amp(amp) => amp.is_silent(),
         }
     }
 
@@ -243,6 +325,7 @@ impl Engine {
             Engine::Crush(crush) => crush.clear(),
             Engine::Compressor(compressor) => compressor.clear(),
             Engine::Pump(pump) => pump.clear(),
+            Engine::Amp(amp) => amp.clear(),
         }
     }
 
@@ -259,6 +342,7 @@ impl Engine {
             Engine::Crush(_) => None,
             Engine::Compressor(_) => None,
             Engine::Pump(_) => None,
+            Engine::Amp(_) => None,
             Engine::Delay(delay) => Some(delay),
         }
     }
@@ -286,6 +370,8 @@ fn build_engine(
         EffectKind::Compressor => Some(Engine::Compressor(Compressor::new(sample_rate))),
         // A pump holds a handful of controls and a quiet counter; its curve is arithmetic on the beat clock.
         EffectKind::Pump => Some(Engine::Pump(Pump::new())),
+        // An amp holds three stages laid out once — a drive, a tone stack and a cab — and nothing per block.
+        EffectKind::Amp => Some(Engine::Amp(Amp::new(sample_rate))),
         // A MIDI effect lives in the note path, not in an audio engine: the mixer builds nothing for it.
         EffectKind::MidiDelay | EffectKind::Chord | EffectKind::Arpeggiator => None,
     }
@@ -447,7 +533,7 @@ impl Taps<'_> {
 #[derive(Copy, Clone, Default)]
 struct ResolvedSlot {
     on: bool,
-    knobs: [f32; 3],
+    knobs: [f32; 6],
     switches: [bool; 2],
 }
 
@@ -492,6 +578,9 @@ fn resolve_slot(slot: &EffectSlot, ov: crate::automation::SlotOverrides) -> Reso
             pick(ov.knobs[0], slot.knob(0)),
             pick(ov.knobs[1], slot.knob(1)),
             pick(ov.knobs[2], slot.knob(2)),
+            pick(ov.knobs[3], slot.knob(3)),
+            pick(ov.knobs[4], slot.knob(4)),
+            pick(ov.knobs[5], slot.knob(5)),
         ],
         switches: [
             pick(ov.switches[0], if slot.switch(0) { 1.0 } else { 0.0 }) >= 0.5,
