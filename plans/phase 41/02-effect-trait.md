@@ -436,6 +436,14 @@ in any caller, no assertion changed.
   audio/MIDI split; `midi_setting`/`snap_knob` stay explicit matches. Added the pin test
   `the_saved_effect_numbers_do_not_move`; `cargo test -p acid-app`, `cargo clippy -p acid-app --all-targets -- -D warnings`
   and `cargo fmt --check` green, and no other test assertion changed (a973382).
-- [ ] Task 8 — …
+- [x] Task 8 — the `Drive` row's `label` is `"SHAPER"` (the enum variant, the first *knob* `DRIVE` and the engine's
+  `drive::Drive` stage stay `DRIVE`); `assert_eq!(EffectKind::Drive.label(), "SHAPER")` added to the pinned test. The guide
+  now says `SHAPER` in the summary-table row's first cell, the `### \`SHAPER\`` heading and the `INSERT` paragraph of
+  `25-the-effects.md`, and in the effect lists of `20-reference.md` and `24-the-mixer.md`; the knob `DRIVE` and the "303's
+  own `DRIVE` stage" sentence stay `DRIVE`. `check.sh`'s fact list pins `SHAPER`. **Screenshot: retake needed** —
+  `img/effect-picker.png` shows the picker row `DRIVE` (its README row lists all eleven kinds including `DRIVE`) and the
+  picker rows are drawn from `EffectKind::label()`, which now renders `SHAPER`; the picture was not retaken here, left for
+  the orchestrator. Gates: `cargo fmt`, `cargo test -p acid-app`, `cargo clippy -p acid-app --all-targets -- -D warnings`
+  green; `./docs/guide/check.sh` prints `guide: ok`.
 - [ ] Task 9 — …
 - [ ] Task 10 — …
