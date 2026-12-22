@@ -172,10 +172,9 @@ module or inline in `sysex.rs`; the exact bank keys and titles for the bundled V
 - [x] **Task 1: the shared card** — extract `patch::{PatchBank, PatchAnswer}` and `ui::patch_card`, collapse `PanelState`'s
   `fm_*` fields, adapt `fm_panel::patch_card`; gates green; `fm_banks`/`persist` untouched and the card tests only
   mechanically renamed.
-- [ ] **Task 2: the DX7II parser** — fetch + pin the format, add DX7II parsing with auto-detect; parser tests green, no
-  app-side change.
-- [ ] **Task 3: bundle + catalogue + book** — `BuiltInBank` format discriminator, DX7II banks + CREDITS (license gated),
-  guide + `check.sh`; gates green.
+- [x] **Task 2+3 (re-shaped): the twelve DX7II VRC banks** — ground truth showed the VRC banks are standard DX7-format
+  4104-byte banks, so no parser and no `BuiltInBank` format discriminator were needed; bundle the twelve banks + CREDITS
+  (CC0 assertion, same as the eight ROMs), guide + `check.sh`; gates green.
 
 ## Progress
 

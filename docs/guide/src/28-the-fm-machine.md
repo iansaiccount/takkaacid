@@ -56,8 +56,9 @@ order:
 ![The FM patch card with the bank menu open](img/fm-card.png)
 
 The `(2)` titles are this app's labels for the second bank sharing the site's heading; the underlying files are unchanged.
-Each built-in bank has thirty-two voices, and selecting a bank scopes the voice list to it and returns to page 1. When imported
-banks overflow the menu, the menu itself pages with `PREV`/`NEXT`, a `PAGE n / m` readout and the wheel over it. The list
+Each built-in bank has thirty-two voices, and selecting a bank scopes the voice list to it and returns to page 1. When the bank
+list overflows the menu — the twenty-one built-ins already do — the menu pages with `PREV`/`NEXT`, a `PAGE n / m` readout and
+the wheel over it. The list
 pages with `PREV` and `NEXT`, the `PAGE n / m` readout says where you are, and the wheel scrolls a row at a time. Choosing a
 voice asks the rack for that bank's voice; the playing voice is lit. The eight factory ROM banks and the twelve VRC cartridge banks are CC0 1.0 Universal data
 from [Yamaha Black Boxes](https://yamahablackboxes.com/); the VRC banks are standard DX7-format files, so they load through

@@ -251,7 +251,7 @@ fn the_fm_heading_opens_the_card_and_its_rows_answer_requests() {
 }
 
 #[test]
-fn the_fm_card_bank_dropdown_lists_takka_and_the_eight_factory_banks() {
+fn the_fm_card_bank_dropdown_lists_takka_and_the_factory_rom_banks() {
     let (mut panel, shared) = an_fm();
     let ctx = Context::default();
     run_on(&ctx, &mut panel, &shared, vec![]);
