@@ -4,10 +4,15 @@
 use std::sync::Arc;
 
 use acid_app::amp_env::AmpEnvControl;
-use acid_app::device::DeviceKind;
+use acid_app::device::{DeviceKind, Request};
+use acid_app::juno_banks::{self, JunoVoice};
 use acid_app::juno_knobs::{self, Group, JunoKnob};
+use acid_app::juno_patches;
+use acid_app::persist::SavedJunoBank;
 use acid_app::state::SharedState;
 use acid_app::ui::layout::{knob_rows, layout, scale};
+use acid_app::ui::patch_card::{bank_menu_rect, bank_option_rect, bank_rect, import_rect};
+use acid_app::ui::sampler_panel::{card_rect, card_rows, heading_cell};
 use acid_app::ui::{PanelState, boxed, juno_panel, stepper};
 use acid_core::juno::{Chorus, Wave};
 use eframe::egui::{Context, Event, Key, Modifiers, Pos2};
@@ -196,4 +201,82 @@ fn the_adsr_box_writes_the_shared_amp_env() {
             "{control:?} stuck at {before}"
         );
     }
+}
+
+#[test]
+fn the_juno_heading_opens_the_card_and_its_rows_answer_requests() {
+    let (mut panel, shared) = a_juno();
+    let ctx = Context::default();
+    run_on(&ctx, &mut panel, &shared, vec![]);
+    let band = layout(screen()).perform.area;
+    click(&ctx, &mut panel, &shared, heading_cell(band).center());
+    assert!(
+        panel.patch_card.open,
+        "the heading opens the Juno patch card"
+    );
+    run_on(&ctx, &mut panel, &shared, vec![]);
+    let rendered = painted_text(&paint(&ctx, &mut panel, &shared));
+    assert!(rendered.iter().any(|t| t == "JUNO PATCH"));
+    assert!(rendered.iter().any(|t| t == "IMPORT SYSEX"));
+    assert!(rendered.iter().any(|t| t == "JUNO INIT"));
+    assert!(rendered.iter().any(|t| t.contains("BANK: TakkaJuno")));
+
+    let area = card_rect(common::panel(), scale_of());
+    let rows = card_rows(area, scale_of());
+    panel.device_request = None;
+    click(&ctx, &mut panel, &shared, rows.rows[1].center());
+    assert!(!panel.patch_card.open);
+    assert!(matches!(
+        panel.device_request,
+        Some(Request::SetJunoPatch(ref voice)) if voice == &JunoVoice::takka("GLASS EP")
+    ));
+
+    panel.patch_card.open = true;
+    panel.patch_card.bank = juno_banks::JUNO_BANK.to_string();
+    panel.patch_card.bank_open = false;
+    panel.device_request = None;
+    run_on(&ctx, &mut panel, &shared, vec![]);
+    click(
+        &ctx,
+        &mut panel,
+        &shared,
+        import_rect(area, scale_of()).center(),
+    );
+    assert!(matches!(
+        panel.device_request,
+        Some(Request::ImportJunoSysex)
+    ));
+}
+
+#[test]
+fn an_imported_juno_bank_plays_its_voice() {
+    let (mut panel, shared) = a_juno();
+    let packed = juno_patches::takka_voice("CITY PLUCK").unwrap().to_packed();
+    panel.patch_card.banks = juno_banks::banks(&[SavedJunoBank {
+        name: "MY JUNO".to_string(),
+        voices: vec![packed],
+    }]);
+    let ctx = Context::default();
+    run_on(&ctx, &mut panel, &shared, vec![]);
+    let band = layout(screen()).perform.area;
+    click(&ctx, &mut panel, &shared, heading_cell(band).center());
+    let area = card_rect(common::panel(), scale_of());
+    let s = scale_of();
+    click(&ctx, &mut panel, &shared, bank_rect(area, s).center());
+    let menu = bank_menu_rect(area, s);
+    click(
+        &ctx,
+        &mut panel,
+        &shared,
+        bank_option_rect(menu, s, 1).center(),
+    );
+    assert_eq!(panel.patch_card.bank, "user:MY JUNO");
+    let rows = card_rows(area, s);
+    panel.device_request = None;
+    click(&ctx, &mut panel, &shared, rows.rows[0].center());
+    assert!(matches!(
+        panel.device_request,
+        Some(Request::SetJunoPatch(ref voice))
+            if voice.bank == "user:MY JUNO" && voice.name == "VOICE 01"
+    ));
 }

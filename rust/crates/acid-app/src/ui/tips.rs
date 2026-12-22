@@ -321,6 +321,8 @@ catalogue! {
     JunoWave => Tip { title: "JUNO WAVE", what: "Chooses the oscillator's waveform, SAW or PULSE. Click the well or its arrows, then the up and down keys step through them, wrapping at the ends.", shortcut: None },
     JunoChorus => Tip { title: "JUNO CHORUS", what: "Switches the Juno's stereo chorus: CHORUS I or CHORUS II adds a slow shimmer, and clicking the lit key again turns it off.", shortcut: None },
     JunoPatch => Tip { title: "JUNO PATCH", what: "The Juno patch this machine plays. A click opens the card: choose a bank, then one of its voices.", shortcut: None },
+    JunoBank => Tip { title: "JUNO BANK", what: "Chooses which bank the Juno card lists: TakkaJuno, the self-authored starter bank, or a bank imported from SysEx.", shortcut: None },
+    JunoImportSysex => Tip { title: "JUNO IMPORT SYSEX", what: "Loads a Juno-106 single-patch or librarian SysEx file from disk and adds its bank after the starter bank.", shortcut: None },
 }
 
 impl Control {
@@ -518,9 +520,15 @@ mod tests {
     fn the_juno_controls_explain_themselves() {
         assert_eq!(Control::JunoWave.tip().title, "JUNO WAVE");
         assert_eq!(Control::JunoChorus.tip().title, "JUNO CHORUS");
+        assert_eq!(Control::JunoPatch.tip().title, "JUNO PATCH");
+        assert_eq!(Control::JunoBank.tip().title, "JUNO BANK");
+        assert_eq!(Control::JunoImportSysex.tip().title, "JUNO IMPORT SYSEX");
         for control in [
             Control::JunoWave,
             Control::JunoChorus,
+            Control::JunoPatch,
+            Control::JunoBank,
+            Control::JunoImportSysex,
             Control::JunoPwm,
             Control::JunoCutoff,
         ] {

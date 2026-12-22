@@ -13,6 +13,7 @@ use acid_core::bank::PatternBank;
 use acid_core::drums::{Drum, FilterKind, Kit, default_kit};
 use acid_core::engine::{DEFAULT_TUNING_KNOB, DEFAULT_VOLUME_KNOB};
 use acid_core::fm::{PackedVoice, sysex};
+use acid_core::juno::PackedJunoVoice;
 use acid_core::lfo::{Dest, Setting, Shape, clamp_retrigger};
 use acid_core::oscillator::Waveform;
 use acid_core::sampler::LFOS;
@@ -4103,6 +4104,92 @@ pub fn list_fm_banks(data_dir: &Path) -> Vec<SavedFmBank> {
         return Vec::new();
     };
     let mut banks: Vec<SavedFmBank> = entries
+        .filter_map(|entry| entry.ok())
+        .filter(|entry| entry.path().extension().and_then(|e| e.to_str()) == Some("json"))
+        .filter_map(|entry| {
+            let bytes = std::fs::read(entry.path()).ok()?;
+            serde_json::from_slice(&bytes).ok()
+        })
+        .collect();
+    banks.sort_by(|a, b| a.name.cmp(&b.name));
+    banks
+}
+
+/// One imported Juno-106 SysEx bank as stored under `<data>/juno/<name>.json`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SavedJunoBank {
+    pub name: String,
+    pub voices: Vec<PackedJunoVoice>,
+}
+
+/// Why importing a Juno-106 `.syx` file failed.
+#[derive(Debug)]
+pub enum JunoImportError {
+    Read(std::io::Error),
+    Parsed(acid_core::juno::SysexError),
+    Name,
+    Write(std::io::Error),
+}
+
+impl std::fmt::Display for JunoImportError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            JunoImportError::Read(error) => write!(f, "could not read the file: {error}"),
+            JunoImportError::Parsed(error) => write!(f, "{error}"),
+            JunoImportError::Name => write!(f, "the file name has no usable bank name"),
+            JunoImportError::Write(error) => {
+                write!(f, "could not save the imported bank: {error}")
+            }
+        }
+    }
+}
+impl std::error::Error for JunoImportError {}
+
+/// The directory imported Juno banks live in.
+pub fn juno_banks_dir(data_dir: &Path) -> PathBuf {
+    data_dir.join("juno")
+}
+
+fn unique_juno_bank_name(dir: &Path, wanted: &str) -> String {
+    let mut candidate = wanted.to_string();
+    let mut number = 2usize;
+    while dir.join(format!("{candidate}.json")).exists() {
+        candidate = format!("{wanted} {number}");
+        number += 1;
+    }
+    candidate
+}
+
+/// Import a Juno-106 `.syx` file into the user Juno bank folder. A taken name lands beside it; nothing is overwritten.
+pub fn import_juno_sysex(data_dir: &Path, source: &Path) -> Result<SavedJunoBank, JunoImportError> {
+    let bytes = std::fs::read(source).map_err(JunoImportError::Read)?;
+    let parsed = acid_core::juno::parse_sysex(&bytes).map_err(JunoImportError::Parsed)?;
+    let stem = source
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .and_then(crate::patch_library::name_from_stem)
+        .ok_or(JunoImportError::Name)?;
+    let dir = juno_banks_dir(data_dir);
+    std::fs::create_dir_all(&dir).map_err(JunoImportError::Write)?;
+    let name = unique_juno_bank_name(&dir, &stem);
+    let bank = SavedJunoBank {
+        name: name.clone(),
+        voices: parsed.voices,
+    };
+    let bytes = serde_json::to_vec_pretty(&bank)
+        .map_err(|error| JunoImportError::Write(std::io::Error::other(error)))?;
+    write_atomic(&dir.join(format!("{name}.json")), &bytes)
+        .map_err(|error| JunoImportError::Write(std::io::Error::other(error)))?;
+    Ok(bank)
+}
+
+/// Every stored user Juno bank, ordered by name.
+pub fn list_juno_banks(data_dir: &Path) -> Vec<SavedJunoBank> {
+    let dir = juno_banks_dir(data_dir);
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut banks: Vec<SavedJunoBank> = entries
         .filter_map(|entry| entry.ok())
         .filter(|entry| entry.path().extension().and_then(|e| e.to_str()) == Some("json"))
         .filter_map(|entry| {

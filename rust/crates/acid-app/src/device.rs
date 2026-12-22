@@ -607,6 +607,10 @@ pub enum Request {
     SetFmPatch(crate::fm_banks::FmVoice),
     /// Open the DX7 `.syx` file dialog for the selected FM device's card.
     ImportFmSysex,
+    /// Play this bank-qualified Juno voice on the selected Juno device.
+    SetJunoPatch(crate::juno_banks::JunoVoice),
+    /// Open the Juno-106 `.syx` file dialog for the selected Juno device's card.
+    ImportJunoSysex,
     /// Adopt this patch on the selected device and open its edit card. `main` resolves and publishes the patch first, then
     /// calls `PanelState::open_edit_card`, so the card never paints a patch the player did not ask for.
     EditPatch(String),

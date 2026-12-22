@@ -11,6 +11,7 @@ use std::sync::{Arc, Mutex};
 use crate::device::DeviceKind;
 use crate::drum_dial::Dial;
 use crate::effects::{EffectKind, Routing};
+use crate::juno_banks::JunoVoice;
 use crate::notes::NoteQueue;
 
 use crate::amp_env::AmpEnvControl;
@@ -32,18 +33,6 @@ pub const DEFAULT_BPM: f32 = 130.0;
 
 /// How many DX7 algorithms the `ALGO` selector chooses, derived from the core's routing table.
 pub const ALGO_COUNT: usize = acid_core::fm::ALGORITHMS.len();
-
-/// The bank-qualified Juno voice the UI thread has resolved: its bank's key and the voice's own name.
-///
-/// Task 5's `juno_banks` owns the real `JunoVoice` (mirroring `fm_banks::FmVoice`); until then this minimal stand-in
-/// is what `want_juno_patch`/`juno_voice` carry.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct JunoVoice {
-    /// The key of the bank the voice was picked from.
-    pub bank: String,
-    /// The voice's own name, as the bank spells it.
-    pub name: String,
-}
 
 /// Packs a drum edit mailbox: bit 63 valid, then the captured voice and the value/kind.
 const DRUM_REQUEST_VALID: u64 = 1 << 63;
@@ -840,17 +829,14 @@ impl SharedState {
                 AmpEnvSettings::fm_launch()
             }
         };
-        // A Juno device opens on the engine's own init voice (`JUNO INIT`), so a machine added from the picker is
-        // audible at once: its patch is code, unlike a sampler's or a drum machine's, which wait for a frame that knows
-        // the sample rate. Every other kind starts with no Juno patch at all.
+        // A Juno device opens on the self-authored starter bank's first voice (`JUNO INIT`), so a machine added from the
+        // picker is audible at once: its patch is code, unlike a sampler's or a drum machine's, which wait for a frame
+        // that knows the sample rate. Every other kind starts with no Juno patch at all.
         let (juno_patch, juno_voice) = match kind {
             DeviceKind::Juno => {
-                let patch = acid_core::juno::default_patch();
-                let voice = JunoVoice {
-                    bank: String::new(),
-                    name: patch.name.clone(),
-                };
-                (ArcSwapOption::from_pointee(patch), Some(voice))
+                let patch = crate::juno_patches::takka_first();
+                let voice = JunoVoice::takka(patch.name.clone());
+                (ArcSwapOption::new(Some(patch)), Some(voice))
             }
             DeviceKind::Acid
             | DeviceKind::Drums

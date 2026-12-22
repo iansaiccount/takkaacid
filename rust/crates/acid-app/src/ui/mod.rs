@@ -1757,8 +1757,7 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
             }
         }
     }
-    // The FM card is the FM machine's: a Juno heading that opens `state.patch_card` must not paint the FM voice list
-    // over the Juno face while Task 5's Juno adapter is still to come.
+    // The FM card is the FM machine's.
     if matches!(state.showing_kind(), crate::device::DeviceKind::Fm)
         && let Some(answer) = fm_panel::patch_card(ui, state, shared, l.panel, s)
     {
@@ -1768,6 +1767,19 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
             }
             fm_panel::CardAnswer::ImportSysex => {
                 state.device_request = Some(crate::device::Request::ImportFmSysex);
+            }
+        }
+    }
+    // The Juno card is the Juno machine's, over the same shared card state and geometry.
+    if matches!(state.showing_kind(), crate::device::DeviceKind::Juno)
+        && let Some(answer) = juno_panel::patch_card(ui, state, shared, l.panel, s)
+    {
+        match answer {
+            juno_panel::CardAnswer::Play(voice) => {
+                state.device_request = Some(crate::device::Request::SetJunoPatch(voice));
+            }
+            juno_panel::CardAnswer::ImportSysex => {
+                state.device_request = Some(crate::device::Request::ImportJunoSysex);
             }
         }
     }

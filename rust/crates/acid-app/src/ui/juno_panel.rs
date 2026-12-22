@@ -11,7 +11,9 @@ use eframe::egui::{Rect, Ui};
 
 use acid_core::juno::{Chorus, Wave};
 
+use crate::juno_banks;
 use crate::juno_knobs::{self, Group, JunoKnob};
+use crate::juno_patches;
 use crate::midi::performance::PerformanceTarget;
 use crate::state::SharedState;
 
@@ -34,13 +36,13 @@ fn dial_id(slot: usize) -> egui::Id {
     egui::Id::unique(("juno-knob", slot))
 }
 
-/// The name the heading shows: the Juno patch playing, or the engine's init voice's name while none is resolved.
+/// The name the heading shows: the Juno patch playing, or the starter bank's first voice while none is resolved.
 fn patch_name(shared: &SharedState) -> String {
     shared
         .juno_patch()
         .map(|patch| patch.name.clone())
         .filter(|name| !name.is_empty())
-        .unwrap_or_else(|| acid_core::juno::default_patch().name)
+        .unwrap_or_else(|| juno_patches::takka_first_name().to_string())
 }
 
 /// Draw the Juno face: the tone row, the two boxes and the shared performance row with the patch heading in its open
@@ -355,14 +357,78 @@ fn draw_heading(
         state.patch_card.scroll = 0;
         state.patch_card.bank_open = false;
         state.patch_card.bank_scroll = 0;
-        // Task 5's `juno_banks` owns the default bank key and the `JUNO PATCH` card adapter; until then the heading
-        // opens the shared card state with the voice's own bank (or none for the init voice).
+        // The default bank key and the `JUNO PATCH` card adapter live in `juno_banks`/`patch_card` above.
         state.patch_card.bank = shared
             .juno_voice()
             .map(|voice| voice.bank)
-            .unwrap_or_default();
+            .unwrap_or_else(|| juno_banks::JUNO_BANK.to_string());
         state.patch_card.refresh = true;
     }
+}
+
+/// What a click on the Juno patch card asked for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum CardAnswer {
+    Play(juno_banks::JunoVoice),
+    ImportSysex,
+}
+
+/// Draw the Juno patch card, if it is open, and answer a click.
+#[must_use]
+pub fn patch_card(
+    ui: &mut Ui,
+    state: &mut PanelState,
+    shared: &SharedState,
+    panel: Rect,
+    s: f32,
+) -> Option<CardAnswer> {
+    if !state.patch_card.open {
+        return None;
+    }
+    // The card itself is synth-agnostic; the Juno adapter owns the fallback bank list and the vanished-bank reset. A
+    // list another synth's adapter left behind is rebuilt from the starter bank (main refreshes it with imports next).
+    let juno_list = state
+        .patch_card
+        .banks
+        .first()
+        .is_some_and(|bank| bank.key == juno_banks::JUNO_BANK);
+    if !juno_list {
+        state.patch_card.banks = juno_banks::banks(&[]);
+    } else if !state
+        .patch_card
+        .banks
+        .iter()
+        .any(|bank| bank.key == state.patch_card.bank)
+    {
+        state.patch_card.bank = juno_banks::JUNO_BANK.to_string();
+    }
+    let current = patch_name(shared);
+    let voice = shared.juno_voice();
+    let playing = match &voice {
+        Some(voice) => (voice.bank.as_str(), voice.name.as_str()),
+        None => (juno_banks::JUNO_BANK, current.as_str()),
+    };
+    let tooltips = state.tooltips;
+    let answer = super::patch_card::patch_card(
+        ui,
+        &mut state.patch_card,
+        "JUNO PATCH",
+        Some(playing),
+        super::patch_card::PatchTips {
+            bank: tips::Control::JunoBank,
+            voice: tips::Control::JunoPatch,
+            import: tips::Control::JunoImportSysex,
+        },
+        tooltips,
+        panel,
+        s,
+    );
+    answer.map(|answer| match answer {
+        crate::patch::PatchAnswer::Play { bank, name } => {
+            CardAnswer::Play(juno_banks::JunoVoice { bank, name })
+        }
+        crate::patch::PatchAnswer::Import => CardAnswer::ImportSysex,
+    })
 }
 
 #[cfg(test)]

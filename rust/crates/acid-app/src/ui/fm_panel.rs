@@ -230,9 +230,14 @@ pub fn patch_card(
     if !state.patch_card.open {
         return None;
     }
-    // The card itself is synth-agnostic; the FM adapter owns the fallback bank list and the vanished-bank reset.
-    let had_banks = !state.patch_card.banks.is_empty();
-    if !had_banks {
+    // The card itself is synth-agnostic; the FM adapter owns the fallback bank list and the vanished-bank reset. A
+    // list another synth's adapter left behind is rebuilt from the first built-in bank (main refreshes it next).
+    let fm_list = state
+        .patch_card
+        .banks
+        .first()
+        .is_some_and(|bank| bank.key == fm_banks::TAKKA_BANK);
+    if !fm_list {
         state.patch_card.banks = fm_banks::banks(&[]);
     } else if !state
         .patch_card
