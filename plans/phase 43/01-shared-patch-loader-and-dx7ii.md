@@ -1,0 +1,173 @@
+# Round 1 — the shared patch loader + DX7II
+
+The first of phase 43's three rounds: extract the FM card's bank-browser chrome into a shared, synth-agnostic module,
+then prove it carries a second bank *source* — the Yamaha DX7II's 155-byte voice format, parsed onto the existing 6-op
+engine, with its VRC cartridge banks bundled.
+
+## Intent, and why
+
+The FM patch card (`ui/fm_panel.rs::patch_card`) is the loader the player wants every new synth to have: a `BANK:` dropdown
+over a catalogue of banks, a paged list of voice names, `IMPORT SYSEX`, and `PREV`/`NEXT` paging. Today that card is
+FM-shaped end to end — it reads `FmBank`, returns `FmVoice`, and owns its geometry inline. Round 2 (Juno) and round 3
+(TX81Z) will each need the same card over their own banks, so the card must be shared *now*, before the first new device
+kind exists, or it gets copied twice (the second-list trap the maintainability rules exist to prevent).
+
+DX7II is the proof that the shared loader carries a second source without a second device kind. It is the same 6-op FM
+architecture — no new engine, no new face, no `SAVE_VERSION` move — only a different SysEx voice format. Parsing it onto the
+existing `FmPatch` is a "free win" that both exercises the shared loader and gives the existing `FM` device a larger,
+license-settled bank pool.
+
+## Goals
+
+- Extract the FM card's chrome — bank selector + dropdown menu, paged voice list, import key, `PREV`/`NEXT`/`CLOSE`, page
+  readout, wheel scroll, shield and close — into a shared `ui::patch_card` module with no FM types in it, so Juno and TX81Z
+  reuse it verbatim.
+- A small leaf data module (`patch::{PatchBank, PatchAnswer}`) both the browser and the per-synth catalogues name, so no
+  module depends on `ui` just to name a bank.
+- A DX7II SysEx parser in `acid-core::fm` that reads the DX7II voice and bank formats and maps each voice onto the existing
+  `FmPatch` (the DX7-compatible subset: six operators, algorithm, feedback, LFO, pitch envelope), dropping DX7II-only
+  parameters — fractional output level, pan, unison, microtuning, and the extra envelope break points. No engine change.
+- Bundle the DX7II VRC cartridge banks as built-in banks beside the eight DX7 ROMs, with their provenance and hashes in
+  `fm_banks/CREDITS.md`, **only if** their CC0 status is confirmed; otherwise ship the parser + import and bundle nothing.
+- The existing `FM` face, card behaviour, save format and every other machine bit-for-bit unchanged.
+
+## Non-goals
+
+- No new `DeviceKind` this round — DX7II is banks, not a machine.
+- No bit-accurate DX7II: microtuning, pan, unison, fractional output level and the extra envelope break points are not
+  modelled; a DX7II voice plays through the existing engine with its DX7-compatible subset. This matches the FM machine's
+  stated bar (MSFA-level DX7-voice compatibility, not hardware emulation).
+- No new synthesis, no per-operator editor, no patch export, no MIDI dump/import over the port — the existing file-import
+  seam only, widened to accept the DX7II format.
+- No `SAVE_VERSION` bump: a DX7II bank is just another built-in bank key in the free-string `SavedFm.bank` field.
+- No generalisation of the sampler's patch card (it is a different shape — factory/yours rows, `NEW FROM WAV`, pencil
+  edit — and is not this round's concern).
+
+## Anti-goals (what would make this wrong)
+
+- Bundling any DX7II bank whose CC0 status is not confirmed — the project's standing anti-goal ("shipping any patch data
+  that is not clearly cleared for this MIT workspace").
+- A shared card that still names `fm_` types, so Juno's round would have to re-plumb it.
+- A refactor that changes a rendered byte, a saved byte, or a live test, with a green suite (the phase-9 trap).
+- A second geometry or a second paging implementation: the card's rects and paging must be the *only* copy, moved from
+  `fm_panel`, not duplicated.
+- An import seam that silently misparses a DX7II file as a DX7 file, or vice versa.
+
+## Constraints and current shape
+
+- `ui/fm_panel.rs::patch_card` (returning `CardAnswer::Play(FmVoice) | ImportSysex`) is the whole card; its geometry helpers
+  (`bank_rect`, `import_rect`, `bank_menu_rect`, `bank_option_rect`, `bank_menu_rows`, `bank_menu_prev_rect`,
+  `bank_menu_next_rect`) are `pub` and unit-tested there. The shared card primitives (`card_rect`, `card_rows`,
+  `page_count`, `page_of`, `page_readout`, `page_start`, `turn_page`, `heading_cell`) already live in `ui/sampler_panel.rs`
+  and `fm_panel` imports them.
+- `PanelState` (in `ui/mod.rs`) holds seven FM card fields — `fm_card`, `fm_card_scroll`, `fm_banks`, `fm_card_bank`,
+  `fm_bank_open`, `fm_bank_scroll`, `fm_refresh` — written by `fm_panel`, `ui/dispatch.rs` (one `fm_card` reset), and
+  `main.rs` (the `fm_refresh`/`fm_banks` re-read loop at ~1614–1677).
+- `fm_banks.rs` holds `FmBank { key, title, voices }` (already generic in shape), `BuiltInBank { key, title, bytes }` (8 DX7
+  ROMs, each parsed with `sysex::parse_sysex`), `banks()` (TakkaAcid + 8 ROMs + imported), and `resolve`/`fill_if_silent_with`.
+- `acid-core/src/fm/sysex.rs` parses DX7 single-voice (163-byte, format `0x00 0x01 0x1b`) and bank (4104-byte, format
+  `0x09 0x20 0x00`) messages into `ImportedVoices { name, voices: Vec<PackedVoice> }`; `PackedVoice` is the 128-byte VMEM,
+  `FmPatch::from_packed`/`to_packed` the codec. `persist::import_fm_sysex` and `list_fm_banks` feed `SavedFmBank { name,
+  voices: Vec<PackedVoice> }`.
+- `persist::SavedFm { patch: Option<String>, algo: u8, bank: String }` records the bank key as a free string; `SAVE_VERSION =
+  40`.
+- Tips are the catalogue `ui/tips.rs::Control` (currently `FmPatch`, `FmBank`, `FmImportSysex`, plus shared `CardPrev`,
+  `CardNext`, `CardClose`).
+- Gates: `cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check`,
+  `./docs/guide/check.sh`; live tests drive `draw_panel` through real egui frames (`tests/fm_live.rs`,
+  `tests/fm_banks.rs`).
+
+## Approaches considered
+
+1. **Extract a shared card now, prove it with DX7II (chosen).** One generic browser, one leaf data module, DX7II as the
+   second bank source. Smallest honest step; the refactor is the deliverable and DX7II is its acceptance test.
+2. **Add DX7II first, refactor the card when Juno arrives.** Ships the banks sooner but leaves the card FM-shaped, so Juno's
+   round pays the refactor plus a second plumb, and the risk that the two cards drift. Rejected: the refactor is this
+   round's point.
+3. **Make DX7II a new `DeviceKind`.** Faithful to "a synth per device", but it is the same engine and the same face — a new
+   kind buys a new picker row and save plumbing for no new sound. Rejected.
+
+## The design, as decided
+
+### Task 1 — the shared card (pure refactor, no behaviour change)
+
+- New leaf module `rust/crates/acid-app/src/patch.rs` (registered `pub mod patch;` in `lib.rs`):
+  - `pub struct PatchBank { pub key: String, pub title: String, pub voices: Vec<String> }`
+  - `pub enum PatchAnswer { Play { bank: String, name: String }, Import }`
+  - No `egui`, no crate deps — the data model a synth's patch browser renders and answers with.
+- New render module `rust/crates/acid-app/src/ui/patch_card.rs`:
+  - `pub struct PatchCardState { pub open: bool, pub scroll: usize, pub bank_open: bool, pub bank_scroll: usize, pub bank:
+    String, pub banks: Vec<PatchBank>, pub refresh: bool }`
+  - `pub struct PatchTips { pub bank: tips::Control, pub voice: tips::Control, pub import: tips::Control }`
+  - `pub fn patch_card(ui, state: &mut PatchCardState, title: &str, playing: Option<(&str, &str)>, tips: PatchTips, panel:
+    Rect, s: f32) -> Option<PatchAnswer>`
+  - The geometry helpers move here from `fm_panel` verbatim (`import_rect`, `bank_rect`, `bank_menu_rect`, `bank_option_rect`,
+    `bank_menu_rows`, `bank_menu_prev_rect`, `bank_menu_next_rect`), importing the shared primitives from `sampler_panel` as
+    `fm_panel` did. The unit test `the_bank_header_and_menu_fit_the_card_at_both_scale_ends` moves with them.
+  - `patch_card` takes the per-synth tips in `PatchTips`, so the module names no FM tip and no FM type.
+- `ui/fm_panel.rs` keeps `CardAnswer`, `patch_name`, `draw`, `draw_algo`, `draw_heading`, `algo_cell`, `ALGO_SELECTOR_ID`,
+  `tone_knob_id` and the dial catalogue tests. Its `patch_card` shrinks to an adapter: build `Vec<PatchBank>` from
+  `fm_banks::banks(imported)`, map the playing identity to `Option<(&str, &str)>`, call `patch_card::patch_card` with
+  `title: "FM PATCH"` and `PatchTips { bank: FmBank, voice: FmPatch, import: FmImportSysex }`, then map
+  `PatchAnswer::Play` back to `CardAnswer::Play(FmVoice)` and `Import` to `ImportSysex`. `ui/mod.rs`'s dispatch
+  (the `match` on `fm_panel::CardAnswer`) is unchanged.
+- `PanelState`'s seven `fm_*` fields collapse into one `pub patch_card: patch_card::PatchCardState`. `fm_banks::banks()`
+  returns `Vec<PatchBank>`; `FmBank` is deleted (it was already generic-shaped). Call sites rename:
+  `ui/dispatch.rs` (`panel.fm_card` → `panel.patch_card.open`) and `main.rs` (`fm_refresh`/`fm_banks` → `patch_card.refresh`
+  / `patch_card.banks`).
+- No behaviour change: `tests/fm_live.rs` and `tests/fm_banks.rs` pass unchanged; `tests/persist.rs` pins the same bytes;
+  `SAVE_VERSION` does not move; the guide does not move.
+
+### Task 2 — the DX7II parser (acid-core)
+
+- `acid-core/src/fm/sysex.rs` gains DX7II parsing, or a sibling module re-exported from `fm`. `parse_sysex` (the one the
+  import seam already calls) auto-detects DX7 vs DX7II by the SysEx format bytes and dispatches; both return
+  `ImportedVoices` so `persist::import_fm_sysex`, `list_fm_banks` and `SavedFmBank` need no change.
+- The DX7II voice maps onto the existing `FmPatch`: six operators' rates/levels (reduced from the DX7II envelope to the DX7
+  4-rate/4-level shape by the rule the fetched spec implies, pinned by a test), algorithm, feedback, LFO, pitch envelope,
+  name. DX7II-only fields are dropped. A DX7II voice compiles to a `PackedVoice`, so it stores and resolves exactly like a
+  DX7 voice.
+- The first step is to fetch and record the DX7II voice and bank SysEx byte layouts (Yamaha's published format; the research
+  brief links the manual), and pin the byte offsets as test constants before writing the parser — never guess a format.
+
+### Task 3 — bundle the DX7II banks + catalogue + book
+
+- `fm_banks.rs::BuiltInBank` gains a format discriminator (DX7 vs DX7II); `built_in()` dispatches the parser per entry. The
+  DX7II VRC banks become more `BuiltInBank` rows (keyed `dx7ii-…`) so they appear in the existing `banks()` list after the
+  eight ROMs.
+- Download the VRC bank `.syx` files from yamahablackboxes, record their SHA-256 and CC0 provenance in
+  `fm_banks/CREDITS.md` (matching the existing DX7 table), and `include_bytes!` them. **License gate:** confirm the DX7II
+  banks carry the same CC0 dedication the DX7 banks did — read `fm_banks/CREDITS.md` and the site page; if the CC0 status is
+  not confirmable, bundle nothing and record the decision in `## Progress` (parser + import still ship).
+- `fm_banks.rs`'s module doc ("eight built-in ROM banks") and `ui/tips.rs`'s `FmBank`/`FmImportSysex` copy update to the new
+  bank count and mention the DX7II banks.
+- The guide (`docs/guide/src/28-the-fm-machine.md`): the "nine built-in banks" list and the CC0 sentence extend to the DX7II
+  banks; `docs/guide/check.sh` gains a pinned fact (the DX7II banks are named and their CC0 provenance stated) and a `gone`
+  guard where a number changes. `fm_banks/CREDITS.md` is the provenance the page cites.
+
+## What is left to the builder
+
+The exact DX7II envelope→DX7 4/4 reduction rule (from the fetched spec, pinned by test); whether DX7II parsing is a sibling
+module or inline in `sysex.rs`; the exact bank keys and titles for the bundled VRC banks; the precise `gone` guard wording in
+`check.sh`.
+
+## Review focus
+
+- Plain `Tab`/`Shift+Tab` untouched; the shared card carries **no** `fm_` type, and `fm_panel::patch_card` is a thin adapter
+  (a reviewer reading it should see the adapter, not a second browser).
+- `tests/fm_live.rs` and `tests/fm_banks.rs` pass with **no edits** — the refactor's proof; any edit there is a finding.
+- A DX7II `.syx` parses to 32 voices; a DX7 `.syx` still parses as before (the auto-detect never crosses the two).
+- The DX7II bank files in `fm_banks/` have SHA-256 rows and a stated CC0 provenance; if the license gate failed, no `.syx`
+  file exists in the tree and `## Progress` says why.
+- `SAVE_VERSION` is still 40 and `tests/persist.rs` pins the same bytes.
+
+## Tasks
+
+- [ ] **Task 1: the shared card** — extract `patch::{PatchBank, PatchAnswer}` and `ui::patch_card`, collapse `PanelState`'s
+  `fm_*` fields, adapt `fm_panel::patch_card`; gates green, `fm_live`/`fm_banks`/`persist` untouched.
+- [ ] **Task 2: the DX7II parser** — fetch + pin the format, add DX7II parsing with auto-detect; parser tests green, no
+  app-side change.
+- [ ] **Task 3: bundle + catalogue + book** — `BuiltInBank` format discriminator, DX7II banks + CREDITS (license gated),
+  guide + `check.sh`; gates green.
+
+## Progress
