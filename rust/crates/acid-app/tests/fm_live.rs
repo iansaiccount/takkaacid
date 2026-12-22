@@ -14,7 +14,8 @@ use acid_app::ui::patch_card::{
 };
 use acid_app::ui::roll;
 use acid_app::ui::sampler_panel::{
-    LfoControl, card_rect, card_rows, dials, heading_cell, lfo_cell,
+    LfoControl, card_rect, card_rows, dials, heading_cell, lfo_cell, page_count, page_of,
+    page_start,
 };
 use acid_app::ui::strip::StripCell;
 use acid_app::ui::switches::{self, Switch};
@@ -478,19 +479,24 @@ fn import_sysex_stays_available_from_every_bank() {
     let area = card_rect(common::panel(), scale_of());
     let s = scale_of();
     let menu = bank_menu_rect(area, s);
+    let menu_rows = bank_menu_rows(menu, s);
     let banks = fm_banks::banks(&[]);
     for (index, bank) in banks.iter().enumerate() {
         panel.patch_card.open = true;
-        panel.patch_card.bank_open = false;
-        panel.patch_card.bank_scroll = 0;
+        panel.patch_card.bank_open = true;
+        panel.patch_card.bank_scroll = page_start(
+            page_of(index, menu_rows),
+            menu_rows,
+            page_count(banks.len(), menu_rows),
+        );
         panel.device_request = None;
         run_on(&ctx, &mut panel, &shared, vec![]);
-        click(&ctx, &mut panel, &shared, bank_rect(area, s).center());
+        let slot = index - panel.patch_card.bank_scroll;
         click(
             &ctx,
             &mut panel,
             &shared,
-            bank_option_rect(menu, s, index).center(),
+            bank_option_rect(menu, s, slot).center(),
         );
         assert_eq!(panel.patch_card.bank, bank.key);
         click(&ctx, &mut panel, &shared, import_rect(area, s).center());
@@ -691,13 +697,23 @@ fn an_imported_bank_follows_the_builtins_in_the_dropdown_and_plays_its_voice() {
     let s = scale_of();
     click(&ctx, &mut panel, &shared, bank_rect(area, s).center());
     let menu = bank_menu_rect(area, s);
+    let menu_rows = bank_menu_rows(menu, s);
+    // The imported bank sits after the twenty-one built-ins, on a later menu page; scroll to it.
+    let imported_index = panel.patch_card.banks.len() - 1;
+    panel.patch_card.bank_scroll = page_start(
+        page_of(imported_index, menu_rows),
+        menu_rows,
+        page_count(panel.patch_card.banks.len(), menu_rows),
+    );
+    run_on(&ctx, &mut panel, &shared, vec![]);
     let rendered = painted_text(&paint(&ctx, &mut panel, &shared));
     assert!(rendered.iter().any(|t| t == "MY BANK"));
+    let slot = imported_index - panel.patch_card.bank_scroll;
     click(
         &ctx,
         &mut panel,
         &shared,
-        bank_option_rect(menu, s, 9).center(),
+        bank_option_rect(menu, s, slot).center(),
     );
     assert_eq!(panel.patch_card.bank, "user:MY BANK");
     let rows = card_rows(area, s);

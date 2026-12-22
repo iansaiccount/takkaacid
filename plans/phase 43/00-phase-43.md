@@ -13,11 +13,11 @@ license, so its *bundled* factory content must be a self-authored bank (the same
 
 Rounds, in order:
 
-1. **The shared loader + DX7II.** Extract the FM card's bank-browser chrome into a shared module, and prove it with a
-   second bank *source* for the existing FM device: the DX7II's 155-byte voice format, parsed onto the existing 6-op
-   engine and its VRC cartridge banks bundled (CC0, license verified). The plan is
-   [`01-shared-patch-loader-and-dx7ii.md`](01-shared-patch-loader-and-dx7ii.md). No new device kind, no new engine, no
-   `SAVE_VERSION` move — DX7II is banks, not a machine.
+1. **The shared loader + DX7II banks.** Extract the FM card's bank-browser chrome into a shared module, and prove it with a
+   second bank *source* for the existing FM device: twelve VRC cartridge banks. Ground truth showed these "DX7II" banks are
+   standard DX7-format 4104-byte banks (no 155-byte parser needed), bundled under the same CC0 assertion as the eight ROMs.
+   The plan is [`01-shared-patch-loader-and-dx7ii.md`](01-shared-patch-loader-and-dx7ii.md). No new device kind, no new
+   engine, no `SAVE_VERSION` move — DX7II is banks, not a machine.
 2. **Juno-106 (subtractive analog).** A new `DeviceKind` and a new engine — DCO (saw/pulse/PWM/sub/noise) → cascaded-OTA
    24 dB filter → VCA → ADSR, plus chorus and LFO — reusing the acid voice's oscillator/filter/VCA/envelope scaffolding.
    Documented single-patch SysEx; a self-authored starter bank (no CC0 exists for Juno). Fills the warm-analog

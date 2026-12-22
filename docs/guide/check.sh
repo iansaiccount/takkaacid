@@ -189,7 +189,7 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             'transposes the sampler'"'"'s pattern' \
             '`POLYSAMPLER`' 'the `ROLL` key' '`ROLL`' \
             '`FM`' '`FM INIT`' '`ALGO`' '`IMPORT SYSEX`' 'six-operator' 'thirty-two' \
-            'TakkaAcid' 'Master (EU/JP)' 'Keyboard & Plucked (2)' 'Yamaha Black Boxes' 'CC0' \
+            'TakkaAcid' 'Master (EU/JP)' 'Keyboard & Plucked (2)' 'Yamaha Black Boxes' 'CC0' 'VRC' 'Decay A 1-32' 'Percussion B 33-64' 'twenty-one built-in banks' \
             '`PREV`' '`NEXT`' '`PAGE n / m`' \
             '`PANIC`' \
             'chord progression' 'Value:' 'octave well' \
@@ -303,6 +303,7 @@ grep -qF 'The map stays a gapless partition of the keyboard, and duplicate roots
 gone 'four kinds of machine' "the guide counts the kinds short again"
 gone 'retunes the 303s beside it' "the guide says a drum bank retunes the other machines"
 gone 'at the demo'"'"'s tempo' "the guide says a drum bank brings its own tempo"
+gone 'nine built-in banks' "the guide counts the FM built-in banks short again"
 gone 'Save version 28' "the guide keeps the old FM save version"
 gone 'instead of being cut by a second sampler envelope' "the guide says FM still has no VCA amp envelope"
 gone 'the same filter, the same envelope, the same accent pulse' "the guide says the sampler has only one envelope"

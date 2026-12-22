@@ -1,6 +1,6 @@
 //! The FM bank catalogue and voice resolution.
 //!
-//! `TakkaAcid` is the self-authored bank in `fm_patches`; the eight built-in ROM banks are bundled `.syx` files whose
+//! `TakkaAcid` is the self-authored bank in `fm_patches`; the twenty built-in banks — the eight DX7 ROMs and the twelve DX7II VRC cartridges — are bundled `.syx` files whose
 //! source and licence are recorded in `fm_banks/CREDITS.md`; imported banks come from the player's `fm/*.json` folder.
 //! A voice is identified by its bank and name, because real DX7 banks repeat names across banks.
 
@@ -41,7 +41,7 @@ struct BuiltInBank {
     bytes: &'static [u8],
 }
 
-const BUILT_IN_BANKS: [BuiltInBank; 8] = [
+const BUILT_IN_BANKS: [BuiltInBank; 20] = [
     BuiltInBank {
         key: "rom1a",
         title: "Master (EU/JP)",
@@ -82,6 +82,66 @@ const BUILT_IN_BANKS: [BuiltInBank; 8] = [
         title: "Synth, Complex & Effects (2)",
         bytes: include_bytes!("../fm_banks/rom4b.syx"),
     },
+    BuiltInBank {
+        key: "vrc1a",
+        title: "Decay A 1-32",
+        bytes: include_bytes!("../fm_banks/vrc1001_a32.syx"),
+    },
+    BuiltInBank {
+        key: "vrc1a2",
+        title: "Decay A 33-64",
+        bytes: include_bytes!("../fm_banks/vrc1001_a64.syx"),
+    },
+    BuiltInBank {
+        key: "vrc1b",
+        title: "Decay B 1-32",
+        bytes: include_bytes!("../fm_banks/vrc1001_b32.syx"),
+    },
+    BuiltInBank {
+        key: "vrc1b2",
+        title: "Decay B 33-64",
+        bytes: include_bytes!("../fm_banks/vrc1001_b64.syx"),
+    },
+    BuiltInBank {
+        key: "vrc2a",
+        title: "Sustain A 1-32",
+        bytes: include_bytes!("../fm_banks/vrc1002_a32.syx"),
+    },
+    BuiltInBank {
+        key: "vrc2a2",
+        title: "Sustain A 33-64",
+        bytes: include_bytes!("../fm_banks/vrc1002_a64.syx"),
+    },
+    BuiltInBank {
+        key: "vrc2b",
+        title: "Sustain B 1-32",
+        bytes: include_bytes!("../fm_banks/vrc1002_b32.syx"),
+    },
+    BuiltInBank {
+        key: "vrc2b2",
+        title: "Sustain B 33-64",
+        bytes: include_bytes!("../fm_banks/vrc1002_b64.syx"),
+    },
+    BuiltInBank {
+        key: "vrc3a",
+        title: "Percussion A 1-32",
+        bytes: include_bytes!("../fm_banks/vrc1003_a32.syx"),
+    },
+    BuiltInBank {
+        key: "vrc3a2",
+        title: "Percussion A 33-64",
+        bytes: include_bytes!("../fm_banks/vrc1003_a64.syx"),
+    },
+    BuiltInBank {
+        key: "vrc3b",
+        title: "Percussion B 1-32",
+        bytes: include_bytes!("../fm_banks/vrc1003_b32.syx"),
+    },
+    BuiltInBank {
+        key: "vrc3b2",
+        title: "Percussion B 33-64",
+        bytes: include_bytes!("../fm_banks/vrc1003_b64.syx"),
+    },
 ];
 
 /// A parsed bank, cached once.
@@ -116,7 +176,7 @@ fn built_in() -> &'static [ParsedBank] {
     })
 }
 
-/// Every bank on offer: `TakkaAcid`, the eight built-in factory banks, then imported user banks in list order.
+/// Every bank on offer: `TakkaAcid`, the twenty built-in banks (eight DX7 ROMs, twelve DX7II VRC cartridges), then imported user banks in list order.
 pub fn banks(imported: &[SavedFmBank]) -> Vec<PatchBank> {
     let mut out = Vec::with_capacity(1 + built_in().len() + imported.len());
     out.push(PatchBank {
@@ -312,12 +372,12 @@ mod tests {
     #[test]
     fn the_bundled_banks_parse_to_thirty_two_voices_each() {
         let parsed = built_in();
-        assert_eq!(parsed.len(), 8);
+        assert_eq!(parsed.len(), 20);
         for bank in parsed {
             assert_eq!(bank.voices.len(), 32, "{}", bank.title);
         }
         let banks = banks(&[]);
-        assert_eq!(banks.len(), 9);
+        assert_eq!(banks.len(), 21);
         assert_eq!(banks[0].key, TAKKA_BANK);
         assert_eq!(banks[0].title, TAKKA_TITLE);
         assert_eq!(banks[0].voices.len(), fm_patches::TAKKA_COUNT);

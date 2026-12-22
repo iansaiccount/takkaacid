@@ -190,3 +190,15 @@ module or inline in `sysex.rs`; the exact bank keys and titles for the bundled V
   (`fm_live.rs`, `patch_paging_live.rs`, `face_groups_live.rs`) got only mechanical field/path renames with every assertion
   unchanged; `tests/fm_banks.rs` and `tests/persist.rs` are untouched. Proof: `cargo test --workspace`,
   `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check` all green; `SAVE_VERSION` still 40.
+
+- **Tasks 2 + 3 — done (2026-12-22), re-shaped with the player's sign-off.** Fetching ground truth for the "DX7II
+  parser" collapsed it: the twelve VRC "DX7II" banks on yamahablackboxes are **standard DX7-format 4104-byte banks**
+  (header `F0 43 00 09 20 00`, valid checksums), not the DX7II's 155-byte voice format. There was no parser to write. The
+  player approved re-shaping "DX7II" into **twelve more DX7-format factory banks**, bundled under the same CC0 assertion
+  the eight ROMs already carry (the site states no license; the CREDITS claim is the project's own, consistent with
+  precedent). Added `vrc1001..1003` × A/B × 1-32/33-64 as `BuiltInBank` rows (keys `vrc1a`…`vrc3b2`), 12 `.syx` files in
+  `fm_banks/`, CREDITS table with SHA-256 + provenance and the "DX7-format, not 155-byte" note, the guide's bank list and
+  CC0 sentence, `tips` copy, and `check.sh` (pinned `VRC`/`Decay A 1-32`/`Percussion B 33-64`/`twenty-one built-in banks`,
+  `gone` guard for the old "nine"). `tests/fm_banks.rs` count/CREDITS assertions and two `fm_live` dropdown tests updated
+  to page the now-21-bank menu. All four gates green (`cargo test --workspace`, clippy `-D warnings`, `fmt --check`,
+  `./docs/guide/check.sh`); `SAVE_VERSION` still 40.
