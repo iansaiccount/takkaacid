@@ -1,6 +1,7 @@
 //! Shipped controller templates: catalogue shape, slot placement, the APC40 generation maps, and save/load.
 
 use acid_app::device::{DeviceKind, Rack};
+use acid_app::juno_knobs::{self, JunoKnob};
 use acid_app::midi::message::MidiEvent;
 use acid_app::midi::performance::{
     self, Binding, DeviceScope, EffectFocus, EffectScope, MidiInput, PerformanceMap,
@@ -9,6 +10,7 @@ use acid_app::midi::performance::{
 use acid_app::midi::route::Router;
 use acid_app::midi::templates::{self, TemplateTarget};
 use acid_app::persist;
+use acid_core::juno::{Chorus, Wave};
 
 fn template_target(name: &str, input: MidiInput) -> TemplateTarget {
     let template = templates::by_name(name).unwrap();
@@ -1429,4 +1431,69 @@ fn two_active_templates_survive_a_save_and_load_and_focus_only_the_keyboard_port
             .iter()
             .any(|note| note == 60)
     );
+}
+
+/// A hand-written template carrying the three Juno target helpers, the shape a future shipped Juno row would take.
+static JUNO_PROBE_BINDINGS: [templates::TemplateBinding; 3] = [
+    templates::TemplateBinding {
+        control: "JUNO CUT OFF",
+        input: MidiInput::Cc {
+            channel: None,
+            cc: 16,
+        },
+        target: TemplateTarget::Direct(templates::focused_juno_knob(JunoKnob::Cutoff)),
+    },
+    templates::TemplateBinding {
+        control: "JUNO WAVE",
+        input: MidiInput::Cc {
+            channel: None,
+            cc: 17,
+        },
+        target: TemplateTarget::Direct(templates::focused_juno_wave()),
+    },
+    templates::TemplateBinding {
+        control: "JUNO CHORUS",
+        input: MidiInput::Cc {
+            channel: None,
+            cc: 18,
+        },
+        target: TemplateTarget::Direct(templates::focused_juno_chorus()),
+    },
+];
+
+static JUNO_PROBE_TEMPLATE: templates::ControllerTemplate = templates::ControllerTemplate {
+    name: "JUNO PROBE",
+    port_match: Some("JUNOPROBE"),
+    note_focus: false,
+    bindings: &JUNO_PROBE_BINDINGS,
+};
+
+#[test]
+fn juno_targets_apply_to_the_focused_juno_and_drive_its_patch() {
+    let mut rack = Rack::from_saved(&persist::SavedState::default());
+    let juno = rack.add(DeviceKind::Juno).unwrap();
+    let number = rack.devices()[juno].number;
+    rack.performance().set_focus_device(number);
+    assert!(rack.apply_template(&JUNO_PROBE_TEMPLATE));
+
+    // The Direct rows keep the focused scope, so dispatch follows the selected device.
+    let map = rack.performance().map();
+    for target in [
+        templates::focused_juno_knob(JunoKnob::Cutoff),
+        templates::focused_juno_wave(),
+        templates::focused_juno_chorus(),
+    ] {
+        assert!(
+            map.binding_for_target(target).is_some(),
+            "{target:?} was not installed on the focused device"
+        );
+    }
+
+    // Sweeping the dial reaches the focused Juno's patch; the wave selector steps to PULSE; chorus toggles on press.
+    sweep(&rack, "JUNOPROBE", 0, 16);
+    assert_eq!(JunoKnob::Cutoff.read(&rack.devices()[juno].state), 1.0);
+    sweep(&rack, "JUNOPROBE", 0, 17);
+    assert_eq!(juno_knobs::wave(&rack.devices()[juno].state), Wave::Pulse);
+    assert!(apply_on_port(&rack, "JUNOPROBE", cc(0, 18, 127)));
+    assert_eq!(juno_knobs::chorus(&rack.devices()[juno].state), Chorus::One);
 }

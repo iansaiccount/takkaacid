@@ -3,6 +3,7 @@
 //! A template is data, not a special case in the router or in `main`. `TrackAt` is the one template-only placement: a
 //! control addressing a rack strip by position, resolved to that strip's device number when the template is applied.
 
+use crate::juno_knobs::JunoKnob;
 use crate::knobs::Knob;
 use crate::midi::performance::{DeviceScope, EffectFocus, MidiInput, PerformanceTarget};
 
@@ -164,6 +165,26 @@ const fn focused_pattern_slot(slot: usize) -> PerformanceTarget {
 
 const fn focused_arm_note() -> PerformanceTarget {
     PerformanceTarget::ArmNote {
+        device: DeviceScope::Focused,
+    }
+}
+
+/// A Juno dial on the focused device. The Juno's tone stage is its own catalogue, so a Juno target cannot be written
+/// with [`focused_knob`]'s 303 `Knob`; this keeps the Juno rows in a template or hand-written map expressible.
+pub const fn focused_juno_knob(knob: JunoKnob) -> PerformanceTarget {
+    knob.learn_target(DeviceScope::Focused)
+}
+
+/// The Juno `WAVE` selector on the focused device.
+pub const fn focused_juno_wave() -> PerformanceTarget {
+    PerformanceTarget::JunoWave {
+        device: DeviceScope::Focused,
+    }
+}
+
+/// The Juno chorus toggle on the focused device.
+pub const fn focused_juno_chorus() -> PerformanceTarget {
+    PerformanceTarget::JunoChorus {
         device: DeviceScope::Focused,
     }
 }

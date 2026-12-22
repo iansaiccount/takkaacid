@@ -1558,4 +1558,43 @@ mod tests {
             PerformanceTarget::BarBack
         );
     }
+
+    #[test]
+    fn place_on_device_resolves_juno_targets_to_the_given_device_number() {
+        assert_eq!(
+            place_on_device(
+                PerformanceTarget::JunoKnob {
+                    device: DeviceScope::Focused,
+                    knob: crate::juno_knobs::JunoKnob::Cutoff,
+                },
+                3,
+            ),
+            PerformanceTarget::JunoKnob {
+                device: DeviceScope::Device(3),
+                knob: crate::juno_knobs::JunoKnob::Cutoff,
+            }
+        );
+        assert_eq!(
+            place_on_device(
+                PerformanceTarget::JunoWave {
+                    device: DeviceScope::Focused,
+                },
+                3,
+            ),
+            PerformanceTarget::JunoWave {
+                device: DeviceScope::Device(3),
+            }
+        );
+        assert_eq!(
+            place_on_device(
+                PerformanceTarget::JunoChorus {
+                    device: DeviceScope::Focused,
+                },
+                3,
+            ),
+            PerformanceTarget::JunoChorus {
+                device: DeviceScope::Device(3),
+            }
+        );
+    }
 }
