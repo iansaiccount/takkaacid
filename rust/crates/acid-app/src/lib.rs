@@ -16,6 +16,7 @@ pub mod knobs;
 pub mod lfo_control;
 pub mod midi;
 pub mod notes;
+pub mod patch;
 pub mod patch_library;
 pub mod persist;
 pub mod pitch;

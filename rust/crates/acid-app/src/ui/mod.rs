@@ -23,6 +23,7 @@ pub mod mapping_card;
 pub mod mixer_panel;
 pub mod modal;
 pub mod panel;
+pub mod patch_card;
 pub mod pattern_swap;
 pub mod perform;
 pub mod performance;
@@ -310,19 +311,8 @@ pub struct PanelState {
     /// The card's window: which row the visible part of the list starts at, and whether `DELETE` has been pressed once.
     /// Both are the card's own, and both reset when it closes.
     pub sampler_card_scroll: usize,
-    /// The FM machine's patch card: whether the voice list is up, its scroll window, selected bank and menu state.
-    pub fm_card: bool,
-    pub fm_card_scroll: usize,
-    /// The banks on offer (TakkaAcid, the built-in ROM banks, then imported banks), as `main` last read them.
-    pub fm_banks: Vec<crate::fm_banks::FmBank>,
-    /// The bank key the FM card is showing.
-    pub fm_card_bank: String,
-    /// Whether the bank picker menu is open over the FM card.
-    pub fm_bank_open: bool,
-    /// First bank row shown in the FM card's bank menu.
-    pub fm_bank_scroll: usize,
-    /// Whether `main` should re-read the FM bank list — set when the card opens and after an import.
-    pub fm_refresh: bool,
+    /// The patch card: whether the voice list is up, its scroll window, selected bank, bank list and menu state.
+    pub patch_card: patch_card::PatchCardState,
     /// The player's own patch names, as `main` last read them. The face never touches the disk: a card whose rows came
     /// from its own `read_dir` would be a second reader of one folder, free to disagree with the loader.
     pub sampler_patches: Vec<String>,
@@ -459,13 +449,15 @@ impl Default for PanelState {
             effect_pages: BTreeMap::new(),
             sampler_card: false,
             sampler_card_scroll: 0,
-            fm_card: false,
-            fm_card_scroll: 0,
-            fm_banks: Vec::new(),
-            fm_card_bank: crate::fm_banks::TAKKA_BANK.to_string(),
-            fm_bank_open: false,
-            fm_bank_scroll: 0,
-            fm_refresh: false,
+            patch_card: patch_card::PatchCardState {
+                open: false,
+                scroll: 0,
+                bank_open: false,
+                bank_scroll: 0,
+                bank: crate::fm_banks::TAKKA_BANK.to_string(),
+                banks: Vec::new(),
+                refresh: false,
+            },
             sampler_edit: None,
             preview_note: None,
             pending_preview_release: None,
@@ -591,7 +583,7 @@ impl PanelState {
         self.songs.card = None;
         kits::close(self);
         self.sampler_card = false;
-        self.fm_card = false;
+        self.patch_card.open = false;
         let had_edit_card = self.sampler_edit.is_some();
         self.close_edit_card();
         mapping_card::close(self);
@@ -622,7 +614,7 @@ impl PanelState {
             || self.effect_picker.is_some()
             || self.sidechain_picker.is_some()
             || self.sampler_card
-            || self.fm_card
+            || self.patch_card.open
             || self.sampler_edit.is_some()
             || self.mapping_card.open
     }

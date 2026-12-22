@@ -6,11 +6,12 @@ use acid_app::device::{DeviceKind, Request, Scheme};
 use acid_app::fm_banks::{self, FmVoice};
 use acid_app::state::SharedState;
 use acid_app::ui::PanelState;
-use acid_app::ui::fm_panel::{
-    self, bank_menu_next_rect, bank_menu_rect, bank_menu_rows, bank_option_rect, bank_rect,
-    import_rect,
-};
+use acid_app::ui::fm_panel;
 use acid_app::ui::layout::{knob_rows, layout, roll_area, scale};
+use acid_app::ui::patch_card::{
+    bank_menu_next_rect, bank_menu_prev_rect, bank_menu_rect, bank_menu_rows, bank_option_rect,
+    bank_rect, import_rect,
+};
 use acid_app::ui::roll;
 use acid_app::ui::sampler_panel::{
     LfoControl, card_rect, card_rows, dials, heading_cell, lfo_cell,
@@ -216,7 +217,7 @@ fn the_fm_heading_opens_the_card_and_its_rows_answer_requests() {
     run_on(&ctx, &mut panel, &shared, vec![]);
     let band = layout(screen()).perform.area;
     click(&ctx, &mut panel, &shared, heading_cell(band).center());
-    assert!(panel.fm_card, "the heading opens the FM patch card");
+    assert!(panel.patch_card.open, "the heading opens the FM patch card");
     run_on(&ctx, &mut panel, &shared, vec![]);
     let rendered = painted_text(&paint(&ctx, &mut panel, &shared));
     assert!(rendered.iter().any(|t| t == "FM PATCH"));
@@ -228,15 +229,15 @@ fn the_fm_heading_opens_the_card_and_its_rows_answer_requests() {
     let rows = card_rows(area, scale_of());
     panel.device_request = None;
     click(&ctx, &mut panel, &shared, rows.rows[0].center());
-    assert!(!panel.fm_card);
+    assert!(!panel.patch_card.open);
     assert!(matches!(
         panel.device_request,
         Some(Request::SetFmPatch(ref voice)) if voice == &FmVoice::takka("FM INIT")
     ));
 
-    panel.fm_card = true;
-    panel.fm_card_bank = "takka".to_string();
-    panel.fm_bank_open = false;
+    panel.patch_card.open = true;
+    panel.patch_card.bank = "takka".to_string();
+    panel.patch_card.bank_open = false;
     panel.device_request = None;
     run_on(&ctx, &mut panel, &shared, vec![]);
     click(
@@ -271,7 +272,10 @@ fn the_fm_card_bank_dropdown_lists_takka_and_the_eight_factory_banks() {
     );
 
     click(&ctx, &mut panel, &shared, bank_rect(area, s).center());
-    assert!(panel.fm_bank_open, "the bank selector opens the menu");
+    assert!(
+        panel.patch_card.bank_open,
+        "the bank selector opens the menu"
+    );
     let rendered = painted_text(&paint(&ctx, &mut panel, &shared));
     let titles: Vec<String> = rendered
         .into_iter()
@@ -327,10 +331,10 @@ fn choosing_a_bank_scopes_the_voice_rows_and_choosing_a_voice_sends_its_bank() {
         &shared,
         bank_option_rect(menu, s, rom2a).center(),
     );
-    assert!(panel.fm_card, "choosing a bank keeps the card open");
-    assert_eq!(panel.fm_card_bank, "rom2a");
-    assert!(!panel.fm_bank_open);
-    assert_eq!(panel.fm_card_scroll, 0);
+    assert!(panel.patch_card.open, "choosing a bank keeps the card open");
+    assert_eq!(panel.patch_card.bank, "rom2a");
+    assert!(!panel.patch_card.bank_open);
+    assert_eq!(panel.patch_card.scroll, 0);
     let rendered = painted_text(&paint(&ctx, &mut panel, &shared));
     assert!(rendered.iter().any(|t| t == "PICCOLO"));
     assert!(!rendered.iter().any(|t| t == "GLASS EP"));
@@ -338,7 +342,7 @@ fn choosing_a_bank_scopes_the_voice_rows_and_choosing_a_voice_sends_its_bank() {
     let rows = card_rows(area, s);
     panel.device_request = None;
     click(&ctx, &mut panel, &shared, rows.rows[0].center());
-    assert!(!panel.fm_card);
+    assert!(!panel.patch_card.open);
     assert!(matches!(
         panel.device_request,
         Some(Request::SetFmPatch(ref voice))
@@ -381,8 +385,8 @@ fn duplicate_voice_names_keep_their_own_bank_in_the_request() {
     ));
 
     // ROM3A's PIANO 1 next.
-    panel.fm_card = true;
-    panel.fm_bank_open = false;
+    panel.patch_card.open = true;
+    panel.patch_card.bank_open = false;
     panel.device_request = None;
     run_on(&ctx, &mut panel, &shared, vec![]);
     click(&ctx, &mut panel, &shared, bank_rect(area, s).center());
@@ -393,7 +397,7 @@ fn duplicate_voice_names_keep_their_own_bank_in_the_request() {
         &shared,
         bank_option_rect(menu, s, 5).center(),
     );
-    assert_eq!(panel.fm_card_bank, "rom3a");
+    assert_eq!(panel.patch_card.bank, "rom3a");
     let index = banks[5]
         .voices
         .iter()
@@ -419,7 +423,7 @@ fn choosing_a_bank_from_a_later_page_resets_to_page_one_and_pages_its_voices() {
     let rows = card_rows(area, s);
     click(&ctx, &mut panel, &shared, rows.next.center());
     click(&ctx, &mut panel, &shared, rows.next.center());
-    assert!(panel.fm_card_scroll > 0, "NEXT reaches a later page");
+    assert!(panel.patch_card.scroll > 0, "NEXT reaches a later page");
     click(&ctx, &mut panel, &shared, bank_rect(area, s).center());
     let menu = bank_menu_rect(area, s);
     click(
@@ -428,8 +432,8 @@ fn choosing_a_bank_from_a_later_page_resets_to_page_one_and_pages_its_voices() {
         &shared,
         bank_option_rect(menu, s, 2).center(),
     );
-    assert_eq!(panel.fm_card_bank, "rom1b");
-    assert_eq!(panel.fm_card_scroll, 0, "a new bank starts on page 1");
+    assert_eq!(panel.patch_card.bank, "rom1b");
+    assert_eq!(panel.patch_card.scroll, 0, "a new bank starts on page 1");
     let rendered = painted_text(&paint(&ctx, &mut panel, &shared));
     assert!(rendered.iter().any(|t| t.contains("PAGE 1 /")));
 
@@ -453,15 +457,15 @@ fn clicking_outside_the_bank_menu_closes_it_without_changing_bank() {
     let area = card_rect(common::panel(), scale_of());
     let s = scale_of();
     click(&ctx, &mut panel, &shared, bank_rect(area, s).center());
-    assert!(panel.fm_bank_open);
+    assert!(panel.patch_card.bank_open);
     let rows = card_rows(area, s);
     click(&ctx, &mut panel, &shared, rows.close.center());
     assert!(
-        panel.fm_card,
+        panel.patch_card.open,
         "clicking outside the menu does not close the card"
     );
-    assert!(!panel.fm_bank_open);
-    assert_eq!(panel.fm_card_bank, "takka");
+    assert!(!panel.patch_card.bank_open);
+    assert_eq!(panel.patch_card.bank, "takka");
 }
 
 #[test]
@@ -476,9 +480,9 @@ fn import_sysex_stays_available_from_every_bank() {
     let menu = bank_menu_rect(area, s);
     let banks = fm_banks::banks(&[]);
     for (index, bank) in banks.iter().enumerate() {
-        panel.fm_card = true;
-        panel.fm_bank_open = false;
-        panel.fm_bank_scroll = 0;
+        panel.patch_card.open = true;
+        panel.patch_card.bank_open = false;
+        panel.patch_card.bank_scroll = 0;
         panel.device_request = None;
         run_on(&ctx, &mut panel, &shared, vec![]);
         click(&ctx, &mut panel, &shared, bank_rect(area, s).center());
@@ -488,7 +492,7 @@ fn import_sysex_stays_available_from_every_bank() {
             &shared,
             bank_option_rect(menu, s, index).center(),
         );
-        assert_eq!(panel.fm_card_bank, bank.key);
+        assert_eq!(panel.patch_card.bank, bank.key);
         click(&ctx, &mut panel, &shared, import_rect(area, s).center());
         assert!(
             matches!(panel.device_request, Some(Request::ImportFmSysex)),
@@ -511,7 +515,7 @@ fn opening_the_card_selects_the_bank_of_the_playing_voice() {
     run_on(&ctx, &mut panel, &shared, vec![]);
     let band = layout(screen()).perform.area;
     click(&ctx, &mut panel, &shared, heading_cell(band).center());
-    assert_eq!(panel.fm_card_bank, "rom3a");
+    assert_eq!(panel.patch_card.bank, "rom3a");
     let rendered = painted_text(&paint(&ctx, &mut panel, &shared));
     assert!(rendered.iter().any(|t| t.contains("Master (US)")));
 }
@@ -675,7 +679,7 @@ fn an_imported_bank_follows_the_builtins_in_the_dropdown_and_plays_its_voice() {
     let mut packed = acid_app::fm_patches::takka_first().to_packed();
     packed.0[118..128].fill(b' ');
     packed.0[118..128].copy_from_slice(b"USER VOICE");
-    panel.fm_banks = fm_banks::banks(&[acid_app::persist::SavedFmBank {
+    panel.patch_card.banks = fm_banks::banks(&[acid_app::persist::SavedFmBank {
         name: "MY BANK".to_string(),
         voices: vec![packed],
     }]);
@@ -695,7 +699,7 @@ fn an_imported_bank_follows_the_builtins_in_the_dropdown_and_plays_its_voice() {
         &shared,
         bank_option_rect(menu, s, 9).center(),
     );
-    assert_eq!(panel.fm_card_bank, "user:MY BANK");
+    assert_eq!(panel.patch_card.bank, "user:MY BANK");
     let rows = card_rows(area, s);
     panel.device_request = None;
     click(&ctx, &mut panel, &shared, rows.rows[0].center());
@@ -720,7 +724,7 @@ fn the_bank_menu_pages_when_imported_banks_overflow_the_menu() {
             voices: vec![packed],
         });
     }
-    panel.fm_banks = fm_banks::banks(&imported);
+    panel.patch_card.banks = fm_banks::banks(&imported);
     let ctx = Context::default();
     run_on(&ctx, &mut panel, &shared, vec![]);
     let band = layout(screen()).perform.area;
@@ -731,7 +735,7 @@ fn the_bank_menu_pages_when_imported_banks_overflow_the_menu() {
     let menu = bank_menu_rect(area, s);
     let rows = bank_menu_rows(menu, s);
     assert!(
-        panel.fm_banks.len() > rows,
+        panel.patch_card.banks.len() > rows,
         "test needs more banks than fit"
     );
     let rendered = painted_text(&paint(&ctx, &mut panel, &shared));
@@ -740,24 +744,27 @@ fn the_bank_menu_pages_when_imported_banks_overflow_the_menu() {
         "the last imported bank starts off the first menu page"
     );
     wheel_at(&ctx, &mut panel, &shared, menu.center(), -100.0);
-    assert_eq!(panel.fm_bank_scroll, 1, "the wheel scrolls the bank menu");
+    assert_eq!(
+        panel.patch_card.bank_scroll, 1,
+        "the wheel scrolls the bank menu"
+    );
     click(
         &ctx,
         &mut panel,
         &shared,
         bank_menu_next_rect(menu, s, rows).center(),
     );
-    assert!(panel.fm_bank_scroll > 0);
+    assert!(panel.patch_card.bank_scroll > 0);
     let rendered = painted_text(&paint(&ctx, &mut panel, &shared));
     assert!(rendered.iter().any(|t| t == "IMPORT 8"));
     click(
         &ctx,
         &mut panel,
         &shared,
-        fm_panel::bank_menu_prev_rect(menu, s, rows).center(),
+        bank_menu_prev_rect(menu, s, rows).center(),
     );
     assert_eq!(
-        panel.fm_bank_scroll, 0,
+        panel.patch_card.bank_scroll, 0,
         "PREV returns to the first menu page"
     );
     click(
@@ -766,14 +773,14 @@ fn the_bank_menu_pages_when_imported_banks_overflow_the_menu() {
         &shared,
         bank_menu_next_rect(menu, s, rows).center(),
     );
-    let last_slot = panel.fm_banks.len() - 1 - panel.fm_bank_scroll;
+    let last_slot = panel.patch_card.banks.len() - 1 - panel.patch_card.bank_scroll;
     click(
         &ctx,
         &mut panel,
         &shared,
         bank_option_rect(menu, s, last_slot).center(),
     );
-    assert_eq!(panel.fm_card_bank, "user:IMPORT 8");
+    assert_eq!(panel.patch_card.bank, "user:IMPORT 8");
 }
 
 #[test]
@@ -796,12 +803,12 @@ fn opening_the_card_on_an_imported_voice_keeps_its_bank_while_the_list_is_empty(
         std::slice::from_ref(&imported)
     ));
     assert!(
-        panel.fm_banks.is_empty(),
+        panel.patch_card.banks.is_empty(),
         "card has not refreshed its bank list yet"
     );
     let ctx = Context::default();
     run_on(&ctx, &mut panel, &shared, vec![]);
     let band = layout(screen()).perform.area;
     click(&ctx, &mut panel, &shared, heading_cell(band).center());
-    assert_eq!(panel.fm_card_bank, "user:MY BANK");
+    assert_eq!(panel.patch_card.bank, "user:MY BANK");
 }

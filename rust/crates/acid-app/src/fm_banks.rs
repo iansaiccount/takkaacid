@@ -9,6 +9,7 @@ use std::sync::{Arc, OnceLock};
 use acid_core::fm::{FmPatch, PackedVoice, sysex};
 
 use crate::fm_patches;
+use crate::patch::PatchBank;
 use crate::persist::SavedFmBank;
 
 /// The bank key of the self-authored `TakkaAcid` bank.
@@ -31,14 +32,6 @@ impl FmVoice {
             name: name.into(),
         }
     }
-}
-
-/// One bank in the picker: stable key, displayed title and voices in bank order.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct FmBank {
-    pub key: String,
-    pub title: String,
-    pub voices: Vec<String>,
 }
 
 /// A bundled `.syx` bank and the labels the picker uses for it.
@@ -124,9 +117,9 @@ fn built_in() -> &'static [ParsedBank] {
 }
 
 /// Every bank on offer: `TakkaAcid`, the eight built-in factory banks, then imported user banks in list order.
-pub fn banks(imported: &[SavedFmBank]) -> Vec<FmBank> {
+pub fn banks(imported: &[SavedFmBank]) -> Vec<PatchBank> {
     let mut out = Vec::with_capacity(1 + built_in().len() + imported.len());
-    out.push(FmBank {
+    out.push(PatchBank {
         key: TAKKA_BANK.to_string(),
         title: TAKKA_TITLE.to_string(),
         voices: fm_patches::takka_names()
@@ -135,14 +128,14 @@ pub fn banks(imported: &[SavedFmBank]) -> Vec<FmBank> {
             .collect(),
     });
     for bank in built_in() {
-        out.push(FmBank {
+        out.push(PatchBank {
             key: bank.key.to_string(),
             title: bank.title.to_string(),
             voices: bank.names.clone(),
         });
     }
     for bank in imported {
-        out.push(FmBank {
+        out.push(PatchBank {
             key: format!("user:{}", bank.name),
             title: bank.name.clone(),
             voices: bank

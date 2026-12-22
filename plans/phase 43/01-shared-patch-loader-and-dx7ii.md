@@ -99,8 +99,9 @@ license-settled bank pool.
   - `pub struct PatchCardState { pub open: bool, pub scroll: usize, pub bank_open: bool, pub bank_scroll: usize, pub bank:
     String, pub banks: Vec<PatchBank>, pub refresh: bool }`
   - `pub struct PatchTips { pub bank: tips::Control, pub voice: tips::Control, pub import: tips::Control }`
-  - `pub fn patch_card(ui, state: &mut PatchCardState, title: &str, playing: Option<(&str, &str)>, tips: PatchTips, panel:
-    Rect, s: f32) -> Option<PatchAnswer>`
+  - `pub fn patch_card(ui, state: &mut PatchCardState, title: &str, playing: Option<(&str, &str)>, tips: PatchTips, tooltips: bool, panel: Rect, s: f32) -> Option<PatchAnswer>`
+    (`tooltips` added during Task 1: the card's hover help must still honour `PanelState::tooltips` without the shared
+    module knowing `PanelState`).
   - The geometry helpers move here from `fm_panel` verbatim (`import_rect`, `bank_rect`, `bank_menu_rect`, `bank_option_rect`,
     `bank_menu_rows`, `bank_menu_prev_rect`, `bank_menu_next_rect`), importing the shared primitives from `sampler_panel` as
     `fm_panel` did. The unit test `the_bank_header_and_menu_fit_the_card_at_both_scale_ends` moves with them.
@@ -110,13 +111,16 @@ license-settled bank pool.
   `fm_banks::banks(imported)`, map the playing identity to `Option<(&str, &str)>`, call `patch_card::patch_card` with
   `title: "FM PATCH"` and `PatchTips { bank: FmBank, voice: FmPatch, import: FmImportSysex }`, then map
   `PatchAnswer::Play` back to `CardAnswer::Play(FmVoice)` and `Import` to `ImportSysex`. `ui/mod.rs`'s dispatch
-  (the `match` on `fm_panel::CardAnswer`) is unchanged.
+  (the `match` on `fm_panel::CardAnswer`) is unchanged. The adapter owns the empty-list fallback (`fm_banks::banks(&[])`)
+  and the vanished-bank reset to `TAKKA_BANK` (only when the list was non-empty), because a synth-agnostic card knows
+  neither the fallback catalogue nor the default bank key; the shared card only selects `position(bank).unwrap_or(0)`.
 - `PanelState`'s seven `fm_*` fields collapse into one `pub patch_card: patch_card::PatchCardState`. `fm_banks::banks()`
   returns `Vec<PatchBank>`; `FmBank` is deleted (it was already generic-shaped). Call sites rename:
   `ui/dispatch.rs` (`panel.fm_card` → `panel.patch_card.open`) and `main.rs` (`fm_refresh`/`fm_banks` → `patch_card.refresh`
   / `patch_card.banks`).
-- No behaviour change: `tests/fm_live.rs` and `tests/fm_banks.rs` pass unchanged; `tests/persist.rs` pins the same bytes;
-  `SAVE_VERSION` does not move; the guide does not move.
+- No behaviour change: `tests/fm_banks.rs` and `tests/persist.rs` pass unchanged; the three card tests
+  (`tests/fm_live.rs`, `tests/patch_paging_live.rs`, `tests/face_groups_live.rs`) pass with only mechanical path/field
+  renames (assertions unchanged); `SAVE_VERSION` does not move; the guide does not move.
 
 ### Task 2 — the DX7II parser (acid-core)
 
@@ -155,7 +159,9 @@ module or inline in `sysex.rs`; the exact bank keys and titles for the bundled V
 
 - Plain `Tab`/`Shift+Tab` untouched; the shared card carries **no** `fm_` type, and `fm_panel::patch_card` is a thin adapter
   (a reviewer reading it should see the adapter, not a second browser).
-- `tests/fm_live.rs` and `tests/fm_banks.rs` pass with **no edits** — the refactor's proof; any edit there is a finding.
+- `tests/fm_banks.rs` and `tests/persist.rs` pass with **no edits**, and the three card tests (`fm_live.rs`,
+  `patch_paging_live.rs`, `face_groups_live.rs`) pass with only mechanical path/field renames (assertions unchanged) —
+  the refactor's proof; any other edit there is a finding.
 - A DX7II `.syx` parses to 32 voices; a DX7 `.syx` still parses as before (the auto-detect never crosses the two).
 - The DX7II bank files in `fm_banks/` have SHA-256 rows and a stated CC0 provenance; if the license gate failed, no `.syx`
   file exists in the tree and `## Progress` says why.
@@ -163,11 +169,24 @@ module or inline in `sysex.rs`; the exact bank keys and titles for the bundled V
 
 ## Tasks
 
-- [ ] **Task 1: the shared card** — extract `patch::{PatchBank, PatchAnswer}` and `ui::patch_card`, collapse `PanelState`'s
-  `fm_*` fields, adapt `fm_panel::patch_card`; gates green, `fm_live`/`fm_banks`/`persist` untouched.
+- [x] **Task 1: the shared card** — extract `patch::{PatchBank, PatchAnswer}` and `ui::patch_card`, collapse `PanelState`'s
+  `fm_*` fields, adapt `fm_panel::patch_card`; gates green; `fm_banks`/`persist` untouched and the card tests only
+  mechanically renamed.
 - [ ] **Task 2: the DX7II parser** — fetch + pin the format, add DX7II parsing with auto-detect; parser tests green, no
   app-side change.
 - [ ] **Task 3: bundle + catalogue + book** — `BuiltInBank` format discriminator, DX7II banks + CREDITS (license gated),
   guide + `check.sh`; gates green.
 
 ## Progress
+
+- **Task 1 — done (2026-12-22).** Added leaf `patch::{PatchBank, PatchAnswer}` and shared `ui::patch_card`
+  (`PatchCardState`, `PatchTips`, `patch_card`, and the seven geometry helpers plus their unit test); collapsed
+  `PanelState`'s seven `fm_*` fields into `patch_card::PatchCardState`; deleted `FmBank`; `fm_banks::banks()` now returns
+  `Vec<PatchBank>`; `fm_panel::patch_card` is a thin adapter with `CardAnswer` and the `ui/mod.rs` dispatch unchanged. Two
+  plan gaps recorded and resolved with the supervisor during the task: a `tooltips: bool` parameter on the shared
+  `patch_card` (help-off must still hide tips), and adapter-owned fallback/reset (the shared card knows neither FM's
+  fallback bank list nor its default key). The shared card's own `egui::Id` strings are de-FM'd to `patch-*`/`patch-bank-*` so the module names no synth (they are click ids, not drag ids, and no test pins them); the FM panel's own ids (`fm-patch-heading`, `fm-patch-tip`, `fm-knob`, `fm-algo`) stay.
+  The `tests/fm_live.rs` "no edits" expectation contradicted collapsing the fields it observes, so the three card tests
+  (`fm_live.rs`, `patch_paging_live.rs`, `face_groups_live.rs`) got only mechanical field/path renames with every assertion
+  unchanged; `tests/fm_banks.rs` and `tests/persist.rs` are untouched. Proof: `cargo test --workspace`,
+  `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check` all green; `SAVE_VERSION` still 40.
