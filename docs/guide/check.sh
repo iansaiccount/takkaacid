@@ -132,7 +132,7 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             '`KIT`' '`MY KITS`' 'Acoustic' \
             'the whole repair' \
             'the next play carries on from there' 'tape deck' 'writes as you go' 'DRUMS' \
-            'drum bank' 'KICK' 'LP | BP | HP' 'drum machine' \
+            'drum bank' 'KICK' 'LP | BP | HP' 'drum machine' 'General MIDI percussion' \
             'walk it up and down the grid' 'strikes the selected voice' \
             'move the selected step' 'writes the selected voice into it' \
             '`l`, `b` and `p`' 'control is underlined on it' 'stopped or running' \
@@ -313,6 +313,12 @@ gone 'it is not teachable to a controller' "the guide says SOLO is not teachable
 gone 'except `SOLO`' "the guide excludes SOLO from learnable strip controls"
 gone 'A drum voice takes no controller this round' "the guide says a drum voice takes no controller"
 gone 'MIDI pads and per-voice controllers are a later round' "the guide says drum controllers are not here"
+# The drum machine has played the General MIDI percussion note numbers all along; the pages used to say a MIDI note on its
+# channel was silent and that pads were a later round. The old guard above watched a wording the book never carried; these
+# watch the claims that were actually printed, and the table itself is pinned below.
+gone 'takes no notes' "the guide says a drum machine takes no notes"
+gone 'a MIDI note on its channel is silent' "the guide says a drum machine ignores a MIDI note"
+gone 'MIDI pads and fixed-voice targets are a later round' "the guide defers drum MIDI pads to a later round"
 gone 'no control here can be taught to a controller' "the guide says the mixer controls cannot be taught"
 gone 'One active map' "the guide says only one controller template can be active"
 gone 'take no controller' "the guide says the sampler and FM controls cannot be taught"
@@ -327,5 +333,13 @@ for page in src/14-midi.md src/13-settings.md src/20-reference.md ../../README.m
 done
 for heading in 'E-MU Xboard25' 'Korg nanoKONTROL2' 'Akai MPK mini' 'Akai APC40 Mk1' 'Akai APC40 Mk2' 'Traktor Kontrol F1' 'GENERIC 8K/8P'; do
   grep -qF -- "## \`$heading\`" src/29-performance-templates.md || { echo "templates page lost section: $heading"; exit 1; }
+done
+# Page 22's drum note table is the General MIDI percussion map (`Drum::midi_note()` in acid-core's `drums.rs`), in grid
+# order; every voice and its number must stay printed, so a rewrite cannot quietly drop a row.
+for row in '`KICK` 36' '`SNR` 38' '`RIM` 37' '`CLAP` 39' \
+           '`CHH` 42' '`OHH` 46' '`LOT` 45' '`MID` 47' \
+           '`HTOM` 50' '`CRS` 49' '`RDE` 51' '`CWB` 56' \
+           '`LCO` 63' '`HCO` 62' '`CLV` 75' '`SHK` 82'; do
+  grep -qF -- "$row" src/22-the-drum-machine.md || { echo "page 22 lost a drum note-table row: $row"; exit 1; }
 done
 echo "guide: ok"

@@ -273,7 +273,8 @@ grid's sixteen rows are `KICK`, `SNR`, `RIM`, `CLAP`, `CHH`, `OHH`, `LOT`, `MID`
 label selects the voice and `SHIFT`-click on the label mutes it. The letter that presses a control is underlined on it — `H`
 on `HIT`, `L`, `B` and `P` under the filter's sides — and each of those nine controls explains itself on hover. `OCT`, `CLEAR`,
 `RANDOM` and the density and scale dials are not on that face, `STEP` lights and writes nothing there, and the machine takes no
-notes this round.
+note from the computer keyboard — a MIDI note strikes the voice at its General MIDI percussion number
+([`22-the-drum-machine`](22-the-drum-machine.md#the-midi-note-map) has the table).
 
 **The sampler's face.** `SAMPLER` is the device; its six tone dials are `TUNING`, `CUT OFF`, `RESONANCE`, `ENV MOD`, `DECAY`, `ACCENT`
 in the upper knob row, with one row of three effect-style boxes beneath them — **`ADSR`** first (`ATTACK`, `DECAY`, `SUSTAIN`, `RELEASE`),

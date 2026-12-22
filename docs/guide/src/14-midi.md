@@ -48,9 +48,9 @@ A note from the keyboard plays the voice with its own **velocity**. Two rules de
   a keyboard player can type a line the way the computer keyboard does.
 
 There is one voice, and the MIDI keyboard and the computer keyboard share it. The last note wins; releasing the computer
-keys closes the gate, which also ends a MIDI note that was sounding. **A drum machine takes no notes from a keyboard this
-phase** — its card still opens ports and a channel, and a note arriving there changes nothing — because its sixteen voices are
-the grid's, not the keyboard's.
+keys closes the gate, which also ends a MIDI note that was sounding. **A drum machine maps incoming notes to its sixteen
+voices** on their **General MIDI percussion** note numbers: a note on the device's channel strikes the voice that owns
+that number, and a note outside the table is ignored. The table is on [`22-the-drum-machine`](22-the-drum-machine.md#the-midi-note-map).
 
 ## `LEARN`: teaching a control
 

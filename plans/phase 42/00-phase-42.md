@@ -60,3 +60,15 @@ The sixteen voices map to **General MIDI percussion** note numbers, in grid orde
 ## Progress
 
 - **Task 2** — `Shift+Tab` replaces `Tab` as the console key: `is_panel_key_at`, the press handler, the comments and the two dispatch tests; plain `Tab` is pinned free by `tab_is_a_panel_key_and_a_held_one_does_not_repeat`, and the held-event test now sends `Modifiers::SHIFT` so it still exercises the repeat rule. Guide pages 15/20/24/25 updated, `Shift+Tab` pinned in `check.sh`, and the help card / `MIX` tip text in `ui/help.rs` and `ui/tips.rs` updated so the panel no longer names `Tab`. `sticky_learn_live.rs`'s face-switch press moved to `shift: true`. All gates green.
+- **Task 3** — the drum machine's MIDI note map. Page 22's `What is not here` lost the "**No notes.** … a MIDI note on its channel
+  is silent … MIDI pads and fixed-voice targets are a later round" bullet for "**No notes from the keyboard.**", and a new
+  `## The MIDI note map` section before it states the sixteen voices are General MIDI percussion numbers in the grid's own
+  4×4 order (`KICK` 36 … `SHK` 82); a note strikes the voice and never writes a step. Page 14's "takes no notes from a keyboard
+  this phase" paragraph now says incoming notes map to the sixteen voices on their GM numbers and links
+  `22-the-drum-machine.md#the-midi-note-map`. Wording choice: the table is the 4×4 grid layout with the note beside the
+  voice rather than the plan's 2-pair Voice|Note table, so it reads row-for-row against the grid table above. Two pages
+  outside the plan's file list carried the same claim and were brought along: page 20's "the machine takes no notes this
+  round" and the README's "a MIDI note on its channel is silent". `check.sh` gained `General MIDI percussion` in the positive
+  list, three `gone` guards for the retired wording (`takes no notes`, `a MIDI note on its channel is silent`, `MIDI pads and
+  fixed-voice targets are a later round` — the old guard watched a wording the book never printed), and a loop pinning every
+  one of the sixteen table rows on page 22. `./docs/guide/check.sh` green.
