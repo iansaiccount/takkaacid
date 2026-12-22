@@ -1,0 +1,64 @@
+# The Juno-106
+
+![The Juno-106's face](img/juno-face.png)
+
+A sixth kind of device: **`JUNO`** is a subtractive-analog polysynth in the Juno-106 mould — a DCO through a cascaded-OTA
+24 dB low-pass filter, a VCA and an ADSR, with an LFO and a two-mode chorus. It fills the warm-analog pads and techno
+slot the FM-only lineup leaves open. Add one with `+` on the strip and pick `JUNO`
+([`18-a-rack-of-devices`](18-a-rack-of-devices.md)); it starts on `JUNO INIT`, first voice of the self-authored
+`TakkaJuno` bank, playable at once.
+
+## The face
+
+The six tone dials are the Juno's own: `PWM`, `SUB`, `NOISE`, `CUT OFF`, `RES` and `ENV`. `PWM` sets the pulse width,
+`SUB` the level of a square sub-oscillator an octave down, `NOISE` the white-noise source, `CUT OFF` and `RES` the
+filter, and `ENV` how much the ADSR moves the filter. The seventh cell is `WAVE`, a selector with up/down keys choosing
+`SAW` or `PULSE`; its keys wrap at the ends, click the well or either key to select it, then the keyboard's `up` and
+`down` arrows cycle the waveform too.
+
+Beneath the tone row sit the same three effect-style boxes as the other pitched faces, with the Juno's own captions:
+
+- **`ADSR`** — `ATTACK`, `DECAY`, `SUSTAIN` and `RELEASE`, the per-machine VCA amp envelope shared with the other
+  pitched faces ([`28-the-fm-machine`](28-the-fm-machine.md)).
+- **`LFO`** — `RATE`, `DELAY` and `TO DCO` (the LFO's depth on the oscillator).
+- **`VCF`** — `TO VCF` (the LFO's depth on the filter), `KEY TRACK` and `LEVEL` (the VCA), with the two chorus keys
+  `CHORUS I` and `CHORUS II` stacked at the right. Both keys unlit mean the chorus is off; clicking a lit key clears it.
+
+The patch select button sits in the open middle of the shared performance row, between `SHUFFLE` and `RANDOM`, and
+shows the playing voice's name (`JUNO INIT` at first). The rest of the row is the shared one
+([`10-performance-row`](10-performance-row.md)).
+
+## Voices and the patch card
+
+Click the patch heading to open the `JUNO PATCH` card. Its title row has the bank selector (`BANK: TakkaJuno` at first)
+and `IMPORT SYSEX`. The one built-in bank is `TakkaJuno`, a self-authored 32-voice starter bank written for this project:
+its data is original, not licensed, because there is no CC0 or public-domain Juno-106 bank (community archives are
+unlicensed), so no community Juno bank is bundled. The voices are named (`JUNO INIT` first, then pads, strings, brass,
+basses, techno stabs, plucks, leads, keys and organs).
+
+Choosing a voice asks the rack for that bank's voice; the playing voice is lit. The list pages with `PREV` and `NEXT`,
+the `PAGE n / m` readout says where you are, and the wheel scrolls a row at a time.
+
+`IMPORT SYSEX` loads a Juno-106 `.syx` single-patch dump — or a librarian file of concatenated single patches — into the
+player's banks; a malformed file says why on the status line and writes nothing. A Juno-106 dump carries no voice names,
+so an imported bank names each voice by its 1-based position (`VOICE 01`, `VOICE 02`, …). Imported banks join the
+dropdown after `TakkaJuno`, under their own titles, and an import never overwrites a taken name. A saved session records
+the bank and voice; a saved bank or voice that has gone falls back to `JUNO INIT` with a notice. Save version 41 keeps
+each Juno device's bank and voice with the rest of the rack.
+
+## Playing and programming
+
+A Juno machine is a poly pitched track: chords, the `ROLL` piano roll, the mini preview, `STEP` entry, `RANDOM`, `GRID`,
+copy and paste, and the MIDI effects work as they do on a `POLYSAMPLER`
+([`27-the-poly-sampler`](27-the-poly-sampler.md), [`25-the-effects`](25-the-effects.md)). Six voices sound at once; a
+seventh steals the quietest voice, oldest on a tie.
+
+The Juno has no tone stage borrowed from the 303: its patch is the one source for the oscillator, filter, envelope,
+LFO and chorus, and the amp envelope's `ADSR` box is the per-machine VCA envelope laid over the patch's own attack,
+decay, sustain and release. The rack's two LFOs are not offered on this face; the patch's `LFO` box owns its rate and
+delay.
+
+The twelve dials (`PWM`, `SUB`, `NOISE`, `CUT OFF`, `RES`, `ENV`, `RATE`, `DELAY`, `TO DCO`, `TO VCF`, `KEY TRACK` and
+`LEVEL`), the `WAVE` selector and the `CHORUS I`/`CHORUS II` keys are learnable as explicit device targets. `WAVE` is a
+selector, so a CC chooses a waveform and a Note cycles to the next one ([`14-midi`](14-midi.md)). The shipped templates do
+not map the Juno's controls, so learn them with `LEARN`.
