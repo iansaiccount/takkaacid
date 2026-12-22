@@ -1,0 +1,62 @@
+# Phase 42 — drum MIDI note docs, `Shift+Tab`, and a hard main-protection rule
+
+Three small changes, one branch, one PR. No audio change, no save-file change, no drum-code change.
+
+## Round list
+
+1. **Never push directly to `main`** — a hard rule added to `AGENTS.md`, landed first.
+2. **`Shift+Tab` swaps device/mix view** — the console's keyboard key moves from `Tab` to `Shift+Tab`; plain `Tab` is freed.
+3. **Document the drum machine's MIDI note map** — the guide currently claims a drum machine "takes no notes" and that "MIDI pads … are a later round", which contradicts the code (which has mapped GM-percussion notes to the sixteen voices all along). Fix the prose and add the table.
+
+## Task 1 — the main-protection rule
+
+**Files:** `AGENTS.md`
+
+Add to the `## Review at the pull request` section, as its first bullet: a change reaches `main` only through a pull request — never by a direct push, even when a ruleset's bypass list would allow it. Wording in the repo's own voice:
+
+> - **Every change reaches `main` through a pull request — never a direct push.** The ruleset's bypass list lets the owner push straight to `main`; that is a trap, not a licence. If a push would be rejected, the branch is on the wrong path; open a PR and let the review flow do its work.
+
+## Task 2 — `Shift+Tab` for the console
+
+**Files:** `rust/crates/acid-app/src/ui/dispatch.rs` (claim + handler + comments + the two tests), `docs/guide/src/{20-reference,15-keyboard,24-the-mixer,25-the-effects}.md`
+
+- `dispatch.rs:84` `if matches!(key, Key::Tab) {` → `if matches!(key, Key::Tab) && shift {`; `dispatch.rs:275` `if matches!(press.key, Key::Tab) {` → `if matches!(press.key, Key::Tab) && press.shift {`; update the two comments.
+- Tests: `tab_swaps_…` and `tab_is_a_panel_key_…` use `shift: true`; add one assertion that plain `Tab` is **not** a panel key.
+- Guide: every `` `Tab` `` that means the console becomes `` `Shift+Tab` `` (grep `docs/guide/src` for `Tab`). `Shift+M` is untouched.
+- Gates: `cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check`, `./docs/guide/check.sh`.
+
+## Task 3 — document the drum MIDI note map
+
+**Files:** `docs/guide/src/22-the-drum-machine.md`, `docs/guide/src/14-midi.md`, `docs/guide/check.sh`
+
+The sixteen voices map to **General MIDI percussion** note numbers, in grid order (this is `Drum::midi_note()`, unchanged this round — the docs catch up to it):
+
+| Voice | Note | | Voice | Note |
+|---|---|---|---|---|
+| `KICK` | 36 | | `HTOM` | 50 |
+| `SNR` | 38 | | `CRS` | 49 |
+| `RIM` | 37 | | `RDE` | 51 |
+| `CLAP` | 39 | | `CWB` | 56 |
+| `CHH` | 42 | | `LCO` | 63 |
+| `OHH` | 46 | | `HCO` | 62 |
+| `LOT` | 45 | | `CLV` | 75 |
+| `MID` | 47 | | `SHK` | 82 |
+
+- In `22-the-drum-machine.md`, replace the "**No notes.** … a MIDI note on its channel is silent … MIDI pads and fixed-voice targets are a later round" bullet with a correct one: a MIDI note on the device's channel strikes the voice at that General MIDI percussion note number, and add the table (in grid order, one row per voice). Reference it from the `### What is not here` section's replacement.
+- In `14-midi.md`, replace "**A drum machine takes no notes from a keyboard this phase** — … a note arriving there changes nothing …" with the correct sentence and a cross-reference to the drum page's table.
+- In `check.sh`: the `gone` facts that pin the old "no notes" / "MIDI pads … later round" wording must be reconciled with the new prose, and a new fact should pin that the guide says the drums are GM-mapped (e.g. the table header or "General MIDI"). Read `check.sh` first; `./docs/guide/check.sh` must stay green.
+
+## Review focus
+
+- Plain `Tab` is genuinely free (the test pins it), and every guide `Tab`-as-console moved to `Shift+Tab`.
+- The guide no longer says drums take no notes anywhere; the table's sixteen note numbers match `drums.rs` exactly.
+- The AGENTS rule is in the PR section and is the branch's first commit.
+
+## Non-goals
+
+- No drum-code change (the GM mapping stays as it is).
+- No change to `Shift+M` or any other shortcut; no `SAVE_VERSION` move.
+
+## Progress
+
+(To be filled as tasks land.)

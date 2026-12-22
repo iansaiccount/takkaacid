@@ -153,6 +153,10 @@ Then `./docs/guide/check.sh`, which proves every page and every image a page nam
 
 ## Review at the pull request
 
+**Every change reaches `main` through a pull request — never a direct push.** The ruleset's bypass list lets the owner push
+straight to `main`; that is a trap, not a licence. If a push would be rejected, the branch is on the wrong path; open a PR and let
+the review flow do its work.
+
 **The branch is reviewed, not every commit.** A task's last step is: run the gates, keep the task's `## Progress` line current,
 and commit. The review happens once, on the branch, when it is ready for a pull request — a subagent reads the whole diff against
 the plans that produced it, and what it finds is fixed on the branch before the PR merges. A change the player asks to have
