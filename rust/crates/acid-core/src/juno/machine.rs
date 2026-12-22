@@ -169,7 +169,7 @@ impl JunoMachine {
     pub fn new(sample_rate: f32, patch: Arc<JunoPatch>) -> Self {
         let sample_rate = sample_rate.max(1.0);
         let voices: [JunoVoice; JUNO_VOICES] = std::array::from_fn(|_| JunoVoice::new(sample_rate));
-        let amp_env = patch_amp_env(&patch);
+        let amp_env = patch.amp_env();
         let mut machine = Self {
             sample_rate,
             patch,
@@ -198,15 +198,9 @@ impl JunoMachine {
         self.apply_patch();
     }
 
-    /// Re-state the patch from a live snapshot (the face's controls). The
-    /// engine owns no separate control values: the patch is the one source.
-    pub fn set_params(&mut self, patch: &JunoPatch) {
-        self.set_patch(Arc::new(patch.clone()));
-    }
-
     fn apply_patch(&mut self) {
         let patch = Arc::clone(&self.patch);
-        let amp_env = patch_amp_env(&patch);
+        let amp_env = patch.amp_env();
         self.amp_env = amp_env;
         self.lfo.set(
             f32::from(patch.lfo_rate) / 127.0,
@@ -502,16 +496,6 @@ impl JunoMachine {
     }
 }
 
-fn patch_amp_env(patch: &JunoPatch) -> AmpEnvSettings {
-    AmpEnvSettings {
-        attack: f32::from(patch.attack) / 127.0,
-        decay: f32::from(patch.decay) / 127.0,
-        sustain: f32::from(patch.sustain) / 127.0,
-        release: f32::from(patch.release) / 127.0,
-    }
-    .clamped()
-}
-
 impl PolySurface for JunoMachine {
     fn step_lfos(&mut self) {
         JunoMachine::step_lfos(self);
@@ -575,10 +559,6 @@ impl Juno {
 
     pub fn set_patch(&mut self, patch: Arc<JunoPatch>) {
         self.player.machine.set_patch(patch);
-    }
-
-    pub fn set_params(&mut self, patch: &JunoPatch) {
-        self.player.machine.set_params(patch);
     }
 
     /// Set the machine's ADSR amp envelope.

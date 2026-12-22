@@ -53,10 +53,10 @@ copy and paste, and the MIDI effects work as they do on a `POLYSAMPLER`
 ([`27-the-poly-sampler`](27-the-poly-sampler.md), [`25-the-effects`](25-the-effects.md)). Six voices sound at once; a
 seventh steals the quietest voice, oldest on a tie.
 
-The Juno has no tone stage borrowed from the 303: its patch is the one source for the oscillator, filter, envelope,
-LFO and chorus, and the amp envelope's `ADSR` box is the per-machine VCA envelope laid over the patch's own attack,
-decay, sustain and release. The rack's two LFOs are not offered on this face; the patch's `LFO` box owns its rate and
-delay.
+The Juno has no tone stage borrowed from the 303: its patch is the one source for the oscillator, filter, LFO and
+chorus. Choosing a voice seeds the `ADSR` box from that voice's attack, decay, sustain and release, so the box shows
+the voice's own envelope; moving the box is then the live envelope, and the voice's stored values reapply next time you
+choose it. The rack's two LFOs are not offered on this face; the patch's `LFO` box owns its rate and delay.
 
 The twelve dials (`PWM`, `SUB`, `NOISE`, `CUT OFF`, `RES`, `ENV`, `RATE`, `DELAY`, `TO DCO`, `TO VCF`, `KEY TRACK` and
 `LEVEL`), the `WAVE` selector and the `CHORUS I`/`CHORUS II` keys are learnable as explicit device targets. `WAVE` is a

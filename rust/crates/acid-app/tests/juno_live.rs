@@ -280,3 +280,38 @@ fn an_imported_juno_bank_plays_its_voice() {
             if voice.bank == "user:MY JUNO" && voice.name == "VOICE 01"
     ));
 }
+
+#[test]
+fn loading_a_voice_seeds_the_shared_adsr_from_its_envelope() {
+    let (mut panel, shared) = a_juno();
+    let ctx = Context::default();
+    run_on(&ctx, &mut panel, &shared, vec![]);
+    let mut patch = acid_core::juno::default_patch();
+    patch.attack = 25;
+    patch.decay = 50;
+    patch.sustain = 100;
+    patch.release = 75;
+    shared.set_juno_patch(
+        Arc::new(patch),
+        JunoVoice {
+            bank: juno_banks::JUNO_BANK.to_string(),
+            name: "SEEDED".to_string(),
+        },
+    );
+    assert_eq!(
+        shared.amp_env_control(AmpEnvControl::Attack),
+        25.0_f32 / 127.0
+    );
+    assert_eq!(
+        shared.amp_env_control(AmpEnvControl::Decay),
+        50.0_f32 / 127.0
+    );
+    assert_eq!(
+        shared.amp_env_control(AmpEnvControl::Sustain),
+        100.0_f32 / 127.0
+    );
+    assert_eq!(
+        shared.amp_env_control(AmpEnvControl::Release),
+        75.0_f32 / 127.0
+    );
+}

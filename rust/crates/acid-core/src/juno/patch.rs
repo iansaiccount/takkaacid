@@ -294,6 +294,19 @@ impl JunoPatch {
         b[OFF_SWITCH_2] = SWITCH2_DEFAULT;
         PackedJunoVoice(b)
     }
+    /// The amp envelope this patch launches on, as the shared `amp_env` positions the face's `ADSR` box and the
+    /// engine both read. `attack`, `decay`, `sustain` and `release` are 0..=127 in the dump; each maps linearly to a
+    /// 0..=1 position. This is the one mapping between a Juno patch's ENV group and the amp envelope, so the face and
+    /// the machine cannot disagree about where a voice's envelope lands.
+    pub fn amp_env(&self) -> crate::adsr::AmpEnvSettings {
+        crate::adsr::AmpEnvSettings {
+            attack: f32::from(self.attack) / 127.0,
+            decay: f32::from(self.decay) / 127.0,
+            sustain: f32::from(self.sustain) / 127.0,
+            release: f32::from(self.release) / 127.0,
+        }
+        .clamped()
+    }
 }
 
 /// The `JUNO INIT` voice: a plain audible sawtooth patch with a short envelope,

@@ -1252,6 +1252,10 @@ impl SharedState {
 
     /// Publish a resolved Juno patch and its bank-qualified identity together.
     pub fn set_juno_patch(&self, patch: Arc<JunoPatch>, voice: JunoVoice) {
+        // Loading a voice moves the shared `ADSR` box to the envelope that voice launches on — the same seed the
+        // engine applies from the patch — so the box shows the voice's own attack/decay/sustain/release and the
+        // machine hears it. A dial turn afterwards is the live override, as `adopt_patch` seeds the tone knobs.
+        self.amp_env.set(patch.amp_env());
         self.juno_patch.store(Some(patch));
         *self
             .juno_voice

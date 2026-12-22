@@ -82,10 +82,6 @@ impl JunoChorus {
         self.swing = swing_ms * 0.001 * self.sample_rate;
     }
 
-    pub fn mode(&self) -> ChorusMode {
-        self.mode
-    }
-
     /// Mono in, stereo out. `Off` writes silence to both outputs; `One` and
     /// `Two` write dry plus half the modulated tap, with the right tap a
     /// quarter cycle behind the left.
