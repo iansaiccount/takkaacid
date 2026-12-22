@@ -72,3 +72,7 @@ The sixteen voices map to **General MIDI percussion** note numbers, in grid orde
   list, three `gone` guards for the retired wording (`takes no notes`, `a MIDI note on its channel is silent`, `MIDI pads and
   fixed-voice targets are a later round` — the old guard watched a wording the book never printed), and a loop pinning every
   one of the sixteen table rows on page 22. `./docs/guide/check.sh` green.
+
+- **Task 1** — the PR-only rule is the first entry of `## Review at the pull request` in `AGENTS.md` (commit `a36f9ec`): every change reaches `main` through a pull request, never a direct push, even where the ruleset's bypass list would allow it.
+
+- **Branch review** (fresh `reviewer`, `deepseek-v4-pro:high`, on `phase-42-polish` vs `origin/main`): verdict "needs fixes" with one should-fix — the new drum prose said a MIDI note "never writes a step", but `record.rs`'s note-armed record pass does write a drum step (`pattern.steps[cell].hit(drum, accent)`), so "never" contradicted the panel. Fixed in commit `5214db7`: page 22 and the README now say a note "strikes a voice … but does not edit the grid on its own (a note-armed record pass writes the step)". Everything else — plain `Tab` freed and pinned, the sixteen GM numbers matching `drums.rs` exactly, the retired "no notes" wording gone — the reviewer confirmed clean. `./docs/guide/check.sh` re-green.
