@@ -13,6 +13,7 @@ pub mod eq;
 pub mod factory;
 pub mod filter;
 pub mod fm;
+pub mod juno;
 pub mod lfo;
 pub mod limiter;
 pub mod midi_fx;
