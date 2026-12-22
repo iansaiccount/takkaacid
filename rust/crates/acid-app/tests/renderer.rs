@@ -578,6 +578,14 @@ fn every_machine_uses_the_rack_tempo_and_swing() {
                     .expect("room for the test note");
                 s.set_pattern(Arc::new(pattern));
             }
+            DeviceKind::Juno => {
+                // A Juno state is seeded with its init voice by `for_kind`, so only the roll note is owed.
+                let mut pattern = Pattern::empty();
+                pattern
+                    .add_note(Note::new(Pitch::A, 0, 127, false, at as u8, 1))
+                    .expect("room for the test note");
+                s.set_pattern(Arc::new(pattern));
+            }
         }
         s
     }
@@ -693,6 +701,13 @@ fn roll_machine_midi_delay_uses_the_rack_tempo() {
                     .expect("room for the test note");
                 Arc::new(pattern)
             }
+            DeviceKind::Juno => {
+                let mut pattern = Pattern::empty();
+                pattern
+                    .add_note(Note::new(Pitch::A, 0, 127, false, 0, 1))
+                    .expect("room for the test note");
+                Arc::new(pattern)
+            }
             DeviceKind::Acid | DeviceKind::Drums => {
                 unreachable!("only roll machines run this test")
             }
@@ -735,7 +750,12 @@ fn shared_state_initialises_and_renderer_carries_the_amp_env() {
     use acid_core::param;
     use std::sync::Arc;
 
-    for kind in [DeviceKind::Sampler, DeviceKind::PolySampler, DeviceKind::Fm] {
+    for kind in [
+        DeviceKind::Sampler,
+        DeviceKind::PolySampler,
+        DeviceKind::Fm,
+        DeviceKind::Juno,
+    ] {
         let s = SharedState::for_kind(kind);
         let launch = if matches!(kind, DeviceKind::Sampler | DeviceKind::PolySampler) {
             AmpEnvSettings::sampler_launch()
@@ -763,6 +783,8 @@ fn shared_state_initialises_and_renderer_carries_the_amp_env() {
             DeviceKind::Fm => {
                 assert!(acid_app::fm_banks::fill_if_silent_with(&s, &[]));
             }
+            // A Juno state is seeded with its init voice, so there is nothing to fill before a note can sound.
+            DeviceKind::Juno => {}
             DeviceKind::Acid | DeviceKind::Drums => unreachable!(),
         }
         s.set_amp_env(env);
@@ -778,7 +800,12 @@ fn shared_state_initialises_and_renderer_carries_the_amp_env() {
         sustain: 0.4,
         release: param::amp_env_position_ms(50.0),
     };
-    for kind in [DeviceKind::Sampler, DeviceKind::PolySampler, DeviceKind::Fm] {
+    for kind in [
+        DeviceKind::Sampler,
+        DeviceKind::PolySampler,
+        DeviceKind::Fm,
+        DeviceKind::Juno,
+    ] {
         let launch = if matches!(kind, DeviceKind::Sampler | DeviceKind::PolySampler) {
             AmpEnvSettings::sampler_launch()
         } else {

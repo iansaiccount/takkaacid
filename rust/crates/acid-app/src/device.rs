@@ -30,8 +30,9 @@ pub const MAX_DEVICES: usize = 4;
 
 /// What a device is, in the catalogue the picker reads.
 ///
-/// Four entries today — the bass, the drum machine, the sampler and the polyphonic sampler — and `match`es over it are
-/// written out in full on purpose: a fifth kind has to fail to compile wherever a decision is owed.
+/// Six entries today — the bass, the drum machine, the sampler, the polyphonic sampler, the FM machine and the
+/// Juno-106 — and `match`es over it are written out in full on purpose: a seventh kind has to fail to compile wherever
+/// a decision is owed.
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub enum DeviceKind {
     /// The 303 clone: one voice, one bank, one shuffle.
@@ -44,16 +45,19 @@ pub enum DeviceKind {
     PolySampler,
     /// The DX7-style six-operator FM machine, with the sampler's piano roll and the shared tone stage.
     Fm,
+    /// The Juno-106-style subtractive-analog poly: DCO, cascaded-OTA filter, chorus.
+    Juno,
 }
 
 impl DeviceKind {
     /// Every kind the picker offers, in the order it offers them.
-    pub const ALL: [DeviceKind; 5] = [
+    pub const ALL: [DeviceKind; 6] = [
         DeviceKind::Acid,
         DeviceKind::Drums,
         DeviceKind::Sampler,
         DeviceKind::PolySampler,
         DeviceKind::Fm,
+        DeviceKind::Juno,
     ];
 
     /// The kind `name` names, by the caption `name()` spells — the one mapping between a catalogue entry and the word a file
@@ -73,6 +77,7 @@ impl DeviceKind {
             DeviceKind::Sampler => "SAMPLER",
             DeviceKind::PolySampler => "POLYSAMPLER",
             DeviceKind::Fm => "FM",
+            DeviceKind::Juno => "JUNO",
         }
     }
 
@@ -87,6 +92,7 @@ impl DeviceKind {
             DeviceKind::Sampler => false,
             DeviceKind::PolySampler => false,
             DeviceKind::Fm => false,
+            DeviceKind::Juno => false,
         }
     }
 
@@ -101,6 +107,7 @@ impl DeviceKind {
             DeviceKind::Sampler => true,
             DeviceKind::PolySampler => true,
             DeviceKind::Fm => false,
+            DeviceKind::Juno => false,
         }
     }
 
@@ -113,6 +120,7 @@ impl DeviceKind {
             DeviceKind::Sampler => false,
             DeviceKind::PolySampler => true,
             DeviceKind::Fm => true,
+            DeviceKind::Juno => true,
         }
     }
 
@@ -125,6 +133,7 @@ impl DeviceKind {
             DeviceKind::Sampler => true,
             DeviceKind::PolySampler => true,
             DeviceKind::Fm => true,
+            DeviceKind::Juno => false,
         }
     }
 
@@ -136,6 +145,7 @@ impl DeviceKind {
             DeviceKind::Sampler => true,
             DeviceKind::PolySampler => true,
             DeviceKind::Fm => true,
+            DeviceKind::Juno => true,
         }
     }
 
@@ -150,7 +160,8 @@ impl DeviceKind {
             | DeviceKind::Drums
             | DeviceKind::Sampler
             | DeviceKind::PolySampler
-            | DeviceKind::Fm => count < MAX_DEVICES,
+            | DeviceKind::Fm
+            | DeviceKind::Juno => count < MAX_DEVICES,
         }
     }
 }

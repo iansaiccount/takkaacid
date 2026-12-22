@@ -877,6 +877,8 @@ impl TakkaApp {
                     panel_ui::sampler_panel::ZONE_SELECTOR_ID,
                 ))
             }),
+            // The Juno's own selector (`WAVE`) arrives in Task 4; until then its face owns no selector focus.
+            device::DeviceKind::Juno => false,
             device::DeviceKind::Acid | device::DeviceKind::Drums => false,
         } && !self.panel.a_card_is_up();
         let timeline = self.panel.timeline;
@@ -1352,7 +1354,8 @@ impl TakkaApp {
                         device::DeviceKind::Acid
                         | device::DeviceKind::Sampler
                         | device::DeviceKind::PolySampler
-                        | device::DeviceKind::Fm => {
+                        | device::DeviceKind::Fm
+                        | device::DeviceKind::Juno => {
                             if let Some(demo) = demo::songs().into_iter().nth(index) {
                                 if !self.confirm_replace("loading a demo") {
                                     return;

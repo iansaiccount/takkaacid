@@ -97,7 +97,7 @@ fn is_panel_key_at(
         DeviceKind::Sampler => selection::edit_key(key, shift).is_some(),
         // The poly sampler's roll claims its own keys only while the roll is open; the control face has no step keys.
         // Ctrl+Z joins them only there, so plain Z still reaches the keyboard's octave key and other faces never see it.
-        DeviceKind::PolySampler | DeviceKind::Fm => {
+        DeviceKind::PolySampler | DeviceKind::Fm | DeviceKind::Juno => {
             roll && (super::roll::edit_key(key, shift).is_some() || (ctrl && matches!(key, Key::Z)))
         }
     }
@@ -301,7 +301,7 @@ pub fn handle(
                 selection::Press::NotOurs => {}
             }
         }
-        DeviceKind::PolySampler | DeviceKind::Fm => {
+        DeviceKind::PolySampler | DeviceKind::Fm | DeviceKind::Juno => {
             if panel.roll && press.ctrl && matches!(press.key, Key::Z) {
                 if panel.a_card_is_up() || learn::active(panel.learn) {
                     return Handled::Refused;

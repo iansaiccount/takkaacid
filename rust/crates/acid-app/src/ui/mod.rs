@@ -14,6 +14,7 @@ pub mod effect_picker;
 pub mod face;
 pub mod fm_panel;
 pub mod help;
+pub mod juno_panel;
 pub mod keys;
 pub mod kits;
 pub mod knob;
@@ -478,6 +479,8 @@ pub fn selector_id(kind: crate::device::DeviceKind) -> Option<&'static str> {
         crate::device::DeviceKind::Sampler | crate::device::DeviceKind::PolySampler => {
             Some(sampler_panel::ZONE_SELECTOR_ID)
         }
+        // The Juno's own selector cell (`WAVE`) arrives in Task 4; until then its face owns no selector id.
+        crate::device::DeviceKind::Juno => None,
         crate::device::DeviceKind::Acid | crate::device::DeviceKind::Drums => None,
     }
 }
@@ -957,7 +960,9 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
         // The queue is drained for every kind — a note that arrived while a drum device was on the panel must not be placed
         // later — but only the 303 and samplers write it into a step. A drum device's MIDI notes are a later round.
         match kind {
-            crate::device::DeviceKind::PolySampler | crate::device::DeviceKind::Fm => {
+            crate::device::DeviceKind::PolySampler
+            | crate::device::DeviceKind::Fm
+            | crate::device::DeviceKind::Juno => {
                 if !roll_open || state.a_card_is_up() {
                     continue;
                 }
@@ -1037,7 +1042,8 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
         crate::device::DeviceKind::Acid
         | crate::device::DeviceKind::Sampler
         | crate::device::DeviceKind::PolySampler
-        | crate::device::DeviceKind::Fm => {}
+        | crate::device::DeviceKind::Fm
+        | crate::device::DeviceKind::Juno => {}
     }
     state.tempo = shared.tempo_bpm.get();
     state.position = shared.position.load(std::sync::atomic::Ordering::Relaxed);
@@ -1233,6 +1239,9 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
             }
             crate::device::DeviceKind::Fm => {
                 fm_panel::draw(state, shared, ui, &l, s, p);
+            }
+            crate::device::DeviceKind::Juno => {
+                juno_panel::draw(state, shared, ui, &l, s, p);
             }
         }
     }
@@ -1839,9 +1848,9 @@ fn play_computer_keys(shared: &SharedState, ui: &egui::Ui, state: &mut PanelStat
     let kind = state.showing_kind();
     let learning = learn::active(state.learn);
     let step_editing = match kind {
-        crate::device::DeviceKind::PolySampler | crate::device::DeviceKind::Fm => {
-            state.roll && !state.mixer
-        }
+        crate::device::DeviceKind::PolySampler
+        | crate::device::DeviceKind::Fm
+        | crate::device::DeviceKind::Juno => state.roll && !state.mixer,
         crate::device::DeviceKind::Acid | crate::device::DeviceKind::Sampler => true,
         crate::device::DeviceKind::Drums => false,
     };
@@ -1884,7 +1893,9 @@ fn play_computer_keys(shared: &SharedState, ui: &egui::Ui, state: &mut PanelStat
                                     )
                                 });
                                 match kind {
-                                    crate::device::DeviceKind::PolySampler | crate::device::DeviceKind::Fm => {
+                                    crate::device::DeviceKind::PolySampler
+                                    | crate::device::DeviceKind::Fm
+                                    | crate::device::DeviceKind::Juno => {
                                         roll::step_press(
                                             state,
                                             roll::StepSource::Key(key),
@@ -1921,7 +1932,8 @@ fn play_computer_keys(shared: &SharedState, ui: &egui::Ui, state: &mut PanelStat
                     if editing && !learning && key == eframe::egui::Key::Backspace && fresh {
                         match kind {
                             crate::device::DeviceKind::PolySampler
-                            | crate::device::DeviceKind::Fm => {
+                            | crate::device::DeviceKind::Fm
+                            | crate::device::DeviceKind::Juno => {
                                 roll::apply_key(roll::KeyAction::Delete, state, shared);
                             }
                             crate::device::DeviceKind::Acid
@@ -1954,7 +1966,8 @@ fn play_computer_keys(shared: &SharedState, ui: &egui::Ui, state: &mut PanelStat
                     if keys::release(&mut state.placed, key) {
                         match kind {
                             crate::device::DeviceKind::PolySampler
-                            | crate::device::DeviceKind::Fm => {
+                            | crate::device::DeviceKind::Fm
+                            | crate::device::DeviceKind::Juno => {
                                 if state.roll && !state.mixer && !state.a_card_is_up() {
                                     roll::step_release(state, roll::StepSource::Key(key));
                                 }

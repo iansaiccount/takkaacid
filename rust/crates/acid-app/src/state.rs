@@ -17,6 +17,7 @@ use crate::amp_env::AmpEnvControl;
 use acid_core::adsr::AmpEnvSettings;
 use acid_core::drums::{Drum, FilterKind, Kit, default_kit};
 use acid_core::engine::DEFAULT_TUNING_KNOB;
+use acid_core::juno::JunoPatch;
 use acid_core::lfo::{Dest, Setting, Shape, clamp_retrigger};
 use acid_core::oscillator::Waveform;
 use acid_core::pattern::{Grid, Pattern, Step};
@@ -31,6 +32,18 @@ pub const DEFAULT_BPM: f32 = 130.0;
 
 /// How many DX7 algorithms the `ALGO` selector chooses, derived from the core's routing table.
 pub const ALGO_COUNT: usize = acid_core::fm::ALGORITHMS.len();
+
+/// The bank-qualified Juno voice the UI thread has resolved: its bank's key and the voice's own name.
+///
+/// Task 5's `juno_banks` owns the real `JunoVoice` (mirroring `fm_banks::FmVoice`); until then this minimal stand-in
+/// is what `want_juno_patch`/`juno_voice` carry.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct JunoVoice {
+    /// The key of the bank the voice was picked from.
+    pub bank: String,
+    /// The voice's own name, as the bank spells it.
+    pub name: String,
+}
 
 /// Packs a drum edit mailbox: bit 63 valid, then the captured voice and the value/kind.
 const DRUM_REQUEST_VALID: u64 = 1 << 63;
@@ -736,6 +749,12 @@ pub struct SharedState {
     want_fm_patch: Mutex<Option<crate::fm_banks::FmVoice>>,
     /// The bank-qualified FM voice last published into `fm_patch`; saved documents keep its bank.
     fm_voice: Mutex<Option<crate::fm_banks::FmVoice>>,
+    /// The Juno patch a `DeviceKind::Juno` device plays (the Juno voice is its own patch, like FM's).
+    pub juno_patch: ArcSwapOption<JunoPatch>,
+    /// The Juno voice this device is meant to play, by bank and name, until the UI thread resolves it.
+    want_juno_patch: Mutex<Option<JunoVoice>>,
+    /// The bank-qualified Juno voice last published into `juno_patch`; saved documents keep its bank.
+    juno_voice: Mutex<Option<JunoVoice>>,
     /// The FM machine's `ALGO` selector, `0..31`.
     pub fm_algo: AtomicU8,
     /// Set by a saved-document load until the voice is resolved: the file's `ALGO` wins over the voice's stored algorithm.
@@ -817,7 +836,27 @@ impl SharedState {
         let drum_mute = AtomicU32::new(u32::from(kit.mute_mask()));
         let amp_env = match kind {
             DeviceKind::Sampler | DeviceKind::PolySampler => AmpEnvSettings::sampler_launch(),
-            DeviceKind::Fm | DeviceKind::Acid | DeviceKind::Drums => AmpEnvSettings::fm_launch(),
+            DeviceKind::Fm | DeviceKind::Acid | DeviceKind::Drums | DeviceKind::Juno => {
+                AmpEnvSettings::fm_launch()
+            }
+        };
+        // A Juno device opens on the engine's own init voice (`JUNO INIT`), so a machine added from the picker is
+        // audible at once: its patch is code, unlike a sampler's or a drum machine's, which wait for a frame that knows
+        // the sample rate. Every other kind starts with no Juno patch at all.
+        let (juno_patch, juno_voice) = match kind {
+            DeviceKind::Juno => {
+                let patch = acid_core::juno::default_patch();
+                let voice = JunoVoice {
+                    bank: String::new(),
+                    name: patch.name.clone(),
+                };
+                (ArcSwapOption::from_pointee(patch), Some(voice))
+            }
+            DeviceKind::Acid
+            | DeviceKind::Drums
+            | DeviceKind::Sampler
+            | DeviceKind::PolySampler
+            | DeviceKind::Fm => (ArcSwapOption::empty(), None),
         };
         Arc::new(Self {
             kind,
@@ -867,6 +906,9 @@ impl SharedState {
             fm_patch: ArcSwapOption::empty(),
             want_fm_patch: Mutex::new(None),
             fm_voice: Mutex::new(None),
+            juno_patch,
+            want_juno_patch: Mutex::new(None),
+            juno_voice: Mutex::new(juno_voice),
             fm_algo: AtomicU8::new(0),
             fm_algo_saved: AtomicBool::new(false),
             // Nothing named yet: a device added from the picker opens on the first patch.
@@ -1191,6 +1233,44 @@ impl SharedState {
     pub fn set_fm_algo(&self, algo: u8) {
         self.fm_algo
             .store(algo.min((ALGO_COUNT - 1) as u8), Ordering::Relaxed);
+    }
+
+    /// The Juno patch a Juno device plays, if one has been resolved.
+    pub fn juno_patch(&self) -> Option<Arc<JunoPatch>> {
+        self.juno_patch.load_full()
+    }
+
+    /// The bank-qualified Juno voice a document or a pick asked for.
+    pub fn want_juno_patch(&self) -> Option<JunoVoice> {
+        self.want_juno_patch
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone()
+    }
+
+    /// The bank-qualified Juno voice last published into `juno_patch`.
+    pub fn juno_voice(&self) -> Option<JunoVoice> {
+        self.juno_voice
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone()
+    }
+
+    /// Ask for a Juno voice by bank and name; `None` means the first built-in voice.
+    pub fn set_want_juno_patch(&self, voice: Option<JunoVoice>) {
+        *self
+            .want_juno_patch
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = voice;
+    }
+
+    /// Publish a resolved Juno patch and its bank-qualified identity together.
+    pub fn set_juno_patch(&self, patch: Arc<JunoPatch>, voice: JunoVoice) {
+        self.juno_patch.store(Some(patch));
+        *self
+            .juno_voice
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(voice);
     }
 
     /// Publish a whole patch, and nothing else — the **reload** path, for the rate change that re-decodes every device's

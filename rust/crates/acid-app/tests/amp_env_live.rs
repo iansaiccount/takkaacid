@@ -255,7 +255,9 @@ fn acid_and_drum_faces_have_no_amp_env_row() {
                     );
                 }
             }
-            DeviceKind::Sampler | DeviceKind::PolySampler | DeviceKind::Fm => unreachable!(),
+            DeviceKind::Sampler | DeviceKind::PolySampler | DeviceKind::Fm | DeviceKind::Juno => {
+                unreachable!()
+            }
         }
     }
 }
