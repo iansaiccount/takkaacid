@@ -139,14 +139,28 @@ toggles its mute; while `LEARN` is choosing, a label click picks `DRUM VOICE` an
 instead. Grid cells and step selection stay pattern edits and are not taught. A factory kit still copies itself under a
 free name when a learned or clicked dial or filter moves ([`19-a-devices-card`](19-a-devices-card.md#the-kit)).
 
+## The MIDI note map
+
+A MIDI note arriving on a drum machine's own `PORTS` and `CHANNEL` ([`14-midi`](14-midi.md)) **strikes a voice**: the
+sixteen voices are the **General MIDI percussion** note numbers, in the grid's own order, top row first, and a note outside
+this table is ignored.
+
+| | | | |
+|---|---|---|---|
+| `KICK` 36 | `SNR` 38 | `RIM` 37 | `CLAP` 39 |
+| `CHH` 42 | `OHH` 46 | `LOT` 45 | `MID` 47 |
+| `HTOM` 50 | `CRS` 49 | `RDE` 51 | `CWB` 56 |
+| `LCO` 63 | `HCO` 62 | `CLV` 75 | `SHK` 82 |
+
+A note plays the voice rather than writing a step — `enter`, a click on a cell, and a note-armed record pass are what write drum steps.
+
 ## What is not here
 
-- **No notes.** A drum machine takes no notes at all this round: no letter plays a note on it
-  ([`15-keyboard`](15-keyboard.md)) — `h` strikes a voice, and nothing writes a pitch — a MIDI note on its channel is silent
-  ([`14-midi`](14-midi.md)), and `STEP` lights and toggles while writing nothing. `up`/`down` move between its
+- **No notes from the keyboard.** No letter plays a note on a drum machine ([`15-keyboard`](15-keyboard.md)) — `h` strikes a
+  voice, and nothing writes a pitch — and `STEP` lights and toggles while writing nothing. `up`/`down` move between its
   voices and `left`/`right` between its steps; `enter` writes that voice into that step and `shift+enter` accents it, and no
-  letter writes a note. A controller teaches the selected voice's controls below; MIDI pads and fixed-voice targets are a
-  later round.
+  letter writes a note. A controller teaches the selected voice's controls above, and MIDI notes play the kit on the General
+  MIDI percussion numbers in [the note map above](#the-midi-note-map).
 - **No step row, no performance row.** The grid's columns are the steps, and `OCT`, `CLEAR`, `RANDOM`, the density and the
   scale are the 303's. `BANK`, `PATTERN`, `COPY`, `PASTE`, `SAVE`, `BANKS`, `STEP` and `SONG` keep their places on the switches row.
 - **No layering.** A second strike on the same voice retriggers it rather than stacking a second copy; beyond that, a hat's

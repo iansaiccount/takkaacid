@@ -63,9 +63,12 @@ own grid. Add one with the strip's `+` → `DRUMS`. The whole of it is
   bank is patterns, not a song.
 - **Its own transpose.** The transport row's `TRANS -` / `TRANS +` move **the device on the panel** — the readout between them is
   that device's and a second machine keeps its own — so one drum machine can be a semitone up while the 303 beside it is not.
-- **What it does not do yet.** No letter plays a note on a drum device and a MIDI note on its channel is silent; MIDI pads and
-  fixed-voice targets are a later round, while a controller can teach the selected voice's dials, filter, `HIT`, voice
-  selector and voice mute. A second strike on the same voice retriggers it rather than layering a second copy.
+- **What it does not do yet.** No letter plays a note on a drum device; a MIDI note on its channel strikes a voice — on the
+  sixteen **General MIDI percussion** numbers
+  ([`docs/guide/src/22-the-drum-machine.md`](docs/guide/src/22-the-drum-machine.md) has the table) — but does not edit the grid
+  on its own (a note-armed record pass writes the step), while a controller can
+  teach the selected voice's dials, filter, `HIT`, voice selector and voice mute. A second strike on the same voice retriggers
+  it rather than layering a second copy.
 
 ## The sampler
 
