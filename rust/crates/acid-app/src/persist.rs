@@ -28,6 +28,7 @@ use serde::{Deserialize, Serialize};
 use crate::device::{Device, DeviceKind, MAX_DEVICES, Rack, Scheme};
 use crate::effects::{EffectKind, Routing};
 use crate::fm_banks::{FmVoice, TAKKA_BANK};
+use crate::juno_banks::{JUNO_BANK, JunoVoice};
 use crate::knobs::Knob;
 use crate::midi::performance::{
     Binding, DeviceScope, EffectFocus, EffectScope, LegacySlot, MAX_BINDINGS, MAX_LAYERS,
@@ -173,6 +174,10 @@ pub struct SavedDevice {
     /// sampler/poly device migrates to the legacy envelope and an FM device to its neutral pass-through.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub amp_env: Option<SavedAmpEnv>,
+    /// The Juno machine's own half: selected bank-qualified voice. Absent in files written before version 41, which open
+    /// on the self-authored bank's first voice (`JUNO INIT`).
+    #[serde(default)]
+    pub juno: SavedJuno,
 }
 
 /// A device's four amp-envelope knob positions, appended after `clip_automation` in version 39.
@@ -230,6 +235,30 @@ impl Default for SavedFm {
             patch: None,
             algo: 0,
             bank: default_fm_bank(),
+        }
+    }
+}
+
+/// A Juno-106 machine's own half of a document.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SavedJuno {
+    /// Selected voice name; `None` is `JUNO INIT`, the starter bank's first voice.
+    #[serde(default)]
+    pub patch: Option<String>,
+    /// The bank key (`juno` or `user:<name>`); absent in a pre-41 file reads as `juno`.
+    #[serde(default = "default_juno_bank")]
+    pub bank: String,
+}
+
+fn default_juno_bank() -> String {
+    JUNO_BANK.to_string()
+}
+
+impl Default for SavedJuno {
+    fn default() -> Self {
+        Self {
+            patch: None,
+            bank: default_juno_bank(),
         }
     }
 }
@@ -713,6 +742,7 @@ impl SavedDevice {
             muted: false,
             clip_automation: Vec::new(),
             amp_env: None,
+            juno: SavedJuno::default(),
         }
     }
 }
@@ -764,7 +794,9 @@ impl SavedDevice {
 /// an FM device migrates to the neutral pass-through, and acid/drum devices omit the block.
 /// **40** widened `SavedSlot::knobs` from three to six: a version-39 document's three-element array is read through
 /// [`deserialize_six_knobs`], which pads the three inert knobs with `0.0` — their launch value on every kind that existed then.
-pub const SAVE_VERSION: u32 = 40;
+/// **41** appended `SavedDevice::juno` (the Juno-106 machine's selected bank-qualified voice) and the Juno performance
+/// targets; a version-40 document reads `juno` as the starter bank's first voice, and its saved bindings decode unchanged.
+pub const SAVE_VERSION: u32 = 41;
 
 /// Version 37 changed the default filter: in older files an empty `PORTS` list meant "a device just added", which
 /// now hears every port. Turn those old empty lists into `Ports::All`; a version 37 empty list stays explicit silence.
@@ -2205,6 +2237,7 @@ fn apply_device(saved: &SavedDevice, shared: &SharedState) {
     // A machine of another kind reads none of them, and the defaults are what it gets.
     apply_sampler(&saved.sampler, shared);
     apply_fm(&saved.fm, shared);
+    apply_juno(&saved.juno, shared);
     if let Some(env) = saved.amp_env {
         shared.set_amp_env(env.settings());
     }
@@ -2372,6 +2405,7 @@ pub fn saved_device_from(device: &Device) -> SavedDevice {
             })
             .collect(),
         amp_env: saved_amp_env(&device.state),
+        juno: saved_juno(&device.state),
     }
 }
 
@@ -2434,6 +2468,34 @@ fn apply_fm(saved: &SavedFm, shared: &SharedState) {
     }));
     shared.set_fm_algo(saved.algo);
     shared.mark_fm_algo_saved();
+}
+
+/// A Juno machine's own half: its selected voice (bank and name).
+fn saved_juno(shared: &SharedState) -> SavedJuno {
+    let voice = shared.juno_voice().or_else(|| shared.want_juno_patch());
+    SavedJuno {
+        patch: shared
+            .juno_patch()
+            .map(|patch| patch.name.clone())
+            .filter(|name| !name.is_empty())
+            .or_else(|| voice.as_ref().map(|voice| voice.name.clone())),
+        bank: voice
+            .map(|voice| voice.bank)
+            .unwrap_or_else(default_juno_bank),
+    }
+}
+
+/// The Juno half of a load: ask for the bank-qualified voice (resolved on the UI thread).
+fn apply_juno(saved: &SavedJuno, shared: &SharedState) {
+    let bank = if saved.bank.is_empty() {
+        JUNO_BANK.to_string()
+    } else {
+        saved.bank.clone()
+    };
+    shared.set_want_juno_patch(saved.patch.as_ref().map(|name| JunoVoice {
+        bank,
+        name: name.clone(),
+    }));
 }
 
 /// The sampler's half of a load: which patch it is *meant* to play, its `ZONE`, and both LFOs.

@@ -247,6 +247,7 @@ fn the_performance_map_round_trips_and_legacy_cc_map_writes_empty() {
         sampler: Default::default(),
         muted: false,
         fm: Default::default(),
+        juno: Default::default(),
         clip_automation: Vec::new(),
         amp_env: None,
     }];
@@ -895,14 +896,14 @@ fn sanitize_trims_bounds_and_deduplicates_binding_sources() {
 /// A newer version is refused by [`acid_app::persist::checked_version`] with its version number; this pin still moves with
 /// every migration.
 #[test]
-fn the_save_version_is_pinned_at_forty() {
-    assert_eq!(SAVE_VERSION, 40, "a bump is a migration, not an edit");
+fn the_save_version_is_pinned_at_forty_one() {
+    assert_eq!(SAVE_VERSION, 41, "a bump is a migration, not an edit");
 
     let dir = tempfile::tempdir().unwrap();
     save(dir.path(), &SavedState::default()).unwrap();
     let text = std::fs::read_to_string(dir.path().join("state.json")).unwrap();
     assert!(
-        text.contains("\"version\": 40"),
+        text.contains("\"version\": 41"),
         "the document names the version it was written in"
     );
     // `devices` is appended after every field a version-11 build knows, so its prefix — `kit` included — still reads.
@@ -2522,6 +2523,7 @@ fn a_saved_device(number: usize, name: &str, kind: &str) -> SavedDevice {
         cc_map: Vec::new(),
         kit: (kind == "DRUMS").then(|| "808".to_string()),
         fm: Default::default(),
+        juno: Default::default(),
         clip_automation: Vec::new(),
         amp_env: None,
         mix: acid_app::persist::Mix {
@@ -3979,7 +3981,7 @@ fn a_three_knob_slot_document_pads_to_six() {
     .unwrap();
 
     let opened = load_or_default(dir.path());
-    assert_eq!(opened.version, SAVE_VERSION, "the v39 file upgrades to 40");
+    assert_eq!(opened.version, SAVE_VERSION, "the v39 file upgrades to 41");
     assert_eq!(
         opened.devices[0].mix.slots[0].knobs,
         [0.25, 0.65, 0.35, 0.0, 0.0, 0.0],
@@ -4806,6 +4808,116 @@ fn a_version_28_imported_voice_resolves_by_name_through_a_rack_load() {
     assert_eq!(state.state.want_fm_patch(), Some(normalized));
     assert_eq!(state.state.fm_patch().unwrap().name, "USER VOICE");
     assert_eq!(state.state.fm_algo(), 12);
+}
+
+#[test]
+fn a_juno_device_round_trips_kind_patch_and_bank() {
+    let mut rack = Rack::from_saved(&SavedState::default());
+    let index = rack.add(DeviceKind::Juno).expect("room for Juno");
+    let state = Arc::clone(&rack.devices()[index].state);
+    let name = acid_app::juno_patches::takka_names()[1];
+    state.set_want_juno_patch(Some(acid_app::juno_banks::JunoVoice::takka(name)));
+    assert!(acid_app::juno_banks::fill_if_silent_with(&state, &[]));
+    let saved = rack_to_saved(&rack);
+    let juno = saved.devices[index].clone();
+    assert_eq!(juno.kind, "JUNO");
+    assert_eq!(juno.juno.patch.as_deref(), Some(name));
+    assert_eq!(juno.juno.bank, acid_app::juno_banks::JUNO_BANK);
+    let rebuilt = Rack::from_saved(&saved);
+    let rebuilt_state = &rebuilt.devices()[index].state;
+    assert_eq!(rebuilt_state.kind, DeviceKind::Juno);
+    assert_eq!(
+        rebuilt_state.want_juno_patch(),
+        Some(acid_app::juno_banks::JunoVoice::takka(name))
+    );
+    assert!(acid_app::juno_banks::fill_if_silent_with(
+        rebuilt_state,
+        &[]
+    ));
+    assert_eq!(rebuilt_state.juno_patch().unwrap().name, name);
+    assert_eq!(
+        rebuilt_state.juno_voice(),
+        Some(acid_app::juno_banks::JunoVoice::takka(name))
+    );
+}
+
+#[test]
+fn an_imported_juno_voice_keeps_its_bank_through_save_and_load() {
+    let imported = acid_app::persist::SavedJunoBank {
+        name: "MY JUNO".to_string(),
+        voices: vec![acid_app::juno_patches::takka_first().to_packed()],
+    };
+    let mut rack = Rack::from_saved(&SavedState::default());
+    let index = rack.add(DeviceKind::Juno).expect("room for Juno");
+    let state = Arc::clone(&rack.devices()[index].state);
+    let voice = acid_app::juno_banks::JunoVoice {
+        bank: "user:MY JUNO".to_string(),
+        name: acid_app::juno_banks::imported_voice_name(0),
+    };
+    state.set_want_juno_patch(Some(voice.clone()));
+    assert!(acid_app::juno_banks::fill_if_silent_with(
+        &state,
+        std::slice::from_ref(&imported)
+    ));
+    let saved = rack_to_saved(&rack);
+    assert_eq!(saved.devices[index].juno.bank, "user:MY JUNO");
+    assert_eq!(
+        saved.devices[index].juno.patch.as_deref(),
+        Some(acid_app::juno_banks::imported_voice_name(0).as_str())
+    );
+
+    let rebuilt = Rack::from_saved(&saved);
+    let rebuilt_state = &rebuilt.devices()[index].state;
+    assert_eq!(rebuilt_state.want_juno_patch(), Some(voice.clone()));
+    assert!(acid_app::juno_banks::fill_if_silent_with(
+        rebuilt_state,
+        std::slice::from_ref(&imported)
+    ));
+    assert_eq!(rebuilt_state.juno_voice(), Some(voice));
+}
+
+#[test]
+fn a_version_40_document_opens_with_the_juno_default_half() {
+    let dir = tempfile::tempdir().unwrap();
+    let rack = Rack::from_saved(&SavedState::default());
+    let mut saved = rack_to_saved(&rack);
+    let mut object = serde_json::to_value(&saved).unwrap();
+    object["version"] = serde_json::json!(40);
+    for device in object["devices"].as_array_mut().unwrap() {
+        device.as_object_mut().unwrap().remove("juno");
+    }
+    saved = serde_json::from_value(object).unwrap();
+    std::fs::write(
+        dir.path().join("state.json"),
+        serde_json::to_vec(&saved).unwrap(),
+    )
+    .unwrap();
+
+    let opened = acid_app::persist::load_or_default(dir.path());
+    assert_eq!(opened.version, SAVE_VERSION);
+    assert_eq!(
+        opened.devices[0].juno,
+        acid_app::persist::SavedJuno::default(),
+        "an absent Juno half is the first voice in the starter bank"
+    );
+    assert_eq!(opened.devices[0].juno.bank, acid_app::juno_banks::JUNO_BANK);
+    assert_eq!(opened.devices[0].juno.patch, None);
+}
+
+#[test]
+fn the_juno_half_is_appended_after_amp_env() {
+    let mut rack = Rack::from_saved(&SavedState::default());
+    rack.add(DeviceKind::Juno).expect("room for Juno");
+    let saved = rack_to_saved(&rack);
+    let text = serde_json::to_string(&saved).unwrap();
+    let juno_device = text.find("\"kind\":\"JUNO\"").unwrap();
+    let device = &text[juno_device..];
+    let amp_env = device.find("\"amp_env\"").unwrap();
+    let juno = device.find("\"juno\"").unwrap();
+    assert!(
+        amp_env < juno,
+        "juno is appended after amp_env so older builds read the prefix unchanged"
+    );
 }
 
 #[test]
