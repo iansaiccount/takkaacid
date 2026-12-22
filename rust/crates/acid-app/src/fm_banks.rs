@@ -1,6 +1,6 @@
 //! The FM bank catalogue and voice resolution.
 //!
-//! `TakkaAcid` is the self-authored bank in `fm_patches`; the eight built-in ROM banks are bundled `.syx` files whose
+//! `TakkaAcid` is the self-authored bank in `fm_patches`; the twenty built-in banks — the eight DX7 ROMs and the twelve DX7II VRC cartridges — are bundled `.syx` files whose
 //! source and licence are recorded in `fm_banks/CREDITS.md`; imported banks come from the player's `fm/*.json` folder.
 //! A voice is identified by its bank and name, because real DX7 banks repeat names across banks.
 
@@ -9,6 +9,7 @@ use std::sync::{Arc, OnceLock};
 use acid_core::fm::{FmPatch, PackedVoice, sysex};
 
 use crate::fm_patches;
+use crate::patch::PatchBank;
 use crate::persist::SavedFmBank;
 
 /// The bank key of the self-authored `TakkaAcid` bank.
@@ -33,14 +34,6 @@ impl FmVoice {
     }
 }
 
-/// One bank in the picker: stable key, displayed title and voices in bank order.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct FmBank {
-    pub key: String,
-    pub title: String,
-    pub voices: Vec<String>,
-}
-
 /// A bundled `.syx` bank and the labels the picker uses for it.
 struct BuiltInBank {
     key: &'static str,
@@ -48,7 +41,7 @@ struct BuiltInBank {
     bytes: &'static [u8],
 }
 
-const BUILT_IN_BANKS: [BuiltInBank; 8] = [
+const BUILT_IN_BANKS: [BuiltInBank; 20] = [
     BuiltInBank {
         key: "rom1a",
         title: "Master (EU/JP)",
@@ -89,6 +82,66 @@ const BUILT_IN_BANKS: [BuiltInBank; 8] = [
         title: "Synth, Complex & Effects (2)",
         bytes: include_bytes!("../fm_banks/rom4b.syx"),
     },
+    BuiltInBank {
+        key: "vrc1a",
+        title: "Pianos & Mallets",
+        bytes: include_bytes!("../fm_banks/vrc1001_a32.syx"),
+    },
+    BuiltInBank {
+        key: "vrc1a2",
+        title: "Guitars & Basses",
+        bytes: include_bytes!("../fm_banks/vrc1001_a64.syx"),
+    },
+    BuiltInBank {
+        key: "vrc1b",
+        title: "Plucked & Bells",
+        bytes: include_bytes!("../fm_banks/vrc1001_b32.syx"),
+    },
+    BuiltInBank {
+        key: "vrc1b2",
+        title: "Harps & Chimes",
+        bytes: include_bytes!("../fm_banks/vrc1001_b64.syx"),
+    },
+    BuiltInBank {
+        key: "vrc2a",
+        title: "Brass & Strings",
+        bytes: include_bytes!("../fm_banks/vrc1002_a32.syx"),
+    },
+    BuiltInBank {
+        key: "vrc2a2",
+        title: "Brass & Woodwinds",
+        bytes: include_bytes!("../fm_banks/vrc1002_a64.syx"),
+    },
+    BuiltInBank {
+        key: "vrc2b",
+        title: "Flutes & Leads",
+        bytes: include_bytes!("../fm_banks/vrc1002_b32.syx"),
+    },
+    BuiltInBank {
+        key: "vrc2b2",
+        title: "Strings & Orchestra",
+        bytes: include_bytes!("../fm_banks/vrc1002_b64.syx"),
+    },
+    BuiltInBank {
+        key: "vrc3a",
+        title: "Drums & Percussion",
+        bytes: include_bytes!("../fm_banks/vrc1003_a32.syx"),
+    },
+    BuiltInBank {
+        key: "vrc3a2",
+        title: "Cymbals & Gongs",
+        bytes: include_bytes!("../fm_banks/vrc1003_a64.syx"),
+    },
+    BuiltInBank {
+        key: "vrc3b",
+        title: "Taiko & Effects",
+        bytes: include_bytes!("../fm_banks/vrc1003_b32.syx"),
+    },
+    BuiltInBank {
+        key: "vrc3b2",
+        title: "Sound Effects",
+        bytes: include_bytes!("../fm_banks/vrc1003_b64.syx"),
+    },
 ];
 
 /// A parsed bank, cached once.
@@ -123,10 +176,10 @@ fn built_in() -> &'static [ParsedBank] {
     })
 }
 
-/// Every bank on offer: `TakkaAcid`, the eight built-in factory banks, then imported user banks in list order.
-pub fn banks(imported: &[SavedFmBank]) -> Vec<FmBank> {
+/// Every bank on offer: `TakkaAcid`, the twenty built-in banks (eight DX7 ROMs, twelve DX7II VRC cartridges), then imported user banks in list order.
+pub fn banks(imported: &[SavedFmBank]) -> Vec<PatchBank> {
     let mut out = Vec::with_capacity(1 + built_in().len() + imported.len());
-    out.push(FmBank {
+    out.push(PatchBank {
         key: TAKKA_BANK.to_string(),
         title: TAKKA_TITLE.to_string(),
         voices: fm_patches::takka_names()
@@ -135,14 +188,14 @@ pub fn banks(imported: &[SavedFmBank]) -> Vec<FmBank> {
             .collect(),
     });
     for bank in built_in() {
-        out.push(FmBank {
+        out.push(PatchBank {
             key: bank.key.to_string(),
             title: bank.title.to_string(),
             voices: bank.names.clone(),
         });
     }
     for bank in imported {
-        out.push(FmBank {
+        out.push(PatchBank {
             key: format!("user:{}", bank.name),
             title: bank.name.clone(),
             voices: bank
@@ -319,12 +372,12 @@ mod tests {
     #[test]
     fn the_bundled_banks_parse_to_thirty_two_voices_each() {
         let parsed = built_in();
-        assert_eq!(parsed.len(), 8);
+        assert_eq!(parsed.len(), 20);
         for bank in parsed {
             assert_eq!(bank.voices.len(), 32, "{}", bank.title);
         }
         let banks = banks(&[]);
-        assert_eq!(banks.len(), 9);
+        assert_eq!(banks.len(), 21);
         assert_eq!(banks[0].key, TAKKA_BANK);
         assert_eq!(banks[0].title, TAKKA_TITLE);
         assert_eq!(banks[0].voices.len(), fm_patches::TAKKA_COUNT);

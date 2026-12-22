@@ -519,8 +519,8 @@ pub fn escape(panel: &mut PanelState, _shared: &SharedState) -> bool {
         panel.sampler_card = false;
         return true;
     }
-    if panel.fm_card {
-        panel.fm_card = false;
+    if panel.patch_card.open {
+        panel.patch_card.open = false;
         return true;
     }
     // The picker is painted last of the console's cards, so it is the first thing Escape gives up on; then the device card under it.

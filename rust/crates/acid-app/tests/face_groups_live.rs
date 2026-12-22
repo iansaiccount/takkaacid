@@ -191,7 +191,7 @@ fn the_patch_select_sits_between_the_performance_clusters_and_opens_the_card() {
         );
         match kind {
             DeviceKind::Sampler => assert!(panel.sampler_card, "sampler patch card opens"),
-            DeviceKind::Fm => assert!(panel.fm_card, "FM patch card opens"),
+            DeviceKind::Fm => assert!(panel.patch_card.open, "FM patch card opens"),
             DeviceKind::Acid | DeviceKind::Drums | DeviceKind::PolySampler => unreachable!(),
         }
     }

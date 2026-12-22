@@ -9,7 +9,7 @@ use acid_app::fm_patches;
 use acid_app::persist::SavedFmBank;
 use acid_app::state::SharedState;
 
-const EXPECTED_KEYS_TITLES: [(&str, &str); 9] = [
+const EXPECTED_KEYS_TITLES: [(&str, &str); 21] = [
     ("takka", "TakkaAcid"),
     ("rom1a", "Master (EU/JP)"),
     ("rom1b", "Keyboard & Plucked"),
@@ -19,6 +19,18 @@ const EXPECTED_KEYS_TITLES: [(&str, &str); 9] = [
     ("rom3b", "Keyboard & Plucked (2)"),
     ("rom4a", "Orchestral & Percussive (2)"),
     ("rom4b", "Synth, Complex & Effects (2)"),
+    ("vrc1a", "Pianos & Mallets"),
+    ("vrc1a2", "Guitars & Basses"),
+    ("vrc1b", "Plucked & Bells"),
+    ("vrc1b2", "Harps & Chimes"),
+    ("vrc2a", "Brass & Strings"),
+    ("vrc2a2", "Brass & Woodwinds"),
+    ("vrc2b", "Flutes & Leads"),
+    ("vrc2b2", "Strings & Orchestra"),
+    ("vrc3a", "Drums & Percussion"),
+    ("vrc3a2", "Cymbals & Gongs"),
+    ("vrc3b", "Taiko & Effects"),
+    ("vrc3b2", "Sound Effects"),
 ];
 
 fn imported_bank(name: &str, voice_name: &str) -> SavedFmBank {
@@ -32,7 +44,7 @@ fn imported_bank(name: &str, voice_name: &str) -> SavedFmBank {
 }
 
 #[test]
-fn the_nine_builtin_banks_are_in_order_and_the_eight_rom_banks_parse() {
+fn the_twenty_one_builtin_banks_are_in_order_and_every_bank_parses() {
     let listed = banks(&[]);
     assert_eq!(listed.len(), EXPECTED_KEYS_TITLES.len());
     for (bank, (key, title)) in listed.iter().zip(EXPECTED_KEYS_TITLES) {
@@ -90,8 +102,8 @@ fn duplicate_voice_names_resolve_inside_their_own_bank() {
 fn imported_banks_follow_the_builtins_and_use_user_keys() {
     let bank = imported_bank("MY BANK", "USER VOICE");
     let listed = banks(std::slice::from_ref(&bank));
-    assert_eq!(listed.len(), 10);
-    let last = &listed[9];
+    assert_eq!(listed.len(), 22);
+    let last = &listed[21];
     assert_eq!(last.key, "user:MY BANK");
     assert_eq!(last.title, "MY BANK");
     assert_eq!(last.voices, vec!["USER VOICE".to_string()]);
@@ -99,8 +111,8 @@ fn imported_banks_follow_the_builtins_and_use_user_keys() {
     // An imported bank whose name matches a built-in key is still a user bank and cannot shadow it.
     let shadow = imported_bank("rom1a", "SHADOW");
     let listed = banks(&[shadow]);
-    assert_eq!(listed.len(), 10);
-    assert_eq!(listed[9].key, "user:rom1a");
+    assert_eq!(listed.len(), 22);
+    assert_eq!(listed[21].key, "user:rom1a");
     let built_in = resolve(
         Some(&FmVoice {
             bank: "rom1a".to_string(),
@@ -240,7 +252,7 @@ fn the_takka_bank_is_unchanged() {
 }
 
 #[test]
-fn the_credit_file_names_all_eight_banks_and_cc0() {
+fn the_credit_file_names_all_twenty_banks_and_cc0() {
     let credits =
         std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/fm_banks/CREDITS.md"))
             .expect("CREDITS.md exists");
@@ -258,6 +270,18 @@ fn the_credit_file_names_all_eight_banks_and_cc0() {
         "rom3b.syx",
         "rom4a.syx",
         "rom4b.syx",
+        "vrc1001_a32.syx",
+        "vrc1001_a64.syx",
+        "vrc1001_b32.syx",
+        "vrc1001_b64.syx",
+        "vrc1002_a32.syx",
+        "vrc1002_a64.syx",
+        "vrc1002_b32.syx",
+        "vrc1002_b64.syx",
+        "vrc1003_a32.syx",
+        "vrc1003_a64.syx",
+        "vrc1003_b32.syx",
+        "vrc1003_b64.syx",
     ] {
         assert!(credits.contains(bank), "CREDITS missing {bank}");
     }

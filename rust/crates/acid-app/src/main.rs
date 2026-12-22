@@ -1611,7 +1611,7 @@ impl TakkaApp {
             // one either, and this is the half that makes it audible.
             let patch_dir = acid_app::persist::patches_dir();
             let mut said: Option<String> = None;
-            let fm_banks_needed = self.panel.fm_refresh
+            let fm_banks_needed = self.panel.patch_card.refresh
                 || self.rack.devices().iter().any(|device| {
                     matches!(device.kind(), device::DeviceKind::Fm)
                         && device
@@ -1671,10 +1671,10 @@ impl TakkaApp {
             self.panel.sampler_patches =
                 acid_app::patch_library::list_patches(&persist::patches_dir());
         }
-        if self.panel.fm_refresh {
-            self.panel.fm_refresh = false;
+        if self.panel.patch_card.refresh {
+            self.panel.patch_card.refresh = false;
             let banks = acid_app::persist::list_fm_banks(&acid_app::persist::data_dir());
-            self.panel.fm_banks = acid_app::fm_banks::banks(&banks);
+            self.panel.patch_card.banks = acid_app::fm_banks::banks(&banks);
         }
     }
 
@@ -2504,7 +2504,7 @@ impl TakkaApp {
                     let dir = acid_app::persist::data_dir();
                     match acid_app::persist::import_fm_sysex(&dir, &path) {
                         Ok(bank) => {
-                            self.panel.fm_refresh = true;
+                            self.panel.patch_card.refresh = true;
                             self.notice(format!(
                                 "imported {} FM voices from {}",
                                 bank.voices.len(),

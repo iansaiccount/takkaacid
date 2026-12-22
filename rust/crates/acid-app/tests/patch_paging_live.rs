@@ -23,7 +23,7 @@ fn fm_card_pages_through_every_takka_voice_and_back() {
     run_on(&ctx, &mut panel, &shared, vec![]);
     let band = layout(screen()).perform.area;
     click(&ctx, &mut panel, &shared, heading_cell(band).center());
-    assert!(panel.fm_card);
+    assert!(panel.patch_card.open);
 
     let s = scale(screen());
     let rows = card_rows(card_rect(common::panel(), s), s);
