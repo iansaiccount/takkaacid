@@ -216,6 +216,8 @@ single session that carries the whole round in one context costs several times w
 - **Screenshots, large docs and plans belong in the child.** A guide PNG read is a few hundred KB of session file and stays in
   that child's context for the rest of its run; the parent should only receive the path or the verdict.
 - **A plan's review task is the read-only reviewer of `## Review at the pull request`, not one of these children.**
+- **Route the model by role, and read the cost back.** Implementation workers run on the fast cheap tier (`model: "deepseek/deepseek-flash:low"`); the plan already carries the design, so `:high` reasoning is wasted output tokens. The read-only PR reviewer is the one child on the strong tier (`model: "deepseek/deepseek-v4-pro:high"`). Each child's `*_meta.json` records `cost`, `turns`, and `input`/`output`/`cacheRead`, so a round's spend is measurable per task — read it rather than guessing which child was dear.
+- **A child that thrashes is the expensive one, not the model.** Measured 2026-12-21: phase 41's Task 3 — the six-knob widening, slot + save + automation + face in one child — ran 202 turns over 30 minutes, pulled 35.2M cache-read tokens, and cost $2.21, half the round's $4.51, while the other six children were $0.21–$0.50 apiece. Split a task at a natural seam (a catalogue or crate boundary) before it touches that many files; a child re-reading the same files over and over is stuck, not progressing — kill it, split the task, and re-dispatch.
 
 ## Code conventions
 
