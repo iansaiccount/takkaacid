@@ -201,3 +201,12 @@ module or inline in `sysex.rs`; the exact bank keys and titles for the bundled V
   `gone` guard for the old "nine"). `tests/fm_banks.rs` count/CREDITS assertions and two `fm_live` dropdown tests updated
   to page the now-21-bank menu. All four gates green (`cargo test --workspace`, clippy `-D warnings`, `fmt --check`,
   `./docs/guide/check.sh`); `SAVE_VERSION` still 40.
+
+- **Rename (2026-12-22) — the VRC banks named by instrument.** The player asked that the twelve banks be named for what is
+  in them, not the site's `Decay`/`Sustain`/`Percussion A/B 1-32` labels. Renamed from the actual voice lists on the
+  yamahablackboxes page: `vrc1a` `Pianos & Mallets`, `vrc1a2` `Guitars & Basses`, `vrc1b` `Plucked & Bells`, `vrc1b2`
+  `Harps & Chimes`, `vrc2a` `Brass & Strings`, `vrc2a2` `Brass & Woodwinds`, `vrc2b` `Flutes & Leads`, `vrc2b2` `Strings &
+  Orchestra`, `vrc3a` `Drums & Percussion`, `vrc3a2` `Cymbals & Gongs`, `vrc3b` `Taiko & Effects`, `vrc3b2` `Sound Effects`.
+  Bank keys are unchanged (they are save-file identifiers, not display names). Titles updated in `fm_banks.rs`, the
+  `EXPECTED_KEYS_TITLES` test, `CREDITS.md`'s table, the guide's bank list and `check.sh` pins (`Pianos & Mallets` /
+  `Sound Effects`); `fm-card.png` retaken so the screenshot shows the named banks. Gates green.

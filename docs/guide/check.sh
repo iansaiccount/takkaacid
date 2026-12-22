@@ -189,7 +189,7 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             'transposes the sampler'"'"'s pattern' \
             '`POLYSAMPLER`' 'the `ROLL` key' '`ROLL`' \
             '`FM`' '`FM INIT`' '`ALGO`' '`IMPORT SYSEX`' 'six-operator' 'thirty-two' \
-            'TakkaAcid' 'Master (EU/JP)' 'Keyboard & Plucked (2)' 'Yamaha Black Boxes' 'CC0' 'VRC' 'Decay A 1-32' 'Percussion B 33-64' 'twenty-one built-in banks' \
+            'TakkaAcid' 'Master (EU/JP)' 'Keyboard & Plucked (2)' 'Yamaha Black Boxes' 'CC0' 'VRC' 'Pianos & Mallets' 'Sound Effects' 'twenty-one built-in banks' \
             '`PREV`' '`NEXT`' '`PAGE n / m`' \
             '`PANIC`' \
             'chord progression' 'Value:' 'octave well' \

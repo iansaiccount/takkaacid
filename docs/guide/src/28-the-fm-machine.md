@@ -49,9 +49,9 @@ order:
 - `Keyboard & Plucked (2)`;
 - `Orchestral & Percussive (2)`;
 - `Synth, Complex & Effects (2)`;
-- `Decay A 1-32` through `Decay B 33-64` — the DX7II VRC1001 cartridge's four banks;
-- `Sustain A 1-32` through `Sustain B 33-64` — the VRC1002 cartridge's four banks;
-- `Percussion A 1-32` through `Percussion B 33-64` — the VRC1003 cartridge's four banks.
+- `Pianos & Mallets`, `Guitars & Basses`, `Plucked & Bells`, `Harps & Chimes` — the DX7II VRC1001 cartridge's four banks;
+- `Brass & Strings`, `Brass & Woodwinds`, `Flutes & Leads`, `Strings & Orchestra` — the VRC1002 cartridge's four banks;
+- `Drums & Percussion`, `Cymbals & Gongs`, `Taiko & Effects`, `Sound Effects` — the VRC1003 cartridge's four banks.
 
 ![The FM patch card with the bank menu open](img/fm-card.png)
 
