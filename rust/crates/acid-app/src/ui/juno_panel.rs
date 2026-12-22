@@ -1,15 +1,38 @@
-//! The Juno-106 machine's face: the shared performance row with the Juno patch heading in its open middle.
+//! The Juno-106 machine's face: the six Juno tone dials and `WAVE`, the shared `ADSR` box, the Juno-captioned `LFO`
+//! and `VCF` boxes, and the patch heading in the shared performance row.
 //!
-//! **Task 3 stub.** Only the performance row and the patch heading are drawn. Task 4 fills in the rest: the six Juno
-//! tone dials (`PWM`, `SUB`, `NOISE`, `CUT OFF`, `RES`, `ENV`) and the `WAVE` selector in the seventh tone cell, the
-//! shared `ADSR` box, the two Juno-captioned `LFO`/`VCF` boxes, and the `JUNO PATCH` card over the shared patch card.
+//! The layout is the shared pitched shape (`layout::knob_rows`, `boxed` and `row_env`), but every dial's identity,
+//! caption, tooltip, learn target and patch field comes from `crate::juno_knobs`, so the face cannot disagree with the
+//! learn map or the engine's patch.
+
+use std::sync::Arc;
 
 use eframe::egui::{Rect, Ui};
 
+use acid_core::juno::{Chorus, Wave};
+
+use crate::juno_knobs::{self, Group, JunoKnob};
+use crate::midi::performance::PerformanceTarget;
 use crate::state::SharedState;
 
 use super::sampler_panel::heading_cell;
-use super::{PanelState, layout, row_perform, text, theme, transport};
+use super::{
+    PanelState, boxed, knob, layout, learn, panel, row_env, row_perform, stepper, text, theme,
+    tips, transport,
+};
+
+/// The `WAVE` selector's stable interaction/focus id.
+pub const WAVE_SELECTOR_ID: &str = "juno-wave";
+
+/// The `WAVE` selector's cell: the seventh knob cell, where the acid keeps its `ACCENT`.
+pub fn wave_cell(l: &layout::PanelLayout) -> Rect {
+    layout::knob_rows(l.knobs.area).tone.cells[layout::KNOB_COUNT - 1]
+}
+
+/// The stable drag/interaction id of one Juno dial; kept here so a rename cannot slip past the test.
+fn dial_id(slot: usize) -> egui::Id {
+    egui::Id::unique(("juno-knob", slot))
+}
 
 /// The name the heading shows: the Juno patch playing, or the engine's init voice's name while none is resolved.
 fn patch_name(shared: &SharedState) -> String {
@@ -20,7 +43,8 @@ fn patch_name(shared: &SharedState) -> String {
         .unwrap_or_else(|| acid_core::juno::default_patch().name)
 }
 
-/// Draw the Juno face: the patch heading in the shared performance row, then the row itself.
+/// Draw the Juno face: the tone row, the two boxes and the shared performance row with the patch heading in its open
+/// middle.
 pub(super) fn draw(
     state: &mut PanelState,
     shared: &SharedState,
@@ -29,9 +53,257 @@ pub(super) fn draw(
     s: f32,
     p: &theme::Palette,
 ) {
+    let rows = layout::knob_rows(l.knobs.area);
+    draw_tone(state, shared, ui, &rows, l.knobs.area.height(), s, p);
+    draw_wave(state, shared, ui, l, s, p);
+    row_env::draw(state, shared, ui, l, s, p, "juno-amp-knob");
+    draw_box(state, shared, ui, l, Group::Lfo, s, p);
+    draw_box(state, shared, ui, l, Group::Vcf, s, p);
     let heading = heading_cell(l.perform.area);
     draw_heading(state, shared, ui, heading, s, p);
     row_perform::draw(state, shared, ui, l, s, p);
+}
+
+fn draw_tone(
+    state: &mut PanelState,
+    shared: &SharedState,
+    ui: &mut Ui,
+    rows: &layout::KnobRows,
+    band_height: f32,
+    s: f32,
+    p: &theme::Palette,
+) {
+    let performance = Arc::clone(&state.performance);
+    let device = state.face_device();
+    let learning = learn::active(state.learn);
+    let mut cell_index = 0usize;
+    for knob_of in JunoKnob::ALL {
+        match knob_of.group() {
+            Group::Tone => {}
+            Group::Lfo | Group::Vcf => continue,
+        }
+        let Some(cell) = rows.tone.cells.get(cell_index).copied() else {
+            break;
+        };
+        cell_index += 1;
+        let index = knob_of.index();
+        let before = state.juno_knobs[index];
+        let tone = knob::tone_face_in(cell, band_height, s);
+        let diameter = tone.diameter;
+        let mut cell_ui = ui.new_child(egui::UiBuilder::new().max_rect(tone.rect));
+        cell_ui.set_clip_rect(cell);
+        let target = knob_of.learn_target(device);
+        let mut scratch = before;
+        let value = if learning {
+            &mut scratch
+        } else {
+            &mut state.juno_knobs[index]
+        };
+        let response = knob::knob(
+            &mut cell_ui,
+            dial_id(index),
+            knob_of.caption(),
+            value,
+            diameter,
+            p,
+        );
+        learn::hover_value(
+            &response,
+            state,
+            tips::Control::for_juno_knob(knob_of),
+            target,
+            || knob_of.value_text(knob_of.read(shared)),
+        );
+        if let Some(outline) = learn::outline(state.learn, &state.performance, target) {
+            panel::learn_highlight(ui.painter(), cell, s, p, outline);
+        }
+        if learning {
+            super::controls::learn_pick(
+                ui,
+                state,
+                &performance,
+                &format!("learn-juno-knob-{index}"),
+                cell,
+                target,
+            );
+            continue;
+        }
+        knob_of.publish(shared, state.juno_knobs[index]);
+        if state.juno_knobs[index] != before {
+            state.dirty = true;
+        }
+    }
+}
+
+fn draw_wave(
+    state: &mut PanelState,
+    shared: &SharedState,
+    ui: &mut Ui,
+    l: &layout::PanelLayout,
+    s: f32,
+    p: &theme::Palette,
+) {
+    let cell = wave_cell(l);
+    let before = juno_knobs::wave(shared);
+    let text = before.name().to_string();
+    let learning = learn::active(state.learn);
+    let device = state.face_device();
+    let target = PerformanceTarget::JunoWave { device };
+    let delta = stepper::draw(
+        ui,
+        state,
+        s,
+        p,
+        stepper::Selector {
+            cell,
+            band_height: l.knobs.area.height(),
+            id: WAVE_SELECTOR_ID,
+            caption: "WAVE",
+            text: &text,
+            control: tips::Control::JunoWave,
+            target: Some(target),
+        },
+        || format!("Wave {}", before.name()),
+    );
+    if let Some(outline) = learn::outline(state.learn, &state.performance, target) {
+        panel::learn_highlight(ui.painter(), cell, s, p, outline);
+    }
+    if learning {
+        let performance = Arc::clone(&state.performance);
+        super::controls::learn_pick(ui, state, &performance, "learn-juno-wave", cell, target);
+    } else if let Some(delta) = delta {
+        let next = Wave::from_index(stepper::stepped(before.index(), delta, Wave::ALL.len()));
+        juno_knobs::set_wave(shared, next);
+        if next.index() != before.index() {
+            state.dirty = true;
+        }
+    }
+}
+
+/// One of the two Juno boxes: its title, the three dials of `group`, and — on the `VCF` box — the chorus keys.
+fn draw_box(
+    state: &mut PanelState,
+    shared: &SharedState,
+    ui: &mut Ui,
+    l: &layout::PanelLayout,
+    group: Group,
+    s: f32,
+    p: &theme::Palette,
+) {
+    let rows = layout::knob_rows(l.knobs.area);
+    let (section, title) = match group {
+        Group::Lfo => (rows.lfo[0].area, "LFO"),
+        Group::Vcf => (rows.lfo[1].area, "VCF"),
+        Group::Tone => return,
+    };
+    let box_rects = boxed::rects(section);
+    boxed::outline(ui.painter(), section, s, p);
+    boxed::heading(ui.painter(), box_rects.heading, title, "", s, p);
+    let performance = Arc::clone(&state.performance);
+    let device = state.face_device();
+    let learning = learn::active(state.learn);
+    let mut dial_index = 0usize;
+    for knob_of in JunoKnob::ALL {
+        match (knob_of.group(), group) {
+            (Group::Lfo, Group::Lfo) | (Group::Vcf, Group::Vcf) => {}
+            (Group::Tone, Group::Tone | Group::Lfo | Group::Vcf)
+            | (Group::Lfo, Group::Tone | Group::Vcf)
+            | (Group::Vcf, Group::Tone | Group::Lfo) => continue,
+        }
+        let Some(cell) = box_rects.knobs.get(dial_index).copied() else {
+            break;
+        };
+        dial_index += 1;
+        let index = knob_of.index();
+        let before = state.juno_knobs[index];
+        let target = knob_of.learn_target(device);
+        let mut scratch = before;
+        let value = if learning {
+            &mut scratch
+        } else {
+            &mut state.juno_knobs[index]
+        };
+        let response = boxed::dial(ui, cell, dial_id(index), knob_of.caption(), value, s, p);
+        learn::hover_value(
+            &response,
+            state,
+            tips::Control::for_juno_knob(knob_of),
+            target,
+            || knob_of.value_text(knob_of.read(shared)),
+        );
+        if let Some(outline) = learn::outline(state.learn, &state.performance, target) {
+            panel::learn_highlight(ui.painter(), cell, s, p, outline);
+        }
+        if learning {
+            super::controls::learn_pick(
+                ui,
+                state,
+                &performance,
+                &format!("learn-juno-knob-{index}"),
+                cell,
+                target,
+            );
+            continue;
+        }
+        knob_of.publish(shared, state.juno_knobs[index]);
+        if state.juno_knobs[index] != before {
+            state.dirty = true;
+        }
+    }
+    match group {
+        Group::Vcf => draw_chorus_keys(state, shared, ui, &box_rects.keys, s, p),
+        Group::Tone | Group::Lfo => {}
+    }
+}
+
+fn draw_chorus_keys(
+    state: &mut PanelState,
+    shared: &SharedState,
+    ui: &mut Ui,
+    keys: &[Rect; 2],
+    s: f32,
+    p: &theme::Palette,
+) {
+    let performance = Arc::clone(&state.performance);
+    let device = state.face_device();
+    let learning = learn::active(state.learn);
+    let current = juno_knobs::chorus(shared);
+    let target = PerformanceTarget::JunoChorus { device };
+    let mut key_index = 0usize;
+    for mode in Chorus::ALL {
+        let Some(caption) = juno_knobs::chorus_key_caption(mode) else {
+            continue;
+        };
+        let Some(cell) = keys.get(key_index).copied() else {
+            break;
+        };
+        let lit = current.index() == mode.index();
+        let response = ui.interact(
+            cell,
+            egui::Id::unique(("juno-chorus", key_index)),
+            egui::Sense::click(),
+        );
+        boxed::paint_key(ui.painter(), cell, caption, lit, s, p);
+        if response.hovered() {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+        }
+        if let Some(outline) = learn::outline(state.learn, &state.performance, target) {
+            panel::learn_highlight(ui.painter(), cell, s, p, outline);
+        }
+        if response.clicked() {
+            if learning {
+                learn::pick(state, &performance, target);
+            } else {
+                let next = juno_knobs::chorus_after_click(current, mode);
+                juno_knobs::set_chorus(shared, next);
+                if next.index() != current.index() {
+                    state.dirty = true;
+                }
+            }
+        }
+        learn::hover(&response, state, tips::Control::JunoChorus, target);
+        key_index += 1;
+    }
 }
 
 fn draw_heading(
@@ -64,4 +336,51 @@ fn draw_heading(
         font,
         p.silkscreen,
     );
+    let clicked = ui
+        .interact(
+            cell,
+            ui.scope_id().with("juno-patch-heading"),
+            egui::Sense::click(),
+        )
+        .clicked();
+    let response = ui.interact(
+        cell,
+        ui.scope_id().with("juno-patch-tip"),
+        egui::Sense::hover(),
+    );
+    tips::hover(&response, state.help(), tips::Control::JunoPatch);
+    if clicked {
+        state.put_cards_away();
+        state.patch_card.open = true;
+        state.patch_card.scroll = 0;
+        state.patch_card.bank_open = false;
+        state.patch_card.bank_scroll = 0;
+        // Task 5's `juno_banks` owns the default bank key and the `JUNO PATCH` card adapter; until then the heading
+        // opens the shared card state with the voice's own bank (or none for the init voice).
+        state.patch_card.bank = shared
+            .juno_voice()
+            .map(|voice| voice.bank)
+            .unwrap_or_default();
+        state.patch_card.refresh = true;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tone_knobs_keep_their_stable_egui_ids() {
+        for slot in 0..JunoKnob::ALL.len() {
+            assert_eq!(dial_id(slot), egui::Id::unique(("juno-knob", slot)));
+        }
+        assert_eq!(WAVE_SELECTOR_ID, "juno-wave");
+    }
+
+    #[test]
+    fn the_wave_selector_sits_in_the_last_tone_cell() {
+        let l = layout::layout(Rect::from_min_size(egui::Pos2::ZERO, theme::DESIGN_SIZE));
+        let cells = layout::knob_rows(l.knobs.area).tone.cells;
+        assert_eq!(wave_cell(&l), cells[cells.len() - 1]);
+    }
 }

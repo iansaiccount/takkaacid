@@ -48,9 +48,13 @@ pub fn read_knobs(state: &mut PanelState, shared: &SharedState, kind: DeviceKind
                 }
             }
         }
-        // The Juno's dials are its own catalogue, not the 303's six: Task 4 reads them into the face, so nothing is
-        // read back into `state.knobs` here until then.
-        DeviceKind::Juno => {}
+        // The Juno's dials are its own catalogue, not the 303's six — they drive the playing `JunoPatch`, so they read
+        // into their own slots and leave `state.knobs` alone.
+        DeviceKind::Juno => {
+            for knob in crate::juno_knobs::JunoKnob::ALL {
+                state.juno_knobs[knob.index()] = knob.read(shared);
+            }
+        }
         DeviceKind::Drums => {}
     }
     match kind {

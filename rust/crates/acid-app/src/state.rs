@@ -1273,6 +1273,19 @@ impl SharedState {
             .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(voice);
     }
 
+    /// Edit the live Juno patch and publish a fresh `Arc` so the audio thread adopts it.
+    ///
+    /// Keep the voice identity: a turn of a dial changes the sound, not which bank voice is loaded. Callers compare the
+    /// value first — a frame that turns nothing must not re-seed the engine's voices.
+    pub fn edit_juno(&self, edit: impl FnOnce(&mut JunoPatch)) {
+        let mut patch = match self.juno_patch() {
+            Some(patch) => (*patch).clone(),
+            None => acid_core::juno::default_patch(),
+        };
+        edit(&mut patch);
+        self.juno_patch.store(Some(Arc::new(patch)));
+    }
+
     /// Publish a whole patch, and nothing else — the **reload** path, for the rate change that re-decodes every device's
     /// samples. The player's six tone positions survive it, because a rate is not a sound.
     pub fn set_patch(&self, patch: Arc<Patch>) {

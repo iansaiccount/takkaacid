@@ -121,6 +121,8 @@ pub struct EffectPage {
 pub struct PanelState {
     /// The seven knob positions, left to right, in knob domain.
     pub knobs: [f32; Knob::ALL.len()],
+    /// The twelve Juno dial positions, in `JunoKnob::ALL` order, mirrored from the Juno patch.
+    pub juno_knobs: [f32; crate::juno_knobs::JunoKnob::ALL.len()],
     /// The four amp-envelope positions, left to right, mirrored from the selected machine's state.
     pub amp_env: [f32; crate::amp_env::AmpEnvControl::ALL.len()],
     /// The pattern to draw in the step row.
@@ -373,6 +375,7 @@ impl Default for PanelState {
     fn default() -> Self {
         Self {
             knobs: [0.5; Knob::ALL.len()],
+            juno_knobs: [0.5; crate::juno_knobs::JunoKnob::ALL.len()],
             amp_env: [0.0; crate::amp_env::AmpEnvControl::ALL.len()],
             pattern: Arc::new(Pattern::empty()),
             pattern_id: PatternId { bank: 0, number: 0 },
@@ -479,8 +482,7 @@ pub fn selector_id(kind: crate::device::DeviceKind) -> Option<&'static str> {
         crate::device::DeviceKind::Sampler | crate::device::DeviceKind::PolySampler => {
             Some(sampler_panel::ZONE_SELECTOR_ID)
         }
-        // The Juno's own selector cell (`WAVE`) arrives in Task 4; until then its face owns no selector id.
-        crate::device::DeviceKind::Juno => None,
+        crate::device::DeviceKind::Juno => Some(juno_panel::WAVE_SELECTOR_ID),
         crate::device::DeviceKind::Acid | crate::device::DeviceKind::Drums => None,
     }
 }
@@ -1755,7 +1757,11 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
             }
         }
     }
-    if let Some(answer) = fm_panel::patch_card(ui, state, shared, l.panel, s) {
+    // The FM card is the FM machine's: a Juno heading that opens `state.patch_card` must not paint the FM voice list
+    // over the Juno face while Task 5's Juno adapter is still to come.
+    if matches!(state.showing_kind(), crate::device::DeviceKind::Fm)
+        && let Some(answer) = fm_panel::patch_card(ui, state, shared, l.panel, s)
+    {
         match answer {
             fm_panel::CardAnswer::Play(voice) => {
                 state.device_request = Some(crate::device::Request::SetFmPatch(voice));
@@ -2205,6 +2211,10 @@ mod tests {
         ] {
             assert_eq!(selector_id(kind), Some(sampler_panel::ZONE_SELECTOR_ID));
         }
+        assert_eq!(
+            selector_id(crate::device::DeviceKind::Juno),
+            Some(juno_panel::WAVE_SELECTOR_ID)
+        );
         for kind in [
             crate::device::DeviceKind::Acid,
             crate::device::DeviceKind::Drums,

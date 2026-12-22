@@ -79,6 +79,59 @@ pub enum Chorus {
     Two,
 }
 
+impl Wave {
+    /// Every DCO waveform the face offers, in the order the selector steps through them.
+    pub const ALL: [Wave; 2] = [Wave::Saw, Wave::Pulse];
+
+    /// Where this waveform sits in [`Self::ALL`].
+    pub fn index(self) -> usize {
+        Self::ALL
+            .iter()
+            .position(|wave| *wave == self)
+            .expect("every wave is in ALL")
+    }
+
+    /// The waveform at `index`, clamped to the catalogue.
+    pub fn from_index(index: usize) -> Self {
+        Self::ALL[index.min(Self::ALL.len() - 1)]
+    }
+
+    /// The panel's ASCII caption for this waveform.
+    pub fn name(self) -> &'static str {
+        match self {
+            Wave::Saw => "SAW",
+            Wave::Pulse => "PULSE",
+        }
+    }
+}
+
+impl Chorus {
+    /// Every chorus setting, in the order a controller cycles them.
+    pub const ALL: [Chorus; 3] = [Chorus::Off, Chorus::One, Chorus::Two];
+
+    /// Where this setting sits in [`Self::ALL`].
+    pub fn index(self) -> usize {
+        Self::ALL
+            .iter()
+            .position(|chorus| *chorus == self)
+            .expect("every chorus setting is in ALL")
+    }
+
+    /// The panel's ASCII caption for this setting.
+    pub fn name(self) -> &'static str {
+        match self {
+            Chorus::Off => "OFF",
+            Chorus::One => "I",
+            Chorus::Two => "II",
+        }
+    }
+
+    /// The next setting in the catalogue, wrapping: what a learned toggle steps through.
+    pub fn next(self) -> Self {
+        Self::ALL[(self.index() + 1) % Self::ALL.len()]
+    }
+}
+
 /// A parsed Juno-106 patch: the eighteen parameters from the single-patch dump
 /// plus a voice name the SysEx itself does not carry.
 #[derive(Clone, Debug, PartialEq, Eq)]

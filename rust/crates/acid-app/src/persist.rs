@@ -1017,6 +1017,16 @@ pub enum SavedTarget {
     Algo {
         device: SavedDeviceScope,
     },
+    JunoKnob {
+        device: SavedDeviceScope,
+        knob: u8,
+    },
+    JunoWave {
+        device: SavedDeviceScope,
+    },
+    JunoChorus {
+        device: SavedDeviceScope,
+    },
     AmpEnv {
         device: SavedDeviceScope,
         control: u8,
@@ -1457,6 +1467,16 @@ fn saved_target(target: PerformanceTarget) -> SavedTarget {
         P::Algo { device } => S::Algo {
             device: saved_scope(device),
         },
+        P::JunoKnob { device, knob } => S::JunoKnob {
+            device: saved_scope(device),
+            knob: knob.index() as u8,
+        },
+        P::JunoWave { device } => S::JunoWave {
+            device: saved_scope(device),
+        },
+        P::JunoChorus { device } => S::JunoChorus {
+            device: saved_scope(device),
+        },
         P::AmpEnv { device, control } => S::AmpEnv {
             device: saved_scope(device),
             control: control.index() as u8,
@@ -1593,6 +1613,16 @@ fn live_target(target: SavedTarget) -> Option<PerformanceTarget> {
             device: live_scope(device),
         },
         S::Algo { device } => P::Algo {
+            device: live_scope(device),
+        },
+        S::JunoKnob { device, knob } => P::JunoKnob {
+            device: live_scope(device),
+            knob: crate::juno_knobs::JunoKnob::from_index(usize::from(knob)),
+        },
+        S::JunoWave { device } => P::JunoWave {
+            device: live_scope(device),
+        },
+        S::JunoChorus { device } => P::JunoChorus {
             device: live_scope(device),
         },
         S::AmpEnv { device, control } => P::AmpEnv {

@@ -11,6 +11,7 @@ pub mod drum_dial;
 pub mod effects;
 pub mod fm_banks;
 pub mod fm_patches;
+pub mod juno_knobs;
 pub mod kits;
 pub mod knobs;
 pub mod lfo_control;

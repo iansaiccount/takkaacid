@@ -304,6 +304,23 @@ catalogue! {
     AmpDecay => Tip { title: "AMP DECAY", what: "How long the amp envelope takes to fall from its peak to the sustain level.", shortcut: None },
     AmpSustain => Tip { title: "AMP SUSTAIN", what: "The level the amp envelope holds while a note is held, as a percentage of full level.", shortcut: None },
     AmpRelease => Tip { title: "AMP RELEASE", what: "How long the amp envelope takes to fade to silence after a note is released.", shortcut: None },
+    /// The Juno-106 face's own controls. Every title is `JUNO ...` because the 303's `CUT OFF`, `RESONANCE` and `DECAY`
+    /// are the ladder's and the Juno's filter is not, so the catalogue cannot share those words.
+    JunoPwm => Tip { title: "JUNO PWM", what: "The DCO pulse's width: how far the PULSE wave sits from a square, which changes its tone.", shortcut: None },
+    JunoSub => Tip { title: "JUNO SUB", what: "How much of the sub-oscillator, one octave below the note, is mixed in for weight.", shortcut: None },
+    JunoNoise => Tip { title: "JUNO NOISE", what: "How much white noise is mixed into the oscillator: at the top it is a hiss instead of a pitch.", shortcut: None },
+    JunoCutoff => Tip { title: "JUNO CUT OFF", what: "Where the Juno's low-pass filter starts to close: low is dark and muffled, high is open.", shortcut: None },
+    JunoRes => Tip { title: "JUNO RES", what: "How hard the filter rings at its cut-off. High values whistle and thin the bass.", shortcut: None },
+    JunoEnv => Tip { title: "JUNO ENV", what: "How far the envelope sweeps the filter's cut-off on every note.", shortcut: None },
+    JunoLfoRate => Tip { title: "JUNO RATE", what: "How fast the patch's LFO moves; it bends the pitch and the filter together.", shortcut: None },
+    JunoLfoDelay => Tip { title: "JUNO DELAY", what: "How long after a note starts the LFO fades in: short for immediate vibrato, long for a swell.", shortcut: None },
+    JunoToDco => Tip { title: "JUNO TO DCO", what: "How far the LFO bends the oscillator's pitch.", shortcut: None },
+    JunoToVcf => Tip { title: "JUNO TO VCF", what: "How far the LFO sweeps the filter's cut-off.", shortcut: None },
+    JunoKeyTrack => Tip { title: "JUNO KEY TRACK", what: "How much the filter's cut-off follows the keyboard, so high notes stay as bright as low ones.", shortcut: None },
+    JunoLevel => Tip { title: "JUNO LEVEL", what: "The Juno's VCA level: how loud the patch speaks before the strip fader.", shortcut: None },
+    JunoWave => Tip { title: "JUNO WAVE", what: "Chooses the oscillator's waveform, SAW or PULSE. Click the well or its arrows, then the up and down keys step through them, wrapping at the ends.", shortcut: None },
+    JunoChorus => Tip { title: "JUNO CHORUS", what: "Switches the Juno's stereo chorus: CHORUS I or CHORUS II adds a slow shimmer, and clicking the lit key again turns it off.", shortcut: None },
+    JunoPatch => Tip { title: "JUNO PATCH", what: "The Juno patch this machine plays. A click opens the card: choose a bank, then one of its voices.", shortcut: None },
 }
 
 impl Control {
@@ -318,6 +335,27 @@ impl Control {
             Knob::EnvMod => Control::EnvMod,
             Knob::Decay => Control::Decay,
             Knob::Accent => Control::Accent,
+        }
+    }
+
+    /// The help for one of the Juno's twelve dials, beside [`Control::for_knob`] and for its reason: the catalogue names no
+    /// view type, and the arms are written out so a dial added to the face fails to compile here.
+    pub fn for_juno_knob(knob: crate::juno_knobs::JunoKnob) -> Control {
+        use crate::juno_knobs::JunoKnob;
+
+        match knob {
+            JunoKnob::Pwm => Control::JunoPwm,
+            JunoKnob::Sub => Control::JunoSub,
+            JunoKnob::Noise => Control::JunoNoise,
+            JunoKnob::Cutoff => Control::JunoCutoff,
+            JunoKnob::Res => Control::JunoRes,
+            JunoKnob::Env => Control::JunoEnv,
+            JunoKnob::LfoRate => Control::JunoLfoRate,
+            JunoKnob::LfoDelay => Control::JunoLfoDelay,
+            JunoKnob::ToDco => Control::JunoToDco,
+            JunoKnob::ToVcf => Control::JunoToVcf,
+            JunoKnob::KeyTrack => Control::JunoKeyTrack,
+            JunoKnob::Level => Control::JunoLevel,
         }
     }
 
@@ -474,6 +512,39 @@ mod tests {
             Control::FmPatch.tip().title,
             Control::SamplerPatch.tip().title
         );
+    }
+
+    #[test]
+    fn the_juno_controls_explain_themselves() {
+        assert_eq!(Control::JunoWave.tip().title, "JUNO WAVE");
+        assert_eq!(Control::JunoChorus.tip().title, "JUNO CHORUS");
+        for control in [
+            Control::JunoWave,
+            Control::JunoChorus,
+            Control::JunoPwm,
+            Control::JunoCutoff,
+        ] {
+            let tip = control.tip();
+            assert!(tip.what.split_whitespace().count() >= 3, "{control:?}");
+            assert!(
+                tip.title.starts_with("JUNO "),
+                "{control:?} should name the Juno it belongs to"
+            );
+        }
+        let mapped: Vec<&str> = crate::juno_knobs::JunoKnob::ALL
+            .iter()
+            .map(|knob| Control::for_juno_knob(*knob).tip().title)
+            .collect();
+        assert_eq!(mapped.len(), crate::juno_knobs::JunoKnob::ALL.len());
+        for (slot, knob) in crate::juno_knobs::JunoKnob::ALL.iter().enumerate() {
+            for other in &crate::juno_knobs::JunoKnob::ALL[slot + 1..] {
+                assert_ne!(
+                    Control::for_juno_knob(*knob),
+                    Control::for_juno_knob(*other),
+                    "{knob:?} and {other:?} drive one control"
+                );
+            }
+        }
     }
 
     #[test]

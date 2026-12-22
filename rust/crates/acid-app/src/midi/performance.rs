@@ -10,6 +10,7 @@ use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, AtomicUsize, Ordering};
 
 use acid_core::bank::PATTERNS_PER_BANK;
 use acid_core::drums::{Drum, FilterKind};
+use acid_core::juno::Wave;
 use acid_core::lfo::{Dest, Shape};
 use acid_core::sampler::LFOS;
 use acid_core::timing::{MAX_BPM, MIN_BPM, clamp_bpm};
@@ -18,6 +19,7 @@ use arc_swap::ArcSwap;
 use crate::amp_env::AmpEnvControl;
 use crate::device::{BusState, GlobalMix};
 use crate::drum_dial::Dial;
+use crate::juno_knobs::{JunoKnob, chorus, set_chorus, set_wave, wave};
 use crate::knobs::Knob;
 use crate::lfo_control::{LfoControl, dest_at_on, dest_count_on, dest_position_on};
 use crate::midi::message::MidiEvent;
@@ -348,6 +350,16 @@ pub enum PerformanceTarget {
     Algo {
         device: DeviceScope,
     },
+    JunoKnob {
+        device: DeviceScope,
+        knob: JunoKnob,
+    },
+    JunoWave {
+        device: DeviceScope,
+    },
+    JunoChorus {
+        device: DeviceScope,
+    },
     AmpEnv {
         device: DeviceScope,
         control: AmpEnvControl,
@@ -484,6 +496,9 @@ impl PerformanceTarget {
             | PerformanceTarget::DrumVoiceMute { .. }
             | PerformanceTarget::Zone { .. }
             | PerformanceTarget::Algo { .. }
+            | PerformanceTarget::JunoKnob { .. }
+            | PerformanceTarget::JunoWave { .. }
+            | PerformanceTarget::JunoChorus { .. }
             | PerformanceTarget::AmpEnv { .. }
             | PerformanceTarget::Lfo { .. } => MappingSection::Device,
             PerformanceTarget::Swing { .. }
@@ -536,6 +551,7 @@ impl PerformanceTarget {
     pub fn kind(self) -> TargetKind {
         match self {
             PerformanceTarget::Knob { .. }
+            | PerformanceTarget::JunoKnob { .. }
             | PerformanceTarget::AmpEnv { .. }
             | PerformanceTarget::Volume { .. }
             | PerformanceTarget::Swing { .. }
@@ -563,6 +579,7 @@ impl PerformanceTarget {
             | PerformanceTarget::DrumVoice { .. }
             | PerformanceTarget::Zone { .. }
             | PerformanceTarget::Algo { .. }
+            | PerformanceTarget::JunoWave { .. }
             | PerformanceTarget::Lfo {
                 control: LfoControl::Shape,
                 ..
@@ -571,7 +588,8 @@ impl PerformanceTarget {
                 control: LfoControl::Dest,
                 ..
             } => TargetKind::Selector,
-            PerformanceTarget::SendPre { .. }
+            PerformanceTarget::JunoChorus { .. }
+            | PerformanceTarget::SendPre { .. }
             | PerformanceTarget::Mute { .. }
             | PerformanceTarget::Solo { .. }
             | PerformanceTarget::DrumVoiceMute { .. }
@@ -619,6 +637,8 @@ impl PerformanceTarget {
                 ..
             } => false,
             PerformanceTarget::Knob { .. }
+            | PerformanceTarget::JunoKnob { .. }
+            | PerformanceTarget::JunoWave { .. }
             | PerformanceTarget::AmpEnv { .. }
             | PerformanceTarget::Volume { .. }
             | PerformanceTarget::Swing { .. }
@@ -635,7 +655,8 @@ impl PerformanceTarget {
             | PerformanceTarget::EffectKnob { .. }
             | PerformanceTarget::Tempo
             | PerformanceTarget::MasterVolume => true,
-            PerformanceTarget::SendPre { .. }
+            PerformanceTarget::JunoChorus { .. }
+            | PerformanceTarget::SendPre { .. }
             | PerformanceTarget::Mute { .. }
             | PerformanceTarget::Solo { .. }
             | PerformanceTarget::DrumHit { .. }
@@ -695,6 +716,9 @@ impl PerformanceTarget {
             | PerformanceTarget::DrumVoiceMute { device }
             | PerformanceTarget::Zone { device }
             | PerformanceTarget::Algo { device }
+            | PerformanceTarget::JunoKnob { device, .. }
+            | PerformanceTarget::JunoWave { device }
+            | PerformanceTarget::JunoChorus { device }
             | PerformanceTarget::Lfo { device, .. }
             | PerformanceTarget::AmpEnv { device, .. }
             | PerformanceTarget::PatternNext { device }
@@ -774,6 +798,11 @@ impl PerformanceTarget {
             PerformanceTarget::DrumVoiceMute { device } => scoped("DRUM VOICE MUTE", device),
             PerformanceTarget::Zone { device } => scoped("ZONE", device),
             PerformanceTarget::Algo { device } => scoped("ALGO", device),
+            PerformanceTarget::JunoKnob { device, knob } => {
+                scoped(&format!("JUNO {}", knob.caption()), device)
+            }
+            PerformanceTarget::JunoWave { device } => scoped("JUNO WAVE", device),
+            PerformanceTarget::JunoChorus { device } => scoped("JUNO CHORUS", device),
             PerformanceTarget::AmpEnv { device, control } => {
                 scoped(&format!("AMP {}", control.caption()), device)
             }
@@ -851,6 +880,9 @@ impl PerformanceTarget {
             | PerformanceTarget::DrumVoiceMute { device }
             | PerformanceTarget::Zone { device }
             | PerformanceTarget::Algo { device }
+            | PerformanceTarget::JunoKnob { device, .. }
+            | PerformanceTarget::JunoWave { device }
+            | PerformanceTarget::JunoChorus { device }
             | PerformanceTarget::AmpEnv { device, .. }
             | PerformanceTarget::Lfo { device, .. }
             | PerformanceTarget::PatternNext { device }
@@ -1353,6 +1385,16 @@ fn concrete_target(
             device: concrete_device(device, focused),
         },
         P::Algo { device } => P::Algo {
+            device: concrete_device(device, focused),
+        },
+        P::JunoKnob { device, knob } => P::JunoKnob {
+            device: concrete_device(device, focused),
+            knob,
+        },
+        P::JunoWave { device } => P::JunoWave {
+            device: concrete_device(device, focused),
+        },
+        P::JunoChorus { device } => P::JunoChorus {
             device: concrete_device(device, focused),
         },
         P::AmpEnv { device, control } => P::AmpEnv {
@@ -2371,6 +2413,7 @@ fn selector_len(state: &PerformanceState, bus: &BusState, target: PerformanceTar
             .map(zone_count)
             .unwrap_or(1),
         PerformanceTarget::Algo { .. } => ALGO_COUNT,
+        PerformanceTarget::JunoWave { .. } => Wave::ALL.len(),
         PerformanceTarget::Lfo {
             control: LfoControl::Shape,
             ..
@@ -2381,6 +2424,8 @@ fn selector_len(state: &PerformanceState, bus: &BusState, target: PerformanceTar
             ..
         } => dest_count_on(usize::from(lfo).min(LFOS - 1)),
         PerformanceTarget::Knob { .. }
+        | PerformanceTarget::JunoKnob { .. }
+        | PerformanceTarget::JunoChorus { .. }
         | PerformanceTarget::AmpEnv { .. }
         | PerformanceTarget::Volume { .. }
         | PerformanceTarget::Swing { .. }
@@ -2495,6 +2540,11 @@ fn target_current(
         }),
         PerformanceTarget::Algo { device } => resolve_device(state, bus, device)
             .map(|shared| selector_zone(usize::from(shared.fm_algo()), ALGO_COUNT)),
+        PerformanceTarget::JunoKnob { device, knob } => {
+            resolve_device(state, bus, device).map(|shared| knob.read(shared))
+        }
+        PerformanceTarget::JunoWave { device } => resolve_device(state, bus, device)
+            .map(|shared| selector_zone(wave(shared).index(), Wave::ALL.len())),
         PerformanceTarget::AmpEnv { device, control } => {
             resolve_device(state, bus, device).map(|shared| shared.amp_env_control(control))
         }
@@ -2540,7 +2590,8 @@ fn target_current(
             .first()
             .map(|shared| (shared.tempo_bpm.get() - MIN_BPM) / (MAX_BPM - MIN_BPM)),
         PerformanceTarget::MasterVolume => Some(bus.global.master.get()),
-        PerformanceTarget::SendPre { .. }
+        PerformanceTarget::JunoChorus { .. }
+        | PerformanceTarget::SendPre { .. }
         | PerformanceTarget::Mute { .. }
         | PerformanceTarget::Solo { .. }
         | PerformanceTarget::DrumHit { .. }
@@ -2770,11 +2821,14 @@ fn apply_dial(
         | PerformanceTarget::DrumVoice { .. }
         | PerformanceTarget::Zone { .. }
         | PerformanceTarget::Algo { .. }
+        | PerformanceTarget::JunoWave { .. }
+        | PerformanceTarget::JunoChorus { .. }
         | PerformanceTarget::Lfo {
             control: LfoControl::Shape | LfoControl::Dest,
             ..
         }
         | PerformanceTarget::Knob { .. }
+        | PerformanceTarget::JunoKnob { .. }
         | PerformanceTarget::AmpEnv { .. }
         | PerformanceTarget::Volume { .. }
         | PerformanceTarget::Swing { .. }
@@ -2836,6 +2890,14 @@ fn apply_dial(
 
     match target {
         PerformanceTarget::Knob {
+            device,
+            knob: which,
+        } => {
+            if let Some(shared) = resolve_device(state, bus, device) {
+                which.publish(shared, knob);
+            }
+        }
+        PerformanceTarget::JunoKnob {
             device,
             knob: which,
         } => {
@@ -2946,6 +3008,8 @@ fn apply_dial(
         | PerformanceTarget::DrumVoice { .. }
         | PerformanceTarget::Zone { .. }
         | PerformanceTarget::Algo { .. }
+        | PerformanceTarget::JunoWave { .. }
+        | PerformanceTarget::JunoChorus { .. }
         | PerformanceTarget::SendPre { .. }
         | PerformanceTarget::Mute { .. }
         | PerformanceTarget::Solo { .. }
@@ -3066,6 +3130,12 @@ fn selector_next_index(
                 .unwrap_or(0);
             Some((current + 1) % len)
         }
+        PerformanceTarget::JunoWave { device } => {
+            let current = resolve_device(state, bus, device)
+                .map(|shared| wave(shared).index())
+                .unwrap_or(0);
+            Some((current + 1) % len)
+        }
         PerformanceTarget::Lfo {
             device,
             lfo,
@@ -3082,6 +3152,8 @@ fn selector_next_index(
             ..
         }
         | PerformanceTarget::Knob { .. }
+        | PerformanceTarget::JunoKnob { .. }
+        | PerformanceTarget::JunoChorus { .. }
         | PerformanceTarget::AmpEnv { .. }
         | PerformanceTarget::Volume { .. }
         | PerformanceTarget::Swing { .. }
@@ -3166,6 +3238,11 @@ fn apply_selector_index(
                 shared.set_fm_algo(index.min(ALGO_COUNT - 1) as u8);
             }
         }
+        PerformanceTarget::JunoWave { device } => {
+            if let Some(shared) = resolve_device(state, bus, device) {
+                set_wave(shared, Wave::from_index(index.min(Wave::ALL.len() - 1)));
+            }
+        }
         PerformanceTarget::Lfo {
             device,
             lfo,
@@ -3187,6 +3264,8 @@ fn apply_selector_index(
             }
         }
         PerformanceTarget::Knob { .. }
+        | PerformanceTarget::JunoKnob { .. }
+        | PerformanceTarget::JunoChorus { .. }
         | PerformanceTarget::AmpEnv { .. }
         | PerformanceTarget::Volume { .. }
         | PerformanceTarget::Swing { .. }
@@ -3308,6 +3387,11 @@ fn apply_button(state: &PerformanceState, bus: &BusState, target: PerformanceTar
             let now = state.note_focus();
             state.note_focus.store(!now, Ordering::Relaxed);
         }
+        PerformanceTarget::JunoChorus { device } => {
+            if let Some(shared) = resolve_device(state, bus, device) {
+                set_chorus(shared, chorus(shared).next());
+            }
+        }
         PerformanceTarget::FocusDevice(slot) => {
             if let Some(&number) = bus.numbers.get(slot) {
                 state.set_focus_device(number);
@@ -3409,6 +3493,8 @@ fn apply_button(state: &PerformanceState, bus: &BusState, target: PerformanceTar
         }
         // Dials and selectors are not buttons; a press edge on one takes its own path in `apply`.
         PerformanceTarget::Knob { .. }
+        | PerformanceTarget::JunoKnob { .. }
+        | PerformanceTarget::JunoWave { .. }
         | PerformanceTarget::Volume { .. }
         | PerformanceTarget::Swing { .. }
         | PerformanceTarget::Pattern { .. }
@@ -3493,7 +3579,19 @@ mod tests {
                 knob,
             });
         }
+        for knob in JunoKnob::ALL {
+            targets.push(PerformanceTarget::JunoKnob {
+                device: DeviceScope::Focused,
+                knob,
+            });
+        }
         targets.extend([
+            PerformanceTarget::JunoWave {
+                device: DeviceScope::Focused,
+            },
+            PerformanceTarget::JunoChorus {
+                device: DeviceScope::Focused,
+            },
             PerformanceTarget::Volume {
                 device: DeviceScope::Focused,
             },
@@ -3628,6 +3726,7 @@ mod tests {
                     | PerformanceTarget::DrumVoice { .. }
                     | PerformanceTarget::Zone { .. }
                     | PerformanceTarget::Algo { .. }
+                    | PerformanceTarget::JunoWave { .. }
                     | PerformanceTarget::Lfo {
                         control: LfoControl::Shape | LfoControl::Dest,
                         ..
@@ -4016,6 +4115,67 @@ mod tests {
         assert!(bus.slots[0].sends_pre.load(Ordering::Relaxed));
         sweep(&perf, &bus, 9);
         assert!((bus.global.master.get() - 1.0).abs() < 1e-3);
+    }
+
+    #[test]
+    fn juno_dials_wave_and_chorus_write_the_focused_patch() {
+        let bus = bus_with(1);
+        let perf = PerformanceState::new();
+        perf.set_focus_device(bus.numbers[0]);
+        let bind = |cc: u8, target: PerformanceTarget| Binding {
+            input: MidiInput::Cc { channel: None, cc },
+            target,
+            source: None,
+        };
+        perf.install(PerformanceMap {
+            template: None,
+            port_match: None,
+            note_focus: false,
+            bindings: vec![
+                bind(
+                    10,
+                    PerformanceTarget::JunoKnob {
+                        device: DeviceScope::Focused,
+                        knob: JunoKnob::Cutoff,
+                    },
+                ),
+                bind(
+                    11,
+                    PerformanceTarget::JunoWave {
+                        device: DeviceScope::Focused,
+                    },
+                ),
+                bind(
+                    12,
+                    PerformanceTarget::JunoChorus {
+                        device: DeviceScope::Focused,
+                    },
+                ),
+            ],
+        });
+        // A dial and a selector take pickup; a sweep reaches the far end.
+        apply(&perf, &bus, "p", cc(0, 10, 0));
+        assert!(apply(&perf, &bus, "p", cc(0, 10, 127)));
+        assert!(
+            (JunoKnob::Cutoff.read(&bus.slots[0]) - 1.0).abs() < 1e-3,
+            "the cutoff dial wrote its patch field"
+        );
+        assert_eq!(wave(&bus.slots[0]), Wave::Saw);
+        apply(&perf, &bus, "p", cc(0, 11, 0));
+        assert!(apply(&perf, &bus, "p", cc(0, 11, 127)));
+        assert_eq!(wave(&bus.slots[0]), Wave::Pulse);
+        // The chorus toggle fires on the press edge and cycles through the three states.
+        assert_eq!(chorus(&bus.slots[0]), acid_core::juno::Chorus::Off);
+        for expected in [
+            acid_core::juno::Chorus::One,
+            acid_core::juno::Chorus::Two,
+            acid_core::juno::Chorus::Off,
+        ] {
+            assert!(apply(&perf, &bus, "p", cc(0, 12, 127)));
+            assert_eq!(chorus(&bus.slots[0]), expected);
+            assert!(apply(&perf, &bus, "p", cc(0, 12, 0)));
+            assert_eq!(chorus(&bus.slots[0]), expected, "release does not fire");
+        }
     }
 
     #[test]
