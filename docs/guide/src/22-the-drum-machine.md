@@ -152,7 +152,7 @@ this table is ignored.
 | `HTOM` 50 | `CRS` 49 | `RDE` 51 | `CWB` 56 |
 | `LCO` 63 | `HCO` 62 | `CLV` 75 | `SHK` 82 |
 
-A note plays the voice; it never writes a step — `enter` and a click on a cell are the grid's edits.
+A note plays the voice rather than writing a step — `enter`, a click on a cell, and a note-armed record pass are what write drum steps.
 
 ## What is not here
 
