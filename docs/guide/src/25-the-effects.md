@@ -555,5 +555,5 @@ through the band row in focus ([`14-midi`](14-midi.md), [`29-performance-templat
 - **The strips, the sends and the master** ([`24-the-mixer`](24-the-mixer.md)).
 - **The MIDI effects and the save version** ([`25-the-effects`](25-the-effects.md)).
 - **`ECO`, `TOOLTIPS` and `AUTOSAVE`** ([`13-settings`](13-settings.md)).
-- **`Tab`**, the console's own key, is in the gesture table ([`20-reference`](20-reference.md)).
+- **`Shift+Tab`**, the console's own key, is in the gesture table ([`20-reference`](20-reference.md)).
 - **Every control on this face explains itself on hover**, and every word in [`20-reference`](20-reference.md).

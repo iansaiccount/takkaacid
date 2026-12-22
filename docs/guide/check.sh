@@ -148,7 +148,7 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             'Makes a new file, Easy 2.' \
             '1/16' '1/32' '1/8T' 'GRID' 'Acid Jazz' 'Fast Acid' 'newer' 'HELD' \
             'could not save: ' 'Every control in the row explains itself' \
-            'MIX' 'Tab' 'PRE' 'POST' 'MASTER' 'SOLO' 'every manual mute returns exactly as it was' \
+            'MIX' 'Shift+Tab' 'PRE' 'POST' 'MASTER' 'SOLO' 'every manual mute returns exactly as it was' \
             'its `S` solo, its `M` mute' 'click `S` | solo that device' 'Rack strip solos, slots 1–4 (`TrackAt`)' \
             'Focused `SOLO`' \
             'A muted strip feeds nothing to its sends' 'mute takes it away' 'every send this strip has' \

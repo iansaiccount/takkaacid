@@ -3,7 +3,7 @@
 ![The mixer: four channel strips and a master, and the effects band under them](img/mixer.png)
 
 The rack has a mixing console behind it. **`MIX`** — the last key in the switch row — swaps the tone knobs, the performance
-row and the step keys for it, and `MIX` again puts them back. **`Tab`** does the same from the keyboard, and only while no card is
+row and the step keys for it, and `MIX` again puts them back. **`Shift+Tab`** does the same from the keyboard, and only while no card is
 up: a card takes the key first. Everything above and below stays where it is: the song's name, the tempo, the pattern and the
 transport are still there while you mix.
 

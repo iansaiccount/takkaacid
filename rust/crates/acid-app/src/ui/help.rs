@@ -78,7 +78,7 @@ fn build_sections_for(map: &PerformanceMap) -> Vec<(&'static str, Vec<String>)> 
                 "SAVE writes; AUTOSAVE writes on change; quitting asks if unsaved",
                 "BANKS: new, save, save a copy, import, export, load, delete",
                 "LEARN: press it, click a knob, move a fader",
-                "MIX or Tab: the console up or down",
+                "MIX or Shift+Tab: the console up or down",
                 "a strip: fader, PAN, TRK1, GLB1, TRK2, GLB2, SOLO, MUTE",
                 "the band: SLOT 1, SLOT 2, EQ; a slot's heading picks its effect",
             ]),

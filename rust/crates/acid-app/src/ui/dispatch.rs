@@ -45,7 +45,7 @@ pub enum Handled {
     Nothing,
     /// The rack: `Ctrl` and a digit asked for one of the devices, and `main` answers it after the frame.
     Rack,
-    /// A key that changed which face the panel shows — `Tab`, the console up or down. Nothing else moves: the key is the whole
+    /// A key that changed which face the panel shows — `Shift+Tab`, the console up or down. Nothing else moves: the key is the whole
     /// change, and `main` reads the panel's own `mixer` flag after the frame rather than acting on this value.
     Face,
 }
@@ -78,10 +78,10 @@ fn is_panel_key_at(
     if timeline && matches!(key, Key::Delete) {
         return true;
     }
-    // `Tab` is the console's own key and belongs to no face, so it is asked before either machine's list. It is claimed here —
-    // out of the frame's events, by `take_presses` — so egui's focus traversal never sees it; there is no focusable widget on the
-    // face outside the cards, and a card refuses the key, so a press can only swap the console.
-    if matches!(key, Key::Tab) {
+    // `Shift+Tab` is the console's own key and belongs to no face, so it is asked before either machine's list. It is claimed
+    // here — out of the frame's events, by `take_presses` — so egui's focus traversal never sees it; there is no focusable widget
+    // on the face outside the cards, and a card refuses the key, so a press can only swap the console. Plain `Tab` is free.
+    if matches!(key, Key::Tab) && shift {
         return true;
     }
     if (ctrl && device_key(key).is_some()) || shortcuts::shortcut_for(key, shift, ctrl).is_some() {
@@ -187,7 +187,7 @@ pub fn handle(
         panel.device_request = Some(crate::device::Request::Select(index));
         return Handled::Rack;
     }
-    // `Tab` swaps the console for the machine and back. It is a panel key rather than a `Shortcut` because `shortcuts::apply`
+    // `Shift+Tab` swaps the console for the machine and back. It is a panel key rather than a `Shortcut` because `shortcuts::apply`
     // has no `PanelState` and this press changes which *face* is up; the `Escape` precedent, kept here so it is testable without
     // a window. A card takes it first, like every other key that would change what a player sees behind the card.
     if !panel.a_card_is_up() && panel.bar_edit.is_some() {
@@ -272,7 +272,7 @@ pub fn handle(
         return Handled::Face;
     }
 
-    if matches!(press.key, Key::Tab) {
+    if matches!(press.key, Key::Tab) && press.shift {
         if panel.a_card_is_up() {
             return Handled::Nothing;
         }
@@ -957,12 +957,12 @@ mod tests {
         let mut panel = PanelState::default();
         let tab = KeyPress {
             key: Key::Tab,
-            shift: false,
+            shift: true,
             ctrl: false,
         };
 
         assert_eq!(handle(tab, &mut panel, &shared, &mut bank), Handled::Face);
-        assert!(panel.mixer, "Tab puts the console up");
+        assert!(panel.mixer, "Shift+Tab puts the console up");
         assert_eq!(handle(tab, &mut panel, &shared, &mut bank), Handled::Face);
         assert!(!panel.mixer, "and takes it down");
 
@@ -976,8 +976,10 @@ mod tests {
 
     #[test]
     fn tab_is_a_panel_key_and_a_held_one_does_not_repeat() {
-        // It is in `is_panel_key`, or the event never becomes a press; and it must not repeat, or a held Tab would strobe the face.
-        assert!(is_panel_key(
+        // It is in `is_panel_key`, or the event never becomes a press; and it must not repeat, or a held Shift+Tab would strobe
+        // the face. Plain `Tab` is free.
+        assert!(is_panel_key(Key::Tab, DeviceKind::Acid, false, true, false));
+        assert!(!is_panel_key(
             Key::Tab,
             DeviceKind::Acid,
             false,
@@ -989,7 +991,7 @@ mod tests {
             physical_key: None,
             pressed: true,
             repeat: true,
-            modifiers: Modifiers::NONE,
+            modifiers: Modifiers::SHIFT,
         };
         assert!(presses(&[held], DeviceKind::Acid, false).is_empty());
     }

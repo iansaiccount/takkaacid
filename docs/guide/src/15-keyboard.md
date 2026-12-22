@@ -38,7 +38,7 @@ shortcuts are:
 | `Shift+B` | `BANKS` |
 | `Shift+P` | `STEP` |
 | `Shift+O` | `ROLL`, on a roll face only |
-| `Shift+M` | `MIX`, the same as `Tab` |
+| `Shift+M` | `MIX`, the same as `Shift+Tab` |
 | `Ctrl+S` | save the session |
 | `F9` | `RECORD` — arm, cancel or end a record pass |
 | `Shift+F9` | arm or disarm the selected device's note record arm |

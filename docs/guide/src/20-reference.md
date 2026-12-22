@@ -170,14 +170,14 @@ effect tails and sets the transport to stopped immediately; nothing needs dismis
 | `shift+B` | open the bank browser |
 | `shift+P` | toggle `STEP` mode |
 | `shift+O` | toggle `ROLL`, on a roll face |
-| `shift+M` | toggle `MIX`, the same as `Tab` |
+| `shift+M` | toggle `MIX`, the same as `Shift+Tab` |
 | `Ctrl+S` | save the session |
 | `enter` | note on or off; on a drum device, write the selected voice into the step (`shift` accents it) |
 | `backspace` | empty the step to a rest, while editing |
 | `F1`, `shift+?`, or the `?` | the help card |
 | `F2`, or the gear | the settings card |
 | `F3`, or the caret on the selected cell | the device card |
-| `Tab` | the console up or down — the same as `MIX`, and it does nothing while a card is up |
+| `Shift+Tab` | the console up or down — the same as `MIX`, and it does nothing while a card is up |
 | `Ctrl+1` … `Ctrl+4` | put that device on the panel |
 | `Ctrl+C` / `Ctrl+V` | copy the pattern on the panel / paste one into it |
 | `Ctrl+Z` | undo the last edit made while the roll is open (cleared when the roll closes), or the last timeline edit while the timeline or its bar editor is focused |
@@ -326,7 +326,7 @@ chord step entry), mini preview, `STEP` entry, `RANDOM`, `GRID`, copy and paste,
 the patch heading, bank selector and card rows explain themselves as `FM PATCH`, `FM BANK` and `IMPORT SYSEX`. The eight
 factory banks are CC0 1.0 Universal data credited to Yamaha Black Boxes.
 
-**The mixer**, which `MIX` or `Tab` swaps the knobs and the step keys for: a column per machine, then the master, then the effects
+**The mixer**, which `MIX` or `Shift+Tab` swaps the knobs and the step keys for: a column per machine, then the master, then the effects
 band. A strip prints its machine's **name**, its **fader** and its **meter**, **`PAN`**, the four send knobs **`TRK1`**,
 **`GLB1`**, **`TRK2`** and **`GLB2`**, the tap pair **`PRE`** / **`POST`**, **`MUTE ON`** / **`MUTE OFF`**, and **`SOLO ON`** / **`SOLO OFF`**. The column at the
 right wall prints **`MASTER`** over its meter and its fader. The band is two effect slots and the EQ: a row's heading reads

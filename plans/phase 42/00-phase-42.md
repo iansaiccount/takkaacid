@@ -59,4 +59,4 @@ The sixteen voices map to **General MIDI percussion** note numbers, in grid orde
 
 ## Progress
 
-(To be filled as tasks land.)
+- **Task 2** — `Shift+Tab` replaces `Tab` as the console key: `is_panel_key_at`, the press handler, the comments and the two dispatch tests; plain `Tab` is pinned free by `tab_is_a_panel_key_and_a_held_one_does_not_repeat`, and the held-event test now sends `Modifiers::SHIFT` so it still exercises the repeat rule. Guide pages 15/20/24/25 updated, `Shift+Tab` pinned in `check.sh`, and the help card / `MIX` tip text in `ui/help.rs` and `ui/tips.rs` updated so the panel no longer names `Tab`. `sticky_learn_live.rs`'s face-switch press moved to `shift: true`. All gates green.

@@ -190,13 +190,13 @@ fn a_sticky_session_survives_device_and_face_switch_and_card_closing() {
     panel.strip.selected = 0;
     run_in(&ctx, design_screen(), &mut panel, &shared, vec![]);
 
-    // A face switch (Tab to MIX and back) keeps the session.
+    // A face switch (Shift+Tab to MIX and back) keeps the session.
     let shared_for_dispatch = SharedState::new();
     let mut bank = acid_core::bank::PatternBank::factory();
     let _ = dispatch::handle(
         dispatch::KeyPress {
             key: eframe::egui::Key::Tab,
-            shift: false,
+            shift: true,
             ctrl: false,
         },
         &mut panel,
