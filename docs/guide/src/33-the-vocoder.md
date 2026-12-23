@@ -1,6 +1,6 @@
 # The vocoder
 
-![The vocoder on a track slot: SOURCE, MIX and SHIFT, with the MOD door under the heading](img/vocoder-face.png)
+![The vocoder on a track slot: the SOURCE key beside the MOD door, and the three dials MIX, SHIFT and RELEASE](img/vocoder-face.png)
 
 `VOCODER` is the thirteenth kind a slot can hold: an effect that shapes a **carrier** — the sound of the device the slot sits
 on — with a second signal, its **modulator**. Both signals pass through the same bank of sixteen band-pass filters, the
@@ -16,19 +16,20 @@ it comes back at.
 
 ## The face
 
-Three knobs, one door and `ON`:
+Three knobs, two keys and `ON`:
 
-| Knob | What it does |
+| Control | What it does |
 |---|---|
-| `SOURCE` | which signal the vocoder listens to: `SELF`, `SAMPLE` or `DEVICE`, stepping onto each in turn and reading its value in the source's own word |
+| `SOURCE` key | which signal the vocoder listens to: `SELF`, `SAMPLE` or `DEVICE`; each press cycles to the next and the key prints the current source in its own word |
 | `MIX` | the blend inside the vocoder: `0%` is the dry carrier through, `100%` the vocoded carrier alone, `75%` at launch |
 | `SHIFT` | moves the analysis bands up or down by up to an octave, centred at no shift |
+| `RELEASE` | the envelope follower's smoothing time, log-spaced from about `5` ms at the left to `200` ms at the right: left tracks tightly so consonants articulate, right smooths into legato |
 | `MOD` | the current source's door: `SAMPLE` opens a file dialog, `DEVICE` opens the sidechain card, `SELF` is dark and inert |
 | `ON` | whether the vocoder runs at all; off is a bypass, not silence |
 
-`SOURCE` is a **detent** over three, like the delay's synced `TIME`: drag it and it clicks onto `SELF`, `SAMPLE` or
-`DEVICE`. A fresh vocoder launches at `SOURCE` = `SELF`, `MIX` 75% and `SHIFT` centred, so it is a vocoder with nothing
-to load and no track to choose.
+`SOURCE` is a **key**, not a dial: it sits beside the `MOD` door, and a press cycles `SELF → SAMPLE → DEVICE → SELF`. A
+fresh vocoder launches at `SOURCE` = `SELF`, `MIX` 75%, `SHIFT` centred and `RELEASE` at about 22 ms, so it is a vocoder
+with nothing to load and no track to choose.
 
 `SHIFT` retunes only the **analysis** bank — the modulator's sixteen bands — and not the carrier's synthesis bank, so a
 modulator's formants sit higher or lower on the carrier.
@@ -76,7 +77,9 @@ track to hear it talk. A key is one audio buffer old, as the compressor's is.
 
 The bank is **16 log-spaced bands**, from 80 Hz to 8 kHz — a code constant, not a knob. Each band is a second-order
 band-pass, and the modulator's band feeds a one-pole envelope follower. `SOURCE` picks which slice is analysed: the
-carrier's own input for `SELF`, the looped sample for `SAMPLE`, or the key slice for `DEVICE`.
+carrier's own input for `SELF`, the looped sample for `SAMPLE`, or the key slice for `DEVICE`. `RELEASE` sets that
+follower's smoothing time — the same log-spaced `5`–`200` ms for every band — so a left dial follows the modulator tightly
+and a right dial lets each band's level trail into the next.
 
 Each band's envelope is compensated for its filter's noise bandwidth, and the set is normalised so the strongest band
 passes at unity. That is the rule that keeps the carrier from being swallowed: the vocoded sum holds the carrier's own
@@ -89,9 +92,10 @@ own dry sound at unity.
 
 ## Learning and saving
 
-`SOURCE`, `MIX` and `SHIFT` are learnable through the slot's existing effect-knob targets — `KNOB 1`, `KNOB 2` and
-`KNOB 3` on a `TRACK FX` or `GLOBAL FX` row — and the shipped templates map those knob slots already, so no new template
-row is needed. `MOD` is a door, not a learnable control, like `SC`.
+`SOURCE`, `MIX`, `SHIFT` and `RELEASE` are learnable through the slot's existing effect-knob targets — `KNOB 1`,
+`KNOB 2`, `KNOB 3` and `KNOB 4` on a `TRACK FX` or `GLOBAL FX` row. The shipped templates map the first three knob slots
+(`SOURCE`, `MIX` and `SHIFT`), so `RELEASE` is teachable by hand rather than in the default template; no new template row
+is needed. `MOD` is a door, not a learnable control, like `SC`.
 
 Save version 43 records each slot's vocoder sample name beside its other fields; a version-42 document opens with no
 sample on any slot.

@@ -594,3 +594,20 @@ green and the face shows three dials (`MIX`/`SHIFT`/`RELEASE`) plus the `SOURCE`
   door, sidechain, sample and self-modulation tests stayed green unchanged. Gates: `cargo test --workspace` passed (154 test
   binaries ok), `cargo clippy --workspace --all-targets -- -D warnings` passed, `cargo fmt --check` passed. The guide and
   screenshot remain Task R3's.
+
+- **Task R3 — the book, the screenshot, and the gates (2026-12-24).** `docs/guide/src/33-the-vocoder.md`: the face table now
+  reads `SOURCE` as a cycling **key** (press `SELF → SAMPLE → DEVICE → SELF`, printing the current source) and lists the three
+  dials `MIX` `SHIFT` `RELEASE`; the `RELEASE` row gives the envelope follower's log-spaced ~5–200 ms smoothing (left tight,
+  right legato), the "Sixteen bands" section says what `RELEASE` sets on the follower, and "Learning and saving" says all four
+  are learnable through `KNOB 1..4` with the shipped templates mapping only the first three (`RELEASE` teachable by hand). The
+  intro alt text, the launch sentence (`SOURCE` = `SELF`, `MIX` 75%, `SHIFT` centred, `RELEASE` ≈ 22 ms) and the `MOD`
+  behaviour were kept. `docs/guide/src/img/vocoder-face.png` was retaken on a fresh `Xvfb :220 -screen 0 2000x1400x24`
+  (`getdisplaygeometry` `2000 1400`, `getwindowgeometry` `1960x1340`) and fresh empty `TAKKA_ACID_DATA_DIR=/tmp/takka-guide-vocoder-r3`
+  with the same `MIX` → `TRACK` heading → picker `VOCODER` drive as the first picture; because a kind pick keeps the slot's
+  previous `REVERB` positions (`knobs = [0.5, 0.5, 0, 0]`), the `SOURCE` key at 83,864 was clicked twice (`SAMPLE → DEVICE →
+  SELF`) so the picture shows the launch `SELF` with `MOD` dark; both the revision paragraph and the `img/README.md` row record
+  this. `docs/guide/check.sh`: the page-33 pin loop gained `RELEASE` and a revision loop pins the `SOURCE` key wording, the
+  cycling phrase and the 5–200 ms log-spacing, while `gone` guards keep "`SOURCE` is a **detent**" and "Three knobs, one door"
+  out. Gates (all green): `cargo test --workspace` passed, `cargo clippy --workspace --all-targets -- -D warnings` passed,
+  `cargo fmt --check` passed, `./docs/guide/check.sh` printed `guide: ok`. The debug app and `Xvfb :220` started for the grab
+  were killed; only the human's own `target/release/takka-acid` remains.

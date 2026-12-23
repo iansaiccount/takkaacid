@@ -358,13 +358,22 @@ done
 # No community or CC0 TX81Z bank ships; a rewrite may not claim one is bundled.
 gone 'a CC0 TX81Z bank exists' "the guide claims a CC0 TX81Z bank exists"
 gone 'bundles a community TX81Z bank' "the guide says a community TX81Z bank ships"
-# Page 33 is the vocoder: the kind's caption, its three knob captions, the `MOD` door and the three modulator
-# sources are the facts the kind is, and the looped whole-file sample and the band bank are the behaviour the round
-# settled. Each must stay printed on that page.
-for vocoder in '`VOCODER`' '`SOURCE`' '`MIX`' '`SHIFT`' '`MOD`' '`SELF`' '`SAMPLE`' '`DEVICE`' \
+# Page 33 is the vocoder: the kind's caption, its three dial captions (`MIX`, `SHIFT`, `RELEASE`), the `SOURCE`
+# key, the `MOD` door and the three modulator sources are the facts the kind is, and the looped whole-file sample and
+# the band bank are the behaviour the round settled. Each must stay printed on that page.
+for vocoder in '`VOCODER`' '`SOURCE`' '`MIX`' '`SHIFT`' '`RELEASE`' '`MOD`' '`SELF`' '`SAMPLE`' '`DEVICE`' \
                '`Choose a vocoder modulator`' '**The whole sample loops**' '16 log-spaced bands' '80 Hz to 8 kHz'; do
   grep -qF -- "$vocoder" src/33-the-vocoder.md || { echo "page 33 lost the vocoder fact: $vocoder"; exit 1; }
 done
+# The face revision made `SOURCE` a cycling key and gave the freed dial to `RELEASE`, the envelope follower's
+# smoothing time (log-spaced ~5-200 ms). The page must say so, and the old dial wording may not come back.
+for rev in '`SOURCE` key' '`SOURCE` is a **key**, not a dial' 'a press cycles `SELF → SAMPLE → DEVICE → SELF`' \
+           '`RELEASE` | the envelope follower' 'log-spaced from about `5` ms at the left to `200` ms at the right' \
+           'log-spaced `5`–`200` ms'; do
+  grep -qF -- "$rev" src/33-the-vocoder.md || { echo "page 33 lost the vocoder revision fact: $rev"; exit 1; }
+done
+gone '`SOURCE` is a **detent**' "the guide calls SOURCE a detent dial again"
+gone 'Three knobs, one door' "the guide counts SOURCE among the three vocoder knobs"
 # The vocoder is a thirteenth kind and its DEVICE source is a second reader of the compressor's key; neither the old
 # count nor the "only the compressor" claim may come back.
 gone_re 'twelve kinds' "the guide counts the effect kinds short again"
