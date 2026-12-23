@@ -52,6 +52,7 @@ pub mod tips;
 
 pub mod theme;
 pub mod transport;
+pub mod tx81z_panel;
 pub mod wave_picture;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -486,8 +487,7 @@ pub fn selector_id(kind: crate::device::DeviceKind) -> Option<&'static str> {
         crate::device::DeviceKind::Juno => Some(juno_panel::WAVE_SELECTOR_ID),
         crate::device::DeviceKind::Acid => Some(row_knobs::WAVEFORM_SELECTOR_ID),
         crate::device::DeviceKind::Drums => None,
-        // The TX81Z face's `ALGO` selector is added with the face itself (round 3, task 4).
-        crate::device::DeviceKind::Tx81z => None,
+        crate::device::DeviceKind::Tx81z => Some(tx81z_panel::ALGO_SELECTOR_ID),
     }
 }
 
@@ -1251,8 +1251,9 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
             crate::device::DeviceKind::Juno => {
                 juno_panel::draw(state, shared, ui, &l, s, p);
             }
-            // The TX81Z face is added in round 3, task 4.
-            crate::device::DeviceKind::Tx81z => {}
+            crate::device::DeviceKind::Tx81z => {
+                tx81z_panel::draw(state, shared, ui, &l, s, p);
+            }
         }
     }
     // VOLUME has its own corner of the top strip, before the wordmark, so the row below never needed a cell for it.
@@ -1791,6 +1792,11 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
             }
         }
     }
+    // The TX81Z card is the TX81Z machine's, over the same shared card state and geometry. Its Play/Import answer is
+    // mapped in Task 5, when `Request::SetTx81zPatch`/`ImportTx81zSysex` and the bank resolve/import seam exist.
+    if matches!(state.showing_kind(), crate::device::DeviceKind::Tx81z) {
+        let _ = tx81z_panel::patch_card(ui, state, shared, l.panel, s);
+    }
     if let Some(answer) = sampler_panel::edit_card(ui, state, shared, l.panel, s) {
         match answer {
             sampler_panel::EditAnswer::RenamePatch { old, typed } => {
@@ -2242,6 +2248,10 @@ mod tests {
         assert_eq!(
             selector_id(crate::device::DeviceKind::Acid),
             Some(row_knobs::WAVEFORM_SELECTOR_ID)
+        );
+        assert_eq!(
+            selector_id(crate::device::DeviceKind::Tx81z),
+            Some(tx81z_panel::ALGO_SELECTOR_ID)
         );
         assert_eq!(selector_id(crate::device::DeviceKind::Drums), None);
     }

@@ -888,8 +888,11 @@ impl TakkaApp {
                 ))
             }),
             device::DeviceKind::Drums => false,
-            // The TX81Z face's selector arrives with the face itself (round 3, task 4).
-            device::DeviceKind::Tx81z => false,
+            device::DeviceKind::Tx81z => ctx.memory(|memory| {
+                memory.has_focus(panel_ui::stepper::focus_id(
+                    panel_ui::tx81z_panel::ALGO_SELECTOR_ID,
+                ))
+            }),
         } && !self.panel.a_card_is_up();
         let timeline = self.panel.timeline;
         let presses = ctx.input_mut(|input| {
@@ -1722,8 +1725,7 @@ impl TakkaApp {
                     let banks = acid_app::persist::list_fm_banks(&acid_app::persist::data_dir());
                     acid_app::fm_banks::banks(&banks)
                 }
-                // The TX81Z patch card and its banks arrive with the face and the bank catalogue (tasks 4–5).
-                device::DeviceKind::Tx81z => Vec::new(),
+                device::DeviceKind::Tx81z => acid_app::tx81z_banks::banks(&[]),
             };
             self.panel.patch_card.banks = banks;
         }
