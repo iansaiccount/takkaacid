@@ -314,7 +314,7 @@ are pinned.
   `persist::load_vocoder_sample`; gates green.
 - [x] **Task 3: stage 1 face + sample UI** — three knobs, the `MOD` door, the file picker, tips, `tests/vocoder_live.rs`;
   gates green.
-- [ ] **Task 4: stage 2, the device-sidechain modulator** — the `MOD` door opens the reused `sidechain_card`, key
+- [x] **Task 4: stage 2, the device-sidechain modulator** — the `MOD` door opens the reused `sidechain_card`, key
   routing; gates green.
 - [ ] **Task 5: stage 3, the self modulator** — `SOURCE=SELF` on the face; the self-modulation live test; gates green.
 - [ ] **Task 6: the save file** — `SavedSlot.sample`, `SAVE_VERSION` 43, the sample store, `tests/persist.rs` pins;
@@ -385,3 +385,21 @@ are pinned.
   ring by dragging back from `DEVICE` through `SAMPLE` to `SELF` (cost if wrong: an overshoot-wrap would need a new
   detent rule in Task 1's catalogue, not a Task 3 face hack). Gates: `cargo test --workspace` passed (154 test binaries ok),
   `cargo clippy --workspace --all-targets -- -D warnings` passed, `cargo fmt --check` passed.
+
+- **Task 4 — stage 2: the device-sidechain modulator (2026-12-23).** `ui::open_vocoder_mod`'s `ModSource::Device` arm now
+  calls `state.put_cards_away()` and sets `state.sidechain_picker = Some(target)` — the compressor `SC` key's own route — so
+  the `MOD` door opens the existing `sidechain_card` with no new card and no new byte. The card's row write in
+  `ui::draw_panel` sets the same `slot.set_sidechain()` (and its `PRE`/`POST` key the same `slot.set_key_pre()`) the
+  compressor reads, `mixer::Taps::key_for` resolves it through `a_live_source`, and `EffectCtx.key` reaches the vocoder's
+  `Device` arm; `audio/mixer.rs`, `state.rs`, `persist.rs` and the compressor's own sidechain were untouched. `mixer_panel.rs`
+  needed no change: Task 3's `MOD` door already lights on `effect.sidechain() != 0` and names the keyed track for `DEVICE`.
+  Tests added to `tests/vocoder_live.rs`: `the_mod_door_opens_the_sidechain_card_for_device` (DEVICE opens the picker on the
+  slot and the painted card lists `SELF` + `ACID 2`/`ACID 3`, not the slot's own `ACID 1`),
+  `picking_a_track_keys_the_vocoder_through_the_shared_sidechain_byte` (a row click writes `sidechain() == 2`, closes the
+  card, marks dirty, and the door's tip names `ACID 2`), and
+  `a_device_keyed_vocoder_follows_the_keyed_track_and_not_the_carrier` (a full mixer render: `SOURCE=DEVICE`, `MIX=1`,
+  insert; the carrier always plays — keyed to a playing track renders non-silent, keyed to the same track silent is exact
+  silence, and keyed to a silent track while another plays is exact silence). Ruling: the render proof lives in
+  `vocoder_live.rs` beside the other stage-2 tests rather than in `tests/mixer.rs`, so the whole `DEVICE` contract is
+  pinned in one file. The guide's vocoder page is Task 7's. Gates: `cargo test --workspace` passed, `cargo clippy
+  --workspace --all-targets -- -D warnings` passed, `cargo fmt --check` passed.

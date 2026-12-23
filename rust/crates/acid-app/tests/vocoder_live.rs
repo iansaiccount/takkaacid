@@ -7,14 +7,19 @@ mod common;
 
 use std::sync::Arc;
 
-use acid_app::device::DeviceKind;
-use acid_app::effects::EffectKind;
+use acid_app::audio::MAX_BLOCK;
+use acid_app::audio::mixer::Mixer;
+use acid_app::device::{DeviceKind, Rack, Transport};
+use acid_app::effects::{EffectKind, Routing};
+use acid_app::persist;
 use acid_app::state::SharedState;
 use acid_app::ui::layout;
 use acid_app::ui::mixer_panel::{self, Column};
 use acid_app::ui::{self, PanelState, SlotTarget};
+use acid_core::pattern::{Pattern, Step};
+use acid_core::pitch::Pitch;
 use acid_core::vocoder::ModSource;
-use common::{click_in, design_screen, hover, painted_text_rects, run_frame};
+use common::{click_in, design_screen, hover, painted_text, painted_text_rects, run_frame};
 use eframe::egui::{Context, Event, Modifiers, Pos2, Rect};
 
 /// The mixer band's geometry at the design size, where 56 px is 56 px.
@@ -52,6 +57,22 @@ fn vocoder_panel() -> (PanelState, Arc<SharedState>) {
             slot.set_knob(index, value);
         }
     }
+    (panel, shared)
+}
+
+/// The vocoder panel with ACID 1..=3 on the strip — the shape the sidechain card lists.
+fn three_track_vocoder_panel() -> (PanelState, Arc<SharedState>) {
+    let (mut panel, shared) = vocoder_panel();
+    panel.strip.cells = (1..=3)
+        .map(|number| ui::strip::StripCell {
+            name: format!("ACID {number}"),
+            number,
+            kind: DeviceKind::Acid,
+            scheme: acid_app::device::Scheme::Black,
+            running: false,
+            muted: false,
+        })
+        .collect();
     (panel, shared)
 }
 
@@ -361,4 +382,153 @@ fn a_loaded_sample_lands_on_the_slot_the_door_names() {
         .expect("the slot holds the looped modulator");
     assert_eq!(loaded, sample);
     assert!(!loaded.is_empty(), "the decoded sample has frames");
+}
+
+#[test]
+fn the_mod_door_opens_the_sidechain_card_for_device() {
+    let ctx = Context::default();
+    let (mut panel, shared) = three_track_vocoder_panel();
+    shared.slots[0].set_knob(0, source_position(ModSource::Device));
+    click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        vocoder_cells().extras[1].center(),
+        Modifiers::NONE,
+    );
+    assert_eq!(
+        panel.sidechain_picker,
+        Some(SlotTarget {
+            slot: 0,
+            global: false
+        }),
+        "DEVICE opens the compressor's own sidechain card"
+    );
+    // The card painted over the band is the existing one: `SELF` then the other tracks, never the slot's own strip.
+    let words = painted_text(&run_frame(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        vec![],
+    ));
+    let card: Vec<&String> = words
+        .iter()
+        .skip_while(|word| *word != "SIDECHAIN")
+        .collect();
+    assert!(card.iter().any(|word| **word == "TRACK EFFECT 1"));
+    assert!(card.iter().any(|word| **word == "SELF"));
+    assert!(card.iter().any(|word| **word == "ACID 2"));
+    assert!(card.iter().any(|word| **word == "ACID 3"));
+    assert!(
+        !card.iter().any(|word| **word == "ACID 1"),
+        "the strip the band shows is `SELF`, so the card must not offer it: {card:?}"
+    );
+}
+
+#[test]
+fn picking_a_track_keys_the_vocoder_through_the_shared_sidechain_byte() {
+    let ctx = Context::default();
+    let (mut panel, shared) = three_track_vocoder_panel();
+    shared.slots[0].set_knob(0, source_position(ModSource::Device));
+    panel.sidechain_picker = Some(SlotTarget {
+        slot: 0,
+        global: false,
+    });
+    let rows = ui::sidechain_card::picker_rows(
+        ui::sidechain_card::picker_rect(upper_band(), 1.0, 3),
+        1.0,
+        3,
+    );
+    click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        rows.sources[1].center(),
+        Modifiers::NONE,
+    );
+    assert_eq!(shared.slots[0].sidechain(), 2, "ACID 2 is the key");
+    assert!(
+        panel.sidechain_picker.is_none(),
+        "and the card answers once"
+    );
+    assert!(panel.dirty);
+    let words = hover(
+        &ctx,
+        &mut panel,
+        &shared,
+        design_screen(),
+        vocoder_cells().extras[1].center(),
+    );
+    assert!(
+        words.iter().any(|line| line.contains("ACID 2")),
+        "the keyed MOD door names its track: {words:?}"
+    );
+}
+
+/// One vocoder keyed to a track's sidechain, with the carrier always playing: the peak the carrier's strip meter
+/// reaches over sixteen blocks once the key tap and the vocoder have settled.
+fn keyed_vocoder_peak(key: usize, key_plays: bool) -> f32 {
+    const RATE: f32 = 48_000.0;
+    let mut rack = Rack::from_saved(&persist::SavedState::default());
+    rack.add(DeviceKind::Acid).expect("a second track");
+    rack.add(DeviceKind::Acid).expect("a third track");
+    rack.publish();
+    rack.set_transport(Transport::Playing);
+    let carrier = Arc::clone(&rack.devices()[0].state);
+    carrier.volume.set(0.25);
+    carrier.tempo_bpm.set(120.0);
+    carrier.set_pattern(Arc::new(Pattern::from_steps([Step::note(Pitch::A, 1); 16])));
+    let source = Arc::clone(&rack.devices()[1].state);
+    source.tempo_bpm.set(120.0);
+    source.set_pattern(Arc::new(Pattern::from_steps(if key_plays {
+        [Step::note(Pitch::A, 1); 16]
+    } else {
+        [Step::rest(); 16]
+    })));
+    // The third track is silent whatever it is asked to play, so keying to it proves the byte names the track.
+    let other = Arc::clone(&rack.devices()[2].state);
+    other.set_pattern(Arc::new(Pattern::from_steps([Step::rest(); 16])));
+    let slot = &carrier.slots[0];
+    slot.set_kind(EffectKind::Vocoder);
+    slot.set_on(true);
+    slot.set_routing(Routing::Insert);
+    slot.set_knob(0, source_position(ModSource::Device));
+    slot.set_knob(1, 1.0); // fully wet: the strip's meter is the vocoder's own output
+    slot.set_knob(2, 0.5);
+    slot.set_sidechain(key);
+    carrier.sends[0].set(1.0);
+    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
+    let (mut left, mut right) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
+    // The key taps start silent and are one block old, so the first blocks are the key charging and the envelope following.
+    for _ in 0..4 {
+        mixer.render(&mut left, &mut right);
+    }
+    let mut peak = 0.0f32;
+    for _ in 0..16 {
+        mixer.render(&mut left, &mut right);
+        peak = peak.max(carrier.peak.get());
+    }
+    peak
+}
+
+#[test]
+fn a_device_keyed_vocoder_follows_the_keyed_track_and_not_the_carrier() {
+    let keyed = keyed_vocoder_peak(2, true);
+    assert!(
+        keyed > 0.002,
+        "the keyed track must articulate the carrier: {keyed}"
+    );
+    let silent_key = keyed_vocoder_peak(2, false);
+    assert!(
+        silent_key < 1e-6,
+        "a silent key is a silent modulator, even with the carrier playing: {silent_key}"
+    );
+    let other_track = keyed_vocoder_peak(3, true);
+    assert!(
+        other_track < 1e-6,
+        "the byte names the track: ACID 3 is silent while ACID 2 plays: {other_track}"
+    );
 }

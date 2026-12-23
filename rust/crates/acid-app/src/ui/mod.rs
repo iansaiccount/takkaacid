@@ -103,8 +103,9 @@ impl SlotTarget {
 /// Route a click on a vocoder's `MOD` door to what the slot's `SOURCE` opens.
 ///
 /// `SAMPLE` asks `main` for the file picker: the dialog lives in `main`, which owns the audio device's rate and the decoder,
-/// and it writes the decoded sample onto [`SlotTarget`]'s slot. `DEVICE`'s sidechain-card route lands in phase 44's Task 4,
-/// and `SELF` has nothing to pick, so the door's click is inert.
+/// and it writes the decoded sample onto [`SlotTarget`]'s slot. `DEVICE` opens the compressor's own sidechain card, so the
+/// vocoder's key and a compressor's key are the same `slot.sidechain()` byte and the same `a_live_source` repair. `SELF`
+/// has nothing to pick, so the door's click is inert.
 pub fn open_vocoder_mod(
     state: &mut PanelState,
     target: SlotTarget,
@@ -116,8 +117,10 @@ pub fn open_vocoder_mod(
             state.put_cards_away();
             state.vocoder_sample_request = Some(target);
         }
-        // Task 4: `ModSource::Device => { state.put_cards_away(); state.sidechain_picker = Some(target); }`.
-        acid_core::vocoder::ModSource::Device => {}
+        acid_core::vocoder::ModSource::Device => {
+            state.put_cards_away();
+            state.sidechain_picker = Some(target);
+        }
     }
 }
 
