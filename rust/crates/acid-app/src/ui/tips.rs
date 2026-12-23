@@ -80,7 +80,7 @@ macro_rules! catalogue {
 }
 
 catalogue! {
-    Waveform => Tip { title: "WAVEFORM", what: "Chooses the oscillator's wave: saw, square, sine or triangle.", shortcut: None },
+    Waveform => Tip { title: "WAVE", what: "Chooses the oscillator's wave: saw, square, sine or triangle.", shortcut: None },
     Tuning => Tip { title: "TUNING", what: "Tunes the whole instrument, a semitone either side.", shortcut: None },
     Cutoff => Tip { title: "CUT OFF", what: "Where the filter starts to close: low is dark and muffled, high is open.", shortcut: None },
     Resonance => Tip { title: "RESONANCE", what: "How hard the filter sings at its cut-off. High values whistle.", shortcut: None },
@@ -633,7 +633,7 @@ mod tests {
                 "ENV MOD",
                 "DECAY",
                 "ACCENT",
-                "WAVEFORM"
+                "WAVE"
             ]
         );
         // What is left to check is that no two knobs share a control: the titles above are the table's, in `Knob::ALL` order,

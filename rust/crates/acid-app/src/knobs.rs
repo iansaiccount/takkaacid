@@ -82,7 +82,7 @@ impl Knob {
     /// from [`Self::label`]; every other caption is here so the performance card and the help card can name it too.
     pub fn caption(self) -> &'static str {
         match self {
-            Knob::Waveform => "WAVEFORM",
+            Knob::Waveform => "WAVE",
             Knob::Tuning => "TUNING",
             Knob::Cutoff => "CUT OFF",
             Knob::Resonance => "RESONANCE",
