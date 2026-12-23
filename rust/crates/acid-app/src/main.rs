@@ -1654,10 +1654,24 @@ impl TakkaApp {
             } else {
                 Vec::new()
             };
+            let tx81z_banks_needed = self.panel.patch_card.refresh
+                || self.rack.devices().iter().any(|device| {
+                    matches!(device.kind(), device::DeviceKind::Tx81z)
+                        && device
+                            .state
+                            .want_tx81z_patch()
+                            .is_some_and(|want| device.state.tx81z_voice().as_ref() != Some(&want))
+                });
+            let tx81z_banks = if tx81z_banks_needed {
+                acid_app::persist::list_tx81z_banks(&acid_app::persist::data_dir())
+            } else {
+                Vec::new()
+            };
             for device in self.rack.devices() {
                 acid_app::kits::fill_if_silent(&device.state, rate);
                 acid_app::fm_banks::fill_if_silent_with(&device.state, &fm_banks);
                 acid_app::juno_banks::fill_if_silent_with(&device.state, &juno_banks);
+                acid_app::tx81z_banks::fill_if_silent_with(&device.state, &tx81z_banks);
                 if let Some(voice) = device.state.want_fm_patch()
                     && device.state.fm_voice().as_ref() != Some(&voice)
                     && let Some(words) = acid_app::fm_banks::missing_notice_with(&voice, &fm_banks)
@@ -1672,6 +1686,14 @@ impl TakkaApp {
                 {
                     said = Some(words);
                     device.state.set_want_juno_patch(None);
+                }
+                if let Some(voice) = device.state.want_tx81z_patch()
+                    && device.state.tx81z_voice().as_ref() != Some(&voice)
+                    && let Some(words) =
+                        acid_app::tx81z_banks::missing_notice_with(&voice, &tx81z_banks)
+                {
+                    said = Some(words);
+                    device.state.set_want_tx81z_patch(None);
                 }
                 // The open draft is what this machine plays: `fill_if_silent` would resolve the saved name and
                 // overwrite the draft's published preview, especially after a provisional rename.
@@ -1725,7 +1747,10 @@ impl TakkaApp {
                     let banks = acid_app::persist::list_fm_banks(&acid_app::persist::data_dir());
                     acid_app::fm_banks::banks(&banks)
                 }
-                device::DeviceKind::Tx81z => acid_app::tx81z_banks::banks(&[]),
+                device::DeviceKind::Tx81z => {
+                    let banks = acid_app::persist::list_tx81z_banks(&acid_app::persist::data_dir());
+                    acid_app::tx81z_banks::banks(&banks)
+                }
             };
             self.panel.patch_card.banks = banks;
         }
@@ -2592,6 +2617,43 @@ impl TakkaApp {
                             self.panel.patch_card.refresh = true;
                             self.notice(format!(
                                 "imported {} Juno voices from {}",
+                                bank.voices.len(),
+                                bank.name
+                            ));
+                        }
+                        Err(error) => self.notice(format!("could not import SysEx: {error}")),
+                    }
+                }
+            }
+            device::Request::SetTx81zPatch(voice) => {
+                let dir = acid_app::persist::data_dir();
+                let banks = acid_app::persist::list_tx81z_banks(&dir);
+                let (identity, patch) = acid_app::tx81z_banks::resolve(Some(&voice), &banks);
+                let algo = patch.algorithm;
+                if let Some(words) = acid_app::tx81z_banks::missing_notice_with(&voice, &banks) {
+                    self.notice(words);
+                }
+                let device = self.rack.device();
+                if matches!(device.kind(), device::DeviceKind::Tx81z) {
+                    // Keep the requested identity pending: if its bank vanished after the card was built, the next fill
+                    // sees the mismatch against the published voice, falls back to TX81Z INIT and raises the notice.
+                    device.state.set_want_tx81z_patch(Some(voice));
+                    device.state.set_tx81z_patch(patch, identity);
+                    device.state.set_tx81z_algo(algo);
+                    self.panel.dirty = true;
+                }
+            }
+            device::Request::ImportTx81zSysex => {
+                let picked = rfd::FileDialog::new()
+                    .add_filter("TX81Z SysEx", &["syx"])
+                    .pick_file();
+                if let Some(path) = picked {
+                    let dir = acid_app::persist::data_dir();
+                    match acid_app::persist::import_tx81z_sysex(&dir, &path) {
+                        Ok(bank) => {
+                            self.panel.patch_card.refresh = true;
+                            self.notice(format!(
+                                "imported {} TX81Z voices from {}",
                                 bank.voices.len(),
                                 bank.name
                             ));

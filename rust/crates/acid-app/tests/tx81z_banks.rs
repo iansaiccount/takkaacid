@@ -193,6 +193,61 @@ fn filling_a_tx81z_voice_sets_its_algorithm_and_preserves_a_saved_algo() {
 }
 
 #[test]
+fn importing_a_tx81z_syx_bank_writes_a_unique_bank_and_resolves_its_voice() {
+    let mut voices = [default_patch().to_packed(); 32];
+    voices[0] = tx81z_patches::takka_voice("GLASS EP").unwrap().to_packed();
+    voices[1] = tx81z_patches::takka_voice("DIGI PLUCK")
+        .unwrap()
+        .to_packed();
+    let source_dir = tempfile::tempdir().unwrap();
+    let source = source_dir.path().join("MyTx.syx");
+    std::fs::write(&source, acid_core::tx81z::encode_bank(&voices)).unwrap();
+    let data_dir = tempfile::tempdir().unwrap();
+
+    let first =
+        acid_app::persist::import_tx81z_sysex(data_dir.path(), &source).expect("a bank imports");
+    assert_eq!(first.voices.len(), 32);
+    assert_eq!(first.voices[0], voices[0]);
+    assert_eq!(first.voices[1], voices[1]);
+    assert!(!first.name.is_empty());
+    let listed = acid_app::persist::list_tx81z_banks(data_dir.path());
+    assert_eq!(listed, vec![first.clone()]);
+
+    let second = acid_app::persist::import_tx81z_sysex(data_dir.path(), &source)
+        .expect("duplicate import gets a unique name");
+    assert_ne!(second.name, first.name);
+    assert_eq!(
+        acid_app::persist::list_tx81z_banks(data_dir.path()).len(),
+        2
+    );
+
+    let want = Tx81zVoice {
+        bank: format!("user:{}", first.name),
+        name: "GLASS EP".to_string(),
+    };
+    assert!(has_voice(&want, &listed));
+    let (identity, patch) = resolve(Some(&want), &listed);
+    assert_eq!(identity, want);
+    assert_eq!(patch.name, "GLASS EP");
+    assert_eq!(*patch, tx81z_patches::takka_voice("GLASS EP").unwrap());
+}
+
+#[test]
+fn a_malformed_tx81z_syx_reports_an_error_and_writes_nothing() {
+    let source_dir = tempfile::tempdir().unwrap();
+    let data_dir = tempfile::tempdir().unwrap();
+    let source = source_dir.path().join("broken.syx");
+    std::fs::write(&source, [0x01, 0x02, 0x03, 0x04]).unwrap();
+    assert!(acid_app::persist::import_tx81z_sysex(data_dir.path(), &source).is_err());
+    assert!(acid_app::persist::list_tx81z_banks(data_dir.path()).is_empty());
+    assert!(
+        !acid_app::persist::tx81z_banks_dir(data_dir.path())
+            .read_dir()
+            .is_ok_and(|mut d| d.next().is_some())
+    );
+}
+
+#[test]
 fn the_bank_module_states_its_original_provenance() {
     let source = include_str!("../src/tx81z_banks.rs");
     assert!(source.contains("original data authored for takka-acid"));

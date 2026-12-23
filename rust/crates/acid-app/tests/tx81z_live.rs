@@ -3,12 +3,13 @@
 
 use std::sync::Arc;
 
-use acid_app::device::DeviceKind;
+use acid_app::device::{DeviceKind, Request};
 use acid_app::state::{SharedState, TX81Z_ALGO_COUNT};
 use acid_app::tx81z_banks;
+use acid_app::tx81z_patches;
 use acid_app::ui::layout::{knob_rows, layout, scale};
-use acid_app::ui::patch_card::bank_rect;
-use acid_app::ui::sampler_panel::{card_rect, dials, heading_cell};
+use acid_app::ui::patch_card::{bank_rect, import_rect};
+use acid_app::ui::sampler_panel::{card_rect, card_rows, dials, heading_cell};
 use acid_app::ui::{PanelState, stepper, tx81z_panel};
 use eframe::egui::{Context, Key, Modifiers};
 
@@ -150,6 +151,45 @@ fn the_tx81z_heading_opens_the_card_and_shows_the_starter_bank() {
         panel.patch_card.bank_open,
         "the bank selector opens the menu"
     );
+}
+
+#[test]
+fn the_tx81z_card_rows_answer_play_and_import() {
+    let (mut panel, shared) = a_tx81z();
+    let ctx = Context::default();
+    run_on(&ctx, &mut panel, &shared, vec![]);
+    let band = layout(screen()).perform.area;
+    click(&ctx, &mut panel, &shared, heading_cell(band).center());
+    assert!(panel.patch_card.open);
+    let area = card_rect(common::panel(), scale_of());
+    let s = scale_of();
+    let rows = card_rows(area, s);
+
+    panel.device_request = None;
+    click(&ctx, &mut panel, &shared, rows.rows[1].center());
+    assert!(!panel.patch_card.open);
+    let voice = match panel.device_request.clone() {
+        Some(Request::SetTx81zPatch(voice)) => voice,
+        other => panic!("a card row asks to play its voice: {other:?}"),
+    };
+    assert_eq!(voice.bank, tx81z_banks::TX81Z_BANK);
+    assert_eq!(voice.name, tx81z_patches::takka_names()[1]);
+
+    // `main`'s half of the answer: resolve the voice and publish its patch.
+    let (identity, patch) = tx81z_banks::resolve(Some(&voice), &[]);
+    shared.set_tx81z_patch(patch, identity);
+    assert_eq!(shared.tx81z_patch().unwrap().name, voice.name);
+
+    panel.patch_card.open = true;
+    panel.patch_card.bank = tx81z_banks::TX81Z_BANK.to_string();
+    panel.patch_card.bank_open = false;
+    panel.device_request = None;
+    run_on(&ctx, &mut panel, &shared, vec![]);
+    click(&ctx, &mut panel, &shared, import_rect(area, s).center());
+    assert!(matches!(
+        panel.device_request,
+        Some(Request::ImportTx81zSysex)
+    ));
 }
 
 fn paint(ctx: &Context, panel: &mut PanelState, shared: &SharedState) -> eframe::egui::FullOutput {

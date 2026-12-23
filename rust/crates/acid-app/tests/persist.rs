@@ -248,6 +248,7 @@ fn the_performance_map_round_trips_and_legacy_cc_map_writes_empty() {
         muted: false,
         fm: Default::default(),
         juno: Default::default(),
+        tx81z: Default::default(),
         clip_automation: Vec::new(),
         amp_env: None,
     }];
@@ -896,14 +897,14 @@ fn sanitize_trims_bounds_and_deduplicates_binding_sources() {
 /// A newer version is refused by [`acid_app::persist::checked_version`] with its version number; this pin still moves with
 /// every migration.
 #[test]
-fn the_save_version_is_pinned_at_forty_one() {
-    assert_eq!(SAVE_VERSION, 41, "a bump is a migration, not an edit");
+fn the_save_version_is_pinned_at_forty_two() {
+    assert_eq!(SAVE_VERSION, 42, "a bump is a migration, not an edit");
 
     let dir = tempfile::tempdir().unwrap();
     save(dir.path(), &SavedState::default()).unwrap();
     let text = std::fs::read_to_string(dir.path().join("state.json")).unwrap();
     assert!(
-        text.contains("\"version\": 41"),
+        text.contains("\"version\": 42"),
         "the document names the version it was written in"
     );
     // `devices` is appended after every field a version-11 build knows, so its prefix — `kit` included — still reads.
@@ -2524,6 +2525,7 @@ fn a_saved_device(number: usize, name: &str, kind: &str) -> SavedDevice {
         kit: (kind == "DRUMS").then(|| "808".to_string()),
         fm: Default::default(),
         juno: Default::default(),
+        tx81z: Default::default(),
         clip_automation: Vec::new(),
         amp_env: None,
         mix: acid_app::persist::Mix {
@@ -4936,6 +4938,128 @@ fn the_juno_half_is_appended_after_amp_env() {
     assert!(
         amp_env < juno,
         "juno is appended after amp_env so older builds read the prefix unchanged"
+    );
+}
+
+#[test]
+fn a_tx81z_device_round_trips_patch_bank_and_algo() {
+    let mut rack = Rack::from_saved(&SavedState::default());
+    let index = rack.add(DeviceKind::Tx81z).expect("room for TX81Z");
+    let state = Arc::clone(&rack.devices()[index].state);
+    let name = acid_app::tx81z_patches::takka_names()[1];
+    state.set_want_tx81z_patch(Some(acid_app::tx81z_banks::Tx81zVoice::takka(name)));
+    assert!(acid_app::tx81z_banks::fill_if_silent_with(&state, &[]));
+    state.set_tx81z_algo(5);
+    let saved = rack_to_saved(&rack);
+    let tx81z = saved.devices[index].clone();
+    assert_eq!(tx81z.kind, "TX81Z");
+    assert_eq!(tx81z.tx81z.patch.as_deref(), Some(name));
+    assert_eq!(tx81z.tx81z.bank, acid_app::tx81z_banks::TX81Z_BANK);
+    assert_eq!(tx81z.tx81z.algo, 5);
+
+    let rebuilt = Rack::from_saved(&saved);
+    let rebuilt_state = &rebuilt.devices()[index].state;
+    assert_eq!(rebuilt_state.kind, DeviceKind::Tx81z);
+    assert_eq!(
+        rebuilt_state.want_tx81z_patch(),
+        Some(acid_app::tx81z_banks::Tx81zVoice::takka(name))
+    );
+    assert!(acid_app::tx81z_banks::fill_if_silent_with(
+        rebuilt_state,
+        &[]
+    ));
+    assert_eq!(rebuilt_state.tx81z_patch().unwrap().name, name);
+    assert_eq!(
+        rebuilt_state.tx81z_voice(),
+        Some(acid_app::tx81z_banks::Tx81zVoice::takka(name))
+    );
+    assert_eq!(
+        rebuilt_state.tx81z_algo(),
+        5,
+        "resolving the saved TX81Z voice keeps the saved ALGO override"
+    );
+}
+
+#[test]
+fn an_imported_tx81z_voice_keeps_its_bank_through_save_and_load() {
+    let imported = acid_app::persist::SavedTx81zBank {
+        name: "MY TX".to_string(),
+        voices: vec![acid_app::tx81z_patches::takka_first().to_packed()],
+    };
+    let mut rack = Rack::from_saved(&SavedState::default());
+    let index = rack.add(DeviceKind::Tx81z).expect("room for TX81Z");
+    let state = Arc::clone(&rack.devices()[index].state);
+    let voice = acid_app::tx81z_banks::Tx81zVoice {
+        bank: "user:MY TX".to_string(),
+        name: "TX81Z INIT".to_string(),
+    };
+    state.set_want_tx81z_patch(Some(voice.clone()));
+    assert!(acid_app::tx81z_banks::fill_if_silent_with(
+        &state,
+        std::slice::from_ref(&imported)
+    ));
+    let saved = rack_to_saved(&rack);
+    assert_eq!(saved.devices[index].tx81z.bank, "user:MY TX");
+    assert_eq!(
+        saved.devices[index].tx81z.patch.as_deref(),
+        Some("TX81Z INIT")
+    );
+
+    let rebuilt = Rack::from_saved(&saved);
+    let rebuilt_state = &rebuilt.devices()[index].state;
+    assert_eq!(rebuilt_state.want_tx81z_patch(), Some(voice.clone()));
+    assert!(acid_app::tx81z_banks::fill_if_silent_with(
+        rebuilt_state,
+        std::slice::from_ref(&imported)
+    ));
+    assert_eq!(rebuilt_state.tx81z_voice(), Some(voice));
+}
+
+#[test]
+fn a_version_41_document_opens_with_the_tx81z_default_half() {
+    let dir = tempfile::tempdir().unwrap();
+    let rack = Rack::from_saved(&SavedState::default());
+    let mut saved = rack_to_saved(&rack);
+    let mut object = serde_json::to_value(&saved).unwrap();
+    object["version"] = serde_json::json!(41);
+    for device in object["devices"].as_array_mut().unwrap() {
+        device.as_object_mut().unwrap().remove("tx81z");
+    }
+    saved = serde_json::from_value(object).unwrap();
+    std::fs::write(
+        dir.path().join("state.json"),
+        serde_json::to_vec(&saved).unwrap(),
+    )
+    .unwrap();
+
+    let opened = acid_app::persist::load_or_default(dir.path());
+    assert_eq!(opened.version, SAVE_VERSION);
+    assert_eq!(
+        opened.devices[0].tx81z,
+        acid_app::persist::SavedTx81z::default(),
+        "an absent TX81Z half is the first voice in the starter bank"
+    );
+    assert_eq!(
+        opened.devices[0].tx81z.bank,
+        acid_app::tx81z_banks::TX81Z_BANK
+    );
+    assert_eq!(opened.devices[0].tx81z.patch, None);
+    assert_eq!(opened.devices[0].tx81z.algo, 0);
+}
+
+#[test]
+fn the_tx81z_half_is_appended_after_juno() {
+    let mut rack = Rack::from_saved(&SavedState::default());
+    rack.add(DeviceKind::Tx81z).expect("room for TX81Z");
+    let saved = rack_to_saved(&rack);
+    let text = serde_json::to_string(&saved).unwrap();
+    let tx81z_device = text.find("\"kind\":\"TX81Z\"").unwrap();
+    let device = &text[tx81z_device..];
+    let juno = device.find("\"juno\"").unwrap();
+    let tx81z = device.find("\"tx81z\"").unwrap();
+    assert!(
+        juno < tx81z,
+        "tx81z is appended after juno so older builds read the prefix unchanged"
     );
 }
 

@@ -621,6 +621,10 @@ pub enum Request {
     SetJunoPatch(crate::juno_banks::JunoVoice),
     /// Open the Juno-106 `.syx` file dialog for the selected Juno device's card.
     ImportJunoSysex,
+    /// Play this bank-qualified TX81Z voice on the selected TX81Z device.
+    SetTx81zPatch(crate::tx81z_banks::Tx81zVoice),
+    /// Open the TX81Z `.syx` file dialog for the selected TX81Z device's card.
+    ImportTx81zSysex,
     /// Adopt this patch on the selected device and open its edit card. `main` resolves and publishes the patch first, then
     /// calls `PanelState::open_edit_card`, so the card never paints a patch the player did not ask for.
     EditPatch(String),

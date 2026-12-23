@@ -1792,10 +1792,18 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
             }
         }
     }
-    // The TX81Z card is the TX81Z machine's, over the same shared card state and geometry. Its Play/Import answer is
-    // mapped in Task 5, when `Request::SetTx81zPatch`/`ImportTx81zSysex` and the bank resolve/import seam exist.
-    if matches!(state.showing_kind(), crate::device::DeviceKind::Tx81z) {
-        let _ = tx81z_panel::patch_card(ui, state, shared, l.panel, s);
+    // The TX81Z card is the TX81Z machine's, over the same shared card state and geometry.
+    if matches!(state.showing_kind(), crate::device::DeviceKind::Tx81z)
+        && let Some(answer) = tx81z_panel::patch_card(ui, state, shared, l.panel, s)
+    {
+        match answer {
+            tx81z_panel::CardAnswer::Play(voice) => {
+                state.device_request = Some(crate::device::Request::SetTx81zPatch(voice));
+            }
+            tx81z_panel::CardAnswer::ImportSysex => {
+                state.device_request = Some(crate::device::Request::ImportTx81zSysex);
+            }
+        }
     }
     if let Some(answer) = sampler_panel::edit_card(ui, state, shared, l.panel, s) {
         match answer {
