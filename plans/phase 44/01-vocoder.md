@@ -1,0 +1,350 @@
+# Round 1 — the vocoder
+
+The first (and only) round of phase 44: a vocoder, the rack's first effect with a second, band-analyzed input. The
+**carrier** is the device the effect is inserted on (the player plays chords on it); the **modulator** is a per-slot
+source, built in three stages in this order — **sample** (a looped recording), **device-sidechain** (another track's
+output, through the compressor's key seam), and **self** (the device's own output). The genuinely new DSP is one
+16-band filter bank and its envelope followers; the slot shape, the sidechain card, and the sample loader are all
+reuse.
+
+## Intent, and why
+
+The rack has every effect *except* the one that makes a synth "talk". A vocoder splits both its carrier and its
+modulator through the same bank of band-pass filters and drives each carrier band by the modulator's envelope in that
+band, so a held chord is articulated by a voice, a beat, or its own spectral shape. It is an **insert** effect — it
+replaces the carrier, it does not sit beside it — because a vocoded signal *is* the carrier, shaped; a send copy next
+to the dry would be two carriers at once.
+
+This is the first effect with a second *audio* input, not just a second *detector* input. The compressor's key is a
+peak follower reading one slice; the vocoder runs a whole signal through its own band bank. Stage 2 is therefore the
+one genuinely new routing — a per-band version of the compressor's key — and it reuses the compressor's sidechain
+seam, while stage 1 reuses the sampler's WAV load/resample seam. Stage 3 is the free gift those two make possible.
+
+## Goals
+
+- A new `EffectKind::Vocoder` in the effects catalogue (appended at index 12, the 13th kind), pickable in the picker,
+  on a track or the rack's slots, `INSERT`-only (a vocoder replaces the carrier, so `routable` is false — the `Pump`
+  move).
+- A new `acid-core::effects::vocoder` module: a `ModSource` catalogue (SELF / SAMPLE / DEVICE), a 16-band filter bank
+  with envelope followers, and a `Vocoder` engine implementing [`crate::effect::Effect`] — mono in, stereo out,
+  nothing allocated after `new`.
+- Three modulator sources, delivered as three tasks in order: **sample** (a looped `Arc<[f32]>` per slot), **device**
+  (the mixer's existing key slice, chosen through the reused sidechain card), **self** (the effect's own input).
+- The face: three knobs — `SOURCE`, `MIX`, `SHIFT` — and one `MOD` door key that opens the sidechain card for
+  `DEVICE` and the file picker for `SAMPLE`. All three knobs ride the existing `EffectKnob` learn seam (no new learn
+  target, no template change).
+- The sample is saved by name in the slot (the sampler's imported-sample pattern); a missing sample is a `notice`
+  with a silent modulator. This is a `SAVE_VERSION` bump, pinned in `tests/persist.rs`.
+- The guide documents the vocoder (a new page, `33`), and `check.sh` pins a fact that would fail if it vanished.
+
+## Non-goals
+
+- No transport-synced sample, no one-shot, no freeze/hold. Stage 1's sample **loops the whole file**, always-on while
+  the slot is on. Transport-sync retrigger and a freeze control are the natural stage-1 refinements and wait for their
+  own round.
+- No per-band *editing* — no band-count knob, no per-band gain/pan, no loop-point editor. Band count is the fixed 16;
+  a loop-point editor is the sampler's job, not the vocoder's.
+- No stereo modulator: the modulator is analysed mono (the key slice and the sample are both mono), exactly as the
+  sampler folds its files and the compressor's key is a mono slice.
+- No bundled factory modulator sample for stage 1. `SOURCE` launches at `SELF`, so a fresh vocoder is audible with
+  nothing loaded; a factory sample is a possible later nicety, not this round's.
+
+## Anti-goals (what would make this wrong)
+
+- A vocoder that lets the carrier be swallowed: each band's envelope is level-matched so the vocoded sum holds the
+  carrier's own level, and `MIX` blends the dry carrier back in. A vocoded result at half the carrier's level is the
+  classic bug this round must not ship.
+- Three `EffectKind`s (`VocoderSample`/`VocoderDevice`/`VocoderSelf`) where one kind with a `SOURCE` knob is the lean.
+  The source is a saved knob position; a second or third kind renumbers the catalogue for nothing and triples every
+  written-out `match` arm.
+- A second sidechain: the vocoder's `DEVICE` source writes the *same* `slot.sidechain()` byte and opens the *same*
+  `sidechain_card` as the compressor, so a keyed compressor and a keyed vocoder cannot disagree about what a device
+  number means. A new `VocoderSource` field beside `sidechain` would be the "hidden setting" bug the sidechain
+  repair (`a_live_source`) exists to kill.
+- A `SOURCE=SAMPLE` slot with no sample that crashes or hangs the render path: it is a `notice` and a silent
+  modulator, and the dry half of `MIX` still passes. An allocation or a lock on the audio path is the same standing
+  anti-goal (`tests/no_alloc.rs`).
+- A `_` arm in any `match` over `ModSource`, `EffectKind`, or the mixer's `Engine`. All three are written out, so a
+  new source or kind fails to compile where a decision is owed.
+- A save-file change without a `SAVE_VERSION` bump: `SavedSlot` gains a `sample` field, so the version moves (42 → 43)
+  and `tests/persist.rs` pins the new bytes.
+
+## Constraints and current shape
+
+- `EffectKind` is a macro catalogue in `acid-app/src/effects.rs`: `ALL: [EffectKind; 12]`, `label`/`knobs`/`switches`/
+  `launch`/`says`/`is_midi`/`resets_knobs`/`routable` all generated, `index`/`from_index` derived. **The order is a
+  save-file fact**; appending `Vocoder` makes `ALL` thirteen long and needs no renumber. `EffectSlot::play_routing` in
+  `state.rs` is a written-out match (`Pump => Routing::Insert`, all others `self.routing()`); `Vocoder` joins it as
+  `Routing::Insert`.
+- The effect contract is `acid_core::effect::{Effect, EffectCtx, EffectParams}`: `EffectParams { on, knobs: [f32; 6],
+  switches: [bool; 2] }`, `EffectCtx { key: &[f32], beat: Beat }`. The mixer's `Engine` enum (one arm per kind) is in
+  `audio/mixer.rs` with written-out matches in `kind`/`is_delay`/`set`/`process`/`is_silent`/`clear`/`take_line` and a
+  `build_engine` constructor. `EffectCtx { key, beat }` is built once a block in `Engine::process` and the `key`
+  slice is handed to *every* effect's `process`; only the compressor reads it today.
+- The compressor's sidechain (phase 14): `EffectSlot.sidechain: AtomicUsize` (device number, `0` = SELF) and
+  `key_pre: AtomicBool`, written by `ui/sidechain_card.rs`; the mixer's `Taps::key_for` resolves the slice per block
+  (double-buffered, one block of latency) and `state::a_live_source` repairs a dead or self-referential number to `0`.
+  The vocoder's `DEVICE` source reads that same `ctx.key` slice.
+- The sampler's load (stage 1's seam): `wav::decode` → mono fold → resample to engine rate → `Arc<[f32]>` in a
+  `Zone`, published through `SharedState.patch: ArcSwapOption<Patch>`. The vocoder's per-slot sample is a single
+  `Arc<[f32]>` held by its engine, refreshed from a per-slot `ArcSwap` when the pointer changes — no per-block
+  decode, no per-block allocation.
+- `EffectSlot` (in `state.rs`) is a plain struct of atomics (`kind`, `routing`, `sidechain`, `key_pre`, `on`,
+  `knobs: [AtomicF32; 6]`, `switches: [AtomicBool; 2]`). It gains one `ArcSwap` field for the sample.
+- `persist.rs::SavedSlot { kind, routing, sidechain, key_pre, on, knobs, switches }`; `SAVE_VERSION = 42`. A
+  `sample: Option<String>` field on `SavedSlot` is a format change → bump to 43. The data dir (`data_dir()`) already
+  holds per-machine subdirs (`fm`, `juno`, `tx81z`, `kits`, `patches`); the vocoder's sample store follows that
+  pattern.
+- The learn catalogue is `midi::performance::PerformanceTarget`, with `EffectKnob { scope, index }`, `EffectSwitch
+  { scope, index }` and `EffectOn { scope }`. Every effect's knobs are already learnable through `EffectKnob` — the
+  vocoder's three knobs are indices 0/1/2, so **no new learn target and no template change**.
+- The guide is `docs/guide`: the next page is `33-the-vocoder.md`, in `SUMMARY.md` Part II after `32-the-tx81z.md`,
+  cross-referenced from `25-the-effects.md`.
+- Gates: `cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check`,
+  `./docs/guide/check.sh`. Live tests drive `draw_panel` through real egui frames (`tests/*_live.rs`), the shared
+  harness in `tests/common/mod.rs`.
+
+## Approaches considered
+
+### The band count (the "decision, not a guess")
+
+A vocoder's CPU is not the binding constraint — the bank is pre-allocated at `new` (a biquad or two per band) and
+even 20 bands is a few hundred arithmetic ops per sample. The real trade is speech clarity vs. character.
+
+- **10 bands** — the vintage lo-fi count; consonants smear. Best as a gritty filter/texture.
+- **16 bands** — the studio classic; formants resolve, speech is clearly intelligible. Log-spaced ~80 Hz–8 kHz.
+- **20 bands** — maximally clear, but the bank starts to read "clean digital" rather than "acid".
+
+**Decision (2026-12-23): 16 bands**, log-spaced 80 Hz to 8 kHz, a code constant — not a knob.
+
+### The face (the decision the player owns)
+
+The slot gives a kind three knobs + two spare keys, and the brief names three controls. The open question was how the
+"which sample / which device" door works.
+
+- **Option A — one `MOD` door (chosen).** `SOURCE` (detent, 3-way) / `MIX` / `SHIFT` for the knobs; one spare key,
+  the compressor's `SC` door generalized, lit when a source is set. `SOURCE=DEVICE` opens the sidechain card;
+  `SOURCE=SAMPLE` opens the file picker; `SOURCE=SELF` is dark.
+- **Option B — two doors, `SC` + `SMPL`.** Both drawn, only the relevant one lit. Rejected: the `SOURCE` knob already
+  disambiguates, so a second door is redundant.
+
+**Decision (2026-12-23): Option A.** Captions `SOURCE` / `MIX` / `SHIFT` (the player delegated the captions). The
+three knobs are learnable through the existing `EffectKnob` seam (indices 0/1/2); the door is not, same as the
+compressor's `SC` key.
+
+### The sample's playback (stage 1)
+
+The vocoder is an always-on insert, so the modulator has to be sounding continuously — a plain one-shot dies.
+
+- **Loop the whole file (chosen).** Always-on while the slot is on, off = silence. Covers both a held vowel (voice)
+  and a drum loop (beat).
+- **Transport-synced (deferred).** Retrigger at the bar line; the beat-locked refinement.
+- **One-shot / held-preview (deferred).** Needs a freeze control; out of scope.
+
+**Decision (2026-12-23): loop the whole file.** Transport-sync and freeze are recorded as non-goals.
+
+### One kind vs. three (and the rest)
+
+**One `EffectKind::Vocoder`** with the source in the `SOURCE` knob — not three kinds. The carrier level is `MIX`
+plus per-band level normalization (internal, no extra knob). The sidechain source reuses the compressor's
+`sidechain_card` and the existing `sidechain`/`key_pre` bytes. All three are the player's confirmed calls.
+
+## The design, as decided
+
+*The player ruled (2026-12-23): **16 bands** (log-spaced 80 Hz–8 kHz, a constant), the face is **`SOURCE` / `MIX` /
+`SHIFT` + one `MOD` door** (Option A), the sample **loops the whole file** (transport-sync and freeze deferred), and
+**one `EffectKind::Vocoder`** with the source carried by the `SOURCE` knob. `MIX` plus per-band level normalization
+answers "the carrier isn't swallowed"; `DEVICE` reuses the compressor's sidechain card and bytes; `SELF` is the
+effect's own input. The three knobs are learnable through the existing `EffectKnob` seam (no new target, no template
+change).*
+
+### Task 1 — the vocoder core: `ModSource` + the 16-band `Vocoder` (acid-core)
+
+- New module `rust/crates/acid-core/src/effects/vocoder.rs` (registered `pub mod vocoder;` in `effects/mod.rs` and
+  re-exported at the crate root in `lib.rs`'s `pub use effects::{ … }` list, so the mixer reads
+  `acid_core::vocoder::{Vocoder, ModSource}`).
+- `ModSource` — a 3-variant catalogue: `Own` (label `SELF`), `Sample` (label `SAMPLE`), `Device` (label `DEVICE`),
+  with `ALL: [ModSource; 3]` in that order, `index()`, `from_index(u8)`, `label() -> &'static str`, and
+  `from_position(f32) -> ModSource` (a detent over 3, like the chord's `TYPE`). `Own` is the launch and the
+  `EffectSlot` default.
+- `pub const BANDS: usize = 16;` and the band centres: log-spaced from `LO_HZ = 80.0` to `HI_HZ = 8000.0`
+  (`band_centres() -> [f32; BANDS]`), each band a 2nd-order band-pass biquad — one bank of 16 for the modulator's
+  analysis, one of 16 for the carrier's synthesis, plus 16 one-pole envelope followers. All laid out at `new`.
+- `Vocoder` — the engine: `new(sample_rate)`, `set(on: bool, source: ModSource, mix: f32, shift: f32)`,
+  `set_sample(Option<Arc<[f32]>>)` (swap the looped modulator + reset the playhead),
+  `process(input: &[f32], key: &[f32], out_l: &mut [f32], out_r: &mut [f32])`, `is_silent()`, `clear()`. `process`
+  picks the modulator slice by `source` — `Own` → `input`, `Device` → `key` (empty is a silent modulator), `Sample`
+  → the looped internal sample (a playhead that wraps; `None` is a silent modulator) — analyses it into 16 envelopes,
+  applies `SHIFT` by moving the *analysis* centres (±1 octave, `MAX_SHIFT_OCTAVES = 1.0`), and synthesises
+  `out = vocoded * mix + input * (1.0 - mix)`, level-matched so the vocoded sum holds the carrier's level. `off` is
+  exact silence; `is_silent` is the quiet counter every engine here has.
+- The trait methods delegate to the inherent ones, as the compressor's do: `impl Effect for Vocoder` maps
+  `p.knobs[0] → ModSource::from_position`, `p.knobs[1] → mix`, `p.knobs[2] → shift`, and `process` passes `ctx.key`.
+
+*Interfaces:* `ModSource { Own, Sample, Device }` (+ `ALL`/`index`/`from_index`/`label`/`from_position`), `BANDS`,
+`band_centres`, `Vocoder` (+ `new`/`set`/`set_sample`/`process`/`is_silent`/`clear`), `MAX_SHIFT_OCTAVES`. Tests
+(inline, scoped to the module): `BANDS == 16` and the centres are log-spaced, monotonic, within `[LO_HZ, HI_HZ]`; a
+modulator at one band's centre lights that band and not its neighbours; the vocoder renders non-silence for a static
+modulator and exact silence when off; `Sample` loops (the playhead wraps); `Device` follows the key and not the
+input; `Own` follows the input; `SHIFT` moves a modulator from band *n* to *n+k*; `ModSource::from_position` maps the
+three detents.
+
+### Task 2 — stage 1 (plumb): `EffectKind::Vocoder`, the `Engine`, the per-slot sample, and the mixer
+
+- `acid-app/src/effects.rs`: the `Vocoder` catalogue entry — `label: "VOCODER"`, `knobs: ["SOURCE", "MIX", "SHIFT",
+  "", "", ""]`, `switches: [None, None]` (the `MOD` door is a *door, not a state*, like the compressor's `SC`, so it
+  is drawn specially in Task 3), `launch: [ModSource::Own.index() as f32 / 2.0, 0.75, 0.5, 0.0, 0.0, 0.0]` (`SOURCE`
+  at `SELF`, `MIX` three-quarters wet, `SHIFT` at no shift), a one-sentence `says`, `is_midi: false`,
+  `resets_knobs: false`, `routable: false`. Bump the `ALL` length `12 → 13`.
+- `acid-app/src/state.rs`: `EffectSlot::play_routing` gains `EffectKind::Vocoder => Routing::Insert`; `EffectSlot`
+  gains the sample handle `sample: ArcSwap<Option<Arc<[f32]>>>` (or the equivalent `ArcSwapOption`), with
+  `sample() -> Option<Arc<[f32]>>` and `set_sample(Option<Arc<[f32]>>)` accessors — UI writes, the mixer reads.
+- `acid-app/src/audio/mixer.rs`: `Engine::Vocoder(Vocoder)` in the enum, in `kind`, `is_delay`, `set`, `process`,
+  `is_silent`, `clear`, `take_line`, and `build_engine` (`EffectKind::Vocoder => Some(Engine::Vocoder(Vocoder::new(
+  sample_rate)))`). The mixer refreshes the engine's sample from the slot's `sample()` when the `Arc` pointer changes
+  (an `Arc::ptr_eq` check), calling `set_sample` — no per-block allocation.
+- `acid-app/src/persist.rs`: `load_vocoder_sample(path: &Path, sample_rate: f32) -> Result<Arc<[f32]>, WavError>`
+  (or the error type `wav` already exposes) — `wav::decode` → mono fold → resample, the sampler's seam with no
+  zone/key-map measurement. (The file-picker caller lands in Task 3; the function is pinned here so Task 3's UI and
+  Task 6's save share it.)
+
+*Interfaces:* `EffectKind::Vocoder`, `Engine::Vocoder`, `EffectSlot::sample`/`set_sample`,
+`persist::load_vocoder_sample`. The compile error from every unwritten `match` arm is the acceptance test; the picker
+shows `VOCODER` (13 kinds) and a fresh `EffectSlot::new(EffectKind::Vocoder)` launches at `SOURCE=SELF`, `MIX 0.75`,
+`SHIFT 0.5`. Tests: picker count, launch positions, engine build, sample set/read round-trip, `play_routing(Vocoder)
+== Insert`.
+
+### Task 3 — stage 1 (face + sample UI): three knobs, the `MOD` door, the file picker
+
+- `acid-app/src/ui/mixer_panel.rs`: the vocoder column — `SOURCE` (a detent knob over `ModSource::ALL`, reading the
+  shared slot knob like the delay's `TIME` detent), `MIX`, `SHIFT`, and the `MOD` door (a *door and a light*, the
+  compressor's `SC` key pattern: lit when `SOURCE=SAMPLE` has a sample or `SOURCE=DEVICE` is keyed; a click opens the
+  right thing). Ids `mix-vocoder-source`, `mix-vocoder-mod` etc., the slot's own ids.
+- `acid-app/src/ui/tips.rs`: `Control` entries `VocoderSource`, `VocoderMix`, `VocoderShift`, `VocoderMod` (the door
+  tip names what it opens, and names the source track or "no sample" when it is dark).
+- `acid-app/src/main.rs`: the `MOD` door's `SOURCE=SAMPLE` click opens the rfd file dialog (dialogs live in `main`),
+  calls `persist::load_vocoder_sample`, and writes `slot.set_sample(...)`; a decode failure is a `notice`. `SOURCE=
+  SELF` leaves the door dark and inert; `SOURCE=DEVICE`'s wiring is Task 4's (an interim arm, commented).
+- `acid-app/src/ui/mod.rs`: route the door's click to the file picker request for `SAMPLE` (and the sidechain picker
+  for `DEVICE` in Task 4).
+
+*Interfaces:* the three knobs write the shared slot knobs (indices 0/1/2), learnable via the existing `EffectKnob`
+target — no new `PerformanceTarget`. Live tests: `tests/vocoder_live.rs` — pick `VOCODER`, the three knobs write the
+knob atomics with the face captions, `SOURCE` steps `SELF → SAMPLE → DEVICE` and wraps, the `MOD` door opens the file
+picker, and a load sets `slot.sample()`.
+
+### Task 4 — stage 2: the device-sidechain modulator
+
+- `acid-app/src/ui/mixer_panel.rs` + `acid-app/src/ui/mod.rs`: `SOURCE=DEVICE` makes the `MOD` door open the
+  *existing* `sidechain_card` — the compressor's `SlotTarget`/`sidechain_picker` seam, writing the same
+  `slot.set_sidechain()`/`set_key_pre()`. No new card, no new byte: the vocoder's `DEVICE` source is the compressor's
+  key, band-analysed.
+- The mixer needs nothing new: the `key` slice is already built and passed in `EffectCtx.key`; the core's `Device`
+  arm already reads it. The only wiring is the face's door → sidechain card.
+
+*Interfaces:* the `MOD` door opens `state.sidechain_picker` (reuse); `slot.sidechain()`/`key_pre()` are the same
+bytes the compressor reads. Live tests: `SOURCE=DEVICE`, the `MOD` door opens the sidechain card listing `SELF` +
+tracks; picking a track writes `slot.sidechain()`; a render proves the vocoder follows the keyed track and not the
+carrier. The compressor's own sidechain is untouched.
+
+### Task 5 — stage 3: the self modulator
+
+- The DSP is already in the core (`Own` → `input`); this task makes `SOURCE=SELF` first-class on the face: the
+  `MOD` door is dark and inert (nothing to pick), and the tip says the vocoder listens to its own sound.
+
+*Interfaces:* no new state; the face's `SOURCE=SELF` state is read back from the shared knob. Live test: `SOURCE=
+SELF` renders non-silent, and the rendered spectrum differs from `MIX=0` bypass — self-modulation shapes the carrier
+(a band at the carrier's fundamental is attenuated relative to the neighbours), pinning that `Own` is not a silent
+arm.
+
+### Task 6 — the save file
+
+- `acid-app/src/persist.rs`: `SavedSlot` gains `sample: Option<String>` (the sample's name, resolved from the
+  vocoder sample store in the data dir — `data_dir().join("vocoder")` — the `fm`/`juno`/`tx81z` pattern); a
+  `SAVE_VERSION` bump 42 → 43 with the migration doc line; save reads `slot.sample()`'s name, load resolves it and
+  calls `set_sample` (a missing file is a `notice` and `None`, not a crash and not a silent save). The data-dir
+  sample store is written when a sample is loaded (Task 3's load copies/records the file beside a taken name, never
+  overwriting, the `import_*` pattern).
+- `tests/persist.rs`: version pin → 43, the `SavedSlot` literals gain the default `sample`, and a round-trip test
+  (slot sample name survives save/load; a missing name loads `None` with a notice).
+
+*Interfaces:* `SavedSlot.sample`, `SAVE_VERSION = 43`, the `vocoder` sample-store dir. Tests pin the new bytes and
+the round-trip.
+
+### Task 7 — the book, templates, and gates
+
+- Guide: new page `docs/guide/src/33-the-vocoder.md` (Part II after `32-the-tx81z.md`, cross-referenced from
+  `25-the-effects.md`), a line in `SUMMARY.md`, a screenshot (`vocoder-face.png`, via the capture recipe, fresh
+  `TAKKA_ACID_DATA_DIR`), and a row in `img/README.md`. `check.sh` pins a fact (the kind caption `VOCODER`, the three
+  knob captions, `SELF`/`SAMPLE`/`DEVICE`, the looped sample).
+- `midi/templates.rs`: no change — the three knobs ride `EffectKnob` (indices 0/1/2), which the templates already
+  map; confirm no new mapping is emitted.
+- Gates green end to end; `pgrep -x takka-acid` empty at the end.
+
+## What is left to the builder
+
+The exact biquad topology (a single 2nd-order band-pass per band, or a steeper cascade) and the envelope follower's
+smoothing time; the 16 band-centre frequencies (log-spaced from 80 Hz, pinned by the `band_centres` test); the
+`ModSource` variant names (`Own`/`Sample`/`Device`) and the exact `says` sentence; the `MOD` door's caption and id;
+the vocoder sample store's directory name and the `load_vocoder_sample` error type; the exact `check.sh` fact
+wording. The builder authors none of the decisions above — band count, face, source order, save-file shape — those
+are pinned.
+
+## Review focus
+
+- Every `match` over `EffectKind` and the mixer's `Engine` has a `Vocoder` arm written out (no `_`, no `false`
+  fallback); `ALL` is thirteen long and the picker shows `VOCODER`.
+- The `DEVICE` source writes `slot.sidechain()`/`key_pre()` and opens the *same* `sidechain_card` as the compressor;
+  there is no second source field, and `a_live_source`'s repair still governs what a number means.
+- The `Sample` source loops in the engine (a playhead + `Arc<[f32]>`), and a `None` sample is silence plus the dry
+  half of `MIX` — never an allocation, a lock, or a crash on the render path (`tests/no_alloc.rs`).
+- The vocoded output is level-matched to the carrier (the "not swallowed" anti-goal), and `MIX=0` passes the input
+  through while `off` is exact silence — the two are not confused.
+- `SOURCE` is a detent over `ModSource::ALL` and `MIX`/`SHIFT` are `0…1`; no knob's meaning depends on a hand-kept
+  positional list (the `ModSource` catalogue is the one list).
+- `SAVE_VERSION` is 43 and `tests/persist.rs` pins the new bytes; a saved sample that is missing on load is a
+  `notice`, not a failed load.
+- `tests/fm_banks.rs`/`tests/juno_banks.rs`/`tests/tx81z_banks.rs` and the existing effect tests pass unchanged; the
+  compressor's sidechain and the sampler's loader are untouched.
+
+## Tasks
+
+- [x] **Task 1: the vocoder core** — `acid-core::effects::vocoder` (`ModSource`, 16-band `Vocoder`); gates green.
+- [ ] **Task 2: stage 1 plumb** — `EffectKind::Vocoder`, `Engine::Vocoder`, the per-slot sample, the mixer,
+  `persist::load_vocoder_sample`; gates green.
+- [ ] **Task 3: stage 1 face + sample UI** — three knobs, the `MOD` door, the file picker, tips, `tests/vocoder_live.rs`;
+  gates green.
+- [ ] **Task 4: stage 2, the device-sidechain modulator** — the `MOD` door opens the reused `sidechain_card`, key
+  routing; gates green.
+- [ ] **Task 5: stage 3, the self modulator** — `SOURCE=SELF` on the face; the self-modulation live test; gates green.
+- [ ] **Task 6: the save file** — `SavedSlot.sample`, `SAVE_VERSION` 43, the sample store, `tests/persist.rs` pins;
+  gates green.
+- [ ] **Task 7: the book, templates, and gates** — `33-the-vocoder.md`, screenshot, `check.sh`; all four gates green.
+
+## Progress
+
+- **Design approved (2026-12-23).** The player ruled: **16 bands** (log-spaced 80 Hz–8 kHz, a constant); the face is
+  **`SOURCE` / `MIX` / `SHIFT` + one `MOD` door** (Option A, the compressor's `SC` door generalized — `SOURCE=DEVICE`
+  opens the sidechain card, `SOURCE=SAMPLE` the file picker, `SOURCE=SELF` dark); the sample **loops the whole file**
+  (transport-sync and freeze deferred); and **one `EffectKind::Vocoder`** with the source in the `SOURCE` knob.
+  `MIX` + per-band level normalization answers "the carrier isn't swallowed"; `DEVICE` reuses the compressor's
+  sidechain card and the `sidechain`/`key_pre` bytes; `SELF` is the effect's own input. The three knobs are learnable
+  through the existing `EffectKnob` seam (no new target, no template change). `SAVE_VERSION` 42 → 43 for the per-slot
+  sample reference. No code written yet — the tasks above begin.
+
+- **Task 1 — the vocoder core (2026-12-23).** Added `rust/crates/acid-core/src/effects/vocoder.rs` (`pub mod vocoder;` in
+  `effects/mod.rs`, re-exported at the crate root for `acid_core::vocoder::{Vocoder, ModSource}`). `ModSource { Own, Sample,
+  Device }` with `ALL`/`index() -> u8`/`from_index(u8)`/`label()`/`from_position(f32)` (detent over three, `Own` default);
+  `BANDS = 16`, `LO_HZ = 80.0`, `HI_HZ = 8000.0`, `MAX_SHIFT_OCTAVES = 1.0`, `band_centres()` log-spaced; two 16-band RBJ
+  constant-0 dB-peak biquad banks (Q 4.0) and 16 one-pole envelope followers (20 ms), all laid out at `new`. `Vocoder` has
+  `new`/`set`/`set_sample`/`process`/`is_silent`/`clear` and `impl Effect` delegating to them (`knobs[0..3]` = SOURCE / MIX /
+  SHIFT, `ctx.key` as the `Device` modulator). `SHIFT` retunes the *analysis* centres by `(shift - 0.5) * 2` up to ±1 octave;
+  level matching is per-band noise-bandwidth compensation (`1/sqrt(π f0 / (Q fs))`) normalised by the strongest compensated
+  envelope, so a tone modulator passes the carrier's band at carrier level and a broadband modulator keeps the bank's own
+  gain. `off` writes exact zeros; `is_silent` uses the `SILENT_RUN = 512` counter; `Sample` loops the whole `Arc<[f32]>` and
+  wraps its playhead (`set_sample` resets it, `None`/empty is silent); a `Device` key shorter than the block is a silent
+  modulator. Inline tests in the module (9): band count/centres, one-band modulator lighting only its band, static modulator
+  non-silence at carrier level, exact silence off, sample loop/wrap/no-sample, `Device` follows key not input and ignores an
+  empty/short key, `Own` follows input not key, `SHIFT` moves a band-8 tone to band 6 / band 10 for ±2 bands, and
+  `ModSource` detents/index round-trip. Gates: `cargo test --workspace` passed, `cargo clippy --workspace --all-targets --
+  -D warnings` passed, `cargo fmt --check` passed.

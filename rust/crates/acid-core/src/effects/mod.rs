@@ -14,3 +14,4 @@ pub mod phaser;
 pub mod pump;
 pub mod reverb;
 pub mod shaper;
+pub mod vocoder;
