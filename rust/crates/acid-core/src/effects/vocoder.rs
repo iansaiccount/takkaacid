@@ -32,9 +32,17 @@ pub const MAX_SHIFT_OCTAVES: f32 = 1.0;
 /// distinct while their skirts still overlap enough to pass a continuous spectrum.
 const BAND_Q: f32 = 4.0;
 
-/// The envelope follower's one-pole time constant, in milliseconds. Long enough to smooth the rectifier ripple in the
-/// low bands, short enough that a consonant still articulates.
-const ENVELOPE_MS: f32 = 20.0;
+/// The shortest envelope follower time constant, in milliseconds: `RELEASE` at its left end tracks the modulator
+/// tightly, so a consonant articulates.
+pub const MIN_ENVELOPE_MS: f32 = 5.0;
+
+/// The longest envelope follower time constant, in milliseconds: `RELEASE` at its right end smooths the modulator into a
+/// legato smear.
+pub const MAX_ENVELOPE_MS: f32 = 200.0;
+
+/// The envelope follower time constant a fresh vocoder starts with, in milliseconds — a little over 20 ms, the sound the
+/// fixed follower had before `RELEASE` existed.
+pub const DEFAULT_ENVELOPE_MS: f32 = 20.0;
 
 /// Below this compensated amplitude the modulator is treated as silent, so a floating-point quiet run does not get
 /// normalised up to full level.
@@ -212,7 +220,7 @@ impl Vocoder {
             synthesis,
             mod_env: [0.0; BANDS],
             analysis_norm: [0.0; BANDS],
-            env_coeff: coefficient(ENVELOPE_MS, sample_rate),
+            env_coeff: coefficient(DEFAULT_ENVELOPE_MS, sample_rate),
             sample: None,
             playhead: 0,
             quiet: SILENT_RUN,
@@ -237,11 +245,12 @@ impl Vocoder {
         }
     }
 
-    /// The source, `MIX` (0 = dry carrier, 1 = wet vocoded) and `SHIFT` (`0…1`, centred at no shift and ±1 octave at
-    /// the ends), read once a block.
+    /// The source, `MIX` (0 = dry carrier, 1 = wet vocoded), `SHIFT` (`0…1`, centred at no shift and ±1 octave at the
+    /// ends) and `RELEASE` (the envelope follower's smoothing time, log-spaced from [`MIN_ENVELOPE_MS`] to
+    /// [`MAX_ENVELOPE_MS`]), read once a block.
     ///
     /// Switching off forgets the filters and envelopes: a vocoder has no tail worth keeping.
-    pub fn set(&mut self, on: bool, source: ModSource, mix: f32, shift: f32) {
+    pub fn set(&mut self, on: bool, source: ModSource, mix: f32, shift: f32, release: f32) {
         if !on {
             self.reset_state();
         }
@@ -253,6 +262,9 @@ impl Vocoder {
             self.shift_octaves = shift_octaves;
             self.retune_analysis();
         }
+        let ms =
+            MIN_ENVELOPE_MS * (MAX_ENVELOPE_MS / MIN_ENVELOPE_MS).powf(release.clamp(0.0, 1.0));
+        self.env_coeff = coefficient(ms, self.sample_rate);
     }
 
     /// Swap the looped modulator and restart it from the top. `None` is a silent modulator.
@@ -373,7 +385,8 @@ impl Effect for Vocoder {
             ModSource::from_position(p.knobs[0]),
             p.knobs[1],
             p.knobs[2],
-        ); // knobs: SOURCE, MIX, SHIFT
+            p.knobs[3],
+        ); // knobs: SOURCE, MIX, SHIFT, RELEASE
     }
     fn process(&mut self, input: &[f32], out_l: &mut [f32], out_r: &mut [f32], ctx: &EffectCtx) {
         self.process(input, ctx.key, out_l, out_r); // ctx.key is the DEVICE modulator, or empty
@@ -450,7 +463,7 @@ mod tests {
         let key = sine(centres[band], 1.0, n);
         let input = vec![0.0; n];
         let mut vocoder = Vocoder::new(SR);
-        vocoder.set(true, ModSource::Device, 1.0, 0.5);
+        vocoder.set(true, ModSource::Device, 1.0, 0.5, 0.4);
         run(&mut vocoder, &input, &key);
         assert_eq!(argmax_band(&vocoder.mod_env), band);
         assert!(vocoder.mod_env[band] > 2.0 * vocoder.mod_env[band - 1]);
@@ -463,7 +476,7 @@ mod tests {
         let n = 9_600;
         let input = sine(centres[8], 0.5, n);
         let mut vocoder = Vocoder::new(SR);
-        vocoder.set(true, ModSource::Own, 1.0, 0.5);
+        vocoder.set(true, ModSource::Own, 1.0, 0.5, 0.4);
         let out = run(&mut vocoder, &input, &[]);
         let settled = &out[n / 2..];
         assert!(!vocoder.is_silent());
@@ -480,7 +493,7 @@ mod tests {
     fn off_renders_exact_silence() {
         let input = sine(band_centres()[4], 0.8, 1_024);
         let mut vocoder = Vocoder::new(SR);
-        vocoder.set(false, ModSource::Own, 1.0, 0.5);
+        vocoder.set(false, ModSource::Own, 1.0, 0.5, 0.4);
         let mut left = vec![1.0; input.len()];
         let mut right = vec![1.0; input.len()];
         vocoder.process(&input, &[], &mut left, &mut right);
@@ -495,7 +508,7 @@ mod tests {
         let loop_len = 256;
         let sample: Arc<[f32]> = Arc::from(sine(centres[4], 0.5, loop_len));
         let mut vocoder = Vocoder::new(SR);
-        vocoder.set(true, ModSource::Sample, 1.0, 0.5);
+        vocoder.set(true, ModSource::Sample, 1.0, 0.5, 0.4);
         vocoder.set_sample(Some(sample));
         let n = 2_048;
         let input = sine(centres[4], 0.5, n);
@@ -510,7 +523,7 @@ mod tests {
 
         // No sample is a silent modulator: on a clean engine, MIX=1 gives exact zero.
         let mut empty = Vocoder::new(SR);
-        empty.set(true, ModSource::Sample, 1.0, 0.5);
+        empty.set(true, ModSource::Sample, 1.0, 0.5, 0.4);
         empty.set_sample(None);
         assert_eq!(empty.playhead, 0);
         let out = run(&mut empty, &input, &[]);
@@ -525,7 +538,7 @@ mod tests {
 
         // Same carrier, key in the carrier's band: loud output, envelope on the carrier's band.
         let mut vocoder = Vocoder::new(SR);
-        vocoder.set(true, ModSource::Device, 1.0, 0.5);
+        vocoder.set(true, ModSource::Device, 1.0, 0.5, 0.4);
         let out = run(&mut vocoder, &input, &sine(centres[4], 1.0, n));
         assert_eq!(argmax_band(&vocoder.mod_env), 4);
         let strong = rms(&out[n / 2..]);
@@ -534,7 +547,7 @@ mod tests {
         // Same carrier, key in a distant band: the envelope follows the key, not the input, and the carrier's own band
         // is barely passed.
         let mut shifted = Vocoder::new(SR);
-        shifted.set(true, ModSource::Device, 1.0, 0.5);
+        shifted.set(true, ModSource::Device, 1.0, 0.5, 0.4);
         let weak_out = run(&mut shifted, &input, &sine(centres[12], 1.0, n));
         assert_eq!(argmax_band(&shifted.mod_env), 12);
         let weak = rms(&weak_out[n / 2..]);
@@ -542,7 +555,7 @@ mod tests {
 
         // An empty key is a silent modulator: MIX=1 gives exact silence even with a non-silent input.
         let mut unkeyed = Vocoder::new(SR);
-        unkeyed.set(true, ModSource::Device, 1.0, 0.5);
+        unkeyed.set(true, ModSource::Device, 1.0, 0.5, 0.4);
         let out = run(&mut unkeyed, &input, &[]);
         assert!(out.iter().all(|&s| s == 0.0));
         // A key shorter than the block is not trusted either.
@@ -559,14 +572,14 @@ mod tests {
 
         // A loud key at another band must not steer the `Own` modulator: the envelope sits on the input's band.
         let mut vocoder = Vocoder::new(SR);
-        vocoder.set(true, ModSource::Own, 1.0, 0.5);
+        vocoder.set(true, ModSource::Own, 1.0, 0.5, 0.4);
         let out = run(&mut vocoder, &input, &sine(centres[12], 1.0, n));
         assert_eq!(argmax_band(&vocoder.mod_env), 6);
         assert!(rms(&out[n / 2..]) > 0.05);
 
         // `Own` with a silent input and a loud key is still silence.
         let mut silent = Vocoder::new(SR);
-        silent.set(true, ModSource::Own, 1.0, 0.5);
+        silent.set(true, ModSource::Own, 1.0, 0.5, 0.4);
         let out = run(&mut silent, &vec![0.0; n], &sine(centres[6], 1.0, n));
         assert!(out.iter().all(|&s| s == 0.0));
     }
@@ -582,7 +595,7 @@ mod tests {
 
         let peak = |shift: f32| {
             let mut vocoder = Vocoder::new(SR);
-            vocoder.set(true, ModSource::Device, 1.0, shift);
+            vocoder.set(true, ModSource::Device, 1.0, shift, 0.4);
             run(&mut vocoder, &silent, &key);
             argmax_band(&vocoder.mod_env)
         };
@@ -592,6 +605,39 @@ mod tests {
         assert_eq!(peak(0.5 + 2.0 * shift_per_band), 6);
         // Downward shift moves it two bands higher.
         assert_eq!(peak(0.5 - 2.0 * shift_per_band), 10);
+    }
+
+    #[test]
+    fn release_smooths_the_envelope_follower() {
+        let centres = band_centres();
+        let band = 8;
+        let n = 480;
+        // A step in the modulator's amplitude at the band's centre: the follower should reach the step sooner the tighter
+        // its release.
+        let key = sine(centres[band], 1.0, n);
+        let input = vec![0.0; n];
+        let tracked = |release: f32| {
+            let mut vocoder = Vocoder::new(SR);
+            vocoder.set(true, ModSource::Device, 1.0, 0.5, release);
+            run(&mut vocoder, &input, &key);
+            vocoder.mod_env[band]
+        };
+        let tight = tracked(0.0);
+        let slow = tracked(1.0);
+        assert!(tight > 0.0 && slow > 0.0);
+        assert!(
+            tight > 2.0 * slow,
+            "release 0 should track the step faster than release 1: tight {tight} slow {slow}"
+        );
+        // The follower is log-spaced: the left end is `MIN_ENVELOPE_MS`, the right end `MAX_ENVELOPE_MS`.
+        let mut vocoder = Vocoder::new(SR);
+        vocoder.set(true, ModSource::Own, 1.0, 0.5, 0.0);
+        assert!((vocoder.env_coeff - coefficient(MIN_ENVELOPE_MS, SR)).abs() < 1e-7);
+        vocoder.set(true, ModSource::Own, 1.0, 0.5, 1.0);
+        assert!((vocoder.env_coeff - coefficient(MAX_ENVELOPE_MS, SR)).abs() < 1e-7);
+        vocoder.set(true, ModSource::Own, 1.0, 0.5, 0.4);
+        let mid = MIN_ENVELOPE_MS * (MAX_ENVELOPE_MS / MIN_ENVELOPE_MS).powf(0.4);
+        assert!((vocoder.env_coeff - coefficient(mid, SR)).abs() < 1e-7);
     }
 
     #[test]

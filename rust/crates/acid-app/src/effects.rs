@@ -332,20 +332,21 @@ catalogue! {
     /// always inserted, because a vocoded signal is the carrier and not a copy beside it.
     Vocoder => {
         label: "VOCODER",
-        knobs: ["SOURCE", "MIX", "SHIFT", "", "", ""],
+        knobs: ["SOURCE", "MIX", "SHIFT", "RELEASE", "", ""],
         // The `MOD` door is a door, not a state — like the compressor's `SC` key, its light is the slot's own state and no
         // `KindSwitch` describes it.
         switches: [None, None],
-        // `SOURCE` at SELF, `MIX` three-quarters wet, `SHIFT` at no shift: a fresh vocoder talks without a sample loaded.
+        // `SOURCE` at SELF, `MIX` three-quarters wet, `SHIFT` at no shift, `RELEASE` at about 22 ms: a fresh vocoder talks
+        // without a sample loaded and tracks its own sound tightly enough to articulate.
         launch: [
             ModSource::Own.index() as f32 / (ModSource::ALL.len() - 1) as f32,
             0.75,
             0.5,
-            0.0,
+            0.4,
             0.0,
             0.0,
         ],
-        says: "A vocoder: SOURCE picks the modulator (SELF, SAMPLE or DEVICE), MIX blends the dry carrier back in, SHIFT moves the analysis bands up or down.",
+        says: "A vocoder: the SOURCE key cycles the modulator (SELF, SAMPLE or DEVICE), MIX blends the dry carrier back in, SHIFT moves the analysis bands up or down, and RELEASE smooths the envelope follower.",
         is_midi: false,
         resets_knobs: false,
         routable: false,
@@ -724,20 +725,25 @@ mod tests {
             );
         }
         // The vocoder is appended at index 12: a 16-band insert whose MOD door is a door, not a switch, and whose fresh
-        // slot launches on SELF so it is audible before any sample is loaded.
+        // slot launches on SELF with MIX three-quarters wet, SHIFT centred and RELEASE near 22 ms so it is audible before
+        // any sample is loaded. The SOURCE key still writes `knobs[0]`, so it remains the first caption.
         assert_eq!(EffectKind::Vocoder.index(), 12);
         assert_eq!(EffectKind::Vocoder.label(), "VOCODER");
         assert_eq!(
             EffectKind::Vocoder.knobs(),
-            ["SOURCE", "MIX", "SHIFT", "", "", ""]
+            ["SOURCE", "MIX", "SHIFT", "RELEASE", "", ""]
         );
         assert_eq!(EffectKind::Vocoder.switches(), [None, None]);
         assert_eq!(
             EffectKind::Vocoder.launch(),
-            [0.0, 0.75, 0.5, 0.0, 0.0, 0.0]
+            [0.0, 0.75, 0.5, 0.4, 0.0, 0.0]
         );
-        assert_eq!(EffectKind::Vocoder.knob_count(), 3);
-        assert_eq!(EffectKind::Vocoder.pages(), 1);
+        assert_eq!(EffectKind::Vocoder.knob_count(), 4);
+        assert_eq!(
+            EffectKind::Vocoder.pages(),
+            2,
+            "four captions derive two pages; the vocoder draws its own row and the page key is never drawn for it"
+        );
         assert!(!EffectKind::Vocoder.is_midi());
         assert!(!EffectKind::Vocoder.resets_knobs());
         assert!(!EffectKind::Vocoder.routable());

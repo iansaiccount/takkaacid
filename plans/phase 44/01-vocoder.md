@@ -480,3 +480,91 @@ are pinned.
   not a plan breach (the brief never promised cleanup), recorded in `plans/future/wishlist.md` under "The vocoder". **(3)** when several
   slots reference missing samples, only the last one's notice is shown — left standing, because it matches the existing `fm`/`juno`/`tx81z`
   notice pattern and is a consistent, non-behavioural UX note rather than a bug.
+
+## Revision (2026-12-23): `SOURCE` is a key, and a `RELEASE` knob takes its dial
+
+The player revised the face after the first build: a `SOURCE` **dial** is wrong for a three-state choice, so it becomes a
+**3-way cycling key** beside the `MOD` door, and the dial it frees becomes a new parameter. Approved 2026-12-23 ("Its a
+3 way. Your calls are good").
+
+- **`SOURCE` is now a key**, not a knob. It sits in the spare key slot (`rects.extras[0]`), next to `MOD` (`extras[1]`),
+  shows the current source (`SELF`/`SAMPLE`/`DEVICE`, the existing `ModSource::label`, fit by the panel's text-fit), and a
+  press cycles `SELF → SAMPLE → DEVICE → SELF`. It still **drives `knobs[0]`'s detent** (press advances
+  `ModSource::from_index(source.index() + 1)` and writes the position), so the save file, the `EffectKnob` learn target
+  and the shipped templates are untouched — only the rendering and the click change.
+- **The freed dial is `RELEASE`** — the envelope follower's smoothing time. `MIX` and `SHIFT` keep their saved indices
+  (1 and 2); `RELEASE` is saved at `knobs[3]`. The three dials read left-to-right `MIX`, `SHIFT`, `RELEASE`.
+- **The release range**: `MIN_ENVELOPE_MS = 5.0` to `MAX_ENVELOPE_MS = 200.0`, log-spaced, replacing the fixed
+  `ENVELOPE_MS = 20.0`. `set(on, source, mix, shift, release)` recomputes the one-pole `env_coeff` from
+  `MIN * (MAX/MIN)^release`; `new` initialises it to `DEFAULT_ENVELOPE_MS = 20.0`. Launch `release = 0.4` (≈ 22 ms, the
+  current sound). Left = tight/articulate, right = slow/legato.
+- **No `SAVE_VERSION` bump.** `SavedSlot.knobs` is already `[f32; 6]` (`deserialize_six_knobs` pads older docs), so
+  `knobs[3]` is a new *meaning* for an already-persisted slot, not a format change — and the vocoder has not shipped (the
+  PR is open), so no older save reads `knobs[3]` as anything else.
+- **Learn/template (call the player can veto).** `RELEASE` is learnable through the existing `EffectKnob { scope, index: 3 }`
+  seam — no new `PerformanceTarget`. The shipped templates keep mapping `KNOB 1/2/3` = indices 0/1/2 (`SOURCE`/`MIX`/`SHIFT`),
+  so `RELEASE` is learnable by hand but not in the default 3-knob template; no template change. `SOURCE` stays learnable as
+  `EffectKnob { scope, index: 0 }`.
+
+### Task R1 — the release parameter (core) and the catalogue
+
+- `acid-core/src/effects/vocoder.rs`: replace `ENVELOPE_MS` with `MIN_ENVELOPE_MS`/`MAX_ENVELOPE_MS`/`DEFAULT_ENVELOPE_MS`;
+  `set` gains `release: f32` and recomputes `env_coeff`; the `Effect` impl maps `p.knobs[3] → release`. Inline tests: a step
+  in the modulator is tracked faster at `release = 0` than at `release = 1` (two runs, compare how many samples each `mod_env`
+  band needs to reach a fraction of the step); the existing `set` callers gain the new argument; `BANDS`/`band_centres`/level
+  tests unchanged.
+- `acid-app/src/effects.rs`: the `Vocoder` entry's `knobs` caption list gains `"RELEASE"` at index 3
+  (`["SOURCE", "MIX", "SHIFT", "RELEASE", "", ""]`), `launch[3] = 0.4`, and the `says` sentence names `RELEASE` (and that
+  `SOURCE` is now a key). `ALL` length stays 13.
+- No `persist.rs` change: confirm `SavedSlot.knobs: [f32; 6]` already holds index 3 and the existing `tests/persist.rs`
+  vocoder round-trip still passes with `knobs[3]` set.
+
+*Interfaces:* `Vocoder::set(on, source, mix, shift, release)`, `MIN_ENVELOPE_MS`/`MAX_ENVELOPE_MS`/`DEFAULT_ENVELOPE_MS`,
+`EffectKind::Vocoder.knobs()[3] == "RELEASE"`, `launch[3] == 0.4`. Acceptance: `cargo test -p acid-core` green, the
+catalogue tests green, and a fresh vocoder launches at `MIX 0.75`, `SHIFT 0.5`, `RELEASE 0.4` with `SOURCE=SELF`.
+
+### Task R2 — the face: `SOURCE` key + three dials, tips, and the live tests
+
+- `acid-app/src/ui/mixer_panel.rs`: `VocoderKnob::ALL` gains `Release` (4 variants; `index()` stays
+  `ALL.iter().position(..)` so `Source=0`, `Mix=1`, `Shift=2`, `Release=3` — the saved indices, not a hand-kept map).
+  `id()`/`control()` gain the `Release` arm. `draw_vocoder_row` draws `MIX`/`SHIFT`/`RELEASE` as the three dials in
+  `rects.knobs[0..3]` (the non-`Source` variants, derived from `ALL`, not a second list), and draws the `SOURCE` key in
+  `rects.extras[0]` (id `mix-vocoder-source`): `paint_key` showing the current source, lit/plain, a press cycles the source
+  and writes `set_knob(0, position)`, a hover shows `VocoderSource`. `MOD` stays at `extras[1]` untouched.
+- `acid-app/src/ui/tips.rs`: add `Control::VocoderRelease` (title `VOCODER RELEASE`, what: the envelope follower's release —
+  left tracks the modulator tightly, right smooths it into a legato smear); reword `VocoderSource` so it reads as a key
+  ("press to cycle SELF → SAMPLE → DEVICE"), not a knob.
+- `acid-app/tests/vocoder_live.rs`: rewrite the `SOURCE`-stepping test as a key press (`SOURCE` key cycles `SELF → SAMPLE →
+  DEVICE → SELF`, wraps); add a `RELEASE` knob test (writes `knob(3)` with the `RELEASE` caption); keep the `MOD` door,
+  sidechain, and self-modulation tests green (they read `knob(0)`/the `MOD` door, which still work).
+
+*Interfaces:* the three dials write `knob(1)`/`knob(2)`/`knob(3)`; the `SOURCE` key writes `knob(0)`. No change to
+`ui::open_vocoder_mod` (the `MOD` door's routing is untouched) and no change to the sidechain bytes. Acceptance: live tests
+green and the face shows three dials (`MIX`/`SHIFT`/`RELEASE`) plus the `SOURCE` key beside `MOD`.
+
+### Task R3 — the book, the screenshot, and the gates
+
+- `docs/guide/src/33-the-vocoder.md`: `SOURCE` is now a key (press to cycle), not a knob; the third knob is `RELEASE`
+  (envelope smoothing, 5–200 ms log-spaced). Update the control list and any "three knobs" sentence.
+- Re-capture `docs/guide/src/img/vocoder-face.png` on a fresh `TAKKA_ACID_DATA_DIR` at the 2× design size (verify the
+  display is 2000 × 1400 and the window 1960 × 1340 before trusting the grab), and update its row in `img/README.md`.
+- `docs/guide/check.sh`: add a pinned fact for `RELEASE` (and that `SOURCE` is a key) so the revised page's claims would
+  fail the check if removed; keep the existing vocoder pins true.
+- Gates: `cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check`,
+  `./docs/guide/check.sh` — all green. `pgrep -x takka-acid` empty (the human's own release instance is left alone — see
+  the round note).
+
+- **Task R1 — the release parameter and the catalogue (2026-12-23).** `acid-core/src/effects/vocoder.rs`: replaced the fixed
+  `ENVELOPE_MS` with `pub const MIN_ENVELOPE_MS = 5.0`, `pub const MAX_ENVELOPE_MS = 200.0` and
+  `pub const DEFAULT_ENVELOPE_MS = 20.0`; `new` still seeds `env_coeff` from `DEFAULT_ENVELOPE_MS`; `set` gains `release: f32`
+  and recomputes `env_coeff = coefficient(MIN * (MAX/MIN)^release, sample_rate)`; `impl Effect` passes `p.knobs[3]`. Every
+  existing inline `set` call gained the new argument (`0.4`), and one new inline test
+  `release_smooths_the_envelope_follower` runs two fresh vocoders over a modulator amplitude step at band 8 for 480 samples
+  and asserts `release = 0.0` tracks it more than twice as far as `release = 1.0`, plus the `env_coeff` endpoints and mid
+  point against the log-spaced formula. `acid-app/src/effects.rs`: the `Vocoder` catalogue entry's `knobs` is now
+  `["SOURCE", "MIX", "SHIFT", "RELEASE", "", ""]`, `launch[3] = 0.4`, and `says` names the `SOURCE` key and `RELEASE` in
+  one sentence; `ALL` stays 13. The catalogue pin test moved `knob_count` 3 → 4 and `pages` 1 → 2 (both derived from the
+  captions; the vocoder draws its own row, so the page key is never drawn for it). No `persist.rs` change: `SavedSlot.knobs` is
+  already `[f32; 6]` and `tests/persist.rs` passed unchanged with `knobs[3] = 0.4`. Gates: `cargo test --workspace` passed,
+  `cargo clippy --workspace --all-targets -- -D warnings` passed, `cargo fmt --check` passed.
+
