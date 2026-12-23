@@ -1,14 +1,16 @@
 //! The Juno-106 bank catalogue and voice resolution.
 //!
-//! Provenance: the one built-in bank, `TakkaJuno`, is **original data authored for takka-acid** (`juno_patches`) — not
-//! licensed content. There is no CC0/PD Juno-106 bank (community `Orion`/`Junolib` archives are unlicensed), so no
-//! external bank ships; imported banks come from the player's `juno/*.json` folder and are the only other source.
-//! A Juno-106 patch dump carries no voice name, so an imported voice is named by its 1-based position in its bank
-//! (`VOICE 01`, `VOICE 02`, ...); a built-in voice is identified by its authored name.
+//! Provenance: `TakkaJuno` is **original data authored for takka-acid** (`juno_patches`); the one
+//! bundled bank, `Factory`, is the Roland Juno-106 factory preset bank, converted from a
+//! Java-librarian `.106` download to single-patch SysEx — its source and licence are recorded in
+//! `juno_banks/CREDITS.md` (it is Roland's factory data, bundled at the project owner's direction,
+//! not CC0). Imported banks come from the player's `juno/*.json` folder and are the third source.
+//! A Juno-106 patch dump carries no voice name, so an imported voice is named by its 1-based
+//! position in its bank (`VOICE 01`, `VOICE 02`, ...); a built-in voice is identified by its name.
 
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
-use acid_core::juno::JunoPatch;
+use acid_core::juno::{JunoPatch, PackedJunoVoice};
 
 use crate::juno_patches;
 use crate::patch::PatchBank;
@@ -18,6 +20,10 @@ use crate::persist::SavedJunoBank;
 pub const JUNO_BANK: &str = "juno";
 /// The title the self-authored bank shows in the picker.
 pub const JUNO_TITLE: &str = "TakkaJuno";
+/// The bank key of the bundled Roland factory bank.
+pub const FACTORY_BANK: &str = "factory";
+/// The title the bundled factory bank shows in the picker.
+pub const FACTORY_TITLE: &str = "Factory";
 
 /// One Juno-106 voice, identified by its bank and voice name.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -42,8 +48,8 @@ pub fn imported_voice_name(index: usize) -> String {
     format!("VOICE {:02}", index + 1)
 }
 
-/// The one built-in Juno bank: the self-authored `TakkaJuno` starter bank.
-pub fn built_in() -> PatchBank {
+/// The self-authored `TakkaJuno` starter bank.
+pub fn takka_bank() -> PatchBank {
     PatchBank {
         key: JUNO_BANK.to_string(),
         title: JUNO_TITLE.to_string(),
@@ -54,10 +60,62 @@ pub fn built_in() -> PatchBank {
     }
 }
 
-/// Every bank on offer: `TakkaJuno`, then imported user banks in list order.
+/// A bundled Juno bank: a `.syx` file and the per-voice names the SysEx cannot carry.
+struct BuiltInJunoBank {
+    key: &'static str,
+    title: &'static str,
+    bytes: &'static [u8],
+    names: &'static str,
+}
+
+const BUILT_IN_JUNO_BANKS: [BuiltInJunoBank; 1] = [BuiltInJunoBank {
+    key: FACTORY_BANK,
+    title: FACTORY_TITLE,
+    bytes: include_bytes!("../juno_banks/juno-106-factory.syx"),
+    names: include_str!("../juno_banks/juno-106-factory.names"),
+}];
+
+/// A parsed bundled bank, cached once.
+struct ParsedJunoBank {
+    key: &'static str,
+    title: &'static str,
+    voices: Vec<PackedJunoVoice>,
+    names: Vec<String>,
+}
+
+fn built_in() -> &'static [ParsedJunoBank] {
+    static PARSED: OnceLock<Vec<ParsedJunoBank>> = OnceLock::new();
+    PARSED.get_or_init(|| {
+        BUILT_IN_JUNO_BANKS
+            .iter()
+            .map(|bank| {
+                let parsed = acid_core::juno::parse_sysex(bank.bytes)
+                    .expect("a bundled Juno bank is valid single-patch SysEx");
+                let voices = parsed.voices;
+                let names: Vec<String> = bank.names.lines().map(String::from).collect();
+                assert_eq!(voices.len(), names.len(), "{}", bank.title);
+                ParsedJunoBank {
+                    key: bank.key,
+                    title: bank.title,
+                    voices,
+                    names,
+                }
+            })
+            .collect()
+    })
+}
+
+/// Every bank on offer: `TakkaJuno`, the bundled `Factory` bank, then imported user banks in list order.
 pub fn banks(imported: &[SavedJunoBank]) -> Vec<PatchBank> {
-    let mut out = Vec::with_capacity(1 + imported.len());
-    out.push(built_in());
+    let mut out = Vec::with_capacity(1 + built_in().len() + imported.len());
+    out.push(takka_bank());
+    for bank in built_in() {
+        out.push(PatchBank {
+            key: bank.key.to_string(),
+            title: bank.title.to_string(),
+            voices: bank.names.clone(),
+        });
+    }
     for bank in imported {
         out.push(PatchBank {
             key: format!("user:{}", bank.name),
@@ -71,6 +129,13 @@ pub fn banks(imported: &[SavedJunoBank]) -> Vec<PatchBank> {
 fn find_identity(want: &JunoVoice, imported: &[SavedJunoBank]) -> Option<JunoVoice> {
     if want.bank == JUNO_BANK {
         return juno_patches::is_takka(&want.name).then(|| want.clone());
+    }
+    if let Some(bank) = built_in().iter().find(|bank| bank.key == want.bank) {
+        return bank
+            .names
+            .iter()
+            .any(|name| name == &want.name)
+            .then(|| want.clone());
     }
     let bank_name = want.bank.strip_prefix("user:")?;
     let bank = imported.iter().find(|bank| bank.name == bank_name)?;
@@ -87,6 +152,12 @@ fn patch_for(identity: &JunoVoice, imported: &[SavedJunoBank]) -> Option<Arc<Jun
         } else {
             Arc::new(patch)
         });
+    }
+    if let Some(bank) = built_in().iter().find(|bank| bank.key == identity.bank) {
+        let index = bank.names.iter().position(|name| name == &identity.name)?;
+        let mut patch = JunoPatch::from_packed(&bank.voices[index]);
+        patch.name = identity.name.clone();
+        return Some(Arc::new(patch));
     }
     let bank_name = identity.bank.strip_prefix("user:")?;
     let bank = imported.iter().find(|bank| bank.name == bank_name)?;
@@ -171,12 +242,31 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_starter_bank_is_the_one_built_in_bank() {
+    fn the_banks_list_the_starter_then_the_bundled_factory_bank() {
         let listed = banks(&[]);
-        assert_eq!(listed.len(), 1);
+        assert_eq!(listed.len(), 2);
         assert_eq!(listed[0].key, JUNO_BANK);
         assert_eq!(listed[0].title, JUNO_TITLE);
         assert_eq!(listed[0].voices.len(), juno_patches::JUNO_COUNT);
         assert_eq!(listed[0].voices[0], juno_patches::takka_first_name());
+        assert_eq!(listed[1].key, FACTORY_BANK);
+        assert_eq!(listed[1].title, FACTORY_TITLE);
+        assert_eq!(listed[1].voices.len(), 128);
+        assert_eq!(listed[1].voices[0], "Accordion");
+        assert_eq!(listed[1].voices[127], "Xylophone");
+    }
+
+    #[test]
+    fn the_factory_bank_resolves_to_a_named_patch() {
+        let (identity, patch) = resolve(
+            Some(&JunoVoice {
+                bank: FACTORY_BANK.to_string(),
+                name: "Trumpet".to_string(),
+            }),
+            &[],
+        );
+        assert_eq!(identity.bank, FACTORY_BANK);
+        assert_eq!(identity.name, "Trumpet");
+        assert_eq!(patch.name, "Trumpet");
     }
 }

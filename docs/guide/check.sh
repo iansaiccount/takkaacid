@@ -338,6 +338,7 @@ done
 # Page 31 is the Juno-106: the machine's caption and self-authored bank, its tone dials, its `WAVE` selector, the
 # `LFO`/`VCF` box captions and the chorus keys are the facts the machine is. Each must stay printed on that page.
 for juno in '`JUNO`' '`JUNO INIT`' '`JUNO PATCH`' '`TakkaJuno`' 'self-authored 32-voice starter bank' \
+            '`Factory`' '`Accordion`' '`Xylophone`' '128 presets' \
             '`PWM`' '`SUB`' '`NOISE`' '`CUT OFF`' '`RES`' '`ENV`' '`WAVE`' '`SAW`' '`PULSE`' \
             '`TO DCO`' '`TO VCF`' '`KEY TRACK`' '`LEVEL`' '`CHORUS I`' '`CHORUS II`'; do
   grep -qF -- "$juno" src/31-the-juno-106.md || { echo "page 31 lost the Juno fact: $juno"; exit 1; }

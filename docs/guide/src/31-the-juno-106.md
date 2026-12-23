@@ -31,10 +31,12 @@ shows the playing voice's name (`JUNO INIT` at first). The rest of the row is th
 ## Voices and the patch card
 
 Click the patch heading to open the `JUNO PATCH` card. Its title row has the bank selector (`BANK: TakkaJuno` at first)
-and `IMPORT SYSEX`. The one built-in bank is `TakkaJuno`, a self-authored 32-voice starter bank written for this project:
-its data is original, not licensed, because there is no CC0 or public-domain Juno-106 bank (community archives are
-unlicensed), so no community Juno bank is bundled. The voices are named (`JUNO INIT` first, then pads, strings, brass,
-basses, techno stabs, plucks, leads, keys and organs).
+and `IMPORT SYSEX`. Two built-in banks ship. `TakkaJuno` is a self-authored 32-voice starter bank written for this
+project — its data is original, not licensed. `Factory` is the Roland Juno-106 factory preset bank: all 128 presets,
+`Accordion` through `Xylophone`, converted from a downloaded librarian file; its source is recorded in
+`juno_banks/CREDITS.md`. No CC0 or public-domain Juno-106 bank exists, so no community archive (the `Orion`/`Junolib`
+collections) is bundled. The `TakkaJuno` voices are named (`JUNO INIT` first, then pads, strings, brass, basses, techno
+stabs, plucks, leads, keys and organs).
 
 Choosing a voice asks the rack for that bank's voice; the playing voice is lit. The list pages with `PREV` and `NEXT`,
 the `PAGE n / m` readout says where you are, and the wheel scrolls a row at a time.

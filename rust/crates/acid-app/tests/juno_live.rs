@@ -268,7 +268,7 @@ fn an_imported_juno_bank_plays_its_voice() {
         &ctx,
         &mut panel,
         &shared,
-        bank_option_rect(menu, s, 1).center(),
+        bank_option_rect(menu, s, 2).center(),
     );
     assert_eq!(panel.patch_card.bank, "user:MY JUNO");
     let rows = card_rows(area, s);

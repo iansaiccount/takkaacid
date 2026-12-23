@@ -2,8 +2,8 @@
 
 use acid_app::device::DeviceKind;
 use acid_app::juno_banks::{
-    JUNO_BANK, JUNO_TITLE, JunoVoice, banks, built_in, fill_if_silent_with, has_voice,
-    imported_voice_name, missing_notice_with, resolve,
+    FACTORY_BANK, FACTORY_TITLE, JUNO_BANK, JUNO_TITLE, JunoVoice, banks, fill_if_silent_with,
+    has_voice, imported_voice_name, missing_notice_with, resolve, takka_bank,
 };
 use acid_app::juno_patches;
 use acid_app::persist::SavedJunoBank;
@@ -20,41 +20,39 @@ fn imported_bank(name: &str, voices: &[&str]) -> SavedJunoBank {
 }
 
 #[test]
-fn the_starter_bank_is_the_only_builtin_bank() {
+fn the_starter_bank_is_first_and_the_factory_bank_follows() {
     let listed = banks(&[]);
-    assert_eq!(listed.len(), 1);
-    let starter = built_in();
+    assert_eq!(listed.len(), 2);
+    let starter = takka_bank();
     assert_eq!(starter, listed[0]);
     assert_eq!(starter.key, JUNO_BANK);
     assert_eq!(starter.title, JUNO_TITLE);
     assert_eq!(starter.voices.len(), juno_patches::JUNO_COUNT);
-    assert_eq!(
-        starter.voices,
-        juno_patches::takka_names()
-            .into_iter()
-            .map(String::from)
-            .collect::<Vec<_>>()
-    );
     assert_eq!(starter.voices[0], "JUNO INIT");
+    assert_eq!(listed[1].key, FACTORY_BANK);
+    assert_eq!(listed[1].title, FACTORY_TITLE);
+    assert_eq!(listed[1].voices.len(), 128);
+    assert_eq!(listed[1].voices[0], "Accordion");
+    assert_eq!(listed[1].voices[127], "Xylophone");
 }
 
 #[test]
 fn imported_banks_follow_the_builtin_and_use_user_keys() {
     let bank = imported_bank("MY BANK", &["GLASS EP", "CITY PLUCK"]);
     let listed = banks(std::slice::from_ref(&bank));
-    assert_eq!(listed.len(), 2);
-    assert_eq!(listed[1].key, "user:MY BANK");
-    assert_eq!(listed[1].title, "MY BANK");
+    assert_eq!(listed.len(), 3);
+    assert_eq!(listed[2].key, "user:MY BANK");
+    assert_eq!(listed[2].title, "MY BANK");
     assert_eq!(
-        listed[1].voices,
+        listed[2].voices,
         vec![imported_voice_name(0), imported_voice_name(1)]
     );
-    assert_eq!(listed[1].voices, vec!["VOICE 01", "VOICE 02"]);
+    assert_eq!(listed[2].voices, vec!["VOICE 01", "VOICE 02"]);
 
     // An imported bank named after the built-in key is still a user bank and cannot shadow it.
     let shadow = imported_bank("juno", &["GLASS EP"]);
     let listed = banks(&[shadow]);
-    assert_eq!(listed[1].key, "user:juno");
+    assert_eq!(listed[2].key, "user:juno");
     let (identity, patch) = resolve(Some(&JunoVoice::takka("GLASS EP")), &[]);
     assert_eq!(identity, JunoVoice::takka("GLASS EP"));
     assert_eq!(patch.name, "GLASS EP");
@@ -139,9 +137,7 @@ fn filling_a_default_juno_voice_leaves_no_pending_want() {
 fn the_bank_module_states_its_original_provenance() {
     let source = include_str!("../src/juno_banks.rs");
     assert!(source.contains("original data authored for takka-acid"));
-    assert!(source.contains("licensed content"));
-    assert!(
-        source.contains("external bank ships"),
-        "provenance states no external Juno bank ships"
-    );
+    assert!(source.contains("Roland Juno-106 factory preset bank"));
+    assert!(source.contains("juno_banks/CREDITS.md"));
+    assert!(source.contains("not CC0"));
 }
