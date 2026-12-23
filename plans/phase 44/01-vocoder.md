@@ -568,3 +568,29 @@ green and the face shows three dials (`MIX`/`SHIFT`/`RELEASE`) plus the `SOURCE`
   already `[f32; 6]` and `tests/persist.rs` passed unchanged with `knobs[3] = 0.4`. Gates: `cargo test --workspace` passed,
   `cargo clippy --workspace --all-targets -- -D warnings` passed, `cargo fmt --check` passed.
 
+- **Task R2 — the face: `SOURCE` key + three dials (2026-12-23).** `mixer_panel.rs`: `VocoderKnob::ALL` gained `Release`
+  (now `[Source, Mix, Shift, Release]`), `index()` unchanged as `ALL.iter().position(..)`, `id()`/`control()` gained the
+  `Release` arm (`mix-vocoder-release`, `tips::Control::VocoderRelease`), and `is_dial()` separates the three dials from
+  the `Source` key so `draw_vocoder_row` zips the non-`Source` variants (derived from `ALL`) onto `rects.knobs[0..3]`
+  with their `captions[index]` and `effect_knob_target(scope, index)` — no second positional list. `SOURCE` is drawn as a
+  lit cycling key in `rects.extras[0]` (id `mix-vocoder-source`), showing `ModSource::from_position(effect.knob(0)).label()`,
+  cycling on click to `ModSource::from_index((source.index() + 1) % ModSource::ALL.len() as u8)` and writing
+  `set_knob(0, next.index() as f32 / (ModSource::ALL.len() - 1) as f32)` plus `state.dirty`; hover is
+  `tips::Control::VocoderSource` with learn target `effect_knob_target(scope, 0)`. `MOD` stayed at `extras[1]` with its
+  `open_vocoder_mod` routing untouched. `VocoderCell::snap`/`value_text` gained `Release` (plain 0…1, percentage like
+  `MIX`/`SHIFT`; the `Source` arms stay written out for exhaustiveness). Ruling: `ModSource::from_index` clamps rather than
+  wraps, so the key applies the modulo before calling it; the key is painted `lit = true` because it always names a live
+  source (not an on/off state). Also fixed the learn-session pick overlay in `draw_band`: it generically treated cell `i` as
+  `EffectKnob { base + i }` and `extras[0]` as `EffectSwitch 0`, which for the vocoder now drew `MIX`/`SHIFT`/`RELEASE` as
+  knobs 0/1/2 and its `SOURCE` key as a switch; the overlay now maps the vocoder's cells to its dials' `VocoderKnob::index()`
+  and `extras[0]` to `EffectKnob 0`, so learn picks match the controls' hover targets. Cost if wrong: a learn-session click
+  on a vocoder control teaches a different target (only the vocoder kind's mapping changed). `tips.rs`: added
+  `VocoderRelease` (`VOCODER RELEASE`, envelope follower release — tight/articulate left, legato smear right) and reworded
+  `VocoderSource` as "Press to cycle … through SELF, SAMPLE and DEVICE". `tests/vocoder_live.rs`: rewrote the `SOURCE`
+  stepping test as `the_source_key_cycles_through_its_sources_and_wraps` (clicking `extras[0]` cycles `SELF → SAMPLE →
+  DEVICE → SELF` and asserts `knob(0)`'s detents), added `the_release_knob_writes_the_fourth_slot_knob` (paints `RELEASE`
+  on both rows, dragging `knobs[2]` writes only `knob(3)`), updated the row captions/drag test to `MIX`/`SHIFT`/`RELEASE`
+  dials at `knobs[0..3]` and `SELF` on the key, and pointed the self-modulator `SOURCE` hover at `extras[0]`. The `MOD`
+  door, sidechain, sample and self-modulation tests stayed green unchanged. Gates: `cargo test --workspace` passed (154 test
+  binaries ok), `cargo clippy --workspace --all-targets -- -D warnings` passed, `cargo fmt --check` passed. The guide and
+  screenshot remain Task R3's.

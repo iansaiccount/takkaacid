@@ -1,4 +1,5 @@
-//! The vocoder's face, driven through real egui frames: its three knobs, its `MOD` door and the file-picker request.
+//! The vocoder's face, driven through real egui frames: its `SOURCE` key, its three dials, its `MOD` door and the
+//! file-picker request.
 //!
 //! Everything is measured at the design size, where the mixer's band rows are their design pixels, and every position comes
 //! from `ui::mixer_panel::band_rects` — the same geometry the face paints with.
@@ -182,7 +183,7 @@ fn the_vocoder_row_draws_its_captions_and_writes_its_slot_knobs() {
         .filter(|(rect, _)| band.intersects(*rect))
         .map(|(_, text)| text)
         .collect();
-    for caption in ["SOURCE", "MIX", "SHIFT"] {
+    for caption in ["MIX", "SHIFT", "RELEASE"] {
         assert_eq!(
             words.iter().filter(|line| *line == caption).count(),
             2,
@@ -190,20 +191,25 @@ fn the_vocoder_row_draws_its_captions_and_writes_its_slot_knobs() {
         );
     }
     assert_eq!(
+        words.iter().filter(|line| *line == "SELF").count(),
+        2,
+        "the SOURCE key shows the current source on both rows"
+    );
+    assert_eq!(
         words.iter().filter(|line| *line == "MOD").count(),
         2,
         "the door on both rows"
     );
 
     let cells = vocoder_cells();
-    let height = cells.knobs[1].height();
+    let height = cells.knobs[0].height();
     let mix_before = shared.slots[0].knob(1);
     let rack_mix_before = panel.global.slots[0].knob(1);
     drag_knob(
         &ctx,
         &mut panel,
         &shared,
-        cells.knobs[1].center(),
+        cells.knobs[0].center(),
         -height * 0.2,
     );
     assert!(
@@ -223,7 +229,7 @@ fn the_vocoder_row_draws_its_captions_and_writes_its_slot_knobs() {
         &ctx,
         &mut panel,
         &shared,
-        cells.knobs[2].center(),
+        cells.knobs[1].center(),
         -height * 0.2,
     );
     assert!(
@@ -235,11 +241,50 @@ fn the_vocoder_row_draws_its_captions_and_writes_its_slot_knobs() {
 }
 
 #[test]
-fn the_source_knob_steps_through_its_sources_and_wraps() {
+fn the_release_knob_writes_the_fourth_slot_knob() {
     let ctx = Context::default();
     let (mut panel, shared) = vocoder_panel();
-    let knob = vocoder_cells().knobs[0];
-    let half = knob.height() * 0.5;
+    let output = run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
+    let band = upper_band();
+    let words: Vec<String> = painted_text_rects(&output)
+        .into_iter()
+        .filter(|(rect, _)| band.intersects(*rect))
+        .map(|(_, text)| text)
+        .collect();
+    assert_eq!(
+        words.iter().filter(|line| *line == "RELEASE").count(),
+        2,
+        "RELEASE on the track's row and the rack's"
+    );
+
+    let cells = vocoder_cells();
+    let release_before = shared.slots[0].knob(3);
+    let rack_release_before = panel.global.slots[0].knob(3);
+    drag_knob(
+        &ctx,
+        &mut panel,
+        &shared,
+        cells.knobs[2].center(),
+        -cells.knobs[2].height() * 0.2,
+    );
+    assert!(
+        shared.slots[0].knob(3) > release_before,
+        "RELEASE writes the slot's fourth knob: {} -> {}",
+        release_before,
+        shared.slots[0].knob(3)
+    );
+    assert_eq!(
+        panel.global.slots[0].knob(3),
+        rack_release_before,
+        "and the rack's row keeps its own"
+    );
+}
+
+#[test]
+fn the_source_key_cycles_through_its_sources_and_wraps() {
+    let ctx = Context::default();
+    let (mut panel, shared) = vocoder_panel();
+    let key = vocoder_cells().extras[0].center();
     let source = |shared: &SharedState| ModSource::from_position(shared.slots[0].knob(0));
     shared.slots[0].set_knob(0, source_position(ModSource::Own));
     assert_eq!(
@@ -248,27 +293,44 @@ fn the_source_knob_steps_through_its_sources_and_wraps() {
         "a fresh vocoder listens to itself"
     );
 
-    drag_knob(&ctx, &mut panel, &shared, knob.center(), -half);
+    click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        key,
+        Modifiers::NONE,
+    );
     assert_eq!(source(&shared), ModSource::Sample);
     assert!(
         (shared.slots[0].knob(0) - source_position(ModSource::Sample)).abs() < 1e-4,
         "SOURCE rests on the SAMPLE detent"
     );
-    drag_knob(&ctx, &mut panel, &shared, knob.center(), -half);
+    click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        key,
+        Modifiers::NONE,
+    );
     assert_eq!(source(&shared), ModSource::Device);
     assert!(
         (shared.slots[0].knob(0) - source_position(ModSource::Device)).abs() < 1e-4,
         "SOURCE rests on the DEVICE detent"
     );
-
-    // The ring closes: stepping back down wraps the source round to SELF.
-    drag_knob(&ctx, &mut panel, &shared, knob.center(), half);
-    assert_eq!(source(&shared), ModSource::Sample);
-    drag_knob(&ctx, &mut panel, &shared, knob.center(), half);
+    click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        key,
+        Modifiers::NONE,
+    );
     assert_eq!(source(&shared), ModSource::Own);
     assert!(
         shared.slots[0].knob(0).abs() < 1e-4,
-        "SOURCE is back at the SELF detent"
+        "SOURCE wraps back to the SELF detent"
     );
 }
 
@@ -575,7 +637,7 @@ fn the_self_modulator_door_is_dark_and_listens_to_its_own_sound() {
     assert_ne!(dark, sample_lit, "a loaded SAMPLE lights the door");
     assert_ne!(dark, device_lit, "a keyed DEVICE lights the door");
 
-    // Both tips say what SELF does: the SOURCE knob names the modulator, and the door's own line says there is nothing to
+    // Both tips say what SELF does: the SOURCE key names the modulator, and the door's own line says there is nothing to
     // pick.
     shared.slots[0].set_knob(0, source_position(ModSource::Own));
     let source_tip = hover(
@@ -583,7 +645,7 @@ fn the_self_modulator_door_is_dark_and_listens_to_its_own_sound() {
         &mut panel,
         &shared,
         design_screen(),
-        vocoder_cells().knobs[0].center(),
+        vocoder_cells().extras[0].center(),
     );
     assert!(
         source_tip.iter().any(|line| line.contains("own sound")),
