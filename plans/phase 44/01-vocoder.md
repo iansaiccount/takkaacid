@@ -317,7 +317,7 @@ are pinned.
 - [x] **Task 4: stage 2, the device-sidechain modulator** — the `MOD` door opens the reused `sidechain_card`, key
   routing; gates green.
 - [x] **Task 5: stage 3, the self modulator** — `SOURCE=SELF` on the face; the self-modulation live test; gates green.
-- [ ] **Task 6: the save file** — `SavedSlot.sample`, `SAVE_VERSION` 43, the sample store, `tests/persist.rs` pins;
+- [x] **Task 6: the save file** — `SavedSlot.sample`, `SAVE_VERSION` 43, the sample store, `tests/persist.rs` pins;
   gates green.
 - [ ] **Task 7: the book, templates, and gates** — `33-the-vocoder.md`, screenshot, `check.sh`; all four gates green.
 
@@ -424,3 +424,27 @@ are pinned.
   entries Task 3 added; cost if wrong is a different hover tooltip on `MIX`/`SHIFT`, never a behavioural one. The guide's
   vocoder page remains Task 7's. Gates: `cargo test --workspace` passed, `cargo clippy --workspace --all-targets -- -D
   warnings` passed, `cargo fmt --check` passed.
+
+- **Task 6 — the save file (2026-12-23).** `EffectSlot` gained `sample_name: ArcSwap<Option<Arc<str>>>` with
+  `sample_name()`/`set_sample_name()` beside the `Arc<[f32]>` sample. `persist.rs`: `SavedSlot` gained `sample:
+  Option<String>` (derives lost `Copy`; `Mix` and `GlobalMix` with it), `SAVE_VERSION = 43` with the migration line
+  (a v42 document opens with no vocoder sample), and the vocoder store `data_dir().join("vocoder")`
+  (`VOCODER_DIR`/`vocoder_samples_dir`/`vocoder_sample_path`, name validated by `document_name` so a path cannot escape)
+  with `store_vocoder_sample(source, name, data_dir)` copying the decoded WAV verbatim beside a taken name (`free_name`,
+  never overwriting) and `restore_vocoder_sample(slot, data_dir, rate)` decoding the named sample onto the slot, or for a
+  missing/unreadable/invalid name clearing name and sample and returning the notice. `saved_slot` writes the slot's
+  stored name; `apply_slot` sets the name and clears the decoded sample for the frame that knows the rate (the sampler's
+  `want_patch` split). `main.rs`: the `SOURCE=SAMPLE` pick stores the decoded file in the vocoder store and records the
+  stored name beside `set_sample`; `service_kits`'s rate-known block calls `restore_vocoder_sample` for every device
+  slot and both global slots, so a loaded session's sample is restored (or its missing file noticed) once the stream is
+  open. Tests in `tests/persist.rs`: version pin moved to 43 with the `"sample": null` / after-`switches` byte pins;
+  `a_vocoder_sample_name_survives_save_and_load` (store lands beside a taken name, rejects a path-shaped name, slot name
+  round-trips through `rack_to_saved`/`save`/`load_or_default`/`saved_to_shared`, and `restore_vocoder_sample` decodes
+  it); `a_missing_vocoder_sample_loads_silent_with_a_notice` (a name with no file loads `None` with a notice naming it,
+  and the dead name is forgotten); `a_version_42_document_opens_with_no_vocoder_sample`; every `SavedSlot` literal in
+  `tests/persist.rs` and `tests/rack_recall.rs` gained `sample: None`, and `tests/clip_automation.rs` dropped its second
+  hard-coded version literal for `SAVE_VERSION`. Ruling: loading a session restores the sample on the rate-known frame
+  through a persist helper (like `fill_if_silent`), not inside `apply_slot`, because a `SavedState` has no sample rate;
+  a rate change does not re-decode vocoder samples (Task 3's UI pick does not re-decode either), cost if wrong is a
+  stale pitch after a stream reopen. Gates: `cargo test --workspace` passed, `cargo clippy --workspace --all-targets --
+  -D warnings` passed, `cargo fmt --check` passed.

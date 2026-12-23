@@ -78,6 +78,9 @@ pub struct EffectSlot {
     /// The looped modulator a vocoder slot plays, if a sample is loaded. Written by the panel (after the file picker has
     /// decoded it) and read by the mixer once a block, which swaps the engine's copy only when the `Arc` pointer moves.
     sample: ArcSwap<Option<Arc<[f32]>>>,
+    /// The stored name of the sample [`Self::sample`] holds, in the vocoder sample store under the data directory. Written
+    /// beside `set_sample` by the face and restored from the file; the save writes this name rather than the samples.
+    sample_name: ArcSwap<Option<Arc<str>>>,
 }
 
 impl EffectSlot {
@@ -93,6 +96,7 @@ impl EffectSlot {
             knobs: std::array::from_fn(|index| AtomicF32::new(launch[index])),
             switches: [AtomicBool::new(false), AtomicBool::new(false)],
             sample: ArcSwap::from_pointee(None),
+            sample_name: ArcSwap::from_pointee(None),
         }
     }
 
@@ -207,6 +211,17 @@ impl EffectSlot {
     /// Publish a decoded modulator sample for this slot, or clear it with `None`.
     pub fn set_sample(&self, sample: Option<Arc<[f32]>>) {
         self.sample.store(Arc::new(sample));
+    }
+
+    /// The stored name of the modulator sample this slot holds, if one has been named. A clone of the `Arc`, not of the
+    /// string; `None` when no sample has been named yet.
+    pub fn sample_name(&self) -> Option<Arc<str>> {
+        self.sample_name.load().as_ref().clone()
+    }
+
+    /// Name the modulator sample this slot holds, for the save to write, or clear the name with `None`.
+    pub fn set_sample_name(&self, name: Option<Arc<str>>) {
+        self.sample_name.store(Arc::new(name));
     }
 }
 

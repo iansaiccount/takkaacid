@@ -1628,6 +1628,7 @@ impl TakkaApp {
             // A sampler is the same shape with a patch in place of a kit: it opens on silence because a state cannot decode
             // one either, and this is the half that makes it audible.
             let patch_dir = acid_app::persist::patches_dir();
+            let data_dir = acid_app::persist::data_dir();
             let mut said: Option<String> = None;
             let fm_banks_needed = self.panel.patch_card.refresh
                 || self.rack.devices().iter().any(|device| {
@@ -1668,7 +1669,23 @@ impl TakkaApp {
             } else {
                 Vec::new()
             };
+            // A vocoder's modulator is a name in the file and a WAV in the store: the frame that knows the rate is the one
+            // that can decode it. A missing sample is a notice and a silent modulator, never a failed load.
+            for slot in &self.rack.global_arc().slots {
+                if let Some(words) =
+                    acid_app::persist::restore_vocoder_sample(slot, &data_dir, rate)
+                {
+                    said = Some(words);
+                }
+            }
             for device in self.rack.devices() {
+                for slot in &device.state.slots {
+                    if let Some(words) =
+                        acid_app::persist::restore_vocoder_sample(slot, &data_dir, rate)
+                    {
+                        said = Some(words);
+                    }
+                }
                 acid_app::kits::fill_if_silent(&device.state, rate);
                 acid_app::fm_banks::fill_if_silent_with(&device.state, &fm_banks);
                 acid_app::juno_banks::fill_if_silent_with(&device.state, &juno_banks);
@@ -2412,10 +2429,12 @@ impl TakkaApp {
     }
 
     /// The vocoder's `MOD` door when `SOURCE` is `SAMPLE`: open the `rfd` WAV dialog, decode through
-    /// `persist::load_vocoder_sample` at the engine's rate, and publish the looped modulator on the slot the door names.
+    /// `persist::load_vocoder_sample` at the engine's rate, store the file in the vocoder sample store and publish the
+    /// looped modulator, with its stored name, on the slot the door names.
     ///
-    /// The dialog blocks and lives here for the reason every dialog does; the decode is `persist`'s plain path function. A
-    /// cancelled dialog writes nothing, and a file that will not decode is a `notice` — the slot keeps the sample it had.
+    /// The dialog blocks and lives here for the reason every dialog does; the decode and the store are `persist`'s plain
+    /// path functions. A cancelled dialog writes nothing, and a file that will not decode is a `notice` — the slot keeps the
+    /// sample it had.
     fn apply_vocoder_sample_request(&mut self) {
         let Some(target) = self.panel.vocoder_sample_request.take() else {
             return;
@@ -2443,12 +2462,26 @@ impl TakkaApp {
                 return;
             }
         };
+        // The stored name is what the save writes, not the player's own path: the file is copied into the vocoder sample
+        // store first, beside a taken name, so the document's reference cannot point outside the data directory.
+        let wanted = path
+            .file_stem()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let stored = match persist::store_vocoder_sample(&path, &wanted, &persist::data_dir()) {
+            Ok(stored) => stored,
+            Err(error) => {
+                self.notice(format!("could not store {file}: {error}"));
+                return;
+            }
+        };
         let Some(slot) = target.slot(&self.panel) else {
             return;
         };
         slot.set_sample(Some(sample));
+        slot.set_sample_name(Some(std::sync::Arc::from(stored.as_str())));
         self.panel.dirty = true;
-        self.notice(format!("vocoder sample: {file}"));
+        self.notice(format!("vocoder sample: {stored}"));
     }
 
     fn apply_device_request(&mut self) {
