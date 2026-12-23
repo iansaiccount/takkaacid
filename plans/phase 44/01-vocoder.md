@@ -468,3 +468,15 @@ are pinned.
   (0/1/2)`, already mapped by the shipped templates through `focused_fx_knob(index)` and `KNOB 1..3` rows, so no new mapping
   is emitted. Gates: `cargo test --workspace` passed, `cargo clippy --workspace --all-targets -- -D warnings` passed,
   `cargo fmt --check` passed, `./docs/guide/check.sh` passed (`guide: ok`).
+
+- **Branch review (2026-12-23).** A read-only reviewer (fresh agent, `deepseek-v4-pro:high`) read the whole diff against this plan and
+  AGENTS.md and answered the three review questions. Verdict: **OK with notes** — the branch does exactly what the plan claimed (one
+  `EffectKind::Vocoder`, one `ModSource` catalogue, the shared `sidechain`/`key_pre` bytes, `SAVE_VERSION = 43`), breaks no convention
+  (every `match` over `EffectKind`/`Engine`/`ModSource` written out, no `_` arm, no positional index map, no `==` on a catalogue enum, no
+  hand-kept second list, no alloc/lock on the render path, `MIX=0` passes the input while `off` is exact silence, a missing sample is a
+  `notice`), and leaves nothing untested without a recorded reason. Three report-only nits, settled by the executor: **(1)** the
+  `EffectCtx.key` crate doc still said "empty for every kind but a keyed compressor" while the vocoder's `DEVICE` arm is a second reader —
+  fixed (`effect.rs` now names both readers). **(2)** the vocoder sample store accumulates orphaned WAVs once no slot references them —
+  not a plan breach (the brief never promised cleanup), recorded in `plans/future/wishlist.md` under "The vocoder". **(3)** when several
+  slots reference missing samples, only the last one's notice is shown — left standing, because it matches the existing `fm`/`juno`/`tx81z`
+  notice pattern and is a consistent, non-behavioural UX note rather than a bug.
