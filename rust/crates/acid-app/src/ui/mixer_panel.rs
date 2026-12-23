@@ -1382,6 +1382,16 @@ impl VocoderKnob {
             VocoderKnob::Shift => "mix-vocoder-shift",
         }
     }
+
+    /// The hover help for this knob: its own entry in the tip catalogue rather than the column's section tip, so
+    /// `SOURCE` says what `SELF`, `SAMPLE` and `DEVICE` each listen to.
+    fn control(self) -> tips::Control {
+        match self {
+            VocoderKnob::Source => tips::Control::VocoderSource,
+            VocoderKnob::Mix => tips::Control::VocoderMix,
+            VocoderKnob::Shift => tips::Control::VocoderShift,
+        }
+    }
 }
 
 /// One vocoder knob, read from and written to the slot's own knob cell.
@@ -1450,7 +1460,7 @@ fn draw_vocoder_row(
             egui::Id::unique((knob.id(), slot, global)),
             captions[index],
             &mut VocoderCell { slot: effect, knob },
-            control,
+            knob.control(),
             effect_knob_target(scope, index),
             None,
             scale,

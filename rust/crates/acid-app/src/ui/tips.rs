@@ -119,7 +119,7 @@ catalogue! {
     MixCompAttack => Tip { title: "COMP ATTACK", what: "How fast the compressor catches a loud part: FAST catches a drum's transient and SLOW lets the front of a note through before it clamps.", shortcut: None },
     MixCompSidechain => Tip { title: "COMP SIDECHAIN", what: "Which track this compressor listens to instead of its own sound. A click opens the list of tracks; SELF is its own, and the key is lit while another track keys it.", shortcut: None },
     /// The vocoder's three knobs and its `MOD` door: what the source chooses, what the mix and shift do, and where the door opens.
-    VocoderSource => Tip { title: "VOCODER SOURCE", what: "Which signal the vocoder's band bank analyses: SELF is the carrier's own sound, SAMPLE loops a WAV you loaded, and DEVICE listens to another track's key.", shortcut: None },
+    VocoderSource => Tip { title: "VOCODER SOURCE", what: "Which signal the vocoder's band bank analyses: SELF is the vocoder listening to its own sound, SAMPLE loops a WAV you loaded, and DEVICE listens to another track's key.", shortcut: None },
     VocoderMix => Tip { title: "VOCODER MIX", what: "How much of the vocoded carrier is heard against the dry input: fully dry at the left, fully vocoded at the right.", shortcut: None },
     VocoderShift => Tip { title: "VOCODER SHIFT", what: "Moves the analyser's sixteen bands up or down by up to an octave, so a modulator's formants sit higher or lower on the carrier.", shortcut: None },
     VocoderMod => Tip { title: "VOCODER MOD", what: "The modulator's door. SAMPLE opens a WAV file picker, DEVICE opens the sidechain card to choose another track, and SELF has nothing to pick; the key is lit while SAMPLE has a file or DEVICE is keyed.", shortcut: None },

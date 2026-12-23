@@ -316,7 +316,7 @@ are pinned.
   gates green.
 - [x] **Task 4: stage 2, the device-sidechain modulator** — the `MOD` door opens the reused `sidechain_card`, key
   routing; gates green.
-- [ ] **Task 5: stage 3, the self modulator** — `SOURCE=SELF` on the face; the self-modulation live test; gates green.
+- [x] **Task 5: stage 3, the self modulator** — `SOURCE=SELF` on the face; the self-modulation live test; gates green.
 - [ ] **Task 6: the save file** — `SavedSlot.sample`, `SAVE_VERSION` 43, the sample store, `tests/persist.rs` pins;
   gates green.
 - [ ] **Task 7: the book, templates, and gates** — `33-the-vocoder.md`, screenshot, `check.sh`; all four gates green.
@@ -403,3 +403,24 @@ are pinned.
   `vocoder_live.rs` beside the other stage-2 tests rather than in `tests/mixer.rs`, so the whole `DEVICE` contract is
   pinned in one file. The guide's vocoder page is Task 7's. Gates: `cargo test --workspace` passed, `cargo clippy
   --workspace --all-targets -- -D warnings` passed, `cargo fmt --check` passed.
+
+- **Task 5 — stage 3: the self modulator (2026-12-23).** The face's `SOURCE=SELF` state was already dark and inert (the
+  `MOD` door lights only for a loaded `SAMPLE` or a keyed `DEVICE`, and `ui::open_vocoder_mod`'s `Own` arm opens nothing),
+  so the face's behaviour needed no change; the one real gap was that Task 3's `VocoderSource` / `VocoderMix` /
+  `VocoderShift` tips were dead catalogue entries — `draw_vocoder_row` passed the column's section tip to `knob_cell`, so
+  the pointer landing on `SOURCE` showed `TRACK EFFECTS` and the `VocoderSource` text was never painted. `VocoderKnob` now
+  carries `control()` (its own `tips::Control`, the way the row's keys already name `VocoderMod`), so each of the three
+  knobs explains itself; the `VocoderSource` text now says the vocoder listens to its own sound (was "SELF is the
+  carrier's own sound"), matching the `MOD` door's `SELF` detail line. No new state, no new atomic, no new learn target
+  (`SOURCE` is still shared knob 0 and the core `Own` arm is untouched). Tests added to `tests/vocoder_live.rs`:
+  `the_self_modulator_door_is_dark_and_listens_to_its_own_sound` (the `MOD` door's painted fills for `SELF` differ from its
+  lit fills for a loaded `SAMPLE` and a keyed `DEVICE` — the dark face, not only the inert click Task 3 pinned — and both
+  the `SOURCE` knob's tip and the door's tip say the vocoder listens to its own sound) and
+  `a_self_source_vocoder_renders_and_shapes_its_carrier` (a full mixer render, `SOURCE=SELF`, `MIX=0` against `MIX=1`: the
+  modulated output is non-silent — a silent `Own` arm at `MIX=1` would be exact zero, as `DEVICE` with no key is in Task 4
+  — the carrier's fundamental survives, and the fourth harmonic's tilt relative to the fundamental drops to less than half
+  the bypassed carrier's, so the vocoder shapes the carrier's spectrum rather than scaling it). Ruling: wiring all three
+  knob tips (not just `SOURCE`) keeps `VocoderKnob::control` exhaustive against the catalogue and retires the three dead
+  entries Task 3 added; cost if wrong is a different hover tooltip on `MIX`/`SHIFT`, never a behavioural one. The guide's
+  vocoder page remains Task 7's. Gates: `cargo test --workspace` passed, `cargo clippy --workspace --all-targets -- -D
+  warnings` passed, `cargo fmt --check` passed.

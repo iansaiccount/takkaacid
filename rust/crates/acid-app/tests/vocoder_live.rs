@@ -19,8 +19,13 @@ use acid_app::ui::{self, PanelState, SlotTarget};
 use acid_core::pattern::{Pattern, Step};
 use acid_core::pitch::Pitch;
 use acid_core::vocoder::ModSource;
-use common::{click_in, design_screen, hover, painted_text, painted_text_rects, run_frame};
+use common::{
+    click_in, design_screen, hover, painted_rects, painted_text, painted_text_rects, run_frame,
+};
 use eframe::egui::{Context, Event, Modifiers, Pos2, Rect};
+
+/// The carrier's fundamental (`Pitch::A` one octave above its 55 Hz home): the partial the spectral checks count from.
+const CARRIER_HZ: f32 = 110.0;
 
 /// The mixer band's geometry at the design size, where 56 px is 56 px.
 fn upper_band() -> Rect {
@@ -530,5 +535,146 @@ fn a_device_keyed_vocoder_follows_the_keyed_track_and_not_the_carrier() {
     assert!(
         other_track < 1e-6,
         "the byte names the track: ACID 3 is silent while ACID 2 plays: {other_track}"
+    );
+}
+
+/// Every fill painted inside the `MOD` door this frame, in paint order: a key is a face plus whatever it paints on top,
+/// so the whole stack at the door is what "lit" looks like.
+fn mod_door_fills(
+    ctx: &Context,
+    panel: &mut PanelState,
+    shared: &SharedState,
+) -> Vec<eframe::egui::Color32> {
+    let door = vocoder_cells().extras[1];
+    let output = run_frame(ctx, design_screen(), panel, shared, vec![]);
+    painted_rects(&output)
+        .into_iter()
+        .filter(|(rect, _)| rect.contains(door.center()))
+        .map(|(_, colour)| colour)
+        .collect()
+}
+
+#[test]
+fn the_self_modulator_door_is_dark_and_listens_to_its_own_sound() {
+    let ctx = Context::default();
+    let (mut panel, shared) = vocoder_panel();
+    let door = vocoder_cells().extras[1].center();
+
+    // SELF has nothing to pick, so the door is dark: its fill is the key face, not the lit LED.
+    shared.slots[0].set_knob(0, source_position(ModSource::Own));
+    let dark = mod_door_fills(&ctx, &mut panel, &shared);
+    assert!(!dark.is_empty(), "the door is painted");
+
+    // The same door lights once SAMPLE holds a file and once DEVICE is keyed: the SELF state is its dark face.
+    shared.slots[0].set_knob(0, source_position(ModSource::Sample));
+    shared.slots[0].set_sample(Some(vec![0.1; 16].into()));
+    let sample_lit = mod_door_fills(&ctx, &mut panel, &shared);
+    shared.slots[0].set_knob(0, source_position(ModSource::Device));
+    shared.slots[0].set_sidechain(2);
+    let device_lit = mod_door_fills(&ctx, &mut panel, &shared);
+    assert_ne!(dark, sample_lit, "a loaded SAMPLE lights the door");
+    assert_ne!(dark, device_lit, "a keyed DEVICE lights the door");
+
+    // Both tips say what SELF does: the SOURCE knob names the modulator, and the door's own line says there is nothing to
+    // pick.
+    shared.slots[0].set_knob(0, source_position(ModSource::Own));
+    let source_tip = hover(
+        &ctx,
+        &mut panel,
+        &shared,
+        design_screen(),
+        vocoder_cells().knobs[0].center(),
+    );
+    assert!(
+        source_tip.iter().any(|line| line.contains("own sound")),
+        "the SOURCE tip says the vocoder listens to its own sound: {source_tip:?}"
+    );
+    let mod_tip = hover(&ctx, &mut panel, &shared, design_screen(), door);
+    assert!(
+        mod_tip
+            .iter()
+            .any(|line| line.contains("own sound") || line.contains("nothing to pick")),
+        "the SELF door's tip says the vocoder listens to its own sound: {mod_tip:?}"
+    );
+}
+
+/// One render of a vocoder on a playing carrier whose `SOURCE=SELF`: the mixer's left output after the envelope
+/// followers settle, at `mix`. The two renders a test compares differ only in `MIX`.
+fn self_modulated_render(mix: f32) -> Vec<f32> {
+    const RATE: f32 = 48_000.0;
+    let rack = Rack::from_saved(&persist::SavedState::default());
+    rack.publish();
+    rack.set_transport(Transport::Playing);
+    let carrier = Arc::clone(&rack.devices()[0].state);
+    carrier.volume.set(0.25);
+    carrier.tempo_bpm.set(120.0);
+    carrier.set_pattern(Arc::new(Pattern::from_steps([Step::note(Pitch::A, 2); 16])));
+    let slot = &carrier.slots[0];
+    slot.set_kind(EffectKind::Vocoder);
+    slot.set_on(true);
+    slot.set_routing(Routing::Insert);
+    slot.set_knob(0, source_position(ModSource::Own));
+    slot.set_knob(1, mix);
+    slot.set_knob(2, 0.5);
+    carrier.sends[0].set(1.0);
+    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
+    let (mut left, mut right) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
+    for _ in 0..4 {
+        mixer.render(&mut left, &mut right);
+    }
+    let mut out = Vec::new();
+    for _ in 0..4 {
+        mixer.render(&mut left, &mut right);
+        out.extend_from_slice(&left);
+    }
+    out
+}
+
+/// The magnitude of one partial at `hz`, Hann-windowed so a window whose length is not a whole number of cycles reads
+/// the tone rather than the cut.
+fn partial(block: &[f32], hz: f32) -> f32 {
+    const RATE: f32 = 48_000.0;
+    let n = block.len() as f64;
+    let (mut re, mut im) = (0.0f64, 0.0f64);
+    for (i, &s) in block.iter().enumerate() {
+        let window = 0.5 - 0.5 * (std::f64::consts::TAU * i as f64 / (n - 1.0)).cos();
+        let phase = std::f64::consts::TAU * f64::from(hz) * i as f64 / f64::from(RATE);
+        re += f64::from(s) * window * phase.cos();
+        im += f64::from(s) * window * phase.sin();
+    }
+    ((re * re + im * im).sqrt() / n) as f32
+}
+
+#[test]
+fn a_self_source_vocoder_renders_and_shapes_its_carrier() {
+    let dry = self_modulated_render(0.0);
+    let wet = self_modulated_render(1.0);
+    let peak = |block: &[f32]| block.iter().fold(0.0f32, |m, s| m.max(s.abs()));
+    assert!(
+        peak(&dry) > 0.005,
+        "the bypassed carrier must play: {}",
+        peak(&dry)
+    );
+    assert!(
+        peak(&wet) > 0.005,
+        "SELF is a modulator, not a silent arm: {}",
+        peak(&wet)
+    );
+
+    // `Own` analyses the carrier's own sound, so the bank's bands are weighted by the carrier's own spectrum: the
+    // fundamental survives while the upper harmonics drop relative to it. A silent arm at `MIX=1` would render exact
+    // zero instead, and a plain gain would leave the tilt alone.
+    let fundamental = partial(&wet, CARRIER_HZ);
+    let dry_fundamental = partial(&dry, CARRIER_HZ);
+    assert!(
+        fundamental > 0.5 * dry_fundamental,
+        "the fundamental survives self-modulation: wet {fundamental} dry {dry_fundamental}"
+    );
+    let tilt = |block: &[f32]| partial(block, 4.0 * CARRIER_HZ) / partial(block, CARRIER_HZ);
+    assert!(
+        tilt(&wet) < 0.5 * tilt(&dry),
+        "the vocoded spectrum is shaped, not just scaled: wet tilt {} dry tilt {}",
+        tilt(&wet),
+        tilt(&dry)
     );
 }
