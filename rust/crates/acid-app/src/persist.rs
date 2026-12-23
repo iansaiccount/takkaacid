@@ -2930,6 +2930,9 @@ fn sanitize_slot(slot: &mut SavedSlot, fallback: EffectKind, allow_midi: bool, v
         EffectKind::Pump => {}
         // The amp's six positions are all plain 0…1 too; `MASTER` being a gain is the mixer's meaning, not a narrower range.
         EffectKind::Amp => {}
+        // The vocoder's three positions are plain 0…1 as well: `SOURCE` is a detent of the three modulators and `MIX` / `SHIFT`
+        // are positions, so the loop above has already done the narrowing it needs.
+        EffectKind::Vocoder => {}
         EffectKind::MidiDelay | EffectKind::Chord | EffectKind::Arpeggiator => {}
     }
 }
@@ -4034,6 +4037,20 @@ pub fn load_kit(dir: &Path, name: &str, rate: f32) -> Result<LoadedKit, KitError
         return Err(KitError::BadName);
     };
     read_kit(&kit_folder(dir, &name), &name, rate)
+}
+
+/// Decode one vocoder modulator WAV at the engine's `sample_rate`: the decoder folds it to mono and resamples it, and
+/// nothing here measures a pitch or cuts a zone — the stage-1 sample loops the whole file.
+///
+/// A file that cannot be read is refused in the decoder's own vocabulary, so the face has one sentence for a bad sample.
+pub fn load_vocoder_sample(
+    path: &Path,
+    sample_rate: f32,
+) -> Result<Arc<[f32]>, crate::wav::WavError> {
+    let bytes = std::fs::read(path).map_err(|_| crate::wav::WavError::Unsupported {
+        what: "unreadable file",
+    })?;
+    crate::wav::decode(&bytes, sample_rate)
 }
 
 /// Copy a kit folder into the library, and answer where it landed and what is wrong with it.

@@ -5406,3 +5406,29 @@ fn amp_env_round_trips_and_sanitizes() {
         "acid drops a hand-edited amp_env block"
     );
 }
+
+#[test]
+fn a_vocoder_sample_decodes_at_the_engine_rate() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("vowel.wav");
+    let tone: Vec<f32> = (0..441)
+        .map(|i| (std::f32::consts::TAU * 220.0 * i as f32 / 22_050.0).sin() * 0.5)
+        .collect();
+    std::fs::write(&path, acid_app::wav::encode(&tone, 22_050.0)).unwrap();
+    let sample = acid_app::persist::load_vocoder_sample(&path, RATE).unwrap();
+    assert!(
+        sample.len() > 900 && sample.len() < 1_000,
+        "a 20 ms 22.05 kHz file resamples to about 960 frames at 48 kHz, got {}",
+        sample.len()
+    );
+    assert!(sample.iter().any(|value| value.abs() > 0.1));
+
+    let missing = acid_app::persist::load_vocoder_sample(&dir.path().join("nope.wav"), RATE);
+    assert!(missing.is_err(), "a missing file is a refusal, not a panic");
+    let bad = dir.path().join("bad.wav");
+    std::fs::write(&bad, b"not a wav").unwrap();
+    assert!(
+        acid_app::persist::load_vocoder_sample(&bad, RATE).is_err(),
+        "a file that is not a WAV is refused in the decoder's vocabulary"
+    );
+}

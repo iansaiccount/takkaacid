@@ -580,6 +580,24 @@ fn draw_slot_row(
                 ui, state, rects, effect, slot, row, scope, control, page, scale, palette,
             );
         }
+        // Plumbed in Task 2 as a plain three-knob row; the `MOD` door lands with Task 3's vocoder face.
+        crate::effects::EffectKind::Vocoder => {
+            draw_plain_row(
+                ui,
+                state,
+                rects,
+                effect,
+                effect.kind(),
+                slot,
+                row,
+                scope,
+                control,
+                page,
+                key,
+                scale,
+                palette,
+            );
+        }
         EffectKind::MidiDelay | EffectKind::Chord | EffectKind::Arpeggiator => {
             draw_midi_row(
                 ui,

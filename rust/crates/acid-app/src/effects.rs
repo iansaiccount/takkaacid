@@ -11,6 +11,7 @@
 
 use acid_core::delay::{Division, nearest, position_of};
 use acid_core::midi_fx::{self, ChordSpread, ChordType};
+use acid_core::vocoder::ModSource;
 
 use crate::device::DeviceKind;
 use crate::state::EffectSlot;
@@ -68,9 +69,9 @@ macro_rules! catalogue {
 
         impl EffectKind {
             /// Every kind, in the order the picker offers them — which is also the order the file records.
-            // The `12` is the number of entries below: the compiler rejects a table whose length disagrees, so a
+            // The `13` is the number of entries below: the compiler rejects a table whose length disagrees, so a
             // new kind is one entry plus this one number, and a reorder is what the pin test below rejects.
-            pub const ALL: [EffectKind; 12] = [$(EffectKind::$variant),*];
+            pub const ALL: [EffectKind; 13] = [$(EffectKind::$variant),*];
 
             /// The word in the column's heading, after `TRACK` or `GLOBAL`, and in the picker's rows.
             pub fn label(self) -> &'static str {
@@ -327,6 +328,28 @@ catalogue! {
         resets_knobs: true,
         routable: true,
     },
+    /// A 16-band vocoder: a carrier shaped by its own sound, a looped sample, or another track's key. Appended at 12;
+    /// always inserted, because a vocoded signal is the carrier and not a copy beside it.
+    Vocoder => {
+        label: "VOCODER",
+        knobs: ["SOURCE", "MIX", "SHIFT", "", "", ""],
+        // The `MOD` door is a door, not a state — like the compressor's `SC` key, its light is the slot's own state and no
+        // `KindSwitch` describes it.
+        switches: [None, None],
+        // `SOURCE` at SELF, `MIX` three-quarters wet, `SHIFT` at no shift: a fresh vocoder talks without a sample loaded.
+        launch: [
+            ModSource::Own.index() as f32 / (ModSource::ALL.len() - 1) as f32,
+            0.75,
+            0.5,
+            0.0,
+            0.0,
+            0.0,
+        ],
+        says: "A vocoder: SOURCE picks the modulator (SELF, SAMPLE or DEVICE), MIX blends the dry carrier back in, SHIFT moves the analysis bands up or down.",
+        is_midi: false,
+        resets_knobs: false,
+        routable: false,
+    },
 }
 
 impl EffectKind {
@@ -387,7 +410,8 @@ impl EffectKind {
             | EffectKind::Crush
             | EffectKind::Compressor
             | EffectKind::Pump
-            | EffectKind::Amp => None,
+            | EffectKind::Amp
+            | EffectKind::Vocoder => None,
             EffectKind::MidiDelay => Some(midi_fx::Setting::midi_delay(
                 nearest(slot.knob(0), &Division::ALL),
                 slot.knob(1),
@@ -420,7 +444,8 @@ impl EffectKind {
             | EffectKind::Crush
             | EffectKind::Compressor
             | EffectKind::Pump
-            | EffectKind::Amp => value,
+            | EffectKind::Amp
+            | EffectKind::Vocoder => value,
             EffectKind::MidiDelay => match index {
                 0 => position_of(nearest(value, &Division::ALL), &Division::ALL),
                 1 | 2 => value,
@@ -528,6 +553,7 @@ mod tests {
                 EffectKind::Chord,
                 EffectKind::Arpeggiator,
                 EffectKind::Amp,
+                EffectKind::Vocoder,
             ]
         );
         assert_eq!(
@@ -697,6 +723,29 @@ mod tests {
                 caption
             );
         }
+        // The vocoder is appended at index 12: a 16-band insert whose MOD door is a door, not a switch, and whose fresh
+        // slot launches on SELF so it is audible before any sample is loaded.
+        assert_eq!(EffectKind::Vocoder.index(), 12);
+        assert_eq!(EffectKind::Vocoder.label(), "VOCODER");
+        assert_eq!(
+            EffectKind::Vocoder.knobs(),
+            ["SOURCE", "MIX", "SHIFT", "", "", ""]
+        );
+        assert_eq!(EffectKind::Vocoder.switches(), [None, None]);
+        assert_eq!(
+            EffectKind::Vocoder.launch(),
+            [0.0, 0.75, 0.5, 0.0, 0.0, 0.0]
+        );
+        assert_eq!(EffectKind::Vocoder.knob_count(), 3);
+        assert_eq!(EffectKind::Vocoder.pages(), 1);
+        assert!(!EffectKind::Vocoder.is_midi());
+        assert!(!EffectKind::Vocoder.resets_knobs());
+        assert!(!EffectKind::Vocoder.routable());
+        assert_eq!(
+            ModSource::from_position(EffectKind::Vocoder.launch()[0]),
+            ModSource::Own,
+            "a fresh vocoder listens to itself"
+        );
         assert_eq!(
             EffectKind::from_index(200),
             *EffectKind::ALL.last().unwrap()
@@ -870,6 +919,7 @@ mod tests {
             EffectKind::Crush,
             EffectKind::Compressor,
             EffectKind::Pump,
+            EffectKind::Vocoder,
         ] {
             for device in DeviceKind::ALL {
                 assert!(kind.offered_for(false, device), "{kind:?} {device:?}");
@@ -893,6 +943,7 @@ mod tests {
             (K::Chord, 9),
             (K::Arpeggiator, 10),
             (K::Amp, 11),
+            (K::Vocoder, 12),
         ];
         for (kind, n) in expect {
             assert_eq!(kind.index(), n, "{kind:?} is saved as {n}");

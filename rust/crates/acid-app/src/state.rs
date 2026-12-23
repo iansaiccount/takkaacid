@@ -75,6 +75,9 @@ pub struct EffectSlot {
     on: AtomicBool,
     knobs: [AtomicF32; FX_KNOBS],
     switches: [AtomicBool; FX_SWITCHES],
+    /// The looped modulator a vocoder slot plays, if a sample is loaded. Written by the panel (after the file picker has
+    /// decoded it) and read by the mixer once a block, which swaps the engine's copy only when the `Arc` pointer moves.
+    sample: ArcSwap<Option<Arc<[f32]>>>,
 }
 
 impl EffectSlot {
@@ -89,6 +92,7 @@ impl EffectSlot {
             on: AtomicBool::new(false),
             knobs: std::array::from_fn(|index| AtomicF32::new(launch[index])),
             switches: [AtomicBool::new(false), AtomicBool::new(false)],
+            sample: ArcSwap::from_pointee(None),
         }
     }
 
@@ -124,7 +128,7 @@ impl EffectSlot {
     /// behind. The stored routing is kept for the next kind picked into the slot.
     pub fn play_routing(&self) -> Routing {
         match self.kind() {
-            EffectKind::Pump => Routing::Insert,
+            EffectKind::Pump | EffectKind::Vocoder => Routing::Insert,
             EffectKind::Reverb
             | EffectKind::Delay
             | EffectKind::Chorus
@@ -193,6 +197,16 @@ impl EffectSlot {
 
     pub fn set_switch(&self, index: usize, value: bool) {
         self.switches[index].store(value, Ordering::Relaxed);
+    }
+
+    /// The looped modulator a vocoder slot plays, if one is loaded. A clone of the `Arc`, not of the samples.
+    pub fn sample(&self) -> Option<Arc<[f32]>> {
+        self.sample.load().as_ref().clone()
+    }
+
+    /// Publish a decoded modulator sample for this slot, or clear it with `None`.
+    pub fn set_sample(&self, sample: Option<Arc<[f32]>>) {
+        self.sample.store(Arc::new(sample));
     }
 }
 
@@ -1915,7 +1929,25 @@ mod tests {
             EffectSlot::new(EffectKind::Pump).play_routing(),
             Routing::Insert
         );
+        assert_eq!(
+            EffectSlot::new(EffectKind::Vocoder).play_routing(),
+            Routing::Insert,
+            "a vocoder replaces the carrier, so it always sits in the channel"
+        );
         assert_eq!(EffectSlot::default().routing(), Routing::Send);
+    }
+
+    #[test]
+    fn a_slots_sample_round_trips_and_starts_empty() {
+        let slot = EffectSlot::new(EffectKind::Vocoder);
+        assert!(slot.sample().is_none(), "a fresh vocoder has no sample");
+        let sample: Arc<[f32]> = Arc::from(vec![0.25f32, -0.5, 0.75]);
+        slot.set_sample(Some(Arc::clone(&sample)));
+        let held = slot.sample().expect("the sample is held");
+        assert!(Arc::ptr_eq(&held, &sample));
+        assert_eq!(&*held, &[0.25, -0.5, 0.75]);
+        slot.set_sample(None);
+        assert!(slot.sample().is_none(), "clearing the sample leaves none");
     }
 
     #[test]

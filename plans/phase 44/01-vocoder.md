@@ -310,7 +310,7 @@ are pinned.
 ## Tasks
 
 - [x] **Task 1: the vocoder core** — `acid-core::effects::vocoder` (`ModSource`, 16-band `Vocoder`); gates green.
-- [ ] **Task 2: stage 1 plumb** — `EffectKind::Vocoder`, `Engine::Vocoder`, the per-slot sample, the mixer,
+- [x] **Task 2: stage 1 plumb** — `EffectKind::Vocoder`, `Engine::Vocoder`, the per-slot sample, the mixer,
   `persist::load_vocoder_sample`; gates green.
 - [ ] **Task 3: stage 1 face + sample UI** — three knobs, the `MOD` door, the file picker, tips, `tests/vocoder_live.rs`;
   gates green.
@@ -348,3 +348,20 @@ are pinned.
   empty/short key, `Own` follows input not key, `SHIFT` moves a band-8 tone to band 6 / band 10 for ±2 bands, and
   `ModSource` detents/index round-trip. Gates: `cargo test --workspace` passed, `cargo clippy --workspace --all-targets --
   -D warnings` passed, `cargo fmt --check` passed.
+
+- **Task 2 — stage 1 plumb (2026-12-23).** Added `EffectKind::Vocoder` at index 12 (13 kinds): `VOCODER`, knobs
+  `SOURCE/MIX/SHIFT`, `switches: [None, None]` (the `MOD` door is a door, not a state), launch `[0.0, 0.75, 0.5, 0, 0, 0]`
+  (`SOURCE=SELF`, `MIX 0.75`, `SHIFT 0.5`), non-MIDI, non-resetting, `routable: false`. `EffectSlot` gained
+  `sample: ArcSwap<Option<Arc<[f32]>>>` with `sample()`/`set_sample()`; `play_routing` writes `Vocoder => Insert` beside
+  `Pump`. `Engine::Vocoder(Vocoder)` has written-out arms in `kind`, `is_delay`, `set`, `process`, `is_silent`, `clear`,
+  `take_line` and `build_engine`; the mixer remembers the slot's sample `Arc` per strip and rack slot, compares with
+  `Arc::ptr_eq`, and calls `set_sample` only on a pointer change (resetting the remembered pointer when an engine is
+  rebuilt), so a block never resets the loop or allocates. `persist::load_vocoder_sample(path, sample_rate)` decodes
+  through `wav::decode` (mono fold + resample) and refuses a missing/unreadable file as `WavError::Unsupported
+  { what: "unreadable file" }`; the `mixer_panel` row match got a written-out `Vocoder` arm drawing the plain three-knob
+  row until Task 3 adds the `MOD` door. Rulings: the launch denominator is `ModSource::ALL.len() - 1` rather than a literal
+  `2.0` (one catalogue length), and `load_vocoder_sample` stays on `WavError` with a read error in the decoder's
+  vocabulary. Tests: `effects.rs` catalogue pin/launch/`ALL == 13`, `state.rs` `play_routing(Vocoder) == Insert` and sample
+  round-trip, `mixer.rs` engine build + refresh pointer, `tests/mixer_live.rs` picker count 13 (10 non-MIDI on global/drums),
+  `tests/persist.rs` `load_vocoder_sample` resample + refusal. Gates: `cargo test --workspace` passed, `cargo clippy
+  --workspace --all-targets -- -D warnings` passed, `cargo fmt --check` passed.
