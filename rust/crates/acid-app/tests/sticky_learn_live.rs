@@ -28,11 +28,11 @@ fn learn_centre() -> Pos2 {
 }
 
 fn cutoff_centre() -> Pos2 {
-    layout::layout(design_screen()).knobs.cells[2].center()
+    layout::layout(design_screen()).knobs.cells[acid_app::knobs::Knob::Cutoff.index()].center()
 }
 
 fn resonance_centre() -> Pos2 {
-    layout::layout(design_screen()).knobs.cells[3].center()
+    layout::layout(design_screen()).knobs.cells[acid_app::knobs::Knob::Resonance.index()].center()
 }
 
 fn bus_for(shared: &Arc<SharedState>, performance: &Arc<PerformanceState>) -> BusState {

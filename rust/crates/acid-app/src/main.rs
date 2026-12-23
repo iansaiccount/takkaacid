@@ -882,7 +882,12 @@ impl TakkaApp {
                     panel_ui::juno_panel::WAVE_SELECTOR_ID,
                 ))
             }),
-            device::DeviceKind::Acid | device::DeviceKind::Drums => false,
+            device::DeviceKind::Acid => ctx.memory(|memory| {
+                memory.has_focus(panel_ui::stepper::focus_id(
+                    panel_ui::row_knobs::WAVEFORM_SELECTOR_ID,
+                ))
+            }),
+            device::DeviceKind::Drums => false,
         } && !self.panel.a_card_is_up();
         let timeline = self.panel.timeline;
         let presses = ctx.input_mut(|input| {

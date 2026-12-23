@@ -953,7 +953,9 @@ fn the_panel_under_the_card_stays_quiet() {
     let knob = tips::Control::for_knob(acid_app::knobs::Knob::Waveform)
         .tip()
         .what;
-    let at = acid_app::ui::layout::layout(screen()).knobs.cells[0].center();
+    let at = acid_app::ui::layout::layout(screen()).knobs.cells
+        [acid_app::knobs::Knob::Waveform.index()]
+    .center();
 
     let ctx = Context::default();
     let shared = SharedState::new();

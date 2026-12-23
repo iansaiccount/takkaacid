@@ -52,6 +52,7 @@ pub mod tips;
 
 pub mod theme;
 pub mod transport;
+pub mod wave_picture;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -483,7 +484,8 @@ pub fn selector_id(kind: crate::device::DeviceKind) -> Option<&'static str> {
             Some(sampler_panel::ZONE_SELECTOR_ID)
         }
         crate::device::DeviceKind::Juno => Some(juno_panel::WAVE_SELECTOR_ID),
-        crate::device::DeviceKind::Acid | crate::device::DeviceKind::Drums => None,
+        crate::device::DeviceKind::Acid => Some(row_knobs::WAVEFORM_SELECTOR_ID),
+        crate::device::DeviceKind::Drums => None,
     }
 }
 
@@ -2227,11 +2229,10 @@ mod tests {
             selector_id(crate::device::DeviceKind::Juno),
             Some(juno_panel::WAVE_SELECTOR_ID)
         );
-        for kind in [
-            crate::device::DeviceKind::Acid,
-            crate::device::DeviceKind::Drums,
-        ] {
-            assert_eq!(selector_id(kind), None);
-        }
+        assert_eq!(
+            selector_id(crate::device::DeviceKind::Acid),
+            Some(row_knobs::WAVEFORM_SELECTOR_ID)
+        );
+        assert_eq!(selector_id(crate::device::DeviceKind::Drums), None);
     }
 }

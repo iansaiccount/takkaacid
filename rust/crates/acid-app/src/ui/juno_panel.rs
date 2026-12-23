@@ -20,7 +20,7 @@ use crate::state::SharedState;
 use super::sampler_panel::heading_cell;
 use super::{
     PanelState, boxed, knob, layout, learn, panel, row_env, row_perform, stepper, text, theme,
-    tips, transport,
+    tips, transport, wave_picture,
 };
 
 /// The `WAVE` selector's stable interaction/focus id.
@@ -147,7 +147,6 @@ fn draw_wave(
 ) {
     let cell = wave_cell(l);
     let before = juno_knobs::wave(shared);
-    let text = before.name().to_string();
     let learning = learn::active(state.learn);
     let device = state.face_device();
     let target = PerformanceTarget::JunoWave { device };
@@ -161,11 +160,11 @@ fn draw_wave(
             band_height: l.knobs.area.height(),
             id: WAVE_SELECTOR_ID,
             caption: "WAVE",
-            text: &text,
             control: tips::Control::JunoWave,
             target: Some(target),
         },
         || format!("Wave {}", before.name()),
+        |painter, rect| wave_picture::draw_wave(painter, rect, before, p.silkscreen, 2.0 * s),
     );
     if let Some(outline) = learn::outline(state.learn, &state.performance, target) {
         panel::learn_highlight(ui.painter(), cell, s, p, outline);

@@ -2238,13 +2238,13 @@ fn the_knob_order_the_file_saves_is_the_panel_order() {
     // Every knob at a different position, so a swap of two fields cannot go unnoticed. The waveform is a switch, so its
     // slot has to start on one of its four faces.
     let positions: [f32; 7] = [
-        waveform_position(Waveform::Sine),
         0.11,
         0.22,
         0.33,
         0.44,
         0.55,
         0.66,
+        waveform_position(Waveform::Sine),
     ];
     let knobs = Knobs::from_positions(&positions);
     assert_eq!(knobs.positions(), positions, "the file reordered the knobs");
@@ -2270,13 +2270,13 @@ fn a_file_written_by_this_build_is_the_file_the_old_build_wrote() {
     let new = Knobs {
         volume: 0.7,
         ..Knobs::from_positions(&[
-            waveform_position(Waveform::Sine),
             0.1,
             0.2,
             0.3,
             0.4,
             0.5,
             0.6,
+            waveform_position(Waveform::Sine),
         ])
     };
 
@@ -2299,13 +2299,13 @@ fn the_file_and_the_shared_state_agree_knob_for_knob() {
 
     let shared = SharedState::new();
     let positions: [f32; 7] = [
-        waveform_position(Waveform::Triangle),
         0.15,
         0.25,
         0.35,
         0.45,
         0.65,
         0.75,
+        waveform_position(Waveform::Triangle),
     ];
     for (knob, position) in Knob::ALL.iter().zip(positions) {
         knob.publish(&shared, position);

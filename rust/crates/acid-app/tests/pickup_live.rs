@@ -4,6 +4,7 @@ mod common;
 use common::*;
 
 use acid_app::device::GlobalMix;
+use acid_app::knobs::Knob;
 use acid_app::midi::message::MidiEvent;
 use acid_app::midi::performance::{self, PerformanceState};
 use acid_app::midi::route::InputFilter;
@@ -28,7 +29,7 @@ fn a_fader_that_has_not_reached_the_knob_leaves_the_face_alone() {
     // A song (or the last session) left the cutoff open.
     shared.cutoff.set(0.8);
     frame(&ctx, &mut panel, &shared);
-    assert!((panel.knobs[2] - 0.8).abs() < 1e-6);
+    assert!((panel.knobs[Knob::Cutoff.index()] - 0.8).abs() < 1e-6);
 
     let bus = acid_app::device::BusState {
         slots: vec![Arc::clone(&shared)],
@@ -56,16 +57,16 @@ fn a_fader_that_has_not_reached_the_knob_leaves_the_face_alone() {
     send(74, 0);
     frame(&ctx, &mut panel, &shared);
     assert!(
-        (panel.knobs[2] - 0.8).abs() < 1e-6,
+        (panel.knobs[Knob::Cutoff.index()] - 0.8).abs() < 1e-6,
         "the face jumped to {}",
-        panel.knobs[2]
+        panel.knobs[Knob::Cutoff.index()]
     );
 
     // Sweeping up to and past the knob takes over; the face follows.
     send(74, 127);
     frame(&ctx, &mut panel, &shared);
     assert!(
-        (panel.knobs[2] - 1.0).abs() < 1e-6,
+        (panel.knobs[Knob::Cutoff.index()] - 1.0).abs() < 1e-6,
         "the face follows after the sweep"
     );
 }

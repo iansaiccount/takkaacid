@@ -1,18 +1,20 @@
-//! The knob row: the seven tone knobs, drawn in the catalogue's order.
+//! The knob row: the six tone dials and the `WAVEFORM` selector, drawn in the catalogue's order.
 //!
 //! Everything the row needs about a knob — its slot, caption, hover help, learn target and the atomic it drives — comes
-//! from `crate::knobs`, so this file cannot disagree with the saved file or the learn map.
+//! from `crate::knobs`, so this file cannot disagree with the saved file or the learn map. The waveform is the one knob
+//! that is not a dial: it is a selector that steps the wave catalogue and draws the wave's shape in its cell.
 
 use eframe::egui;
 
-use crate::knobs::{Kind, Knob, snap_to_detent};
+use crate::knobs::{Kind, Knob};
 use crate::state::SharedState;
 
-use super::{
-    PanelState, knob, layout, learn, panel, theme, tips, waveform_from_position, waveform_position,
-};
+use super::{PanelState, knob, layout, learn, panel, stepper, theme, tips, wave_picture};
 
-/// Draw the seven tone knobs into their cells.
+/// The `WAVEFORM` selector's stable interaction/focus id.
+pub const WAVEFORM_SELECTOR_ID: &str = "acid-wave";
+
+/// Draw the six tone dials and the `WAVEFORM` selector into the seven knob cells.
 pub(super) fn draw(
     state: &mut PanelState,
     shared: &SharedState,
@@ -29,17 +31,65 @@ pub(super) fn draw(
     for (knob, cell) in Knob::ALL.iter().zip(l.knobs.cells.iter()) {
         let knob = *knob;
         let slot = knob.index();
-        let tone = knob::tone_face(*cell, s);
+        let cell = *cell;
+        if knob.kind() == Kind::Switch {
+            // The waveform is a selector, not a rotatable dial: it steps the wave catalogue and draws the wave's shape.
+            let before = shared.waveform();
+            let target = knob.learn_target(device);
+            let delta = stepper::draw(
+                ui,
+                state,
+                s,
+                p,
+                stepper::Selector {
+                    cell,
+                    band_height: l.knobs.area.height(),
+                    id: WAVEFORM_SELECTOR_ID,
+                    caption: knob.caption(),
+                    control: tips::Control::for_knob(knob),
+                    target: Some(target),
+                },
+                || knob.value_text(knob.read(shared)),
+                |painter, rect| {
+                    wave_picture::draw_waveform(painter, rect, before, p.silkscreen, 2.0 * s)
+                },
+            );
+            if let Some(outline) = learn::outline(state.learn, &state.performance, target) {
+                panel::learn_highlight(ui.painter(), cell, s, p, outline);
+            }
+            if learning {
+                super::controls::learn_pick(
+                    ui,
+                    state,
+                    &performance,
+                    "learn-acid-wave",
+                    cell,
+                    target,
+                );
+            } else if let Some(delta) = delta {
+                let next = acid_core::oscillator::Waveform::from_index(stepper::stepped(
+                    before.index(),
+                    delta,
+                    acid_core::oscillator::Waveform::ALL.len(),
+                ));
+                shared.set_waveform(next);
+                if next != before {
+                    state.dirty = true;
+                }
+            }
+            continue;
+        }
+        let tone = knob::tone_face(cell, s);
         let diameter = tone.diameter;
         let mut cell_ui = ui.new_child(egui::UiBuilder::new().max_rect(tone.rect));
-        cell_ui.set_clip_rect(*cell);
+        cell_ui.set_clip_rect(cell);
         let before = state.knobs[slot];
         // While choosing a knob to teach, the knobs stand back: a click picks the knob instead of turning it, and
         // the turn goes into a scratch value so a stray drag cannot move the patch either.
         let choosing = learning;
         let learn_target = knob.learn_target(device);
         let mut scratch = before;
-        // The caption is read before the knob borrows its value: the switch names the wave it is on.
+        // The caption is read before the knob borrows its value.
         let label = knob.label(shared);
         let target = if choosing {
             &mut scratch
@@ -61,14 +111,10 @@ pub(super) fn draw(
             learn_target,
             || knob.value_text(knob.read(shared)),
         );
-        // A switch wears its detents, so the faces it may snap to are visible before the hand lets go.
-        if knob.kind() == Kind::Switch && !choosing {
-            waveform_detents(cell_ui.painter(), *cell, state.knobs[slot], s, p);
-        }
         if let Some(outline) = learn::outline(state.learn, &state.performance, learn_target) {
             // Choosing asks "which one?" of every knob; once one is picked only it keeps the border, because the turn of
             // the controller is about to bind to it.
-            panel::learn_highlight(ui.painter(), *cell, s, p, outline);
+            panel::learn_highlight(ui.painter(), cell, s, p, outline);
         }
         if choosing {
             super::controls::learn_pick(
@@ -76,83 +122,16 @@ pub(super) fn draw(
                 state,
                 &performance,
                 &format!("learn-knob-{slot}"),
-                *cell,
+                cell,
                 learn_target,
             );
             continue;
         }
         // Publish straight away: the audio thread's next block picks it up, so the move is heard now.
-        //
-        // A switch has two masters: the hand and a learned controller. While the hand is on the knob it wins; when it
-        // is not, the shared value is the truth, so a fader moves the face. Snapping happens on release, never mid-drag —
-        // a frame-by-frame snap pulls the position back onto the detent it started from, and a slow drag could never
-        // cross a midpoint.
-        let moved = state.knobs[slot] != before;
-        match knob.kind() {
-            Kind::Switch => {
-                if response.dragged() {
-                    knob.publish(shared, state.knobs[slot]);
-                } else {
-                    let hand = waveform_from_position(state.knobs[slot]);
-                    // The hand's own move wins: the wheel, or a drag that has just ended. Otherwise the switch is where
-                    // the shared state says, which is where a learned controller put it.
-                    let face = if moved || shared.waveform() == hand {
-                        hand
-                    } else {
-                        shared.waveform()
-                    };
-                    // The face lands on its detent, and the shared value follows the face.
-                    state.knobs[slot] = snap_to_detent(
-                        waveform_position(face),
-                        waveform_from_position,
-                        waveform_position,
-                    );
-                    knob.publish(shared, state.knobs[slot]);
-                }
-            }
-            Kind::Dial => knob.publish(shared, state.knobs[slot]),
-        }
-        // Only the hand marks the session unsaved: a switch adopting a learned controller's value is the panel
-        // catching up, not an edit the player made.
-        if moved {
+        knob.publish(shared, state.knobs[slot]);
+        // Only the hand marks the session unsaved.
+        if state.knobs[slot] != before {
             state.dirty = true;
         }
-    }
-}
-/// Mark every wave's detent around the WAVEFORM knob, lighting the one the knob is on.
-///
-/// The knob's pointer alone cannot say *where* the other waves are, which is the difference between a dial and a switch;
-/// a tick per wave turns it into one at a glance.
-fn waveform_detents(
-    painter: &egui::Painter,
-    cell: egui::Rect,
-    position: f32,
-    scale: f32,
-    p: &theme::Palette,
-) {
-    let tone = knob::tone_face(cell, scale);
-    let diameter = tone.diameter;
-    let center = tone.face.center();
-    let radius = diameter / 2.0;
-    let ticks = acid_core::oscillator::Waveform::ALL.len();
-    let chosen = waveform_from_position(position);
-
-    for (index, wave) in acid_core::oscillator::Waveform::ALL.iter().enumerate() {
-        let angle = knob::angle_for(index as f32 / (ticks - 1) as f32);
-        let lit = *wave == chosen;
-        let inner = radius * 1.06;
-        let outer = radius * if lit { 1.22 } else { 1.16 };
-        let (sin, cos) = (angle.sin(), angle.cos());
-        painter.line_segment(
-            [
-                egui::Pos2::new(center.x + inner * sin, center.y - inner * cos),
-                egui::Pos2::new(center.x + outer * sin, center.y - outer * cos),
-            ],
-            if lit {
-                egui::Stroke::new(2.0 * scale, p.led_accent)
-            } else {
-                egui::Stroke::new(1.0 * scale, p.silkscreen_dim)
-            },
-        );
     }
 }

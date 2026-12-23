@@ -627,13 +627,13 @@ mod tests {
         assert_eq!(
             knobbed,
             [
-                "WAVEFORM",
                 "TUNING",
                 "CUT OFF",
                 "RESONANCE",
                 "ENV MOD",
                 "DECAY",
-                "ACCENT"
+                "ACCENT",
+                "WAVEFORM"
             ]
         );
         // What is left to check is that no two knobs share a control: the titles above are the table's, in `Knob::ALL` order,

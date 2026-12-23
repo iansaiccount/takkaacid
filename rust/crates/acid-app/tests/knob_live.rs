@@ -1,9 +1,10 @@
 //! Knob drags must reach `SharedState`, because that is the only path to the engine: `draw_panel` writes the
-//! value, `AudioRenderer::render_mono` snapshots it and `apply` pushes it into the engine's knobs.
+//! value, `AudioRenderer::render_mono` snapshots it and `apply` pushes it into the engine's knobs. The waveform is a
+//! selector, not a dial, so it is stepped with the up/down keys instead of dragged.
 
 use acid_app::knobs::Knob;
 use acid_app::state::SharedState;
-use acid_app::ui::{PanelState, layout};
+use acid_app::ui::{PanelState, layout, stepper};
 use acid_core::oscillator::Waveform;
 
 mod common;
@@ -30,77 +31,36 @@ fn drag_knob(shared: &SharedState, panel: &mut PanelState, knob: Knob, dy: f32) 
     panel.knobs[knob.index()]
 }
 
-/// Drag a knob in several frames, the way a hand actually moves, and return the knob's final value.
-fn drag_knob_in_steps(
-    shared: &SharedState,
-    panel: &mut PanelState,
-    knob: Knob,
-    step_pixels: f32,
-    steps: usize,
-) -> f32 {
-    let ctx = egui::Context::default();
-    let pos = layout::layout(screen()).knobs.cells[knob.index()].center();
-    let press = egui::Event::PointerButton {
-        pos,
-        button: egui::PointerButton::Primary,
-        pressed: true,
-        modifiers: egui::Modifiers::default(),
-    };
-    let mut frames = vec![vec![], vec![egui::Event::PointerMoved(pos), press]];
-    for step in 1..=steps {
-        let dy = step_pixels * step as f32;
-        frames.push(vec![egui::Event::PointerMoved(pos - egui::vec2(0.0, dy))]);
-    }
-    for events in frames {
-        run_frame(&ctx, screen(), panel, shared, events);
-    }
-    panel.knobs[knob.index()]
-}
-
-/// The WAVEFORM knob is a switch with four detents. A drag arrives over many frames, so the value has to accumulate —
-/// re-deriving it from the switch state every frame would pin it at the extreme.
+/// The WAVEFORM selector steps one wave per click and wraps at both ends of the catalogue.
 #[test]
-fn dragging_the_waveform_knob_moves_one_wave_per_detent() {
+fn the_waveform_selector_steps_one_wave_per_click() {
     let shared = SharedState::new();
     let mut panel = PanelState::default();
+    let ctx = egui::Context::default();
+    let l = layout::layout(screen());
+    let cell = l.knobs.cells[Knob::Waveform.index()];
+    let keys = stepper::layout_in(cell, l.knobs.area.height(), layout::scale(screen()));
+    run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
     assert_eq!(shared.waveform(), Waveform::Saw, "launch waveform");
 
-    // 180 px of travel over four detents: 60 px is one wave, so 4 x 20 px steps reach the square and stop on it.
-    drag_knob_in_steps(&shared, &mut panel, Knob::Waveform, 20.0, 4);
+    click(&ctx, &mut panel, &shared, keys.up.center());
     assert_eq!(
         shared.waveform(),
         Waveform::Square,
-        "one detent up is the next wave"
+        "one click up is the next wave"
     );
-    // The pointer sits between detents while the hand is down; the value is snapped when it comes up (the arithmetic is
-    // covered by `the_waveform_knob_is_a_switch_with_a_detent_per_wave`).
-    assert!(
-        panel.knobs[Knob::Waveform.index()] > 1.0 / 3.0
-            && panel.knobs[Knob::Waveform.index()] < 2.0 / 3.0,
-        "the drag accumulated: {}",
-        panel.knobs[Knob::Waveform.index()]
-    );
-
-    // Another step's worth carries on to the sine.
-    drag_knob_in_steps(&shared, &mut panel, Knob::Waveform, 20.0, 4);
+    click(&ctx, &mut panel, &shared, keys.up.center());
     assert_eq!(shared.waveform(), Waveform::Sine);
-}
-
-/// Dragging back a detent returns to the previous wave, and the ends of the travel are hard stops.
-#[test]
-fn the_waveform_knob_stops_at_the_ends_of_the_catalogue() {
-    let shared = SharedState::new();
-    let mut panel = PanelState::default();
-
-    // All the way up: the triangle, and no further.
-    drag_knob_in_steps(&shared, &mut panel, Knob::Waveform, 40.0, 12);
+    click(&ctx, &mut panel, &shared, keys.up.center());
     assert_eq!(shared.waveform(), Waveform::Triangle);
-    assert!((panel.knobs[Knob::Waveform.index()] - 1.0).abs() < 0.01);
-
-    // All the way back down: the saw, and no further.
-    drag_knob_in_steps(&shared, &mut panel, Knob::Waveform, -40.0, 12);
-    assert_eq!(shared.waveform(), Waveform::Saw);
-    assert!(panel.knobs[Knob::Waveform.index()].abs() < 0.01);
+    click(&ctx, &mut panel, &shared, keys.up.center());
+    assert_eq!(shared.waveform(), Waveform::Saw, "up wraps at the top");
+    click(&ctx, &mut panel, &shared, keys.down.center());
+    assert_eq!(
+        shared.waveform(),
+        Waveform::Triangle,
+        "down wraps at the bottom"
+    );
 }
 
 #[test]
@@ -141,10 +101,10 @@ fn every_knob_reaches_its_own_shared_field() {
 }
 
 #[test]
-fn the_waveform_knob_is_a_switch_with_a_detent_per_wave() {
+fn each_wave_position_names_exactly_one_wave() {
     use acid_app::ui::{waveform_from_position, waveform_position};
 
-    // Four detents, evenly spread: the knob can rest anywhere, and always means exactly one wave.
+    // Four detents, evenly spread: a position always means exactly one wave.
     assert_eq!(waveform_position(Waveform::Saw), 0.0);
     assert_eq!(waveform_position(Waveform::Square), 1.0 / 3.0);
     assert_eq!(waveform_position(Waveform::Sine), 2.0 / 3.0);
@@ -174,40 +134,4 @@ fn the_waveform_knob_is_a_switch_with_a_detent_per_wave() {
     // A position out of range still names a wave rather than panicking.
     assert_eq!(waveform_from_position(-1.0), Waveform::Saw);
     assert_eq!(waveform_from_position(2.0), Waveform::Triangle);
-}
-
-/// A learned controller is the switch's second master: with the hand off the knob, the face follows the switch — and
-/// the panel must not fight it by publishing its own stale position back.
-#[test]
-fn the_waveform_face_follows_a_learned_controller() {
-    use acid_app::ui::waveform_position;
-
-    let ctx = egui::Context::default();
-    let shared = SharedState::new();
-    let mut panel = PanelState::default();
-    let frame = |panel: &mut PanelState| {
-        run_frame(&ctx, screen(), panel, &shared, Vec::new());
-    };
-
-    frame(&mut panel);
-    assert_eq!(
-        panel.knobs[Knob::Waveform.index()],
-        0.0,
-        "the launch wave is on the first face"
-    );
-
-    // What the MIDI thread does with a learned fader: one atomic write.
-    shared.set_waveform(Waveform::Sine);
-    frame(&mut panel);
-
-    assert_eq!(
-        panel.knobs[Knob::Waveform.index()],
-        waveform_position(Waveform::Sine),
-        "the face follows the switch"
-    );
-    assert_eq!(
-        shared.waveform(),
-        Waveform::Sine,
-        "and the panel does not publish its own position back over it"
-    );
 }

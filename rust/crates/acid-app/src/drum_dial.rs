@@ -40,13 +40,13 @@ impl Dial {
     /// this repo has paid for twice. A test walks `Knob::ALL.map(Dial::for_knob)` instead.
     pub const fn for_knob(knob: Knob) -> Dial {
         match knob {
-            Knob::Waveform => Dial::Attack,
-            Knob::Tuning => Dial::Decay,
-            Knob::Cutoff => Dial::Sustain,
-            Knob::Resonance => Dial::Release,
-            Knob::EnvMod => Dial::Cutoff,
-            Knob::Decay => Dial::Resonance,
-            Knob::Accent => Dial::Tune,
+            Knob::Tuning => Dial::Attack,
+            Knob::Cutoff => Dial::Decay,
+            Knob::Resonance => Dial::Sustain,
+            Knob::EnvMod => Dial::Release,
+            Knob::Decay => Dial::Cutoff,
+            Knob::Accent => Dial::Resonance,
+            Knob::Waveform => Dial::Tune,
         }
     }
 
