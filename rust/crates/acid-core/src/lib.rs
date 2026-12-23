@@ -24,6 +24,7 @@ pub mod pitch;
 pub mod sampler;
 pub mod sequencer;
 pub mod timing;
+pub mod tx81z;
 pub mod voice;
 
 // The eight slot effects live under `effects/`; re-export their modules at the crate root so the
