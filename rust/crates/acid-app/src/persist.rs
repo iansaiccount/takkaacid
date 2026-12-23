@@ -13,6 +13,7 @@ use acid_core::bank::PatternBank;
 use acid_core::drums::{Drum, FilterKind, Kit, default_kit};
 use acid_core::engine::{DEFAULT_TUNING_KNOB, DEFAULT_VOLUME_KNOB};
 use acid_core::fm::{PackedVoice, sysex};
+use acid_core::juno::PackedJunoVoice;
 use acid_core::lfo::{Dest, Setting, Shape, clamp_retrigger};
 use acid_core::oscillator::Waveform;
 use acid_core::sampler::LFOS;
@@ -27,6 +28,7 @@ use serde::{Deserialize, Serialize};
 use crate::device::{Device, DeviceKind, MAX_DEVICES, Rack, Scheme};
 use crate::effects::{EffectKind, Routing};
 use crate::fm_banks::{FmVoice, TAKKA_BANK};
+use crate::juno_banks::{JUNO_BANK, JunoVoice};
 use crate::knobs::Knob;
 use crate::midi::performance::{
     Binding, DeviceScope, EffectFocus, EffectScope, LegacySlot, MAX_BINDINGS, MAX_LAYERS,
@@ -172,6 +174,10 @@ pub struct SavedDevice {
     /// sampler/poly device migrates to the legacy envelope and an FM device to its neutral pass-through.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub amp_env: Option<SavedAmpEnv>,
+    /// The Juno machine's own half: selected bank-qualified voice. Absent in files written before version 41, which open
+    /// on the self-authored bank's first voice (`JUNO INIT`).
+    #[serde(default)]
+    pub juno: SavedJuno,
 }
 
 /// A device's four amp-envelope knob positions, appended after `clip_automation` in version 39.
@@ -229,6 +235,30 @@ impl Default for SavedFm {
             patch: None,
             algo: 0,
             bank: default_fm_bank(),
+        }
+    }
+}
+
+/// A Juno-106 machine's own half of a document.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SavedJuno {
+    /// Selected voice name; `None` is `JUNO INIT`, the starter bank's first voice.
+    #[serde(default)]
+    pub patch: Option<String>,
+    /// The bank key (`juno` or `user:<name>`); absent in a pre-41 file reads as `juno`.
+    #[serde(default = "default_juno_bank")]
+    pub bank: String,
+}
+
+fn default_juno_bank() -> String {
+    JUNO_BANK.to_string()
+}
+
+impl Default for SavedJuno {
+    fn default() -> Self {
+        Self {
+            patch: None,
+            bank: default_juno_bank(),
         }
     }
 }
@@ -712,6 +742,7 @@ impl SavedDevice {
             muted: false,
             clip_automation: Vec::new(),
             amp_env: None,
+            juno: SavedJuno::default(),
         }
     }
 }
@@ -763,7 +794,9 @@ impl SavedDevice {
 /// an FM device migrates to the neutral pass-through, and acid/drum devices omit the block.
 /// **40** widened `SavedSlot::knobs` from three to six: a version-39 document's three-element array is read through
 /// [`deserialize_six_knobs`], which pads the three inert knobs with `0.0` — their launch value on every kind that existed then.
-pub const SAVE_VERSION: u32 = 40;
+/// **41** appended `SavedDevice::juno` (the Juno-106 machine's selected bank-qualified voice) and the Juno performance
+/// targets; a version-40 document reads `juno` as the starter bank's first voice, and its saved bindings decode unchanged.
+pub const SAVE_VERSION: u32 = 41;
 
 /// Version 37 changed the default filter: in older files an empty `PORTS` list meant "a device just added", which
 /// now hears every port. Turn those old empty lists into `Ports::All`; a version 37 empty list stays explicit silence.
@@ -827,7 +860,9 @@ fn upgrade_amp_env(version: u32, devices: &mut [SavedDevice]) {
                     AmpEnvSettings::sampler_launch()
                 }))
             }
-            DeviceKind::Fm => Some(SavedAmpEnv::from_settings(AmpEnvSettings::fm_launch())),
+            DeviceKind::Fm | DeviceKind::Juno => {
+                Some(SavedAmpEnv::from_settings(AmpEnvSettings::fm_launch()))
+            }
             DeviceKind::Acid | DeviceKind::Drums => None,
         };
     }
@@ -1013,6 +1048,16 @@ pub enum SavedTarget {
         device: SavedDeviceScope,
     },
     Algo {
+        device: SavedDeviceScope,
+    },
+    JunoKnob {
+        device: SavedDeviceScope,
+        knob: u8,
+    },
+    JunoWave {
+        device: SavedDeviceScope,
+    },
+    JunoChorus {
         device: SavedDeviceScope,
     },
     AmpEnv {
@@ -1455,6 +1500,16 @@ fn saved_target(target: PerformanceTarget) -> SavedTarget {
         P::Algo { device } => S::Algo {
             device: saved_scope(device),
         },
+        P::JunoKnob { device, knob } => S::JunoKnob {
+            device: saved_scope(device),
+            knob: knob.index() as u8,
+        },
+        P::JunoWave { device } => S::JunoWave {
+            device: saved_scope(device),
+        },
+        P::JunoChorus { device } => S::JunoChorus {
+            device: saved_scope(device),
+        },
         P::AmpEnv { device, control } => S::AmpEnv {
             device: saved_scope(device),
             control: control.index() as u8,
@@ -1591,6 +1646,16 @@ fn live_target(target: SavedTarget) -> Option<PerformanceTarget> {
             device: live_scope(device),
         },
         S::Algo { device } => P::Algo {
+            device: live_scope(device),
+        },
+        S::JunoKnob { device, knob } => P::JunoKnob {
+            device: live_scope(device),
+            knob: crate::juno_knobs::JunoKnob::from_index(usize::from(knob)),
+        },
+        S::JunoWave { device } => P::JunoWave {
+            device: live_scope(device),
+        },
+        S::JunoChorus { device } => P::JunoChorus {
             device: live_scope(device),
         },
         S::AmpEnv { device, control } => P::AmpEnv {
@@ -2172,6 +2237,7 @@ fn apply_device(saved: &SavedDevice, shared: &SharedState) {
     // A machine of another kind reads none of them, and the defaults are what it gets.
     apply_sampler(&saved.sampler, shared);
     apply_fm(&saved.fm, shared);
+    apply_juno(&saved.juno, shared);
     if let Some(env) = saved.amp_env {
         shared.set_amp_env(env.settings());
     }
@@ -2339,13 +2405,14 @@ pub fn saved_device_from(device: &Device) -> SavedDevice {
             })
             .collect(),
         amp_env: saved_amp_env(&device.state),
+        juno: saved_juno(&device.state),
     }
 }
 
-/// The optional amp-envelope block: only the three machines whose faces carry one write it.
+/// The optional amp-envelope block: only the machines whose faces carry one write it.
 fn saved_amp_env(shared: &SharedState) -> Option<SavedAmpEnv> {
     match shared.kind {
-        DeviceKind::Sampler | DeviceKind::PolySampler | DeviceKind::Fm => {
+        DeviceKind::Sampler | DeviceKind::PolySampler | DeviceKind::Fm | DeviceKind::Juno => {
             Some(SavedAmpEnv::from_settings(shared.amp_env()))
         }
         DeviceKind::Acid | DeviceKind::Drums => None,
@@ -2401,6 +2468,34 @@ fn apply_fm(saved: &SavedFm, shared: &SharedState) {
     }));
     shared.set_fm_algo(saved.algo);
     shared.mark_fm_algo_saved();
+}
+
+/// A Juno machine's own half: its selected voice (bank and name).
+fn saved_juno(shared: &SharedState) -> SavedJuno {
+    let voice = shared.juno_voice().or_else(|| shared.want_juno_patch());
+    SavedJuno {
+        patch: shared
+            .juno_patch()
+            .map(|patch| patch.name.clone())
+            .filter(|name| !name.is_empty())
+            .or_else(|| voice.as_ref().map(|voice| voice.name.clone())),
+        bank: voice
+            .map(|voice| voice.bank)
+            .unwrap_or_else(default_juno_bank),
+    }
+}
+
+/// The Juno half of a load: ask for the bank-qualified voice (resolved on the UI thread).
+fn apply_juno(saved: &SavedJuno, shared: &SharedState) {
+    let bank = if saved.bank.is_empty() {
+        JUNO_BANK.to_string()
+    } else {
+        saved.bank.clone()
+    };
+    shared.set_want_juno_patch(saved.patch.as_ref().map(|name| JunoVoice {
+        bank,
+        name: name.clone(),
+    }));
 }
 
 /// The sampler's half of a load: which patch it is *meant* to play, its `ZONE`, and both LFOs.
@@ -2898,7 +2993,9 @@ fn sanitize_sampler(sampler: &mut SavedSampler) {
 fn sanitize_amp_env(env: &mut SavedAmpEnv, kind: DeviceKind) {
     let fallback = match kind {
         DeviceKind::Sampler | DeviceKind::PolySampler => AmpEnvSettings::sampler_launch(),
-        DeviceKind::Fm | DeviceKind::Acid | DeviceKind::Drums => AmpEnvSettings::fm_launch(),
+        DeviceKind::Fm | DeviceKind::Acid | DeviceKind::Drums | DeviceKind::Juno => {
+            AmpEnvSettings::fm_launch()
+        }
     };
     env.attack = sane(env.attack, 0.0, 1.0, fallback.attack);
     env.decay = sane(env.decay, 0.0, 1.0, fallback.decay);
@@ -2933,7 +3030,7 @@ fn sanitize_devices(state: &mut SavedState, old_kinds: bool, version: u32) {
         sanitize_sampler(&mut device.sampler);
         match kind {
             DeviceKind::Acid | DeviceKind::Drums => device.amp_env = None,
-            DeviceKind::Sampler | DeviceKind::PolySampler | DeviceKind::Fm => {
+            DeviceKind::Sampler | DeviceKind::PolySampler | DeviceKind::Fm | DeviceKind::Juno => {
                 if let Some(env) = &mut device.amp_env {
                     sanitize_amp_env(env, kind);
                 }
@@ -4069,6 +4166,92 @@ pub fn list_fm_banks(data_dir: &Path) -> Vec<SavedFmBank> {
         return Vec::new();
     };
     let mut banks: Vec<SavedFmBank> = entries
+        .filter_map(|entry| entry.ok())
+        .filter(|entry| entry.path().extension().and_then(|e| e.to_str()) == Some("json"))
+        .filter_map(|entry| {
+            let bytes = std::fs::read(entry.path()).ok()?;
+            serde_json::from_slice(&bytes).ok()
+        })
+        .collect();
+    banks.sort_by(|a, b| a.name.cmp(&b.name));
+    banks
+}
+
+/// One imported Juno-106 SysEx bank as stored under `<data>/juno/<name>.json`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SavedJunoBank {
+    pub name: String,
+    pub voices: Vec<PackedJunoVoice>,
+}
+
+/// Why importing a Juno-106 `.syx` file failed.
+#[derive(Debug)]
+pub enum JunoImportError {
+    Read(std::io::Error),
+    Parsed(acid_core::juno::SysexError),
+    Name,
+    Write(std::io::Error),
+}
+
+impl std::fmt::Display for JunoImportError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            JunoImportError::Read(error) => write!(f, "could not read the file: {error}"),
+            JunoImportError::Parsed(error) => write!(f, "{error}"),
+            JunoImportError::Name => write!(f, "the file name has no usable bank name"),
+            JunoImportError::Write(error) => {
+                write!(f, "could not save the imported bank: {error}")
+            }
+        }
+    }
+}
+impl std::error::Error for JunoImportError {}
+
+/// The directory imported Juno banks live in.
+pub fn juno_banks_dir(data_dir: &Path) -> PathBuf {
+    data_dir.join("juno")
+}
+
+fn unique_juno_bank_name(dir: &Path, wanted: &str) -> String {
+    let mut candidate = wanted.to_string();
+    let mut number = 2usize;
+    while dir.join(format!("{candidate}.json")).exists() {
+        candidate = format!("{wanted} {number}");
+        number += 1;
+    }
+    candidate
+}
+
+/// Import a Juno-106 `.syx` file into the user Juno bank folder. A taken name lands beside it; nothing is overwritten.
+pub fn import_juno_sysex(data_dir: &Path, source: &Path) -> Result<SavedJunoBank, JunoImportError> {
+    let bytes = std::fs::read(source).map_err(JunoImportError::Read)?;
+    let parsed = acid_core::juno::parse_sysex(&bytes).map_err(JunoImportError::Parsed)?;
+    let stem = source
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .and_then(crate::patch_library::name_from_stem)
+        .ok_or(JunoImportError::Name)?;
+    let dir = juno_banks_dir(data_dir);
+    std::fs::create_dir_all(&dir).map_err(JunoImportError::Write)?;
+    let name = unique_juno_bank_name(&dir, &stem);
+    let bank = SavedJunoBank {
+        name: name.clone(),
+        voices: parsed.voices,
+    };
+    let bytes = serde_json::to_vec_pretty(&bank)
+        .map_err(|error| JunoImportError::Write(std::io::Error::other(error)))?;
+    write_atomic(&dir.join(format!("{name}.json")), &bytes)
+        .map_err(|error| JunoImportError::Write(std::io::Error::other(error)))?;
+    Ok(bank)
+}
+
+/// Every stored user Juno bank, ordered by name.
+pub fn list_juno_banks(data_dir: &Path) -> Vec<SavedJunoBank> {
+    let dir = juno_banks_dir(data_dir);
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut banks: Vec<SavedJunoBank> = entries
         .filter_map(|entry| entry.ok())
         .filter(|entry| entry.path().extension().and_then(|e| e.to_str()) == Some("json"))
         .filter_map(|entry| {

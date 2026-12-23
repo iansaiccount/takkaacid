@@ -172,7 +172,12 @@ fn poly_existing_slot(pattern: &Pattern, cell: usize, pitch: Pitch, octave: i8) 
 /// Whether a poly note event has room in the table, either because it updates a matching slot or
 /// because a free slot exists. Ignored for non-poly kinds and releases.
 fn poly_note_fits(kind: DeviceKind, pattern: &Pattern, event: RecordEvent) -> bool {
-    if !event.on || !matches!(kind, DeviceKind::PolySampler | DeviceKind::Fm) {
+    if !event.on
+        || !matches!(
+            kind,
+            DeviceKind::PolySampler | DeviceKind::Fm | DeviceKind::Juno
+        )
+    {
         return true;
     }
     let cell = cell_of_tick(event.tick % TICKS_PER_BAR, pattern.grid);
@@ -222,7 +227,7 @@ pub fn apply_note_event(
                 pattern.steps[cell].hit(drum, accent);
                 true
             }
-            DeviceKind::PolySampler | DeviceKind::Fm => {
+            DeviceKind::PolySampler | DeviceKind::Fm | DeviceKind::Juno => {
                 let (pitch, octave) = pitch_pair(event.note);
                 let slot = if let Some(slot) = poly_existing_slot(pattern, cell, pitch, octave) {
                     let mut note = pattern.notes[slot].expect("matched live note");
@@ -267,7 +272,7 @@ pub fn apply_note_event(
                 pattern.steps[note.cell].length = length as u8;
                 true
             }
-            DeviceKind::PolySampler | DeviceKind::Fm => {
+            DeviceKind::PolySampler | DeviceKind::Fm | DeviceKind::Juno => {
                 if let Some(slot) = note.slot
                     && let Some(Some(mut live)) = pattern.notes.get(slot).copied()
                 {
@@ -307,7 +312,7 @@ pub fn close_pending(
                 pattern.steps[pending_note.cell].length = length as u8;
                 changed = true;
             }
-            DeviceKind::PolySampler | DeviceKind::Fm => {
+            DeviceKind::PolySampler | DeviceKind::Fm | DeviceKind::Juno => {
                 if let Some(slot) = pending_note.slot
                     && let Some(Some(mut live)) = pattern.notes.get(slot).copied()
                 {

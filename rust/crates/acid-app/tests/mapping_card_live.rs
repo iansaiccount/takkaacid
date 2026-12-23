@@ -153,7 +153,7 @@ fn the_card_lists_status_and_every_binding_in_map_order() {
         "CC 74 ANY",
         "FOCUSED CUT OFF",
         "CC 20 CH 1",
-        "DEV 1 ACID 1 WAVEFORM",
+        "DEV 1 ACID 1 WAVE",
         "NOTE 36 CH 2",
         "PLAY",
         "CC 41 CH 1",

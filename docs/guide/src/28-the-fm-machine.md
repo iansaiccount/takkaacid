@@ -86,3 +86,6 @@ The six tone dials, `ALGO`, both LFO boxes' five controls and the four amp-envel
 targets. `ALGO` is a selector, so a CC chooses an algorithm and a Note cycles to the next one; the LFO controls and amp dials
 follow the sampler's dial/selector rules ([`14-midi`](14-midi.md)). The shipped templates do not map the amp dials, so learn
 them with `LEARN`.
+
+The Juno-106 ([`31-the-juno-106`](31-the-juno-106.md)) is the warm-analog cousin: where the FM machine puts a DX7
+operator sum through the 303's tone stage, the Juno has its own DCO, cascaded-OTA filter and chorus.

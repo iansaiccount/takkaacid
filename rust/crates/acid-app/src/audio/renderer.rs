@@ -16,6 +16,7 @@
 //! see it — that counter counts allocations, and a free is not one.
 
 use acid_core::fm::{Fm, FmPatch};
+use acid_core::juno::{Juno, JunoPatch};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
@@ -73,8 +74,8 @@ pub fn apply_drums(params: &Parameters, drums: &mut Drums) {
 /// The machine one device runs.
 ///
 /// A device is one machine for its lifetime — the kind is chosen when it is made and never changed — so this is decided once,
-/// at open, from the state's own `kind`. Every decision that differs between the four is written out below, once per kind,
-/// and a fifth kind would fail to compile at each of them rather than silently render the bass.
+/// at open, from the state's own `kind`. Every decision that differs between the machines is written out below, once per
+/// kind, and a new kind would fail to compile at each of them rather than silently render the bass.
 ///
 /// **Every arm is boxed** so a `Machine` is a pointer or two rather than a kilobyte and a half: the drum machine is sixteen
 /// voices and a kit, the samplers ten voices and a patch, and an enum is as large as its largest arm, so leaving one inline
@@ -109,6 +110,11 @@ enum Machine {
     Fm {
         fm: Box<Fm>,
         patch: Arc<FmPatch>,
+    },
+    /// The Juno-106 poly machine and the patch last handed to it.
+    Juno {
+        juno: Box<Juno>,
+        patch: Arc<JunoPatch>,
     },
 }
 
@@ -162,6 +168,17 @@ impl Machine {
                     patch,
                 }
             }
+            DeviceKind::Juno => {
+                let patch = state
+                    .juno_patch()
+                    .unwrap_or_else(|| Arc::new(acid_core::juno::default_patch()));
+                let mut juno = Juno::new(sample_rate, Arc::clone(&patch));
+                juno.set_pattern(pattern);
+                Machine::Juno {
+                    juno: Box::new(juno),
+                    patch,
+                }
+            }
         }
     }
 
@@ -172,6 +189,7 @@ impl Machine {
             Machine::Sampler { sampler, .. } => sampler.set_pattern(pattern),
             Machine::PolySampler { sampler, .. } => sampler.set_pattern(pattern),
             Machine::Fm { fm, .. } => fm.set_pattern(pattern),
+            Machine::Juno { juno, .. } => juno.set_pattern(pattern),
         }
     }
     fn set_pattern_at_bar(&mut self, pattern: Arc<Pattern>) {
@@ -181,6 +199,7 @@ impl Machine {
             Machine::Sampler { sampler, .. } => sampler.set_pattern_at_bar(pattern),
             Machine::PolySampler { sampler, .. } => sampler.set_pattern_at_bar(pattern),
             Machine::Fm { fm, .. } => fm.set_pattern_at_bar(pattern),
+            Machine::Juno { juno, .. } => juno.set_pattern_at_bar(pattern),
         }
     }
 
@@ -192,6 +211,7 @@ impl Machine {
             Machine::Sampler { sampler, .. } => sampler.set_reverse(reversed),
             Machine::PolySampler { sampler, .. } => sampler.set_reverse(reversed),
             Machine::Fm { fm, .. } => fm.set_reverse(reversed),
+            Machine::Juno { juno, .. } => juno.set_reverse(reversed),
         }
     }
 
@@ -203,6 +223,7 @@ impl Machine {
             Machine::Sampler { sampler, .. } => sampler.set_transpose(semitones),
             Machine::PolySampler { sampler, .. } => sampler.set_transpose(semitones),
             Machine::Fm { fm, .. } => fm.set_transpose(semitones),
+            Machine::Juno { juno, .. } => juno.set_transpose(semitones),
         }
     }
 
@@ -214,6 +235,7 @@ impl Machine {
             Machine::Sampler { sampler, .. } => sampler.start(),
             Machine::PolySampler { sampler, .. } => sampler.start(),
             Machine::Fm { fm, .. } => fm.start(),
+            Machine::Juno { juno, .. } => juno.start(),
         }
     }
 
@@ -225,6 +247,7 @@ impl Machine {
             Machine::Sampler { sampler, .. } => sampler.start_later(step, silence),
             Machine::PolySampler { sampler, .. } => sampler.start_later(step, silence),
             Machine::Fm { fm, .. } => fm.start_later(step, silence),
+            Machine::Juno { juno, .. } => juno.start_later(step, silence),
         }
     }
 
@@ -236,6 +259,7 @@ impl Machine {
             Machine::Sampler { sampler, .. } => sampler.pause(),
             Machine::PolySampler { sampler, .. } => sampler.pause(),
             Machine::Fm { fm, .. } => fm.pause(),
+            Machine::Juno { juno, .. } => juno.pause(),
         }
     }
 
@@ -247,6 +271,7 @@ impl Machine {
             Machine::Sampler { sampler, .. } => sampler.resume(),
             Machine::PolySampler { sampler, .. } => sampler.resume(),
             Machine::Fm { fm, .. } => fm.resume(),
+            Machine::Juno { juno, .. } => juno.resume(),
         }
     }
 
@@ -258,6 +283,7 @@ impl Machine {
             Machine::Sampler { sampler, .. } => sampler.stop(),
             Machine::PolySampler { sampler, .. } => sampler.stop(),
             Machine::Fm { fm, .. } => fm.stop(),
+            Machine::Juno { juno, .. } => juno.stop(),
         }
     }
 
@@ -268,6 +294,7 @@ impl Machine {
             Machine::Sampler { sampler, .. } => sampler.position(),
             Machine::PolySampler { sampler, .. } => sampler.position(),
             Machine::Fm { fm, .. } => fm.position(),
+            Machine::Juno { juno, .. } => juno.position(),
         }
     }
 
@@ -278,6 +305,7 @@ impl Machine {
             Machine::Sampler { sampler, .. } => sampler.bar_line(),
             Machine::PolySampler { sampler, .. } => sampler.bar_line(),
             Machine::Fm { fm, .. } => fm.bar_line(),
+            Machine::Juno { juno, .. } => juno.bar_line(),
         }
     }
 
@@ -290,13 +318,17 @@ impl Machine {
             Machine::Sampler { sampler, .. } => sampler.is_reverse(),
             Machine::PolySampler { sampler, .. } => sampler.is_reverse(),
             Machine::Fm { fm, .. } => fm.is_reverse(),
+            Machine::Juno { juno, .. } => juno.is_reverse(),
         }
     }
 
     /// The shared sampler surface of either sampler kind, for the two predicates below that ask it without caring which.
     fn surface(&self) -> Option<&dyn SamplerSurface> {
         match self {
-            Machine::Acid(_) | Machine::Drums { .. } | Machine::Fm { .. } => None,
+            Machine::Acid(_)
+            | Machine::Drums { .. }
+            | Machine::Fm { .. }
+            | Machine::Juno { .. } => None,
             Machine::Sampler { sampler, .. } => Some(sampler.as_ref()),
             Machine::PolySampler { sampler, .. } => Some(sampler.as_ref()),
         }
@@ -319,6 +351,7 @@ impl Machine {
                 .surface()
                 .is_some_and(|surface| surface.sounding() == 0),
             Machine::Fm { fm, .. } => fm.sounding() == 0,
+            Machine::Juno { juno, .. } => juno.sounding() == 0,
         }
     }
 
@@ -333,6 +366,7 @@ impl Machine {
                 self.surface().map_or(0.0, |surface| surface.pan())
             }
             Machine::Fm { fm, .. } => fm.pan(),
+            Machine::Juno { juno, .. } => juno.pan(),
         }
     }
 
@@ -343,6 +377,7 @@ impl Machine {
             Machine::Sampler { sampler, .. } => sampler.set_midi_fx(slots),
             Machine::PolySampler { sampler, .. } => sampler.set_midi_fx(slots),
             Machine::Fm { fm, .. } => fm.set_midi_fx(slots),
+            Machine::Juno { juno, .. } => juno.set_midi_fx(slots),
         }
     }
 
@@ -357,6 +392,7 @@ impl Machine {
                 sampler.midi_note_on(note, velocity, accent);
             }
             Machine::Fm { fm, .. } => fm.midi_note_on(note, velocity, accent),
+            Machine::Juno { juno, .. } => juno.midi_note_on(note, velocity, accent),
         }
     }
 
@@ -368,6 +404,7 @@ impl Machine {
             Machine::Sampler { sampler, .. } => sampler.panic(),
             Machine::PolySampler { sampler, .. } => sampler.panic(),
             Machine::Fm { fm, .. } => fm.panic(),
+            Machine::Juno { juno, .. } => juno.panic(),
         }
     }
 
@@ -378,6 +415,7 @@ impl Machine {
             Machine::Sampler { sampler, .. } => sampler.midi_note_off(note),
             Machine::PolySampler { sampler, .. } => sampler.midi_note_off(note),
             Machine::Fm { fm, .. } => fm.midi_note_off(note),
+            Machine::Juno { juno, .. } => juno.midi_note_off(note),
         }
     }
 }
@@ -746,6 +784,7 @@ impl AudioRenderer {
         // And the sampler's: the patch it plays and the six tone knobs, both LFOs and the `ZONE` knob over it.
         self.service_sampler(&params);
         self.service_fm(&params);
+        self.service_juno(&params);
 
         // A device that joined a running rack starts where it was told to. After the parameters, because those are what start
         // a machine whose transport has just begun.
@@ -806,6 +845,7 @@ impl AudioRenderer {
                 Machine::Sampler { sampler, .. } => sampler.render(chunk),
                 Machine::PolySampler { sampler, .. } => sampler.render(chunk),
                 Machine::Fm { fm, .. } => fm.render(chunk),
+                Machine::Juno { juno, .. } => juno.render(chunk),
             }
             offset += take;
         }
@@ -903,6 +943,10 @@ impl AudioRenderer {
                 fm.set_bpm(params.tempo_bpm);
                 fm.set_swing(params.swing);
             }
+            Machine::Juno { juno, .. } => {
+                juno.set_bpm(params.tempo_bpm);
+                juno.set_swing(params.swing);
+            }
         }
     }
 
@@ -918,7 +962,8 @@ impl AudioRenderer {
             Machine::Acid(_)
             | Machine::Sampler { .. }
             | Machine::PolySampler { .. }
-            | Machine::Fm { .. } => return,
+            | Machine::Fm { .. }
+            | Machine::Juno { .. } => return,
             Machine::Drums { drums, kit, .. } => (drums, kit),
         };
         let latest = self.state.kit();
@@ -1010,7 +1055,10 @@ impl AudioRenderer {
                 follow_state_keys(sampler.as_mut(), &self.state);
             }
             Machine::Fm { fm, .. } => {
-                follow_state_keys_fm(fm.as_mut(), &self.state);
+                follow_state_keys_poly(fm.as_mut(), &self.state);
+            }
+            Machine::Juno { juno, .. } => {
+                follow_state_keys_poly(juno.as_mut(), &self.state);
             }
         }
     }
@@ -1034,6 +1082,7 @@ impl AudioRenderer {
                 | Machine::Sampler { .. }
                 | Machine::PolySampler { .. }
                 | Machine::Fm { .. }
+                | Machine::Juno { .. }
         );
         self.fx_active = pitched && params.midi_fx.iter().any(Option::is_some);
         if shape_changed {
@@ -1089,7 +1138,12 @@ impl AudioRenderer {
         // wiring below is one path rather than one per kind.
         let (sampler, patch): (&mut dyn SamplerSurface, &mut Option<Arc<Patch>>) =
             match &mut self.machine {
-                Machine::Acid(_) | Machine::Drums { .. } | Machine::Fm { .. } => return,
+                Machine::Acid(_)
+                | Machine::Drums { .. }
+                | Machine::Fm { .. }
+                | Machine::Juno { .. } => {
+                    return;
+                }
                 Machine::Sampler { sampler, patch } => (sampler.as_mut(), patch),
                 Machine::PolySampler { sampler, patch } => (sampler.as_mut(), patch),
             };
@@ -1119,7 +1173,8 @@ impl AudioRenderer {
             Machine::Acid(_)
             | Machine::Drums { .. }
             | Machine::Sampler { .. }
-            | Machine::PolySampler { .. } => return,
+            | Machine::PolySampler { .. }
+            | Machine::Juno { .. } => return,
             Machine::Fm { fm, patch } => (fm, patch),
         };
         if let Some(latest) = self.state.fm_patch()
@@ -1135,6 +1190,30 @@ impl AudioRenderer {
         }
         fm.set_amp_env(params.amp_env);
         fm.set_params(tone_of(params), params.lfos, params.fm_algo);
+    }
+
+    /// The Juno machine's own per-block state: the patch the panel published and the shared ADSR.
+    fn service_juno(&mut self, params: &Parameters) {
+        let (juno, patch) = match &mut self.machine {
+            Machine::Acid(_)
+            | Machine::Drums { .. }
+            | Machine::Sampler { .. }
+            | Machine::PolySampler { .. }
+            | Machine::Fm { .. } => return,
+            Machine::Juno { juno, patch } => (juno, patch),
+        };
+        if let Some(latest) = self.state.juno_patch()
+            && !Arc::ptr_eq(patch, &latest)
+        {
+            juno.set_patch(Arc::clone(&latest));
+            *patch = latest;
+            self.notes_stale = true;
+            if self.fx_active {
+                self.fx_prev_len = 0;
+                self.fx_live_stale = true;
+            }
+        }
+        juno.set_amp_env(params.amp_env);
     }
 
     /// The pan an `PAN`-routed LFO asks for, `-1.0..=1.0` — see [`Machine::pan`]. The strip adds it to the `PAN` control
@@ -1311,9 +1390,48 @@ fn follow_state_keys<S: SamplerSurface>(sampler: &mut S, state: &SharedState) {
     follow_keys(sampler, &wanted[..count]);
 }
 
-fn follow_state_keys_fm(fm: &mut Fm, state: &SharedState) {
+/// The key set both polyphonic wrappers expose to the note gate — the FM machine and the Juno share one diff, as the
+/// two sampler kinds share one.
+trait PolyKeys {
+    fn note_on(&mut self, midi: u8, velocity: f32);
+    fn note_off(&mut self, midi: u8);
+    fn is_held(&self, midi: u8) -> bool;
+    fn held_into(&self, out: &mut [u8]) -> usize;
+}
+
+impl PolyKeys for Fm {
+    fn note_on(&mut self, midi: u8, velocity: f32) {
+        Fm::note_on(self, midi, velocity);
+    }
+    fn note_off(&mut self, midi: u8) {
+        Fm::note_off(self, midi);
+    }
+    fn is_held(&self, midi: u8) -> bool {
+        Fm::is_held(self, midi)
+    }
+    fn held_into(&self, out: &mut [u8]) -> usize {
+        Fm::held_into(self, out)
+    }
+}
+
+impl PolyKeys for Juno {
+    fn note_on(&mut self, midi: u8, velocity: f32) {
+        Juno::note_on(self, midi, velocity);
+    }
+    fn note_off(&mut self, midi: u8) {
+        Juno::note_off(self, midi);
+    }
+    fn is_held(&self, midi: u8) -> bool {
+        Juno::is_held(self, midi)
+    }
+    fn held_into(&self, out: &mut [u8]) -> usize {
+        Juno::held_into(self, out)
+    }
+}
+
+fn follow_state_keys_poly<P: PolyKeys>(poly: &mut P, state: &SharedState) {
     let mut sounding = [0u8; NOTE_SLOTS];
-    let holding = fm.held_into(&mut sounding);
+    let holding = poly.held_into(&mut sounding);
     let mut wanted = [(0u8, 0u8); NOTE_SLOTS];
     let mut count = 0;
     for (note, velocity) in state.notes.iter_with_velocity() {
@@ -1324,13 +1442,13 @@ fn follow_state_keys_fm(fm: &mut Fm, state: &SharedState) {
         count += 1;
     }
     for &(note, velocity) in &wanted[..count] {
-        if !fm.is_held(note) {
-            fm.note_on(note, f32::from(velocity) / 127.0);
+        if !poly.is_held(note) {
+            poly.note_on(note, f32::from(velocity) / 127.0);
         }
     }
     for &note in &sounding[..holding] {
         if !wanted[..count].iter().any(|(held, _)| *held == note) {
-            fm.note_off(note);
+            poly.note_off(note);
         }
     }
 }

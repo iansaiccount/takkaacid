@@ -62,9 +62,9 @@ controller layer with `[x]`. Click an inactive template to add it; click an acti
 
 ## What the targets do
 
-**Focused machine and face.** The seven tone knobs (`WAVEFORM`, `TUNING`, `CUT OFF`, `RESONANCE`, `ENV MOD`, `DECAY`,
+**Focused machine and face.** The seven tone knobs (`WAVE`, `TUNING`, `CUT OFF`, `RESONANCE`, `ENV MOD`, `DECAY`,
 `ACCENT`), `VOLUME` (the strip fader), `SWING` and `PATTERN` act on the focused machine. Dials take **pickup** — a parked
-fader has to reach the control before it moves it — except `WAVEFORM`, which snaps to its nearest face. The pattern
+fader has to reach the control before it moves it — except `WAVE`, which snaps to its nearest face. The pattern
 selector snaps into one of the eight pattern zones and waits for the bar like every pattern change.
 
 **Mixer strip.** `PAN`, `SEND 1` / `SEND 2` (the strip's own effect sends), `GLOBAL SEND 1` / `GLOBAL SEND 2` (the rack's
@@ -151,7 +151,7 @@ use the E-MU Xboard Control software) before applying the template:
 
 | Physical control | MIDI input | Target |
 |---|---|---|
-| `KNOB 1` | CC 21 | Focused `WAVEFORM` |
+| `KNOB 1` | CC 21 | Focused `WAVE` |
 | `KNOB 2` | CC 22 | Focused `TUNING` |
 | `KNOB 3` | CC 23 | Focused `CUT OFF` |
 | `KNOB 4` | CC 24 | Focused `RESONANCE` |
@@ -323,7 +323,7 @@ and selection, and no unmapped pad plays a note.
 
 | Physical control | MIDI input | Target |
 |---|---|---|
-| `KNOB 1`–`KNOB 7` | CC 21–27 | Focused `WAVEFORM`, `TUNING`, `CUT OFF`, `RESONANCE`, `ENV MOD`, `DECAY`, `ACCENT` |
+| `KNOB 1`–`KNOB 7` | CC 21–27 | Focused `WAVE`, `TUNING`, `CUT OFF`, `RESONANCE`, `ENV MOD`, `DECAY`, `ACCENT` |
 | `KNOB 8` | CC 28 | Focused `VOLUME` |
 | `PAD 1`–`PAD 4` | Notes 36–39 | `DEVICE 1`–`DEVICE 4` |
 | `PAD 5` | Note 40 | `EFFECT PREV` |

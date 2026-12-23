@@ -1098,7 +1098,8 @@ mod tests {
                     DeviceKind::Acid
                     | DeviceKind::Sampler
                     | DeviceKind::PolySampler
-                    | DeviceKind::Fm => assert!(
+                    | DeviceKind::Fm
+                    | DeviceKind::Juno => assert!(
                         laid.kit.is_none(),
                         "only a drum machine has a kit, so only its card has a row for one"
                     ),

@@ -30,8 +30,9 @@ pub const MAX_DEVICES: usize = 4;
 
 /// What a device is, in the catalogue the picker reads.
 ///
-/// Four entries today — the bass, the drum machine, the sampler and the polyphonic sampler — and `match`es over it are
-/// written out in full on purpose: a fifth kind has to fail to compile wherever a decision is owed.
+/// Six entries today — the bass, the drum machine, the sampler, the polyphonic sampler, the FM machine and the
+/// Juno-106 — and `match`es over it are written out in full on purpose: a seventh kind has to fail to compile wherever
+/// a decision is owed.
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub enum DeviceKind {
     /// The 303 clone: one voice, one bank, one shuffle.
@@ -44,16 +45,19 @@ pub enum DeviceKind {
     PolySampler,
     /// The DX7-style six-operator FM machine, with the sampler's piano roll and the shared tone stage.
     Fm,
+    /// The Juno-106-style subtractive-analog poly: DCO, cascaded-OTA filter, chorus.
+    Juno,
 }
 
 impl DeviceKind {
     /// Every kind the picker offers, in the order it offers them.
-    pub const ALL: [DeviceKind; 5] = [
+    pub const ALL: [DeviceKind; 6] = [
         DeviceKind::Acid,
         DeviceKind::Drums,
         DeviceKind::Sampler,
         DeviceKind::PolySampler,
         DeviceKind::Fm,
+        DeviceKind::Juno,
     ];
 
     /// The kind `name` names, by the caption `name()` spells — the one mapping between a catalogue entry and the word a file
@@ -73,6 +77,7 @@ impl DeviceKind {
             DeviceKind::Sampler => "SAMPLER",
             DeviceKind::PolySampler => "POLYSAMPLER",
             DeviceKind::Fm => "FM",
+            DeviceKind::Juno => "JUNO",
         }
     }
 
@@ -87,6 +92,7 @@ impl DeviceKind {
             DeviceKind::Sampler => false,
             DeviceKind::PolySampler => false,
             DeviceKind::Fm => false,
+            DeviceKind::Juno => false,
         }
     }
 
@@ -101,6 +107,7 @@ impl DeviceKind {
             DeviceKind::Sampler => true,
             DeviceKind::PolySampler => true,
             DeviceKind::Fm => false,
+            DeviceKind::Juno => false,
         }
     }
 
@@ -113,6 +120,7 @@ impl DeviceKind {
             DeviceKind::Sampler => false,
             DeviceKind::PolySampler => true,
             DeviceKind::Fm => true,
+            DeviceKind::Juno => true,
         }
     }
 
@@ -125,6 +133,7 @@ impl DeviceKind {
             DeviceKind::Sampler => true,
             DeviceKind::PolySampler => true,
             DeviceKind::Fm => true,
+            DeviceKind::Juno => false,
         }
     }
 
@@ -136,6 +145,7 @@ impl DeviceKind {
             DeviceKind::Sampler => true,
             DeviceKind::PolySampler => true,
             DeviceKind::Fm => true,
+            DeviceKind::Juno => true,
         }
     }
 
@@ -150,7 +160,8 @@ impl DeviceKind {
             | DeviceKind::Drums
             | DeviceKind::Sampler
             | DeviceKind::PolySampler
-            | DeviceKind::Fm => count < MAX_DEVICES,
+            | DeviceKind::Fm
+            | DeviceKind::Juno => count < MAX_DEVICES,
         }
     }
 }
@@ -596,6 +607,10 @@ pub enum Request {
     SetFmPatch(crate::fm_banks::FmVoice),
     /// Open the DX7 `.syx` file dialog for the selected FM device's card.
     ImportFmSysex,
+    /// Play this bank-qualified Juno voice on the selected Juno device.
+    SetJunoPatch(crate::juno_banks::JunoVoice),
+    /// Open the Juno-106 `.syx` file dialog for the selected Juno device's card.
+    ImportJunoSysex,
     /// Adopt this patch on the selected device and open its edit card. `main` resolves and publishes the patch first, then
     /// calls `PanelState::open_edit_card`, so the card never paints a patch the player did not ask for.
     EditPatch(String),
@@ -1431,6 +1446,9 @@ fn place_on_device(target: PerformanceTarget, number: usize) -> PerformanceTarge
         P::DrumVoiceMute { .. } => P::DrumVoiceMute { device },
         P::Zone { .. } => P::Zone { device },
         P::Algo { .. } => P::Algo { device },
+        P::JunoKnob { knob, .. } => P::JunoKnob { device, knob },
+        P::JunoWave { .. } => P::JunoWave { device },
+        P::JunoChorus { .. } => P::JunoChorus { device },
         P::AmpEnv { control, .. } => P::AmpEnv { device, control },
         P::Lfo {
             device: _,
@@ -1538,6 +1556,45 @@ mod tests {
         assert_eq!(
             place_on_device(PerformanceTarget::BarBack, 2),
             PerformanceTarget::BarBack
+        );
+    }
+
+    #[test]
+    fn place_on_device_resolves_juno_targets_to_the_given_device_number() {
+        assert_eq!(
+            place_on_device(
+                PerformanceTarget::JunoKnob {
+                    device: DeviceScope::Focused,
+                    knob: crate::juno_knobs::JunoKnob::Cutoff,
+                },
+                3,
+            ),
+            PerformanceTarget::JunoKnob {
+                device: DeviceScope::Device(3),
+                knob: crate::juno_knobs::JunoKnob::Cutoff,
+            }
+        );
+        assert_eq!(
+            place_on_device(
+                PerformanceTarget::JunoWave {
+                    device: DeviceScope::Focused,
+                },
+                3,
+            ),
+            PerformanceTarget::JunoWave {
+                device: DeviceScope::Device(3),
+            }
+        );
+        assert_eq!(
+            place_on_device(
+                PerformanceTarget::JunoChorus {
+                    device: DeviceScope::Focused,
+                },
+                3,
+            ),
+            PerformanceTarget::JunoChorus {
+                device: DeviceScope::Device(3),
+            }
         );
     }
 }

@@ -11,7 +11,7 @@ use crate::state::SharedState;
 /// One tone knob of the panel. Drawn left to right in [`Knob::ALL`] order.
 #[derive(Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Debug, Hash)]
 pub enum Knob {
-    /// Not a dial: a four-face switch over the wave catalogue, snapped to its detents.
+    /// Not a dial: a selector over the wave catalogue, stepped with up/down keys.
     Waveform,
     Tuning,
     Cutoff,
@@ -21,8 +21,8 @@ pub enum Knob {
     Accent,
 }
 
-/// What sort of control a knob is. A dial follows the hand continuously; a switch lands on the nearest detent and is
-/// read back from the shared state only when the hand is off it.
+/// What sort of control a knob is. A dial follows the hand continuously; a switch is a discrete selector stepped
+/// with keys, not turned.
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub enum Kind {
     Dial,
@@ -32,13 +32,13 @@ pub enum Kind {
 impl Knob {
     /// Every knob, in the order the panel draws them.
     pub const ALL: [Knob; 7] = [
-        Knob::Waveform,
         Knob::Tuning,
         Knob::Cutoff,
         Knob::Resonance,
         Knob::EnvMod,
         Knob::Decay,
         Knob::Accent,
+        Knob::Waveform,
     ];
 
     /// Where this knob sits in [`Self::ALL`], and therefore in `PanelState::knobs`.
@@ -82,7 +82,7 @@ impl Knob {
     /// from [`Self::label`]; every other caption is here so the performance card and the help card can name it too.
     pub fn caption(self) -> &'static str {
         match self {
-            Knob::Waveform => "WAVEFORM",
+            Knob::Waveform => "WAVE",
             Knob::Tuning => "TUNING",
             Knob::Cutoff => "CUT OFF",
             Knob::Resonance => "RESONANCE",
@@ -216,13 +216,13 @@ mod tests {
         assert_eq!(
             Knob::ALL.map(|knob| knob.label(&shared)),
             [
-                shared.waveform().name(),
                 "TUNING",
                 "CUT OFF",
                 "RESONANCE",
                 "ENV MOD",
                 "DECAY",
-                "ACCENT"
+                "ACCENT",
+                shared.waveform().name()
             ]
         );
         for knob in Knob::ALL {

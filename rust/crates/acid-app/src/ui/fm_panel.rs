@@ -10,8 +10,8 @@ use crate::state::{ALGO_COUNT, SharedState};
 
 use super::sampler_panel::{dials, heading_cell};
 use super::{
-    PanelState, knob, layout, learn, panel, row_env, row_lfo, row_perform, stepper, text, theme,
-    tips, transport,
+    PanelState, display, knob, layout, learn, panel, row_env, row_lfo, row_perform, stepper, text,
+    theme, tips, transport,
 };
 
 /// The `ALGO` selector's stable interaction/focus id.
@@ -133,11 +133,11 @@ fn draw_algo(
             band_height: l.knobs.area.height(),
             id: ALGO_SELECTOR_ID,
             caption: "ALGO",
-            text: &text,
             control: tips::Control::FmAlgo,
             target: Some(target),
         },
         || format!("Algorithm {} of {}", usize::from(before) + 1, ALGO_COUNT),
+        |painter, rect| display::paint_display(painter, rect, &text, s, p),
     );
     if let Some(outline) = learn::outline(state.learn, &state.performance, target) {
         panel::learn_highlight(ui.painter(), cell, s, p, outline);
@@ -230,9 +230,14 @@ pub fn patch_card(
     if !state.patch_card.open {
         return None;
     }
-    // The card itself is synth-agnostic; the FM adapter owns the fallback bank list and the vanished-bank reset.
-    let had_banks = !state.patch_card.banks.is_empty();
-    if !had_banks {
+    // The card itself is synth-agnostic; the FM adapter owns the fallback bank list and the vanished-bank reset. A
+    // list another synth's adapter left behind is rebuilt from the first built-in bank (main refreshes it next).
+    let fm_list = state
+        .patch_card
+        .banks
+        .first()
+        .is_some_and(|bank| bank.key == fm_banks::TAKKA_BANK);
+    if !fm_list {
         state.patch_card.banks = fm_banks::banks(&[]);
     } else if !state
         .patch_card

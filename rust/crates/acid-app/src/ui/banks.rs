@@ -939,7 +939,8 @@ fn armed_hint(kind: crate::device::DeviceKind) -> &'static str {
         // A sampler plays the same `Pattern` a 303 does — a line, not a grid — so its rows say what an acid's do.
         crate::device::DeviceKind::Sampler
         | crate::device::DeviceKind::PolySampler
-        | crate::device::DeviceKind::Fm => "click again to replace",
+        | crate::device::DeviceKind::Fm
+        | crate::device::DeviceKind::Juno => "click again to replace",
     }
 }
 
@@ -951,7 +952,8 @@ fn guard_message(kind: crate::device::DeviceKind) -> &'static str {
         crate::device::DeviceKind::Drums => "unsaved: click again to replace this machine's grid",
         crate::device::DeviceKind::Sampler
         | crate::device::DeviceKind::PolySampler
-        | crate::device::DeviceKind::Fm => "unsaved session: click again to replace it",
+        | crate::device::DeviceKind::Fm
+        | crate::device::DeviceKind::Juno => "unsaved session: click again to replace it",
     }
 }
 

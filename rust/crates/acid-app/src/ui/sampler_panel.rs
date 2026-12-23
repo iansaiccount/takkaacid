@@ -23,8 +23,8 @@ use crate::sampler_patches;
 use crate::state::{AudioStatus, SharedState};
 
 use super::{
-    PanelState, knob, layout, learn, panel, row_env, row_lfo, row_perform, stepper, text, theme,
-    tips, transport,
+    PanelState, display, knob, layout, learn, panel, row_env, row_lfo, row_perform, stepper, text,
+    theme, tips, transport,
 };
 
 use super::randomise::Rng;
@@ -839,11 +839,11 @@ fn draw_zone(
             band_height: l.knobs.area.height(),
             id: ZONE_SELECTOR_ID,
             caption: "ZONE",
-            text: &text,
             control: tips::Control::SamplerZone,
             target: Some(target),
         },
         || zone_value_text(shared),
+        |painter, rect| display::paint_display(painter, rect, &text, s, p),
     );
     if let Some(outline) = learn::outline(state.learn, &state.performance, target) {
         panel::learn_highlight(ui.painter(), cell, s, p, outline);

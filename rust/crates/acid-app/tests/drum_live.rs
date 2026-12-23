@@ -426,8 +426,8 @@ fn clicking_a_label_selects_that_voice_for_the_knobs() {
         );
     }
     assert!(
-        (panel.knobs[Knob::EnvMod.index()] - 0.25).abs() < 1e-6,
-        "CUT OFF is the clap's own cutoff, at the 303's ENV MOD slot"
+        (panel.knobs[Knob::Decay.index()] - 0.25).abs() < 1e-6,
+        "CUT OFF is the clap's own cutoff, at the 303's DECAY slot"
     );
 
     // The caption over the dials says the same thing the row does.
@@ -713,7 +713,7 @@ fn turning_attack_edits_the_selected_voice() {
     let atomics: Vec<f32> = Knob::ALL.iter().map(|knob| knob.read(&shared)).collect();
     let before = shared.kit().voices[Drum::Kick.index()].attack_ms;
 
-    let attack = drum_panel::dial_cells(&l)[Knob::Waveform.index()].center();
+    let attack = drum_panel::dial_cells(&l)[Knob::Tuning.index()].center();
     run(
         &ctx,
         screen(),
@@ -769,7 +769,7 @@ fn a_learn_in_progress_turns_no_drum_dial() {
     let mut panel = drum_panel_state();
     let before = shared.kit().voices[Drum::Kick.index()].clone();
     let name = shared.kit().name.clone();
-    let attack = drum_panel::dial_cells(&layout(screen()))[Knob::Waveform.index()].center();
+    let attack = drum_panel::dial_cells(&layout(screen()))[Knob::Tuning.index()].center();
     // The first frame settles which device the editor is on, and a device arriving cancels any learn (`draw_panel`), so the
     // `LEARN` is started on the frame after it — which is the order a player's hands arrive in too.
     run(
@@ -1031,9 +1031,10 @@ fn a_drum_device_does_not_draw_the_303_rows() {
         "the 303's step row is on the drum face: {painted:?}"
     );
 
-    // The 303's own atomics do not reach a drum face: the dial at the 303's CUT OFF slot shows the voice's sustain.
+    // The 303's own atomics do not reach a drum face: the dial at the 303's RESONANCE slot shows the voice's sustain.
     assert!(
-        (panel.knobs[Knob::Cutoff.index()] - shared.kit().voices[Drum::Kick.index()].sustain).abs()
+        (panel.knobs[Knob::Resonance.index()] - shared.kit().voices[Drum::Kick.index()].sustain)
+            .abs()
             < 1e-6,
         "a drum face reads the kit, not the 303's atomics"
     );
@@ -2029,7 +2030,7 @@ fn every_drum_control_explains_itself() {
     // The switch is the panel's, not the 303's: with help turned off the same hover says nothing. `tests/tips_live.rs` proves
     // the readouts' half of the rule; this proves the drum face reads the same flag.
     let seen = hover(
-        drum_panel::dial_cells(&l)[Knob::Waveform.index()].center(),
+        drum_panel::dial_cells(&l)[Knob::Tuning.index()].center(),
         false,
     );
     assert!(

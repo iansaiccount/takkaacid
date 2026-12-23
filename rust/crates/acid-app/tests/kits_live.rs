@@ -160,7 +160,7 @@ fn editing_a_factory_voice_copies_the_kit_under_a_free_name() {
     let (mut panel, shared) = drum_panel_state(names, "808");
     let ctx = Context::default();
     let l = layout(screen());
-    let attack = drum_panel::dial_cells(&l)[acid_app::knobs::Knob::Waveform.index()].center();
+    let attack = drum_panel::dial_cells(&l)[acid_app::knobs::Knob::Tuning.index()].center();
 
     // A drag: a press, three moves and a release, which is four frames that each publish a kit.
     let before_attack = shared.kit().voices[Drum::Kick.index()].attack_ms;
@@ -357,7 +357,7 @@ fn a_copy_lands_beside_a_name_the_library_already_has() {
 
     let ctx = Context::default();
     let l = layout(screen());
-    let attack = drum_panel::dial_cells(&l)[acid_app::knobs::Knob::Waveform.index()].center();
+    let attack = drum_panel::dial_cells(&l)[acid_app::knobs::Knob::Tuning.index()].center();
     run(&ctx, &mut panel, &shared, vec![Event::PointerMoved(attack)]);
     run(
         &ctx,
@@ -574,7 +574,7 @@ fn an_edit_records_which_device_is_owed_the_write() {
 
     let ctx = Context::default();
     let l = layout(screen());
-    let attack = drum_panel::dial_cells(&l)[acid_app::knobs::Knob::Waveform.index()].center();
+    let attack = drum_panel::dial_cells(&l)[acid_app::knobs::Knob::Tuning.index()].center();
     run(&ctx, &mut panel, &shared, vec![Event::PointerMoved(attack)]);
     run(
         &ctx,

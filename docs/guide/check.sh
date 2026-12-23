@@ -335,6 +335,17 @@ done
 for heading in 'E-MU Xboard25' 'Korg nanoKONTROL2' 'Akai MPK mini' 'Akai APC40 Mk1' 'Akai APC40 Mk2' 'Traktor Kontrol F1' 'GENERIC 8K/8P'; do
   grep -qF -- "## \`$heading\`" src/29-performance-templates.md || { echo "templates page lost section: $heading"; exit 1; }
 done
+# Page 31 is the Juno-106: the machine's caption and self-authored bank, its tone dials, its `WAVE` selector, the
+# `LFO`/`VCF` box captions and the chorus keys are the facts the machine is. Each must stay printed on that page.
+for juno in '`JUNO`' '`JUNO INIT`' '`JUNO PATCH`' '`TakkaJuno`' 'self-authored 32-voice starter bank' \
+            '`Factory`' '`Accordion`' '`Xylophone`' '128 presets' \
+            '`PWM`' '`SUB`' '`NOISE`' '`CUT OFF`' '`RES`' '`ENV`' '`WAVE`' '`SAW`' '`PULSE`' \
+            '`TO DCO`' '`TO VCF`' '`KEY TRACK`' '`LEVEL`' '`CHORUS I`' '`CHORUS II`'; do
+  grep -qF -- "$juno" src/31-the-juno-106.md || { echo "page 31 lost the Juno fact: $juno"; exit 1; }
+done
+# No community or CC0 Juno bank ships; a rewrite may not claim one is bundled.
+gone 'a CC0 Juno bank exists' "the guide claims a CC0 Juno bank exists"
+gone 'bundles a community Juno bank' "the guide says a community Juno bank ships"
 # Page 22's drum note table is the General MIDI percussion map (`Drum::midi_note()` in acid-core's `drums.rs`), in grid
 # order; every voice and its number must stay printed, so a rewrite cannot quietly drop a row.
 for row in '`KICK` 36' '`SNR` 38' '`RIM` 37' '`CLAP` 39' \

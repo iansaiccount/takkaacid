@@ -777,7 +777,7 @@ fn the_picker_offers_the_sampler_and_its_row_asks_for_one() {
 }
 
 #[test]
-fn the_picker_offers_five_kinds_and_the_poly_sampler_row_asks_for_one() {
+fn the_picker_offers_six_kinds_and_the_poly_sampler_row_asks_for_one() {
     let state = SharedState::new();
     let mut panel = panel_of(&[("ACID 1", true, false)]);
     panel.strip.selected = 0;
@@ -788,10 +788,10 @@ fn the_picker_offers_five_kinds_and_the_poly_sampler_row_asks_for_one() {
     let s = acid_app::ui::layout::scale(screen());
     let area = acid_app::ui::device_card::picker_rect(layout(screen()).panel, s);
     let rows = acid_app::ui::device_card::picker_rows(area, s);
-    assert_eq!(rows.kinds.len(), 5, "the picker offers five kinds");
+    assert_eq!(rows.kinds.len(), 6, "the picker offers six kinds");
     assert_eq!(
         acid_app::device::DeviceKind::ALL.len(),
-        5,
+        6,
         "one row per kind, derived from the catalogue"
     );
     let row = acid_app::device::DeviceKind::ALL
@@ -857,4 +857,31 @@ fn a_poly_sampler_is_renamed_duplicated_coloured_routed_and_removed() {
 
     rack.remove(copy).expect("the copy may go");
     assert_eq!(rack.devices().len(), 2);
+}
+
+/// The Juno kind's predicates and its seeded init voice. A new Juno device is audible at once on `JUNO INIT`, reads
+/// notes like the other roll faces, and has neither a kit nor a sample patch nor the two rack LFOs.
+#[test]
+fn a_juno_device_is_a_poly_roll_face_on_its_init_voice() {
+    use acid_app::device::{Device, DeviceKind};
+
+    assert_eq!(DeviceKind::Juno.name(), "JUNO");
+    assert!(DeviceKind::Juno.has_roll());
+    assert!(DeviceKind::Juno.accepts_midi_fx());
+    assert!(!DeviceKind::Juno.has_lfos());
+    assert!(!DeviceKind::Juno.has_patch());
+    assert!(!DeviceKind::Juno.has_kit());
+
+    let device = Device::new(DeviceKind::Juno, 3);
+    assert_eq!(device.name, "JUNO 3");
+    assert_eq!(device.kind(), DeviceKind::Juno);
+    assert_eq!(device.state.juno_patch().expect("seeded").name, "JUNO INIT");
+    assert_eq!(
+        device.state.juno_voice().map(|voice| voice.name),
+        Some("JUNO INIT".to_string())
+    );
+    assert!(
+        device.state.pattern().notes().next().is_some(),
+        "Juno opens on roll notes"
+    );
 }

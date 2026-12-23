@@ -5,7 +5,7 @@
 
 use eframe::egui::{self, Painter, Pos2, Rect, Shape, Stroke, Ui};
 
-use super::{display, knob, theme, tips};
+use super::{knob, theme, tips};
 
 /// The rects of one selector inside its cell.
 #[derive(Clone, Copy, Debug)]
@@ -84,7 +84,6 @@ pub struct Selector<'a> {
     pub band_height: f32,
     pub id: &'a str,
     pub caption: &'a str,
-    pub text: &'a str,
     pub control: tips::Control,
     /// The performance target this selector teaches, when it is learnable.
     pub target: Option<crate::midi::performance::PerformanceTarget>,
@@ -98,6 +97,7 @@ pub fn draw(
     p: &theme::Palette,
     selector: Selector<'_>,
     value: impl Fn() -> String,
+    paint_display: impl FnOnce(&Painter, Rect),
 ) -> Option<i8> {
     let l = layout_in(selector.cell, selector.band_height, s);
     let Selector {
@@ -105,7 +105,6 @@ pub fn draw(
         band_height: _,
         id,
         caption,
-        text,
         control,
         target,
     } = selector;
@@ -121,7 +120,7 @@ pub fn draw(
         }),
     };
     let painter = ui.painter();
-    display::paint_display(painter, l.display, text, s, p);
+    paint_display(painter, l.display);
     if focused {
         theme::key_ring(painter, l.display, s, false, p);
     }

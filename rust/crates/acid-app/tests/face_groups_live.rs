@@ -170,7 +170,7 @@ fn rectangular_keys_are_44px_on_the_performance_and_switch_rows() {
 
 #[test]
 fn the_patch_select_sits_between_the_performance_clusters_and_opens_the_card() {
-    for kind in [DeviceKind::Sampler, DeviceKind::Fm] {
+    for kind in [DeviceKind::Sampler, DeviceKind::Fm, DeviceKind::Juno] {
         let (mut panel, shared) = face(kind);
         let ctx = Context::default();
         let _ = frame(&ctx, &mut panel, &shared);
@@ -192,7 +192,47 @@ fn the_patch_select_sits_between_the_performance_clusters_and_opens_the_card() {
         match kind {
             DeviceKind::Sampler => assert!(panel.sampler_card, "sampler patch card opens"),
             DeviceKind::Fm => assert!(panel.patch_card.open, "FM patch card opens"),
+            DeviceKind::Juno => assert!(panel.patch_card.open, "Juno patch card opens"),
             DeviceKind::Acid | DeviceKind::Drums | DeviceKind::PolySampler => unreachable!(),
         }
+    }
+}
+
+/// The Juno face draws the shared pitched shape with its own captions: the tone row and `WAVE`, the `ADSR` box, the
+/// `LFO`/`VCF` boxes, and the patch heading showing `JUNO INIT` in the shared patch cell.
+#[test]
+fn the_juno_face_paints_its_patch_heading_and_the_performance_row() {
+    let (mut panel, shared) = face(DeviceKind::Juno);
+    let output = frame(&Context::default(), &mut panel, &shared);
+    let texts = painted_text(&output);
+    let placed = painted_text_rects(&output);
+    let l = layout(design_screen());
+    let patch = patch_cell(l.perform.area);
+    let heading = placed
+        .iter()
+        .find(|(_, text)| text == "JUNO INIT")
+        .map(|(rect, _)| *rect)
+        .unwrap_or_else(|| panic!("the Juno patch heading is painted: {texts:?}"));
+    assert!(
+        patch.contains_rect(heading),
+        "the Juno patch heading {heading:?} sits in the shared patch cell {patch:?}"
+    );
+    for label in ["OCT -", "OCT +", "CLEAR"] {
+        assert!(
+            texts.iter().any(|text| text == label),
+            "the performance row paints {label}: {texts:?}"
+        );
+    }
+    for legend in ["ADSR", "LFO", "VCF"] {
+        assert!(
+            texts.iter().any(|text| text == legend),
+            "the Juno face paints the {legend} box: {texts:?}"
+        );
+    }
+    for legend in ["LFO1", "LFO2"] {
+        assert!(
+            !texts.iter().any(|text| text == legend),
+            "the Juno face names its boxes LFO and VCF, not {legend}"
+        );
     }
 }
