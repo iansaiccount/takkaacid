@@ -1,0 +1,320 @@
+//! The TX81Z machine's face: the six tone dials and `ALGO` over eight, the ADSR/LFO box row, and the patch heading in
+//! the shared performance row that opens the card.
+//!
+//! This is the FM face with the selector clamped to the TX81Z's eight algorithms and its own patch-card adapter; see
+//! `plans/phase 43/04-tx81z.md` (Option A). The six dials genuinely are the 303's filter/VCA controls — the output stage
+//! is shared — so their captions, tips and learn targets come from the shared `Knob` catalogue.
+
+use eframe::egui::{Rect, Ui};
+
+use crate::knobs::Knob;
+use crate::state::{SharedState, TX81Z_ALGO_COUNT};
+use crate::tx81z_banks;
+
+use super::sampler_panel::{dials, heading_cell};
+use super::{
+    PanelState, display, knob, layout, learn, panel, row_env, row_lfo, row_perform, stepper, text,
+    theme, tips, transport,
+};
+
+/// The `ALGO` selector's stable interaction/focus id.
+pub const ALGO_SELECTOR_ID: &str = "tx81z-algo";
+
+/// The `ALGO` selector's cell: the seventh knob cell, where the acid keeps its `ACCENT`.
+pub fn algo_cell(l: &layout::PanelLayout) -> Rect {
+    layout::knob_rows(l.knobs.area).tone.cells[Knob::ALL.len() - 1]
+}
+
+fn patch_name(shared: &SharedState) -> String {
+    shared
+        .tx81z_patch()
+        .map(|patch| patch.name.clone())
+        .filter(|name| !name.is_empty())
+        .unwrap_or_else(|| acid_core::tx81z::default_patch().name)
+}
+
+/// The stable drag/interaction id of one tone dial; kept here so a rename cannot slip past the test.
+fn tone_knob_id(slot_index: usize) -> egui::Id {
+    egui::Id::unique(("tx81z-knob", slot_index))
+}
+
+/// Draw the TX81Z face: six tone dials and `ALGO`, the ADSR/LFO box row, and the shared performance row with the patch
+/// heading in its open middle.
+pub(super) fn draw(
+    state: &mut PanelState,
+    shared: &SharedState,
+    ui: &mut Ui,
+    l: &layout::PanelLayout,
+    s: f32,
+    p: &theme::Palette,
+) {
+    let performance = std::sync::Arc::clone(&state.performance);
+    let device = state.face_device();
+    let learning = learn::active(state.learn);
+    let tone_cells = layout::knob_rows(l.knobs.area).tone.cells;
+    for (slot, knob_of) in dials().enumerate() {
+        let Some(cell) = tone_cells.get(slot).copied() else {
+            break;
+        };
+        let slot_index = knob_of.index();
+        let before = state.knobs[slot_index];
+        let tone = knob::tone_face_in(cell, l.knobs.area.height(), s);
+        let diameter = tone.diameter;
+        let mut cell_ui = ui.new_child(egui::UiBuilder::new().max_rect(tone.rect));
+        cell_ui.set_clip_rect(cell);
+        let target = knob_of.learn_target(device);
+        let mut scratch = before;
+        let value = if learning {
+            &mut scratch
+        } else {
+            &mut state.knobs[slot_index]
+        };
+        let response = knob::knob(
+            &mut cell_ui,
+            tone_knob_id(slot_index),
+            knob_of.label(shared),
+            value,
+            diameter,
+            p,
+        );
+        learn::hover_value(
+            &response,
+            state,
+            tips::Control::for_knob(knob_of),
+            target,
+            || knob_of.value_text(knob_of.read(shared)),
+        );
+        if let Some(outline) = learn::outline(state.learn, &state.performance, target) {
+            panel::learn_highlight(ui.painter(), cell, s, p, outline);
+        }
+        if learning {
+            super::controls::learn_pick(
+                ui,
+                state,
+                &performance,
+                &format!("learn-tx81z-knob-{slot_index}"),
+                cell,
+                target,
+            );
+            continue;
+        }
+        knob_of.publish(shared, state.knobs[slot_index]);
+        if state.knobs[slot_index] != before {
+            state.dirty = true;
+        }
+    }
+    draw_algo(state, shared, ui, l, s, p);
+    row_env::draw(state, shared, ui, l, s, p, "tx81z-amp-knob");
+
+    let area = l.perform.area;
+    let heading = heading_cell(area);
+    draw_heading(state, shared, ui, heading, s, p);
+    row_lfo::draw(state, shared, ui, l, s, p, "tx81z-lfo");
+    row_perform::draw(state, shared, ui, l, s, p);
+}
+
+fn draw_algo(
+    state: &mut PanelState,
+    shared: &SharedState,
+    ui: &mut Ui,
+    l: &layout::PanelLayout,
+    s: f32,
+    p: &theme::Palette,
+) {
+    let cell = algo_cell(l);
+    let before = shared.tx81z_algo();
+    let text = stepper::number_text(usize::from(before));
+    let learning = learn::active(state.learn);
+    let device = state.face_device();
+    let target = crate::midi::performance::PerformanceTarget::Algo { device };
+    let delta = stepper::draw(
+        ui,
+        state,
+        s,
+        p,
+        stepper::Selector {
+            cell,
+            band_height: l.knobs.area.height(),
+            id: ALGO_SELECTOR_ID,
+            caption: "ALGO",
+            control: tips::Control::Tx81zAlgo,
+            target: Some(target),
+        },
+        || {
+            format!(
+                "Algorithm {} of {}",
+                usize::from(before) + 1,
+                TX81Z_ALGO_COUNT
+            )
+        },
+        |painter, rect| display::paint_display(painter, rect, &text, s, p),
+    );
+    if let Some(outline) = learn::outline(state.learn, &state.performance, target) {
+        panel::learn_highlight(ui.painter(), cell, s, p, outline);
+    }
+    if learning {
+        let performance = std::sync::Arc::clone(&state.performance);
+        super::controls::learn_pick(ui, state, &performance, "learn-tx81z-algo", cell, target);
+    } else if let Some(delta) = delta {
+        let next = stepper::stepped(usize::from(before), delta, TX81Z_ALGO_COUNT) as u8;
+        shared.set_tx81z_algo(next);
+        if next != before {
+            state.dirty = true;
+        }
+    }
+}
+
+fn draw_heading(
+    state: &mut PanelState,
+    shared: &SharedState,
+    ui: &mut Ui,
+    cell: Rect,
+    s: f32,
+    p: &theme::Palette,
+) {
+    let font = theme::legend(11.0 * s);
+    let name = text::fit(
+        ui.painter(),
+        &patch_name(shared),
+        font.clone(),
+        cell.width() - 12.0 * s,
+    );
+    let painter = ui.painter();
+    theme::key_face(
+        painter,
+        cell,
+        transport::key_scale(cell),
+        state.patch_card.open,
+        p,
+    );
+    painter.text(
+        cell.center(),
+        egui::Align2::CENTER_CENTER,
+        &name,
+        font,
+        p.silkscreen,
+    );
+    let clicked = ui
+        .interact(
+            cell,
+            ui.scope_id().with("tx81z-patch-heading"),
+            egui::Sense::click(),
+        )
+        .clicked();
+    let response = ui.interact(
+        cell,
+        ui.scope_id().with("tx81z-patch-tip"),
+        egui::Sense::hover(),
+    );
+    tips::hover(&response, state.help(), tips::Control::Tx81zPatch);
+    if clicked {
+        state.put_cards_away();
+        state.patch_card.open = true;
+        state.patch_card.scroll = 0;
+        state.patch_card.bank_open = false;
+        state.patch_card.bank_scroll = 0;
+        state.patch_card.bank = shared
+            .tx81z_voice()
+            .map(|voice| voice.bank)
+            .unwrap_or_else(|| tx81z_banks::TX81Z_BANK.to_string());
+        state.patch_card.refresh = true;
+    }
+}
+
+/// What a click on the TX81Z patch card asked for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum CardAnswer {
+    Play(tx81z_banks::Tx81zVoice),
+    ImportSysex,
+}
+
+/// Draw the TX81Z patch card, if it is open, and answer a click.
+#[must_use]
+pub fn patch_card(
+    ui: &mut Ui,
+    state: &mut PanelState,
+    shared: &SharedState,
+    panel: Rect,
+    s: f32,
+) -> Option<CardAnswer> {
+    if !state.patch_card.open {
+        return None;
+    }
+    // The card itself is synth-agnostic; the TX81Z adapter owns the fallback bank list and the vanished-bank reset. A
+    // list another synth's adapter left behind is rebuilt from the starter bank (main refreshes it with imports next).
+    let tx81z_list = state
+        .patch_card
+        .banks
+        .first()
+        .is_some_and(|bank| bank.key == tx81z_banks::TX81Z_BANK);
+    if !tx81z_list {
+        state.patch_card.banks = tx81z_banks::banks(&[]);
+    } else if !state
+        .patch_card
+        .banks
+        .iter()
+        .any(|bank| bank.key == state.patch_card.bank)
+    {
+        state.patch_card.bank = tx81z_banks::TX81Z_BANK.to_string();
+    }
+    let current = patch_name(shared);
+    let voice = shared.tx81z_voice();
+    let playing = match &voice {
+        Some(voice) => (voice.bank.as_str(), voice.name.as_str()),
+        None => (tx81z_banks::TX81Z_BANK, current.as_str()),
+    };
+    let tooltips = state.tooltips;
+    let answer = super::patch_card::patch_card(
+        ui,
+        &mut state.patch_card,
+        "TX81Z PATCH",
+        Some(playing),
+        super::patch_card::PatchTips {
+            bank: tips::Control::Tx81zBank,
+            voice: tips::Control::Tx81zPatch,
+            import: tips::Control::Tx81zImportSysex,
+        },
+        tooltips,
+        panel,
+        s,
+    );
+    answer.map(|answer| match answer {
+        crate::patch::PatchAnswer::Play { bank, name } => {
+            CardAnswer::Play(tx81z_banks::Tx81zVoice { bank, name })
+        }
+        crate::patch::PatchAnswer::Import => CardAnswer::ImportSysex,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::knobs::Kind;
+
+    #[test]
+    fn every_dial_is_one_of_the_catalogues_tone_dials() {
+        assert_eq!(
+            dials().count(),
+            Knob::ALL.iter().filter(|k| k.kind() == Kind::Dial).count()
+        );
+        assert_eq!(
+            super::super::sampler_panel::dials().count(),
+            dials().count()
+        );
+    }
+
+    #[test]
+    fn tone_knobs_keep_their_stable_egui_ids() {
+        for slot in 0..Knob::ALL.len() {
+            assert_eq!(tone_knob_id(slot), egui::Id::unique(("tx81z-knob", slot)));
+        }
+    }
+
+    #[test]
+    fn the_algo_selector_sits_in_the_last_tone_cell() {
+        let l = layout::layout(Rect::from_min_size(egui::Pos2::ZERO, theme::DESIGN_SIZE));
+        let cells = layout::knob_rows(l.knobs.area).tone.cells;
+        assert_eq!(algo_cell(&l), cells[cells.len() - 1]);
+        assert_eq!(ALGO_SELECTOR_ID, "tx81z-algo");
+    }
+}

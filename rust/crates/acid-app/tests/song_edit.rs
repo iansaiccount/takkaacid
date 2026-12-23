@@ -395,7 +395,7 @@ fn bar_edit_works_for_every_device_kind() {
                 p.steps[1].hit(Drum::Kick, false);
                 p
             }
-            DeviceKind::PolySampler | DeviceKind::Fm | DeviceKind::Juno => {
+            DeviceKind::PolySampler | DeviceKind::Fm | DeviceKind::Juno | DeviceKind::Tx81z => {
                 let mut p = Pattern::empty_in(Grid::Sixteenth);
                 p.add_note(Note::new(Pitch::C, 0, 100, false, 2, 1));
                 p

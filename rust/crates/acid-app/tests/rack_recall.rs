@@ -100,6 +100,7 @@ fn a_saved_device(
         muted: false,
         fm: Default::default(),
         juno: Default::default(),
+        tx81z: Default::default(),
         clip_automation: Vec::new(),
         amp_env: None,
     }

@@ -64,3 +64,6 @@ The twelve dials (`PWM`, `SUB`, `NOISE`, `CUT OFF`, `RES`, `ENV`, `RATE`, `DELAY
 `LEVEL`), the `WAVE` selector and the `CHORUS I`/`CHORUS II` keys are learnable as explicit device targets. `WAVE` is a
 selector, so a CC chooses a waveform and a Note cycles to the next one ([`14-midi`](14-midi.md)). The shipped templates do
 not map the Juno's controls, so learn them with `LEARN`.
+
+The TX81Z ([`32-the-tx81z`](32-the-tx81z.md)) fills the digital-FM slot beside the Juno: four operators, eight
+selectable operator waveforms and eight algorithms on the FM machine's 303 tone stage.

@@ -323,6 +323,12 @@ catalogue! {
     JunoPatch => Tip { title: "JUNO PATCH", what: "The Juno patch this machine plays. A click opens the card: choose a bank, then one of its voices.", shortcut: None },
     JunoBank => Tip { title: "JUNO BANK", what: "Chooses which bank the Juno card lists: TakkaJuno, the self-authored starter bank, or a bank imported from SysEx.", shortcut: None },
     JunoImportSysex => Tip { title: "JUNO IMPORT SYSEX", what: "Loads a Juno-106 single-patch or librarian SysEx file from disk and adds its bank after the starter bank.", shortcut: None },
+    /// The TX81Z face's own controls: its `ALGO` selector, the patch heading and its card. The six dials borrow the 303's
+    /// entries, because they are the same knobs on the same atomics.
+    Tx81zAlgo => Tip { title: "TX81Z ALGO", what: "Chooses which of the eight TX81Z algorithms wires the four operators together. Click the well or its arrows, then the up and down keys step through them one at a time, wrapping at the ends.", shortcut: None },
+    Tx81zPatch => Tip { title: "TX81Z PATCH", what: "The TX81Z voice this machine plays. A click opens the card: choose a bank, then one of its voices.", shortcut: None },
+    Tx81zBank => Tip { title: "TX81Z BANK", what: "Chooses which bank the TX81Z card lists: TakkaTX81Z, the self-authored starter bank, or a bank imported from SysEx.", shortcut: None },
+    Tx81zImportSysex => Tip { title: "TX81Z IMPORT SYSEX", what: "Loads a TX81Z SysEx file from disk and adds its bank after the starter bank.", shortcut: None },
 }
 
 impl Control {
@@ -552,6 +558,27 @@ mod tests {
                     "{knob:?} and {other:?} drive one control"
                 );
             }
+        }
+    }
+
+    #[test]
+    fn the_tx81z_controls_explain_themselves() {
+        assert_eq!(Control::Tx81zAlgo.tip().title, "TX81Z ALGO");
+        assert_eq!(Control::Tx81zPatch.tip().title, "TX81Z PATCH");
+        assert_eq!(Control::Tx81zBank.tip().title, "TX81Z BANK");
+        assert_eq!(Control::Tx81zImportSysex.tip().title, "TX81Z IMPORT SYSEX");
+        for control in [
+            Control::Tx81zAlgo,
+            Control::Tx81zPatch,
+            Control::Tx81zBank,
+            Control::Tx81zImportSysex,
+        ] {
+            let tip = control.tip();
+            assert!(tip.what.split_whitespace().count() >= 3, "{control:?}");
+            assert!(
+                tip.title.starts_with("TX81Z "),
+                "{control:?} should name the TX81Z it belongs to"
+            );
         }
     }
 

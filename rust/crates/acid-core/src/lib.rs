@@ -24,6 +24,8 @@ pub mod pitch;
 pub mod sampler;
 pub mod sequencer;
 pub mod timing;
+// TX81Z engine: fixed-point core follows the same Apache-2.0 MSFA reference as `fm` (see `NOTICE`).
+pub mod tx81z;
 pub mod voice;
 
 // The eight slot effects live under `effects/`; re-export their modules at the crate root so the

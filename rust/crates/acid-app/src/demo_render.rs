@@ -146,7 +146,7 @@ fn render_rack(rack: &Rack, demo: &Demo) -> Rendered {
                 // A sampler plays a line, as the 303 does; only the drum machine reads the demo's groove.
                 DeviceKind::Acid | DeviceKind::Sampler => device.state.set_pattern(Arc::new(line)),
                 // The poly sampler's roll reads notes, so the demo's steps are converted through the one conversion.
-                DeviceKind::PolySampler | DeviceKind::Fm | DeviceKind::Juno => {
+                DeviceKind::PolySampler | DeviceKind::Fm | DeviceKind::Juno | DeviceKind::Tx81z => {
                     device.state.set_pattern(Arc::new(line.notes_from_steps()))
                 }
                 DeviceKind::Drums => device.state.set_pattern(Arc::new(groove)),

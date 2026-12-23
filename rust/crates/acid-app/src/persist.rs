@@ -18,6 +18,7 @@ use acid_core::lfo::{Dest, Setting, Shape, clamp_retrigger};
 use acid_core::oscillator::Waveform;
 use acid_core::sampler::LFOS;
 use acid_core::timing::DEFAULT_BPM;
+use acid_core::tx81z::PackedTx81zVoice;
 use acid_core::voice::{
     DEFAULT_ACCENT_KNOB, DEFAULT_CUTOFF_KNOB, DEFAULT_DECAY_KNOB, DEFAULT_ENV_MOD_KNOB,
     DEFAULT_RESONANCE_KNOB,
@@ -36,6 +37,7 @@ use crate::midi::performance::{
 };
 use crate::midi::route::{Channel, Ports, Role};
 use crate::state::{ALGO_COUNT, AtomicF32, EffectSlot, SharedState, a_live_source};
+use crate::tx81z_banks::{TX81Z_BANK, Tx81zVoice};
 
 /// Directory name under the data home.
 pub const APP_DIR: &str = "takka-acid";
@@ -178,6 +180,10 @@ pub struct SavedDevice {
     /// on the self-authored bank's first voice (`JUNO INIT`).
     #[serde(default)]
     pub juno: SavedJuno,
+    /// The TX81Z machine's own half: selected bank-qualified voice and `ALGO` override. Absent in files written before
+    /// version 42, which open on the self-authored bank's first voice (`TX81Z INIT`) with `ALGO` at zero.
+    #[serde(default)]
+    pub tx81z: SavedTx81z,
 }
 
 /// A device's four amp-envelope knob positions, appended after `clip_automation` in version 39.
@@ -259,6 +265,34 @@ impl Default for SavedJuno {
         Self {
             patch: None,
             bank: default_juno_bank(),
+        }
+    }
+}
+
+/// A TX81Z machine's own half of a document.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SavedTx81z {
+    /// Selected voice name; `None` is `TX81Z INIT`, the starter bank's first voice.
+    #[serde(default)]
+    pub patch: Option<String>,
+    /// The `ALGO` override, `0..8`.
+    #[serde(default)]
+    pub algo: u8,
+    /// The bank key (`tx81z`, `factory-a`…`factory-d`, or `user:<name>`); absent in a pre-42 file reads as `tx81z`.
+    #[serde(default = "default_tx81z_bank")]
+    pub bank: String,
+}
+
+fn default_tx81z_bank() -> String {
+    TX81Z_BANK.to_string()
+}
+
+impl Default for SavedTx81z {
+    fn default() -> Self {
+        Self {
+            patch: None,
+            algo: 0,
+            bank: default_tx81z_bank(),
         }
     }
 }
@@ -743,6 +777,7 @@ impl SavedDevice {
             clip_automation: Vec::new(),
             amp_env: None,
             juno: SavedJuno::default(),
+            tx81z: SavedTx81z::default(),
         }
     }
 }
@@ -796,7 +831,9 @@ impl SavedDevice {
 /// [`deserialize_six_knobs`], which pads the three inert knobs with `0.0` — their launch value on every kind that existed then.
 /// **41** appended `SavedDevice::juno` (the Juno-106 machine's selected bank-qualified voice) and the Juno performance
 /// targets; a version-40 document reads `juno` as the starter bank's first voice, and its saved bindings decode unchanged.
-pub const SAVE_VERSION: u32 = 41;
+/// **42** appended `SavedDevice::tx81z` (the TX81Z machine's selected bank-qualified voice and `ALGO` override); a
+/// version-41 document reads `tx81z` as the starter bank's first voice with `ALGO` at zero.
+pub const SAVE_VERSION: u32 = 42;
 
 /// Version 37 changed the default filter: in older files an empty `PORTS` list meant "a device just added", which
 /// now hears every port. Turn those old empty lists into `Ports::All`; a version 37 empty list stays explicit silence.
@@ -860,7 +897,7 @@ fn upgrade_amp_env(version: u32, devices: &mut [SavedDevice]) {
                     AmpEnvSettings::sampler_launch()
                 }))
             }
-            DeviceKind::Fm | DeviceKind::Juno => {
+            DeviceKind::Fm | DeviceKind::Juno | DeviceKind::Tx81z => {
                 Some(SavedAmpEnv::from_settings(AmpEnvSettings::fm_launch()))
             }
             DeviceKind::Acid | DeviceKind::Drums => None,
@@ -2238,6 +2275,7 @@ fn apply_device(saved: &SavedDevice, shared: &SharedState) {
     apply_sampler(&saved.sampler, shared);
     apply_fm(&saved.fm, shared);
     apply_juno(&saved.juno, shared);
+    apply_tx81z(&saved.tx81z, shared);
     if let Some(env) = saved.amp_env {
         shared.set_amp_env(env.settings());
     }
@@ -2406,15 +2444,18 @@ pub fn saved_device_from(device: &Device) -> SavedDevice {
             .collect(),
         amp_env: saved_amp_env(&device.state),
         juno: saved_juno(&device.state),
+        tx81z: saved_tx81z(&device.state),
     }
 }
 
 /// The optional amp-envelope block: only the machines whose faces carry one write it.
 fn saved_amp_env(shared: &SharedState) -> Option<SavedAmpEnv> {
     match shared.kind {
-        DeviceKind::Sampler | DeviceKind::PolySampler | DeviceKind::Fm | DeviceKind::Juno => {
-            Some(SavedAmpEnv::from_settings(shared.amp_env()))
-        }
+        DeviceKind::Sampler
+        | DeviceKind::PolySampler
+        | DeviceKind::Fm
+        | DeviceKind::Juno
+        | DeviceKind::Tx81z => Some(SavedAmpEnv::from_settings(shared.amp_env())),
         DeviceKind::Acid | DeviceKind::Drums => None,
     }
 }
@@ -2496,6 +2537,37 @@ fn apply_juno(saved: &SavedJuno, shared: &SharedState) {
         bank,
         name: name.clone(),
     }));
+}
+
+/// A TX81Z machine's own half: its selected voice (bank and name) and `ALGO` override.
+fn saved_tx81z(shared: &SharedState) -> SavedTx81z {
+    let voice = shared.tx81z_voice().or_else(|| shared.want_tx81z_patch());
+    SavedTx81z {
+        patch: shared
+            .tx81z_patch()
+            .map(|patch| patch.name.clone())
+            .filter(|name| !name.is_empty())
+            .or_else(|| voice.as_ref().map(|voice| voice.name.clone())),
+        algo: shared.tx81z_algo(),
+        bank: voice
+            .map(|voice| voice.bank)
+            .unwrap_or_else(default_tx81z_bank),
+    }
+}
+
+/// The TX81Z half of a load: ask for the bank-qualified voice (resolved on the UI thread) and keep the saved `ALGO`.
+fn apply_tx81z(saved: &SavedTx81z, shared: &SharedState) {
+    let bank = if saved.bank.is_empty() {
+        TX81Z_BANK.to_string()
+    } else {
+        saved.bank.clone()
+    };
+    shared.set_want_tx81z_patch(saved.patch.as_ref().map(|name| Tx81zVoice {
+        bank,
+        name: name.clone(),
+    }));
+    shared.set_tx81z_algo(saved.algo);
+    shared.mark_tx81z_algo_saved();
 }
 
 /// The sampler's half of a load: which patch it is *meant* to play, its `ZONE`, and both LFOs.
@@ -2993,9 +3065,11 @@ fn sanitize_sampler(sampler: &mut SavedSampler) {
 fn sanitize_amp_env(env: &mut SavedAmpEnv, kind: DeviceKind) {
     let fallback = match kind {
         DeviceKind::Sampler | DeviceKind::PolySampler => AmpEnvSettings::sampler_launch(),
-        DeviceKind::Fm | DeviceKind::Acid | DeviceKind::Drums | DeviceKind::Juno => {
-            AmpEnvSettings::fm_launch()
-        }
+        DeviceKind::Fm
+        | DeviceKind::Tx81z
+        | DeviceKind::Acid
+        | DeviceKind::Drums
+        | DeviceKind::Juno => AmpEnvSettings::fm_launch(),
     };
     env.attack = sane(env.attack, 0.0, 1.0, fallback.attack);
     env.decay = sane(env.decay, 0.0, 1.0, fallback.decay);
@@ -3030,7 +3104,11 @@ fn sanitize_devices(state: &mut SavedState, old_kinds: bool, version: u32) {
         sanitize_sampler(&mut device.sampler);
         match kind {
             DeviceKind::Acid | DeviceKind::Drums => device.amp_env = None,
-            DeviceKind::Sampler | DeviceKind::PolySampler | DeviceKind::Fm | DeviceKind::Juno => {
+            DeviceKind::Sampler
+            | DeviceKind::PolySampler
+            | DeviceKind::Fm
+            | DeviceKind::Juno
+            | DeviceKind::Tx81z => {
                 if let Some(env) = &mut device.amp_env {
                     sanitize_amp_env(env, kind);
                 }
@@ -4184,6 +4262,13 @@ pub struct SavedJunoBank {
     pub voices: Vec<PackedJunoVoice>,
 }
 
+/// One imported TX81Z SysEx bank as stored under `<data>/tx81z/<name>.json`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SavedTx81zBank {
+    pub name: String,
+    pub voices: Vec<PackedTx81zVoice>,
+}
+
 /// Why importing a Juno-106 `.syx` file failed.
 #[derive(Debug)]
 pub enum JunoImportError {
@@ -4252,6 +4337,88 @@ pub fn list_juno_banks(data_dir: &Path) -> Vec<SavedJunoBank> {
         return Vec::new();
     };
     let mut banks: Vec<SavedJunoBank> = entries
+        .filter_map(|entry| entry.ok())
+        .filter(|entry| entry.path().extension().and_then(|e| e.to_str()) == Some("json"))
+        .filter_map(|entry| {
+            let bytes = std::fs::read(entry.path()).ok()?;
+            serde_json::from_slice(&bytes).ok()
+        })
+        .collect();
+    banks.sort_by(|a, b| a.name.cmp(&b.name));
+    banks
+}
+
+/// Why importing a TX81Z `.syx` file failed.
+#[derive(Debug)]
+pub enum Tx81zImportError {
+    Read(std::io::Error),
+    Parsed(acid_core::tx81z::SysexError),
+    Name,
+    Write(std::io::Error),
+}
+
+impl std::fmt::Display for Tx81zImportError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Tx81zImportError::Read(error) => write!(f, "could not read the file: {error}"),
+            Tx81zImportError::Parsed(error) => write!(f, "{error}"),
+            Tx81zImportError::Name => write!(f, "the file name has no usable bank name"),
+            Tx81zImportError::Write(error) => {
+                write!(f, "could not save the imported bank: {error}")
+            }
+        }
+    }
+}
+impl std::error::Error for Tx81zImportError {}
+
+/// The directory imported TX81Z banks live in.
+pub fn tx81z_banks_dir(data_dir: &Path) -> PathBuf {
+    data_dir.join("tx81z")
+}
+
+fn unique_tx81z_bank_name(dir: &Path, wanted: &str) -> String {
+    let mut candidate = wanted.to_string();
+    let mut number = 2usize;
+    while dir.join(format!("{candidate}.json")).exists() {
+        candidate = format!("{wanted} {number}");
+        number += 1;
+    }
+    candidate
+}
+
+/// Import a TX81Z `.syx` bank into the user TX81Z bank folder. A taken name lands beside it; nothing is overwritten.
+pub fn import_tx81z_sysex(
+    data_dir: &Path,
+    source: &Path,
+) -> Result<SavedTx81zBank, Tx81zImportError> {
+    let bytes = std::fs::read(source).map_err(Tx81zImportError::Read)?;
+    let parsed = acid_core::tx81z::parse_sysex(&bytes).map_err(Tx81zImportError::Parsed)?;
+    let stem = source
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .and_then(crate::patch_library::name_from_stem)
+        .ok_or(Tx81zImportError::Name)?;
+    let dir = tx81z_banks_dir(data_dir);
+    std::fs::create_dir_all(&dir).map_err(Tx81zImportError::Write)?;
+    let name = unique_tx81z_bank_name(&dir, &stem);
+    let bank = SavedTx81zBank {
+        name: name.clone(),
+        voices: parsed.voices,
+    };
+    let bytes = serde_json::to_vec_pretty(&bank)
+        .map_err(|error| Tx81zImportError::Write(std::io::Error::other(error)))?;
+    write_atomic(&dir.join(format!("{name}.json")), &bytes)
+        .map_err(|error| Tx81zImportError::Write(std::io::Error::other(error)))?;
+    Ok(bank)
+}
+
+/// Every stored user TX81Z bank, ordered by name.
+pub fn list_tx81z_banks(data_dir: &Path) -> Vec<SavedTx81zBank> {
+    let dir = tx81z_banks_dir(data_dir);
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut banks: Vec<SavedTx81zBank> = entries
         .filter_map(|entry| entry.ok())
         .filter(|entry| entry.path().extension().and_then(|e| e.to_str()) == Some("json"))
         .filter_map(|entry| {

@@ -118,6 +118,7 @@ fn the_performance_map_sanitizes_duplicates_missing_devices_and_bounds() {
             muted: false,
             fm: Default::default(),
             juno: Default::default(),
+            tx81z: Default::default(),
             clip_automation: Vec::new(),
             amp_env: None,
         }],
@@ -364,6 +365,7 @@ fn v29_maps_migrate_and_a_v30_map_round_trips_every_target() {
                 muted: false,
                 fm: Default::default(),
                 juno: Default::default(),
+                tx81z: Default::default(),
                 clip_automation: Vec::new(),
                 amp_env: None,
             },
@@ -383,6 +385,7 @@ fn v29_maps_migrate_and_a_v30_map_round_trips_every_target() {
                 muted: false,
                 fm: Default::default(),
                 juno: Default::default(),
+                tx81z: Default::default(),
                 clip_automation: Vec::new(),
                 amp_env: None,
             },
@@ -703,6 +706,7 @@ fn sanitize_clamps_new_scopes_and_drops_missing_explicit_devices() {
             muted: false,
             fm: Default::default(),
             juno: Default::default(),
+            tx81z: Default::default(),
             clip_automation: Vec::new(),
             amp_env: None,
         }],
@@ -1883,6 +1887,94 @@ fn selectors_are_absolute_on_cc_and_cycle_on_note_and_drive_their_state() {
         }
     ));
     assert_eq!(shared.drum_voice(), Drum::ALL[0]);
+}
+
+/// The `Algo` target is device-scoped, so a TX81Z device steps its own `tx81z_algo` over the TX81Z's eight algorithms
+/// rather than the DX7's thirty-two; the FM device beside it keeps its own selector untouched.
+#[test]
+fn algo_dispatch_routes_a_tx81z_device_to_its_own_selector() {
+    let mut rack = Rack::from_saved(&SavedState::default());
+    let index = rack.add(DeviceKind::Tx81z).expect("room for a TX81Z");
+    for i in 0..rack.devices().len() {
+        rack.set_inputs(i, InputFilter::everything());
+    }
+    let number = rack.devices()[index].number;
+    let shared = rack.devices()[index].state.clone();
+    let fm = rack.devices()[0].state.clone();
+    cc_map(
+        &rack,
+        vec![
+            (
+                3,
+                PerformanceTarget::Algo {
+                    device: DeviceScope::Device(number),
+                },
+            ),
+            (
+                4,
+                PerformanceTarget::Algo {
+                    device: DeviceScope::Focused,
+                },
+            ),
+        ],
+    );
+    rack.performance().set_focus_device(number);
+
+    // Full CC is the last of the TX81Z's eight algorithms, not the FM's thirty-second. The first message meets the
+    // selector at its launch position (0) so pickup engages, as a hand would.
+    assert!(apply_cc(&rack, "p", 0, 3, 0));
+    assert!(apply_cc(&rack, "p", 0, 3, 127));
+    assert_eq!(shared.tx81z_algo(), 7);
+    assert_eq!(fm.fm_algo(), 0, "the acid's selector is untouched");
+    assert!(apply_cc(&rack, "p", 0, 3, 0));
+    assert_eq!(shared.tx81z_algo(), 0);
+    // The focused target resolves the same TX81Z device and stops at eight.
+    assert!(apply_cc(&rack, "p", 0, 4, 0));
+    assert!(apply_cc(&rack, "p", 0, 4, 127));
+    assert_eq!(shared.tx81z_algo(), 7, "eight algorithms, not thirty-two");
+
+    // A note press cycles the selector and wraps within the TX81Z's eight.
+    cc_map(
+        &rack,
+        vec![(
+            0,
+            PerformanceTarget::Algo {
+                device: DeviceScope::Device(number),
+            },
+        )],
+    );
+    rack.performance().install(PerformanceMap {
+        template: None,
+        port_match: None,
+        note_focus: false,
+        bindings: vec![Binding {
+            input: MidiInput::Note {
+                channel: None,
+                note: 40,
+            },
+            target: PerformanceTarget::Algo {
+                device: DeviceScope::Device(number),
+            },
+            source: None,
+        }],
+    });
+    let bus = rack.hold();
+    shared.set_tx81z_algo(7);
+    assert!(performance::apply(
+        rack.performance(),
+        &bus,
+        "p",
+        MidiEvent::NoteOn {
+            channel: 0,
+            note: 40,
+            velocity: 100,
+        }
+    ));
+    assert_eq!(
+        shared.tx81z_algo(),
+        0,
+        "cycles past the eighth back to the first"
+    );
 }
 
 #[test]
