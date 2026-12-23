@@ -17,13 +17,13 @@ use acid_core::timing::{MAX_BPM, MIN_BPM, clamp_bpm};
 use arc_swap::ArcSwap;
 
 use crate::amp_env::AmpEnvControl;
-use crate::device::{BusState, GlobalMix};
+use crate::device::{BusState, DeviceKind, GlobalMix};
 use crate::drum_dial::Dial;
 use crate::juno_knobs::{JunoKnob, chorus, set_chorus, set_wave, wave};
 use crate::knobs::Knob;
 use crate::lfo_control::{LfoControl, dest_at_on, dest_count_on, dest_position_on};
 use crate::midi::message::MidiEvent;
-use crate::state::{ALGO_COUNT, Pickup, SharedState};
+use crate::state::{ALGO_COUNT, Pickup, SharedState, TX81Z_ALGO_COUNT};
 
 /// The most bindings one map may hold. The lookup is a linear scan over at most this many entries on the MIDI thread.
 pub const MAX_BINDINGS: usize = 256;
@@ -2405,6 +2405,45 @@ fn zone_count(shared: &SharedState) -> usize {
         .max(1)
 }
 
+/// How many `ALGO` positions a device offers: eight for a TX81Z, the DX7's thirty-two for every other machine.
+fn algo_count(kind: DeviceKind) -> usize {
+    match kind {
+        DeviceKind::Tx81z => TX81Z_ALGO_COUNT,
+        DeviceKind::Acid
+        | DeviceKind::Drums
+        | DeviceKind::Sampler
+        | DeviceKind::PolySampler
+        | DeviceKind::Fm
+        | DeviceKind::Juno => ALGO_COUNT,
+    }
+}
+
+/// The `ALGO` position of a device, read from whichever machine's atomic it drives.
+fn algo_value(shared: &SharedState) -> usize {
+    match shared.kind {
+        DeviceKind::Tx81z => usize::from(shared.tx81z_algo()),
+        DeviceKind::Acid
+        | DeviceKind::Drums
+        | DeviceKind::Sampler
+        | DeviceKind::PolySampler
+        | DeviceKind::Fm
+        | DeviceKind::Juno => usize::from(shared.fm_algo()),
+    }
+}
+
+/// Set a device's `ALGO` position on whichever machine's atomic it drives, clamped to that machine's count.
+fn set_algo_value(shared: &SharedState, index: usize) {
+    match shared.kind {
+        DeviceKind::Tx81z => shared.set_tx81z_algo(index.min(TX81Z_ALGO_COUNT - 1) as u8),
+        DeviceKind::Acid
+        | DeviceKind::Drums
+        | DeviceKind::Sampler
+        | DeviceKind::PolySampler
+        | DeviceKind::Fm
+        | DeviceKind::Juno => shared.set_fm_algo(index.min(ALGO_COUNT - 1) as u8),
+    }
+}
+
 fn selector_len(state: &PerformanceState, bus: &BusState, target: PerformanceTarget) -> usize {
     match target {
         PerformanceTarget::DrumFilter { .. } => FilterKind::ALL.len(),
@@ -2412,7 +2451,9 @@ fn selector_len(state: &PerformanceState, bus: &BusState, target: PerformanceTar
         PerformanceTarget::Zone { device } => resolve_device(state, bus, device)
             .map(zone_count)
             .unwrap_or(1),
-        PerformanceTarget::Algo { .. } => ALGO_COUNT,
+        PerformanceTarget::Algo { device } => resolve_device(state, bus, device)
+            .map(|shared| algo_count(shared.kind))
+            .unwrap_or(ALGO_COUNT),
         PerformanceTarget::JunoWave { .. } => Wave::ALL.len(),
         PerformanceTarget::Lfo {
             control: LfoControl::Shape,
@@ -2539,7 +2580,7 @@ fn target_current(
             selector_zone(usize::from(shared.zone()).min(count - 1), count)
         }),
         PerformanceTarget::Algo { device } => resolve_device(state, bus, device)
-            .map(|shared| selector_zone(usize::from(shared.fm_algo()), ALGO_COUNT)),
+            .map(|shared| selector_zone(algo_value(shared), algo_count(shared.kind))),
         PerformanceTarget::JunoKnob { device, knob } => {
             resolve_device(state, bus, device).map(|shared| knob.read(shared))
         }
@@ -3126,7 +3167,7 @@ fn selector_next_index(
         }
         PerformanceTarget::Algo { device } => {
             let current = resolve_device(state, bus, device)
-                .map(|shared| usize::from(shared.fm_algo()).min(ALGO_COUNT - 1))
+                .map(|shared| algo_value(shared).min(algo_count(shared.kind) - 1))
                 .unwrap_or(0);
             Some((current + 1) % len)
         }
@@ -3235,7 +3276,7 @@ fn apply_selector_index(
         }
         PerformanceTarget::Algo { device } => {
             if let Some(shared) = resolve_device(state, bus, device) {
-                shared.set_fm_algo(index.min(ALGO_COUNT - 1) as u8);
+                set_algo_value(shared, index);
             }
         }
         PerformanceTarget::JunoWave { device } => {

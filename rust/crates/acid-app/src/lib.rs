@@ -30,5 +30,6 @@ pub mod song;
 pub mod song_edit;
 pub mod state;
 pub mod trace;
+pub mod tx81z_banks;
 pub mod ui;
 pub mod wav;

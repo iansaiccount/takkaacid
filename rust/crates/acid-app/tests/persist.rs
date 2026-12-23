@@ -4842,6 +4842,25 @@ fn a_juno_device_round_trips_kind_patch_and_bank() {
 }
 
 #[test]
+fn a_tx81z_device_round_trips_its_kind_caption_and_init_voice() {
+    let mut rack = Rack::from_saved(&SavedState::default());
+    let index = rack.add(DeviceKind::Tx81z).expect("room for TX81Z");
+    let saved = rack_to_saved(&rack);
+    assert_eq!(saved.devices[index].kind, "TX81Z");
+    let rebuilt = Rack::from_saved(&saved);
+    let rebuilt_state = &rebuilt.devices()[index].state;
+    assert_eq!(rebuilt_state.kind, DeviceKind::Tx81z);
+    assert_eq!(
+        rebuilt_state.tx81z_patch().expect("seeded").name,
+        "TX81Z INIT"
+    );
+    assert_eq!(
+        rebuilt_state.tx81z_voice().map(|voice| voice.name),
+        Some("TX81Z INIT".to_string())
+    );
+}
+
+#[test]
 fn an_imported_juno_voice_keeps_its_bank_through_save_and_load() {
     let imported = acid_app::persist::SavedJunoBank {
         name: "MY JUNO".to_string(),

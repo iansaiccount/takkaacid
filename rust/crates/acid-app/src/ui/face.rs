@@ -26,7 +26,8 @@ pub fn computer_keys(
         | DeviceKind::Sampler
         | DeviceKind::PolySampler
         | DeviceKind::Fm
-        | DeviceKind::Juno => {
+        | DeviceKind::Juno
+        | DeviceKind::Tx81z => {
             super::play_computer_keys(shared, ui, state);
         }
         DeviceKind::Drums => {}
@@ -41,7 +42,11 @@ pub fn read_knobs(state: &mut PanelState, shared: &SharedState, kind: DeviceKind
     match kind {
         // A sampler's six tone knobs *are* these six atomics — the tone stage is the 303's — so its face reads the same
         // mirror and draws its own captions over it. Only the drum machine keeps its seven in the kit instead.
-        DeviceKind::Acid | DeviceKind::Sampler | DeviceKind::PolySampler | DeviceKind::Fm => {
+        DeviceKind::Acid
+        | DeviceKind::Sampler
+        | DeviceKind::PolySampler
+        | DeviceKind::Fm
+        | DeviceKind::Tx81z => {
             for knob in Knob::ALL {
                 if knob.kind() == Kind::Dial {
                     state.knobs[knob.index()] = knob.read(shared);
@@ -58,7 +63,11 @@ pub fn read_knobs(state: &mut PanelState, shared: &SharedState, kind: DeviceKind
         DeviceKind::Drums => {}
     }
     match kind {
-        DeviceKind::Sampler | DeviceKind::PolySampler | DeviceKind::Fm | DeviceKind::Juno => {
+        DeviceKind::Sampler
+        | DeviceKind::PolySampler
+        | DeviceKind::Fm
+        | DeviceKind::Juno
+        | DeviceKind::Tx81z => {
             for control in AmpEnvControl::ALL {
                 state.amp_env[control.index()] = control.read(shared);
             }
@@ -181,7 +190,8 @@ pub fn step_row(
                         | DeviceKind::Drums
                         | DeviceKind::PolySampler
                         | DeviceKind::Fm
-                        | DeviceKind::Juno => false,
+                        | DeviceKind::Juno
+                        | DeviceKind::Tx81z => false,
                     };
                     if drag.axis.is_none() {
                         drag.axis = edit::drag_axis(total_dx, total_dy, length_allowed, 4.0 * s);
@@ -243,7 +253,8 @@ pub fn step_row(
                 | DeviceKind::Drums
                 | DeviceKind::PolySampler
                 | DeviceKind::Fm
-                | DeviceKind::Juno => false,
+                | DeviceKind::Juno
+                | DeviceKind::Tx81z => false,
             };
             if length_editable {
                 for (i, cell) in keys.iter().enumerate() {
@@ -266,7 +277,8 @@ pub fn step_row(
         // The poly sampler's step band is the roll's read-only mini preview; clicking it opens the roll.
         crate::device::DeviceKind::PolySampler
         | crate::device::DeviceKind::Fm
-        | crate::device::DeviceKind::Juno => {
+        | crate::device::DeviceKind::Juno
+        | crate::device::DeviceKind::Tx81z => {
             super::roll::preview(state, shared, ui, l.steps, s, p);
         }
         crate::device::DeviceKind::Drums => {}

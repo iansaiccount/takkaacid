@@ -486,6 +486,8 @@ pub fn selector_id(kind: crate::device::DeviceKind) -> Option<&'static str> {
         crate::device::DeviceKind::Juno => Some(juno_panel::WAVE_SELECTOR_ID),
         crate::device::DeviceKind::Acid => Some(row_knobs::WAVEFORM_SELECTOR_ID),
         crate::device::DeviceKind::Drums => None,
+        // The TX81Z face's `ALGO` selector is added with the face itself (round 3, task 4).
+        crate::device::DeviceKind::Tx81z => None,
     }
 }
 
@@ -966,7 +968,8 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
         match kind {
             crate::device::DeviceKind::PolySampler
             | crate::device::DeviceKind::Fm
-            | crate::device::DeviceKind::Juno => {
+            | crate::device::DeviceKind::Juno
+            | crate::device::DeviceKind::Tx81z => {
                 if !roll_open || state.a_card_is_up() {
                     continue;
                 }
@@ -1047,7 +1050,8 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
         | crate::device::DeviceKind::Sampler
         | crate::device::DeviceKind::PolySampler
         | crate::device::DeviceKind::Fm
-        | crate::device::DeviceKind::Juno => {}
+        | crate::device::DeviceKind::Juno
+        | crate::device::DeviceKind::Tx81z => {}
     }
     state.tempo = shared.tempo_bpm.get();
     state.position = shared.position.load(std::sync::atomic::Ordering::Relaxed);
@@ -1247,6 +1251,8 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
             crate::device::DeviceKind::Juno => {
                 juno_panel::draw(state, shared, ui, &l, s, p);
             }
+            // The TX81Z face is added in round 3, task 4.
+            crate::device::DeviceKind::Tx81z => {}
         }
     }
     // VOLUME has its own corner of the top strip, before the wordmark, so the row below never needed a cell for it.
@@ -1870,7 +1876,8 @@ fn play_computer_keys(shared: &SharedState, ui: &egui::Ui, state: &mut PanelStat
     let step_editing = match kind {
         crate::device::DeviceKind::PolySampler
         | crate::device::DeviceKind::Fm
-        | crate::device::DeviceKind::Juno => state.roll && !state.mixer,
+        | crate::device::DeviceKind::Juno
+        | crate::device::DeviceKind::Tx81z => state.roll && !state.mixer,
         crate::device::DeviceKind::Acid | crate::device::DeviceKind::Sampler => true,
         crate::device::DeviceKind::Drums => false,
     };
@@ -1915,7 +1922,8 @@ fn play_computer_keys(shared: &SharedState, ui: &egui::Ui, state: &mut PanelStat
                                 match kind {
                                     crate::device::DeviceKind::PolySampler
                                     | crate::device::DeviceKind::Fm
-                                    | crate::device::DeviceKind::Juno => {
+                                    | crate::device::DeviceKind::Juno
+                                    | crate::device::DeviceKind::Tx81z => {
                                         roll::step_press(
                                             state,
                                             roll::StepSource::Key(key),
@@ -1953,7 +1961,8 @@ fn play_computer_keys(shared: &SharedState, ui: &egui::Ui, state: &mut PanelStat
                         match kind {
                             crate::device::DeviceKind::PolySampler
                             | crate::device::DeviceKind::Fm
-                            | crate::device::DeviceKind::Juno => {
+                            | crate::device::DeviceKind::Juno
+                            | crate::device::DeviceKind::Tx81z => {
                                 roll::apply_key(roll::KeyAction::Delete, state, shared);
                             }
                             crate::device::DeviceKind::Acid
@@ -1987,7 +1996,8 @@ fn play_computer_keys(shared: &SharedState, ui: &egui::Ui, state: &mut PanelStat
                         match kind {
                             crate::device::DeviceKind::PolySampler
                             | crate::device::DeviceKind::Fm
-                            | crate::device::DeviceKind::Juno => {
+                            | crate::device::DeviceKind::Juno
+                            | crate::device::DeviceKind::Tx81z => {
                                 if state.roll && !state.mixer && !state.a_card_is_up() {
                                     roll::step_release(state, roll::StepSource::Key(key));
                                 }

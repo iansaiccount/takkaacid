@@ -17,6 +17,7 @@
 
 use acid_core::fm::{Fm, FmPatch};
 use acid_core::juno::{Juno, JunoPatch};
+use acid_core::tx81z::{Tx81z, Tx81zPatch};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
@@ -116,6 +117,11 @@ enum Machine {
         juno: Box<Juno>,
         patch: Arc<JunoPatch>,
     },
+    /// The TX81Z four-operator FM machine and the patch last handed to it.
+    Tx81z {
+        tx81z: Box<Tx81z>,
+        patch: Arc<Tx81zPatch>,
+    },
 }
 
 impl Machine {
@@ -179,6 +185,17 @@ impl Machine {
                     patch,
                 }
             }
+            DeviceKind::Tx81z => {
+                let patch = state
+                    .tx81z_patch()
+                    .unwrap_or_else(|| Arc::new(acid_core::tx81z::default_patch()));
+                let mut tx81z = Tx81z::new(sample_rate, Arc::clone(&patch));
+                tx81z.set_pattern(pattern);
+                Machine::Tx81z {
+                    tx81z: Box::new(tx81z),
+                    patch,
+                }
+            }
         }
     }
 
@@ -190,6 +207,7 @@ impl Machine {
             Machine::PolySampler { sampler, .. } => sampler.set_pattern(pattern),
             Machine::Fm { fm, .. } => fm.set_pattern(pattern),
             Machine::Juno { juno, .. } => juno.set_pattern(pattern),
+            Machine::Tx81z { tx81z, .. } => tx81z.set_pattern(pattern),
         }
     }
     fn set_pattern_at_bar(&mut self, pattern: Arc<Pattern>) {
@@ -200,6 +218,7 @@ impl Machine {
             Machine::PolySampler { sampler, .. } => sampler.set_pattern_at_bar(pattern),
             Machine::Fm { fm, .. } => fm.set_pattern_at_bar(pattern),
             Machine::Juno { juno, .. } => juno.set_pattern_at_bar(pattern),
+            Machine::Tx81z { tx81z, .. } => tx81z.set_pattern_at_bar(pattern),
         }
     }
 
@@ -212,6 +231,7 @@ impl Machine {
             Machine::PolySampler { sampler, .. } => sampler.set_reverse(reversed),
             Machine::Fm { fm, .. } => fm.set_reverse(reversed),
             Machine::Juno { juno, .. } => juno.set_reverse(reversed),
+            Machine::Tx81z { tx81z, .. } => tx81z.set_reverse(reversed),
         }
     }
 
@@ -224,6 +244,7 @@ impl Machine {
             Machine::PolySampler { sampler, .. } => sampler.set_transpose(semitones),
             Machine::Fm { fm, .. } => fm.set_transpose(semitones),
             Machine::Juno { juno, .. } => juno.set_transpose(semitones),
+            Machine::Tx81z { tx81z, .. } => tx81z.set_transpose(semitones),
         }
     }
 
@@ -236,6 +257,7 @@ impl Machine {
             Machine::PolySampler { sampler, .. } => sampler.start(),
             Machine::Fm { fm, .. } => fm.start(),
             Machine::Juno { juno, .. } => juno.start(),
+            Machine::Tx81z { tx81z, .. } => tx81z.start(),
         }
     }
 
@@ -248,6 +270,7 @@ impl Machine {
             Machine::PolySampler { sampler, .. } => sampler.start_later(step, silence),
             Machine::Fm { fm, .. } => fm.start_later(step, silence),
             Machine::Juno { juno, .. } => juno.start_later(step, silence),
+            Machine::Tx81z { tx81z, .. } => tx81z.start_later(step, silence),
         }
     }
 
@@ -260,6 +283,7 @@ impl Machine {
             Machine::PolySampler { sampler, .. } => sampler.pause(),
             Machine::Fm { fm, .. } => fm.pause(),
             Machine::Juno { juno, .. } => juno.pause(),
+            Machine::Tx81z { tx81z, .. } => tx81z.pause(),
         }
     }
 
@@ -272,6 +296,7 @@ impl Machine {
             Machine::PolySampler { sampler, .. } => sampler.resume(),
             Machine::Fm { fm, .. } => fm.resume(),
             Machine::Juno { juno, .. } => juno.resume(),
+            Machine::Tx81z { tx81z, .. } => tx81z.resume(),
         }
     }
 
@@ -284,6 +309,7 @@ impl Machine {
             Machine::PolySampler { sampler, .. } => sampler.stop(),
             Machine::Fm { fm, .. } => fm.stop(),
             Machine::Juno { juno, .. } => juno.stop(),
+            Machine::Tx81z { tx81z, .. } => tx81z.stop(),
         }
     }
 
@@ -295,6 +321,7 @@ impl Machine {
             Machine::PolySampler { sampler, .. } => sampler.position(),
             Machine::Fm { fm, .. } => fm.position(),
             Machine::Juno { juno, .. } => juno.position(),
+            Machine::Tx81z { tx81z, .. } => tx81z.position(),
         }
     }
 
@@ -306,6 +333,7 @@ impl Machine {
             Machine::PolySampler { sampler, .. } => sampler.bar_line(),
             Machine::Fm { fm, .. } => fm.bar_line(),
             Machine::Juno { juno, .. } => juno.bar_line(),
+            Machine::Tx81z { tx81z, .. } => tx81z.bar_line(),
         }
     }
 
@@ -319,6 +347,7 @@ impl Machine {
             Machine::PolySampler { sampler, .. } => sampler.is_reverse(),
             Machine::Fm { fm, .. } => fm.is_reverse(),
             Machine::Juno { juno, .. } => juno.is_reverse(),
+            Machine::Tx81z { tx81z, .. } => tx81z.is_reverse(),
         }
     }
 
@@ -328,7 +357,8 @@ impl Machine {
             Machine::Acid(_)
             | Machine::Drums { .. }
             | Machine::Fm { .. }
-            | Machine::Juno { .. } => None,
+            | Machine::Juno { .. }
+            | Machine::Tx81z { .. } => None,
             Machine::Sampler { sampler, .. } => Some(sampler.as_ref()),
             Machine::PolySampler { sampler, .. } => Some(sampler.as_ref()),
         }
@@ -352,6 +382,7 @@ impl Machine {
                 .is_some_and(|surface| surface.sounding() == 0),
             Machine::Fm { fm, .. } => fm.sounding() == 0,
             Machine::Juno { juno, .. } => juno.sounding() == 0,
+            Machine::Tx81z { tx81z, .. } => tx81z.sounding() == 0,
         }
     }
 
@@ -367,6 +398,7 @@ impl Machine {
             }
             Machine::Fm { fm, .. } => fm.pan(),
             Machine::Juno { juno, .. } => juno.pan(),
+            Machine::Tx81z { tx81z, .. } => tx81z.pan(),
         }
     }
 
@@ -378,6 +410,7 @@ impl Machine {
             Machine::PolySampler { sampler, .. } => sampler.set_midi_fx(slots),
             Machine::Fm { fm, .. } => fm.set_midi_fx(slots),
             Machine::Juno { juno, .. } => juno.set_midi_fx(slots),
+            Machine::Tx81z { tx81z, .. } => tx81z.set_midi_fx(slots),
         }
     }
 
@@ -393,6 +426,7 @@ impl Machine {
             }
             Machine::Fm { fm, .. } => fm.midi_note_on(note, velocity, accent),
             Machine::Juno { juno, .. } => juno.midi_note_on(note, velocity, accent),
+            Machine::Tx81z { tx81z, .. } => tx81z.midi_note_on(note, velocity, accent),
         }
     }
 
@@ -405,6 +439,7 @@ impl Machine {
             Machine::PolySampler { sampler, .. } => sampler.panic(),
             Machine::Fm { fm, .. } => fm.panic(),
             Machine::Juno { juno, .. } => juno.panic(),
+            Machine::Tx81z { tx81z, .. } => tx81z.panic(),
         }
     }
 
@@ -416,6 +451,7 @@ impl Machine {
             Machine::PolySampler { sampler, .. } => sampler.midi_note_off(note),
             Machine::Fm { fm, .. } => fm.midi_note_off(note),
             Machine::Juno { juno, .. } => juno.midi_note_off(note),
+            Machine::Tx81z { tx81z, .. } => tx81z.midi_note_off(note),
         }
     }
 }
@@ -785,6 +821,7 @@ impl AudioRenderer {
         self.service_sampler(&params);
         self.service_fm(&params);
         self.service_juno(&params);
+        self.service_tx81z(&params);
 
         // A device that joined a running rack starts where it was told to. After the parameters, because those are what start
         // a machine whose transport has just begun.
@@ -846,6 +883,7 @@ impl AudioRenderer {
                 Machine::PolySampler { sampler, .. } => sampler.render(chunk),
                 Machine::Fm { fm, .. } => fm.render(chunk),
                 Machine::Juno { juno, .. } => juno.render(chunk),
+                Machine::Tx81z { tx81z, .. } => tx81z.render(chunk),
             }
             offset += take;
         }
@@ -947,6 +985,10 @@ impl AudioRenderer {
                 juno.set_bpm(params.tempo_bpm);
                 juno.set_swing(params.swing);
             }
+            Machine::Tx81z { tx81z, .. } => {
+                tx81z.set_bpm(params.tempo_bpm);
+                tx81z.set_swing(params.swing);
+            }
         }
     }
 
@@ -963,7 +1005,8 @@ impl AudioRenderer {
             | Machine::Sampler { .. }
             | Machine::PolySampler { .. }
             | Machine::Fm { .. }
-            | Machine::Juno { .. } => return,
+            | Machine::Juno { .. }
+            | Machine::Tx81z { .. } => return,
             Machine::Drums { drums, kit, .. } => (drums, kit),
         };
         let latest = self.state.kit();
@@ -1060,6 +1103,9 @@ impl AudioRenderer {
             Machine::Juno { juno, .. } => {
                 follow_state_keys_poly(juno.as_mut(), &self.state);
             }
+            Machine::Tx81z { tx81z, .. } => {
+                follow_state_keys_poly(tx81z.as_mut(), &self.state);
+            }
         }
     }
 
@@ -1083,6 +1129,7 @@ impl AudioRenderer {
                 | Machine::PolySampler { .. }
                 | Machine::Fm { .. }
                 | Machine::Juno { .. }
+                | Machine::Tx81z { .. }
         );
         self.fx_active = pitched && params.midi_fx.iter().any(Option::is_some);
         if shape_changed {
@@ -1141,7 +1188,8 @@ impl AudioRenderer {
                 Machine::Acid(_)
                 | Machine::Drums { .. }
                 | Machine::Fm { .. }
-                | Machine::Juno { .. } => {
+                | Machine::Juno { .. }
+                | Machine::Tx81z { .. } => {
                     return;
                 }
                 Machine::Sampler { sampler, patch } => (sampler.as_mut(), patch),
@@ -1174,7 +1222,8 @@ impl AudioRenderer {
             | Machine::Drums { .. }
             | Machine::Sampler { .. }
             | Machine::PolySampler { .. }
-            | Machine::Juno { .. } => return,
+            | Machine::Juno { .. }
+            | Machine::Tx81z { .. } => return,
             Machine::Fm { fm, patch } => (fm, patch),
         };
         if let Some(latest) = self.state.fm_patch()
@@ -1199,7 +1248,8 @@ impl AudioRenderer {
             | Machine::Drums { .. }
             | Machine::Sampler { .. }
             | Machine::PolySampler { .. }
-            | Machine::Fm { .. } => return,
+            | Machine::Fm { .. }
+            | Machine::Tx81z { .. } => return,
             Machine::Juno { juno, patch } => (juno, patch),
         };
         if let Some(latest) = self.state.juno_patch()
@@ -1214,6 +1264,32 @@ impl AudioRenderer {
             }
         }
         juno.set_amp_env(params.amp_env);
+    }
+
+    /// The TX81Z machine's own per-block state: published voice patch, `ALGO` override and shared params.
+    fn service_tx81z(&mut self, params: &Parameters) {
+        let (tx81z, patch) = match &mut self.machine {
+            Machine::Acid(_)
+            | Machine::Drums { .. }
+            | Machine::Sampler { .. }
+            | Machine::PolySampler { .. }
+            | Machine::Fm { .. }
+            | Machine::Juno { .. } => return,
+            Machine::Tx81z { tx81z, patch } => (tx81z, patch),
+        };
+        if let Some(latest) = self.state.tx81z_patch()
+            && !Arc::ptr_eq(patch, &latest)
+        {
+            tx81z.set_patch(Arc::clone(&latest));
+            *patch = latest;
+            self.notes_stale = true;
+            if self.fx_active {
+                self.fx_prev_len = 0;
+                self.fx_live_stale = true;
+            }
+        }
+        tx81z.set_amp_env(params.amp_env);
+        tx81z.set_params(tone_of(params), params.lfos, params.tx81z_algo);
     }
 
     /// The pan an `PAN`-routed LFO asks for, `-1.0..=1.0` — see [`Machine::pan`]. The strip adds it to the `PAN` control
@@ -1426,6 +1502,21 @@ impl PolyKeys for Juno {
     }
     fn held_into(&self, out: &mut [u8]) -> usize {
         Juno::held_into(self, out)
+    }
+}
+
+impl PolyKeys for Tx81z {
+    fn note_on(&mut self, midi: u8, velocity: f32) {
+        Tx81z::note_on(self, midi, velocity);
+    }
+    fn note_off(&mut self, midi: u8) {
+        Tx81z::note_off(self, midi);
+    }
+    fn is_held(&self, midi: u8) -> bool {
+        Tx81z::is_held(self, midi)
+    }
+    fn held_into(&self, out: &mut [u8]) -> usize {
+        Tx81z::held_into(self, out)
     }
 }
 

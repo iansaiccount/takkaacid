@@ -940,7 +940,8 @@ fn armed_hint(kind: crate::device::DeviceKind) -> &'static str {
         crate::device::DeviceKind::Sampler
         | crate::device::DeviceKind::PolySampler
         | crate::device::DeviceKind::Fm
-        | crate::device::DeviceKind::Juno => "click again to replace",
+        | crate::device::DeviceKind::Juno
+        | crate::device::DeviceKind::Tx81z => "click again to replace",
     }
 }
 
@@ -953,7 +954,8 @@ fn guard_message(kind: crate::device::DeviceKind) -> &'static str {
         crate::device::DeviceKind::Sampler
         | crate::device::DeviceKind::PolySampler
         | crate::device::DeviceKind::Fm
-        | crate::device::DeviceKind::Juno => "unsaved session: click again to replace it",
+        | crate::device::DeviceKind::Juno
+        | crate::device::DeviceKind::Tx81z => "unsaved session: click again to replace it",
     }
 }
 

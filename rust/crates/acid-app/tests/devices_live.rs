@@ -777,7 +777,7 @@ fn the_picker_offers_the_sampler_and_its_row_asks_for_one() {
 }
 
 #[test]
-fn the_picker_offers_six_kinds_and_the_poly_sampler_row_asks_for_one() {
+fn the_picker_offers_seven_kinds_and_the_poly_sampler_row_asks_for_one() {
     let state = SharedState::new();
     let mut panel = panel_of(&[("ACID 1", true, false)]);
     panel.strip.selected = 0;
@@ -788,10 +788,10 @@ fn the_picker_offers_six_kinds_and_the_poly_sampler_row_asks_for_one() {
     let s = acid_app::ui::layout::scale(screen());
     let area = acid_app::ui::device_card::picker_rect(layout(screen()).panel, s);
     let rows = acid_app::ui::device_card::picker_rows(area, s);
-    assert_eq!(rows.kinds.len(), 6, "the picker offers six kinds");
+    assert_eq!(rows.kinds.len(), 7, "the picker offers seven kinds");
     assert_eq!(
         acid_app::device::DeviceKind::ALL.len(),
-        6,
+        7,
         "one row per kind, derived from the catalogue"
     );
     let row = acid_app::device::DeviceKind::ALL
@@ -883,5 +883,37 @@ fn a_juno_device_is_a_poly_roll_face_on_its_init_voice() {
     assert!(
         device.state.pattern().notes().next().is_some(),
         "Juno opens on roll notes"
+    );
+}
+
+/// The TX81Z kind's predicates and its seeded init voice. A new TX81Z device is audible at once on `TX81Z INIT`, reads
+/// notes like the other roll faces, carries the FM output stage's two rack LFOs, and has neither a kit nor a sample patch.
+#[test]
+fn a_tx81z_device_is_a_poly_roll_face_on_its_init_voice() {
+    use acid_app::device::{Device, DeviceKind};
+
+    assert_eq!(DeviceKind::Tx81z.name(), "TX81Z");
+    assert!(DeviceKind::Tx81z.has_roll());
+    assert!(DeviceKind::Tx81z.accepts_midi_fx());
+    assert!(DeviceKind::Tx81z.has_lfos());
+    assert!(!DeviceKind::Tx81z.has_patch());
+    assert!(!DeviceKind::Tx81z.has_kit());
+    assert!(DeviceKind::Tx81z.enabled(0));
+    assert!(!DeviceKind::Tx81z.enabled(acid_app::device::MAX_DEVICES));
+
+    let device = Device::new(DeviceKind::Tx81z, 3);
+    assert_eq!(device.name, "TX81Z 3");
+    assert_eq!(device.kind(), DeviceKind::Tx81z);
+    assert_eq!(
+        device.state.tx81z_patch().expect("seeded").name,
+        "TX81Z INIT"
+    );
+    assert_eq!(
+        device.state.tx81z_voice().map(|voice| voice.name),
+        Some("TX81Z INIT".to_string())
+    );
+    assert!(
+        device.state.pattern().notes().next().is_some(),
+        "TX81Z opens on roll notes"
     );
 }

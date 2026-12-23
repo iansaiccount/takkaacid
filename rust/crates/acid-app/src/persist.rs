@@ -860,7 +860,7 @@ fn upgrade_amp_env(version: u32, devices: &mut [SavedDevice]) {
                     AmpEnvSettings::sampler_launch()
                 }))
             }
-            DeviceKind::Fm | DeviceKind::Juno => {
+            DeviceKind::Fm | DeviceKind::Juno | DeviceKind::Tx81z => {
                 Some(SavedAmpEnv::from_settings(AmpEnvSettings::fm_launch()))
             }
             DeviceKind::Acid | DeviceKind::Drums => None,
@@ -2412,9 +2412,11 @@ pub fn saved_device_from(device: &Device) -> SavedDevice {
 /// The optional amp-envelope block: only the machines whose faces carry one write it.
 fn saved_amp_env(shared: &SharedState) -> Option<SavedAmpEnv> {
     match shared.kind {
-        DeviceKind::Sampler | DeviceKind::PolySampler | DeviceKind::Fm | DeviceKind::Juno => {
-            Some(SavedAmpEnv::from_settings(shared.amp_env()))
-        }
+        DeviceKind::Sampler
+        | DeviceKind::PolySampler
+        | DeviceKind::Fm
+        | DeviceKind::Juno
+        | DeviceKind::Tx81z => Some(SavedAmpEnv::from_settings(shared.amp_env())),
         DeviceKind::Acid | DeviceKind::Drums => None,
     }
 }
@@ -2993,9 +2995,11 @@ fn sanitize_sampler(sampler: &mut SavedSampler) {
 fn sanitize_amp_env(env: &mut SavedAmpEnv, kind: DeviceKind) {
     let fallback = match kind {
         DeviceKind::Sampler | DeviceKind::PolySampler => AmpEnvSettings::sampler_launch(),
-        DeviceKind::Fm | DeviceKind::Acid | DeviceKind::Drums | DeviceKind::Juno => {
-            AmpEnvSettings::fm_launch()
-        }
+        DeviceKind::Fm
+        | DeviceKind::Tx81z
+        | DeviceKind::Acid
+        | DeviceKind::Drums
+        | DeviceKind::Juno => AmpEnvSettings::fm_launch(),
     };
     env.attack = sane(env.attack, 0.0, 1.0, fallback.attack);
     env.decay = sane(env.decay, 0.0, 1.0, fallback.decay);
@@ -3030,7 +3034,11 @@ fn sanitize_devices(state: &mut SavedState, old_kinds: bool, version: u32) {
         sanitize_sampler(&mut device.sampler);
         match kind {
             DeviceKind::Acid | DeviceKind::Drums => device.amp_env = None,
-            DeviceKind::Sampler | DeviceKind::PolySampler | DeviceKind::Fm | DeviceKind::Juno => {
+            DeviceKind::Sampler
+            | DeviceKind::PolySampler
+            | DeviceKind::Fm
+            | DeviceKind::Juno
+            | DeviceKind::Tx81z => {
                 if let Some(env) = &mut device.amp_env {
                     sanitize_amp_env(env, kind);
                 }
