@@ -166,7 +166,7 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             'the same knob is its **wet/dry mix**' 'its routing' \
             'COMPRESSOR' 'THRESH' 'RATIO' 'RELEASE' 'FAST' 'SLOW' 'SC' 'SIDECHAIN' 'SELF' \
             'no makeup knob' 'A key is a track, not a position' 'Keyed from ACID 2.' 'falls back to `SELF`' \
-            '`GLOBAL` slot can be keyed too' 'the twelve kinds one by one' \
+            '`GLOBAL` slot can be keyed too' 'the thirteen kinds one by one' \
             'PUMP' 'INTENSITY' 'OFFSET' 'MAKEUP' 'a **channel effect**' \
             'GAIN' 'BASS' 'TREBLE' 'PRESENCE' 'six knobs over two pages' \
             'Where the key is taken is yours to choose' 'before its fader' 'the pump stays with the source' \
@@ -358,6 +358,17 @@ done
 # No community or CC0 TX81Z bank ships; a rewrite may not claim one is bundled.
 gone 'a CC0 TX81Z bank exists' "the guide claims a CC0 TX81Z bank exists"
 gone 'bundles a community TX81Z bank' "the guide says a community TX81Z bank ships"
+# Page 33 is the vocoder: the kind's caption, its three knob captions, the `MOD` door and the three modulator
+# sources are the facts the kind is, and the looped whole-file sample and the band bank are the behaviour the round
+# settled. Each must stay printed on that page.
+for vocoder in '`VOCODER`' '`SOURCE`' '`MIX`' '`SHIFT`' '`MOD`' '`SELF`' '`SAMPLE`' '`DEVICE`' \
+               '`Choose a vocoder modulator`' '**The whole sample loops**' '16 log-spaced bands' '80 Hz to 8 kHz'; do
+  grep -qF -- "$vocoder" src/33-the-vocoder.md || { echo "page 33 lost the vocoder fact: $vocoder"; exit 1; }
+done
+# The vocoder is a thirteenth kind and its DEVICE source is a second reader of the compressor's key; neither the old
+# count nor the "only the compressor" claim may come back.
+gone_re 'twelve kinds' "the guide counts the effect kinds short again"
+gone 'Only the **compressor** reads a key' "the guide says only the compressor reads a key"
 # Page 22's drum note table is the General MIDI percussion map (`Drum::midi_note()` in acid-core's `drums.rs`), in grid
 # order; every voice and its number must stay printed, so a rewrite cannot quietly drop a row.
 for row in '`KICK` 36' '`SNR` 38' '`RIM` 37' '`CLAP` 39' \

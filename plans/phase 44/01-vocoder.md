@@ -319,7 +319,7 @@ are pinned.
 - [x] **Task 5: stage 3, the self modulator** — `SOURCE=SELF` on the face; the self-modulation live test; gates green.
 - [x] **Task 6: the save file** — `SavedSlot.sample`, `SAVE_VERSION` 43, the sample store, `tests/persist.rs` pins;
   gates green.
-- [ ] **Task 7: the book, templates, and gates** — `33-the-vocoder.md`, screenshot, `check.sh`; all four gates green.
+- [x] **Task 7: the book, templates, and gates** — `33-the-vocoder.md`, screenshot, `check.sh`; all four gates green.
 
 ## Progress
 
@@ -448,3 +448,23 @@ are pinned.
   a rate change does not re-decode vocoder samples (Task 3's UI pick does not re-decode either), cost if wrong is a
   stale pitch after a stream reopen. Gates: `cargo test --workspace` passed, `cargo clippy --workspace --all-targets --
   -D warnings` passed, `cargo fmt --check` passed.
+
+- **Task 7 — the book, templates, and gates (2026-12-23).** Added `docs/guide/src/33-the-vocoder.md` (Part II, after
+  `32-the-tx81z.md`) with a `SUMMARY.md` line and cross-references from `25-the-effects.md` and `24-the-mixer.md`: the
+  `VOCODER` kind and its `INSERT`-only placement, the three knobs `SOURCE`/`MIX`/`SHIFT`, the `MOD` door (dark/inert for
+  `SELF`, file dialog for `SAMPLE`, the shared `SIDECHAIN` card for `DEVICE`), the 16 log-spaced bands 80 Hz–8 kHz, the
+  whole-file looped sample and its by-name save (version 43), the level-matched band envelopes, and `MIX` blending the dry
+  carrier back in. `25-the-effects.md` gained the `VOCODER` row and `### VOCODER` section (the kind count moved twelve →
+  thirteen there and in `24-the-mixer.md`, and the "only the compressor reads a key" claim was widened to the vocoder's
+  `DEVICE`, which shares the same sidechain bytes; `check.sh` now guards both old claims). `docs/guide/src/img/vocoder-face.png`
+  was captured on a fresh `Xvfb :210 -screen 0 2000x1400x24` (`getdisplaygeometry` `2000 1400`, window `1960x1340` at 2×
+  software GL) with a fresh `TAKKA_ACID_DATA_DIR=/tmp/takka-guide-vocoder`: `MIX` 1828,1126, `TRACK` slot 1 heading 130,840,
+  the picker's `VOCODER` row 980,1186 (rects from a throwaway `examples/print_rects.rs`, deleted), pointer parked 1990,1390,
+  `import -window` uncropped; the app and the Xvfb PID were killed and `pgrep` confirmed clear. `img/README.md` gained the
+  phase-44 session note and a `vocoder-face.png` row. `check.sh` pins the page-33 vocoder facts (`VOCODER`, `SOURCE`, `MIX`,
+  `SHIFT`, `MOD`, `SELF`, `SAMPLE`, `DEVICE`, `Choose a vocoder modulator`, `The whole sample loops`, `16 log-spaced bands`,
+  `80 Hz to 8 kHz`) plus gone guards for `twelve kinds` and `Only the **compressor** reads a key`; its `the thirteen kinds one
+  by one` pin follows the page. `midi/templates.rs` confirmed unchanged: the three knobs ride `EffectKnob { scope, index }
+  (0/1/2)`, already mapped by the shipped templates through `focused_fx_knob(index)` and `KNOB 1..3` rows, so no new mapping
+  is emitted. Gates: `cargo test --workspace` passed, `cargo clippy --workspace --all-targets -- -D warnings` passed,
+  `cargo fmt --check` passed, `./docs/guide/check.sh` passed (`guide: ok`).

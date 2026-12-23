@@ -1,0 +1,97 @@
+# The vocoder
+
+![The vocoder on a track slot: SOURCE, MIX and SHIFT, with the MOD door under the heading](img/vocoder-face.png)
+
+`VOCODER` is the thirteenth kind a slot can hold: an effect that shapes a **carrier** — the sound of the device the slot sits
+on — with a second signal, its **modulator**. Both signals pass through the same bank of sixteen band-pass filters, the
+modulator's bands drive the carrier's bands through envelope followers, and a held chord comes out with the modulator's
+spectrum: a voice, a drum loop, or the carrier itself makes it talk.
+
+It is an **insert** effect, like `PUMP`: a vocoded signal *is* the carrier, not a copy beside it, so a track slot has no
+`SEND`/`INSERT` toggle. The heading reads `TRACK VOCODER` with `ACID 1 (INSERT)` under it, the picker row reads
+`VOCODER (INS)` once it is the slot's kind, and the slot's own send knob (`TRK1` or `TRK2`) is the insert's wet/dry mix as
+it is for every inserted slot ([`25-the-effects`](25-the-effects.md)); `MIX` is the vocoder's own blend of the dry carrier
+inside it. A `GLOBAL` slot has no channel to insert into, so a rack vocoder is a send return whose send knob is the level
+it comes back at.
+
+## The face
+
+Three knobs, one door and `ON`:
+
+| Knob | What it does |
+|---|---|
+| `SOURCE` | which signal the vocoder listens to: `SELF`, `SAMPLE` or `DEVICE`, stepping onto each in turn and reading its value in the source's own word |
+| `MIX` | the blend inside the vocoder: `0%` is the dry carrier through, `100%` the vocoded carrier alone, `75%` at launch |
+| `SHIFT` | moves the analysis bands up or down by up to an octave, centred at no shift |
+| `MOD` | the current source's door: `SAMPLE` opens a file dialog, `DEVICE` opens the sidechain card, `SELF` is dark and inert |
+| `ON` | whether the vocoder runs at all; off is a bypass, not silence |
+
+`SOURCE` is a **detent** over three, like the delay's synced `TIME`: drag it and it clicks onto `SELF`, `SAMPLE` or
+`DEVICE`. A fresh vocoder launches at `SOURCE` = `SELF`, `MIX` 75% and `SHIFT` centred, so it is a vocoder with nothing
+to load and no track to choose.
+
+`SHIFT` retunes only the **analysis** bank — the modulator's sixteen bands — and not the carrier's synthesis bank, so a
+modulator's formants sit higher or lower on the carrier.
+
+## The three modulators
+
+`MOD` is a **door and a light**, the compressor's `SC` idiom: it is lit while the current source has something behind it,
+and a click opens what that source needs. `SOURCE` decides which door it is.
+
+### `SELF`
+
+The vocoder listening to its **own sound**: the carrier is both modulator and carrier. It is the default and needs nothing
+loaded. `MOD` is dark and its click does nothing; its tip says the vocoder listens to its own sound. The carrier is shaped
+against its own spectrum.
+
+### `SAMPLE`
+
+`SOURCE=SAMPLE` makes `MOD` open a file dialog (`Choose a vocoder modulator`) for a file this build's decoder reads — a
+WAV, an MP3, a FLAC, an OGG or an M4A. The chosen file is decoded, folded to mono — the modulator is analysed mono, as the
+sampler folds its files and the compressor's key is a mono slice — and resampled to the engine's rate. It is copied into
+the vocoder's sample store in the data directory beside a taken name, never overwriting, and the slot plays that copy.
+
+**The whole sample loops**, from its first sample to its last and back to the top, always on while the slot is on; a new
+file starts it from the top. There is no transport sync and no freeze.
+
+The `MOD` door is lit while a file is loaded, and its tip reads `no sample loaded` while it is dark. A `SOURCE=SAMPLE` slot
+with no file is a silent modulator, not an error: the dry half of `MIX` still passes, and a file that cannot be decoded
+says why on the status line and loads nothing.
+
+The sample is saved with the song or rack by **name** ([`25-the-effects`](25-the-effects.md)); a saved name whose file has
+gone opens with a silent modulator and a notice naming it.
+
+### `DEVICE`
+
+`SOURCE=DEVICE` makes `MOD` open the compressor's own `SIDECHAIN` card: `SELF` and every other track by name, and a row
+keys the vocoder by that track ([`25-the-effects`](25-the-effects.md)). It is the same key the compressor reads — the
+same `sidechain` and `key_pre` bytes, the same `PRE`/`POST` tap, and the same fall back to `SELF` when the keyed track is
+removed — so a keyed compressor and a keyed vocoder cannot disagree about which track they listen to. The door is lit while
+a track is keyed.
+
+`SELF` on the card leaves `DEVICE` with a silent modulator, and again the dry half of `MIX` still passes; pick another
+track to hear it talk. A key is one audio buffer old, as the compressor's is.
+
+## Sixteen bands and the level
+
+The bank is **16 log-spaced bands**, from 80 Hz to 8 kHz — a code constant, not a knob. Each band is a second-order
+band-pass, and the modulator's band feeds a one-pole envelope follower. `SOURCE` picks which slice is analysed: the
+carrier's own input for `SELF`, the looped sample for `SAMPLE`, or the key slice for `DEVICE`.
+
+Each band's envelope is compensated for its filter's noise bandwidth, and the set is normalised so the strongest band
+passes at unity. That is the rule that keeps the carrier from being swallowed: the vocoded sum holds the carrier's own
+level instead of losing it in sixteen band-passes, so a tone modulator passes the carrier's band at carrier level and a
+broadband modulator keeps the bank's own gain. `MIX` then blends the untouched carrier back in: `0%` is the carrier
+through, `100%` the vocoded carrier alone.
+
+`ON` off is a **bypass**: the engine writes exact silence and forgets its filters and envelopes, and the strip passes its
+own dry sound at unity.
+
+## Learning and saving
+
+`SOURCE`, `MIX` and `SHIFT` are learnable through the slot's existing effect-knob targets — `KNOB 1`, `KNOB 2` and
+`KNOB 3` on a `TRACK FX` or `GLOBAL FX` row — and the shipped templates map those knob slots already, so no new template
+row is needed. `MOD` is a door, not a learnable control, like `SC`.
+
+Save version 43 records each slot's vocoder sample name beside its other fields; a version-42 document opens with no
+sample on any slot.

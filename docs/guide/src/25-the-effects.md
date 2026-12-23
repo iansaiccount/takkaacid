@@ -6,7 +6,7 @@ Under the channel strips is the **effects band**, and it is three columns wide. 
 strip's **`EQ`**. Each column has two rows — the **selected track's**, over the **rack's** — so four slot instances and both EQs
 are visible at once, and nothing is hidden except an `AMP`'s second page.
 
-A slot is a **place**, not an effect: it holds one of twelve kinds, and you choose which. That is what keeps the band the same size
+A slot is a **place**, not an effect: it holds one of thirteen kinds, and you choose which. That is what keeps the band the same size
 whatever you pick — every kind is three knobs and an `ON`, and at most two keys, the one exception being `AMP`, which is six knobs
 over two pages reached by its `1/2` key (a page view, not a setting) — so choosing a different effect redraws the captions rather
 than moving the console.
@@ -39,7 +39,7 @@ into the channel comes back at the insert's mix rather than being cut, and nothi
 
 Hovering a heading explains the door and names the kind that row holds; hovering a knob explains what that kind's knobs do.
 
-## The twelve kinds
+## The thirteen kinds
 
 | Kind | What it is | Its knobs | Under the heading |
 |---|---|---|---|
@@ -55,6 +55,7 @@ Hovering a heading explains the door and names the kind that row holds; hovering
 | `CHORD` | one note becomes a chord | `TYPE`, `SPREAD`, `STRUM` | `UP`/`DOWN` |
 | `ARPEGGIATOR` | held notes become a repeating figure | `RATE`, `GATE`, `OCTAVES` | `UP`/`DOWN`, `HOLD` |
 | `AMP` | a guitar amp: drive → tone → cab, the first composite effect | `GAIN`, `BASS`, `MID` · `TREBLE`, `PRESENCE`, `MASTER` over two pages | `1/2` |
+| `VOCODER` | sixteen bands shaping a carrier with a modulator: the synth that talks | `SOURCE`, `MIX`, `SHIFT` | `MOD` |
 
 Every kind is **wet**: there is no dry signal inside the effect to blend it against, so the mix is made outside it. Where that
 happens is the slot's **routing** — `SEND`, beside the channel, or `INSERT`, in it — and [`SEND` and `INSERT`](#send-and-insert)
@@ -227,9 +228,11 @@ never move each other — a strip sending `PRE` can still be keyed `POST`, and t
 **A key is one audio buffer old** — around ten milliseconds at the size the app asks for — so the duck lands just behind the transient that
 caused it rather than on it, and the `FAST` attack closes the rest of the gap.
 
-Only the **compressor** reads a key. Every other kind has the same two key slots — a slot is the same shape whatever it holds — but
+Only the **compressor** and the vocoder's `DEVICE` source read a key. Every other kind has the same two key slots — a slot is the same shape whatever it holds — but
 their second key is nothing, so a kind change keeps the source and stops using it: pick `REVERB` in a keyed slot and it sounds like
-a `REVERB`; pick `COMPRESSOR` back and the track is still the key, exactly as the knobs come back.
+a `REVERB`; pick `COMPRESSOR` back and the track is still the key, exactly as the knobs come back. A `VOCODER` slot's second
+key is its `MOD` door, which wears the same light and opens the same card while `SOURCE` is `DEVICE`
+([`33-the-vocoder`](33-the-vocoder.md)).
 
 **A key is a track, not a position.** The source is stored by the track's **device number**, which never moves when a machine is
 dragged or removed-and-readded, so a reorder leaves the ducker listening to the same machine. When the track that keyed it is
@@ -291,6 +294,14 @@ kind: six knobs over two pages, three at a time, reached by the `1/2` key under 
 The `1/2` key is a **view, not a setting**: it flips which three of the six knobs the cells show, it is never saved or learnable,
 and it returns to page 1 when the kind changes. `AMP` is an audio effect, so it is routable — `SEND` beside the channel or
 `INSERT` in it, like the other audio kinds — and its `ON` key is the bypass.
+
+### `VOCODER`
+
+Sixteen log-spaced bands, 80 Hz to 8 kHz, shape a carrier — the device the slot sits on — by a modulator: its own sound
+(`SELF`, the default), a looped sample (`SAMPLE`), or another track's key (`DEVICE`). It is an **insert** effect like
+`PUMP`, because a vocoded signal is the carrier and not a copy beside it. `SOURCE` picks the modulator, `MIX` blends the
+dry carrier back in, `SHIFT` moves the analysis bands up or down, and the `MOD` door opens the file dialog for `SAMPLE`
+and the sidechain card for `DEVICE` while `SELF` leaves it dark. The page is [`33-the-vocoder`](33-the-vocoder.md).
 
 ## MIDI effects
 
@@ -365,7 +376,7 @@ set after the keys release and replaces it on the next new note; it clears on by
 A slot has a **routing** as well as a kind: where its sound goes. On a track slot whose kind can be either, the routing is the
 **toggle directly under the `ON` key**: it reads **`SEND`** (the default, dark) or **`INSERT`** (lit), and a click flips it
 without opening the picker card. When that toggle is present the `ON` key moves up and is a little smaller to make room for it;
-global rows, MIDI kinds and `PUMP` have no toggle and keep the single centred `ON`. An inserted slot's name in the picker row
+global rows, MIDI kinds, `PUMP` and `VOCODER` have no toggle and keep the single centred `ON`. An inserted slot's name in the picker row
 prints **`(INS)`** after the effect name (`CHORUS (INS)`), and the band heading's second line prints **`ACID 1 (INSERT)`** under
 the track's effect name.
 
@@ -541,7 +552,8 @@ A **version-27** document is the first to carry MIDI effect kinds in track slots
 existing audio kinds and indices 0..6 unchanged, and a hand-edited or saved MIDI kind on a `GLOBAL` slot or a `DRUMS` track
 slot is repaired to that slot's default audio kind. A **version-38** document inserts `PUMP` at index 7 and moves the three MIDI
 kinds to 8..10; a version-37 document's saved MIDI kinds shift forward one on load, so its slots keep the effects they had.
-`SavedSlot` fields and order are unchanged.
+`SavedSlot` fields and order are unchanged. A **version-43** document adds each slot's vocoder `sample` name
+([`33-the-vocoder`](33-the-vocoder.md)); a version-42 document opens with no sample on any slot.
 
 ## Learning a control
 
