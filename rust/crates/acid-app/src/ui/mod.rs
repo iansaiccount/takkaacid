@@ -100,6 +100,27 @@ impl SlotTarget {
     }
 }
 
+/// Route a click on a vocoder's `MOD` door to what the slot's `SOURCE` opens.
+///
+/// `SAMPLE` asks `main` for the file picker: the dialog lives in `main`, which owns the audio device's rate and the decoder,
+/// and it writes the decoded sample onto [`SlotTarget`]'s slot. `DEVICE`'s sidechain-card route lands in phase 44's Task 4,
+/// and `SELF` has nothing to pick, so the door's click is inert.
+pub fn open_vocoder_mod(
+    state: &mut PanelState,
+    target: SlotTarget,
+    source: acid_core::vocoder::ModSource,
+) {
+    match source {
+        acid_core::vocoder::ModSource::Own => {}
+        acid_core::vocoder::ModSource::Sample => {
+            state.put_cards_away();
+            state.vocoder_sample_request = Some(target);
+        }
+        // Task 4: `ModSource::Device => { state.put_cards_away(); state.sidechain_picker = Some(target); }`.
+        acid_core::vocoder::ModSource::Device => {}
+    }
+}
+
 /// Which effect slot instance the mixer pages: the selected strip's slot, named by its **device number** so two machines'
 /// slots cannot share a page, or the rack's slot.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -306,6 +327,9 @@ pub struct PanelState {
     /// The sidechain card: which track a compressor's detector listens to. The row's `SC` key opens it, a row answers it and it closes
     /// itself — like the effect picker, nothing on it is a reading of the machine.
     pub sidechain_picker: Option<SlotTarget>,
+    /// The vocoder's `MOD` door when `SOURCE` is `SAMPLE`: which slot wants a file. Set by [`open_vocoder_mod`] and drained
+    /// by `main`, which opens the dialog, decodes through `persist::load_vocoder_sample` and calls `slot.set_sample`.
+    pub vocoder_sample_request: Option<SlotTarget>,
     /// The mixer effect rows' page, per slot instance: which three of a six-knob kind's two pages is up. Reset to page 1 when
     /// the slot's kind changes. Ephemeral view state — not saved, not learned, not a `KindSwitch`.
     pub effect_pages: BTreeMap<EffectPageKey, EffectPage>,
@@ -452,6 +476,7 @@ impl Default for PanelState {
             device_picker: device_card::Picker::default(),
             effect_picker: None,
             sidechain_picker: None,
+            vocoder_sample_request: None,
             effect_pages: BTreeMap::new(),
             sampler_card: false,
             sampler_card_scroll: 0,

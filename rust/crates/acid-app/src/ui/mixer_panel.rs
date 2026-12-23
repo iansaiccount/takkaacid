@@ -20,6 +20,7 @@ use eframe::egui::{self, Align2, FontId, Pos2, Rect, Sense, Stroke, Vec2};
 
 use crate::effects::{EffectKind, Routing};
 use crate::state::SharedState;
+use acid_core::vocoder::ModSource;
 
 use super::layout::{self, MixerAreas};
 use super::theme::{self, Palette};
@@ -580,22 +581,9 @@ fn draw_slot_row(
                 ui, state, rects, effect, slot, row, scope, control, page, scale, palette,
             );
         }
-        // Plumbed in Task 2 as a plain three-knob row; the `MOD` door lands with Task 3's vocoder face.
         crate::effects::EffectKind::Vocoder => {
-            draw_plain_row(
-                ui,
-                state,
-                rects,
-                effect,
-                effect.kind(),
-                slot,
-                row,
-                scope,
-                control,
-                page,
-                key,
-                scale,
-                palette,
+            draw_vocoder_row(
+                ui, state, rects, effect, slot, row, scope, control, scale, palette,
             );
         }
         EffectKind::MidiDelay | EffectKind::Chord | EffectKind::Arpeggiator => {
@@ -1355,6 +1343,179 @@ fn draw_compressor_row(
         state,
         rects.on,
         egui::Id::unique(("mix-compressor-on", slot, global)),
+        if on { "ON" } else { "OFF" },
+        on,
+        control,
+        effect_on_target(scope),
+        scale,
+        palette,
+    ) {
+        effect.set_on(!on);
+        state.dirty = true;
+    }
+}
+
+/// One of the vocoder's three knobs, in the order the column draws them.
+#[derive(Copy, Clone, PartialEq, Eq)]
+enum VocoderKnob {
+    Source,
+    Mix,
+    Shift,
+}
+
+impl VocoderKnob {
+    const ALL: [VocoderKnob; 3] = [VocoderKnob::Source, VocoderKnob::Mix, VocoderKnob::Shift];
+
+    /// Where this knob sits in the slot's knob cells.
+    fn index(self) -> usize {
+        Self::ALL
+            .iter()
+            .position(|knob| *knob == self)
+            .expect("every knob is in ALL")
+    }
+
+    /// The widget's own id stem: a drag in progress is routed by it, so each of the three keeps a distinct one.
+    fn id(self) -> &'static str {
+        match self {
+            VocoderKnob::Source => "mix-vocoder-source",
+            VocoderKnob::Mix => "mix-vocoder-mix",
+            VocoderKnob::Shift => "mix-vocoder-shift",
+        }
+    }
+}
+
+/// One vocoder knob, read from and written to the slot's own knob cell.
+///
+/// `SOURCE` is a **detent** over [`ModSource::ALL`], like the delay's synced `TIME`: it lands on a source on release and
+/// reads its value back in the catalogue's words. `MIX` and `SHIFT` are plain 0...1 positions.
+struct VocoderCell<'a> {
+    slot: &'a crate::state::EffectSlot,
+    knob: VocoderKnob,
+}
+
+impl KnobSource for VocoderCell<'_> {
+    fn get(&self) -> f32 {
+        self.slot.knob(self.knob.index())
+    }
+    fn set(&self, value: f32) {
+        self.slot.set_knob(self.knob.index(), value);
+    }
+    fn range(&self) -> (f32, f32) {
+        (0.0, 1.0)
+    }
+    fn snap(&self, value: f32) -> f32 {
+        match self.knob {
+            VocoderKnob::Source => {
+                ModSource::from_position(value).index() as f32 / (ModSource::ALL.len() - 1) as f32
+            }
+            VocoderKnob::Mix | VocoderKnob::Shift => value,
+        }
+    }
+    fn value_text(&self, value: f32) -> String {
+        match self.knob {
+            VocoderKnob::Source => ModSource::from_position(value).label().to_string(),
+            VocoderKnob::Mix | VocoderKnob::Shift => {
+                format!("{:.0}%", value.clamp(0.0, 1.0) * 100.0)
+            }
+        }
+    }
+}
+
+/// One row of the vocoder's column: `SOURCE`, `MIX`, `SHIFT`, the `MOD` door and `ON`.
+///
+/// The `MOD` key is a **door and a light**, the compressor's `SC` pattern: lit while `SAMPLE` has a loaded file or `DEVICE`
+/// is keyed, and a click routes through `ui::open_vocoder_mod` to whatever that source opens. `SELF` has nothing to pick,
+/// so the door is dark and its click is inert.
+#[allow(clippy::too_many_arguments)]
+fn draw_vocoder_row(
+    ui: &mut egui::Ui,
+    state: &mut PanelState,
+    rects: &ColumnRects,
+    effect: &crate::state::EffectSlot,
+    slot: usize,
+    row: Row,
+    scope: crate::midi::performance::EffectScope,
+    control: tips::Control,
+    scale: f32,
+    palette: Palette,
+) {
+    let global = row == Row::Global;
+    let captions = crate::effects::EffectKind::Vocoder.knobs();
+    for (cell, knob) in VocoderKnob::ALL.into_iter().enumerate() {
+        let index = knob.index();
+        knob_cell(
+            ui,
+            state,
+            rects.knobs[cell],
+            egui::Id::unique((knob.id(), slot, global)),
+            captions[index],
+            &mut VocoderCell { slot: effect, knob },
+            control,
+            effect_knob_target(scope, index),
+            None,
+            scale,
+            palette,
+        );
+    }
+    let source = ModSource::from_position(effect.knob(0));
+    let tap = match effect.key_pre() {
+        true => ", pre-fader",
+        false => "",
+    };
+    let (lit, detail) = match source {
+        ModSource::Own => (
+            false,
+            "Source SELF: the vocoder listens to its own sound, so there is nothing to pick."
+                .to_string(),
+        ),
+        ModSource::Sample => {
+            let loaded = effect.sample().is_some();
+            (
+                loaded,
+                match loaded {
+                    true => "Sample loaded: click to choose another WAV.".to_string(),
+                    false => "Click to choose a WAV: no sample loaded.".to_string(),
+                },
+            )
+        }
+        ModSource::Device => {
+            let keyed = effect.sidechain() != 0;
+            let track = state
+                .strip
+                .cells
+                .iter()
+                .find(|cell| cell.number == effect.sidechain())
+                .map(|cell| format!("Keyed from {}{tap}.", cell.name));
+            let detail = match (keyed, track) {
+                (true, Some(track)) => format!("{track} Click to choose another track."),
+                (true, None) => "Keyed by a track. Click to choose another track.".to_string(),
+                (false, _) => "Click to choose the track this vocoder listens to.".to_string(),
+            };
+            (keyed, detail)
+        }
+    };
+    let response = ui.interact(
+        rects.extras[1],
+        egui::Id::unique(("mix-vocoder-mod", slot, global)),
+        egui::Sense::click(),
+    );
+    paint_key(ui.painter(), rects.extras[1], "MOD", lit, scale, palette);
+    learn::hover_with(
+        &response,
+        state,
+        tips::Control::VocoderMod,
+        effect_switch_target(scope, 1),
+        Some(&detail),
+    );
+    if response.clicked() && !learn::active(state.learn) {
+        super::open_vocoder_mod(state, SlotTarget { slot, global }, source);
+    }
+    let on = effect.is_on();
+    if bool_key(
+        ui,
+        state,
+        rects.on,
+        egui::Id::unique(("mix-vocoder-on", slot, global)),
         if on { "ON" } else { "OFF" },
         on,
         control,

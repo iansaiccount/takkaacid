@@ -668,6 +668,7 @@ impl eframe::App for TakkaApp {
         }
         self.apply_device_request();
         self.apply_kits_request();
+        self.apply_vocoder_sample_request();
         if let Some(name) = self.panel.picker.output_choice.take() {
             self.rig.request_device(Some(name));
         }
@@ -2408,6 +2409,46 @@ impl TakkaApp {
                 self.patch_draft = Some(slot);
             }
         }
+    }
+
+    /// The vocoder's `MOD` door when `SOURCE` is `SAMPLE`: open the `rfd` WAV dialog, decode through
+    /// `persist::load_vocoder_sample` at the engine's rate, and publish the looped modulator on the slot the door names.
+    ///
+    /// The dialog blocks and lives here for the reason every dialog does; the decode is `persist`'s plain path function. A
+    /// cancelled dialog writes nothing, and a file that will not decode is a `notice` — the slot keeps the sample it had.
+    fn apply_vocoder_sample_request(&mut self) {
+        let Some(target) = self.panel.vocoder_sample_request.take() else {
+            return;
+        };
+        let Some(rate) = self.sample_rate() else {
+            self.notice("the stream is not open yet".to_string());
+            return;
+        };
+        let (filter, extensions) = acid_app::decoder::Container::dialog_filter();
+        let Some(path) = rfd::FileDialog::new()
+            .add_filter(filter, &extensions)
+            .set_title("Choose a vocoder modulator")
+            .pick_file()
+        else {
+            return;
+        };
+        let file = path
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_else(|| path.display().to_string());
+        let sample = match persist::load_vocoder_sample(&path, rate) {
+            Ok(sample) => sample,
+            Err(error) => {
+                self.notice(format!("could not load {file}: {error}"));
+                return;
+            }
+        };
+        let Some(slot) = target.slot(&self.panel) else {
+            return;
+        };
+        slot.set_sample(Some(sample));
+        self.panel.dirty = true;
+        self.notice(format!("vocoder sample: {file}"));
     }
 
     fn apply_device_request(&mut self) {

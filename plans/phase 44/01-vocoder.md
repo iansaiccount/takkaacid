@@ -312,7 +312,7 @@ are pinned.
 - [x] **Task 1: the vocoder core** — `acid-core::effects::vocoder` (`ModSource`, 16-band `Vocoder`); gates green.
 - [x] **Task 2: stage 1 plumb** — `EffectKind::Vocoder`, `Engine::Vocoder`, the per-slot sample, the mixer,
   `persist::load_vocoder_sample`; gates green.
-- [ ] **Task 3: stage 1 face + sample UI** — three knobs, the `MOD` door, the file picker, tips, `tests/vocoder_live.rs`;
+- [x] **Task 3: stage 1 face + sample UI** — three knobs, the `MOD` door, the file picker, tips, `tests/vocoder_live.rs`;
   gates green.
 - [ ] **Task 4: stage 2, the device-sidechain modulator** — the `MOD` door opens the reused `sidechain_card`, key
   routing; gates green.
@@ -365,3 +365,23 @@ are pinned.
   round-trip, `mixer.rs` engine build + refresh pointer, `tests/mixer_live.rs` picker count 13 (10 non-MIDI on global/drums),
   `tests/persist.rs` `load_vocoder_sample` resample + refusal. Gates: `cargo test --workspace` passed, `cargo clippy
   --workspace --all-targets -- -D warnings` passed, `cargo fmt --check` passed.
+
+- **Task 3 — stage 1 face + sample UI (2026-12-23).** `mixer_panel.rs` replaced the Task 2 placeholder with
+  `draw_vocoder_row`: `VocoderKnob` (`Source`/`Mix`/`Shift`, ids `mix-vocoder-source`/`mix-vocoder-mix`/`mix-vocoder-shift`)
+  reads and writes the slot's knobs 0/1/2, `SOURCE` snapping on release to the `ModSource::ALL` detents and showing the
+  catalogue's label in its value text; `MIX`/`SHIFT` are plain 0…1. The `MOD` door (`mix-vocoder-mod`, the compressor's `SC`
+  pattern) is dark/inert for `SELF`, lit for `SAMPLE` with a sample loaded and for `DEVICE` keyed, and its detail line names
+  the track or says "no sample loaded". `tips.rs` gained `VocoderSource`/`VocoderMix`/`VocoderShift`/`VocoderMod`.
+  `ui/mod.rs` added `PanelState::vocoder_sample_request: Option<SlotTarget>` and `open_vocoder_mod` routing `SAMPLE` to that
+  request (with the written-out `DEVICE` arm left for Task 4). `main.rs` added `apply_vocoder_sample_request`: it opens the
+  `rfd` WAV dialog (decoder's own filter), decodes via `persist::load_vocoder_sample` at `sample_rate()`, writes
+  `slot.set_sample(Some(sample))`, marks the session dirty and notices the file; a missing rate or decode failure is a
+  `notice`, and a cancelled dialog writes nothing. Tests: `tests/vocoder_live.rs` (6, through the shared harness): pick
+  `VOCODER` from the effect picker; the three face captions plus `MOD` on both rows and dragging `MIX`/`SHIFT` writes only
+  that slot's knobs 1/2; `SOURCE` steps `SELF → SAMPLE → DEVICE` and back to `SELF` on its detents; the `MOD` door is inert
+  for `SELF` and requests the file picker for `SAMPLE`; the tip says "no sample", "Sample loaded" and the keyed track name;
+  a decoded WAV on the requested slot lands in `slot.sample()`. Ruling: `ModSource::from_position` (Task 1) clamps at the
+  ends rather than wrapping past them, so the face's detent clamps like the delay's synced `TIME`; the test proves the full
+  ring by dragging back from `DEVICE` through `SAMPLE` to `SELF` (cost if wrong: an overshoot-wrap would need a new
+  detent rule in Task 1's catalogue, not a Task 3 face hack). Gates: `cargo test --workspace` passed (154 test binaries ok),
+  `cargo clippy --workspace --all-targets -- -D warnings` passed, `cargo fmt --check` passed.
