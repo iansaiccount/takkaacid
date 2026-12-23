@@ -278,7 +278,7 @@ pub struct SavedTx81z {
     /// The `ALGO` override, `0..8`.
     #[serde(default)]
     pub algo: u8,
-    /// The bank key (`tx81z`, `factory`, or `user:<name>`); absent in a pre-42 file reads as `tx81z`.
+    /// The bank key (`tx81z`, `factory-a`…`factory-d`, or `user:<name>`); absent in a pre-42 file reads as `tx81z`.
     #[serde(default = "default_tx81z_bank")]
     pub bank: String,
 }

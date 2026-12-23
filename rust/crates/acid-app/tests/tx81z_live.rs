@@ -139,7 +139,7 @@ fn the_tx81z_heading_opens_the_card_and_shows_the_starter_bank() {
     );
     assert_eq!(panel.patch_card.banks[0].key, tx81z_banks::TX81Z_BANK);
 
-    // The bank selector opens its menu with the one starter bank.
+    // The bank selector opens its menu with the bank list.
     let area = card_rect(common::panel(), scale_of());
     click(
         &ctx,

@@ -1,12 +1,12 @@
-//! The TX81Z bank catalogue: the self-authored starter bank, the bundled factory bank, imported
-//! banks, identity and resolution.
+//! The TX81Z bank catalogue: the self-authored starter bank, the four bundled factory banks,
+//! imported banks, identity and resolution.
 
 use acid_app::device::DeviceKind;
 use acid_app::persist::SavedTx81zBank;
 use acid_app::state::SharedState;
 use acid_app::tx81z_banks::{
-    FACTORY_TITLE, TAKKA_TITLE, TX81Z_BANK, TX81Z_FACTORY_BANK, Tx81zVoice, banks,
-    fill_if_silent_with, has_voice, missing_notice_with, resolve, takka_bank,
+    TAKKA_TITLE, TX81Z_BANK, Tx81zVoice, banks, fill_if_silent_with, has_voice,
+    missing_notice_with, resolve, takka_bank,
 };
 use acid_app::tx81z_patches;
 use acid_core::tx81z::default_patch;
@@ -22,20 +22,29 @@ fn imported_bank(name: &str, voices: &[&str]) -> SavedTx81zBank {
 }
 
 #[test]
-fn the_starter_bank_is_first_and_the_factory_bank_follows() {
+fn the_starter_bank_is_first_and_the_factory_banks_follow() {
     let listed = banks(&[]);
-    assert_eq!(listed.len(), 2);
+    assert_eq!(listed.len(), 5);
     let starter = takka_bank();
     assert_eq!(starter, listed[0]);
     assert_eq!(starter.key, TX81Z_BANK);
     assert_eq!(starter.title, TAKKA_TITLE);
     assert_eq!(starter.voices.len(), tx81z_patches::TX81Z_COUNT);
     assert_eq!(starter.voices[0], "TX81Z INIT");
-    assert_eq!(listed[1].key, TX81Z_FACTORY_BANK);
-    assert_eq!(listed[1].title, FACTORY_TITLE);
-    assert_eq!(listed[1].voices.len(), 32);
-    assert_eq!(listed[1].voices[0], "BaadBreath");
-    assert_eq!(listed[1].voices[31], "Efem Toms");
+    let expected = [
+        ("factory-a", "Factory A", "GrandPiano", "Squeezebox"),
+        ("factory-b", "Factory B", "Trumpet81Z", "BreathOrgn"),
+        ("factory-c", "Factory C", "NylonGuit", "DigiAnnie"),
+        ("factory-d", "Factory D", "BaadBreath", "Efem Toms"),
+    ];
+    for (index, (key, title, first, last)) in expected.into_iter().enumerate() {
+        let bank = &listed[index + 1];
+        assert_eq!(bank.key, key);
+        assert_eq!(bank.title, title);
+        assert_eq!(bank.voices.len(), 32);
+        assert_eq!(bank.voices[0], first);
+        assert_eq!(bank.voices[31], last);
+    }
     for bank in &listed {
         for name in &bank.voices {
             assert!(!name.is_empty(), "{} has an empty voice name", bank.key);
@@ -70,7 +79,7 @@ fn a_self_authored_voice_resolves_to_a_non_default_patch() {
 #[test]
 fn a_factory_voice_resolves_by_its_inline_vmem_name() {
     let want = Tx81zVoice {
-        bank: TX81Z_FACTORY_BANK.to_string(),
+        bank: "factory-d".to_string(),
         name: "Bass Drum".to_string(),
     };
     assert!(has_voice(&want, &[]));
@@ -90,7 +99,7 @@ fn unknown_voice_or_bank_falls_back_to_tx81z_init_with_a_notice() {
     for wrong in [
         Tx81zVoice::takka("MISSING VOICE"),
         Tx81zVoice {
-            bank: TX81Z_FACTORY_BANK.to_string(),
+            bank: "factory-d".to_string(),
             name: "NO SUCH VOICE".to_string(),
         },
         Tx81zVoice {
@@ -116,10 +125,10 @@ fn unknown_voice_or_bank_falls_back_to_tx81z_init_with_a_notice() {
 fn imported_banks_follow_the_builtins_and_use_user_keys() {
     let bank = imported_bank("MY BANK", &["GLASS EP", "DIGI PLUCK"]);
     let listed = banks(std::slice::from_ref(&bank));
-    assert_eq!(listed.len(), 3);
-    assert_eq!(listed[2].key, "user:MY BANK");
-    assert_eq!(listed[2].title, "MY BANK");
-    assert_eq!(listed[2].voices, vec!["GLASS EP", "DIGI PLUCK"]);
+    assert_eq!(listed.len(), 6);
+    assert_eq!(listed[5].key, "user:MY BANK");
+    assert_eq!(listed[5].title, "MY BANK");
+    assert_eq!(listed[5].voices, vec!["GLASS EP", "DIGI PLUCK"]);
 
     let imported = std::slice::from_ref(&bank);
     let want = Tx81zVoice {
@@ -135,9 +144,9 @@ fn imported_banks_follow_the_builtins_and_use_user_keys() {
     // An imported bank whose name matches a built-in key is still a user bank and cannot shadow it.
     let shadow = imported_bank("factory", &["GLASS EP"]);
     let listed = banks(&[shadow]);
-    assert_eq!(listed[2].key, "user:factory");
+    assert_eq!(listed[5].key, "user:factory");
     let factory = Tx81zVoice {
-        bank: TX81Z_FACTORY_BANK.to_string(),
+        bank: "factory-d".to_string(),
         name: "BaadBreath".to_string(),
     };
     let (identity, patch) = resolve(Some(&factory), &[]);
@@ -263,10 +272,14 @@ fn the_credit_file_records_the_factory_provenance_and_exception() {
         "/tx81z_banks/CREDITS.md"
     ))
     .expect("CREDITS.md exists");
+    assert!(credits.contains("tx81z-factory-a.syx"));
     assert!(credits.contains("tx81z-factory-d.syx"));
+    assert!(credits.contains("GrandPiano"));
+    assert!(credits.contains("Squeezebox"));
     assert!(credits.contains("BaadBreath"));
     assert!(credits.contains("Efem Toms"));
     assert!(credits.contains("sysexdb.com"));
+    assert!(credits.contains("1758.syx"));
     assert!(credits.contains("1761.syx"));
     assert!(credits.contains("not CC0"));
     assert!(credits.contains("© Yamaha"));
