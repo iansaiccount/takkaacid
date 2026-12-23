@@ -1,0 +1,76 @@
+# The TX81Z
+
+![The TX81Z's face](img/tx81z-face.png)
+
+A seventh kind of device: **`TX81Z`** is a four-operator, eight-algorithm FM synth in the TX81Z mould, with eight
+selectable waveforms per operator. It fills the gritty-digital FM / `LatelyBass` techno slot the FM-only lineup lacks.
+Add one with `+` on the strip and pick `TX81Z` ([`18-a-rack-of-devices`](18-a-rack-of-devices.md)); it starts on
+`TX81Z INIT`, first voice of the self-authored `TakkaTX81Z` bank, playable at once.
+
+## The face
+
+The face is the FM face: its six tone dials are the 303's, `TUNING`, `CUT OFF`, `RESONANCE`, `ENV MOD`, `DECAY` and
+`ACCENT`, shaping the four-operator sum through the same output stage as a sampler. The seventh cell is `ALGO`, a
+digital display with up/down keys choosing one of the eight TX81Z algorithms that wire the four operators together. Its
+keys wrap from `01` down to `08` and from `08` up to `01`; click the well or either key to select it, then the
+keyboard's `up` and `down` arrows cycle the algorithms too. There is no `ZONE`, no sample, no trim editor and no
+waveform switch on the face: the TX81Z-specific per-operator parameters — each operator's waveform of eight, its
+frequency ratio or fixed frequency, its level and envelope — live in the patch, not on the face.
+
+Beneath the tone row sit the same three effect-style boxes as the FM machine ([`28-the-fm-machine`](28-the-fm-machine.md)):
+**`ADSR`** first, with `ATTACK`, `DECAY`, `SUSTAIN` and `RELEASE`, then **`LFO1`** and **`LFO2`**, each titled inside
+the box with its shape and destination keys stacked at the right and its `RATE`, `DEPTH` and `RETRIG` dials across the
+middle. The patch select button sits in the open middle of the shared performance row, between `SHUFFLE` and `RANDOM`,
+and shows the playing voice's name (`TX81Z INIT` at first). The rest of the row is the shared one
+([`10-performance-row`](10-performance-row.md)).
+
+## The amp envelope
+
+The four dials of the `ADSR` box are a per-machine VCA amp envelope laid over the four-operator FM sum. At their neutral
+launch — `ATTACK` 0 ms, `SUSTAIN` 100 % and `RELEASE` 0 ms (amp `DECAY` sits at about 0.13 s but is inaudible while
+sustain is 100 %) — the VCA is bypassed completely, so the TX81Z operator envelopes still own amplitude, release and
+voice lifetime and every voice sounds as it was authored. Old saves open on that neutral setting.
+
+Move `ATTACK` off zero, lower `SUSTAIN` or raise `RELEASE` and the VCA engages, shaping each note's level after the
+TX81Z operators and its filter tone stage. With the VCA active, the amp envelope owns the voice lifetime after key-up:
+`RELEASE` holds the held operator sum and fades it out over the chosen time, so a short release tightens a long tail
+and a long release holds the source until the VCA release finishes. `RELEASE` at 0 ms on an active VCA is an immediate
+fade. The amp envelope belongs to the machine, not the patch: choosing a voice leaves the row where you put it.
+
+## Voices and the patch card
+
+Click the patch heading (`TX81Z INIT` at first, in the open middle of the shared performance row) to open the
+`TX81Z PATCH` card. Its title row has the bank selector (`BANK: TakkaTX81Z` at first) and `IMPORT SYSEX`. Five built-in
+banks
+ship. `TakkaTX81Z` is a self-authored 32-voice starter bank written for this project — its data is original, not
+licensed — with `TX81Z INIT` first, then basses, keys, plucks, bells, leads, horns, brass, pads and two percussion
+voices. `Factory A`, `Factory B`, `Factory C` and `Factory D` are the four Yamaha TX81Z factory preset banks: 32 voices
+each, 128 presets in total, © Yamaha, with their source recorded in `rust/crates/acid-app/tx81z_banks/CREDITS.md`. No
+CC0 or public-domain TX81Z bank exists, so no community archive is bundled; community banks stay import-only through
+`IMPORT SYSEX`.
+
+Choosing a voice asks the rack for that bank's voice; the playing voice is lit. The list pages with `PREV` and `NEXT`,
+the `PAGE n / m` readout says where you are, and the wheel scrolls a row at a time.
+
+`IMPORT SYSEX` loads a TX81Z 32-voice `.syx` bank file into the player's banks; a malformed file says why on the status
+line and writes nothing. A TX81Z voice carries its name inline, so each imported voice keeps its own name. Imported
+banks join the dropdown after the five built-ins, under their own titles, and an import never overwrites a taken name.
+A saved session records the bank and voice; a saved bank or voice that has gone falls back to `TX81Z INIT` with a
+notice. Save version 42 keeps each TX81Z device's bank, voice name and `ALGO` position with the rest of the rack.
+
+## Playing and programming
+
+A TX81Z machine is a poly pitched track: chords, the `ROLL` piano roll, the mini preview, `STEP` entry, `RANDOM`,
+`GRID`, copy and paste, and the MIDI effects work as they do on a `POLYSAMPLER`
+([`27-the-poly-sampler`](27-the-poly-sampler.md), [`25-the-effects`](25-the-effects.md)). Eight voices sound at once; a
+ninth steals the quietest voice, oldest on a tie. At the neutral amp-envelope launch the TX81Z operator envelopes own
+the note lifetime, so a voice rings until its envelopes finish instead of being cut by a sampler envelope; moving the
+amp envelope adds the post-FM VCA on top. The rack's two LFOs add performance modulation too.
+
+The six tone dials, `ALGO`, both LFO boxes' five controls and the four amp-envelope dials are learnable as explicit
+device targets. `ALGO` is a selector, so a CC chooses an algorithm and a Note cycles to the next one; the LFO controls
+and amp dials follow the sampler's dial/selector rules ([`14-midi`](14-midi.md)). The shipped templates do not map
+`ALGO` or the amp dials, so learn them with `LEARN`.
+
+The FM machine ([`28-the-fm-machine`](28-the-fm-machine.md)) is its six-operator DX7 sibling on the same tone stage;
+the Juno-106 ([`31-the-juno-106`](31-the-juno-106.md)) is the warm-analog cousin.

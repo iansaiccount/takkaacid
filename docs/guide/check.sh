@@ -346,6 +346,18 @@ done
 # No community or CC0 Juno bank ships; a rewrite may not claim one is bundled.
 gone 'a CC0 Juno bank exists' "the guide claims a CC0 Juno bank exists"
 gone 'bundles a community Juno bank' "the guide says a community Juno bank ships"
+# Page 32 is the TX81Z: the machine's caption and self-authored bank, its shared FM face's six dials, the eight-step
+# `ALGO` selector, the ADSR/LFO boxes and the four factory banks are the facts the machine is. Each must stay printed on
+# that page.
+for tx81z in '`TX81Z`' '`TX81Z INIT`' '`TX81Z PATCH`' '`TakkaTX81Z`' 'self-authored 32-voice starter bank' \
+             '`Factory A`' '`Factory B`' '`Factory C`' '`Factory D`' '128 presets' \
+             '`ALGO`' '`TUNING`' '`CUT OFF`' '`RESONANCE`' '`ENV MOD`' '`DECAY`' '`ACCENT`' \
+             '`ADSR`' '`LFO1`' '`LFO2`' '`IMPORT SYSEX`'; do
+  grep -qF -- "$tx81z" src/32-the-tx81z.md || { echo "page 32 lost the TX81Z fact: $tx81z"; exit 1; }
+done
+# No community or CC0 TX81Z bank ships; a rewrite may not claim one is bundled.
+gone 'a CC0 TX81Z bank exists' "the guide claims a CC0 TX81Z bank exists"
+gone 'bundles a community TX81Z bank' "the guide says a community TX81Z bank ships"
 # Page 22's drum note table is the General MIDI percussion map (`Drum::midi_note()` in acid-core's `drums.rs`), in grid
 # order; every voice and its number must stay printed, so a rewrite cannot quietly drop a row.
 for row in '`KICK` 36' '`SNR` 38' '`RIM` 37' '`CLAP` 39' \

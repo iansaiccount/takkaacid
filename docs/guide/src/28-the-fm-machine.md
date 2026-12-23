@@ -89,3 +89,6 @@ them with `LEARN`.
 
 The Juno-106 ([`31-the-juno-106`](31-the-juno-106.md)) is the warm-analog cousin: where the FM machine puts a DX7
 operator sum through the 303's tone stage, the Juno has its own DCO, cascaded-OTA filter and chorus.
+
+The TX81Z ([`32-the-tx81z`](32-the-tx81z.md)) is its four-operator sibling on the same tone stage, with eight
+selectable operator waveforms and eight algorithms.

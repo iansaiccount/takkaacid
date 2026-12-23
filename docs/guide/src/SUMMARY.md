@@ -19,6 +19,7 @@
 - [The polyphonic sampler](27-the-poly-sampler.md)
 - [The FM machine](28-the-fm-machine.md)
 - [The Juno-106](31-the-juno-106.md)
+- [The TX81Z](32-the-tx81z.md)
 - [The mixer](24-the-mixer.md)
 - [The effects](25-the-effects.md)
 
