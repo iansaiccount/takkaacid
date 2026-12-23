@@ -276,7 +276,7 @@ impl Engine {
                 Effect::set(e, &params);
             }
             Engine::Vocoder(e) => {
-                // `SOURCE`, `MIX`, `SHIFT`, in the column's order. The looped sample is refreshed separately, from the
+                // `SOURCE`, `MIX`, `SHIFT`, `RELEASE`, in the column's order. The looped sample is refreshed separately, from the
                 // slot's `ArcSwap`, so it is not part of `EffectParams`.
                 let params = EffectParams {
                     on: slot.is_on(),

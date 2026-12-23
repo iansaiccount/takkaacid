@@ -611,3 +611,13 @@ green and the face shows three dials (`MIX`/`SHIFT`/`RELEASE`) plus the `SOURCE`
   out. Gates (all green): `cargo test --workspace` passed, `cargo clippy --workspace --all-targets -- -D warnings` passed,
   `cargo fmt --check` passed, `./docs/guide/check.sh` printed `guide: ok`. The debug app and `Xvfb :220` started for the grab
   were killed; only the human's own `target/release/takka-acid` remains.
+
+- **Revision review (2026-12-24).** A read-only reviewer (fresh agent, `deepseek-v4-pro:high`) read the revision diff (`c5aa5ad..HEAD`) against
+  the "## Revision" section and AGENTS.md. Verdict: **OK with one report-only nit.** Q1 (does it do what the revision said, and only that):
+  yes — `SOURCE` is a cycling key writing `knob(0)`, the three dials are `MIX`/`SHIFT`/`RELEASE` derived from `ALL` (no second list),
+  `RELEASE` is the log-spaced envelope smoothing; no new `PerformanceTarget`, no template change, no `SAVE_VERSION` bump (correct — `knobs[3]`
+  was already persisted and the vocoder is unshipped). Q2 (conventions): no break — `VocoderKnob::index()` is `ALL.iter().position(..)`, the
+  dials are `filter(|k| k.is_dial())` (a full match, no `_`), `SOURCE`/`RELEASE` learn targets are the right indices, `knob_count()==4`/
+  `pages()==2` is documented as harmless (the custom row never draws `page_key`), `set`/`process` allocate and lock nothing. Q3 (untested):
+  nothing unrecorded — the `SOURCE` wrap is a live test, `RELEASE`'s DSP effect is a core test and its UI wiring a live test. The one nit — a
+  stale `mixer.rs` comment naming three vocoder controls instead of four — was fixed by the executor (`SOURCE`, `MIX`, `SHIFT`, `RELEASE`).
