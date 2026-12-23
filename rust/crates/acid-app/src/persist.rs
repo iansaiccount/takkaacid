@@ -18,6 +18,7 @@ use acid_core::lfo::{Dest, Setting, Shape, clamp_retrigger};
 use acid_core::oscillator::Waveform;
 use acid_core::sampler::LFOS;
 use acid_core::timing::DEFAULT_BPM;
+use acid_core::tx81z::PackedTx81zVoice;
 use acid_core::voice::{
     DEFAULT_ACCENT_KNOB, DEFAULT_CUTOFF_KNOB, DEFAULT_DECAY_KNOB, DEFAULT_ENV_MOD_KNOB,
     DEFAULT_RESONANCE_KNOB,
@@ -4190,6 +4191,13 @@ pub fn list_fm_banks(data_dir: &Path) -> Vec<SavedFmBank> {
 pub struct SavedJunoBank {
     pub name: String,
     pub voices: Vec<PackedJunoVoice>,
+}
+
+/// One imported TX81Z SysEx bank as stored under `<data>/tx81z/<name>.json`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SavedTx81zBank {
+    pub name: String,
+    pub voices: Vec<PackedTx81zVoice>,
 }
 
 /// Why importing a Juno-106 `.syx` file failed.
