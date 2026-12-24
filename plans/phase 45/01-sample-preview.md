@@ -243,6 +243,15 @@ Two UX fixes the player asked for after trying the browser.
   `the_entry_font_is_the_readable_card_size` (font size at least 11 × scale). Existing browser tests and the `vocoder_live` /
   `sampler_live` row lookups were updated for the new `rows` signature. Gates: `cargo test --workspace` (155 test binaries ok),
   `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check` all green.
+- **Round 2 review (2026-12-24).** A read-only reviewer (`deepseek-v4-pro:high`) read the round-2 diff against "## Round 2"
+  and AGENTS.md. Verdict: **OK** — Q1 (does it do what T1–T3 said, and only that): yes — hover no longer auditions, the headphone
+  toggle auditions the *selected* patch and clears on toggle-off/deselect/card-close, the sidebar (`HOME`/`DATA`/the stores)
+  navigates through the same `enter` path, the entry font is larger, and the book/`check.sh` match; no `SAVE_VERSION` bump, no
+  renamed `egui::Id`. Q2 (conventions): no break — the headphone icon is `egui::Shape` (line + rects, no font glyph), the
+  audition resolves through the same `patch_library::resolve` playback uses, the start points derive from the persist
+  constants (no hand-kept path list), the audio path still allocates/locks nothing, and `check.sh` `gone`-guards the retired
+  hover wording. Q3 (untested): nothing reachable — a selection change can't occur while the card is open (picking a row
+  closes the card), and the one untested `rate == None` guard is trivial and low-risk. No findings to apply.
 - **Task T3 — done.** The book now matches round 2. `26-the-sampler.md` replaces the hover-audition paragraph with the
   opt-in **headphone button** at the patch card's top right (tip `AUDITION`) that loops the selected patch's first sounding
   zone while lit and is silenced by a second click or closing the card, and describes the sample browser's left sidebar
