@@ -470,6 +470,7 @@ for fact in 'One window can hold **eight machines**' 'two rows of four' 'EMPTY S
   grep -qF -- "$fact" "$flat" || { echo "the guide never says: $fact"; exit 1; }
 done
 gone 'One window can hold **four machines**' "the guide caps the rack at four machines"
+gone 'One window can hold **four** of those machines' "the guide holds four machines on the first page"
 gone 'Four machines in one window' "the guide counts four machines in the window"
 gone 'At four devices' "the guide greys the picker at four devices"
 gone 'Four machines is the limit' "the guide removes the limit at four machines"
