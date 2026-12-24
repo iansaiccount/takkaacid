@@ -35,6 +35,7 @@ pub mod row_knobs;
 pub mod row_lfo;
 pub mod row_perform;
 pub mod row_transport;
+pub mod sample_browser;
 pub mod sampler_panel;
 pub mod scale;
 pub mod selection;
@@ -332,6 +333,9 @@ pub struct PanelState {
     /// The vocoder's `MOD` door when `SOURCE` is `SAMPLE`: which slot wants a file. Set by [`open_vocoder_mod`] and drained
     /// by `main`, which opens the dialog, decodes through `persist::load_vocoder_sample` and calls `slot.set_sample`.
     pub vocoder_sample_request: Option<SlotTarget>,
+    /// The sample browser: the directory it lists, the entries `main` read there, the selected row, and the file `LOAD`
+    /// handed back. The card paints; `sample_browser::service` is the disk half `main` calls each frame.
+    pub sample_browser: sample_browser::Browser,
     /// The mixer effect rows' page, per slot instance: which three of a six-knob kind's two pages is up. Reset to page 1 when
     /// the slot's kind changes. Ephemeral view state — not saved, not learned, not a `KindSwitch`.
     pub effect_pages: BTreeMap<EffectPageKey, EffectPage>,
@@ -479,6 +483,7 @@ impl Default for PanelState {
             effect_picker: None,
             sidechain_picker: None,
             vocoder_sample_request: None,
+            sample_browser: sample_browser::Browser::default(),
             effect_pages: BTreeMap::new(),
             sampler_card: false,
             sampler_card_scroll: 0,
@@ -623,6 +628,7 @@ impl PanelState {
         let had_edit_card = self.sampler_edit.is_some();
         self.close_edit_card();
         mapping_card::close(self);
+        sample_browser::close(self);
         had_edit_card
     }
 
@@ -653,6 +659,18 @@ impl PanelState {
             || self.patch_card.open
             || self.sampler_edit.is_some()
             || self.mapping_card.open
+            || self.sample_browser.open
+    }
+
+    /// Open the sample browser on `dir`, putting every other card away: there is room for one card, and the browser is
+    /// the one a sample door opens.
+    pub fn open_sample_browser(&mut self, dir: std::path::PathBuf) {
+        sample_browser::open(self, dir);
+    }
+
+    /// Close the sample browser and silence its preview.
+    pub fn close_sample_browser(&mut self) {
+        sample_browser::close(self);
     }
 
     /// Show the picker, and put every other card away: there is room for one, and this is the one that adds a device.
@@ -1879,6 +1897,11 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
     }
     if state.bar_edit.is_some() {
         timeline::draw_bar_strip(ui, state, layout::roll_area(&l), s, p);
+    }
+    // The sample browser is the topmost modal: a sample door opens it over whatever card was up, and it paints last so
+    // nothing of the face or a card behind it takes a click meant for its rows.
+    if state.sample_browser.open {
+        sample_browser::draw(ui, state, l.panel, s);
     }
     state.tick_preview(shared);
     // A roll session lives only while the roll face shows: closing it, opening MIX or a face swap spends its history, so

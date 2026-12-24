@@ -645,6 +645,7 @@ impl eframe::App for TakkaApp {
         self.drain_songs_card();
         self.drain_settings();
         self.service_kits();
+        self.service_sample_browser();
         self.poll_midi();
         self.keep_the_session(ctx);
         self.fill_mirrors();
@@ -1575,6 +1576,14 @@ impl TakkaApp {
             }
             Err(error) => self.notice(format!("could not delete {name}: {error}")),
         }
+    }
+
+    /// The sample browser's disk half: read the folder it is showing and decode the selected file's preview at the
+    /// engine's rate. The card paints; the listing and the decode are path functions, so they run here where the rate is
+    /// known and a test can call the same `sample_browser::service` without a display.
+    fn service_sample_browser(&mut self) {
+        let rate = self.sample_rate();
+        panel_ui::sample_browser::service(&mut self.panel, rate);
     }
 
     fn service_kits(&mut self) {

@@ -11,7 +11,8 @@ use acid_core::drums::Drum;
 use eframe::egui::{Event, Key};
 
 use super::{
-    PanelState, actions, drum_panel, kits, learn, mapping_card, selection, shortcuts, transport,
+    PanelState, actions, drum_panel, kits, learn, mapping_card, sample_browser, selection,
+    shortcuts, transport,
 };
 use crate::device::{DeviceKind, MAX_DEVICES};
 use crate::state::SharedState;
@@ -479,16 +480,23 @@ fn toggle_arm(panel: &mut PanelState, note: bool) {
     }
 }
 
-/// Escape gives up on one thing at a time: the sidechain card (painted last, and opened from a band row rather than the face), then the
-/// effect picker (over the band), then the edit card (a rename field first), then the patch card, then the device picker, then the device card (and its
-/// theme list above it), then the kit browser, then the settings card, then help, then the songs card, then a learn in progress,
-/// and last the mixing console. Returns whether there was anything to close.
+/// Escape gives up on one thing at a time: the sample browser (a modal over everything), then the sidechain card (painted
+/// over the band, and opened from a band row rather than the face), then the effect picker (over the band), then the edit
+/// card (a rename field first), then the patch card, then the device picker, then the device card (and its theme list above
+/// it), then the kit browser, then the settings card, then help, then the songs card, then a learn in progress, and last
+/// the mixing console. Returns whether there was anything to close.
 ///
 /// The topmost card first is the rule, and the songs card is the exception already — it is painted over help but closed after
 /// it. The console is last because it is a face rather than a card: everything laid over it, and every gesture half-done in
 /// front of it, goes before it (`plans/phase 10/01-the-track-mixer.md`, *The face* → Leaving). It lives here rather than in
 /// `main` because the order is the behaviour, and `main` is a binary no test can call.
 pub fn escape(panel: &mut PanelState, _shared: &SharedState) -> bool {
+    // The sample browser is painted last over the whole panel, so it is the first rung: one Escape gives it up and its
+    // preview with it.
+    if panel.sample_browser.open {
+        sample_browser::close(panel);
+        return true;
+    }
     // The effect picker is painted after even the device picker — the band is the bottom of the console and the card stands over
     // it — so it is the first rung: one Escape for it, the next for whatever it covered.
     // The sidechain card is painted over the band, like the effect picker, and it was opened from a row rather than the heading: it is

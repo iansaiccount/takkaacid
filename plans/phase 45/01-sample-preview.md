@@ -62,3 +62,22 @@ same audition on hover.
   in `tests/mixer.rs` (64-sample impulse loops across a 256-sample block on both channels, carries across blocks, and
   clears on `None`). `tests/no_alloc.rs` stayed green. Gates: `cargo test --workspace`, clippy `-D warnings`, `cargo fmt
   --check` all green.
+- **Task S2 — done.** `ui::sample_browser` holds `Browser` on `PanelState` (`open`, `dir`, `entries` of
+  `Entry { name, path, kind: Folder|File }`, `selected`, `refresh`, `preview_request`, `loaded`, `scroll`) with
+  `PanelState::open_sample_browser(dir)` / `close_sample_browser()` and `sample_browser::open`/`close`. The card is a
+  full-panel modal (the kit browser's `panel.shrink(MARGIN)` shape, the banks card's row constants) painting
+  `CHOOSE A SAMPLE`, the directory, a `..` row when `dir.parent()` exists, a wheel-scrolled window of rows (folders first
+  with a trailing `/`, then files, both sorted case-insensitively), the selected file's name and `LOAD`/`CANCEL`.
+  `main`'s frame drains `sample_browser::service(&mut panel, self.sample_rate())` in `logic`: it reads the directory when
+  `refresh` is set (only `decoder::Container::ALL` extensions, case-insensitively) and decodes a `preview_request`
+  through `decoder::decode_any` at the engine's rate into `panel.global.set_preview(Some(..))`. Selecting a file sets the
+  request; selecting a folder or `..` navigates, clears the listing and clears the preview; `CANCEL`, the shield,
+  Escape, `close` and `LOAD` clear the preview; `LOAD` stores the chosen `PathBuf` in `sample_browser.loaded` (kept across
+  `close`, reset by `open`) for S3/S4's handlers to take. `a_card_is_up` and `dispatch::escape` include the browser
+  (painted topmost, Escape closes it first). Ruling: the path-function half (`service`) lives in the library beside the
+  card rather than in the binary so the live test drives the same listing and decode `main` runs; the card's `draw`
+  itself touches no disk. `sample_browser_live.rs` (shared harness, design screen) proves: the listing shows `sub/`,
+  `Loop.MP3` (case-insensitive extension) and `tone.wav` with `notes.txt` excluded in parent→folders→files order; clicking
+  a file then servicing publishes a non-empty preview; `CANCEL` closes and clears it; a folder row walks in and `..`
+  walks back; `LOAD` hands back the path, closes and clears the preview. Gates: `cargo test --workspace`, `cargo clippy
+  --workspace --all-targets -- -D warnings`, `cargo fmt --check` all green.
