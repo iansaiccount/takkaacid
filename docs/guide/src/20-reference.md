@@ -184,7 +184,7 @@ effect tails and sets the transport to stopped immediately; nothing needs dismis
 | `F2`, or the gear | the settings card |
 | `F3`, or the caret on the selected cell | the device card |
 | `Shift+Tab` | the console up or down — the same as `MIX`, and it does nothing while a card is up |
-| `Ctrl+1` … `Ctrl+4` | put that device on the panel |
+| `Ctrl+1` … `Ctrl+8` | put that device on the panel |
 | `Ctrl+C` / `Ctrl+V` | copy the pattern on the panel / paste one into it |
 | `Ctrl+Z` | undo the last edit made while the roll is open (cleared when the roll closes), or the last timeline edit while the timeline or its bar editor is focused |
 | `delete` | remove the selected timeline clip or selected automation point while the timeline is open |
@@ -194,8 +194,9 @@ effect tails and sets the transport to stopped immediately; nothing needs dismis
 bottom row; `OCT -` [octave well] `OCT +` `CLEAR` `SHUFFLE` in the performance row's left cluster, with `RANDOM`, density and
 scale at its right; `SAVE` `BANKS` `STEP` `COPY` `PASTE` `ROLL` `MIX` in the switch row
 (`BANK` and `PATTERN` are engraved and do nothing yet; `ROLL` appears on a `POLYSAMPLER` and an `FM` machine). The timeline's `SNAP`, `TOUCH`/`LATCH`, `LANE` and `ENV` keys open its automation lane editor and clip-envelope view.
-**The strip above the panel:** a click on a cell selects that device, its `S` solos it, its `M` mutes it, its `KEY LOCK` and
-`AUTO LOCK` icon keys pin notes and focused mappings to it, dragging a cell moves it in the rack, and `+` at the right end adds one.
+**The strip above the panel:** two rows of four slots. A filled slot is a cell — a click selects that device, its `S` solos it,
+its `M` mutes it, its `KEY LOCK` and `AUTO LOCK` icon keys pin notes and focused mappings to it, and dragging it moves it in
+the rack; an empty slot reads `EMPTY SLOT` and opens the picker; `+` at the right wall adds one.
 
 ## The factory controller map
 
@@ -222,8 +223,9 @@ has to be reached before it takes over.
 
 ## The words the panel prints
 
-**The strip** above the top strip holds a cell per device: its name, a lamp while it runs, its `S` solo, its `M` mute, the
-`KEY LOCK` and `AUTO LOCK` icon keys, and `+` at the right end.
+**The strip** above the top strip is two rows of four slots: a filled one holds the device's name, a lamp while it runs, its
+`S` solo, its `M` mute, the `KEY LOCK` and `AUTO LOCK` icon keys, and the selected cell's border and caret; an unfilled one
+reads `EMPTY SLOT`; `+` at the right wall adds one.
 
 **The top strip** holds the volume knob and the wordmark, the settings gear and the help dot, the song name — amber while unsaved,
 plain silk once written, the whole name and its state in its tooltip — the tape deck (`BACK`, `PLAY`, `PAUSE`, `STOP`, `FWD`,
@@ -273,7 +275,8 @@ machine's, and the name of the kit it plays), `MUTE OFF` / `MUTE ON`, `REMOVE`, 
 `RELEASE`, `CUT OFF`, `RESONANCE`, `TUNE` — with the three-way key `LP | BP | HP` beside them, `HIT` to audition that voice,
 and `SHUFFLE` set apart from the seven because it is the device's swing. The dials, filter key, `HIT`, voice labels and voice
 mute are teachable targets for the selected voice; while `LEARN` is choosing, a label click picks `DRUM VOICE` and a
-`shift`-click picks `DRUM VOICE MUTE`. That voice's name is printed above the dials. The
+`shift`-click picks `DRUM VOICE MUTE`. The selected voice is the lit label in the grid, and the face prints no caption
+above its dials; the kit's name is on the device's hover tip (`Kit: 808`) and the card's `KIT` row. The
 grid's sixteen rows are `KICK`, `SNR`, `RIM`, `CLAP`, `CHH`, `OHH`, `LOT`, `MID`, `HTOM`, `CRS`, `RDE`, `CWB`, `LCO`, `HCO`,
 `CLV`, `SHK`, one per voice top to bottom, and one cell per step: a click strikes, `SHIFT`-click accents, a click on the
 label selects the voice and `SHIFT`-click on the label mutes it. The letter that presses a control is underlined on it — `H`
@@ -335,9 +338,10 @@ the patch heading, bank selector and card rows explain themselves as `FM PATCH`,
 factory banks are CC0 1.0 Universal data credited to Yamaha Black Boxes.
 
 **The mixer**, which `MIX` or `Shift+Tab` swaps the knobs and the step keys for: a column per machine, then the master, then the effects
-band. A strip prints its machine's **name**, its **fader** and its **meter**, **`PAN`**, the four send knobs **`TRK1`**,
-**`GLB1`**, **`TRK2`** and **`GLB2`**, the tap pair **`PRE`** / **`POST`**, **`MUTE ON`** / **`MUTE OFF`**, and **`SOLO ON`** / **`SOLO OFF`**,
-with the two lock keys beneath them whose tips read `KEY LOCK` and `AUTO LOCK`. The column at the
+band. A strip is 234 design px tall and prints its machine's **name**, its **fader** and its **meter** on one row, **`PAN`**
+beside the fader, the four send knobs in two rows of two — **`TRK1`** / **`GLB1`** over **`TRK2`** / **`GLB2`** — the tap pair
+**`PRE`** / **`POST`**, **`MUTE ON`** / **`MUTE OFF`**, and **`SOLO ON`** / **`SOLO OFF`**, with the two lock keys beneath them
+whose tips read `KEY LOCK` and `AUTO LOCK`. The column at the
 right wall prints **`MASTER`** over its meter and its fader. The band is two effect slots and the EQ: a row's heading reads
 **`TRACK`** or **`GLOBAL`** and then the kind the slot holds, and a click on it opens the picker
 ([`25-the-effects`](25-the-effects.md)).

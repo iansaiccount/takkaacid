@@ -18,7 +18,7 @@ gates: `cargo test --workspace`, `cargo clippy --all-targets -- -D warnings`, `c
 
 An acid device is one voice and one line at a time, with the knobs that make the sound: the oscillator's wave, the filter's cutoff
 and resonance, the envelope's decay, and how much the accent pushes through. It is the box that plays one line well — and one
-window holds up to four devices from five kinds: the **acid device**, a **drum machine**, a **sampler**, a **polyphonic sampler** and an **FM synth**
+window holds up to eight devices from five kinds: the **acid device**, a **drum machine**, a **sampler**, a **polyphonic sampler** and an **FM synth**
 ([the drum machine](docs/guide/src/22-the-drum-machine.md),
 [the sampler](docs/guide/src/26-the-sampler.md),
 [the polyphonic sampler](docs/guide/src/27-the-poly-sampler.md)).
@@ -118,19 +118,20 @@ CC0-licensed Yamaha DX7 factory ROM banks (`Master (EU/JP)`, `Keyboard & Plucked
 cell, an effect-style `ADSR` amp-envelope box (`ATTACK`, `DECAY`, `SUSTAIN`, `RELEASE`) launches neutral so the DX7 operator envelopes keep their
 sound until `ATTACK`, `SUSTAIN` or `RELEASE` moves, DX7 SysEx import adds user banks after those nine, and the piano roll and sampler's tone stage are shared.
 
-## Up to four machines
+## Up to eight machines
 
-The window holds up to four devices. Each one is a whole machine — its own pattern bank, its own shuffle, its own MIDI inputs
-and its own name — and a strip above the panel is the whole rack: a cell per device with its name and its play lamp, the
-cell the panel is showing outlined, an `S` key for that device's solo and an `M` key for its mute at the right end of each, and a `+` at the far right
-that adds one.
+The window holds up to eight devices. Each one is a whole machine — its own pattern bank, its own shuffle, its own MIDI inputs
+and its own name — and a strip above the panel is the whole rack: two rows of four slots, filled in order with a cell per
+device — its name and its play lamp, the cell the panel is showing outlined, an `S` key for that device's solo and an `M` key
+for its mute at the right end of each — the remaining slots reading `EMPTY SLOT` and opening the picker on a click, and a `+`
+at the far right that adds one.
 
 - **Adding, picking, muting, soloing.** The strip's `+` opens a picker of the five kinds a device can be — `ACID`, `DRUMS`
   ([the drum machine](docs/guide/src/22-the-drum-machine.md)), `SAMPLER`
   ([the sampler](docs/guide/src/26-the-sampler.md)), `POLYSAMPLER`
   ([the polyphonic sampler](docs/guide/src/27-the-poly-sampler.md)) and `FM`
   ([the FM machine](docs/guide/src/28-the-fm-machine.md)) — and every
-  row of it is greyed once the rack holds four. Click a cell, or press `Ctrl+1` to `Ctrl+4`, to put that device on the
+  row of it is greyed once the rack holds eight. Click a cell, or press `Ctrl+1` to `Ctrl+8`, to put that device on the
   panel. The `M` at a cell's right end mutes that device without stopping it — a 10 ms fade, not a cut — so a device that
   was running mutes late and unmutes back in time. The `S` beside it solos that device — the same switch as its mixer strip's `SOLO`.
 - **One card per device.** `F3` opens the card for the device on the panel: its name, whether it plays what it hears or only

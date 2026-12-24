@@ -124,7 +124,7 @@ gone_re 'send knob \*is\* the mix' "the guide says a send knob is only ever a mi
 gone_re 'every kind is wet: its send knob' "the guide gives a slot one reading again"
 gone_re 'six kinds' "the guide counts the kinds short again"
 for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RETRY' '--midi-map' \
-            'Ctrl+1' 'F3' 'COLOUR' 'DUPLICATE' 'drag a cell' 'moves it in the rack' 'Ctrl+C' 'four machines' 'VINYL NOIR' \
+            'Ctrl+1' 'F3' 'COLOUR' 'DUPLICATE' 'drag a cell' 'moves it in the rack' 'Ctrl+C' 'eight machines' 'VINYL NOIR' \
             'every machine in the rack' 'theme is saved with the device' 'unmuted, running forwards and in tune' \
             'media.io/color-palette/music-color-palette.html' "that page's work" \
             'it makes no sound until the bar the rack is in finishes' 'NOTHING TO PAUSE' \
@@ -457,4 +457,32 @@ gone 'a focused target follows the selected strip while an explicit' "the guide 
 gone 'fader, `PAN`, the four sends, `PRE`/`POST`, `SOLO` and `MUTE`' "the guide lists strip controls without the two locks"
 gone 'Every mixer strip control, including `SOLO`, and every effect band control' "the guide lists mixer strip controls without the two locks"
 gone 'Mixer holds faders, pan, sends, pre/post, mute, solo, master and effects' "the guide omits the lock targets from the mapping browser section"
+# Phase 47: eight devices in a two-row strip of four slots, the compact eight-channel console, and the drum face with no
+# caption. Positive pins read the flattened book so a wrapped sentence still counts; the gone guards keep the retired
+# four-device, four-wide-mixer and drum-caption claims out.
+for fact in 'One window can hold **eight machines**' 'two rows of four' 'EMPTY SLOT' \
+            'Ctrl+1..8' 'Eight machines is the limit' \
+            'Eight devices saved are eight devices after a restart' \
+            'nine columns of 100 design px' '234 design px tall' 'two rows of two' \
+            'The 378 pixels' 'the shared row keeps 62 design px at the bottom and the upper row is 30' \
+            '`DEVICE 1..8`' 'still cover the first four devices' \
+            '`Kit: <name>`' '`Kit: 808`' 'no caption above its dials' 'no longer prints the kit'; do
+  grep -qF -- "$fact" "$flat" || { echo "the guide never says: $fact"; exit 1; }
+done
+gone 'One window can hold **four machines**' "the guide caps the rack at four machines"
+gone 'Four machines in one window' "the guide counts four machines in the window"
+gone 'At four devices' "the guide greys the picker at four devices"
+gone 'Four machines is the limit' "the guide removes the limit at four machines"
+gone 'Four devices saved are four devices' "the guide saves four devices"
+gone 'keeps four machines on one clock' "the guide clocks four machines"
+gone 'feed four devices' "the guide feeds four devices from one port"
+gone 'What the rack gives you is four' "the guide gives the rack four voices"
+gone_re 'Ctrl\+1[^A-Za-z0-9]{0,8}Ctrl\+4' "the guide stops the keyboard device shortcuts at Ctrl+4"
+gone 'strips four wide' "the guide lays the console out four wide"
+gone '406 pixels' "the guide gives the console the old 406 px"
+gone 'KIT 808' "the guide prints the retired drum kit caption"
+gone 'in dim silk at the right-hand end' "the guide puts the kit caption back over the drum dials"
+gone 'KIT Init` on the face' "the guide puts Init back on the drum face"
+gone 'name is printed above the dials' "the guide prints the voice name above the drum dials"
+gone 'one cell per device' "the guide describes the retired one-row strip"
 echo "guide: ok"

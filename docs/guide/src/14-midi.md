@@ -38,7 +38,7 @@ off, notes follow the device filters above. A **`KEY LOCK`** on a device overrid
 gates, so a `CTRL ONLY` machine ignores notes even when locked. Both locks are live performance state, not saved with the
 session, and cleared when the device they name is removed or a rack or song is loaded.
 
-So one open port can feed four devices: give each a channel, or let two share one deliberately. Each active performance
+So one open port can feed eight devices: give each a channel, or let two share one deliberately. Each active performance
 layer has its own `PORT MATCH` gate on top of the device route; a layer only answers messages from a port matching that
 layer's name. To use two controllers with one machine, leave its `PORTS` at `ALL PORTS` (or tick both ports on its card)
 and leave its `CHANNEL` at `CH ANY` when they send on different channels.

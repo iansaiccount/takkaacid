@@ -14,8 +14,8 @@ tone section in front of the recordings instead of an oscillator.
 ## The grid
 
 The grid is the editor. On a drum machine it takes the bottom of the knob band and the whole of the performance and step
-bands the 303 uses — **one row per voice, one cell per step** — and the seven dials keep the top of the knob band. Its sixteen
-rows are the sixteen sounds, top to bottom:
+bands the 303 uses — **one row per voice, one cell per step** — and the seven dials keep the top of the knob band (about 81
+design px of it), with the grid starting directly under them. Its sixteen rows are the sixteen sounds, top to bottom:
 
 | | | | |
 |---|---|---|---|
@@ -38,7 +38,8 @@ playhead at all, the same rule as the 303's LEDs.
 ![The playing column](img/drum-playing.png)
 
 Clicking a row's **label** selects that voice: its label becomes a lit plate in the accent, its row carries a faint band behind
-the cells, and the name is printed above the dials. Neither a selection nor a mute makes a sound — `HIT` is how a voice is heard.
+the cells. The lit label is the only place the face names the selected voice: it prints no caption above its dials. Neither a
+selection nor a mute makes a sound — `HIT` is how a voice is heard.
 `SHIFT`-clicking the label **mutes** that voice: the label prints dim and the row's cells lose their accent, but they stay
 readable, so a muted voice can be found and unmuted by eye.
 
@@ -94,14 +95,14 @@ read-only ([`19-a-devices-card`](19-a-devices-card.md#the-kit)).
 
 ## The kits
 
-A drum machine's sound is a **kit**: sixteen voices, each with a sample and the dials above. **The face names the kit it is
-playing** — `KIT 808` in dim silk at the right-hand end of the line above the dials, smaller and quieter than the voice's name
-at the left — and a drum machine's card carries a `KIT` row an acid device's does not, with the same name; a click on the row
-opens the **kit browser**.
+A drum machine's sound is a **kit**: sixteen voices, each with a sample and the dials above. The face no longer prints the
+kit's name over the dials: the selected voice is the lit row in the grid, and the kit's name is on the device's hover tip —
+the same line a strip cell's and mixer strip's name show, `Kit: <name>` (for example `Kit: 808`) — and on a drum machine's
+card, which carries a `KIT` row an acid device's does not, with the same name; a click on the row opens the **kit browser**.
 
 A drum machine arrives on `808`, the kit the app names as its default. `Init` is the name of a kit with sixteen voices and **no samples at
-all** — the state a machine is in before any kit has been decoded — so `KIT Init` on the face means the machine has no sound
-in it, not that the machine is broken.
+all** — the state a machine is in before any kit has been decoded — so `Kit: Init` on the hover tip means the machine has no
+sound in it, not that the machine is broken.
 
 ![The kit browser](img/kit-browser.png)
 

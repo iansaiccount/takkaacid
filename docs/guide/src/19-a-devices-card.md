@@ -24,7 +24,7 @@ Everything on it is about that one device, and every row acts on it immediately:
 - **`DUPLICATE`** — a second machine of this one, carrying what the file keeps of it: the bank, the patch, the kit, the
   colour, the routing and the shuffle. The rack's performance map is shared, not copied. The copy lands last in the strip under
   a name the rack makes distinct — `ACID 1 (2)`, then `ACID 1 (3)`, and `ACID 1 (2) (2)` for a copy of a copy — and the
-  panel moves to it. Four machines is the limit, and at four the card says so instead.
+  panel moves to it. Eight machines is the limit, and at eight the card says so instead.
 
 **Out:** `CLOSE`, `Escape`, or a click outside the card.
 
@@ -62,8 +62,8 @@ The theme is saved with the device: the rack comes back wearing the colours it w
 
 ## The kit
 
-A drum machine's card carries one row an acid device's does not: `KIT`, with the name of the kit that device plays. A click
-opens the kit browser — the banks card's sibling, with the kits that ship under `FACTORY`, the player's own under `MY KITS`,
+A drum machine's card carries one row an acid device's does not: `KIT`, with the name of the kit that device plays; the same
+name is the hover line on that device's strip cell and mixer strip (`Kit: 808`). A click opens the kit browser — the banks card's sibling, with the kits that ship under `FACTORY`, the player's own under `MY KITS`,
 and `IMPORT` and `CLOSE` along the bottom ([`22-the-drum-machine`](22-the-drum-machine.md) is the drum machine itself). A
 click on a row loads that kit into the device; while the kit has edits that are not saved, the first click asks and the
 second one loads, the same two-click rule as loading over an unsaved song.
