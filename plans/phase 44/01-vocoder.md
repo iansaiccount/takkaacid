@@ -813,3 +813,74 @@ The player, testing the merged branch, found four things. Decided 2026-12-24.
   five containers, cutting at `MAX_SAMPLES` rather than refusing) and returning `decoder::DecodeError`; the store still copies the
   source bytes verbatim and the load re-sniffs them, so a stored MP3 round-trips. `main.rs`'s dialog doc and the stale "not a WAV"
   test message were updated, and `a_vocoder_sample_loads_an_mp3` pins an MP3 fixture. Gates green; committed.
+
+## Round 3 — the vocoder's second page (`RES` + `ATTACK`)
+
+The player confirmed the vocoder works and asked for a second page to make it more usable, with a `1/2` selector beside `MOD`
+(the third spare key is already there from the compressor). Decided 2026-12-24; the two page-2 knobs are the builder's call
+(`RES` and `ATTACK`).
+
+- **`RES`** — the band-pass sharpness. `MIN_Q = 2.0` → `MAX_Q = 12.0`, log-spaced, `DEFAULT_Q = 4.0` (today's `BAND_Q`).
+  Sharper bands shape a lone note instead of letting it leak through every band; the top of the travel rings. The biquad banks
+  re-tune (keeping their history, so a turn bends rather than clicks) when `q` moves, exactly as the analysis bank already
+  re-tunes for `SHIFT`.
+- **`ATTACK`** — the envelope follower's attack, the missing half of `RELEASE`. `MIN_ATTACK_MS = 5.0` → `MAX_ATTACK_MS =
+  200.0`, log-spaced, `DEFAULT_ATTACK_MS = 20.0`. The follower becomes a two-coefficient one-pole (rise with the attack, fall
+  with the release), the compressor's peak-follower shape.
+- **Knobs:** `knobs[4] = "RES"`, `knobs[5] = "ATTACK"` (the catalogue's six positions are now full). `launch[4] = 0.4`
+  (≈ Q 4) and `launch[5] = 0.4` (≈ 22 ms). The face's three dials become five across two pages — page 1 `MIX`/`SHIFT`/`RELEASE`,
+  page 2 `RES`/`ATTACK` — with the `SOURCE` key still at `extras[0]`, `MOD` at `extras[1]`, and the `1/2` page key at
+  `extras[2]` (the compressor's `page_key` pattern).
+- **No `SAVE_VERSION` bump** — `knobs` is already `[f32; 6]`, and `knobs[4]`/`knobs[5]` are new meanings for already-persisted
+  cells, not a format change.
+
+### Task P1 — the core: variable `Q` and `ATTACK` (acid-core)
+
+- `acid-core/src/effects/vocoder.rs`: replace `BAND_Q` with `MIN_Q`/`MAX_Q`/`DEFAULT_Q`; `set` gains `q: f32` and `attack: f32`
+  (`set(on, source, mix, shift, release, q, attack)`), recomputing the biquad `Q` (log-spaced `MIN_Q * (MAX_Q/MIN_Q)^q_pos`) and
+  re-tuning both banks when it changes, and recomputing two one-pole coefficients — `attack_coeff` and `release_coeff` — from
+  `MIN_ATTACK_MS`/`MAX_ATTACK_MS` and the existing release range. `process`'s envelope update becomes `env += coeff * (filtered.abs()
+  - env)` where `coeff` is the attack or release coefficient by whether the input rises or falls. The `Effect` impl maps
+  `knobs[4] → q`, `knobs[5] → attack`. Tests: `Q` sharper (a higher `q`) narrows a single band's response; `attack` faster rises
+  to a step sooner; defaults reproduce today's `Q=4` and 20 ms.
+- No `persist.rs`/`effects.rs` change here; the catalogue and face are P2's.
+
+### Task P2 — the catalogue, the second page, and the live tests (acid-app)
+
+- `acid-app/src/effects.rs`: the vocoder's `knobs` becomes `["SOURCE", "MIX", "SHIFT", "RELEASE", "RES", "ATTACK"]`, `launch[4] =
+  0.4`, `launch[5] = 0.4`, and `says` names `RES`/`ATTACK`. `knob_count` 4 → 6, `pages` 2.
+- `acid-app/src/ui/mixer_panel.rs`: `VocoderKnob::ALL` gains `Res` and `Attack` (six variants; `index()` stays `position()`);
+  `id()`/`control()` gain the arms. `draw_vocoder_row` now takes `page` and an `EffectPageKey` (the compressor's F3 shape) and
+  draws the current page's three dials (page 1 `MIX`/`SHIFT`/`RELEASE`, page 2 `RES`/`ATTACK` plus one blank cell); the `1/2`
+  page key goes at `rects.extras[2]`. `SOURCE` (`extras[0]`) and `MOD` (`extras[1]`) are unchanged. The learn overlay keeps
+  mapping the dial indices correctly (the round-2 `draw_band` fix).
+- `acid-app/src/ui/tips.rs`: `Control::VocoderRes` and `Control::VocoderAttack`.
+- `acid-app/tests/vocoder_live.rs`: the `1/2` key flips to page 2 and `RES`/`ATTACK` write `knob(4)`/`knob(5)` with their
+  captions; the existing render tests stay green (defaults reproduce the old sound).
+
+### Task P3 — the book and the gates
+
+- `docs/guide/src/33-the-vocoder.md`: add `RES` (band sharpness) and `ATTACK` (envelope attack) to the face table and the
+  two-page note; retake `vocoder-face.png` on a fresh `TAKKA_ACID_DATA_DIR` at 2× (verify display 2000×1400 / window 1960×1340),
+  update `img/README.md`, and add `RES`/`ATTACK` pins to `docs/guide/check.sh`.
+- Gates: `cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check`,
+  `./docs/guide/check.sh` — all green. No `takka-acid`/`Xvfb` left running (the human's release instance stays up).
+
+- **Task P1 — the core: variable `Q` and `ATTACK` (2026-12-24).** `vocoder.rs`: `BAND_Q` is replaced by `MIN_Q = 2.0`,
+  `MAX_Q = 12.0`, `DEFAULT_Q = 4.0`; added `MIN_ATTACK_MS = 5.0`, `MAX_ATTACK_MS = 200.0`, `DEFAULT_ATTACK_MS = 20.0`. `Vocoder` gains
+  a `q` field and `attack_coeff`/`release_coeff` replace the single `env_coeff`; `new` lays out `DEFAULT_Q` and the 20 ms/20 ms
+  follower. `set(on, source, mix, shift, release, q, attack)` maps `q` log-spaced `MIN_Q * (MAX_Q/MIN_Q)^q_pos` and, when it
+  differs, re-tunes both banks (`retune_analysis` recomputes the level-matching norms for the new `Q`; new `retune_synthesis`
+  keeps the fixed centres) through `Biquad::retune`, so the filter history survives and a turn bends rather than clicks; maps
+  `attack` log-spaced `MIN_ATTACK_MS * (MAX_ATTACK_MS/MIN_ATTACK_MS)^attack_pos` and `release` as before. `process` reads the
+  two coefficients once per block and uses attack when `filtered.abs() > *env`, else release — the compressor's follower shape,
+  no allocation. `impl Effect` maps `knobs[4] → q`, `knobs[5] → attack`. Rulings: `#[allow(clippy::too_many_arguments)]` on the
+  inherent `set` (eight arguments with `self`; the flat signature is the plan's), one arg per face control in catalogue order;
+  the existing `release_smooths_the_envelope_follower` now charges the follower and measures the decay (the rise it used to
+  measure is `ATTACK`'s job now, so with a symmetric 20 ms attack the old test could not tell the releases apart); the `Q` test
+  asserts the neighbour bands drop and the centre/neighbour ratio more than doubles at `q = 1.0` rather than the centre rising,
+  because a constant-0 dB-peak band-pass holds the centre gain at any `Q` (cost if wrong: none — the plan's claim is "narrows a
+  single band's response"). Tests (13 inline in `vocoder.rs`, up from 10): new `sharper_q_narrows_a_single_band`,
+  `faster_attack_rises_to_a_step_sooner`, `defaults_reproduce_the_fixed_q_and_symmetric_follower`; the `BANDS`/`band_centres`/
+  level/shift/release tests pass with the new `(0.4, 0.4)` arguments. Gates: `cargo test --workspace` passed (154 test binaries
+  ok), `cargo clippy --workspace --all-targets -- -D warnings` passed, `cargo fmt --check` passed.
