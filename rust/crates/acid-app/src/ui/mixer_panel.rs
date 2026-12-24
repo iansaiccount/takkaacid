@@ -1417,7 +1417,7 @@ impl VocoderKnob {
     }
 
     /// The hover help for this control: its own entry in the tip catalogue rather than the column's section tip, so the
-    /// `SOURCE` key says what `SELF`, `SAMPLE` and `DEVICE` each listen to.
+    /// `SOURCE` key says what `DEVICE` and `SAMPLE` each listen to and where `SELF` is picked.
     fn control(self) -> tips::Control {
         match self {
             VocoderKnob::Source => tips::Control::VocoderSource,
@@ -1471,7 +1471,7 @@ impl KnobSource for VocoderCell<'_> {
 /// detent (`knobs[0]`) so the save file and the learn target stay the same. The `MOD` key is a **door and a light**, the
 /// compressor's `SC` pattern: lit while `SAMPLE` has a loaded file or `DEVICE` is keyed, and a click routes through
 /// `ui::open_vocoder_mod` to whatever that source opens. `DEVICE` with no key is `SELF`, and the door opens the sidechain
-/// card whose `SELF` row selects that.
+/// card whose `SELF` row selects that; its tip says so while `sidechain == 0`.
 #[allow(clippy::too_many_arguments)]
 fn draw_vocoder_row(
     ui: &mut egui::Ui,
@@ -1557,7 +1557,10 @@ fn draw_vocoder_row(
             let detail = match (keyed, track) {
                 (true, Some(track)) => format!("{track} Click to choose another track."),
                 (true, None) => "Keyed by a track. Click to choose another track.".to_string(),
-                (false, _) => "Click to choose the track this vocoder listens to.".to_string(),
+                (false, _) => {
+                    "SELF: the vocoder listens to its own sound. Click to choose a track."
+                        .to_string()
+                }
             };
             (keyed, detail)
         }

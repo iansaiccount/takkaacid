@@ -368,6 +368,16 @@ fn the_mod_door_tip_names_what_it_opens_and_what_is_loaded() {
         "the lit sample door says a sample is loaded: {words:?}"
     );
 
+    // An unkeyed DEVICE is SELF: the door's detail says the vocoder listens to its own sound.
+    shared.slots[0].set_knob(0, source_position(ModSource::Device));
+    shared.slots[0].set_sidechain(0);
+    let words = hover(&ctx, &mut panel, &shared, design_screen(), door);
+    assert!(
+        words.iter().any(|line| line.contains("SELF"))
+            && words.iter().any(|line| line.contains("its own sound")),
+        "the unkeyed DEVICE door says SELF and its own sound: {words:?}"
+    );
+
     // A keyed DEVICE door names the track it is keyed from.
     panel.strip.cells = (1..=2)
         .map(|number| ui::strip::StripCell {
@@ -431,6 +441,18 @@ fn the_mod_door_opens_the_sidechain_card_for_device() {
     let ctx = Context::default();
     let (mut panel, shared) = three_track_vocoder_panel();
     shared.slots[0].set_knob(0, source_position(ModSource::Device));
+    shared.slots[0].set_sidechain(0);
+    let words = hover(
+        &ctx,
+        &mut panel,
+        &shared,
+        design_screen(),
+        vocoder_cells().extras[1].center(),
+    );
+    assert!(
+        words.iter().any(|line| line.contains("SELF")),
+        "an unkeyed DEVICE door names SELF before the card opens: {words:?}"
+    );
     click_in(
         &ctx,
         design_screen(),
@@ -653,6 +675,7 @@ fn self_modulated_render(mix: f32) -> Vec<f32> {
     slot.set_knob(0, source_position(ModSource::Device));
     slot.set_knob(1, mix);
     slot.set_knob(2, 0.5);
+    slot.set_sidechain(0);
     carrier.sends[0].set(1.0);
     let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
     let (mut left, mut right) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);

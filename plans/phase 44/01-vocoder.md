@@ -722,3 +722,20 @@ The player, testing the merged branch, found four things. Decided 2026-12-24.
   here while F2 owns the new 2-way door wording and the sidechain-card `SELF` detail; cost if wrong is a few overlapping lines in
   F2's files. Gates: `cargo test --workspace` passed (154 test binaries ok), `cargo clippy --workspace --all-targets -- -D
   warnings` passed, `cargo fmt --check` passed.
+
+- **Task F2 — the face: a 2-way `SOURCE` key and the `MOD` door (2026-12-24).** `mixer_panel.rs`: `draw_vocoder_row`'s
+  `SOURCE` key already wraps `ModSource::from_index((source.index() + 1) % ALL.len())` over the 2-variant catalogue, so a press
+  cycles `DEVICE ↔ SAMPLE` (confirmed; `knobs[0]` detents `0.0`/`1.0`); the `MOD` door's `match source` has only `Device`
+  and `Sample` arms (the `Own` arm is gone everywhere, including `ui::open_vocoder_mod`'s written-out 2-arm match). For an
+  unkeyed `Device` (`sidechain == 0`) the `MOD` door's detail now says `SELF: the vocoder listens to its own sound. Click to
+  choose a track.` (mirroring the compressor's `SC` `SELF` wording) and the door stays dark until keyed; a keyed `Device` names
+  the track, and `Sample` is unchanged. `tips.rs`: `VocoderSource` now reads "Press to cycle DEVICE/SAMPLE: SAMPLE loops a WAV
+  you loaded, and DEVICE listens to its key; pick SELF from the device list for the vocoder to listen to its own sound.", and
+  `VocoderMod` no longer says `SELF` has nothing to pick (DEVICE opens the sidechain card where SELF is chosen). `MIX`/`SHIFT`/
+  `RELEASE` tips unchanged. Tests in `tests/vocoder_live.rs`: `the_source_key_cycles_through_its_sources_and_wraps` (already
+  repointed by F1) pins `DEVICE ↔ SAMPLE` and the `knob(0)` detents; `the_mod_door_tip_names_what_it_opens_and_what_is_loaded`
+  now also asserts the unkeyed `DEVICE` door says `SELF` and "its own sound"; `the_mod_door_opens_the_sidechain_card_for_device`
+  asserts the `SELF` detail before the card opens; the sample-picker and sidechain-card tests stay green; the fix-1 live proof
+  `a_self_source_vocoder_renders_and_shapes_its_carrier` explicitly pins `sidechain(0)` on a `DEVICE`-source carrier render
+  (non-silent and spectrally shaped). Gates: `cargo test --workspace` passed, `cargo clippy --workspace --all-targets -- -D
+  warnings` passed, `cargo fmt --check` passed. The guide wording and screenshot are Task F4's.

@@ -120,11 +120,11 @@ catalogue! {
     MixCompSidechain => Tip { title: "COMP SIDECHAIN", what: "Which track this compressor listens to instead of its own sound. A click opens the list of tracks; SELF is its own, and the key is lit while another track keys it.", shortcut: None },
     /// The vocoder's `SOURCE` key, its three dials and its `MOD` door: what the key cycles through, what the mix, shift
     /// and release do, and where the door opens.
-    VocoderSource => Tip { title: "VOCODER SOURCE", what: "Press to cycle the modulator through SELF, SAMPLE and DEVICE: SELF is the vocoder listening to its own sound, SAMPLE loops a WAV you loaded, and DEVICE listens to another track's key.", shortcut: None },
+    VocoderSource => Tip { title: "VOCODER SOURCE", what: "Press to cycle DEVICE/SAMPLE: SAMPLE loops a WAV you loaded, and DEVICE listens to its key; pick SELF from the device list for the vocoder to listen to its own sound.", shortcut: None },
     VocoderMix => Tip { title: "VOCODER MIX", what: "How much of the vocoded carrier is heard against the dry input: fully dry at the left, fully vocoded at the right.", shortcut: None },
     VocoderShift => Tip { title: "VOCODER SHIFT", what: "Moves the analyser's sixteen bands up or down by up to an octave, so a modulator's formants sit higher or lower on the carrier.", shortcut: None },
     VocoderRelease => Tip { title: "VOCODER RELEASE", what: "The envelope follower's release: at the left it tracks the modulator tightly so consonants articulate, at the right it smooths the band levels into a legato smear.", shortcut: None },
-    VocoderMod => Tip { title: "VOCODER MOD", what: "The modulator's door. SAMPLE opens a WAV file picker, DEVICE opens the sidechain card to choose another track, and SELF has nothing to pick; the key is lit while SAMPLE has a file or DEVICE is keyed.", shortcut: None },
+    VocoderMod => Tip { title: "VOCODER MOD", what: "The modulator's door. SAMPLE opens a WAV file picker, DEVICE opens the sidechain card to choose another track or SELF; the key is lit while SAMPLE has a file or DEVICE is keyed.", shortcut: None },
     /// The `1/2` key a six-knob effect shows: which page of its two three-knob pages is up.
     MixEffectPage => Tip { title: "EFFECT PAGE", what: "A two-page effect's second page of knobs: click to flip between its first three and its last three. The page is a view, not a saved setting, and returns to page one when the effect changes.", shortcut: None },
     /// One row of the sidechain card: a track the slot can listen to.
