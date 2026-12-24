@@ -221,17 +221,17 @@ pan, sends or keys, so the lower part of its column is empty face.
 - `main`'s capacity notices read "eight devices is the limit"; `tips::Control::DeviceCell`'s shortcut reads
   `ctrl + 1..8`; `ui/help.rs` reads `Ctrl+1..8` and "eight devices, + adds one; every one is saved with the song".
 
-- [ ] **Step 1:** Add/update failing tests: `tests/rack.rs` (`MAX_DEVICES == 8`, add/duplicate to 8, ninth refused, message
+- [x] **Step 1:** Add/update failing tests: `tests/rack.rs` (`MAX_DEVICES == 8`, add/duplicate to 8, ninth refused, message
   "eight machines is the limit"), `tests/persist.rs` (v45 pin, 8-device round trip, v44 opens, ninth dropped), `tests/help_live.rs`
   / `tests/tips_live.rs` wording, inline `dispatch.rs` Num5/Num9 device keys, `layout.rs` new band heights and strip grid,
   `ui/strip.rs` empty-slot click/drag tests, `devices_live.rs` empty slot opens the picker and a drag across rows reorders.
-- [ ] **Step 2:** Run the focused tests and confirm failure (old four-cell strip/bands, old version pin, old wording).
-- [ ] **Step 3:** Implement `MAX_DEVICES`/save bump/shortcuts/wording, the new bands and fixed-62 performance split, the
+- [x] **Step 2:** Run the focused tests and confirm failure (old four-cell strip/bands, old version pin, old wording).
+- [x] **Step 3:** Implement `MAX_DEVICES`/save bump/shortcuts/wording, the new bands and fixed-62 performance split, the
   two-row `strip_cells` grid, the empty-slot paint/click, the drag restriction, and update every `strip_cells` caller and
   the tests that pin four. Update the `Mixer::new` pool comment for 8 devices.
-- [ ] **Step 4:** Run `cargo test --workspace && cargo clippy --workspace --all-targets -- -D warnings && cargo fmt --check`;
+- [x] **Step 4:** Run `cargo test --workspace && cargo clippy --workspace --all-targets -- -D warnings && cargo fmt --check`;
   expect PASS.
-- [ ] **Step 5:** Commit.
+- [x] **Step 5:** Commit.
 
 ### Task 3 — Drum face without the caption and the kit-name hover line
 
@@ -307,4 +307,23 @@ pan, sends or keys, so the lower part of its column is empty face.
   `mixer_live.rs` two-row send test and master-fader clicks via `master_fader_rect`, strip-width pin uses
   `mixer_column_width`. Focused tests (`cargo test -p acid-app --lib`, `--test panel_layout --test mixer_live`) PASS; gates
   `cargo test --workspace && cargo clippy --workspace --all-targets -- -D warnings && cargo fmt --check` PASS. No blockers.
-- **Tasks 2–4 — not started.**
+- **Task 2 — done (2026-12-24, commit `f8f2141`).** `MAX_DEVICES = 8`, `SAVE_VERSION = 45`, `DEVICE_DIGITS = Num1..Num8`;
+  strip band 16..78 (62 px), performance band 334..432 (98 px: 30 top + 6 gap + 62 shared), knobs 146..322, steps/switches/
+  transport unchanged. `perform_rows` and `strip_cells(area) -> Vec<Rect>` derive their unit from the band's own design
+  height (`PERFORM_ROW_HEIGHT = 62`, `PERFORM_BAND_HEIGHT = 98`, `STRIP_BAND_HEIGHT = 62`, `STRIP_ROWS = 2`,
+  `STRIP_ROW_GAP = 2`); `strip_add_rect` scales its 30 px width by the band unit. `strip_cells` always returns 8 slots in
+  2 rows of 4, row-major; `strip::paint` draws unfilled slots as recessed `EMPTY SLOT` cells that open the picker (unless
+  learning) and wear `Control::DeviceAdd` help, while drag start, `over`, drop marker and release are looked up in the
+  filled slice only so empty slots are never drop targets. Wording to eight in `help.rs`, `tips.rs` (including the `MIX`
+  tip's "eight strips and a master" — recorded ruling: its old "four strips" became false when the console widened) and
+  `main.rs`'s two notices; `Mixer::new`'s delay-pool comment now says 34 lines / ~42 MB (26 MB eco). All `strip_cells`
+  callers updated (`device_card_live`, `devices_live`, `performance_complete_live`, `tips_live`, `learn_highlight_live`,
+  inline `strip.rs`/`layout.rs`). Tests added/updated: `tests/rack.rs` (8-cap, ninth refused), `tests/persist.rs` (v45 pin,
+  v44 opens its four devices, 8-device round trip, ninth dropped), `tests/help_live.rs` / `tests/tips_live.rs` /
+  inline `tips.rs` wording, `ui/dispatch.rs` Num5→Some(4)/Num8→Some(7)/Num9→None, `layout.rs` band heights and 8-slot
+  two-row grid at 0.65×/1.0×/1.6×, `strip.rs` slot/key geometry, `devices_live.rs` empty-slot paint/click/help,
+  filled-only drag restriction and cross-row reorder, `panel_layout.rs` 62 px shared / 30 px top rows and mixer band ending
+  at the steps. Focused tests and the full gates (`cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D
+  warnings`, `cargo fmt --check`) PASS. No drum-face caption, template, guide, docs or screenshot edits (Tasks 3–4 own
+  those).
+- **Tasks 3–4 — not started.**
