@@ -738,3 +738,189 @@ fn a_self_source_vocoder_renders_and_shapes_its_carrier() {
         tilt(&dry)
     );
 }
+
+/// A modulator with energy across the spectrum, including the carrier's `CARRIER_HZ`, so a single-note carrier still lights
+/// a band: eight harmonics of the carrier's own fundamental, summed.
+fn broadband_sample() -> Arc<[f32]> {
+    const RATE: f32 = 48_000.0;
+    Arc::from(
+        (0..RATE as usize)
+            .map(|i| {
+                let t = i as f32 / RATE;
+                let mut v = 0.0;
+                for h in 1..=8 {
+                    v += (std::f32::consts::TAU * CARRIER_HZ * h as f32 * t).sin();
+                }
+                v * (0.15 / 8.0)
+            })
+            .collect::<Vec<_>>(),
+    )
+}
+
+/// A rack-slot vocoder fed by a strip's global send, `SOURCE=SAMPLE` with a loaded modulator, rendered at full `MIX`: the
+/// mixer's left output after the envelopes settle.
+fn rack_sample_render(mix: f32, pre: bool, volume: f32) -> Vec<f32> {
+    const RATE: f32 = 48_000.0;
+    let rack = Rack::from_saved(&persist::SavedState::default());
+    rack.publish();
+    rack.set_transport(Transport::Playing);
+    let carrier = Arc::clone(&rack.devices()[0].state);
+    carrier.volume.set(volume);
+    carrier.tempo_bpm.set(120.0);
+    carrier
+        .sends_pre
+        .store(pre, std::sync::atomic::Ordering::Relaxed);
+    carrier.set_pattern(Arc::new(Pattern::from_steps([Step::note(Pitch::A, 2); 16])));
+    carrier.global_sends[0].set(1.0);
+    let global = rack.global_arc();
+    global.slots[0].set_kind(EffectKind::Vocoder);
+    global.slots[0].set_on(true);
+    global.slots[0].set_knob(0, source_position(ModSource::Sample));
+    global.slots[0].set_knob(1, mix);
+    global.slots[0].set_knob(2, 0.5);
+    global.slots[0].set_sample(Some(broadband_sample()));
+    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
+    let (mut left, mut right) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
+    for _ in 0..4 {
+        mixer.render(&mut left, &mut right);
+    }
+    let mut out = Vec::new();
+    for _ in 0..4 {
+        mixer.render(&mut left, &mut right);
+        out.extend_from_slice(&left);
+    }
+    out
+}
+
+#[test]
+fn a_rack_sample_vocoder_renders_non_silent() {
+    let peak = |block: &[f32]| block.iter().fold(0.0f32, |m, s| m.max(s.abs()));
+    let dry = rack_sample_render(0.0, false, 0.25);
+    let wet = rack_sample_render(1.0, false, 0.25);
+    assert!(
+        peak(&dry) > 0.005,
+        "the strip's dry must play: {}",
+        peak(&dry)
+    );
+    assert!(
+        peak(&wet) > 0.005,
+        "a rack vocoder with a sample must render sound, not silence: {}",
+        peak(&wet)
+    );
+    // The player's exact case: the carrier's fader is down, the send is PRE, and MIX is full — the vocoded return must
+    // still sound, because the PRE send carries the carrier before its fader.
+    let pre = rack_sample_render(1.0, true, 0.0);
+    assert!(
+        peak(&pre) > 0.005,
+        "a PRE send must feed the vocoder its carrier even with the fader down: {}",
+        peak(&pre)
+    );
+}
+
+/// An inserted (track-slot) vocoder, `SOURCE=SAMPLE` with a loaded modulator, `sends[0]` at full — the player's exact case
+/// — rendered at `mix`.
+fn insert_sample_render(mix: f32) -> Vec<f32> {
+    const RATE: f32 = 48_000.0;
+    let rack = Rack::from_saved(&persist::SavedState::default());
+    rack.publish();
+    rack.set_transport(Transport::Playing);
+    let carrier = Arc::clone(&rack.devices()[0].state);
+    carrier.volume.set(0.25);
+    carrier.tempo_bpm.set(120.0);
+    carrier.set_pattern(Arc::new(Pattern::from_steps([Step::note(Pitch::A, 2); 16])));
+    let slot = &carrier.slots[0];
+    slot.set_kind(EffectKind::Vocoder);
+    slot.set_on(true);
+    slot.set_routing(Routing::Insert);
+    slot.set_knob(0, source_position(ModSource::Sample));
+    slot.set_knob(1, mix);
+    slot.set_knob(2, 0.5);
+    slot.set_sample(Some(broadband_sample()));
+    carrier.sends[0].set(1.0);
+    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
+    let (mut left, mut right) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
+    for _ in 0..4 {
+        mixer.render(&mut left, &mut right);
+    }
+    let mut out = Vec::new();
+    for _ in 0..4 {
+        mixer.render(&mut left, &mut right);
+        out.extend_from_slice(&left);
+    }
+    out
+}
+
+#[test]
+fn an_inserted_sample_vocoder_renders_non_silent() {
+    let peak = |block: &[f32]| block.iter().fold(0.0f32, |m, s| m.max(s.abs()));
+    let dry = insert_sample_render(0.0);
+    let wet = insert_sample_render(1.0);
+    assert!(
+        peak(&dry) > 0.005,
+        "the carrier's dry must play: {}",
+        peak(&dry)
+    );
+    assert!(
+        peak(&wet) > 0.005,
+        "an inserted vocoder with a sample must render sound, not silence: {}",
+        peak(&wet)
+    );
+}
+
+/// A modulator with energy only at and above the carrier's *second* harmonic (no fundamental): like a vocal, whose formants
+/// live well above a bass note, it has almost nothing at the carrier's own frequency.
+fn high_only_sample() -> Arc<[f32]> {
+    const RATE: f32 = 48_000.0;
+    Arc::from(
+        (0..RATE as usize)
+            .map(|i| {
+                let t = i as f32 / RATE;
+                let mut v = 0.0;
+                for h in 2..=8 {
+                    v += (std::f32::consts::TAU * CARRIER_HZ * h as f32 * t).sin();
+                }
+                v * (0.15 / 7.0)
+            })
+            .collect::<Vec<_>>(),
+    )
+}
+
+#[test]
+fn a_single_note_passes_through_a_mismatched_modulator() {
+    // The bank's Q=4 bands have wide skirts, so a lone note leaks into every band and the vocoded sum passes it through
+    // near the dry level even when the modulator has nothing at the note's own frequency. This is why a *single* note is
+    // barely shaped — the vocoder's voice is chords, where each note lights a different band.
+    const RATE: f32 = 48_000.0;
+    let rack = Rack::from_saved(&persist::SavedState::default());
+    rack.publish();
+    rack.set_transport(Transport::Playing);
+    let carrier = Arc::clone(&rack.devices()[0].state);
+    carrier.volume.set(0.25);
+    carrier.tempo_bpm.set(120.0);
+    carrier.set_pattern(Arc::new(Pattern::from_steps([Step::note(Pitch::A, 2); 16])));
+    let slot = &carrier.slots[0];
+    slot.set_kind(EffectKind::Vocoder);
+    slot.set_on(true);
+    slot.set_routing(Routing::Insert);
+    slot.set_knob(0, source_position(ModSource::Sample));
+    slot.set_knob(1, 1.0);
+    slot.set_knob(2, 0.5);
+    slot.set_sample(Some(high_only_sample()));
+    carrier.sends[0].set(1.0);
+    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
+    let (mut left, mut right) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
+    for _ in 0..8 {
+        mixer.render(&mut left, &mut right);
+    }
+    let mut peak = 0.0f32;
+    for _ in 0..8 {
+        mixer.render(&mut left, &mut right);
+        peak = peak.max(left.iter().fold(0.0f32, |m, s| m.max(s.abs())));
+    }
+    let dry = insert_sample_render(0.0);
+    let dry_peak = dry.iter().fold(0.0f32, |m, s| m.max(s.abs()));
+    assert!(
+        peak > dry_peak * 0.5,
+        "a lone note passes through the bank's skirts rather than being suppressed: wet {peak} vs dry {dry_peak}"
+    );
+}
