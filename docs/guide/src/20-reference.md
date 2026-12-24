@@ -85,7 +85,7 @@ on that machine.
 | click `ZONE` or its arrows, then press `up` / `down` | select the `ZONE` selector; the arrow keys step it and wrap at both ends |
 | click the patch name | open the patch card: your own patches (each with a pencil at its right edge) above `NEW PATCH FROM A SAMPLE` and the sixteen, the playing one lit, with `PREV`/`NEXT` paging, a `PAGE n / m` readout and a window that scrolls with the wheel |
 | click a patch row | make that patch the machine's; the card closes, the six dials take its launch positions, and `VOLUME` and both LFOs stay |
-| click the headphone button | toggle the audition, whose tip reads `AUDITION`: while it is lit the card loops the selected patch's first sounding zone through the output, a second click silences it, and hovering a row does nothing |
+| click the headphone button | toggle the audition, whose tip reads `AUDITION`: while it is lit the card loops the first sounding zone of the patch row the pointer is on through the output, moving the pointer off the rows or a second click silences it |
 | click `NEW PATCH FROM A SAMPLE` | open the sample browser (`CHOOSE A SAMPLE`): a click previews a file by looping it, `LOAD` imports it as a patch of your own named after it and rooted at the note it is sounding, and `CANCEL` loads nothing |
 | click the pencil on a patch of yours | make it the playing patch and open its edit card, `EDIT <NAME>`; a factory patch is part of the app and has no pencil |
 | click `RENAME` | swap the title for the name field; Enter or clicking elsewhere in the card folds the name into the draft, Escape cancels the field, a taken name lands beside as `(2)` |
@@ -289,7 +289,7 @@ them in, which is why a shared button is in the same place on either machine, an
 `SAMPLER INIT` on a fresh one — in their open middle. That upper row is empty on every face; it is space kept for a later round. The
 step row under them is the acid's, because a sampler plays the same `Pattern`, and the patch card is your own patches (each
 with a pencil at its right edge) above `NEW PATCH FROM A SAMPLE` and `SAMPLER`'s sixteen, the playing one lit, a **headphone button**
-at its top right whose tip reads `AUDITION` and which toggles the loop of the selected patch's first sounding zone, and `CLOSE`
+at its top right whose tip reads `AUDITION` and which toggles a loop of the first sounding zone of the patch row under the pointer, and `CLOSE`
 below; the card is as tall as the panel and shows a **window** of its list, which the wheel moves. Clicking a row picks the
 patch; clicking the pencil picks it and opens the edit card, `EDIT <NAME>`: `RENAME`, `CANCEL` and `SAVE` (lit while the draft has
 changes), a wheel-scrollable `ZONES` list with a row per zone (range, root and level; clicking a row selects it and writes `ZONE`),

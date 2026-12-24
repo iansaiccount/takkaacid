@@ -411,12 +411,18 @@ pub struct PanelState {
     /// The card's window: which row the visible part of the list starts at, and whether `DELETE` has been pressed once.
     /// Both are the card's own, and both reset when it closes.
     pub sampler_card_scroll: usize,
-    /// The sampler patch card's audition toggle: while the card is up and this is on, the selected patch's sample is
+    /// The sampler patch card's audition toggle: while the card is up and this is on, the hovered patch's sample is
     /// published as the preview. Off by default and put back off when the card closes.
     pub sampler_preview: bool,
+    /// The patch row the pointer is on in the open patch card; the audition follows it while the headphone button is
+    /// on. `None` when the pointer is off every patch row.
+    pub sampler_hover: Option<String>,
     /// The patch whose sample the audition published as the preview, so the same `Arc` is not republished every frame;
     /// `None` when the audition is silent.
     pub sampler_audition: Option<String>,
+    /// The audition's decode cache: each patch's first sounding zone decoded once per name and engine rate, so sweeping
+    /// the pointer across the list does not re-decode a patch's zones. Cleared when the card closes.
+    pub sampler_audition_cache: BTreeMap<(String, u32), Arc<[f32]>>,
     /// The patch card: whether the voice list is up, its scroll window, selected bank, bank list and menu state.
     pub patch_card: patch_card::PatchCardState,
     /// The player's own patch names, as `main` last read them. The face never touches the disk: a card whose rows came
@@ -559,7 +565,9 @@ impl Default for PanelState {
             sampler_card: false,
             sampler_card_scroll: 0,
             sampler_preview: false,
+            sampler_hover: None,
             sampler_audition: None,
+            sampler_audition_cache: BTreeMap::new(),
             patch_card: patch_card::PatchCardState {
                 open: false,
                 scroll: 0,
@@ -715,14 +723,18 @@ impl PanelState {
         // The patch card's audition is a preview of the face the card covers; when the card goes, silence follows it.
         self.global.set_preview(None);
         self.sampler_preview = false;
+        self.sampler_hover = None;
         self.sampler_audition = None;
+        self.sampler_audition_cache.clear();
     }
 
     /// Close the sampler's patch library and silence any audition it was playing.
     pub fn close_sampler_card(&mut self) {
         self.sampler_card = false;
         self.sampler_preview = false;
+        self.sampler_hover = None;
         self.sampler_audition = None;
+        self.sampler_audition_cache.clear();
         self.global.set_preview(None);
     }
     /// Whether any card is open over the panel.

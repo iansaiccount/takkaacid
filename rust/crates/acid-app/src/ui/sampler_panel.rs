@@ -1178,6 +1178,8 @@ pub fn patch_card(
     if !state.sampler_card {
         return None;
     }
+    // The audition follows the row the pointer is on; a fresh frame off every row leaves no patch hovered.
+    state.sampler_hover = None;
     let area = card_rect(panel, s);
     let rows = card_rows(area, s);
     let p = &theme::BLACK;
@@ -1269,6 +1271,15 @@ pub fn patch_card(
         };
         let key = transport::card_button(ui, &id, *rect, &label, lit);
         tips::hover_with(&key, state.tooltips, tips::Control::SamplerPatch, None);
+        // Hovering a row records it for the audition's service half; it does not turn the audition on by itself, and
+        // the import row is a door rather than a patch.
+        if ui.rect_contains_pointer(*rect) {
+            state.sampler_hover = match row {
+                Row::Factory(name) => Some((*name).to_string()),
+                Row::Yours(name) => Some(name.clone()),
+                Row::NewFromWav => None,
+            };
+        }
         let mut pencil_clicked = false;
         if let Row::Yours(name) = row {
             let pencil = pencil_rect(*rect, s);
@@ -1327,10 +1338,13 @@ pub fn patch_card(
 }
 
 /// The patch library's audition, the disk half `main` runs once a frame: while the card is up and its headphone button
-/// is on, resolve the selected patch's name at the engine's rate through [`patch_library::resolve`] — the same lookup
-/// playback uses, so the audition is the `Arc` the patch would play — and publish its first sounding zone's sample as
-/// the preview. Switching the button off, selecting nothing, or closing the card clears it; the same patch is not
-/// republished every frame.
+/// is on, audition the patch row the pointer is on (`sampler_hover`, recorded by [`patch_card`]) and publish its first
+/// sounding zone's sample as the preview. Switching the button off, leaving the rows, or closing the card clears it;
+/// the same patch is not republished every frame.
+///
+/// Only that one zone is decoded, through [`patch_library::preview_sample`], and the decoded `Arc` is cached per patch
+/// name and rate on the panel, so sweeping the pointer across the list does not re-decode. A hovered patch that is the
+/// loaded one reuses the loaded patch's own zone `Arc` instead.
 pub fn service_preview(
     state: &mut PanelState,
     shared: &SharedState,
@@ -1338,7 +1352,7 @@ pub fn service_preview(
     dir: &Path,
 ) {
     let wanted = if state.sampler_card && state.sampler_preview {
-        selected_patch_name(shared)
+        state.sampler_hover.clone()
     } else {
         None
     };
@@ -1354,23 +1368,45 @@ pub fn service_preview(
         state.global.set_preview(None);
         return;
     };
-    let mut problems = Vec::new();
-    let sample = patch_library::resolve(&name, rate, dir, &mut problems).and_then(|patch| {
-        patch
-            .zones
-            .iter()
-            .find(|zone| !zone.sample.is_empty())
-            .map(|zone| Arc::clone(&zone.sample))
-    });
+    let sample = audition_sample(state, shared, &name, rate, dir);
     state.global.set_preview(sample);
 }
 
-/// The patch the machine has selected: the published patch's name, or `None` before one is loaded.
-fn selected_patch_name(shared: &SharedState) -> Option<String> {
-    shared
-        .patch()
-        .map(|patch| patch.name.clone())
-        .filter(|name| !name.is_empty())
+/// The sample the audition publishes for `name`: the loaded patch's own first sounding zone `Arc` when `name` is the
+/// loaded patch, else the cached decode for that name and rate, else one zone decoded through
+/// [`patch_library::preview_sample`] and cached.
+fn audition_sample(
+    state: &mut PanelState,
+    shared: &SharedState,
+    name: &str,
+    rate: f32,
+    dir: &Path,
+) -> Option<Arc<[f32]>> {
+    if let Some(patch) = shared.patch()
+        && patch.name == name
+        && let Some(sample) = first_sounding_zone(&patch)
+    {
+        return Some(sample);
+    }
+    let key = (name.to_string(), rate.to_bits());
+    if let Some(sample) = state.sampler_audition_cache.get(&key) {
+        return Some(Arc::clone(sample));
+    }
+    let mut problems = Vec::new();
+    let sample = patch_library::preview_sample(name, rate, dir, &mut problems);
+    if let Some(sample) = &sample {
+        state.sampler_audition_cache.insert(key, Arc::clone(sample));
+    }
+    sample
+}
+
+/// The first zone of `patch` with audio behind it — the sample the audition publishes for a loaded patch.
+fn first_sounding_zone(patch: &acid_core::sampler::Patch) -> Option<Arc<[f32]>> {
+    patch
+        .zones
+        .iter()
+        .find(|zone| !zone.sample.is_empty())
+        .map(|zone| Arc::clone(&zone.sample))
 }
 
 /// A small pair of headphones, drawn with egui shapes and never a glyph: an arched band and two ear cups.

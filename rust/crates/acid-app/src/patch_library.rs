@@ -737,6 +737,48 @@ pub fn resolve(
     }
 }
 
+/// The first sounding zone's sample of the patch `name` in `dir` at `rate`: the one the audition loops, decoded alone
+/// rather than through a full [`resolve`], which decodes every zone of a player's patch.
+///
+/// A factory patch decodes one bundled recording (the pool caches per rate); a player's patch reads and decodes its
+/// document's zones in order until one yields audio, recording each bad zone's problem exactly as [`load_patch`] does.
+/// A name with nothing readable behind it pushes `(name, error)` and answers `None`.
+pub fn preview_sample(
+    name: &str,
+    rate: f32,
+    dir: &Path,
+    problems: &mut Vec<(String, ImportError)>,
+) -> Option<Arc<[f32]>> {
+    if sampler_patches::ships(name) {
+        return sampler_patches::preview_sample(name, rate);
+    }
+    let folder = match patch_folder(dir, name) {
+        Ok(folder) => folder,
+        Err(error) => {
+            problems.push((name.to_string(), error));
+            return None;
+        }
+    };
+    let document = match read_document(&folder) {
+        Ok(document) => document,
+        Err(error) => {
+            problems.push((name.to_string(), error));
+            return None;
+        }
+    };
+    document
+        .zones
+        .iter()
+        .find_map(|zone| match read_zone_sample(zone, &folder, rate) {
+            Ok(sample) if !sample.is_empty() => Some(sample),
+            Ok(_) => None,
+            Err(problem) => {
+                problems.push(problem);
+                None
+            }
+        })
+}
+
 /// Remove a patch's folder.
 pub fn delete_patch(dir: &Path, name: &str) -> Result<(), ImportError> {
     let folder = patch_folder(dir, name)?;
@@ -818,6 +860,25 @@ fn free_file_name(from: &Path, folder: &Path) -> Result<String, ImportError> {
     Ok(candidate)
 }
 
+/// One document zone's file, read and decoded at `rate`; a failure names the file it belongs to, so the caller can
+/// record it in `problems` or skip past it (the audition's one-zone decode).
+fn read_zone_sample(
+    zone: &SavedPatchZone,
+    folder: &Path,
+    rate: f32,
+) -> Result<Arc<[f32]>, (String, ImportError)> {
+    let file = persist::document_name(&zone.source)
+        .ok_or_else(|| (zone.source.clone(), ImportError::NotAName))?;
+    let bytes = std::fs::read(folder.join(&file)).map_err(|error| {
+        let kind = match error.kind() {
+            std::io::ErrorKind::NotFound => ImportError::Missing,
+            _ => ImportError::Unreadable,
+        };
+        (zone.source.clone(), kind)
+    })?;
+    decoder::decode_any(&bytes, rate).map_err(|_| (zone.source.clone(), ImportError::Undecodable))
+}
+
 /// The zones a document describes, decoded, with the map laid out from their roots.
 fn build_zones(
     document: &SavedPatch,
@@ -833,28 +894,12 @@ fn build_zones(
         .iter()
         .zip(ranges)
         .map(|(zone, (key_low, key_high))| {
-            let sample = match persist::document_name(&zone.source) {
-                None => {
-                    problems.push((zone.source.clone(), ImportError::NotAName));
+            let sample = match read_zone_sample(zone, folder, rate) {
+                Ok(samples) => samples,
+                Err(problem) => {
+                    problems.push(problem);
                     Arc::from(Vec::new())
                 }
-                Some(file) => match std::fs::read(folder.join(&file)) {
-                    Err(error) => {
-                        let kind = match error.kind() {
-                            std::io::ErrorKind::NotFound => ImportError::Missing,
-                            _ => ImportError::Unreadable,
-                        };
-                        problems.push((zone.source.clone(), kind));
-                        Arc::from(Vec::new())
-                    }
-                    Ok(bytes) => match decoder::decode_any(&bytes, rate) {
-                        Ok(samples) => samples,
-                        Err(_) => {
-                            problems.push((zone.source.clone(), ImportError::Undecodable));
-                            Arc::from(Vec::new())
-                        }
-                    },
-                },
             };
             let whole = Region::whole(sample.len());
             let region = match &zone.region {

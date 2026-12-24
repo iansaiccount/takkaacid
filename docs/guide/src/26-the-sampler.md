@@ -32,9 +32,9 @@ effect's heading opens its picker ([`25-the-effects`](25-the-effects.md) is that
 Your own patches are the section below.
 
 **Auditioning is an opt-in headphone button.** A small headphone button sits at the top right of the card, on the title row
-beside `PATCH`; its tip reads **`AUDITION`**. While the button is lit, the card **loops the selected patch's first sounding
-zone through the output**, so you hear it before choosing it, and a second click silences it; hovering a row does nothing.
-Closing the card — `CLOSE`, `Escape`, a click outside, or a click on a row — stops the audition and puts the button back off.
+beside `PATCH`; its tip reads **`AUDITION`**. While the button is lit, the card **loops the first sounding zone of the
+patch row the pointer is on through the output**, so you hear it before choosing it; moving the pointer off the rows or a
+second click silences it. Closing the card — `CLOSE`, `Escape`, a click outside, or a click on a row — stops the audition and puts the button back off.
 A click on a row chooses that patch. Choosing one does two things — it maps the keyboard onto the new patch's zones, **and** it hands
 the six tone dials the positions the patch launches with, because a patch is a sound and not only a set of recordings. It leaves
 `VOLUME`, both LFOs and the four amp-envelope dials where you put them: those are the machine's, not the patch's.

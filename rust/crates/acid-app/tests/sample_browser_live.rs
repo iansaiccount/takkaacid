@@ -435,3 +435,81 @@ fn the_entry_font_is_the_readable_card_size() {
         font.size
     );
 }
+
+/// Selecting a file publishes its preview, and the sampler's audition service — which runs after the browser's in the
+/// frame's logic — leaves that preview alone; selecting a different file replaces it with the new file's decode.
+#[test]
+fn selecting_a_file_previews_it_and_the_sampler_audition_leaves_it_alone() {
+    let dir = library();
+    let other_tone: Vec<f32> = tone().iter().map(|sample| sample * 0.25).collect();
+    std::fs::write(dir.path().join("other.wav"), wav::encode(&other_tone, RATE)).unwrap();
+
+    let ctx = Context::default();
+    let shared = SharedState::for_kind(acid_app::device::DeviceKind::Sampler);
+    let mut panel = PanelState::default();
+    open(&mut panel, dir.path());
+    let screen = design_screen();
+    let l = layout::layout(screen);
+    let s = layout::scale(screen);
+    let rows = sample_browser::rows(l.panel, s, dir.path(), &panel.sample_browser.starts);
+    let index_of = |panel: &PanelState, name: &str| {
+        panel
+            .sample_browser
+            .entries
+            .iter()
+            .position(|entry| entry.name == name)
+            .unwrap_or_else(|| panic!("{name} is listed"))
+    };
+
+    let tone_index = index_of(&panel, "tone.wav");
+    click_in(
+        &ctx,
+        screen,
+        &mut panel,
+        &shared,
+        rows.entries[tone_index].center(),
+        Modifiers::NONE,
+    );
+    sample_browser::service(&mut panel, Some(RATE));
+    let first = panel
+        .global
+        .preview()
+        .expect("the selected file publishes a preview");
+    assert!(!first.is_empty(), "the preview is the decoded file");
+
+    // The sampler's audition service runs right after the browser's each frame; with the card down it must not clear
+    // the browser's preview.
+    acid_app::ui::sampler_panel::service_preview(&mut panel, &shared, Some(RATE), dir.path());
+    let after_frame = panel
+        .global
+        .preview()
+        .expect("the sampler audition service leaves the browser preview alone");
+    assert!(
+        std::sync::Arc::ptr_eq(&first, &after_frame),
+        "and does not republish or clear it"
+    );
+
+    let other_index = index_of(&panel, "other.wav");
+    click_in(
+        &ctx,
+        screen,
+        &mut panel,
+        &shared,
+        rows.entries[other_index].center(),
+        Modifiers::NONE,
+    );
+    sample_browser::service(&mut panel, Some(RATE));
+    let second = panel
+        .global
+        .preview()
+        .expect("selecting another file previews that file");
+    assert!(!second.is_empty(), "the second preview is non-empty");
+    assert!(
+        !std::sync::Arc::ptr_eq(&first, &second),
+        "the new selection replaced the preview"
+    );
+    assert!(
+        second != first,
+        "and the two files decode to different samples"
+    );
+}

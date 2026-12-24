@@ -270,3 +270,51 @@ Two UX fixes the player asked for after trying the browser.
   `headphone button`, `AUDITION`, `loops the selected patch`, `left sidebar`, `quick-start points`, `HOME`, `DATA`,
   `PATCHES` and `readable text size` (globally and on page 33). Gates: `cargo test --workspace`, `cargo clippy --workspace
   --all-targets -- -D warnings`, `cargo fmt --check` and `./docs/guide/check.sh` all green.
+
+### Round 3 — the audition follows the pointer, and only decodes one zone
+
+The player's three reports after round 2: the headphone audition always played the loaded patch rather than the row under
+the pointer; switching it on took ages; and the sample browser had no working preview.
+
+- **Bug 1 — the audition follows the hovered row.** `PanelState::sampler_hover: Option<String>` is recorded by
+  `patch_card` on every frame: cleared at the top of the draw, set from the row's own rect to the `Factory`/`Yours` name
+  (the `NEW PATCH FROM A SAMPLE` door leaves no patch hovered). `sampler_panel::service_preview` now auditions
+  `state.sampler_hover` instead of `selected_patch_name(shared)` (the loaded patch), and still only while
+  `sampler_card && sampler_preview`; the button off, leaving every row, `CLOSE`/shield, `close_sampler_card` and
+  `close_device_card` all clear it. Hovering alone turns nothing on.
+- **Bug 2 — one zone decoded, cached per patch.** `sampler_patches::preview_sample(name, rate)` returns the first
+  sounding bundled recording of a factory patch without compiling its other zones; `patch_library::preview_sample(name,
+  rate, dir, problems)` reads a player's document and decodes zones in order until one yields audio, recording each bad
+  zone exactly as `load_patch` does. The per-zone read/decode/error mapping is now one helper (`read_zone_sample`) shared
+  with `build_zones`, so the two cannot drift. `PanelState::sampler_audition_cache: BTreeMap<(String, u32), Arc<[f32]>>`
+  keeps each hovered patch's decoded first sounding zone per name and rate (`rate.to_bits()`), so re-hovering reuses the
+  same `Arc`; a hovered patch equal to the loaded patch's name reuses the loaded patch's own zone `Arc` and adds nothing
+  to the cache. Both caches are cleared when the sampler card or device card closes (and the edit card replaces the patch
+  card, so a cached patch cannot outlive an edit). `service_preview` still skips republishing while the same name stays
+  hovered.
+- **Bug 3 — the sample browser preview: verified, guarded, no defect found.** The path (`draw` sets `preview_request` on
+  a file click → `sample_browser::service` decodes through `decoder::decode_any` → `GlobalMix::set_preview`) was
+  exercised end-to-end in the real debug app: `takka-acid` on a fresh `Xvfb :87` with PulseAudio, driven by `xdotool`
+  through both the vocoder `MOD`/`SAMPLE` door and the sampler's `NEW PATCH FROM A SAMPLE` door, clicking `voice.wav`.
+  Temporary logging (reverted) showed `set_preview len=Some(119676)` and `sample_browser service req=...
+  preview=Some(119676)` from both doors, including after the patch-card audition had been turned on and off, and a 1.2 s
+  capture of the sink monitor peaked 29163/32768, so the preview is published and audible. No production defect was found
+  in that path, so the path is unchanged; the one way the new audition could have regressed it — the sampler's
+  `service_preview` running after the browser's in `main::logic` — is now pinned by a test, as is selecting a second file
+  replacing the preview.
+- **Tests.** `tests/sampler_live.rs`: `hovering_a_patch_row_does_not_publish_a_preview` (records the hover, publishes
+  nothing with the button off), `the_headphone_button_auditions_the_hovered_patch_not_the_loaded_one` (two imported patches;
+  hovering the unloaded HIGH row publishes its sample, not the loaded LOW one; leaving the row clears; re-hovering
+  returns the same cached `Arc`), `hovering_the_loaded_patch_reuses_its_loaded_sample` (`Arc::ptr_eq` with the loaded
+  patch's zone, cache stays empty; off and `CLOSE` clear it and drop the cache), and
+  `the_headphone_button_publishes_nothing_without_a_hovered_row`. `tests/sample_browser_live.rs`:
+  `selecting_a_file_previews_it_and_the_sampler_audition_leaves_it_alone` (the published preview survives
+  `sampler_panel::service_preview` in the same frame order `main` uses, and a second selection replaces it with a
+  different decode).
+- **Guide.** Since the book claimed the audition looped the *selected* patch and that "hovering a row does nothing",
+  `26-the-sampler.md` and `20-reference.md` now say the loop follows the patch row the pointer is on (leaving the rows
+  silences it), and `docs/guide/check.sh` pins `the patch row the pointer is on` and `gone`-guards `hovering a row does
+  nothing`.
+- **Gates.** `cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check`,
+  and `./docs/guide/check.sh` all green. The throwaway debug app and `Xvfb :87` were killed and `pgrep` confirmed none
+  remained.

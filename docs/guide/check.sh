@@ -208,7 +208,7 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             'has this row, in the same place' \
             'Your own samples' 'NEW PATCH FROM A SAMPLE' 'ADD A ZONE' 'DELETE' \
             'The file can be a WAV, an MP3, a FLAC, an OGG or an M4A' 'a patch is a folder of WAVs' \
-            'headphone button' 'AUDITION' 'loops the selected patch' \
+            'headphone button' 'AUDITION' 'the patch row the pointer is on' \
             'left sidebar' 'quick-start points' 'HOME' 'DATA' 'PATCHES' 'readable text size' \
             'the same modal the vocoder' 'could not preview <name>' \
             'halfway between them in pitch' 'keeps the silence rather than substituting a sound' \
@@ -336,6 +336,7 @@ gone 'a file dialog' "the guide says a sample door opens a file dialog"
 gone 'the file dialog' "the guide says the sample door opens the file dialog"
 gone 'Choose a vocoder modulator' "the guide names the retired vocoder file dialog"
 gone 'choose a file' "the guide tells the player to choose a file from a sample door"
+gone 'hovering a row does nothing' "the guide says hovering does nothing while the audition is lit"
 gone 'Hovering a patch row auditions it' "the guide says a patch row auditions on hover"
 gone 'hover audition' "the guide says the patch card auditions on hover"
 gone 'resting the pointer on one of your patches' "the guide says a patch row auditions on hover"

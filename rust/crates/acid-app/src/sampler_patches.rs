@@ -809,6 +809,21 @@ pub fn named(name: &str, rate: f32) -> Option<Arc<Patch>> {
         .map(|spec| compile(spec, rate))
 }
 
+/// The first sounding zone's recording of the patch `name` at `rate` — the single sample an audition loops, so the
+/// card's preview decodes only the zone it plays rather than compiling the whole patch.
+///
+/// `None` for a name nobody ships or a patch whose zones carry no audio; a bundled recording is never empty, so the
+/// first zone of every shipped patch answers.
+pub fn preview_sample(name: &str, rate: f32) -> Option<Arc<[f32]>> {
+    let spec = PATCHES.iter().find(|spec| spec.name == name)?;
+    spec.zones.iter().find_map(|zone| {
+        let sample = match zone.sample {
+            SampleSource::Bundled(pool) => decoded(pool, rate),
+        };
+        (!sample.is_empty()).then_some(sample)
+    })
+}
+
 /// The six launch positions of the patch `name`, or `None` for a name nobody ships.
 ///
 /// The tone a patch hands the knobs, read off the spec: a pick seeds the six atomics from this, which needs no sample rate —

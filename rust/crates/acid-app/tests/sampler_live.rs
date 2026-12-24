@@ -1053,6 +1053,14 @@ fn a_chosen_file_imports_a_new_patch_from_the_browser() {
     assert!(!done.patch.zones[0].sample.is_empty());
 }
 
+/// A short sine tone written as a WAV at `path`.
+fn write_tone(path: &std::path::Path, rate: f32, hz: f32, seconds: f32) {
+    let samples: Vec<f32> = (0..(rate * seconds) as usize)
+        .map(|i| 0.5 * (std::f32::consts::TAU * hz * i as f32 / rate).sin())
+        .collect();
+    std::fs::write(path, wav::encode(&samples, rate)).unwrap();
+}
+
 /// Hovering a patch row asks for nothing: audition belongs to the card's headphone button, not the pointer.
 #[test]
 fn hovering_a_patch_row_does_not_publish_a_preview() {
@@ -1060,10 +1068,7 @@ fn hovering_a_patch_row_does_not_publish_a_preview() {
     let root = tempfile::tempdir().unwrap();
     let patches = root.path().join("patches");
     let source = root.path().join("tone.wav");
-    let samples: Vec<f32> = (0..(RATE * 0.6) as usize)
-        .map(|i| 0.5 * (std::f32::consts::TAU * 220.0 * i as f32 / RATE).sin())
-        .collect();
-    std::fs::write(&source, wav::encode(&samples, RATE)).unwrap();
+    write_tone(&source, RATE, 220.0, 0.4);
     let imported = patch_library::import_sample(&source, &patches, RATE, Tone::LAUNCH)
         .expect("an import for the library");
     let name = imported.name;
@@ -1081,6 +1086,11 @@ fn hovering_a_patch_row_does_not_publish_a_preview() {
         &shared,
         vec![Event::PointerMoved(rows.rows[0].center())],
     );
+    assert_eq!(
+        panel.sampler_hover.as_deref(),
+        Some(name.as_str()),
+        "the row under the pointer is recorded for the audition"
+    );
     assert!(
         !panel.sampler_preview,
         "hovering does not turn the audition on"
@@ -1088,45 +1098,154 @@ fn hovering_a_patch_row_does_not_publish_a_preview() {
     sampler_panel::service_preview(&mut panel, &shared, Some(RATE), &patches);
     assert!(
         panel.global.preview().is_none(),
-        "the hovered row publishes no preview"
+        "the hovered row publishes no preview while the button is off"
     );
     assert!(panel.sampler_audition.is_none());
 }
 
-/// The headphone button auditions the selected patch's sample through the one lookup playback uses; turning it off
-/// or closing the card clears the preview.
+/// One imported patch fixture: its name and the compiled patch.
+type PatchFixture = (String, Arc<acid_core::sampler::Patch>);
+
+/// Two imported patches in distinct registers, for the tests that prove the audition follows the hovered row rather
+/// than the loaded one.
+fn two_patches(root: &std::path::Path) -> (std::path::PathBuf, PatchFixture, PatchFixture) {
+    const RATE: f32 = 48_000.0;
+    let patches = root.join("patches");
+    let low_source = root.join("low.wav");
+    let high_source = root.join("high.wav");
+    write_tone(&low_source, RATE, 220.0, 0.4);
+    write_tone(&high_source, RATE, 330.0, 0.4);
+    let low = patch_library::import_sample(&low_source, &patches, RATE, Tone::LAUNCH)
+        .expect("a low import");
+    let high = patch_library::import_sample(&high_source, &patches, RATE, Tone::LAUNCH)
+        .expect("a high import");
+    (
+        patches,
+        (low.name, Arc::new(low.patch)),
+        (high.name, Arc::new(high.patch)),
+    )
+}
+
+/// The headphone button auditions the patch row the pointer is on, not the loaded patch; leaving the row clears it,
+/// and re-hovering reuses the cached decode rather than decoding the patch again.
 #[test]
-fn the_headphone_button_auditions_the_selected_patch() {
+fn the_headphone_button_auditions_the_hovered_patch_not_the_loaded_one() {
     const RATE: f32 = 48_000.0;
     let root = tempfile::tempdir().unwrap();
-    let patches = root.path().join("patches");
-    let source = root.path().join("tone.wav");
-    let samples: Vec<f32> = (0..(RATE * 0.6) as usize)
-        .map(|i| 0.5 * (std::f32::consts::TAU * 220.0 * i as f32 / RATE).sin())
-        .collect();
-    std::fs::write(&source, wav::encode(&samples, RATE)).unwrap();
-    let imported = patch_library::import_sample(&source, &patches, RATE, Tone::LAUNCH)
-        .expect("an import for the library");
-    let name = imported.name;
+    let (patches, (low_name, low_patch), (high_name, high_patch)) = two_patches(root.path());
 
     let shared = Arc::new(SharedState::for_kind(DeviceKind::Sampler));
-    let mut panel = a_card_with(&shared, &[&name]);
-    shared.set_patch(Arc::new(imported.patch.clone()));
+    let (mut panel, _) = a_sampler();
+    panel.sampler_patches = vec![low_name.clone(), high_name.clone()];
+    panel.sampler_card = true;
+    shared.set_patch(Arc::clone(&low_patch));
     let ctx = Context::default();
     let s = scale(screen());
     let rows = sampler_panel::card_rows(sampler_panel::card_rect(layout(screen()).panel, s), s);
 
     click(&ctx, &mut panel, &shared, rows.preview.center());
     assert!(panel.sampler_preview, "the headphone button turns on");
+
+    // The pointer rests on the HIGH row (the second owned row), while LOW is the loaded patch.
+    for _ in 0..2 {
+        run_frame(
+            &ctx,
+            screen(),
+            &mut panel,
+            &shared,
+            vec![Event::PointerMoved(rows.rows[1].center())],
+        );
+    }
+    assert_eq!(
+        panel.sampler_hover.as_deref(),
+        Some(high_name.as_str()),
+        "the pointer is over HIGH"
+    );
     sampler_panel::service_preview(&mut panel, &shared, Some(RATE), &patches);
     let preview = panel
         .global
         .preview()
-        .expect("the selected patch publishes a preview");
-    assert!(!preview.is_empty(), "the preview is the patch's sample");
-    assert_eq!(
-        preview, imported.patch.zones[0].sample,
-        "the audition is the sample the patch plays"
+        .expect("the hovered patch publishes a preview");
+    assert!(
+        preview == high_patch.zones[0].sample,
+        "the preview is the hovered patch's sample"
+    );
+    assert!(
+        preview != low_patch.zones[0].sample,
+        "and not the loaded patch's"
+    );
+
+    // Leaving every row clears the preview; the panel keeps the decode in its cache.
+    run_frame(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        vec![Event::PointerMoved(rows.close.center())],
+    );
+    assert!(panel.sampler_hover.is_none(), "no row is hovered");
+    sampler_panel::service_preview(&mut panel, &shared, Some(RATE), &patches);
+    assert!(
+        panel.global.preview().is_none(),
+        "leaving the row silences the audition"
+    );
+
+    // Coming back to the same row publishes the cached `Arc` — the same decode, not a second one.
+    for _ in 0..2 {
+        run_frame(
+            &ctx,
+            screen(),
+            &mut panel,
+            &shared,
+            vec![Event::PointerMoved(rows.rows[1].center())],
+        );
+    }
+    sampler_panel::service_preview(&mut panel, &shared, Some(RATE), &patches);
+    let again = panel
+        .global
+        .preview()
+        .expect("re-hovering publishes the preview again");
+    assert!(
+        Arc::ptr_eq(&preview, &again),
+        "re-hovering reuses the cached decode rather than decoding again"
+    );
+}
+
+/// Hovering the patch that is already loaded reuses the loaded patch's own zone `Arc`: no decode, no cache entry.
+#[test]
+fn hovering_the_loaded_patch_reuses_its_loaded_sample() {
+    const RATE: f32 = 48_000.0;
+    let root = tempfile::tempdir().unwrap();
+    let (patches, (low_name, low_patch), _) = two_patches(root.path());
+
+    let shared = Arc::new(SharedState::for_kind(DeviceKind::Sampler));
+    let (mut panel, _) = a_sampler();
+    panel.sampler_patches = vec![low_name];
+    panel.sampler_card = true;
+    shared.set_patch(Arc::clone(&low_patch));
+    let ctx = Context::default();
+    let s = scale(screen());
+    let rows = sampler_panel::card_rows(sampler_panel::card_rect(layout(screen()).panel, s), s);
+
+    click(&ctx, &mut panel, &shared, rows.preview.center());
+    for _ in 0..2 {
+        run_frame(
+            &ctx,
+            screen(),
+            &mut panel,
+            &shared,
+            vec![Event::PointerMoved(rows.rows[0].center())],
+        );
+    }
+    sampler_panel::service_preview(&mut panel, &shared, Some(RATE), &patches);
+    let preview = panel.global.preview().expect("the loaded patch previews");
+    assert!(
+        Arc::ptr_eq(&preview, &low_patch.zones[0].sample),
+        "the audition reuses the loaded patch's zone Arc"
+    );
+    assert!(
+        panel.sampler_audition_cache.is_empty(),
+        "nothing was decoded for the loaded patch"
     );
 
     // A second click turns the audition off and silences it.
@@ -1141,31 +1260,47 @@ fn the_headphone_button_auditions_the_selected_patch() {
 
     // And closing the card clears an audition that was still sounding, putting the toggle back off.
     click(&ctx, &mut panel, &shared, rows.preview.center());
+    for _ in 0..2 {
+        run_frame(
+            &ctx,
+            screen(),
+            &mut panel,
+            &shared,
+            vec![Event::PointerMoved(rows.rows[0].center())],
+        );
+    }
     sampler_panel::service_preview(&mut panel, &shared, Some(RATE), &patches);
     assert!(panel.global.preview().is_some());
     click(&ctx, &mut panel, &shared, rows.close.center());
     assert!(!panel.sampler_card, "CLOSE puts the card away");
     assert!(panel.global.preview().is_none(), "and stops the audition");
     assert!(!panel.sampler_preview, "and puts the toggle back off");
+    assert!(
+        panel.sampler_audition_cache.is_empty(),
+        "closing the card drops the audition's cache"
+    );
 }
 
-/// With the headphone button on but no patch selected, the audition stays silent.
+/// With the headphone button on but the pointer on no patch row, the audition stays silent even with a loaded patch.
 #[test]
-fn the_headphone_button_publishes_nothing_without_a_selected_patch() {
+fn the_headphone_button_publishes_nothing_without_a_hovered_row() {
     const RATE: f32 = 48_000.0;
+    let root = tempfile::tempdir().unwrap();
+    let (patches, (low_name, low_patch), _) = two_patches(root.path());
     let shared = Arc::new(SharedState::for_kind(DeviceKind::Sampler));
     let (mut panel, _) = a_sampler();
+    panel.sampler_patches = vec![low_name];
     panel.sampler_card = true;
-    let dir = tempfile::tempdir().unwrap();
+    shared.set_patch(low_patch);
     let ctx = Context::default();
     let s = scale(screen());
     let rows = sampler_panel::card_rows(sampler_panel::card_rect(layout(screen()).panel, s), s);
     click(&ctx, &mut panel, &shared, rows.preview.center());
     assert!(panel.sampler_preview, "the headphone button turns on");
-    sampler_panel::service_preview(&mut panel, &shared, Some(RATE), dir.path());
+    sampler_panel::service_preview(&mut panel, &shared, Some(RATE), &patches);
     assert!(
         panel.global.preview().is_none(),
-        "no selected patch publishes nothing"
+        "no hovered row publishes nothing"
     );
 }
 
