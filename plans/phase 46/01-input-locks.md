@@ -1,0 +1,280 @@
+# Round 1 — the keyboard lock and the automation lock
+
+Two locks on each device let one machine be played live while another is driven by the controller's mapped knobs/CCs.
+Today the selected device is the target for both: selecting a cell moves the controller's focused mappings, `NOTE FOCUS`
+notes and the computer keyboard with it, so editing or automating one machine pulls your live playing onto it too.
+
+## Goals
+
+- A **keyboard lock** per rack (single target, like solo): while set to a device, every note from an open MIDI port and
+  from the computer keyboard plays only that device, whatever cell is selected and whatever `NOTE FOCUS` says.
+- An **automation lock** per rack (single target): while set to a device, every performance-map target whose device scope
+  is `DeviceScope::Focused` resolves that scope to the locked device instead of the selected one. Explicit `DEV n`
+  targets, rack/global targets and selection actions are unchanged; recorded song/clip automation already carries its
+  device number and is untouched.
+- Both locks appear as two small icon keys next to `S` and `M` in every strip cell and as two keys beneath `SOLO` and
+  `MUTE` in every mixer channel strip (`KEY LOCK` and `AUTO LOCK` in the help/tip words; the face draws shapes, not font
+  glyphs). Clicking a cell's unlit lock key locks it to that device; clicking another cell's moves the lock there; clicking
+  the lit key clears it.
+- Both keys are learnable through `LEARN` from the strip and the mixer, using two new `PerformanceTarget` variants
+  (`KeyboardLock { device }`, `AutomationLock { device }`). No shipped template gains a binding: every template's
+  documented controls are already assigned.
+- Locks are live performance state, not saved with the session; removing the locked device or loading a rack/song clears
+  the lock that named it.
+
+## Non-goals
+
+- No MIDI CC / controller-channel locking beyond notes: the keyboard lock affects note messages (note on/off) only;
+  controllers still follow the performance map and the automation lock.
+- No second lock targets, no lock groups, and no lock of rack/global mappings (tempo, master, global effects, transport).
+- No new keyboard shortcut for either lock; the face keys and `LEARN` are the entry points.
+- No change to recorded song lanes or clip envelopes — they already resolve per device.
+- No new shipped controller template bindings, and no migration of existing saved documents beyond accepting v43.
+
+## Design
+
+- **State.** `PerformanceState` (`midi/performance.rs`) gains two lock-free `AtomicUsize` cells, `keyboard_lock` and
+  `automation_lock`, sentinel `NO_LOCK = usize::MAX` (the existing `REQ_NONE`), with `Option<usize>` getters/setters.
+  `automation_device(&self) -> usize` returns `automation_lock().unwrap_or_else(|| focus_device())` and is the one
+  resolution of `FOCUSED` for device-scoped mappings/requests. The MIDI thread reads/writes these atomics directly, like
+  `note_focus`; nothing allocates or locks.
+- **MIDI note routing.** In `midi/route.rs`, after `midi::performance::apply` and the per-port gate, a set keyboard lock
+  takes the note branch before `focuses_port`: the locked device's `Role` must be `PlayAndControl`; its `PORTS`/`CHANNEL`
+  filter and `NOTE FOCUS` are bypassed, exactly as the focused-machine path bypasses them. With no keyboard lock the
+  existing note-focus and per-device-filter paths are unchanged.
+- **Focused mapping resolution.** `resolve_device`, `device_hears`, `is_mapped`, `mapped_detail`, the focused arm of
+  `apply_button` (`Solo`), and the learn gate's focused comparison use `automation_device()` in place of `focus_device()`.
+  `main.rs`'s `request_device_index` and `arm_number` resolve `DeviceScope::Focused` through
+  `rack.performance().automation_device()`. `FocusDevice`/`FocusNext`/`FocusPrev` and the lock targets' own `Focused`
+  scope resolve against `focus_device()` (the selected device), so a controller can still select cells and toggle a lock.
+- **Locks as learn targets.** `PerformanceTarget::KeyboardLock { device }` and
+  `PerformanceTarget::AutomationLock { device }` are `Toggle` targets in the `Mixer` section, resolving like `Solo`:
+  `Focused` is the selected device, explicit `Device(n)` that cell's device. `apply_button` toggles the lock for that
+  device (clear when it is already that number, else set it), after checking `bus.numbers` holds it. Every written-out
+  match over `PerformanceTarget` is extended; no `_` arm. `SavedTarget` gains the two variants and the save version moves
+  from 43 to 44 with a version note; v43 documents load with no lock bindings.
+- **Computer keyboard.** `play_computer_keys` in `ui/mod.rs` resolves the note target from `PanelState`: the keyboard
+  lock's cell in `state.strip.cells` maps to its `Arc<SharedState>` in `state.states`; with no lock (or the locked cell
+  missing) it is the selected `shared` as today. When the target is a non-selected device, letter keys, `Z`/`X` and
+  record events go only to that device and no step write, roll chord or `Backspace` rest edit happens; the selected
+  device's face is untouched. Keys held across a lock/selection change are released on the device they were pressed on
+  before the target moves.
+- **Face.** Strip cells show `key_locked`/`auto_locked` mirrored from the performance locks; the two lock keys sit left of
+  `S`/`M` in the cell and are part of `on_a_key` (a press on one never starts a cell drag). Mixer strips gain one row
+  beneath `SOLO`/`MUTE` inside the existing 262 px strip height: the rows above compact by 20 design px (fader becomes
+  `26..120`, pan `124..160`, sends `164..198`, `PRE`/`POST` `202..218`, `SOLO`/`MUTE` `222..238`, locks `242..258` at the
+  old strip gap of 4 px). Lock keys are painted by one shared shape painter (keyboard icon: a small rounded keycap with
+  three key ticks; automation icon: a small frame with a stepped envelope line), lit in the accent colour when active,
+  no font glyph. Both strip and mixer keys hover-help through new `tips::Control` entries and teach the explicit
+  `Device(cell.number)` target while `LEARN` is active.
+
+## Tasks
+
+### Task 1 — Lock state, removal clearing and MIDI note routing
+
+**Files:**
+- Modify: `rust/crates/acid-app/src/midi/performance.rs`
+- Modify: `rust/crates/acid-app/src/midi/route.rs`
+- Modify: `rust/crates/acid-app/src/device.rs`
+- Test: `rust/crates/acid-app/tests/performance.rs`, inline `midi/route.rs` tests
+
+**Interfaces:**
+- `PerformanceState::{keyboard_lock, set_keyboard_lock, automation_lock, set_automation_lock, automation_device}`
+- `Rack::remove` clears both locks when they name the removed device; `Rack::replace_devices_from` clears both locks.
+- `Router::on_message_at` routes controller notes only to a set keyboard lock's device (`Role::PlayAndControl` gate).
+
+- [ ] **Step 1:** In `tests/performance.rs` add failing tests: `keyboard_lock_sends_controller_notes_only_to_the_locked_device`
+  (two-device rack, lock to device 2's number, select device 1, both `note_focus` states; note lands only on device 2,
+  release closes only device 2), `keyboard_lock_overrides_device_filters_but_not_role` (device 2 with a channel/port filter
+  that would exclude the message still hears it under the lock; a `ControlOnly` device hears no note even when locked),
+  and `removing_a_device_clears_its_locks` (`Rack::remove` clears matching `keyboard_lock`/`automation_lock`).
+- [ ] **Step 2:** Run `cargo test -p acid-app --test performance keyboard_lock` and confirm the tests fail to compile /
+  fail on the missing API.
+- [ ] **Step 3:** Add the two atomics, getters/setters and `automation_device`; clear locks in `Rack::remove` and
+  `replace_devices_from`; add the keyboard-lock branch in `route.rs` ahead of the focused note branch.
+- [ ] **Step 4:** Run the new tests and the existing `tests/performance.rs` suite; expect PASS.
+- [ ] **Step 5:** Commit.
+
+### Task 2 — The automation lock redirects focused device mappings
+
+**Files:**
+- Modify: `rust/crates/acid-app/src/midi/performance.rs`
+- Modify: `rust/crates/acid-app/src/main.rs`
+- Test: `rust/crates/acid-app/tests/performance.rs`, `main.rs` unit tests
+
+**Interfaces:**
+- `FOCUSED` resolution in `resolve_device`, `device_hears`, `is_mapped`, `mapped_detail`, `apply_button`'s `Solo` arm,
+  and the learn gate's device comparison uses `state.automation_device()`.
+- `main::request_device_index` and the `arm_number` closure resolve `DeviceScope::Focused` to
+  `rack.performance().automation_device()`; `FocusDevice`/`FocusNext`/`FocusPrev` still use `focus_device()`.
+- Lock targets' own `Focused` scope will resolve to `focus_device()` (implemented with Task 3).
+
+- [ ] **Step 1:** Add failing tests in `tests/performance.rs`: `automation_lock_sends_focused_ccs_to_the_locked_device`
+  (select device 1, lock automation to device 2; focused CC 74 moves device 2's cutoff and leaves device 1's alone),
+  `automation_lock_keeps_explicit_and_global_mappings_on_their_targets` (an explicit `Device(device1)` binding still
+  moves device 1; tempo/master still global), `automation_lock_covers_focused_mixer_and_track_effect_controls` (focused
+  mute/solo and a track-effect focused mapping follow device 2), and
+  `mapping_hints_resolve_focused_bindings_to_the_locked_device` (`is_mapped`/`mapped_detail` match an explicit target on
+  the locked device and not on the selected one). Add a `main.rs` unit test
+  `automation_lock_redirects_focused_requests_to_the_locked_device` driving `apply_performance_requests` with a focused
+  reverse/arm request.
+- [ ] **Step 2:** Run those tests and confirm they fail (focused mapping still lands on the selected device).
+- [ ] **Step 3:** Thread `automation_device()` through the resolution sites listed above; keep selection actions on
+  `focus_device()`; make `main.rs` resolve focused device requests through the rack's performance state and validate the
+  number exists in the rack.
+- [ ] **Step 4:** Run `tests/performance.rs` plus `cargo test -p acid-app --bin takka-acid`; expect PASS.
+- [ ] **Step 5:** Commit.
+
+### Task 3 — Learnable lock targets and save version 44
+
+**Files:**
+- Modify: `rust/crates/acid-app/src/midi/performance.rs`
+- Modify: `rust/crates/acid-app/src/persist.rs`
+- Test: `rust/crates/acid-app/tests/performance.rs`, `rust/crates/acid-app/tests/persist.rs`
+
+**Interfaces:**
+- `PerformanceTarget::{KeyboardLock { device: DeviceScope }, AutomationLock { device: DeviceScope }}` with labels
+  `"KEY LOCK"` / `"AUTO LOCK"`, `section() == MappingSection::Mixer`, `kind() == TargetKind::Toggle`,
+  `takes_pickup() == false`, `device_scope() == Some(device)`.
+- `apply_button` toggles the lock for the target's device (its `Focused` scope uses `state.focus_device()`; an explicit
+  `Device(number)` uses `number`; require `bus.numbers.contains(&number)`).
+- `SavedTarget::{KeyboardLock { device }, AutomationLock { device }}` with strings `"KeyboardLock"` /
+  `"AutomationLock"`, saved/live conversions, `SAVE_VERSION = 44` and a version note.
+
+- [ ] **Step 1:** Add failing tests in `tests/performance.rs`:
+  `a_learned_keyboard_lock_binding_toggles_the_lock_for_its_device` (bind a button to explicit `KeyboardLock` on device 2,
+  press toggles `keyboard_lock == Some(number)`, second press clears),
+  `a_focused_lock_target_toggles_the_selected_device_even_with_automation_locked` (automation lock on device 2, a
+  `Focused` `AutomationLock` binding toggles device 1's lock and leaves device 2's lock alone). In `tests/persist.rs`
+  update the version pin and add `the_lock_targets_round_trip_through_the_save_file` plus acceptance of a v43 document.
+- [ ] **Step 2:** Run the new tests and confirm failure.
+- [ ] **Step 3:** Add the target variants across every written-out match in `performance.rs` (section, kind, pickup,
+  scope, label/mapping label, `concrete_target`, dial/selector/button apply paths, `target_current`), implement
+  `apply_button`, add `SavedTarget` variants + conversions + `SAVE_VERSION = 44` note, and bump persist test pins. No
+  template bindings are added; record that ruling in `## Progress`.
+- [ ] **Step 4:** Run `cargo test -p acid-app --test performance --test persist`; expect PASS.
+- [ ] **Step 5:** Commit.
+
+### Task 4 — Strip keys, mixer keys, tips and requests
+
+**Files:**
+- Create: `rust/crates/acid-app/src/ui/locks.rs` (or a shared painter in an existing UI module)
+- Modify: `rust/crates/acid-app/src/device.rs` (`Request` variants + `Rack::{toggle_keyboard_lock, toggle_automation_lock}`)
+- Modify: `rust/crates/acid-app/src/ui/strip.rs`, `rust/crates/acid-app/src/ui/mixer_panel.rs`,
+  `rust/crates/acid-app/src/ui/tips.rs`, `rust/crates/acid-app/src/ui/help.rs`, `rust/crates/acid-app/src/main.rs`
+- Test: `tests/devices_live.rs`, `tests/mixer_live.rs`, `tests/learn_live.rs`, `tests/learn_highlight_live.rs`,
+  `tests/help_live.rs`, inline geometry tests in `strip.rs` and `mixer_panel.rs`
+
+**Interfaces:**
+- `device::Request::{ToggleKeyboardLock(usize), ToggleAutomationLock(usize)}`; `main::apply_device_request` calls
+  `rack.toggle_keyboard_lock(index)` / `rack.toggle_automation_lock(index)`.
+- `StripCell` gains `key_locked: bool`, `auto_locked: bool`, filled by `main::fill_mirrors` from
+  `performance.keyboard_lock()` / `automation_lock()`.
+- `strip::{key_lock_rect, auto_lock_rect}`; `on_a_key` includes both; `name_rect`/`lamp_rect` clear them.
+- `mixer_panel::StripRects` gains `key_lock: Rect`, `auto_lock: Rect`; rows are the compacted table in **Design**.
+- `tips::Control::{DeviceKeyLock, DeviceAutoLock, MixKeyLock, MixAutoLock}` with hover title/what.
+- Learn mode clicks call `learn::pick` with `KeyboardLock { device: Device(cell.number) }` /
+  `AutomationLock { device: Device(cell.number) }`; normal clicks set the request, never toggle under learn.
+
+- [ ] **Step 1:** Add failing geometry tests (strip: `key_lock`/`auto_lock` sit left of `solo`, do not overlap `solo`,
+  `mute`, `lamp` or the name at 0.65x/1.0x/1.6x and 1..4 devices; `on_a_key` true on both; mixer: new row inside the
+  strip, no overlaps, band still below). Add failing live tests in `devices_live.rs` and `mixer_live.rs` clicking the
+  drawn lock keys (via the new rect helpers) asserts the `Request` and that no selection/drag is triggered; a learn-mode
+  click records the matching `Listening(target)`; `help_live.rs` expects the updated strip/mixer help lines.
+- [ ] **Step 2:** Run those tests and confirm they fail.
+- [ ] **Step 3:** Implement requests/rack toggles, mirrors, geometry, shared icon painter, tips, help text and learn
+  picks in both surfaces.
+- [ ] **Step 4:** Run the geometry tests and `tests/devices_live.rs`, `tests/mixer_live.rs`, `tests/learn_live.rs`,
+  `tests/learn_highlight_live.rs`, `tests/help_live.rs`; expect PASS.
+- [ ] **Step 5:** Commit.
+
+### Task 5 — The computer keyboard plays the keyboard-locked device
+
+**Files:**
+- Modify: `rust/crates/acid-app/src/ui/mod.rs` (and `ui/face.rs` if the signature changes)
+- Test: `rust/crates/acid-app/tests/keys_live.rs`
+
+**Interfaces:**
+- `play_computer_keys` resolves its target `SharedState` (and target kind) from `state.performance.keyboard_lock()` via
+  `state.strip.cells` → `state.states`; falls back to the selected `shared` when unset or missing.
+- With a non-selected lock target: letter keys, `Z`/`X` and record events act on the target state only; no step write,
+  roll entry or `Backspace` rest edit. Keys held across a lock/selection change release on the device they were pressed
+  on.
+
+- [ ] **Step 1:** Add failing tests in `tests/keys_live.rs`:
+  `the_keyboard_lock_plays_its_device_while_another_is_selected` (two `SharedState`s wired into `panel.states` and two
+  strip cells, lock the second, select the first; `Key::A` press opens the second's gate at 33 Hz and leaves the first's
+  empty; release clears the second),
+  `a_locked_note_key_does_not_write_the_selected_devices_step` (selected device in `STEP` mode, lock on the other;
+  pressing `A` leaves the selected pattern unchanged), and
+  `changing_the_keyboard_lock_while_a_key_is_held_releases_the_old_device` (press on a locked device, move the lock,
+  release/next frame leaves no note on either device).
+- [ ] **Step 2:** Run those tests and confirm they fail.
+- [ ] **Step 3:** Implement target resolution, selected-vs-locked editing guard, and held-key release on target change in
+  `ui/mod.rs`.
+- [ ] **Step 4:** Run `cargo test -p acid-app --test keys_live --test keys --test step_mode_live`; expect PASS.
+- [ ] **Step 5:** Commit.
+
+### Task 6 — The guide and the pins
+
+**Files:**
+- Modify: `docs/guide/src/18-a-rack-of-devices.md`, `24-the-mixer.md`, `14-midi.md`, `29-performance-templates.md`,
+  `15-keyboard.md`, `20-reference.md` (if its strip/key table lists the strip keys)
+- Modify: `docs/guide/check.sh`
+- Test: `./docs/guide/check.sh`
+
+- [ ] **Step 1:** Update the pages: the strip's two new icon keys (`KEY LOCK`, `AUTO LOCK`) and what each pins; the
+  mixer's two new keys under `SOLO`/`MUTE`; both are learnable through `LEARN` and not saved; the keyboard lock follows
+  controller and computer-keyboard notes, overrides `NOTE FOCUS` and device filters (not `CTRL ONLY`), and laptop keys
+  only audition when the locked device is not on the panel; the automation lock redirects `FOCUSED` mappings while
+  explicit `DEV n` and rack/global targets stay; removing the device or loading clears the lock.
+- [ ] **Step 2:** Add `check.sh` pins for the exact new sentences (e.g. the `KEY LOCK`/`AUTO LOCK` words and the
+  "`FOCUSED` mappings follow the lock, explicit and rack targets do not" claim) and a `gone` guard for any retired claim.
+- [ ] **Step 3:** Run `./docs/guide/check.sh`; expect PASS.
+- [ ] **Step 4:** Commit.
+
+### Task 7 — Screenshots, all gates and the graph
+
+**Files:**
+- Modify: `docs/guide/src/img/README.md` and the retaken `docs/guide/src/img/*.png` files that show the strip or mixer
+  (including `strip.png`, `mixer.png`, `help-card.png`, and every other row whose state shows the strip above the panel
+  or the mixer strips)
+- Test: all gates
+
+- [ ] **Step 1:** Retake each affected picture using its row's recorded state and command in `img/README.md`, checking
+  `getdisplaygeometry` (`2000 1400`) and `getwindowgeometry` (`1960x1340`) before grabbing, with a fresh
+  `TAKKA_ACID_DATA_DIR`; record the retake in each row; kill the app and any `Xvfb` started for it and verify with
+  `pgrep`.
+- [ ] **Step 2:** Run `cd rust && cargo test --workspace && cargo clippy --workspace --all-targets -- -D warnings &&
+  cargo fmt --check` and `./docs/guide/check.sh`; expect all green.
+- [ ] **Step 3:** Run `graphify update .` at the repo root.
+- [ ] **Step 4:** Commit.
+
+## Review Focus
+
+- **Held laptop keys across a lock change:** pressing a key on a keyboard-locked device and toggling the lock or
+  selection must not wedge the note on the old device or write the next press into the wrong device's step.
+- **Explicit vs focused under the automation lock:** a mapping naming an explicit device, a rack target and a selection
+  action must not be redirected by the automation lock; only `FOCUSED` device-scoped targets are.
+- **Device removal and load:** removing or replacing the locked device must clear the lock in the same step, so notes
+  never vanish into a number the rack no longer holds.
+- **A lock target's own scope:** a `Focused` `KeyboardLock`/`AutomationLock` binding toggles the selected device even
+  while an automation lock is active; it must not resolve through the automation lock and clear itself.
+- **The face at every scale:** the two new strip keys and the mixer row must not overlap the name, lamp, `S`/`M`,
+  neighbours or the effects band at 0.65x, 1.0x and 1.6x and four devices, and a `LEARN` click must pick rather than
+  toggle.
+
+## Progress
+
+- **Planning — done.** Scope confirmed with the player: controller/knob automation (`FOCUSED` mappings, option A), both
+  tests learnable via `LEARN`, plus the mixer strip keys beneath `SOLO`/`MUTE`. Rulings: locks are single-target live
+  performance state (not saved); keyboard lock overrides `NOTE FOCUS`/device filters except `Role::ControlOnly`; no
+  shipped template bindings since every template's documented controls are fully assigned; adding `SavedTarget` variants
+  bumps `SAVE_VERSION` 43 → 44.
+- **Task 1 —** not started.
+- **Task 2 —** not started.
+- **Task 3 —** not started.
+- **Task 4 —** not started.
+- **Task 5 —** not started.
+- **Task 6 —** not started.
+- **Task 7 —** not started.
