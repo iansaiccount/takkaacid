@@ -338,7 +338,8 @@ pub fn import_sample(
     })
 }
 
-/// Add a file to the patch `name` already in `dir`, and re-lay its map.
+/// Add a file to the patch `name` already in `dir`, and re-lay its map. The import path the tests use to build a
+/// multi-zone patch; the face's `ADD A ZONE` stages through a draft instead ([`draft_stage_zone`]).
 pub fn add_zone(
     from: &Path,
     dir: &Path,

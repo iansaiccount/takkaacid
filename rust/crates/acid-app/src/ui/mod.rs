@@ -109,8 +109,8 @@ impl SlotTarget {
 pub enum SampleDoor {
     /// The vocoder's `MOD` door when `SOURCE` is `SAMPLE`, naming the slot the sample lands on.
     Vocoder(SlotTarget),
-    /// The sampler's `NEW PATCH FROM A SAMPLE` row; `into` names a patch to add a zone to instead of a new patch.
-    SamplerImport { into: Option<String> },
+    /// The sampler's `NEW PATCH FROM A SAMPLE` door.
+    SamplerImport,
 }
 
 /// Route a click on a vocoder's `MOD` door to what the slot's `SOURCE` opens.
@@ -139,16 +139,10 @@ pub fn open_vocoder_mod(
 
 /// The sampler's `NEW PATCH FROM A SAMPLE` door: open the sample browser on the player's patches folder, then the data
 /// directory, then home — so the first browse opens somewhere that exists — naming the door so the file `LOAD` hands
-/// back runs the patch import. `into` is `Some` for the `ADD A ZONE` shape, which keeps the patch's name.
-pub fn open_sampler_import(state: &mut PanelState, into: Option<String>) {
-    if let Some(name) = into.as_deref()
-        && crate::sampler_patches::ships(name)
-    {
-        state.notify(format!("{name} is not a patch you can add to"));
-        return;
-    }
+/// back runs the patch import.
+pub fn open_sampler_import(state: &mut PanelState) {
     state.put_cards_away();
-    state.sample_door = Some(SampleDoor::SamplerImport { into });
+    state.sample_door = Some(SampleDoor::SamplerImport);
     state.open_sample_browser(sampler_browser_dir());
 }
 
@@ -1884,7 +1878,7 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
                 state.device_request = Some(crate::device::Request::SetPatch(name));
             }
             sampler_panel::CardAnswer::NewFromWav => {
-                open_sampler_import(state, None);
+                open_sampler_import(state);
             }
             sampler_panel::CardAnswer::Edit(name) => {
                 state.device_request = Some(crate::device::Request::EditPatch(name));

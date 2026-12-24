@@ -953,7 +953,7 @@ fn the_new_patch_row_opens_the_sample_browser() {
     );
     assert_eq!(
         panel.sample_door,
-        Some(SampleDoor::SamplerImport { into: None }),
+        Some(SampleDoor::SamplerImport),
         "the door remembers which import opened it"
     );
     assert_eq!(
@@ -1029,11 +1029,11 @@ fn a_chosen_file_imports_a_new_patch_from_the_browser() {
         .expect("LOAD hands the chosen path back");
     assert_eq!(path, source_dir.path().join("tone.wav"));
     assert!(panel.global.preview().is_none(), "LOAD clears the preview");
-    let into = match panel.sample_door.take() {
-        Some(SampleDoor::SamplerImport { into }) => into,
-        other => panic!("the import door stays recorded, got {other:?}"),
-    };
-    assert!(into.is_none(), "a new patch, not a zone added to one");
+    let door = panel.sample_door.take();
+    assert!(
+        matches!(door, Some(SampleDoor::SamplerImport)),
+        "the import door stays recorded, got {door:?}"
+    );
 
     // The body `main` runs on that path: import the file as a new patch and land it on the machine.
     let done = patch_library::import_sample(&path, patches.path(), RATE, Tone::LAUNCH)

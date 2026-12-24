@@ -2404,7 +2404,7 @@ impl TakkaApp {
         };
         match door {
             panel_ui::SampleDoor::Vocoder(target) => self.land_vocoder_sample(target, path),
-            panel_ui::SampleDoor::SamplerImport { into } => self.import_sample_from(path, into),
+            panel_ui::SampleDoor::SamplerImport => self.import_sample_from(path),
         }
     }
 
@@ -2452,32 +2452,28 @@ impl TakkaApp {
         self.notice(format!("vocoder sample: {stored}"));
     }
 
-    /// The sampler's import: bring the chosen file in as a new patch (or a zone of `into`), and make the patch the
-    /// machine plays from this frame.
+    /// The sampler's import: bring the chosen file in as a new patch, and make the patch the machine plays from this
+    /// frame.
     ///
     /// `patch_library` owns the work, a plain path function a test can call without a display. A file lands **and becomes
     /// what the machine plays** — the name goes into `want_patch`, which `fill_if_silent` resolves on the next frame
     /// that knows the rate.
-    fn import_sample_from(&mut self, path: std::path::PathBuf, into: Option<String>) {
+    fn import_sample_from(&mut self, path: std::path::PathBuf) {
         let Some(rate) = self.sample_rate() else {
             self.notice("the stream is not open yet".to_string());
             return;
         };
         let dir = persist::patches_dir();
-        let done = match into.as_deref() {
-            None => acid_app::patch_library::import_sample(
-                &path,
-                &dir,
-                rate,
-                acid_core::sampler::Tone::LAUNCH,
-            ),
-            Some(name) => acid_app::patch_library::add_zone(&path, &dir, name, rate),
-        };
+        let done = acid_app::patch_library::import_sample(
+            &path,
+            &dir,
+            rate,
+            acid_core::sampler::Tone::LAUNCH,
+        );
         match done {
             Ok(done) => {
-                let words = acid_app::patch_library::import_notice(&done, into.is_some());
-                // The patch the import hands back is the one to play, from this frame: `ADD A ZONE` keeps the name, and the
-                // frame that resolves names would see the name it already has.
+                let words = acid_app::patch_library::import_notice(&done, false);
+                // The patch the import hands back is the one to play, from this frame.
                 acid_app::sampler_patches::land_import(&self.rack.device().state, &done);
                 self.panel.dirty = true;
                 self.panel.sampler_refresh = true;

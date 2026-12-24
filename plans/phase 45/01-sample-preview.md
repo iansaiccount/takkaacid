@@ -115,6 +115,17 @@ same audition on hover.
   (hover publishes the patch's sample, leaving the row and CLOSE clear it); `vocoder_live.rs`'s two assertions move to
   `SampleDoor::Vocoder`. Gates: `cargo test --workspace` (155 test binaries ok), `cargo clippy --workspace
   --all-targets -- -D warnings`, `cargo fmt --check` all green.
+- **Branch review (2026-12-24).** A read-only reviewer (`deepseek-v4-pro:high`) read the phase-45 branch tip against the plan
+  and AGENTS.md. Verdict: **OK with notes** — the preview audio path (read once a block, mono→stereo, playhead wraps, cleared on
+  `None`, no alloc/lock), the browser (the decoder's `Container::ALL` extensions, no hand-kept list), the `SampleDoor` enum (no
+  `_` arm, doors cannot cross-wire), the unchanged decode/store/import bodies, and the guide/`check.sh` all match the plan. One
+  P2 finding: the `into: Some` browser route for `ADD A ZONE` and the `import_sample_from` `add_zone` arm were **dead** (the face
+  stages `ADD A ZONE` through `draft_stage_zone` instead). Fixed by the executor: `SampleDoor::SamplerImport` is now a unit
+  variant, `open_sampler_import`/`import_sample_from` dropped the `into` parameter, and the `add_zone` call site was removed —
+  `patch_library::add_zone` itself is kept, because `tests/patch_library.rs` builds multi-zone patches with it (a documented
+  test-helper, now noted in its doc comment). Nits left standing: the browser lists an empty directory silently when `read_dir`
+  fails (a future `notice`), and the factory-patch hover audition / a cancelled-import path lack explicit tests (they ride the
+  same `resolve`/early-return code already exercised).
 - **Task S5 — done.** The book describes the sample browser and the hover audition, and all four gates are green. Pages
   updated: `33-the-vocoder.md` (`MOD`'s `SAMPLE` door opens the **sample browser**, not a file dialog: `CHOOSE A SAMPLE`,
   folders (`name/`) then files, `..`, the folded preview of the selected file, `SELECTED: <name>` / `NO FILE SELECTED`,
