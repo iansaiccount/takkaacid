@@ -1706,10 +1706,11 @@ fn every_channel_and_every_band_cell_wears_a_line() {
 }
 
 #[test]
-fn the_two_spare_keys_share_one_row_below_the_heading_text() {
+fn the_spare_keys_share_one_row_below_the_heading_text() {
     // A delay's `SYNC` and `PING` used to be stacked under the heading, and the stack sat on the strip's name: the name is drawn
     // 22 design pixels into the heading cell, which is where the upper key began. They share one row at the foot now, under the
-    // name, so nothing on the face covers the name of the strip the row belongs to.
+    // name, so nothing on the face covers the name of the strip the row belongs to. The row splits three ways so a kind needing
+    // a page key beside two keys (the compressor's `FAST`, `SC` and `1/2`) fits on the same line.
     let band = ui::mixer_panel::band_rects(upper_band());
     let unit = upper_band().height() / layout::MIXER_BAND_HEIGHT;
     // The heading prints two lines, at 8 and 22 design pixels; the name's line ends well inside 32.
@@ -1717,22 +1718,25 @@ fn the_two_spare_keys_share_one_row_below_the_heading_text() {
     for column in 0..ui::mixer_panel::Column::ALL.len() - 1 {
         for row in 0..2 {
             let rects = &band.columns[column][row];
-            let (first, second) = (rects.extras[0], rects.extras[1]);
-            assert!(
-                (first.top() - second.top()).abs() < 0.01,
-                "the two keys must share one row: {first:?} {second:?}"
-            );
-            assert!(
-                first.right() < second.left(),
-                "and sit side by side: {first:?} {second:?}"
-            );
+            let extras = rects.extras;
+            for pair in extras.windows(2) {
+                let (first, second) = (pair[0], pair[1]);
+                assert!(
+                    (first.top() - second.top()).abs() < 0.01,
+                    "the spare keys must share one row: {first:?} {second:?}"
+                );
+                assert!(
+                    first.right() < second.left(),
+                    "and sit side by side: {first:?} {second:?}"
+                );
+            }
             let text_row = eframe::egui::Rect::from_min_max(
                 rects.heading.min,
                 Pos2::new(rects.heading.right(), rects.heading.top() + name_line),
             );
             assert!(
-                !first.intersects(text_row) && !second.intersects(text_row),
-                "a spare key covers the heading's name: {first:?} {second:?} in {text_row:?}"
+                extras.iter().all(|extra| !extra.intersects(text_row)),
+                "a spare key covers the heading's name: {extras:?} in {text_row:?}"
             );
         }
     }
@@ -2076,6 +2080,128 @@ fn the_compressor_row_draws_its_knobs_and_its_keys() {
         2,
         "the sidechain's key, on both rows"
     );
+    assert_eq!(
+        words.iter().filter(|line| *line == "1/2").count(),
+        2,
+        "the second page's key, on both rows"
+    );
+}
+
+#[test]
+fn the_compressor_shows_makeup_on_page_2_and_writes_the_fourth_knob() {
+    // The compressor is two pages: page 1 is THRESH/RATIO/RELEASE, page 2 the MAKEUP dial, and the `1/2` key sits in the
+    // third spare rect beside FAST and SC. Page 1's cells write knobs 0–2, page 2's dial writes knob 3, and FAST/SC/ON
+    // keep their rects and ids on both pages.
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = PanelState {
+        mixer: true,
+        states: vec![Arc::clone(&shared)],
+        ..PanelState::default()
+    };
+    shared.slots[0].set_kind(EffectKind::Compressor);
+    shared.slots[0].set_on(true);
+    let band = ui::mixer_panel::band_rects(upper_band());
+    let column = ui::mixer_panel::Column::Slot(0).index();
+    let row = &band.columns[column][0];
+    let row_captions = |output: &eframe::egui::FullOutput| -> Vec<String> {
+        painted_text_rects(output)
+            .into_iter()
+            .filter(|(rect, _)| row.cell.contains(rect.center()))
+            .map(|(_, text)| text)
+            .collect()
+    };
+
+    let page_one = row_captions(&run_frame(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        vec![],
+    ));
+    for caption in ["THRESH", "RATIO", "RELEASE"] {
+        assert!(
+            page_one.iter().any(|line| line == caption),
+            "page 1 shows {caption}: {page_one:?}"
+        );
+    }
+    assert!(
+        !page_one.iter().any(|line| line == "MAKEUP"),
+        "page 1 hides MAKEUP: {page_one:?}"
+    );
+    assert!(
+        page_one.iter().any(|line| line == "1/2"),
+        "the page key is on the row: {page_one:?}"
+    );
+
+    // The `1/2` key is the third spare rect, right of FAST and SC.
+    assert!(
+        row.extras[1].right() < row.extras[2].left(),
+        "the page key sits beside FAST and SC: {:?} {:?}",
+        row.extras[1],
+        row.extras[2]
+    );
+    common::click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        row.extras[2].center(),
+        Modifiers::NONE,
+    );
+    let page_two = row_captions(&run_frame(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        vec![],
+    ));
+    assert!(
+        page_two.iter().any(|line| line == "MAKEUP"),
+        "page 2 shows MAKEUP: {page_two:?}"
+    );
+    for ghost in ["THRESH", "RATIO", "RELEASE"] {
+        assert!(
+            !page_two.iter().any(|line| line == ghost),
+            "page 2 hides {ghost}: {page_two:?}"
+        );
+    }
+    for key in ["SLOW", "SC", "ON"] {
+        assert!(
+            page_two.iter().any(|line| line == key),
+            "the {key} key stays on page 2: {page_two:?}"
+        );
+    }
+
+    // Dragging the page-2 dial writes slot knob 3 and leaves the first three alone.
+    let start = shared.slots[0].knob(3);
+    let before = [
+        shared.slots[0].knob(0),
+        shared.slots[0].knob(1),
+        shared.slots[0].knob(2),
+    ];
+    drag_knob(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        row.knobs[0].center(),
+        -30.0,
+    );
+    assert!(
+        shared.slots[0].knob(3) > start,
+        "the page 2 dial writes knob 3: {} against {start}",
+        shared.slots[0].knob(3)
+    );
+    assert_eq!(
+        [
+            shared.slots[0].knob(0),
+            shared.slots[0].knob(1),
+            shared.slots[0].knob(2)
+        ],
+        before,
+        "the page 2 dial leaves the page 1 knobs alone"
+    );
 }
 
 #[test]
@@ -2369,14 +2495,15 @@ fn the_picker_offers_every_kind_on_a_pitched_track() {
         None,
     );
     assert_eq!(rows.kinds.len(), EffectKind::ALL.len());
-    assert_eq!(rows.kinds.len(), 12);
+    assert_eq!(rows.kinds.len(), 13);
     assert_eq!(EffectKind::ALL[6], EffectKind::Compressor);
     assert_eq!(EffectKind::ALL[7], EffectKind::Pump);
     assert_eq!(EffectKind::ALL[8], EffectKind::MidiDelay);
     assert_eq!(EffectKind::ALL[9], EffectKind::Chord);
     assert_eq!(EffectKind::ALL[10], EffectKind::Arpeggiator);
     assert_eq!(EffectKind::ALL[11], EffectKind::Amp);
-    assert_eq!(EffectKind::ALL.last(), Some(&EffectKind::Amp));
+    assert_eq!(EffectKind::ALL[12], EffectKind::Vocoder);
+    assert_eq!(EffectKind::ALL.last(), Some(&EffectKind::Vocoder));
 }
 
 /// A panel with the console up and three tracks on the strip — the shape the sidechain-card tests share.
@@ -2782,7 +2909,7 @@ fn the_picker_lists_midi_kinds_on_pitched_tracks_only() {
         DeviceKind::PolySampler,
     ] {
         let kinds = offered(false, device);
-        assert_eq!(kinds.len(), 12, "{device:?}");
+        assert_eq!(kinds.len(), 13, "{device:?}");
         for midi in [
             EffectKind::MidiDelay,
             EffectKind::Chord,
@@ -2801,11 +2928,11 @@ fn the_picker_lists_midi_kinds_on_pitched_tracks_only() {
             device,
             current,
         );
-        assert_eq!(rows.kinds.len(), 12);
+        assert_eq!(rows.kinds.len(), 13);
     }
     for (device, target) in [(DeviceKind::Drums, track), (DeviceKind::Acid, global)] {
         let kinds = offered(target.global, device);
-        assert_eq!(kinds.len(), 9);
+        assert_eq!(kinds.len(), 10);
         assert!(kinds.iter().all(|kind| !kind.is_midi()));
         let current = Some(EffectKind::Reverb);
         let rows = picker_rows(
@@ -2815,7 +2942,7 @@ fn the_picker_lists_midi_kinds_on_pitched_tracks_only() {
             device,
             current,
         );
-        assert_eq!(rows.kinds.len(), 9);
+        assert_eq!(rows.kinds.len(), 10);
     }
 
     // And through the face: a DRUMS track's open picker paints no MIDI row.

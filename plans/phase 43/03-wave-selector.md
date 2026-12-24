@@ -62,4 +62,4 @@ Juno keeps its `WAVE`).
   as a selector (up/down keys, wraps at the ends); the Juno's `WAVE` shows the same picture. `Dial::for_knob` was remapped
   so the drum face's seven dials keep their `ATTACK DECAY SUSTAIN RELEASE CUT OFF RESONANCE TUNE` order despite the
   reorder. No `SAVE_VERSION` move — `persist::Knobs` is name-keyed, so the saved bytes are unchanged. All four gates green.
-  The guide screenshot is deferred for the player's review of the code.
+  The guide screenshots were retaken the same day — `first-sound.png`, `knob-row.png`, `running.png` and `juno-face.png` — in the "phase-43 wave-selector retake" session recorded in `docs/guide/src/img/README.md`; `./docs/guide/check.sh` is green.

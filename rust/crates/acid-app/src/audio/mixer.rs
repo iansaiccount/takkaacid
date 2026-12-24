@@ -22,6 +22,7 @@ use acid_core::phaser::Phaser;
 use acid_core::pump::{Beat, Pump};
 use acid_core::reverb::{Reverb, SILENCE};
 use acid_core::shaper::Shaper;
+use acid_core::vocoder::Vocoder;
 use arc_swap::ArcSwap;
 
 use super::renderer::AudioRenderer;
@@ -86,6 +87,7 @@ enum Engine {
     Compressor(Compressor),
     Pump(Pump),
     Amp(Amp),
+    Vocoder(Vocoder),
 }
 
 impl Engine {
@@ -101,6 +103,7 @@ impl Engine {
             Engine::Compressor(_) => EffectKind::Compressor,
             Engine::Pump(_) => EffectKind::Pump,
             Engine::Amp(_) => EffectKind::Amp,
+            Engine::Vocoder(_) => EffectKind::Vocoder,
         }
     }
 
@@ -117,6 +120,7 @@ impl Engine {
             Engine::Compressor(_) => false,
             Engine::Pump(_) => false,
             Engine::Amp(_) => false,
+            Engine::Vocoder(_) => false,
         }
     }
 
@@ -222,8 +226,8 @@ impl Engine {
                 Effect::set(e, &params);
             }
             Engine::Compressor(e) => {
-                // `THRESH`, `RATIO`, `RELEASE` and the `FAST`/`SLOW` key. The `SC` key is the slot's byte, carried to `process` as the
-                // key slice when a live track owns it.
+                // `THRESH`, `RATIO`, `RELEASE`, `MAKEUP` and the `FAST`/`SLOW` key. The `SC` key is the slot's byte, carried to
+                // `process` as the key slice when a live track owns it.
                 let params = EffectParams {
                     on: slot.is_on(),
                     knobs: [
@@ -271,6 +275,40 @@ impl Engine {
                 };
                 Effect::set(e, &params);
             }
+            Engine::Vocoder(e) => {
+                // `SOURCE`, `MIX`, `SHIFT`, `RELEASE`, in the column's order. The looped sample is refreshed separately, from the
+                // slot's `ArcSwap`, so it is not part of `EffectParams`.
+                let params = EffectParams {
+                    on: slot.is_on(),
+                    knobs: [
+                        slot.knob(0),
+                        slot.knob(1),
+                        slot.knob(2),
+                        slot.knob(3),
+                        slot.knob(4),
+                        slot.knob(5),
+                    ],
+                    switches: [slot.switch(0), slot.switch(1)],
+                };
+                Effect::set(e, &params);
+            }
+        }
+    }
+
+    /// Refresh a vocoder's looped modulator from the slot's sample handle when the `Arc` pointer changed: the same `Arc`
+    /// must not call `set_sample` every block, because that would restart the loop forever.
+    fn refresh_sample(&mut self, slot: &EffectSlot, seen: &mut Option<Arc<[f32]>>) {
+        if let Engine::Vocoder(vocoder) = self {
+            let sample = slot.sample();
+            let changed = match (seen.as_ref(), sample.as_ref()) {
+                (Some(old), Some(new)) => !Arc::ptr_eq(old, new),
+                (None, None) => false,
+                (Some(_), None) | (None, Some(_)) => true,
+            };
+            if changed {
+                vocoder.set_sample(sample.clone());
+                *seen = sample;
+            }
         }
     }
 
@@ -296,6 +334,9 @@ impl Engine {
             Engine::Compressor(e) => Effect::process(e, input, out_l, out_r, &ctx),
             Engine::Pump(e) => Effect::process(e, input, out_l, out_r, &ctx),
             Engine::Amp(e) => Effect::process(e, input, out_l, out_r, &ctx),
+            // The vocoder's `Device` modulator is the same key slice (empty falls back to self-modulation); `Sample`
+            // ignores it.
+            Engine::Vocoder(e) => Effect::process(e, input, out_l, out_r, &ctx),
         }
     }
 
@@ -310,6 +351,7 @@ impl Engine {
             Engine::Compressor(compressor) => compressor.is_silent(),
             Engine::Pump(pump) => pump.is_silent(),
             Engine::Amp(amp) => amp.is_silent(),
+            Engine::Vocoder(vocoder) => vocoder.is_silent(),
         }
     }
 
@@ -326,6 +368,7 @@ impl Engine {
             Engine::Compressor(compressor) => compressor.clear(),
             Engine::Pump(pump) => pump.clear(),
             Engine::Amp(amp) => amp.clear(),
+            Engine::Vocoder(vocoder) => vocoder.clear(),
         }
     }
 
@@ -343,6 +386,7 @@ impl Engine {
             Engine::Compressor(_) => None,
             Engine::Pump(_) => None,
             Engine::Amp(_) => None,
+            Engine::Vocoder(_) => None,
             Engine::Delay(delay) => Some(delay),
         }
     }
@@ -372,6 +416,8 @@ fn build_engine(
         EffectKind::Pump => Some(Engine::Pump(Pump::new())),
         // An amp holds three stages laid out once — a drive, a tone stack and a cab — and nothing per block.
         EffectKind::Amp => Some(Engine::Amp(Amp::new(sample_rate))),
+        // A vocoder lays out its two 16-band banks and envelope followers once, at the allocation a kind change already is.
+        EffectKind::Vocoder => Some(Engine::Vocoder(Vocoder::new(sample_rate))),
         // A MIDI effect lives in the note path, not in an audio engine: the mixer builds nothing for it.
         EffectKind::MidiDelay | EffectKind::Chord | EffectKind::Arpeggiator => None,
     }
@@ -429,6 +475,8 @@ struct StripEffect {
     feeding: bool,
     /// How many blocks this effect was actually run in.
     runs: usize,
+    /// The vocoder sample `Arc` the engine currently holds, so a block can compare pointers instead of resetting the loop.
+    vocoder_sample: Option<Arc<[f32]>>,
 }
 
 /// One of the rack's two effects: the engine, the send every strip sums into, and the two wet sides it returns.
@@ -439,6 +487,8 @@ struct RackEffect {
     /// How many blocks this effect was actually run in, counted for the same reason a strip's is: a skip makes no sound, so
     /// nothing audible can show it.
     runs: usize,
+    /// The vocoder sample `Arc` the engine currently holds, for the same pointer comparison a strip's slot does.
+    vocoder_sample: Option<Arc<[f32]>>,
 }
 
 /// One device as the audio thread holds it.
@@ -489,15 +539,16 @@ pub fn pan_gains(pan: f32) -> (f32, f32) {
 /// track's own number, all decided by [`a_live_source`] so the mixer cannot answer that question differently from the file.
 struct Taps<'a> {
     /// The strips as of the last block, two answers per device: what each one **sounds like** (`prev_post`, after its fader) and the
-    /// same strip **before its fader** (`prev_pre`, after its mute). A keyed slot takes whichever its own byte asks for, so two duckers
-    /// may listen to one track at different taps.
+    /// same strip **before its fader** (`prev_pre`). Both are taken **before the mute**, so a muted source still keys; a keyed
+    /// slot takes whichever its own byte asks for, so two duckers may listen to one track at different taps.
     prev_post: &'a [Vec<f32>],
     prev_pre: &'a [Vec<f32>],
     numbers: &'a [usize],
 }
 
 impl Taps<'_> {
-    /// The key for `slot`, whose owner is at `owner` — `None` for one of the rack's slots, which has no track of its own.
+    /// The key for `slot`, whose owner is at `owner` — `None` for one of the rack's slots, which has no track of its own. The
+    /// key is the source strip's pre-mute tap: `key_pre` picks before or after its fader, and neither sees the mute.
     fn key_for(&self, slot: &EffectSlot, owner: Option<usize>) -> &[f32] {
         let own = owner.and_then(|position| self.numbers.get(position).copied());
         let source = a_live_source(slot.sidechain(), self.numbers, own);
@@ -711,7 +762,8 @@ fn render_slot(
     beat: Beat,
     // This strip's position in the rack, so a slot keyed to its own device resolves to `SELF`.
     position: usize,
-    // Where this strip's two taps are written: its dry sound and the same sound before its fader, each for another slot to key on.
+    // Where this strip's two taps are written: its post-fader and pre-fader sound, both before the mute, each for another slot
+    // to key on.
     key_out: (&mut [f32], &mut [f32]),
 ) -> f32 {
     // Muting publishes nothing: the device's own atomic is read here, once per block.
@@ -736,6 +788,7 @@ fn render_slot(
     for (index, effect) in slot.effects.iter_mut().enumerate() {
         if let Some(engine) = effect.engine.as_mut() {
             engine.set(&strip.slots[index], tempo);
+            engine.refresh_sample(&slot.state.slots[index], &mut effect.vocoder_sample);
         }
         effect.feeding = false;
     }
@@ -865,11 +918,11 @@ fn render_slot(
         let pre = frame[i];
         // The dry tap is post-fader and post-mute, and the pan is the last thing done to it.
         let dry = pre * level * fade;
-        // The strip's two taps, for another slot to key on: what the player hears — post-mute, post-fader, pre-pan, because where a
-        // strip sits is not how loud it is — and the same sound **before its fader**, which a keyed slot can ask for so that pulling
-        // the source's fader down does not take the duck with it.
-        post_out[i] = dry;
-        pre_out[i] = pre * fade;
+        // The strip's two key taps, for another slot to key on: post-fader, pre-pan (because where a strip sits is not how loud it
+        // is) and pre-fader (so pulling the source's fader down does not take the duck with it). Both are taken **before the mute**:
+        // a muted source still keys, so a modulation source does not have to be heard.
+        post_out[i] = pre * level;
+        pre_out[i] = pre;
         peak = peak.max(dry.abs());
         // The tap: `PRE` is the strip before its **fader** — a fader move does not take a send with it — and **after** the mute,
         // because the mute is the switch that says this strip is silent, and a silent strip feeds nothing. `POST` is the dry tap.
@@ -960,13 +1013,15 @@ pub struct Mixer {
     /// One peak per slot, accumulated over the block's chunks so a meter reads the block and not its last chunk. Sized
     /// `MAX_DEVICES` at open, which no rack can outgrow, so nothing here allocates per block.
     peaks: Vec<f32>,
-    /// Every strip's tap as of the **last** block, and the block being built: one `Vec` per device, laid out at open, so a key is a
-    /// slice of one and a tap is a copy. Double-buffered, because a strip cannot see another's block as it is being built — the key
-    /// is always one block old, whichever side of the ducked strip the source sorts on.
+    /// Every strip's post-fader key tap as of the **last** block, and the block being built: one `Vec` per device, laid out at open,
+    /// so a key is a slice of one and a tap is a copy. Double-buffered, because a strip cannot see another's block as it is being
+    /// built — the key is always one block old, whichever side of the ducked strip the source sorts on. Both key taps are taken
+    /// before the mute.
     keys: Vec<Vec<f32>>,
     next_keys: Vec<Vec<f32>>,
-    /// The same two rows for the **other** tap: each strip before its own fader, after its mute. A keyed slot reads whichever pair its
-    /// `key_pre` byte asks for; a second pair is the whole cost of a tap that belongs to the listener rather than to the source.
+    /// The same two rows for the **other** tap: each strip before its own fader, also before the mute. A keyed slot reads whichever
+    /// pair its `key_pre` byte asks for; a second pair is the whole cost of a tap that belongs to the listener rather than to the
+    /// source.
     keys_pre: Vec<Vec<f32>>,
     next_keys_pre: Vec<Vec<f32>>,
     /// The sum's ceiling. A 303's own limiter holds its own output and a drum machine has none, so two devices can reach
@@ -1005,6 +1060,10 @@ pub struct Mixer {
     transport_was_playing: bool,
     /// The panic generation last applied; a new one cuts every slot and effect before the block renders.
     panic_seen: u64,
+    /// Where the sample browser's preview sits in its sample, carried across blocks and wrapped at its length. A plain
+    /// `usize` because the audio path may not divide by a length it can hold in a register, and owned here so the
+    /// preview loops without the panel republishing it.
+    preview_playhead: usize,
     /// The orphan pass's two returns: the reverb's and the delay's, each a stereo pair laid out once at open.
     orphan_l: Vec<f32>,
     orphan_r: Vec<f32>,
@@ -1064,12 +1123,14 @@ impl Mixer {
                     wet_l: vec![0.0; max_block],
                     wet_r: vec![0.0; max_block],
                     runs: 0,
+                    vocoder_sample: None,
                 },
                 RackEffect {
                     engine: None,
                     wet_l: vec![0.0; max_block],
                     wet_r: vec![0.0; max_block],
                     runs: 0,
+                    vocoder_sample: None,
                 },
             ],
             rack_sends: [vec![0.0; max_block], vec![0.0; max_block]],
@@ -1082,6 +1143,7 @@ impl Mixer {
             pump_phase: 0.0,
             transport_was_playing: false,
             panic_seen,
+            preview_playhead: 0,
             orphan_l: vec![0.0; max_block],
             orphan_r: vec![0.0; max_block],
             orphan_delay_l: vec![0.0; max_block],
@@ -1190,6 +1252,7 @@ impl Mixer {
                 continue;
             };
             engine.set(rslot, bpm);
+            engine.refresh_sample(slot, &mut effect.vocoder_sample);
             let n = sends[index].len().min(left.len()).min(right.len());
             // The same gate a strip's return has, and the reason an idle room costs nothing: an effect that is off, or whose
             // send is shut and whose tail has died, is not run at all. A reverb left running on a shut send is not merely
@@ -1216,6 +1279,35 @@ impl Mixer {
         }
     }
 
+    /// Loop the sample browser's preview into both sides of the bus: one mono sample folded to L and R, its playhead
+    /// carried across blocks and wrapped at the sample's length. A cleared or empty preview contributes nothing.
+    ///
+    /// Called after every return and before the ceiling, so no strip's mute or send and no rack effect can gate it — the
+    /// browser is auditioning a file, not sending it through the mix — while the master still holds it under the
+    /// ceiling.
+    fn render_preview(&mut self, preview: Option<&[f32]>, left: &mut [f32], right: &mut [f32]) {
+        let Some(samples) = preview.filter(|samples| !samples.is_empty()) else {
+            self.preview_playhead = 0;
+            return;
+        };
+        // A new sample may be shorter than where the old playhead stood, so start over rather than index past it.
+        if self.preview_playhead >= samples.len() {
+            self.preview_playhead = 0;
+        }
+        let n = left.len().min(right.len());
+        let mut playhead = self.preview_playhead;
+        for i in 0..n {
+            let value = samples[playhead];
+            left[i] += value;
+            right[i] += value;
+            playhead += 1;
+            if playhead >= samples.len() {
+                playhead = 0;
+            }
+        }
+        self.preview_playhead = playhead;
+    }
+
     /// The rack's EQ, one instance per side, after every return and before the master fader.
     ///
     /// Where it sits is the whole difference between a master EQ and a fifth strip EQ: here it shapes the rooms and the
@@ -1233,6 +1325,8 @@ impl Mixer {
     /// they are — so the stereo image is made here, from the pans and the wet returns.
     pub fn render(&mut self, left: &mut [f32], right: &mut [f32]) {
         let published = self.bus.load();
+        // The browser's preview is read once a block, like the bus it travels on; the audio path never sees the swap again.
+        let preview = published.global.preview();
         let compiled = published.song.compiled_guard();
         let source = published.song.source();
         let auto_tick = crate::automation::playback_tick(
@@ -1466,6 +1560,7 @@ impl Mixer {
             self.orphan_r = wet_r;
             self.orphan_delay_l = delay_l;
             self.orphan_delay_r = delay_r;
+            self.render_preview(preview.as_deref(), lchunk, rchunk);
             // The rack's tone, after every return and before the fader: the last thing that shapes the mix before it is
             // brought to level and held under the ceiling.
             self.render_master_eq(rack_resolved.eq_on, rack_resolved.eq, lchunk, rchunk);
@@ -1684,6 +1779,7 @@ impl Mixer {
             mix: vec![0.0; block],
             feeding: false,
             runs: 0,
+            vocoder_sample: None,
         }
     }
 
@@ -1710,6 +1806,9 @@ impl Mixer {
                     give_back(old.take_line(), &mut self.spares);
                 }
                 effect.engine = build_engine(kind, rate, &mut self.spares);
+                // A new engine starts holding nothing: its first `set` pass refreshes the sample from the slot, even if the
+                // slot's `Arc` is the same one the old engine last saw.
+                effect.vocoder_sample = None;
             }
         }
         for which in 0..self.rack.len() {
@@ -1723,6 +1822,7 @@ impl Mixer {
                 give_back(old.take_line(), &mut self.spares);
             }
             effect.engine = build_engine(kind, rate, &mut self.spares);
+            effect.vocoder_sample = None;
         }
     }
 }
@@ -1732,4 +1832,33 @@ impl Mixer {
 struct Journey {
     step: usize,
     transport: Transport,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_vocoder_engine_builds_and_refreshes_its_sample() {
+        let mut spares: [Option<Delay>; 0] = [];
+        let slot = EffectSlot::new(EffectKind::Vocoder);
+        let mut engine = build_engine(EffectKind::Vocoder, 48_000.0, &mut spares)
+            .expect("a vocoder engine builds");
+        assert_eq!(engine.kind(), EffectKind::Vocoder);
+        assert!(!engine.is_delay());
+
+        let mut seen = None;
+        engine.refresh_sample(&slot, &mut seen);
+        assert!(seen.is_none(), "an empty slot leaves no sample seen");
+        let sample: Arc<[f32]> = Arc::from(vec![0.5f32; 32]);
+        slot.set_sample(Some(Arc::clone(&sample)));
+        engine.refresh_sample(&slot, &mut seen);
+        assert!(
+            seen.as_ref().is_some_and(|held| Arc::ptr_eq(held, &sample)),
+            "the mixer remembers the slot's sample pointer"
+        );
+        slot.set_sample(None);
+        engine.refresh_sample(&slot, &mut seen);
+        assert!(seen.is_none(), "clearing the slot clears the engine's copy");
+    }
 }

@@ -13,6 +13,9 @@
 //! so it takes the open middle of the shared performance row, between the left and right clusters; the shared controls
 //! themselves stay in the same place on every face.
 
+use std::path::Path;
+use std::sync::Arc;
+
 use eframe::egui::{Rect, Ui};
 
 use acid_core::sampler::{Loop, Region};
@@ -1011,12 +1014,14 @@ pub enum EditAnswer {
     CancelPatch,
 }
 
-/// The visible rows and the card's `CLOSE` key.
+/// The visible rows, the card's `CLOSE` key, and the headphone button at its top right.
 pub struct CardRows {
     pub rows: Vec<Rect>,
     pub prev: Rect,
     pub next: Rect,
     pub close: Rect,
+    /// The sampler patch card's audition toggle: a small square key beside the title.
+    pub preview: Rect,
 }
 
 impl CardRows {
@@ -1025,12 +1030,12 @@ impl CardRows {
         self.rows.len()
     }
 
-    /// Every rect the card draws, for a test that asks whether it fits: the rows and the foot key.
+    /// Every rect the card draws, for a test that asks whether it fits: the rows, the foot key and the headphone button.
     pub fn all(&self) -> impl Iterator<Item = Rect> + '_ {
         self.rows
             .iter()
             .copied()
-            .chain([self.prev, self.next, self.close])
+            .chain([self.prev, self.next, self.close, self.preview])
     }
 }
 
@@ -1061,11 +1066,19 @@ pub fn card_rows(area: Rect, s: f32) -> CardRows {
         egui::Pos2::new(prev.right() + GAP * s, foot),
         egui::vec2(64.0 * s, ROW * s),
     );
+    let preview = Rect::from_min_size(
+        egui::Pos2::new(
+            area.right() - PADDING * s - TITLE * s,
+            area.top() + PADDING * s,
+        ),
+        egui::vec2(TITLE * s, (TITLE - GAP) * s),
+    );
     CardRows {
         rows,
         prev,
         next,
         close,
+        preview,
     }
 }
 
@@ -1165,6 +1178,8 @@ pub fn patch_card(
     if !state.sampler_card {
         return None;
     }
+    // The audition follows the row the pointer is on; a fresh frame off every row leaves no patch hovered.
+    state.sampler_hover = None;
     let area = card_rect(panel, s);
     let rows = card_rows(area, s);
     let p = &theme::BLACK;
@@ -1179,6 +1194,30 @@ pub fn patch_card(
             theme::legend(13.0 * s),
             p.silkscreen,
         );
+    }
+    let audition = ui.interact(
+        rows.preview,
+        ui.scope_id().with("sampler-patch-audition"),
+        egui::Sense::click(),
+    );
+    tips::hover(&audition, state.tooltips, tips::Control::SamplerAudition);
+    if audition.clicked() {
+        state.sampler_preview = !state.sampler_preview;
+        if !state.sampler_preview {
+            state.sampler_audition = None;
+            state.global.set_preview(None);
+        }
+    }
+    paint_headphones(ui.painter(), rows.preview, s, state.sampler_preview, p);
+    if audition.hovered() {
+        theme::key_ring(
+            ui.painter(),
+            rows.preview,
+            transport::key_scale(rows.preview),
+            state.sampler_preview,
+            p,
+        );
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
     let current = patch_name(shared);
     let mut list: Vec<Row> = state
@@ -1232,6 +1271,15 @@ pub fn patch_card(
         };
         let key = transport::card_button(ui, &id, *rect, &label, lit);
         tips::hover_with(&key, state.tooltips, tips::Control::SamplerPatch, None);
+        // Hovering a row records it for the audition's service half; it does not turn the audition on by itself, and
+        // the import row is a door rather than a patch.
+        if ui.rect_contains_pointer(*rect) {
+            state.sampler_hover = match row {
+                Row::Factory(name) => Some((*name).to_string()),
+                Row::Yours(name) => Some(name.clone()),
+                Row::NewFromWav => None,
+            };
+        }
         let mut pencil_clicked = false;
         if let Row::Yours(name) = row {
             let pencil = pencil_rect(*rect, s);
@@ -1280,13 +1328,117 @@ pub fn patch_card(
     let close = transport::card_button(ui, "sampler-patch-close", rows.close, "CLOSE", false);
     tips::hover(&close, state.tooltips, tips::Control::CardClose);
     if close.clicked() || shield.clicked() {
-        state.sampler_card = false;
+        state.close_sampler_card();
         return None;
     }
     if answer.is_some() {
-        state.sampler_card = false;
+        state.close_sampler_card();
     }
     answer
+}
+
+/// The patch library's audition, the disk half `main` runs once a frame: while the card is up and its headphone button
+/// is on, audition the patch row the pointer is on (`sampler_hover`, recorded by [`patch_card`]) and publish its first
+/// sounding zone's sample as the preview. Switching the button off, leaving the rows, or closing the card clears it;
+/// the same patch is not republished every frame.
+///
+/// Only that one zone is decoded, through [`patch_library::preview_sample`], and the decoded `Arc` is cached per patch
+/// name and rate on the panel, so sweeping the pointer across the list does not re-decode. A hovered patch that is the
+/// loaded one reuses the loaded patch's own zone `Arc` instead.
+pub fn service_preview(
+    state: &mut PanelState,
+    shared: &SharedState,
+    rate: Option<f32>,
+    dir: &Path,
+) {
+    let wanted = if state.sampler_card && state.sampler_preview {
+        state.sampler_hover.clone()
+    } else {
+        None
+    };
+    if wanted == state.sampler_audition {
+        return;
+    }
+    state.sampler_audition = wanted.clone();
+    let Some(name) = wanted else {
+        state.global.set_preview(None);
+        return;
+    };
+    let Some(rate) = rate else {
+        state.global.set_preview(None);
+        return;
+    };
+    let sample = audition_sample(state, shared, &name, rate, dir);
+    state.global.set_preview(sample);
+}
+
+/// The sample the audition publishes for `name`: the loaded patch's own first sounding zone `Arc` when `name` is the
+/// loaded patch, else the cached decode for that name and rate, else one zone decoded through
+/// [`patch_library::preview_sample`] and cached.
+fn audition_sample(
+    state: &mut PanelState,
+    shared: &SharedState,
+    name: &str,
+    rate: f32,
+    dir: &Path,
+) -> Option<Arc<[f32]>> {
+    if let Some(patch) = shared.patch()
+        && patch.name == name
+        && let Some(sample) = first_sounding_zone(&patch)
+    {
+        return Some(sample);
+    }
+    let key = (name.to_string(), rate.to_bits());
+    if let Some(sample) = state.sampler_audition_cache.get(&key) {
+        return Some(Arc::clone(sample));
+    }
+    let mut problems = Vec::new();
+    let sample = patch_library::preview_sample(name, rate, dir, &mut problems);
+    if let Some(sample) = &sample {
+        state.sampler_audition_cache.insert(key, Arc::clone(sample));
+    }
+    sample
+}
+
+/// The first zone of `patch` with audio behind it — the sample the audition publishes for a loaded patch.
+fn first_sounding_zone(patch: &acid_core::sampler::Patch) -> Option<Arc<[f32]>> {
+    patch
+        .zones
+        .iter()
+        .find(|zone| !zone.sample.is_empty())
+        .map(|zone| Arc::clone(&zone.sample))
+}
+
+/// A small pair of headphones, drawn with egui shapes and never a glyph: an arched band and two ear cups.
+fn paint_headphones(painter: &egui::Painter, rect: Rect, s: f32, lit: bool, p: &theme::Palette) {
+    theme::key_face(painter, rect, transport::key_scale(rect), lit, p);
+    let ink = if lit { p.lit_ink } else { p.silkscreen };
+    let inset = rect.width() * 0.24;
+    let left = rect.left() + inset;
+    let right = rect.right() - inset;
+    let radius = ((right - left) / 2.0).max(1.0);
+    let cx = rect.center().x;
+    let ear_top = rect.top() + rect.height() * 0.5;
+    let ear_bottom = rect.bottom() - rect.height() * 0.2;
+    let steps = 12;
+    let band: Vec<egui::Pos2> = (0..=steps)
+        .map(|step| {
+            let angle = std::f32::consts::PI + std::f32::consts::PI * step as f32 / steps as f32;
+            egui::pos2(cx + radius * angle.cos(), ear_top + radius * angle.sin())
+        })
+        .collect();
+    painter.add(eframe::egui::Shape::line(
+        band,
+        egui::Stroke::new((1.5 * s).max(1.0), ink),
+    ));
+    for side in [-1.0_f32, 1.0] {
+        let x = cx + side * radius;
+        let cup = Rect::from_min_max(
+            egui::pos2(x - radius * 0.3, ear_top - radius * 0.05),
+            egui::pos2(x + radius * 0.3, ear_bottom),
+        );
+        painter.rect_filled(cup, 2.0 * s, ink);
+    }
 }
 
 /// The nearest rising zero crossing to `position` within one period of `period`, or `None` when the wave has none.

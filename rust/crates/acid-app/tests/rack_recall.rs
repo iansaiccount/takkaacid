@@ -60,6 +60,7 @@ fn a_saved_device(
                     on: true,
                     knobs: [0.1 * number as f32, 0.4, 0.6, 0.0, 0.0, 0.0],
                     switches: [true, false],
+                    sample: None,
                 },
                 acid_app::persist::SavedSlot {
                     kind: acid_app::effects::EffectKind::Crush.index() as u8,
@@ -69,6 +70,7 @@ fn a_saved_device(
                     on: number == 1,
                     knobs: [0.9, 0.2, 0.5, 0.0, 0.0, 0.0],
                     switches: [false, true],
+                    sample: None,
                 },
             ],
             sends: [0.1 * number as f32, 0.25],

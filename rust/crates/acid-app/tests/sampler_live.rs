@@ -7,16 +7,20 @@
 use std::sync::Arc;
 
 use acid_app::device::{DeviceKind, Request, Scheme};
+use acid_app::patch_library;
+use acid_app::sampler_patches;
 use acid_app::state::{AudioStatus, SharedState};
-use acid_app::ui::PanelState;
 use acid_app::ui::layout::{layout, scale};
 use acid_app::ui::perform::{self, Perform};
+use acid_app::ui::sample_browser;
 use acid_app::ui::sampler_panel::{self, LfoControl, dials};
 use acid_app::ui::strip::StripCell;
+use acid_app::ui::{PanelState, SampleDoor};
+use acid_app::wav;
 use acid_core::lfo::{Dest, Setting, Shape};
 use acid_core::pattern::{Pattern, Step};
 use acid_core::pitch::Pitch;
-use acid_core::sampler::{Loop, Region};
+use acid_core::sampler::{Loop, Region, Tone};
 use eframe::egui::{Context, Event, Key, Modifiers, Pos2, vec2};
 
 mod common;
@@ -926,9 +930,10 @@ fn the_card_lists_your_patches_above_the_factory_ones() {
     );
 }
 
-/// The import door is a row, and clicking it asks `main` for a dialog — nothing is imported by the face.
+/// The import door is a row, and clicking it opens the shared sample browser with the sampler's door recorded — nothing
+/// is imported by the face.
 #[test]
-fn the_new_patch_row_asks_for_a_dialog() {
+fn the_new_patch_row_opens_the_sample_browser() {
     let shared = SharedState::for_kind(DeviceKind::Sampler);
     let shared = Arc::new(shared);
     let mut panel = a_card_with(&shared, &[]);
@@ -937,7 +942,366 @@ fn the_new_patch_row_asks_for_a_dialog() {
     let s = scale(screen());
     let rows = sampler_panel::card_rows(sampler_panel::card_rect(layout(screen()).panel, s), s);
     click(&ctx, &mut panel, &shared, rows.rows[0].center());
-    assert_eq!(panel.device_request, Some(Request::NewPatchFromWav));
+    assert!(
+        panel.sample_browser.open,
+        "the import row opens the sample browser"
+    );
+    assert!(
+        panel.sample_browser.dir.is_dir(),
+        "the browser starts on an existing folder: {:?}",
+        panel.sample_browser.dir
+    );
+    assert_eq!(
+        panel.sample_door,
+        Some(SampleDoor::SamplerImport),
+        "the door remembers which import opened it"
+    );
+    assert_eq!(
+        panel.device_request, None,
+        "the browser is the door; the face asks main for no dialog"
+    );
+}
+
+/// A file chosen in the browser the import row opened lands as a patch through the existing import body.
+#[test]
+fn a_chosen_file_imports_a_new_patch_from_the_browser() {
+    const RATE: f32 = 48_000.0;
+    let source_dir = tempfile::tempdir().unwrap();
+    let patches = tempfile::tempdir().unwrap();
+    let samples: Vec<f32> = (0..(RATE * 0.6) as usize)
+        .map(|i| 0.5 * (std::f32::consts::TAU * 220.0 * i as f32 / RATE).sin())
+        .collect();
+    std::fs::write(
+        source_dir.path().join("tone.wav"),
+        wav::encode(&samples, RATE),
+    )
+    .unwrap();
+
+    let shared = Arc::new(SharedState::for_kind(DeviceKind::Sampler));
+    let mut panel = a_card_with(&shared, &[]);
+    let ctx = Context::default();
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    let s = scale(screen());
+    let rows = sampler_panel::card_rows(sampler_panel::card_rect(layout(screen()).panel, s), s);
+    click(&ctx, &mut panel, &shared, rows.rows[0].center());
+    assert!(
+        panel.sample_browser.open,
+        "the import row opens the browser"
+    );
+
+    // Point the door's browser at the fixture folder, then pick and LOAD the file the way a player would.
+    panel.sample_browser.dir = source_dir.path().to_path_buf();
+    panel.sample_browser.refresh = true;
+    sample_browser::service(&mut panel, Some(RATE));
+    let l = layout(screen());
+    let browser = sample_browser::rows(
+        l.panel,
+        scale(screen()),
+        source_dir.path(),
+        &panel.sample_browser.starts,
+    );
+    let index = panel
+        .sample_browser
+        .entries
+        .iter()
+        .position(|entry| entry.name == "tone.wav")
+        .expect("the fixture is listed");
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        browser.entries[index].center(),
+        Modifiers::NONE,
+    );
+    sample_browser::service(&mut panel, Some(RATE));
+    assert!(
+        panel.global.preview().is_some(),
+        "selecting the file previews it"
+    );
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        browser.load.center(),
+        Modifiers::NONE,
+    );
+    let path = panel
+        .sample_browser
+        .loaded
+        .take()
+        .expect("LOAD hands the chosen path back");
+    assert_eq!(path, source_dir.path().join("tone.wav"));
+    assert!(panel.global.preview().is_none(), "LOAD clears the preview");
+    let door = panel.sample_door.take();
+    assert!(
+        matches!(door, Some(SampleDoor::SamplerImport)),
+        "the import door stays recorded, got {door:?}"
+    );
+
+    // The body `main` runs on that path: import the file as a new patch and land it on the machine.
+    let done = patch_library::import_sample(&path, patches.path(), RATE, Tone::LAUNCH)
+        .expect("the chosen file imports");
+    sampler_patches::land_import(&shared, &done);
+    assert_eq!(done.name, "TONE");
+    assert_eq!(
+        patch_library::list_patches(patches.path()),
+        vec!["TONE".to_string()]
+    );
+    assert_eq!(shared.patch().expect("the new patch landed").name, "TONE");
+    assert!(!done.patch.zones[0].sample.is_empty());
+}
+
+/// A short sine tone written as a WAV at `path`.
+fn write_tone(path: &std::path::Path, rate: f32, hz: f32, seconds: f32) {
+    let samples: Vec<f32> = (0..(rate * seconds) as usize)
+        .map(|i| 0.5 * (std::f32::consts::TAU * hz * i as f32 / rate).sin())
+        .collect();
+    std::fs::write(path, wav::encode(&samples, rate)).unwrap();
+}
+
+/// Hovering a patch row asks for nothing: audition belongs to the card's headphone button, not the pointer.
+#[test]
+fn hovering_a_patch_row_does_not_publish_a_preview() {
+    const RATE: f32 = 48_000.0;
+    let root = tempfile::tempdir().unwrap();
+    let patches = root.path().join("patches");
+    let source = root.path().join("tone.wav");
+    write_tone(&source, RATE, 220.0, 0.4);
+    let imported = patch_library::import_sample(&source, &patches, RATE, Tone::LAUNCH)
+        .expect("an import for the library");
+    let name = imported.name;
+
+    let shared = Arc::new(SharedState::for_kind(DeviceKind::Sampler));
+    let mut panel = a_card_with(&shared, &[&name]);
+    shared.set_patch(Arc::new(imported.patch.clone()));
+    let ctx = Context::default();
+    let s = scale(screen());
+    let rows = sampler_panel::card_rows(sampler_panel::card_rect(layout(screen()).panel, s), s);
+    run_frame(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        vec![Event::PointerMoved(rows.rows[0].center())],
+    );
+    assert_eq!(
+        panel.sampler_hover.as_deref(),
+        Some(name.as_str()),
+        "the row under the pointer is recorded for the audition"
+    );
+    assert!(
+        !panel.sampler_preview,
+        "hovering does not turn the audition on"
+    );
+    sampler_panel::service_preview(&mut panel, &shared, Some(RATE), &patches);
+    assert!(
+        panel.global.preview().is_none(),
+        "the hovered row publishes no preview while the button is off"
+    );
+    assert!(panel.sampler_audition.is_none());
+}
+
+/// One imported patch fixture: its name and the compiled patch.
+type PatchFixture = (String, Arc<acid_core::sampler::Patch>);
+
+/// Two imported patches in distinct registers, for the tests that prove the audition follows the hovered row rather
+/// than the loaded one.
+fn two_patches(root: &std::path::Path) -> (std::path::PathBuf, PatchFixture, PatchFixture) {
+    const RATE: f32 = 48_000.0;
+    let patches = root.join("patches");
+    let low_source = root.join("low.wav");
+    let high_source = root.join("high.wav");
+    write_tone(&low_source, RATE, 220.0, 0.4);
+    write_tone(&high_source, RATE, 330.0, 0.4);
+    let low = patch_library::import_sample(&low_source, &patches, RATE, Tone::LAUNCH)
+        .expect("a low import");
+    let high = patch_library::import_sample(&high_source, &patches, RATE, Tone::LAUNCH)
+        .expect("a high import");
+    (
+        patches,
+        (low.name, Arc::new(low.patch)),
+        (high.name, Arc::new(high.patch)),
+    )
+}
+
+/// The headphone button auditions the patch row the pointer is on, not the loaded patch; leaving the row clears it,
+/// and re-hovering reuses the cached decode rather than decoding the patch again.
+#[test]
+fn the_headphone_button_auditions_the_hovered_patch_not_the_loaded_one() {
+    const RATE: f32 = 48_000.0;
+    let root = tempfile::tempdir().unwrap();
+    let (patches, (low_name, low_patch), (high_name, high_patch)) = two_patches(root.path());
+
+    let shared = Arc::new(SharedState::for_kind(DeviceKind::Sampler));
+    let (mut panel, _) = a_sampler();
+    panel.sampler_patches = vec![low_name.clone(), high_name.clone()];
+    panel.sampler_card = true;
+    shared.set_patch(Arc::clone(&low_patch));
+    let ctx = Context::default();
+    let s = scale(screen());
+    let rows = sampler_panel::card_rows(sampler_panel::card_rect(layout(screen()).panel, s), s);
+
+    click(&ctx, &mut panel, &shared, rows.preview.center());
+    assert!(panel.sampler_preview, "the headphone button turns on");
+
+    // The pointer rests on the HIGH row (the second owned row), while LOW is the loaded patch.
+    for _ in 0..2 {
+        run_frame(
+            &ctx,
+            screen(),
+            &mut panel,
+            &shared,
+            vec![Event::PointerMoved(rows.rows[1].center())],
+        );
+    }
+    assert_eq!(
+        panel.sampler_hover.as_deref(),
+        Some(high_name.as_str()),
+        "the pointer is over HIGH"
+    );
+    sampler_panel::service_preview(&mut panel, &shared, Some(RATE), &patches);
+    let preview = panel
+        .global
+        .preview()
+        .expect("the hovered patch publishes a preview");
+    assert!(
+        preview == high_patch.zones[0].sample,
+        "the preview is the hovered patch's sample"
+    );
+    assert!(
+        preview != low_patch.zones[0].sample,
+        "and not the loaded patch's"
+    );
+
+    // Leaving every row clears the preview; the panel keeps the decode in its cache.
+    run_frame(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        vec![Event::PointerMoved(rows.close.center())],
+    );
+    assert!(panel.sampler_hover.is_none(), "no row is hovered");
+    sampler_panel::service_preview(&mut panel, &shared, Some(RATE), &patches);
+    assert!(
+        panel.global.preview().is_none(),
+        "leaving the row silences the audition"
+    );
+
+    // Coming back to the same row publishes the cached `Arc` — the same decode, not a second one.
+    for _ in 0..2 {
+        run_frame(
+            &ctx,
+            screen(),
+            &mut panel,
+            &shared,
+            vec![Event::PointerMoved(rows.rows[1].center())],
+        );
+    }
+    sampler_panel::service_preview(&mut panel, &shared, Some(RATE), &patches);
+    let again = panel
+        .global
+        .preview()
+        .expect("re-hovering publishes the preview again");
+    assert!(
+        Arc::ptr_eq(&preview, &again),
+        "re-hovering reuses the cached decode rather than decoding again"
+    );
+}
+
+/// Hovering the patch that is already loaded reuses the loaded patch's own zone `Arc`: no decode, no cache entry.
+#[test]
+fn hovering_the_loaded_patch_reuses_its_loaded_sample() {
+    const RATE: f32 = 48_000.0;
+    let root = tempfile::tempdir().unwrap();
+    let (patches, (low_name, low_patch), _) = two_patches(root.path());
+
+    let shared = Arc::new(SharedState::for_kind(DeviceKind::Sampler));
+    let (mut panel, _) = a_sampler();
+    panel.sampler_patches = vec![low_name];
+    panel.sampler_card = true;
+    shared.set_patch(Arc::clone(&low_patch));
+    let ctx = Context::default();
+    let s = scale(screen());
+    let rows = sampler_panel::card_rows(sampler_panel::card_rect(layout(screen()).panel, s), s);
+
+    click(&ctx, &mut panel, &shared, rows.preview.center());
+    for _ in 0..2 {
+        run_frame(
+            &ctx,
+            screen(),
+            &mut panel,
+            &shared,
+            vec![Event::PointerMoved(rows.rows[0].center())],
+        );
+    }
+    sampler_panel::service_preview(&mut panel, &shared, Some(RATE), &patches);
+    let preview = panel.global.preview().expect("the loaded patch previews");
+    assert!(
+        Arc::ptr_eq(&preview, &low_patch.zones[0].sample),
+        "the audition reuses the loaded patch's zone Arc"
+    );
+    assert!(
+        panel.sampler_audition_cache.is_empty(),
+        "nothing was decoded for the loaded patch"
+    );
+
+    // A second click turns the audition off and silences it.
+    click(&ctx, &mut panel, &shared, rows.preview.center());
+    assert!(!panel.sampler_preview, "the headphone button turns off");
+    assert!(
+        panel.global.preview().is_none(),
+        "turning the audition off clears the preview"
+    );
+    sampler_panel::service_preview(&mut panel, &shared, Some(RATE), &patches);
+    assert!(panel.global.preview().is_none());
+
+    // And closing the card clears an audition that was still sounding, putting the toggle back off.
+    click(&ctx, &mut panel, &shared, rows.preview.center());
+    for _ in 0..2 {
+        run_frame(
+            &ctx,
+            screen(),
+            &mut panel,
+            &shared,
+            vec![Event::PointerMoved(rows.rows[0].center())],
+        );
+    }
+    sampler_panel::service_preview(&mut panel, &shared, Some(RATE), &patches);
+    assert!(panel.global.preview().is_some());
+    click(&ctx, &mut panel, &shared, rows.close.center());
+    assert!(!panel.sampler_card, "CLOSE puts the card away");
+    assert!(panel.global.preview().is_none(), "and stops the audition");
+    assert!(!panel.sampler_preview, "and puts the toggle back off");
+    assert!(
+        panel.sampler_audition_cache.is_empty(),
+        "closing the card drops the audition's cache"
+    );
+}
+
+/// With the headphone button on but the pointer on no patch row, the audition stays silent even with a loaded patch.
+#[test]
+fn the_headphone_button_publishes_nothing_without_a_hovered_row() {
+    const RATE: f32 = 48_000.0;
+    let root = tempfile::tempdir().unwrap();
+    let (patches, (low_name, low_patch), _) = two_patches(root.path());
+    let shared = Arc::new(SharedState::for_kind(DeviceKind::Sampler));
+    let (mut panel, _) = a_sampler();
+    panel.sampler_patches = vec![low_name];
+    panel.sampler_card = true;
+    shared.set_patch(low_patch);
+    let ctx = Context::default();
+    let s = scale(screen());
+    let rows = sampler_panel::card_rows(sampler_panel::card_rect(layout(screen()).panel, s), s);
+    click(&ctx, &mut panel, &shared, rows.preview.center());
+    assert!(panel.sampler_preview, "the headphone button turns on");
+    sampler_panel::service_preview(&mut panel, &shared, Some(RATE), &patches);
+    assert!(
+        panel.global.preview().is_none(),
+        "no hovered row publishes nothing"
+    );
 }
 
 /// The door takes more than a WAV now, and the row says so: a word the player reads must not promise a format the door
@@ -2317,18 +2681,115 @@ fn the_edit_card_lists_a_zero_zone_patch_and_accepts_a_zone() {
             .any(|line| line == "SNAP" || line == "LOOP" || line == "RESET"),
         "the trim keys are absent with no zone to edit: {text:?}"
     );
-    click(&ctx, &mut panel, &shared, layout.add_zone.center());
-    assert_eq!(
-        panel.device_request.take(),
-        Some(Request::AddZoneToPatch),
-        "ADD A ZONE asks for the file door"
-    );
-    assert!(panel.sampler_edit.is_some(), "the edit card stays up");
     click(&ctx, &mut panel, &shared, layout.delete_zone.center());
     assert_eq!(
         panel.device_request, None,
         "DELETE ZONE does nothing with no zone to remove"
     );
+    click(&ctx, &mut panel, &shared, layout.add_zone.center());
+    assert!(
+        panel.sample_browser.open,
+        "ADD A ZONE opens the sample browser"
+    );
+    assert!(
+        panel.sample_browser.dir.is_dir(),
+        "the browser starts on an existing folder: {:?}",
+        panel.sample_browser.dir
+    );
+    assert_eq!(
+        panel.sample_door,
+        Some(SampleDoor::DraftZone),
+        "the door remembers which draft zone opened it"
+    );
+    assert_eq!(
+        panel.device_request, None,
+        "the browser is the door; the face asks main for no dialog"
+    );
+    assert!(
+        panel.sampler_edit.is_none(),
+        "the browser replaces the edit card without cancelling the draft"
+    );
+}
+
+/// A file chosen in the browser `+ ADD A ZONE` opened stages a zone into the open draft through the existing staging body.
+#[test]
+fn a_chosen_file_stages_a_zone_into_the_open_draft_from_the_browser() {
+    const RATE: f32 = 48_000.0;
+    let root = tempfile::tempdir().unwrap();
+    let patches = root.path().join("patches");
+    let samples = root.path().join("samples");
+    std::fs::create_dir(&samples).unwrap();
+    let tone_samples: Vec<f32> = (0..(RATE * 0.6) as usize)
+        .map(|i| 0.5 * (std::f32::consts::TAU * 220.0 * i as f32 / RATE).sin())
+        .collect();
+    std::fs::write(samples.join("piano.wav"), wav::encode(&tone_samples, RATE)).unwrap();
+    std::fs::write(samples.join("extra.wav"), wav::encode(&tone_samples, RATE)).unwrap();
+    let imported =
+        patch_library::import_sample(&samples.join("piano.wav"), &patches, RATE, Tone::LAUNCH)
+            .expect("an import for the draft");
+    assert_eq!(imported.name, "PIANO");
+    let (mut draft, _) = patch_library::open_draft(&patches, "PIANO", RATE).expect("a draft opens");
+
+    let (mut panel, shared) = a_edit_panel("PIANO", vec![a_tone_zone(220.0, 0, 127, 1.0)]);
+    let ctx = Context::default();
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    let edit = edit_layout();
+    click(&ctx, &mut panel, &shared, edit.add_zone.center());
+    assert!(panel.sample_browser.open, "ADD A ZONE opens the browser");
+
+    // Point the door's browser at the fixture folder, then pick and LOAD the file the way a player would.
+    panel.sample_browser.dir = samples.clone();
+    panel.sample_browser.refresh = true;
+    sample_browser::service(&mut panel, Some(RATE));
+    let l = layout(screen());
+    let browser = sample_browser::rows(
+        l.panel,
+        scale(screen()),
+        &samples,
+        &panel.sample_browser.starts,
+    );
+    let index = panel
+        .sample_browser
+        .entries
+        .iter()
+        .position(|entry| entry.name == "extra.wav")
+        .expect("the fixture is listed");
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        browser.entries[index].center(),
+        Modifiers::NONE,
+    );
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        browser.load.center(),
+        Modifiers::NONE,
+    );
+    let path = panel
+        .sample_browser
+        .loaded
+        .take()
+        .expect("LOAD hands the chosen path back");
+    assert_eq!(path, samples.join("extra.wav"));
+    let door = panel.sample_door.take();
+    assert_eq!(
+        door,
+        Some(SampleDoor::DraftZone),
+        "the draft-zone door stays recorded, got {door:?}"
+    );
+
+    // The body `main` runs on that path: stage it into the open draft as a new zone.
+    let added = patch_library::draft_stage_zone(&mut draft, &path, RATE)
+        .expect("the chosen file stages a zone");
+    assert_eq!(added.patch.zones.len(), 2);
+    assert_eq!(draft.document.zones.len(), 2);
+    assert_eq!(draft.staged, vec!["extra.wav".to_string()]);
+    assert!(draft.dirty);
 }
 
 #[test]

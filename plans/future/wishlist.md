@@ -33,6 +33,20 @@ engine (it is one multiply on the detector's gain, `Compressor::gain()` already 
 it, and that shape is worth more than the knob.
 
 
+## The vocoder
+
+### A sample store that sweeps orphaned files
+
+The vocoder's sample store (`<data>/vocoder`) copies a loaded modulator beside a taken name, but nothing ever deletes a file once no slot
+references it — a player who loads many samples accumulates orphaned WAVs. The kit store's `write_folder` already sweeps; the vocoder's
+store could do the same on save.
+
+**Why not now.** The round's brief never promised cleanup, and a leaked WAV is a few hundred KB, not a broken save; sweeping is a future
+nicety.
+
+**What would have to move.** `persist::store_vocoder_sample` gains a sweep (or `save` does) that enumerates `data_dir().join("vocoder")`,
+keeps every name a live slot's `sample_name()` references, and removes the rest — the same sweep `write_folder` does for kits.
+
 ## The console
 
 

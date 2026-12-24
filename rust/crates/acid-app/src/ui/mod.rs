@@ -35,6 +35,7 @@ pub mod row_knobs;
 pub mod row_lfo;
 pub mod row_perform;
 pub mod row_transport;
+pub mod sample_browser;
 pub mod sampler_panel;
 pub mod scale;
 pub mod selection;
@@ -98,6 +99,93 @@ impl SlotTarget {
                 .map(|strip| &strip.slots[self.slot]),
         }
     }
+}
+
+/// Which sample door opened the browser: the file `LOAD` hands back belongs to that door and no other.
+///
+/// One field rather than one per door, so a sampler browse cannot leave a stale vocoder target behind and a
+/// cancelled browse cannot be answered by the other machine's handler.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SampleDoor {
+    /// The vocoder's `MOD` door when `SOURCE` is `SAMPLE`, naming the slot the sample lands on.
+    Vocoder(SlotTarget),
+    /// The sampler's `NEW PATCH FROM A SAMPLE` door.
+    SamplerImport,
+    /// The edit card's `+ ADD A ZONE` door; the draft itself lives in `main`.
+    DraftZone,
+}
+
+/// Route a click on a vocoder's `MOD` door to what the slot's `SOURCE` opens.
+///
+/// `SAMPLE` opens the sample browser on the vocoder's own store, remembering [`SlotTarget`] so the file `LOAD` hands
+/// back lands on the slot the door names; `main` owns the decode and the store. `DEVICE` opens the compressor's own
+/// sidechain card, so the vocoder's key and a compressor's key are the same `slot.sidechain()` byte and the same
+/// `a_live_source` repair; its `SELF` row is the vocoder listening to its own sound.
+pub fn open_vocoder_mod(
+    state: &mut PanelState,
+    target: SlotTarget,
+    source: acid_core::vocoder::ModSource,
+) {
+    match source {
+        acid_core::vocoder::ModSource::Sample => {
+            state.put_cards_away();
+            state.sample_door = Some(SampleDoor::Vocoder(target));
+            state.open_sample_browser(vocoder_browser_dir());
+        }
+        acid_core::vocoder::ModSource::Device => {
+            state.put_cards_away();
+            state.sidechain_picker = Some(target);
+        }
+    }
+}
+
+/// The sampler's `NEW PATCH FROM A SAMPLE` door: open the sample browser on the player's patches folder, then the data
+/// directory, then home — so the first browse opens somewhere that exists — naming the door so the file `LOAD` hands
+/// back runs the patch import.
+pub fn open_sampler_import(state: &mut PanelState) {
+    state.put_cards_away();
+    state.sample_door = Some(SampleDoor::SamplerImport);
+    state.open_sample_browser(sampler_browser_dir());
+}
+
+/// The edit card's `+ ADD A ZONE` door: open the shared sample browser on the same start as the import door, keeping the
+/// open draft alive (the card closes, but the draft belongs to `main` and is not cancelled).
+pub fn open_sampler_draft_zone(state: &mut PanelState) {
+    state.close_edit_card();
+    state.sample_door = Some(SampleDoor::DraftZone);
+    state.open_sample_browser(sampler_browser_dir());
+}
+
+/// Where the vocoder's `SAMPLE` door starts the browser: its own `<data>/vocoder` store when there is one, else the data
+/// directory, else the user's home — so the first browse opens somewhere that exists.
+fn vocoder_browser_dir() -> std::path::PathBuf {
+    let data = crate::persist::data_dir();
+    let store = crate::persist::vocoder_samples_dir(&data);
+    if store.is_dir() {
+        return store;
+    }
+    if data.is_dir() {
+        return data;
+    }
+    std::env::var_os("HOME")
+        .map(std::path::PathBuf::from)
+        .unwrap_or(data)
+}
+
+/// Where the sampler's import starts the browser: the player's patches folder when it exists, else the data directory,
+/// else home.
+fn sampler_browser_dir() -> std::path::PathBuf {
+    let patches = crate::persist::patches_dir();
+    if patches.is_dir() {
+        return patches;
+    }
+    let data = crate::persist::data_dir();
+    if data.is_dir() {
+        return data;
+    }
+    std::env::var_os("HOME")
+        .map(std::path::PathBuf::from)
+        .unwrap_or(data)
 }
 
 /// Which effect slot instance the mixer pages: the selected strip's slot, named by its **device number** so two machines'
@@ -306,6 +394,13 @@ pub struct PanelState {
     /// The sidechain card: which track a compressor's detector listens to. The row's `SC` key opens it, a row answers it and it closes
     /// itself — like the effect picker, nothing on it is a reading of the machine.
     pub sidechain_picker: Option<SlotTarget>,
+    /// The door that opened the sample browser: which slot wants a file, or the sampler's import. Set beside
+    /// [`PanelState::open_sample_browser`] by [`open_vocoder_mod`] and [`open_sampler_import`], and drained by `main`
+    /// once the browser closes, so a cancelled browse leaves nothing behind and the two doors cannot cross-wire.
+    pub sample_door: Option<SampleDoor>,
+    /// The sample browser: the directory it lists, the entries `main` read there, the selected row, and the file `LOAD`
+    /// handed back. The card paints; `sample_browser::service` is the disk half `main` calls each frame.
+    pub sample_browser: sample_browser::Browser,
     /// The mixer effect rows' page, per slot instance: which three of a six-knob kind's two pages is up. Reset to page 1 when
     /// the slot's kind changes. Ephemeral view state — not saved, not learned, not a `KindSwitch`.
     pub effect_pages: BTreeMap<EffectPageKey, EffectPage>,
@@ -316,6 +411,18 @@ pub struct PanelState {
     /// The card's window: which row the visible part of the list starts at, and whether `DELETE` has been pressed once.
     /// Both are the card's own, and both reset when it closes.
     pub sampler_card_scroll: usize,
+    /// The sampler patch card's audition toggle: while the card is up and this is on, the hovered patch's sample is
+    /// published as the preview. Off by default and put back off when the card closes.
+    pub sampler_preview: bool,
+    /// The patch row the pointer is on in the open patch card; the audition follows it while the headphone button is
+    /// on. `None` when the pointer is off every patch row.
+    pub sampler_hover: Option<String>,
+    /// The patch whose sample the audition published as the preview, so the same `Arc` is not republished every frame;
+    /// `None` when the audition is silent.
+    pub sampler_audition: Option<String>,
+    /// The audition's decode cache: each patch's first sounding zone decoded once per name and engine rate, so sweeping
+    /// the pointer across the list does not re-decode a patch's zones. Cleared when the card closes.
+    pub sampler_audition_cache: BTreeMap<(String, u32), Arc<[f32]>>,
     /// The patch card: whether the voice list is up, its scroll window, selected bank, bank list and menu state.
     pub patch_card: patch_card::PatchCardState,
     /// The player's own patch names, as `main` last read them. The face never touches the disk: a card whose rows came
@@ -452,9 +559,15 @@ impl Default for PanelState {
             device_picker: device_card::Picker::default(),
             effect_picker: None,
             sidechain_picker: None,
+            sample_door: None,
+            sample_browser: sample_browser::Browser::default(),
             effect_pages: BTreeMap::new(),
             sampler_card: false,
             sampler_card_scroll: 0,
+            sampler_preview: false,
+            sampler_hover: None,
+            sampler_audition: None,
+            sampler_audition_cache: BTreeMap::new(),
             patch_card: patch_card::PatchCardState {
                 open: false,
                 scroll: 0,
@@ -591,11 +704,12 @@ impl PanelState {
         self.help_visible = false;
         self.songs.card = None;
         kits::close(self);
-        self.sampler_card = false;
+        self.close_sampler_card();
         self.patch_card.open = false;
         let had_edit_card = self.sampler_edit.is_some();
         self.close_edit_card();
         mapping_card::close(self);
+        sample_browser::close(self);
         had_edit_card
     }
 
@@ -606,6 +720,22 @@ impl PanelState {
     /// remember to clear the same seven fields.
     pub fn close_device_card(&mut self) {
         self.device_card = device_card::Card::default();
+        // The patch card's audition is a preview of the face the card covers; when the card goes, silence follows it.
+        self.global.set_preview(None);
+        self.sampler_preview = false;
+        self.sampler_hover = None;
+        self.sampler_audition = None;
+        self.sampler_audition_cache.clear();
+    }
+
+    /// Close the sampler's patch library and silence any audition it was playing.
+    pub fn close_sampler_card(&mut self) {
+        self.sampler_card = false;
+        self.sampler_preview = false;
+        self.sampler_hover = None;
+        self.sampler_audition = None;
+        self.sampler_audition_cache.clear();
+        self.global.set_preview(None);
     }
     /// Whether any card is open over the panel.
     ///
@@ -626,6 +756,18 @@ impl PanelState {
             || self.patch_card.open
             || self.sampler_edit.is_some()
             || self.mapping_card.open
+            || self.sample_browser.open
+    }
+
+    /// Open the sample browser on `dir`, putting every other card away: there is room for one card, and the browser is
+    /// the one a sample door opens.
+    pub fn open_sample_browser(&mut self, dir: std::path::PathBuf) {
+        sample_browser::open(self, dir);
+    }
+
+    /// Close the sample browser and silence its preview.
+    pub fn close_sample_browser(&mut self) {
+        sample_browser::close(self);
     }
 
     /// Show the picker, and put every other card away: there is room for one, and this is the one that adds a device.
@@ -1759,7 +1901,7 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
                 state.device_request = Some(crate::device::Request::SetPatch(name));
             }
             sampler_panel::CardAnswer::NewFromWav => {
-                state.device_request = Some(crate::device::Request::NewPatchFromWav);
+                open_sampler_import(state);
             }
             sampler_panel::CardAnswer::Edit(name) => {
                 state.device_request = Some(crate::device::Request::EditPatch(name));
@@ -1811,7 +1953,7 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
                 state.device_request = Some(crate::device::Request::RenamePatch { old, typed });
             }
             sampler_panel::EditAnswer::AddZone => {
-                state.device_request = Some(crate::device::Request::AddZoneToPatch);
+                open_sampler_draft_zone(state);
             }
             sampler_panel::EditAnswer::RemoveZone(zone) => {
                 state.device_request = Some(crate::device::Request::RemoveZone { zone });
@@ -1852,6 +1994,11 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
     }
     if state.bar_edit.is_some() {
         timeline::draw_bar_strip(ui, state, layout::roll_area(&l), s, p);
+    }
+    // The sample browser is the topmost modal: a sample door opens it over whatever card was up, and it paints last so
+    // nothing of the face or a card behind it takes a click meant for its rows.
+    if state.sample_browser.open {
+        sample_browser::draw(ui, state, l.panel, s);
     }
     state.tick_preview(shared);
     // A roll session lives only while the roll face shows: closing it, opening MIX or a face swap spends its history, so

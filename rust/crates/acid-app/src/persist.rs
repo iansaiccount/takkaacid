@@ -394,7 +394,7 @@ fn legacy_delay_tone() -> f32 {
 ///
 /// The kind is an index into `EffectKind`'s catalogue rather than a name, which is why that catalogue's order is a save-file
 /// fact: `REVERB` is 0 and `DELAY` is 1 in every document this build writes, and a kind appended after them cannot move either.
-#[derive(Copy, Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct SavedSlot {
     pub kind: u8,
@@ -408,7 +408,7 @@ pub struct SavedSlot {
     /// nothing, or that names the slot's own device, is repaired to `0` on load — see `state::a_live_source`.
     pub sidechain: usize,
     /// Where that key is taken from the source track: `false` is **after** its fader — the tap version 19 shipped, and therefore what an
-    /// absent field has to mean — and `true` is before the fader and after the mute.
+    /// absent field has to mean — and `true` is before the fader. Neither tap sees the mute, so a muted source still keys.
     pub key_pre: bool,
     pub on: bool,
     /// The slot's six knob positions. A version-39 and earlier document wrote three; the lenient reader [`deserialize_six_knobs`]
@@ -416,6 +416,10 @@ pub struct SavedSlot {
     #[serde(deserialize_with = "deserialize_six_knobs")]
     pub knobs: [f32; 6],
     pub switches: [bool; 2],
+    /// The **name** of a vocoder slot's modulator sample in the `<data>/vocoder` store, never its samples: the file is
+    /// copied beside the store's other samples when it is loaded, and a document carries the word the store knows it by. An
+    /// absent field — a version-42 and earlier document — reads as `None`, which is a vocoder with a silent modulator.
+    pub sample: Option<String>,
 }
 
 impl SavedSlot {
@@ -430,6 +434,7 @@ impl SavedSlot {
             on: false,
             knobs: kind.launch(),
             switches: [false, false],
+            sample: None,
         }
     }
 
@@ -483,6 +488,7 @@ impl Mix {
                 0.0,
             ],
             switches: [false, false],
+            sample: None,
         };
         // `FREE` and `PING` were the delay's two spare keys, which are the slot's two switches: the row keeps its shape, and the
         // meanings land where the face already showed them.
@@ -501,6 +507,7 @@ impl Mix {
                 0.0,
             ],
             switches: [self.delay_free, self.delay_pingpong],
+            sample: None,
         };
         self.sends = [self.verb_send, self.delay_send];
         self.global_sends = [self.global_send, self.global_delay_send];
@@ -511,7 +518,7 @@ impl Mix {
 ///
 /// The fader is **not** here: a strip's level is the machine's own `VOLUME`, written in `knobs`, and a second copy of it would be
 /// the two-places-answer-one-question bug this round exists to remove.
-#[derive(Copy, Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Mix {
     /// `-1` hard left … `+1` hard right; centre is unity in both channels.
@@ -615,7 +622,7 @@ impl Default for Mix {
 
 /// The rack's own mix: the master fader and the one shared reverb. Belongs to no device, so it travels on the document rather
 /// than on a `SavedDevice`, and a rack document carries it too — a rack is a console's worth of positions.
-#[derive(Copy, Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct GlobalMix {
     /// `0…1`, unity at `1.0`; one gain over both channels, applied before the ceiling.
@@ -701,6 +708,7 @@ impl GlobalMix {
                 0.0,
             ],
             switches: [false, false],
+            sample: None,
         };
         self.slots[1] = SavedSlot {
             kind: EffectKind::Delay.index() as u8,
@@ -717,6 +725,7 @@ impl GlobalMix {
                 0.0,
             ],
             switches: [self.delay_free, self.delay_pingpong],
+            sample: None,
         };
     }
 }
@@ -833,7 +842,9 @@ impl SavedDevice {
 /// targets; a version-40 document reads `juno` as the starter bank's first voice, and its saved bindings decode unchanged.
 /// **42** appended `SavedDevice::tx81z` (the TX81Z machine's selected bank-qualified voice and `ALGO` override); a
 /// version-41 document reads `tx81z` as the starter bank's first voice with `ALGO` at zero.
-pub const SAVE_VERSION: u32 = 42;
+/// **43** appended `SavedSlot::sample`, the vocoder modulator's name in the `<data>/vocoder` sample store; a version-42
+/// document opens with no vocoder sample, which is the silent modulator the `SELF` default already plays.
+pub const SAVE_VERSION: u32 = 43;
 
 /// Version 37 changed the default filter: in older files an empty `PORTS` list meant "a device just added", which
 /// now hears every port. Turn those old empty lists into `Ports::All`; a version 37 empty list stays explicit silence.
@@ -2337,6 +2348,8 @@ pub fn saved_slot(slot: &EffectSlot) -> SavedSlot {
             slot.knob(5),
         ],
         switches: [slot.switch(0), slot.switch(1)],
+        // The stored name the slot carries, never the decoded samples: the file holds a word the vocoder store resolves.
+        sample: slot.sample_name().map(|name| name.to_string()),
     }
 }
 
@@ -2357,6 +2370,10 @@ pub fn apply_slot(saved: &SavedSlot, slot: &EffectSlot) {
     slot.set_switch(0, saved.switches[0]);
     slot.set_switch(1, saved.switches[1]);
     slot.set_on(saved.on);
+    // The name lands now so a face can show it; the decoded sample is cleared and the frame that knows the rate restores it
+    // through [`restore_vocoder_sample`], the same split a sampler's `want_patch` uses.
+    slot.set_sample_name(saved.sample.as_deref().map(Arc::from));
+    slot.set_sample(None);
 }
 
 /// Pour a saved mix into a running machine. The other half of [`mix_from`], so a save and a load cannot answer a field differently.
@@ -2930,6 +2947,9 @@ fn sanitize_slot(slot: &mut SavedSlot, fallback: EffectKind, allow_midi: bool, v
         EffectKind::Pump => {}
         // The amp's six positions are all plain 0…1 too; `MASTER` being a gain is the mixer's meaning, not a narrower range.
         EffectKind::Amp => {}
+        // The vocoder's three positions are plain 0…1 as well: `SOURCE` is a detent of the three modulators and `MIX` / `SHIFT`
+        // are positions, so the loop above has already done the narrowing it needs.
+        EffectKind::Vocoder => {}
         EffectKind::MidiDelay | EffectKind::Chord | EffectKind::Arpeggiator => {}
     }
 }
@@ -3606,7 +3626,7 @@ impl RackDocument {
         for device in &mut devices {
             device.muted = false;
         }
-        let mut global = self.global;
+        let mut global = self.global.clone();
         // `load_rack` already migrated and stamped the document; a caller handing over an unmigrated one still gets the
         // effect-kind shift before `sanitize` reads the new catalogue.
         upgrade_effect_kinds(self.version, &mut devices, &mut global);
@@ -4034,6 +4054,110 @@ pub fn load_kit(dir: &Path, name: &str, rate: f32) -> Result<LoadedKit, KitError
         return Err(KitError::BadName);
     };
     read_kit(&kit_folder(dir, &name), &name, rate)
+}
+
+/// Decode one vocoder modulator at the engine's `sample_rate`, whatever container it came in — the `decoder` door the
+/// sampler's import uses, so a WAV, MP3, FLAC, OGG or M4A all answer the same mono `Arc<[f32]>`. Nothing here measures a
+/// pitch or cuts a zone — the stage-1 sample loops the whole file.
+///
+/// A file that cannot be read is refused in the decoder's own vocabulary, so the face has one sentence for a bad sample.
+pub fn load_vocoder_sample(
+    path: &Path,
+    sample_rate: f32,
+) -> Result<Arc<[f32]>, crate::decoder::DecodeError> {
+    let bytes = std::fs::read(path).map_err(|_| crate::decoder::DecodeError::Unknown)?;
+    crate::decoder::decode_any(&bytes, sample_rate)
+}
+
+/// The folder under the data directory where the vocoder's modulator samples live, one file each — the `fm`, `juno` and
+/// `tx81z` subdir pattern.
+pub const VOCODER_DIR: &str = "vocoder";
+
+/// Where vocoder modulator samples live for this run: `<data>/vocoder`.
+pub fn vocoder_samples_dir(data_dir: &Path) -> PathBuf {
+    data_dir.join(VOCODER_DIR)
+}
+
+/// The file a stored vocoder sample lives in: `<data>/vocoder/<name>.wav`, or `None` when `name` is not a name.
+///
+/// The check is [`document_name`]'s, the one validator every stored document's name goes through, so a hand-edited
+/// document cannot name a path out of the store.
+pub fn vocoder_sample_path(data_dir: &Path, name: &str) -> Option<PathBuf> {
+    let name = document_name(name)?;
+    Some(vocoder_samples_dir(data_dir).join(format!("{name}.wav")))
+}
+
+/// Why storing a vocoder sample failed.
+#[derive(Debug)]
+pub enum VocoderSampleError {
+    Read(std::io::Error),
+    Name,
+    Write(std::io::Error),
+}
+
+impl fmt::Display for VocoderSampleError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Read(error) => write!(f, "could not read the file: {error}"),
+            Self::Name => write!(f, "the file name has no usable sample name"),
+            Self::Write(error) => write!(f, "could not save the sample: {error}"),
+        }
+    }
+}
+
+impl std::error::Error for VocoderSampleError {}
+
+/// Copy `source` into the vocoder sample store under `name`, and answer the name it landed under. A taken name lands beside
+/// it; nothing is overwritten (the `import_*` rule).
+///
+/// The bytes are copied verbatim, in whatever container the source came in: [`load_vocoder_sample`] has already decoded
+/// them (so the file is readable), and the load sniffs the bytes again rather than trusting the `.wav` name it is stored
+/// under. Keeping the source's own bytes lets the load resample to whatever rate the running device plays at.
+pub fn store_vocoder_sample(
+    source: &Path,
+    name: &str,
+    data_dir: &Path,
+) -> Result<String, VocoderSampleError> {
+    let wanted = document_name(name).ok_or(VocoderSampleError::Name)?;
+    let bytes = std::fs::read(source).map_err(VocoderSampleError::Read)?;
+    let dir = vocoder_samples_dir(data_dir);
+    std::fs::create_dir_all(&dir).map_err(VocoderSampleError::Write)?;
+    let stored = free_name(&wanted, |candidate| {
+        vocoder_sample_path(data_dir, candidate).is_some_and(|path| path.exists())
+    });
+    let path = vocoder_sample_path(data_dir, &stored).expect("a free name is a name");
+    write_atomic(&path, &bytes)
+        .map_err(|error| VocoderSampleError::Write(std::io::Error::other(error)))?;
+    Ok(stored)
+}
+
+/// Decode the sample `slot` names from the vocoder store at `rate` and publish it on the slot. `None` when the slot names no
+/// sample or it loaded; the notice a missing or unreadable sample deserves otherwise.
+///
+/// The split is the sampler's `want_patch` shape: a document sets the name on the frame it is poured, and the frame that
+/// knows the sample rate is the one that can decode. A name with nothing behind it leaves the slot silent and forgets the
+/// name, so the next save writes the silence the player is hearing rather than a reference that will fail again.
+pub fn restore_vocoder_sample(slot: &EffectSlot, data_dir: &Path, rate: f32) -> Option<String> {
+    let name = slot.sample_name()?;
+    if slot.sample().is_some() {
+        return None;
+    }
+    let Some(path) = vocoder_sample_path(data_dir, &name) else {
+        slot.set_sample_name(None);
+        slot.set_sample(None);
+        return Some(format!("vocoder sample {name}: not a usable sample name"));
+    };
+    match load_vocoder_sample(&path, rate) {
+        Ok(sample) => {
+            slot.set_sample(Some(sample));
+            None
+        }
+        Err(error) => {
+            slot.set_sample_name(None);
+            slot.set_sample(None);
+            Some(format!("vocoder sample {name}: {error}"))
+        }
+    }
 }
 
 /// Copy a kit folder into the library, and answer where it landed and what is wrong with it.

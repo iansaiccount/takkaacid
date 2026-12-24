@@ -24,7 +24,7 @@ const KNOB_DROP: f32 = 4.0;
 const LABEL_GAP: f32 = 8.0;
 /// Design inset of the heading text from its rect.
 const HEADING_INSET: f32 = 2.0;
-/// Design height of the two spare keys under the heading (delay/compressor).
+/// Design height of the spare keys under the heading (delay/compressor/vocoder).
 const SPARE_HEIGHT: f32 = 14.0;
 
 /// The width of one of three equal columns across `area_width`, with the mixer's column gap.
@@ -48,8 +48,9 @@ pub struct Rects {
     pub key: Rect,
     /// The full inner-height right column, where a fourth dial can sit.
     pub right: Rect,
-    /// The two small keys under the heading (delay's `FREE`/`PING`, compressor's `FAST`/`SC`).
-    pub extras: [Rect; 2],
+    /// The three small keys under the heading (delay's `FREE`/`PING`, compressor's `FAST`/`SC`/`1/2`,
+    /// vocoder's `SOURCE`/`MOD`). Split three ways so a kind that needs a page key beside two keys still fits.
+    pub extras: [Rect; 3],
 }
 
 /// Lay out one boxed row inside `cell`. The arithmetic is the mixer effects band's own, so every box is the same size
@@ -66,7 +67,7 @@ pub fn rects(cell: Rect) -> Rects {
     );
     // `theme::GAP` is the mixer's shared column/cell gap, in design pixels (matching `band_rects`).
     let spare_height = SPARE_HEIGHT * unit;
-    let spare_width = (heading_width - 2.0 * theme::GAP) / 2.0;
+    let spare_width = (heading_width - 2.0 * theme::GAP) / 3.0;
     let radius = (inner.height() * 0.5 - 10.0 * unit).max(4.0 * unit);
     let label_y = inner.top() + KNOB_DROP * unit + 2.0 * radius + LABEL_GAP * unit;
     let spare_top = label_y - spare_height / 2.0;
@@ -118,7 +119,7 @@ pub fn rects(cell: Rect) -> Rects {
         keys,
         key,
         right,
-        extras: [spare(0), spare(1)],
+        extras: [spare(0), spare(1), spare(2)],
     }
 }
 

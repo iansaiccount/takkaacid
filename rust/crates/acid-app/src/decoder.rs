@@ -63,7 +63,7 @@ impl Container {
         }
     }
 
-    /// The file name extension a file dialog's filter takes, in lower case.
+    /// The file name extension of this container's files, in lower case.
     pub fn extension(self) -> &'static str {
         match self {
             Self::Wav => "wav",
@@ -76,8 +76,8 @@ impl Container {
 
     /// The containers as one phrase: `"WAV, MP3, FLAC, OGG or M4A"`.
     ///
-    /// Built from [`Self::ALL`] rather than written down again, so the sentence a refused import prints and the filter a
-    /// dialog offers cannot name a format this build does not read.
+    /// Built from [`Self::ALL`] rather than written down again, so the sentence a refused import prints cannot name a
+    /// format this build does not read.
     pub fn list_words() -> String {
         let mut words = String::new();
         for (at, container) in Self::ALL.iter().enumerate() {
@@ -91,21 +91,6 @@ impl Container {
             words.push_str(container.label());
         }
         words
-    }
-
-    /// The name and the extensions a file dialog offers: the catalogue's, in both cases.
-    ///
-    /// rfd matches an extension exactly on some platforms, and a file copied from elsewhere can be `PIANO.WAV`, so each
-    /// container contributes its extension and its label — and the label is the extension in capitals, which is the one
-    /// relationship this leans on. `main` builds the filter from here, so the dialog cannot offer a format the decoder does
-    /// not read, nor leave one out.
-    pub fn dialog_filter() -> (String, Vec<&'static str>) {
-        let mut extensions = Vec::with_capacity(Self::ALL.len() * 2);
-        for container in Self::ALL {
-            extensions.push(container.extension());
-            extensions.push(container.label());
-        }
-        (Self::list_words(), extensions)
     }
 
     /// Which container `bytes` claims to be, from its first bytes alone.

@@ -11,6 +11,7 @@
 
 use acid_core::delay::{Division, nearest, position_of};
 use acid_core::midi_fx::{self, ChordSpread, ChordType};
+use acid_core::vocoder::ModSource;
 
 use crate::device::DeviceKind;
 use crate::state::EffectSlot;
@@ -68,9 +69,9 @@ macro_rules! catalogue {
 
         impl EffectKind {
             /// Every kind, in the order the picker offers them — which is also the order the file records.
-            // The `12` is the number of entries below: the compiler rejects a table whose length disagrees, so a
+            // The `13` is the number of entries below: the compiler rejects a table whose length disagrees, so a
             // new kind is one entry plus this one number, and a reorder is what the pin test below rejects.
-            pub const ALL: [EffectKind; 12] = [$(EffectKind::$variant),*];
+            pub const ALL: [EffectKind; 13] = [$(EffectKind::$variant),*];
 
             /// The word in the column's heading, after `TRACK` or `GLOBAL`, and in the picker's rows.
             pub fn label(self) -> &'static str {
@@ -227,7 +228,8 @@ catalogue! {
     /// The console's level: a compressor with an optional key, so one track can duck another. Appended at 6.
     Compressor => {
         label: "COMPRESSOR",
-        knobs: ["THRESH", "RATIO", "RELEASE", "", "", ""],
+        // Three knobs on page 1 and `MAKEUP` alone on page 2; the four captions derive `knob_count() == 4` and `pages() == 2`.
+        knobs: ["THRESH", "RATIO", "RELEASE", "MAKEUP", "", ""],
         // The compressor's two spare rects: `FAST`/`SLOW` is a state, and the `SC` key is a door — its light is the slot's own
         // byte, so no `KindSwitch` describes it.
         switches: [
@@ -237,9 +239,10 @@ catalogue! {
             }),
             None,
         ],
-        // Threshold a little over half (about −26 dBFS), about 4.5:1, a medium release: the first pick compresses, and is heard to.
+        // Threshold a little over half (about −26 dBFS), about 4.5:1, a medium release and unity makeup: the first pick
+        // compresses, and is heard to.
         launch: [0.55, 0.5, 0.45, 0.0, 0.0, 0.0],
-        says: "A compressor: THRESH for where it starts, RATIO for how hard, RELEASE for how fast it lets go; SLOW/FAST is its attack and SC keys it to another track.",
+        says: "A compressor: THRESH for where it starts, RATIO for how hard, RELEASE for how fast it lets go, MAKEUP for the level back up on page 2; SLOW/FAST is its attack and SC keys it to another track.",
         is_midi: false,
         resets_knobs: false,
         routable: true,
@@ -327,6 +330,31 @@ catalogue! {
         resets_knobs: true,
         routable: true,
     },
+    /// A 16-band vocoder: a carrier shaped by another track's key (`DEVICE`, with `SELF` from its device list) or a
+    /// looped sample (`SAMPLE`). Appended at 12; always inserted, because a vocoded signal is the carrier and not a copy
+    /// beside it.
+    Vocoder => {
+        label: "VOCODER",
+        knobs: ["SOURCE", "MIX", "SHIFT", "RELEASE", "RES", "ATTACK"],
+        // The `MOD` door is a door, not a state — like the compressor's `SC` key, its light is the slot's own state and no
+        // `KindSwitch` describes it.
+        switches: [None, None],
+        // `SOURCE` at DEVICE (with no key, so it listens to its own sound — the old SELF launch), `MIX` three-quarters wet,
+        // `SHIFT` at no shift, `RELEASE` at about 22 ms, `RES` at the default Q 4 and `ATTACK` at about 22 ms: a fresh
+        // vocoder talks without a sample loaded and tracks its own sound tightly enough to articulate.
+        launch: [
+            ModSource::Device.index() as f32 / (ModSource::ALL.len() - 1) as f32,
+            0.75,
+            0.5,
+            0.4,
+            0.4,
+            0.4,
+        ],
+        says: "A vocoder: the SOURCE key cycles the modulator between DEVICE (pick SELF or another track from the device list) and SAMPLE, MIX blends the dry carrier back in, SHIFT moves the analysis bands up or down, RELEASE smooths the envelope follower, RES sharpens the band-pass, and ATTACK sets how fast the follower rises.",
+        is_midi: false,
+        resets_knobs: false,
+        routable: false,
+    },
 }
 
 impl EffectKind {
@@ -387,7 +415,8 @@ impl EffectKind {
             | EffectKind::Crush
             | EffectKind::Compressor
             | EffectKind::Pump
-            | EffectKind::Amp => None,
+            | EffectKind::Amp
+            | EffectKind::Vocoder => None,
             EffectKind::MidiDelay => Some(midi_fx::Setting::midi_delay(
                 nearest(slot.knob(0), &Division::ALL),
                 slot.knob(1),
@@ -420,7 +449,8 @@ impl EffectKind {
             | EffectKind::Crush
             | EffectKind::Compressor
             | EffectKind::Pump
-            | EffectKind::Amp => value,
+            | EffectKind::Amp
+            | EffectKind::Vocoder => value,
             EffectKind::MidiDelay => match index {
                 0 => position_of(nearest(value, &Division::ALL), &Division::ALL),
                 1 | 2 => value,
@@ -528,6 +558,7 @@ mod tests {
                 EffectKind::Chord,
                 EffectKind::Arpeggiator,
                 EffectKind::Amp,
+                EffectKind::Vocoder,
             ]
         );
         assert_eq!(
@@ -557,13 +588,20 @@ mod tests {
             EffectKind::Drive.knobs(),
             ["DRIVE", "TONE", "BIAS", "", "", ""]
         );
-        // The compressor's own five controls: three knobs, and one switch — the sidechain's key is a door, not a state, because the
-        // source lives in the slot's byte and a second flag would be a second answer.
+        // The compressor's own controls: four knobs over two pages, and one switch — the sidechain's key is a door, not a state,
+        // because the source lives in the slot's byte and a second flag would be a second answer.
         assert_eq!(EffectKind::Compressor.index(), 6);
         assert_eq!(
             EffectKind::Compressor.knobs(),
-            ["THRESH", "RATIO", "RELEASE", "", "", ""]
+            ["THRESH", "RATIO", "RELEASE", "MAKEUP", "", ""]
         );
+        assert_eq!(EffectKind::Compressor.knob_count(), 4);
+        assert_eq!(EffectKind::Compressor.pages(), 2);
+        assert_eq!(
+            EffectKind::Compressor.launch(),
+            [0.55, 0.5, 0.45, 0.0, 0.0, 0.0]
+        );
+        assert!(EffectKind::Compressor.says().contains("MAKEUP"));
         assert_eq!(
             EffectKind::Compressor.switches(),
             [
@@ -697,6 +735,43 @@ mod tests {
                 caption
             );
         }
+        // The vocoder is appended at index 12: a 16-band insert whose MOD door is a door, not a switch, and whose fresh
+        // slot launches on DEVICE with no key (self-modulation) with MIX three-quarters wet, SHIFT centred and RELEASE near
+        // 22 ms so it is audible before any sample is loaded. The SOURCE key still writes `knobs[0]`, so it remains the first
+        // caption.
+        assert_eq!(EffectKind::Vocoder.index(), 12);
+        assert_eq!(EffectKind::Vocoder.label(), "VOCODER");
+        assert_eq!(
+            EffectKind::Vocoder.knobs(),
+            ["SOURCE", "MIX", "SHIFT", "RELEASE", "RES", "ATTACK"]
+        );
+        assert_eq!(EffectKind::Vocoder.switches(), [None, None]);
+        assert_eq!(
+            EffectKind::Vocoder.launch(),
+            [0.0, 0.75, 0.5, 0.4, 0.4, 0.4]
+        );
+        assert_eq!(EffectKind::Vocoder.knob_count(), 6);
+        assert_eq!(
+            EffectKind::Vocoder.pages(),
+            2,
+            "six captions derive two pages; the vocoder draws its own row and its own `1/2` page key"
+        );
+        for caption in ["RES", "ATTACK"] {
+            assert!(
+                EffectKind::Vocoder.says().contains(caption),
+                "{} should name {} in its sentence",
+                EffectKind::Vocoder.label(),
+                caption
+            );
+        }
+        assert!(!EffectKind::Vocoder.is_midi());
+        assert!(!EffectKind::Vocoder.resets_knobs());
+        assert!(!EffectKind::Vocoder.routable());
+        assert_eq!(
+            ModSource::from_position(EffectKind::Vocoder.launch()[0]),
+            ModSource::Device,
+            "a fresh vocoder listens to its key, which is SELF until one is picked"
+        );
         assert_eq!(
             EffectKind::from_index(200),
             *EffectKind::ALL.last().unwrap()
@@ -870,6 +945,7 @@ mod tests {
             EffectKind::Crush,
             EffectKind::Compressor,
             EffectKind::Pump,
+            EffectKind::Vocoder,
         ] {
             for device in DeviceKind::ALL {
                 assert!(kind.offered_for(false, device), "{kind:?} {device:?}");
@@ -893,6 +969,7 @@ mod tests {
             (K::Chord, 9),
             (K::Arpeggiator, 10),
             (K::Amp, 11),
+            (K::Vocoder, 12),
         ];
         for (kind, n) in expect {
             assert_eq!(kind.index(), n, "{kind:?} is saved as {n}");

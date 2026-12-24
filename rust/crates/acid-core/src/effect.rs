@@ -17,7 +17,7 @@ pub struct EffectParams {
 
 /// The non-signal inputs a block's `process` may read.
 pub struct EffectCtx<'a> {
-    /// The sidechain signal — empty for every kind but a keyed compressor.
+    /// The sidechain signal — empty for every kind but a keyed compressor and a vocoder's device source.
     pub key: &'a [f32],
     /// The rack's beat clock — read only by a pump.
     pub beat: Beat,

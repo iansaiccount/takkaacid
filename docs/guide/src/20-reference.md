@@ -85,11 +85,12 @@ on that machine.
 | click `ZONE` or its arrows, then press `up` / `down` | select the `ZONE` selector; the arrow keys step it and wrap at both ends |
 | click the patch name | open the patch card: your own patches (each with a pencil at its right edge) above `NEW PATCH FROM A SAMPLE` and the sixteen, the playing one lit, with `PREV`/`NEXT` paging, a `PAGE n / m` readout and a window that scrolls with the wheel |
 | click a patch row | make that patch the machine's; the card closes, the six dials take its launch positions, and `VOLUME` and both LFOs stay |
-| click `NEW PATCH FROM A SAMPLE` | choose a file: it becomes a patch of your own, named after it, rooted at the note it is sounding |
+| click the headphone button | toggle the audition, whose tip reads `AUDITION`: while it is lit the card loops the first sounding zone of the patch row the pointer is on through the output, moving the pointer off the rows or a second click silences it |
+| click `NEW PATCH FROM A SAMPLE` | open the sample browser (`CHOOSE A SAMPLE`): a click previews a file by looping it, `LOAD` imports it as a patch of your own named after it and rooted at the note it is sounding, and `CANCEL` loads nothing |
 | click the pencil on a patch of yours | make it the playing patch and open its edit card, `EDIT <NAME>`; a factory patch is part of the app and has no pencil |
 | click `RENAME` | swap the title for the name field; Enter or clicking elsewhere in the card folds the name into the draft, Escape cancels the field, a taken name lands beside as `(2)` |
 | click a row in `ZONES` | select that zone for the editor and write the same `ZONE` value the face reads; the wheel scrolls the list |
-| click `+ ADD A ZONE` | choose a file to add to the patch playing as a zone of the draft — a WAV, an MP3, a FLAC, an OGG or an M4A; the WAV is staged in the folder until `SAVE` |
+| click `+ ADD A ZONE` | open the sample browser (`CHOOSE A SAMPLE`) to pick a recording to add to the patch playing as a zone of the draft — a WAV, an MP3, a FLAC, an OGG or an M4A; the WAV is staged in the folder until `SAVE` |
 | click `DELETE ZONE` twice | remove the selected zone from the patch document; its WAV stays in the folder |
 | click `DELETE PATCH` twice | delete the patch's folder at once and take it off the device that was playing it; it does not wait for `SAVE` |
 | click `RANGE` low/high `-` / `+` | move that edge one key; `low` moves the previous zone's shared boundary, `high` this zone's |
@@ -182,7 +183,7 @@ effect tails and sets the transport to stopped immediately; nothing needs dismis
 | `Ctrl+C` / `Ctrl+V` | copy the pattern on the panel / paste one into it |
 | `Ctrl+Z` | undo the last edit made while the roll is open (cleared when the roll closes), or the last timeline edit while the timeline or its bar editor is focused |
 | `delete` | remove the selected timeline clip or selected automation point while the timeline is open |
-| `escape` | close the bar editor back to the timeline, the topmost card — the sidechain card, the effect picker, the device picker, the device card, the kit browser, the mapping card (cancelling its listen first), settings, help, the bank browser — then give up on a `LEARN` |
+| `escape` | close the bar editor back to the timeline, the topmost card — the sample browser, the sidechain card, the effect picker, the device picker, the device card, the kit browser, the mapping card (cancelling its listen first), settings, help, the bank browser — then give up on a `LEARN` |
 
 **The panel's own keys:** `REVERSE`, `TRANS -`, the transpose's readout, `TRANS +`, `GRID` and the grid's readout, then `LEARN`, in the
 bottom row; `OCT -` [octave well] `OCT +` `CLEAR` `SHUFFLE` in the performance row's left cluster, with `RANDOM`, density and
@@ -287,7 +288,8 @@ first entry. The performance band above the step row has **two rows**: the upper
 them in, which is why a shared button is in the same place on either machine, and, on the sampler, the patch's **name** —
 `SAMPLER INIT` on a fresh one — in their open middle. That upper row is empty on every face; it is space kept for a later round. The
 step row under them is the acid's, because a sampler plays the same `Pattern`, and the patch card is your own patches (each
-with a pencil at its right edge) above `NEW PATCH FROM A SAMPLE` and `SAMPLER`'s sixteen, the playing one lit, with `CLOSE`
+with a pencil at its right edge) above `NEW PATCH FROM A SAMPLE` and `SAMPLER`'s sixteen, the playing one lit, a **headphone button**
+at its top right whose tip reads `AUDITION` and which toggles a loop of the first sounding zone of the patch row under the pointer, and `CLOSE`
 below; the card is as tall as the panel and shows a **window** of its list, which the wheel moves. Clicking a row picks the
 patch; clicking the pencil picks it and opens the edit card, `EDIT <NAME>`: `RENAME`, `CANCEL` and `SAVE` (lit while the draft has
 changes), a wheel-scrollable `ZONES` list with a row per zone (range, root and level; clicking a row selects it and writes `ZONE`),
@@ -336,9 +338,10 @@ right wall prints **`MASTER`** over its meter and its fader. The band is two eff
 
 **The band's rows.** Each slot column prints `TRACK <KIND>` over `GLOBAL <KIND>`, with the selected strip's name under the track
 row's heading, and an inserted slot's says so: `ACID 1 (INSERT)`. A track row whose kind can both send and insert carries a routing
-toggle under its `ON` key (which sits up and smaller to make room), reading `SEND` or lit `INSERT`; `GLOBAL` rows, MIDI kinds and
-`PUMP` have no toggle. Whatever kind a slot holds prints its captions — three, or six over two pages for `AMP` — and its `ON` / `OFF` key — the delay adds **`FREE`** /
-**`SYNC`** and **`PING`**, the compressor adds **`FAST`** / **`SLOW`** and **`SC`** — and the `EQ` column prints **`TRACK EQ`** and
+toggle under its `ON` key (which sits up and smaller to make room), reading `SEND` or lit `INSERT`; `GLOBAL` rows, MIDI kinds,
+`PUMP` and `VOCODER` have no toggle. Whatever kind a slot holds prints its captions — three, or more over two pages reached by a `1/2`
+key (`AMP`'s six, the compressor's `MAKEUP`, the vocoder's `RES` and `ATTACK`) — and its `ON` / `OFF` key — the delay adds **`FREE`** /
+**`SYNC`** and **`PING`**, the compressor adds **`FAST`** / **`SLOW`**, **`SC`** and a **`1/2`** key, the vocoder adds **`SOURCE`**, **`MOD`** and a **`1/2`** key — and the `EQ` column prints **`TRACK EQ`** and
 **`GLOBAL EQ`** with **`LOW`**, **`MID`**, **`HIGH`** and **`ON`** / **`OFF`**. Hovering a heading says what the picker behind it opens
 and names the kind that row holds; hovering `SC` says which track keys the slot; every control explains itself on hover
 ([`24-the-mixer`](24-the-mixer.md), [`25-the-effects`](25-the-effects.md)).
@@ -346,9 +349,9 @@ A MIDI row instead prints its own captions and switches: `TIME` `FDBK` `GATE` fo
 `UP`/`DOWN` for `CHORD`, and `RATE` `GATE` `OCTAVES` with `UP`/`DOWN` and `HOLD` for `ARPEGGIATOR`, with no routing or
 routing toggle or sidechain key.
 
-**The effect picker.** `TRACK EFFECT 1` or `GLOBAL EFFECT 2` over one row per offered kind — the nine audio kinds
-`REVERB`, `DELAY`, `CHORUS`, `SHAPER`, `PHASER`, `CRUSH`, `COMPRESSOR`, `PUMP`, `AMP`, plus `MIDI DELAY`, `CHORD`, `ARPEGGIATOR` on a pitched
-track only; a `GLOBAL` row and a `DRUMS` track offer the nine audio kinds only — with the slot's current kind lit (and marked
+**The effect picker.** `TRACK EFFECT 1` or `GLOBAL EFFECT 2` over one row per offered kind — the ten audio kinds
+`REVERB`, `DELAY`, `CHORUS`, `SHAPER`, `PHASER`, `CRUSH`, `COMPRESSOR`, `PUMP`, `AMP`, `VOCODER`, plus `MIDI DELAY`, `CHORD`, `ARPEGGIATOR` on a pitched
+track only; a `GLOBAL` row and a `DRUMS` track offer the ten audio kinds only — with the slot's current kind lit (and marked
 `(INS)` when it is inserted) — and `CLOSE`. The card carries only the kinds and `CLOSE`; routing is the toggle under the track
 row's `ON` key. A row's hint names the kind and what its knobs do.
 
@@ -356,7 +359,7 @@ row's `ON` key. A row's hint names the kind and what its knobs do.
 track by name, the strip the band is showing left out — with the slot's current source lit, then the tap pair **`PRE`** / **`POST`** beside
 `CLOSE`. A row's hint says what a track would make the slot listen to; picking one writes it and **closes** the card. The pair's hint says
 what the tap does; a click writes it and **leaves the card open**, with `POST` lit for the key taken after the source's fader and `PRE` for
-before it.
+before it, both before the source's mute.
 
 **The clipboard's notices**, in the same corridor as the name: `copied A1`, `pasted A1 into A2`, `the clipboard has no pattern`.
 
@@ -387,6 +390,14 @@ row is a name and says nothing more.
 `SAVE BANK`, `SAVE RACK`, `NEW`, `IMPORT`, `EXPORT`, `CLOSE`, a row per song, per bank file, per rack file and per demo, each
 rowed under its kind's word — `SONG`, `BANK`, `RACK`, `DEMO` — and the `x` / `SURE` on each row of your own, of a song, of a bank
 and of a rack.
+
+**The sample browser:** a two-column modal headed `CHOOSE A SAMPLE` with the directory at the top right: a **left sidebar**
+of quick-start points — `HOME`, `DATA`, and the `VOCODER` and `PATCHES` stores when they exist, with the current folder's
+point lit — and the right-hand listing in the card's readable text size, holding the `..` row above the folders (`name/`) and
+the audio files, `SELECTED: <name>` or `NO FILE SELECTED` beside `LOAD` and `CANCEL`. A click on a sidebar point or a folder
+walks the listing there; a click on a file loops it through the output as a preview; `LOAD` takes the selected file,
+`CANCEL` or `Escape` loads nothing, and either clears the preview. The vocoder's `SAMPLE` door and the sampler's
+`NEW PATCH FROM A SAMPLE` row both open it.
 
 **The help card** has four sections — `STEPS`, `KEYBOARD`, `MIDI`, `NOTES`.
 

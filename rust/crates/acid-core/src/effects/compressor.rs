@@ -10,8 +10,9 @@
 //! and it is read, never written. The three buffers — input, left and right — are read to the shortest of them, as every engine here
 //! does; a key shorter than that block is not trusted at all and the detector falls back to the input rather than reading past it.
 //!
-//! **No makeup gain.** A compressor only ever turns things down. What makes up the level is the fader it sits under, or the send knob
-//! when the slot is sent — the two controls a console already has for exactly that.
+//! **Makeup gain.** A compressor only ever turns things down, so the fourth knob (`MAKEUP`, on the face's second page) is a linear
+//! gain after the curve: `0` is unity, the right of its travel is +24 dB. It is a constant multiply on the output, and `gain()` still
+//! returns the compression gain alone.
 
 use crate::effect::{Effect, EffectCtx, EffectParams};
 use crate::reverb::SILENCE;
@@ -33,6 +34,10 @@ pub const LONG_RELEASE_MS: f32 = 1_000.0;
 pub const FAST_ATTACK_MS: f32 = 5.0;
 pub const SLOW_ATTACK_MS: f32 = 35.0;
 
+/// The makeup gain at the left (`0`, unity) and at the right (`+24 dB`) of `MAKEUP`, in dB.
+pub const MIN_MAKEUP_DB: f32 = 0.0;
+pub const MAX_MAKEUP_DB: f32 = 24.0;
+
 /// How many consecutive near-silent samples make a dead return — the reverb's run, and the delay's.
 const SILENT_RUN: usize = 512;
 
@@ -50,6 +55,8 @@ pub struct Compressor {
     envelope: f32,
     /// The gain the last sample was multiplied by.
     gain: f32,
+    /// The linear `MAKEUP` gain after the curve: `1.0` at the left, `10^(24/20)` at the right.
+    makeup_gain: f32,
     on: bool,
     /// How many consecutive samples have been below [`SILENCE`].
     quiet: usize,
@@ -66,16 +73,25 @@ impl Compressor {
             release: coefficient(SHORT_RELEASE_MS, sample_rate),
             envelope: 0.0,
             gain: 1.0,
+            makeup_gain: 1.0,
             on: false,
             quiet: SILENT_RUN,
         }
     }
 
-    /// The three knobs and the attack switch, read once a block. `thresh`, `ratio` and `release` are `0…1` positions; `fast` is the
-    /// `FAST`/`SLOW` key.
+    /// The four knobs and the attack switch, read once a block. `thresh`, `ratio`, `release` and `makeup` are `0…1` positions; `fast`
+    /// is the `FAST`/`SLOW` key.
     ///
     /// Switching off forgets the detector: a compressor has no tail, so what it was holding is not worth keeping.
-    pub fn set(&mut self, on: bool, thresh: f32, ratio: f32, release: f32, fast: bool) {
+    pub fn set(
+        &mut self,
+        on: bool,
+        thresh: f32,
+        ratio: f32,
+        release: f32,
+        fast: bool,
+        makeup: f32,
+    ) {
         if !on {
             self.envelope = 0.0;
             self.gain = 1.0;
@@ -93,6 +109,8 @@ impl Compressor {
             if fast { FAST_ATTACK_MS } else { SLOW_ATTACK_MS },
             self.sample_rate,
         );
+        let makeup_db = MIN_MAKEUP_DB + (MAX_MAKEUP_DB - MIN_MAKEUP_DB) * makeup.clamp(0.0, 1.0);
+        self.makeup_gain = db_to_linear(makeup_db);
     }
 
     /// Mono in, stereo out. When `key` is not empty the detector follows it instead of `input` — the sidechain — and the output is
@@ -112,7 +130,7 @@ impl Compressor {
         let slope = 1.0 - 1.0 / self.ratio;
         let threshold = self.threshold;
         let keyed = key.len() >= n;
-        let (attack, release) = (self.attack, self.release);
+        let (attack, release, makeup) = (self.attack, self.release, self.makeup_gain);
         let mut envelope = self.envelope;
         let mut gain = self.gain;
         for i in 0..n {
@@ -124,7 +142,7 @@ impl Compressor {
             } else {
                 1.0
             };
-            let out = input[i] * gain;
+            let out = input[i] * gain * makeup;
             out_l[i] = out;
             out_r[i] = out;
             if input[i].abs() < SILENCE {
@@ -174,7 +192,15 @@ fn db_to_linear(db: f32) -> f32 {
 // delegate, they do not recurse.
 impl Effect for Compressor {
     fn set(&mut self, p: &EffectParams) {
-        self.set(p.on, p.knobs[0], p.knobs[1], p.knobs[2], p.switches[0]); // switches[0] is FAST
+        // knobs: THRESH, RATIO, RELEASE, MAKEUP; switches[0] is FAST.
+        self.set(
+            p.on,
+            p.knobs[0],
+            p.knobs[1],
+            p.knobs[2],
+            p.switches[0],
+            p.knobs[3],
+        );
     }
     fn process(&mut self, input: &[f32], out_l: &mut [f32], out_r: &mut [f32], ctx: &EffectCtx) {
         self.process(input, ctx.key, out_l, out_r); // ctx.key is the sidechain, or empty for SELF

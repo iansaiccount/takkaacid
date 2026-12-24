@@ -897,15 +897,24 @@ fn sanitize_trims_bounds_and_deduplicates_binding_sources() {
 /// A newer version is refused by [`acid_app::persist::checked_version`] with its version number; this pin still moves with
 /// every migration.
 #[test]
-fn the_save_version_is_pinned_at_forty_two() {
-    assert_eq!(SAVE_VERSION, 42, "a bump is a migration, not an edit");
+fn the_save_version_is_pinned_at_forty_three() {
+    assert_eq!(SAVE_VERSION, 43, "a bump is a migration, not an edit");
 
     let dir = tempfile::tempdir().unwrap();
     save(dir.path(), &SavedState::default()).unwrap();
     let text = std::fs::read_to_string(dir.path().join("state.json")).unwrap();
     assert!(
-        text.contains("\"version\": 42"),
+        text.contains("\"version\": 43"),
         "the document names the version it was written in"
+    );
+    // The slot's sample name is appended after its switches, so a version-42 build reads its prefix unchanged.
+    assert!(
+        text.contains("\"sample\": null"),
+        "a slot with no vocoder sample writes the field absent-as-null"
+    );
+    assert!(
+        text.find("\"switches\"").unwrap() < text.find("\"sample\"").unwrap(),
+        "the sample name comes after the switches inside a slot"
     );
     // `devices` is appended after every field a version-11 build knows, so its prefix — `kit` included — still reads.
     assert!(
@@ -2539,6 +2548,7 @@ fn a_saved_device(number: usize, name: &str, kind: &str) -> SavedDevice {
                     on: true,
                     knobs: [0.2 + 0.1 * number as f32, 0.5, 0.8, 0.0, 0.0, 0.0],
                     switches: [true, false],
+                    sample: None,
                 },
                 SavedSlot {
                     kind: EffectKind::Drive.index() as u8,
@@ -2548,6 +2558,7 @@ fn a_saved_device(number: usize, name: &str, kind: &str) -> SavedDevice {
                     on: number.is_multiple_of(2),
                     knobs: [0.7, 0.3, 0.6, 0.0, 0.0, 0.0],
                     switches: [false, true],
+                    sample: None,
                 },
             ],
             sends: [0.15 * number as f32, 0.4],
@@ -3493,6 +3504,7 @@ fn a_v14_file_loads_at_todays_sound_and_a_v15_mix_round_trips() {
                 on: true,
                 knobs: [0.9, 0.1, 0.4, 0.0, 0.0, 0.0],
                 switches: [false, false],
+                sample: None,
             },
             acid_app::persist::SavedSlot {
                 kind: 1,
@@ -3502,6 +3514,7 @@ fn a_v14_file_loads_at_todays_sound_and_a_v15_mix_round_trips() {
                 on: true,
                 knobs: [0.25, 0.6, 0.4, 0.0, 0.0, 0.0],
                 switches: [false, true],
+                sample: None,
             },
         ],
         eq_on: true,
@@ -3521,6 +3534,7 @@ fn a_v14_file_loads_at_todays_sound_and_a_v15_mix_round_trips() {
                 on: true,
                 knobs: [0.3, 0.2, 0.8, 0.0, 0.0, 0.0],
                 switches: [false, false],
+                sample: None,
             },
             acid_app::persist::SavedSlot {
                 kind: 1,
@@ -3530,6 +3544,7 @@ fn a_v14_file_loads_at_todays_sound_and_a_v15_mix_round_trips() {
                 on: true,
                 knobs: [0.45, 0.65, 0.35, 0.0, 0.0, 0.0],
                 switches: [true, false],
+                sample: None,
             },
         ],
         eq_on: true,
@@ -3562,6 +3577,7 @@ fn sanitize_clamps_a_wild_mix() {
                 on: true,
                 knobs: [f32::NAN, -1.0, 3.0, 0.0, 0.0, 0.0],
                 switches: [false, false],
+                sample: None,
             },
             acid_app::persist::SavedSlot {
                 kind: 1,
@@ -3571,6 +3587,7 @@ fn sanitize_clamps_a_wild_mix() {
                 on: true,
                 knobs: [5.0, 4.0, -0.5, 0.0, 0.0, 0.0],
                 switches: [true, true],
+                sample: None,
             },
         ],
         eq_on: true,
@@ -3590,6 +3607,7 @@ fn sanitize_clamps_a_wild_mix() {
                 on: false,
                 knobs: [2.0, f32::NAN, -4.0, 0.0, 0.0, 0.0],
                 switches: [false, false],
+                sample: None,
             },
             acid_app::persist::SavedSlot {
                 kind: 1,
@@ -3599,6 +3617,7 @@ fn sanitize_clamps_a_wild_mix() {
                 on: true,
                 knobs: [-3.0, 9.0, 4.0, 0.0, 0.0, 0.0],
                 switches: [false, true],
+                sample: None,
             },
         ],
         eq_on: true,
@@ -3812,6 +3831,7 @@ fn a_v16_song_opens_on_the_same_two_effects() {
         on,
         knobs,
         switches,
+        sample: None,
     };
 
     let track = &opened.devices[0];
@@ -3928,6 +3948,7 @@ fn the_slots_survive_a_round_trip() {
         on: true,
         knobs: [0.1, 0.2, 0.3, 0.0, 0.0, 0.0],
         switches: [true, false],
+        sample: None,
     };
     state.devices[0].mix.slots[1] = SavedSlot {
         kind: EffectKind::Reverb.index() as u8,
@@ -3937,6 +3958,7 @@ fn the_slots_survive_a_round_trip() {
         on: false,
         knobs: [0.9, 0.8, 0.7, 0.0, 0.0, 0.0],
         switches: [false, true],
+        sample: None,
     };
     state.devices[0].mix.sends = [0.25, 0.75];
     state.devices[0].mix.global_sends = [0.5, 0.05];
@@ -3966,6 +3988,7 @@ fn a_three_knob_slot_document_pads_to_six() {
         on: true,
         knobs: [0.25, 0.65, 0.35, 0.0, 0.0, 0.0],
         switches: [true, true],
+        sample: None,
     };
     let dir = tempfile::tempdir().unwrap();
     save(dir.path(), &state).unwrap();
@@ -5405,4 +5428,179 @@ fn amp_env_round_trips_and_sanitizes() {
         bad.devices[0].amp_env.is_none(),
         "acid drops a hand-edited amp_env block"
     );
+}
+
+#[test]
+fn a_vocoder_sample_decodes_at_the_engine_rate() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("vowel.wav");
+    let tone: Vec<f32> = (0..441)
+        .map(|i| (std::f32::consts::TAU * 220.0 * i as f32 / 22_050.0).sin() * 0.5)
+        .collect();
+    std::fs::write(&path, acid_app::wav::encode(&tone, 22_050.0)).unwrap();
+    let sample = acid_app::persist::load_vocoder_sample(&path, RATE).unwrap();
+    assert!(
+        sample.len() > 900 && sample.len() < 1_000,
+        "a 20 ms 22.05 kHz file resamples to about 960 frames at 48 kHz, got {}",
+        sample.len()
+    );
+    assert!(sample.iter().any(|value| value.abs() > 0.1));
+
+    let missing = acid_app::persist::load_vocoder_sample(&dir.path().join("nope.wav"), RATE);
+    assert!(missing.is_err(), "a missing file is a refusal, not a panic");
+    let bad = dir.path().join("bad.wav");
+    std::fs::write(&bad, b"not a wav").unwrap();
+    assert!(
+        acid_app::persist::load_vocoder_sample(&bad, RATE).is_err(),
+        "a file in no container this build reads is refused"
+    );
+}
+
+#[test]
+fn a_vocoder_sample_loads_an_mp3() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures")
+        .join("tone.mp3");
+    let sample =
+        acid_app::persist::load_vocoder_sample(&path, RATE).expect("an mp3 this build reads");
+    assert!(!sample.is_empty(), "a tone, not silence");
+    assert!(sample.iter().any(|value| value.abs() > 0.1));
+}
+
+#[test]
+fn a_vocoder_sample_name_survives_save_and_load() {
+    let data = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let source = data.path().join("vowel.wav");
+    let tone: Vec<f32> = (0..441)
+        .map(|i| (std::f32::consts::TAU * 220.0 * i as f32 / 22_050.0).sin() * 0.5)
+        .collect();
+    std::fs::write(&source, acid_app::wav::encode(&tone, 22_050.0)).unwrap();
+
+    let stored = acid_app::persist::store_vocoder_sample(&source, "Vowel", data.path()).unwrap();
+    assert_eq!(stored, "Vowel", "the stored name is the one asked for");
+    assert_eq!(
+        acid_app::persist::store_vocoder_sample(&source, "Vowel", data.path()).unwrap(),
+        "Vowel (2)",
+        "a taken name lands beside it; nothing is overwritten"
+    );
+    assert!(
+        acid_app::persist::vocoder_sample_path(data.path(), &stored)
+            .unwrap()
+            .is_file(),
+        "the stored sample is a file in the vocoder store"
+    );
+    assert_eq!(
+        acid_app::persist::vocoder_sample_path(data.path(), "../escape"),
+        None,
+        "a name shaped like a path resolves to nothing"
+    );
+    assert!(
+        acid_app::persist::store_vocoder_sample(&source, "../escape", data.path()).is_err(),
+        "and a path-shaped name cannot be stored"
+    );
+
+    let rack = Rack::from_saved(&SavedState::default());
+    let slot = &rack.device().state.slots[0];
+    slot.set_kind(EffectKind::Vocoder);
+    slot.set_sample_name(Some(Arc::from(stored.as_str())));
+    let saved = rack_to_saved(&rack);
+    assert_eq!(
+        saved.devices[0].mix.slots[0].sample.as_deref(),
+        Some("Vowel"),
+        "the save reads the slot's stored sample name"
+    );
+    save(dir.path(), &saved).unwrap();
+
+    let opened = load_or_default(dir.path());
+    assert_eq!(opened.version, SAVE_VERSION);
+    assert_eq!(
+        opened.devices[0].mix.slots[0].sample.as_deref(),
+        Some("Vowel"),
+        "the name survives the file"
+    );
+    let shared = saved_to_shared(&opened);
+    assert_eq!(
+        shared.slots[0].sample_name().as_deref(),
+        Some("Vowel"),
+        "the load writes the stored name back onto the slot"
+    );
+    assert!(
+        shared.slots[0].sample().is_none(),
+        "the decoded sample waits for the frame that knows the rate"
+    );
+    let notice = acid_app::persist::restore_vocoder_sample(&shared.slots[0], data.path(), RATE);
+    assert_eq!(notice, None, "a stored file resolves without a notice");
+    assert!(
+        shared.slots[0].sample().is_some(),
+        "and the decoded modulator lands on the slot the mixer reads"
+    );
+}
+
+#[test]
+fn a_missing_vocoder_sample_loads_silent_with_a_notice() {
+    let data = tempfile::tempdir().unwrap();
+    let mut state = SavedState::default();
+    state.devices = vec![SavedDevice::from_mirror(&state)];
+    state.devices[0].mix.slots[0].kind = EffectKind::Vocoder.index() as u8;
+    state.devices[0].mix.slots[0].sample = Some("Gone".to_string());
+    let dir = tempfile::tempdir().unwrap();
+    save(dir.path(), &state).unwrap();
+
+    let opened = load_or_default(dir.path());
+    assert_eq!(
+        opened.devices[0].mix.slots[0].sample.as_deref(),
+        Some("Gone"),
+        "the file's name is read back for the resolver to try"
+    );
+    let shared = saved_to_shared(&opened);
+    assert_eq!(shared.slots[0].sample_name().as_deref(), Some("Gone"));
+    let notice = acid_app::persist::restore_vocoder_sample(&shared.slots[0], data.path(), RATE)
+        .expect("a missing file is said, not silently dropped");
+    assert!(
+        notice.contains("Gone"),
+        "the notice names the sample it could not find: {notice}"
+    );
+    assert!(
+        shared.slots[0].sample().is_none(),
+        "the modulator is silent rather than a failed load"
+    );
+    assert!(
+        shared.slots[0].sample_name().is_none(),
+        "the dead name is forgotten so the next save writes what is heard"
+    );
+}
+
+#[test]
+fn a_version_42_document_opens_with_no_vocoder_sample() {
+    let dir = tempfile::tempdir().unwrap();
+    let rack = Rack::from_saved(&SavedState::default());
+    let mut saved = rack_to_saved(&rack);
+    let mut object = serde_json::to_value(&saved).unwrap();
+    object["version"] = serde_json::json!(42);
+    for device in object["devices"].as_array_mut().unwrap() {
+        for slot in device["mix"]["slots"].as_array_mut().unwrap() {
+            slot.as_object_mut().unwrap().remove("sample");
+        }
+    }
+    for slot in object["global"]["slots"].as_array_mut().unwrap() {
+        slot.as_object_mut().unwrap().remove("sample");
+    }
+    saved = serde_json::from_value(object).unwrap();
+    std::fs::write(
+        dir.path().join("state.json"),
+        serde_json::to_vec(&saved).unwrap(),
+    )
+    .unwrap();
+
+    let opened = load_or_default(dir.path());
+    assert_eq!(opened.version, SAVE_VERSION);
+    for device in &opened.devices {
+        for slot in &device.mix.slots {
+            assert_eq!(slot.sample, None, "an absent sample is no sample");
+        }
+    }
+    for slot in &opened.global.slots {
+        assert_eq!(slot.sample, None, "and the rack slots too");
+    }
 }

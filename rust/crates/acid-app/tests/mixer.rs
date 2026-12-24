@@ -3106,8 +3106,9 @@ fn the_key_follows_its_sources_fader() {
 }
 
 #[test]
-fn the_key_stops_with_its_sources_mute() {
-    // And the mute takes it, even with the fader at unity: a strip nobody hears cannot duck another.
+fn the_key_carries_its_source_before_the_mute() {
+    // The key is taken before the mute: a muted source still ducks, so a modulation source does not have to be heard.
+    let playing = ducked_peak(Ducking::default(), 16);
     let muted = ducked_peak(
         Ducking {
             muted: true,
@@ -3123,8 +3124,12 @@ fn the_key_stops_with_its_sources_mute() {
         16,
     );
     assert!(
-        (muted - silent).abs() < 1e-6,
-        "a muted source is no key at all: {muted} against {silent}"
+        muted < silent * 0.9,
+        "a muted source still keys: {muted} against {silent}"
+    );
+    assert!(
+        (muted - playing).abs() < playing * 0.1,
+        "muting the source leaves the key where it was: {muted} against {playing}"
     );
 }
 
@@ -3312,9 +3317,8 @@ fn a_pre_fader_key_keeps_ducking_with_the_source_fader_down() {
 }
 
 #[test]
-fn the_key_still_dies_with_its_sources_mute() {
-    // `PRE` on this console is before the fader and **after** the mute: a muted strip is nothing, in a send and in a key. Both taps are
-    // measured muted, so the claim is that being pre-fader changes nothing once the source is silent.
+fn the_key_carries_a_muted_source_at_both_taps() {
+    // Both key taps are taken before the mute: `PRE` (before the fader) and `POST` (after it) carry a muted source.
     let muted_post = ducked_peak(
         Ducking {
             muted: true,
@@ -3330,9 +3334,24 @@ fn the_key_still_dies_with_its_sources_mute() {
         },
         16,
     );
+    let silent = ducked_peak(
+        Ducking {
+            playing: false,
+            ..Ducking::default()
+        },
+        16,
+    );
+    assert!(
+        muted_pre < silent * 0.9,
+        "a muted source still keys pre-fader: {muted_pre} against {silent}"
+    );
+    assert!(
+        muted_post < silent * 0.9,
+        "a muted source still keys post-fader: {muted_post} against {silent}"
+    );
     assert!(
         (muted_pre - muted_post).abs() < muted_post * 0.1,
-        "a muted source keys nothing, pre-fader included: {muted_pre} against {muted_post}"
+        "the mute changes neither tap: {muted_pre} against {muted_post}"
     );
 }
 
@@ -4422,4 +4441,57 @@ fn a_rack_pump_follows_the_same_beat_clock() {
         "the rack pump ducks its return at the downbeat: {trough}"
     );
     assert!(late > 1.9, "and recovers before the next beat: {late}");
+}
+
+#[test]
+fn a_published_preview_loops_into_the_output_until_cleared() {
+    // A stopped rack: whatever reaches the output has to be the preview.
+    let rack = rack_of(1);
+    let global = rack.global_arc();
+    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
+    let mut left = vec![0.0; 256];
+    let mut right = vec![0.0; 256];
+
+    mixer.render(&mut left, &mut right);
+    assert!(
+        peak_of(&left) < 1e-6 && peak_of(&right) < 1e-6,
+        "the stopped rack is silent"
+    );
+
+    // One impulse at the head of a 64-sample loop: the block is four times longer, so its repeats prove the playhead
+    // wraps and both sides carry the mono sample.
+    let mut samples = vec![0.0f32; 64];
+    samples[0] = 0.5;
+    let preview: Arc<[f32]> = Arc::from(samples);
+    global.set_preview(Some(preview));
+    mixer.render(&mut left, &mut right);
+    for side in [&left, &right] {
+        for at in [0, 64, 128, 192] {
+            assert!(
+                (side[at] - 0.5).abs() < 1e-6,
+                "preview sample at {at}: {}",
+                side[at]
+            );
+        }
+        for (at, value) in side.iter().enumerate() {
+            if at % 64 != 0 {
+                assert!(value.abs() < 1e-6, "silence at {at}: {value}");
+            }
+        }
+    }
+
+    // The next block picks the loop up where the last one left it.
+    mixer.render(&mut left, &mut right);
+    assert!(
+        (left[0] - 0.5).abs() < 1e-6,
+        "the loop carries across blocks"
+    );
+
+    // Clearing the preview silences the bus again.
+    global.set_preview(None);
+    mixer.render(&mut left, &mut right);
+    assert!(
+        peak_of(&left) < 1e-6 && peak_of(&right) < 1e-6,
+        "clearing the preview silences the bus"
+    );
 }

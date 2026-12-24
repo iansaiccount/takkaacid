@@ -166,6 +166,29 @@ pub fn card_button(ui: &mut egui::Ui, id: &str, rect: Rect, label: &str, lit: bo
     transport_button(ui, id, rect, label, lit, &theme::BLACK, None)
 }
 
+/// A card key whose caption is drawn at a caller-chosen font instead of the row's scaled [`key_font`]: the sample
+/// browser's rows carry file names, which are the card's content rather than a small key legend, so they ask for a
+/// readable size.
+pub fn card_button_at_font(
+    ui: &mut egui::Ui,
+    id: &str,
+    rect: Rect,
+    label: &str,
+    font: egui::FontId,
+    lit: bool,
+) -> Response {
+    transport_button_at_font(
+        ui,
+        id,
+        rect,
+        KeyCaption { label, font },
+        lit,
+        &theme::BLACK,
+        None,
+        None,
+    )
+}
+
 /// A rectangular transport key. `lit` paints the legend in the palette's `lit_ink`, the way RUN glows while playing.
 ///
 /// `mnemonic` is the letter that presses this key from the keyboard: it is underlined on the key, so a face says its own keys.

@@ -159,6 +159,11 @@ fn the_filter_and_the_sentence_name_every_container() {
             container.label().is_ascii() && container.extension().is_ascii(),
             "a label or an extension is not ASCII: it is drawn on the face"
         );
+        assert_eq!(
+            container.label(),
+            container.extension().to_uppercase(),
+            "a container's label is no longer its extension in capitals"
+        );
     }
     let mut labels: Vec<&str> = decoder::Container::ALL
         .iter()
@@ -335,35 +340,4 @@ fn a_truncated_ogg_or_m4a_is_broken_not_empty() {
             other => panic!("a truncated {what} answered {other:?}"),
         }
     }
-}
-
-#[test]
-fn the_dialog_offers_every_container() {
-    // The filter `main` hands to the file dialog is the catalogue's, so it cannot offer a format this build cannot read, nor
-    // leave one out. rfd matches an extension exactly on some platforms, which is why both cases are there.
-    let (name, extensions) = decoder::Container::dialog_filter();
-    assert_eq!(name, decoder::Container::list_words());
-    for container in decoder::Container::ALL {
-        assert!(
-            extensions.contains(&container.extension()),
-            "{} is not offered: {extensions:?}",
-            container.extension()
-        );
-        assert!(
-            extensions.contains(&container.label()),
-            "{} is not offered: {extensions:?}",
-            container.label()
-        );
-        // The filter's two spellings are the catalogue's label and extension, which is the relationship this test leans on.
-        assert_eq!(
-            container.label(),
-            container.extension().to_uppercase(),
-            "a container's label is no longer its extension in capitals"
-        );
-    }
-    assert_eq!(
-        extensions.len(),
-        decoder::Container::ALL.len() * 2,
-        "one filter with both cases per container, and nothing else"
-    );
 }

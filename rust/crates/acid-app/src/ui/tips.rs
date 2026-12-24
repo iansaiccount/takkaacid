@@ -115,9 +115,19 @@ catalogue! {
     MixSlotPicker => Tip { title: "EFFECT", what: "The heading over a slot: a click opens the list of effects, and the row's three knobs and key are whatever this slot is. A knob keeps its position when the kind changes, and the effect it was holding is cut. A pitched track slot also offers the MIDI effects.", shortcut: None },
     MixDelayFree => Tip { title: "MIX DELAY TIME MODE", what: "Switches TIME between the tempo's divisions and a free time in milliseconds. The knob keeps its position either way.", shortcut: None },
     MixDelayPing => Tip { title: "MIX DELAY PING", what: "Throws the repeats across the image: the first comes back on one side and the next on the other.", shortcut: None },
-    /// The compressor's two keys: the attack's mode, and the sidechain's door.
+    /// The compressor's keys and its page-2 knob: the attack's mode, the sidechain's door, and the makeup gain.
     MixCompAttack => Tip { title: "COMP ATTACK", what: "How fast the compressor catches a loud part: FAST catches a drum's transient and SLOW lets the front of a note through before it clamps.", shortcut: None },
     MixCompSidechain => Tip { title: "COMP SIDECHAIN", what: "Which track this compressor listens to instead of its own sound. A click opens the list of tracks; SELF is its own, and the key is lit while another track keys it.", shortcut: None },
+    CompMakeup => Tip { title: "COMP MAKEUP", what: "The compressor's output gain after the curve: unity at the left, +24 dB at the right, to bring a compressed signal back up without moving the fader.", shortcut: None },
+    /// The vocoder's `SOURCE` key, its five dials across two pages and its `MOD` door: what the key cycles through, what
+    /// the mix, shift, release, res and attack do, and where the door opens.
+    VocoderSource => Tip { title: "VOCODER SOURCE", what: "Press to cycle DEVICE/SAMPLE: SAMPLE loops a WAV you loaded, and DEVICE listens to its key; pick SELF from the device list for the vocoder to listen to its own sound.", shortcut: None },
+    VocoderMix => Tip { title: "VOCODER MIX", what: "How much of the vocoded carrier is heard against the dry input: fully dry at the left, fully vocoded at the right.", shortcut: None },
+    VocoderShift => Tip { title: "VOCODER SHIFT", what: "Moves the analyser's sixteen bands up or down by up to an octave, so a modulator's formants sit higher or lower on the carrier.", shortcut: None },
+    VocoderRelease => Tip { title: "VOCODER RELEASE", what: "The envelope follower's release: at the left it tracks the modulator tightly so consonants articulate, at the right it smooths the band levels into a legato smear.", shortcut: None },
+    VocoderRes => Tip { title: "VOCODER RES", what: "The band-pass sharpness on page 2: at the left the wide bands let a single note leak through every band, and sharper narrows each band so a lone note is shaped instead; at the right the bands ring.", shortcut: None },
+    VocoderAttack => Tip { title: "VOCODER ATTACK", what: "The envelope follower's attack on page 2: how fast it rises to a modulator's note, from a fast catch at the left to a slow swell at the right.", shortcut: None },
+    VocoderMod => Tip { title: "VOCODER MOD", what: "The modulator's door. SAMPLE opens a WAV file picker, DEVICE opens the sidechain card to choose another track or SELF; the key is lit while SAMPLE has a file or DEVICE is keyed.", shortcut: None },
     /// The `1/2` key a six-knob effect shows: which page of its two three-knob pages is up.
     MixEffectPage => Tip { title: "EFFECT PAGE", what: "A two-page effect's second page of knobs: click to flip between its first three and its last three. The page is a view, not a saved setting, and returns to page one when the effect changes.", shortcut: None },
     /// One row of the sidechain card: a track the slot can listen to.
@@ -248,6 +258,7 @@ catalogue! {
     SamplerSave => Tip { title: "SAVE PATCH", what: "Writes every edit in this card to the patch folder at once. SAVE is lit while the draft is dirty, and the card stays open clean.", shortcut: None },
     SamplerCancel => Tip { title: "CANCEL EDIT", what: "Throws away every edit in this card, removes any sample added while drafting, and restores the patch as it was saved.", shortcut: None },
     SamplerPreview => Tip { title: "PREVIEW", what: "Plays the note in the NOTE field through the published draft while held; Enter in the field does the same while held.", shortcut: None },
+    SamplerAudition => Tip { title: "AUDITION", what: "Loops the selected patch's sample through the output while the headphone button is lit; a second click silences it.", shortcut: None },
     SamplerAddZone => Tip { title: "ADD A ZONE", what: "Adds another recording to this patch as a new zone; the map re-lays from the roots and keeps any key split you set.", shortcut: None },
     SamplerDeleteZone => Tip { title: "DELETE ZONE", what: "Removes the selected zone from the patch document. Takes two clicks, because a delete has no undo; the WAV stays in the folder.", shortcut: None },
     SamplerDeletePatch => Tip { title: "DELETE PATCH", what: "Deletes this patch's folder and every file in it. Takes two clicks, because a delete has no undo.", shortcut: None },

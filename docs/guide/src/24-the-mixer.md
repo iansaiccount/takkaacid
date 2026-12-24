@@ -99,10 +99,11 @@ the machine goes quiet, leave the strip unmuted and pull its **fader** down: wit
 
 ## The slots
 
-The band's first two columns are **effect slots**, each with the same three knobs, an `ON` and at most two keys, whatever it
-holds — `AMP` is the one exception, six knobs over two pages. That is the point of the round: a slot is a place, and what sits in
-it is chosen from a list of twelve — `REVERB`, `DELAY`, `CHORUS`, `SHAPER`, `PHASER`, `CRUSH`, `COMPRESSOR`, `PUMP`, `MIDI DELAY`,
-`CHORD`, `ARPEGGIATOR`, `AMP` — in that order through the picker.
+The band's first two columns are **effect slots**, each with the same three knob cells, an `ON` and at most three keys,
+whatever it holds — with a `1/2` page key on the three kinds that add a second page: `AMP` is six knobs over two pages,
+`COMPRESSOR` puts `MAKEUP` alone on page 2, and `VOCODER` puts `RES` and `ATTACK` there. That is the point of the round: a slot is a place, and what sits in
+it is chosen from a list of thirteen — `REVERB`, `DELAY`, `CHORUS`, `SHAPER`, `PHASER`, `CRUSH`, `COMPRESSOR`, `PUMP`, `MIDI DELAY`,
+`CHORD`, `ARPEGGIATOR`, `AMP`, `VOCODER` — in that order through the picker.
 
 **The heading is the door.** It reads `TRACK <KIND>` or `GLOBAL <KIND>`, the strip's name is printed under the track row's so you
 can see whose slot you are shaping, and a click on it opens the picker for that row. A kind change keeps the positions where
@@ -111,14 +112,15 @@ positions on a fresh pick.
 
 The `EQ` column is not a slot: it is always there and always the same three bands.
 
-The whole band — the twelve kinds one by one, the picker, the sends and what a kind change does — has a page of its own:
+The whole band — the thirteen kinds one by one, the picker, the sends and what a kind change does — has a page of its own:
 [`25-the-effects`](25-the-effects.md).
 
 A slot's `ON` off stops it as its kind's own rule says — at once for a room, over a moment for an echo — and a slot that is off,
 or whose tail has died, costs nothing at all.
 
-**One key is a door.** A compressor's `SC` key opens the sidechain card, which picks the track its detector listens to; every other
-key on the band is a switch. The card, and what a key means, is [`25-the-effects`](25-the-effects.md)'s `SC` section.
+**One key is a door.** A compressor's `SC` key opens the sidechain card, which picks the track its detector listens to, and a
+vocoder's `MOD` key opens the sample browser for `SAMPLE` or the same card for `DEVICE` ([`33-the-vocoder`](33-the-vocoder.md));
+every other key on the band is a switch. The card, and what a key means, is [`25-the-effects`](25-the-effects.md)'s `SC` section.
 A tail outlives an unrelated change: adding or removing another machine never cuts a ringing room. When the machine a track
 reverb belongs to **is** removed, its tail fades out over 50 ms and is gone — a removed machine is already silent, and a
 room hanging on after it would be a sound with nothing behind it. To keep a room ringing, `MUTE` the strip instead.
