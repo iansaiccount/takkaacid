@@ -115,6 +115,39 @@ same audition on hover.
   (hover publishes the patch's sample, leaving the row and CLOSE clear it); `vocoder_live.rs`'s two assertions move to
   `SampleDoor::Vocoder`. Gates: `cargo test --workspace` (155 test binaries ok), `cargo clippy --workspace
   --all-targets -- -D warnings`, `cargo fmt --check` all green.
+## Round 2 — the audition button and a readable browser
+
+Two UX fixes the player asked for after trying the browser.
+
+- **Patch audition is an option, not hover.** The sampler's patch library no longer auditions on hover. A **headphone toggle
+  button** at the top right of the patch browser auditions the *selected* patch's sample when on (publishes it as the preview,
+  loops it), and is silent when off. Drawn with egui shapes (no font glyph); an ASCII fallback label if a shape is awkward.
+  Turning it off, selecting nothing, or closing the card clears the preview.
+- **The file browser reads like a unix browser.** The entry font is larger (readable, not tiny), and a **left sidebar** lists the
+  quick-start points — the **home folder** and the **project/data folder** (and the vocoder/patches stores when they exist) —
+  so a player knows where to start. Clicking a sidebar point navigates the right-hand listing there.
+
+### Task T1 — the headphone button (patch audition opt-in)
+
+- `acid-app/src/ui/sampler_panel.rs` + `ui/mod.rs`: remove the hover-audition (the `service_audition` hover plumbing). Add a
+  `preview: bool` toggle (the headphone button) in the patch browser's top right; when on and a patch is selected, publish that
+  patch's sample as the preview (resolve via `patch_library::resolve`, the same `Arc` playback uses); clear on off / deselect /
+  card close. The button is drawn with egui shapes (or an ASCII label) — no font glyph.
+- Tests: hovering a row no longer publishes; toggling the headphone on publishes the selected patch and off clears it.
+
+### Task T2 — the readable file browser (sidebar + larger font)
+
+- `acid-app/src/ui/sample_browser.rs`: a two-column modal — a left sidebar of quick-start points (home, the data dir, and the
+  vocoder/patches dirs when they exist), and the right-hand file listing in a larger, readable font. Clicking a sidebar point
+  navigates the listing there (the same `enter`/refresh path). Keep the existing LOAD/CANCEL, selection preview, and the
+  `read_dir` notice.
+- Tests: the sidebar lists home + data dir; clicking a sidebar point navigates; the listing font is the readable size.
+
+### Task T3 — the book and the gates
+
+- Update `26-the-sampler.md`/`20-reference.md` (audition is the headphone button, not hover) and the sample-browser paragraph
+  (the sidebar + start points); retake `sample-browser.png` if the layout changed; update `check.sh` pins (`gone`-guard
+  "Hovering a patch row auditions it", pin the new wording). All four gates green.
 - **Branch review (2026-12-24).** A read-only reviewer (`deepseek-v4-pro:high`) read the phase-45 branch tip against the plan
   and AGENTS.md. Verdict: **OK with notes** — the preview audio path (read once a block, mono→stereo, playhead wraps, cleared on
   `None`, no alloc/lock), the browser (the decoder's `Container::ALL` extensions, no hand-kept list), the `SampleDoor` enum (no
@@ -171,3 +204,24 @@ same audition on hover.
   body `main` runs). Guide corrected: `26-the-sampler.md` and `20-reference.md` now say `+ ADD A ZONE` opens the sample
   browser (`CHOOSE A SAMPLE`) rather than the system file chooser. Gates: `cargo test --workspace`,
   `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check`, and `./docs/guide/check.sh` all green.
+
+### Round 2 progress
+
+- **Task T1 — done.** The sampler patch card no longer auditions on hover: `PanelState::sampler_hover` and the
+  hover-tracking in `patch_card` are gone, and `sampler_panel::service_audition` became
+  `sampler_panel::service_preview(state, shared, rate, dir)`. `PanelState::sampler_preview: bool` is the headphone
+  toggle (off by default, reset by `close_sampler_card` and `close_device_card`), drawn at `CardRows::preview` — the
+  top right of the card — as a small headphone outline painted with egui shapes (`paint_headphones`: an arched band
+  and two ear cups, `theme::key_face` under it, `lit` while on, hover ring) and given the new
+  `tips::Control::SamplerAudition` (`AUDITION`) tip. While the card is up and the toggle is on, `service_preview`
+  resolves the selected patch — `shared.patch()`'s name, `None` when nothing is loaded — through
+  `patch_library::resolve` (the same `Arc` playback uses) and publishes its first non-empty zone's sample via
+  `global.set_preview`; the name is kept in `sampler_audition` for dedupe. Toggling off clears the preview and
+  `sampler_audition` synchronously in the card; a changed selection republishes through `service_preview`, and no
+  selection, `CLOSE`, the shield, or `put_cards_away` clear it (`close_sampler_card`). `main::service_sampler_preview`
+  passes `self.rack.state()`. The existing row-click `CardAnswer::Play` path and the sample-door wiring are unchanged.
+  Tests in `sampler_live.rs` replace the hover test with `hovering_a_patch_row_does_not_publish_a_preview`,
+  `the_headphone_button_auditions_the_selected_patch` (on publishes the resolved sample, off clears, CLOSE clears and
+  resets the toggle) and `the_headphone_button_publishes_nothing_without_a_selected_patch`. Gates:
+  `cargo test --workspace` (155 test binaries ok), `cargo clippy --workspace --all-targets -- -D warnings`,
+  `cargo fmt --check` all green.

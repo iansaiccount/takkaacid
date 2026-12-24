@@ -411,10 +411,11 @@ pub struct PanelState {
     /// The card's window: which row the visible part of the list starts at, and whether `DELETE` has been pressed once.
     /// Both are the card's own, and both reset when it closes.
     pub sampler_card_scroll: usize,
-    /// The patch row under the pointer in the sampler's patch card, if any: the face's ask for an audition, set each
-    /// frame the card draws and answered by `sampler_panel::service_audition` in `main`.
-    pub sampler_hover: Option<String>,
-    /// The patch whose audition is published as the preview, so the same `Arc` is not republished every frame.
+    /// The sampler patch card's audition toggle: while the card is up and this is on, the selected patch's sample is
+    /// published as the preview. Off by default and put back off when the card closes.
+    pub sampler_preview: bool,
+    /// The patch whose sample the audition published as the preview, so the same `Arc` is not republished every frame;
+    /// `None` when the audition is silent.
     pub sampler_audition: Option<String>,
     /// The patch card: whether the voice list is up, its scroll window, selected bank, bank list and menu state.
     pub patch_card: patch_card::PatchCardState,
@@ -557,7 +558,7 @@ impl Default for PanelState {
             effect_pages: BTreeMap::new(),
             sampler_card: false,
             sampler_card_scroll: 0,
-            sampler_hover: None,
+            sampler_preview: false,
             sampler_audition: None,
             patch_card: patch_card::PatchCardState {
                 open: false,
@@ -713,14 +714,14 @@ impl PanelState {
         self.device_card = device_card::Card::default();
         // The patch card's audition is a preview of the face the card covers; when the card goes, silence follows it.
         self.global.set_preview(None);
-        self.sampler_hover = None;
+        self.sampler_preview = false;
         self.sampler_audition = None;
     }
 
     /// Close the sampler's patch library and silence any audition it was playing.
     pub fn close_sampler_card(&mut self) {
         self.sampler_card = false;
-        self.sampler_hover = None;
+        self.sampler_preview = false;
         self.sampler_audition = None;
         self.global.set_preview(None);
     }

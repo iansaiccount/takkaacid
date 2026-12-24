@@ -258,6 +258,7 @@ catalogue! {
     SamplerSave => Tip { title: "SAVE PATCH", what: "Writes every edit in this card to the patch folder at once. SAVE is lit while the draft is dirty, and the card stays open clean.", shortcut: None },
     SamplerCancel => Tip { title: "CANCEL EDIT", what: "Throws away every edit in this card, removes any sample added while drafting, and restores the patch as it was saved.", shortcut: None },
     SamplerPreview => Tip { title: "PREVIEW", what: "Plays the note in the NOTE field through the published draft while held; Enter in the field does the same while held.", shortcut: None },
+    SamplerAudition => Tip { title: "AUDITION", what: "Loops the selected patch's sample through the output while the headphone button is lit; a second click silences it.", shortcut: None },
     SamplerAddZone => Tip { title: "ADD A ZONE", what: "Adds another recording to this patch as a new zone; the map re-lays from the roots and keeps any key split you set.", shortcut: None },
     SamplerDeleteZone => Tip { title: "DELETE ZONE", what: "Removes the selected zone from the patch document. Takes two clicks, because a delete has no undo; the WAV stays in the folder.", shortcut: None },
     SamplerDeletePatch => Tip { title: "DELETE PATCH", what: "Deletes this patch's folder and every file in it. Takes two clicks, because a delete has no undo.", shortcut: None },

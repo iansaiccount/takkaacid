@@ -1048,10 +1048,9 @@ fn a_chosen_file_imports_a_new_patch_from_the_browser() {
     assert!(!done.patch.zones[0].sample.is_empty());
 }
 
-/// Hovering a patch row in the library publishes that patch's sample as the preview through the one lookup playback
-/// uses; leaving the row and closing the card clear it.
+/// Hovering a patch row asks for nothing: audition belongs to the card's headphone button, not the pointer.
 #[test]
-fn hovering_a_patch_row_auditions_its_sample() {
+fn hovering_a_patch_row_does_not_publish_a_preview() {
     const RATE: f32 = 48_000.0;
     let root = tempfile::tempdir().unwrap();
     let patches = root.path().join("patches");
@@ -1066,6 +1065,7 @@ fn hovering_a_patch_row_auditions_its_sample() {
 
     let shared = Arc::new(SharedState::for_kind(DeviceKind::Sampler));
     let mut panel = a_card_with(&shared, &[&name]);
+    shared.set_patch(Arc::new(imported.patch.clone()));
     let ctx = Context::default();
     let s = scale(screen());
     let rows = sampler_panel::card_rows(sampler_panel::card_rect(layout(screen()).panel, s), s);
@@ -1076,50 +1076,92 @@ fn hovering_a_patch_row_auditions_its_sample() {
         &shared,
         vec![Event::PointerMoved(rows.rows[0].center())],
     );
-    assert_eq!(
-        panel.sampler_hover.as_deref(),
-        Some(name.as_str()),
-        "the row under the pointer is asked for"
+    assert!(
+        !panel.sampler_preview,
+        "hovering does not turn the audition on"
     );
-    sampler_panel::service_audition(&mut panel, Some(RATE), &patches);
+    sampler_panel::service_preview(&mut panel, &shared, Some(RATE), &patches);
+    assert!(
+        panel.global.preview().is_none(),
+        "the hovered row publishes no preview"
+    );
+    assert!(panel.sampler_audition.is_none());
+}
+
+/// The headphone button auditions the selected patch's sample through the one lookup playback uses; turning it off
+/// or closing the card clears the preview.
+#[test]
+fn the_headphone_button_auditions_the_selected_patch() {
+    const RATE: f32 = 48_000.0;
+    let root = tempfile::tempdir().unwrap();
+    let patches = root.path().join("patches");
+    let source = root.path().join("tone.wav");
+    let samples: Vec<f32> = (0..(RATE * 0.6) as usize)
+        .map(|i| 0.5 * (std::f32::consts::TAU * 220.0 * i as f32 / RATE).sin())
+        .collect();
+    std::fs::write(&source, wav::encode(&samples, RATE)).unwrap();
+    let imported = patch_library::import_sample(&source, &patches, RATE, Tone::LAUNCH)
+        .expect("an import for the library");
+    let name = imported.name;
+
+    let shared = Arc::new(SharedState::for_kind(DeviceKind::Sampler));
+    let mut panel = a_card_with(&shared, &[&name]);
+    shared.set_patch(Arc::new(imported.patch.clone()));
+    let ctx = Context::default();
+    let s = scale(screen());
+    let rows = sampler_panel::card_rows(sampler_panel::card_rect(layout(screen()).panel, s), s);
+
+    click(&ctx, &mut panel, &shared, rows.preview.center());
+    assert!(panel.sampler_preview, "the headphone button turns on");
+    sampler_panel::service_preview(&mut panel, &shared, Some(RATE), &patches);
     let preview = panel
         .global
         .preview()
-        .expect("the hovered patch publishes a preview");
+        .expect("the selected patch publishes a preview");
     assert!(!preview.is_empty(), "the preview is the patch's sample");
     assert_eq!(
         preview, imported.patch.zones[0].sample,
         "the audition is the sample the patch plays"
     );
 
-    // Leaving the row clears it.
-    run_frame(
-        &ctx,
-        screen(),
-        &mut panel,
-        &shared,
-        vec![Event::PointerMoved(Pos2::new(1.0, 1.0))],
-    );
-    assert_eq!(panel.sampler_hover, None);
-    sampler_panel::service_audition(&mut panel, Some(RATE), &patches);
+    // A second click turns the audition off and silences it.
+    click(&ctx, &mut panel, &shared, rows.preview.center());
+    assert!(!panel.sampler_preview, "the headphone button turns off");
     assert!(
         panel.global.preview().is_none(),
-        "leaving the row clears the preview"
+        "turning the audition off clears the preview"
     );
+    sampler_panel::service_preview(&mut panel, &shared, Some(RATE), &patches);
+    assert!(panel.global.preview().is_none());
 
-    // And closing the card clears an audition that was still sounding.
-    run_frame(
-        &ctx,
-        screen(),
-        &mut panel,
-        &shared,
-        vec![Event::PointerMoved(rows.rows[0].center())],
-    );
-    sampler_panel::service_audition(&mut panel, Some(RATE), &patches);
+    // And closing the card clears an audition that was still sounding, putting the toggle back off.
+    click(&ctx, &mut panel, &shared, rows.preview.center());
+    sampler_panel::service_preview(&mut panel, &shared, Some(RATE), &patches);
     assert!(panel.global.preview().is_some());
     click(&ctx, &mut panel, &shared, rows.close.center());
     assert!(!panel.sampler_card, "CLOSE puts the card away");
     assert!(panel.global.preview().is_none(), "and stops the audition");
+    assert!(!panel.sampler_preview, "and puts the toggle back off");
+}
+
+/// With the headphone button on but no patch selected, the audition stays silent.
+#[test]
+fn the_headphone_button_publishes_nothing_without_a_selected_patch() {
+    const RATE: f32 = 48_000.0;
+    let shared = Arc::new(SharedState::for_kind(DeviceKind::Sampler));
+    let (mut panel, _) = a_sampler();
+    panel.sampler_card = true;
+    let dir = tempfile::tempdir().unwrap();
+    let ctx = Context::default();
+    let s = scale(screen());
+    let rows = sampler_panel::card_rows(sampler_panel::card_rect(layout(screen()).panel, s), s);
+    click(&ctx, &mut panel, &shared, rows.preview.center());
+    assert!(panel.sampler_preview, "the headphone button turns on");
+    sampler_panel::service_preview(&mut panel, &shared, Some(RATE), dir.path());
+    assert!(
+        panel.global.preview().is_none(),
+        "no selected patch publishes nothing"
+    );
 }
 
 /// The door takes more than a WAV now, and the row says so: a word the player reads must not promise a format the door

@@ -646,7 +646,7 @@ impl eframe::App for TakkaApp {
         self.drain_settings();
         self.service_kits();
         self.service_sample_browser();
-        self.service_sampler_audition();
+        self.service_sampler_preview();
         self.poll_midi();
         self.keep_the_session(ctx);
         self.fill_mirrors();
@@ -1530,12 +1530,17 @@ impl TakkaApp {
         panel_ui::sample_browser::service(&mut self.panel, rate);
     }
 
-    /// The sampler patch library's audition: resolve the hovered row's patch through the one lookup playback uses and
-    /// publish its sample as the preview. The card paints and names the row; the lookup and the publish are
-    /// `sampler_panel::service_audition`'s path function.
-    fn service_sampler_audition(&mut self) {
+    /// The sampler patch library's audition: while the card is up and its headphone button is on, resolve the selected
+    /// patch through the one lookup playback uses and publish its sample as the preview. The card paints and holds the
+    /// toggle; the lookup and the publish are `sampler_panel::service_preview`'s path function.
+    fn service_sampler_preview(&mut self) {
         let rate = self.sample_rate();
-        panel_ui::sampler_panel::service_audition(&mut self.panel, rate, &persist::patches_dir());
+        panel_ui::sampler_panel::service_preview(
+            &mut self.panel,
+            self.rack.state(),
+            rate,
+            &persist::patches_dir(),
+        );
     }
 
     fn service_kits(&mut self) {
