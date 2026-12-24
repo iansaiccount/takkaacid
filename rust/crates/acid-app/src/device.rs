@@ -476,6 +476,10 @@ pub struct GlobalMix {
     pub eq_high: AtomicF32,
     /// Bumped by `Rack::panic`; every audio block that sees a new generation cuts all machines and effect tails.
     pub panic: AtomicU64,
+    /// The sample browser's preview: a decoded sample the panel publishes once and the mixer loops into the output
+    /// while it is there. An `ArcSwap` like a slot's vocoder sample — the UI thread swaps the `Arc`, the audio thread
+    /// clones it once a block, and nothing on either side waits.
+    preview: ArcSwap<Option<Arc<[f32]>>>,
 }
 
 impl GlobalMix {
@@ -507,6 +511,16 @@ impl GlobalMix {
         self.solo
             .store(number.unwrap_or(usize::MAX), Ordering::Relaxed);
     }
+
+    /// The preview the panel last published, if one is sounding. A clone of the `Arc`, not of the samples.
+    pub fn preview(&self) -> Option<Arc<[f32]>> {
+        self.preview.load().as_ref().clone()
+    }
+
+    /// Publish a decoded preview for the mixer to loop while browsing, or clear it with `None`.
+    pub fn set_preview(&self, sample: Option<Arc<[f32]>>) {
+        self.preview.store(Arc::new(sample));
+    }
 }
 
 impl Default for GlobalMix {
@@ -524,6 +538,7 @@ impl Default for GlobalMix {
             eq_mid: AtomicF32::new(0.5),
             eq_high: AtomicF32::new(0.5),
             panic: AtomicU64::new(0),
+            preview: ArcSwap::from_pointee(None),
         }
     }
 }

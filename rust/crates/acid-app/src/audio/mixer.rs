@@ -1060,6 +1060,10 @@ pub struct Mixer {
     transport_was_playing: bool,
     /// The panic generation last applied; a new one cuts every slot and effect before the block renders.
     panic_seen: u64,
+    /// Where the sample browser's preview sits in its sample, carried across blocks and wrapped at its length. A plain
+    /// `usize` because the audio path may not divide by a length it can hold in a register, and owned here so the
+    /// preview loops without the panel republishing it.
+    preview_playhead: usize,
     /// The orphan pass's two returns: the reverb's and the delay's, each a stereo pair laid out once at open.
     orphan_l: Vec<f32>,
     orphan_r: Vec<f32>,
@@ -1139,6 +1143,7 @@ impl Mixer {
             pump_phase: 0.0,
             transport_was_playing: false,
             panic_seen,
+            preview_playhead: 0,
             orphan_l: vec![0.0; max_block],
             orphan_r: vec![0.0; max_block],
             orphan_delay_l: vec![0.0; max_block],
@@ -1274,6 +1279,35 @@ impl Mixer {
         }
     }
 
+    /// Loop the sample browser's preview into both sides of the bus: one mono sample folded to L and R, its playhead
+    /// carried across blocks and wrapped at the sample's length. A cleared or empty preview contributes nothing.
+    ///
+    /// Called after every return and before the ceiling, so no strip's mute or send and no rack effect can gate it — the
+    /// browser is auditioning a file, not sending it through the mix — while the master still holds it under the
+    /// ceiling.
+    fn render_preview(&mut self, preview: Option<&[f32]>, left: &mut [f32], right: &mut [f32]) {
+        let Some(samples) = preview.filter(|samples| !samples.is_empty()) else {
+            self.preview_playhead = 0;
+            return;
+        };
+        // A new sample may be shorter than where the old playhead stood, so start over rather than index past it.
+        if self.preview_playhead >= samples.len() {
+            self.preview_playhead = 0;
+        }
+        let n = left.len().min(right.len());
+        let mut playhead = self.preview_playhead;
+        for i in 0..n {
+            let value = samples[playhead];
+            left[i] += value;
+            right[i] += value;
+            playhead += 1;
+            if playhead >= samples.len() {
+                playhead = 0;
+            }
+        }
+        self.preview_playhead = playhead;
+    }
+
     /// The rack's EQ, one instance per side, after every return and before the master fader.
     ///
     /// Where it sits is the whole difference between a master EQ and a fifth strip EQ: here it shapes the rooms and the
@@ -1291,6 +1325,8 @@ impl Mixer {
     /// they are — so the stereo image is made here, from the pans and the wet returns.
     pub fn render(&mut self, left: &mut [f32], right: &mut [f32]) {
         let published = self.bus.load();
+        // The browser's preview is read once a block, like the bus it travels on; the audio path never sees the swap again.
+        let preview = published.global.preview();
         let compiled = published.song.compiled_guard();
         let source = published.song.source();
         let auto_tick = crate::automation::playback_tick(
@@ -1524,6 +1560,7 @@ impl Mixer {
             self.orphan_r = wet_r;
             self.orphan_delay_l = delay_l;
             self.orphan_delay_r = delay_r;
+            self.render_preview(preview.as_deref(), lchunk, rchunk);
             // The rack's tone, after every return and before the fader: the last thing that shapes the mix before it is
             // brought to level and held under the ceiling.
             self.render_master_eq(rack_resolved.eq_on, rack_resolved.eq, lchunk, rchunk);

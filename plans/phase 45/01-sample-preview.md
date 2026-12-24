@@ -38,7 +38,7 @@ same audition on hover.
 
 ## Tasks
 
-- [ ] **Task S1 — the preview audio path.** `SharedState.preview` + the mixer loop (a playhead, mono→stereo, cleared on
+- [x] **Task S1 — the preview audio path.** `SharedState.preview` + the mixer loop (a playhead, mono→stereo, cleared on
   `None`); `tests/no_alloc.rs` still green; a render test that a published preview loops into the output and clears on `None`.
 - [ ] **Task S2 — the sample browser modal.** `ui::sample_browser` (list/navigate/preview/load/cancel), decoded through
   `decoder::decode_any`; a live test that it lists the decoder's extensions and publishes the selected file as the preview.
@@ -48,3 +48,17 @@ same audition on hover.
   import; the patch library rows publish their sample as the preview on hover.
 - [ ] **Task S5 — the book and gates.** Page updates (`33-the-vocoder.md`, the sampler page), a screenshot, `check.sh` pins;
   all four gates green.
+
+## Progress
+
+- **Task S1 — done.** The preview lives on `GlobalMix` (`device::GlobalMix::preview`), not on the per-device `SharedState`:
+  a preview is one rack-wide sound, the panel already holds `Arc<GlobalMix>` (`PanelState::global`), and the mixer already
+  loads `published.global` once a block — so this is the "equivalent" the design allowed, and it follows the same
+  `ArcSwap<Option<Arc<[f32]>>>` shape as `EffectSlot::sample`. `GlobalMix::preview()` / `set_preview(Option<Arc<[f32]>>)`
+  are the UI's publish/clear accessors for S2–S4. `Mixer` carries `preview_playhead: usize`, reads the `Arc` once at the
+  top of `render`, and `render_preview` loops the mono sample into both sides after every return and before the ceiling
+  (the rack's sends/effects/mutes cannot gate it); `None` or an empty sample resets the playhead and adds nothing, and a
+  newly published sample shorter than the old playhead restarts at 0. Test: `a_published_preview_loops_into_the_output_until_cleared`
+  in `tests/mixer.rs` (64-sample impulse loops across a 256-sample block on both channels, carries across blocks, and
+  clears on `None`). `tests/no_alloc.rs` stayed green. Gates: `cargo test --workspace`, clippy `-D warnings`, `cargo fmt
+  --check` all green.

@@ -4442,3 +4442,56 @@ fn a_rack_pump_follows_the_same_beat_clock() {
     );
     assert!(late > 1.9, "and recovers before the next beat: {late}");
 }
+
+#[test]
+fn a_published_preview_loops_into_the_output_until_cleared() {
+    // A stopped rack: whatever reaches the output has to be the preview.
+    let rack = rack_of(1);
+    let global = rack.global_arc();
+    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
+    let mut left = vec![0.0; 256];
+    let mut right = vec![0.0; 256];
+
+    mixer.render(&mut left, &mut right);
+    assert!(
+        peak_of(&left) < 1e-6 && peak_of(&right) < 1e-6,
+        "the stopped rack is silent"
+    );
+
+    // One impulse at the head of a 64-sample loop: the block is four times longer, so its repeats prove the playhead
+    // wraps and both sides carry the mono sample.
+    let mut samples = vec![0.0f32; 64];
+    samples[0] = 0.5;
+    let preview: Arc<[f32]> = Arc::from(samples);
+    global.set_preview(Some(preview));
+    mixer.render(&mut left, &mut right);
+    for side in [&left, &right] {
+        for at in [0, 64, 128, 192] {
+            assert!(
+                (side[at] - 0.5).abs() < 1e-6,
+                "preview sample at {at}: {}",
+                side[at]
+            );
+        }
+        for (at, value) in side.iter().enumerate() {
+            if at % 64 != 0 {
+                assert!(value.abs() < 1e-6, "silence at {at}: {value}");
+            }
+        }
+    }
+
+    // The next block picks the loop up where the last one left it.
+    mixer.render(&mut left, &mut right);
+    assert!(
+        (left[0] - 0.5).abs() < 1e-6,
+        "the loop carries across blocks"
+    );
+
+    // Clearing the preview silences the bus again.
+    global.set_preview(None);
+    mixer.render(&mut left, &mut right);
+    assert!(
+        peak_of(&left) < 1e-6 && peak_of(&right) < 1e-6,
+        "clearing the preview silences the bus"
+    );
+}
