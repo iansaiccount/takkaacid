@@ -1,0 +1,50 @@
+# Round 1 — the sample browser (preview before choosing)
+
+The sample doors (`rfd`) can't audition audio, so finding a modulator or a sample is name-guessing. This round replaces both
+with one shared **sample browser**: a modal that lists the audio files in a folder, lets you navigate, and **loops the selected
+file through the output** while you browse, so you hear it before you load it. The sampler's imported patch library gets the
+same audition on hover.
+
+## Goals
+
+- A shared in-app **sample browser** modal (egui, not `rfd`): lists the files in one directory that the decoder can read
+  (`WAV`/`MP3`/`FLAC`/`OGG`/`M4A`, the `decoder::Container` catalogue), walks into and up out of folders, and previews the
+  selected file.
+- A **preview audio path**: a decoded sample published by the UI is looped into the mixer's output until the UI clears it.
+  Nothing on the audio thread allocates or locks (the published `Arc` is read once a block, a playhead wraps).
+- The vocoder's `SOURCE=SAMPLE` `MOD` door opens the browser; "load" decodes, stores and sets the sample exactly as the old
+  `rfd` path did (reuse `persist::load_vocoder_sample` + `store_vocoder_sample`).
+- The sampler/polysampler's import opens the browser; "load" runs the existing `patch_library::import_sample`/`add_zone`.
+- The sampler's imported patch library rows audition their sample on hover (publish the patch's `Arc<[f32]>` as the preview).
+
+## Non-goals
+
+- No waveform drawing in the browser (a later nicety). The preview is a name list + live loop.
+- No search/filter box yet; no remembered "last directory" across runs.
+- No preview for the drum kit's voices or the factory banks — only the two sample doors and the patch library.
+
+## Design
+
+- **Preview publish/clear.** `SharedState` gains `preview: ArcSwap<Option<Arc<[f32]>>>` (or the equivalent), written by the
+  panel (after a decode) and read by the mixer once a block. A new `Mixer` field carries the playhead; `render` adds the looped
+  preview (mono, folded to both sides) after the rack's returns and before the ceiling, so it is audible however the rack is
+  set. A `None` clears it.
+- **The browser.** A new `ui::sample_browser` modal: a directory listing (the decoder's extensions, plus folders), up/into
+  navigation, the selected file decoded through `decoder::decode_any` and published as the preview, and a `LOAD`/`CANCEL`
+  pair. It lives in `main` for the same reason the dialogs do — the decode is a path function (`persist`/`decoder`), the
+  directory is the browser's.
+- **The two doors.** `apply_vocoder_sample_request` and the sampler's import request open the browser instead of `rfd`, and the
+  browser's `LOAD` hands back the chosen `PathBuf` to the existing handler, so the decode/store/import logic is unchanged.
+
+## Tasks
+
+- [ ] **Task S1 — the preview audio path.** `SharedState.preview` + the mixer loop (a playhead, mono→stereo, cleared on
+  `None`); `tests/no_alloc.rs` still green; a render test that a published preview loops into the output and clears on `None`.
+- [ ] **Task S2 — the sample browser modal.** `ui::sample_browser` (list/navigate/preview/load/cancel), decoded through
+  `decoder::decode_any`; a live test that it lists the decoder's extensions and publishes the selected file as the preview.
+- [ ] **Task S3 — the vocoder's door.** `SOURCE=SAMPLE`'s `MOD` opens the browser; `LOAD` decodes/stores/sets the sample (the
+  old `apply_vocoder_sample_request` body, now fed a `PathBuf` from the browser).
+- [ ] **Task S4 — the sampler's import + patch-library audition.** The import opens the browser and `LOAD` runs the existing
+  import; the patch library rows publish their sample as the preview on hover.
+- [ ] **Task S5 — the book and gates.** Page updates (`33-the-vocoder.md`, the sampler page), a screenshot, `check.sh` pins;
+  all four gates green.
