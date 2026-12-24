@@ -149,8 +149,9 @@ impl Column {
 }
 
 /// One column of the band, for one row: the heading that names it, the three knob cells it draws (one page of a two-page
-/// kind's six), its `ON` key, the routing toggle beneath `ON` where a track effect can choose `SEND`/`INSERT`, and two spare
-/// keys — the delay's `FREE` and `PING`, which live under the heading so the three knobs keep their width.
+/// kind's six), its `ON` key, the routing toggle beneath `ON` where a track effect can choose `SEND`/`INSERT`, and three spare
+/// keys — the delay's `FREE` and `PING`, the compressor's `FAST`, `SC` and `1/2`, which live under the heading so the three
+/// knobs keep their width.
 pub struct ColumnRects {
     /// The whole row of the column, for the line round it: a block is the column's width by its row's height.
     pub cell: Rect,
@@ -160,7 +161,7 @@ pub struct ColumnRects {
     /// The `SEND`/`INSERT` toggle under `ON` on a slot column's track row. The geometry reserves it on every track slot row so
     /// `ON` can sit up and smaller there; only a kind that can choose both draws and hit-tests it.
     pub routing: Option<Rect>,
-    pub extras: [Rect; 2],
+    pub extras: [Rect; 3],
 }
 
 /// The band's furniture: `columns[effect][row]`, row 0 the selected track's and row 1 the rack's.
@@ -172,7 +173,7 @@ pub struct BandRects {
 
 /// The band's three columns, each with the track's row over the global's.
 ///
-/// One function for all six rows: a column is a heading, three knob cells, two spare keys under the heading and an `ON` key at
+/// One function for all six rows: a column is a heading, three knob cells, three spare keys under the heading and an `ON` key at
 /// its wall. Which column a rect belongs to is the only thing that varies, so a change to the shape of the band is one edit.
 pub fn band_rects(area: Rect) -> BandRects {
     let unit = area.height() / layout::MIXER_BAND_HEIGHT;
@@ -441,6 +442,11 @@ fn draw_band(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, scale: f32, 
                     _ => 0,
                 };
                 for i in 0..3usize {
+                    // A blank cell on the visible page (the compressor's page 2 has one dial) is not a control: a learn pick
+                    // there would teach a knob the face does not show.
+                    if kind.is_some_and(|kind| kind.knobs()[base + i].is_empty()) {
+                        continue;
+                    }
                     let index = match kind {
                         Some(EffectKind::Vocoder) => VocoderKnob::ALL
                             .into_iter()
@@ -535,7 +541,7 @@ fn draw_band(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, scale: f32, 
 /// One row of a slot's column, drawn as whatever kind the slot holds.
 ///
 /// The kind decides the painter and the words; the *rects* do not move, because a slot always offers three knob cells on a
-/// page, two spare keys and an `ON`. A six-knob kind shows three cells plus a `1/2` page key and rebinds the cells to the
+/// page, three spare keys and an `ON`. A two-page kind shows three cells plus a `1/2` page key and rebinds the cells to the
 /// other three on a click. A kind that lands in a later round adds its arm here — and the match is written out in full, so it
 /// cannot be forgotten.
 #[allow(clippy::too_many_arguments)]
@@ -594,7 +600,7 @@ fn draw_slot_row(
         }
         crate::effects::EffectKind::Compressor => {
             draw_compressor_row(
-                ui, state, rects, effect, slot, row, scope, control, page, scale, palette,
+                ui, state, rects, effect, slot, row, scope, control, page, key, scale, palette,
             );
         }
         crate::effects::EffectKind::Vocoder => {
@@ -1091,8 +1097,8 @@ fn bool_key(
 /// One row of a slot whose kind is three knobs and an `ON` — `CHORUS`, the three characters after it and `PUMP` — and, in a
 /// later round, a six-knob kind shown over two pages.
 ///
-/// A three-knob kind leaves its two spare rects under the heading unpainted and unhit-tested: a click there lands on the
-/// heading's own door, which is where a player would expect it. A six-knob kind puts a `1/2` page key in the first spare rect
+/// A three-knob kind leaves its spare rects under the heading unpainted and unhit-tested: a click there lands on the
+/// heading's own door, which is where a player would expect it. A two-page kind puts a `1/2` page key in the first spare rect
 /// and rebinds the three knob cells to the page's three. The captions come from the catalogue, so one painter draws every
 /// switchless kind and a new one is a variant and a `match` arm rather than a copy of this function.
 #[allow(clippy::too_many_arguments)]
@@ -1263,10 +1269,12 @@ impl KnobSource for MidiCell<'_> {
         self.kind.snap_knob(self.index, value)
     }
 }
-/// One row of the compressor's column: `THRESH`, `RATIO`, `RELEASE`, then the attack's mode key, the sidechain's key and `ON`.
+/// One row of the compressor's column: `THRESH`, `RATIO`, `RELEASE` on page 1 and `MAKEUP` alone on page 2, then the attack's
+/// mode key, the sidechain's key, the `1/2` page key and `ON`.
 ///
 /// The `SC` key is a **door and a light**: it is lit while a track keys this slot, and its click opens the sidechain card. It is not a
-/// `KindSwitch`, because the source lives in the slot's own byte and a second flag would be a second answer to one question.
+/// `KindSwitch`, because the source lives in the slot's own byte and a second flag would be a second answer to one question. The
+/// `FAST`/`SC`/`ON` keys stay in their own rects with their own ids on both pages; only the three knob cells rebind.
 #[allow(clippy::too_many_arguments)]
 fn draw_compressor_row(
     ui: &mut egui::Ui,
@@ -1278,6 +1286,7 @@ fn draw_compressor_row(
     scope: crate::midi::performance::EffectScope,
     control: tips::Control,
     page: usize,
+    key: EffectPageKey,
     scale: f32,
     palette: Palette,
 ) {
@@ -1285,7 +1294,16 @@ fn draw_compressor_row(
     let kind = crate::effects::EffectKind::Compressor;
     let captions = kind.knobs();
     let base = (page - 1) * 3;
+    // Page 2 is the `MAKEUP` dial alone: its unused knob cells stay blank rather than drawing empty-captioned dials.
+    let tip = if page == 2 {
+        tips::Control::CompMakeup
+    } else {
+        control
+    };
     for (cell, caption) in captions[base..base + 3].iter().enumerate() {
+        if caption.is_empty() {
+            continue;
+        }
         let index = base + cell;
         knob_cell(
             ui,
@@ -1297,9 +1315,22 @@ fn draw_compressor_row(
                 slot: effect,
                 index,
             },
-            control,
+            tip,
             effect_knob_target(scope, index),
             None,
+            scale,
+            palette,
+        );
+    }
+    if kind.pages() > 1 {
+        page_key(
+            ui,
+            state,
+            rects.extras[2],
+            egui::Id::unique(("mix-comp-page", slot, global)),
+            page,
+            kind,
+            key,
             scale,
             palette,
         );

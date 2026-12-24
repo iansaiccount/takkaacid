@@ -739,3 +739,27 @@ The player, testing the merged branch, found four things. Decided 2026-12-24.
   `a_self_source_vocoder_renders_and_shapes_its_carrier` explicitly pins `sidechain(0)` on a `DEVICE`-source carrier render
   (non-silent and spectrally shaped). Gates: `cargo test --workspace` passed, `cargo clippy --workspace --all-targets -- -D
   warnings` passed, `cargo fmt --check` passed. The guide wording and screenshot are Task F4's.
+
+- **Task F3 — the compressor makeup on page 2 (2026-12-24).** `acid-core/src/effects/compressor.rs`: added
+  `MIN_MAKEUP_DB = 0.0` / `MAX_MAKEUP_DB = 24.0`; `Compressor` gained `makeup_gain: f32` (default `1.0` at `new`); `set` now takes
+  `makeup: f32` and stores `db_to_linear(MIN + (MAX - MIN) * makeup.clamp(0,1))`; `process` multiplies each sample by
+  `gain * makeup_gain`, while `gain()` still returns the compression gain alone; the `Effect` impl maps `p.knobs[3] → makeup`
+  (knobs: THRESH, RATIO, RELEASE, MAKEUP). The module doc's "No makeup gain" note now describes the page-2 gain. Tests in
+  `acid-core/tests/compressor.rs`: the helper passes `makeup = 0.0`; `makeup_at_the_right_is_twenty_four_decibels_above_unity`
+  compares the settled peak at `1.0` against unity (ratio matches `10^(24/20)` within 1 %, compression gain identical), and
+  `makeup_at_the_left_leaves_a_constant_input_unchanged` pins unity. `acid-app/src/effects.rs`: compressor `knobs` is
+  `["THRESH", "RATIO", "RELEASE", "MAKEUP", "", ""]`, `launch` unchanged (`launch[3] = 0.0`), `says` names `MAKEUP` on page 2,
+  `knob_count() == 4` / `pages() == 2` pinned in the catalogue test. `acid-app/src/ui/boxed.rs` + `mixer_panel.rs`: the spare-key
+  row now splits three ways (`extras: [Rect; 3]`) so the compressor can keep `FAST` at `extras[0]` and `SC` at `extras[1]` and
+  put the `1/2` page key at the new rightmost `extras[2]`; `draw_compressor_row` takes the `EffectPageKey`, draws page 1's three
+  knobs (0–2) and page 2's single `MAKEUP` dial (knob 3, blank cells skipped) plus the `page_key`, and leaves `FAST`/`SC`/`ON`
+  rects and ids untouched across pages; the learn-pick overlay skips blank knob cells so page 2 cannot teach knobs 4/5. The
+  delay/vocoder rows leave `extras[2]` unpainted, and the shared spare-key geometry test now checks all three keys share the row.
+  `tips.rs`: new `Control::CompMakeup` (`COMP MAKEUP`, the output gain after the curve, unity left to +24 dB right) used on the
+  page-2 dial. Test `tests/mixer_live.rs::the_compressor_shows_makeup_on_page_2_and_writes_the_fourth_knob` clicks `extras[2]`,
+  asserts `MAKEUP` shows and page 1's captions hide, `FAST`/`SC`/`ON` stay, and dragging the page-2 cell writes `knob(3)` alone;
+  `the_compressor_row_draws_its_knobs_and_its_keys` also expects the `1/2` key on both rows. Ruling (supervisor, Option A): the
+  row's spare-key row went from two rects to three so the page key fits beside `FAST` and `SC` without moving either; cost if
+  wrong is narrower spare keys on the delay/vocoder/compressor rows (font-fit already shrinks labels). Gates: `cargo test
+  --workspace` passed, `cargo clippy --workspace --all-targets -- -D warnings` passed, `cargo fmt --check` passed. The guide and
+  screenshots are Task F4's.

@@ -226,8 +226,8 @@ impl Engine {
                 Effect::set(e, &params);
             }
             Engine::Compressor(e) => {
-                // `THRESH`, `RATIO`, `RELEASE` and the `FAST`/`SLOW` key. The `SC` key is the slot's byte, carried to `process` as the
-                // key slice when a live track owns it.
+                // `THRESH`, `RATIO`, `RELEASE`, `MAKEUP` and the `FAST`/`SLOW` key. The `SC` key is the slot's byte, carried to
+                // `process` as the key slice when a live track owns it.
                 let params = EffectParams {
                     on: slot.is_on(),
                     knobs: [

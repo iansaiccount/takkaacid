@@ -228,7 +228,8 @@ catalogue! {
     /// The console's level: a compressor with an optional key, so one track can duck another. Appended at 6.
     Compressor => {
         label: "COMPRESSOR",
-        knobs: ["THRESH", "RATIO", "RELEASE", "", "", ""],
+        // Three knobs on page 1 and `MAKEUP` alone on page 2; the four captions derive `knob_count() == 4` and `pages() == 2`.
+        knobs: ["THRESH", "RATIO", "RELEASE", "MAKEUP", "", ""],
         // The compressor's two spare rects: `FAST`/`SLOW` is a state, and the `SC` key is a door — its light is the slot's own
         // byte, so no `KindSwitch` describes it.
         switches: [
@@ -238,9 +239,10 @@ catalogue! {
             }),
             None,
         ],
-        // Threshold a little over half (about −26 dBFS), about 4.5:1, a medium release: the first pick compresses, and is heard to.
+        // Threshold a little over half (about −26 dBFS), about 4.5:1, a medium release and unity makeup: the first pick
+        // compresses, and is heard to.
         launch: [0.55, 0.5, 0.45, 0.0, 0.0, 0.0],
-        says: "A compressor: THRESH for where it starts, RATIO for how hard, RELEASE for how fast it lets go; SLOW/FAST is its attack and SC keys it to another track.",
+        says: "A compressor: THRESH for where it starts, RATIO for how hard, RELEASE for how fast it lets go, MAKEUP for the level back up on page 2; SLOW/FAST is its attack and SC keys it to another track.",
         is_midi: false,
         resets_knobs: false,
         routable: true,
@@ -586,13 +588,20 @@ mod tests {
             EffectKind::Drive.knobs(),
             ["DRIVE", "TONE", "BIAS", "", "", ""]
         );
-        // The compressor's own five controls: three knobs, and one switch — the sidechain's key is a door, not a state, because the
-        // source lives in the slot's byte and a second flag would be a second answer.
+        // The compressor's own controls: four knobs over two pages, and one switch — the sidechain's key is a door, not a state,
+        // because the source lives in the slot's byte and a second flag would be a second answer.
         assert_eq!(EffectKind::Compressor.index(), 6);
         assert_eq!(
             EffectKind::Compressor.knobs(),
-            ["THRESH", "RATIO", "RELEASE", "", "", ""]
+            ["THRESH", "RATIO", "RELEASE", "MAKEUP", "", ""]
         );
+        assert_eq!(EffectKind::Compressor.knob_count(), 4);
+        assert_eq!(EffectKind::Compressor.pages(), 2);
+        assert_eq!(
+            EffectKind::Compressor.launch(),
+            [0.55, 0.5, 0.45, 0.0, 0.0, 0.0]
+        );
+        assert!(EffectKind::Compressor.says().contains("MAKEUP"));
         assert_eq!(
             EffectKind::Compressor.switches(),
             [

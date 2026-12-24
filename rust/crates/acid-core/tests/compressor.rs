@@ -5,7 +5,7 @@
 //! logarithmically; `RELEASE` 30 ms…1 s; the attack is 5 ms (`FAST`) or 35 ms (`SLOW`). Every test drives the engine directly, with no
 //! mixer, because the curve is what is being measured.
 
-use acid_core::compressor::Compressor;
+use acid_core::compressor::{Compressor, MAX_MAKEUP_DB, MIN_MAKEUP_DB};
 
 const RATE: f32 = 48_000.0;
 const BLOCK: usize = 512;
@@ -17,10 +17,10 @@ fn tone(level: f32) -> Vec<f32> {
         .collect()
 }
 
-/// A compressor with the slot's three knobs and its attack switch already set.
+/// A compressor with the slot's first three knobs, its attack switch and unity makeup already set.
 fn compressor(thresh: f32, ratio: f32, release: f32, fast: bool) -> Compressor {
     let mut compressor = Compressor::new(RATE);
-    compressor.set(true, thresh, ratio, release, fast);
+    compressor.set(true, thresh, ratio, release, fast, 0.0);
     compressor
 }
 
@@ -160,6 +160,43 @@ fn clear_forgets_the_detector() {
     assert!(compressor.gain() < 0.5, "it was working before the clear");
     compressor.clear();
     assert!((compressor.gain() - 1.0).abs() < 1e-6);
+}
+
+#[test]
+fn makeup_at_the_right_is_twenty_four_decibels_above_unity() {
+    // The same compressed tone with `MAKEUP` at the left and at the right: `0.0` is unity and `1.0` is +24 dB, a factor of
+    // `10^(24/20)`. The compression gain is the same both times — makeup is a multiply after the curve, not a different curve.
+    let input = tone(0.6);
+    let mut unity = compressor(0.6, 0.5, 0.2, true);
+    let mut boosted = Compressor::new(RATE);
+    boosted.set(true, 0.6, 0.5, 0.2, true, 1.0);
+    let plain = peak(&settled(&mut unity, &input, &[]));
+    let loud = peak(&settled(&mut boosted, &input, &[]));
+    let expected = 10f32.powf((MAX_MAKEUP_DB - MIN_MAKEUP_DB) / 20.0);
+    let ratio = loud / plain;
+    assert!(
+        (ratio / expected - 1.0).abs() < 0.01,
+        "makeup at the right should be +24 dB: ratio {ratio} against {expected}"
+    );
+    assert!(
+        (unity.gain() - boosted.gain()).abs() < 1e-6,
+        "the compression gain is untouched by makeup: {} against {}",
+        unity.gain(),
+        boosted.gain()
+    );
+}
+
+#[test]
+fn makeup_at_the_left_leaves_a_constant_input_unchanged() {
+    // `0.0` is unity: a level well below the threshold passes through a settled detector exactly as it went in.
+    let input = vec![0.25; BLOCK];
+    let mut compressor = compressor(0.0, 0.5, 0.5, false);
+    let out = settled(&mut compressor, &input, &[]);
+    assert!(
+        out.iter().all(|sample| (sample - 0.25).abs() < 1e-6),
+        "unity makeup must leave the input unchanged: {:?}",
+        peak(&out)
+    );
 }
 
 #[test]

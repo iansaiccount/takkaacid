@@ -115,9 +115,10 @@ catalogue! {
     MixSlotPicker => Tip { title: "EFFECT", what: "The heading over a slot: a click opens the list of effects, and the row's three knobs and key are whatever this slot is. A knob keeps its position when the kind changes, and the effect it was holding is cut. A pitched track slot also offers the MIDI effects.", shortcut: None },
     MixDelayFree => Tip { title: "MIX DELAY TIME MODE", what: "Switches TIME between the tempo's divisions and a free time in milliseconds. The knob keeps its position either way.", shortcut: None },
     MixDelayPing => Tip { title: "MIX DELAY PING", what: "Throws the repeats across the image: the first comes back on one side and the next on the other.", shortcut: None },
-    /// The compressor's two keys: the attack's mode, and the sidechain's door.
+    /// The compressor's keys and its page-2 knob: the attack's mode, the sidechain's door, and the makeup gain.
     MixCompAttack => Tip { title: "COMP ATTACK", what: "How fast the compressor catches a loud part: FAST catches a drum's transient and SLOW lets the front of a note through before it clamps.", shortcut: None },
     MixCompSidechain => Tip { title: "COMP SIDECHAIN", what: "Which track this compressor listens to instead of its own sound. A click opens the list of tracks; SELF is its own, and the key is lit while another track keys it.", shortcut: None },
+    CompMakeup => Tip { title: "COMP MAKEUP", what: "The compressor's output gain after the curve: unity at the left, +24 dB at the right, to bring a compressed signal back up without moving the fader.", shortcut: None },
     /// The vocoder's `SOURCE` key, its three dials and its `MOD` door: what the key cycles through, what the mix, shift
     /// and release do, and where the door opens.
     VocoderSource => Tip { title: "VOCODER SOURCE", what: "Press to cycle DEVICE/SAMPLE: SAMPLE loops a WAV you loaded, and DEVICE listens to its key; pick SELF from the device list for the vocoder to listen to its own sound.", shortcut: None },
