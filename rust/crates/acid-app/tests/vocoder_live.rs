@@ -191,7 +191,7 @@ fn the_vocoder_row_draws_its_captions_and_writes_its_slot_knobs() {
         );
     }
     assert_eq!(
-        words.iter().filter(|line| *line == "SELF").count(),
+        words.iter().filter(|line| *line == "DEVICE").count(),
         2,
         "the SOURCE key shows the current source on both rows"
     );
@@ -286,11 +286,11 @@ fn the_source_key_cycles_through_its_sources_and_wraps() {
     let (mut panel, shared) = vocoder_panel();
     let key = vocoder_cells().extras[0].center();
     let source = |shared: &SharedState| ModSource::from_position(shared.slots[0].knob(0));
-    shared.slots[0].set_knob(0, source_position(ModSource::Own));
+    shared.slots[0].set_knob(0, source_position(ModSource::Device));
     assert_eq!(
         source(&shared),
-        ModSource::Own,
-        "a fresh vocoder listens to itself"
+        ModSource::Device,
+        "a fresh vocoder listens to its key (SELF until one is picked)"
     );
 
     click_in(
@@ -316,41 +316,16 @@ fn the_source_key_cycles_through_its_sources_and_wraps() {
     );
     assert_eq!(source(&shared), ModSource::Device);
     assert!(
-        (shared.slots[0].knob(0) - source_position(ModSource::Device)).abs() < 1e-4,
-        "SOURCE rests on the DEVICE detent"
-    );
-    click_in(
-        &ctx,
-        design_screen(),
-        &mut panel,
-        &shared,
-        key,
-        Modifiers::NONE,
-    );
-    assert_eq!(source(&shared), ModSource::Own);
-    assert!(
         shared.slots[0].knob(0).abs() < 1e-4,
-        "SOURCE wraps back to the SELF detent"
+        "SOURCE wraps back to the DEVICE detent"
     );
 }
 
 #[test]
-fn the_mod_door_opens_the_file_picker_for_sample_and_is_inert_for_self() {
+fn the_mod_door_opens_the_file_picker_for_sample() {
     let ctx = Context::default();
     let (mut panel, shared) = vocoder_panel();
     let door = vocoder_cells().extras[1].center();
-
-    // SELF has nothing to pick: the click leaves the door inert.
-    shared.slots[0].set_knob(0, source_position(ModSource::Own));
-    click_in(
-        &ctx,
-        design_screen(),
-        &mut panel,
-        &shared,
-        door,
-        Modifiers::NONE,
-    );
-    assert_eq!(panel.vocoder_sample_request, None, "SELF opens nothing");
 
     // SAMPLE asks `main` for the file picker on this slot.
     shared.slots[0].set_knob(0, source_position(ModSource::Sample));
@@ -622,8 +597,9 @@ fn the_self_modulator_door_is_dark_and_listens_to_its_own_sound() {
     let (mut panel, shared) = vocoder_panel();
     let door = vocoder_cells().extras[1].center();
 
-    // SELF has nothing to pick, so the door is dark: its fill is the key face, not the lit LED.
-    shared.slots[0].set_knob(0, source_position(ModSource::Own));
+    // SELF is `DEVICE` with no key, so the door is dark: its fill is the key face, not the lit LED.
+    shared.slots[0].set_knob(0, source_position(ModSource::Device));
+    shared.slots[0].set_sidechain(0);
     let dark = mod_door_fills(&ctx, &mut panel, &shared);
     assert!(!dark.is_empty(), "the door is painted");
 
@@ -637,9 +613,10 @@ fn the_self_modulator_door_is_dark_and_listens_to_its_own_sound() {
     assert_ne!(dark, sample_lit, "a loaded SAMPLE lights the door");
     assert_ne!(dark, device_lit, "a keyed DEVICE lights the door");
 
-    // Both tips say what SELF does: the SOURCE key names the modulator, and the door's own line says there is nothing to
-    // pick.
-    shared.slots[0].set_knob(0, source_position(ModSource::Own));
+    // Both tips say what SELF does: the SOURCE key names the modulator, and the door opens the sidechain card whose `SELF`
+    // row is the vocoder listening to its own sound.
+    shared.slots[0].set_knob(0, source_position(ModSource::Device));
+    shared.slots[0].set_sidechain(0);
     let source_tip = hover(
         &ctx,
         &mut panel,
@@ -653,15 +630,13 @@ fn the_self_modulator_door_is_dark_and_listens_to_its_own_sound() {
     );
     let mod_tip = hover(&ctx, &mut panel, &shared, design_screen(), door);
     assert!(
-        mod_tip
-            .iter()
-            .any(|line| line.contains("own sound") || line.contains("nothing to pick")),
-        "the SELF door's tip says the vocoder listens to its own sound: {mod_tip:?}"
+        mod_tip.iter().any(|line| line.contains("sidechain")),
+        "the unkeyed DEVICE door's tip opens the sidechain card where SELF is picked: {mod_tip:?}"
     );
 }
 
-/// One render of a vocoder on a playing carrier whose `SOURCE=SELF`: the mixer's left output after the envelope
-/// followers settle, at `mix`. The two renders a test compares differ only in `MIX`.
+/// One render of a vocoder on a playing carrier whose `SOURCE=DEVICE` has no key (self-modulation, the old `SELF`): the
+/// mixer's left output after the envelope followers settle, at `mix`. The two renders a test compares differ only in `MIX`.
 fn self_modulated_render(mix: f32) -> Vec<f32> {
     const RATE: f32 = 48_000.0;
     let rack = Rack::from_saved(&persist::SavedState::default());
@@ -675,7 +650,7 @@ fn self_modulated_render(mix: f32) -> Vec<f32> {
     slot.set_kind(EffectKind::Vocoder);
     slot.set_on(true);
     slot.set_routing(Routing::Insert);
-    slot.set_knob(0, source_position(ModSource::Own));
+    slot.set_knob(0, source_position(ModSource::Device));
     slot.set_knob(1, mix);
     slot.set_knob(2, 0.5);
     carrier.sends[0].set(1.0);
@@ -719,13 +694,13 @@ fn a_self_source_vocoder_renders_and_shapes_its_carrier() {
     );
     assert!(
         peak(&wet) > 0.005,
-        "SELF is a modulator, not a silent arm: {}",
+        "self-modulation (DEVICE with no key) is a modulator, not a silent arm: {}",
         peak(&wet)
     );
 
-    // `Own` analyses the carrier's own sound, so the bank's bands are weighted by the carrier's own spectrum: the
-    // fundamental survives while the upper harmonics drop relative to it. A silent arm at `MIX=1` would render exact
-    // zero instead, and a plain gain would leave the tilt alone.
+    // `DEVICE` with no key analyses the carrier's own sound, so the bank's bands are weighted by the carrier's own
+    // spectrum: the fundamental survives while the upper harmonics drop relative to it. A silent arm at `MIX=1` would
+    // render exact zero instead, and a plain gain would leave the tilt alone.
     let fundamental = partial(&wet, CARRIER_HZ);
     let dry_fundamental = partial(&dry, CARRIER_HZ);
     assert!(

@@ -1,9 +1,10 @@
 //! The console's `VOCODER`: a 16-band analysis/synthesis filter bank, mono in and stereo out, nothing allocated after `new`.
 //!
-//! The carrier is the device the effect sits on; the modulator is chosen by [`ModSource`] from the carrier's own input
-//! (`Own`), a looped sample (`Sample`), or the mixer's key slice (`Device`). Each band's modulator energy is followed by a
-//! one-pole envelope and used to weight the carrier's band-passed copy in the same band, so a held chord takes on the
-//! modulator's spectral shape.
+//! The carrier is the device the effect sits on; the modulator is chosen by [`ModSource`] from the mixer's key slice
+//! (`Device`) or a looped sample (`Sample`). A `Device` key that is empty or shorter than the block falls back to the
+//! carrier's own input, so `Device` with no key is self-modulation — the mixer's `SELF`. Each band's modulator energy is
+//! followed by a one-pole envelope and used to weight the carrier's band-passed copy in the same band, so a held chord
+//! takes on the modulator's spectral shape.
 //!
 //! **Level matching.** The raw sum of two band-limited signals loses power (each band-pass cuts the other side's energy),
 //! which is the classic "vocoder swallowed the carrier" bug. Each band's envelope is compensated by its own filter's noise
@@ -54,18 +55,17 @@ const SILENT_RUN: usize = 512;
 /// Which slice is the vocoder's modulator.
 #[derive(Copy, Clone, PartialEq, Eq, Debug, Default)]
 pub enum ModSource {
-    /// The effect's own input: the vocoder listens to its own carrier.
+    /// The mixer's key slice — the compressor's sidechain seam. An empty or short key falls back to the carrier's own
+    /// input, so `Device` with no key listens to the carrier itself.
     #[default]
-    Own,
+    Device,
     /// The looped sample stored in the engine.
     Sample,
-    /// The mixer's key slice — the compressor's sidechain seam.
-    Device,
 }
 
 impl ModSource {
-    /// Every source, in the order the `SOURCE` detent passes them.
-    pub const ALL: [ModSource; 3] = [ModSource::Own, ModSource::Sample, ModSource::Device];
+    /// Every source, in the order the `SOURCE` key passes them.
+    pub const ALL: [ModSource; 2] = [ModSource::Device, ModSource::Sample];
 
     /// Where this source sits in [`Self::ALL`].
     pub fn index(self) -> u8 {
@@ -83,13 +83,12 @@ impl ModSource {
     /// The panel's ASCII caption for this source.
     pub fn label(self) -> &'static str {
         match self {
-            ModSource::Own => "SELF",
-            ModSource::Sample => "SAMPLE",
             ModSource::Device => "DEVICE",
+            ModSource::Sample => "SAMPLE",
         }
     }
 
-    /// The source nearest a knob position: rounded so the three detents divide the travel evenly and the knob can never
+    /// The source nearest a knob position: rounded so the two detents divide the travel evenly and the knob can never
     /// rest between two sources; a position past either end clamps to that end.
     pub fn from_position(position: f32) -> Self {
         let last = (Self::ALL.len() - 1) as f32;
@@ -213,7 +212,7 @@ impl Vocoder {
         let mut vocoder = Self {
             sample_rate,
             on: false,
-            source: ModSource::Own,
+            source: ModSource::Device,
             mix: 0.0,
             shift_octaves: 0.0,
             analysis: [Biquad::default(); BANDS],
@@ -273,8 +272,8 @@ impl Vocoder {
         self.playhead = 0;
     }
 
-    /// Mono in, stereo out. `key` is the `Device` modulator (an empty or short key is a silent modulator); `Own` and
-    /// `Sample` ignore it. The three signal slices are read to the shortest of them.
+    /// Mono in, stereo out. `key` is the `Device` modulator: an empty or short key falls back to the carrier's own input
+    /// (self-modulation), and `Sample` ignores `key`. The input and both output slices are read to the shortest of them.
     pub fn process(&mut self, input: &[f32], key: &[f32], out_l: &mut [f32], out_r: &mut [f32]) {
         let n = input.len().min(out_l.len()).min(out_r.len());
         if !self.on {
@@ -290,12 +289,11 @@ impl Vocoder {
         let mut weights = [0.0f32; BANDS];
         for i in 0..n {
             let modulator = match self.source {
-                ModSource::Own => input[i],
                 ModSource::Device => {
                     if keyed {
                         key[i]
                     } else {
-                        0.0
+                        input[i]
                     }
                 }
                 ModSource::Sample => match self.sample.as_deref() {
@@ -476,7 +474,7 @@ mod tests {
         let n = 9_600;
         let input = sine(centres[8], 0.5, n);
         let mut vocoder = Vocoder::new(SR);
-        vocoder.set(true, ModSource::Own, 1.0, 0.5, 0.4);
+        vocoder.set(true, ModSource::Device, 1.0, 0.5, 0.4);
         let out = run(&mut vocoder, &input, &[]);
         let settled = &out[n / 2..];
         assert!(!vocoder.is_silent());
@@ -493,7 +491,7 @@ mod tests {
     fn off_renders_exact_silence() {
         let input = sine(band_centres()[4], 0.8, 1_024);
         let mut vocoder = Vocoder::new(SR);
-        vocoder.set(false, ModSource::Own, 1.0, 0.5, 0.4);
+        vocoder.set(false, ModSource::Device, 1.0, 0.5, 0.4);
         let mut left = vec![1.0; input.len()];
         let mut right = vec![1.0; input.len()];
         vocoder.process(&input, &[], &mut left, &mut right);
@@ -553,34 +551,43 @@ mod tests {
         let weak = rms(&weak_out[n / 2..]);
         assert!(weak < 0.25 * strong, "weak {weak} strong {strong}");
 
-        // An empty key is a silent modulator: MIX=1 gives exact silence even with a non-silent input.
+        // An empty key is not a silent modulator: the `Device` arm falls back to the carrier's own input, so the
+        // envelope sits on the input's band and `MIX=1` still sounds.
         let mut unkeyed = Vocoder::new(SR);
         unkeyed.set(true, ModSource::Device, 1.0, 0.5, 0.4);
         let out = run(&mut unkeyed, &input, &[]);
-        assert!(out.iter().all(|&s| s == 0.0));
-        // A key shorter than the block is not trusted either.
-        let short_key = sine(centres[4], 1.0, 16);
-        let out = run(&mut unkeyed, &input, &short_key);
-        assert!(out.iter().all(|&s| s == 0.0));
+        assert_eq!(argmax_band(&unkeyed.mod_env), 4);
+        assert!(
+            rms(&out[n / 2..]) > 0.0,
+            "an empty key falls back to self-modulation"
+        );
+        // A key shorter than the block is not trusted either: it falls back to the input too.
+        let short_key = sine(centres[12], 1.0, 16);
+        let mut short = Vocoder::new(SR);
+        short.set(true, ModSource::Device, 1.0, 0.5, 0.4);
+        let out = run(&mut short, &input, &short_key);
+        assert_eq!(argmax_band(&short.mod_env), 4);
+        assert!(rms(&out[n / 2..]) > 0.0);
     }
 
     #[test]
-    fn own_follows_input() {
+    fn device_without_a_key_follows_input() {
         let centres = band_centres();
         let n = 4_800;
         let input = sine(centres[6], 0.5, n);
 
-        // A loud key at another band must not steer the `Own` modulator: the envelope sits on the input's band.
+        // With no key the `Device` arm falls back to the input: the envelope sits on the input's band and the vocoded
+        // output is non-silent.
         let mut vocoder = Vocoder::new(SR);
-        vocoder.set(true, ModSource::Own, 1.0, 0.5, 0.4);
-        let out = run(&mut vocoder, &input, &sine(centres[12], 1.0, n));
+        vocoder.set(true, ModSource::Device, 1.0, 0.5, 0.4);
+        let out = run(&mut vocoder, &input, &[]);
         assert_eq!(argmax_band(&vocoder.mod_env), 6);
         assert!(rms(&out[n / 2..]) > 0.05);
 
-        // `Own` with a silent input and a loud key is still silence.
+        // A silent input with no key is still silence, even when a short key is present.
         let mut silent = Vocoder::new(SR);
-        silent.set(true, ModSource::Own, 1.0, 0.5, 0.4);
-        let out = run(&mut silent, &vec![0.0; n], &sine(centres[6], 1.0, n));
+        silent.set(true, ModSource::Device, 1.0, 0.5, 0.4);
+        let out = run(&mut silent, &vec![0.0; n], &sine(centres[6], 1.0, 16));
         assert!(out.iter().all(|&s| s == 0.0));
     }
 
@@ -631,34 +638,32 @@ mod tests {
         );
         // The follower is log-spaced: the left end is `MIN_ENVELOPE_MS`, the right end `MAX_ENVELOPE_MS`.
         let mut vocoder = Vocoder::new(SR);
-        vocoder.set(true, ModSource::Own, 1.0, 0.5, 0.0);
+        vocoder.set(true, ModSource::Device, 1.0, 0.5, 0.0);
         assert!((vocoder.env_coeff - coefficient(MIN_ENVELOPE_MS, SR)).abs() < 1e-7);
-        vocoder.set(true, ModSource::Own, 1.0, 0.5, 1.0);
+        vocoder.set(true, ModSource::Device, 1.0, 0.5, 1.0);
         assert!((vocoder.env_coeff - coefficient(MAX_ENVELOPE_MS, SR)).abs() < 1e-7);
-        vocoder.set(true, ModSource::Own, 1.0, 0.5, 0.4);
+        vocoder.set(true, ModSource::Device, 1.0, 0.5, 0.4);
         let mid = MIN_ENVELOPE_MS * (MAX_ENVELOPE_MS / MIN_ENVELOPE_MS).powf(0.4);
         assert!((vocoder.env_coeff - coefficient(mid, SR)).abs() < 1e-7);
     }
 
     #[test]
     fn mod_source_detents_and_index_round_trip() {
-        assert_eq!(ModSource::default(), ModSource::Own);
-        assert_eq!(
-            ModSource::ALL,
-            [ModSource::Own, ModSource::Sample, ModSource::Device]
-        );
+        assert_eq!(ModSource::default(), ModSource::Device);
+        assert_eq!(ModSource::ALL, [ModSource::Device, ModSource::Sample]);
         assert_eq!(
             ModSource::ALL.map(|source| source.label()),
-            ["SELF", "SAMPLE", "DEVICE"]
+            ["DEVICE", "SAMPLE"]
         );
         for (i, source) in ModSource::ALL.iter().enumerate() {
             assert_eq!(source.index(), i as u8);
             assert_eq!(ModSource::from_index(i as u8), *source);
         }
-        assert_eq!(ModSource::from_index(9), ModSource::Device);
-        assert_eq!(ModSource::from_position(0.0), ModSource::Own);
-        assert_eq!(ModSource::from_position(0.5), ModSource::Sample);
-        assert_eq!(ModSource::from_position(1.0), ModSource::Device);
+        assert_eq!(ModSource::from_index(9), ModSource::Sample);
+        assert_eq!(ModSource::from_position(0.0), ModSource::Device);
+        assert_eq!(ModSource::from_position(0.49), ModSource::Device);
+        assert_eq!(ModSource::from_position(0.51), ModSource::Sample);
+        assert_eq!(ModSource::from_position(1.0), ModSource::Sample);
         for (i, source) in ModSource::ALL.iter().enumerate() {
             let position = i as f32 / (ModSource::ALL.len() - 1) as f32;
             assert_eq!(ModSource::from_position(position - 0.05), *source);

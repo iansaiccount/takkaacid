@@ -104,15 +104,14 @@ impl SlotTarget {
 ///
 /// `SAMPLE` asks `main` for the file picker: the dialog lives in `main`, which owns the audio device's rate and the decoder,
 /// and it writes the decoded sample onto [`SlotTarget`]'s slot. `DEVICE` opens the compressor's own sidechain card, so the
-/// vocoder's key and a compressor's key are the same `slot.sidechain()` byte and the same `a_live_source` repair. `SELF`
-/// has nothing to pick, so the door's click is inert.
+/// vocoder's key and a compressor's key are the same `slot.sidechain()` byte and the same `a_live_source` repair; its `SELF`
+/// row is the vocoder listening to its own sound.
 pub fn open_vocoder_mod(
     state: &mut PanelState,
     target: SlotTarget,
     source: acid_core::vocoder::ModSource,
 ) {
     match source {
-        acid_core::vocoder::ModSource::Own => {}
         acid_core::vocoder::ModSource::Sample => {
             state.put_cards_away();
             state.vocoder_sample_request = Some(target);

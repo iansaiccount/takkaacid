@@ -408,7 +408,7 @@ pub struct SavedSlot {
     /// nothing, or that names the slot's own device, is repaired to `0` on load — see `state::a_live_source`.
     pub sidechain: usize,
     /// Where that key is taken from the source track: `false` is **after** its fader — the tap version 19 shipped, and therefore what an
-    /// absent field has to mean — and `true` is before the fader and after the mute.
+    /// absent field has to mean — and `true` is before the fader. Neither tap sees the mute, so a muted source still keys.
     pub key_pre: bool,
     pub on: bool,
     /// The slot's six knob positions. A version-39 and earlier document wrote three; the lenient reader [`deserialize_six_knobs`]

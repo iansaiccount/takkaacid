@@ -621,3 +621,104 @@ green and the face shows three dials (`MIX`/`SHIFT`/`RELEASE`) plus the `SOURCE`
   `pages()==2` is documented as harmless (the custom row never draws `page_key`), `set`/`process` allocate and lock nothing. Q3 (untested):
   nothing unrecorded — the `SOURCE` wrap is a live test, `RELEASE`'s DSP effect is a core test and its UI wiring a live test. The one nit — a
   stale `mixer.rs` comment naming three vocoder controls instead of four — was fixed by the executor (`SOURCE`, `MIX`, `SHIFT`, `RELEASE`).
+
+## Round 2 — the fixes, the 2-way `SOURCE`, and the compressor makeup
+
+The player, testing the merged branch, found four things. Decided 2026-12-24.
+
+1. **The vocoder kills the sound when a mod source is picked** — the `Device` arm returns `0.0` when the key is empty
+   (`sidechain == 0`, the vocoder's own device, or a dead number), unlike the compressor which falls back to its own input.
+   Fix: `Device` reads `input[i]` when the key is empty/short, so `DEVICE` with no key = `SELF` = self-modulation.
+2. **A muted source stops modulating** — both key taps are taken *after* the mute (`post_out = pre*level*fade`,
+   `pre_out = pre*fade` in `render_slot`), so a muted track feeds silence to the key. Fix: take both key taps **before** the
+   mute — `post_out = pre * level` (post-fader), `pre_out = pre` (pre-fader). The **sends** and the dry tap are untouched;
+   only the sidechain key changes. This applies to the compressor's key too (it reads the same taps), so a modulation source
+   no longer needs to be heard. `key_pre` now means `false` = after the fader, `true` = before it, and neither sees the mute.
+3. **`SOURCE` becomes 2-way.** Remove `SELF` from the toggle: the `SOURCE` key cycles `DEVICE ↔ SAMPLE`. `SELF` is chosen
+   from the device list (the sidechain card's `SELF` row) — `DEVICE` with `sidechain == 0` *is* `SELF`. So `ModSource` drops
+   its `Own` variant: `ALL = [Device, Sample]`, `Device` reads the key (empty → own input, per fix 1), `Sample` the looped
+   sample. A fresh vocoder launches at `DEVICE` with `sidechain == 0` — self-modulation, exactly the old `SELF` launch.
+4. **The compressor gains a `MAKEUP` knob on a page 2** (like the amp's). `MAKEUP` is a linear gain, `0.0` = unity (no
+   change) → `1.0` = +24 dB, default `0.0`, at `knobs[3]` (already persisted, so **no `SAVE_VERSION` bump**). Page 1 stays
+   `THRESH`/`RATIO`/`RELEASE` + `FAST`/`SC`; page 2 shows `MAKEUP`. The compressor's `set` gains `makeup` and `process`
+   multiplies its output by the makeup gain (the wishlist already sketched this).
+
+### Task F1 — the core: `ModSource` 2-way, the `Device` fallback, and the pre-mute key tap
+
+- `acid-core/src/effects/vocoder.rs`: `ModSource` becomes `[Device, Sample]` (drop `Own`; `ALL`, `index`/`from_index`/`label`
+  derive from it). `from_position` snaps over 2 detents. `process`'s `Device` arm reads `input[i]` when the key is empty or
+  short (`key.len() < n`), `key[i]` otherwise. The `Effect` impl is unchanged (still `knobs[0] → from_position`). Tests: the
+  `Own` arm's tests are re-pointed — `Device` with an empty key follows `input` (self), `Device` with a key follows the key;
+  the 2-detent `from_position` maps both ends; `Sample` loops as before.
+- `acid-app/src/effects.rs`: the vocoder's `launch[0]` becomes `ModSource::Device.index() as f32 / (ModSource::ALL.len() - 1) as f32`
+  (= `0.0`), and the `says` sentence says `SOURCE` is `DEVICE`/`SAMPLE` (pick `SELF` from the device list). `knobs` caption
+  list stays `["SOURCE", "MIX", "SHIFT", "RELEASE", "", ""]`.
+- `acid-app/src/audio/mixer.rs`: in `render_slot`, the two key taps become pre-mute — `post_out[i] = pre * level;` and
+  `pre_out[i] = pre;` (drop the `* fade` from each). Update the doc comments on `Taps`, `key_for`, `render_slot`'s tap block,
+  and `state::EffectSlot::key_pre` to say the key is taken **before** the mute. Tests: the mixer/sidechain tests that pinned
+  "muted source = silent key" are updated to assert the key now carries the muted source's signal.
+
+*Interfaces:* `ModSource { Device, Sample }`, `Device` empty-key → own input, key taps pre-mute. Acceptance: `cargo test
+-p acid-core` green; the vocoder `DEVICE`+empty-key render is non-silent and follows the carrier; a muted source still keys.
+
+### Task F2 — the face: a 2-way `SOURCE` key and the `MOD` door
+
+- `acid-app/src/ui/mixer_panel.rs`: the `SOURCE` key now cycles `Device ↔ Sample` (two detents — `from_index((index + 1) % 2)`),
+  showing the current source's label (`DEVICE`/`SAMPLE`). The `MOD` door's arms: `Device` → opens the sidechain card (its
+  detail, when `sidechain == 0`, says `SELF` — the vocoder listening to its own sound, mirroring the compressor's `SC`),
+  `Sample` → opens the file picker (lit when a sample is loaded). Drop the `Own` arm. The three dials `MIX`/`SHIFT`/`RELEASE`
+  and the `MOD`/`ON` keys are unchanged.
+- `acid-app/src/ui/tips.rs`: reword `VocoderSource` to "press to cycle `DEVICE`/`SAMPLE`; pick `SELF` from the sidechain card".
+- `acid-app/tests/vocoder_live.rs`: the `SOURCE`-key test cycles `DEVICE ↔ SAMPLE` and wraps; the `MOD`-door test asserts
+  `DEVICE` opens the sidechain card (with `SELF` when unkeyed) and `SAMPLE` opens the file picker; a render test pins that
+  `DEVICE` with no key (sidechain `0`) follows the carrier (self-modulation) — the fix-1 live proof.
+
+### Task F3 — the compressor makeup (page 2)
+
+- `acid-core/src/effects/compressor.rs`: `set` gains `makeup: f32`; `process` multiplies its output by a linear gain
+  `MIN_MAKEUP_DB = 0.0` → `MAX_MAKEUP_DB = 24.0` (`10^(db/20)`), so `out = input * gain * makeup_gain`. `gain()` keeps
+  returning the compression gain alone. The `Effect` impl maps `knobs[3] → makeup`. Tests: makeup at `1.0` raises a
+  compressed signal by ≈ +24 dB vs `0.0` (unity); `0.0` leaves a constant input unchanged.
+- `acid-app/src/effects.rs`: the compressor's `knobs` become `["THRESH", "RATIO", "RELEASE", "MAKEUP", "", ""]`, `launch[3]
+  = 0.0`, `says` mentions `MAKEUP`. `knob_count` 3 → 4, `pages` 1 → 2.
+- `acid-app/src/ui/mixer_panel.rs`: the compressor's row gains a page 2 — page 1 the three knobs + `FAST` + `SC`, page 2 the
+  `MAKEUP` dial; a `1/2` page key (the amp's `page_key` pattern) flips them. Follow how the amp's two pages and the generic
+  `draw_plain_row` page mechanism work; keep the `FAST`/`SC`/`ON` keys and their ids stable across pages.
+- `acid-app/src/ui/tips.rs`: `MAKEUP` tip (or reuse a generic one) — the compressor's output gain after the curve.
+- Tests: a live test that the compressor shows `MAKEUP` on page 2 and writes `knob(3)`; the existing compressor tests keep
+  `knobs[3]` defaulting to `0.0`.
+
+### Task F4 — the book, the screenshot(s), and the gates
+
+- `docs/guide/src/33-the-vocoder.md`: `SOURCE` is now 2-way (`DEVICE`/`SAMPLE`); `SELF` is picked from the device list; a
+  muted/faded source still modulates (the key is pre-mute). Update the page's face table and the "Learning and saving" line.
+- `docs/guide/src/25-the-effects.md` (or the compressor's page): the compressor has a page-2 `MAKEUP` gain.
+- Re-capture the affected screenshot(s) on a fresh `TAKKA_ACID_DATA_DIR` at 2× (verify display 2000×1400 / window 1960×1340),
+  update `img/README.md`, and update `docs/guide/check.sh` pins (`DEVICE`/`SAMPLE` 2-way, `SELF` from the device list, the
+  compressor `MAKEUP`, the pre-mute key).
+- Gates: `cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check`,
+  `./docs/guide/check.sh` — all green. `pgrep -x takka-acid` prints nothing this round started (the human's release instance
+  is left alone).
+
+- **Task F1 — the core: 2-way `ModSource`, the `Device` fallback and the pre-mute key tap (2026-12-24).**
+  `acid-core/src/effects/vocoder.rs`: `ModSource` is now `[Device, Sample]` (`#[default]` `Device`, `ALL: [ModSource; 2]`, `label`
+  `DEVICE`/`SAMPLE`, `index`/`from_index` as before, `from_position` snapping over two detents); `process`'s `Device` arm reads
+  `key[i]` when `key.len() >= n` and falls back to `input[i]` otherwise, so an empty or short key is self-modulation (the old
+  `SELF`/`Own`), while `Sample` is unchanged (looped, `None`/empty silent); the module, `set` and `process` docs updated; inline
+  tests re-pointed (`device_without_a_key_follows_input`, empty/short fallback in `device_follows_key_and_not_input`, the 2-detent
+  `mod_source_detents_and_index_round_trip`, `Device` in the level/shift/release tests). `acid-app/src/effects.rs`: `Vocoder`
+  `launch[0]` is `ModSource::Device.index() as f32 / (ModSource::ALL.len() - 1) as f32` (= `0.0`) and `says` names
+  `DEVICE`/`SAMPLE` with `SELF` picked from the device list; the catalogue test repointed to `Device`. `acid-app/src/audio/mixer.rs`:
+  `render_slot`'s key taps are pre-mute (`post_out[i] = pre * level`, `pre_out[i] = pre`; `dry`, the send `tapped`, the meter and
+  the pan are unchanged), docs on `Taps`, `key_for`, the `key_out` parameter, `keys`/`keys_pre` and the tap block updated;
+  `state.rs`'s `EffectSlot::key_pre` and `persist.rs`'s `SavedSlot::key_pre` docs now say neither tap sees the mute. Tests:
+  `tests/mixer.rs` `the_key_carries_its_source_before_the_mute` and `the_key_carries_a_muted_source_at_both_taps` replace the two
+  "muted source = no key" pins and assert a muted source still ducks; `tests/vocoder_live.rs` had to drop the removed `Own`
+  references to compile — `SOURCE` runs `DEVICE ↔ SAMPLE`, unkeyed `Device` is the self-modulator (render/spectral proof
+  repointed), the `MOD`-door test is now `the_mod_door_opens_the_file_picker_for_sample` (the old "inert for SELF" arm is gone),
+  and the row caption expects `DEVICE` on launch. Face changes beyond removing the `Own` arms (`mixer_panel.rs`/`ui/mod.rs`; tips
+  still carry the old wording) are left for Task F2. Ruling: dropping `Own` makes the face and its live tests fail to compile or
+  pass without removing those arms and repointing `SELF` to `Device` with no key, so the minimal compile/repoint edits were made
+  here while F2 owns the new 2-way door wording and the sidechain-card `SELF` detail; cost if wrong is a few overlapping lines in
+  F2's files. Gates: `cargo test --workspace` passed (154 test binaries ok), `cargo clippy --workspace --all-targets -- -D
+  warnings` passed, `cargo fmt --check` passed.

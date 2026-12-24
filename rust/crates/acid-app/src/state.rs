@@ -70,7 +70,7 @@ pub struct EffectSlot {
     /// default. A number rather than a rack position because positions move when a device is dragged and numbers never do.
     sidechain: AtomicUsize,
     /// Where the key is taken from that track: `false` is **after** its fader (the tap the compressor round shipped, and every slot's
-    /// default), `true` is **before** the fader and after the mute — so a ducked track keeps pumping with the source's fader down.
+    /// default), `true` is **before** the fader. Neither tap sees the mute, so a muted source still keys.
     key_pre: AtomicBool,
     on: AtomicBool,
     knobs: [AtomicF32; FX_KNOBS],
@@ -166,9 +166,9 @@ impl EffectSlot {
     }
 
     /// Where the key is taken from the track [`Self::sidechain`] names: `false` is **after** that track's fader — the tap every slot had
-    /// before this existed — and `true` is **before** the fader and after the mute, so a fader move does not take the key with it.
+    /// before this existed — and `true` is **before** the fader, so a fader move does not take the key with it.
     ///
-    /// The mute takes it either way: `PRE` on this console has never meant before the mute, because a muted strip is nothing.
+    /// Neither tap sees the mute: a muted source still keys, so a modulation source does not have to be heard.
     pub fn key_pre(&self) -> bool {
         self.key_pre.load(Ordering::Relaxed)
     }

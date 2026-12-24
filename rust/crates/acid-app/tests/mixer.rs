@@ -3106,8 +3106,9 @@ fn the_key_follows_its_sources_fader() {
 }
 
 #[test]
-fn the_key_stops_with_its_sources_mute() {
-    // And the mute takes it, even with the fader at unity: a strip nobody hears cannot duck another.
+fn the_key_carries_its_source_before_the_mute() {
+    // The key is taken before the mute: a muted source still ducks, so a modulation source does not have to be heard.
+    let playing = ducked_peak(Ducking::default(), 16);
     let muted = ducked_peak(
         Ducking {
             muted: true,
@@ -3123,8 +3124,12 @@ fn the_key_stops_with_its_sources_mute() {
         16,
     );
     assert!(
-        (muted - silent).abs() < 1e-6,
-        "a muted source is no key at all: {muted} against {silent}"
+        muted < silent * 0.9,
+        "a muted source still keys: {muted} against {silent}"
+    );
+    assert!(
+        (muted - playing).abs() < playing * 0.1,
+        "muting the source leaves the key where it was: {muted} against {playing}"
     );
 }
 
@@ -3312,9 +3317,8 @@ fn a_pre_fader_key_keeps_ducking_with_the_source_fader_down() {
 }
 
 #[test]
-fn the_key_still_dies_with_its_sources_mute() {
-    // `PRE` on this console is before the fader and **after** the mute: a muted strip is nothing, in a send and in a key. Both taps are
-    // measured muted, so the claim is that being pre-fader changes nothing once the source is silent.
+fn the_key_carries_a_muted_source_at_both_taps() {
+    // Both key taps are taken before the mute: `PRE` (before the fader) and `POST` (after it) carry a muted source.
     let muted_post = ducked_peak(
         Ducking {
             muted: true,
@@ -3330,9 +3334,24 @@ fn the_key_still_dies_with_its_sources_mute() {
         },
         16,
     );
+    let silent = ducked_peak(
+        Ducking {
+            playing: false,
+            ..Ducking::default()
+        },
+        16,
+    );
+    assert!(
+        muted_pre < silent * 0.9,
+        "a muted source still keys pre-fader: {muted_pre} against {silent}"
+    );
+    assert!(
+        muted_post < silent * 0.9,
+        "a muted source still keys post-fader: {muted_post} against {silent}"
+    );
     assert!(
         (muted_pre - muted_post).abs() < muted_post * 0.1,
-        "a muted source keys nothing, pre-fader included: {muted_pre} against {muted_post}"
+        "the mute changes neither tap: {muted_pre} against {muted_post}"
     );
 }
 

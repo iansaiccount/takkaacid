@@ -334,7 +334,8 @@ impl Engine {
             Engine::Compressor(e) => Effect::process(e, input, out_l, out_r, &ctx),
             Engine::Pump(e) => Effect::process(e, input, out_l, out_r, &ctx),
             Engine::Amp(e) => Effect::process(e, input, out_l, out_r, &ctx),
-            // The vocoder's `Device` modulator is the same key slice; `Own` and `Sample` ignore it.
+            // The vocoder's `Device` modulator is the same key slice (empty falls back to self-modulation); `Sample`
+            // ignores it.
             Engine::Vocoder(e) => Effect::process(e, input, out_l, out_r, &ctx),
         }
     }
@@ -538,15 +539,16 @@ pub fn pan_gains(pan: f32) -> (f32, f32) {
 /// track's own number, all decided by [`a_live_source`] so the mixer cannot answer that question differently from the file.
 struct Taps<'a> {
     /// The strips as of the last block, two answers per device: what each one **sounds like** (`prev_post`, after its fader) and the
-    /// same strip **before its fader** (`prev_pre`, after its mute). A keyed slot takes whichever its own byte asks for, so two duckers
-    /// may listen to one track at different taps.
+    /// same strip **before its fader** (`prev_pre`). Both are taken **before the mute**, so a muted source still keys; a keyed
+    /// slot takes whichever its own byte asks for, so two duckers may listen to one track at different taps.
     prev_post: &'a [Vec<f32>],
     prev_pre: &'a [Vec<f32>],
     numbers: &'a [usize],
 }
 
 impl Taps<'_> {
-    /// The key for `slot`, whose owner is at `owner` — `None` for one of the rack's slots, which has no track of its own.
+    /// The key for `slot`, whose owner is at `owner` — `None` for one of the rack's slots, which has no track of its own. The
+    /// key is the source strip's pre-mute tap: `key_pre` picks before or after its fader, and neither sees the mute.
     fn key_for(&self, slot: &EffectSlot, owner: Option<usize>) -> &[f32] {
         let own = owner.and_then(|position| self.numbers.get(position).copied());
         let source = a_live_source(slot.sidechain(), self.numbers, own);
@@ -760,7 +762,8 @@ fn render_slot(
     beat: Beat,
     // This strip's position in the rack, so a slot keyed to its own device resolves to `SELF`.
     position: usize,
-    // Where this strip's two taps are written: its dry sound and the same sound before its fader, each for another slot to key on.
+    // Where this strip's two taps are written: its post-fader and pre-fader sound, both before the mute, each for another slot
+    // to key on.
     key_out: (&mut [f32], &mut [f32]),
 ) -> f32 {
     // Muting publishes nothing: the device's own atomic is read here, once per block.
@@ -915,11 +918,11 @@ fn render_slot(
         let pre = frame[i];
         // The dry tap is post-fader and post-mute, and the pan is the last thing done to it.
         let dry = pre * level * fade;
-        // The strip's two taps, for another slot to key on: what the player hears — post-mute, post-fader, pre-pan, because where a
-        // strip sits is not how loud it is — and the same sound **before its fader**, which a keyed slot can ask for so that pulling
-        // the source's fader down does not take the duck with it.
-        post_out[i] = dry;
-        pre_out[i] = pre * fade;
+        // The strip's two key taps, for another slot to key on: post-fader, pre-pan (because where a strip sits is not how loud it
+        // is) and pre-fader (so pulling the source's fader down does not take the duck with it). Both are taken **before the mute**:
+        // a muted source still keys, so a modulation source does not have to be heard.
+        post_out[i] = pre * level;
+        pre_out[i] = pre;
         peak = peak.max(dry.abs());
         // The tap: `PRE` is the strip before its **fader** — a fader move does not take a send with it — and **after** the mute,
         // because the mute is the switch that says this strip is silent, and a silent strip feeds nothing. `POST` is the dry tap.
@@ -1010,13 +1013,15 @@ pub struct Mixer {
     /// One peak per slot, accumulated over the block's chunks so a meter reads the block and not its last chunk. Sized
     /// `MAX_DEVICES` at open, which no rack can outgrow, so nothing here allocates per block.
     peaks: Vec<f32>,
-    /// Every strip's tap as of the **last** block, and the block being built: one `Vec` per device, laid out at open, so a key is a
-    /// slice of one and a tap is a copy. Double-buffered, because a strip cannot see another's block as it is being built — the key
-    /// is always one block old, whichever side of the ducked strip the source sorts on.
+    /// Every strip's post-fader key tap as of the **last** block, and the block being built: one `Vec` per device, laid out at open,
+    /// so a key is a slice of one and a tap is a copy. Double-buffered, because a strip cannot see another's block as it is being
+    /// built — the key is always one block old, whichever side of the ducked strip the source sorts on. Both key taps are taken
+    /// before the mute.
     keys: Vec<Vec<f32>>,
     next_keys: Vec<Vec<f32>>,
-    /// The same two rows for the **other** tap: each strip before its own fader, after its mute. A keyed slot reads whichever pair its
-    /// `key_pre` byte asks for; a second pair is the whole cost of a tap that belongs to the listener rather than to the source.
+    /// The same two rows for the **other** tap: each strip before its own fader, also before the mute. A keyed slot reads whichever
+    /// pair its `key_pre` byte asks for; a second pair is the whole cost of a tap that belongs to the listener rather than to the
+    /// source.
     keys_pre: Vec<Vec<f32>>,
     next_keys_pre: Vec<Vec<f32>>,
     /// The sum's ceiling. A 303's own limiter holds its own output and a drum machine has none, so two devices can reach

@@ -1470,8 +1470,8 @@ impl KnobSource for VocoderCell<'_> {
 /// The `SOURCE` key sits in the spare rect beside `MOD`, shows the current source's label, and a press advances the saved
 /// detent (`knobs[0]`) so the save file and the learn target stay the same. The `MOD` key is a **door and a light**, the
 /// compressor's `SC` pattern: lit while `SAMPLE` has a loaded file or `DEVICE` is keyed, and a click routes through
-/// `ui::open_vocoder_mod` to whatever that source opens. `SELF` has nothing to pick, so the door is dark and its click is
-/// inert.
+/// `ui::open_vocoder_mod` to whatever that source opens. `DEVICE` with no key is `SELF`, and the door opens the sidechain
+/// card whose `SELF` row selects that.
 #[allow(clippy::too_many_arguments)]
 fn draw_vocoder_row(
     ui: &mut egui::Ui,
@@ -1536,11 +1536,6 @@ fn draw_vocoder_row(
         false => "",
     };
     let (lit, detail) = match source {
-        ModSource::Own => (
-            false,
-            "Source SELF: the vocoder listens to its own sound, so there is nothing to pick."
-                .to_string(),
-        ),
         ModSource::Sample => {
             let loaded = effect.sample().is_some();
             (
