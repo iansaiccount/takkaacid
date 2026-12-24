@@ -1016,6 +1016,65 @@ fn a_cells_name_explains_the_cell() {
     );
 }
 
+/// A drum device's cell-name hover carries the kit it plays; an acid device's does not, and a drum device whose kit
+/// `main` has not named yet adds no line rather than an empty one.
+#[test]
+fn a_drum_cells_name_shows_its_kit_and_an_acid_cells_does_not() {
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = panel_of(&[("DRUMS 1", false, false), ("ACID 2", false, false)]);
+    panel.strip.cells[0].kind = acid_app::device::DeviceKind::Drums;
+    panel.kit_names.insert(1, "808".to_string());
+    panel.kit_names.insert(2, "808".to_string());
+    let cells = strip_cells(layout(screen()).strip);
+
+    let drum_tip = hover(
+        &ctx,
+        &mut panel,
+        &shared,
+        screen(),
+        name_rect(cells[0]).center(),
+    )
+    .into_iter()
+    .rfind(|text| text.contains('\n'))
+    .unwrap_or_default();
+    assert!(
+        drum_tip.contains("Kit: 808"),
+        "a drum cell's name tells the kit it plays: {drum_tip:?}"
+    );
+
+    let acid_tip = hover(
+        &ctx,
+        &mut panel,
+        &shared,
+        screen(),
+        name_rect(cells[1]).center(),
+    )
+    .into_iter()
+    .rfind(|text| text.contains('\n'))
+    .unwrap_or_default();
+    assert!(
+        acid_tip.starts_with("DEVICE") && !acid_tip.contains("Kit:"),
+        "an acid device has no kit line: {acid_tip:?}"
+    );
+
+    panel.kit_names.remove(&1);
+    let unnamed_tip = hover(
+        &ctx,
+        &mut panel,
+        &shared,
+        screen(),
+        name_rect(cells[0]).center(),
+    )
+    .into_iter()
+    .rfind(|text| text.contains('\n'))
+    .unwrap_or_default();
+    assert!(
+        unnamed_tip.starts_with("DEVICE") && !unnamed_tip.contains("Kit:"),
+        "a drum device with no known kit name adds no line: {unnamed_tip:?}"
+    );
+}
+
 /// The third kind is reachable from the strip: the `+` key's picker offers a row for the sampler, and that row asks the rack
 /// for one. The row's position is the catalogue's, never a literal — a kind added or moved must not need a test edited.
 #[test]

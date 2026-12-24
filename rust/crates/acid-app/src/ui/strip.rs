@@ -296,7 +296,14 @@ pub fn paint(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, s: f32, p: &
             ui.scope_id().with(format!("device-name-{index}")),
             Sense::click(),
         );
-        learn::hover(&named, state, tips::Control::DeviceCell, focus_target);
+        let detail = state.device_detail(index);
+        learn::hover_with(
+            &named,
+            state,
+            tips::Control::DeviceCell,
+            focus_target,
+            detail.as_deref(),
+        );
         if response.drag_stopped() {
             // Where the hand let go, read from this frame's cells: a release above or below the strip keeps the last cell it
             // was over, and a release on the machine's own slot asks nothing at all.

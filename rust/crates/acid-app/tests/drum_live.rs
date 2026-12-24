@@ -9,6 +9,7 @@ use std::sync::atomic::Ordering;
 
 use acid_app::device::{DeviceKind, Scheme};
 use acid_app::knobs::Knob;
+use acid_app::midi::route::InputFilter;
 use acid_app::state::SharedState;
 use acid_app::ui::PanelState;
 use acid_app::ui::dispatch::{self, Handled, KeyPress};
@@ -228,17 +229,22 @@ fn fill_at(filled: &[(Rect, egui::Color32)], rect: Rect) -> Option<egui::Color32
 }
 
 #[test]
-fn the_face_names_the_kit_it_plays() {
-    // A drum machine is born on the `Init` kit, which has no samples: a face that never says the kit's name reads as a broken
-    // machine, and the card's `KIT` row is a card away. Both read the state's kit, so the face and the card cannot disagree.
+fn the_face_prints_no_kit_caption_and_the_card_still_names_the_kit() {
+    // The kit name moved off the dial band and into the device hover tip and the card's `KIT` row; the face no longer prints
+    // a `KIT ...` caption over its dials. The selected voice's row label stays, so the face still says what is selected.
     let ctx = Context::default();
     let shared = SharedState::new();
     let mut panel = drum_panel_state();
+    panel.kit_names.insert(1, shared.kit().name.clone());
 
     let painted = painted_text(&paint(&ctx, &mut panel, &shared));
     assert!(
-        painted.iter().any(|text| text == "KIT Init"),
-        "a fresh drum machine does not say which kit it has: {painted:?}"
+        !painted.iter().any(|text| text.starts_with("KIT ")),
+        "a fresh drum machine still paints a kit caption: {painted:?}"
+    );
+    assert!(
+        painted.iter().any(|text| text == "KICK"),
+        "the selected voice's grid row still labels it: {painted:?}"
     );
 
     let kit = acid_app::kits::factory_kits(48_000.0)
@@ -247,10 +253,30 @@ fn the_face_names_the_kit_it_plays() {
         .expect("the first factory kit");
     let name = kit.name.clone();
     shared.adopt_kit(kit);
+    panel.kit_names.insert(1, name.clone());
     let painted = painted_text(&paint(&ctx, &mut panel, &shared));
     assert!(
-        painted.iter().any(|text| *text == format!("KIT {name}")),
-        "the face does not name the kit it plays: {painted:?}"
+        !painted.iter().any(|text| text.starts_with("KIT ")),
+        "the face prints the kit's name over the dials: {painted:?}"
+    );
+
+    // The kit's name is not lost: the card's `KIT` row still names the kit the device plays.
+    panel.device_card.open = Some(0);
+    panel.device_card.offer(
+        "DRUMS 1",
+        DeviceKind::Drums,
+        &InputFilter::everything(),
+        Vec::new(),
+    );
+    panel.device_card.kit_from(&name);
+    let painted = painted_text(&paint(&ctx, &mut panel, &shared));
+    assert!(
+        painted.iter().any(|text| text == "KIT"),
+        "the card captions its kit row: {painted:?}"
+    );
+    assert!(
+        painted.contains(&name),
+        "the card's KIT row names {name}: {painted:?}"
     );
 }
 
@@ -291,18 +317,16 @@ fn the_grid_has_sixteen_labelled_rows_and_sixteen_cells() {
         rows.push(row);
     }
 
-    // And the frame paints every label: the gutter is the only thing naming a voice. The selected voice's name is also the
-    // caption over the dials, so it appears twice — a count, not `any`, or a dropped gutter label would hide behind it.
+    // And the frame paints every label once: with the caption gone, each voice is named only by its grid row.
     let ctx = Context::default();
     let shared = SharedState::new();
     let mut panel = drum_panel_state();
     let painted = painted_text(&paint(&ctx, &mut panel, &shared));
     for drum in Drum::ALL {
-        let wanted = if drum == panel.drum.selected { 2 } else { 1 };
         let count = painted.iter().filter(|text| *text == drum.label()).count();
         assert_eq!(
-            count, wanted,
-            "{drum:?} is labelled {count} times, not {wanted}: {painted:?}"
+            count, 1,
+            "{drum:?} is labelled {count} times, not 1: {painted:?}"
         );
     }
 }
@@ -432,11 +456,12 @@ fn clicking_a_label_selects_that_voice_for_the_knobs() {
         "CUT OFF is the clap's own cutoff, at the 303's DECAY slot"
     );
 
-    // The caption over the dials says the same thing the row does.
+    // The selected voice is named on its row; the caption over the dials is gone.
     let painted = painted_text(&paint(&ctx, &mut panel, &shared));
-    assert!(
-        painted.iter().filter(|text| *text == "CLAP").count() >= 2,
-        "the voice is named over the knobs as well as on its row: {painted:?}"
+    assert_eq!(
+        painted.iter().filter(|text| *text == "CLAP").count(),
+        1,
+        "the voice is named on its row only: {painted:?}"
     );
 }
 
@@ -2044,9 +2069,10 @@ fn every_drum_control_explains_itself() {
 }
 
 #[test]
-fn the_voice_dials_keep_a_hittable_size_after_the_band_move() {
-    // Phase 15 shortened the knob band, and the dial row is a fraction of it, so the dials are smaller than they were (77.8 -> 63.4 px).
-    // That is the recorded cost; this is the floor beneath it, because the same fraction will shrink them again the next time a band moves.
+fn the_voice_dials_keep_their_size_and_the_grid_keeps_its_floor() {
+    // Phase 15 shortened the knob band, and the dial row is a fraction of it, so the dials are smaller than they were
+    // (77.8 -> 63.4 px). Dropping the caption keeps the dial diameter at ~63 px and hands the grid ~297 px; the grid still
+    // clears its 8 px hit floor at 0.65x.
     let l = layout(screen());
     let cell = drum_panel::dial_cells(&l)[0];
     let diameter = cell.width().min(cell.height() * 0.78);
@@ -2059,5 +2085,16 @@ fn the_voice_dials_keep_a_hittable_size_after_the_band_move() {
     assert!(
         drum_panel::grid_area(&l).top() >= row.bottom() - 0.01,
         "the grid starts inside the dial row"
+    );
+    assert!(
+        drum_panel::grid_area(&l).height() >= 296.0,
+        "the grid lost its height after the caption went: {} px",
+        drum_panel::grid_area(&l).height()
+    );
+    let small = layout(Rect::from_min_size(Pos2::ZERO, DESIGN_SIZE * 0.65));
+    let cell = drum_panel::cell_rect(&small, Drum::Kick, 0, Grid::Sixteenth.steps_per_bar());
+    assert!(
+        cell.width() > 8.0 && cell.height() > 8.0,
+        "a grid cell at 0.65x is below the 8 px floor: {cell:?}"
     );
 }

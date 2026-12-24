@@ -1982,7 +1982,13 @@ fn draw_strip(
     if named.clicked() && !learning {
         state.device_request = Some(crate::device::Request::Select(index));
     }
-    tips::hover(&named, state.help(), tips::Control::DeviceCell);
+    let detail = state.device_detail(index);
+    tips::hover_with(
+        &named,
+        state.help(),
+        tips::Control::DeviceCell,
+        detail.as_deref(),
+    );
     painter.text(
         rects.name.center(),
         Align2::CENTER_CENTER,

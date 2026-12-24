@@ -952,6 +952,18 @@ impl PanelState {
     pub fn face_device(&self) -> crate::midi::performance::DeviceScope {
         crate::midi::performance::DeviceScope::Device(self.face_device_number())
     }
+
+    /// The kit line a device's hover tip shows: `Kit: <name>` for a device whose kind has a kit and whose kit name
+    /// `main` has filled, and `None` for every other kind or a device not yet named.
+    pub fn device_detail(&self, index: usize) -> Option<String> {
+        let cell = self.strip.cells.get(index)?;
+        if !cell.kind.has_kit() {
+            return None;
+        }
+        self.kit_names
+            .get(&cell.number)
+            .map(|name| format!("Kit: {name}"))
+    }
 }
 
 /// What the panel remembers about one device while another is displayed.

@@ -833,6 +833,54 @@ fn a_strips_name_says_which_device_it_is() {
     );
 }
 
+/// A drum strip's name carries the kit it plays; an acid strip's does not.
+#[test]
+fn a_drum_strips_name_shows_its_kit_and_an_acid_strips_does_not() {
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = PanelState {
+        mixer: true,
+        states: vec![SharedState::new(), SharedState::new()],
+        ..PanelState::default()
+    };
+    panel.strip.cells = vec![
+        ui::strip::StripCell {
+            name: "DRUMS 1".to_string(),
+            kind: DeviceKind::Drums,
+            number: 1,
+            scheme: acid_app::device::Scheme::Black,
+            running: false,
+            muted: false,
+            key_locked: false,
+            auto_locked: false,
+        },
+        ui::strip::StripCell {
+            name: "ACID 1".to_string(),
+            kind: DeviceKind::Acid,
+            number: 2,
+            scheme: acid_app::device::Scheme::Black,
+            running: false,
+            muted: false,
+            key_locked: false,
+            auto_locked: false,
+        },
+    ];
+    panel.kit_names.insert(1, "808".to_string());
+    panel.kit_names.insert(2, "808".to_string());
+    let strips = ui::mixer_panel::strip_rects(strips_area(), 2);
+
+    let drum_tip = tip_at(&ctx, &mut panel, &shared, strips[0].name.center());
+    assert!(
+        drum_tip.contains("Kit: 808"),
+        "a drum strip's name tells the kit it plays: {drum_tip:?}"
+    );
+    let acid_tip = tip_at(&ctx, &mut panel, &shared, strips[1].name.center());
+    assert!(
+        acid_tip.starts_with("DEVICE") && !acid_tip.contains("Kit:"),
+        "an acid strip has no kit line: {acid_tip:?}"
+    );
+}
+
 #[test]
 fn every_control_on_the_reverb_band_explains_itself() {
     let ctx = Context::default();
