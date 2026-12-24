@@ -23,7 +23,8 @@ Each strip is the machine the strip band already has, seen from the bus end:
 - **`PAN`**;
 - four sends, **`TRK1`**, **`GLB1`**, **`TRK2`** and **`GLB2`**;
 - **`PRE`** and **`POST`**, the pair that says where **every send from this strip** is taken;
-- **`SOLO`** and **`MUTE`**, side by side at the foot of the strip.
+- **`SOLO`** and **`MUTE`**, side by side at the foot of the strip;
+- **two icon lock keys** beneath them, the keyboard lock (its tip reads `KEY LOCK`) and the automation lock (`AUTO LOCK`), drawn as shapes rather than letters.
 
 Clicking anywhere else on a strip **selects that machine** for the panel — the same click the strip band's cell takes — so
 the lit cell above and the console can never disagree about which machine you are looking at.
@@ -97,6 +98,18 @@ the machine goes quiet, leave the strip unmuted and pull its **fader** down: wit
 
 `SOLO` and `MUTE` sit side by side at the foot of each strip. `SOLO` hears that strip and silences every other strip in the mixer, without changing their manual `M` keys; a soloed strip is heard even when it was muted by hand. Clicking `SOLO` again clears it, and every manual mute returns exactly as it was. Only one strip can be soloed. Solo is a monitoring state: it is not saved with the song or rack, and it suspends mute automation while it is on. It is also the `S` key on that device's cell in the strip above the panel ([`18-a-rack-of-devices`](18-a-rack-of-devices.md)), and can be taught to a controller with `LEARN` or driven by a template like the other strip controls.
 
+### The two lock keys
+
+Beneath `SOLO` and `MUTE` sit two small icon keys, the keyboard lock and the automation lock, drawn as shapes rather than
+letters. They are the same two locks as the strip cell's keys above the panel
+([`18-a-rack-of-devices`](18-a-rack-of-devices.md)): clicking an unlit key locks that strip, clicking another strip's key
+moves the lock there, and clicking the lit key clears it. `KEY LOCK` pins notes from every open MIDI port and from the
+computer keyboard to that device, overriding `NOTE FOCUS` and its `PORTS` and `CHANNEL` filters but not a `CTRL ONLY`
+role; `AUTO LOCK` sends `FOCUSED` device-scoped controller mappings to that device, while explicit `DEV n` mappings and
+rack and global targets stay where they were. With another machine on the panel, the computer keyboard only auditions on
+the locked device and writes nothing into the selected machine's steps or roll. Both are live performance state: they are
+not saved with the song or a rack file, and removing the device they name or loading a rack or a song clears them.
+
 ## The slots
 
 The band's first two columns are **effect slots**, each with the same three knob cells, an `ON` and at most three keys,
@@ -153,11 +166,12 @@ key is taken**, before or after that track's fader) and its EQ's
 four; and the rack's master, its two slots, its EQ and its shared sends' destinations. A keyed slot travels by **device number**, not by
 position, so a rack reloaded in a different order ducks from the same machine.
 A song written before the console existed opens with every send shut, every pan centred and the master at unity — the
-sound it had — and one written before the picker opens on a room and an echo, which is the same sound again.
+sound it had — and one written before the picker opens on a room and an echo, which is the same sound again. The two lock
+keys are not saved: they are live performance state, cleared by a rack or song load or by removing the device they name.
 
 One thing the console does not do yet: a machine's **drum voices** are not separately sendable — the whole machine is one
 strip. Two things left this list: a track can choose which effects it runs now, two slots each and the rack has two of its
-own, and the strip and band controls, including `SOLO`, are controller-learnable.
+own, and the strip and band controls, including `SOLO`, `KEY LOCK` and `AUTO LOCK`, are controller-learnable.
 
 ## Elsewhere
 
@@ -167,8 +181,9 @@ own, and the strip and band controls, including `SOLO`, are controller-learnable
 - **`Escape`** gives the console up when there is no card to close first, exactly as `MIX` does.
 - **The meters repaint sixty times a second while the console is up** and five times a second otherwise, which is the one
   place on the panel where motion is the point.
-- **Learning a strip or band control.** Every strip control — fader, `PAN`, the four sends, `PRE`/`POST`, `SOLO` and `MUTE` —
-  teaches that strip's explicit `Device(n)` target whichever strip is selected. A band knob, switch or `ON` teaches the
+- **Learning a strip or band control.** Every strip control — fader, `PAN`, the four sends, `PRE`/`POST`, `SOLO`, `MUTE`,
+  `KEY LOCK` and `AUTO LOCK` — teaches that strip's explicit `Device(n)` target whichever strip is selected; no shipped
+  template maps either lock. A band knob, switch or `ON` teaches the
   explicit `TRACK FX`, `TRACK EQ`, `GLOBAL FX` or `GLOBAL EQ` row you clicked; clicking a band heading still sets the
   focused row for `FOCUSED` template and card bindings. EQ rows offer `ON` and its three knobs, with no switch targets
   ([`14-midi`](14-midi.md)).

@@ -71,6 +71,8 @@ fn panel_showing(kind: DeviceKind) -> PanelState {
         scheme: Scheme::Black,
         running: false,
         muted: false,
+        key_locked: false,
+        auto_locked: false,
         kind,
     }];
     panel.strip.selected = 0;

@@ -343,6 +343,8 @@ fn f9_chords_toggle_record_note_arm_and_auto_arm_with_no_device_latch() {
         scheme: acid_app::device::Scheme::Black,
         running: false,
         muted: false,
+        key_locked: false,
+        auto_locked: false,
     }];
     let press = |panel: &mut PanelState, bank: &mut acid_core::bank::PatternBank, shift, ctrl| {
         dispatch::handle(

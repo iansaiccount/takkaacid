@@ -1,10 +1,14 @@
 //! The strip: one cell per device, a click to select, a click on MUTE for that device, and `+`.
 
 use acid_app::device::Request;
+use acid_app::midi::performance::{DeviceScope, PerformanceTarget};
 use acid_app::state::SharedState;
 use acid_app::ui::PanelState;
 use acid_app::ui::layout::{layout, strip_add_rect, strip_cells};
-use acid_app::ui::strip::{StripCell, StripDrag, caret_rect, mute_rect, name_rect, solo_rect};
+use acid_app::ui::strip::{
+    StripCell, StripDrag, auto_lock_rect, caret_rect, key_lock_rect, mute_rect, name_rect,
+    solo_rect,
+};
 use eframe::egui::{Context, Event, FullOutput, Modifiers, PointerButton, Pos2, Rect, vec2};
 
 mod common;
@@ -35,6 +39,8 @@ fn panel_of(names: &[(&str, bool, bool)]) -> PanelState {
             scheme: acid_app::device::Scheme::Black,
             running: *running,
             muted: *muted,
+            key_locked: false,
+            auto_locked: false,
         })
         .collect();
     panel
@@ -135,6 +141,116 @@ fn the_solo_key_carries_the_cell_it_was_drawn_for_and_is_learnable() {
         panel.device_request, None,
         "picking S learns the solo target without toggling it"
     );
+}
+
+#[test]
+fn the_lock_keys_ask_to_toggle_that_cells_lock_and_are_learnable() {
+    let state = SharedState::new();
+    let mut panel = panel_of(&[("ACID 1", true, false), ("BASS", true, false)]);
+    panel.strip.selected = 0;
+    let ctx = Context::default();
+    run(&ctx, &mut panel, &state, vec![]);
+    let cells = strip_cells(layout(screen()).strip, 2);
+
+    click(&ctx, &mut panel, &state, key_lock_rect(cells[1]).center());
+    assert_eq!(
+        panel.device_request,
+        Some(Request::ToggleKeyboardLock(1)),
+        "the keyboard lock key asks to lock that cell's device"
+    );
+    panel.device_request = None;
+    click(&ctx, &mut panel, &state, auto_lock_rect(cells[1]).center());
+    assert_eq!(
+        panel.device_request,
+        Some(Request::ToggleAutomationLock(1)),
+        "the automation lock key asks to lock that cell's device"
+    );
+
+    panel.device_request = None;
+    panel.learn = acid_app::ui::learn::Step::Choosing;
+    click(&ctx, &mut panel, &state, key_lock_rect(cells[0]).center());
+    assert_eq!(
+        panel.learn,
+        acid_app::ui::learn::Step::Listening(PerformanceTarget::KeyboardLock {
+            device: DeviceScope::Device(1),
+        })
+    );
+    assert_eq!(
+        panel.device_request, None,
+        "picking KEY LOCK learns it without toggling the lock or selecting the cell"
+    );
+
+    panel.learn = acid_app::ui::learn::Step::Choosing;
+    click(&ctx, &mut panel, &state, auto_lock_rect(cells[0]).center());
+    assert_eq!(
+        panel.learn,
+        acid_app::ui::learn::Step::Listening(PerformanceTarget::AutomationLock {
+            device: DeviceScope::Device(1),
+        })
+    );
+    assert_eq!(panel.device_request, None);
+}
+
+#[test]
+fn the_lock_keys_light_in_the_accent_colour_when_that_cell_is_locked() {
+    let state = SharedState::new();
+    let mut panel = panel_of(&[("ACID 1", true, false), ("BASS", true, false)]);
+    let ctx = Context::default();
+    let cells = strip_cells(layout(screen()).strip, 2);
+    let accent = acid_app::ui::theme::palette(panel.strip.cells[0].scheme).led_accent;
+    let stroke_at = |output: &FullOutput, target: Rect| {
+        painted_strokes(output)
+            .into_iter()
+            .find(|(rect, _)| {
+                (rect.left() - target.left()).abs() < 1.0
+                    && (rect.top() - target.top()).abs() < 1.0
+                    && (rect.width() - target.width()).abs() < 1.0
+                    && (rect.height() - target.height()).abs() < 1.0
+            })
+            .map(|(_, stroke)| stroke.color)
+    };
+
+    let output = run(&ctx, &mut panel, &state, vec![]);
+    let key_unlit = stroke_at(&output, key_lock_rect(cells[0])).expect("the key lock face");
+    let auto_unlit = stroke_at(&output, auto_lock_rect(cells[0])).expect("the auto lock face");
+    assert_ne!(key_unlit, accent);
+    assert_ne!(auto_unlit, accent);
+
+    panel.strip.cells[0].key_locked = true;
+    panel.strip.cells[0].auto_locked = true;
+    let output = run(&ctx, &mut panel, &state, vec![]);
+    assert_eq!(
+        stroke_at(&output, key_lock_rect(cells[0])),
+        Some(accent),
+        "the locked cell's keyboard key lights in the accent colour"
+    );
+    assert_eq!(
+        stroke_at(&output, auto_lock_rect(cells[0])),
+        Some(accent),
+        "the locked cell's automation key lights in the accent colour"
+    );
+}
+
+#[test]
+fn a_drag_that_starts_on_a_lock_key_moves_nothing() {
+    let state = SharedState::new();
+    let mut panel = panel_of(&[("FIRST", false, false), ("SECOND", false, false)]);
+    let ctx = Context::default();
+    run(&ctx, &mut panel, &state, vec![]);
+    let cells = strip_cells(layout(screen()).strip, 2);
+
+    for start in [
+        key_lock_rect(cells[1]).center(),
+        auto_lock_rect(cells[1]).center(),
+    ] {
+        panel.device_request = None;
+        drag(&ctx, &mut panel, &state, start, cells[0].center());
+        assert_eq!(
+            panel.device_request, None,
+            "nothing was dragged from {start:?}"
+        );
+        assert_eq!(panel.strip_drag, None);
+    }
 }
 
 #[test]
@@ -712,6 +828,30 @@ fn a_cells_keys_explain_themselves_after_the_pointer_crossed_the_cell() {
     assert!(
         solo.starts_with("SOLO"),
         "the S key says what it does: {solo:?}"
+    );
+
+    let key_lock = tip_after_crossing(
+        &ctx,
+        &mut panel,
+        &shared,
+        across,
+        key_lock_rect(cells[0]).center(),
+    );
+    assert!(
+        key_lock.starts_with("KEY LOCK"),
+        "the keyboard lock key says what it does: {key_lock:?}"
+    );
+
+    let auto_lock = tip_after_crossing(
+        &ctx,
+        &mut panel,
+        &shared,
+        across,
+        auto_lock_rect(cells[0]).center(),
+    );
+    assert!(
+        auto_lock.starts_with("AUTO LOCK"),
+        "the automation lock key says what it does: {auto_lock:?}"
     );
 
     // The caret belongs to the cell on the panel: the first cell is the selected one, so it is the one that has one.

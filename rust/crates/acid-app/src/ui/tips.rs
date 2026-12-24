@@ -98,6 +98,8 @@ catalogue! {
     MixFader => Tip { title: "MIX FADER", what: "The machine's own VOLUME, seen from the console: drag up for louder, down for quieter.", shortcut: None },
     MixMute => Tip { title: "MIX MUTE", what: "Silences this strip. A muted strip stops feeding its slots; the tail already in the room keeps ringing.", shortcut: None },
     MixSolo => Tip { title: "MIX SOLO", what: "Hears this strip and silences the others; a soloed strip plays even if muted by hand, and clearing solo restores every manual mute. Mute automation is suspended while solo is on.", shortcut: None },
+    MixKeyLock => Tip { title: "MIX KEY LOCK", what: "Notes from an open MIDI port and the computer keyboard play only this strip, whatever cell is selected or NOTE FOCUS says. Click again to clear it, or another strip's key to move it. CTRL ONLY machines still ignore notes.", shortcut: None },
+    MixAutoLock => Tip { title: "MIX AUTO LOCK", what: "Focused controller mappings drive only this strip, whatever cell is selected; explicit DEV n bindings and rack or global targets stay on their own. Click again to clear it, or another strip's key to move it.", shortcut: None },
     /// The mixer's own controls: one entry per section — the four sends, the tap they are taken at, the two slots and the heading
     /// that opens the picker, the delay's two keys, the two EQs and the master — because a row of three knobs and its `ON` key are
     /// one section with one explanation.
@@ -165,6 +167,10 @@ catalogue! {
     DeviceMute => Tip { title: "MUTE", what: "Silences that device without stopping it, so unmuting rejoins on the beat.", shortcut: None },
     /// That cell's SOLO key.
     DeviceSolo => Tip { title: "SOLO", what: "Hears that device and silences the others without changing their manual mutes; click again to clear it.", shortcut: None },
+    /// That cell's keyboard-lock key.
+    DeviceKeyLock => Tip { title: "KEY LOCK", what: "Notes from an open MIDI port and the computer keyboard play only that device, whatever cell is selected or NOTE FOCUS says. Click again to clear it, or another cell's key to move it. CTRL ONLY machines still ignore notes.", shortcut: None },
+    /// That cell's automation-lock key.
+    DeviceAutoLock => Tip { title: "AUTO LOCK", what: "Focused controller mappings drive only that device, whatever cell is selected; explicit DEV n bindings and rack or global targets stay on their own. Click again to clear it, or another cell's key to move it.", shortcut: None },
     /// The strip's `+`: another device in the rack.
     DeviceAdd => Tip { title: "ADD DEVICE", what: "Another machine in the rack, up to four. Every machine, and its name, is saved with the song.", shortcut: None },
     /// The caret on the selected cell: the way into that device's card. The cell says which device is on the panel, and the

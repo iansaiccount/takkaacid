@@ -79,6 +79,8 @@ fn every_open_card() -> [(&'static str, PanelState); 10] {
             scheme: acid_app::device::Scheme::Black,
             running: false,
             muted: false,
+            key_locked: false,
+            auto_locked: false,
             kind: acid_app::device::DeviceKind::Drums,
         }];
         panel

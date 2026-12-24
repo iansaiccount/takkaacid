@@ -123,6 +123,8 @@ fn drum_panel_state() -> PanelState {
         scheme: Scheme::Black,
         running: false,
         muted: false,
+        key_locked: false,
+        auto_locked: false,
         kind: DeviceKind::Drums,
     }];
     panel.strip.selected = 0;

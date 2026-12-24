@@ -95,6 +95,8 @@ fn the_strip_cell_says_it_drags_as_well_as_clicks() {
         scheme: acid_app::device::Scheme::Black,
         running: false,
         muted: false,
+        key_locked: false,
+        auto_locked: false,
     }];
     let Some(cell) = acid_app::ui::layout::strip_cells(l.strip, 1)
         .first()
@@ -218,6 +220,8 @@ fn knob_tooltips_show_their_current_value() {
         scheme: Scheme::Black,
         running: false,
         muted: false,
+        key_locked: false,
+        auto_locked: false,
     }];
     let seen = hover(
         &ctx,
@@ -267,6 +271,8 @@ fn knob_tooltips_show_their_current_value() {
         scheme: Scheme::Black,
         running: false,
         muted: false,
+        key_locked: false,
+        auto_locked: false,
     }];
     sampler_shared.set_zone(1);
     let seen = hover(

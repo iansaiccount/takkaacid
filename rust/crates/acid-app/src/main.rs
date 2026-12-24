@@ -254,7 +254,7 @@ fn request_device_index(
     scope: midi::performance::DeviceScope,
 ) -> Option<usize> {
     let number = match scope {
-        midi::performance::DeviceScope::Focused => rack.performance().focus_device(),
+        midi::performance::DeviceScope::Focused => rack.performance().automation_device(),
         midi::performance::DeviceScope::Device(number) => number,
     };
     rack.devices()
@@ -308,13 +308,15 @@ fn apply_performance_requests(
     if requests.bar_forward {
         panel.transport_request = Some(panel_ui::transport::Request::StepBar(1));
     }
-    let arm_number = |scope: midi::performance::DeviceScope| match scope {
-        midi::performance::DeviceScope::Focused => Some(rack.device().number),
-        midi::performance::DeviceScope::Device(number) => rack
-            .devices()
+    let arm_number = |scope: midi::performance::DeviceScope| {
+        let number = match scope {
+            midi::performance::DeviceScope::Focused => rack.performance().automation_device(),
+            midi::performance::DeviceScope::Device(number) => number,
+        };
+        rack.devices()
             .iter()
             .any(|device| device.number == number)
-            .then_some(number),
+            .then_some(number)
     };
     if let Some(scope) = requests.arm_note
         && let Some(number) = arm_number(scope)
@@ -1822,6 +1824,8 @@ impl TakkaApp {
             .iter()
             .map(|device| (device.number, device.state.kit().name.clone()))
             .collect();
+        let keyboard_lock = self.rack.performance().keyboard_lock();
+        let automation_lock = self.rack.performance().automation_lock();
         self.panel.strip.cells = self
             .rack
             .devices()
@@ -1837,6 +1841,8 @@ impl TakkaApp {
                 scheme: device.scheme,
                 running: device.state.is_playing(),
                 muted: device.state.is_muted(),
+                key_locked: keyboard_lock == Some(device.number),
+                auto_locked: automation_lock == Some(device.number),
             })
             .collect();
         self.panel.strip.selected = self.rack.selected();
@@ -2506,6 +2512,8 @@ impl TakkaApp {
             }
             // The index the key was drawn for, not the one on the panel: `SetMute` carries its own.
             device::Request::ToggleSolo(index) => self.rack.toggle_solo(index),
+            device::Request::ToggleKeyboardLock(index) => self.rack.toggle_keyboard_lock(index),
+            device::Request::ToggleAutomationLock(index) => self.rack.toggle_automation_lock(index),
             device::Request::SetMute(index, muted) => {
                 if let Some(device) = self.rack.devices().get(index) {
                     device.state.set_mute(muted);
@@ -3818,6 +3826,33 @@ mod tests {
     }
 
     #[test]
+    fn automation_lock_redirects_focused_requests_to_the_locked_device() {
+        use acid_app::device::{DeviceKind, Rack};
+        use acid_app::midi::performance::{DeviceScope, Requests};
+        let mut rack = Rack::from_saved(&acid_app::persist::SavedState::default());
+        rack.add(DeviceKind::Acid).unwrap();
+        let first = rack.devices()[0].number;
+        let second = rack.devices()[1].number;
+        let mut panel = acid_app::ui::PanelState::default();
+        rack.performance().set_focus_device(first);
+        rack.performance().set_automation_lock(Some(second));
+
+        let requests = Requests {
+            reverse: Some(DeviceScope::Focused),
+            arm_note: Some(DeviceScope::Focused),
+            ..Default::default()
+        };
+        let _ = super::apply_performance_requests(&mut rack, &mut panel, requests);
+        assert!(rack.devices()[1].state.is_reversed());
+        assert!(!rack.devices()[0].state.is_reversed());
+        assert!(
+            panel.record.arms_for(second).note,
+            "a focused arm request follows the automation lock"
+        );
+        assert!(!panel.record.arms_for(first).note);
+    }
+
+    #[test]
     fn record_bar_and_arm_requests_reach_the_panel_and_the_selected_device() {
         use acid_app::device::{DeviceKind, Rack};
         use acid_app::midi::performance::{DeviceScope, Requests};
@@ -4110,6 +4145,8 @@ mod tests {
                         scheme: acid_app::device::Scheme::Black,
                         running: false,
                         muted: false,
+                        key_locked: false,
+                        auto_locked: false,
                     },
                     acid_app::ui::strip::StripCell {
                         name: "DRUMS 2".into(),
@@ -4118,6 +4155,8 @@ mod tests {
                         scheme: acid_app::device::Scheme::Black,
                         running: false,
                         muted: false,
+                        key_locked: false,
+                        auto_locked: false,
                     },
                 ],
                 selected: 0,

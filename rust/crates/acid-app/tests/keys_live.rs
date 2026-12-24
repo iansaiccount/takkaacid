@@ -3,9 +3,12 @@
 mod common;
 use common::*;
 
+use acid_app::device::Scheme;
 use acid_app::state::SharedState;
 use acid_app::ui::PanelState;
+use acid_app::ui::strip::StripCell;
 use eframe::egui::{self, Key};
+use std::sync::Arc;
 
 fn key_event(key: Key, pressed: bool) -> egui::Event {
     egui::Event::Key {
@@ -101,6 +104,159 @@ fn the_keyboard_plays_in_the_selected_octave() {
         vec![vec![], vec![key_event(Key::A, true)]],
     );
     assert_eq!(shared.notes.last(), Some(45), "A an octave up is 110 Hz");
+}
+
+/// Two acid devices in the rack mirror: cell one is selected and carried into `draw_panel` as the shown device, cell two
+/// is the other machine.
+fn two_devices() -> (Arc<SharedState>, Arc<SharedState>, PanelState) {
+    let first = SharedState::new();
+    let second = SharedState::new();
+    let mut panel = PanelState::default();
+    panel.strip.cells = vec![
+        StripCell {
+            name: "ACID 1".to_string(),
+            kind: acid_app::device::DeviceKind::Acid,
+            number: 1,
+            scheme: Scheme::Black,
+            running: false,
+            muted: false,
+            key_locked: false,
+            auto_locked: false,
+        },
+        StripCell {
+            name: "ACID 2".to_string(),
+            kind: acid_app::device::DeviceKind::Acid,
+            number: 2,
+            scheme: Scheme::Black,
+            running: false,
+            muted: false,
+            key_locked: false,
+            auto_locked: false,
+        },
+    ];
+    panel.strip.selected = 0;
+    panel.states = vec![Arc::clone(&first), Arc::clone(&second)];
+    (first, second, panel)
+}
+
+#[test]
+fn the_keyboard_lock_plays_its_device_while_another_is_selected() {
+    let (first, second, mut panel) = two_devices();
+    panel.performance.set_keyboard_lock(Some(2));
+    frames(&first, &mut panel, vec![vec![]]);
+
+    frames(&first, &mut panel, vec![vec![key_event(Key::A, true)]]);
+    assert_eq!(
+        second.notes.last(),
+        Some(33),
+        "A plays the keyboard-locked device at the panel's 55 Hz anchor"
+    );
+    assert!(
+        first.notes.is_empty(),
+        "the selected device hears nothing while another is locked"
+    );
+
+    frames(&first, &mut panel, vec![vec![key_event(Key::A, false)]]);
+    assert!(
+        second.notes.is_empty(),
+        "releasing the key closes the locked device's gate"
+    );
+}
+
+#[test]
+fn a_locked_note_key_does_not_write_the_selected_devices_step() {
+    let (first, second, mut panel) = two_devices();
+    panel.performance.set_keyboard_lock(Some(2));
+    panel.step_mode = true;
+    let before = first.pattern().steps;
+    let second_before = second.pattern().steps;
+    frames(&first, &mut panel, vec![vec![]]);
+
+    frames(&first, &mut panel, vec![vec![key_event(Key::A, true)]]);
+    assert_eq!(
+        first.pattern().steps,
+        before,
+        "a key pressed while another device is keyboard-locked leaves the selected pattern alone"
+    );
+    assert_eq!(panel.selected, 0, "and the selected border does not walk");
+    assert_eq!(
+        second.notes.last(),
+        Some(33),
+        "the locked device auditions the note instead"
+    );
+
+    frames(&first, &mut panel, vec![vec![key_event(Key::A, false)]]);
+    assert_eq!(
+        panel.selected, 0,
+        "the release does not walk the selected border either"
+    );
+    assert_eq!(
+        second.pattern().steps,
+        second_before,
+        "the locked device only auditions while it is off the panel"
+    );
+}
+
+#[test]
+fn changing_the_keyboard_lock_while_a_key_is_held_releases_the_old_device() {
+    let (first, second, mut panel) = two_devices();
+    panel.performance.set_keyboard_lock(Some(2));
+    frames(
+        &first,
+        &mut panel,
+        vec![vec![], vec![key_event(Key::A, true)]],
+    );
+    assert_eq!(second.notes.last(), Some(33));
+
+    // Move the lock to the selected device while A is still down: the note belongs to the device that was pressed, so it
+    // lets go before the target moves.
+    panel.performance.set_keyboard_lock(Some(1));
+    frames(&first, &mut panel, vec![vec![]]);
+    assert!(second.notes.is_empty(), "the old device let go of the note");
+    assert!(
+        first.notes.is_empty(),
+        "and the new target did not take a stuck note"
+    );
+
+    // The window's release for A then lands on a key that has already been let go.
+    frames(&first, &mut panel, vec![vec![key_event(Key::A, false)]]);
+    assert!(first.notes.is_empty());
+    assert!(second.notes.is_empty());
+}
+
+#[test]
+fn changing_the_selection_while_a_key_is_held_releases_the_old_device() {
+    let (first, second, mut panel) = two_devices();
+    frames(
+        &first,
+        &mut panel,
+        vec![vec![], vec![key_event(Key::A, true)]],
+    );
+    assert_eq!(first.notes.last(), Some(33));
+
+    // Select the other device while A is still down: the note lets go on the device that was pressed, and the outgoing
+    // editor does not keep the key recorded as down.
+    panel.strip.selected = 1;
+    frames(&second, &mut panel, vec![vec![]]);
+    assert!(
+        first.notes.is_empty(),
+        "the previously selected device let go of the note"
+    );
+    assert!(
+        second.notes.is_empty(),
+        "and the newly selected one did not take a stuck note"
+    );
+    assert!(
+        panel
+            .edit_slots
+            .get(&1)
+            .is_some_and(|slot| slot.placed.is_empty()),
+        "the outgoing editor forgot the held key"
+    );
+
+    frames(&second, &mut panel, vec![vec![key_event(Key::A, false)]]);
+    assert!(first.notes.is_empty());
+    assert!(second.notes.is_empty());
 }
 
 /// A card over the face is modal: a key that would write a step behind it is a note instead, and a MIDI note waiting to be

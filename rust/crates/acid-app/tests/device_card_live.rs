@@ -69,6 +69,8 @@ fn two_device_panel() -> PanelState {
             scheme: acid_app::device::Scheme::Black,
             running: false,
             muted: false,
+            key_locked: false,
+            auto_locked: false,
         },
         StripCell {
             name: "BASS".into(),
@@ -77,6 +79,8 @@ fn two_device_panel() -> PanelState {
             scheme: acid_app::device::Scheme::Black,
             running: false,
             muted: false,
+            key_locked: false,
+            auto_locked: false,
         },
     ];
     panel
@@ -971,6 +975,8 @@ fn at_the_cap_every_row_is_greyed_and_a_click_still_says_so() {
             scheme: acid_app::device::Scheme::Black,
             running: false,
             muted: false,
+            key_locked: false,
+            auto_locked: false,
         })
         .collect();
     panel.device_picker.open = true;

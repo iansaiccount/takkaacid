@@ -40,6 +40,8 @@ fn a_sampler() -> (PanelState, Arc<SharedState>) {
         scheme: Scheme::Black,
         running: false,
         muted: false,
+        key_locked: false,
+        auto_locked: false,
     }];
     panel.strip.selected = 0;
     panel.selected = 0;
@@ -3782,6 +3784,8 @@ fn an_acid() -> (PanelState, Arc<SharedState>) {
         scheme: Scheme::Black,
         running: false,
         muted: false,
+        key_locked: false,
+        auto_locked: false,
     }];
     panel.strip.selected = 0;
     (panel, shared)

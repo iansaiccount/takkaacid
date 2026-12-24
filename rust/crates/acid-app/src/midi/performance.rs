@@ -178,7 +178,7 @@ impl EffectFocus {
         Self::ALL
             .iter()
             .position(|focus| *focus == self)
-            .expect("every focus is in ALL")
+            .unwrap_or_default()
     }
 
     /// The focus at `index`, clamped into the catalogue.
@@ -324,6 +324,12 @@ pub enum PerformanceTarget {
         device: DeviceScope,
     },
     Mute {
+        device: DeviceScope,
+    },
+    KeyboardLock {
+        device: DeviceScope,
+    },
+    AutomationLock {
         device: DeviceScope,
     },
 
@@ -519,6 +525,8 @@ impl PerformanceTarget {
             | PerformanceTarget::SendPre { .. }
             | PerformanceTarget::Mute { .. }
             | PerformanceTarget::Solo { .. }
+            | PerformanceTarget::KeyboardLock { .. }
+            | PerformanceTarget::AutomationLock { .. }
             | PerformanceTarget::MasterVolume
             | PerformanceTarget::EffectKnob { .. }
             | PerformanceTarget::EffectSwitch { .. }
@@ -592,6 +600,8 @@ impl PerformanceTarget {
             | PerformanceTarget::SendPre { .. }
             | PerformanceTarget::Mute { .. }
             | PerformanceTarget::Solo { .. }
+            | PerformanceTarget::KeyboardLock { .. }
+            | PerformanceTarget::AutomationLock { .. }
             | PerformanceTarget::DrumVoiceMute { .. }
             | PerformanceTarget::EffectSwitch { .. }
             | PerformanceTarget::EffectOn { .. }
@@ -659,6 +669,8 @@ impl PerformanceTarget {
             | PerformanceTarget::SendPre { .. }
             | PerformanceTarget::Mute { .. }
             | PerformanceTarget::Solo { .. }
+            | PerformanceTarget::KeyboardLock { .. }
+            | PerformanceTarget::AutomationLock { .. }
             | PerformanceTarget::DrumHit { .. }
             | PerformanceTarget::DrumVoiceMute { .. }
             | PerformanceTarget::EffectSwitch { .. }
@@ -709,6 +721,8 @@ impl PerformanceTarget {
             | PerformanceTarget::SendPre { device }
             | PerformanceTarget::Mute { device }
             | PerformanceTarget::Solo { device }
+            | PerformanceTarget::KeyboardLock { device }
+            | PerformanceTarget::AutomationLock { device }
             | PerformanceTarget::DrumDial { device, .. }
             | PerformanceTarget::DrumFilter { device }
             | PerformanceTarget::DrumHit { device }
@@ -789,6 +803,8 @@ impl PerformanceTarget {
             PerformanceTarget::SendPre { device } => scoped("SEND PRE", device),
             PerformanceTarget::Mute { device } => scoped("MUTE", device),
             PerformanceTarget::Solo { device } => scoped("SOLO", device),
+            PerformanceTarget::KeyboardLock { device } => scoped("KEY LOCK", device),
+            PerformanceTarget::AutomationLock { device } => scoped("AUTO LOCK", device),
             PerformanceTarget::DrumDial { device, dial } => {
                 scoped(&format!("DRUM {}", dial.label()), device)
             }
@@ -873,6 +889,8 @@ impl PerformanceTarget {
             | PerformanceTarget::SendPre { device }
             | PerformanceTarget::Mute { device }
             | PerformanceTarget::Solo { device }
+            | PerformanceTarget::KeyboardLock { device }
+            | PerformanceTarget::AutomationLock { device }
             | PerformanceTarget::DrumDial { device, .. }
             | PerformanceTarget::DrumFilter { device }
             | PerformanceTarget::DrumHit { device }
@@ -1191,12 +1209,12 @@ impl PerformanceMap {
             true
         });
         self.materialize_template_source();
-        if target_index.is_some() {
-            let placed = self
+        if target_index.is_some()
+            && let Some(placed) = self
                 .bindings
                 .iter()
                 .position(|binding| binding.target == target)
-                .expect("the target binding was kept");
+        {
             self.bindings[placed].input = input;
             if let Some(source) = source {
                 self.bindings[placed].source = Some(source);
@@ -1263,12 +1281,13 @@ impl PerformanceMap {
                 current += 1;
                 keep
             });
-            let index = self
+            if let Some(index) = self
                 .bindings
                 .iter()
                 .position(|binding| binding.input == input)
-                .expect("the input binding was kept");
-            self.bindings[index].target = target;
+            {
+                self.bindings[index].target = target;
+            }
             self.template = None;
         } else {
             self.bind(input, target);
@@ -1324,9 +1343,11 @@ fn concrete_effect_scope(scope: EffectScope, focused: usize, focus: EffectFocus)
 }
 
 /// Turn every live-focus scope in a target into the concrete device/scope it currently names, so a focused factory
-/// binding and an explicit `DEV n` face or mixer target can be compared as the same control.
+/// binding and an explicit `DEV n` face or mixer target can be compared as the same control. A lock target's own
+/// `Focused` scope is the selected machine, matching `apply_button`; other focused scopes follow the automation lock.
 fn concrete_target(
     target: PerformanceTarget,
+    selected: usize,
     focused: usize,
     focus: EffectFocus,
 ) -> PerformanceTarget {
@@ -1364,6 +1385,12 @@ fn concrete_target(
         },
         P::Mute { device } => P::Mute {
             device: concrete_device(device, focused),
+        },
+        P::KeyboardLock { device } => P::KeyboardLock {
+            device: concrete_device(device, selected),
+        },
+        P::AutomationLock { device } => P::AutomationLock {
+            device: concrete_device(device, selected),
         },
         P::DrumDial { device, dial } => P::DrumDial {
             device: concrete_device(device, focused),
@@ -1698,6 +1725,10 @@ pub struct PerformanceState {
     capture_port: [AtomicU8; CAPTURE_PORT_CAP],
     capture_port_len: AtomicU8,
     focus_device: AtomicUsize,
+    /// The device controller and computer-keyboard notes are pinned to, or `REQ_NONE` for the selected device.
+    keyboard_lock: AtomicUsize,
+    /// The device focused performance mappings resolve to, or `REQ_NONE` for the selected device.
+    automation_lock: AtomicUsize,
     effect_focus: AtomicU8,
     note_focus: AtomicBool,
     requests: AtomicU64,
@@ -1733,6 +1764,8 @@ impl PerformanceState {
             capture_port: std::array::from_fn(|_| AtomicU8::new(0)),
             capture_port_len: AtomicU8::new(0),
             focus_device: AtomicUsize::new(1),
+            keyboard_lock: AtomicUsize::new(REQ_NONE),
+            automation_lock: AtomicUsize::new(REQ_NONE),
             effect_focus: AtomicU8::new(EffectFocus::TrackFx0.index() as u8),
             note_focus: AtomicBool::new(false),
             requests: AtomicU64::new(0),
@@ -1775,28 +1808,30 @@ impl PerformanceState {
 
     /// Whether any active layer maps `target`, resolving focused device and effect scopes against the live focus.
     pub fn is_mapped(&self, target: PerformanceTarget) -> bool {
-        let focused = self.focus_device();
+        let selected = self.focus_device();
+        let focused = self.automation_device();
         let focus = self.effect_focus();
-        let wanted = concrete_target(target, focused, focus);
+        let wanted = concrete_target(target, selected, focused, focus);
         let set = self.maps.load();
         set.layers.iter().any(|layer| {
             layer
                 .bindings
                 .iter()
-                .any(|binding| concrete_target(binding.target, focused, focus) == wanted)
+                .any(|binding| concrete_target(binding.target, selected, focused, focus) == wanted)
         })
     }
 
     /// Every active binding that maps `target`, rendered for a learn-mode tooltip. Empty when unmapped.
     pub fn mapped_detail(&self, target: PerformanceTarget) -> Option<String> {
-        let focused = self.focus_device();
+        let selected = self.focus_device();
+        let focused = self.automation_device();
         let focus = self.effect_focus();
-        let wanted = concrete_target(target, focused, focus);
+        let wanted = concrete_target(target, selected, focused, focus);
         let set = self.maps.load();
         let mut entries = Vec::new();
         for layer in &set.layers {
             for binding in &layer.bindings {
-                if concrete_target(binding.target, focused, focus) == wanted {
+                if concrete_target(binding.target, selected, focused, focus) == wanted {
                     entries.push(format!(
                         "{} ({})",
                         binding.source_label(layer),
@@ -2130,6 +2165,38 @@ impl PerformanceState {
         self.focus_device.store(number, Ordering::Relaxed);
     }
 
+    /// The device controller and computer-keyboard notes are pinned to, if any.
+    pub fn keyboard_lock(&self) -> Option<usize> {
+        match self.keyboard_lock.load(Ordering::Relaxed) {
+            REQ_NONE => None,
+            number => Some(number),
+        }
+    }
+
+    pub fn set_keyboard_lock(&self, number: Option<usize>) {
+        self.keyboard_lock
+            .store(number.unwrap_or(REQ_NONE), Ordering::Relaxed);
+    }
+
+    /// The device focused mappings resolve to, if any.
+    pub fn automation_lock(&self) -> Option<usize> {
+        match self.automation_lock.load(Ordering::Relaxed) {
+            REQ_NONE => None,
+            number => Some(number),
+        }
+    }
+
+    pub fn set_automation_lock(&self, number: Option<usize>) {
+        self.automation_lock
+            .store(number.unwrap_or(REQ_NONE), Ordering::Relaxed);
+    }
+
+    /// The device `DeviceScope::Focused` resolves to: the automation lock when set, else the selected device.
+    pub fn automation_device(&self) -> usize {
+        self.automation_lock()
+            .unwrap_or_else(|| self.focus_device())
+    }
+
     pub fn effect_focus(&self) -> EffectFocus {
         EffectFocus::from_index(usize::from(self.effect_focus.load(Ordering::Relaxed)))
     }
@@ -2245,7 +2312,7 @@ pub fn resolve_device<'a>(
     scope: DeviceScope,
 ) -> Option<&'a SharedState> {
     let number = match scope {
-        DeviceScope::Focused => state.focus_device(),
+        DeviceScope::Focused => state.automation_device(),
         DeviceScope::Device(number) => number,
     };
     let index = bus.numbers.iter().position(|each| *each == number)?;
@@ -2262,7 +2329,7 @@ fn device_hears(
     channel: u8,
 ) -> bool {
     let number = match scope {
-        DeviceScope::Focused => state.focus_device(),
+        DeviceScope::Focused => state.automation_device(),
         DeviceScope::Device(number) => number,
     };
     let Some(index) = bus.numbers.iter().position(|each| *each == number) else {
@@ -2477,6 +2544,8 @@ fn selector_len(state: &PerformanceState, bus: &BusState, target: PerformanceTar
         | PerformanceTarget::SendPre { .. }
         | PerformanceTarget::Mute { .. }
         | PerformanceTarget::Solo { .. }
+        | PerformanceTarget::KeyboardLock { .. }
+        | PerformanceTarget::AutomationLock { .. }
         | PerformanceTarget::DrumDial { .. }
         | PerformanceTarget::DrumHit { .. }
         | PerformanceTarget::DrumVoiceMute { .. }
@@ -2635,6 +2704,8 @@ fn target_current(
         | PerformanceTarget::SendPre { .. }
         | PerformanceTarget::Mute { .. }
         | PerformanceTarget::Solo { .. }
+        | PerformanceTarget::KeyboardLock { .. }
+        | PerformanceTarget::AutomationLock { .. }
         | PerformanceTarget::DrumHit { .. }
         | PerformanceTarget::DrumVoiceMute { .. }
         | PerformanceTarget::EffectSwitch { .. }
@@ -2884,6 +2955,8 @@ fn apply_dial(
         | PerformanceTarget::SendPre { .. }
         | PerformanceTarget::Mute { .. }
         | PerformanceTarget::Solo { .. }
+        | PerformanceTarget::KeyboardLock { .. }
+        | PerformanceTarget::AutomationLock { .. }
         | PerformanceTarget::DrumHit { .. }
         | PerformanceTarget::DrumVoiceMute { .. }
         | PerformanceTarget::EffectSwitch { .. }
@@ -3054,6 +3127,8 @@ fn apply_dial(
         | PerformanceTarget::SendPre { .. }
         | PerformanceTarget::Mute { .. }
         | PerformanceTarget::Solo { .. }
+        | PerformanceTarget::KeyboardLock { .. }
+        | PerformanceTarget::AutomationLock { .. }
         | PerformanceTarget::DrumHit { .. }
         | PerformanceTarget::DrumVoiceMute { .. }
         | PerformanceTarget::EffectSwitch { .. }
@@ -3205,6 +3280,8 @@ fn selector_next_index(
         | PerformanceTarget::SendPre { .. }
         | PerformanceTarget::Mute { .. }
         | PerformanceTarget::Solo { .. }
+        | PerformanceTarget::KeyboardLock { .. }
+        | PerformanceTarget::AutomationLock { .. }
         | PerformanceTarget::DrumDial { .. }
         | PerformanceTarget::DrumHit { .. }
         | PerformanceTarget::DrumVoiceMute { .. }
@@ -3317,6 +3394,8 @@ fn apply_selector_index(
         | PerformanceTarget::SendPre { .. }
         | PerformanceTarget::Mute { .. }
         | PerformanceTarget::Solo { .. }
+        | PerformanceTarget::KeyboardLock { .. }
+        | PerformanceTarget::AutomationLock { .. }
         | PerformanceTarget::DrumDial { .. }
         | PerformanceTarget::DrumHit { .. }
         | PerformanceTarget::DrumVoiceMute { .. }
@@ -3367,7 +3446,7 @@ fn apply_button(state: &PerformanceState, bus: &BusState, target: PerformanceTar
         }
         PerformanceTarget::Solo { device } => {
             let number = match device {
-                DeviceScope::Focused => state.focus_device(),
+                DeviceScope::Focused => state.automation_device(),
                 DeviceScope::Device(number) => number,
             };
             if !bus.numbers.contains(&number) {
@@ -3388,6 +3467,38 @@ fn apply_button(state: &PerformanceState, bus: &BusState, target: PerformanceTar
                 let now = shared.is_muted();
                 shared.set_mute(!now);
             }
+        }
+        // A lock target's own `Focused` scope is the selected device, not the automation lock's: toggling a lock must
+        // never look at the lock it is about to change.
+        PerformanceTarget::KeyboardLock { device } => {
+            let number = match device {
+                DeviceScope::Focused => state.focus_device(),
+                DeviceScope::Device(number) => number,
+            };
+            if !bus.numbers.contains(&number) {
+                return;
+            }
+            let next = if state.keyboard_lock() == Some(number) {
+                None
+            } else {
+                Some(number)
+            };
+            state.set_keyboard_lock(next);
+        }
+        PerformanceTarget::AutomationLock { device } => {
+            let number = match device {
+                DeviceScope::Focused => state.focus_device(),
+                DeviceScope::Device(number) => number,
+            };
+            if !bus.numbers.contains(&number) {
+                return;
+            }
+            let next = if state.automation_lock() == Some(number) {
+                None
+            } else {
+                Some(number)
+            };
+            state.set_automation_lock(next);
         }
         PerformanceTarget::DrumHit { device } => {
             if let Some(shared) = resolve_device(state, bus, device) {
@@ -3671,6 +3782,18 @@ mod tests {
                 device: DeviceScope::Focused,
             },
             PerformanceTarget::Solo {
+                device: DeviceScope::Device(2),
+            },
+            PerformanceTarget::KeyboardLock {
+                device: DeviceScope::Focused,
+            },
+            PerformanceTarget::KeyboardLock {
+                device: DeviceScope::Device(2),
+            },
+            PerformanceTarget::AutomationLock {
+                device: DeviceScope::Focused,
+            },
+            PerformanceTarget::AutomationLock {
                 device: DeviceScope::Device(2),
             },
             PerformanceTarget::EffectKnob {

@@ -50,6 +50,8 @@ fn drum_panel_state(names: Vec<String>, current: &str) -> (PanelState, Arc<Share
         scheme: Scheme::Black,
         running: false,
         muted: false,
+        key_locked: false,
+        auto_locked: false,
         kind: DeviceKind::Drums,
     }];
     panel.strip.selected = 0;
@@ -568,6 +570,8 @@ fn an_edit_records_which_device_is_owed_the_write() {
         scheme: Scheme::Black,
         running: false,
         muted: false,
+        key_locked: false,
+        auto_locked: false,
         kind: DeviceKind::Drums,
     });
     panel.strip.selected = 1;
