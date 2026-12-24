@@ -257,16 +257,13 @@ pub fn roll_area(l: &PanelLayout) -> Rect {
     )
 }
 
-/// The mixer, in design pixels: four strips and a master across the face, and two rows of reverb controls under them. It keeps its
-/// 406 px of design height; the three bands it replaces — knobs, performance, steps — are 410 px tall together now, so four pixels of
-/// face show under its band rather than the band stretching to fill them.
-pub const MIXER_STRIP_HEIGHT: f32 = 262.0;
+/// The mixer, in design pixels: one column per device plus a master across the face, and two rows of reverb controls under them.
+/// The strips are 234 px tall and the band 136 px, eight pixels apart.
+pub const MIXER_STRIP_HEIGHT: f32 = 234.0;
 /// The reverb band under the strips.
 pub const MIXER_BAND_HEIGHT: f32 = 136.0;
 /// The space between the strips and the band, so the two read as sections rather than one field.
 const MIXER_GAP: f32 = 8.0;
-/// One strip: what four devices need across the face, plus the master's own column at the wall.
-pub const MIXER_STRIP_WIDTH: f32 = 183.0;
 /// What the mixer scales with: the knob band's design height, derived rather than kept beside it. A stale copy here is invisible —
 /// every mixer test derives its unit from the rect it is handed — so the one source is [`KNOB_BAND_HEIGHT`].
 const MIXER_UNIT_HEIGHT: f32 = KNOB_BAND_HEIGHT;
@@ -277,7 +274,7 @@ pub struct MixerAreas {
     pub band: Rect,
 }
 
-/// The mixer's two regions, laid out from the band the knob row occupies — the top of the 410 px the mixer takes over.
+/// The mixer's two regions, laid out from the band the knob row occupies — the top of the middle bands the mixer takes over.
 pub fn mixer_areas(knobs: Rect) -> MixerAreas {
     // One design pixel in window pixels: the ratio of the knob band to its design height. Everything in the mixer is a design
     // measurement, so a window that halves the face halves the mixer with it.
@@ -296,18 +293,33 @@ pub fn mixer_areas(knobs: Rect) -> MixerAreas {
     MixerAreas { strips, band }
 }
 
-/// One cell per device, 183 design px wide and left to right, **never stretched**.
+/// One console column in window pixels: the strip area shared evenly between `MAX_DEVICES` channels and the master,
+/// with `MAX_DEVICES` gaps between them — derived, so the column follows the rack's capacity.
 ///
-/// A rack of one, two or three keeps the width four devices need and leaves the dark face at the right of the last strip: a
-/// console with unused channels, which is what it is. A single strip stretched to the wall would be a different instrument.
+/// At eight devices and the design width that is nine columns of 100 design px; a rack with fewer devices keeps the
+/// same column boxes, so the console is always `MAX_DEVICES` channels wide and the master stays at the right wall.
+pub fn mixer_column_width(area: Rect) -> f32 {
+    let unit = area.height() / MIXER_STRIP_HEIGHT;
+    let design_width = area.width() / unit;
+    let column = (design_width - crate::device::MAX_DEVICES as f32 * theme::GAP)
+        / (crate::device::MAX_DEVICES + 1) as f32;
+    column * unit
+}
+
+/// One cell per device, left to right, each the derived column width — **never stretched**.
+///
+/// A rack of one, two or three keeps the width `MAX_DEVICES + 1` columns need and leaves the dark face at the right of the last
+/// strip: a console with unused channels, which is what it is. A single strip stretched to the wall would be a different instrument.
 pub fn mixer_strip_cells(area: Rect, count: usize) -> Vec<Rect> {
     let unit = area.height() / MIXER_STRIP_HEIGHT;
+    let column = mixer_column_width(area);
+    let gap = theme::GAP * unit;
     (0..count)
         .map(|index| {
-            let left = area.left() + index as f32 * (MIXER_STRIP_WIDTH + theme::GAP) * unit;
+            let left = area.left() + index as f32 * (column + gap);
             Rect::from_min_max(
                 Pos2::new(left, area.top()),
-                Pos2::new(left + MIXER_STRIP_WIDTH * unit, area.bottom()),
+                Pos2::new(left + column, area.bottom()),
             )
         })
         .collect()
@@ -315,11 +327,8 @@ pub fn mixer_strip_cells(area: Rect, count: usize) -> Vec<Rect> {
 
 /// The master's column, pinned to the panel's right wall whatever the rack holds.
 pub fn master_cell(area: Rect) -> Rect {
-    let unit = area.height() / MIXER_STRIP_HEIGHT;
-    Rect::from_min_max(
-        Pos2::new(area.right() - MIXER_STRIP_WIDTH * unit, area.top()),
-        area.max,
-    )
+    let column = mixer_column_width(area);
+    Rect::from_min_max(Pos2::new(area.right() - column, area.top()), area.max)
 }
 
 /// The `+` key at the strip's right wall.
@@ -631,6 +640,43 @@ mod tests {
             }
         }
         assert!(step_cells(area, 0).is_empty(), "no steps, no keys");
+    }
+
+    /// The console is `MAX_DEVICES + 1` columns with `MAX_DEVICES` gaps, derived across the strip area, and the master
+    /// takes the last column pinned to the right wall.
+    #[test]
+    fn mixer_columns_are_derived_from_max_devices() {
+        for scale in [0.65, 1.0, 1.6] {
+            let window = Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE * scale);
+            let l = layout(window);
+            let areas = mixer_areas(l.knobs.area);
+            let unit = areas.strips.height() / MIXER_STRIP_HEIGHT;
+            let max = crate::device::MAX_DEVICES;
+            let expected =
+                (areas.strips.width() / unit - max as f32 * theme::GAP) / (max + 1) as f32;
+            let column = mixer_column_width(areas.strips);
+            assert!(
+                (column - expected * unit).abs() < 0.01,
+                "column {} is not the derived {expected} design px",
+                column / unit
+            );
+            let cells = mixer_strip_cells(areas.strips, max);
+            assert_eq!(cells.len(), max);
+            assert!((cells[0].left() - areas.strips.left()).abs() < 0.01);
+            for pair in cells.windows(2) {
+                assert!(
+                    (pair[1].left() - pair[0].right() - theme::GAP * unit).abs() < 0.01,
+                    "columns are one gap apart: {pair:?}"
+                );
+            }
+            let master = master_cell(areas.strips);
+            assert!(
+                (master.left() - cells[max - 1].right() - theme::GAP * unit).abs() < 0.01,
+                "the master is one gap right of the last channel"
+            );
+            assert!((master.width() - column).abs() < 0.01);
+            assert!((master.right() - areas.strips.right()).abs() < 0.01);
+        }
     }
 
     #[test]

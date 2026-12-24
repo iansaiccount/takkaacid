@@ -9,9 +9,6 @@
 //! atomics the audio thread reads. The geometry is published (`strip_rects`, `band_rects`) so the painter and the tests cannot
 //! disagree about where a control is.
 
-/// How many sends a strip has: its own reverb, the rack's reverb, its own delay, the rack's delay.
-const SENDS: usize = 4;
-
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
@@ -27,17 +24,42 @@ use super::theme::{self, Palette};
 use super::tips;
 use super::{EffectPageKey, PanelState, SlotTarget, boxed, learn, locks, panel, text};
 
+/// The compact strip's design rows, in its 234 px height and relative to its own width.
+const STRIP_INSET: f32 = 4.0;
+const FADER_TOP: f32 = 26.0;
+const FADER_BOTTOM: f32 = 102.0;
+const FADER_WIDTH: f32 = 20.0;
+/// The meter sits just right of the fader on the same row.
+const METER_LEFT: f32 = STRIP_INSET + 22.0;
+const METER_WIDTH: f32 = 10.0;
+
+/// The fader and meter rects a channel strip and the master share: one design row (26..102) and the same insets.
+fn column_fader_meter(column: Rect, unit: f32) -> (Rect, Rect) {
+    let row = |left: f32, right: f32| {
+        Rect::from_min_max(
+            Pos2::new(column.left() + left * unit, column.top() + FADER_TOP * unit),
+            Pos2::new(
+                column.left() + right * unit,
+                column.top() + FADER_BOTTOM * unit,
+            ),
+        )
+    };
+    (
+        row(STRIP_INSET, STRIP_INSET + FADER_WIDTH),
+        row(METER_LEFT, METER_LEFT + METER_WIDTH),
+    )
+}
+
 /// One strip's furniture. Every rect is inside the strip it belongs to, so the painter and a click cannot disagree.
 pub struct StripRects {
     pub strip: Rect,
     /// The fader's track: the whole travel, so a drag up is louder and a drag down is quieter.
     pub fader: Rect,
-    /// The meter's column, beside the fader.
+    /// The meter's column, beside the fader and on the same row.
     pub meter: Rect,
-    /// The `PAN` knob's cell.
+    /// The `PAN` knob's cell, beside the fader on the strip's right.
     pub pan: Rect,
-    /// The four sends, one narrow cell each: this strip's own reverb, the rack's reverb, its own delay, the rack's delay.
-    /// The row kept its height when it split in two, so the knobs are the size they were and only narrower.
+    /// The four sends, two rows of two: this strip's own reverb and the rack's reverb, over its own delay and the rack's.
     pub verb: Rect,
     pub verb_global: Rect,
     pub delay: Rect,
@@ -62,54 +84,53 @@ pub struct StripRects {
 ///
 /// The master is not in this list: it is `layout::master_cell`, at the wall, and it has no pan, sends or mute of its own.
 ///
-/// The column reads top to bottom as the signal does: name, fader and meter, `PAN`, the two sends, the tap they are taken at,
-/// and `SOLO`/`MUTE` with the two lock keys at the foot. The sends and the `PRE`/`POST` pair split the strip into the same two
-/// halves, so `VERB` sits over `PRE` and `GLB` over `POST` — the top half is one send with its tap, the bottom half the other.
+/// The column reads top to bottom as the signal does: name, fader and meter with `PAN` beside them, then the four sends as two
+/// rows of two (`TRK1`/`GLB1` over `TRK2`/`GLB2`), the tap they are taken at, `SOLO`/`MUTE`, and the two lock keys at the foot.
 pub fn strip_rects(area: Rect, count: usize) -> Vec<StripRects> {
     layout::mixer_strip_cells(area, count)
         .into_iter()
         .map(|strip| {
             let unit = strip.height() / layout::MIXER_STRIP_HEIGHT;
-            let inset = 8.0 * unit;
             // One measurement, in design pixels, turned into this strip's own: every row below is a pair of those numbers, so
-            // the column cannot drift out of its 262 px as one rect is nudged.
+            // the column cannot drift out of its 234 px as one rect is nudged.
             let row = |top: f32, bottom: f32, left: f32, right: f32| {
                 Rect::from_min_max(
                     Pos2::new(strip.left() + left * unit, strip.top() + top * unit),
                     Pos2::new(strip.left() + right * unit, strip.top() + bottom * unit),
                 )
             };
-            let left = inset;
-            let right = strip.width() / unit - inset;
-            let name = row(6.0, 22.0, left, right);
-            let fader = row(26.0, 120.0, left, left + 26.0);
-            let meter = row(26.0, 120.0, left + 36.0, left + 52.0);
-            let pan = row(124.0, 160.0, left, right);
-            // The send row is four cells where it was two. The row keeps its 34 px, and the knob's diameter follows the
-            // cell's *height*, which has not changed — so the sends are the size they were and only narrower.
-            let cell = (right - left - (SENDS - 1) as f32 * theme::GAP) / SENDS as f32;
-            let send = |index: usize| {
-                let cell_left = left + index as f32 * (cell + theme::GAP);
-                row(164.0, 198.0, cell_left, cell_left + cell)
+            let left = STRIP_INSET;
+            let right = strip.width() / unit - STRIP_INSET;
+            let name = row(4.0, 20.0, left, right);
+            let (fader, meter) = column_fader_meter(strip, unit);
+            // PAN sits beside the fader in the strip's right 42 px, clear of the meter.
+            let pan = row(24.0, 84.0, right - 42.0, right);
+            // Two equal cells per row, four design pixels apart, shared by the sends and every key row.
+            let gap = 4.0;
+            let cell = (right - left - gap) / 2.0;
+            let half = |top: f32, bottom: f32, index: usize| {
+                let cell_left = left + index as f32 * (cell + gap);
+                row(top, bottom, cell_left, cell_left + cell)
             };
-            // One switch drawn twice, so the two keys are the same size: a pair that reads as a pair is two equal halves of the row,
-            // not one key the width of a send cell beside another three times its width.
-            let half = (right - left - theme::GAP) / 2.0;
-            let pre = row(202.0, 218.0, left, left + half);
-            let post = row(202.0, 218.0, left + half + theme::GAP, right);
-            let solo = row(222.0, 238.0, left, left + half);
-            let mute = row(222.0, 238.0, left + half + theme::GAP, right);
-            let key_lock = row(242.0, 258.0, left, left + half);
-            let auto_lock = row(242.0, 258.0, left + half + theme::GAP, right);
+            let verb = half(108.0, 136.0, 0);
+            let verb_global = half(108.0, 136.0, 1);
+            let delay = half(136.0, 164.0, 0);
+            let delay_global = half(136.0, 164.0, 1);
+            let pre = half(168.0, 182.0, 0);
+            let post = half(168.0, 182.0, 1);
+            let solo = half(186.0, 200.0, 0);
+            let mute = half(186.0, 200.0, 1);
+            let key_lock = half(204.0, 216.0, 0);
+            let auto_lock = half(204.0, 216.0, 1);
             StripRects {
                 strip,
                 fader,
                 meter,
                 pan,
-                verb: send(0),
-                verb_global: send(1),
-                delay: send(2),
-                delay_global: send(3),
+                verb,
+                verb_global,
+                delay,
+                delay_global,
                 pre,
                 post,
                 solo,
@@ -120,6 +141,16 @@ pub fn strip_rects(area: Rect, count: usize) -> Vec<StripRects> {
             }
         })
         .collect()
+}
+
+/// The master fader's rect: the same 26..102 row and 4 px inset as a channel strip's fader.
+pub fn master_fader_rect(master: Rect, scale: f32) -> Rect {
+    column_fader_meter(master, scale).0
+}
+
+/// The master meter's rect: the same row and insets as a channel strip's meter, beside the master fader.
+pub fn master_meter_rect(master: Rect, scale: f32) -> Rect {
+    column_fader_meter(master, scale).1
 }
 
 /// What a column of the band shows: one of a strip's two effect slots, or the fixed EQ.
@@ -2536,7 +2567,7 @@ fn draw_master(
     let painter = ui.painter().clone();
     painter.rect_filled(rect, 0.0, palette.panel_raised.gamma_multiply(0.5));
     painter.text(
-        Pos2::new(rect.center().x, rect.top() + 16.0 * scale),
+        Pos2::new(rect.center().x, rect.top() + 12.0 * scale),
         Align2::CENTER_CENTER,
         "MASTER",
         FontId::monospace(10.0 * scale),
@@ -2556,10 +2587,7 @@ fn draw_master(
     let lamp_response = ui.interact(lamp, ui.scope_id().with("mix-clip"), Sense::hover());
     tips::hover(&lamp_response, state.help(), tips::Control::MixClip);
     let global = Arc::clone(&state.global);
-    let meter_rect = Rect::from_min_max(
-        Pos2::new(rect.center().x - 8.0 * scale, rect.top() + 34.0 * scale),
-        Pos2::new(rect.center().x + 8.0 * scale, rect.top() + 170.0 * scale),
-    );
+    let meter_rect = master_meter_rect(rect, scale);
     meter(
         &painter,
         meter_rect,
@@ -2568,10 +2596,7 @@ fn draw_master(
         palette,
     );
 
-    let fader_rect = Rect::from_min_max(
-        Pos2::new(rect.left() + 40.0 * scale, rect.top() + 34.0 * scale),
-        Pos2::new(rect.right() - 40.0 * scale, rect.top() + 170.0 * scale),
-    );
+    let fader_rect = master_fader_rect(rect, scale);
     let response = ui.interact(
         fader_rect,
         egui::Id::unique("mix-master"),
@@ -2625,10 +2650,11 @@ mod tests {
     use super::*;
     use std::sync::Arc;
 
-    /// Every row fits inside the 262 px strip, the lock keys sit beneath SOLO/MUTE with the old 4 px gap, and the
-    /// effects band stays below the strips.
+    /// Every row fits inside the 234 px strip, the meter shares the fader's 26..102 row, `PAN` sits beside the fader,
+    /// the four sends are two rows of two, the lock keys sit beneath SOLO/MUTE with the design 4 px gap, and the effects
+    /// band stays below the strips.
     #[test]
-    fn the_lock_keys_sit_under_solo_and_every_row_stays_inside_the_strip() {
+    fn the_strip_rows_fit_the_compact_column_and_pan_sits_beside_the_fader() {
         for scale in [0.65, 1.0, 1.6] {
             let window = Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE * scale);
             let areas = layout::mixer_areas(layout::layout(window).knobs.area);
@@ -2663,38 +2689,89 @@ mod tests {
                     }
                     // The design table's rows, in order, with their gaps.
                     let rows = [
-                        (r.fader, 26.0, 120.0),
-                        (r.pan, 124.0, 160.0),
-                        (r.verb, 164.0, 198.0),
-                        (r.pre, 202.0, 218.0),
-                        (r.solo, 222.0, 238.0),
-                        (r.key_lock, 242.0, 258.0),
+                        ("name", r.name, 4.0, 20.0),
+                        ("fader", r.fader, 26.0, 102.0),
+                        ("meter", r.meter, 26.0, 102.0),
+                        ("pan", r.pan, 24.0, 84.0),
+                        ("TRK1", r.verb, 108.0, 136.0),
+                        ("GLB1", r.verb_global, 108.0, 136.0),
+                        ("TRK2", r.delay, 136.0, 164.0),
+                        ("GLB2", r.delay_global, 136.0, 164.0),
+                        ("PRE", r.pre, 168.0, 182.0),
+                        ("POST", r.post, 168.0, 182.0),
+                        ("SOLO", r.solo, 186.0, 200.0),
+                        ("MUTE", r.mute, 186.0, 200.0),
+                        ("KEY LOCK", r.key_lock, 204.0, 216.0),
+                        ("AUTO LOCK", r.auto_lock, 204.0, 216.0),
                     ];
-                    for (rect, top, bottom) in rows {
+                    for (name, rect, top, bottom) in rows {
                         assert!(
                             near(rect.top() - r.strip.top(), top * unit)
                                 && near(rect.bottom() - r.strip.top(), bottom * unit),
-                            "row {top}..{bottom} moved at {scale}x, {count} devices: {rect:?}"
+                            "{name} row {top}..{bottom} moved at {scale}x, {count} devices: {rect:?}"
                         );
                     }
-                    let ordered = [r.name, r.fader, r.pan, r.verb, r.pre, r.solo, r.key_lock];
-                    for pair in ordered.windows(2) {
-                        assert!(
-                            pair[0].bottom() <= pair[1].top(),
-                            "rows overlap at {scale}x, {count} devices: {:?} {:?}",
-                            pair[0],
-                            pair[1]
-                        );
-                    }
+                    // Fader and meter share the 26..102 row, the meter just right of the fader.
+                    assert!(near(r.fader.top(), r.meter.top()));
+                    assert!(near(r.fader.bottom(), r.meter.bottom()));
                     assert!(r.fader.right() <= r.meter.left());
-                    assert!(r.verb.right() <= r.verb_global.left());
-                    assert!(r.verb_global.right() <= r.delay.left());
-                    assert!(r.delay.right() <= r.delay_global.left());
-                    assert!(r.pre.right() <= r.post.left());
-                    assert!(r.solo.right() <= r.mute.left());
-                    assert!(r.key_lock.right() <= r.auto_lock.left());
+                    // PAN is the right 42 px of the strip beside the fader, clear of the meter.
+                    assert!(
+                        r.pan.left() >= r.meter.right() - 0.01,
+                        "PAN overlaps the meter at {scale}x: {:?} {:?}",
+                        r.pan,
+                        r.meter
+                    );
+                    let inset = 4.0 * unit;
+                    assert!(near(r.pan.right(), r.strip.right() - inset));
+                    assert!(near(r.pan.width(), 42.0 * unit));
+                    // The sends are two rows of two: TRK1/GLB1 over TRK2/GLB2, the columns aligned.
+                    for (left, right) in [
+                        (r.verb, r.verb_global),
+                        (r.delay, r.delay_global),
+                        (r.pre, r.post),
+                        (r.solo, r.mute),
+                        (r.key_lock, r.auto_lock),
+                    ] {
+                        assert!(left.right() <= right.left());
+                        assert!(near(left.top(), right.top()));
+                        assert!(near(left.height(), right.height()));
+                    }
+                    assert!(r.verb.bottom() <= r.delay.top() + 0.01);
+                    assert!(near(r.verb.left(), r.delay.left()));
+                    assert!(near(r.verb_global.left(), r.delay_global.left()));
+                    // The lock row sits beneath SOLO/MUTE with the design 4 px gap.
+                    assert!(r.solo.bottom() <= r.key_lock.top());
+                    assert!(near(r.key_lock.top() - r.solo.bottom(), 4.0 * unit));
                 }
             }
+        }
+    }
+
+    #[test]
+    fn the_master_fader_and_meter_share_a_strips_rows() {
+        for scale in [0.65, 1.0, 1.6] {
+            let window = Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE * scale);
+            let areas = layout::mixer_areas(layout::layout(window).knobs.area);
+            let master = layout::master_cell(areas.strips);
+            let fader = master_fader_rect(master, scale);
+            let meter = master_meter_rect(master, scale);
+            let unit = master.height() / layout::MIXER_STRIP_HEIGHT;
+            let near = |a: f32, b: f32| (a - b).abs() < 0.05;
+            assert!(master.contains_rect(fader) && master.contains_rect(meter));
+            assert!(near(fader.top() - master.top(), 26.0 * unit));
+            assert!(near(fader.bottom() - master.top(), 102.0 * unit));
+            assert!(near(fader.left() - master.left(), 4.0 * unit));
+            assert!(near(fader.width(), 20.0 * unit));
+            assert!(near(meter.top(), fader.top()) && near(meter.bottom(), fader.bottom()));
+            assert!(near(meter.left() - master.left(), 26.0 * unit));
+            assert!(near(meter.width(), 10.0 * unit));
+            let strips = strip_rects(areas.strips, 1);
+            let strip = &strips[0];
+            assert!(near(fader.top(), strip.fader.top()));
+            assert!(near(fader.bottom(), strip.fader.bottom()));
+            assert!(near(meter.top(), strip.meter.top()));
+            assert!(near(meter.bottom(), strip.meter.bottom()));
         }
     }
 

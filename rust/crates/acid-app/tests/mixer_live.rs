@@ -52,7 +52,7 @@ fn drag_knob(
     );
 }
 
-/// The mixer's geometry at the design size, which is where 183 px is 183 px.
+/// The mixer's geometry at the design size.
 fn strips_area() -> eframe::egui::Rect {
     layout::mixer_areas(layout::layout(design_screen()).knobs.area).strips
 }
@@ -85,7 +85,7 @@ fn a_one_device_rack_keeps_its_strip_width_and_puts_the_master_at_the_wall() {
     let cells = layout::mixer_strip_cells(area, 1);
     assert_eq!(cells.len(), 1);
     assert!(
-        (cells[0].width() - 183.0).abs() < 0.5,
+        (cells[0].width() - layout::mixer_column_width(area)).abs() < 0.5,
         "a lone strip is not stretched: {}",
         cells[0].width()
     );
@@ -300,8 +300,9 @@ fn the_master_fader_drag_writes_the_global_master() {
     let global = Arc::clone(&panel.global);
     let strip_volume = shared.volume.get();
     assert_eq!(global.master.get(), 1.0, "the master opens at unity");
-    let cap = layout::master_cell(strips_area()).center();
-    // 40 px over the fader's 136 px of travel is a little under a third of the range.
+    let master = layout::master_cell(strips_area());
+    let cap = ui::mixer_panel::master_fader_rect(master, 1.0).center();
+    // 40 px over the fader's 76 px of travel is over half the range.
     drag_knob(&ctx, design_screen(), &mut panel, &shared, cap, 40.0);
     assert!(
         global.master.get() < 0.9,
@@ -766,7 +767,9 @@ fn the_reverb_band_names_the_selected_strip_and_its_keys_flip_their_atomics() {
 /// `Tip::text` is `title\nwhat`, so the assertion is on the first line: the title, which is what a player reads first.
 fn tip_at(ctx: &Context, panel: &mut PanelState, shared: &SharedState, at: Pos2) -> String {
     let strip = ui::mixer_panel::strip_rects(strips_area(), 1)[0].strip;
-    let blank = Pos2::new(strip.right() - 20.0, strip.top() + 60.0);
+    let unit = strip.height() / layout::MIXER_STRIP_HEIGHT;
+    // Between the meter and the PAN cell, below the name: empty face on every column width.
+    let blank = Pos2::new(strip.left() + 45.0 * unit, strip.top() + 60.0 * unit);
     let _ = hover(ctx, panel, shared, design_screen(), blank);
     hover(ctx, panel, shared, design_screen(), at)
         .into_iter()
@@ -903,7 +906,8 @@ fn the_master_columns_fader_explains_itself() {
         states: vec![Arc::clone(&shared)],
         ..PanelState::default()
     };
-    let cap = layout::master_cell(strips_area()).center();
+    let master = layout::master_cell(strips_area());
+    let cap = ui::mixer_panel::master_fader_rect(master, 1.0).center();
     let tip = tip_at(&ctx, &mut panel, &shared, cap);
     assert!(
         tip.starts_with("MIX MASTER"),
@@ -943,7 +947,7 @@ fn the_band_has_three_columns_of_two_rows_each() {
 }
 
 #[test]
-fn a_strip_has_four_sends_in_one_row() {
+fn a_strip_has_four_sends_in_two_rows() {
     let strips = ui::mixer_panel::strip_rects(strips_area(), 1);
     let strip = &strips[0];
     let sends = [
@@ -953,18 +957,35 @@ fn a_strip_has_four_sends_in_one_row() {
         strip.delay_global,
     ];
     assert!(
-        sends
-            .windows(2)
-            .all(|pair| pair[1].left() >= pair[0].right() - 0.01),
-        "the four cells must not overlap: {sends:?}"
+        sends.iter().all(|send| strip.strip.contains_rect(*send)),
+        "every send sits inside its strip: {sends:?}"
     );
-    assert!(sends.iter().all(|send| strip.strip.contains_rect(*send)));
-    // The knob is as tall as it was: the row kept its height and only got narrower.
-    assert!((sends[0].height() - 34.0).abs() < 0.5);
-    // And every cell labels one atomic: the four sends are four different knobs.
-    assert!(sends[1].left() > sends[0].left());
-    assert!(sends[2].left() > sends[1].left());
-    assert!(sends[3].left() > sends[2].left());
+    assert!(
+        (sends[0].height() - 28.0).abs() < 0.5,
+        "each send cell is the 28 px row: {}",
+        sends[0].height()
+    );
+    // Two rows of two: TRK1 beside GLB1, TRK2 beside GLB2 under them.
+    let top = [strip.verb, strip.verb_global];
+    let bottom = [strip.delay, strip.delay_global];
+    for row in [top, bottom] {
+        assert!(
+            row[1].left() >= row[0].right() - 0.01,
+            "a send row overlaps: {row:?}"
+        );
+        assert!(
+            (row[0].top() - row[1].top()).abs() < 0.01,
+            "a send row is level: {row:?}"
+        );
+    }
+    assert!(
+        top[0].top() < bottom[0].top(),
+        "the track/global reverb row sits over the delay row"
+    );
+    assert!(top[0].left() < top[1].left());
+    assert!(bottom[0].left() < bottom[1].left());
+    assert!((top[0].left() - bottom[0].left()).abs() < 0.01);
+    assert!((top[1].left() - bottom[1].left()).abs() < 0.01);
 }
 
 #[test]
@@ -1329,7 +1350,7 @@ fn the_rack_rows_of_the_delay_and_eq_columns_write_the_racks_atomics() {
 
 #[test]
 fn a_send_knob_turns_at_the_smallest_window() {
-    // The click path at 0.65x, not just the geometry: the panel is 637 x 436 there, the four send cells are ~25 px wide, and a
+    // The click path at 0.65x, not just the geometry: the panel is 637 x 436 there, each send cell is ~56 px wide, and a
     // drag has to reach one. The rect is measured at the small size and the frames are run at that same size — a rect measured at
     // one size and driven at another points at nothing, which is phase 10's T8f.
     let window = eframe::egui::Rect::from_min_size(

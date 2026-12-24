@@ -6,7 +6,8 @@
 //! against the step row.
 
 use acid_app::ui::layout::{
-    KNOB_BAND_HEIGHT, MIXER_STRIP_HEIGHT, layout, mixer_areas, perform_rows, roll_area, step_cells,
+    KNOB_BAND_HEIGHT, MIXER_STRIP_HEIGHT, layout, master_cell, mixer_areas, mixer_column_width,
+    mixer_strip_cells, perform_rows, roll_area, step_cells,
 };
 use acid_app::ui::theme;
 use egui::{Pos2, Rect};
@@ -168,6 +169,54 @@ fn the_mixer_scales_with_the_knob_band_it_is_drawn_over() {
         "the mixer's strips are {} px at the design size, not {MIXER_STRIP_HEIGHT}",
         areas.strips.height()
     );
+}
+
+/// The console is `MAX_DEVICES + 1` columns — one per channel plus the master — with `MAX_DEVICES` gaps between them, and the
+/// column width is derived from that formula rather than kept as a constant beside it.
+#[test]
+fn the_mixer_columns_are_derived_from_max_devices() {
+    for window in [
+        Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE * 0.65),
+        Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE),
+        Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE * 1.6),
+    ] {
+        let l = layout(window);
+        let areas = mixer_areas(l.knobs.area);
+        assert!(
+            areas.band.top() > areas.strips.bottom(),
+            "the effects band stays below the strips"
+        );
+        let unit = areas.strips.height() / MIXER_STRIP_HEIGHT;
+        let max = acid_app::device::MAX_DEVICES;
+        let design_width = areas.strips.width() / unit;
+        let expected = (design_width - max as f32 * theme::GAP) / (max + 1) as f32;
+        let column = mixer_column_width(areas.strips);
+        assert!(
+            (column - expected * unit).abs() < 0.01,
+            "column width {} is not the derived {} design px",
+            column / unit,
+            expected
+        );
+        let cells = mixer_strip_cells(areas.strips, max);
+        assert_eq!(cells.len(), max, "one column per device");
+        assert!((cells[0].left() - areas.strips.left()).abs() < 0.01);
+        for pair in cells.windows(2) {
+            assert!(
+                (pair[1].left() - pair[0].right() - theme::GAP * unit).abs() < 0.01,
+                "columns are one gap apart: {pair:?}"
+            );
+        }
+        let master = master_cell(areas.strips);
+        assert!(
+            (master.left() - cells[max - 1].right() - theme::GAP * unit).abs() < 0.01,
+            "the master is one gap right of the last channel"
+        );
+        assert!((master.width() - column).abs() < 0.01);
+        assert!(
+            (master.right() - areas.strips.right()).abs() < 0.01,
+            "the master is pinned to the right wall"
+        );
+    }
 }
 
 #[test]
