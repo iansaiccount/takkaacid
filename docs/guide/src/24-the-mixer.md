@@ -1,30 +1,35 @@
 # The mixer
 
-![The mixer: four channel strips and a master, and the effects band under them](img/mixer.png)
+![The mixer: the channel strips and the master, and the effects band under them](img/mixer.png)
 
 The rack has a mixing console behind it. **`MIX`** — the last key in the switch row — swaps the tone knobs, the performance
 row and the step keys for it, and `MIX` again puts them back. **`Shift+Tab`** does the same from the keyboard, and only while no card is
 up: a card takes the key first. Everything above and below stays where it is: the song's name, the tempo, the pattern and the
 transport are still there while you mix.
 
-The 406 pixels the three bands took — the knob row, the performance row and the step keys — hold the console instead: one
+The 378 pixels the three bands took — the knob row, the performance row and the step keys — hold the console instead: one
 **channel strip** per machine in the rack, a **master** column pinned to the panel's right edge, and, under them, the
 **effects band**: three columns — two effect **slots** and the `EQ` ([`25-the-effects`](25-the-effects.md)).
 
-A rack of one, two or three machines keeps the strips four wide and leaves the dark face at the right of the last strip: a
-console with unused channels, which is what it is.
+The console is eight channels wide — nine columns of 100 design px at eight devices, eight channel strips plus the master —
+whether the rack holds one machine or eight. A rack with fewer than eight machines leaves the unused channel boxes dark to
+the right of the last strip, with the master pinned to the right wall: a console with unused channels, which is what it is.
 
 ## A channel strip
 
 Each strip is the machine the strip band already has, seen from the bus end:
 
-- the machine's **name**, the same cell the strip band lights — hovering it says what a strip is;
+- the machine's **name**, the same cell the strip band lights — hovering it says what a strip is, and on a drum machine names the kit it is playing (`Kit: 808`);
 - a **fader** and its **meter**;
 - **`PAN`**;
 - four sends, **`TRK1`**, **`GLB1`**, **`TRK2`** and **`GLB2`**;
 - **`PRE`** and **`POST`**, the pair that says where **every send from this strip** is taken;
 - **`SOLO`** and **`MUTE`**, side by side at the foot of the strip;
 - **two icon lock keys** beneath them, the keyboard lock (its tip reads `KEY LOCK`) and the automation lock (`AUTO LOCK`), drawn as shapes rather than letters.
+
+A strip is **234 design px tall**. Its name sits at the top; the fader and the meter share one row, the meter beside the fader;
+`PAN` sits beside them on the strip's right; the four sends are **two rows of two** — `TRK1`/`GLB1` over `TRK2`/`GLB2` — and
+the key rows are compact at the foot: `PRE`/`POST`, then `SOLO`/`MUTE`, then the two lock keys.
 
 Clicking anywhere else on a strip **selects that machine** for the panel — the same click the strip band's cell takes — so
 the lit cell above and the console can never disagree about which machine you are looking at.

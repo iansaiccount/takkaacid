@@ -96,7 +96,7 @@ after a write.
 for `UNDO REC`, which walks back through recorded passes. `,` and `.` step the song playhead back and forward one bar. While a timeline bar is open in the machine's own
 editor, `left` / `right` step to the neighbouring covered bar, `Ctrl+Z` undoes the timeline edit, and `Escape` goes back to
 the timeline. With the timeline open, the `Delete` key removes the selected clip (or the selected automation point), the
-same as the timeline's `DELETE` key. Everything else — the transport, the tempo, `shift+left` / `shift+right` for the next pattern, `Ctrl+1`…`Ctrl+4` for the
+same as the timeline's `DELETE` key. Everything else — the transport, the tempo, `shift+left` / `shift+right` for the next pattern, `Ctrl+1`…`Ctrl+8` for the
 device on the panel, `F3` for its card, `Ctrl+C` / `Ctrl+V` for the pattern, and the cards themselves — is on one table in
 [`20-reference`](20-reference.md), so there is only one list to keep right.
 
@@ -106,9 +106,9 @@ This is a bass machine: one line, one oscillator, one filter. The keyboard being
 about what it is — and it is why pressing a key while a note is playing does the expected thing, rather than stacking
 notes the machine would have to drop.
 
-Four machines in one window does not change that. A device is still one voice, played by one gate — a drum machine's sixteen
+Eight machines in one window does not change that. A device is still one voice, played by one gate — a drum machine's sixteen
 voices are the grid's, and a letter key pressed with it on the panel sounds nothing this phase, except `h`, which strikes the
-selected voice, and `l` / `b` / `p` pick its filter's side; only the arrows walk its voices. What the rack gives you is four
+selected voice, and `l` / `b` / `p` pick its filter's side; only the arrows walk its voices. What the rack gives you is eight
 of them side by side, each with its own line and its own inputs ([`18-a-rack-of-devices`](18-a-rack-of-devices.md)), and
 any one of them can be locked to the computer keyboard and the controller's notes with its `KEY LOCK`.
 

@@ -59,9 +59,10 @@ controller layer with `[x]`. Click an inactive template to add it; click an acti
   `FOCUS: DEVICE <name> / EFFECT <label>`. Face and mixer picks learn explicit device and scope targets — `DEV n <name>`,
   `TRACK FX 1`, `GLOBAL EQ` and so on — that act on that machine without selection, obeying its `PORTS` and `CHANNEL`
   only while it is unselected. The mapping browser shows `FOCUSED` for a target scoped to the selected machine and
-  `DEV n <name>` for an explicit device, on whichever layer holds it. `DEVICE 1..4` and `DEVICE PREV/NEXT` selection
+  `DEV n <name>` for an explicit device, on whichever layer holds it. `DEVICE 1..8` and `DEVICE PREV/NEXT` selection
   actions still move the selected cell, and a focused `KEY LOCK` or `AUTO LOCK` target toggles the selected device's lock
-  even while an automation lock is active. Clicking a mixer band heading or control still focuses that row, and the
+  even while an automation lock is active. All eight device targets exist for `LEARN` and custom maps; the shipped templates
+  still cover the first four devices, and their tables below list `DEVICE 1`–`DEVICE 4`. Clicking a mixer band heading or control still focuses that row, and the
   focused row wears a ring.
 - **Clearing.** `CLEAR` removes every binding, clears the template name and port match, and turns note focus off. The
   session is marked unsaved when a template is applied or cleared.
@@ -99,7 +100,7 @@ through its allowed list). The six tone dials are the ordinary `Knob` targets. T
 teach their four amp-envelope dials as `AMP ATTACK`, `AMP DECAY`, `AMP SUSTAIN` and `AMP RELEASE` (each an explicit amp
 target with pickup); the shipped templates do not map them, so learn them with `LEARN`.
 
-**Selection, transport and pattern actions.** `DEVICE 1..4`, `DEVICE PREV/NEXT` and `EFFECT PREV/NEXT` pick the focused
+**Selection, transport and pattern actions.** `DEVICE 1..8`, `DEVICE PREV/NEXT` and `EFFECT PREV/NEXT` pick the focused
 machine or effect band row. `EFFECT TRACK FX 1` … `EFFECT GLOBAL EQ` choose a band row directly. `PATTERN 1..8` selects a
 slot in the current bank; `PATTERN PREV/NEXT` step within it. `OCT -/+`, `TRANS -/+`, `REVERSE` and the pattern actions
 take a device scope too, so a face or mixer pick addresses that machine without selecting it. `PLAY`, `PAUSE`, `STOP`,

@@ -6,11 +6,14 @@ Seven bands, top to bottom. Read them in the order your eye meets them and the w
 
 ## The strip
 
-![The strip: one cell per device, and the add key](img/strip.png)
+![The strip: two rows of four slots, filled cells and empty slots, and the add key](img/strip.png)
 
-The band the panel gained, and the only one that is about the rack rather than about the device on it: a cell per device —
-its name, a lamp while it runs, its `S` solo, its `M` mute, its `KEY LOCK` and `AUTO LOCK` icon keys — the cell the panel is
-showing outlined, and `+` at the right end to add another. [`18-a-rack-of-devices`](18-a-rack-of-devices.md) is that page.
+The band the panel gained, and the only one that is about the rack rather than about the device on it. It is **62 design px**
+high — two rows of four 30 px slots with a 2 px gap — and every slot is always drawn: the devices in the rack fill the slots
+first, row by row (the first four across the top row, the next four across the bottom), and the rest are recessed `EMPTY SLOT`
+cells that open the add-device picker on a click. A filled cell carries its name, a lamp while it runs, its `S` solo, its `M` mute,
+its `KEY LOCK` and `AUTO LOCK` icon keys, and the selected cell's border and caret; `+` at the right wall, full height,
+adds another. [`18-a-rack-of-devices`](18-a-rack-of-devices.md) is that page.
 
 ## The top strip
 
@@ -45,8 +48,9 @@ The things you reach for while the line is running: **`OCT -`** and **`OCT +`** 
 knobs at the right — the last printing the scale it is sitting on (`CHROM` for chromatic).
 [`10-performance-row`](10-performance-row.md) is that page.
 
-The row sits on the **bottom** of the band it shares, which is why there is face above it: that upper row is empty on every
-face — space kept for a later round. A sampler and FM machine put their `ADSR`, `LFO1` and `LFO2` boxes in the row beneath
+The row sits on the **bottom** of the 98 px band it shares: the shared row keeps 62 design px at the bottom and the upper row
+is 30, with the 6 px gap between them. That upper row is empty on every face — space kept for a later round. A sampler and FM
+machine put their `ADSR`, `LFO1` and `LFO2` boxes in the row beneath
 their tone dials, `ADSR` first like the mixer's three effect boxes ([`26-the-sampler`](26-the-sampler.md)); the sampler's
 patch select sits in the open middle of the shared performance row. The shared row itself is in the same place on every
 machine, with `SHUFFLE` in the left cluster and `RANDOM`, density and scale at the right. The performance-row and switch-row
@@ -91,7 +95,8 @@ controller gets taught a control ([`14-midi`](14-midi.md)). The deck above is th
 
 Everything above is the 303's face. A `DRUMS` device draws its own middle on the same seven bands: the seven dials become
 the selected voice's and give up the bottom of their band to a sixteen-row grid, which runs down through the performance
-and step bands to the switches row. The strip, the top strip, the switches row and the transport row are the same, and so is
+and step bands to the switches row. The selected voice is the lit row in the grid — the face prints no caption above its
+dials — and the kit's name is on the device's hover tip and the card's `KIT` row. The strip, the top strip, the switches row and the transport row are the same, and so is
 the theme — a drum machine wears a `COLOUR` like any device. [`22-the-drum-machine`](22-the-drum-machine.md) is that face.
 
 **A `SAMPLER` is the third face**, and the nearest to the 303's: the same six tone knobs plus the digital `ZONE` selector in place of the waveform switch, the

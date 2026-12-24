@@ -2533,7 +2533,7 @@ impl TakkaApp {
                 // catalogue, and that a third would have to be answered here too.
                 Err(device::AddError::NoSuchDevice) => {}
                 Err(device::AddError::AtCapacity) => {
-                    self.notice("four devices is the limit".to_string())
+                    self.notice("eight devices is the limit".to_string())
                 }
             },
             // The name is the rack's to decide: it trims, falls back to `ACID <number>`, and suffixes a collision. The
@@ -2825,9 +2825,9 @@ impl TakkaApp {
                         self.panel.dirty = true;
                         self.notice(format!("duplicated {name}"));
                     }
-                    // The picker's own sentence: the same refusal `+` gives at four machines.
+                    // The picker's own sentence: the same refusal `+` gives at eight machines.
                     Err(device::AddError::AtCapacity) => {
-                        self.notice("four devices is the limit".to_string())
+                        self.notice("eight devices is the limit".to_string())
                     }
                     // The card was a frame behind a removal: nothing to copy, and nothing worth saying.
                     Err(device::AddError::NoSuchDevice) => {}

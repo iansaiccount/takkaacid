@@ -205,7 +205,7 @@ fn the_lock_keys_wear_the_mapped_cue_when_bound_and_the_pick_cue_otherwise() {
     });
     run(&mut panel, &shared, click(learn_centre()));
     let output = run(&mut panel, &shared, vec![vec![]]);
-    let cells = acid_app::ui::layout::strip_cells(acid_app::ui::layout::layout(screen()).strip, 1);
+    let cells = acid_app::ui::layout::strip_cells(acid_app::ui::layout::layout(screen()).strip);
     let key = acid_app::ui::strip::key_lock_rect(cells[0]);
     let auto = acid_app::ui::strip::auto_lock_rect(cells[0]);
     let stroke_at = |target: Rect, colour: eframe::egui::Color32| {

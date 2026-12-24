@@ -676,7 +676,7 @@ fn top_strip_switches_and_transport_teach_their_explicit_targets() {
         ..PanelState::default()
     };
     let l = layout::layout(design_screen());
-    let strip_cells = layout::strip_cells(l.strip, 2);
+    let strip_cells = layout::strip_cells(l.strip);
     click_in(
         &ctx,
         design_screen(),
@@ -691,7 +691,7 @@ fn top_strip_switches_and_transport_teach_their_explicit_targets() {
         design_screen(),
         &mut panel,
         &shared,
-        strip_cells[1].center(),
+        acid_app::ui::strip::name_rect(strip_cells[1]).center(),
         Modifiers::default(),
     );
     assert_eq!(

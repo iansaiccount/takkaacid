@@ -6,7 +6,8 @@
 //! against the step row.
 
 use acid_app::ui::layout::{
-    KNOB_BAND_HEIGHT, MIXER_STRIP_HEIGHT, layout, mixer_areas, perform_rows, roll_area, step_cells,
+    KNOB_BAND_HEIGHT, MIXER_STRIP_HEIGHT, layout, master_cell, mixer_areas, mixer_column_width,
+    mixer_strip_cells, perform_rows, roll_area, step_cells,
 };
 use acid_app::ui::theme;
 use egui::{Pos2, Rect};
@@ -68,11 +69,12 @@ fn the_panel_never_overlaps_itself_at_any_reasonable_size() {
         }
     }
 }
-/// The performance band is two rows, and the row the shared controls live in is the **bottom** one — the player's rule, because a
-/// shared button is read by its place: `SHUFFLE` must be where `SHUFFLE` was, whichever machine is on the panel.
+/// The performance band keeps the shared controls on its **bottom** row at the full 62 design px, and the empty upper
+/// row takes the remaining 30 px above the 6 px gap. Both scale with the band's own design height, so 0.65× and 1.6×
+/// split the same way.
 #[test]
-fn the_performance_band_is_two_equal_rows_with_the_shared_row_at_the_bottom() {
-    let band = Rect::from_min_max(Pos2::new(16.0, 302.0), Pos2::new(964.0, 432.0));
+fn the_performance_band_keeps_the_shared_row_at_the_bottom() {
+    let band = Rect::from_min_max(Pos2::new(16.0, 334.0), Pos2::new(964.0, 432.0));
     let rows = perform_rows(band);
     assert!(band.contains_rect(rows.top) && band.contains_rect(rows.shared));
     assert!(!rows.top.intersects(rows.shared), "the two rows overlap");
@@ -84,19 +86,38 @@ fn the_performance_band_is_two_equal_rows_with_the_shared_row_at_the_bottom() {
         rows.shared
     );
     assert!(
-        (rows.top.height() - rows.shared.height()).abs() < 0.01,
-        "the band's two rows are the same height"
+        (rows.shared.height() - 62.0).abs() < 0.01,
+        "the shared row keeps its 62 design px: {}",
+        rows.shared.height()
+    );
+    assert!(
+        (rows.top.height() - 30.0).abs() < 0.01,
+        "the upper row is 30 design px: {}",
+        rows.top.height()
     );
     assert!(
         (rows.shared.top() - rows.top.bottom() - theme::GAP).abs() < 0.01,
         "the rows are one gap apart"
     );
-    // A row shorter than this cannot hold a key's caption, which is what the band was made taller for.
-    assert!(
-        rows.shared.height() >= 60.0 && rows.top.height() >= 60.0,
-        "a row of {:.1} px is too short for a captioned control",
-        rows.shared.height()
-    );
+
+    for scale in [0.65, 1.6] {
+        let l = layout(Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE * scale));
+        let rows = perform_rows(l.perform_top.union(l.perform.area));
+        assert!(
+            (rows.shared.height() - 62.0 * scale).abs() < 0.05,
+            "the shared row scales at {scale}x: {}",
+            rows.shared.height()
+        );
+        assert!(
+            (rows.top.height() - 30.0 * scale).abs() < 0.05,
+            "the upper row scales at {scale}x: {}",
+            rows.top.height()
+        );
+        assert!(
+            (rows.shared.top() - rows.top.bottom() - theme::GAP * scale).abs() < 0.05,
+            "the gap scales at {scale}x"
+        );
+    }
 }
 
 #[test]
@@ -168,6 +189,61 @@ fn the_mixer_scales_with_the_knob_band_it_is_drawn_over() {
         "the mixer's strips are {} px at the design size, not {MIXER_STRIP_HEIGHT}",
         areas.strips.height()
     );
+    // The console's 234 px strips, 8 px gap and 136 px effects band fill the roll area's 378 px exactly.
+    assert!(
+        (areas.band.bottom() - l.steps.bottom()).abs() < 0.01,
+        "the mixer's band ends where the steps begin: {} vs {}",
+        areas.band.bottom(),
+        l.steps.bottom()
+    );
+}
+
+/// The console is `MAX_DEVICES + 1` columns — one per channel plus the master — with `MAX_DEVICES` gaps between them, and the
+/// column width is derived from that formula rather than kept as a constant beside it.
+#[test]
+fn the_mixer_columns_are_derived_from_max_devices() {
+    for window in [
+        Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE * 0.65),
+        Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE),
+        Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE * 1.6),
+    ] {
+        let l = layout(window);
+        let areas = mixer_areas(l.knobs.area);
+        assert!(
+            areas.band.top() > areas.strips.bottom(),
+            "the effects band stays below the strips"
+        );
+        let unit = areas.strips.height() / MIXER_STRIP_HEIGHT;
+        let max = acid_app::device::MAX_DEVICES;
+        let design_width = areas.strips.width() / unit;
+        let expected = (design_width - max as f32 * theme::GAP) / (max + 1) as f32;
+        let column = mixer_column_width(areas.strips);
+        assert!(
+            (column - expected * unit).abs() < 0.01,
+            "column width {} is not the derived {} design px",
+            column / unit,
+            expected
+        );
+        let cells = mixer_strip_cells(areas.strips, max);
+        assert_eq!(cells.len(), max, "one column per device");
+        assert!((cells[0].left() - areas.strips.left()).abs() < 0.01);
+        for pair in cells.windows(2) {
+            assert!(
+                (pair[1].left() - pair[0].right() - theme::GAP * unit).abs() < 0.01,
+                "columns are one gap apart: {pair:?}"
+            );
+        }
+        let master = master_cell(areas.strips);
+        assert!(
+            (master.left() - cells[max - 1].right() - theme::GAP * unit).abs() < 0.01,
+            "the master is one gap right of the last channel"
+        );
+        assert!((master.width() - column).abs() < 0.01);
+        assert!(
+            (master.right() - areas.strips.right()).abs() < 0.01,
+            "the master is pinned to the right wall"
+        );
+    }
 }
 
 #[test]

@@ -19,18 +19,16 @@ use crate::state::SharedState;
 
 use super::{PanelState, kits, knob, layout, theme, tips, transport};
 
-/// The slice of the 303's knob band the dials take: the rest goes to the grid, and the dials give up height rather than the grid giving
-/// up a row. 0.55 of the band puts the grid's first row where the spec's mockup starts it.
+/// The slice of the 303's knob band the dials take: the rest goes to the grid. 0.46 of the 176 px band is 80.96 px,
+/// which keeps the dial diameter at ~63 px now that the caption row above them is gone, and leaves the grid ~297 px —
+/// above its 8 px hit floor at 0.65×.
 ///
 /// **A fraction on purpose, and it costs the dials.** Phase 15 shortened the knob band 216 → 176 to pay for the performance band's second
 /// row, so the drum's voice dials (and the three keys beside them) went from 77.8 px to 63.4 — 18 % smaller. A fixed design height was
 /// tried instead and made the grid 291 px tall, which puts a grid cell at 7.6 px on the 0.65× face: below the 8 px
 /// `the_grid_stays_hittable_at_both_scale_extremes` floor. A drum grid a finger cannot hit is worse than a dial a fifth smaller, so the
 /// dials pay.
-const DIAL_BAND: f32 = 0.55;
-
-/// The voice's name, over the dials, as a fraction of the dial band.
-const CAPTION: f32 = 0.16;
+const DIAL_BAND: f32 = 0.46;
 
 /// The label gutter, as a fraction of the grid's width: four characters and the air around them.
 const LABEL: f32 = 0.09;
@@ -218,14 +216,9 @@ pub fn dial_area(l: &layout::PanelLayout) -> Rect {
     Rect::from_min_max(band.min, Pos2::new(band.right(), band.top() + height))
 }
 
-/// The dials row: the 303's seven cells plus the three keys, under the voice's name.
+/// The dials row: the 303's seven cells plus the three keys, in the whole dial band.
 pub fn dial_cells(l: &layout::PanelLayout) -> Vec<Rect> {
-    let area = dial_area(l);
-    let row = Rect::from_min_max(
-        Pos2::new(area.left(), area.top() + area.height() * CAPTION),
-        area.max,
-    );
-    layout::knob_cells(row, Knob::ALL.len() + DrumKey::ALL.len())
+    layout::knob_cells(dial_area(l), Knob::ALL.len() + DrumKey::ALL.len())
 }
 
 /// The grid's band: from under the dials to the switches row, taking the bands the drum face does not use.
@@ -519,38 +512,11 @@ fn draw_dials(
     let learning = super::learn::active(state.learn);
     let device = state.face_device();
     let performance = std::sync::Arc::clone(&state.performance);
-    let area = dial_area(l);
-    // The voice's name over its dials: what is being edited is readable at a glance.
-    ui.painter().text(
-        Pos2::new(area.left(), area.top() + area.height() * CAPTION * 0.5),
-        Align2::LEFT_CENTER,
-        selected.label(),
-        theme::legend(13.0 * s),
-        p.led_accent,
-    );
-
     // A learn in progress is picking a control, not turning one: the 303's dials stand still and a click picks instead
     // (`row_knobs`), and a drum dial that turned here would copy a factory kit under a new name because the hand meant to
     // teach. The dial therefore holds its position and a click picks its `DrumDial` target instead.
     let choosing = learning;
     let kit = shared.kit();
-    // The kit the machine is playing, at the other end of the caption line. A drum machine is born on the `Init` kit, which
-    // has no samples, so a face that never says the kit's name reads as a broken machine rather than as a kit with nothing in
-    // it — and a face that says `KIT 808` cannot disagree with the card's row, because both read the state's kit.
-    let caption = format!("KIT {}", kit.name);
-    let caption = super::text::fit(
-        ui.painter(),
-        &caption,
-        theme::legend(11.0 * s),
-        area.width() * 0.5,
-    );
-    ui.painter().text(
-        Pos2::new(area.right(), area.top() + area.height() * CAPTION * 0.5),
-        Align2::RIGHT_CENTER,
-        caption,
-        theme::legend(11.0 * s),
-        p.silkscreen_dim,
-    );
     let voice = &kit.voices[selected.index()];
     let cells = dial_cells(l);
     for (knob, cell) in Knob::ALL.iter().zip(cells.iter()) {
@@ -788,12 +754,36 @@ mod tests {
         let l = l();
         let grid = grid_area(&l);
         assert!(grid.top() >= l.knobs.area.top());
-        assert!(grid.top() >= dial_area(&l).bottom() - 0.01);
+        assert!((grid.top() - dial_area(&l).bottom()).abs() < 0.01);
         assert!((grid.bottom() - l.steps.bottom()).abs() < 0.01);
-        // The grid's first row starts where the mockup puts it: just under the dials, not below the whole knob band.
+        // The grid's first row starts under the dials, and still inside the knob band rather than below the whole of it.
         let first = row_band(&l, Drum::Kick);
-        assert!(first.top() - l.knobs.area.top() > l.knobs.area.height() * 0.5);
+        assert!(first.top() >= dial_area(&l).bottom());
+        assert!(first.top() - l.knobs.area.top() > l.knobs.area.height() * 0.4);
         assert!(first.bottom() < l.knobs.area.bottom());
+    }
+
+    #[test]
+    fn the_dials_take_the_whole_dial_band_and_leave_the_grid_its_height() {
+        let l = l();
+        let band = dial_area(&l);
+        let cells = dial_cells(&l);
+        assert!(
+            (cells[0].top() - band.top()).abs() < 0.01
+                && (cells[0].bottom() - band.bottom()).abs() < 0.01,
+            "the dials sit in the whole dial band: no caption row above them"
+        );
+        for cell in &cells {
+            assert!(band.contains_rect(*cell), "a dial escapes the dial band");
+        }
+        // 0.46 of the 176 px knob band is 80.96 px: the dial diameter stays ~63 px and the grid keeps ~297 px.
+        assert!((band.height() - 176.0 * 0.46).abs() < 0.01);
+        let grid = grid_area(&l);
+        assert!(
+            (grid.height() - 297.0).abs() < 1.0,
+            "the grid is {} px tall",
+            grid.height()
+        );
     }
 
     #[test]

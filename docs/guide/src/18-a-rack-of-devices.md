@@ -1,14 +1,16 @@
 # A rack of devices
 
-One window can hold **four machines**, and the strip above the panel is the whole rack.
+One window can hold **eight machines**, and the strip above the panel is the whole rack.
 
 ![Two devices, the second on FESTIVAL CITRUS](img/two-devices.png)
 
 ## The strip
 
-![The strip: one cell per device, and the add key](img/strip.png)
+![The strip: two rows of four slots, filled cells and empty slots, and the add key](img/strip.png)
 
-A cell per device, left to right, then `+`. Each cell carries:
+The strip is **two rows of four slots** — eight slots in all — and every slot is always drawn. The devices in the rack fill
+the slots first, row by row: the first four across the top row, the next four across the bottom. A filled slot is a cell, and
+each cell carries:
 
 - **its name** — `ACID 1`, `ACID 2`, or whatever you typed on the device's card;
 - **a lamp**, lit while that device's sequencer is running;
@@ -17,12 +19,16 @@ A cell per device, left to right, then `+`. Each cell carries:
 - **`M`**, that device's mute;
 - **a border**, on the one cell the panel is showing, and a caret before its name — the way into that device's card.
 
-Click a cell to put that device on the panel, or press `Ctrl+1` to `Ctrl+4`. The panel shows one device at a time; the strip is
+A slot with no device is a recessed `EMPTY SLOT` cell with no keys, lamp or caret; click it to open the add-device picker. `+`
+at the right wall, full height, opens the same picker.
+
+Click a cell to put that device on the panel, or press `Ctrl+1..8`. The panel shows one device at a time; the strip is
 how you know which of them you are editing before you turn anything.
 
 **To reorder, drag a cell.** Press on a cell and move: it lifts out of the shelf, a line shows the slot it will land in, and
-letting go moves it in the rack — the panel follows that machine, and the next save writes the strip in its new order. Nothing
-is renumbered, so the bank, the kit, the colour and the routing travel with it. A drag that starts on `KEY LOCK`, `AUTO LOCK`,
+letting go moves it in the rack — the panel follows that machine, and the next save writes the strip in its new order. A drag
+can cross between the two rows, and only a filled cell is a drop target: an empty slot never takes a machine. Nothing is
+renumbered, so the bank, the kit, the colour and the routing travel with it. A drag that starts on `KEY LOCK`, `AUTO LOCK`,
 `S`, `M` or on the caret is that key's, and letting go where you started asks for nothing.
 
 **Clicking a cell is not a piano key.** It changes what you are looking at, and nothing else: the device you left keeps
@@ -36,7 +42,7 @@ playing, at its own tempo, with its own pattern.
 third, [`27-the-poly-sampler`](27-the-poly-sampler.md) the fourth and [`28-the-fm-machine`](28-the-fm-machine.md) the fifth; they all share the strip, the transport and the bar, and
 nothing else about them is the same.
 
-Click the row and the device is there, last in the strip and on the panel. At four devices the row greys out; the key still
+Click the row and the device is there, last in the strip and on the panel. At eight devices the row greys out; the key still
 answers, so a click says the rack is full rather than doing nothing.
 
 ## What a device is
@@ -107,7 +113,7 @@ one's.
 ## What a restart keeps, and what it does not
 
 The session file holds **every machine in the rack**: each one's patterns, patch, kit, swing, ports, channel, name, colour and
-mute, plus the rack's performance map and the first MIDI port the app had open. Four devices saved are four devices after a
+mute, plus the rack's performance map and the first MIDI port the app had open. Eight devices saved are eight devices after a
 restart, in the same order and with the same names.
 
 Two things each device forgets for itself — its `REVERSE` direction and its own transpose. Both are performance, not patch:
@@ -131,10 +137,12 @@ the mixing console's: `MIX` on the switch row ([`24-the-mixer`](24-the-mixer.md)
 it, so recalling one recalls the mix as well as the machines.
 
 Hovering a cell's name explains the cell — click to put that machine on the panel, drag to move it in the rack — and its
-`S`, `M`, the `KEY LOCK` and `AUTO LOCK` keys and the caret explain themselves in the same way. The one thing a pointer can rest on that says nothing is the cell's bare
+`S`, `M`, the `KEY LOCK` and `AUTO LOCK` keys and the caret explain themselves in the same way. On a drum machine that hover
+adds a third line naming the kit it is playing, `Kit: <name>` (for example `Kit: 808`), the same name the card's `KIT` row
+prints; the mixer strip's name shows the same line. The one thing a pointer can rest on that says nothing is the cell's bare
 face, and the same is true of the console's strips.
 
 A load replaces every machine in the session and leaves the song's name and the tempo alone — a rack built at 150 is heard at
-whatever the song is playing when you recall it, which is what keeps four machines on one clock. A rack recall starts every machine
+whatever the song is playing when you recall it, which is what keeps eight machines on one clock. A rack recall starts every machine
 unmuted, running forwards and in tune, and clears both locks; a song or the session keeps its mutes. And the file's name is remembered for the
 session and not across a restart, so a save under a name already on disk lands beside it rather than over it.

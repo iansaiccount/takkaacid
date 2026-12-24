@@ -1035,8 +1035,8 @@ pub struct Mixer {
     /// removal *moves* a reverb into it (a few `Vec` pointers) instead of allocating one.
     orphans: Vec<Option<Orphan>>,
     /// Every delay line the console can need, in one pool that strips and the rack both draw on: two per strip (both of its
-    /// slots can be delays), the rack's two, and two per device for the tails of devices that have gone — eighteen at four
-    /// devices, about 22 MB at 3.2 s a line (14 MB in eco). Laid out at open, because resizing one inside the callback is the
+    /// slots can be delays), the rack's two, and two per device for the tails of devices that have gone — 34 at eight
+    /// devices, about 42 MB at 3.2 s a line (26 MB in eco). Laid out at open, because resizing one inside the callback is the
     /// allocation this round may not make. A slot takes one when its kind becomes a delay, and hands it back when the kind
     /// changes or the device goes.
     spares: Vec<Option<Delay>>,
@@ -1099,10 +1099,10 @@ impl Mixer {
             master: Limiter::new(sample_rate),
             rebuilds: 0,
             orphans: (0..MAX_DEVICES).map(|_| None).collect(),
-            // Every delay line the rack can need, laid out here: `MAX_DEVICES` for strips and `MAX_DEVICES` for the tails of
-            // devices that go. Eco sizes them at two seconds instead, which is a settings switch about the machine and not a
-            // control in the mix — and because this is where they are made, a session opened in eco never allocates the big
-            // ones at all.
+            // Every delay line the rack can need, laid out here: two per strip (`MAX_DEVICES`), the rack's two, and two per
+            // device for the tails of devices that go (`MAX_DEVICES`) — 34 at eight devices. Eco sizes them at two seconds
+            // instead, which is a settings switch about the machine and not a control in the mix — and because this is where
+            // they are made, a session opened in eco never allocates the big ones at all.
             spares: (0..4 * MAX_DEVICES + 2)
                 .map(|_| {
                     Some(Delay::new(
@@ -1212,7 +1212,7 @@ impl Mixer {
     }
 
     /// How many delay lines `Mixer::new` laid out: two per strip, two for the rack, and two per device for the tails of devices
-    /// that go. Eighteen at four devices, which is one more than every slot can need.
+    /// that go. Thirty-four at eight devices, which is one more than every slot can need.
     pub fn delay_pool_len(&self) -> usize {
         self.spares.len()
     }

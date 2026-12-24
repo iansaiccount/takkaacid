@@ -125,7 +125,7 @@ fn the_caret_on_the_selected_cell_asks_for_that_devices_card() {
     let ctx = Context::default();
     run(&ctx, &mut panel, &state, vec![]);
 
-    let cells = strip_cells(layout(screen()).strip, 2);
+    let cells = strip_cells(layout(screen()).strip);
     click(&ctx, &mut panel, &state, caret_rect(cells[0]).center());
     assert_eq!(panel.device_request, Some(Request::Open(0)));
 

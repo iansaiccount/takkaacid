@@ -897,14 +897,14 @@ fn sanitize_trims_bounds_and_deduplicates_binding_sources() {
 /// A newer version is refused by [`acid_app::persist::checked_version`] with its version number; this pin still moves with
 /// every migration.
 #[test]
-fn the_save_version_is_pinned_at_forty_four() {
-    assert_eq!(SAVE_VERSION, 44, "a bump is a migration, not an edit");
+fn the_save_version_is_pinned_at_forty_five() {
+    assert_eq!(SAVE_VERSION, 45, "a bump is a migration, not an edit");
 
     let dir = tempfile::tempdir().unwrap();
     save(dir.path(), &SavedState::default()).unwrap();
     let text = std::fs::read_to_string(dir.path().join("state.json")).unwrap();
     assert!(
-        text.contains("\"version\": 44"),
+        text.contains("\"version\": 45"),
         "the document names the version it was written in"
     );
     // The slot's sample name is appended after its switches, so a version-42 build reads its prefix unchanged.
@@ -1009,6 +1009,98 @@ fn a_v43_document_opens_with_no_lock_bindings() {
             PerformanceTarget::KeyboardLock { .. } | PerformanceTarget::AutomationLock { .. }
         )),
         "a v43 document carries no lock bindings"
+    );
+}
+
+/// A version-44 document still opens in this build: eight devices is a new capacity, not a new shape for the four
+/// machines an older file carries.
+#[test]
+fn a_v44_document_still_opens_with_its_four_devices() {
+    let mut rack = Rack::from_saved(&SavedState::default());
+    for (index, name) in ["ONE", "TWO", "THREE", "FOUR"].iter().enumerate() {
+        if index > 0 {
+            rack.add(DeviceKind::Acid).expect("room for four");
+        }
+        rack.rename(index, name);
+    }
+    let mut saved = rack_to_saved(&rack);
+    saved.version = 44;
+    let dir = tempfile::tempdir().unwrap();
+    save(dir.path(), &saved).unwrap();
+
+    let loaded = load(dir.path()).unwrap().expect("a v44 file loads");
+    assert_eq!(loaded.version, 44, "the file keeps the version it wrote");
+    let opened = acid_app::persist::open(dir.path());
+    assert_eq!(opened.refused, None);
+    assert!(!opened.first_run);
+    assert_eq!(opened.state.version, SAVE_VERSION);
+    let names: Vec<&str> = opened
+        .state
+        .devices
+        .iter()
+        .map(|device| device.name.as_str())
+        .collect();
+    assert_eq!(names, ["ONE", "TWO", "THREE", "FOUR"]);
+}
+
+/// Eight machines survive the save file whole, in order, with their numbers and colours, and a reloaded rack holds all
+/// eight. The ninth is refused by the rack, so a file written here never carries more than the strip can hold.
+#[test]
+fn eight_devices_round_trip_through_the_save_file() {
+    let mut rack = Rack::from_saved(&SavedState::default());
+    rack.rename(0, "DEVICE 1");
+    for index in 1..MAX_DEVICES {
+        let added = rack.add(DeviceKind::Acid).expect("room for eight");
+        assert_eq!(added, index);
+        rack.rename(index, &format!("DEVICE {}", index + 1));
+        rack.set_scheme(index, Scheme::ALL[index % Scheme::ALL.len()]);
+    }
+    assert_eq!(
+        rack.add(DeviceKind::Acid),
+        Err(acid_app::device::AddError::AtCapacity)
+    );
+
+    let saved = rack_to_saved(&rack);
+    assert_eq!(saved.version, SAVE_VERSION);
+    assert_eq!(saved.devices.len(), MAX_DEVICES);
+    let dir = tempfile::tempdir().unwrap();
+    save(dir.path(), &saved).unwrap();
+    let opened = acid_app::persist::open(dir.path());
+    assert_eq!(opened.refused, None);
+    assert_eq!(opened.state.devices.len(), MAX_DEVICES);
+    let names: Vec<&str> = opened
+        .state
+        .devices
+        .iter()
+        .map(|device| device.name.as_str())
+        .collect();
+    assert_eq!(
+        names,
+        [
+            "DEVICE 1", "DEVICE 2", "DEVICE 3", "DEVICE 4", "DEVICE 5", "DEVICE 6", "DEVICE 7",
+            "DEVICE 8"
+        ]
+    );
+    let mut reloaded = Rack::from_saved(&opened.state);
+    assert_eq!(reloaded.devices().len(), MAX_DEVICES);
+    assert_eq!(
+        reloaded
+            .devices()
+            .iter()
+            .map(|device| device.name.as_str())
+            .collect::<Vec<_>>(),
+        names
+    );
+    for index in 0..MAX_DEVICES {
+        assert_eq!(reloaded.devices()[index].number, index + 1);
+        assert_eq!(
+            reloaded.devices()[index].scheme,
+            Scheme::ALL[index % Scheme::ALL.len()]
+        );
+    }
+    assert_eq!(
+        reloaded.add(DeviceKind::Acid),
+        Err(acid_app::device::AddError::AtCapacity)
     );
 }
 
@@ -2778,8 +2870,13 @@ fn sanitize_repairs_a_devices_list() {
             // catalogue entry spells: `SAMPLER` used to be the unknown one, and it is a kind this build knows now.
             a_saved_device(2, "", "UKULELE"),
             a_saved_device(3, "LEAD", "DRUMS"),
-            // One more than the strip can show.
             a_saved_device(4, "PAD", "ACID"),
+            // Four more fill the eight-device strip, and the ninth is one the file cannot play.
+            a_saved_device(5, "FIFTH", "ACID"),
+            a_saved_device(6, "SIXTH", "ACID"),
+            a_saved_device(7, "SEVENTH", "ACID"),
+            a_saved_device(8, "EIGHTH", "ACID"),
+            a_saved_device(9, "NINTH", "ACID"),
         ],
         ..SavedState::default()
     };
@@ -2788,12 +2885,12 @@ fn sanitize_repairs_a_devices_list() {
     state.devices[0].cc_map = vec![0u8; 99];
     sanitize(&mut state);
 
-    assert_eq!(state.devices.len(), MAX_DEVICES, "the fifth is dropped");
+    assert_eq!(state.devices.len(), MAX_DEVICES, "the ninth is dropped");
     let names: Vec<&str> = state.devices.iter().map(|one| one.name.as_str()).collect();
     assert_eq!(names[0], "BASS");
     assert_eq!(names[1], "BASS (2)", "a duplicate name is suffixed");
     assert_eq!(
-        names[2], "ACID 4",
+        names[2], "ACID 8",
         "a blank name falls back to the repaired machine's default, built from the repaired number"
     );
     assert_eq!(names[3], "LEAD");
@@ -3356,7 +3453,7 @@ fn a_newer_rack_file_is_refused_and_a_broken_one_is_not_newer() {
 
 #[test]
 fn a_rack_file_is_repaired_by_the_same_sanitize_as_a_song() {
-    // A hand-edited rack is repaired rather than refused: the strip's four machines at most, numbers and names distinct,
+    // A hand-edited rack is repaired rather than refused: the strip's eight machines at most, numbers and names distinct,
     // a blank name given the kind's own, and a caption this build has never heard of read as the default machine.
     let document = a_rack_document(vec![
         a_saved_device(1, "BASS", "ACID"),
@@ -3364,13 +3461,17 @@ fn a_rack_file_is_repaired_by_the_same_sanitize_as_a_song() {
         a_saved_device(3, "", "BAGPIPES"),
         a_saved_device(4, "LEAD", "ACID"),
         a_saved_device(5, "BASS", "ACID"),
+        a_saved_device(6, "SIXTH", "ACID"),
+        a_saved_device(7, "SEVENTH", "ACID"),
+        a_saved_device(8, "EIGHTH", "ACID"),
+        a_saved_device(9, "NINTH", "ACID"),
     ]);
     let saved = document.into_saved();
 
     assert_eq!(
         saved.devices.len(),
         MAX_DEVICES,
-        "the strip's cells are the file's limit"
+        "the strip's eight slots are the file's limit; the ninth machine is dropped"
     );
     let numbers: Vec<usize> = saved.devices.iter().map(|device| device.number).collect();
     let mut distinct_numbers = numbers.clone();

@@ -35,14 +35,14 @@ fn the_help_card_names_the_devices_and_that_they_are_saved() {
     for wanted in [
         "F3",
         "COLOUR",
-        "Ctrl+1",
+        "Ctrl+1..8",
         "Ctrl+C",
         "Ctrl+V",
         "MUTE",
-        "four devices",
+        "eight devices",
         "saved with the song",
         "the strip: click picks; S SOLO, M MUTE, KEY LOCK, AUTO LOCK",
-        "four devices, + adds one; every one is saved with the song",
+        "eight devices, + adds one; every one is saved with the song",
         "a strip: fader, PAN, sends, PRE/POST, S/M, KEY LOCK, AUTO LOCK",
     ] {
         assert!(
