@@ -190,16 +190,16 @@ pan, sends or keys, so the lower part of its column is empty face.
 - `mixer_panel::{master_fader_rect, master_meter_rect}(master: Rect, scale: f32) -> Rect` share the strip's fader/meter
   rows and insets; `draw_master` uses them and the live tests click through them.
 
-- [ ] **Step 1:** Update the failing geometry tests first: `mixer_panel.rs`'s row table test with the 234 px rows, fader/meter
+- [x] **Step 1:** Update the failing geometry tests first: `mixer_panel.rs`'s row table test with the 234 px rows, fader/meter
   equality, PAN beside the fader and two-row send order; `panel_layout.rs` adds the column-width formula check and keeps
   the mixer-band-below-strips check. Update `mixer_live.rs` assertions that assume one send row or a 262 px strip, and replace its `183 px` strip-width pin with `layout::mixer_column_width` so Task 2's eight-device width needs no test edit.
-- [ ] **Step 2:** Run `cargo test -p acid-app --test panel_layout --test mixer_live` and the inline `mixer_panel` tests;
+- [x] **Step 2:** Run `cargo test -p acid-app --test panel_layout --test mixer_live` and the inline `mixer_panel` tests;
   expect FAIL on the old geometry.
-- [ ] **Step 3:** Implement the layout column width and the new `strip_rects`/painting geometry; bring `mixer_live` assertions
+- [x] **Step 3:** Implement the layout column width and the new `strip_rects`/painting geometry; bring `mixer_live` assertions
   to the new rects.
-- [ ] **Step 4:** Run `cargo test -p acid-app --test panel_layout --test mixer_live` and the inline tests; expect PASS. Run
+- [x] **Step 4:** Run `cargo test -p acid-app --test panel_layout --test mixer_live` and the inline tests; expect PASS. Run
   the whole workspace gate before committing.
-- [ ] **Step 5:** Commit.
+- [x] **Step 5:** Commit.
 
 ### Task 2 — The rack holds eight, the strip is two rows, and the bands reflow
 
@@ -296,4 +296,15 @@ pan, sends or keys, so the lower part of its column is empty face.
   extension is the next phase; the latency/headroom question is a later round. Cost if the mixer column derivation is
   wrong: the 100 px target moves and only `mixer_column_width` changes. Cost of the save bump: a v44 build refuses v45
   files, the intended trade.
-- **Tasks 1–4 — not started.**
+- **Task 1 — done (2026-12-24, commit `6dc4ddf`).** Compact mixer strip and derived nine-column console. `layout::MIXER_STRIP_HEIGHT = 234.0`,
+  `MIXER_STRIP_WIDTH` removed and replaced by `mixer_column_width(area)` derived for `MAX_DEVICES + 1` columns and
+  `MAX_DEVICES` gaps; `mixer_strip_cells` and `master_cell` share it. `strip_rects` uses the 234 px row table (name 4..20,
+  fader and meter 26..102, PAN right 42 px on 24..84, sends 2 × 2 at 108..136 / 136..164, PRE/POST 168..182, SOLO/MUTE
+  186..200, locks 204..216); `StripRects` field names and knob ids unchanged. Added `master_fader_rect`/`master_meter_rect`
+  sharing the strip fader/meter rows and updated the master name/fader/meter drawing. Ruling followed: `MAX_DEVICES` stays 4
+  here, so `mixer_column_width` yields 184.8 design px until Task 2; no band heights, strip rows, drum face or guides touched.
+  Tests: updated `panel_layout.rs` column-width formula check, `mixer_panel.rs` row-table and master fader/meter tests,
+  `mixer_live.rs` two-row send test and master-fader clicks via `master_fader_rect`, strip-width pin uses
+  `mixer_column_width`. Focused tests (`cargo test -p acid-app --lib`, `--test panel_layout --test mixer_live`) PASS; gates
+  `cargo test --workspace && cargo clippy --workspace --all-targets -- -D warnings && cargo fmt --check` PASS. No blockers.
+- **Tasks 2–4 — not started.**
