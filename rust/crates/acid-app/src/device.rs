@@ -1474,6 +1474,8 @@ fn place_on_device(target: PerformanceTarget, number: usize) -> PerformanceTarge
         P::SendPre { .. } => P::SendPre { device },
         P::Solo { .. } => P::Solo { device },
         P::Mute { .. } => P::Mute { device },
+        P::KeyboardLock { .. } => P::KeyboardLock { device },
+        P::AutomationLock { .. } => P::AutomationLock { device },
         P::DrumDial { dial, .. } => P::DrumDial { device, dial },
         P::DrumFilter { .. } => P::DrumFilter { device },
         P::DrumHit { .. } => P::DrumHit { device },

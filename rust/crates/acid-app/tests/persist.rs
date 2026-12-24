@@ -897,14 +897,14 @@ fn sanitize_trims_bounds_and_deduplicates_binding_sources() {
 /// A newer version is refused by [`acid_app::persist::checked_version`] with its version number; this pin still moves with
 /// every migration.
 #[test]
-fn the_save_version_is_pinned_at_forty_three() {
-    assert_eq!(SAVE_VERSION, 43, "a bump is a migration, not an edit");
+fn the_save_version_is_pinned_at_forty_four() {
+    assert_eq!(SAVE_VERSION, 44, "a bump is a migration, not an edit");
 
     let dir = tempfile::tempdir().unwrap();
     save(dir.path(), &SavedState::default()).unwrap();
     let text = std::fs::read_to_string(dir.path().join("state.json")).unwrap();
     assert!(
-        text.contains("\"version\": 43"),
+        text.contains("\"version\": 44"),
         "the document names the version it was written in"
     );
     // The slot's sample name is appended after its switches, so a version-42 build reads its prefix unchanged.
@@ -934,6 +934,81 @@ fn the_save_version_is_pinned_at_forty_three() {
     assert!(
         text.contains("\"devices\": []"),
         "one device is the empty list: the mirror above is the machine, and `sanitize` builds it back from there"
+    );
+}
+
+#[test]
+fn the_lock_targets_round_trip_through_the_save_file() {
+    use acid_app::midi::performance::{
+        Binding, DeviceScope, MidiInput, PerformanceMap, PerformanceTarget,
+    };
+    let targets = [
+        PerformanceTarget::KeyboardLock {
+            device: DeviceScope::Focused,
+        },
+        PerformanceTarget::KeyboardLock {
+            device: DeviceScope::Device(2),
+        },
+        PerformanceTarget::AutomationLock {
+            device: DeviceScope::Device(1),
+        },
+        PerformanceTarget::AutomationLock {
+            device: DeviceScope::Focused,
+        },
+    ];
+    let map = PerformanceMap {
+        template: None,
+        port_match: None,
+        note_focus: false,
+        bindings: targets
+            .iter()
+            .enumerate()
+            .map(|(index, target)| Binding {
+                input: MidiInput::Cc {
+                    channel: None,
+                    cc: index as u8,
+                },
+                target: *target,
+                source: None,
+            })
+            .collect(),
+    };
+    let saved = saved_performance_from_map(&map);
+    let text = serde_json::to_string(&saved).unwrap();
+    assert!(text.contains("\"KeyboardLock\""), "the saved name");
+    assert!(text.contains("\"AutomationLock\""), "the saved name");
+
+    let dir = tempfile::tempdir().unwrap();
+    let mut state = SavedState::default();
+    state.performance = saved;
+    save(dir.path(), &state).unwrap();
+    let opened = load(dir.path()).unwrap().expect("the file loads");
+    assert_eq!(opened.version, SAVE_VERSION);
+    let round = performance_from_saved(&opened.performance);
+    assert_eq!(
+        round.bindings.iter().map(|b| b.target).collect::<Vec<_>>(),
+        targets
+    );
+}
+
+#[test]
+fn a_v43_document_opens_with_no_lock_bindings() {
+    use acid_app::midi::performance::{PerformanceMap, PerformanceTarget};
+    let dir = tempfile::tempdir().unwrap();
+    let mut saved = SavedState::default();
+    saved.version = 43;
+    saved.performance = saved_performance_from_map(&PerformanceMap::default());
+    save(dir.path(), &saved).unwrap();
+    let opened = load_or_default(dir.path());
+    assert_eq!(opened.version, SAVE_VERSION);
+    let map = performance_from_saved(&opened.performance);
+    assert!(!map.bindings.is_empty(), "its bindings still load");
+    assert!(
+        map.bindings.iter().all(|binding| !matches!(
+            binding.target,
+            PerformanceTarget::KeyboardLock { .. } | PerformanceTarget::AutomationLock { .. }
+        )),
+        "a v43 document carries no lock bindings"
     );
 }
 

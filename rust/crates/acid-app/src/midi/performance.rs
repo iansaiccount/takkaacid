@@ -326,6 +326,12 @@ pub enum PerformanceTarget {
     Mute {
         device: DeviceScope,
     },
+    KeyboardLock {
+        device: DeviceScope,
+    },
+    AutomationLock {
+        device: DeviceScope,
+    },
 
     DrumDial {
         device: DeviceScope,
@@ -519,6 +525,8 @@ impl PerformanceTarget {
             | PerformanceTarget::SendPre { .. }
             | PerformanceTarget::Mute { .. }
             | PerformanceTarget::Solo { .. }
+            | PerformanceTarget::KeyboardLock { .. }
+            | PerformanceTarget::AutomationLock { .. }
             | PerformanceTarget::MasterVolume
             | PerformanceTarget::EffectKnob { .. }
             | PerformanceTarget::EffectSwitch { .. }
@@ -592,6 +600,8 @@ impl PerformanceTarget {
             | PerformanceTarget::SendPre { .. }
             | PerformanceTarget::Mute { .. }
             | PerformanceTarget::Solo { .. }
+            | PerformanceTarget::KeyboardLock { .. }
+            | PerformanceTarget::AutomationLock { .. }
             | PerformanceTarget::DrumVoiceMute { .. }
             | PerformanceTarget::EffectSwitch { .. }
             | PerformanceTarget::EffectOn { .. }
@@ -659,6 +669,8 @@ impl PerformanceTarget {
             | PerformanceTarget::SendPre { .. }
             | PerformanceTarget::Mute { .. }
             | PerformanceTarget::Solo { .. }
+            | PerformanceTarget::KeyboardLock { .. }
+            | PerformanceTarget::AutomationLock { .. }
             | PerformanceTarget::DrumHit { .. }
             | PerformanceTarget::DrumVoiceMute { .. }
             | PerformanceTarget::EffectSwitch { .. }
@@ -709,6 +721,8 @@ impl PerformanceTarget {
             | PerformanceTarget::SendPre { device }
             | PerformanceTarget::Mute { device }
             | PerformanceTarget::Solo { device }
+            | PerformanceTarget::KeyboardLock { device }
+            | PerformanceTarget::AutomationLock { device }
             | PerformanceTarget::DrumDial { device, .. }
             | PerformanceTarget::DrumFilter { device }
             | PerformanceTarget::DrumHit { device }
@@ -789,6 +803,8 @@ impl PerformanceTarget {
             PerformanceTarget::SendPre { device } => scoped("SEND PRE", device),
             PerformanceTarget::Mute { device } => scoped("MUTE", device),
             PerformanceTarget::Solo { device } => scoped("SOLO", device),
+            PerformanceTarget::KeyboardLock { device } => scoped("KEY LOCK", device),
+            PerformanceTarget::AutomationLock { device } => scoped("AUTO LOCK", device),
             PerformanceTarget::DrumDial { device, dial } => {
                 scoped(&format!("DRUM {}", dial.label()), device)
             }
@@ -873,6 +889,8 @@ impl PerformanceTarget {
             | PerformanceTarget::SendPre { device }
             | PerformanceTarget::Mute { device }
             | PerformanceTarget::Solo { device }
+            | PerformanceTarget::KeyboardLock { device }
+            | PerformanceTarget::AutomationLock { device }
             | PerformanceTarget::DrumDial { device, .. }
             | PerformanceTarget::DrumFilter { device }
             | PerformanceTarget::DrumHit { device }
@@ -1363,6 +1381,12 @@ fn concrete_target(
             device: concrete_device(device, focused),
         },
         P::Mute { device } => P::Mute {
+            device: concrete_device(device, focused),
+        },
+        P::KeyboardLock { device } => P::KeyboardLock {
+            device: concrete_device(device, focused),
+        },
+        P::AutomationLock { device } => P::AutomationLock {
             device: concrete_device(device, focused),
         },
         P::DrumDial { device, dial } => P::DrumDial {
@@ -2515,6 +2539,8 @@ fn selector_len(state: &PerformanceState, bus: &BusState, target: PerformanceTar
         | PerformanceTarget::SendPre { .. }
         | PerformanceTarget::Mute { .. }
         | PerformanceTarget::Solo { .. }
+        | PerformanceTarget::KeyboardLock { .. }
+        | PerformanceTarget::AutomationLock { .. }
         | PerformanceTarget::DrumDial { .. }
         | PerformanceTarget::DrumHit { .. }
         | PerformanceTarget::DrumVoiceMute { .. }
@@ -2673,6 +2699,8 @@ fn target_current(
         | PerformanceTarget::SendPre { .. }
         | PerformanceTarget::Mute { .. }
         | PerformanceTarget::Solo { .. }
+        | PerformanceTarget::KeyboardLock { .. }
+        | PerformanceTarget::AutomationLock { .. }
         | PerformanceTarget::DrumHit { .. }
         | PerformanceTarget::DrumVoiceMute { .. }
         | PerformanceTarget::EffectSwitch { .. }
@@ -2922,6 +2950,8 @@ fn apply_dial(
         | PerformanceTarget::SendPre { .. }
         | PerformanceTarget::Mute { .. }
         | PerformanceTarget::Solo { .. }
+        | PerformanceTarget::KeyboardLock { .. }
+        | PerformanceTarget::AutomationLock { .. }
         | PerformanceTarget::DrumHit { .. }
         | PerformanceTarget::DrumVoiceMute { .. }
         | PerformanceTarget::EffectSwitch { .. }
@@ -3092,6 +3122,8 @@ fn apply_dial(
         | PerformanceTarget::SendPre { .. }
         | PerformanceTarget::Mute { .. }
         | PerformanceTarget::Solo { .. }
+        | PerformanceTarget::KeyboardLock { .. }
+        | PerformanceTarget::AutomationLock { .. }
         | PerformanceTarget::DrumHit { .. }
         | PerformanceTarget::DrumVoiceMute { .. }
         | PerformanceTarget::EffectSwitch { .. }
@@ -3243,6 +3275,8 @@ fn selector_next_index(
         | PerformanceTarget::SendPre { .. }
         | PerformanceTarget::Mute { .. }
         | PerformanceTarget::Solo { .. }
+        | PerformanceTarget::KeyboardLock { .. }
+        | PerformanceTarget::AutomationLock { .. }
         | PerformanceTarget::DrumDial { .. }
         | PerformanceTarget::DrumHit { .. }
         | PerformanceTarget::DrumVoiceMute { .. }
@@ -3355,6 +3389,8 @@ fn apply_selector_index(
         | PerformanceTarget::SendPre { .. }
         | PerformanceTarget::Mute { .. }
         | PerformanceTarget::Solo { .. }
+        | PerformanceTarget::KeyboardLock { .. }
+        | PerformanceTarget::AutomationLock { .. }
         | PerformanceTarget::DrumDial { .. }
         | PerformanceTarget::DrumHit { .. }
         | PerformanceTarget::DrumVoiceMute { .. }
@@ -3426,6 +3462,38 @@ fn apply_button(state: &PerformanceState, bus: &BusState, target: PerformanceTar
                 let now = shared.is_muted();
                 shared.set_mute(!now);
             }
+        }
+        // A lock target's own `Focused` scope is the selected device, not the automation lock's: toggling a lock must
+        // never look at the lock it is about to change.
+        PerformanceTarget::KeyboardLock { device } => {
+            let number = match device {
+                DeviceScope::Focused => state.focus_device(),
+                DeviceScope::Device(number) => number,
+            };
+            if !bus.numbers.contains(&number) {
+                return;
+            }
+            let next = if state.keyboard_lock() == Some(number) {
+                None
+            } else {
+                Some(number)
+            };
+            state.set_keyboard_lock(next);
+        }
+        PerformanceTarget::AutomationLock { device } => {
+            let number = match device {
+                DeviceScope::Focused => state.focus_device(),
+                DeviceScope::Device(number) => number,
+            };
+            if !bus.numbers.contains(&number) {
+                return;
+            }
+            let next = if state.automation_lock() == Some(number) {
+                None
+            } else {
+                Some(number)
+            };
+            state.set_automation_lock(next);
         }
         PerformanceTarget::DrumHit { device } => {
             if let Some(shared) = resolve_device(state, bus, device) {
@@ -3709,6 +3777,18 @@ mod tests {
                 device: DeviceScope::Focused,
             },
             PerformanceTarget::Solo {
+                device: DeviceScope::Device(2),
+            },
+            PerformanceTarget::KeyboardLock {
+                device: DeviceScope::Focused,
+            },
+            PerformanceTarget::KeyboardLock {
+                device: DeviceScope::Device(2),
+            },
+            PerformanceTarget::AutomationLock {
+                device: DeviceScope::Focused,
+            },
+            PerformanceTarget::AutomationLock {
                 device: DeviceScope::Device(2),
             },
             PerformanceTarget::EffectKnob {

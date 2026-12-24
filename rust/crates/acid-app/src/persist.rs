@@ -844,7 +844,9 @@ impl SavedDevice {
 /// version-41 document reads `tx81z` as the starter bank's first voice with `ALGO` at zero.
 /// **43** appended `SavedSlot::sample`, the vocoder modulator's name in the `<data>/vocoder` sample store; a version-42
 /// document opens with no vocoder sample, which is the silent modulator the `SELF` default already plays.
-pub const SAVE_VERSION: u32 = 43;
+/// **44** appended the `KeyboardLock` and `AutomationLock` performance targets (`SavedTarget::KeyboardLock`,
+/// `SavedTarget::AutomationLock`); a version-43 document has no lock bindings, so it opens with both locks unset.
+pub const SAVE_VERSION: u32 = 44;
 
 /// Version 37 changed the default filter: in older files an empty `PORTS` list meant "a device just added", which
 /// now hears every port. Turn those old empty lists into `Ports::All`; a version 37 empty list stays explicit silence.
@@ -1076,6 +1078,12 @@ pub enum SavedTarget {
     Mute {
         device: SavedDeviceScope,
     },
+    KeyboardLock {
+        device: SavedDeviceScope,
+    },
+    AutomationLock {
+        device: SavedDeviceScope,
+    },
     DrumDial {
         device: SavedDeviceScope,
         dial: u8,
@@ -1272,6 +1280,12 @@ fn saved_target_from_value(value: serde_json::Value) -> std::result::Result<Save
                     device: device(&payload)?,
                 }),
                 "Mute" => Ok(S::Mute {
+                    device: device(&payload)?,
+                }),
+                "KeyboardLock" => Ok(S::KeyboardLock {
+                    device: device(&payload)?,
+                }),
+                "AutomationLock" => Ok(S::AutomationLock {
                     device: device(&payload)?,
                 }),
                 "DrumDial" => Ok(S::DrumDial {
@@ -1526,6 +1540,12 @@ fn saved_target(target: PerformanceTarget) -> SavedTarget {
         P::Mute { device } => S::Mute {
             device: saved_scope(device),
         },
+        P::KeyboardLock { device } => S::KeyboardLock {
+            device: saved_scope(device),
+        },
+        P::AutomationLock { device } => S::AutomationLock {
+            device: saved_scope(device),
+        },
         P::DrumDial { device, dial } => S::DrumDial {
             device: saved_scope(device),
             dial: dial.index() as u8,
@@ -1672,6 +1692,12 @@ fn live_target(target: SavedTarget) -> Option<PerformanceTarget> {
             device: live_scope(device),
         },
         S::Mute { device } => P::Mute {
+            device: live_scope(device),
+        },
+        S::KeyboardLock { device } => P::KeyboardLock {
+            device: live_scope(device),
+        },
+        S::AutomationLock { device } => P::AutomationLock {
             device: live_scope(device),
         },
         S::DrumDial { device, dial } => P::DrumDial {

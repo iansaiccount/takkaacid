@@ -5,7 +5,7 @@ use acid_app::lfo_control::LfoControl;
 use acid_app::midi::message::MidiEvent;
 use acid_app::midi::performance::{
     self, Binding, DeviceScope, EffectFocus, EffectScope, MappingSection, MidiInput,
-    PerformanceMap, PerformanceState, PerformanceTarget,
+    PerformanceMap, PerformanceState, PerformanceTarget, TargetKind,
 };
 use acid_app::midi::route::{Channel, Ports, Role};
 use acid_app::midi::route::{InputFilter, Router};
@@ -314,6 +314,142 @@ fn automation_lock_covers_focused_mixer_and_track_effect_controls() {
     assert_eq!(rack.solo(), Some(second), "focused SOLO follows the lock");
     assert!(rack.devices()[1].state.is_soloed());
     assert!(!rack.devices()[0].state.is_soloed());
+}
+
+#[test]
+fn a_learned_keyboard_lock_binding_toggles_the_lock_for_its_device() {
+    let rack = two_device_rack();
+    let first = rack.devices()[0].number;
+    let second = rack.devices()[1].number;
+    rack.performance().set_focus_device(first);
+    cc_map(
+        &rack,
+        vec![(
+            60,
+            PerformanceTarget::KeyboardLock {
+                device: DeviceScope::Device(second),
+            },
+        )],
+    );
+
+    assert!(apply_cc(&rack, "any", 0, 60, 127));
+    assert_eq!(
+        rack.performance().keyboard_lock(),
+        Some(second),
+        "the learned binding locks the keyboard to its own device"
+    );
+    let _ = apply_cc(&rack, "any", 0, 60, 0);
+    assert!(apply_cc(&rack, "any", 0, 60, 127));
+    assert_eq!(
+        rack.performance().keyboard_lock(),
+        None,
+        "a second press on the same device's binding clears the lock"
+    );
+
+    // A focused binding whose selected device is not in the rack sets no lock.
+    rack.performance().set_focus_device(9);
+    cc_map(
+        &rack,
+        vec![(
+            61,
+            PerformanceTarget::KeyboardLock {
+                device: DeviceScope::Focused,
+            },
+        )],
+    );
+    assert!(apply_cc(&rack, "any", 0, 61, 127));
+    assert_eq!(rack.performance().keyboard_lock(), None);
+}
+
+#[test]
+fn a_focused_lock_target_toggles_the_selected_device_even_with_automation_locked() {
+    let rack = two_device_rack();
+    let first = rack.devices()[0].number;
+    let second = rack.devices()[1].number;
+    rack.performance().set_focus_device(first);
+    rack.performance().set_automation_lock(Some(second));
+    rack.performance().set_keyboard_lock(Some(second));
+    cc_map(
+        &rack,
+        vec![
+            (
+                61,
+                PerformanceTarget::AutomationLock {
+                    device: DeviceScope::Focused,
+                },
+            ),
+            (
+                62,
+                PerformanceTarget::KeyboardLock {
+                    device: DeviceScope::Focused,
+                },
+            ),
+        ],
+    );
+
+    // The automation lock sits on device 2 while device 1 is selected: the focused binding targets device 1, so the
+    // first press moves the lock there instead of seeing its own lock on 2 and clearing it.
+    assert!(apply_cc(&rack, "any", 0, 61, 127));
+    assert_eq!(rack.performance().automation_lock(), Some(first));
+    assert_eq!(
+        rack.performance().keyboard_lock(),
+        Some(second),
+        "the keyboard lock is untouched"
+    );
+    let _ = apply_cc(&rack, "any", 0, 61, 0);
+    assert!(apply_cc(&rack, "any", 0, 61, 127));
+    assert_eq!(
+        rack.performance().automation_lock(),
+        None,
+        "a second press clears the lock on the selected device"
+    );
+    let _ = apply_cc(&rack, "any", 0, 61, 0);
+
+    // The keyboard-lock target resolves the selected device too, with automation still locked on device 2.
+    rack.performance().set_automation_lock(Some(second));
+    assert!(apply_cc(&rack, "any", 0, 62, 127));
+    assert_eq!(rack.performance().keyboard_lock(), Some(first));
+    assert_eq!(
+        rack.performance().automation_lock(),
+        Some(second),
+        "the automation lock is not cleared by the keyboard-lock toggle"
+    );
+}
+
+#[test]
+fn lock_targets_are_learnable_mixer_toggles() {
+    for (target, label) in [
+        (
+            PerformanceTarget::KeyboardLock {
+                device: DeviceScope::Focused,
+            },
+            "KEY LOCK",
+        ),
+        (
+            PerformanceTarget::KeyboardLock {
+                device: DeviceScope::Device(2),
+            },
+            "DEV 2 KEY LOCK",
+        ),
+        (
+            PerformanceTarget::AutomationLock {
+                device: DeviceScope::Focused,
+            },
+            "AUTO LOCK",
+        ),
+        (
+            PerformanceTarget::AutomationLock {
+                device: DeviceScope::Device(2),
+            },
+            "DEV 2 AUTO LOCK",
+        ),
+    ] {
+        assert_eq!(target.label(), label);
+        assert!(matches!(target.section(), MappingSection::Mixer));
+        assert!(matches!(target.kind(), TargetKind::Toggle));
+        assert!(!target.takes_pickup());
+        assert!(target.device_scope(EffectFocus::TrackFx0).is_some());
+    }
 }
 
 #[test]
@@ -1545,6 +1681,12 @@ fn mapping_targets_are_grouped_into_the_four_browser_sections() {
             device: DeviceScope::Focused,
         },
         PerformanceTarget::Solo {
+            device: DeviceScope::Focused,
+        },
+        PerformanceTarget::KeyboardLock {
+            device: DeviceScope::Focused,
+        },
+        PerformanceTarget::AutomationLock {
             device: DeviceScope::Focused,
         },
         PerformanceTarget::MasterVolume,
